@@ -74,6 +74,16 @@ writes the corresponding Darwin kernel minimum, 22.0.0, into both JSON and YAML
 update feeds. Run it before publishing release artifacts so older Macs reject
 incompatible updates.
 
+On Linux, the desktop shell enables Chromium's `Vulkan`, `DefaultANGLEVulkan`,
+and `VulkanFromANGLE` features before Electron starts its GPU process. Native
+browser tabs need `Vulkan` to request a hardware WebGPU adapter (without it,
+`navigator.gpu` can exist while `requestAdapter()` returns `null`), and the
+ANGLE Vulkan features fix hardware video compositing when Vulkan is active.
+Existing `--enable-features` values are preserved. This requires a working
+Vulkan driver and a full desktop restart after installing an updated shell;
+reloading a page does not restart the GPU process. No unsafe WebGPU or GPU
+blocklist override is enabled.
+
 ## Packaging
 
 ```bash

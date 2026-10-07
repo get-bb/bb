@@ -3183,6 +3183,27 @@ async function initializeRuntime(args: InitializeRuntimeArgs): Promise<void> {
 }
 
 async function runDesktopApp(): Promise<void> {
+  if (process.platform === "linux") {
+    const enabledFeatures = app.commandLine
+      .getSwitchValue("enable-features")
+      .split(",")
+      .filter(Boolean);
+    const requiredVulkanFeatures = [
+      "Vulkan",
+      "DefaultANGLEVulkan",
+      "VulkanFromANGLE",
+    ];
+    const missingVulkanFeatures = requiredVulkanFeatures.filter(
+      (feature) => !enabledFeatures.includes(feature),
+    );
+    if (missingVulkanFeatures.length > 0) {
+      app.commandLine.appendSwitch(
+        "enable-features",
+        [...enabledFeatures, ...missingVulkanFeatures].join(","),
+      );
+    }
+  }
+
   const applicationName = app.isPackaged
     ? DESKTOP_RELEASE_INFO.applicationName
     : "bb-dev";
