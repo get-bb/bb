@@ -6402,6 +6402,28 @@ describe("acp bridge: busy agents, restored sessions and stop reasons", () => {
     expect(notifications("session/replaced")).toHaveLength(1);
   });
 
+  it("classifies a prompt error the agent marks as a rate limit", async () => {
+    const agent = lostSessionAgentEnv({
+      code: -32603,
+      message: "Reached free model rate limit",
+      data: { "cognition.ai/category": "rate-limit" },
+    });
+    const { providerThreadId } = await startThread({ envVars: agent.envVars });
+    const turnId = sendTurnRequest("turn/start", providerThreadId, {
+      input: [{ type: "text", text: "hello", mentions: [] }],
+    });
+    expect((await waitForResponse(turnId)).error).toBeUndefined();
+
+    expect(await waitForTurnCompleted()).toMatchObject({ status: "failed" });
+    expect(threadEventsOfType("provider/error")[0]).toMatchObject({
+      errorInfo: {
+        category: "rate-limit",
+        providerCode: null,
+        httpStatusCode: null,
+      },
+    });
+  });
+
   it("keeps the session when a prompt fails for another reason", async () => {
     const agent = lostSessionAgentEnv({
       code: -32603,

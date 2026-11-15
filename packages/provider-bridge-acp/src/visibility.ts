@@ -34,6 +34,7 @@ const NORMALIZED_ACP_UPDATE_KINDS = new Set<string>([
   "usage_update",
   "session_info_update",
   "compaction_update",
+  "cognition.ai/rate_limits",
 ]);
 
 const NOISE_ACP_UPDATE_KINDS = new Set<string>([

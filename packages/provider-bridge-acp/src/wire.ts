@@ -1,3 +1,4 @@
+import { providerRateLimitStateSchema } from "@bb/domain";
 import { z } from "zod";
 import { isJsonObject } from "./session/decode.js";
 
@@ -282,6 +283,14 @@ export function readAcpExtensionCompactionNotification(
     : { sessionId: parsed.data.sessionId, compaction };
 }
 
+export const acpRateLimitsUpdateSchema = z
+  .object({
+    sessionUpdate: z.literal("cognition.ai/rate_limits"),
+    rateLimits: providerRateLimitStateSchema,
+  })
+  .passthrough();
+export type AcpRateLimitsUpdate = z.infer<typeof acpRateLimitsUpdateSchema>;
+
 const acpOtherSessionUpdateSchema = z
   .object({
     sessionUpdate: z.string(),
@@ -294,6 +303,7 @@ export const acpSessionUpdateSchema = z.union([
   acpToolCallUpdateEventSchema,
   acpPlanUpdateSchema,
   acpUsageUpdateSchema,
+  acpRateLimitsUpdateSchema,
   acpOtherSessionUpdateSchema,
 ]);
 export type AcpSessionUpdate = z.infer<typeof acpSessionUpdateSchema>;

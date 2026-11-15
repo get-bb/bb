@@ -1549,6 +1549,83 @@ describe("acp delta translation (moved from the legacy adapter suite)", () => {
     ]);
   });
 
+  it("translates cognition.ai rate-limit updates into provider rate-limit events", () => {
+    const harness = startedHarness();
+    const rateLimits = {
+      providerId: "devin",
+      status: "blocked",
+      kind: "subscription-window",
+      windows: [
+        {
+          providerKey: "free-model",
+          label: "Free model window",
+          status: "blocked",
+          resetsAtMs: 1_700_000_000_000,
+        },
+      ],
+      reachedReason: "rate_limit_reached",
+      overageStatus: null,
+      overageReason: null,
+    };
+    expect(
+      harness.translate(
+        updateEvent({
+          sessionUpdate: "cognition.ai/rate_limits",
+          rateLimits,
+        }),
+      ),
+    ).toEqual([
+      {
+        type: "provider/rateLimits/updated",
+        threadId: "",
+        providerThreadId: "",
+        scope: threadScope(),
+        rateLimits,
+      },
+    ]);
+  });
+
+  it("carries structured errorInfo on bridge errors", () => {
+    const harness = startedHarness();
+    const turnId = harness.openTurnId();
+    expect(
+      harness.translate({
+        jsonrpc: "2.0",
+        method: "error",
+        params: {
+          threadId: THREAD_ID,
+          message: "Reached free model rate limit",
+          errorInfo: {
+            category: "rate-limit",
+            providerCode: null,
+            httpStatusCode: null,
+          },
+        },
+      }),
+    ).toEqual([
+      {
+        type: "provider/error",
+        threadId: "",
+        providerThreadId: "",
+        scope: turnScope(turnId),
+        message: "Provider error",
+        detail: "Reached free model rate limit",
+        errorInfo: {
+          category: "rate-limit",
+          providerCode: null,
+          httpStatusCode: null,
+        },
+      },
+      {
+        type: "turn/completed",
+        threadId: "",
+        providerThreadId: "",
+        scope: turnScope(turnId),
+        status: "failed",
+      },
+    ]);
+  });
+
   it("marks cancelled turns interrupted and ends other stop reasons as completed with a notice", () => {
     const harness = startedHarness();
     const firstTurnId = harness.openTurnId();

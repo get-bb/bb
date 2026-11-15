@@ -1,5 +1,9 @@
 import { isDeepStrictEqual } from "node:util";
-import { providerRawEventSchema, threadUsageCostSchema } from "@bb/domain";
+import {
+  providerErrorInfoSchema,
+  providerRawEventSchema,
+  threadUsageCostSchema,
+} from "@bb/domain";
 import type { ProviderRawEvent, ThreadUsageCost } from "@bb/domain";
 import {
   COMPACTION_PRESENTATION,
@@ -65,6 +69,7 @@ import {
   acpAgentThoughtChunkUpdateSchema,
   acpCompactionUpdateSchema,
   acpPlanUpdateSchema,
+  acpRateLimitsUpdateSchema,
   acpToolCallUpdateEventSchema,
   acpUsageUpdateSchema,
   extractAcpContentText,
@@ -961,6 +966,19 @@ export function createAcpDeltaTranslator(
         ];
       }
 
+      case "cognition.ai/rate_limits": {
+        const parsed = acpRateLimitsUpdateSchema.safeParse(update);
+        if (!parsed.success) {
+          return suppressedUnhandled(rawEvent);
+        }
+        return [
+          {
+            kind: "provider.rateLimits",
+            rateLimits: parsed.data.rateLimits,
+          },
+        ];
+      }
+
       case "usage_update": {
         const parsed = acpUsageUpdateSchema.safeParse(update);
         if (!parsed.success) {
@@ -1081,12 +1099,16 @@ export function createAcpDeltaTranslator(
     if (errorEnvelope.success) {
       const closed = flushOpenTurnWork(context, "failed");
       clearThreadCalls(context);
+      const errorInfo = providerErrorInfoSchema.safeParse(
+        errorEnvelope.data.params?.["errorInfo"],
+      );
       return [
         ...closed,
         {
           kind: "provider.error",
           message: "Provider error",
           detail: errorEnvelope.data.params?.message ?? "unknown error",
+          ...(errorInfo.success ? { errorInfo: errorInfo.data } : {}),
           settlesTurn: true,
         },
       ];
