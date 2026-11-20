@@ -65,11 +65,13 @@ describe("createCliBbSdk", () => {
     expect(headers.get("x-bb-connect-machine")).toBe("bbcm_machine");
   });
 
-  it("rejects a malformed BB_SERVER_HEADERS instead of sending no credential", () => {
+  it("rejects a malformed BB_SERVER_HEADERS instead of sending no credential", async () => {
     vi.stubEnv("BB_SERVER_HEADERS", "not-json");
     vi.stubGlobal("fetch", vi.fn());
 
-    expect(() => cliFetch("http://server/api/v1/system/config")).toThrow(
+    await expect(
+      cliFetch("http://server/api/v1/system/config"),
+    ).rejects.toThrow(
       "BB_SERVER_HEADERS must be a JSON object with string values",
     );
   });
