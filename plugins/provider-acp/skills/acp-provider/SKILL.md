@@ -207,6 +207,20 @@ environment. A custom OpenCode wrapper must declare
 Missing credentials, rejected keys, and collection errors remain unavailable
 states rather than zero usage. Never print API keys when diagnosing setup.
 
+## Antigravity usage
+
+Install Google's Antigravity CLI (`agy`) on the thread's host and sign in with
+`agy acp --login`. The detected `acp-antigravity` provider exposes model-group
+quotas and reset times in Provider usage, `bb settings usage --machine <id>
+--json`, and `bb.sdk.system.usageLimits({ hostId, providerId: "acp-antigravity" })`.
+The collector runs `agy -p /usage --output-format json` without an agent turn
+and converts remaining fractions to percentage consumed. It does not infer a
+plan or account identity from the quota groups. Failed or malformed output is
+unavailable, never zero usage. Custom launch environment values take precedence
+over the host environment. A custom Antigravity entry, including one replacing
+the detected agent, needs `dialect: "antigravity"` and `providerUsage: true`;
+its command must accept the headless usage flags as well as `acp`.
+
 ## Custom ACP agents
 
 Register another ACP agent in the ACP providers plugin's `customAgents`
@@ -235,7 +249,7 @@ restart is needed.
   rejects it, and exits before the agent starts.
   `insertAfterArgs` moves only the `permissionCli` flags; bb puts `modelCli`
   and `reasoningCli` flags before all `args`.
-- `dialect` (`grok`, `opencode`, `omp`, or `fx`) selects the vendor side
+- `dialect` (`grok`, `opencode`, `omp`, `fx`, or `antigravity`) selects the vendor side
   channels bb reads.
 - `nativeSkillRoots` adds native skills to the composer: a `user` list resolved
   from the target host's home directory and a `project` list resolved from the
