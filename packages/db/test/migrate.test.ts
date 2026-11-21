@@ -1259,7 +1259,8 @@ function restorePre0022ThreadTypeSchema(db: DbConnection): void {
   db.$client.exec(`
     ALTER TABLE project_execution_defaults
       ADD COLUMN thread_type text DEFAULT 'standard' NOT NULL;
-    DROP INDEX project_execution_defaults_project_idx;
+    DROP INDEX IF EXISTS project_execution_defaults_project_provider_idx;
+    DROP INDEX IF EXISTS project_execution_defaults_project_idx;
     CREATE UNIQUE INDEX project_execution_defaults_project_thread_type_idx
       ON project_execution_defaults (project_id, thread_type);
     CREATE INDEX project_execution_defaults_project_idx

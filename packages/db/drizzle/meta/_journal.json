@@ -1296,6 +1296,13 @@
       "when": 1798507069258,
       "tag": "0184_machine_limit_for_others",
       "breakpoints": true
+    },
+    {
+      "idx": 185,
+      "version": "6",
+      "when": 1798533867823,
+      "tag": "0185_project_defaults_per_provider",
+      "breakpoints": true
     }
   ]
 }
