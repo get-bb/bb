@@ -791,7 +791,7 @@ selection), `reasoningCli` (launch-time reasoning flags), `nativeReasoning`
 `{"path": ..., "recursive": true, "ancestors": true}`), `permissionCli`
 (permission-mode launch flags, see below), `supportsManualCompaction` (bb hides
 `/compact` otherwise), `providerUsage`, and `dialect` (`grok`, `opencode`,
-`omp`, or `fx`).
+`omp`, `fx`, or `antigravity`).
 
 `permissionCli` sets the launch flags for each permission mode: `full` for the
 `full` mode and `workspaceWrite` for the `accept-edits` mode. bb puts the flags
@@ -824,7 +824,7 @@ all `args`.
 Changes apply immediately, with no restart. A custom agent's command is local
 code execution and only works with a co-located daemon. The `customAcpAgents`
 key in `config.json` is no longer read. Known agents, OpenCode launch settings,
-and OpenCode Go usage are covered by the `acp-provider` skill.
+OpenCode Go usage, and Antigravity usage are covered by the `acp-provider` skill.
 
 Every ACP agent, shipped or custom, also receives the MCP servers declared in
 the workspace's `.mcp.json` at session start, next to bb's own `bb-bridge`
