@@ -1254,6 +1254,13 @@
       "when": 1796504666894,
       "tag": "0178_host_machine_overrides",
       "breakpoints": true
+    },
+    {
+      "idx": 179,
+      "version": "6",
+      "when": 1796602300466,
+      "tag": "0179_provider_model_catalog_empty_reasoning_checked_at",
+      "breakpoints": true
     }
   ]
 }

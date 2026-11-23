@@ -31,6 +31,7 @@ import {
   rewindHostMachineKindColumns,
   rewindThreadPurgeStartedColumn,
   dropQueuedMessageSourcesAndCompactFirstColumns,
+  dropProviderModelCatalogEmptyReasoningColumn,
   dropThreadRunStateTables,
   dropServerAccessRouteTables,
   dropThreadStatusChangedAtColumn,
@@ -155,6 +156,7 @@ it.each([false, true])(
       rewindHostOwnerThreadColumn(db);
       rewindHostMachineKindColumns(db);
       rewindThreadPurgeStartedColumn(db);
+      dropProviderModelCatalogEmptyReasoningColumn(db);
       dropQueuedMessageSourcesAndCompactFirstColumns(db);
       migrate(db);
       migrate(db);

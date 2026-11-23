@@ -10,6 +10,7 @@ import {
   upsertHost,
 } from "../src/index.js";
 import {
+  dropProviderModelCatalogEmptyReasoningColumn,
   dropThreadEnvironmentLinksTable,
   rewindHostMachineKindColumns,
 } from "./helpers/rewind.js";
@@ -46,6 +47,7 @@ it("links every environment a thread holds to that thread as one it made, and le
     db.$client
       .prepare("DELETE FROM __drizzle_migrations WHERE created_at >= ?")
       .run(THREAD_ENVIRONMENT_LINKS_MIGRATION_TIMESTAMP);
+    dropProviderModelCatalogEmptyReasoningColumn(db);
     rewindHostMachineKindColumns(db);
     dropThreadEnvironmentLinksTable(db);
     const hold = db.$client.prepare(

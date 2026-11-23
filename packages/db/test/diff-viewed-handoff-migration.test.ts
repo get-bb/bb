@@ -16,6 +16,7 @@ import {
   rewindHostMachineKindColumns,
   rewindThreadPurgeStartedColumn,
   dropQueuedMessageSourcesAndCompactFirstColumns,
+  dropProviderModelCatalogEmptyReasoningColumn,
   dropThreadRunStateTables,
   dropServerAccessRouteTables,
   restoreDiffViewedFilesTable,
@@ -45,6 +46,7 @@ function databaseBeforeHandoff(
   rewindHostOwnerThreadColumn(db);
   rewindHostMachineKindColumns(db);
   rewindThreadPurgeStartedColumn(db);
+  dropProviderModelCatalogEmptyReasoningColumn(db);
   dropQueuedMessageSourcesAndCompactFirstColumns(db);
   db.$client.pragma("foreign_keys = OFF");
   const insert = db.$client.prepare(

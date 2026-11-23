@@ -7,6 +7,7 @@ import {
   migrate,
 } from "../src/index.js";
 import {
+  dropProviderModelCatalogEmptyReasoningColumn,
   rewindHostMachineKindColumns,
   dropThreadEnvironmentLinksTable,
   rewindPluginSourceInstalls,
@@ -21,6 +22,7 @@ it("records bundled installs, including rows written before source columns exist
     db.$client
       .prepare("DELETE FROM __drizzle_migrations WHERE created_at >= ?")
       .run(PLUGIN_SOURCE_INSTALLS_MIGRATION_TIMESTAMP);
+    dropProviderModelCatalogEmptyReasoningColumn(db);
     rewindPluginSourceInstalls(db);
     rewindHostMachineKindColumns(db);
     dropThreadEnvironmentLinksTable(db);

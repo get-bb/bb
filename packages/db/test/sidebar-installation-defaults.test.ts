@@ -30,6 +30,7 @@ import {
   rewindHostMachineKindColumns,
   rewindThreadPurgeStartedColumn,
   dropQueuedMessageSourcesAndCompactFirstColumns,
+  dropProviderModelCatalogEmptyReasoningColumn,
   dropThreadRunStateTables,
   dropServerAccessRouteTables,
   dropThreadStatusChangedAtColumn,
@@ -129,6 +130,7 @@ describe.each(["project", "thread", "preference"] as const)(
           rewindHostOwnerThreadColumn(db);
           rewindHostMachineKindColumns(db);
           rewindThreadPurgeStartedColumn(db);
+          dropProviderModelCatalogEmptyReasoningColumn(db);
           dropQueuedMessageSourcesAndCompactFirstColumns(db);
           db.$client
             .prepare("DELETE FROM __drizzle_migrations WHERE created_at >= ?")
