@@ -9,6 +9,7 @@ type CoreContributionKind =
   | "tabs"
   | "messageMetadata"
   | "threadContextItems"
+  | "messageActions"
   | "threadActions"
   | "threadRailOutlines"
   | "threadInfoRows"

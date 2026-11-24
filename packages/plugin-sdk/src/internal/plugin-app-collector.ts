@@ -22,6 +22,7 @@ export {
   type CollectedThreadContextItemBanner,
   type CollectedThreadContextItemCard,
   type CollectedThreadContextItemRegistration,
+  collectMessageActionRegistration,
   collectPluginAppRegistrations,
 } from "./plugin-app-registration-collector.js";
 export {
