@@ -2,14 +2,14 @@ import { describe, expect, it } from "vitest";
 import { getCompactHomeLeadingSpace } from "./RootComposeHome";
 
 describe("getCompactHomeLeadingSpace", () => {
-  it("rests the list low so 4.5 rows show above the composer before scrolling", () => {
+  it("keeps one row of leading space when the region is too short for the band", () => {
     expect(
       getCompactHomeLeadingSpace({
-        regionHeight: 852,
+        regionHeight: 420,
         composerHeight: 188,
-        recentScale: 1,
+        recents: { rowHeight: 60, labelHeight: 24, minimumLeadingSpace: 60 },
       }),
-    ).toBe(314);
+    ).toBe(60);
   });
 
   it("reserves room for larger rows and the heading", () => {
@@ -17,7 +17,7 @@ describe("getCompactHomeLeadingSpace", () => {
       getCompactHomeLeadingSpace({
         regionHeight: 852,
         composerHeight: 188,
-        recentScale: 1.5,
+        recents: { rowHeight: 90, labelHeight: 36, minimumLeadingSpace: 60 },
       }),
     ).toBe(167);
   });
@@ -27,7 +27,11 @@ describe("getCompactHomeLeadingSpace", () => {
       getCompactHomeLeadingSpace({
         regionHeight: 852,
         composerHeight: 188,
-        recentScale: 3.571,
+        recents: {
+          rowHeight: 214.26,
+          labelHeight: 85.704,
+          minimumLeadingSpace: 60,
+        },
       }),
     ).toBe(60);
   });
