@@ -42,6 +42,9 @@ const PROJECT: Project = {
   kind: "standard",
   name: "bb",
   gitRemoteUrl: null,
+  defaultModel: null,
+  defaultPermissionMode: null,
+  defaultEnvironment: null,
   createdAt: 1,
   updatedAt: 1,
 };

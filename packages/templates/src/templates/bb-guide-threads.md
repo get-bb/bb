@@ -78,8 +78,10 @@ Spawning:
     --source-thread <id>           Source thread for a fork
     --source-seq-end <seq>         Fork after the source turn containing this event sequence
 
-  Execution defaults resolve from explicit flags, live parent execution, and
-  remembered project defaults. With no remembered model, bb uses the explicitly
+  Execution defaults resolve from explicit flags, live parent execution, the
+  project's default model and permission mode (bb project update
+  --default-model, --default-permission-mode), and remembered project
+  defaults. With no remembered model, bb uses the explicitly
   requested provider or Codex and resolves its provider-reported default model
   on the target machine (or the first catalog model when none is marked). The product reasoning and permission defaults are
   medium and auto.
@@ -122,10 +124,12 @@ Spawning:
   starts from the last fetched copy and provisioning reports it; an explicit
   origin/<branch> fails instead. refs/remotes/origin/<branch> uses the last
   fetched copy without fetching.
-  With no environment flag, a new thread gets a fresh worktree of the
-  project's default branch (the project checkout when the project has no
-  branch) on the primary host, or on the persistent machine that holds the
-  project's source when the primary host has none. A child of a live thread
+  With no environment flag, a new thread uses the project's default
+  environment (bb project update --default-environment). Without one it gets
+  a fresh worktree of the project's default branch (the project checkout when
+  the project has no branch). Either runs on the primary host, or on the
+  persistent machine that holds the project's source when the primary host
+  has none. A child of a live thread
   in the same project gets a worktree on its parent's machine; a child of an
   unmanaged non-Git folder reuses its parent's environment.
   A provider that runs in the bb server (bb harness) has no environment: its

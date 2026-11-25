@@ -93,6 +93,7 @@ describe("provider management", () => {
           resolveCreateThreadExecutionDefaults(harness.deps.providerRegistry, {
             requestedProviderId: "acp-grok",
             storedDefaults: null,
+            configuredDefault: null,
           }),
         ).toThrow('Provider "acp-grok" is disabled');
 
@@ -153,6 +154,7 @@ describe("provider management", () => {
           harness.deps.providerRegistry,
           {
             requestedProviderId: undefined,
+            configuredDefault: null,
             storedDefaults: {
               providerId: "acp-opencode",
               model: "default",

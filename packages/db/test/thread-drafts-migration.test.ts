@@ -26,6 +26,7 @@ import {
   dropForkHistoryCopyIndex,
   dropQueuedMessageRecheckAtColumn,
   dropProjectFolderSchema,
+  dropProjectThreadDefaultColumns,
   dropThreadSearchOrderIndex,
   rewindThreadFailureKindColumn,
   rewindHostOwnerThreadColumn,
@@ -156,6 +157,7 @@ it.each([false, true])(
       dropPluginMarketplaceEnabledColumn(db);
       dropQueuedMessageRecheckAtColumn(db);
       dropProjectFolderSchema(db);
+      dropProjectThreadDefaultColumns(db);
       dropForkHistoryCopyIndex(db);
       dropEnvironmentHoldColumns(db);
       dropThreadSearchOrderIndex(db);

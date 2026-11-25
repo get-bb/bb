@@ -295,6 +295,7 @@ function restoreThreadsBeforeUsers(db: DbConnection): void {
 const USERS_MIGRATION_WHEN = 1796793724467;
 
 export function dropUsersSchema(db: DbConnection): void {
+  dropProjectThreadDefaultColumns(db);
   db.$client
     .prepare("DELETE FROM __drizzle_migrations WHERE created_at >= ?")
     .run(USERS_MIGRATION_WHEN);
@@ -479,4 +480,19 @@ export function restoreDiffViewedFilesTable(db: DbConnection): void {
       FOREIGN KEY (environment_id) REFERENCES environments(id) ON UPDATE no action ON DELETE cascade
     )
   `);
+}
+
+export function dropProjectThreadDefaultColumns(db: DbConnection): void {
+  const columns = db.$client
+    .prepare<[], { name: string }>("PRAGMA table_info(projects)")
+    .all();
+  for (const name of [
+    "default_model",
+    "default_permission_mode",
+    "default_environment",
+  ]) {
+    if (columns.some((column) => column.name === name)) {
+      db.$client.exec(`ALTER TABLE projects DROP COLUMN ${name}`);
+    }
+  }
 }

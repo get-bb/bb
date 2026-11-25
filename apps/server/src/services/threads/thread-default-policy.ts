@@ -1,13 +1,18 @@
 import { getEnvironmentProvider } from "../plugins/plugin-environment-provider-registry.js";
 import type {
   PermissionMode,
+  ProjectDefaultModel,
   ProjectExecutionDefaults,
   RecordedPermissionMode,
   RecordedThreadExecutionOptions,
   ReasoningLevel,
   ServiceTier,
 } from "@bb/domain";
-import { getEnvironment } from "@bb/db";
+import {
+  getEnvironment,
+  getProject,
+  getProjectSourceOnPersistentHost,
+} from "@bb/db";
 import { DEFAULT_ENVIRONMENT_PROVIDER_ID } from "../environments/environment-provider-ids.js";
 import { DEFAULT_SERVICE_TIER, PERSONAL_PROJECT_ID } from "@bb/domain";
 import type {
@@ -67,6 +72,7 @@ function requireDefaultProviderId(registry: ProviderRegistryService): string {
 }
 
 interface ResolveCreateThreadExecutionDefaultsArgs {
+  configuredDefault: ProjectDefaultModel | null;
   requestedProviderId?: string;
   storedDefaults: ProjectExecutionDefaults | null;
 }
@@ -89,6 +95,8 @@ export interface ThreadExecutionDefaults {
 }
 
 interface ResolveThreadExecutionDefaultsArgs {
+  configuredDefault: ProjectDefaultModel | null;
+  configuredPermissionMode: PermissionMode | null;
   parent: ThreadParentExecution | null;
   projectDefaults: ProjectExecutionDefaults | null;
   providerId: string;
@@ -186,13 +194,17 @@ export function resolveCreateThreadExecutionDefaults(
     registry.get(args.storedDefaults.providerId) !== null
       ? args.storedDefaults.providerId
       : undefined;
+  const configuredProviderId = args.configuredDefault?.providerId;
   const isProductDefault =
-    args.requestedProviderId === undefined && storedProviderId === undefined;
+    args.requestedProviderId === undefined &&
+    configuredProviderId === undefined &&
+    storedProviderId === undefined;
   const defaultCandidates = isProductDefault
     ? listDefaultProviderIdCandidates(registry)
     : [];
   const providerId =
     args.requestedProviderId ??
+    configuredProviderId ??
     storedProviderId ??
     requireDefaultProviderId(registry);
   if (disabled.has(providerId)) {
@@ -238,10 +250,14 @@ export function resolveThreadExecutionDefaults(
     args.projectDefaults?.providerId === args.providerId
       ? args.projectDefaults
       : null;
+  const configured =
+    args.configuredDefault?.providerId === args.providerId
+      ? args.configuredDefault
+      : null;
   const parent =
     args.parent?.providerId === args.providerId ? args.parent.execution : null;
   return {
-    model: parent?.model ?? project?.model ?? null,
+    model: parent?.model ?? configured?.model ?? project?.model ?? null,
     permissionMode:
       args.parent !== null
         ? resolveSupportedPermissionMode(registry, {
@@ -250,13 +266,19 @@ export function resolveThreadExecutionDefaults(
               args.parent.execution.permissionMode,
             ),
           })
-        : (project?.permissionMode ??
-          resolveSupportedPermissionMode(registry, {
-            providerId: args.providerId,
-            preferredPermissionMode: DEFAULT_PERMISSION_MODE,
-          })),
+        : args.configuredPermissionMode !== null
+          ? resolveSupportedPermissionMode(registry, {
+              providerId: args.providerId,
+              preferredPermissionMode: args.configuredPermissionMode,
+            })
+          : (project?.permissionMode ??
+            resolveSupportedPermissionMode(registry, {
+              providerId: args.providerId,
+              preferredPermissionMode: DEFAULT_PERMISSION_MODE,
+            })),
     reasoningLevel:
       parent?.reasoningLevel ??
+      configured?.reasoningLevel ??
       project?.reasoningLevel ??
       DEFAULT_REASONING_LEVEL,
     serviceTier:
@@ -307,6 +329,25 @@ async function projectSourceHasWorktreeBase(
   return inspection.defaultWorktreeBaseBranch !== null;
 }
 
+function configuredProjectDefaultEnvironment(
+  deps: WorkSessionDeps,
+  args: { hostId: string; projectId: string },
+): ResolvedCreateThreadEnvironment | null {
+  const configured =
+    getProject(deps.db, args.projectId)?.defaultEnvironment ?? null;
+  if (configured === null) {
+    return null;
+  }
+  return {
+    type: "provider",
+    environmentProviderId: requireDefaultEnvironmentProvider(
+      configured.environmentProviderId,
+    ),
+    machine: { type: "existing", hostId: args.hostId },
+    inputs: configured.inputs,
+  };
+}
+
 export async function resolveProjectDefaultThreadEnvironment(
   deps: WorkSessionDeps,
   args: { projectId: string; inspectGitCheckout: GitCheckoutInspector },
@@ -326,6 +367,13 @@ export async function resolveProjectDefaultThreadEnvironment(
   }
 
   const hostId = await resolveProjectDefaultHostId(deps, args.projectId);
+  const configured = configuredProjectDefaultEnvironment(deps, {
+    hostId,
+    projectId: args.projectId,
+  });
+  if (configured !== null) {
+    return configured;
+  }
   const source = resolveProjectWorkspaceTarget(deps, {
     hostId,
     projectId: args.projectId,
@@ -472,6 +520,15 @@ export async function resolveCreateThreadEnvironment(
       },
       inputs: worktreeProviderInputs({ kind: "default" }),
     };
+  }
+  if (isImplicitHostDefaultEnvironment(environment)) {
+    const configured = configuredProjectDefaultEnvironment(deps, {
+      hostId: requireHostEnvironmentId(environment),
+      projectId: args.projectId,
+    });
+    if (configured !== null) {
+      return configured;
+    }
   }
   if (
     hasLiveParent &&

@@ -33,6 +33,9 @@ const PERSONAL_PROJECT: Project = {
   kind: "personal",
   name: "Personal",
   gitRemoteUrl: null,
+  defaultModel: null,
+  defaultPermissionMode: null,
+  defaultEnvironment: null,
   createdAt: 1,
   updatedAt: 1,
 };

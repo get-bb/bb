@@ -9,7 +9,12 @@ import {
   isNull,
   placeholder,
 } from "drizzle-orm";
-import { PERSONAL_PROJECT_ID } from "@bb/domain";
+import {
+  PERSONAL_PROJECT_ID,
+  type PermissionMode,
+  type ProjectDefaultEnvironment,
+  type ProjectDefaultModel,
+} from "@bb/domain";
 import type {
   DbConnection,
   DbQueryConnection,
@@ -276,6 +281,9 @@ export function ensurePersonalProject(db: DbConnection) {
 
 export interface UpdateProjectInput {
   name?: string;
+  defaultModel?: ProjectDefaultModel | null;
+  defaultPermissionMode?: PermissionMode | null;
+  defaultEnvironment?: ProjectDefaultEnvironment | null;
 }
 
 export function setProjectGitRemoteUrlIfMissing(
