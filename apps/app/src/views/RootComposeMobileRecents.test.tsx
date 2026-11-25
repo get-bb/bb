@@ -124,6 +124,7 @@ function makeIdleThread(
 
 afterEach(() => {
   cleanup();
+  delete document.documentElement.dataset.bbIosTextScale;
   window.localStorage.clear();
   vi.unstubAllGlobals();
   vi.useRealTimers();
