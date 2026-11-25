@@ -42,9 +42,8 @@ import { usePromptDraftInputThreadIds } from "@/hooks/usePromptDraftStorage";
 import { useThreadListEntryStatus } from "@/hooks/useThreadListEntryStatus";
 import { mobileRecentsCollapsedThreadIdsAtom } from "./mobile-recents-collapse";
 
-const MOBILE_RECENT_ROW_HEIGHT_PX = 60;
-export const MOBILE_RECENT_LABEL_HEIGHT_PX = 24;
-
+const MOBILE_RECENT_ROW_HEIGHT_REM = 3.75;
+const MOBILE_RECENT_LABEL_HEIGHT_REM = 1.5;
 const MOBILE_RECENT_INITIAL_MIN_ROWS = 30;
 const MOBILE_RECENT_PAGE_SIZE = 40;
 const LOADING_ENVIRONMENT_PROVIDER = { status: "loading" } as const;
@@ -53,21 +52,20 @@ const MISSING_ENVIRONMENT_PROVIDER = {
   provider: null,
 } as const;
 
-export const MINIMUM_MOBILE_RECENT_LEADING_SPACE_PX =
-  MOBILE_RECENT_ROW_HEIGHT_PX;
 const MOBILE_RECENT_ROW_STYLE = {
-  height: `calc(${MOBILE_RECENT_ROW_HEIGHT_PX}px * max(1, var(--bb-ios-font-scale, 1)))`,
+  height: `calc(${MOBILE_RECENT_ROW_HEIGHT_REM}rem * max(1, var(--bb-ios-font-scale, 1)))`,
 };
 
-export function readMobileRecentScale(): number {
-  return Math.max(
-    1,
-    Number(document.documentElement.dataset.bbIosTextScale ?? 1),
-  );
-}
-
-export function getMobileRecentRowHeight(scale: number): number {
-  return MOBILE_RECENT_ROW_HEIGHT_PX * scale;
+export function readMobileRecentMetrics() {
+  const root = document.documentElement;
+  const rootFontSize = Number.parseFloat(getComputedStyle(root).fontSize) || 16;
+  const scale = Math.max(1, Number(root.dataset.bbIosTextScale) || 1);
+  const baseRowHeight = MOBILE_RECENT_ROW_HEIGHT_REM * rootFontSize;
+  return {
+    rowHeight: baseRowHeight * scale,
+    labelHeight: MOBILE_RECENT_LABEL_HEIGHT_REM * rootFontSize * scale,
+    minimumLeadingSpace: baseRowHeight,
+  };
 }
 
 type ThreadListEntryComparator = (
@@ -233,19 +231,11 @@ export function getMobileRecentAncestorIds({
   return ancestorIds;
 }
 
-function getFirstPaintMobileRecentRowCount(viewportHeight: number): number {
-  return (
-    Math.ceil(
-      viewportHeight / getMobileRecentRowHeight(readMobileRecentScale()),
-    ) + 1
-  );
-}
-
 function getInitialVisibleRowCount(): number {
-  return Math.max(
-    MOBILE_RECENT_INITIAL_MIN_ROWS,
-    getFirstPaintMobileRecentRowCount(window.innerHeight) + 15,
+  const viewportRows = Math.ceil(
+    window.innerHeight / readMobileRecentMetrics().rowHeight,
   );
+  return Math.max(MOBILE_RECENT_INITIAL_MIN_ROWS, viewportRows + 1 + 15);
 }
 
 export function getMobileRecentThreads({
