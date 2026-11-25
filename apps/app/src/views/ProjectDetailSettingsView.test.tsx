@@ -7,8 +7,14 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import type { Host, ProjectExecutionDefaults } from "@bb/domain";
-import { makeHost } from "@bb/test-helpers/domain-fixtures";
+import type {
+  Host,
+  ProjectDefaultEnvironment,
+  ProjectDefaultModel,
+  ProjectExecutionDefaults,
+} from "@bb/domain";
+import type { SystemEnvironmentProvider } from "@bb/server-contract";
+import { makeHost, makeProviderInfo } from "@bb/test-helpers/domain-fixtures";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sdk } from "@/lib/sdk";
@@ -26,13 +32,14 @@ vi.mock("@/lib/sdk", () => ({
       pathsExist: vi.fn(),
       pickFolder: vi.fn(),
     },
+    environments: { listProviders: vi.fn() },
     projects: {
       defaultExecutionOptions: vi.fn(),
       delete: vi.fn(),
       sources: { add: vi.fn(), delete: vi.fn(), update: vi.fn() },
       update: vi.fn(),
     },
-    system: { config: vi.fn() },
+    system: { config: vi.fn(), executionOptions: vi.fn() },
   },
 }));
 
@@ -72,7 +79,12 @@ interface SourceFixture {
 
 function stubSidebarBootstrapFetch(
   sources: SourceFixture[],
-  options: { status?: number; projectId?: string } = {},
+  options: {
+    defaultEnvironment?: ProjectDefaultEnvironment;
+    defaultModel?: ProjectDefaultModel;
+    status?: number;
+    projectId?: string;
+  } = {},
 ): void {
   const projectId = options.projectId ?? "proj_bb";
   vi.stubGlobal(
@@ -88,6 +100,9 @@ function stubSidebarBootstrapFetch(
                 kind: "standard",
                 name: "bb",
                 gitRemoteUrl: "git@github.com:get-bb/bb.git",
+                defaultModel: options.defaultModel ?? null,
+                defaultPermissionMode: null,
+                defaultEnvironment: options.defaultEnvironment ?? null,
                 createdAt: NOW - 86_400_000,
                 updatedAt: NOW,
                 sources: sources.map((source, index) => ({
@@ -109,6 +124,9 @@ function stubSidebarBootstrapFetch(
               kind: "personal",
               name: "Personal",
               gitRemoteUrl: null,
+              defaultModel: null,
+              defaultPermissionMode: null,
+              defaultEnvironment: null,
               createdAt: NOW,
               updatedAt: NOW,
               sources: [],
@@ -158,7 +176,58 @@ beforeEach(() => {
     path: "/home/me/bb",
   });
   vi.mocked(sdk.projects.defaultExecutionOptions).mockResolvedValue(null);
+  vi.mocked(sdk.environments.listProviders).mockResolvedValue([
+    environmentProvider({ id: "sandbox", displayName: "Sandbox" }),
+    environmentProvider({
+      id: "configurable",
+      displayName: "Configurable",
+      inputs: { type: "object" },
+    }),
+    environmentProvider({
+      id: "personal-workspace",
+      displayName: "Personal workspace",
+      requires: {
+        projectCheckout: false,
+        gitCheckout: false,
+        gitRemote: false,
+        projectless: true,
+      },
+    }),
+  ]);
 });
+
+function environmentProvider(
+  overrides: Partial<SystemEnvironmentProvider> &
+    Pick<SystemEnvironmentProvider, "id" | "displayName">,
+): SystemEnvironmentProvider {
+  return {
+    machineProviderId: null,
+    description: null,
+    icon: "Folder",
+    logoUrl: null,
+    pluginId: overrides.id,
+    acceptsEmptyInputs: true,
+    machineAvailability: {},
+    availability: null,
+    requires: {
+      projectCheckout: false,
+      gitCheckout: false,
+      gitRemote: false,
+      projectless: false,
+    },
+    inputs: null,
+    ...overrides,
+  };
+}
+
+async function pickDefaultEnvironment(label: string | RegExp): Promise<void> {
+  const trigger = await screen.findByRole("button", {
+    name: /Default environment/u,
+  });
+  await waitFor(() => expect(trigger.hasAttribute("disabled")).toBe(false));
+  fireEvent.keyDown(trigger, { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: label }));
+}
 
 afterEach(() => {
   cleanup();
@@ -388,6 +457,102 @@ describe("ProjectDetailSettingsView", () => {
     expect(screen.queryByText(/^No threads have run here yet/u)).toBeNull();
   });
 
+  it("warns when the project's default model is no longer offered", async () => {
+    stubSidebarBootstrapFetch(
+      [{ hostId: "host_primary", path: "/Users/me/bb" }],
+      {
+        defaultModel: {
+          providerId: "codex",
+          model: "gpt-retired",
+          reasoningLevel: "medium",
+        },
+      },
+    );
+    vi.mocked(sdk.system.executionOptions).mockResolvedValue({
+      providers: [makeProviderInfo({ id: "codex", displayName: "Codex" })],
+      models: [
+        {
+          id: "gpt-6-astra",
+          model: "gpt-6-astra",
+          displayName: "GPT-6 Astra",
+          description: "",
+          reasoningDiscovery: "known",
+          supportedReasoningEfforts: [
+            { reasoningEffort: "medium", description: "" },
+          ],
+          defaultReasoningEffort: "medium",
+          isDefault: true,
+        },
+      ],
+      selectedOnlyModels: [],
+      permissionCeiling: "full",
+      modelLoadError: null,
+    });
+
+    renderView();
+
+    expect(
+      await screen.findByRole("region", {
+        name: "Default model is no longer available",
+      }),
+    ).toBeDefined();
+    expect(sdk.projects.update).not.toHaveBeenCalled();
+  });
+
+  it("saves one new default when a model is picked while the save is in flight", async () => {
+    stubSidebarBootstrapFetch(
+      [{ hostId: "host_primary", path: "/Users/me/bb" }],
+      {
+        defaultModel: {
+          providerId: "codex",
+          model: "gpt-6-astra",
+          reasoningLevel: "medium",
+        },
+      },
+    );
+    const model = (id: string, isDefault: boolean) => ({
+      id,
+      model: id,
+      displayName: id,
+      description: "",
+      reasoningDiscovery: "known" as const,
+      supportedReasoningEfforts: [
+        { reasoningEffort: "medium", description: "" },
+      ],
+      defaultReasoningEffort: "medium",
+      isDefault,
+    });
+    vi.mocked(sdk.system.executionOptions).mockResolvedValue({
+      providers: [makeProviderInfo({ id: "codex", displayName: "Codex" })],
+      models: [model("gpt-6-astra", true), model("gpt-6-mini", false)],
+      selectedOnlyModels: [],
+      permissionCeiling: "full",
+      modelLoadError: null,
+    });
+    vi.mocked(sdk.projects.update).mockReturnValue(new Promise(() => {}));
+
+    renderView();
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Provider, model and reasoning",
+      }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /mini/iu }));
+
+    await waitFor(() => {
+      expect(sdk.projects.update).toHaveBeenCalledWith({
+        projectId: "proj_bb",
+        defaultModel: {
+          providerId: "codex",
+          model: "gpt-6-mini",
+          reasoningLevel: "medium",
+        },
+      });
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(sdk.projects.update).toHaveBeenCalledTimes(1);
+  });
+
   it("distinguishes a failed defaults load from an empty one", async () => {
     stubSidebarBootstrapFetch([
       { hostId: "host_primary", path: "/Users/me/bb" },
@@ -402,6 +567,101 @@ describe("ProjectDetailSettingsView", () => {
       await screen.findByText("Couldn't load thread defaults."),
     ).toBeDefined();
     expect(screen.queryByText(/^No threads have run here yet/u)).toBeNull();
+  });
+
+  it.each([
+    {
+      label: "Sandbox",
+      saved: { environmentProviderId: "sandbox", inputs: null },
+    },
+    {
+      label: "Configurable",
+      saved: { environmentProviderId: "configurable", inputs: {} },
+    },
+  ])(
+    "saves $label as the default environment with the inputs it accepts as soon as it is picked",
+    async ({ label, saved }) => {
+      stubSidebarBootstrapFetch([
+        { hostId: "host_primary", path: "/Users/me/bb" },
+      ]);
+      vi.mocked(sdk.projects.update).mockResolvedValue({
+        id: "proj_bb",
+        kind: "standard",
+        name: "bb",
+        gitRemoteUrl: null,
+        createdAt: NOW,
+        updatedAt: NOW,
+        sources: [],
+        defaultModel: null,
+        defaultPermissionMode: null,
+        defaultEnvironment: saved,
+      });
+
+      renderView();
+      await pickDefaultEnvironment(label);
+
+      await waitFor(() =>
+        expect(sdk.projects.update).toHaveBeenCalledWith({
+          projectId: "proj_bb",
+          defaultEnvironment: saved,
+        }),
+      );
+      expect(
+        screen.queryByRole("menuitem", { name: "Personal workspace" }),
+      ).toBeNull();
+    },
+  );
+
+  it("goes back to the built-in default", async () => {
+    stubSidebarBootstrapFetch(
+      [{ hostId: "host_primary", path: "/Users/me/bb" }],
+      {
+        defaultEnvironment: { environmentProviderId: "sandbox", inputs: null },
+      },
+    );
+    vi.mocked(sdk.projects.update).mockResolvedValue({
+      id: "proj_bb",
+      kind: "standard",
+      name: "bb",
+      gitRemoteUrl: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+      sources: [],
+      defaultModel: null,
+      defaultPermissionMode: null,
+      defaultEnvironment: null,
+    });
+
+    renderView();
+    const trigger = await screen.findByRole("button", {
+      name: /Default environment/u,
+    });
+    await waitFor(() => expect(trigger.textContent).toContain("Sandbox"));
+    expect(sdk.projects.update).not.toHaveBeenCalled();
+    await pickDefaultEnvironment(/^Not set/u);
+
+    await waitFor(() =>
+      expect(sdk.projects.update).toHaveBeenCalledWith({
+        projectId: "proj_bb",
+        defaultEnvironment: null,
+      }),
+    );
+  });
+
+  it("puts the picker back on the saved default when saving fails", async () => {
+    stubSidebarBootstrapFetch([
+      { hostId: "host_primary", path: "/Users/me/bb" },
+    ]);
+    vi.mocked(sdk.projects.update).mockRejectedValue(new Error("boom"));
+
+    renderView();
+    await pickDefaultEnvironment("Sandbox");
+
+    const trigger = screen.getByRole("button", {
+      name: /Default environment/u,
+    });
+    await waitFor(() => expect(sdk.projects.update).toHaveBeenCalled());
+    await waitFor(() => expect(trigger.textContent).toContain("Not set"));
   });
 
   it("deletes the project and returns to the list", async () => {

@@ -17,6 +17,7 @@ import {
   dropForkHistoryCopyIndex,
   dropQueuedMessageRecheckAtColumn,
   dropProjectFolderSchema,
+  dropProjectThreadDefaultColumns,
   dropThreadSearchOrderIndex,
   rewindThreadFailureKindColumn,
   rewindThreadPurgeStartedColumn,
@@ -783,6 +784,7 @@ function rewindEnvironmentProvisioningMigration(db: DbConnection): void {
   dropPluginMarketplaceEnabledColumn(db);
   dropQueuedMessageRecheckAtColumn(db);
   dropProjectFolderSchema(db);
+  dropProjectThreadDefaultColumns(db);
   dropForkHistoryCopyIndex(db);
   dropEnvironmentHoldColumns(db);
   dropThreadSearchOrderIndex(db);
@@ -845,6 +847,7 @@ function dropQueuedMessageAttemptColumns(db: DbConnection): void {
   dropPluginMarketplaceEnabledColumn(db);
   dropQueuedMessageRecheckAtColumn(db);
   dropProjectFolderSchema(db);
+  dropProjectThreadDefaultColumns(db);
   dropForkHistoryCopyIndex(db);
   dropEnvironmentHoldColumns(db);
   dropThreadSearchOrderIndex(db);
@@ -939,6 +942,7 @@ function rewindMachineProvidersMigration(db: DbConnection): void {
   dropPluginMarketplaceEnabledColumn(db);
   dropQueuedMessageRecheckAtColumn(db);
   dropProjectFolderSchema(db);
+  dropProjectThreadDefaultColumns(db);
   dropForkHistoryCopyIndex(db);
   dropEnvironmentHoldColumns(db);
   dropThreadSearchOrderIndex(db);
@@ -2755,6 +2759,7 @@ describe("migrate", () => {
       dropPluginMarketplaceEnabledColumn(db);
       dropQueuedMessageRecheckAtColumn(db);
       dropProjectFolderSchema(db);
+      dropProjectThreadDefaultColumns(db);
       dropForkHistoryCopyIndex(db);
       dropEnvironmentHoldColumns(db);
       dropThreadSearchOrderIndex(db);
@@ -3603,6 +3608,7 @@ describe("migrate", () => {
       dropPluginMarketplaceEnabledColumn(db);
       dropQueuedMessageRecheckAtColumn(db);
       dropProjectFolderSchema(db);
+      dropProjectThreadDefaultColumns(db);
       dropForkHistoryCopyIndex(db);
       dropEnvironmentHoldColumns(db);
       dropThreadSearchOrderIndex(db);
@@ -4032,6 +4038,7 @@ describe("migrate", () => {
       dropPluginMarketplaceEnabledColumn(db);
       dropQueuedMessageRecheckAtColumn(db);
       dropProjectFolderSchema(db);
+      dropProjectThreadDefaultColumns(db);
       dropForkHistoryCopyIndex(db);
       dropEnvironmentHoldColumns(db);
       dropThreadSearchOrderIndex(db);

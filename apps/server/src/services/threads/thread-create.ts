@@ -15,6 +15,7 @@ import {
   describeSessionOptionConflict,
   modelSessionOptionConflict,
   type Project,
+  type ReasoningLevel,
   type SessionOptionSelections,
   type Thread,
   type ThreadOriginKind,
@@ -31,11 +32,13 @@ import {
   type ThreadForkPoint,
 } from "./thread-fork-history.js";
 import {
+  loadProjectConfiguredDefault,
   rememberProjectExecutionDefaultsForCreate,
   resolveProjectExecutionDefaultsForCreate,
 } from "./project-execution-defaults.js";
 import { resolvePromptAttachmentReferences } from "../projects/attachments.js";
 import { projectCheckoutPathOnHost } from "../projects/project-workspace.js";
+import { isProjectDefaultModelOffered } from "../projects/project-default-model.js";
 import { appendPluginMentionContext, countMessageSent } from "./thread-send.js";
 import {
   attemptDispatch,
@@ -86,6 +89,7 @@ type ThreadCreateDeps = LoggedPendingInteractionWorkSessionDeps;
 interface CreateProvisioningThreadArgs {
   environmentId: string | null;
   defaultModel: string | null;
+  defaultReasoningLevel: ReasoningLevel;
   fork: ThreadForkPoint | null;
   request: ThreadCreateServiceRequest;
   providerInput?: ThreadCreateServiceRequestInput["input"];
@@ -522,6 +526,7 @@ async function createPendingThreadAndAttemptFirstDispatch(
       ...(args.defaultModel !== null
         ? { defaultModel: args.defaultModel }
         : {}),
+      defaultReasoningLevel: args.defaultReasoningLevel,
       hostId: hostIdForEnvironmentIntent(deps, args.environmentIntent),
       threadId: thread.id,
     };
@@ -714,18 +719,22 @@ export async function createThreadFromRequest(
     }
   }
   await deps.providerRegistry.whenRegistrationsSettled();
-  const {
-    defaultModel: inheritedDefaultModel,
-    providerId,
-    providerFallbackCandidates,
-    requestedModel,
-  } = resolveProjectExecutionDefaultsForCreate(deps, {
+  const configuredDefault = loadProjectConfiguredDefault(
+    deps,
+    requestInput.projectId,
+  );
+  const executionDefaultsArgs = {
     executionInputSources: requestInput.executionInputSources,
     model: requestInput.model,
     parentThread,
     projectId: requestInput.projectId,
     providerId: requestInput.providerId,
+  };
+  let executionDefaults = resolveProjectExecutionDefaultsForCreate(deps, {
+    ...executionDefaultsArgs,
+    configuredDefault,
   });
+  const { providerId, requestedModel } = executionDefaults;
   const {
     originKind: _requestedOriginKind,
     parentThreadId: _requestedParentThreadId,
@@ -817,12 +826,29 @@ export async function createThreadFromRequest(
             request.environment.machine.hostId,
           )
         : undefined;
+  if (
+    executionDefaults.configuredDefaultApplied &&
+    configuredDefault !== null &&
+    childHostId !== null &&
+    !(await isProjectDefaultModelOffered(deps, {
+      ...(modelCatalogCwd !== undefined ? { cwd: modelCatalogCwd } : {}),
+      defaultModel: configuredDefault,
+      hostId: childHostId,
+    }))
+  ) {
+    executionDefaults = resolveProjectExecutionDefaultsForCreate(deps, {
+      ...executionDefaultsArgs,
+      configuredDefault: null,
+    });
+    request.providerId = executionDefaults.providerId;
+  }
+  const inheritedDefaultModel = executionDefaults.defaultModel;
   const catalogDefault = await resolveCatalogDefaultModel(deps, {
     ...(modelCatalogCwd !== undefined ? { cwd: modelCatalogCwd } : {}),
     defaultModel: inheritedDefaultModel,
     hostId: childHostId,
-    providerId,
-    providerFallbackCandidates,
+    providerId: request.providerId,
+    providerFallbackCandidates: executionDefaults.providerFallbackCandidates,
     requestedModel,
   });
   if (catalogDefault !== null) {
@@ -880,6 +906,7 @@ export async function createThreadFromRequest(
     environmentId,
     environmentIntent,
     defaultModel,
+    defaultReasoningLevel: executionDefaults.defaultReasoningLevel,
     fork,
     ...(options.providerInput !== undefined
       ? { providerInput: options.providerInput }

@@ -289,3 +289,18 @@ export function restoreDiffViewedFilesTable(db: DbConnection): void {
     )
   `);
 }
+
+export function dropProjectThreadDefaultColumns(db: DbConnection): void {
+  const columns = db.$client
+    .prepare<[], { name: string }>("PRAGMA table_info(projects)")
+    .all();
+  for (const name of [
+    "default_model",
+    "default_permission_mode",
+    "default_environment",
+  ]) {
+    if (columns.some((column) => column.name === name)) {
+      db.$client.exec(`ALTER TABLE projects DROP COLUMN ${name}`);
+    }
+  }
+}

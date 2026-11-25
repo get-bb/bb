@@ -7,7 +7,10 @@ import {
   noopNotifier,
   upsertHost,
 } from "../src/index.js";
-import { rewindThreadFailureKindColumn } from "./helpers/rewind.js";
+import {
+  dropProjectThreadDefaultColumns,
+  rewindThreadFailureKindColumn,
+} from "./helpers/rewind.js";
 
 const ADDITIONAL_PATH_ENTRIES_MIGRATION_TIMESTAMP = 1795550504908;
 
@@ -35,6 +38,7 @@ it("turns each recorded additional path into an entry that replaces nothing, in 
       .prepare("DELETE FROM __drizzle_migrations WHERE created_at >= ?")
       .run(ADDITIONAL_PATH_ENTRIES_MIGRATION_TIMESTAMP);
     rewindThreadFailureKindColumn(db);
+    dropProjectThreadDefaultColumns(db);
     db.$client
       .prepare("UPDATE environments SET additional_paths = ? WHERE id = ?")
       .run(JSON.stringify(["/work/b", "/work/a"]), withFolders.id);

@@ -36,6 +36,8 @@ import type {
   PendingInteractionStatus,
   PermissionMode,
   PromptHistoryScope,
+  ProjectDefaultEnvironment,
+  ProjectDefaultModel,
   ProjectSourceType,
   QueuedMessagePayloadKind,
   QueuedMessageWaitHolder,
@@ -185,6 +187,15 @@ export const projects = sqliteTable(
     kind: text("kind").$type<ProjectKind>().notNull().default("standard"),
     name: text("name").notNull(),
     gitRemoteUrl: text("git_remote_url"),
+    defaultModel: text("default_model", {
+      mode: "json",
+    }).$type<ProjectDefaultModel>(),
+    defaultPermissionMode: text(
+      "default_permission_mode",
+    ).$type<PermissionMode>(),
+    defaultEnvironment: text("default_environment", {
+      mode: "json",
+    }).$type<ProjectDefaultEnvironment>(),
     sortKey: text("sort_key").notNull().default("V"),
     deletedAt: integer("deleted_at"),
     createdAt: integer("created_at").notNull(),

@@ -8,6 +8,7 @@ import {
   PromptInput,
   PromptMode,
   PermissionEscalation,
+  ReasoningLevel,
   ResolvedThreadExecutionOptions,
   RuntimeThreadExecutionOptions,
   Thread,
@@ -145,6 +146,7 @@ interface RuntimeExecutionOptionsArgs {
 
 interface BuildExecutionOptionsArgs {
   defaultModel?: string;
+  defaultReasoningLevel?: ReasoningLevel;
   hostId?: string | null;
   threadId: string;
 }
@@ -293,6 +295,9 @@ export async function buildExecutionOptions(
   const plan = await resolveExistingThreadExecutionPlan(deps, {
     ...(args.defaultModel !== undefined
       ? { defaultModel: args.defaultModel }
+      : {}),
+    ...(args.defaultReasoningLevel !== undefined
+      ? { defaultReasoningLevel: args.defaultReasoningLevel }
       : {}),
     ...(args.hostId !== undefined ? { hostId: args.hostId } : {}),
     executionSource: "client/turn/requested",

@@ -35,6 +35,9 @@ import {
   pluralize,
 } from "@/components/settings/ProjectsSettingsSection";
 import { PageShell } from "@/components/ui/page-shell.js";
+import { ProjectDefaultEnvironmentSetting } from "@/components/settings/ProjectDefaultEnvironmentSetting";
+import { ProjectDefaultModelSetting } from "@/components/settings/ProjectDefaultModelSetting";
+import { ProjectDefaultPermissionModeSetting } from "@/components/settings/ProjectDefaultPermissionModeSetting";
 import {
   SettingsBadge,
   SettingsDetailRow,
@@ -77,7 +80,7 @@ const FOLDERS_DESCRIPTION =
   "Where this project lives on each machine, plus extra folders its threads there can also read and write. A machine needs a main folder before it can run threads for this project. Folder changes apply from each thread's next turn.";
 
 const DEFAULTS_DESCRIPTION =
-  "What new threads in this project start with. bb remembers the last options you used here.";
+  "What new threads in this project start with when no options are chosen, such as the ones agents and the CLI start. The New thread composer keeps the options you last picked in it and starts from these only when it has none. Without a default, bb uses the last options used here.";
 
 interface FolderItemProps {
   path: string;
@@ -657,33 +660,60 @@ export function ProjectDetailSettingsView() {
           title="Thread defaults"
           description={DEFAULTS_DESCRIPTION}
         >
-          {defaultsQuery.isError ? (
-            <p className="text-sm text-destructive" role="alert">
-              Couldn't load thread defaults.
-            </p>
-          ) : defaultsQuery.isPending ? (
-            <p className="text-sm text-muted-foreground">Loading…</p>
-          ) : defaults === null ? (
-            <p className="text-sm text-muted-foreground">
-              No threads have run here yet. The first thread's options become
-              the defaults.
-            </p>
-          ) : (
-            <SettingsRowList>
-              <SettingsDetailRow label="Provider">
-                <span>{defaults.providerId}</span>
+          <ProjectDefaultModelSetting
+            defaultModel={project.defaultModel}
+            projectId={project.id}
+            rememberedDefaults={defaults}
+          >
+            <ProjectDefaultPermissionModeSetting
+              defaultPermissionMode={project.defaultPermissionMode}
+              projectId={project.id}
+            />
+            <ProjectDefaultEnvironmentSetting
+              projectId={project.id}
+              saved={project.defaultEnvironment}
+              inputsHostId={
+                primaryHostId !== null &&
+                findLocalPathProjectSourceForHost(sources, primaryHostId) !==
+                  undefined
+                  ? primaryHostId
+                  : (sources[0]?.hostId ?? primaryHostId)
+              }
+            />
+            {defaultsQuery.isError ? (
+              <SettingsDetailRow label="Last used">
+                <span className="text-destructive" role="alert">
+                  Couldn't load thread defaults.
+                </span>
               </SettingsDetailRow>
-              <SettingsDetailRow label="Model">
-                <span className="font-mono text-xs">{defaults.model}</span>
+            ) : defaultsQuery.isPending ? (
+              <SettingsDetailRow label="Last used">
+                <span>Loading…</span>
               </SettingsDetailRow>
-              <SettingsDetailRow label="Permission mode">
-                <span>{permissionLabel}</span>
+            ) : defaults === null ? (
+              <SettingsDetailRow label="Last used">
+                <span>
+                  No threads have run here yet. The first thread's options
+                  become the last-used options.
+                </span>
               </SettingsDetailRow>
-              <SettingsDetailRow label="Reasoning">
-                <span>{defaults.reasoningLevel}</span>
-              </SettingsDetailRow>
-            </SettingsRowList>
-          )}
+            ) : (
+              <>
+                <SettingsDetailRow label="Last-used provider">
+                  <span>{defaults.providerId}</span>
+                </SettingsDetailRow>
+                <SettingsDetailRow label="Last-used model">
+                  <span className="font-mono text-xs">{defaults.model}</span>
+                </SettingsDetailRow>
+                <SettingsDetailRow label="Last-used reasoning">
+                  <span>{defaults.reasoningLevel}</span>
+                </SettingsDetailRow>
+                <SettingsDetailRow label="Last-used permission mode">
+                  <span>{permissionLabel}</span>
+                </SettingsDetailRow>
+              </>
+            )}
+          </ProjectDefaultModelSetting>
         </SettingsSection>
 
         <SettingsSection title="Project information">

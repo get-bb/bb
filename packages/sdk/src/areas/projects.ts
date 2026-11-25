@@ -277,7 +277,16 @@ export interface ProjectsArea {
 
 function projectUpdateJson(args: ProjectUpdateArgs): UpdateProjectRequest {
   return {
-    name: args.name,
+    ...(args.name !== undefined ? { name: args.name } : {}),
+    ...(args.defaultModel !== undefined
+      ? { defaultModel: args.defaultModel }
+      : {}),
+    ...(args.defaultPermissionMode !== undefined
+      ? { defaultPermissionMode: args.defaultPermissionMode }
+      : {}),
+    ...(args.defaultEnvironment !== undefined
+      ? { defaultEnvironment: args.defaultEnvironment }
+      : {}),
   };
 }
 
