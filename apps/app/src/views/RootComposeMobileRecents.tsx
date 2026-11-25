@@ -42,11 +42,9 @@ import { usePromptDraftInputThreadIds } from "@/hooks/usePromptDraftStorage";
 import { useThreadListEntryStatus } from "@/hooks/useThreadListEntryStatus";
 import { mobileRecentsCollapsedThreadIdsAtom } from "./mobile-recents-collapse";
 
-export const MOBILE_RECENT_ROW_HEIGHT_PX = 60;
+const MOBILE_RECENT_ROW_HEIGHT_PX = 60;
 export const MOBILE_RECENT_LABEL_HEIGHT_PX = 24;
 
-const MOBILE_RECENT_ROW_HEIGHT_CLASS =
-  "h-[calc(var(--spacing)*15*max(1,var(--bb-ios-font-scale,1)))]";
 const MOBILE_RECENT_INITIAL_MIN_ROWS = 30;
 const MOBILE_RECENT_PAGE_SIZE = 40;
 const LOADING_ENVIRONMENT_PROVIDER = { status: "loading" } as const;
@@ -54,6 +52,23 @@ const MISSING_ENVIRONMENT_PROVIDER = {
   status: "loaded",
   provider: null,
 } as const;
+
+export const MINIMUM_MOBILE_RECENT_LEADING_SPACE_PX =
+  MOBILE_RECENT_ROW_HEIGHT_PX;
+const MOBILE_RECENT_ROW_STYLE = {
+  height: `calc(${MOBILE_RECENT_ROW_HEIGHT_PX}px * max(1, var(--bb-ios-font-scale, 1)))`,
+};
+
+export function readMobileRecentScale(): number {
+  return Math.max(
+    1,
+    Number(document.documentElement.dataset.bbIosTextScale ?? 1),
+  );
+}
+
+export function getMobileRecentRowHeight(scale: number): number {
+  return MOBILE_RECENT_ROW_HEIGHT_PX * scale;
+}
 
 type ThreadListEntryComparator = (
   left: ThreadListEntry,
@@ -218,14 +233,18 @@ export function getMobileRecentAncestorIds({
   return ancestorIds;
 }
 
-function getFirstPaintMobileRecentRowCount(): number {
-  return Math.ceil(window.innerHeight / MOBILE_RECENT_ROW_HEIGHT_PX) + 1;
+function getFirstPaintMobileRecentRowCount(viewportHeight: number): number {
+  return (
+    Math.ceil(
+      viewportHeight / getMobileRecentRowHeight(readMobileRecentScale()),
+    ) + 1
+  );
 }
 
 function getInitialVisibleRowCount(): number {
   return Math.max(
     MOBILE_RECENT_INITIAL_MIN_ROWS,
-    getFirstPaintMobileRecentRowCount() + 15,
+    getFirstPaintMobileRecentRowCount(window.innerHeight) + 15,
   );
 }
 
@@ -314,10 +333,12 @@ const MobileRecentThreadRow = memo(function MobileRecentThreadRow({
             link !== null &&
             touch.clientX < link.getBoundingClientRect().left;
         }}
-        style={{ paddingLeft: getSidebarThreadRowPaddingLeft(depth) }}
+        style={{
+          ...MOBILE_RECENT_ROW_STYLE,
+          paddingLeft: getSidebarThreadRowPaddingLeft(depth),
+        }}
         className={cn(
           "flex select-none items-center gap-2.5 rounded-md pr-2",
-          MOBILE_RECENT_ROW_HEIGHT_CLASS,
           highlighted && "bg-surface-selected",
         )}
       >
@@ -364,10 +385,7 @@ const MobileRecentThreadRow = memo(function MobileRecentThreadRow({
               event.preventDefault();
             }
           }}
-          className={cn(
-            "flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-            MOBILE_RECENT_ROW_HEIGHT_CLASS,
-          )}
+          className="flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-md text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           <span className="min-w-0 flex-1 space-y-0.5">
             <span className="flex min-w-0 items-center gap-1.5">
@@ -521,10 +539,8 @@ export function RootComposeMobileRecents({
       {showCreatingRow ? (
         <div
           role="status"
-          className={cn(
-            "flex items-center gap-2.5 rounded-md px-2 text-sm text-muted-foreground",
-            MOBILE_RECENT_ROW_HEIGHT_CLASS,
-          )}
+          className="flex items-center gap-2.5 rounded-md px-2 text-sm text-muted-foreground"
+          style={MOBILE_RECENT_ROW_STYLE}
         >
           <span className="min-w-0 flex-1 truncate">Creating thread</span>
           <span className="flex size-6 shrink-0 items-center justify-center">
