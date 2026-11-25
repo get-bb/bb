@@ -45,7 +45,8 @@ import { mobileRecentsCollapsedThreadIdsAtom } from "./mobile-recents-collapse";
 export const MOBILE_RECENT_ROW_HEIGHT_PX = 60;
 export const MOBILE_RECENT_LABEL_HEIGHT_PX = 24;
 
-const MOBILE_RECENT_ROW_HEIGHT_CLASS = "h-15";
+const MOBILE_RECENT_ROW_HEIGHT_CLASS =
+  "h-[calc(var(--spacing)*15*max(1,var(--bb-ios-font-scale,1)))]";
 const MOBILE_RECENT_INITIAL_MIN_ROWS = 30;
 const MOBILE_RECENT_PAGE_SIZE = 40;
 const LOADING_ENVIRONMENT_PROVIDER = { status: "loading" } as const;
