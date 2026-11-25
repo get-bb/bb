@@ -22,6 +22,7 @@ import {
   dropForkHistoryCopyIndex,
   dropQueuedMessageRecheckAtColumn,
   dropProjectFolderSchema,
+  dropProjectThreadDefaultColumns,
   dropThreadSearchOrderIndex,
   rewindThreadFailureKindColumn,
   rewindHostOwnerThreadColumn,
@@ -84,6 +85,7 @@ function upgradeDatabase(overrides: AppKeybindingOverrides | undefined) {
   dropPluginMarketplaceEnabledColumn(db);
   dropQueuedMessageRecheckAtColumn(db);
   dropProjectFolderSchema(db);
+  dropProjectThreadDefaultColumns(db);
   dropForkHistoryCopyIndex(db);
   dropEnvironmentHoldColumns(db);
   dropThreadSearchOrderIndex(db);

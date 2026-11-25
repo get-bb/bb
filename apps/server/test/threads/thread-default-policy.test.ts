@@ -93,6 +93,7 @@ describe("resolveCreateThreadExecutionDefaults", () => {
     expect(
       resolveCreateThreadExecutionDefaults(userRegistry, {
         storedDefaults: null,
+        configuredDefault: null,
       }).providerId,
     ).toBe("pi");
 
@@ -100,12 +101,14 @@ describe("resolveCreateThreadExecutionDefaults", () => {
     expect(
       resolveCreateThreadExecutionDefaults(userRegistry, {
         storedDefaults: null,
+        configuredDefault: null,
       }).providerId,
     ).toBe("codex");
     preferences.defaultProviderId = "not-installed";
     expect(
       resolveCreateThreadExecutionDefaults(userRegistry, {
         storedDefaults: null,
+        configuredDefault: null,
       }).providerId,
     ).toBe("pi");
   });
@@ -123,6 +126,7 @@ describe("resolveCreateThreadExecutionDefaults", () => {
     expect(
       resolveCreateThreadExecutionDefaults(userRegistry, {
         storedDefaults: null,
+        configuredDefault: null,
       }).providerFallbackCandidates,
     ).toEqual([
       "pi",
@@ -141,6 +145,7 @@ describe("resolveCreateThreadExecutionDefaults", () => {
       resolveCreateThreadExecutionDefaults(registry, {
         requestedProviderId: "codex",
         storedDefaults: null,
+        configuredDefault: null,
       }).providerFallbackCandidates,
     ).toEqual([]);
   });
@@ -149,6 +154,7 @@ describe("resolveCreateThreadExecutionDefaults", () => {
     expect(
       resolveCreateThreadExecutionDefaults(registry, {
         requestedProviderId: "pi",
+        configuredDefault: null,
         storedDefaults: makeDefaults({
           providerId: "codex",
           model: "gpt-5.5",
@@ -163,10 +169,14 @@ describe("resolveCreateThreadExecutionDefaults", () => {
   it("falls back to the product default when the stored provider is no longer registered", () => {
     expect(
       resolveCreateThreadExecutionDefaults(registry, {
+        configuredDefault: null,
         storedDefaults: makeDefaults({ providerId: "acp-removed-plugin" }),
       }),
     ).toEqual(
-      resolveCreateThreadExecutionDefaults(registry, { storedDefaults: null }),
+      resolveCreateThreadExecutionDefaults(registry, {
+        storedDefaults: null,
+        configuredDefault: null,
+      }),
     );
   });
 
@@ -179,6 +189,7 @@ describe("resolveCreateThreadExecutionDefaults", () => {
     expect(
       resolveCreateThreadExecutionDefaults(degradedRegistry, {
         storedDefaults: null,
+        configuredDefault: null,
       }),
     ).toEqual({
       providerId: "claude-code",
@@ -204,6 +215,7 @@ describe("resolveCreateThreadExecutionDefaults", () => {
       resolveCreateThreadExecutionDefaults(degradedRegistry, {
         requestedProviderId: "codex",
         storedDefaults: null,
+        configuredDefault: null,
       }),
     ).toThrow(/Codex is unavailable because its provider plugin failed/u);
   });

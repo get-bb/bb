@@ -1,9 +1,15 @@
 import {
+  getProject,
   getProjectExecutionDefaults,
   getThread,
   upsertProjectExecutionDefaults,
 } from "@bb/db";
-import type { ResolvedThreadExecutionOptions, Thread } from "@bb/domain";
+import type {
+  ProjectDefaultModel,
+  ReasoningLevel,
+  ResolvedThreadExecutionOptions,
+  Thread,
+} from "@bb/domain";
 import type { NewThreadExecution } from "@bb/server-contract";
 import { ApiError } from "../../errors.js";
 import type { AppDeps, LoggedWorkSessionDeps } from "../../types.js";
@@ -34,6 +40,7 @@ interface RememberProjectExecutionDefaultsForCreateArgs {
 }
 
 interface ResolveProjectExecutionDefaultsForCreateArgs {
+  configuredDefault: ProjectDefaultModel | null;
   executionInputSources?: ThreadCreateServiceRequestInput["executionInputSources"];
   model?: ThreadCreateServiceRequestInput["model"];
   parentThread: Thread | null;
@@ -42,7 +49,9 @@ interface ResolveProjectExecutionDefaultsForCreateArgs {
 }
 
 interface ResolvedProjectExecutionDefaultsForCreate {
+  configuredDefaultApplied: boolean;
   defaultModel: string | null;
+  defaultReasoningLevel: ReasoningLevel;
   providerId: string;
   providerFallbackCandidates: readonly string[];
   requestedModel: string | null;
@@ -84,11 +93,25 @@ function loadThreadParentExecution(
     : { execution, providerId: parentThread.providerId };
 }
 
+export function loadProjectConfiguredDefault(
+  deps: Pick<AppDeps, "db" | "providerRegistry">,
+  projectId: string,
+): ProjectDefaultModel | null {
+  const configured = getProject(deps.db, projectId)?.defaultModel ?? null;
+  return configured !== null &&
+    isSelectableProvider(deps.providerRegistry, configured.providerId)
+    ? configured
+    : null;
+}
+
 export function loadThreadExecutionDefaults(
   deps: Pick<AppDeps, "db" | "providerRegistry">,
   thread: Pick<Thread, "parentThreadId" | "projectId" | "providerId">,
 ): ThreadExecutionDefaults {
   return resolveThreadExecutionDefaults(deps.providerRegistry, {
+    configuredDefault: loadProjectConfiguredDefault(deps, thread.projectId),
+    configuredPermissionMode:
+      getProject(deps.db, thread.projectId)?.defaultPermissionMode ?? null,
     parent: loadThreadParentExecution(
       deps,
       thread.parentThreadId === null
@@ -158,15 +181,25 @@ export function resolveProjectExecutionDefaultsForCreate(
         isSelectableProvider(deps.providerRegistry, parent.providerId)
           ? parent.providerId
           : undefined),
+      configuredDefault: args.configuredDefault,
       storedDefaults,
     });
+  const defaults = resolveThreadExecutionDefaults(deps.providerRegistry, {
+    configuredDefault: args.configuredDefault,
+    configuredPermissionMode:
+      getProject(deps.db, args.projectId)?.defaultPermissionMode ?? null,
+    parent,
+    projectDefaults: storedDefaults,
+    providerId,
+  });
 
   return {
-    defaultModel: resolveThreadExecutionDefaults(deps.providerRegistry, {
-      parent,
-      projectDefaults: storedDefaults,
-      providerId,
-    }).model,
+    configuredDefaultApplied:
+      requestedModel === undefined &&
+      args.configuredDefault?.providerId === providerId &&
+      defaults.model === args.configuredDefault.model,
+    defaultModel: defaults.model,
+    defaultReasoningLevel: defaults.reasoningLevel,
     providerId,
     providerFallbackCandidates,
     requestedModel: requestedModel ?? null,
