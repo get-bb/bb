@@ -27,6 +27,7 @@ import {
   declineSameMachineWebSocketCompression,
   WEB_SOCKET_COMPRESSION,
 } from "./ws/compression.js";
+import { guardWebSocketUpgrade } from "./ws/upgrade-error-guard.js";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { performance } from "node:perf_hooks";
@@ -462,8 +463,17 @@ export function createApp(
   options?: CreateAppOptions,
 ): ServerApp {
   const app = new Hono();
-  const { injectWebSocket, upgradeWebSocket, wss } = createNodeWebSocket({
+  const {
+    injectWebSocket: rawInjectWebSocket,
+    upgradeWebSocket,
+    wss,
+  } = createNodeWebSocket({
     app,
+  });
+  const injectWebSocket = guardWebSocketUpgrade({
+    injectWebSocket: rawInjectWebSocket,
+    logger: deps.logger,
+    wss,
   });
   wss.options.perMessageDeflate = WEB_SOCKET_COMPRESSION;
   const slowApiRequestLogThresholdMs =
