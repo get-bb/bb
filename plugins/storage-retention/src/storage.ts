@@ -271,8 +271,14 @@ function leftoverEnvironments(retired: Environment[], threads: Thread[]) {
   );
   return retired.filter((env) => !occupied.has(env.id));
 }
-const interruptedCleanup = (env: Environment) =>
+const needsRecoveryCleanup = (env: Environment) =>
   env.lifecycle.teardown?.needsRecovery === true;
+const isInterruptedTeardownMessage = (message: string | undefined) =>
+  message !== undefined &&
+  /after interruption|cleanup did not complete/iu.test(message);
+const interruptedCleanup = (env: Environment) =>
+  needsRecoveryCleanup(env) &&
+  isInterruptedTeardownMessage(env.lifecycle.teardown?.message);
 type LeftoverCleanup = HostStorageLeftoverWorktree["cleanup"];
 function leftoverFailure(error: unknown): LeftoverCleanup {
   const text = error instanceof Error ? error.message : String(error);
@@ -665,7 +671,14 @@ export function createStorage(
                 leftoverCleanups.get(env.id) ??
                 (interruptedCleanup(env)
                   ? { state: "interrupted" as const }
-                  : { state: "retrying" as const }),
+                  : needsRecoveryCleanup(env)
+                    ? {
+                        state: "failed" as const,
+                        message:
+                          env.lifecycle.teardown?.message ??
+                          "Environment cleanup failed",
+                      }
+                    : { state: "retrying" as const }),
             },
           ]
         : [];
@@ -1809,14 +1822,14 @@ export function createStorage(
       const environments = (
         await readLeftoverEnvironments(await readEnvironments(hostId))
       ).filter((env) => !interruptedOnly || interruptedCleanup(env));
-      const interruptedPaths = environments.flatMap((env) =>
-        interruptedCleanup(env) ? environmentPaths(env) : [],
+      const recoveryPaths = environments.flatMap((env) =>
+        needsRecoveryCleanup(env) ? environmentPaths(env) : [],
       );
       const changes = new Map<string, number>();
-      for (let offset = 0; offset < interruptedPaths.length; offset += 100) {
+      for (let offset = 0; offset < recoveryPaths.length; offset += 100) {
         const { checkouts } = await worker.call(
           "inspectCheckouts",
-          { paths: interruptedPaths.slice(offset, offset + 100) },
+          { paths: recoveryPaths.slice(offset, offset + 100) },
           { hostId, signal: lifecycle.signal },
         );
         for (const checkout of checkouts)
@@ -1828,7 +1841,7 @@ export function createStorage(
       const failed: { environmentId: string; message: string }[] = [];
       for (const env of environments) {
         lifecycle.signal.throwIfAborted();
-        const recover = interruptedCleanup(env);
+        const recover = needsRecoveryCleanup(env);
         const changedCounts = recover
           ? environmentPaths(env).flatMap((path) => {
               const count = changes.get(path);

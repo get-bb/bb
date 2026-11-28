@@ -3407,6 +3407,111 @@ it("recovers interrupted checkouts without uncommitted changes and explains the 
   }
 });
 
+it("limits scheduled leftover-worktree-recovery to interrupted cleanups and skips permanent needs-recovery failures", async () => {
+  type Environment = Awaited<
+    ReturnType<BbPluginApi["sdk"]["environments"]["list"]>
+  >[number];
+  const makeLeftover = (
+    id: string,
+    teardown: { needsRecovery: boolean; message: string },
+  ): Environment => ({
+    id,
+    name: null,
+    projectId: "proj_work",
+    hostId: "host_test",
+    path: `/worktrees/${id}`,
+    additionalPaths: [],
+    isGitRepo: false,
+    isWorktree: false,
+    branchName: null,
+    baseBranch: null,
+    defaultBranch: null,
+    mergeBaseBranch: null,
+    status: "error",
+    environmentProviderId: "bb--environment-personal-workspace",
+    environmentProviderSelection: null,
+    environmentProviderInstanceKey: null,
+    lifecycle: {
+      phase: "teardown",
+      retireAt: null,
+      teardown: {
+        status: "failed",
+        attempt: 5,
+        ...teardown,
+      },
+    },
+    hostLifecycle: "active",
+    managed: true,
+    heldBy: null,
+    statusMessage: null,
+    workspaceProvisionType: "personal",
+    createdAt: 0,
+    updatedAt: 0,
+  });
+  const cleaned: { environmentId: string; recover: boolean | undefined }[] = [];
+  const host = createFakePluginHost({
+    pluginId: "storage-retention",
+    experimental_hostEntry: true,
+    experimental_callHostRpc: async (call) => {
+      if (call.method !== "inspectCheckouts")
+        throw new Error(`Unexpected host method ${call.method}`);
+      const { paths } = hostStorageContract.inspectCheckouts.input.parse(
+        call.input,
+      );
+      return {
+        checkouts: paths.map((path) => ({ path, state: "clean" })),
+      };
+    },
+    sdk: {
+      hosts: {
+        list: async () => [
+          makeHostResponse({ id: "host_test", status: "connected" }),
+        ],
+        get: async () =>
+          makeHostResponse({ id: "host_test", status: "connected" }),
+      },
+      environments: {
+        list: async () => [
+          makeLeftover("env_interrupted", {
+            needsRecovery: true,
+            message:
+              "Needs recovery: Environment hook outcome is unknown after interruption. Inspect the workspace, then run bb environment cleanup env_interrupted --recover.",
+          }),
+          makeLeftover("env_eacces", {
+            needsRecovery: true,
+            message:
+              "Needs recovery: EACCES: permission denied, unlink '/workspaces/thr_x/.module-cache/go.mod'. Inspect the workspace, then run bb environment cleanup env_eacces --recover.",
+          }),
+        ],
+        experimental_cleanup: async ({ environmentId, recover }) => {
+          cleaned.push({ environmentId, recover });
+          return null;
+        },
+      },
+      threads: { list: async () => [] },
+    },
+  });
+  try {
+    plugin(host.bb);
+    await host.harness.behavior.runSchedule("leftover-worktree-recovery");
+    expect(cleaned).toEqual([
+      { environmentId: "env_interrupted", recover: true },
+    ]);
+
+    cleaned.length = 0;
+    await host.harness.callRpc("retryWorktreeCleanup", {
+      hostId: "host_test",
+      includeUncommitted: false,
+    });
+    expect(cleaned).toEqual([
+      { environmentId: "env_interrupted", recover: true },
+      { environmentId: "env_eacces", recover: true },
+    ]);
+  } finally {
+    await host.harness.dispose();
+  }
+});
+
 it("clears already archived threads when deleting storage on archive is turned on", async () => {
   const threads = [
     makeThreadResponse({ id: "thr_archived", status: "idle", archivedAt: 1 }),
