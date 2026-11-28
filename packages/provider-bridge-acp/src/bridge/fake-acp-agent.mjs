@@ -126,6 +126,9 @@
  * - "ask-form-too-large"         → ask a form with more fields than bb shows
  * - "request-permission-reject-only"
  *                                → ask permission offering only reject options
+ * - "request-mcp-tool-permission:<name>"
+ *                                → ask permission for an MCP tool named <name>,
+ *                                  in the shape agy sends (name, "Run <name>")
  */
 
 import { spawn } from "node:child_process";
@@ -690,6 +693,33 @@ async function handlePrompt(message) {
         notifyUpdate(compactionUpdate("cmp-idle", "completed"));
       }, UNPROMPTED_DELAY_MS * 4);
     }, UNPROMPTED_DELAY_MS);
+  } else if (text.includes("request-mcp-tool-permission:")) {
+    const name = /request-mcp-tool-permission:(\S+)/.exec(text)?.[1] ?? "";
+    let outcome = "cancelled";
+    try {
+      const result = await requestClient("session/request_permission", {
+        sessionId: activeSessionId,
+        toolCall: {
+          toolCallId: `mcp-tool-${name}`,
+          name,
+          title: `Run ${name}`,
+          kind: "other",
+          status: "pending",
+          rawInput: { spec: "x" },
+        },
+        options: [
+          { optionId: "allow", name: "Allow", kind: "allow_once" },
+          { optionId: "deny", name: "Deny", kind: "reject_once" },
+        ],
+      });
+      outcome =
+        result?.outcome?.outcome === "selected"
+          ? result.outcome.optionId
+          : "cancelled";
+    } catch {
+      outcome = "error";
+    }
+    notifyUpdate(messageChunk(`permission:${outcome}`));
   } else if (text.includes("request-external-directory-permission")) {
     // opencode's external_directory permission: the running edit tool asks
     // with the generic kind "other", a bare directory title, and

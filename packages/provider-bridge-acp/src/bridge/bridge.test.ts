@@ -3408,6 +3408,92 @@ describe("acp bridge", () => {
     expect(agentMessageTexts()).toContain("permission:no");
   });
 
+  it("allows the agent's own requests for bb-bridge tools without asking the runtime", async () => {
+    const checkUi = {
+      name: "check_ui",
+      description: "Validate a UI spec.",
+      inputSchema: { type: "object", properties: { spec: { type: "string" } } },
+    };
+    const forwardedPermissions = () =>
+      output.messages.filter(
+        (message) =>
+          message.method === "interaction/request" && message.id !== undefined,
+      );
+    const runTurn = async (providerThreadId: string, name: string) => {
+      const forwardedBefore = forwardedPermissions().length;
+      const completedBefore = threadEventsOfType("turn/completed").length;
+      sendTurnRequest("turn/start", providerThreadId, {
+        options: executionOptions({ permissionMode: "accept-edits" }),
+        input: [
+          {
+            type: "text",
+            text: `request-mcp-tool-permission:${name}`,
+            mentions: [],
+          },
+        ],
+      });
+      await waitFor(
+        () =>
+          forwardedPermissions().length > forwardedBefore ||
+          threadEventsOfType("turn/completed").length > completedBefore
+            ? true
+            : undefined,
+        "forwarded permission or turn/completed",
+      );
+      const forwarded = forwardedPermissions()[forwardedBefore];
+      if (forwarded !== undefined) {
+        handleLine(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: forwarded.id,
+            result: { decision: "deny", grantedPermissions: null },
+          }),
+        );
+      }
+      await waitFor(
+        () =>
+          threadEventsOfType("turn/completed").length > completedBefore
+            ? true
+            : undefined,
+        "next turn/completed thread event",
+      );
+      return {
+        asked: forwarded !== undefined,
+        reply: agentMessageTexts().at(-1),
+      };
+    };
+
+    const withTools = await startThread({
+      permissionMode: "accept-edits",
+      permissionEscalation: "ask",
+      dynamicTools: [checkUi],
+    });
+    expect(
+      await runTurn(withTools.providerThreadId, "mcp_bb-bridge_check_ui"),
+    ).toEqual({ asked: false, reply: "permission:allow" });
+    expect(
+      await runTurn(withTools.providerThreadId, "mcp__bb-bridge__check_ui"),
+    ).toEqual({ asked: false, reply: "permission:allow" });
+    for (const name of [
+      "mcp_other_check_ui",
+      "mcp_bb-bridge_delete_everything",
+      "check_ui",
+    ]) {
+      expect(await runTurn(withTools.providerThreadId, name)).toEqual({
+        asked: true,
+        reply: "permission:deny",
+      });
+    }
+
+    const withoutTools = await startThread({
+      permissionMode: "accept-edits",
+      permissionEscalation: "ask",
+    });
+    expect(
+      await runTurn(withoutTools.providerThreadId, "mcp_bb-bridge_check_ui"),
+    ).toEqual({ asked: true, reply: "permission:deny" });
+  });
+
   it("tells the runtime it stopped waiting on a forwarded permission when the session stops", async () => {
     const { providerThreadId } = await startThread({
       permissionMode: "accept-edits",

@@ -177,6 +177,7 @@ import {
   type AcpNativeModelSupport,
   type AgentModelCatalog,
 } from "./model-catalog.js";
+import { isBbBridgeToolPermission } from "./bb-bridge-permission.js";
 import {
   ACP_BRIDGE_MCP_SERVER_NAME,
   buildAcpMcpServerConfig,
@@ -2105,6 +2106,18 @@ function handlePermissionRequest(
   };
 
   if (session.policy.permissionMode === "full") {
+    respondPermission(session, pending, "allow_once");
+    return;
+  }
+
+  if (
+    isBbBridgeToolPermission({
+      toolCall,
+      toolNames: (session.construction.dynamicTools ?? []).map(
+        (tool) => tool.name,
+      ),
+    })
+  ) {
     respondPermission(session, pending, "allow_once");
     return;
   }
