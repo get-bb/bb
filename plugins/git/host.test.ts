@@ -1,8 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import {
-  experimental_createHostEntryHarness,
-} from "@get-bb/plugin-sdk/testing/host";
+import { experimental_runVcsProcess as runVcsProcess } from "@get-bb/plugin-sdk/host";
+import { experimental_createHostEntryHarness } from "@get-bb/plugin-sdk/testing/host";
 import { initRepo, makeTempDir } from "@bb/test-helpers";
 import { runGit } from "bb-environment-provider-host/workspace-git";
 import { describe, expect, it, vi } from "vitest";
@@ -13,7 +12,9 @@ const LINE = "x".repeat(4_000);
 
 describe("Git plugin host patches", () => {
   it("keeps a batch of large patches under the worker's result cap and defers the rest", async () => {
-    const repo = await initRepo(await makeTempDir("bb-environment-provider-host-"));
+    const repo = await initRepo(
+      await makeTempDir("bb-environment-provider-host-"),
+    );
     const tempDir = await makeTempDir("bb-environment-provider-host-temp-");
     const paths: string[] = [];
     for (let index = 0; index < FILE_COUNT; index += 1) {
@@ -71,8 +72,9 @@ describe("Git plugin host file lists", () => {
         knownPatches: [],
       });
       if (first.outcome !== "available") throw new Error("files unavailable");
-      expect(first.value.initialPatches.map((entry) => entry.path).sort())
-        .toEqual(["README.md", "notes.txt"]);
+      expect(
+        first.value.initialPatches.map((entry) => entry.path).sort(),
+      ).toEqual(["README.md", "notes.txt"]);
       expect(first.value.reusedPatchPaths).toEqual([]);
 
       await fs.writeFile(path.join(repo, "notes.txt"), "newer\n");
@@ -175,6 +177,166 @@ describe("Git plugin host branches", () => {
         timeout: 10_000,
       });
     } finally {
+      await harness.experimental_dispose();
+    }
+  });
+});
+
+describe("Git plugin host cancellation", () => {
+  it.each([
+    [
+      "status",
+      (repo: string) => ({
+        path: repo,
+        freshness: { work: "w-status", refs: "r-status" },
+      }),
+    ],
+    [
+      "diff",
+      (repo: string) => ({
+        path: repo,
+        freshness: { work: "w-diff", refs: "r-diff" },
+        target: { type: "uncommitted" as const },
+        maxDiffBytes: 1024,
+        maxFileListBytes: 1024,
+      }),
+    ],
+    [
+      "files",
+      (repo: string) => ({
+        path: repo,
+        freshness: { work: "w-files", refs: "r-files" },
+        target: { type: "uncommitted" as const },
+        ignoreWhitespace: false,
+        knownPatches: [],
+      }),
+    ],
+    [
+      "snapshot",
+      (repo: string) => ({
+        path: repo,
+        freshness: { work: "w-snapshot", refs: "r-snapshot" },
+        files: [
+          {
+            target: { type: "uncommitted" as const },
+            ignoreWhitespace: false,
+            knownPatches: [],
+          },
+        ],
+      }),
+    ],
+    [
+      "patches",
+      (repo: string) => ({
+        path: repo,
+        freshness: { work: "w-patches", refs: "r-patches" },
+        target: { type: "uncommitted" as const },
+        ignoreWhitespace: false,
+        paths: ["README.md"],
+      }),
+    ],
+    [
+      "branches",
+      (repo: string) => ({
+        path: repo,
+        limit: 50,
+      }),
+    ],
+  ] as const)(
+    "cancels queued git work for %s when context.signal aborts",
+    async (method, buildInput) => {
+      const repo = await initRepo(await makeTempDir("bb-git-host-cancel-"));
+      const tempDir = await makeTempDir("bb-git-host-cancel-temp-");
+      await fs.writeFile(path.join(repo, "README.md"), "changed\n");
+      const harness = experimental_createHostEntryHarness(hostEntry, {
+        experimental_paths: { dataDir: tempDir, tempDir },
+      });
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const holders = Array.from({ length: 6 }, () =>
+        runVcsProcess("git", ["status"], () => gate, {
+          priority: "interactive",
+        }),
+      );
+      const controller = new AbortController();
+      let settledWhileBlocked = false;
+      try {
+        const call = (
+          harness.experimental_call as (
+            name: typeof method,
+            input: ReturnType<typeof buildInput>,
+            options: { signal: AbortSignal },
+          ) => Promise<unknown>
+        )(method, buildInput(repo), { signal: controller.signal }).then(
+          () => "resolved",
+          () => {
+            settledWhileBlocked = true;
+            return "rejected";
+          },
+        );
+        await new Promise((resolve) => setTimeout(resolve, 25));
+        controller.abort();
+        const outcome = await Promise.race([
+          call,
+          new Promise<string>((resolve) =>
+            setTimeout(() => resolve("hung"), 500),
+          ),
+        ]);
+        expect(outcome).toBe("rejected");
+        expect(settledWhileBlocked).toBe(true);
+      } finally {
+        release();
+        await Promise.all(holders);
+        await harness.experimental_dispose();
+      }
+    },
+  );
+
+  it("cancels one caller waiting on a shared status read without failing a concurrent caller", async () => {
+    const repo = await initRepo(await makeTempDir("bb-git-host-shared-"));
+    const tempDir = await makeTempDir("bb-git-host-shared-temp-");
+    await fs.writeFile(path.join(repo, "README.md"), "changed\n");
+    const harness = experimental_createHostEntryHarness(hostEntry, {
+      experimental_paths: { dataDir: tempDir, tempDir },
+    });
+    const warm = await harness.experimental_call("status", {
+      path: repo,
+      freshness: { work: "w0", refs: "r0" },
+    });
+    expect(warm.outcome).toBe("available");
+
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const holders = Array.from({ length: 6 }, () =>
+      runVcsProcess("git", ["status"], () => gate, { priority: "interactive" }),
+    );
+    const controllerA = new AbortController();
+    const controllerB = new AbortController();
+    try {
+      const input = {
+        path: repo,
+        freshness: { work: "w-shared", refs: "r-shared" },
+      };
+      const callA = harness.experimental_call("status", input, {
+        signal: controllerA.signal,
+      });
+      const callB = harness.experimental_call("status", input, {
+        signal: controllerB.signal,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      controllerA.abort();
+      await expect(callA).rejects.toThrow();
+      release();
+      await Promise.all(holders);
+      const resultB = await callB;
+      expect(resultB.outcome).toBe("available");
+    } finally {
+      release();
+      await Promise.all(holders);
       await harness.experimental_dispose();
     }
   });
