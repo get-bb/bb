@@ -693,8 +693,8 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
         summary:
           "Add commands to bb's command palette. With this, a plugin can:",
         bullets: [
-          "Run actions from the palette or a shortcut, and label the plugin's buttons with it",
-          "Suggest a rebindable default shortcut, even a single key that works only on the plugin's page",
+          "Run actions from the palette or a shortcut, including app-wide chords in the desktop Browser",
+          "Suggest a rebindable default, use a bare key on the plugin page, or show its binding on buttons",
           "Show a command only when the current thread or project fits",
           "Open a plugin panel, call bb's SDK, or navigate from the focused screen",
         ],

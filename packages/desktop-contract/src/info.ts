@@ -4,6 +4,10 @@ import type { BbDesktopBrowserApi } from "./browser.js";
 import type { BbDesktopWindowFindRequest } from "./find.js";
 import { bbDesktopVersionFeedPlatformSchema } from "./version-feed.js";
 import type { AppCommandId } from "@bb/domain";
+import type {
+  BbDesktopBrowserShortcutInvocation,
+  BbDesktopBrowserShortcuts,
+} from "./browser-shortcuts.js";
 
 const isoUtcDateTimeSchema = z.iso.datetime();
 
@@ -60,6 +64,9 @@ export type BbDesktopWindowStateChangeHandler = (
 export type BbDesktopZoomChangeHandler = (zoomFactor: number) => void;
 export type BbDesktopOpenNewTabHandler = () => void;
 export type BbDesktopAppCommandHandler = (command: AppCommandId) => void;
+export type BbDesktopBrowserShortcutHandler = (
+  invocation: BbDesktopBrowserShortcutInvocation,
+) => void;
 export type BbDesktopCloseWindowRequestHandler = () => boolean;
 
 export interface BbDesktopAttentionThreads {
@@ -97,6 +104,9 @@ export interface BbDesktopApi extends BbDesktopInfo {
   zoom?(command: BbDesktopZoomCommand): void;
   onOpenNewTab?(listener: BbDesktopOpenNewTabHandler): BbDesktopInfoUnsubscribe;
   onAppCommand?(listener: BbDesktopAppCommandHandler): BbDesktopInfoUnsubscribe;
+  onBrowserShortcut?(
+    listener: BbDesktopBrowserShortcutHandler,
+  ): BbDesktopInfoUnsubscribe;
   onCloseWindowRequest?(
     listener: BbDesktopCloseWindowRequestHandler,
   ): BbDesktopInfoUnsubscribe;
@@ -106,6 +116,7 @@ export interface BbDesktopApi extends BbDesktopInfo {
   openApplicationUrl?(url: string): Promise<void>;
   openServerDaemonLogs?(): Promise<void>;
   reloadWindow?(): void;
+  setBrowserShortcuts?(bindings: BbDesktopBrowserShortcuts): void;
   setSplitNavigationEnabled?(
     enabled: boolean,
     directionalCommands?: readonly AppCommandId[],

@@ -6,6 +6,7 @@ import type {
   BbDesktopBrowserOpenTabRequest,
   BbDesktopBrowserScopedOpenTabRequest,
   BbDesktopBrowserSnapshot,
+  BbDesktopBrowserShortcutInvocation,
   BbDesktopBrowserState,
   BbDesktopInfo,
   BbDesktopWindowState,
@@ -41,6 +42,7 @@ import {
 } from "../src/desktop-browser-ipc.js";
 import {
   BB_DESKTOP_APP_COMMAND_CHANNEL,
+  BB_DESKTOP_BROWSER_SHORTCUT_CHANNEL,
   BB_DESKTOP_CLOSE_WINDOW_REQUEST_CHANNEL,
   BB_DESKTOP_CLOSE_WINDOW_RESPONSE_CHANNEL,
   BB_DESKTOP_FOCUS_WINDOW_CHANNEL,
@@ -505,6 +507,7 @@ describe("desktop preload browser API", () => {
     let closeWindowRequestCount = 0;
     let openNewTabCount = 0;
     const appCommands: AppCommandId[] = [];
+    const browserShortcuts: BbDesktopBrowserShortcutInvocation[] = [];
     const windowStates: BbDesktopWindowState[] = [];
     const state: BbDesktopBrowserState = {
       tabId: "browser:a",
@@ -558,6 +561,7 @@ describe("desktop preload browser API", () => {
     api.onAppCommand?.((command) => {
       appCommands.push(command);
     });
+    api.onBrowserShortcut?.((invocation) => browserShortcuts.push(invocation));
     api.onCloseWindowRequest?.(() => {
       closeWindowRequestCount += 1;
       return true;
@@ -653,6 +657,26 @@ describe("desktop preload browser API", () => {
     expect(closeWindowRequestCount).toBe(1);
     expect(openNewTabCount).toBe(1);
     expect(appCommands).toEqual(["thread.new"]);
+    const invocation = {
+      command: "plugin:example/rename",
+      input: {
+        key: "r",
+        code: "KeyR",
+        metaKey: true,
+        ctrlKey: false,
+        altKey: false,
+        shiftKey: false,
+      },
+    };
+    emitIpcPayload({
+      channel: BB_DESKTOP_BROWSER_SHORTCUT_CHANNEL,
+      payload: { ...invocation, input: {} },
+    });
+    emitIpcPayload({
+      channel: BB_DESKTOP_BROWSER_SHORTCUT_CHANNEL,
+      payload: invocation,
+    });
+    expect(browserShortcuts).toEqual([invocation]);
     expect(electronMock.sendCalls).toContainEqual({
       channel: BB_DESKTOP_CLOSE_WINDOW_RESPONSE_CHANNEL,
       payload: true,

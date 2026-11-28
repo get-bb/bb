@@ -112,20 +112,42 @@ export function CommandPalette({ threadId, projectId }: CommandPaletteProps) {
       ),
     [appPluginCommands],
   );
-  useIndexedAppCommandHandlers(appPluginCommandIds, (index) => {
-    const slot = appPluginCommands[index];
-    if (!slot) return false;
-    const action = buildFocusedSurfacePaletteActions({
-      slots: [slot],
-      threadId,
+  const getPluginCommandAction = useCallback(
+    (index: number) => {
+      const slot = appPluginCommands[index];
+      if (!slot) return undefined;
+      return buildFocusedSurfacePaletteActions({
+        slots: [slot],
+        threadId,
+        projectId,
+        bind: bindPluginActionContext,
+        host: navigationHost,
+      })[0];
+    },
+    [
+      appPluginCommands,
+      bindPluginActionContext,
+      navigationHost,
       projectId,
-      bind: bindPluginActionContext,
-      host: navigationHost,
-    })[0];
-    if (!action) return false;
-    action.run();
-    return true;
-  });
+      threadId,
+    ],
+  );
+  const isPluginCommandAvailable = useCallback(
+    (index: number) => getPluginCommandAction(index) !== undefined,
+    [getPluginCommandAction],
+  );
+  useIndexedAppCommandHandlers(
+    appPluginCommandIds,
+    (index) => {
+      const action = getPluginCommandAction(index);
+      if (!action) return false;
+      action.run();
+      return true;
+    },
+    0,
+    true,
+    isPluginCommandAvailable,
+  );
   const openTargetRef = useRef<EventTarget | null>(null);
   const pendingRunRef = useRef<(() => void) | null>(null);
 

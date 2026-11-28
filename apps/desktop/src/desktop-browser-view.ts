@@ -24,6 +24,8 @@ import {
   bbDesktopBrowserEvaluateResultSchema,
   bbDesktopBrowserPageMessageSchema,
   clampBbDesktopBrowserViewBounds,
+  isBrowserShortcutCommand,
+  type BbDesktopBrowserShortcutInvocation,
   type BbDesktopBrowserEvaluateRequest,
   type BbDesktopBrowserEvaluateResult,
   type BbDesktopBrowserPageMessage,
@@ -48,6 +50,7 @@ import {
 import {
   PANE_DIRECTION_APP_COMMAND_IDS,
   type AppCommandId,
+  type KeyboardCommandId,
   type AppShortcutInput,
 } from "@bb/domain";
 import {
@@ -266,10 +269,10 @@ export interface DesktopBrowserHostWindow {
   webContents: DesktopBrowserHostWebContents;
 }
 
-interface DispatchDesktopBrowserAppCommandArgs {
-  command: AppCommandId;
-  hostWebContentsId: number;
-}
+type DispatchDesktopBrowserAppCommandArgs = { hostWebContentsId: number } & (
+  | { command: AppCommandId }
+  | BbDesktopBrowserShortcutInvocation
+);
 
 export interface CreateDesktopBrowserViewManagerArgs {
   dispatchAppCommand: (args: DispatchDesktopBrowserAppCommandArgs) => void;
@@ -279,7 +282,8 @@ export interface CreateDesktopBrowserViewManagerArgs {
   resolveAppCommand: (
     input: AppShortcutInput,
     hostWebContentsId: number,
-  ) => AppCommandId | null;
+    allowWindowShortcuts: boolean,
+  ) => KeyboardCommandId | null;
 }
 
 interface HostScopedRequestArgs<TRequest> {
@@ -1039,16 +1043,18 @@ export function createDesktopBrowserViewManager(
       if (input.type !== "keyDown" || input.isAutoRepeat || input.isComposing) {
         return;
       }
+      const shortcutInput = {
+        altKey: input.alt,
+        code: input.code,
+        ctrlKey: input.control,
+        key: input.key,
+        metaKey: input.meta,
+        shiftKey: input.shift,
+      };
       const command = args.resolveAppCommand(
-        {
-          altKey: input.alt,
-          code: input.code,
-          ctrlKey: input.control,
-          key: input.key,
-          metaKey: input.meta,
-          shiftKey: input.shift,
-        },
+        shortcutInput,
         hostWindow.webContents.id,
+        !rejectsNativeFocus(entry) && webContents.isFocused(),
       );
       if (command === null) return;
       event.preventDefault();
@@ -1063,10 +1069,12 @@ export function createDesktopBrowserViewManager(
       ) {
         args.focusHostWebContents(hostWindow.webContents.id);
       }
-      args.dispatchAppCommand({
-        command,
-        hostWebContentsId: hostWindow.webContents.id,
-      });
+      const hostWebContentsId = hostWindow.webContents.id;
+      args.dispatchAppCommand(
+        isBrowserShortcutCommand(command)
+          ? { command, hostWebContentsId, input: shortcutInput }
+          : { command, hostWebContentsId },
+      );
     });
 
     guardMainFrameNavigation(webContents, isAllowedBrowserUrl);

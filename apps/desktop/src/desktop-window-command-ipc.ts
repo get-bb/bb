@@ -14,6 +14,10 @@ export const BB_DESKTOP_CLOSE_WINDOW_REQUEST_CHANNEL =
 export const BB_DESKTOP_CLOSE_WINDOW_RESPONSE_CHANNEL =
   "bb-desktop:close-window-response";
 export const CLOSE_WINDOW_REQUEST_TIMEOUT_MS = 1000;
+export const BB_DESKTOP_BROWSER_SHORTCUT_CHANNEL =
+  "bb-desktop:browser-shortcut";
+export const BB_DESKTOP_SET_BROWSER_SHORTCUTS_CHANNEL =
+  "bb-desktop:set-browser-shortcuts";
 export const BB_DESKTOP_SET_SPLIT_NAVIGATION_ENABLED_CHANNEL =
   "bb-desktop:set-split-navigation-enabled";
 export const BB_DESKTOP_WRITE_CLIPBOARD_CHANNEL = "bb-desktop:write-clipboard";

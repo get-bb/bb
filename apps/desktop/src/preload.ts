@@ -14,6 +14,7 @@ import {
 import { z } from "zod";
 import {
   bbDesktopBrowserEvaluateResultSchema,
+  bbDesktopBrowserShortcutInvocationSchema,
   bbDesktopBrowserFindResultSchema,
   bbDesktopBrowserOpenTabRequestSchema,
   bbDesktopBrowserPageMessageSchema,
@@ -32,6 +33,8 @@ import {
   type BbDesktopApi,
   type BbDesktopAppCommandHandler,
   type BbDesktopBrowserApi,
+  type BbDesktopBrowserShortcuts,
+  type BbDesktopBrowserShortcutHandler,
   type BbDesktopBrowserFindResultHandler,
   type BbDesktopWindowFindRequest,
   type BbDesktopBrowserPageMessageHandler,
@@ -104,8 +107,10 @@ import {
   BB_DESKTOP_ADD_SERVER_CHANNEL,
   BB_DESKTOP_SIGN_IN_TO_CONNECT_CHANNEL,
   BB_DESKTOP_APP_COMMAND_CHANNEL,
+  BB_DESKTOP_BROWSER_SHORTCUT_CHANNEL,
   BB_DESKTOP_OPEN_WINDOW_FIND_CHANNEL,
   BB_DESKTOP_RELOAD_WINDOW_CHANNEL,
+  BB_DESKTOP_SET_BROWSER_SHORTCUTS_CHANNEL,
   BB_DESKTOP_SET_SPLIT_NAVIGATION_ENABLED_CHANNEL,
   BB_DESKTOP_CLOSE_WINDOW_REQUEST_CHANNEL,
   BB_DESKTOP_CLOSE_WINDOW_RESPONSE_CHANNEL,
@@ -146,6 +151,7 @@ function createInitialDesktopWindowState(): BbDesktopWindowState {
 const serverListListeners = new Set<(list: BbDesktopServerList) => void>();
 const listeners = new Set<BbDesktopInfoChangeHandler>();
 const appCommandListeners = new Set<BbDesktopAppCommandHandler>();
+const browserShortcutListeners = new Set<BbDesktopBrowserShortcutHandler>();
 const windowStateListeners = new Set<BbDesktopWindowStateChangeHandler>();
 let currentInfo = createInitialDesktopInfo();
 let currentWindowState = createInitialDesktopWindowState();
@@ -547,6 +553,14 @@ const bbDesktopApi: BbDesktopApi = {
   reloadWindow(): void {
     ipcRenderer.send(BB_DESKTOP_RELOAD_WINDOW_CHANNEL);
   },
+  onBrowserShortcut(
+    listener: BbDesktopBrowserShortcutHandler,
+  ): BbDesktopInfoUnsubscribe {
+    return addListener(browserShortcutListeners, listener);
+  },
+  setBrowserShortcuts(bindings: BbDesktopBrowserShortcuts): void {
+    ipcRenderer.send(BB_DESKTOP_SET_BROWSER_SHORTCUTS_CHANNEL, bindings);
+  },
   setSplitNavigationEnabled(
     enabled: boolean,
     directionalCommands?: readonly AppCommandId[],
@@ -592,6 +606,12 @@ forwardParsed(
   BB_DESKTOP_APP_COMMAND_CHANNEL,
   appCommandIdSchema,
   appCommandListeners,
+);
+
+forwardParsed(
+  BB_DESKTOP_BROWSER_SHORTCUT_CHANNEL,
+  bbDesktopBrowserShortcutInvocationSchema,
+  browserShortcutListeners,
 );
 
 ipcRenderer.on(BB_DESKTOP_CLOSE_WINDOW_REQUEST_CHANNEL, () => {

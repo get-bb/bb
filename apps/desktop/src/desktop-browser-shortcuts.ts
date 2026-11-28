@@ -7,12 +7,18 @@ import {
   type AppCommandId,
   type AppKeybindings,
   type AppShortcutInput,
+  type KeyboardCommandId,
 } from "@bb/domain";
+import {
+  resolveBbDesktopBrowserShortcut,
+  type BbDesktopBrowserShortcuts,
+} from "@bb/desktop-contract";
 
 interface ResolveDesktopBrowserAppCommandArgs {
   input: AppShortcutInput;
   platform: string;
   keybindings: AppKeybindings;
+  windowShortcuts?: BbDesktopBrowserShortcuts;
   splitNavigationEnabled?: boolean;
   splitNavigationCommands?: readonly AppCommandId[];
 }
@@ -21,9 +27,10 @@ export function resolveDesktopBrowserAppCommand({
   input,
   platform,
   keybindings,
+  windowShortcuts = [],
   splitNavigationEnabled = false,
   splitNavigationCommands = [],
-}: ResolveDesktopBrowserAppCommandArgs): AppCommandId | null {
+}: ResolveDesktopBrowserAppCommandArgs): KeyboardCommandId | null {
   const isMac = keyboardPlatform(platform) === "mac";
   for (let index = keybindings.length - 1; index >= 0; index -= 1) {
     const binding = keybindings[index];
@@ -63,5 +70,5 @@ export function resolveDesktopBrowserAppCommand({
       if (command.success) return command.data;
     }
   }
-  return null;
+  return resolveBbDesktopBrowserShortcut(input, platform, windowShortcuts);
 }

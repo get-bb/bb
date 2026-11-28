@@ -42,6 +42,7 @@ import {
   type SidebarThreadShortcutTarget,
 } from "./sidebarThreadShortcuts";
 import {
+  useAppCommandAvailabilityRefresh,
   useAppCommandHandler,
   useAppCommandShortcut,
   useAppCommandShortcuts,
@@ -158,17 +159,55 @@ export function AppSidebar({
   }
 
   const shortcutTargets = threadShortcuts.targets;
-  const activateThreadShortcut = useCallback(
-    (index: number): boolean => {
-      const target =
-        shortcutTargets[index] ??
-        getSidebarThreadShortcutTargets(sidebarRef.current)[index];
-      if (!target?.element) return false;
-      target.element.click();
-      return true;
+  const getVisibleThreadShortcut = useCallback(
+    (index: number) => {
+      if (!isThreadListVisible) return null;
+      const pinned = shortcutTargets[index]?.element;
+      if (
+        pinned?.isConnected &&
+        pinned.checkVisibility({ visibilityProperty: true })
+      ) {
+        return pinned;
+      }
+      return (
+        getSidebarThreadShortcutTargets(sidebarRef.current)[index]?.element ??
+        null
+      );
     },
-    [shortcutTargets],
+    [isThreadListVisible, shortcutTargets],
   );
+  const isThreadShortcutAvailable = useCallback(
+    (index: number) => getVisibleThreadShortcut(index) !== null,
+    [getVisibleThreadShortcut],
+  );
+  const refreshAvailability = useAppCommandAvailabilityRefresh();
+  const visibleShortcutCount = useRef(0);
+  useEffect(() => {
+    const root = sidebarRef.current;
+    if (!desktopInfo?.setBrowserShortcuts || !root || !isThreadListVisible)
+      return;
+    visibleShortcutCount.current = getSidebarThreadShortcutTargets(root).length;
+    const observer = new MutationObserver(() => {
+      const next = getSidebarThreadShortcutTargets(root).length;
+      if (next === visibleShortcutCount.current) return;
+      visibleShortcutCount.current = next;
+      refreshAvailability?.();
+    });
+    observer.observe(root, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: [
+        "class",
+        "style",
+        "hidden",
+        "data-sidebar-overflow",
+        "data-sidebar-thread-id",
+        "data-sidebar-thread-shortcut-target",
+      ],
+    });
+    return () => observer.disconnect();
+  }, [desktopInfo, isThreadListVisible, refreshAvailability]);
 
   const activateAdjacentThread = useCallback(
     (offset: -1 | 1): boolean => {
@@ -217,13 +256,17 @@ export function AppSidebar({
       if (!openMobile) setNavigationCustomizing(false);
     }
   }
-  const activateVisibleThreadShortcut = useCallback(
-    (index: number) => (isBodyHidden ? false : activateThreadShortcut(index)),
-    [activateThreadShortcut, isBodyHidden],
-  );
   useIndexedAppCommandHandlers(
     THREAD_JUMP_APP_COMMAND_IDS,
-    activateVisibleThreadShortcut,
+    (index) => {
+      const target = getVisibleThreadShortcut(index);
+      if (!target) return false;
+      target.click();
+      return true;
+    },
+    0,
+    true,
+    isThreadShortcutAvailable,
   );
   useAppCommandHandler("thread.previous", () =>
     isBodyHidden ? false : activateAdjacentThread(-1),

@@ -701,6 +701,12 @@ page command, it works only on its own page and never while focus is in a
 field, an editor or a menu, so it can be rebound to another bare key. Page
 commands on different pages never conflict with each other.
 
+The desktop Browser also handles shortcuts for visible sidebar threads and
+available app-wide plugin commands while a webpage has focus. These bindings
+require Command or Control. The page keeps ordinary typing, select-all,
+clipboard, and undo keys. On Windows and Linux, Control+Alt stays with the page
+for AltGr typing.
+
 Cycle shortcuts act only from the active composer or an open picker; other
 editable controls keep their Option-composed input. Reasoning cycles through
 the current model's supported efforts from low to high.

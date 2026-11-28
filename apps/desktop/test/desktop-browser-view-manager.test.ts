@@ -134,6 +134,7 @@ type FakeContextMenuListener = (
 
 interface FakeInput {
   alt: boolean;
+  code: string;
   control: boolean;
   isAutoRepeat: boolean;
   isComposing: boolean;
@@ -702,6 +703,7 @@ const electronMock = vi.hoisted(() => {
       const event = new FakePreventableEventImpl();
       const resolvedInput: FakeInput = {
         alt: false,
+        code: "",
         control: false,
         isAutoRepeat: false,
         isComposing: false,
@@ -3478,6 +3480,59 @@ describe("DesktopBrowserViewManager", () => {
       }),
     ).toBe(false);
     expect(dispatchAppCommand).toHaveBeenCalledTimes(1);
+  });
+
+  it("routes a window shortcut only from a focused interactive Browser without changing focus", () => {
+    const command = "plugin:example/rename" as const;
+    const dispatchAppCommand = vi.fn();
+    const focusHostWebContents = vi.fn();
+    const manager = createDesktopBrowserViewManager({
+      dispatchAppCommand,
+      focusHostWebContents,
+      partition: "persist:test",
+      resolveAppCommand: (input, id, allowWindowShortcuts) =>
+        allowWindowShortcuts && id === 50 && input.key === "r" && input.metaKey
+          ? command
+          : null,
+    });
+    const hostWindow = new FakeHostWindow({
+      contentBounds: { width: 700, height: 450 },
+      webContentsId: 50,
+    });
+    attachBrowserTab({
+      manager,
+      hostWindow,
+      tabId: "browser:a",
+      url: "https://example.com",
+    });
+    const guest = requireFakeView(0).webContents;
+    const input = { key: "r", code: "KeyR", meta: true };
+    expect(guest.emitBeforeInput(input)).toBe(false);
+    guest.emitInputEvent("mouseDown");
+    guest.nativelyFocused = true;
+    guest.emitFocus();
+    expect(guest.emitBeforeInput({ ...input, isComposing: true })).toBe(false);
+    expect(guest.emitBeforeInput({ ...input, isAutoRepeat: true })).toBe(false);
+    expect(guest.emitBeforeInput(input)).toBe(true);
+    expect(dispatchAppCommand).toHaveBeenCalledExactlyOnceWith({
+      command,
+      hostWebContentsId: 50,
+      input: {
+        key: "r",
+        code: "KeyR",
+        metaKey: true,
+        ctrlKey: false,
+        shiftKey: false,
+        altKey: false,
+      },
+    });
+    expect(focusHostWebContents).not.toHaveBeenCalled();
+    expect(guest.isFocused()).toBe(true);
+    manager.setVisibleWithoutFocus({
+      hostWindow,
+      request: { tabId: "browser:a", visible: false },
+    });
+    expect(guest.emitBeforeInput(input)).toBe(false);
   });
 
   it.each([

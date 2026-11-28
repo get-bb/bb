@@ -52,7 +52,9 @@ import {
 } from "@bb/domain";
 import {
   bbDesktopBrowserImportCookiesRequestSchema,
+  bbDesktopBrowserShortcutsSchema,
   bbDesktopThemeSchema,
+  type BbDesktopBrowserShortcuts,
   type BbDesktopInfo,
   type BbDesktopServerList,
   type BbDesktopWindowState,
@@ -223,8 +225,10 @@ import {
 import {
   BB_DESKTOP_SERVER_CHOICES_CHANGED_CHANNEL,
   BB_DESKTOP_APP_COMMAND_CHANNEL,
+  BB_DESKTOP_BROWSER_SHORTCUT_CHANNEL,
   BB_DESKTOP_OPEN_WINDOW_FIND_CHANNEL,
   BB_DESKTOP_RELOAD_WINDOW_CHANNEL,
+  BB_DESKTOP_SET_BROWSER_SHORTCUTS_CHANNEL,
   BB_DESKTOP_SET_SPLIT_NAVIGATION_ENABLED_CHANNEL,
   BB_DESKTOP_CLOSE_WINDOW_REQUEST_CHANNEL,
   BB_DESKTOP_CLOSE_WINDOW_RESPONSE_CHANNEL,
@@ -436,6 +440,10 @@ let systemConfigRefreshToken = 0;
 let refreshRemoteSystemConfig: (() => void) | null = null;
 const applicationWindowWebContentsIds = new Set<number>();
 const windowCrashRecoveries = new Map<number, RendererCrashRecovery>();
+const browserShortcutsByWebContentsId = new Map<
+  number,
+  BbDesktopBrowserShortcuts
+>();
 const splitNavigationEnabledWebContentsIds = new Set<number>();
 const splitNavigationCommandsByWebContentsId = new Map<
   number,
@@ -1136,12 +1144,16 @@ function registerApplicationWindow(browserWindow: DesktopBrowserWindow): void {
       "did-start-navigation",
       (_event, _url, isInPlace, isMainFrame) => {
         if (isMainFrame && !isInPlace) {
+          browserShortcutsByWebContentsId.delete(webContentsId);
           splitNavigationEnabledWebContentsIds.delete(webContentsId);
           splitNavigationCommandsByWebContentsId.delete(webContentsId);
           desktopFindViewManager?.close(nativeWindow);
         }
       },
     );
+    nativeWindow.webContents.on("render-process-gone", () => {
+      browserShortcutsByWebContentsId.delete(webContentsId);
+    });
     const layoutFindView = () => {
       desktopFindViewManager?.layout(nativeWindow);
     };
@@ -1163,6 +1175,7 @@ function registerApplicationWindow(browserWindow: DesktopBrowserWindow): void {
     desktopFindViewManager?.releaseWindow(webContentsId);
     desktopBrowserBroker?.releaseWindow(webContentsId);
     applicationWindowWebContentsIds.delete(webContentsId);
+    browserShortcutsByWebContentsId.delete(webContentsId);
     splitNavigationEnabledWebContentsIds.delete(webContentsId);
     splitNavigationCommandsByWebContentsId.delete(webContentsId);
   });
@@ -2539,6 +2552,23 @@ function registerDesktopUpdateIpc(): void {
   });
   ipcMain.handle(BB_DESKTOP_INSTALL_UPDATE_CHANNEL, installDesktopUpdate);
   ipcMain.on(
+    BB_DESKTOP_SET_BROWSER_SHORTCUTS_CHANNEL,
+    (event, payload: unknown) => {
+      if (
+        !applicationWindowWebContentsIds.has(event.sender.id) ||
+        event.senderFrame !== event.sender.mainFrame
+      )
+        return;
+      const parsed = bbDesktopBrowserShortcutsSchema.safeParse(payload);
+      if (!parsed.success) return;
+      if (parsed.data.length === 0) {
+        browserShortcutsByWebContentsId.delete(event.sender.id);
+      } else {
+        browserShortcutsByWebContentsId.set(event.sender.id, parsed.data);
+      }
+    },
+  );
+  ipcMain.on(
     BB_DESKTOP_SET_SPLIT_NAVIGATION_ENABLED_CHANNEL,
     (event, enabled: unknown, directionalCommands: unknown) => {
       if (
@@ -3370,18 +3400,27 @@ async function runDesktopApp(): Promise<void> {
   void removeLegacyAutomationPartitions(userDataPath).catch(() => {});
   desktopBrowserViewManager = createDesktopBrowserViewManager({
     pagePreloadPath: browserPagePreloadPath,
-    dispatchAppCommand({ command, hostWebContentsId }) {
+    dispatchAppCommand(invocation) {
+      const { command, hostWebContentsId } = invocation;
       const browserWindow = BrowserWindow.getAllWindows().find(
         (candidate) => candidate.webContents.id === hostWebContentsId,
       );
       if (browserWindow === undefined) {
         return;
       }
-      sendToApplicationRenderer(
-        browserWindow,
-        BB_DESKTOP_APP_COMMAND_CHANNEL,
-        command,
-      );
+      if ("input" in invocation) {
+        sendToApplicationRenderer(
+          browserWindow,
+          BB_DESKTOP_BROWSER_SHORTCUT_CHANNEL,
+          { command, input: invocation.input },
+        );
+      } else {
+        sendToApplicationRenderer(
+          browserWindow,
+          BB_DESKTOP_APP_COMMAND_CHANNEL,
+          command,
+        );
+      }
     },
     focusHostWebContents(hostWebContentsId) {
       const browserWindow = BrowserWindow.getAllWindows().find(
@@ -3391,11 +3430,14 @@ async function runDesktopApp(): Promise<void> {
         browserWindow.webContents.focus();
       }
     },
-    resolveAppCommand(input, hostWebContentsId) {
+    resolveAppCommand(input, hostWebContentsId, allowWindowShortcuts) {
       return resolveDesktopBrowserAppCommand({
         input,
         platform: process.platform,
         keybindings: currentAppKeybindings,
+        windowShortcuts: allowWindowShortcuts
+          ? browserShortcutsByWebContentsId.get(hostWebContentsId)
+          : undefined,
         splitNavigationEnabled:
           splitNavigationEnabledWebContentsIds.has(hostWebContentsId),
         splitNavigationCommands:

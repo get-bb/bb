@@ -1,3 +1,9 @@
+import {
+  BB_DESKTOP_BROWSER_MAX_SHORTCUTS,
+  isBrowserShortcutCommand,
+  resolveBbDesktopBrowserShortcut,
+  type BbDesktopBrowserShortcuts,
+} from "@bb/desktop-contract";
 import { isImeComposing } from "@bb/shared-ui/lib/ime-keyboard";
 import {
   createContext,
@@ -61,6 +67,7 @@ interface AppCommandProviderValue {
     command: KeyboardCommandId,
     target: EventTarget | null,
   ) => boolean;
+  notifyAvailabilityChanged: () => void;
   registerContext: (
     key: AppCommandContextKey,
     source: symbol,
@@ -107,6 +114,30 @@ const OPEN_MODAL_SELECTOR = [
 
 function hasOpenModal(): boolean {
   return document.querySelector(OPEN_MODAL_SELECTOR) !== null;
+}
+
+const MODAL_ELEMENT_SELECTOR = '[aria-modal="true"], [role="dialog"]';
+
+function containsModal(node: Node): boolean {
+  return (
+    node instanceof Element &&
+    (node.matches(MODAL_ELEMENT_SELECTOR) ||
+      node.querySelector(MODAL_ELEMENT_SELECTOR) !== null)
+  );
+}
+
+function affectsModal(mutation: MutationRecord): boolean {
+  if (mutation.type === "childList") {
+    return (
+      Array.from(mutation.addedNodes).some(containsModal) ||
+      Array.from(mutation.removedNodes).some(containsModal)
+    );
+  }
+  return (
+    mutation.attributeName === "aria-modal" ||
+    (mutation.attributeName === "role" && mutation.oldValue === "dialog") ||
+    containsModal(mutation.target)
+  );
 }
 
 export function AppCommandProvider({ children }: { children: ReactNode }) {
@@ -191,10 +222,6 @@ export function AppCommandProvider({ children }: { children: ReactNode }) {
     };
   }, [showKeyboardHints]);
 
-  useEffect(() => {
-    keybindingsRef.current = keybindings;
-  }, [keybindings]);
-
   const subscribeToAvailability = useCallback<
     AppCommandProviderValue["subscribeToAvailability"]
   >((listener) => {
@@ -208,6 +235,11 @@ export function AppCommandProvider({ children }: { children: ReactNode }) {
   const notifyAvailabilityChanged = useCallback(() => {
     for (const listener of availabilityListenersRef.current) listener();
   }, []);
+
+  useEffect(() => {
+    keybindingsRef.current = keybindings;
+    notifyAvailabilityChanged();
+  }, [keybindings, notifyAvailabilityChanged]);
 
   const registerHandler = useCallback<
     AppCommandProviderValue["registerHandler"]
@@ -323,17 +355,54 @@ export function AppCommandProvider({ children }: { children: ReactNode }) {
     [isDesktop],
   );
 
-  const isCommandAvailable = useCallback(
+  const hasAvailableHandler = useCallback(
     (command: KeyboardCommandId, target: EventTarget | null): boolean => {
       const registrations = handlersRef.current.get(command);
-      if (
-        registrations === undefined ||
-        ![...registrations.values()].some((registration) =>
+      return (
+        registrations !== undefined &&
+        [...registrations.values()].some((registration) =>
           registration.isAvailable({ target }),
         )
-      ) {
-        return false;
-      }
+      );
+    },
+    [],
+  );
+
+  const readBrowserShortcuts = useCallback((): BbDesktopBrowserShortcuts => {
+    const context = {
+      ...currentContext(null),
+      browserFocus: true,
+      editableFocus: true,
+      terminalFocus: false,
+    };
+    if (context.modalOpen) return [];
+    const platform = browserPlatform();
+    const shortcuts = keybindingsRef.current
+      .filter((binding) => {
+        const { shortcut } = binding;
+        return (
+          (shortcut.mod || shortcut.control || shortcut.meta) &&
+          isAppKeybindingAvailableForClient(binding, { isDesktop, platform }) &&
+          matchesAppCommandContext(binding, context, null)
+        );
+      })
+      .slice(-BB_DESKTOP_BROWSER_MAX_SHORTCUTS)
+      .map(({ command, shortcut }) => ({
+        command:
+          isBrowserShortcutCommand(command) &&
+          hasAvailableHandler(command, null)
+            ? command
+            : null,
+        shortcut,
+      }));
+    return shortcuts.some((binding) => binding.command !== null)
+      ? shortcuts
+      : [];
+  }, [currentContext, hasAvailableHandler, isDesktop]);
+
+  const isCommandAvailable = useCallback(
+    (command: KeyboardCommandId, target: EventTarget | null): boolean => {
+      if (!hasAvailableHandler(command, target)) return false;
       const applicable = defaultKeybindings.filter(
         (binding) =>
           binding.command === command &&
@@ -348,7 +417,13 @@ export function AppCommandProvider({ children }: { children: ReactNode }) {
         isAppCommandWhenSatisfied(binding, context, focusedPluginPageId()),
       );
     },
-    [currentContext, defaultKeybindings, focusedPluginPageId, isDesktop],
+    [
+      currentContext,
+      defaultKeybindings,
+      focusedPluginPageId,
+      hasAvailableHandler,
+      isDesktop,
+    ],
   );
 
   const getShortcut = useCallback(
@@ -467,11 +542,72 @@ export function AppCommandProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const desktop = getBbDesktopInfo();
-    if (!desktop?.onAppCommand) return;
-    return desktop.onAppCommand((command) => {
-      dispatch(command, null);
+    if (!desktop?.setBrowserShortcuts) return;
+    let last = "[]";
+    let scheduled = false;
+    let disposed = false;
+    const publish = () => {
+      scheduled = false;
+      if (disposed) return;
+      const bindings = readBrowserShortcuts();
+      const serialized = JSON.stringify(bindings);
+      if (last === serialized) return;
+      last = serialized;
+      desktop.setBrowserShortcuts?.(bindings);
+    };
+    const schedule = () => {
+      if (scheduled) return;
+      scheduled = true;
+      queueMicrotask(publish);
+    };
+    let modalOpen = hasOpenModal();
+    const observer = new MutationObserver((mutations) => {
+      if (!mutations.some(affectsModal)) return;
+      const next = hasOpenModal();
+      if (next === modalOpen) return;
+      modalOpen = next;
+      schedule();
     });
-  }, [dispatch]);
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeOldValue: true,
+      attributeFilter: ["aria-modal", "role", "data-state", "inert"],
+    });
+    const unsubscribe = subscribeToAvailability(schedule);
+    publish();
+    return () => {
+      disposed = true;
+      observer.disconnect();
+      unsubscribe();
+      if (last !== "[]") desktop.setBrowserShortcuts?.([]);
+    };
+  }, [readBrowserShortcuts, subscribeToAvailability]);
+
+  useEffect(() => {
+    const desktop = getBbDesktopInfo();
+    const unsubscribeApp = desktop?.onAppCommand?.((command) =>
+      dispatch(command, null),
+    );
+    const unsubscribeBrowser = desktop?.onBrowserShortcut?.(
+      ({ command, input }) => {
+        if (
+          resolveBbDesktopBrowserShortcut(
+            input,
+            browserPlatform(),
+            readBrowserShortcuts(),
+          ) !== command
+        )
+          return;
+        if (dispatch(command, null)) notifyAvailabilityChanged();
+      },
+    );
+    return () => {
+      unsubscribeApp?.();
+      unsubscribeBrowser?.();
+    };
+  }, [dispatch, notifyAvailabilityChanged, readBrowserShortcuts]);
 
   const value = useMemo<AppCommandProviderValue>(
     () => ({
@@ -480,6 +616,7 @@ export function AppCommandProvider({ children }: { children: ReactNode }) {
       getShortcutCommand,
       handleKeyboardEvent,
       isCommandAvailable,
+      notifyAvailabilityChanged,
       registerContext,
       registerFocusedPluginPage,
       registerHandler,
@@ -491,6 +628,7 @@ export function AppCommandProvider({ children }: { children: ReactNode }) {
       getShortcutCommand,
       handleKeyboardEvent,
       isCommandAvailable,
+      notifyAvailabilityChanged,
       registerContext,
       registerFocusedPluginPage,
       registerHandler,
@@ -535,13 +673,18 @@ export function useIndexedAppCommandHandlers(
   enabled = true,
   isAvailable?: (index: number, invocation: AppCommandInvocation) => boolean,
 ): void {
-  const registerHandler = useContext(AppCommandContextValue)?.registerHandler;
+  const context = useContext(AppCommandContextValue);
+  const registerHandler = context?.registerHandler;
+  const notifyAvailabilityChanged = context?.notifyAvailabilityChanged;
   const handlerRef = useRef(handler);
   const isAvailableRef = useRef(isAvailable);
   useLayoutEffect(() => {
     handlerRef.current = handler;
-    isAvailableRef.current = isAvailable;
-  }, [handler, isAvailable]);
+    if (isAvailableRef.current !== isAvailable) {
+      isAvailableRef.current = isAvailable;
+      notifyAvailabilityChanged?.();
+    }
+  }, [handler, isAvailable, notifyAvailabilityChanged]);
   useEffect(() => {
     if (!registerHandler || !enabled) return;
     const unregister = commands.map((command, index) =>
@@ -556,6 +699,10 @@ export function useIndexedAppCommandHandlers(
       unregister.forEach((dispose) => dispose());
     };
   }, [commands, enabled, priority, registerHandler]);
+}
+
+export function useAppCommandAvailabilityRefresh(): (() => void) | undefined {
+  return useContext(AppCommandContextValue)?.notifyAvailabilityChanged;
 }
 
 export function useAppCommandKeyDispatch(): (event: KeyboardEvent) => boolean {

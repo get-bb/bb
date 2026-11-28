@@ -19,6 +19,7 @@ import {
 } from "./sidebarNavigationProvider";
 
 vi.mock("@/components/commands/AppCommandProvider", () => ({
+  useAppCommandAvailabilityRefresh: () => undefined,
   useAppCommandHandler: () => {},
   useAppCommandRunner: () => ({
     dispatch: () => {},

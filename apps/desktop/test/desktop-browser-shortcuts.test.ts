@@ -269,3 +269,147 @@ describe("resolveDesktopBrowserAppCommand", () => {
     ).toBe("browser.reload");
   });
 });
+
+describe("window shortcuts in the native Browser", () => {
+  const shortcut = keybindings[0]!.shortcut;
+  const input = {
+    altKey: false,
+    code: "KeyK",
+    ctrlKey: false,
+    key: "k",
+    metaKey: true,
+    shiftKey: false,
+  };
+  const plugin = "plugin:example/action" as const;
+
+  it("matches resolved plugin and numbered thread bindings", () => {
+    const windowShortcuts = [
+      { command: plugin, shortcut },
+      {
+        command: "thread.jump.2" as const,
+        shortcut: { ...shortcut, key: "2" },
+      },
+    ];
+    const args = { input, platform: "darwin", keybindings, windowShortcuts };
+    expect(resolveDesktopBrowserAppCommand(args)).toBe(plugin);
+    expect(
+      resolveDesktopBrowserAppCommand({
+        ...args,
+        input: { ...input, key: "2", code: "Digit2" },
+      }),
+    ).toBe("thread.jump.2");
+    expect(
+      resolveDesktopBrowserAppCommand({
+        ...args,
+        windowShortcuts: [],
+      }),
+    ).toBeNull();
+  });
+
+  it("does not fall through an unavailable winner to an earlier binding", () => {
+    const windowShortcuts = [
+      { command: plugin, shortcut },
+      { command: null, shortcut },
+    ];
+    expect(
+      resolveDesktopBrowserAppCommand({
+        input,
+        platform: "darwin",
+        keybindings,
+        windowShortcuts,
+      }),
+    ).toBeNull();
+  });
+
+  it("leaves dedicated Browser commands in charge of their chords", () => {
+    expect(
+      resolveDesktopBrowserAppCommand({
+        input: { ...input, code: "KeyL", key: "l" },
+        platform: "darwin",
+        keybindings,
+        windowShortcuts: [
+          { command: plugin, shortcut: { ...shortcut, key: "l" } },
+        ],
+      }),
+    ).toBe("browser.focusLocation");
+  });
+
+  it.each([
+    {
+      platform: "darwin",
+      key: "k",
+      code: "KeyK",
+      meta: false,
+      control: false,
+      alt: false,
+      shift: false,
+    },
+    {
+      platform: "darwin",
+      key: "K",
+      code: "KeyK",
+      meta: false,
+      control: false,
+      alt: false,
+      shift: true,
+    },
+    {
+      platform: "darwin",
+      key: "c",
+      code: "KeyC",
+      meta: true,
+      control: false,
+      alt: false,
+      shift: false,
+    },
+    {
+      platform: "linux",
+      key: "V",
+      code: "KeyV",
+      meta: false,
+      control: true,
+      alt: false,
+      shift: true,
+    },
+    {
+      platform: "win32",
+      key: "€",
+      code: "KeyE",
+      meta: false,
+      control: true,
+      alt: true,
+      shift: false,
+    },
+  ])(
+    "leaves page input $key in place on $platform",
+    ({ platform, key, code, meta, control, alt, shift }) => {
+      expect(
+        resolveDesktopBrowserAppCommand({
+          input: {
+            key,
+            code,
+            metaKey: meta,
+            ctrlKey: control,
+            altKey: alt,
+            shiftKey: shift,
+          },
+          platform,
+          keybindings,
+          windowShortcuts: [
+            {
+              command: plugin,
+              shortcut: {
+                key: key === "€" ? "e" : key.toLowerCase(),
+                mod: false,
+                meta,
+                control,
+                alt,
+                shift,
+              },
+            },
+          ],
+        }),
+      ).toBeNull();
+    },
+  );
+});
