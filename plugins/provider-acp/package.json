@@ -95,6 +95,11 @@
         "kind": "agent",
         "id": "acp-hermes-agent",
         "displayName": "Hermes"
+      },
+      {
+        "kind": "agent",
+        "id": "acp-antigravity",
+        "displayName": "Antigravity"
       }
     ]
   },
