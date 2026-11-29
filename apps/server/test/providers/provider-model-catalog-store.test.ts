@@ -716,17 +716,14 @@ describe("provider model catalog store", () => {
   );
 
   const OPENCODE_FULL_IDS = [
-    "zai-coding-plan/glm-5.4",
-    ...Array.from({ length: 55 }, (_, index) => `full-${index}`),
+    "dropped/model",
+    ...Array.from({ length: 55 }, (_, index) => `kept-${index}`),
   ];
   const OPENCODE_SHORT_IDS = Array.from(
     { length: 30 },
-    (_, index) => `full-${index}`,
+    (_, index) => `kept-${index}`,
   );
-  const OPENCODE_SHORT_PLUS_NEW_IDS = [
-    ...OPENCODE_SHORT_IDS,
-    "opencode/seaglass-alpha-free",
-  ];
+  const OPENCODE_SHORT_PLUS_NEW_IDS = [...OPENCODE_SHORT_IDS, "added/model"];
 
   function stubProviderEnv(providerId: string, token: string | null) {
     setPluginAgentContributions({
@@ -828,7 +825,7 @@ describe("provider model catalog store", () => {
       });
       await settleTimers();
       expect(new Set(modelIds(await host.read("acp-opencode")))).toEqual(
-        new Set([...OPENCODE_FULL_IDS, "opencode/seaglass-alpha-free"]),
+        new Set([...OPENCODE_FULL_IDS, "added/model"]),
       );
     });
   });
@@ -838,44 +835,44 @@ describe("provider model catalog store", () => {
       const host = setupCatalogHost(harness, {
         id: "host-opencode-merge-default",
       });
-      const glm = availableModelFixture({
-        model: "zai-coding-plan/glm-5.4",
+      const droppedDefault = availableModelFixture({
+        model: "dropped/default",
         isDefault: true,
       });
-      const kept = availableModelFixture({ model: "google/gemini" });
+      const kept = availableModelFixture({ model: "kept/model" });
       const selectedOnly = availableModelFixture({
-        model: "zai-coding-plan/glm-5.2",
+        model: "selected/model",
       });
-      host.setAnswer(() => catalogAnswer([glm, kept], [selectedOnly]));
+      host.setAnswer(() =>
+        catalogAnswer([droppedDefault, kept], [selectedOnly]),
+      );
       await host.read("acp-opencode");
       await settleTimers();
 
-      const fresh = availableModelFixture({
-        model: "opencode/seaglass-alpha-free",
+      const addedDefault = availableModelFixture({
+        model: "added/default",
         isDefault: true,
       });
       host.clock.now += MINUTE;
-      host.setAnswer(() => catalogAnswer([kept, fresh], []));
+      host.setAnswer(() => catalogAnswer([kept, addedDefault], []));
       await host.read("acp-opencode");
       await settleTimers();
       const response = await host.read("acp-opencode");
       expect(modelIds(response)).toEqual([
-        "google/gemini",
-        "opencode/seaglass-alpha-free",
-        "zai-coding-plan/glm-5.4",
+        "kept/model",
+        "added/default",
+        "dropped/default",
       ]);
       expect(
-        response.models.find(
-          (model) => model.model === "zai-coding-plan/glm-5.4",
-        )?.isDefault,
+        response.models.find((model) => model.model === "dropped/default")
+          ?.isDefault,
       ).toBe(true);
       expect(
-        response.models.find(
-          (model) => model.model === "opencode/seaglass-alpha-free",
-        )?.isDefault,
+        response.models.find((model) => model.model === "added/default")
+          ?.isDefault,
       ).toBe(false);
       expect(response.selectedOnlyModels.map((model) => model.model)).toEqual([
-        "zai-coding-plan/glm-5.2",
+        "selected/model",
       ]);
     });
   });
@@ -924,7 +921,7 @@ describe("provider model catalog store", () => {
       const host = setupCatalogHost(harness, {
         id: "host-opencode-merge-list-move",
       });
-      const kept = availableModelFixture({ model: "google/gemini" });
+      const kept = availableModelFixture({ model: "moved/model" });
       host.setAnswer(() => catalogAnswer([kept], []));
       await host.read("acp-opencode");
       await settleTimers();
@@ -939,7 +936,7 @@ describe("provider model catalog store", () => {
       const response = await host.read("acp-opencode");
       expect(modelIds(response)).toEqual([]);
       expect(response.selectedOnlyModels.map((model) => model.model)).toEqual([
-        "google/gemini",
+        "moved/model",
       ]);
       expect(logLines(SETTLED)[1]).toMatchObject({
         outcome: "success",
