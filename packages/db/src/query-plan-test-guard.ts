@@ -12,6 +12,7 @@ import {
   type SourceFrame,
 } from "./query-plan-guard.js";
 import { QUERY_PLAN_ALLOWLIST } from "./query-plan-allowlist.js";
+import { isExplainableStatement } from "./query-plan-audit.js";
 import { createMigratedConnection } from "./testing.js";
 
 export type QueryPlanReportRow =
@@ -108,12 +109,28 @@ export function installTestQueryPlanGuard(
   ): Database.Statement {
     const statement = originalPrepare.call(this, source);
     if (this === auditDatabase) return statement;
-    const { caller, frames } = captureQueryCallSite(stackDepth, {
-      root: REPO_ROOT,
-      bundle: null,
-    });
-    if (executedFunctionsPath !== null) recordExecutedFunctions(frames);
-    if (caller === null) return statement;
+    let observe: (params: readonly unknown[]) => void;
+    if (executedFunctionsPath === null) {
+      if (!isExplainableStatement(source)) return statement;
+      observe = (params) =>
+        auditor.observeLazy(
+          source,
+          params,
+          () =>
+            captureQueryCallSite(stackDepth, {
+              root: REPO_ROOT,
+              bundle: null,
+            }).caller,
+        );
+    } else {
+      const { caller, frames } = captureQueryCallSite(stackDepth, {
+        root: REPO_ROOT,
+        bundle: null,
+      });
+      recordExecutedFunctions(frames);
+      if (caller === null) return statement;
+      observe = (params) => auditor.observe(source, params, caller);
+    }
     for (const method of ["run", "get", "all", "iterate"] as const) {
       const original = statement[method].bind(statement) as (
         ...params: unknown[]
@@ -122,7 +139,7 @@ export function installTestQueryPlanGuard(
         configurable: true,
         writable: true,
         value: (...params: unknown[]) => {
-          auditor.observe(source, params, caller);
+          observe(params);
           return original(...params);
         },
       });
