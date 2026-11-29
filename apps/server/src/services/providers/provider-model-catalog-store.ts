@@ -316,6 +316,78 @@ function lacksRequiredModel(
   );
 }
 
+function retainsDroppedModels(providerId: string): boolean {
+  return providerId === "acp-opencode";
+}
+
+function catalogModelIdSet(
+  models: readonly AvailableModel[],
+  selectedOnlyModels: readonly AvailableModel[],
+): Set<string> {
+  const ids = new Set<string>();
+  for (const model of models) {
+    ids.add(model.model);
+  }
+  for (const model of selectedOnlyModels) {
+    ids.add(model.model);
+  }
+  return ids;
+}
+
+function mergeRetainedModels(
+  previous: CatalogGood,
+  models: AvailableModel[],
+  selectedOnlyModels: AvailableModel[],
+): {
+  models: AvailableModel[];
+  selectedOnlyModels: AvailableModel[];
+  droppedCount: number;
+  addedCount: number;
+} | null {
+  const nextIds = catalogModelIdSet(models, selectedOnlyModels);
+  const previousIds = catalogModelIdSet(
+    previous.models,
+    previous.selectedOnlyModels,
+  );
+  const droppedIds = new Set([...previousIds].filter((id) => !nextIds.has(id)));
+  if (droppedIds.size === 0) {
+    return null;
+  }
+  const previousDefault = [
+    ...previous.models,
+    ...previous.selectedOnlyModels,
+  ].find((model) => model.isDefault)?.model;
+  const defaultLingering =
+    previousDefault !== undefined && droppedIds.has(previousDefault);
+  const clearDefault = (model: AvailableModel): AvailableModel =>
+    defaultLingering && model.isDefault
+      ? { ...model, isDefault: false }
+      : model;
+  const mergedModels = models.map(clearDefault);
+  const mergedSelectedOnlyModels = selectedOnlyModels.map(clearDefault);
+  const seen = new Set(nextIds);
+  for (const model of previous.models) {
+    if (!droppedIds.has(model.model) || seen.has(model.model)) {
+      continue;
+    }
+    seen.add(model.model);
+    mergedModels.push(model);
+  }
+  for (const model of previous.selectedOnlyModels) {
+    if (!droppedIds.has(model.model) || seen.has(model.model)) {
+      continue;
+    }
+    seen.add(model.model);
+    mergedSelectedOnlyModels.push(model);
+  }
+  return {
+    models: mergedModels,
+    selectedOnlyModels: mergedSelectedOnlyModels,
+    droppedCount: droppedIds.size,
+    addedCount: [...nextIds].filter((id) => !previousIds.has(id)).length,
+  };
+}
+
 function evaluate(
   entry: CatalogEntry,
   fingerprint: string,
@@ -528,20 +600,38 @@ export function createProviderModelCatalogStore(options: {
     let level: "info" | "warn" | "error" = "info";
     let fields: Record<string, unknown>;
     if (settlement.ok) {
+      const previousGood =
+        entry.good?.fingerprint === refresh.fingerprint ? entry.good : null;
+      const merged =
+        previousGood !== null && retainsDroppedModels(providerId)
+          ? mergeRetainedModels(
+              previousGood,
+              settlement.models,
+              settlement.selectedOnlyModels,
+            )
+          : null;
+      const models = merged?.models ?? settlement.models;
+      const selectedOnlyModels =
+        merged?.selectedOnlyModels ?? settlement.selectedOnlyModels;
       entry.good = nextGood(entry, {
         fingerprint: refresh.fingerprint,
-        models: settlement.models,
-        selectedOnlyModels: settlement.selectedOnlyModels,
+        models,
+        selectedOnlyModels,
         fetchedAt: refresh.markedStale ? 0 : now,
       });
       entry.failure = null;
       entry.unavailableDetail = null;
       persistGood(deps, entry.key, entry.good);
-      fields = {
-        outcome: "success",
-        modelCount:
-          settlement.models.length + settlement.selectedOnlyModels.length,
-      };
+      const modelCount = models.length + selectedOnlyModels.length;
+      fields =
+        merged === null
+          ? { outcome: "success", modelCount }
+          : {
+              outcome: "merged",
+              droppedCount: merged.droppedCount,
+              addedCount: merged.addedCount,
+              modelCount,
+            };
     } else {
       const { error } = settlement;
       const errorFields =

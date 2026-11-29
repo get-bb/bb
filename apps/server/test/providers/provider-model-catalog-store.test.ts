@@ -13,6 +13,7 @@ import {
   registerHostRpcResponder,
   type HostRpcHandlerResult,
 } from "../helpers/host-rpc.js";
+import { availableModelFixture } from "../helpers/available-models.js";
 import {
   captureLogLines,
   capturePushes,
@@ -713,6 +714,219 @@ describe("provider model catalog store", () => {
       });
     },
   );
+
+  const OPENCODE_FULL_IDS = [
+    "zai-coding-plan/glm-5.4",
+    ...Array.from({ length: 55 }, (_, index) => `full-${index}`),
+  ];
+  const OPENCODE_SHORT_IDS = Array.from(
+    { length: 30 },
+    (_, index) => `full-${index}`,
+  );
+  const OPENCODE_SHORT_PLUS_NEW_IDS = [
+    ...OPENCODE_SHORT_IDS,
+    "opencode/seaglass-alpha-free",
+  ];
+
+  function stubProviderEnv(providerId: string, token: string | null) {
+    setPluginAgentContributions({
+      listSkillRootContributions: () => [],
+      listAgentTools: () => [],
+      listInstructionContributions: () => [],
+      findAgentTool: () => undefined,
+      resolveMention: async () => ({ ok: false, error: "unused" }),
+      invokeAgentTool: async () => ({ success: false, contentItems: [] }),
+      resolveProviderEnv: async ({ providerId: requested }) => ({
+        entries:
+          requested !== providerId || token === null
+            ? []
+            : [
+                {
+                  name: "OPENCODE_POOL_TOKEN",
+                  value: token,
+                  source: { plugin: "account-pool" },
+                  reason: "pooled",
+                },
+              ],
+      }),
+    });
+  }
+
+  it("keeps dropped acp-opencode models when a refresh returns a shorter list", async () => {
+    await withTestHarness(async (harness) => {
+      const logLines = captureLogLines(harness);
+      const host = setupCatalogHost(harness, {
+        id: "host-opencode-merge-subset",
+      });
+      host.setAnswer(() => catalogAnswer(modelList(...OPENCODE_FULL_IDS)));
+      await host.read("acp-opencode");
+      await settleTimers();
+      const rowKey = {
+        hostId: host.hostId,
+        providerId: "acp-opencode",
+        scopeKey: "",
+      };
+      const before = getStoredProviderModelCatalog(harness.db, rowKey);
+
+      host.clock.now += MINUTE;
+      host.setAnswer(() => catalogAnswer(modelList(...OPENCODE_SHORT_IDS)));
+      await host.read("acp-opencode");
+      await vi.waitFor(() => {
+        expect(logLines(SETTLED)).toHaveLength(2);
+      });
+      await settleTimers();
+
+      const response = await host.read("acp-opencode");
+      expect(new Set(modelIds(response))).toEqual(new Set(OPENCODE_FULL_IDS));
+      expect(modelIds(response)).toContain("zai-coding-plan/glm-5.4");
+      const after = getStoredProviderModelCatalog(harness.db, rowKey);
+      expect(after?.fetchedAt).toBeGreaterThan(before?.fetchedAt ?? 0);
+      expect(logLines(SETTLED)[1]).toMatchObject({
+        outcome: "merged",
+        droppedCount: OPENCODE_FULL_IDS.length - OPENCODE_SHORT_IDS.length,
+        addedCount: 0,
+        changed: true,
+      });
+
+      host.clock.now += MINUTE;
+      await host.read("acp-opencode");
+      await vi.waitFor(() => {
+        expect(logLines(SETTLED)).toHaveLength(3);
+      });
+      await settleTimers();
+      expect(new Set(modelIds(await host.read("acp-opencode")))).toEqual(
+        new Set(OPENCODE_FULL_IDS),
+      );
+      expect(logLines(SETTLED)[2]).toMatchObject({
+        outcome: "merged",
+        droppedCount: OPENCODE_FULL_IDS.length - OPENCODE_SHORT_IDS.length,
+      });
+    });
+  });
+
+  it("adds a new acp-opencode model and still keeps models missing from that refresh", async () => {
+    await withTestHarness(async (harness) => {
+      const logLines = captureLogLines(harness);
+      const host = setupCatalogHost(harness, {
+        id: "host-opencode-merge-plus-new",
+      });
+      host.setAnswer(() => catalogAnswer(modelList(...OPENCODE_FULL_IDS)));
+      await host.read("acp-opencode");
+      await settleTimers();
+
+      host.clock.now += MINUTE;
+      host.setAnswer(() =>
+        catalogAnswer(modelList(...OPENCODE_SHORT_PLUS_NEW_IDS)),
+      );
+      await host.read("acp-opencode");
+      await vi.waitFor(() => {
+        expect(logLines(SETTLED)[1]).toMatchObject({
+          outcome: "merged",
+          addedCount: 1,
+          droppedCount: OPENCODE_FULL_IDS.length - OPENCODE_SHORT_IDS.length,
+        });
+      });
+      await settleTimers();
+      expect(new Set(modelIds(await host.read("acp-opencode")))).toEqual(
+        new Set([...OPENCODE_FULL_IDS, "opencode/seaglass-alpha-free"]),
+      );
+    });
+  });
+
+  it("keeps the last-good default when that acp-opencode model is missing from the refresh", async () => {
+    await withTestHarness(async (harness) => {
+      const host = setupCatalogHost(harness, {
+        id: "host-opencode-merge-default",
+      });
+      const glm = availableModelFixture({
+        model: "zai-coding-plan/glm-5.4",
+        isDefault: true,
+      });
+      const kept = availableModelFixture({ model: "google/gemini" });
+      const selectedOnly = availableModelFixture({
+        model: "zai-coding-plan/glm-5.2",
+      });
+      host.setAnswer(() => catalogAnswer([glm, kept], [selectedOnly]));
+      await host.read("acp-opencode");
+      await settleTimers();
+
+      const fresh = availableModelFixture({
+        model: "opencode/seaglass-alpha-free",
+        isDefault: true,
+      });
+      host.clock.now += MINUTE;
+      host.setAnswer(() => catalogAnswer([kept, fresh], []));
+      await host.read("acp-opencode");
+      await settleTimers();
+      const response = await host.read("acp-opencode");
+      expect(modelIds(response)).toEqual([
+        "google/gemini",
+        "opencode/seaglass-alpha-free",
+        "zai-coding-plan/glm-5.4",
+      ]);
+      expect(
+        response.models.find(
+          (model) => model.model === "zai-coding-plan/glm-5.4",
+        )?.isDefault,
+      ).toBe(true);
+      expect(
+        response.models.find(
+          (model) => model.model === "opencode/seaglass-alpha-free",
+        )?.isDefault,
+      ).toBe(false);
+      expect(response.selectedOnlyModels.map((model) => model.model)).toEqual([
+        "zai-coding-plan/glm-5.2",
+      ]);
+    });
+  });
+
+  it("replaces an acp-opencode catalog when the launch fingerprint changes", async () => {
+    await withTestHarness(async (harness) => {
+      const logLines = captureLogLines(harness);
+      const host = setupCatalogHost(harness, {
+        id: "host-opencode-merge-fingerprint",
+      });
+      stubProviderEnv("acp-opencode", "token-a");
+      try {
+        host.setAnswer(() => catalogAnswer(modelList(...OPENCODE_FULL_IDS)));
+        await host.read("acp-opencode");
+        await settleTimers();
+
+        stubProviderEnv("acp-opencode", "token-b");
+        host.setAnswer(() => catalogAnswer(modelList(...OPENCODE_SHORT_IDS)));
+        const response = await host.read("acp-opencode");
+        expect(modelIds(response)).toEqual(OPENCODE_SHORT_IDS);
+        expect(logLines(SETTLED).at(-1)).toMatchObject({ outcome: "success" });
+      } finally {
+        setPluginAgentContributions(undefined);
+      }
+    });
+  });
+
+  it("still replaces a claude-code catalog that shrinks to a subset", async () => {
+    await withTestHarness(async (harness) => {
+      const logLines = captureLogLines(harness);
+      const host = setupCatalogHost(harness, {
+        id: "host-claude-subset-replace",
+      });
+      host.setAnswer(() => catalogAnswer(modelList("a", "b", "c")));
+      await host.read("claude-code");
+      await settleTimers();
+
+      host.setAnswer(() => catalogAnswer(modelList("a", "b")));
+      host.clock.now += MINUTE;
+      await host.read("claude-code");
+      await vi.waitFor(() => {
+        expect(logLines(SETTLED)).toHaveLength(2);
+      });
+      await settleTimers();
+      expect(logLines(SETTLED)[1]).toMatchObject({
+        outcome: "success",
+        changed: true,
+      });
+      expect(modelIds(await host.read("claude-code"))).toEqual(["a", "b"]);
+    });
+  });
 
   it("answers recorded failures without waiting for 30 seconds, then waits once for auth_required and refreshes a timeout in the background", async () => {
     await withTestHarness(async (harness) => {
