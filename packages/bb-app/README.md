@@ -215,9 +215,10 @@ bb uses whichever providers you have configured. Common providers:
 | `opencode`     | Install [opencode](https://opencode.ai/) and authenticate per its docs.                                                                                                                                                         |
 | `grok`         | Install [Grok Build](https://docs.x.ai/build/overview) and authenticate with `grok login` or `XAI_API_KEY`.                                                                                                                     |
 | `hermes-agent` | Install [Hermes Agent](https://hermes-agent.nousresearch.com/docs/getting-started/installation), configure credentials with `hermes model`, then verify ACP with `hermes acp --check`.                                          |
+| `antigravity`  | Install the [Antigravity CLI](https://antigravity.google/docs/cli) (`agy`, 1.5 or newer) and sign in with `agy acp --login`.                                                                                                    |
 
 BB indexes the documented native skill roots for Codex, Claude Code, Pi,
-Cursor, OpenCode, omp, Grok Build, and Hermes Agent. It includes user roots,
+Cursor, OpenCode, omp, Grok Build, Hermes Agent, and Antigravity. It includes user roots,
 project roots, and compatibility roots such as `.agents/skills`. These skills
 appear in the selected provider's `/` command menu. The Skills page and
 `bb skill list` show the native skills of every enabled, installed provider,
