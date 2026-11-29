@@ -1866,21 +1866,26 @@ export function listRuntimeHostThreadIds(
   ].sort();
 }
 
-export function listActiveHostThreads(
-  db: DbConnection,
-  args: ListActiveHostThreadsArgs,
-): ThreadRow[] {
-  return db
+const prepareListActiveHostThreads = (db: DbQueryConnection) =>
+  db
     .select(getTableColumns(threads))
     .from(threads)
     .innerJoin(environments, eq(threads.environmentId, environments.id))
     .where(
       nonDeletedThreads(
-        eq(environments.hostId, args.hostId),
+        eq(environments.hostId, placeholder("hostId")),
         eq(threads.status, "active"),
       ),
     )
-    .all();
+    .prepare();
+
+export function listActiveHostThreads(
+  db: DbConnection,
+  args: ListActiveHostThreadsArgs,
+): ThreadRow[] {
+  return prepareCachedQuery(db, prepareListActiveHostThreads).all({
+    hostId: args.hostId,
+  });
 }
 
 export function pinThread(
@@ -2573,16 +2578,20 @@ export function isThreadAwaitingTurnStartPastDeadline(
 
 export const FORK_HISTORY_COPY_MARK = "copying";
 
+const prepareGetThreadStatus = (db: DbQueryConnection) =>
+  db
+    .select({ status: threads.status })
+    .from(threads)
+    .where(eq(threads.id, placeholder("threadId")))
+    .prepare();
+
 export function getThreadStatus(
   db: DbQueryConnection,
   threadId: string,
 ): ThreadStatus | null {
   return (
-    db
-      .select({ status: threads.status })
-      .from(threads)
-      .where(eq(threads.id, threadId))
-      .get()?.status ?? null
+    prepareCachedQuery(db, prepareGetThreadStatus).get({ threadId })?.status ??
+    null
   );
 }
 
