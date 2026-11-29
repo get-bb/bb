@@ -191,19 +191,7 @@ function prepareThreadPruningCursor(
     Date.now(),
     ...latestAdvance.map((row) => row.updatedAt + 1),
   );
-  const created =
-    tx
-      .insert(threadPruningCursors)
-      .values({
-        policy,
-        scope,
-        threadId: threadScope ?? null,
-        version: VERSION_BY_POLICY[policy],
-        updatedAt: now,
-      })
-      .onConflictDoNothing()
-      .run().changes > 0;
-  let cursor = tx
+  const cursorQuery = tx
     .select()
     .from(threadPruningCursors)
     .where(
@@ -211,8 +199,24 @@ function prepareThreadPruningCursor(
         eq(threadPruningCursors.policy, policy),
         eq(threadPruningCursors.scope, scope),
       ),
-    )
-    .get();
+    );
+  let cursor = cursorQuery.get();
+  let created = false;
+  if (!cursor) {
+    created =
+      tx
+        .insert(threadPruningCursors)
+        .values({
+          policy,
+          scope,
+          threadId: threadScope ?? null,
+          version: VERSION_BY_POLICY[policy],
+          updatedAt: now,
+        })
+        .onConflictDoNothing()
+        .run().changes > 0;
+    cursor = cursorQuery.get();
+  }
   if (!cursor) throw new Error("Missing thread pruning cursor");
   const stale = cursor.version !== VERSION_BY_POLICY[policy];
   if (threadScope === undefined && (created || stale))
@@ -642,6 +646,7 @@ export function advanceThreadPruning(
 }
 
 function advanceWithoutBusyWait<T>(db: DbConnection, advance: () => T): T {
+  if (db.$client.memory) return advance();
   const timeout: unknown = db.$client.pragma("busy_timeout", { simple: true });
   if (typeof timeout !== "number")
     throw new Error("Invalid SQLite busy timeout");
