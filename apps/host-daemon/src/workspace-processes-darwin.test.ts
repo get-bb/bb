@@ -83,7 +83,7 @@ it.skipIf(process.platform !== "darwin")(
     const inspection = await inspectWorkspaceProcesses(workspace);
     expect(inspection.supported).toBe(true);
     expect(inspection.pids).toEqual([inside, mapped].sort((a, b) => a - b));
-    expect(inspection.unreadablePids).not.toContain(outside);
+    expect(inspection.unreadable.map(({ pid }) => pid)).not.toContain(outside);
   },
 );
 
@@ -119,7 +119,8 @@ it.skipIf(process.platform !== "darwin")(
     expect(await inspectWorkspaceProcesses("/workspace")).toEqual({
       supported: false,
       pids: [],
-      unreadablePids: [],
+      unreadable: [],
+      daemonCgroup: null,
     });
   },
 );
@@ -149,7 +150,10 @@ it.skipIf(process.platform !== "darwin")(
     expect(await inspectWorkspaceProcesses("/workspace")).toEqual({
       supported: true,
       pids: [504],
-      unreadablePids: [501],
+      unreadable: [
+        { pid: 501, comm: null, cmdline: null, cgroup: null, startTime: null },
+      ],
+      daemonCgroup: null,
     });
   },
 );

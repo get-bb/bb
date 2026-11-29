@@ -227,6 +227,74 @@ describe("bb environment command output", () => {
     },
   );
 
+  it("bb environment cleanup --recover passes the named unreadable pids and the cgroup opt-in", async () => {
+    const cleanup = vi.fn(async () => ({
+      ok: true as const,
+      progress: "complete" as const,
+    }));
+    stubServerApi({ "v1.environments.:id.cleanup.$post": cleanup });
+
+    await runCommand(
+      [
+        "environment",
+        "cleanup",
+        "env-1",
+        "--recover",
+        "--ignore-unreadable",
+        "1042@4731,1046",
+        "--ignore-unreadable-outside-daemon-cgroup",
+      ],
+      register,
+    );
+
+    expect(cleanup).toHaveBeenCalledWith({
+      param: { id: "env-1" },
+      query: {
+        recover: "true",
+        ignoreUnreadable: "1042@4731,1046",
+        unreadableOutsideDaemonCgroup: "true",
+      },
+    });
+    expect(collectLogLines(vi.mocked(console.log))).toEqual([
+      "Environment env-1 cleaned up.",
+    ]);
+  });
+
+  it("bb environment cleanup sends neither acknowledgement unless asked", async () => {
+    const cleanup = vi.fn(async () => ({
+      ok: true as const,
+      progress: "complete" as const,
+    }));
+    stubServerApi({ "v1.environments.:id.cleanup.$post": cleanup });
+
+    await runCommand(
+      ["environment", "cleanup", "env-1", "--recover"],
+      register,
+    );
+
+    expect(cleanup).toHaveBeenCalledWith({
+      param: { id: "env-1" },
+      query: { recover: "true" },
+    });
+  });
+
+  it.each([
+    ["--ignore-unreadable", "1042"],
+    ["--ignore-unreadable-outside-daemon-cgroup"],
+  ])("bb environment cleanup rejects %s without --recover", async (...flag) => {
+    const cleanup = vi.fn();
+    stubServerApi({ "v1.environments.:id.cleanup.$post": cleanup });
+
+    await expect(
+      runCommand(["environment", "cleanup", "env-1", ...flag], register),
+    ).rejects.toThrow("process.exit:1");
+
+    expect(collectLogLines(vi.mocked(console.error))).toEqual([
+      `Error: ${flag[0]} requires --recover.`,
+    ]);
+    expect(cleanup).not.toHaveBeenCalled();
+  });
+
   it("bb environment delete reports requested cleanup and its lifecycle", async () => {
     const remove = vi.fn(async () => ({
       ok: true as const,
@@ -578,10 +646,13 @@ describe("bb environment command output", () => {
     vi.mocked(fetch).mockImplementation(async (input, init) => {
       urls.push(String(input));
       bodies.push(JSON.parse(String(init?.body)));
-      return new Response(JSON.stringify({ exitCode: 0, stdout: "State: clean" }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      });
+      return new Response(
+        JSON.stringify({ exitCode: 0, stdout: "State: clean" }),
+        {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        },
+      );
     });
     const completeWrite = (...args: unknown[]) => {
       const callback = args.find((arg) => typeof arg === "function");
@@ -597,7 +668,14 @@ describe("bb environment command output", () => {
 
     await expect(
       runCommand(
-        ["environment", "diff-files", "env-1", "--target", "uncommitted", "--json"],
+        [
+          "environment",
+          "diff-files",
+          "env-1",
+          "--target",
+          "uncommitted",
+          "--json",
+        ],
         register,
       ),
     ).rejects.toThrow("process.exit:0");

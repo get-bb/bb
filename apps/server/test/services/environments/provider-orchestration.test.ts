@@ -2936,11 +2936,49 @@ it.each([false, true])(
         .where(eq(hostDaemonSessions.id, fixture.session.id))
         .run();
       for (const inspection of [
-        { supported: true, active: false, pids: [123], unreadablePids: [] },
-        { supported: true, active: false, pids: [], unreadablePids: [456] },
-        { supported: true, active: true, pids: [], unreadablePids: [] },
-        { supported: false, active: false, pids: [], unreadablePids: [] },
-        { supported: true, active: false, pids: [], unreadablePids: [] },
+        {
+          supported: true,
+          active: false,
+          pids: [123],
+          unreadable: [],
+          daemonCgroup: null,
+        },
+        {
+          supported: true,
+          active: false,
+          pids: [],
+          unreadable: [
+            {
+              pid: 456,
+              comm: null,
+              cmdline: null,
+              cgroup: null,
+              startTime: null,
+            },
+          ],
+          daemonCgroup: null,
+        },
+        {
+          supported: true,
+          active: true,
+          pids: [],
+          unreadable: [],
+          daemonCgroup: null,
+        },
+        {
+          supported: false,
+          active: false,
+          pids: [],
+          unreadable: [],
+          daemonCgroup: null,
+        },
+        {
+          supported: true,
+          active: false,
+          pids: [],
+          unreadable: [],
+          daemonCgroup: null,
+        },
       ]) {
         let teardownRan = false;
         registerHostRpcResponder(harness, {
@@ -2964,7 +3002,7 @@ it.each([false, true])(
           inspection.supported &&
           !inspection.active &&
           inspection.pids.length === 0 &&
-          inspection.unreadablePids.length === 0;
+          inspection.unreadable.length === 0;
         expect(response.status).toBe(clear ? 200 : 409);
         const hook = harness.db
           .select()
@@ -2985,6 +3023,241 @@ it.each([false, true])(
     });
   },
 );
+
+interface UnreadableProcessFixture {
+  pid: number;
+  comm: string | null;
+  cmdline: string | null;
+  cgroup: string | null;
+  startTime: string | null;
+}
+
+const USER_MANAGER: UnreadableProcessFixture = {
+  pid: 456,
+  comm: "systemd",
+  cmdline: "/usr/lib/systemd/systemd --user",
+  cgroup: "/user.slice/user-1000.slice/user@1000.service/init.scope",
+  startTime: "4731",
+};
+
+const DAEMON_CGROUP = "/system.slice/bb-host-daemon.service";
+
+async function recoverWithUnreadable(
+  unreadable: UnreadableProcessFixture[],
+  options: {
+    query?: string;
+    daemonCgroup?: string | null;
+    pids?: number[];
+  },
+) {
+  return withTestHarness(async (harness) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const remove = vi.fn(async () => ({ status: "removed" as const }));
+    const fixture = setup(harness, { remove });
+    registerTestHostRpcCapture(harness.deps, {
+      hostId: fixture.host.id,
+      sessionId: fixture.session.id,
+      onEnvironmentHookCancel: async () => ({ status: "unknown" }),
+    });
+    fixture.ask();
+    await fixture.settled();
+    const row = fixture.row();
+    const hookId = `environment:${row.id}:${row.environmentProviderInstanceKey}:setup`;
+    harness.db
+      .insert(environmentHookOperations)
+      .values({
+        id: hookId,
+        operationId: hookId,
+        hostId: fixture.host.id,
+        path: row.path!,
+        kind: "setup",
+        startedAt: Date.now() - 60_000,
+      })
+      .run();
+    await expect(
+      cancelProviderEnvironmentCreation(harness.deps, fixture.thread.id),
+    ).rejects.toThrow("Automatic cleanup is blocked");
+    harness.db
+      .update(threads)
+      .set({ status: "idle", archivedAt: Date.now() })
+      .where(eq(threads.id, fixture.thread.id))
+      .run();
+    const inspection = {
+      supported: true,
+      active: false,
+      pids: options.pids ?? [],
+      unreadable,
+      daemonCgroup:
+        options.daemonCgroup === undefined
+          ? DAEMON_CGROUP
+          : options.daemonCgroup,
+    };
+    registerHostRpcResponder(harness, {
+      hostId: fixture.host.id,
+      sessionId: fixture.session.id,
+      handle: async ({ command }) => {
+        if (command.type === "environment.inspect_cleanup")
+          return { ok: true, result: inspection };
+        if (command.type === "environment.hook.run")
+          return { ok: true, result: {} };
+        throw new Error(`Unexpected RPC: ${command.type}`);
+      },
+    });
+    const response = await harness.app.request(
+      `/api/v1/environments/${row.id}/cleanup?recover=true${options.query ?? ""}`,
+      { method: "POST" },
+    );
+    const hook = harness.db
+      .select()
+      .from(environmentHookOperations)
+      .where(eq(environmentHookOperations.id, hookId))
+      .get();
+    return {
+      status: response.status,
+      text: await response.text(),
+      hook,
+      teardownStatus: fixture.row().teardownStatus,
+      removed: remove.mock.calls.length,
+    };
+  });
+}
+
+describe("recovery with unreadable same-user processes", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("names each unreadable process with its readable facts and the exact acknowledgement", async () => {
+    const result = await recoverWithUnreadable([USER_MANAGER], {});
+    expect(result.status).toBe(409);
+    expect(result.text).toContain("cannot inspect same-user processes");
+    expect(result.text).toContain("456");
+    expect(result.text).toContain("systemd");
+    expect(result.text).toContain("/usr/lib/systemd/systemd --user");
+    expect(result.text).toContain(USER_MANAGER.cgroup!);
+    expect(result.text).toContain("4731");
+    expect(result.text).toContain("--ignore-unreadable 456@4731");
+    expect(result.teardownStatus).toBe("failed");
+    expect(result.removed).toBe(0);
+    expect(result.hook?.finishedAt ?? null).toBeNull();
+  });
+
+  it.each(["456@4731", "456"])(
+    "recovers once the named unreadable process %s is acknowledged, and records it",
+    async (named) => {
+      const result = await recoverWithUnreadable([USER_MANAGER], {
+        query: `&ignoreUnreadable=${named}`,
+      });
+      expect(result.status).toBe(200);
+      expect(result.teardownStatus).toBe("removed");
+      expect(result.removed).toBe(1);
+      expect(result.hook?.finishedAt).toEqual(expect.any(Number));
+      expect(result.hook?.error).toContain("456");
+      expect(result.hook?.error).toContain("systemd");
+      expect(result.hook?.error).toContain("4731");
+    },
+  );
+
+  it.each([
+    ["a changed start time", "&ignoreUnreadable=456@9999", "start time"],
+    ["only one of two unreadable pids", "&ignoreUnreadable=456", "457"],
+  ])("still refuses %s", async (_name, query, mention) => {
+    const result = await recoverWithUnreadable(
+      [USER_MANAGER, { ...USER_MANAGER, pid: 457, startTime: "4735" }],
+      { query },
+    );
+    expect(result.status).toBe(409);
+    expect(result.text).toContain(mention);
+    expect(result.teardownStatus).toBe("failed");
+    expect(result.removed).toBe(0);
+    expect(result.hook?.finishedAt ?? null).toBeNull();
+  });
+
+  it("refuses an acknowledgement that names a pid the inspection did not report as unreadable", async () => {
+    const result = await recoverWithUnreadable([USER_MANAGER], {
+      query: "&ignoreUnreadable=456,999",
+    });
+    expect(result.status).toBe(409);
+    expect(result.text).toContain("pid 999");
+    expect(result.teardownStatus).toBe("failed");
+    expect(result.removed).toBe(0);
+    expect(result.hook?.finishedAt ?? null).toBeNull();
+  });
+
+  it("refuses a pinned acknowledgement when the host reports no start time", async () => {
+    const result = await recoverWithUnreadable(
+      [{ ...USER_MANAGER, startTime: null }],
+      { query: "&ignoreUnreadable=456@4731" },
+    );
+    expect(result.status).toBe(409);
+    expect(result.removed).toBe(0);
+  });
+
+  it("never acknowledges away a process that is using the workspace", async () => {
+    const result = await recoverWithUnreadable([USER_MANAGER], {
+      query: "&ignoreUnreadable=456@4731",
+      pids: [123],
+    });
+    expect(result.status).toBe(409);
+    expect(result.text).toContain("workspace processes remain");
+    expect(result.removed).toBe(0);
+  });
+
+  it.each([
+    ["outside the daemon cgroup", USER_MANAGER.cgroup, DAEMON_CGROUP, 200],
+    [
+      "a sibling that only shares the daemon cgroup prefix",
+      `${DAEMON_CGROUP}-other`,
+      DAEMON_CGROUP,
+      200,
+    ],
+    ["the daemon cgroup itself", DAEMON_CGROUP, DAEMON_CGROUP, 409],
+    [
+      "a descendant of the daemon cgroup",
+      `${DAEMON_CGROUP}/child`,
+      DAEMON_CGROUP,
+      409,
+    ],
+    ["an unreadable cgroup", null, DAEMON_CGROUP, 409],
+    ["an unknown daemon cgroup", USER_MANAGER.cgroup, null, 409],
+  ])(
+    "with the opt-in rule on, treats a process in %s correctly",
+    async (_name, cgroup, daemonCgroup, expected) => {
+      const result = await recoverWithUnreadable(
+        [{ ...USER_MANAGER, cgroup }],
+        { query: "&unreadableOutsideDaemonCgroup=true", daemonCgroup },
+      );
+      expect(result.status).toBe(expected);
+      expect(result.removed).toBe(expected === 200 ? 1 : 0);
+      if (expected === 200) expect(result.hook?.error).toContain("456");
+    },
+  );
+
+  it("leaves the cgroup rule off by default", async () => {
+    const result = await recoverWithUnreadable([USER_MANAGER], {});
+    expect(result.status).toBe(409);
+  });
+
+  it.each([
+    ["without recover", "/cleanup?ignoreUnreadable=456"],
+    [
+      "a malformed acknowledgement",
+      "/cleanup?recover=true&ignoreUnreadable=abc",
+    ],
+    ["an empty pid", "/cleanup?recover=true&ignoreUnreadable=456,,"],
+    ["a duplicate pid", "/cleanup?recover=true&ignoreUnreadable=456,456@1"],
+    [
+      "the cgroup rule without recover",
+      "/cleanup?unreadableOutsideDaemonCgroup=true",
+    ],
+  ])("rejects %s as an invalid request", async (_name, suffix) => {
+    await withTestHarness(async (harness) => {
+      const response = await harness.app.request(
+        `/api/v1/environments/env-missing${suffix}`,
+        { method: "POST" },
+      );
+      expect(response.status).toBe(400);
+    });
+  });
+});
 
 it("withdraws a requested removal once its thread is unarchived", async () => {
   await withTestHarness(async (harness) => {

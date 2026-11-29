@@ -16,6 +16,8 @@ import { workspaceResolutionFailureSchema } from "@bb/host-daemon-contract/works
 
 export const environmentCleanupQuerySchema = z.object({
   recover: z.enum(["true", "false"]).default("false"),
+  ignoreUnreadable: z.string().min(1).optional(),
+  unreadableOutsideDaemonCgroup: z.enum(["true", "false"]).default("false"),
 });
 export type EnvironmentCleanupQuery = z.input<
   typeof environmentCleanupQuerySchema

@@ -151,6 +151,11 @@ Making your repo work with bb:
   bb environment cleanup <id>             Remove an unused provider-managed environment now
     --recover                             After inspection, acknowledge interrupted hooks and
                                           retry failed cleanup (Linux and macOS same-user process guard)
+    --ignore-unreadable <pids>            With --recover: acknowledge unreadable same-user pids
+                                          the refusal named, as <pid>[@<start time>][,...]
+    --ignore-unreadable-outside-daemon-cgroup
+                                          With --recover: treat unreadable processes outside the
+                                          host daemon's cgroup as outside the workspace (Linux)
   bb environment show <id>                Show environment details (path, branch, status, lifecycle, retirement deadline and teardown attempts)
   bb environment repos <id>               List the git repositories of a ready environment:
                                           its main folder, its extra folders, and repos found
@@ -216,8 +221,26 @@ Making your repo work with bb:
   processes. Processes owned by other users require separate inspection before
   recovery. Stop or move your own workspace users first. Windows hosts and
   unavailable daemons refuse recovery.
+
+  On Linux some same-user processes are never readable, such as `systemd --user`
+  and `(sd-pam)`, because they are not dumpable and the daemon lacks
+  `CAP_SYS_PTRACE`. The refusal names each one with its command name, command
+  line, cgroup and start time, and prints the acknowledgement to pass:
+  `bb environment cleanup <id> --recover --ignore-unreadable 1042@4731,1046@4735`.
+  A pid with `@<start time>` is accepted only while that start time still
+  matches the inspection; a bare pid is accepted as the inspection reports it.
+  Only the named pids are accepted. Any other unreadable process, and a named
+  pid that is not currently unreadable, still refuses. The acknowledgement is
+  recorded on the interrupted setup hook's operation and in the server log.
+  `--ignore-unreadable-outside-daemon-cgroup` is an opt-in, off by default:
+  it treats an unreadable process as outside the workspace when its cgroup is
+  neither the host daemon's cgroup nor a descendant. A process moved into
+  another cgroup can slip past it; prefer naming pids. Both options need
+  `--recover`.
   Existing cleanup callers can use the additive `recover` option on
-  `sdk.environments.experimental_cleanup({ environmentId, recover: true })`.
+  `sdk.environments.experimental_cleanup({ environmentId, recover: true })`;
+  `ignoreUnreadable: ["1042@4731"]` and
+  `unreadableOutsideDaemonCgroup: true` carry the two acknowledgements.
   Inspect `bb environment show <id>` after recovery to confirm removal.
 
   Pull requests moved to the bundled GitHub PR Status plugin:

@@ -31,6 +31,12 @@ import {
   resolveProviderOperationContext,
 } from "../threads/thread-environment-placement.js";
 import { withEnvironmentCleanupSlot } from "./cleanup-concurrency.js";
+import {
+  classifyUnreadableProcesses,
+  describeAcknowledgedUnreadable,
+  describeUnreadableRefusal,
+  type RecoveryUnreadableOptions,
+} from "./recovery-unreadable.js";
 import { ensureHostSessionReadyForWork } from "../hosts/host-lifecycle.js";
 import { foreignProjectOwnedPathRefusal } from "../threads/workspace-path-claims.js";
 import {
@@ -1514,6 +1520,7 @@ export function cleanupEnvironment(deps: Deps, environmentId: string): boolean {
 export async function recoverEnvironmentCleanup(
   deps: Deps,
   environmentId: string,
+  unreadable: RecoveryUnreadableOptions,
 ): Promise<void> {
   const map = perDbRegistry(environmentOperations, deps.db);
   if (map.has(environmentId))
@@ -1545,6 +1552,8 @@ export async function recoverEnvironmentCleanup(
           workspacePath === null
             ? []
             : [workspacePath, ...row.setupFolderPaths];
+        const seenUnreadable = new Set<number>();
+        const acknowledgedFacts: string[] = [];
         for (const path of inspectedPaths) {
           const inspection = await callHostOnlineRpc(deps, {
             hostId: row.hostId,
@@ -1559,15 +1568,54 @@ export async function recoverEnvironmentCleanup(
           if (
             !inspection.supported ||
             inspection.active ||
-            inspection.pids.length > 0 ||
-            inspection.unreadablePids.length > 0
+            inspection.pids.length > 0
           )
             throw new ApiError(
               409,
               "invalid_request",
-              `Recovery refused: ${!inspection.supported ? "process inspection is unavailable on this host (supported on Linux and macOS)" : inspection.active ? `setup or a hook is still running${where}` : inspection.pids.length > 0 ? `workspace processes remain${where} (${inspection.pids.join(", ")})` : `cannot inspect same-user processes${where} (${inspection.unreadablePids.join(", ")})`}`,
+              `Recovery refused: ${!inspection.supported ? "process inspection is unavailable on this host (supported on Linux and macOS)" : inspection.active ? `setup or a hook is still running${where}` : `workspace processes remain${where} (${inspection.pids.join(", ")})`}`,
             );
+          const classification = classifyUnreadableProcesses(
+            inspection.unreadable,
+            inspection.daemonCgroup,
+            unreadable,
+          );
+          if (
+            classification.remaining.length > 0 ||
+            classification.mismatched.length > 0
+          )
+            throw new ApiError(
+              409,
+              "invalid_request",
+              `Recovery refused: ${describeUnreadableRefusal(classification, where)}`,
+            );
+          for (const process of inspection.unreadable)
+            seenUnreadable.add(process.pid);
+          acknowledgedFacts.push(
+            ...describeAcknowledgedUnreadable(
+              classification,
+              inspection.daemonCgroup,
+            ),
+          );
         }
+        const absent = unreadable.acknowledged.filter(
+          (entry) => !seenUnreadable.has(entry.pid),
+        );
+        if (absent.length > 0)
+          throw new ApiError(
+            409,
+            "invalid_request",
+            `Recovery refused: pid ${absent.map((entry) => entry.pid).join(", ")} is not an unreadable same-user process in this inspection; inspect again`,
+          );
+        const acknowledgement =
+          acknowledgedFacts.length === 0
+            ? ""
+            : `; acknowledged unreadable processes: ${acknowledgedFacts.join("; ")}`;
+        if (acknowledgedFacts.length > 0)
+          deps.logger.info(
+            { environmentId, acknowledged: acknowledgedFacts },
+            "Recovery acknowledged unreadable same-user processes",
+          );
         const current = getEnvironment(deps.db, environmentId);
         if (
           current === null ||
@@ -1605,8 +1653,7 @@ export async function recoverEnvironmentCleanup(
                   path: hook.path,
                   kind,
                   finishedAt,
-                  error:
-                    "Interrupted hook acknowledged by explicit cleanup recovery",
+                  error: `Interrupted hook acknowledged by explicit cleanup recovery${acknowledgement}`,
                 });
               }
           writeEnvironment(deps, environmentId, {

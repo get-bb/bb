@@ -691,6 +691,16 @@ const environmentHookRunCommandSchema = z
   })
   .strict();
 
+const unreadableWorkspaceProcessSchema = z
+  .object({
+    pid: z.number().int().positive(),
+    comm: z.string().nullable(),
+    cmdline: z.string().nullable(),
+    cgroup: z.string().nullable(),
+    startTime: z.string().nullable(),
+  })
+  .strict();
+
 const environmentHookCancelCommandSchema = z
   .object({
     type: z.literal("environment.hook.cancel"),
@@ -1794,7 +1804,8 @@ export const hostDaemonCommandRegistry = {
         supported: z.boolean(),
         active: z.boolean(),
         pids: z.array(z.number().int().positive()),
-        unreadablePids: z.array(z.number().int().positive()),
+        unreadable: z.array(unreadableWorkspaceProcessSchema),
+        daemonCgroup: z.string().nullable(),
       })
       .strict(),
     transport: "onlineRpc",

@@ -433,7 +433,8 @@ class Machine {
             supported: true,
             active: false,
             pids: [],
-            unreadablePids: [],
+            unreadable: [],
+            daemonCgroup: null,
           });
           return;
         }

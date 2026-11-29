@@ -5,6 +5,10 @@ import {
   recoverEnvironmentCleanup,
   requestEnvironmentRemoval,
 } from "../services/environments/environment-engine.js";
+import {
+  parseUnreadableAcknowledgements,
+  type RecoveryUnreadableOptions,
+} from "../services/environments/recovery-unreadable.js";
 import { resolveEnvironmentRepos } from "../services/environments/environment-repos.js";
 import { searchWorkspaceFolderPaths } from "../services/projects/workspace-path-search.js";
 import { listEnvironmentExtraFolderPaths } from "../services/environments/environment-workspace-folders.js";
@@ -82,6 +86,20 @@ export function registerEnvironmentRoutes(
   });
   const routes = publicApiRoutes.environments;
   post(routes.cleanup, async (context, query) => {
+    const recover = query?.recover === "true";
+    const unreadable: RecoveryUnreadableOptions = {
+      acknowledged: parseUnreadableAcknowledgements(query?.ignoreUnreadable),
+      outsideDaemonCgroup: query?.unreadableOutsideDaemonCgroup === "true",
+    };
+    if (
+      !recover &&
+      (unreadable.acknowledged.length > 0 || unreadable.outsideDaemonCgroup)
+    )
+      throw new ApiError(
+        400,
+        "invalid_request",
+        "ignoreUnreadable and unreadableOutsideDaemonCgroup require recover=true",
+      );
     const environment = requireEnvironment(deps.db, context.req.param("id"));
     if (environmentHasLiveThreads(deps.db, environment.id))
       throw new ApiError(
@@ -89,8 +107,8 @@ export function registerEnvironmentRoutes(
         "invalid_request",
         "Environment still has live threads",
       );
-    if (query?.recover === "true") {
-      await recoverEnvironmentCleanup(deps, environment.id);
+    if (recover) {
+      await recoverEnvironmentCleanup(deps, environment.id, unreadable);
       return context.json(readEnvironmentRecoveryOutcome(deps, environment.id));
     }
     if (!cleanupEnvironment(deps, environment.id))

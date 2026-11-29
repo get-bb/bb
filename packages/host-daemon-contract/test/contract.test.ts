@@ -110,7 +110,16 @@ const ONLINE_RPC_RESPONSE_RESULT_FIXTURES: OnlineRpcResponseResultFixtures = {
     supported: true,
     active: false,
     pids: [],
-    unreadablePids: [],
+    unreadable: [
+      {
+        pid: 1042,
+        comm: "systemd",
+        cmdline: "/usr/lib/systemd/systemd --user",
+        cgroup: "/user.slice/user-1000.slice/user@1000.service/init.scope",
+        startTime: "4731",
+      },
+    ],
+    daemonCgroup: "/system.slice/bb-host-daemon.service",
   },
   "desktop.broker.prove": { proof: "a".repeat(64) },
   "desktop.browser.list_instances": { instances: [] },
@@ -1115,7 +1124,7 @@ describe("host-daemon command schemas", () => {
   });
 
   it("uses the current host-daemon protocol version", () => {
-    expect(HOST_DAEMON_PROTOCOL_VERSION).toBe(285);
+    expect(HOST_DAEMON_PROTOCOL_VERSION).toBe(286);
     expect(HOST_ARTIFACT_MAX_BYTES).toBe(256 * 1024 * 1024);
   });
 
@@ -1160,7 +1169,8 @@ describe("host-daemon command schemas", () => {
     expect(contract.isCompatibleHostDaemonProtocolVersion(282)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(283)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(284)).toBe(false);
-    expect(contract.isCompatibleHostDaemonProtocolVersion(285)).toBe(true);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(285)).toBe(false);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(286)).toBe(true);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(247)).toBe(false);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(248)).toBe(true);
   });

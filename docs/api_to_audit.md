@@ -4975,8 +4975,13 @@ and cleanup without `recover` rejects with `environment_needs_recovery`.
 The additive `recover: true` option acknowledges interrupted hooks and retries
 failed cleanup after an explicit inspection. Core's cleanup route and the CLI
 use this same path. Linux checks cwd and mapped paths for processes owned by
-the daemon UID and refuses unreadable processes; other users require separate
-inspection. Unsupported platforms refuse workspace recovery. Provider resources
+the daemon UID and refuses unreadable processes, naming each with its comm,
+cmdline, cgroup and start time; other users require separate inspection.
+`ignoreUnreadable: ["<pid>[@<start time>]"]` acknowledges named unreadable
+pids (a pinned start time must still match the inspection) and
+`unreadableOutsideDaemonCgroup: true` opts in to treating unreadable processes
+outside the host daemon's cgroup as outside the workspace; both require
+`recover` and are recorded with the acknowledged hook operation. Unsupported platforms refuse workspace recovery. Provider resources
 without an owned workspace can restart removal without acknowledging any hooks.
 No processes are killed by the inspection. Durable automatic recovery is tracked in #5962.
 

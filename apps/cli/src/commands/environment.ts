@@ -54,6 +54,13 @@ interface EnvironmentCreateCommandOptions {
   provider?: string;
 }
 
+interface EnvironmentCleanupCommandOptions {
+  json?: boolean;
+  recover?: boolean;
+  ignoreUnreadable?: string;
+  ignoreUnreadableOutsideDaemonCgroup?: boolean;
+}
+
 interface EnvironmentProvidersCommandOptions {
   json?: boolean;
   project?: string;
@@ -200,22 +207,44 @@ export function registerEnvironmentCommands(
       "--recover",
       "After inspection, acknowledge interrupted hooks and retry failed cleanup (Linux and macOS; same-user cwd and mapped-file guard; inspect other users separately)",
     )
+    .option(
+      "--ignore-unreadable <pids>",
+      "With --recover: acknowledge unreadable same-user pids the refusal named, as <pid>[@<start time>][,...]",
+    )
+    .option(
+      "--ignore-unreadable-outside-daemon-cgroup",
+      "With --recover: treat unreadable same-user processes outside the host daemon's cgroup as outside the workspace",
+    )
     .option("--json", "Print machine-readable JSON output")
     .action(
-      action(
-        async (id: string, opts: { json?: boolean; recover?: boolean }) => {
-          const result = await createCliBbSdk(
-            getUrl(),
-          ).environments.experimental_cleanup({
-            environmentId: id,
-            recover: opts.recover,
-          });
-          reportOperation(opts, result, {
-            complete: `Environment ${id} cleaned up.`,
-            inProgress: "Environment cleanup requested.",
-          });
-        },
-      ),
+      action(async (id: string, opts: EnvironmentCleanupCommandOptions) => {
+        if (opts.recover !== true) {
+          for (const [flag, given] of [
+            ["--ignore-unreadable", opts.ignoreUnreadable !== undefined],
+            [
+              "--ignore-unreadable-outside-daemon-cgroup",
+              opts.ignoreUnreadableOutsideDaemonCgroup === true,
+            ],
+          ] as const)
+            if (given) throw new Error(`${flag} requires --recover.`);
+        }
+        const result = await createCliBbSdk(
+          getUrl(),
+        ).environments.experimental_cleanup({
+          environmentId: id,
+          recover: opts.recover,
+          ...(opts.ignoreUnreadable === undefined
+            ? {}
+            : { ignoreUnreadable: opts.ignoreUnreadable.split(",") }),
+          ...(opts.ignoreUnreadableOutsideDaemonCgroup === true
+            ? { unreadableOutsideDaemonCgroup: true }
+            : {}),
+        });
+        reportOperation(opts, result, {
+          complete: `Environment ${id} cleaned up.`,
+          inProgress: "Environment cleanup requested.",
+        });
+      }),
     );
 
   environment

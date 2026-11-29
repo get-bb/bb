@@ -29,14 +29,73 @@ function underWorkspace(value: string, workspace: string): boolean {
   );
 }
 
+interface UnreadableProcess {
+  pid: number;
+  comm: string | null;
+  cmdline: string | null;
+  cgroup: string | null;
+  startTime: string | null;
+}
+
 interface WorkspaceProcessInspection {
   supported: boolean;
   pids: number[];
-  unreadablePids: number[];
+  unreadable: UnreadableProcess[];
+  daemonCgroup: string | null;
 }
 
 function unsupported(): WorkspaceProcessInspection {
-  return { supported: false, pids: [], unreadablePids: [] };
+  return { supported: false, pids: [], unreadable: [], daemonCgroup: null };
+}
+
+function unnamed(pid: number): UnreadableProcess {
+  return { pid, comm: null, cmdline: null, cgroup: null, startTime: null };
+}
+
+async function readOptional(file: string): Promise<string | null> {
+  try {
+    return await readFile(file, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+function unifiedCgroup(content: string | null): string | null {
+  const line = content?.split("\n").find((entry) => entry.startsWith("0::"));
+  return line === undefined || line.length <= 3 ? null : line.slice(3);
+}
+
+function procStartTime(content: string | null): string | null {
+  if (content === null) return null;
+  const fields = content
+    .slice(content.lastIndexOf(")") + 1)
+    .trim()
+    .split(/\s+/);
+  const value = fields[19];
+  return value !== undefined && /^\d+$/.test(value) ? value : null;
+}
+
+async function describeUnreadableLinux(
+  pid: number,
+): Promise<UnreadableProcess> {
+  const directory = `/proc/${pid}`;
+  const [comm, cmdline, cgroup, stat] = await Promise.all([
+    readOptional(`${directory}/comm`),
+    readOptional(`${directory}/cmdline`),
+    readOptional(`${directory}/cgroup`),
+    readOptional(`${directory}/stat`),
+  ]);
+  const text = (value: string | null): string | null => {
+    const trimmed = value?.trim() ?? "";
+    return trimmed === "" ? null : trimmed;
+  };
+  return {
+    pid,
+    comm: text(comm),
+    cmdline: text(cmdline?.replace(/\0/g, " ") ?? null),
+    cgroup: unifiedCgroup(cgroup),
+    startTime: procStartTime(stat),
+  };
 }
 
 export async function inspectWorkspaceProcesses(
@@ -57,6 +116,7 @@ async function inspectLinux(
   const workspace = await canonicalPath(path.resolve(workspacePath));
   const pids: number[] = [];
   const unreadablePids: number[] = [];
+  const daemonCgroup = unifiedCgroup(await readOptional("/proc/self/cgroup"));
   for (const entry of await readdir("/proc")) {
     if (!/^\d+$/.test(entry)) continue;
     const pid = Number(entry);
@@ -94,7 +154,12 @@ async function inspectLinux(
       unreadablePids.push(pid);
     }
   }
-  return { supported: true, pids, unreadablePids };
+  return {
+    supported: true,
+    pids,
+    unreadable: await Promise.all(unreadablePids.map(describeUnreadableLinux)),
+    daemonCgroup,
+  };
 }
 
 const DARWIN_INSPECTION_TIMEOUT_MS = 30_000;
@@ -176,7 +241,7 @@ async function inspectDarwin(
   const candidates = await listDarwinProcesses(uid);
   if (candidates === null) return unsupported();
   if (candidates.length === 0)
-    return { supported: true, pids: [], unreadablePids: [] };
+    return { supported: true, pids: [], unreadable: [], daemonCgroup: null };
   const output = await runDarwinTool("/usr/sbin/lsof", [
     "-n",
     "-P",
@@ -218,6 +283,7 @@ async function inspectDarwin(
   return {
     supported: true,
     pids: [...pids].sort((a, b) => a - b),
-    unreadablePids: unreadablePids.sort((a, b) => a - b),
+    unreadable: unreadablePids.sort((a, b) => a - b).map(unnamed),
+    daemonCgroup: null,
   };
 }

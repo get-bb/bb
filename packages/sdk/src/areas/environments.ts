@@ -134,7 +134,11 @@ export interface EnvironmentsArea {
     args: EnvironmentCreateArgs,
   ): Promise<EnvironmentCreateResult>;
   experimental_cleanup(
-    args: EnvironmentActionArgs & { recover?: boolean },
+    args: EnvironmentActionArgs & {
+      recover?: boolean;
+      ignoreUnreadable?: string[];
+      unreadableOutsideDaemonCgroup?: boolean;
+    },
   ): Promise<OperationResponse>;
   archiveThreads(
     args: EnvironmentActionArgs,
@@ -268,7 +272,16 @@ export function createEnvironmentsArea(
       return transport.readJson(
         transport.api.v1.environments[":id"]["cleanup"].$post({
           param: { id: input.environmentId },
-          query: { recover: input.recover === true ? "true" : "false" },
+          query: {
+            recover: input.recover === true ? "true" : "false",
+            ...(input.ignoreUnreadable === undefined ||
+            input.ignoreUnreadable.length === 0
+              ? {}
+              : { ignoreUnreadable: input.ignoreUnreadable.join(",") }),
+            ...(input.unreadableOutsideDaemonCgroup === true
+              ? { unreadableOutsideDaemonCgroup: "true" as const }
+              : {}),
+          },
         }),
       );
     },
