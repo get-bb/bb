@@ -15,6 +15,7 @@ import { action } from "../../action.js";
 import { createCliBbSdk } from "../../client.js";
 import { columnWidths, printBorderlessTable } from "../../table.js";
 import { joinValues } from "../helpers.js";
+import { resolveProjectTarget } from "../project-resolution.js";
 
 interface ThreadCountCommandOptions {
   by?: string;
@@ -47,7 +48,10 @@ export function registerCountCommand(
     )
     .option("--host <id>", "Count threads whose environment is on this machine")
     .option("--provider <id>", "Count threads running on this provider")
-    .option("--project <id>", "Count threads in this project")
+    .option(
+      "--project <id-or-name>",
+      "Count threads in this project (ID or unambiguous name)",
+    )
     .option(
       "--parent <id|none>",
       `Count children of this thread, or '${THREAD_COUNT_ROOT_PARENT}' for threads with no parent`,
@@ -57,11 +61,16 @@ export function registerCountCommand(
     .action(
       action(async (opts: ThreadCountCommandOptions) => {
         const groupBy = parseGroupBy(opts.by);
+        const projectId = await resolveProjectTarget({
+          flagName: "--project flag",
+          serverUrl: getUrl(),
+          value: opts.project,
+        });
         const result = await createCliBbSdk(getUrl()).threads.count({
           ...(opts.status ? { status: parseStatus(opts.status) } : {}),
           ...(opts.host ? { hostId: opts.host } : {}),
           ...(opts.provider ? { providerId: opts.provider } : {}),
-          ...(opts.project ? { projectId: opts.project } : {}),
+          ...(projectId ? { projectId } : {}),
           ...(opts.parent ? { parentThreadId: opts.parent } : {}),
           ...(groupBy ? { groupBy } : {}),
         });

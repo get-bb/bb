@@ -12,7 +12,7 @@ Read-only commands take a thread ID or --self where supported.
 Listing:
 
   bb thread list                           List threads
-    --project <id>                         Filter by project
+    --project <id-or-name>                 Filter by project ID or unambiguous name
     --environment <id>                     Filter by environment
     --machine <id-or-name>                 Filter by the machine the environment is on (alias --host)
     --parent-thread <id>                   Filter by parent thread
@@ -44,7 +44,7 @@ Listing:
     --status <status>                      Count threads in this status: pending, idle, starting, active, stopping, error
     --host <id>                            Count threads whose environment is on this machine
     --provider <id>                        Count threads running on this provider
-    --project <id>                         Count threads in this project
+    --project <id-or-name>                 Count threads in this project (ID or unambiguous name)
     --parent <id|none>                     Count one thread's children, or 'none' for threads with no parent
     --by <dimension>                       Group the count by host, provider, or project
 

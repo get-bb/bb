@@ -22,17 +22,17 @@ Thread commands are split across four chapters:
 
 Spawning:
 
-  bb thread spawn --project <id> --prompt "..." [options]
-  bb thread spawn --project <id> --prompt-file <path> [options]
+  bb thread spawn --project <id-or-name> --prompt "..." [options]
+  bb thread spawn --project <id-or-name> --prompt-file <path> [options]
 
     --prompt <prompt>              Initial prompt (one of --prompt or --prompt-file is required)
     --prompt-file <path>           Read the prompt from a file; `-` reads stdin. Use this for
                                    multi-line or Markdown prompts: inside double quotes the shell
                                    runs `backticks` and $(...) before bb sees them
     --title <title>                Thread title
-    --project <id>                 Project (required; when omitted the error prints this thread's project ID to add)
+    --project <id-or-name>         Project ID or unambiguous name (required unless --parent-self uses BB_PROJECT_ID)
     --parent-thread <id>           Parent thread (may be in another project)
-    --parent-self                  Parent to the current thread (BB_THREAD_ID)
+    --parent-self                  Parent to the current thread (BB_THREAD_ID; defaults --project to BB_PROJECT_ID)
     --lifecycle-owner-thread <id>  Archive/delete with this owner
     --provider <id>                Provider override
     --model <model>                Model override

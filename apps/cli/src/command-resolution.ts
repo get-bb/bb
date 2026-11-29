@@ -185,16 +185,30 @@ export function hasHelpFlag(argv: readonly string[]): boolean {
   return scanned.includes("--help") || scanned.includes("-h");
 }
 
-export function suggestCommand(invocation: ResolvedInvocation): string | null {
+function segmentMatch(
+  token: string,
+  candidates: readonly string[],
+): string | null {
+  const matches = candidates
+    .filter(
+      (name) => name.startsWith(`${token}-`) || name.endsWith(`-${token}`),
+    )
+    .sort();
+  return matches.length === 1 ? matches[0] : null;
+}
+
+export function suggestCommand(
+  invocation: ResolvedInvocation,
+  extraTopLevelCommands: readonly string[] = [],
+): string | null {
   const token = invocation.unknownSubcommand;
   if (token === null) return null;
   if (invocation.path.length === 0) {
+    const coreNames = invocation.command.commands.map((child) => child.name());
     const target =
       TOP_LEVEL_SUGGESTIONS[token] ??
-      nearestName(
-        token,
-        invocation.command.commands.map((child) => child.name()),
-      );
+      segmentMatch(token, extraTopLevelCommands) ??
+      nearestName(token, [...coreNames, ...extraTopLevelCommands]);
     return target === null ? null : `bb ${target}`;
   }
   const candidates = SUBCOMMAND_SYNONYMS[token] ?? [];

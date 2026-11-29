@@ -27,19 +27,21 @@ describe.skipIf(process.platform === "win32")("bb entrypoint errors", () => {
       if (request.url === "/api/v1/plugins/contributions") {
         response.end(
           JSON.stringify({
-            cliCommands: ["legacy", "spec", "failing"].map((name) => ({
-              pluginId: `fixture-${name}`,
-              name,
-              summary: `${name} fixture`,
-              commands: [
-                {
-                  name: "add",
-                  summary: "Add",
-                  usage: `bb ${name} add --name NAME`,
-                },
-              ],
-              rendersHelp: name === "spec",
-            })),
+            cliCommands: ["legacy", "spec", "failing", "moa-provider"].map(
+              (name) => ({
+                pluginId: `fixture-${name}`,
+                name,
+                summary: `${name} fixture`,
+                commands: [
+                  {
+                    name: "add",
+                    summary: "Add",
+                    usage: `bb ${name} add --name NAME`,
+                  },
+                ],
+                rendersHelp: name === "spec",
+              }),
+            ),
           }),
         );
         return;
@@ -163,7 +165,7 @@ describe.skipIf(process.platform === "win32")("bb entrypoint errors", () => {
     expect(result.stdout).toBe("");
     expect(result.stderr).toBe(
       [
-        "error: required option '--project <id>' not specified",
+        "Error: required option '--project <id-or-name>' not specified",
         "This thread's project is proj_fixture; add --project proj_fixture.",
         "Usage: bb thread spawn [options]",
         "",
@@ -186,7 +188,7 @@ describe.skipIf(process.platform === "win32")("bb entrypoint errors", () => {
       error: {
         code: "unknown_option",
         message: "unknown option '--status'",
-        hint: expect.stringContaining("Options: --project <id>"),
+        hint: expect.stringContaining("Options: --project <id-or-name>"),
       },
     });
     expect(result.stderr).toContain("error: unknown option '--status'");
@@ -216,6 +218,29 @@ describe.skipIf(process.platform === "win32")("bb entrypoint errors", () => {
     expect(result.stdout).toBe("");
     expect(result.stderr).toContain("error: unknown command 'thraed'");
     expect(result.stderr).toContain("Did you mean: bb thread?");
+    expect(result.stderr).toContain(
+      "Plugin commands: failing, legacy, moa-provider, spec",
+    );
+  }, 30_000);
+
+  it("suggests an enabled plugin command for a partial top-level name", async () => {
+    const result = await runCli(["moa", "list"]);
+
+    expect(result.exitCode).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("error: unknown command 'moa'");
+    expect(result.stderr).toContain("Did you mean: bb moa-provider?");
+    expect(result.stderr).toContain(
+      "Plugin commands: failing, legacy, moa-provider, spec",
+    );
+  }, 30_000);
+
+  it("lists enabled plugin commands in top-level --help", async () => {
+    const result = await runCli(["--help"]);
+
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toContain("Plugin commands:");
+    expect(result.stdout).toContain("moa-provider");
   }, 30_000);
 
   it("runs bb machine for bb host when no plugin owns that name", async () => {

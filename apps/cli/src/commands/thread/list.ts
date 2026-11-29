@@ -19,6 +19,7 @@ import {
   resolveMachineHostId,
   resolveMachineTargetOption,
 } from "../machine.js";
+import { resolveProjectTarget } from "../project-resolution.js";
 
 interface ThreadListCommandOptions {
   environment?: string;
@@ -44,7 +45,10 @@ export function registerListCommand(
   parent
     .command("list")
     .description("List threads")
-    .option("--project <id>", "Filter by project ID (defaults to all projects)")
+    .option(
+      "--project <id-or-name>",
+      "Filter by project ID or unambiguous name (defaults to all projects)",
+    )
     .option("--environment <id>", "Filter by environment ID")
     .option(
       "--machine <id-or-name>",
@@ -76,8 +80,9 @@ export function registerListCommand(
           LIST_COMMAND_DEFAULT_LIMIT;
         const offset = parseNonNegativeIntegerOption(opts.offset, "--offset");
         const sdk = createCliBbSdk(getUrl());
-        const projectId = resolveExplicitIdFlag({
+        const projectId = await resolveProjectTarget({
           flagName: "--project flag",
+          serverUrl: getUrl(),
           value: opts.project,
         });
         const parentThreadId = resolveExplicitIdFlag({

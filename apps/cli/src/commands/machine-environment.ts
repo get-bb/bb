@@ -3,6 +3,7 @@ import type { Command } from "commander";
 import type { MachineEnvironmentList } from "@bb/server-contract";
 import { action } from "../action.js";
 import { createCliBbSdk } from "../client.js";
+import { resolveProjectTarget } from "./project-resolution.js";
 
 function printEnvironment(
   result: MachineEnvironmentList,
@@ -47,23 +48,29 @@ export function registerMachineEnvironmentCommands(
   env
     .command("list")
     .option(
-      "--project <id>",
-      "Show this project's overrides and inherited global variables",
+      "--project <id-or-name>",
+      "Show this project's overrides and inherited global variables (ID or unambiguous name)",
     )
     .option("--json", "Print machine-readable JSON output")
     .action(
       action(async (options: { project?: string; json?: boolean }) => {
-        const sdk = createCliBbSdk(getUrl());
-        const result = options.project
+        const serverUrl = getUrl();
+        const sdk = createCliBbSdk(serverUrl);
+        const projectId = await resolveProjectTarget({
+          flagName: "--project flag",
+          serverUrl,
+          value: options.project,
+        });
+        const result = projectId
           ? await sdk.projects.machineEnvironment({
-              projectId: options.project,
+              projectId,
             })
           : {
               ...(await sdk.system.machineEnvironment()),
               inheritedVariables: [],
             };
         printEnvironment(result, options);
-        if (!options.json && options.project) {
+        if (!options.json && projectId) {
           for (const row of result.inheritedVariables) {
             const overridden = result.variables.some(
               (variable) => variable.name === row.name,
@@ -78,7 +85,10 @@ export function registerMachineEnvironmentCommands(
   env
     .command("set <NAME>")
     .description("Read a value from stdin; remove one trailing newline")
-    .option("--project <id>", "Set an override for this project")
+    .option(
+      "--project <id-or-name>",
+      "Set an override for this project (ID or unambiguous name)",
+    )
     .option("--note <text>", "Describe this variable")
     .option("--json", "Print machine-readable JSON output")
     .action(
@@ -87,17 +97,23 @@ export function registerMachineEnvironmentCommands(
           name: string,
           options: { project?: string; note?: string; json?: boolean },
         ) => {
-          const sdk = createCliBbSdk(getUrl());
+          const serverUrl = getUrl();
+          const sdk = createCliBbSdk(serverUrl);
+          const projectId = await resolveProjectTarget({
+            flagName: "--project flag",
+            serverUrl,
+            value: options.project,
+          });
           const input = {
             name,
             value: await readValue(),
             note: options.note ?? null,
           };
           printEnvironment(
-            options.project
+            projectId
               ? await sdk.projects.setMachineEnvironmentVariable({
                   ...input,
-                  projectId: options.project,
+                  projectId,
                 })
               : await sdk.system.setMachineEnvironmentVariable(input),
             options,
@@ -108,18 +124,24 @@ export function registerMachineEnvironmentCommands(
   env
     .command("unset <NAME>")
     .option(
-      "--project <id>",
-      "Remove this project's override and restore inheritance",
+      "--project <id-or-name>",
+      "Remove this project's override and restore inheritance (ID or unambiguous name)",
     )
     .option("--json", "Print machine-readable JSON output")
     .action(
       action(
         async (name: string, options: { project?: string; json?: boolean }) => {
-          const sdk = createCliBbSdk(getUrl());
+          const serverUrl = getUrl();
+          const sdk = createCliBbSdk(serverUrl);
+          const projectId = await resolveProjectTarget({
+            flagName: "--project flag",
+            serverUrl,
+            value: options.project,
+          });
           printEnvironment(
-            options.project
+            projectId
               ? await sdk.projects.deleteMachineEnvironmentVariable({
-                  projectId: options.project,
+                  projectId,
                   name,
                 })
               : await sdk.system.deleteMachineEnvironmentVariable({ name }),

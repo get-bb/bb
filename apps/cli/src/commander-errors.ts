@@ -121,6 +121,7 @@ function missingArgumentHint(
 export async function summarizeCommanderError(args: {
   argv: readonly string[];
   error: CommanderError;
+  pluginCommands?: readonly string[];
   program: Command;
   resolveHostId: ResolveContextHostId;
 }): Promise<CommanderErrorSummary> {
@@ -130,9 +131,13 @@ export async function summarizeCommanderError(args: {
   const hintLines: string[] = [];
   switch (args.error.code) {
     case "commander.unknownCommand": {
-      const suggestion = suggestCommand(invocation);
+      const pluginCommands = [...new Set(args.pluginCommands ?? [])].sort();
+      const suggestion = suggestCommand(invocation, pluginCommands);
       if (suggestion !== null) hintLines.push(`Did you mean: ${suggestion}?`);
       hintLines.push(`Commands: ${formatCommandList(invocation.command)}`);
+      if (invocation.path.length === 0 && pluginCommands.length > 0) {
+        hintLines.push(`Plugin commands: ${pluginCommands.join(", ")}`);
+      }
       if (invocation.path.length === 0 && token !== null) {
         hintLines.push(
           `Plugins add commands only while they are installed and enabled. If '${token}' is a plugin command, check \`bb plugin list\`.`,

@@ -23,10 +23,6 @@ describe("bb thread spawn command output", () => {
   const register: CommandRegistrar = (program) =>
     registerThreadCommands(program, () => "http://server");
 
-  function captureCommanderErrors() {
-    return vi.spyOn(process.stderr, "write").mockImplementation(() => true);
-  }
-
   it("rejects explicitly empty lifecycle ownership instead of creating an independent thread", async () => {
     const post = vi.fn(async ({ json }: { json: unknown }) => {
       createThreadRequestSchema.parse(json);
@@ -325,23 +321,86 @@ describe("bb thread spawn command output", () => {
     });
   });
 
-  it("bb thread spawn ignores BB_PROJECT_ID when --project is omitted", async () => {
+  it("bb thread spawn ignores BB_PROJECT_ID when --project is omitted without --parent-self", async () => {
     vi.stubEnv("BB_PROJECT_ID", "proj-env");
     const post = vi.fn();
-    const stderrWrite = captureCommanderErrors();
     stubServerApi({ "v1.threads.$post": post });
 
     await expect(
       runCommand(["thread", "spawn", "--prompt", "hello"], register),
     ).rejects.toThrow("process.exit:1");
 
-    expect(stderrWrite).toHaveBeenCalledWith(
+    expect(console.error).toHaveBeenCalledWith(
       expect.stringContaining(
-        "error: required option '--project <id>' not specified",
+        "required option '--project <id-or-name>' not specified",
       ),
     );
     expect(resolveLocalHostIdMock).not.toHaveBeenCalled();
     expect(post).not.toHaveBeenCalled();
+  });
+
+  it("bb thread spawn --parent-self defaults --project to BB_PROJECT_ID", async () => {
+    vi.stubEnv("BB_PROJECT_ID", "proj_parent");
+    vi.stubEnv("BB_THREAD_ID", "thr_parent");
+    const thread: domain.Thread = fixtures.makeThread({
+      id: "thr_child",
+      projectId: "proj_parent",
+      parentThreadId: "thr_parent",
+      providerId: "codex",
+      status: "starting",
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    const post = vi.fn(async () => thread);
+    stubServerApi({ "v1.threads.$post": post });
+
+    await runCommand(
+      ["thread", "spawn", "--parent-self", "--prompt", "child task"],
+      register,
+    );
+
+    expect(post).toHaveBeenCalledWith({
+      json: expect.objectContaining({
+        projectId: "proj_parent",
+        parentThreadId: "thr_parent",
+      }),
+    });
+  });
+
+  it("bb thread spawn resolves --project by unambiguous project name", async () => {
+    const thread: domain.Thread = fixtures.makeThread({
+      id: "thr_named",
+      projectId: "proj_rili",
+      providerId: "codex",
+      status: "starting",
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    const post = vi.fn(async () => thread);
+    stubServerApi({
+      "v1.projects.$get": async () => [
+        {
+          id: "proj_rili",
+          name: "rili",
+          sortOrder: 0,
+          createdAt: 1,
+          updatedAt: 1,
+          sources: [],
+        },
+      ],
+      "v1.threads.$post": post,
+    });
+
+    await runCommand(
+      ["thread", "spawn", "--project", "rili", "--prompt", "hello"],
+      register,
+    );
+
+    expect(post).toHaveBeenCalledWith({
+      json: expect.objectContaining({
+        projectId: "proj_rili",
+      }),
+    });
   });
 
   it("bb thread spawn lets the server resolve defaults for the personal project", async () => {

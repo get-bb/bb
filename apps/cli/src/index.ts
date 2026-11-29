@@ -9,6 +9,7 @@ import {
 } from "./command-groups.js";
 import { resolveBbCliVersion } from "./version.js";
 import type { CliRuntimeContext } from "./context-env.js";
+import type { PluginCliContributionEntry } from "./plugin-cli-proxy.js";
 
 if (process.env.FORCE_COLOR !== undefined) {
   delete process.env.NO_COLOR;
@@ -49,11 +50,11 @@ async function tryPluginCommandProxy(
   candidate: string,
   getUrl: () => string,
   isSoftAlias: boolean,
-): Promise<void> {
+): Promise<PluginCliContributionEntry[] | null> {
   const proxy = await import("./plugin-cli-proxy.js");
   const result = await proxy.fetchPluginCliContributions(getUrl());
   if (result.outcome === "unreachable") {
-    if (isSoftAlias) return;
+    if (isSoftAlias) return null;
     const message = proxy.describeUnreachableServer(
       getUrl(),
       result.cause,
@@ -69,7 +70,7 @@ async function tryPluginCommandProxy(
     );
     process.exit(1);
   }
-  if (result.outcome === "invalid") return;
+  if (result.outcome === "invalid") return null;
   const match = proxy.findPluginCliCommand(result.contributions, candidate);
   if (match === undefined) {
     const disabledId = await proxy.findDisabledPluginForCommand(
@@ -83,7 +84,7 @@ async function tryPluginCommandProxy(
       );
       process.exit(1);
     }
-    return;
+    return result.contributions;
   }
   const argv = process.argv.slice(3);
   const command = match.commands.find((entry) => entry.name === argv[0]);
@@ -111,6 +112,35 @@ async function tryPluginCommandProxy(
   process.exit(exitCode);
 }
 
+const TOP_LEVEL_HELP_PLUGIN_TIMEOUT_MS = 500;
+
+async function fetchTopLevelHelpPluginContributions(
+  getUrl: () => string,
+): Promise<PluginCliContributionEntry[] | null> {
+  const proxy = await import("./plugin-cli-proxy.js");
+  const result = await proxy.fetchPluginCliContributions(
+    getUrl(),
+    TOP_LEVEL_HELP_PLUGIN_TIMEOUT_MS,
+  );
+  return result.outcome === "ok" ? result.contributions : null;
+}
+
+function formatPluginCommandsHelp(
+  contributions: readonly PluginCliContributionEntry[] | null,
+): string {
+  if (contributions === null || contributions.length === 0) return "";
+  const sorted = [...contributions].sort((left, right) =>
+    left.name.localeCompare(right.name),
+  );
+  const width = Math.max(...sorted.map((entry) => entry.name.length), 10);
+  const lines = sorted.map((entry) =>
+    entry.summary
+      ? `  ${entry.name.padEnd(width)}  ${entry.summary}`
+      : `  ${entry.name}`,
+  );
+  return `\nPlugin commands:\n${lines.join("\n")}\n`;
+}
+
 async function logCliError(args: {
   code: string;
   command: string | null;
@@ -135,6 +165,7 @@ async function logCliError(args: {
 async function exitForCommanderError(
   error: CommanderError,
   getUrl: (() => string) | null,
+  pluginCommands: readonly string[] = [],
 ): Promise<never> {
   if (error.exitCode === 0) process.exit(0);
   const [errors, hints] = await Promise.all([
@@ -144,6 +175,7 @@ async function exitForCommanderError(
   const summary = await errors.summarizeCommanderError({
     argv: process.argv,
     error,
+    pluginCommands,
     program,
     resolveHostId:
       getUrl === null
@@ -160,12 +192,15 @@ async function exitForCommanderError(
   process.exit(error.exitCode);
 }
 
-async function parseProgram(getUrl: (() => string) | null): Promise<void> {
+async function parseProgram(
+  getUrl: (() => string) | null,
+  pluginCommands: readonly string[] = [],
+): Promise<void> {
   try {
     await program.parseAsync(process.argv);
   } catch (error) {
     if (error instanceof CommanderError) {
-      await exitForCommanderError(error, getUrl);
+      await exitForCommanderError(error, getUrl, pluginCommands);
     }
     throw error;
   }
@@ -173,6 +208,7 @@ async function parseProgram(getUrl: (() => string) | null): Promise<void> {
 
 async function rejectHelpForUnknownSubcommand(
   getUrl: () => string,
+  pluginCommands: readonly string[] = [],
 ): Promise<void> {
   const resolution = await import("./command-resolution.js");
   if (!resolution.hasHelpFlag(process.argv)) return;
@@ -183,6 +219,7 @@ async function rejectHelpForUnknownSubcommand(
   await exitForCommanderError(
     new CommanderError(1, "commander.unknownCommand", message),
     getUrl,
+    pluginCommands,
   );
 }
 
@@ -216,26 +253,37 @@ async function main(): Promise<void> {
   const deps = createCommandGroupDeps(contextEnv);
 
   const candidate = pluginProxyCandidate(firstArg, KNOWN_COMMAND_NAMES);
+  let pluginContributions: PluginCliContributionEntry[] | null = null;
   if (candidate !== null) {
     const { TOP_LEVEL_SOFT_ALIASES } = await import("./command-resolution.js");
     const aliasTarget = TOP_LEVEL_SOFT_ALIASES[candidate];
-    await tryPluginCommandProxy(
+    pluginContributions = await tryPluginCommandProxy(
       candidate,
       deps.getUrl,
       aliasTarget !== undefined,
     );
     if (aliasTarget !== undefined) process.argv[2] = aliasTarget;
+  } else if (
+    firstArg === undefined ||
+    firstArg === "--help" ||
+    firstArg === "-h"
+  ) {
+    pluginContributions = await fetchTopLevelHelpPluginContributions(
+      deps.getUrl,
+    );
   }
 
   const registrars = await Promise.all(groups.map((group) => group.load()));
+  const pluginCommandNames =
+    pluginContributions?.map((entry) => entry.name) ?? [];
 
   program.addHelpText("after", () => {
     const context = deps.getContext();
     const project = context.projectId ?? "<unset>";
     const thread = context.threadId ?? "<unset>";
+    const pluginSection = formatPluginCommandsHelp(pluginContributions);
 
-    return `
-
+    return `${pluginSection}
 Current context:
   BB_PROJECT_ID: ${project}
   BB_THREAD_ID: ${thread}
@@ -245,7 +293,7 @@ Quick start:
   bb status
   bb project list
   bb thread show <id>
-  bb thread spawn --project <id> --provider codex --prompt "..."
+  bb thread spawn --project <id-or-name> --provider codex --prompt "..."
 `;
   });
 
@@ -253,8 +301,8 @@ Quick start:
     register(program, deps);
   }
   await addJsonShapeHelp();
-  await rejectHelpForUnknownSubcommand(deps.getUrl);
-  await parseProgram(deps.getUrl);
+  await rejectHelpForUnknownSubcommand(deps.getUrl, pluginCommandNames);
+  await parseProgram(deps.getUrl, pluginCommandNames);
 }
 
 main().catch((err) => {

@@ -21,6 +21,7 @@ import { action } from "../action.js";
 import { runPluginCliCommand } from "../plugin-cli-proxy.js";
 import { createCliBbSdk } from "../client.js";
 import { resolveMachineHostId, resolveMachineTargetOption } from "./machine.js";
+import { resolveProjectTarget } from "./project-resolution.js";
 import {
   LIST_COMMAND_DEFAULT_LIMIT,
   parseNonNegativeIntegerOption,
@@ -222,8 +223,8 @@ export function registerEnvironmentCommands(
     .command("providers")
     .description("List registered environment providers")
     .option(
-      "--project <id>",
-      "List structurally eligible providers for this project",
+      "--project <id-or-name>",
+      "List structurally eligible providers for this project (ID or unambiguous name)",
     )
     .option("--machine <id-or-name>", "Scope eligibility to this machine")
     .option("--host <id-or-name>", "Alias for --machine")
@@ -232,8 +233,15 @@ export function registerEnvironmentCommands(
       action(async (opts: EnvironmentProvidersCommandOptions) => {
         const machineTarget = resolveMachineTargetOption(opts);
         if (machineTarget !== undefined && opts.project === undefined) {
-          throw new Error("--machine or --host requires --project <id>.");
+          throw new Error(
+            "--machine or --host requires --project <id-or-name>.",
+          );
         }
+        const projectId = await resolveProjectTarget({
+          flagName: "--project flag",
+          serverUrl: getUrl(),
+          value: opts.project,
+        });
         const hostId =
           machineTarget === undefined
             ? undefined
@@ -244,7 +252,7 @@ export function registerEnvironmentCommands(
         const providers = await createCliBbSdk(
           getUrl(),
         ).environments.listProviders({
-          ...(opts.project === undefined ? {} : { projectId: opts.project }),
+          ...(projectId === undefined ? {} : { projectId }),
           ...(hostId === undefined ? {} : { hostId }),
         });
         if (outputJson(opts, providers)) return;
@@ -277,7 +285,10 @@ export function registerEnvironmentCommands(
   environment
     .command("list")
     .description("List environments, including destroyed ones when requested")
-    .option("--project <id>", "Only environments in this project")
+    .option(
+      "--project <id-or-name>",
+      "Only environments in this project (ID or unambiguous name)",
+    )
     .option(
       "--provider <id>",
       "Only environments produced by this environment provider",
@@ -308,6 +319,11 @@ export function registerEnvironmentCommands(
           LIST_COMMAND_DEFAULT_LIMIT;
         const offset = parseNonNegativeIntegerOption(opts.offset, "--offset");
         const sdk = createCliBbSdk(getUrl());
+        const projectId = await resolveProjectTarget({
+          flagName: "--project flag",
+          serverUrl: getUrl(),
+          value: opts.project,
+        });
         const hostId =
           opts.host === undefined
             ? undefined
@@ -316,7 +332,7 @@ export function registerEnvironmentCommands(
                 target: opts.host,
               });
         const rows = await sdk.environments.list({
-          ...(opts.project ? { projectId: opts.project } : {}),
+          ...(projectId ? { projectId } : {}),
           ...(opts.provider ? { environmentProviderId: opts.provider } : {}),
           ...(opts.instanceKey ? { instanceKey: opts.instanceKey } : {}),
           ...(opts.heldBy === undefined
@@ -349,7 +365,10 @@ export function registerEnvironmentCommands(
     .description(
       "Create an environment before any thread; you hold it until you delete it",
     )
-    .requiredOption("--project <id>", "Project to create it in")
+    .requiredOption(
+      "--project <id-or-name>",
+      "Project to create it in (ID or unambiguous name)",
+    )
     .option(
       "--machine <id-or-name>",
       "Machine to create it on; defaults to the project's default checkout machine",
@@ -368,6 +387,14 @@ export function registerEnvironmentCommands(
     .action(
       action(async (opts: EnvironmentCreateCommandOptions) => {
         const sdk = createCliBbSdk(getUrl());
+        const projectId = await resolveProjectTarget({
+          flagName: "--project flag",
+          serverUrl: getUrl(),
+          value: opts.project,
+        });
+        if (!projectId) {
+          throw new Error("Missing required option --project <id-or-name>.");
+        }
         const target = resolveMachineTargetOption(opts);
         const hostId =
           target === undefined
@@ -377,7 +404,7 @@ export function registerEnvironmentCommands(
         if (inputs !== undefined && opts.provider === undefined)
           throw new Error("--inputs requires --provider <id>.");
         const env = await sdk.environments.experimental_create({
-          projectId: opts.project,
+          projectId,
           ...(hostId === undefined ? {} : { hostId }),
           ...(opts.provider === undefined
             ? {}

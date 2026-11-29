@@ -20,10 +20,12 @@ async function summarize(
   code: string,
   message: string,
   hostId: string | null = null,
+  pluginCommands?: readonly string[],
 ) {
   return summarizeCommanderError({
     argv: ["node", "bb", ...args],
     error: new CommanderError(1, code, message),
+    pluginCommands,
     program: buildProgram(),
     resolveHostId: async () => hostId,
   });
@@ -132,6 +134,22 @@ describe("summarizeCommanderError", () => {
     expect(summary.hintLines).toEqual([
       "Commands: thread, browser, terminal",
       "Plugins add commands only while they are installed and enabled. If 'memory' is a plugin command, check `bb plugin list`.",
+    ]);
+  });
+
+  it("suggests an enabled plugin command by hyphen segment and lists active plugin commands", async () => {
+    const summary = await summarize(
+      ["moa", "list"],
+      "commander.unknownCommand",
+      "error: unknown command 'moa'",
+      null,
+      ["workflows", "moa-provider", "role"],
+    );
+    expect(summary.hintLines).toEqual([
+      "Did you mean: bb moa-provider?",
+      "Commands: thread, browser, terminal",
+      "Plugin commands: moa-provider, role, workflows",
+      "Plugins add commands only while they are installed and enabled. If 'moa' is a plugin command, check `bb plugin list`.",
     ]);
   });
 

@@ -9,6 +9,7 @@ import { action } from "../action.js";
 import { createCliBbSdk } from "../client.js";
 import { columnWidths, printBorderlessTable } from "../table.js";
 import { resolveMachineEnvironmentRouting } from "./machine.js";
+import { resolveProjectTarget } from "./project-resolution.js";
 
 interface ProviderListCommandOptions {
   environment?: string;
@@ -125,8 +126,8 @@ export function registerProviderCommands(
   addProviderRoutingOptions(provider.command("models [providerId]"))
     .description("List available models for a provider")
     .option(
-      "--project <id>",
-      "Project whose checkout on the machine the provider reads its models and options from",
+      "--project <id-or-name>",
+      "Project whose checkout on the machine the provider reads its models and options from (ID or unambiguous name)",
     )
     .option("--json", "Print machine-readable JSON output")
     .option(
@@ -146,15 +147,19 @@ export function registerProviderCommands(
           }
           const serverUrl = getUrl();
           const sdk = createCliBbSdk(serverUrl);
+          const projectId = await resolveProjectTarget({
+            flagName: "--project flag",
+            serverUrl,
+            value: opts.project,
+          });
           const routing = await resolveMachineEnvironmentRouting(
             opts,
             serverUrl,
           );
           const executionOptions = await sdk.providers.models({
-            ...(routing.environmentId !== undefined ||
-            opts.project === undefined
+            ...(routing.environmentId !== undefined || projectId === undefined
               ? routing
-              : { ...routing, projectId: opts.project }),
+              : { ...routing, projectId }),
             ...(providerId ? { providerId } : {}),
             ...(opts.selectedModel
               ? { selectedModel: opts.selectedModel }

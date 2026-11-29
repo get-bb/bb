@@ -16,14 +16,16 @@ import { createCliBbSdk } from "../../client.js";
 import { missingProjectHint } from "../../context-hints.js";
 import { requireTextInput, TEXT_FILE_HELP_SUFFIX } from "../../text-input.js";
 import {
-  resolveExplicitIdFlag,
+  resolveContextProjectId,
   resolveContextThreadId,
+  resolveExplicitIdFlag,
 } from "../../context-env.js";
 import { resolveLocalHostId } from "../../daemon.js";
 import {
   resolveMachineHostId,
   resolveMachineTargetOption,
 } from "../machine.js";
+import { resolveProjectTarget } from "../project-resolution.js";
 import {
   collectOption,
   parseReasoningLevel,
@@ -339,7 +341,10 @@ export function registerSpawnCommand(
       "Archive/delete this thread with its lifecycle owner",
     )
     .option("--json", "Print machine-readable JSON output")
-    .requiredOption("--project <id>", "Project ID")
+    .option(
+      "--project <id-or-name>",
+      "Project ID or unambiguous name (defaults to BB_PROJECT_ID with --parent-self)",
+    )
     .option(
       "--environment <id-or-path>",
       "Existing environment ID or unmanaged workspace path",
@@ -427,15 +432,17 @@ export function registerSpawnCommand(
           inline: opts.prompt,
           inlineLabel: "--prompt <prompt>",
         });
-        const projectId = resolveExplicitIdFlag({
-          flagName: "--project flag",
-          value: opts.project,
-        });
+        const projectId =
+          (await resolveProjectTarget({
+            flagName: "--project flag",
+            serverUrl: getUrl(),
+            value: opts.project,
+          })) ?? (opts.parentSelf ? resolveContextProjectId() : undefined);
         if (!projectId) {
           throw new CliUsageError({
             code: "missing_required",
-            hint: missingProjectHint(),
-            message: "Missing required option --project <id>.",
+            hint: `${missingProjectHint()}\nUsage: bb thread spawn [options]`,
+            message: "required option '--project <id-or-name>' not specified",
           });
         }
         const environmentValue = resolveSpawnEnvironmentValue(opts.environment);
