@@ -302,6 +302,18 @@ export function buildApplicationMenuTemplate(
             args.zoomFocusedPage("in");
           },
         },
+        ...(args.isMac
+          ? []
+          : [
+              {
+                accelerator: "CommandOrControl+=",
+                label: "Zoom In",
+                visible: false,
+                click() {
+                  args.zoomFocusedPage("in");
+                },
+              },
+            ]),
         {
           accelerator: "CommandOrControl+-",
           label: "Zoom Out",
