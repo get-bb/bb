@@ -85,8 +85,10 @@ Attachments:
   upload absolute paths and file: URLs from the CLI machine automatically;
   relative values remain existing server attachment paths.
   Uploads are limited to 35MB per file.
-  image/heic and image/heif uploads are rejected because no renderer or
-  provider can decode them; convert them to JPEG or PNG first. There is no
+  image/heic, image/heif, image/tiff and image/bmp uploads are converted to
+  JPEG, or to PNG when the image has transparency, because no renderer or
+  provider reads them; the returned DTO names the converted file. An image
+  that cannot be decoded, or is over 64 megapixels, is rejected. There is no
   command to list or remove project attachments.
 
 Sources:

@@ -32,14 +32,12 @@ import type { PromptInput } from "@bb/domain";
 import type { UploadedPromptAttachment } from "@bb/server-contract";
 import mimeTypes from "mime-types";
 import { ApiError } from "../../errors.js";
+import {
+  convertImageForProviders,
+  convertibleImageFormat,
+  ImageConversionError,
+} from "./attachment-image-conversion.js";
 import { requirePublicProject } from "../lib/entity-lookup.js";
-
-const HEIF_IMAGE_MIME_TYPES = new Set([
-  "image/heic",
-  "image/heic-sequence",
-  "image/heif",
-  "image/heif-sequence",
-]);
 
 interface ResolvePromptAttachmentReferencesArgs {
   db: DbConnection;
@@ -263,25 +261,35 @@ function formatMegabytes(bytes: number): string {
   return Number.isInteger(megabytes) ? String(megabytes) : megabytes.toFixed(1);
 }
 
-function isHeifImageUpload(file: File): boolean {
-  const mimeType = (file.type.split(";")[0] ?? "").trim().toLowerCase();
-  return HEIF_IMAGE_MIME_TYPES.has(mimeType);
+function replaceExtension(name: string, extension: string): string {
+  const current = extname(name);
+  return `${current.length > 0 ? name.slice(0, -current.length) : name}${extension}`;
 }
 
-export async function storeAttachment(
-  db: DbConnection,
-  dataDir: string,
-  projectId: string,
-  file: File,
-): Promise<UploadedPromptAttachment> {
-  if (isHeifImageUpload(file)) {
+async function normalizeUploadedImage(file: File): Promise<File> {
+  const format = convertibleImageFormat(file.type);
+  if (!format) return file;
+  try {
+    const converted = await convertImageForProviders(
+      new Uint8Array(await file.arrayBuffer()),
+      format,
+    );
+    return new File(
+      [converted.bytes],
+      replaceExtension(file.name, converted.extension),
+      { type: converted.mimeType },
+    );
+  } catch (error) {
+    if (!(error instanceof ImageConversionError)) throw error;
     throw new ApiError(
       400,
       "invalid_request",
-      "HEIC images are not supported. Convert the image to JPEG or PNG before attaching it.",
+      `Could not convert ${file.name} to JPEG or PNG: ${error.message}`,
     );
   }
-  const isImage = (file.type || "").startsWith("image/");
+}
+
+function assertWithinAttachmentLimit(file: File): void {
   if (file.size > PROMPT_ATTACHMENT_MAX_BYTES) {
     throw new ApiError(
       400,
@@ -291,6 +299,18 @@ export async function storeAttachment(
       )}MB attachment limit`,
     );
   }
+}
+
+export async function storeAttachment(
+  db: DbConnection,
+  dataDir: string,
+  projectId: string,
+  upload: File,
+): Promise<UploadedPromptAttachment> {
+  assertWithinAttachmentLimit(upload);
+  const file = await normalizeUploadedImage(upload);
+  assertWithinAttachmentLimit(file);
+  const isImage = (file.type || "").startsWith("image/");
 
   const dir = projectAttachmentDir(dataDir, projectId);
   await mkdir(dir, { recursive: true });
