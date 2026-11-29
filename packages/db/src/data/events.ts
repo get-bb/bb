@@ -1271,6 +1271,13 @@ export function getHighWaterMarks(
   db: DbQueryConnection,
   threadIds: string[],
 ): Record<string, number> {
+  if (threadIds.length === 1) {
+    const threadId = threadIds[0]!;
+    const row = prepareCachedQuery(db, prepareLatestThreadSequence).get({
+      threadId,
+    });
+    return row === undefined ? {} : { [threadId]: row.sequence };
+  }
   const result: Record<string, number> = {};
   const rows = queryInSqliteVariableBatches({
     dedupeKey: (threadId) => threadId,
@@ -1956,10 +1963,48 @@ export function listLatestThreadStateEventRowsByThreadIds(
   return read.rows;
 }
 
+const prepareOpenTurnInputAcceptedRows = (db: DbQueryConnection) => {
+  const completed = alias(events, "completed_turn_for_accepted_input");
+  return db
+    .select(storedEventRowFields)
+    .from(events)
+    .where(
+      and(
+        eq(events.threadId, placeholder("threadId")),
+        eq(events.type, "turn/input/accepted"),
+        isNotNull(events.turnId),
+        sql`${events.sequence} > COALESCE((
+        SELECT MAX(interrupted.sequence) FROM events interrupted
+        WHERE interrupted.thread_id = ${placeholder("threadId")}
+          AND interrupted.type = 'system/thread/interrupted'
+      ), -1)`,
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(completed)
+            .where(
+              and(
+                eq(completed.threadId, events.threadId),
+                eq(completed.turnId, events.turnId),
+                eq(completed.type, "turn/completed"),
+              ),
+            ),
+        ),
+      ),
+    )
+    .orderBy(events.sequence)
+    .prepare();
+};
+
 export function listOpenTurnInputAcceptedRowsByThreadIds(
   db: DbQueryConnection,
   args: ListOpenTurnInputAcceptedRowsByThreadIdsArgs,
 ): StoredEventRow[] {
+  if (args.threadIds.length === 1) {
+    return prepareCachedQuery(db, prepareOpenTurnInputAcceptedRows).all({
+      threadId: args.threadIds[0],
+    });
+  }
   const rows = queryInSqliteVariableBatches({
     dedupeKey: (threadId) => threadId,
     fixedVariableCount: 3,
@@ -4447,16 +4492,13 @@ const prepareLatestThreadSequence = (db: DbQueryConnection) =>
     .limit(1)
     .prepare();
 
-export function getActiveStoredTurnId(
-  db: DbQueryConnection,
-  threadId: string,
-): string | null {
-  const latestStarted = db
+const prepareActiveTurnStarted = (db: DbQueryConnection) =>
+  db
     .select({ turnId: events.turnId })
     .from(events)
     .where(
       and(
-        eq(events.threadId, threadId),
+        eq(events.threadId, placeholder("threadId")),
         eq(events.type, "turn/started"),
         isNotNull(events.turnId),
         isRootTurnStartedEventData,
@@ -4464,25 +4506,34 @@ export function getActiveStoredTurnId(
     )
     .orderBy(desc(events.sequence))
     .limit(1)
-    .get();
+    .prepare();
 
-  if (!latestStarted?.turnId) {
-    return null;
-  }
-
-  const completed = db
+const prepareActiveTurnCompleted = (db: DbQueryConnection) =>
+  db
     .select({ sequence: events.sequence })
     .from(events)
     .where(
       and(
-        eq(events.threadId, threadId),
-        eq(events.turnId, latestStarted.turnId),
+        eq(events.threadId, placeholder("threadId")),
+        eq(events.turnId, placeholder("turnId")),
         eq(events.type, "turn/completed"),
       ),
     )
     .limit(1)
-    .get();
+    .prepare();
 
+export function getActiveStoredTurnId(
+  db: DbQueryConnection,
+  threadId: string,
+): string | null {
+  const latestStarted = prepareCachedQuery(db, prepareActiveTurnStarted).get({
+    threadId,
+  });
+  if (!latestStarted?.turnId) return null;
+  const completed = prepareCachedQuery(db, prepareActiveTurnCompleted).get({
+    threadId,
+    turnId: latestStarted.turnId,
+  });
   return completed ? null : latestStarted.turnId;
 }
 
@@ -4752,16 +4803,14 @@ function otherClaimants(
   return claimants.filter((claimant) => claimant !== threadId);
 }
 
-function readNewestStoredProviderThreadIdentity(
+function buildNewestStoredProviderThreadIdentityQuery(
   db: DbQueryConnection,
   args: {
     excludedProviderThreadIds: readonly string[];
-    threadId: string;
+    threadId: string | Placeholder;
   },
-):
-  | (StoredProviderThreadIdentityScope & { providerThreadId: string | null })
-  | null {
-  const row = db
+) {
+  return db
     .select({
       hostId: environments.hostId,
       providerId: threads.providerId,
@@ -4793,8 +4842,27 @@ function readNewestStoredProviderThreadIdentity(
       ),
     )
     .orderBy(desc(events.sequence))
-    .limit(1)
-    .get();
+    .limit(1);
+}
+
+function readNewestStoredProviderThreadIdentity(
+  db: DbQueryConnection,
+  args: { excludedProviderThreadIds: readonly string[]; threadId: string },
+):
+  | (StoredProviderThreadIdentityScope & { providerThreadId: string | null })
+  | null {
+  const row =
+    args.excludedProviderThreadIds.length === 0
+      ? prepareCachedQueryVariant(
+          db,
+          "events.newestProviderIdentity",
+          (connection) =>
+            buildNewestStoredProviderThreadIdentityQuery(connection, {
+              threadId: placeholder("threadId"),
+              excludedProviderThreadIds: [],
+            }).prepare(),
+        ).get({ threadId: args.threadId })
+      : buildNewestStoredProviderThreadIdentityQuery(db, args).get();
   if (row === undefined) {
     return null;
   }
@@ -4805,7 +4873,6 @@ function readNewestStoredProviderThreadIdentity(
     threadId: args.threadId,
   };
 }
-
 function resolveThreadProviderSession(
   db: DbQueryConnection,
   threadId: string,
@@ -4965,81 +5032,98 @@ export function classifyStoredProviderThreadClaim(
 }
 
 
-export function isTurnAimedAtByEarlierStop(
-  db: DbQueryConnection,
-  args: { threadId: string; turnId: string },
-): boolean {
-  const turnStarted = db
+const prepareStopTurnStarted = (db: DbQueryConnection) =>
+  db
     .select({ sequence: events.sequence })
     .from(events)
     .where(
       and(
-        eq(events.threadId, args.threadId),
-        eq(events.turnId, args.turnId),
+        eq(events.threadId, placeholder("threadId")),
+        eq(events.turnId, placeholder("turnId")),
         eq(events.type, "turn/started"),
       ),
     )
     .limit(1)
-    .get();
-  if (!turnStarted) {
-    return false;
-  }
-  const request = db
+    .prepare();
+
+const prepareStopTurnRequest = (db: DbQueryConnection) =>
+  db
     .select({
-      requestId: sql<string | null>`json_extract(${events.data}, '$.requestId')`,
+      requestId: sql<
+        string | null
+      >`json_extract(${events.data}, '$.requestId')`,
       sequence: events.sequence,
     })
     .from(events)
     .where(
       and(
-        eq(events.threadId, args.threadId),
+        eq(events.threadId, placeholder("threadId")),
         eq(events.type, "client/turn/requested"),
-        lt(events.sequence, turnStarted.sequence),
+        lt(events.sequence, placeholder("turnSequence")),
       ),
     )
     .orderBy(desc(events.sequence))
     .limit(1)
-    .get();
-  if (!request || request.requestId === null) {
-    return false;
-  }
-  const window = and(
-    eq(events.threadId, args.threadId),
-    gt(events.sequence, request.sequence),
-    lt(events.sequence, turnStarted.sequence),
-  );
-  const stopped =
-    db
-      .select({ id: events.id })
-      .from(events)
-      .where(and(window, eq(events.type, "system/thread/interrupted")))
-      .limit(1)
-      .get() !== undefined;
-  if (!stopped) {
-    return false;
-  }
-  return (
-    db
-      .select({ id: events.id })
-      .from(events)
-      .where(
-        and(
-          window,
-          inArray(events.type, ["turn/input/accepted", "client/turn/rejected"]),
-          or(
-            and(
-              eq(events.type, "turn/input/accepted"),
-              sql`json_extract(${events.data}, '$.clientRequestId') = ${request.requestId}`,
-            ),
-            and(
-              eq(events.type, "client/turn/rejected"),
-              sql`json_extract(${events.data}, '$.requestId') = ${request.requestId}`,
-            ),
+    .prepare();
+
+const earlierStopWindow = and(
+  eq(events.threadId, placeholder("threadId")),
+  gt(events.sequence, placeholder("requestSequence")),
+  lt(events.sequence, placeholder("turnSequence")),
+);
+
+const prepareEarlierStop = (db: DbQueryConnection) =>
+  db
+    .select({ id: events.id })
+    .from(events)
+    .where(and(earlierStopWindow, eq(events.type, "system/thread/interrupted")))
+    .limit(1)
+    .prepare();
+
+const prepareEarlierStopResolution = (db: DbQueryConnection) =>
+  db
+    .select({ id: events.id })
+    .from(events)
+    .where(
+      and(
+        earlierStopWindow,
+        inArray(events.type, ["turn/input/accepted", "client/turn/rejected"]),
+        or(
+          and(
+            eq(events.type, "turn/input/accepted"),
+            sql`json_extract(${events.data}, '$.clientRequestId') = ${placeholder("requestId")}`,
+          ),
+          and(
+            eq(events.type, "client/turn/rejected"),
+            sql`json_extract(${events.data}, '$.requestId') = ${placeholder("requestId")}`,
           ),
         ),
-      )
-      .limit(1)
-      .get() === undefined
+      ),
+    )
+    .limit(1)
+    .prepare();
+
+export function isTurnAimedAtByEarlierStop(
+  db: DbQueryConnection,
+  args: { threadId: string; turnId: string },
+): boolean {
+  const turnStarted = prepareCachedQuery(db, prepareStopTurnStarted).get(args);
+  if (!turnStarted) return false;
+  const request = prepareCachedQuery(db, prepareStopTurnRequest).get({
+    threadId: args.threadId,
+    turnSequence: turnStarted.sequence,
+  });
+  if (!request || request.requestId === null) return false;
+  const bindings = {
+    threadId: args.threadId,
+    turnSequence: turnStarted.sequence,
+    requestSequence: request.sequence,
+    requestId: request.requestId,
+  };
+  if (!prepareCachedQuery(db, prepareEarlierStop).get(bindings)) return false;
+  return (
+    prepareCachedQuery(db, prepareEarlierStopResolution).get(bindings) ===
+    undefined
   );
 }
 
@@ -5166,15 +5250,12 @@ const TURN_REQUEST_EVENT_TYPES = [
   requiresInput: boolean;
 }[];
 
-function listStoredTurnRequestEventRowsByType(
-  db: DbQueryConnection,
-  args: {
-    filter: SQL | null;
-    limit: number;
-    order: "oldest" | "newest";
-    threadId: string;
-  },
-): StoredTurnRequestEventRow[] {
+function storedTurnRequestEventRowsSql(args: {
+  filter: SQL | null;
+  limit: number | Placeholder;
+  order: "oldest" | "newest";
+  threadId: string | Placeholder;
+}) {
   const direction = args.order === "oldest" ? sql`ASC` : sql`DESC`;
   const branches = TURN_REQUEST_EVENT_TYPES.map(
     ({ type, requiresInput }) => sql`SELECT * FROM (
@@ -5192,12 +5273,43 @@ function listStoredTurnRequestEventRowsByType(
       LIMIT ${args.limit}
     )`,
   );
-  return db.all<StoredTurnRequestEventRow>(sql`
+  return sql`
     SELECT data, sequence, threadId, type
     FROM (${sql.join(branches, sql` UNION ALL `)})
     ORDER BY sequence ${direction}
     LIMIT ${args.limit}
-  `);
+  `;
+}
+
+function listStoredTurnRequestEventRowsByType(
+  db: DbQueryConnection,
+  args: {
+    filter: SQL | null;
+    limit: number;
+    order: "oldest" | "newest";
+    threadId: string;
+  },
+): StoredTurnRequestEventRow[] {
+  if (args.filter !== null)
+    return db.all<StoredTurnRequestEventRow>(
+      storedTurnRequestEventRowsSql(args),
+    );
+  return prepareCachedQueryVariant(
+    db,
+    `events.turnRequestRows:${args.order}`,
+    (connection) =>
+      connection
+        .select({
+          data: sql<string>`data`,
+          sequence: sql<number>`sequence`,
+          threadId: sql<string>`threadId`,
+          type: sql<ThreadEventType>`type`,
+        })
+        .from(
+          sql`(${storedTurnRequestEventRowsSql({ filter: null, limit: placeholder("limit"), order: args.order, threadId: placeholder("threadId") })})`,
+        )
+        .prepare(),
+  ).all({ limit: args.limit, threadId: args.threadId });
 }
 
 export function getLastStoredTurnRequestEvent(
