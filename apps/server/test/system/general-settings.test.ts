@@ -291,6 +291,7 @@ it.each([
   "confirmThreadArchive",
   "confirmDesktopQuit",
   "summarizeShellCommands",
+  "markThreadsReadOnView",
 ] as const)(
   "persists %s opt-out and preserves it for older clients",
   async (key) => {

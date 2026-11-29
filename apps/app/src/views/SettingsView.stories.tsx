@@ -130,6 +130,7 @@ function useSettingsStoryState() {
   const [keepHistoryAfterContextClear, setKeepHistoryAfterContextClear] =
     useState(false);
   const [summarizeShellCommands, setSummarizeShellCommands] = useState(true);
+  const [markThreadsReadOnView, setMarkThreadsReadOnView] = useState(true);
   const [streamerMode, setStreamerMode] = useState(false);
   const [telemetryEnabled, setTelemetryEnabled] = useState(true);
   const [managedBranchPrefix, setManagedBranchPrefix] = useState(
@@ -158,6 +159,8 @@ function useSettingsStoryState() {
     setKeepHistoryAfterContextClear,
     summarizeShellCommands,
     setSummarizeShellCommands,
+    markThreadsReadOnView,
+    setMarkThreadsReadOnView,
     streamerMode,
     telemetryEnabled,
     setTelemetryEnabled,
@@ -218,6 +221,8 @@ function GeneralSettingsStory({
         }
         summarizeShellCommands={state.summarizeShellCommands}
         onSummarizeShellCommandsChange={state.setSummarizeShellCommands}
+        markThreadsReadOnView={state.markThreadsReadOnView}
+        onMarkThreadsReadOnViewChange={state.setMarkThreadsReadOnView}
         desktopBrowserAvailable={desktopBrowserAvailable}
         generalSettingsDisabled={false}
         terminalCopyOnSelect={terminalCopyOnSelect}

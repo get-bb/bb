@@ -1944,6 +1944,7 @@ describe("migrate", () => {
         keepHistoryAfterContextClear: false,
         summarizeShellCommands: true,
         resumeThreadsAfterRestart: false,
+        markThreadsReadOnView: true,
         providerOrder: [],
         defaultProviderId: null,
         providerCompletedTurnDisplay: {},

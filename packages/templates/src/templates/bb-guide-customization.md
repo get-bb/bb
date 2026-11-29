@@ -113,6 +113,11 @@ in `bb guide machines`; prefer `bb server access` for the route keys.
   commands): false stops titling shell commands that read, list, or search files
   with a summary such as `Searched for X`. Each command row then shows its
   command and expands to the command and its output.
+- `markThreadsReadOnView` (default true; Settings → General → Mark threads read
+  when opened): false stops the app from marking a thread read when you open it
+  or when replies arrive while you view it. The thread stays unread until you
+  mark it read (thread menu, `thread.markRead` shortcut, `bb thread read`) or
+  send it a message.
 - `confirmThreadArchive` (default true): set false to archive parent and child
   threads in the app without the confirmation popup; the toast still offers
   Undo. CLI and SDK archive calls are always non-interactive.

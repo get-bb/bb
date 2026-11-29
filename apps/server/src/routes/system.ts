@@ -337,6 +337,8 @@ export function registerSystemRoutes(
         current.keepHistoryAfterContextClear,
       summarizeShellCommands:
         settings.summarizeShellCommands ?? current.summarizeShellCommands,
+      markThreadsReadOnView:
+        settings.markThreadsReadOnView ?? current.markThreadsReadOnView,
       confirmThreadArchive:
         settings.confirmThreadArchive ?? current.confirmThreadArchive,
       confirmDesktopQuit:

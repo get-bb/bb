@@ -71,6 +71,7 @@ describe("useThreadReadTracking", () => {
 
     renderHook(() =>
       useThreadReadTracking({
+        markOnView: true,
         markThreadRead,
         thread: undefined,
       }),
@@ -85,6 +86,7 @@ describe("useThreadReadTracking", () => {
 
     renderHook(() =>
       useThreadReadTracking({
+        markOnView: true,
         markThreadRead,
         thread: {
           id: "thr_mobile_restore",
@@ -118,6 +120,7 @@ describe("useThreadReadTracking", () => {
     const { rerender } = renderHook(
       ({ latestAttentionAt }: { latestAttentionAt: number }) =>
         useThreadReadTracking({
+          markOnView: true,
           markThreadRead,
           thread: {
             id: "thr_side_chat",
@@ -145,6 +148,7 @@ describe("useThreadReadTracking", () => {
     markThreadRead.mutateAsync.mockRejectedValueOnce(new Error("Failed"));
     renderHook(() =>
       useThreadReadTracking({
+        markOnView: true,
         markThreadRead,
         thread: {
           id: "thr_side_chat",
@@ -168,6 +172,7 @@ describe("useThreadReadTracking", () => {
     const { rerender } = renderHook(
       ({ lastReadAt }: VisibleThreadProps) =>
         useThreadReadTracking({
+          markOnView: true,
           markThreadRead,
           thread: {
             id: "thr_side_chat",
@@ -206,6 +211,7 @@ describe("useThreadReadTracking", () => {
     const { rerender } = renderHook(
       ({ lastReadAt, visible }: ReopenThreadProps) =>
         useThreadReadTracking({
+          markOnView: true,
           markThreadRead,
           thread: visible
             ? {
@@ -239,6 +245,7 @@ describe("useThreadReadTracking", () => {
 
     renderHook(() =>
       useThreadReadTracking({
+        markOnView: true,
         markThreadRead,
         thread: { id: "thr_unfocused", lastReadAt: 10, latestAttentionAt: 20 },
       }),
@@ -263,6 +270,7 @@ describe("useThreadReadTracking", () => {
     const { rerender } = renderHook(
       ({ latestAttentionAt }: { latestAttentionAt: number }) =>
         useThreadReadTracking({
+          markOnView: true,
           markThreadRead,
           thread: { id: "thr_idle", lastReadAt: 20, latestAttentionAt },
         }),
@@ -281,12 +289,56 @@ describe("useThreadReadTracking", () => {
     expect(markThreadRead.mutateAsync).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves a viewed thread unread while marking on view is off", () => {
+    const markThreadRead = makeMarkThreadRead();
+    const { rerender } = renderHook(
+      ({ latestAttentionAt }: { latestAttentionAt: number }) =>
+        useThreadReadTracking({
+          markOnView: false,
+          markThreadRead,
+          thread: { id: "thr_manual", lastReadAt: 10, latestAttentionAt },
+        }),
+      { initialProps: { latestAttentionAt: 20 } },
+    );
+    hideDocument();
+    setDocumentVisibilityState("visible");
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    rerender({ latestAttentionAt: 30 });
+    pressKey();
+
+    expect(markThreadRead.mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it("marks the open thread read once marking on view turns on", () => {
+    const markThreadRead = makeMarkThreadRead();
+    const { rerender } = renderHook(
+      ({ markOnView }: { markOnView: boolean }) =>
+        useThreadReadTracking({
+          markOnView,
+          markThreadRead,
+          thread: { id: "thr_loading", lastReadAt: 10, latestAttentionAt: 20 },
+        }),
+      { initialProps: { markOnView: false } },
+    );
+    expect(markThreadRead.mutateAsync).not.toHaveBeenCalled();
+
+    rerender({ markOnView: true });
+
+    expect(markThreadRead.mutateAsync).toHaveBeenCalledTimes(1);
+    expect(markThreadRead.mutateAsync).toHaveBeenLastCalledWith(
+      expect.objectContaining({ threadId: "thr_loading" }),
+    );
+  });
+
   it("goes idle when the window loses focus", () => {
     pressKeyWithFakeTimers();
     const markThreadRead = makeMarkThreadRead();
     const { rerender } = renderHook(
       ({ latestAttentionAt }: { latestAttentionAt: number }) =>
         useThreadReadTracking({
+          markOnView: true,
           markThreadRead,
           thread: { id: "thr_blurred", lastReadAt: 20, latestAttentionAt },
         }),
@@ -309,6 +361,7 @@ describe("useThreadReadTracking", () => {
     const { rerender } = renderHook(
       ({ lastReadAt }: { lastReadAt: number | null }) =>
         useThreadReadTracking({
+          markOnView: true,
           markThreadRead,
           thread: {
             id: "thr_remote_unread",

@@ -4,6 +4,7 @@ import {
   useThreadDetailBootstrap,
 } from "@/hooks/queries/thread-queries";
 import { useMarkThreadRead } from "@/hooks/mutations/thread-state-mutations";
+import { useMarkThreadsReadOnView } from "@/hooks/queries/system-queries";
 import { useThreadReadTracking } from "@/hooks/useThreadReadTracking";
 import { useThreadUnreadDividerState } from "./useThreadUnreadDividerState";
 
@@ -33,6 +34,7 @@ export function useThreadDetailThread(
     thread,
   });
   useThreadReadTracking({
+    markOnView: useMarkThreadsReadOnView(),
     markThreadRead: useMarkThreadRead(),
     thread: trackRead && unreadDividerState.ready ? thread : undefined,
   });

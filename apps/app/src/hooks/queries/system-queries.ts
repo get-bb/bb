@@ -630,6 +630,10 @@ export function useSystemConfig(options?: QueryOptions) {
   });
 }
 
+export function useMarkThreadsReadOnView(): boolean {
+  return useSystemConfig().data?.generalSettings.markThreadsReadOnView === true;
+}
+
 export function useCliSkillsStatus(options?: QueryOptions) {
   return useQuery<SystemCliSkillsStatusResponse>({
     queryKey: systemCliSkillsQueryKey(),

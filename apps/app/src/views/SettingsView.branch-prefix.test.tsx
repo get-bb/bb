@@ -31,6 +31,8 @@ function renderSection(overrides?: {
       onKeepHistoryAfterContextClearChange={vi.fn()}
       summarizeShellCommands={true}
       onSummarizeShellCommandsChange={vi.fn()}
+      markThreadsReadOnView={true}
+      onMarkThreadsReadOnViewChange={vi.fn()}
       desktopBrowserAvailable={false}
       generalSettingsDisabled={overrides?.generalSettingsDisabled ?? false}
       terminalCopyOnSelect={overrides?.terminalCopyOnSelect ?? true}

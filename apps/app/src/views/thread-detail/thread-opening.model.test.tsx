@@ -44,6 +44,11 @@ vi.mock("@/hooks/useRealtimeSubscription", () => ({
   useThreadTimelineRealtimeSubscription: vi.fn(),
 }));
 
+vi.mock("@/hooks/queries/system-queries", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/queries/system-queries")>()),
+  useMarkThreadsReadOnView: () => true,
+}));
+
 vi.mock("@/hooks/useServerConnectionState", () => ({
   useServerConnectionState: () => "connected",
 }));

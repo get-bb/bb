@@ -27,7 +27,10 @@ import { PluginComposerHostScopeProvider } from "@/components/plugin/plugin-comp
 import { ThreadProviderContext } from "@/components/thread/thread-provider-context";
 import { useEnvironment } from "@/hooks/queries/environment-queries";
 import { useEnvironmentCheckoutDisplay } from "@/hooks/queries/git-plugin-queries";
-import { useSystemProviderInfo } from "@/hooks/queries/system-queries";
+import {
+  useMarkThreadsReadOnView,
+  useSystemProviderInfo,
+} from "@/hooks/queries/system-queries";
 import { useThread } from "@/hooks/queries/thread-queries";
 import { useThreadTimelineSubscription } from "@/hooks/queries/thread-panel-queries";
 import { useMarkThreadRead } from "@/hooks/mutations/thread-state-mutations";
@@ -125,7 +128,9 @@ function PluginThreadChatBody({
     routeThreadId: threadId,
     thread,
   });
+  const markOnView = useMarkThreadsReadOnView();
   useThreadReadTracking({
+    markOnView,
     markThreadRead,
     thread: hasComposer && unreadDividerState.ready ? thread : undefined,
   });

@@ -76,6 +76,7 @@ function setup(deferAbort = false) {
           enabled: false,
         });
         useThreadReadTracking({
+          markOnView: true,
           thread: query.data,
           markThreadRead: useMarkThreadRead(),
         });

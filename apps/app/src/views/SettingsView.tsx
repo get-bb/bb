@@ -178,6 +178,8 @@ interface GeneralSettingsSectionProps {
   onResumeThreadsAfterRestartChange: (enabled: boolean) => void;
   summarizeShellCommands: boolean;
   onSummarizeShellCommandsChange: (enabled: boolean) => void;
+  markThreadsReadOnView: boolean;
+  onMarkThreadsReadOnViewChange: (enabled: boolean) => void;
   desktopBrowserAvailable: boolean;
   generalSettingsDisabled: boolean;
   managedBranchPrefix: string;
@@ -882,6 +884,8 @@ export function GeneralSettingsSection({
   onSummarizeShellCommandsChange,
   resumeThreadsAfterRestart,
   onResumeThreadsAfterRestartChange,
+  markThreadsReadOnView,
+  onMarkThreadsReadOnViewChange,
   desktopBrowserAvailable,
   generalSettingsDisabled,
   managedBranchPrefix,
@@ -1027,6 +1031,18 @@ export function GeneralSettingsSection({
               disabled={generalSettingsDisabled}
               onCheckedChange={onSummarizeShellCommandsChange}
               aria-label="Summarize shell commands"
+            />
+          </SettingsWithControl>
+
+          <SettingsWithControl
+            label="Mark threads read when opened"
+            description="Mark a thread read when you open it or new replies arrive while you view it. Turn off to keep threads unread until you mark them read or reply."
+          >
+            <Switch
+              checked={markThreadsReadOnView}
+              disabled={generalSettingsDisabled}
+              onCheckedChange={onMarkThreadsReadOnViewChange}
+              aria-label="Mark threads read when opened"
             />
           </SettingsWithControl>
 
@@ -1478,6 +1494,12 @@ export function SettingsView() {
           onSummarizeShellCommandsChange={(enabled) =>
             updateGeneralSettingsMutation.mutate({
               summarizeShellCommands: enabled,
+            })
+          }
+          markThreadsReadOnView={generalSettings.markThreadsReadOnView}
+          onMarkThreadsReadOnViewChange={(enabled) =>
+            updateGeneralSettingsMutation.mutate({
+              markThreadsReadOnView: enabled,
             })
           }
           onReplaySetupGuide={() =>

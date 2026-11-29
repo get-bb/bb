@@ -17,6 +17,7 @@ interface MarkThreadReadMutation {
 }
 
 interface UseThreadReadTrackingParams {
+  markOnView: boolean;
   markThreadRead: MarkThreadReadMutation;
   thread?: ThreadReadTrackingState;
 }
@@ -30,9 +31,11 @@ interface ReadTrackingSnapshot {
 }
 
 export function useThreadReadTracking({
+  markOnView,
   markThreadRead,
-  thread,
+  thread: viewedThread,
 }: UseThreadReadTrackingParams) {
+  const thread = markOnView ? viewedThread : undefined;
   const failedReadKeysRef = useRef<Set<string>>(new Set());
   const pendingReadControllersRef = useRef<Map<string, AbortController>>(
     new Map(),
