@@ -21,6 +21,7 @@ import { useRouteState } from "@/hooks/useRouteState";
 import { useTimelinePaneThreadId } from "@/lib/timeline-viewport";
 import { useIsCompactViewport } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { getThreadConversationCollapsedAtom } from "@/components/secondary-panel/threadSecondaryPanelAtoms";
+import { threadDetailBootstrapQueryOptions } from "@/hooks/queries/thread-queries";
 import { lookupCachedThread } from "@/lib/cached-thread";
 import { openThread, type OpenThreadArgs } from "@/lib/split-layout/openThread";
 import { openNewThread } from "@/lib/split-layout/openNewThread";
@@ -144,12 +145,26 @@ function createBbNavigate(
         });
       };
       const cached = lookupCachedThread(queryClient, threadId);
+      const bootstrap = threadDetailBootstrapQueryOptions(
+        queryClient,
+        threadId,
+        {
+          timelinePrefetch: !isCompact,
+        },
+      );
       if (cached !== null) {
+        if (
+          !isCompact &&
+          threadId !== routeThreadId &&
+          threadId !== paneThreadId
+        ) {
+          void queryClient.prefetchQuery(bootstrap);
+        }
         open(cached.projectId);
         return;
       }
-      void sdk.threads
-        .get({ threadId })
+      void queryClient
+        .ensureQueryData(bootstrap)
         .then((thread) => open(thread.projectId))
         .catch(() =>
           navigate(

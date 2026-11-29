@@ -22,9 +22,14 @@ import type {
   ExperimentalSettingsSection,
 } from "@get-bb/plugin-sdk";
 import { PluginSlotMount } from "@/components/plugin/PluginSlotMount";
+import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { RouteNavigationProvider } from "@/components/ui/app-route-anchor";
 import type { SettingsSectionId } from "@/components/settings/settings-sections";
-import { threadQueryKey } from "@/hooks/queries/query-keys";
+import {
+  threadDetailBootstrapQueryKey,
+  threadQueryKey,
+  threadTimelineQueryKey,
+} from "@/hooks/queries/query-keys";
 import { splitLayoutAtom } from "@/lib/split-layout/atoms";
 import type { SplitLayout } from "@/lib/split-layout";
 import { useRootComposeProjectId } from "@/lib/root-compose-selection";
@@ -39,6 +44,7 @@ afterEach(() => {
 });
 
 interface Harness {
+  queryClient: ReturnType<typeof createQueryClientTestHarness>["queryClient"];
   navigate: () => BbNavigate;
   locations: Location[];
   navigationTypes: NavigationType[];
@@ -47,11 +53,13 @@ interface Harness {
 }
 
 function renderNavigate({
+  compact = false,
   initialPath = "/plugins/demo/home",
   layout = null,
   paneThreadId = null,
   renderLink,
 }: {
+  compact?: boolean;
   initialPath?: string;
   layout?: SplitLayout | null;
   paneThreadId?: string | null;
@@ -90,29 +98,32 @@ function renderNavigate({
   }
   render(
     <QueryClientProvider client={queryClient}>
-      <JotaiProvider store={store}>
-        <MemoryRouter initialEntries={[initialPath]}>
-          <RouteNavigationProvider>
-            <PluginSlotMount pluginId="demo" slotKind="test" slotId="probe">
-              {paneThreadId === null ? (
-                <Probe />
-              ) : (
-                <TimelineViewportProvider
-                  messageIds={new Set()}
-                  threadId={paneThreadId}
-                >
+      <CompactViewportOverrideProvider isCompactViewport={compact}>
+        <JotaiProvider store={store}>
+          <MemoryRouter initialEntries={[initialPath]}>
+            <RouteNavigationProvider>
+              <PluginSlotMount pluginId="demo" slotKind="test" slotId="probe">
+                {paneThreadId === null ? (
                   <Probe />
-                </TimelineViewportProvider>
-              )}
-            </PluginSlotMount>
-            <LocationProbe />
-            <ComposeProjectProbe />
-          </RouteNavigationProvider>
-        </MemoryRouter>
-      </JotaiProvider>
+                ) : (
+                  <TimelineViewportProvider
+                    messageIds={new Set()}
+                    threadId={paneThreadId}
+                  >
+                    <Probe />
+                  </TimelineViewportProvider>
+                )}
+              </PluginSlotMount>
+              <LocationProbe />
+              <ComposeProjectProbe />
+            </RouteNavigationProvider>
+          </MemoryRouter>
+        </JotaiProvider>
+      </CompactViewportOverrideProvider>
     </QueryClientProvider>,
   );
   return {
+    queryClient,
     navigate: () => {
       if (current === null) throw new Error("navigate probe did not render");
       return current;
@@ -129,6 +140,47 @@ function href(location: Location): string {
 }
 
 describe("useBbNavigate thread and settings locations", () => {
+  it("starts the destination detail and timeline on click before the thread view mounts", () => {
+    const { navigate, locations, queryClient } = renderNavigate();
+    act(() => navigate().toThread("thr_target"));
+    expect(href(locations.at(-1)!)).toBe(
+      "/projects/proj_demo/threads/thr_target",
+    );
+    for (const key of [
+      threadDetailBootstrapQueryKey("thr_target"),
+      threadTimelineQueryKey("thr_target"),
+    ]) {
+      expect(queryClient.getQueryState(key)?.fetchStatus).toBe("fetching");
+    }
+    queryClient.clear();
+  });
+
+  it("leaves the reads to the thread view on a compact viewport, where the sidebar drawer is still closing", () => {
+    const { navigate, locations, queryClient } = renderNavigate({
+      compact: true,
+    });
+    act(() => navigate().toThread("thr_target"));
+    expect(href(locations.at(-1)!)).toBe(
+      "/projects/proj_demo/threads/thr_target",
+    );
+    for (const key of [
+      threadDetailBootstrapQueryKey("thr_target"),
+      threadTimelineQueryKey("thr_target"),
+    ]) {
+      expect(queryClient.getQueryState(key)).toBeUndefined();
+    }
+  });
+
+  it("leaves the current timeline alone for an in-place message reveal", () => {
+    const { navigate, queryClient } = renderNavigate({
+      initialPath: "/projects/proj_demo/threads/thr_target",
+    });
+    act(() => navigate().toThread("thr_target", { messageSeq: 42 }));
+    expect(
+      queryClient.getQueryState(threadTimelineQueryKey("thr_target")),
+    ).toBeUndefined();
+  });
+
   it("opens a message link, and opening the same message again makes a new location so the reveal runs again", () => {
     const { navigate, locations } = renderNavigate();
     act(() => {
