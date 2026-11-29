@@ -86,6 +86,7 @@ export function readThreadRunState(
 }
 
 interface WriteThreadLifecycleStateArgs {
+  currentThread?: ThreadRow;
   expectedStatus: ThreadStatus;
   failureKind: ThreadFailureKind | null;
   next: StoredThreadRunState & { status: ThreadStatus };
@@ -145,12 +146,14 @@ export function writeThreadLifecycleStateInTransaction(
   args: WriteThreadLifecycleStateArgs,
 ): WriteThreadLifecycleStateResult {
   const now = Date.now();
-  const current = tx
-    .select()
-    .from(threads)
-    .where(eq(threads.id, args.threadId))
-    .get();
-  if (!current || current.status !== args.expectedStatus) {
+  const current =
+    args.currentThread ??
+    tx.select().from(threads).where(eq(threads.id, args.threadId)).get();
+  if (
+    !current ||
+    current.id !== args.threadId ||
+    current.status !== args.expectedStatus
+  ) {
     return { kind: "conflict" };
   }
   let thread: ThreadRow = current;
