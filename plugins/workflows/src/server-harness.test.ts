@@ -309,7 +309,7 @@ describe("workflows plugin", () => {
           .some(
             ([input]) => (input as { threadId: string }).threadId === "child-1",
           ),
-      ).toBe(true);
+      ).toBe(false);
       await expect(
         harness.callAgentTool(
           "bb_workflow_result",
@@ -523,15 +523,19 @@ describe("workflows plugin", () => {
           ),
         ).resolves.toMatchObject({ isError: true });
       }
+      expect(
+        harness.sdk
+          .callsTo("threads.stop")
+          .filter(
+            ([args]) => (args as { threadId?: string }).threadId === "child-2",
+          ),
+      ).toHaveLength(0);
+      await harness.emitThreadEvent("experimental_thread.settled", {
+        outcome: "completed",
+        thread: { id: "child-2" } as never,
+        lastAssistantText: null,
+      });
       await eventually(() => {
-        expect(
-          harness.sdk
-            .callsTo("threads.stop")
-            .filter(
-              ([args]) =>
-                (args as { threadId?: string }).threadId === "child-2",
-            ).length,
-        ).toBeGreaterThanOrEqual(1);
         expect(harness.sdk.callsTo("threads.send")).toHaveLength(2);
       });
       await expect(

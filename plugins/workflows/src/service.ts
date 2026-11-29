@@ -107,6 +107,7 @@ const RETRY_HANDOFF_POLL_MS = 1_000;
 const RETENTION_SWEEP_RUNS = 20;
 const MAINTENANCE_MIN_INTERVAL_MS = 1_000;
 const MAINTENANCE_SAFETY_INTERVAL_MS = 60_000;
+const STRUCTURED_RESULT_STOP_GRACE_MS = 5_000;
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -398,11 +399,19 @@ export interface WorkflowRunInspectionPage {
   callCounts: WorkflowCallCounts;
 }
 
+export interface WorkflowServiceOptions {
+  structuredResultStopGraceMs?: number;
+}
+
 export function createWorkflowService(
   bb: BbPluginApi,
   db: Db,
   initialSettings: WorkflowSettings = DEFAULT_WORKFLOW_SETTINGS,
+  serviceOptions: WorkflowServiceOptions = {},
 ): WorkflowService {
+  const structuredResultStopGraceMs =
+    serviceOptions.structuredResultStopGraceMs ??
+    STRUCTURED_RESULT_STOP_GRACE_MS;
   let shuttingDown = false;
   let currentSettings = initialSettings;
   let workRequested = true;
@@ -432,6 +441,7 @@ export function createWorkflowService(
   const handlerTasks = new Set<Promise<void>>();
   const idleHandlerTasks = new Map<string, Promise<void>>();
   const childStops = new Map<string, Promise<void>>();
+  const settlingToolWorkers = new Map<string, ReturnType<typeof setTimeout>>();
   const waiters = new Map<
     string,
     { resolve: (value: JsonValue) => void; reject: (error: Error) => void }
@@ -551,6 +561,7 @@ export function createWorkflowService(
       if (
         spawningCalls.has(worker.callId) ||
         handoffCalls.has(worker.callId) ||
+        settlingToolWorkers.has(worker.threadId) ||
         !isWorkerRetired(db, worker.threadId)
       )
         continue;
@@ -560,6 +571,28 @@ export function createWorkflowService(
         await archiveRetiredWorker(worker.threadId),
       );
     }
+  }
+
+  function clearDeferredStop(threadId: string): boolean {
+    const timer = settlingToolWorkers.get(threadId);
+    if (timer === undefined) return false;
+    clearTimeout(timer);
+    settlingToolWorkers.delete(threadId);
+    return true;
+  }
+
+  function scheduleDeferredStop(threadId: string): void {
+    if (settlingToolWorkers.has(threadId)) return;
+    if (shuttingDown) {
+      void stopChild(threadId);
+      return;
+    }
+    const timer = setTimeout(() => {
+      settlingToolWorkers.delete(threadId);
+      void stopChild(threadId).finally(() => wakeWorker());
+    }, structuredResultStopGraceMs);
+    timer.unref();
+    settlingToolWorkers.set(threadId, timer);
   }
 
   async function stopChild(threadId: string): Promise<void> {
@@ -1268,6 +1301,7 @@ export function createWorkflowService(
   }
 
   function onThreadIdle(threadId: string, output: string | null): void {
+    if (clearDeferredStop(threadId)) wakeWorker();
     const call = getCallByChildThread(db, threadId);
     if (call === null || idleHandlers.has(call.id)) return;
     idleHandlers.add(call.id);
@@ -1291,12 +1325,14 @@ export function createWorkflowService(
   }
 
   function failWorkerThread(threadId: string, error: string): void {
+    if (clearDeferredStop(threadId)) wakeWorker();
     const call = getCallByChildThread(db, threadId);
     if (call !== null && call.status === "running") handoffCalls.add(call.id);
     failThreadCall(threadId, error);
   }
 
   function failThreadCall(threadId: string, error: string): void {
+    if (clearDeferredStop(threadId)) wakeWorker();
     const call = getCallByChildThread(db, threadId);
     if (call === null || call.status !== "running") return;
     settleCall(db, { id: call.id, status: "failed", result: null, error });
@@ -1328,6 +1364,7 @@ export function createWorkflowService(
     if (validation.valid) {
       const stored = storeStructuredResult(db, call.id, resolved.value);
       if (stored === "accepted") {
+        scheduleDeferredStop(threadId);
         settleCall(db, {
           id: call.id,
           status: "succeeded",
@@ -1335,11 +1372,10 @@ export function createWorkflowService(
           error: null,
         });
         wakeCall(call);
-        await stopChild(threadId);
         return { ok: true };
       }
       if (stored === "idempotent") {
-        await stopChild(threadId);
+        scheduleDeferredStop(threadId);
         return { ok: true };
       }
       if (stored === "conflict") {
@@ -1370,9 +1406,9 @@ export function createWorkflowService(
     publishRunProgress(call.runId);
     if (attempts > MAX_REPAIR_ATTEMPTS) {
       const error = `Structured output failed after ${MAX_REPAIR_ATTEMPTS} corrective retries: ${validation.error}`;
+      scheduleDeferredStop(threadId);
       settleCall(db, { id: call.id, status: "failed", result: null, error });
       wakeCall(call);
-      await stopChild(threadId);
       return { ok: false, terminal: true, error };
     }
     return {
@@ -1828,12 +1864,22 @@ export function createWorkflowService(
     for (const controller of controllers.values()) controller.abort();
     await Promise.allSettled(active);
     await Promise.allSettled(handlerTasks);
-    await stopChildren(recoverInterruptedRuns(db));
+    const deferredThreadIds = Array.from(settlingToolWorkers.keys());
+    for (const threadId of deferredThreadIds) clearDeferredStop(threadId);
+    await stopChildren([...recoverInterruptedRuns(db), ...deferredThreadIds]);
     await Promise.allSettled(childStops.values());
   }
 
   async function stop(runId: string): Promise<boolean> {
-    const childThreadIds = activeChildThreadsForRun(db, runId);
+    const childThreadIds = new Set(activeChildThreadsForRun(db, runId));
+    for (const call of listCallsForRun(db, runId)) {
+      if (
+        call.childThreadId !== null &&
+        clearDeferredStop(call.childThreadId)
+      ) {
+        childThreadIds.add(call.childThreadId);
+      }
+    }
     const stopped = cancelRun(db, runId);
     wakeWorker();
     if (stopped) {

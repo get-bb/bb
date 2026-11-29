@@ -17,6 +17,7 @@ import {
   createWorkflowService,
   formatWorkflowNotification,
   isRetryableProviderFailure,
+  type WorkflowServiceOptions,
 } from "./service.js";
 import {
   DEFAULT_WORKFLOW_SETTINGS,
@@ -73,6 +74,7 @@ interface WorkerState {
 function setup(
   settings: WorkflowSettings = DEFAULT_WORKFLOW_SETTINGS,
   files: Record<string, string> = {},
+  serviceOptions: WorkflowServiceOptions = {},
 ) {
   let childCount = 0;
   let originDeleted = false;
@@ -201,7 +203,7 @@ function setup(
   });
   const db = bb.storage.database();
   bb.storage.migrate(db, migrations);
-  const service = createWorkflowService(bb, db, settings);
+  const service = createWorkflowService(bb, db, settings, serviceOptions);
 
   async function start(workflowSource: string) {
     return service.start({
@@ -2640,6 +2642,133 @@ describe("workflow service policy integration", () => {
     expect(text).toContain("[truncated]");
     expect(text).toContain(`bb workflows status ${run.id}`);
     expect(text).not.toContain("�");
+  });
+  it("lets bb_workflow_result return without stopping the worker mid-call and retires it once idle", async () => {
+    const test = setup(
+      DEFAULT_WORKFLOW_SETTINGS,
+      {},
+      { structuredResultStopGraceMs: 60_000 },
+    );
+    harnesses.push(test.harness);
+    const run = await test.start(
+      source(
+        `return await agent("solve", { outputSchema: { type: "object", required: ["answer"], properties: { answer: { type: "number" } } } });`,
+        "structured-no-mid-call-stop",
+      ),
+    );
+    const controller = new AbortController();
+    const worker = test.service.runWorker(controller.signal);
+    try {
+      await eventually(() =>
+        expect(test.harness.sdk.callsTo("threads.spawn")).toHaveLength(1),
+      );
+      await expect(
+        test.service.submitStructuredResult("child-1", { answer: 42 }),
+      ).resolves.toEqual({ ok: true });
+      await eventually(() =>
+        expect(getRunRequired(test.db, run.id)).toMatchObject({
+          status: "succeeded",
+          resultJson: JSON.stringify({ answer: 42 }),
+        }),
+      );
+      expect(test.harness.sdk.callsTo("threads.stop")).toHaveLength(0);
+      expect(test.archived).toEqual([]);
+
+      test.service.onThreadIdle("child-1", "done");
+      await eventually(() => expect(test.archived).toEqual(["child-1"]));
+    } finally {
+      controller.abort();
+      await worker;
+    }
+  });
+
+  it("stops a worker after the structured-result grace period if it never goes idle", async () => {
+    const test = setup(
+      DEFAULT_WORKFLOW_SETTINGS,
+      {},
+      { structuredResultStopGraceMs: 30 },
+    );
+    harnesses.push(test.harness);
+    const run = await test.start(
+      source(
+        `return await agent("solve", { outputSchema: { type: "object", required: ["answer"], properties: { answer: { type: "number" } } } });`,
+        "structured-grace-fallback",
+      ),
+    );
+    const controller = new AbortController();
+    const worker = test.service.runWorker(controller.signal);
+    try {
+      await eventually(() =>
+        expect(test.harness.sdk.callsTo("threads.spawn")).toHaveLength(1),
+      );
+      await expect(
+        test.service.submitStructuredResult("child-1", { answer: 7 }),
+      ).resolves.toEqual({ ok: true });
+      expect(test.harness.sdk.callsTo("threads.stop")).toHaveLength(0);
+
+      await eventually(() =>
+        expect(
+          test.harness.sdk
+            .callsTo("threads.stop")
+            .some(
+              ([args]) =>
+                (args as { threadId?: string }).threadId === "child-1",
+            ),
+        ).toBe(true),
+      );
+      await eventually(() =>
+        expect(getRunRequired(test.db, run.id).status).toBe("succeeded"),
+      );
+      await eventually(() => expect(test.archived).toEqual(["child-1"]));
+    } finally {
+      controller.abort();
+      await worker;
+    }
+  });
+
+  it("defers stopping a worker when structured-output retries are exhausted", async () => {
+    const test = setup(
+      DEFAULT_WORKFLOW_SETTINGS,
+      {},
+      { structuredResultStopGraceMs: 30 },
+    );
+    harnesses.push(test.harness);
+    const run = await test.start(
+      source(
+        `return await agent("solve", { outputSchema: { type: "object", required: ["answer"], properties: { answer: { type: "number" } } } });`,
+        "structured-retries-exhausted-deferred-stop",
+      ),
+    );
+    const controller = new AbortController();
+    const worker = test.service.runWorker(controller.signal);
+    try {
+      await eventually(() =>
+        expect(test.harness.sdk.callsTo("threads.spawn")).toHaveLength(1),
+      );
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const result = await test.service.submitStructuredResult("child-1", {
+          wrong: attempt,
+        });
+        expect(result.ok).toBe(false);
+      }
+      expect(test.harness.sdk.callsTo("threads.stop")).toHaveLength(0);
+      await eventually(() =>
+        expect(getRunRequired(test.db, run.id).status).toBe("failed"),
+      );
+      await eventually(() =>
+        expect(
+          test.harness.sdk
+            .callsTo("threads.stop")
+            .some(
+              ([args]) =>
+                (args as { threadId?: string }).threadId === "child-1",
+            ),
+        ).toBe(true),
+      );
+    } finally {
+      controller.abort();
+      await worker;
+    }
   });
 });
 
