@@ -12,6 +12,7 @@ export const PROVIDER_IDS = [
   "acp-grok",
   "acp-hermes-agent",
   "acp-antigravity",
+  "acp-fx",
 ] as const;
 export type ProviderId = (typeof PROVIDER_IDS)[number];
 
@@ -28,6 +29,7 @@ export const NATIVE_ROOT_ENV_KEYS = [
   "GROK_CLAUDE_SKILLS_ENABLED",
   "GROK_CURSOR_SKILLS_ENABLED",
   "HERMES_HOME",
+  "FX_HOME",
 ] as const;
 export type NativeRootEnvKey = (typeof NATIVE_ROOT_ENV_KEYS)[number];
 export type FixtureEnv = Partial<Record<NativeRootEnvKey, string>>;
@@ -49,6 +51,7 @@ export interface FixtureVariant {
   variant: string;
   env: (paths: FixturePaths) => FixtureEnv;
   build: (paths: FixturePaths) => Promise<void>;
+  home?: (paths: FixturePaths) => string;
   expected: { workspace: ExpectedNames; userOnly: ExpectedNames };
 }
 
@@ -1482,6 +1485,105 @@ const ANTIGRAVITY_VARIANT: FixtureVariant = {
   },
 };
 
+async function buildFx(paths: FixturePaths): Promise<void> {
+  const { root, home, workspace, cwd } = paths;
+  await writeSkill(path.join(home, ".fx", "skills"), "fx-home-skill");
+  await writeSkill(path.join(root, "fx-home", "skills"), "fx-env-home-skill");
+  await writeSkill(path.join(home, ".agents", "skills"), "home-agents-skill");
+  await writeSkill(path.join(home, ".claude", "skills"), "home-claude-skill");
+  await writeSkill(path.join(home, ".claw", "skills"), "home-claw-skill");
+  await writeSkill(path.join(home, ".codex", "skills"), "home-codex-skill");
+  await writeSkill(
+    path.join(home, ".config", "opencode", "skills"),
+    "home-opencode-skill",
+  );
+  await writeSkill(path.join(home, "skills"), "home-bare-skill");
+  await writeSkill(
+    path.join(home, ".opencode", "skills"),
+    "home-dot-opencode-skill",
+  );
+  await writeSkill(
+    path.join(home, ".agents", "skills", "group"),
+    "home-nested-skill",
+  );
+  await writeSkill(path.join(workspace, ".fx", "skills"), "ws-fx-skill");
+  await writeSkill(path.join(workspace, "skills"), "ws-bare-skill");
+  await writeSkill(
+    path.join(workspace, ".agents", "skills"),
+    "ws-agents-skill",
+  );
+  await writeSkill(
+    path.join(workspace, ".claude", "skills"),
+    "ws-claude-skill",
+  );
+  await writeSkill(path.join(workspace, ".claw", "skills"), "ws-claw-skill");
+  await writeSkill(path.join(workspace, ".codex", "skills"), "ws-codex-skill");
+  await writeSkill(
+    path.join(workspace, ".opencode", "skills"),
+    "ws-opencode-skill",
+  );
+  await writeSkill(
+    path.join(workspace, ".agents", "skills", "group"),
+    "ws-nested-skill",
+  );
+  await writeSkill(
+    path.join(workspace, "packages", ".agents", "skills"),
+    "pkg-agents-skill",
+  );
+  await writeSkill(path.join(cwd, ".fx", "skills"), "cwd-fx-skill");
+  await writeSkill(path.join(cwd, "skills"), "cwd-bare-skill");
+}
+
+const FX_PROJECT_NAMES = [
+  "ws-fx-skill",
+  "ws-bare-skill",
+  "ws-agents-skill",
+  "ws-claude-skill",
+  "ws-claw-skill",
+  "ws-codex-skill",
+  "ws-opencode-skill",
+  "pkg-agents-skill",
+  "cwd-fx-skill",
+  "cwd-bare-skill",
+];
+const FX_SHARED_USER_NAMES = [
+  "home-agents-skill",
+  "home-claude-skill",
+  "home-claw-skill",
+  "home-codex-skill",
+  "home-opencode-skill",
+];
+const FX_ABSENT = [
+  "home-bare-skill",
+  "home-dot-opencode-skill",
+  "home-nested-skill",
+  "ws-nested-skill",
+];
+
+function fxVariant(
+  variant: string,
+  env: (paths: FixturePaths) => FixtureEnv,
+  fxHomeName: string,
+  otherFxHomeName: string,
+): FixtureVariant {
+  const userNames = [...FX_SHARED_USER_NAMES, fxHomeName];
+  const absent = [...FX_ABSENT, otherFxHomeName];
+  return {
+    providerId: "acp-fx",
+    variant,
+    env,
+    build: buildFx,
+    home: (paths) => paths.root,
+    expected: {
+      workspace: { present: [...FX_PROJECT_NAMES, ...userNames], absent },
+      userOnly: {
+        present: userNames,
+        absent: [...absent, ...FX_PROJECT_NAMES],
+      },
+    },
+  };
+}
+
 const defaultClaudeDir = (paths: FixturePaths): string =>
   path.join(paths.home, ".claude");
 
@@ -1638,4 +1740,11 @@ export const FIXTURE_VARIANTS: readonly FixtureVariant[] = [
     ["top-hermes-skill", "nested-hermes-skill", "hermes-external-skill"],
   ),
   ANTIGRAVITY_VARIANT,
+  fxVariant("default", () => ({}), "fx-home-skill", "fx-env-home-skill"),
+  fxVariant(
+    "fx-home",
+    (paths) => ({ FX_HOME: path.join(paths.root, "fx-home") }),
+    "fx-env-home-skill",
+    "fx-home-skill",
+  ),
 ];

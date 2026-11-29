@@ -338,6 +338,31 @@ describe("provider model catalog store", () => {
     });
   });
 
+  it("keeps the service tiers a selected-model probe discovers", async () => {
+    await withTestHarness(async (harness) => {
+      const host = setupCatalogHost(harness, { id: "host-probe-tiers" });
+      const unknown = modelList("a").map((model) => ({
+        ...model,
+        reasoningDiscovery: "unknown" as const,
+        supportedReasoningEfforts: [],
+        supportedServiceTiers: [],
+      }));
+      host.setAnswer((command) =>
+        catalogAnswer(
+          command.selectedModel
+            ? modelList("a").map((model) => ({
+                ...model,
+                supportedServiceTiers: [{ id: "fast" }],
+              }))
+            : unknown,
+        ),
+      );
+      await host.read("codex");
+      const discovered = (await host.read("codex", undefined, "a")).models[0];
+      expect(discovered?.supportedServiceTiers).toEqual([{ id: "fast" }]);
+    });
+  });
+
   it("applies a selected-model probe that settles after a concurrent full refresh", async () => {
     await withTestHarness(async (harness) => {
       const host = setupCatalogHost(harness, { id: "host-probe-refresh-race" });
