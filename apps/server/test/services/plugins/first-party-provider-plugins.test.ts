@@ -123,6 +123,19 @@ const FIRST_PARTY_PROVIDER_DECLARATIONS = [
     visibility: "installed",
     hasLogo: true,
   },
+  {
+    builtinName: "provider-acp",
+    pluginId: "provider-acp",
+    providerId: "acp-fx",
+    displayName: "fx",
+    supportsThreadArchive: false,
+    supportsThreadRename: false,
+    fork: "none",
+    supportsManualCompaction: false,
+    supportsUsage: false,
+    visibility: "installed",
+    hasLogo: true,
+  },
 ] as const;
 
 const PROVIDER_IDS = FIRST_PARTY_PROVIDER_DECLARATIONS.map(
@@ -377,6 +390,7 @@ describe("first-party provider plugins", () => {
           "acp-grok",
           "acp-hermes-agent",
           "acp-antigravity",
+          "acp-fx",
         ]);
         const remainingInfos = await listSystemProviderInfos(harness.deps, {});
         expect(remainingInfos.find((info) => info.id === "pi")).toBeUndefined();

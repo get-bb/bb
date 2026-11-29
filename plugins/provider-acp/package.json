@@ -19,6 +19,7 @@
         "omp": "./icons/omp.svg",
         "grok": "./icons/grok.svg",
         "hermes-agent": "./icons/hermes-agent.svg",
+        "fx": "./icons/fx.svg",
         "registry-agoragentic-acp": "./icons/registry-agoragentic-acp.svg",
         "registry-amp-acp": "./icons/registry-amp-acp.svg",
         "registry-antigravity-acp": "./icons/registry-antigravity-acp.svg",
@@ -100,6 +101,11 @@
         "kind": "agent",
         "id": "acp-antigravity",
         "displayName": "Antigravity"
+      },
+      {
+        "kind": "agent",
+        "id": "acp-fx",
+        "displayName": "fx"
       }
     ]
   },

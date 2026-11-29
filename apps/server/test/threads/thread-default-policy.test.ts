@@ -87,6 +87,7 @@ describe("resolveCreateThreadExecutionDefaults", () => {
         "acp-grok",
         "acp-hermes-agent",
         "acp-antigravity",
+        "acp-fx",
       ],
     });
   });
@@ -111,6 +112,7 @@ describe("resolveCreateThreadExecutionDefaults", () => {
       "acp-grok",
       "acp-hermes-agent",
       "acp-antigravity",
+      "acp-fx",
     ]);
     expect(
       resolveCreateThreadExecutionDefaults(userRegistry, {
@@ -155,6 +157,7 @@ describe("resolveCreateThreadExecutionDefaults", () => {
       "acp-grok",
       "acp-hermes-agent",
       "acp-antigravity",
+      "acp-fx",
     ]);
   });
 
@@ -228,6 +231,7 @@ describe("resolveCreateThreadExecutionDefaults", () => {
         "acp-grok",
         "acp-hermes-agent",
         "acp-antigravity",
+        "acp-fx",
       ],
     });
   });

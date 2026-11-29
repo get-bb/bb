@@ -6,8 +6,8 @@ description: "Configure or troubleshoot ACP agent discovery, custom models, skil
 # ACP providers
 
 Known agents can be discovered automatically when their CLI is installed on the
-host: `opencode`, `omp`, `grok`, `hermes`, and `agy` appear as `acp-opencode`,
-`acp-omp`, `acp-grok`, `acp-hermes-agent`, and `acp-antigravity`. Inspect the target host's catalog with
+host: `opencode`, `omp`, `grok`, `hermes`, `agy`, and `fx` appear as `acp-opencode`,
+`acp-omp`, `acp-grok`, `acp-hermes-agent`, `acp-antigravity`, and `acp-fx`. Inspect the target host's catalog with
 `bb provider list` and `bb provider models <provider-id>` using its environment
 or machine selector.
 
@@ -102,7 +102,7 @@ offers no allow-once option, so agents such as Cursor do not write the grant to
 their global config, and a new thread asks again.
 
 OpenCode, Grok, and Antigravity ACP support the core `bb thread compact`
-command; Cursor ACP does not expose compatible compaction. Check the actual agent's capabilities
+command; Cursor and fx ACP do not expose compatible compaction (fx answers `/compact` with a summary but keeps the context). Check the actual agent's capabilities
 before attempting provider-specific recovery.
 
 OpenCode 2.x also reports compaction through its `opencode/compaction` session metadata. bb maps those notifications to the same compaction row.
@@ -179,8 +179,8 @@ restart is needed.
 
 - Required: `id` (lowercase letters, digits, and dashes; permanent),
   `displayName`, and `command`. The provider id is `acp-<id>`. `cursor` is
-  reserved; an entry with id `opencode`, `omp`, `grok`, `hermes-agent`, or
-  `antigravity` replaces the shipped agent.
+  reserved; an entry with id `opencode`, `omp`, `grok`, `hermes-agent`,
+  `antigravity`, or `fx` replaces the shipped agent.
 - Launch: `args`, `env`, and `cwd`.
 - `modelCli` for CLI model listing and selection, `reasoningCli` for
   launch-time reasoning flags, `nativeReasoning` for ACP

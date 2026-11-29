@@ -110,9 +110,9 @@ subscription-window limits come from the bundled Provider retry plugin
 failed turn, use `bb thread retry`.
 
 Known ACP agents can appear automatically when their CLI is installed on the
-host. For example, opencode, omp, Grok Build's grok CLI, Hermes' hermes CLI, or
-the Antigravity CLI's agy on PATH appears as provider acp-opencode, acp-omp,
-acp-grok, acp-hermes-agent, or acp-antigravity. The acp-provider skill covers OpenCode launch settings,
+host. For example, opencode, omp, Grok Build's grok CLI, Hermes' hermes CLI,
+the Antigravity CLI's agy, or fx on PATH appears as provider acp-opencode,
+acp-omp, acp-grok, acp-hermes-agent, acp-antigravity, or acp-fx. The acp-provider skill covers OpenCode launch settings,
 OpenCode Go usage, and per-agent compaction support.
 
 bb indexes the native user and project skill roots for Codex, Claude Code, Pi,
