@@ -778,7 +778,6 @@ describe("provider model catalog store", () => {
 
       const response = await host.read("acp-opencode");
       expect(new Set(modelIds(response))).toEqual(new Set(OPENCODE_FULL_IDS));
-      expect(modelIds(response)).toContain("zai-coding-plan/glm-5.4");
       const after = getStoredProviderModelCatalog(harness.db, rowKey);
       expect(after?.fetchedAt).toBeGreaterThan(before?.fetchedAt ?? 0);
       expect(logLines(SETTLED)[1]).toMatchObject({
@@ -800,6 +799,7 @@ describe("provider model catalog store", () => {
       expect(logLines(SETTLED)[2]).toMatchObject({
         outcome: "merged",
         droppedCount: OPENCODE_FULL_IDS.length - OPENCODE_SHORT_IDS.length,
+        changed: false,
       });
     });
   });
@@ -877,6 +877,74 @@ describe("provider model catalog store", () => {
       expect(response.selectedOnlyModels.map((model) => model.model)).toEqual([
         "zai-coding-plan/glm-5.2",
       ]);
+    });
+  });
+
+  it("keeps dropped acp-opencode models when a stale refresh returns a short list", async () => {
+    await withTestHarness(async (harness) => {
+      const host = setupCatalogHost(harness, {
+        id: "host-opencode-merge-stale",
+      });
+      const rowKey = {
+        hostId: host.hostId,
+        providerId: "acp-opencode",
+        scopeKey: "",
+      };
+      host.setAnswer(() => catalogAnswer(modelList(...OPENCODE_FULL_IDS)));
+      await host.read("acp-opencode");
+      await settleTimers();
+
+      const held = createDeferredPromise<HostRpcHandlerResult>();
+      host.setAnswer(() => held.promise);
+      host.clock.now += MINUTE;
+      const pending = host.read("acp-opencode");
+      await vi.waitFor(() => {
+        expect(host.listRequests("acp-opencode")).toHaveLength(2);
+      });
+      host.store.markAllStale();
+      held.resolve(catalogAnswer(modelList(...OPENCODE_SHORT_IDS)));
+      await pending;
+      await settleTimers();
+
+      const row = getStoredProviderModelCatalog(harness.db, rowKey);
+      expect(row?.fetchedAt).toBe(0);
+      expect(
+        new Set(
+          JSON.parse(row?.modelsJson ?? "[]").map(
+            (model: { model: string }) => model.model,
+          ),
+        ),
+      ).toEqual(new Set(OPENCODE_FULL_IDS));
+    });
+  });
+
+  it("does not duplicate an acp-opencode model that moves from the main list to selected-only", async () => {
+    await withTestHarness(async (harness) => {
+      const logLines = captureLogLines(harness);
+      const host = setupCatalogHost(harness, {
+        id: "host-opencode-merge-list-move",
+      });
+      const kept = availableModelFixture({ model: "google/gemini" });
+      host.setAnswer(() => catalogAnswer([kept], []));
+      await host.read("acp-opencode");
+      await settleTimers();
+
+      host.clock.now += MINUTE;
+      host.setAnswer(() => catalogAnswer([], [kept]));
+      await host.read("acp-opencode");
+      await vi.waitFor(() => {
+        expect(logLines(SETTLED)).toHaveLength(2);
+      });
+      await settleTimers();
+      const response = await host.read("acp-opencode");
+      expect(modelIds(response)).toEqual([]);
+      expect(response.selectedOnlyModels.map((model) => model.model)).toEqual([
+        "google/gemini",
+      ]);
+      expect(logLines(SETTLED)[1]).toMatchObject({
+        outcome: "success",
+        changed: true,
+      });
     });
   });
 
