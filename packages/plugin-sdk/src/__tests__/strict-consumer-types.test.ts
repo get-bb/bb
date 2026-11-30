@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
@@ -23,17 +24,20 @@ export const contract = defineRpcContract({
 });
 `;
 
+function isConsumer(fileName: string): boolean {
+  return resolve(fileName) === CONSUMER_PATH;
+}
+
 function consumerDiagnostics(compilerOptions: ts.CompilerOptions): string[] {
   const host = ts.createCompilerHost(compilerOptions);
   const readFile = host.readFile.bind(host);
   const fileExists = host.fileExists.bind(host);
   const getSourceFile = host.getSourceFile.bind(host);
   host.readFile = (fileName) =>
-    fileName === CONSUMER_PATH ? CONSUMER_SOURCE : readFile(fileName);
-  host.fileExists = (fileName) =>
-    fileName === CONSUMER_PATH || fileExists(fileName);
+    isConsumer(fileName) ? CONSUMER_SOURCE : readFile(fileName);
+  host.fileExists = (fileName) => isConsumer(fileName) || fileExists(fileName);
   host.getSourceFile = (fileName, languageVersion, ...rest) =>
-    fileName === CONSUMER_PATH
+    isConsumer(fileName)
       ? ts.createSourceFile(fileName, CONSUMER_SOURCE, languageVersion)
       : getSourceFile(fileName, languageVersion, ...rest);
   const program = ts.createProgram([CONSUMER_PATH], compilerOptions, host);
