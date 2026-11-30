@@ -495,7 +495,5 @@ bb.background.schedule("sync", "*/5 * * * *", async () => {
 ```ts
 const initial = await settings.get();
 if (!initial.apiKey)
-  bb.status.needsConfiguration(
-    "Set apiKey with `bb plugin config <id> set apiKey <value>`.",
-  );
+  bb.status.needsConfiguration("Set apiKey with `bb plugin config <id> set apiKey <value>`.");
 ```
