@@ -119,7 +119,7 @@ agents appear automatically when their CLI is installed on the host. For
 example, opencode, omp, Hermes' hermes CLI, the Antigravity CLI's agy, or fx on
 PATH appears as provider acp-opencode, acp-omp, acp-hermes-agent,
 acp-antigravity, or acp-fx. The acp-provider skill covers OpenCode launch settings,
-OpenCode Go usage, and per-agent compaction support.
+OpenCode Go and Antigravity usage, and per-agent compaction support.
 
 bb indexes the native user and project skill roots for Codex, Claude Code, Pi,
 OpenCode, omp, Grok Build, and Hermes Agent. This includes compatibility

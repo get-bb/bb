@@ -41,6 +41,7 @@ const response = {
               name: "Weekly Limit Remaining",
               window: "weekly",
               remaining_fraction: 1,
+              reset_time: "1970-01-01T00:00:00Z",
             },
           ],
         },
@@ -56,8 +57,17 @@ beforeEach(async () => {
     script,
     `
     require("node:fs").readFileSync(0);
-    if (JSON.stringify(process.argv.slice(2)) !== JSON.stringify(["-p", "/usage", "--output-format", "json", "--print-timeout", "15s"])) process.exit(2);
+    if (JSON.stringify(process.argv.slice(2)) !== JSON.stringify(["-p", "/usage", "--output-format", "json"])) process.exit(2);
     if (process.env.BB_TEST_AGY_ENV !== "launch-env") process.exit(3);
+    if (process.env.BB_TEST_AGY_SIGNED_OUT) {
+      process.stdout.write(JSON.stringify({ conversation_id: "", status: "ERROR", response: "", error: "authentication failed or timed out", num_turns: 0 }));
+      process.stderr.write("Error: authentication required. Run 'agy' to log in, then retry.");
+      process.exit(1);
+    }
+    if (process.env.BB_TEST_AGY_ERROR) {
+      process.stdout.write(JSON.stringify({ conversation_id: "", status: "ERROR", response: "", error: process.env.BB_TEST_AGY_ERROR, num_turns: 0 }));
+      process.exit(1);
+    }
     process.stdout.write(process.env.BB_TEST_AGY_OUTPUT);
     if (process.env.BB_TEST_AGY_FAIL) { process.stderr.write("secret-token"); process.exit(1); }
   `,
@@ -85,7 +95,7 @@ afterEach(async () => {
 });
 
 describe("Antigravity quota collection", () => {
-  it("reads structured quota without an agent turn and preserves model groups and resets", async () => {
+  it("reads structured quota without an agent turn and reports agy's zero reset time as unknown", async () => {
     expect(
       providerUsageResultSchema.parse(
         await readAntigravityUsage({ command, env }),
@@ -154,6 +164,34 @@ describe("Antigravity quota collection", () => {
       expect(JSON.stringify(result)).not.toContain("secret-token");
     },
   );
+
+  it("reports a signed-out CLI as unauthenticated", async () => {
+    expect(
+      await readAntigravityUsage({
+        command,
+        env: { ...env, BB_TEST_AGY_SIGNED_OUT: "1" },
+      }),
+    ).toEqual({ supported: true, usage: { status: "unauthenticated" } });
+  });
+
+  it("keeps other agy errors as errors and shows agy's reason", async () => {
+    const reason =
+      "/usage failed: retrieving quota summary: dial tcp: lookup daily-cloudcode-pa.googleapis.com: Temporary failure in name resolution";
+    expect(
+      await readAntigravityUsage({
+        command,
+        env: { ...env, BB_TEST_AGY_ERROR: reason },
+      }),
+    ).toEqual({
+      supported: true,
+      usage: {
+        status: "error",
+        accountEmail: null,
+        planLabel: null,
+        message: reason,
+      },
+    });
+  });
 
   it("does not turn failed commands into zero usage or expose process output", async () => {
     const result = await readAntigravityUsage({
