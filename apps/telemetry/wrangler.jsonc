@@ -1,0 +1,59 @@
+// bb telemetry ingest. The bb server batches anonymous usage events to
+// getbb.app/api/telemetry/v1/batch; this Worker checks them, adds coarse
+// location from Cloudflare (the IP is not forwarded) and hands them to the
+// analytics backend. Swapping the backend is a change here, not an app release.
+//
+// Deploy prod:    pnpm --filter @bb/telemetry exec wrangler deploy
+// Deploy staging: pnpm --filter @bb/telemetry exec wrangler deploy --env staging
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "bb-telemetry",
+  "main": "./src/worker.ts",
+  "account_id": "7bb84c630057dafa53e2aacbe6bd094f",
+  "compatibility_date": "2026-06-11",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": false,
+  "observability": { "enabled": true },
+  "vars": {
+    "TELEMETRY_BACKEND": "posthog",
+    "POSTHOG_HOST": "https://us.i.posthog.com",
+    // Project key of the "bb" PostHog project. Write-only and public by
+    // design (it shipped inside every bb release until now).
+    "POSTHOG_PROJECT_KEY": "phc_tejoYoNLV6vG8QAd5eYXXvcsENFYnP4brpZDGqG7zvpy",
+  },
+  "ratelimits": [
+    {
+      "name": "TELEMETRY_RATE_LIMITER",
+      "namespace_id": "4211",
+      "simple": { "limit": 30, "period": 60 },
+    },
+  ],
+  "routes": [
+    { "pattern": "getbb.app/api/telemetry/*", "zone_name": "getbb.app" },
+  ],
+  "env": {
+    "staging": {
+      "workers_dev": false,
+      // Staging accepts batches and drops them, so test installs never mix
+      // into the production numbers.
+      "vars": {
+        "TELEMETRY_BACKEND": "discard",
+        "POSTHOG_HOST": "https://us.i.posthog.com",
+        "POSTHOG_PROJECT_KEY": "phc_tejoYoNLV6vG8QAd5eYXXvcsENFYnP4brpZDGqG7zvpy",
+      },
+      "ratelimits": [
+        {
+          "name": "TELEMETRY_RATE_LIMITER",
+          "namespace_id": "4212",
+          "simple": { "limit": 30, "period": 60 },
+        },
+      ],
+      "routes": [
+        {
+          "pattern": "vibecodethis.site/api/telemetry/*",
+          "zone_name": "vibecodethis.site",
+        },
+      ],
+    },
+  },
+}

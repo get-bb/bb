@@ -275,10 +275,10 @@ export const BB_MARKETPLACE_URL_ENV = defineEnvVar<string>({
   parse: parseOptionalUrlEnvValue,
 });
 
-export const BB_POSTHOG_API_KEY_ENV = defineEnvVar<string>({
+export const BB_TELEMETRY_URL_ENV = defineEnvVar<string>({
   description:
-    "PostHog project API key for anonymous usage telemetry. Telemetry is disabled when empty.",
-  name: "BB_POSTHOG_API_KEY",
+    "Endpoint that anonymous usage telemetry is batched to (bb's telemetry Worker). Telemetry is disabled when empty.",
+  name: "BB_TELEMETRY_URL",
   parse: parseStringEnvValue,
 });
 
@@ -319,7 +319,7 @@ export const BB_FF_PLACEHOLDER_ENV = defineEnvVar<boolean>({
 
 export const BB_FF_INITIATOR_TELEMETRY_ENV = defineEnvVar<boolean>({
   description:
-    "Adds a fixed initiator value (user, agent, automation, plugin or system) to anonymous thread_created and user_message_sent telemetry. On by default; set false to omit it.",
+    "Adds a fixed initiator value (user, agent, automation, plugin or system) to the anonymous daily thread and message counts (usage_counts). On by default; set false to omit it.",
   name: "BB_FF_INITIATOR_TELEMETRY",
   parse: parseBooleanEnvValue,
 });
@@ -421,8 +421,8 @@ export const DEFAULT_BB_APP_SURFACE = APP_SURFACE_WEB;
 export const DEFAULT_BB_APP_URL = "";
 export const DEFAULT_BB_SERVER_BIND_HOST: ServerBindHost = BB_LOOPBACK_HOST;
 export const DEFAULT_BB_EXTERNAL_URL = "";
-export const DEFAULT_BB_POSTHOG_API_KEY =
-  "phc_tejoYoNLV6vG8QAd5eYXXvcsENFYnP4brpZDGqG7zvpy";
+export const DEFAULT_BB_TELEMETRY_URL =
+  "https://getbb.app/api/telemetry/v1/batch";
 export const DEFAULT_BB_TELEMETRY = true;
 export const DEFAULT_BB_DEV_APP_HOST = "";
 export const DEFAULT_BB_MARKETPLACE_URL =

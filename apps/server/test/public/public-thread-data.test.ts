@@ -2758,8 +2758,8 @@ describe("public thread data routes", () => {
 
   it("creates and deletes thread queued messages", async () => {
     await withTestHarness(async (harness) => {
-      const capture = vi.fn<TelemetryService["capture"]>();
-      harness.deps.telemetry = { ...harness.deps.telemetry, capture };
+      const capture = vi.fn<TelemetryService["count"]>();
+      harness.deps.telemetry = { ...harness.deps.telemetry, count: capture };
       const { environment, thread } = seedThreadFixture(harness);
       seedEvent(harness.deps, {
         threadId: thread.id,
@@ -2813,13 +2813,9 @@ describe("public thread data routes", () => {
         id: queuedMessage.id,
       });
       expect(capture).toHaveBeenCalledWith({
-        name: "user_message_sent",
-        properties: {
-          initiator: "user",
-          is_child_thread: false,
-          message_source: "queued_message",
-          provider: "codex",
-        },
+        name: "message_sent",
+        initiator: "user",
+        provider: "codex",
       });
       const queuedMessageBeforeUpdate = getQueuedThreadMessage(
         harness.db,
@@ -2871,8 +2867,8 @@ describe("public thread data routes", () => {
 
   it("queues public send requests with sender context while the target thread is active", async () => {
     await withTestHarness(async (harness) => {
-      const capture = vi.fn<TelemetryService["capture"]>();
-      harness.deps.telemetry = { ...harness.deps.telemetry, capture };
+      const capture = vi.fn<TelemetryService["count"]>();
+      harness.deps.telemetry = { ...harness.deps.telemetry, count: capture };
       const { project, thread } = seedThreadFixture(harness, {
         thread: {
           status: "active",
