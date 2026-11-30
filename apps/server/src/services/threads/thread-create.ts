@@ -71,7 +71,11 @@ import {
   resolveTelemetryInitiator,
   initiatorTelemetryProperty,
 } from "./telemetry-initiator.js";
-import { deriveForkTitle, deriveTitleFallback } from "./title-generation.js";
+import {
+  deriveForkTitle,
+  deriveTitleFallback,
+  inlinePastedTextAttachments,
+} from "./title-generation.js";
 import type { ThreadProvisionEnvironmentIntent } from "./thread-startup-store.js";
 import { resolveSystemProviderModels } from "../system/execution-options.js";
 import { createGitCheckoutInspector } from "../environments/provider-availability.js";
@@ -853,6 +857,14 @@ export async function createThreadFromRequest(
     projectId: request.projectId,
     hostId: hostIdForEnvironmentIntent(deps, environmentIntent),
   });
+  if (request.titleFallback === null) {
+    request.titleFallback = deriveTitleFallback(
+      await inlinePastedTextAttachments(deps, {
+        input: request.input,
+        projectId: request.projectId,
+      }),
+    );
+  }
 
   const fork = resolveForkPoint(deps, {
     originKind: request.originKind ?? null,

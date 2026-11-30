@@ -39,7 +39,9 @@ import {
   requestThreadProvision,
 } from "../../src/services/threads/thread-provisioning.js";
 import { generateThreadMetadataWithOutcome } from "../../src/services/threads/title-generation.js";
+import { storeAttachment } from "../../src/services/projects/attachments.js";
 import { listEvents } from "@bb/db/testing";
+import { threadTitleSettled } from "../../src/services/threads/thread-metadata-inference.js";
 
 interface MockThreadMetadata {
   title?: string;
@@ -495,6 +497,71 @@ describe("generated thread titles", () => {
       });
     });
   });
+  it.each([
+    {
+      name: "Pasted text.txt",
+      titleFallback:
+        "Fix how the Burn plugin counts Cursor tokens Match the billed usage.",
+      title: "Fix Burn Cursor token counts",
+    },
+    { name: "notes.txt", titleFallback: null, title: null },
+  ])(
+    "titles a thread whose prompt is only the attachment $name",
+    async ({ name, titleFallback, title }) => {
+      mockThreadMetadata({ title: "Fix Burn Cursor token counts" });
+      await withTestHarness(async (harness) => {
+        const { host } = seedHostSession(harness.deps, {
+          id: "host-pasted-text-title",
+        });
+        const { project } = seedProjectWithSource(harness.deps, {
+          hostId: host.id,
+          path: "/tmp/pasted-text-title-project",
+        });
+        const environment = seedEnvironment(harness.deps, {
+          hostId: host.id,
+          projectId: project.id,
+          path: "/tmp/pasted-text-title-project",
+          status: "ready",
+        });
+        const attachment = await storeAttachment(
+          harness.deps.db,
+          harness.deps.config.dataDir,
+          project.id,
+          new File(
+            [
+              "Fix how the Burn plugin counts Cursor tokens\n\nMatch the billed usage.",
+            ],
+            name,
+            { type: "text/plain" },
+          ),
+        );
+
+        const thread = await createThreadFromRequest(harness.deps, {
+          environment: { type: "reuse", environmentId: environment.id },
+          input: [attachment],
+          model: "gpt-5",
+          origin: "app",
+          projectId: project.id,
+          providerId: "codex",
+          startedOnBehalfOf: null,
+        });
+
+        expect(getThread(harness.db, thread.id)?.titleFallback).toBe(
+          titleFallback,
+        );
+        await threadTitleSettled(harness.deps, thread.id);
+        expect(getThread(harness.db, thread.id)?.title).toBe(title);
+        if (title === null) {
+          expect(completeTitle).not.toHaveBeenCalled();
+        } else {
+          expect(sentPrompt()).toContain(
+            "Task:\nFix how the Burn plugin counts Cursor tokens Match the billed usage.",
+          );
+        }
+      });
+    },
+  );
+
   it("does not queue a daemon rename for user-supplied titles", async () => {
     mockThreadMetadata({ title: "Generated Title" });
     await withTestHarness(async (harness) => {

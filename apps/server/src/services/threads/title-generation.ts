@@ -5,6 +5,7 @@ import {
   updateThread,
 } from "@bb/db";
 import {
+  pathLooksRuntimeReadable,
   removeCommandMentionsFromPromptInput,
   type PromptInput,
   type PromptMentionCommandTrigger,
@@ -19,6 +20,7 @@ import {
 import type { AppDeps, LoggedWorkSessionDeps } from "../../types.js";
 import { ApiError } from "../../errors.js";
 import { runTextAiTask, type AiTaskFailureReason } from "../ai/ai-tasks.js";
+import { readAttachmentTextPrefix } from "../projects/attachments.js";
 import type { CommandResultSideEffectsDeps } from "../../internal/command-result-side-effects.js";
 import { parseStoredTurnRequestEvent } from "./thread-events.js";
 import { listLatestTurnFinalAgentReplies } from "./thread-data.js";
@@ -35,6 +37,8 @@ const MAX_TITLE_FOLLOW_UP_WIDTH = 600;
 const TITLE_FOLLOW_UP_LIMIT = 8;
 const MAX_TITLE_AGENT_REPLY_WIDTH = 125;
 const TITLE_AGENT_REPLY_LIMIT = 32;
+const PASTED_TEXT_ATTACHMENT_NAME = "Pasted text.txt";
+const MAX_PASTED_TEXT_BYTES = MAX_TITLE_PROMPT_WIDTH * 4;
 
 interface ApplyGeneratedThreadTitleArgs {
   threadId: string;
@@ -70,6 +74,72 @@ function cleanPromptText(input: PromptInput[]): string {
     .join(" ")
     .replace(/\s+/gu, " ")
     .trim();
+}
+
+type LocalFilePromptInput = Extract<PromptInput, { type: "localFile" }>;
+
+function isPastedTextAttachment(
+  part: PromptInput,
+): part is LocalFilePromptInput {
+  return (
+    part.type === "localFile" &&
+    part.name === PASTED_TEXT_ATTACHMENT_NAME &&
+    !pathLooksRuntimeReadable(part.path)
+  );
+}
+
+async function readPastedText(
+  dataDir: string,
+  projectId: string,
+  part: LocalFilePromptInput,
+): Promise<string | null> {
+  try {
+    return await readAttachmentTextPrefix(
+      dataDir,
+      projectId,
+      part.path,
+      MAX_PASTED_TEXT_BYTES,
+    );
+  } catch {
+    return null;
+  }
+}
+
+interface InlinePastedTextAttachmentsArgs {
+  input: PromptInput[];
+  projectId: string;
+}
+
+export async function inlinePastedTextAttachments(
+  deps: Pick<AppDeps, "config">,
+  args: InlinePastedTextAttachmentsArgs,
+): Promise<PromptInput[]> {
+  if (!args.input.some(isPastedTextAttachment)) {
+    return args.input;
+  }
+  return Promise.all(
+    args.input.map(async (part): Promise<PromptInput> => {
+      if (!isPastedTextAttachment(part)) {
+        return part;
+      }
+      const text = await readPastedText(
+        deps.config.dataDir,
+        args.projectId,
+        part,
+      );
+      if (text === null) {
+        return part;
+      }
+      return {
+        type: "text",
+        text,
+        mentions: [],
+        ...(part.visibility === undefined
+          ? {}
+          : { visibility: part.visibility }),
+      };
+    }),
+  );
 }
 
 function clampToWidth(text: string, maxWidth: number): string {
@@ -340,10 +410,10 @@ function visiblePromptInput(input: PromptInput[]): PromptInput[] {
   return input.filter((part) => part.visibility !== "agent-only");
 }
 
-function loadThreadTitleRegenerationContext(
-  deps: Pick<AppDeps, "db">,
+async function loadThreadTitleRegenerationContext(
+  deps: Pick<AppDeps, "config" | "db">,
   thread: Thread,
-): ThreadTitleRegenerationContext | null {
+): Promise<ThreadTitleRegenerationContext | null> {
   const [taskRow] = listStoredTaskTurnRequestEvents(deps.db, {
     threadId: thread.id,
     order: "oldest",
@@ -352,14 +422,21 @@ function loadThreadTitleRegenerationContext(
   if (taskRow === undefined) {
     return null;
   }
-  const followUps = listStoredTaskTurnRequestEvents(deps.db, {
-    threadId: thread.id,
-    order: "newest",
-    limit: TITLE_FOLLOW_UP_LIMIT,
-  })
-    .filter((row) => row.sequence !== taskRow.sequence)
-    .reverse()
-    .map((row) => visiblePromptInput(parseStoredTurnRequestEvent(row).input));
+  const titleInput = (input: PromptInput[]) =>
+    inlinePastedTextAttachments(deps, {
+      input: visiblePromptInput(input),
+      projectId: thread.projectId,
+    });
+  const followUps = await Promise.all(
+    listStoredTaskTurnRequestEvents(deps.db, {
+      threadId: thread.id,
+      order: "newest",
+      limit: TITLE_FOLLOW_UP_LIMIT,
+    })
+      .filter((row) => row.sequence !== taskRow.sequence)
+      .reverse()
+      .map((row) => titleInput(parseStoredTurnRequestEvent(row).input)),
+  );
   const agentReplies = listLatestTurnFinalAgentReplies(deps.db, {
     threadId: thread.id,
     limit: TITLE_AGENT_REPLY_LIMIT,
@@ -368,7 +445,7 @@ function loadThreadTitleRegenerationContext(
     agentReplies,
     currentTitle: thread.title,
     followUps,
-    task: visiblePromptInput(parseStoredTurnRequestEvent(taskRow).input),
+    task: await titleInput(parseStoredTurnRequestEvent(taskRow).input),
   };
 }
 
@@ -394,7 +471,7 @@ export async function regenerateThreadTitle(
   deps: CommandResultSideEffectsDeps,
   args: RegenerateThreadTitleArgs,
 ): Promise<Thread> {
-  const context = loadThreadTitleRegenerationContext(deps, args.thread);
+  const context = await loadThreadTitleRegenerationContext(deps, args.thread);
   const prompt =
     context === null ? null : buildThreadTitleRegenerationPrompt(context);
   if (prompt === null) {

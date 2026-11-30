@@ -20,6 +20,7 @@ import {
 // oxlint-disable-next-line no-restricted-imports
 import {
   mkdir,
+  open,
   opendir,
   readFile,
   rm,
@@ -352,6 +353,29 @@ export async function readAttachment(
     etag: attachment.source.entityTag,
     mimeType: attachment.mimeType,
   };
+}
+
+export async function readAttachmentTextPrefix(
+  dataDir: string,
+  projectId: string,
+  relativePath: string,
+  maxBytes: number,
+): Promise<string | null> {
+  const path = resolveAttachmentPath(
+    projectAttachmentDir(dataDir, projectId),
+    relativePath,
+  );
+  const handle = await open(path, "r").catch(() => null);
+  if (handle === null) return null;
+  try {
+    const buffer = Buffer.alloc(maxBytes);
+    const { bytesRead } = await handle.read(buffer, 0, maxBytes, 0);
+    return new TextDecoder().decode(buffer.subarray(0, bytesRead), {
+      stream: true,
+    });
+  } finally {
+    await handle.close();
+  }
 }
 
 export async function createAttachmentContentResponse({

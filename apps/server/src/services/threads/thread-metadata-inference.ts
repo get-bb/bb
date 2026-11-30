@@ -4,6 +4,7 @@ import type { LoggedPendingInteractionWorkSessionDeps } from "../../types.js";
 import {
   applyGeneratedThreadTitle,
   generateThreadMetadataWithOutcome,
+  inlinePastedTextAttachments,
 } from "./title-generation.js";
 import { dispatchThreadRenameCommand } from "./thread-commands.js";
 import { runtimeErrorLogFields } from "../lib/error-log-fields.js";
@@ -15,7 +16,18 @@ async function inferThreadTitle(
   deps: LoggedPendingInteractionWorkSessionDeps,
   args: { input: PromptInput[]; threadId: string },
 ): Promise<void> {
-  const outcome = await generateThreadMetadataWithOutcome(deps, args);
+  const createdThread = getThread(deps.db, args.threadId);
+  const input =
+    createdThread === null
+      ? args.input
+      : await inlinePastedTextAttachments(deps, {
+          input: args.input,
+          projectId: createdThread.projectId,
+        });
+  const outcome = await generateThreadMetadataWithOutcome(deps, {
+    ...args,
+    input,
+  });
   const title = outcome.metadata?.title;
   if (!title || !applyGeneratedThreadTitle(deps, { ...args, title })) return;
   const thread = getThread(deps.db, args.threadId);
