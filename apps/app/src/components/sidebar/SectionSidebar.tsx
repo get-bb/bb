@@ -105,7 +105,6 @@ export function SectionSidebar({
   headerSlot,
   isResizing,
   onResizeMouseDown,
-  showTitleLabel = true,
   testIdPrefix,
   title,
 }: {
@@ -114,7 +113,6 @@ export function SectionSidebar({
   headerSlot?: ReactNode;
   isResizing: boolean;
   onResizeMouseDown: (event: ReactMouseEvent<HTMLDivElement>) => void;
-  showTitleLabel?: boolean;
   testIdPrefix: string;
   title: string;
 }) {
@@ -154,9 +152,6 @@ export function SectionSidebar({
               "pb-[max(0px,calc(var(--bb-app-chrome-row-height)/2_-_1px_-_var(--bb-sidebar-row-height)/2))]",
           )}
         >
-          {backTo === null || !showTitleLabel ? null : (
-            <SectionSidebarLabel>{title}</SectionSidebarLabel>
-          )}
           <RouteNavigationCallbackContext.Provider value={closeOnMobile}>
             {children}
           </RouteNavigationCallbackContext.Provider>
