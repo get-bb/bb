@@ -87,6 +87,11 @@ export function installTestQueryPlanGuard(
 
   const originalPrepare = BetterSqlite.prototype.prepare;
   const auditDatabase = createMigratedConnection().$client;
+  Object.defineProperty(auditDatabase, "prepare", {
+    configurable: true,
+    writable: true,
+    value: originalPrepare,
+  });
   const stackDepth =
     executedFunctionsPath === null ? DEFAULT_STACK_DEPTH : REPORT_STACK_DEPTH;
   const auditor = createQueryPlanAuditor({
@@ -108,7 +113,6 @@ export function installTestQueryPlanGuard(
     source: string,
   ): Database.Statement {
     const statement = originalPrepare.call(this, source);
-    if (this === auditDatabase) return statement;
     let observe: (params: readonly unknown[]) => void;
     if (executedFunctionsPath === null) {
       if (!isExplainableStatement(source)) return statement;
