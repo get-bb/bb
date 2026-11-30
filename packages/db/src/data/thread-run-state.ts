@@ -86,12 +86,10 @@ export function readThreadRunState(
 }
 
 interface WriteThreadLifecycleStateArgs {
-  currentThread?: ThreadRow;
-  expectedStatus: ThreadStatus;
   failureKind: ThreadFailureKind | null;
   next: StoredThreadRunState & { status: ThreadStatus };
   previous: StoredThreadRunState;
-  threadId: string;
+  thread: ThreadRow;
 }
 
 export type WriteThreadLifecycleStateResult =
@@ -146,16 +144,8 @@ export function writeThreadLifecycleStateInTransaction(
   args: WriteThreadLifecycleStateArgs,
 ): WriteThreadLifecycleStateResult {
   const now = Date.now();
-  const current =
-    args.currentThread ??
-    tx.select().from(threads).where(eq(threads.id, args.threadId)).get();
-  if (
-    !current ||
-    current.id !== args.threadId ||
-    current.status !== args.expectedStatus
-  ) {
-    return { kind: "conflict" };
-  }
+  const current = args.thread;
+  const threadId = current.id;
   let thread: ThreadRow = current;
   const statusChanged = args.next.status !== current.status;
   if (statusChanged) {
@@ -181,7 +171,7 @@ export function writeThreadLifecycleStateInTransaction(
       .update(threads)
       .set(set)
       .where(
-        and(eq(threads.id, args.threadId), eq(threads.status, current.status)),
+        and(eq(threads.id, threadId), eq(threads.status, current.status)),
       )
       .returning()
       .get();
@@ -192,14 +182,14 @@ export function writeThreadLifecycleStateInTransaction(
   }
   if (!sameRequests(args.previous.requests, args.next.requests)) {
     tx.delete(threadTurnRequests)
-      .where(eq(threadTurnRequests.threadId, args.threadId))
+      .where(eq(threadTurnRequests.threadId, threadId))
       .run();
     if (args.next.requests.length > 0) {
       tx.insert(threadTurnRequests)
         .values(
           args.next.requests.map((request) => ({
             ...request,
-            threadId: args.threadId,
+            threadId,
           })),
         )
         .run();
@@ -208,7 +198,7 @@ export function writeThreadLifecycleStateInTransaction(
   if (!sameRunRow(args.previous, args.next)) {
     if (args.next.heldCompletion === null && args.next.stop === null) {
       tx.delete(threadRunStates)
-        .where(eq(threadRunStates.threadId, args.threadId))
+        .where(eq(threadRunStates.threadId, threadId))
         .run();
     } else {
       const values = {
@@ -221,7 +211,7 @@ export function writeThreadLifecycleStateInTransaction(
         updatedAt: now,
       };
       tx.insert(threadRunStates)
-        .values({ threadId: args.threadId, ...values })
+        .values({ threadId, ...values })
         .onConflictDoUpdate({ target: threadRunStates.threadId, set: values })
         .run();
     }

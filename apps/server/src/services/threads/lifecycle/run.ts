@@ -266,15 +266,13 @@ export function runThreadLifecycleInTransaction(
     };
   }
   const written = writeThreadLifecycleStateInTransaction(deps.db, {
-    currentThread: thread,
-    expectedStatus: state.status,
     failureKind:
       input.type === "provisioning.failed" && transition.next.status === "error"
         ? "provisioning"
         : null,
     next: transition.next,
     previous: stored,
-    threadId,
+    thread,
   });
   if (written.kind === "conflict") {
     throw new Error(
