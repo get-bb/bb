@@ -61,7 +61,7 @@ import {
 } from "./queue-waits.js";
 import { recordQueuedMessageDrainFailure } from "./queue-drain-failure.js";
 import {
-  captureUserMessageSentTelemetry,
+  countMessageSent,
   ensureThreadQueueIsWritable,
   resolveMessageSenderThreadId,
 } from "./thread-send.js";
@@ -250,9 +250,7 @@ export async function createQueuedMessageForThread(
     );
   deps.hub.notifyThread(thread.id, ["queue-changed"]);
   if (senderThreadId === null && payload.input.length > 0) {
-    captureUserMessageSentTelemetry(deps, {
-      isChildThread: thread.parentThreadId !== null,
-      messageSource: "queued_message",
+    countMessageSent(deps, {
       providerId: thread.providerId,
       initiator: "user",
     });
