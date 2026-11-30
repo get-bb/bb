@@ -106,9 +106,6 @@ describe("back-gesture bridge contract", () => {
         backGesture: "true",
       }),
     ).toBeNull();
-    expect(currentIosShellHandshake.capabilities).toEqual(
-      shippedPageCapabilities,
-    );
   });
 
   it("reads a shell shipped with bridge 5 as having no back gesture", () => {

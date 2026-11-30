@@ -2,6 +2,7 @@ import * as React from "react";
 import * as SelectPrimitive from "@radix-ui/react-select";
 
 import { cn } from "../../lib/utils";
+import { useNavigationGestureBlocker } from "../../hooks/useNavigationGestureBlocker";
 import { usePortalScopeProps } from "../../lib/portal-scope";
 import { CONTROL_HOVER_TRANSITION } from "./motion.js";
 import { Icon } from "../../components/ui/icon.js";
@@ -36,12 +37,13 @@ interface CompactSelectContextValue {
 
 const CompactSelectContext =
   React.createContext<CompactSelectContextValue | null>(null);
-const SelectOverlayContext =
-  React.createContext<ResponsiveOverlayContextValue>({
+const SelectOverlayContext = React.createContext<ResponsiveOverlayContextValue>(
+  {
     isCompactViewport: false,
     open: false,
     onOpenChange: () => {},
-  });
+  },
+);
 const CompactSelectListContext = React.createContext(false);
 const CompactSelectGroupLabelContext = React.createContext<string | undefined>(
   undefined,
@@ -394,6 +396,8 @@ const SelectContent = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Content>
 >(({ className, children, position = "popper", ...props }, ref) => {
   const compact = React.useContext(CompactSelectContext);
+  const overlay = React.useContext(SelectOverlayContext);
+  useNavigationGestureBlocker(overlay.open && !overlay.isCompactViewport);
   const scopeProps = usePortalScopeProps();
 
   const floating = (

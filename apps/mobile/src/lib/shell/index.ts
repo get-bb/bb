@@ -25,8 +25,8 @@ export {
 } from "./shell-save-file";
 export { bridgeServersForProfiles, canSwitchToProfile } from "./shell-servers";
 export {
-  INITIAL_SHELL_BACK_GESTURE,
   backGestureHandshakeFields,
-  receiveBackGesture,
+  disarmBackGestureOnLoadStart,
   webViewBackGestureProps,
+  type PageBackGestureReport,
 } from "./shell-back-gesture";

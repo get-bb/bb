@@ -1,0 +1,18 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "use-navigation-gesture-blocker",
+  "type": "registry:hook",
+  "title": "use-navigation-gesture-blocker",
+  "description": "BB hook \"use-navigation-gesture-blocker\" — vendored from the BB app's own source (version-matched to this BB release).",
+  "registryDependencies": [
+    "@bb/create-window-counter"
+  ],
+  "files": [
+    {
+      "path": "registry/hooks/useNavigationGestureBlocker.ts",
+      "content": "import { createWindowCounter } from \"./createWindowCounter\";\n\nconst navigationGestureBlockers = createWindowCounter(\n  Symbol.for(\"bb.navigation-gesture-blocker-count.v1\"),\n  \"bb:navigation-gesture-blocker-change\",\n);\n\nexport function useNavigationGestureBlocker(active: boolean): void {\n  navigationGestureBlockers.useCount(active);\n}\n\nexport function useIsNavigationGestureBlocked(): boolean {\n  return navigationGestureBlockers.useIsCounted();\n}\n",
+      "type": "registry:hook",
+      "target": "hooks/useNavigationGestureBlocker.ts"
+    }
+  ]
+}
