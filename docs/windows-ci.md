@@ -72,7 +72,14 @@ shard retains the full install when its selected tests include mobile; other
 affected PRs omit the mobile toolchain. Full main and manual runs keep mobile
 coverage. All use
 `--ignore-scripts`; Turbo runs the
-generators and native-module preparation the suites depend on. They restore
+generators and native-module preparation the suites depend on. Because install
+scripts are skipped, native preparation installs the better-sqlite3 prebuilt
+itself. The test, host-package, and app smoke jobs restore that download from a
+cache keyed on the better-sqlite3 version and Node ABI
+(`.github/actions/cache-native-prebuilds`), so only the first run after either
+changes fetches it from GitHub. GitHub release downloads from Windows runners
+intermittently fail, and the source-build fallback is unavailable in scoped
+installs, which omit `node-gyp`. The jobs restore
 and save Turbo outputs. The cache key includes the runner OS, so a restored
 result was produced on Windows; a suite whose inputs are unchanged is not run
 again. Before saving, the job removes every cache entry that its own Turbo run

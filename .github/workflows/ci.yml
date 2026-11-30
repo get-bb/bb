@@ -177,6 +177,11 @@ jobs:
           TURBO_CACHE_RESTORE_OUTCOME: ${{ steps.cache.outcome }}
         run: bash .github/actions/setup-workspace/install-dependencies.sh --ignore-scripts --filter bb --filter "@bb/process-utils..." --filter "@bb/host-workspace..." --filter "@bb/host-watcher..." --filter "@bb/agent-runtime..." --filter "@bb/provider-bridge-protocol..." --filter "@bb/provider-bridge-acp..." --filter "@bb/host-daemon-contract..." --filter "@bb/config..." --filter "@bb/db..." --filter "bb-plugin-provider-acp..." --filter "bb-plugin-provider-codex..." --filter "bb-plugin-provider-claude-code..." --filter "bb-plugin-echo-provider..." --filter "@bb/app..."
 
+      - name: Restore native prebuilds
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: ./.github/actions/cache-native-prebuilds
+
       - name: Lint and test foundation packages
         shell: bash
         env:
@@ -255,6 +260,11 @@ jobs:
           TURBO_CACHE_RESTORE_OUTCOME: ${{ steps.cache.outcome }}
           PNPM_CACHE_RESTORE_OUTCOME: ${{ steps.pnpm-cache.outcome }}
         run: bash .github/actions/setup-workspace/install-dependencies.sh --ignore-scripts --filter '!@bb/mobile'
+
+      - name: Restore native prebuilds
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: ./.github/actions/cache-native-prebuilds
 
       - name: Restore npm package downloads
         id: npm-downloads
@@ -446,6 +456,11 @@ jobs:
             filters=(--filter '!@bb/mobile')
           fi
           bash .github/actions/setup-workspace/install-dependencies.sh --ignore-scripts "${filters[@]}"
+
+      - name: Restore native prebuilds
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: ./.github/actions/cache-native-prebuilds
 
       - name: Setup Bun
         if: ${{ matrix.shard == 'plugins-1' }}
