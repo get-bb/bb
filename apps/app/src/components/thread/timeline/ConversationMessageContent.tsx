@@ -71,6 +71,7 @@ import {
   type MessageProseSelection,
 } from "./SelectableMessageProse.js";
 import type { ThreadTimelineMessageAction } from "./types.js";
+import type { MessageActions } from "@/lib/plugin-message-actions";
 import type { PromptDraftAttachment } from "@bb/client-core";
 import {
   useMessageLinkRouting,
@@ -81,7 +82,7 @@ import { markStreamTrace } from "@/lib/stream-trace";
 interface ConversationMessageContentBaseProps {
   actionMetadata?: ReactNode;
   attachments: TimelineConversationAttachments | null;
-  actions?: readonly ThreadTimelineMessageAction[];
+  actions?: MessageActions;
   projectId?: string;
   resolveUserAttachmentImageSrc?: UserAttachmentImageSrcResolver;
   text: string;
@@ -137,7 +138,7 @@ type ConversationMessageContentProps =
 interface UserConversationMessageProps {
   actionMetadata?: ReactNode;
   attachmentItems: ConversationAttachmentItems;
-  actions: readonly ThreadTimelineMessageAction[];
+  actions: MessageActions;
   initiator: TimelineUserConversationRow["initiator"];
   mentions: readonly PromptTextMention[];
   mobileActionDisplay: "inline" | "overflow";
@@ -159,7 +160,7 @@ interface UserConversationMessageProps {
 interface AssistantConversationMessageProps extends AssistantMessageRowIdentity {
   actionMetadata?: ReactNode;
   attachmentItems: ConversationAttachmentItems;
-  actions: readonly ThreadTimelineMessageAction[];
+  actions: MessageActions;
   onSelectProse?: (selection: MessageProseSelection | null) => void;
   projectId?: string;
   showActions: boolean;

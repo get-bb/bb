@@ -1,9 +1,7 @@
 import type { TimelineRow } from "@bb/server-contract";
-import {
-  StoryConversationMessage,
-  storyMessageActionThread,
-} from "@/components/thread/timeline/story-message-actions";
-import { ForkableProviderCatalog } from "@/test/fixtures/forkable-providers";
+import { StoryConversationMessage } from "@/components/thread/timeline/story-message-actions";
+import { ForkableThread } from "@/test/fixtures/forkable-thread";
+import { makeThreadResponse } from "@/test/fixtures/thread-responses";
 import { ConversationMessageContent } from "@/components/thread/timeline/ConversationMessageContent";
 import { ThreadTimelineRows } from "@/components/thread/timeline/ThreadTimelineRows";
 import { PluginComposerHostProvider } from "@/components/plugin/plugin-composer-host";
@@ -330,14 +328,11 @@ export function MobileActionsAndSelection() {
         selection menu.
       </p>
       <PluginComposerHostProvider value={promptDraft.composerHost}>
-        <ForkableProviderCatalog
-          providerId={
-            storyMessageActionThread(MOBILE_REVIEW_THREAD_ID).providerId
-          }
+        <ForkableThread
+          thread={makeThreadResponse({ id: MOBILE_REVIEW_THREAD_ID })}
         />
         <ThreadTimelineRows
           threadId={MOBILE_REVIEW_THREAD_ID}
-          thread={storyMessageActionThread(MOBILE_REVIEW_THREAD_ID)}
           threadRuntimeDisplayStatus="idle"
           timelineRows={mobileReviewRows}
         />

@@ -1,7 +1,6 @@
 import {
   experimental_makeActionContext,
   experimental_makePanelController,
-  makeThreadResponse,
 } from "@get-bb/plugin-sdk/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadPluginApp } from "@get-bb/plugin-sdk/testing/app";
@@ -49,7 +48,6 @@ function itemInput(panel: ReturnType<typeof panelStub>) {
   return {
     ...experimental_makeActionContext({ panel }),
     composer: null,
-    thread: makeThreadResponse({ id: "thr_src" }),
     message,
     requestEdit: null,
     data: undefined,

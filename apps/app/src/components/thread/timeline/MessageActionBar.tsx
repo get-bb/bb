@@ -29,6 +29,10 @@ import { useCopiedFeedback } from "@bb/shared-ui/copy-button";
 import { CONTROL_HOVER_TRANSITION } from "@bb/shared-ui/motion";
 import { PluginItemIcon } from "@/components/plugin/PluginIcon";
 import type { ThreadTimelineMessageAction } from "./types.js";
+import {
+  useMessageActions,
+  type MessageActions,
+} from "@/lib/plugin-message-actions";
 import { formatDayMessageTime, MessageTime } from "@bb/shared-ui/message-time";
 
 function MessageActionIcon({
@@ -55,7 +59,7 @@ interface MessageActionBarProps {
   timestamp: number;
   alignment: "start" | "end";
   mobileActionDisplay: "inline" | "overflow";
-  actions: readonly ThreadTimelineMessageAction[];
+  actions: MessageActions;
   metadata?: ReactNode;
 }
 
@@ -291,9 +295,10 @@ export function MessageActionBar({
   timestamp,
   alignment,
   mobileActionDisplay,
-  actions,
+  actions: source,
   metadata,
 }: MessageActionBarProps) {
+  const actions = useMessageActions(source);
   const isCompactViewport = useIsCompactViewport();
   const isPointerCoarse = usePointerCoarse();
   const [collisionBoundary, setCollisionBoundary] = useState<

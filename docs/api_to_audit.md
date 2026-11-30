@@ -426,20 +426,23 @@ React hook bb calls once per mounted timeline with that timeline's thread
 `ThreadTimelineRows`, which keeps the collected values in its own state). It
 runs only while the timeline is mounted, and two timelines showing the same
 thread each run it. A registration with `useData` stays off a timeline's
-messages until its first value is published there.
+messages until its first value is published there. Thread facts come from
+`experimental_useThread(threadId)` inside `useData`, not from the item input:
+the timeline passes the collected values through their own context, so only a
+changed `useData` value re-renders the message rows, and a registration that
+returns a narrow value (bb's Fork returns a boolean) keeps thread bookkeeping
+updates such as `lastReadAt` from reaching them.
 `experimental_item(input)` is pure and synchronous, called per message while
 rendering; it returns null or an `ExperimentalMessageAction`
 (`{ label, icon?, disabled?, run({ invokedFrom }) }`) closing over what `run`
 needs. `experimental_selectionItem(input)` does the same for the
 assistant-text selection menu, its input adding `selection: { text, markdown }`.
 The item input (`ExperimentalMessageActionItemInput`) is the callback context
-plus `thread` (the timeline's thread as `experimental_useThread` reports it,
-built by `toExperimentalThread` in `apps/app/src/lib/thread-state.ts` from the
-thread the host already holds), `message`, the thread's `composer` on this
-surface, `requestEdit` (bb's inline sent-message editor, null when bb would
-not offer Edit; a request because that editor has no public API) and `data`.
-The timeline passes `thread` and `data` through their own context, so a
-thread update re-renders message rows but not tool or system rows. `experimental_placement` is `"inline"` (default) or `"menu"`.
+plus `message` (whose `threadId` is the timeline's thread; a fork copies its
+source's history into itself), the thread's `composer` on this surface,
+`requestEdit` (bb's inline sent-message editor, null when bb would not offer
+Edit; a request because that editor has no public API) and `data`.
+`experimental_placement` is `"inline"` (default) or `"menu"`.
 `experimental_order` sorts the row, its overflow menu and the selection menu
 (ascending; unset sorts last; ties keep registration order, the rule its
 sibling order fields use). `run` may resolve `true` so an inline button shows a
@@ -477,10 +480,12 @@ outside its roles (`collectThreadChatMessageActions` in
 
 bb's Fork into new thread is `sdk.threads.fork({ sourceThreadId,
 sourceSeqEnd, origin: "app" })` then `navigate.toThread`, so a plugin forks
-exactly as bb does. Its `useData` is `experimental_useProviders`, and its
-`item` offers Fork on assistant messages when the surface has a composer and
-the thread has an environment, is not archived and its provider declares
-`supportsFork`: the same checks the fork route makes. A fork is a top-level
+exactly as bb does. Its `useData` reads `experimental_useThread` and
+`experimental_useProviders` and returns whether the thread has an
+environment, is not archived and its provider declares `supportsFork`; its
+`item` offers Fork on assistant messages when that is true and the surface
+has a composer. The fork route makes the same checks and also requires the
+source environment to be ready. A fork is a top-level
 thread, so the server no longer applies the child-nesting depth cap to fork
 sources (`createThreadFromRequest`,
 `apps/server/src/services/threads/thread-create.ts`), and Fork is never shown
@@ -499,8 +504,9 @@ and the selection menu (`TimelineSelectionMenu`) render only that resolved
 list. First-party plugin callers: Side chat ("Reply in side chat" is an
 assistant-only `item` and `selectionItem`; "Send to main thread" uses
 `experimental_messageActions`) and Conductor ("Fork to new workspace" is an
-assistant-only `item` with the same fork checks as bb's Fork, reading
-`experimental_useProviders` through `experimental_useData`).
+assistant-only `item` with the same fork checks as bb's Fork in its own
+`experimental_useData`; its `run` reads the source thread with
+`sdk.threads.get`).
 
 Inline actions that do not fit the row join its overflow menu as one block,
 in row order, where the row's first inline action sorts among the menu
@@ -510,8 +516,7 @@ Copy link and Add to chat, as before.
 Before stabilizing, audit whether the overflow block rule is the right one for
 plugin-ordered menus, whether message actions need thread-action-style
 `group`s once menus draw separators, whether bb's order values should be
-exported constants, whether `thread` should be a narrower target like
-`PluginThreadActionTarget` (which lacks `providerId`), whether the check-mark confirmation should be a field instead of `run`'s
+exported constants, whether the check-mark confirmation should be a field instead of `run`'s
 result, and whether generated messages (automations, other threads, bb)
 should get actions.
 

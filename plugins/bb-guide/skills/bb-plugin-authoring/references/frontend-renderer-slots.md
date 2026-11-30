@@ -225,8 +225,11 @@ title, icon?, experimental_surfaces?, experimental_placement?,
 experimental_order?, experimental_useData?, experimental_item?,
 experimental_selectionItem? }`. `experimental_useData({ threadId })` is a
   React hook bb calls once per timeline on screen, with that timeline's
-  thread, while the timeline is mounted; read plugin state there (bb's Fork
-  returns `experimental_useProviders()`). `experimental_item(input)` is pure
+  thread, while the timeline is mounted. Read the thread
+  (`experimental_useThread(threadId)`) and plugin state there and return
+  only what `item` needs: every message's actions are derived again when any
+  `useData` value changes. bb's Fork returns one boolean: whether the thread
+  has an environment, is not archived and its provider supports forking. `experimental_item(input)` is pure
   and synchronous, called per message while rendering: return null to leave
   the message without the action, or `{ label, icon?, disabled?, run }`,
   closing over what `run` needs. `experimental_selectionItem(input)` does the
@@ -234,8 +237,8 @@ experimental_selectionItem? }`. `experimental_useData({ threadId })` is a
   `selection: { text, markdown }` (`markdown` is the selection's Markdown
   source, which bb's Add to chat quotes). The item input is the
   [callback context](frontend-hooks-and-ui.md#callback-context) plus
-  `{ thread, message, composer, requestEdit, data }`, where `thread` is the
-  timeline's thread as `experimental_useThread` reports it.
+  `{ message, composer, requestEdit, data }`; `message.threadId` is the
+  timeline's thread.
   `experimental_placement` puts the item `"inline"` (default; an icon button
   that overflows into the "…" menu) or in the `"menu"` only.
   `experimental_surfaces` limits it to `"thread-view"` and/or
@@ -253,11 +256,10 @@ experimental_attachments, experimental_imageUrls }` (never an internal
   anchors provider-history forks, and `experimental_settled` is false while
   the message streams or its request is pending. `requestEdit` opens bb's
   inline sent-message editor, null when bb would not offer Edit there. bb's
-  Fork is `sdk.threads.fork({ sourceThreadId: thread.id, sourceSeqEnd:
-message.sourceSeqEnd, origin: "app" })` then `navigate.toThread(fork.id)`,
-  offered on assistant messages when `composer` is set and the thread has an
-  environment, is not archived and its provider's `capabilities.supportsFork`
-  is true. `composer` is
+  Fork is `sdk.threads.fork({ sourceThreadId: message.threadId,
+sourceSeqEnd: message.sourceSeqEnd, origin: "app" })` then
+  `navigate.toThread(fork.id)`, offered on assistant messages when
+  `composer` is set and its `useData` value is true. `composer` is
   the message's thread composer on this surface (or the inline editor of one
   of its queued messages while open), else null; bb's Add to chat is
   `composer.replace((d) => experimental_appendQuoteToDraft(d, text,

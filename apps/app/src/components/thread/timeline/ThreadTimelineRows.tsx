@@ -139,6 +139,7 @@ import {
 import {
   buildMessageActions,
   messageActionComposerHost,
+  MessageActionDataContext,
   type MessageActionData,
   type MessageActionTarget,
 } from "@/lib/plugin-message-actions.js";
@@ -146,10 +147,7 @@ import {
   MessageActionCollectors,
   type MessageActionDataSink,
 } from "@/components/plugin/MessageActionCollectors";
-import type {
-  ExperimentalPluginActionContext,
-  ExperimentalThread,
-} from "@get-bb/plugin-sdk";
+import type { ExperimentalPluginActionContext } from "@get-bb/plugin-sdk";
 import { useBindPluginActionContext } from "@/lib/plugin-action-context-provider";
 import { useAppNavigationHost } from "@/lib/app-navigation-host";
 import { useSurfaceMessageActionSlots } from "@/lib/message-action-surface";
@@ -179,7 +177,6 @@ export interface ThreadTimelineRowsProps {
   onLoadOlderRows?: () => Promise<void> | void;
   timelineRows: TimelineRow[];
   threadId?: string;
-  thread?: ExperimentalThread;
   threadRuntimeDisplayStatus: ThreadRuntimeDisplayStatus;
   unreadDividerAutoScroll?: boolean;
   unreadDividerPlacement?: ThreadTimelineUnreadDividerPlacement | null;
@@ -352,13 +349,6 @@ const TimelineRendererStaticContext =
   createContext<TimelineRendererStaticContextValue | null>(null);
 const TimelineTurnStateContext =
   createContext<TimelineTurnStateContextValue | null>(null);
-interface MessageActionInputsContextValue {
-  thread: ExperimentalThread;
-  data: MessageActionData;
-}
-const MessageActionInputsContext =
-  createContext<MessageActionInputsContextValue | null>(null);
-const NO_MESSAGE_ACTIONS: readonly ThreadTimelineMessageAction[] = [];
 const NO_MESSAGE_ACTION_DATA: MessageActionData = new Map();
 const LatestActionableAssistantMessageIdContext = createContext<string | null>(
   null,
@@ -848,7 +838,6 @@ const ConversationRowContent = memo(function ConversationRowContent({
     resolveMentionLink,
     resolveUserAttachmentImageSrc,
   } = useTimelineRendererStaticContext();
-  const messageActionInputs = useContext(MessageActionInputsContext);
   const senderThreadMetadata = useSenderThreadMetadata(
     row.role === "user" ? row.senderThreadId : null,
   );
@@ -901,17 +890,12 @@ const ConversationRowContent = memo(function ConversationRowContent({
             })
         : null,
   };
-  const actions =
-    messageActionInputs === null
-      ? NO_MESSAGE_ACTIONS
-      : buildMessageActions({
-          slots: messageActionSlots,
-          data: messageActionInputs.data,
-          thread: messageActionInputs.thread,
-          target: actionTarget,
-          composerHost,
-          actionContext: messageActionContext,
-        });
+  const actions = {
+    slots: messageActionSlots,
+    target: actionTarget,
+    composerHost,
+    actionContext: messageActionContext,
+  };
   const metadata: MessageMetadataProps = {
     slots: messageMetadata,
     id: row.id,
@@ -2308,14 +2292,8 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
       }),
     [],
   );
-  const messageActionThread = props.thread ?? null;
-  const messageActionInputs = useMemo<MessageActionInputsContextValue | null>(
-    () =>
-      messageActionThread === null
-        ? null
-        : { thread: messageActionThread, data: messageActionData },
-    [messageActionData, messageActionThread],
-  );
+  const messageActionThreadId =
+    props.threadId ?? props.timelineRows[0]?.threadId;
   const [activeSelection, setActiveSelection] = useState<{
     rowId: string;
     selection: MessageProseSelection;
@@ -2375,13 +2353,12 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
   const selectionActions = useMemo<
     readonly ThreadTimelineMessageAction[]
   >(() => {
-    if (activeSelection === null || messageActionInputs === null) {
+    if (activeSelection === null) {
       return [];
     }
     return buildMessageActions({
       slots: messageActionSlots,
-      data: messageActionInputs.data,
-      thread: messageActionInputs.thread,
+      data: messageActionData,
       target: activeSelection.target,
       selection: {
         text: activeSelection.selection.text,
@@ -2394,7 +2371,7 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
     activeSelection,
     composerHost,
     messageActionContext,
-    messageActionInputs,
+    messageActionData,
     messageActionSlots,
   ]);
   const staticContextValue = useMemo<TimelineRendererStaticContextValue>(
@@ -2446,11 +2423,11 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
     <MessageSlotRegistriesProvider>
       <SearchMessageLocationProvider threadId={props.threadId}>
         <TimelineRendererStaticContext.Provider value={staticContextValue}>
-          <MessageActionInputsContext.Provider value={messageActionInputs}>
-            {messageActionThread === null ? null : (
+          <MessageActionDataContext.Provider value={messageActionData}>
+            {messageActionThreadId === undefined ? null : (
               <MessageActionCollectors
                 slots={messageActionSlots}
-                threadId={messageActionThread.id}
+                threadId={messageActionThreadId}
                 sink={messageActionDataSink}
               />
             )}
@@ -2509,7 +2486,7 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
                 </StreamingAssistantMessageIdContext.Provider>
               </LatestActionableUserMessageIdContext.Provider>
             </LatestActionableAssistantMessageIdContext.Provider>
-          </MessageActionInputsContext.Provider>
+          </MessageActionDataContext.Provider>
         </TimelineRendererStaticContext.Provider>
       </SearchMessageLocationProvider>
     </MessageSlotRegistriesProvider>

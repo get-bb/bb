@@ -1,9 +1,9 @@
+import { createContext, useContext } from "react";
 import type {
   ExperimentalMessageAction,
   ExperimentalMessageActionInvocation,
   ExperimentalMessageActionItemInput,
   ExperimentalPluginActionContext,
-  ExperimentalThread,
   ExperimentalThreadChatMessageAction,
   PluginComposerApi,
   PluginMessageActionContext,
@@ -23,6 +23,10 @@ export function messageActionSlotKey(slot: PluginMessageActionSlot): string {
 
 export type MessageActionData = ReadonlyMap<string, { data: unknown }>;
 
+const NO_MESSAGE_ACTION_DATA: MessageActionData = new Map();
+
+export const MessageActionDataContext = createContext(NO_MESSAGE_ACTION_DATA);
+
 export interface MessageActionTarget {
   message: ThreadChatMessageReference;
   requestEdit: (() => void) | null;
@@ -33,14 +37,29 @@ export interface MessageActionSelection {
   markdown: string;
 }
 
-interface BuildMessageActionsArgs {
+export interface MessageActionSource {
   slots: readonly PluginMessageActionSlot[];
-  data: MessageActionData;
-  thread: ExperimentalThread;
   target: MessageActionTarget;
-  selection?: MessageActionSelection;
   composerHost: PluginComposerHost | null;
   actionContext: (pluginId: string) => ExperimentalPluginActionContext;
+}
+
+export type MessageActions =
+  | readonly ThreadTimelineMessageAction[]
+  | MessageActionSource;
+
+interface BuildMessageActionsArgs extends MessageActionSource {
+  data: MessageActionData;
+  selection?: MessageActionSelection;
+}
+
+export function useMessageActions(
+  actions: MessageActions,
+): readonly ThreadTimelineMessageAction[] {
+  const data = useContext(MessageActionDataContext);
+  return "target" in actions
+    ? buildMessageActions({ ...actions, data })
+    : actions;
 }
 
 export function messageActionComposerHost(
@@ -126,7 +145,7 @@ function runOnlyItem(
     threadRequests: input.threadRequests,
     openPanel: createRetiredOpenPanel(input.panel),
     composer: input.composer,
-    threadId: input.thread.id,
+    threadId: input.message.threadId,
     message: input.message,
     ...(input.selection === undefined
       ? {}
@@ -187,7 +206,6 @@ async function runMessageAction(
 export function buildMessageActions({
   slots,
   data,
-  thread,
   target,
   selection,
   composerHost,
@@ -211,8 +229,11 @@ export function buildMessageActions({
     if (collected === undefined) continue;
     const action = evaluateItem(slot, {
       ...actionContext(slot.pluginId),
-      composer: messageActionComposer(slot.pluginId, thread.id, composerHost),
-      thread,
+      composer: messageActionComposer(
+        slot.pluginId,
+        target.message.threadId,
+        composerHost,
+      ),
       message: target.message,
       requestEdit: target.requestEdit,
       data: collected.data,

@@ -39,9 +39,7 @@ import {
   type PluginRegistrationSet,
 } from "@/lib/plugin-slots";
 import { ThreadTimelineRows as TimelineRowsUnderTest } from "./ThreadTimelineRows";
-import { ForkableProviderCatalog } from "@/test/fixtures/forkable-providers";
-import { toExperimentalThread } from "@/lib/thread-state";
-import type { ExperimentalThread } from "@get-bb/plugin-sdk";
+import { ForkableThread } from "@/test/fixtures/forkable-thread";
 import { collectMessageActionRegistration } from "@get-bb/plugin-sdk/internal/plugin-app-collector";
 import { collectThreadChatMessageActions } from "@/lib/plugin-message-actions";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
@@ -77,29 +75,18 @@ function testComposer(threadId = "thread-1") {
   return { host, focus, draft: () => draft };
 }
 
-const testThreads = new Map<string, ExperimentalThread>();
-
-function testThread(id: string): ExperimentalThread {
-  const existing = testThreads.get(id);
-  if (existing !== undefined) return existing;
-  const thread = toExperimentalThread(makeThreadResponse({ id }));
-  testThreads.set(id, thread);
-  return thread;
-}
-
 function ThreadTimelineRows({
   forkable = false,
   ...props
 }: ComponentProps<typeof TimelineRowsUnderTest> & { forkable?: boolean }) {
-  const thread = testThread(
-    props.threadId ?? props.timelineRows[0]?.threadId ?? "thread-1",
-  );
+  const threadId =
+    props.threadId ?? props.timelineRows[0]?.threadId ?? "thread-1";
   return (
     <>
       {forkable ? (
-        <ForkableProviderCatalog providerId={thread.providerId} />
+        <ForkableThread thread={makeThreadResponse({ id: threadId })} />
       ) : null}
-      <TimelineRowsUnderTest thread={thread} {...props} />
+      <TimelineRowsUnderTest {...props} />
     </>
   );
 }
@@ -1759,81 +1746,90 @@ describe("ThreadTimelineRows actions", () => {
     expect(rows).toEqual(["assistant_row"]);
   });
 
-  it("hides or disables an item per message from its thread", () => {
+  it("derives each message's item from that message alone", () => {
     const run = vi.fn();
     const item = vi.fn(
-      ({ thread }: ExperimentalMessageActionItemInput<unknown>) =>
-        thread.archivedAt !== null
+      ({ message }: ExperimentalMessageActionItemInput<unknown>) =>
+        message.role === "user"
           ? null
           : {
-              label: "Fork elsewhere",
-              disabled: thread.environmentId === null,
+              label: "Summarize",
+              disabled: !message.experimental_settled,
               run,
             },
     );
     setPluginSlotRegistrations(
       "demo",
       messageActionRegistrationSet([
-        { id: "fork-elsewhere", title: "Fork", experimental_item: item },
+        { id: "summarize", title: "Summarize", experimental_item: item },
       ]),
     );
-    const rows = [
-      conversationRow({ id: "assistant_row", role: "assistant", text: "Hi." }),
-    ];
-    const renderThread = (overrides: Partial<ThreadResponse>) => (
-      <QueryClientProvider client={new QueryClient()}>
-        <MemoryRouter>
-          <ThreadTimelineRows
-            threadId="thr_main"
-            thread={toExperimentalThread(
-              makeThreadResponse({ id: "thr_main", ...overrides }),
-            )}
-            timelineRows={rows}
-            threadRuntimeDisplayStatus="idle"
-          />
-        </MemoryRouter>
-      </QueryClientProvider>
+    const { container } = renderWithRouter(
+      <ThreadTimelineRows
+        threadId="thr_main"
+        timelineRows={[
+          conversationRow({
+            id: "user_row",
+            role: "user",
+            text: "Ask.",
+            threadId: "thr_main",
+          }),
+          conversationRow({
+            id: "assistant_row",
+            role: "assistant",
+            text: "Hi.",
+            threadId: "thr_main",
+          }),
+        ]}
+        threadRuntimeDisplayStatus="idle"
+      />,
     );
-    const { rerender } = render(renderThread({ archivedAt: 1 }));
-    expect(screen.queryByRole("button", { name: "Fork elsewhere" })).toBeNull();
-    expect(item.mock.calls[0]![0]).toMatchObject({
-      thread: { id: "thr_main", archivedAt: 1 },
-      message: { id: "assistant_row", experimental_settled: true },
+    expect(
+      container.querySelector(
+        '[data-timeline-row-id="user_row"] [aria-label="Summarize"]',
+      ),
+    ).toBeNull();
+    const input = item.mock.calls.find(
+      ([call]) => call.message.id === "assistant_row",
+    )![0];
+    expect(input).toMatchObject({
+      message: {
+        id: "assistant_row",
+        threadId: "thr_main",
+        experimental_settled: true,
+      },
       requestEdit: null,
       composer: null,
       data: undefined,
     });
-
-    rerender(renderThread({ environmentId: null }));
-    const disabled = screen.getByRole("button", { name: "Fork elsewhere" });
-    expect(disabled.hasAttribute("disabled")).toBe(true);
-
-    rerender(renderThread({}));
-    fireEvent.click(screen.getByRole("button", { name: "Fork elsewhere" }));
+    expect("thread" in input).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Summarize" }));
     expect(run).toHaveBeenCalledWith({ invokedFrom: "button" });
   });
 
   it("offers bb's Fork only with a composer on an unarchived thread with an environment", async () => {
     const forkOffered = async (
       overrides: Partial<ThreadResponse>,
-      withComposer = true,
+      { withComposer = true, supportsFork = true } = {},
     ) => {
       const rows = (
-        <ThreadTimelineRows
-          threadId="thr_main"
-          thread={toExperimentalThread(
-            makeThreadResponse({ id: "thr_main", ...overrides }),
-          )}
-          timelineRows={[
-            conversationRow({
-              role: "assistant",
-              text: "Fork from here.",
-              threadId: "thr_main",
-            }),
-          ]}
-          forkable
-          threadRuntimeDisplayStatus="idle"
-        />
+        <>
+          <ForkableThread
+            thread={makeThreadResponse({ id: "thr_main", ...overrides })}
+            supportsFork={supportsFork}
+          />
+          <ThreadTimelineRows
+            threadId="thr_main"
+            timelineRows={[
+              conversationRow({
+                role: "assistant",
+                text: "Fork from here.",
+                threadId: "thr_main",
+              }),
+            ]}
+            threadRuntimeDisplayStatus="idle"
+          />
+        </>
       );
       renderWithRouter(
         withComposer ? (
@@ -1857,8 +1853,8 @@ describe("ThreadTimelineRows actions", () => {
     expect(await forkOffered({})).toBe(true);
     expect(await forkOffered({ archivedAt: 1 })).toBe(false);
     expect(await forkOffered({ environmentId: null })).toBe(false);
-    expect(await forkOffered({ providerId: "unknown-provider" })).toBe(false);
-    expect(await forkOffered({}, false)).toBe(false);
+    expect(await forkOffered({}, { supportsFork: false })).toBe(false);
+    expect(await forkOffered({}, { withComposer: false })).toBe(false);
   });
 
   it("forks through the public fork API once per click and opens the fork", async () => {
@@ -2036,6 +2032,7 @@ describe("ThreadTimelineRows actions", () => {
           projectId="proj_main"
           timelineRows={[
             conversationRow({
+              threadId: "thr_main",
               id: "assistant_row",
               role: "assistant",
               text: "Hi.",
@@ -2078,11 +2075,13 @@ describe("ThreadTimelineRows actions", () => {
           projectId="proj_main"
           timelineRows={[
             conversationRow({
+              threadId: "thr_main",
               id: "earlier_row",
               role: "assistant",
               text: "A.",
             }),
             conversationRow({
+              threadId: "thr_main",
               id: "latest_row",
               role: "assistant",
               text: "B.",
@@ -2140,6 +2139,7 @@ describe("ThreadTimelineRows actions", () => {
           threadId="thr_main"
           timelineRows={[
             conversationRow({
+              threadId: "thr_main",
               id: "selectable_row",
               role: "assistant",
               text: "Select part of this answer.",
@@ -2248,8 +2248,14 @@ describe("ThreadTimelineRows actions", () => {
         <ThreadTimelineRows
           threadId="thr_main"
           timelineRows={[
-            conversationRow({ id: "user_row", role: "user", text: "Ask." }),
             conversationRow({
+              threadId: "thr_main",
+              id: "user_row",
+              role: "user",
+              text: "Ask.",
+            }),
+            conversationRow({
+              threadId: "thr_main",
               id: "assistant_row",
               role: "assistant",
               text: "Answer.",
@@ -2287,7 +2293,7 @@ describe("ThreadTimelineRows actions", () => {
     );
     expect(run).toHaveBeenCalledWith({ invokedFrom: "menu" });
     const input = inputs.at(-1)!;
-    expect(input.thread.id).toBe("thr_main");
+    expect(input.message.threadId).toBe("thr_main");
     expect(input.message.id).toBe("assistant_row");
     expect(input.composer).not.toBeNull();
   });

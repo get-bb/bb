@@ -16,7 +16,6 @@ import { ThreadTimelineLoadingSkeleton } from "./ThreadTimelineLoadingSkeleton.j
 import { ThreadTimelineRows } from "./ThreadTimelineRows.js";
 import { useAutoLoadOlderRows } from "./useAutoLoadOlderRows.js";
 import type { PluginMessageActionSlot } from "@/lib/plugin-slots";
-import type { ExperimentalThread } from "@get-bb/plugin-sdk";
 import { TimelineStatusIndicator } from "./TimelineStatusIndicator.js";
 import type { TimelineTitleActionResolver } from "./TimelineTitleView.js";
 import { TimelineReasoningExpansionProvider } from "./TimelineReasoningExpansion.js";
@@ -56,7 +55,6 @@ export interface ThreadTimelineSurfaceProps {
   timelineErrorClassName?: string;
   timelineRows: TimelineRow[];
   threadId: string;
-  thread?: ExperimentalThread;
   threadRuntimeDisplayStatus: ThreadRuntimeDisplayStatus;
   unreadDividerAutoScroll?: boolean;
   unreadDividerPlacement?: ThreadTimelineUnreadDividerPlacement | null;
@@ -148,7 +146,6 @@ export function ThreadTimelineSurface({
   timelineErrorClassName = "mt-6 text-destructive",
   timelineRows,
   threadId,
-  thread,
   threadRuntimeDisplayStatus,
   unreadDividerAutoScroll,
   unreadDividerPlacement,
@@ -222,7 +219,6 @@ export function ThreadTimelineSurface({
             onLoadOlderRows={onLoadOlderRows}
             timelineRows={timelineRowsWithPendingStop}
             threadId={threadId}
-            {...(thread === undefined ? {} : { thread })}
             threadRuntimeDisplayStatus={threadRuntimeDisplayStatus}
             unreadDividerAutoScroll={unreadDividerAutoScroll}
             unreadDividerPlacement={unreadDividerPlacement}

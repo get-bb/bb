@@ -1,17 +1,20 @@
 import { toast } from "sonner";
-import type {
-  ExperimentalMessageActionItemInput,
-  ExperimentalThread,
-  PluginProvidersState,
+import {
+  experimental_useProviders as useProviders,
+  experimental_useThread as useThread,
+  type ExperimentalMessageActionDataInput,
+  type ExperimentalMessageActionItemInput,
 } from "@get-bb/plugin-sdk/app";
 
 const WORKTREE_PROVIDER_ID = "git-worktree";
 
-export function canForkThread(
-  thread: ExperimentalThread,
-  { providers }: PluginProvidersState,
-): boolean {
+export function useForkable({
+  threadId,
+}: ExperimentalMessageActionDataInput): boolean {
+  const { thread } = useThread(threadId);
+  const { providers } = useProviders();
   return (
+    thread !== null &&
     thread.environmentId !== null &&
     thread.archivedAt === null &&
     providers.some(
@@ -23,12 +26,14 @@ export function canForkThread(
 
 export async function forkToNewWorkspace(
   context: Pick<
-    ExperimentalMessageActionItemInput<PluginProvidersState>,
-    "thread" | "message" | "sdk" | "navigate"
+    ExperimentalMessageActionItemInput<boolean>,
+    "message" | "sdk" | "navigate"
   >,
 ): Promise<void> {
   const { sdk, navigate } = context;
-  const source = context.thread;
+  const source = await sdk.threads.get({
+    threadId: context.message.threadId,
+  });
   const environmentId = source.environmentId;
   const environment =
     environmentId === null

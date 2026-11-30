@@ -16,11 +16,7 @@ import {
   MessageDirectiveRegistryProvider,
 } from "@/components/ui/markdown-message-directives";
 import { ThreadTitleMentionResourcesProvider } from "@/components/thread/ThreadTitleMentions";
-import {
-  makeThreadListEntry,
-  makeThreadWithRuntime,
-} from "@bb/test-helpers/domain-fixtures";
-import { toExperimentalThread } from "@/lib/thread-state";
+import { makeThreadListEntry } from "@bb/test-helpers/domain-fixtures";
 import type { ThreadTimelineLocalFileLinkHandler } from "./types";
 import { ConversationMessageContent } from "./ConversationMessageContent";
 import { experimental_makeActionContext } from "@get-bb/plugin-sdk/testing";
@@ -56,7 +52,6 @@ function coreActions(text: string, streaming: boolean) {
   return buildMessageActions({
     slots: EMPTY_PLUGIN_SLOT_SNAPSHOT.messageActions,
     data: new Map(),
-    thread: toExperimentalThread(makeThreadWithRuntime({ id: "thr_stream" })),
     target: {
       message: {
         id: "msg_stream",

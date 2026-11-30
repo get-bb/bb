@@ -9,7 +9,6 @@ import {
 } from "react";
 import type { ExperimentalMessageActionSurface } from "@get-bb/plugin-sdk";
 import { MessageActionSurfaceProvider } from "@/lib/message-action-surface";
-import { toExperimentalThread } from "@/lib/thread-state";
 import { nanoid } from "nanoid";
 import { defaultAppSettings, type Environment } from "@bb/domain";
 import type { ThreadResponse, TimelineRow } from "@bb/server-contract";
@@ -627,7 +626,6 @@ export function ThreadScreen({
           isStopping={thread.status === "stopping"}
           stoppingAnchorAt={thread.updatedAt}
           threadId={thread.id}
-          thread={toExperimentalThread(thread)}
           threadRuntimeDisplayStatus={thread.runtime.displayStatus}
           unreadDividerAutoScroll={timelineHost.unreadDividerAutoScroll}
           unreadDividerPlacement={timelineHost.unreadDividerPlacement}

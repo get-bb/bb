@@ -1,19 +1,27 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import type { SystemProviderCatalogEntry } from "@bb/server-contract";
+import type {
+  SystemProviderCatalogEntry,
+  ThreadResponse,
+} from "@bb/server-contract";
 import { makeProviderInfo } from "@bb/test-helpers/domain-fixtures";
-import { systemProviderCatalogQueryKey } from "@/hooks/queries/query-keys";
+import {
+  systemProviderCatalogQueryKey,
+  threadQueryKey,
+} from "@/hooks/queries/query-keys";
 
-export function ForkableProviderCatalog({
-  providerId,
+export function ForkableThread({
+  thread,
+  supportsFork = true,
 }: {
-  providerId: string;
+  thread: ThreadResponse;
+  supportsFork?: boolean;
 }) {
   const queryClient = useQueryClient();
   useState(() => {
     const info = makeProviderInfo({
-      id: providerId,
-      capabilities: { supportsFork: true },
+      id: thread.providerId,
+      capabilities: { supportsFork },
     });
     const entry: SystemProviderCatalogEntry = {
       id: info.id,
@@ -26,7 +34,8 @@ export function ForkableProviderCatalog({
       logoUrl: null,
       info,
     };
-    return queryClient.setQueryData(systemProviderCatalogQueryKey(), [entry]);
+    queryClient.setQueryData(systemProviderCatalogQueryKey(), [entry]);
+    queryClient.setQueryData(threadQueryKey(thread.id), thread);
   });
   return null;
 }

@@ -168,7 +168,6 @@ vi.mock("./ThreadDetailPromptArea", async () => {
     await import("@/components/thread/timeline/ThreadTimelineRows");
   const { conversationRow } =
     await import("@/test/fixtures/thread-timeline-rows");
-  const { toExperimentalThread } = await import("@/lib/thread-state");
   return {
     ThreadDetailPromptArea: () =>
       fixtures.probeHost === "prompt" ? (
@@ -178,7 +177,6 @@ vi.mock("./ThreadDetailPromptArea", async () => {
       ) : fixtures.probeHost === "messageAction" ? (
         <ThreadTimelineRows
           threadId="thr_contract"
-          thread={toExperimentalThread(THREAD)}
           timelineRows={[
             conversationRow({
               id: "probe_row",

@@ -1,12 +1,7 @@
 import type { ComponentProps } from "react";
-import {
-  makeProviderInfo,
-  makeThreadWithRuntime,
-} from "@bb/test-helpers/domain-fixtures";
 import { ConversationMessageContent } from "./ConversationMessageContent";
 import { useAppNavigationHost } from "@/lib/app-navigation-host";
 import { useBindPluginActionContext } from "@/lib/plugin-action-context-provider";
-import { toExperimentalThread } from "@/lib/thread-state";
 import {
   buildMessageActions,
   messageActionSlotKey,
@@ -18,24 +13,6 @@ import {
 import type { PluginComposerHost } from "@/components/plugin/plugin-composer-host";
 import { STORY_THREAD_ID } from "./StoryDraftPromptBox";
 import type { ThreadTimelineMessageAction } from "./types";
-
-export function storyMessageActionThread(id: string) {
-  return toExperimentalThread(makeThreadWithRuntime({ id }));
-}
-
-const STORY_THREAD = storyMessageActionThread(STORY_THREAD_ID);
-
-function storyProviders(canFork: boolean) {
-  return {
-    status: "ready" as const,
-    providers: [
-      makeProviderInfo({
-        id: STORY_THREAD.providerId,
-        capabilities: { supportsFork: canFork },
-      }),
-    ],
-  };
-}
 
 interface StoryPluginAction {
   key: string;
@@ -80,15 +57,13 @@ export function useStoryMessageActions({
     ...EMPTY_PLUGIN_SLOT_SNAPSHOT.messageActions,
     ...pluginActions.map(storyPluginSlot),
   ];
-  const providers = storyProviders(canFork);
   return buildMessageActions({
     slots,
     data: new Map(
       slots
         .filter((slot) => slot.experimental_useData !== undefined)
-        .map((slot) => [messageActionSlotKey(slot), { data: providers }]),
+        .map((slot) => [messageActionSlotKey(slot), { data: canFork }]),
     ),
-    thread: STORY_THREAD,
     target: {
       message: {
         id: "msg_story",

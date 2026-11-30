@@ -4120,12 +4120,6 @@ export interface ExperimentalMessageActionDataInput {
 export interface ExperimentalMessageActionItemInput<
   Data,
 > extends ExperimentalPluginActionContext {
-  /**
-   * The thread whose timeline shows the message, as `experimental_useThread`
-   * reports it. A forked thread's timeline also shows messages from its
-   * source thread; `thread` is still the forked thread.
-   */
-  thread: ExperimentalThread;
   message: ThreadChatMessageReference;
   /**
    * Opens bb's inline editor on this user message, as bb's Edit does;
@@ -4287,9 +4281,12 @@ export interface PluginMessageActionContext extends ExperimentalPluginActionCont
  *   `experimental_threadAction` uses. `experimental_useData({ threadId })` is a
  *   React hook bb calls once per timeline on screen, with that timeline's
  *   thread, never per message; it runs while the timeline is mounted. Read
- *   plugin state there (bb's Fork reads `experimental_useProviders()`). `experimental_item` is pure and
- *   synchronous: it derives the action for one message from that message,
- *   its `thread` and `data`, closing over
+ *   thread and plugin state there and return only what `experimental_item`
+ *   needs: every message's actions are derived again whenever any
+ *   registration's value changes. bb's Fork reads `experimental_useThread`
+ *   and `experimental_useProviders` and returns whether the thread can fork.
+ *   `experimental_item` is pure and synchronous: it derives the action for
+ *   one message from that message and `data`, closing over
  *   everything `run` needs, or returns null to leave it off the message.
  *   bb calls it while rendering each message. `experimental_selectionItem`
  *   does the same for text the user selects in an assistant message. A
