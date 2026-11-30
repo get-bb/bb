@@ -3389,6 +3389,9 @@ importers:
       '@bb/tunnel-contract':
         specifier: workspace:*
         version: link:../tunnel-contract
+      hono:
+        specifier: ^4.13.16
+        version: 4.13.16
       ws:
         specifier: ^8.22.1
         version: 8.22.1
