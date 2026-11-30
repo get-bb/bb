@@ -69,6 +69,7 @@ Run `bb guide <chapter>` for command details:
   environments         Environment lifecycle hooks, operations, commits, and merges
   agent-configuration  AGENTS.md and skills files that shape agents
   providers            Discovering providers and models
+  usage                Provider usage limits and the thread context indicator
   projects             Project CRUD and sources
   machines             Listing and targeting execution machines, moving the
                        server
