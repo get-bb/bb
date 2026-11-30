@@ -33,9 +33,9 @@ import {
   createServerEnv,
   createHostDaemonJoinEnv,
   parseLauncherArgs,
-  preserveManagedTerminalCliEnv,
   readBbAppPackageVersion,
   resolveBbAppRuntimeState,
+  resolveBbCliRuntime,
   resolveDataDir,
   resolveBbAppStartContext,
   resolveBbAppCommand,
@@ -856,8 +856,8 @@ describe("bb-app launcher", () => {
     expect(readFileSync(cliThreadIdPath, "utf8")).toBe("thr_parent");
   });
 
-  it("preserves the managed terminal's scoped server connection for the delegated CLI", async () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "bb-app-managed-terminal-"));
+  it("hands a bb shell's own server connection to BB_CLI instead of the machine's stored one", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "bb-app-bb-shell-"));
     writeFileSync(
       join(dataDir, "config.json"),
       JSON.stringify({
@@ -866,133 +866,50 @@ describe("bb-app launcher", () => {
       }),
       "utf8",
     );
-    const managedTerminalEnv: NodeJS.ProcessEnv = {
-      BB_DATA_DIR: dataDir,
-      BB_ENVIRONMENT_ID: "env_managed",
-      BB_THREAD_ID: "thr_managed",
-      BB_THREAD_STORAGE: "/home/tester/.bb/thread-storage/thr_managed",
-      BB_SERVER_URL: "http://127.0.0.1:43187",
-      BB_CLI: process.execPath,
-    };
+    const entrypointUrl = pathToFileURL(
+      "/repo/packages/bb-app/dist/bb.js",
+    ).href;
 
     try {
-      const runtime = await resolveBbAppRuntimeState({
-        entrypointUrl: pathToFileURL("/repo/packages/bb-app/dist/bb-app.js")
-          .href,
-        env: managedTerminalEnv,
+      const outsideBb = await resolveBbCliRuntime({
+        entrypointUrl,
+        env: { BB_DATA_DIR: dataDir, BB_SERVER_URL: "http://127.0.0.1:43187" },
         homeDir: "/home/tester",
-        options: { help: false },
-        serverUrlMode: "managed",
       });
-      expect(runtime.env.BB_SERVER_URL).toBe("https://stored.example.test");
-      expect(runtime.env.BB_SERVER_HEADERS).toBe(
+      expect(outsideBb.env.BB_SERVER_URL).toBe("https://stored.example.test");
+      expect(outsideBb.env.BB_SERVER_HEADERS).toBe(
         JSON.stringify({ "x-bb-connect-machine": "bbcm_machine" }),
       );
 
-      const cliEnv = preserveManagedTerminalCliEnv({
-        env: runtime.env,
-        sourceEnv: managedTerminalEnv,
+      const insideBb = await resolveBbCliRuntime({
+        entrypointUrl,
+        env: {
+          BB_CLI: process.execPath,
+          BB_DATA_DIR: dataDir,
+          BB_HOST_DAEMON_PORT: "43188",
+          BB_SERVER_URL: "http://127.0.0.1:43187",
+        },
+        homeDir: "/home/tester",
       });
-      expect(cliEnv.BB_SERVER_URL).toBe("http://127.0.0.1:43187");
-      expect(cliEnv.BB_SERVER_HEADERS).toBeUndefined();
-
       const outputPath = join(dataDir, "cli-connection.json");
       const exitCode = await runBundledCliCommand({
         args: [
           "-e",
-          "require('node:fs').writeFileSync(process.argv[1], JSON.stringify({serverHeaders: process.env.BB_SERVER_HEADERS ?? null, serverUrl: process.env.BB_SERVER_URL ?? null, threadId: process.env.BB_THREAD_ID ?? null}))",
+          "require('node:fs').writeFileSync(process.argv[1], JSON.stringify({daemonPort: process.env.BB_HOST_DAEMON_PORT, serverHeaders: process.env.BB_SERVER_HEADERS ?? null, serverUrl: process.env.BB_SERVER_URL}))",
           outputPath,
         ],
-        context: { ...createTestStartContext(), dataDir },
-        env: cliEnv,
+        context: insideBb.context,
+        env: insideBb.env,
       });
 
       expect(exitCode).toBe(0);
       expect(JSON.parse(readFileSync(outputPath, "utf8"))).toEqual({
+        daemonPort: "43188",
         serverHeaders: null,
         serverUrl: "http://127.0.0.1:43187",
-        threadId: "thr_managed",
       });
     } finally {
       rmSync(dataDir, { recursive: true, force: true });
-    }
-  });
-
-  it("keeps the resolved machine configuration outside a managed terminal", () => {
-    const resolvedEnv: NodeJS.ProcessEnv = {
-      BB_SERVER_URL: "https://stored.example.test",
-      BB_SERVER_HEADERS: JSON.stringify({
-        "x-bb-connect-machine": "bbcm_machine",
-      }),
-    };
-    const threadContextEnv: NodeJS.ProcessEnv = {
-      BB_ENVIRONMENT_ID: "env_managed",
-      BB_THREAD_ID: "thr_managed",
-    };
-    const outsideManagedTerminal: NodeJS.ProcessEnv[] = [
-      {
-        BB_SERVER_URL: "http://127.0.0.1:43187",
-        BB_CLI: process.execPath,
-      },
-      {
-        ...threadContextEnv,
-        BB_SERVER_URL: "https://remote.example.test",
-        BB_CLI: process.execPath,
-      },
-      {
-        ...threadContextEnv,
-        BB_SERVER_URL: "ftp://127.0.0.1:43187",
-        BB_CLI: process.execPath,
-      },
-      {
-        ...threadContextEnv,
-        BB_SERVER_URL: "bb.example.test:43187",
-        BB_CLI: process.execPath,
-      },
-      {
-        ...threadContextEnv,
-        BB_SERVER_URL: "http://127.0.0.1:43187",
-      },
-      {
-        ...threadContextEnv,
-        BB_SERVER_URL: "http://127.0.0.1:43187",
-        BB_CLI: " ",
-      },
-    ];
-
-    for (const sourceEnv of outsideManagedTerminal) {
-      expect(
-        preserveManagedTerminalCliEnv({ env: resolvedEnv, sourceEnv }),
-      ).toBe(resolvedEnv);
-    }
-  });
-
-  it("preserves managed terminal server headers for every loopback server host", () => {
-    for (const serverUrl of [
-      "http://127.0.0.1:43187",
-      "http://127.0.0.2:43187",
-      "http://localhost:43187",
-      "http://[::1]:43187",
-    ]) {
-      const preserved = preserveManagedTerminalCliEnv({
-        env: {
-          BB_SERVER_URL: "https://stored.example.test",
-          BB_SERVER_HEADERS: JSON.stringify({
-            "x-bb-connect-machine": "bbcm_machine",
-          }),
-        },
-        sourceEnv: {
-          BB_ENVIRONMENT_ID: "env_managed",
-          BB_THREAD_ID: "thr_managed",
-          BB_SERVER_URL: serverUrl,
-          BB_SERVER_HEADERS: JSON.stringify({ authorization: "Bearer scoped" }),
-          BB_CLI: process.execPath,
-        },
-      });
-      expect(preserved.BB_SERVER_URL).toBe(serverUrl);
-      expect(preserved.BB_SERVER_HEADERS).toBe(
-        JSON.stringify({ authorization: "Bearer scoped" }),
-      );
     }
   });
 
