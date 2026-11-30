@@ -283,7 +283,7 @@ describe("plugin-defined request on the wire", () => {
         id: "pint_3",
         threadId: "thr_1",
         turnId: "turn_1",
-        providerId: "acp-cursor",
+        providerId: "acp-grok",
         providerThreadId: "pt_1",
         providerRequestId: "r3",
         status: "resolved",
@@ -299,7 +299,7 @@ describe("plugin-defined request on the wire", () => {
       statusReason: null,
       origin: {
         kind: "provider",
-        providerId: "acp-cursor",
+        providerId: "acp-grok",
         providerRequestId: "r3",
       },
       payload: { kind: "secrets/secret-request", title: "Add a token" },

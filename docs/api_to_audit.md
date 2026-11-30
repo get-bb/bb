@@ -1384,8 +1384,8 @@ bridge parses.
 
 `experimental_registerAcpDialect` adds a dialect. A plugin calls it at module
 load in its `bb.host` artifact with an `AcpDialect` and names the id as
-`acpDialect` in its registration. Empty and built-in ids (`acp`, `cursor`,
-`grok`, `omp`, `opencode`) throw, re-registering an id replaces it, and an
+`acpDialect` in its registration. Empty and built-in ids (`acp`, `grok`,
+`omp`, `opencode`, `fx`) throw, re-registering an id replaces it, and an
 unregistered id resolves to the generic dialect. bb's own dialects resolve
 through the same registry (`resolveAcpDialect`).
 
@@ -1905,8 +1905,8 @@ projects it onto every provider-states row (`GET /system/provider-states`) as
 a required boolean, so the Agent step's row and its sign-in mode come from the
 same response. It is not part of `ProviderInfo`.
 
-Callers: `provider-claude-code`, `provider-codex`, and `provider-acp` for its
-Cursor agent only. Core caller: the onboarding Agent step
+Callers: `provider-claude-code` and `provider-codex`. `provider-acp` sets it
+for none of its agents: `grok login` opens a sign-in method picker first. Core caller: the onboarding Agent step
 (`OnboardingFlow`), which reads `SystemProviderState.internal_DO_NOT_USE_guidedSignIn`
 instead of a list of provider ids.
 
