@@ -59,6 +59,19 @@ export function findForwardTargetIndex(
   return null;
 }
 
+export function hasDistinctAdjacentEntry(
+  state: AppRouteHistoryState,
+  step: -1 | 1,
+): boolean {
+  const current = state.entries[state.index];
+  const adjacent = state.entries[state.index + step];
+  return (
+    current !== undefined &&
+    adjacent !== undefined &&
+    adjacent.url !== current.url
+  );
+}
+
 export function reduceHistory(
   state: AppRouteHistoryState,
   navigationType: AppRouteNavigationType,
@@ -121,6 +134,14 @@ function subscribeToHistory(listener: () => void): () => void {
 export function resetAppRouteHistoryForTest(): void {
   historyState = EMPTY_HISTORY_STATE;
   lastRecordedLocation = null;
+}
+
+export function useAppRouteHistoryState(): AppRouteHistoryState {
+  return useSyncExternalStore(
+    subscribeToHistory,
+    () => historyState,
+    () => historyState,
+  );
 }
 
 export function useRouteStateHistoryNavigation(): AppRouteHistoryNavigation {

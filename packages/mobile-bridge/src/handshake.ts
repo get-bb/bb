@@ -48,6 +48,7 @@ export const nativeShellHandshakeSchema = z
     capabilities: nativeCapabilitiesSchema.readonly(),
     nativeDownloads: z.literal(true).optional(),
     deviceAccess: z.enum(NATIVE_DEVICE_ACCESS_MODES).optional(),
+    backGesture: z.literal(true).optional(),
   })
   .strict();
 

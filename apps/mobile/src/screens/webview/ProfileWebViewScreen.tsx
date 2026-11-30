@@ -37,6 +37,8 @@ import { describeThisDevice } from "@/lib/device-label";
 import { createMobileFetch } from "@/lib/sdk/mobile-fetch";
 import {
   allowsSubframeLoad,
+  allowsWebViewBackGesture,
+  backGestureHandshakeFields,
   bridgeServersForProfiles,
   buildShellUrl,
   canSwitchToProfile,
@@ -99,6 +101,7 @@ export function ProfileWebViewScreen() {
   const webViewRef = useRef<WebView>(null);
   const canGoBack = useRef(false);
   const pageNavigates = useRef(false);
+  const [backGestureArmed, setBackGestureArmed] = useState(false);
   const [load, setLoad] = useState<ShellLoadPhase>({ kind: "loading" });
   const [reloadKey, setReloadKey] = useState(0);
   const [openPath, setOpenPath] = useState<string | null>(null);
@@ -113,6 +116,7 @@ export function ProfileWebViewScreen() {
   useEffect(() => {
     canGoBack.current = false;
     pageNavigates.current = false;
+    setBackGestureArmed(false);
   }, [loadScope, reloadKey]);
 
   useFocusEffect(
@@ -201,6 +205,7 @@ export function ProfileWebViewScreen() {
         });
       });
     },
+    onBackGesture: setBackGestureArmed,
   });
 
   const openRequest = useEffectEvent(
@@ -332,6 +337,7 @@ export function ProfileWebViewScreen() {
       ...(SHELL_NATIVE_DOWNLOADS_SUPPORTED
         ? { nativeDownloads: true as const }
         : {}),
+      ...backGestureHandshakeFields(Platform.OS === "ios" ? "ios" : "android"),
     };
   }, [profile, safeArea, sourceUrl]);
 
@@ -442,7 +448,10 @@ export function ProfileWebViewScreen() {
         mediaPlaybackRequiresUserAction={false}
         mediaCapturePermissionGrantType="grant"
         hideKeyboardAccessoryView
-        allowsBackForwardNavigationGestures={false}
+        allowsBackForwardNavigationGestures={allowsWebViewBackGesture(
+          Platform.OS === "ios" ? "ios" : "android",
+          backGestureArmed,
+        )}
         bounces={false}
         setBuiltInZoomControls={false}
         pullToRefreshEnabled={false}
