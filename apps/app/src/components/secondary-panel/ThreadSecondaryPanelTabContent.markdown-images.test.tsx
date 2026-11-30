@@ -118,10 +118,22 @@ function renderImageSources(element: ReactElement): Map<string, string> {
 describe("secondary-panel Markdown image routing", () => {
   afterEach(() => cleanup());
 
-  it("reloads local Markdown images on Refresh but keeps their sources across background refetches", async () => {
+  it("reloads a local Markdown image only after a preview refetch finds it changed", async () => {
     const preview = markdownPreview("docs/readme.md");
     preview.content += "\n\n![remote](https://example.com/chart.png)";
     let latest: FilePreview = preview;
+    let chartTag = '"file-1"';
+    const checkedUrls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string, init: RequestInit) => {
+        expect(init.method).toBe("HEAD");
+        checkedUrls.push(input);
+        return new Response(null, {
+          headers: { etag: input.endsWith("chart.png") ? chartTag : '"x"' },
+        });
+      }),
+    );
     const queryClient = new QueryClient();
     projectPreviewQuery.mockImplementation(() =>
       useQuery<FilePreview>({
@@ -148,20 +160,35 @@ describe("secondary-panel Markdown image routing", () => {
       );
       const imageSource = () =>
         screen.getByRole("img", { name: "relative" }).getAttribute("src");
+      const chartChecks = () =>
+        checkedUrls.filter((url) => url.endsWith("chart.png")).length;
       const initialSource = imageSource();
+      await waitFor(() => expect(chartChecks()).toBe(1));
+
       latest = { ...preview, content: `${preview.content}\n\nEdited` };
       await queryClient.invalidateQueries({ queryKey: ["image-refresh"] });
       await screen.findByText("Edited");
+      await waitFor(() => expect(chartChecks()).toBe(2));
       expect(imageSource()).toBe(initialSource);
+
+      chartTag = '"file-2"';
+      await queryClient.invalidateQueries({ queryKey: ["image-refresh"] });
+      await waitFor(() =>
+        expect(imageSource()).toBe(`${initialSource}?v=file-2`),
+      );
+
+      chartTag = '"file-3"';
       fireEvent.click(screen.getByRole("button", { name: "Refresh file" }));
-      await waitFor(() => expect(imageSource()).not.toBe(initialSource));
-      const refreshedSource = imageSource();
-      fireEvent.click(screen.getByRole("button", { name: "Refresh file" }));
-      await waitFor(() => expect(imageSource()).not.toBe(refreshedSource));
+      await waitFor(() =>
+        expect(imageSource()).toBe(`${initialSource}?v=file-3`),
+      );
+
       expect(
         screen.getByRole("img", { name: "remote" }).getAttribute("src"),
       ).toBe("https://example.com/chart.png");
+      expect(checkedUrls).not.toContain("https://example.com/chart.png");
     } finally {
+      vi.unstubAllGlobals();
       queryClient.clear();
       projectPreviewQuery.mockImplementation((_projectId, path) =>
         previewQuery(path),

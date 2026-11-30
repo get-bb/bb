@@ -4,7 +4,8 @@ import {
   type FilePreviewState,
   type TextFilePreviewKind,
 } from "./FilePreview";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect } from "react";
+import { MarkdownLocalImageRecheckContext } from "@/components/ui/markdown-local-image-recheck";
 import { BbSourceCodeSplit } from "@/components/code/BbSourceCodeSplit";
 import { hashSourceContents } from "@/components/code/source-code-budget";
 import { useRequestPierreWorkerPool } from "@/lib/pierre-worker-pool-gate";
@@ -27,6 +28,7 @@ const GENERIC_HTML_IFRAME_SANDBOX = "allow-scripts";
 
 interface SecondaryPanelFilePreviewProps {
   activePath: string;
+  contentUpdatedAt: number;
   copyPath?: string | null;
   error?: Error | null;
   filePreview: FilePreview | undefined;
@@ -173,6 +175,7 @@ function resolveSecondaryPanelFilePreviewState({
 
 export function SecondaryPanelFilePreview({
   activePath,
+  contentUpdatedAt,
   copyPath = null,
   error,
   filePreview,
@@ -199,59 +202,34 @@ export function SecondaryPanelFilePreview({
     isLoading,
     lineRange,
   });
-  const [refreshCount, setRefreshCount] = useState(0);
-  const refresh = useMemo(
-    () =>
-      onRefresh === undefined
-        ? undefined
-        : () => {
-            setRefreshCount((count) => count + 1);
-            onRefresh();
-          },
-    [onRefresh],
-  );
-  const versionedMarkdownLinkRouting = useMemo(() => {
-    const localImage = markdownLinkRouting?.localImage;
-    if (localImage === undefined || refreshCount === 0) {
-      return markdownLinkRouting;
-    }
-    return {
-      ...markdownLinkRouting,
-      localImage: {
-        ...localImage,
-        resolveSrc: (...args: Parameters<typeof localImage.resolveSrc>) => {
-          const src = localImage.resolveSrc(...args);
-          return `${src}${src.includes("?") ? "&" : "?"}v=${refreshCount}`;
-        },
-      },
-    };
-  }, [markdownLinkRouting, refreshCount]);
   return (
-    <FilePreviewSurface
-      path={activePath}
-      download={
-        filePreview &&
-        state.kind !== "loading" &&
-        state.kind !== "not-found" &&
-        state.kind !== "error"
-          ? {
-              url: filePreview.url,
-              fileName:
-                (filePreview.name ?? activePath).split(/[\\/]/).at(-1) ??
-                activePath,
-            }
-          : null
-      }
-      copyPath={copyPath}
-      onSelectionAddToChat={onSelectionAddToChat}
-      onOpenInEditor={onOpenInEditor}
-      onRefresh={refresh}
-      isRefreshing={isRefreshing}
-      markdownLinkRouting={
-        state.kind === "ready" ? versionedMarkdownLinkRouting : undefined
-      }
-      statusLabel={statusLabel}
-      state={state}
-    />
+    <MarkdownLocalImageRecheckContext.Provider value={contentUpdatedAt}>
+      <FilePreviewSurface
+        path={activePath}
+        download={
+          filePreview &&
+          state.kind !== "loading" &&
+          state.kind !== "not-found" &&
+          state.kind !== "error"
+            ? {
+                url: filePreview.url,
+                fileName:
+                  (filePreview.name ?? activePath).split(/[\\/]/).at(-1) ??
+                  activePath,
+              }
+            : null
+        }
+        copyPath={copyPath}
+        onSelectionAddToChat={onSelectionAddToChat}
+        onOpenInEditor={onOpenInEditor}
+        onRefresh={onRefresh}
+        isRefreshing={isRefreshing}
+        markdownLinkRouting={
+          state.kind === "ready" ? markdownLinkRouting : undefined
+        }
+        statusLabel={statusLabel}
+        state={state}
+      />
+    </MarkdownLocalImageRecheckContext.Provider>
   );
 }
