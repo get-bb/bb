@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { createPushRegistrationController } from "./push-registration-controller";
-import type {
-  PushNotificationsModule,
-  PushPermissionState,
+import {
+  PUSH_TOKEN_TIMEOUT_MS,
+  type PushNotificationsModule,
+  type PushPermissionState,
 } from "./push-registration";
 import { createMemoryPushStorage, createPushStore } from "./push-store";
 import type { PushSubscriptionsApi } from "./push-subscriptions-api";
@@ -186,6 +187,42 @@ describe("createPushRegistrationController", () => {
     });
     await controller.sync(profile);
     expect(notifications.getExpoPushToken).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives up on a push token request that never settles, once per coalesced sync, and runs the next sync", async () => {
+    vi.useFakeTimers();
+    try {
+      const { controller, store, notifications, api } = setup();
+      const other = { ...profile, id: "p2", serverUrl: "https://b" };
+      store.setEnabled(other.id, true);
+      vi.mocked(notifications.getExpoPushToken)
+        .mockImplementationOnce(() => new Promise<string>(() => {}))
+        .mockResolvedValueOnce("tok");
+      const enable = controller.setEnabled(profile, true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(notifications.getExpoPushToken).toHaveBeenCalledOnce();
+      const hostSync = controller.sync(profile);
+      const otherSync = controller.sync(other);
+      await vi.advanceTimersByTimeAsync(PUSH_TOKEN_TIMEOUT_MS);
+      expect(await enable).toEqual({
+        action: "failed",
+        step: "token",
+        error: "No push token from Apple or Expo after 20 s",
+      });
+      expect(await hostSync).toMatchObject({ action: "failed", step: "token" });
+      expect(controller.getSnapshot().byProfileId.p1?.syncing).toBe(false);
+      expect(await otherSync).toEqual({
+        action: "registered",
+        expoPushToken: "tok",
+      });
+      expect(api.register).toHaveBeenCalledOnce();
+      expect(await controller.sync(profile)).toEqual({
+        action: "registered",
+        expoPushToken: "tok",
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
