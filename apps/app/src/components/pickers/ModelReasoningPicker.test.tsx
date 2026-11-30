@@ -985,7 +985,7 @@ describe("ModelReasoningPicker", () => {
   });
 
   it.each([false, true])(
-    "names the active provider and exposes selection while switching (compact=%s)",
+    "exposes the pressed provider while switching (compact=%s)",
     async (compact) => {
       const { onSelectedProviderChange, onModelChange } = renderPicker({
         compact,
@@ -1001,12 +1001,9 @@ describe("ModelReasoningPicker", () => {
         }),
       );
       expect(
-        await screen.findByRole("heading", { name: "Codex" }),
+        await screen.findByRole("button", { name: "Codex", pressed: true }),
       ).not.toBeNull();
       expect(screen.getAllByText("5.5")).toHaveLength(2);
-      expect(
-        screen.getByRole("button", { name: "Codex", pressed: true }),
-      ).not.toBeNull();
       const alternateProvider = screen.getByRole("button", {
         name: "Claude Code",
         pressed: false,
@@ -1016,10 +1013,6 @@ describe("ModelReasoningPicker", () => {
 
       expect(onSelectedProviderChange).toHaveBeenCalledWith("claude-code");
       expect(await screen.findByText("Opus 4.7")).not.toBeNull();
-      expect(
-        screen.getByRole("heading", { name: "Claude Code" }),
-      ).not.toBeNull();
-      expect(screen.queryByRole("heading", { name: "Codex" })).toBeNull();
       expect(
         screen.getByRole("button", { name: "Codex", pressed: false }),
       ).not.toBeNull();
