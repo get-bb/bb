@@ -5,28 +5,23 @@ import {
   shellReportPath,
   shellReportReady,
 } from "./native-shell";
+import { useNativeShellSafeArea } from "./native-shell-api";
 
 export function NativeShellReporter() {
   const shell = getNativeShell();
   const location = useLocation();
   const path = `${location.pathname}${location.search}`;
   const hasReportedReady = useRef(false);
+  const bottomInset = useNativeShellSafeArea()?.bottom ?? null;
 
   useEffect(() => {
-    if (shell === null || !shell.has("safe-area")) return;
+    if (bottomInset === null) return;
     const style = document.documentElement.style;
-    const applyBottomInset = (bottom: number) => {
-      style.setProperty("--bb-safe-area-bottom", `${bottom}px`);
-    };
-    applyBottomInset(shell.safeArea().bottom);
-    const unsubscribe = shell.subscribe((event) => {
-      if (event.type === "safe-area") applyBottomInset(event.safeArea.bottom);
-    });
+    style.setProperty("--bb-safe-area-bottom", `${bottomInset}px`);
     return () => {
-      unsubscribe();
       style.removeProperty("--bb-safe-area-bottom");
     };
-  }, [shell]);
+  }, [bottomInset]);
 
   useEffect(() => {
     if (shell === null || hasReportedReady.current) return;
