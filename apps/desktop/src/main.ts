@@ -106,6 +106,7 @@ import {
   DEFAULT_APPLICATION_MENU_ACCELERATORS,
   resolveApplicationMenuAccelerators,
 } from "./desktop-menu-shortcuts.js";
+import { registerWindowsMenuFocusGuard } from "./windows-menu-focus-guard.js";
 import {
   clearOwnedRuntimePidFile,
   reapStaleOwnedRuntime,
@@ -3069,6 +3070,11 @@ async function runDesktopApp(): Promise<void> {
     refreshRemoteSystemConfig?.();
     connectSessionRenewal?.renewIfDue();
   });
+  if (process.platform === "win32") {
+    app.on("web-contents-created", (_event, webContents) => {
+      registerWindowsMenuFocusGuard(webContents);
+    });
+  }
   app.on("browser-window-created", (_event, browserWindow) => {
     const webContentsId = browserWindow.webContents.id;
     windowCrashRecoveries.set(
