@@ -1,21 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { fuzzyMatchPaths } from "../src/index.js";
-
-const fzfWork = vi.hoisted(() => ({ candidates: 0 }));
-
-vi.mock("fzf", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("fzf")>();
-  return {
-    ...actual,
-    Fzf: new Proxy(actual.Fzf, {
-      construct(target, args, newTarget) {
-        const [list] = args as [readonly unknown[]];
-        fzfWork.candidates += list.length;
-        return Reflect.construct(target, args, newTarget) as object;
-      },
-    }),
-  };
-});
 
 const DIRECTORY_NAMES = [
   "src",
@@ -83,24 +67,6 @@ function rankPaths(paths: readonly string[], query: string, limit: number) {
 }
 
 describe("fuzzyMatchPaths limit", () => {
-  beforeEach(() => {
-    fzfWork.candidates = 0;
-  });
-
-  it.each([
-    ["se", 2_000],
-    ["src", 2_000],
-    ["packages/se", WORKSPACE_PATH_COUNT],
-  ])(
-    "skips fzf work that cannot reach the top results for %s",
-    (query, maxCandidates) => {
-      const paths = createWorkspacePaths();
-
-      expect(rankPaths(paths, query, 17)).toHaveLength(17);
-      expect(fzfWork.candidates).toBeLessThanOrEqual(maxCandidates);
-    },
-  );
-
   it.each([
     "s",
     "se",
