@@ -1,4 +1,8 @@
-import type { AvailableModel } from "@bb/domain";
+import type {
+  AvailableModel,
+  ProviderErrorInfo,
+  ProviderRateLimitState,
+} from "@bb/domain";
 import type { DeltaItemShape } from "@bb/provider-bridge-protocol";
 import { basename } from "node:path";
 import { z } from "zod";
@@ -35,6 +39,12 @@ type AcpCompactionOutcome =
   | { status: "skipped"; detail: string }
   | { status: "failed"; error: string };
 
+export interface AcpReplyFailure {
+  detail: string;
+  errorInfo: ProviderErrorInfo;
+  rateLimits: ProviderRateLimitState;
+}
+
 export interface AcpDialect {
   readonly id: string;
   toolIdentity?(event: AcpToolCallUpdateEvent): AcpToolIdentity | undefined;
@@ -59,6 +69,7 @@ export interface AcpDialect {
   presentModel?(model: AvailableModel): AvailableModel;
   readonly elicitationDescriptionIsHeading?: boolean;
   systemPromptParams?(instructions: string): Record<string, unknown>;
+  replyFailure?(reply: string, nowMs: number): AcpReplyFailure | undefined;
 }
 
 export interface AcpClientRequestOutcome {
@@ -486,6 +497,62 @@ export const FX_ACP_DIALECT: AcpDialect = {
   }),
 };
 
+const ANTIGRAVITY_QUOTA_NOTICE =
+  /(?:^|\n)⚠\uFE0F? (Individual quota reached\.[^\n]*?)\s*$/u;
+const ANTIGRAVITY_RESET_DURATION =
+  /Resets in (?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?\.?$/u;
+
+function antigravityResetDelayMs(notice: string): number | null {
+  const parts = ANTIGRAVITY_RESET_DURATION.exec(notice)?.slice(1) ?? [];
+  if (parts.every((part) => part === undefined)) {
+    return null;
+  }
+  const [days = 0, hours = 0, minutes = 0, seconds = 0] = parts.map((part) =>
+    part === undefined ? 0 : Number(part),
+  );
+  return (((days * 24 + hours) * 60 + minutes) * 60 + seconds) * 1_000;
+}
+
+function antigravityReplyFailure(
+  reply: string,
+  nowMs: number,
+): AcpReplyFailure | undefined {
+  const notice = ANTIGRAVITY_QUOTA_NOTICE.exec(reply)?.[1];
+  if (notice === undefined) {
+    return undefined;
+  }
+  const resetDelayMs = antigravityResetDelayMs(notice);
+  return {
+    detail: notice,
+    errorInfo: {
+      category: "rate-limit",
+      providerCode: "individual_quota_reached",
+      httpStatusCode: null,
+    },
+    rateLimits: {
+      providerId: "acp-antigravity",
+      status: "blocked",
+      kind: "subscription-window",
+      windows: [
+        {
+          providerKey: "individual-quota",
+          label: "Individual quota",
+          status: "blocked",
+          resetsAtMs: resetDelayMs === null ? null : nowMs + resetDelayMs,
+        },
+      ],
+      reachedReason: null,
+      overageStatus: null,
+      overageReason: null,
+    },
+  };
+}
+
+export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
+  id: "antigravity",
+  replyFailure: antigravityReplyFailure,
+};
+
 const BUILT_IN_DIALECTS: readonly AcpDialect[] = [
   GENERIC_ACP_DIALECT,
   CURSOR_ACP_DIALECT,
@@ -493,6 +560,7 @@ const BUILT_IN_DIALECTS: readonly AcpDialect[] = [
   OMP_ACP_DIALECT,
   OPENCODE_ACP_DIALECT,
   FX_ACP_DIALECT,
+  ANTIGRAVITY_ACP_DIALECT,
 ];
 
 const DIALECTS_BY_ID = new Map<string, AcpDialect>(
@@ -512,6 +580,7 @@ export function registerAcpDialect(dialect: AcpDialect): void {
 }
 
 const DIALECT_IDS_BY_COMMAND: Readonly<Record<string, string>> = {
+  agy: ANTIGRAVITY_ACP_DIALECT.id,
   "cursor-agent": CURSOR_ACP_DIALECT.id,
   fx: FX_ACP_DIALECT.id,
   grok: GROK_ACP_DIALECT.id,

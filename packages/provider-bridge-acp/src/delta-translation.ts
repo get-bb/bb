@@ -77,6 +77,8 @@ interface AcpDeltaTranslationContext {
   threadId?: string;
 }
 
+const REPLY_TAIL_MAX_CHARS = 2_000;
+
 export interface AcpDeltaTranslatorOptions {
   cwd?: string | undefined;
   dialect?: AcpDialect | undefined;
@@ -179,6 +181,7 @@ export function createAcpDeltaTranslator(
   const mergedToolCalls = new Map<string, AcpOpenToolCall>();
   const fileExistence = new Map<string, Map<string, boolean | undefined>>();
   const filesAddedThisTurn = new Set<string>();
+  let turnReplyTail = "";
 
   function noteEditedPaths(key: string, event: AcpToolCallUpdateEvent): void {
     const fileCreatedThisTurn = options.fileCreatedThisTurn;
@@ -736,6 +739,7 @@ export function createAcpDeltaTranslator(
         if (text === undefined) {
           return suppressedUnhandled(rawEvent);
         }
+        turnReplyTail = (turnReplyTail + text).slice(-REPLY_TAIL_MAX_CHARS);
         return [
           closeThoughtStream(),
           {
@@ -1032,6 +1036,25 @@ export function createAcpDeltaTranslator(
     stopReason: AcpStopReason,
     context: AcpDeltaTranslationContext | undefined,
   ): ThreadDelta[] {
+    const reply = turnReplyTail;
+    turnReplyTail = "";
+    const failure =
+      stopReason === "end_turn"
+        ? dialect.replyFailure?.(reply, Date.now())
+        : undefined;
+    if (failure !== undefined) {
+      return [
+        ...flushOpenTurnWork(context, "failed"),
+        { kind: "provider.rateLimits", rateLimits: failure.rateLimits },
+        {
+          kind: "provider.error",
+          message: "Provider error",
+          detail: failure.detail,
+          errorInfo: failure.errorInfo,
+          settlesTurn: true,
+        },
+      ];
+    }
     const status = turnStatusForStopReason(stopReason);
     const notice = stopReasonNotice(stopReason);
     return [
@@ -1087,6 +1110,7 @@ export function createAcpDeltaTranslator(
         const closed = flushOpenTurnWork(context, "interrupted");
         clearThreadCalls(context);
         filesAddedThisTurn.clear();
+        turnReplyTail = "";
         return [...closed, { kind: "turn.open" }];
       }
 
@@ -1097,6 +1121,7 @@ export function createAcpDeltaTranslator(
         if (!params.success) {
           return [];
         }
+        turnReplyTail = "";
         return flushOpenTurnWork(context, "interrupted");
       }
 

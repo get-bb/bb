@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ANTIGRAVITY_ACP_DIALECT,
   CURSOR_ACP_DIALECT,
   GENERIC_ACP_DIALECT,
   GROK_ACP_DIALECT,
@@ -70,7 +71,14 @@ describe("registerAcpDialect", () => {
 
   it("refuses an empty id and every id the bridge ships", () => {
     expect(() => registerAcpDialect({ id: " " })).toThrow("non-empty id");
-    for (const id of ["acp", "cursor", "grok", "omp", "opencode"]) {
+    for (const id of [
+      "acp",
+      "antigravity",
+      "cursor",
+      "grok",
+      "omp",
+      "opencode",
+    ]) {
       expect(() => registerAcpDialect({ id })).toThrow(
         `ACP dialect id "${id}" is reserved by a built-in dialect.`,
       );
@@ -380,6 +388,52 @@ describe("grok session context _meta", () => {
     ).toEqual({ used: 12 });
     expect(
       grokContextUsageFromPromptResult({ stopReason: "end_turn" }),
+    ).toBeUndefined();
+  });
+});
+
+describe("antigravity dialect", () => {
+  const NOW_MS = 1_000_000;
+
+  it("is the dialect for the agy command", () => {
+    expect(resolveAcpDialect({ command: "/home/me/.local/bin/agy" })).toBe(
+      ANTIGRAVITY_ACP_DIALECT,
+    );
+  });
+
+  it.each([
+    ["Resets in 45s.", 45_000],
+    ["Resets in 2m.", 120_000],
+    ["Resets in 1d2h.", 26 * 3_600_000],
+    ["Resets in 3h6m59s.", ((3 * 60 + 6) * 60 + 59) * 1_000],
+  ])("reads the reset from %s", (reset, delayMs) => {
+    const failure = ANTIGRAVITY_ACP_DIALECT.replyFailure?.(
+      `⚠ Individual quota reached. Please upgrade your subscription to increase your limits. ${reset}\n`,
+      NOW_MS,
+    );
+
+    expect(failure?.rateLimits.windows[0]?.resetsAtMs).toBe(NOW_MS + delayMs);
+  });
+
+  it("reports the quota without a reset time when the notice gives none", () => {
+    const failure = ANTIGRAVITY_ACP_DIALECT.replyFailure?.(
+      "⚠ Individual quota reached.",
+      NOW_MS,
+    );
+
+    expect(failure?.errorInfo.category).toBe("rate-limit");
+    expect(failure?.rateLimits.windows[0]?.resetsAtMs).toBeNull();
+  });
+
+  it("ignores replies that do not end with the notice", () => {
+    expect(
+      ANTIGRAVITY_ACP_DIALECT.replyFailure?.("All tests passed.\n", NOW_MS),
+    ).toBeUndefined();
+    expect(
+      ANTIGRAVITY_ACP_DIALECT.replyFailure?.(
+        "agy prints ⚠ Individual quota reached. Resets in 3h.",
+        NOW_MS,
+      ),
     ).toBeUndefined();
   });
 });

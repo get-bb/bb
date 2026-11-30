@@ -1,6 +1,6 @@
 import path from "node:path";
 import { homedir } from "node:os";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { threadScope, turnScope, type ThreadEvent } from "@bb/domain";
 import type { ProviderRuntimeEvent } from "@bb/provider-bridge-protocol/bridge-kit";
 import { createDeltaAssembler } from "@bb/provider-bridge-protocol/assembler";
@@ -3240,6 +3240,126 @@ describe("acp delta translation (dialects)", () => {
     ).toMatchObject({
       type: "item/started",
       item: { type: "toolCall", tool: "AskUserQuestion", server: "bb" },
+    });
+  });
+
+  describe("Antigravity quota notice", () => {
+    const NOW_MS = Date.UTC(2026, 10, 30, 0, 20, 1);
+    const QUOTA_NOTICE =
+      "\n⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 3h6m59s.\n";
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    function finishReply(
+      dialectId: string,
+      reply: string,
+      stopReason = "end_turn",
+    ) {
+      vi.spyOn(Date, "now").mockReturnValue(NOW_MS);
+      const harness = dialectHarness(dialectId);
+      const events = [
+        ...harness.translate(
+          updateEvent({
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: reply },
+          }),
+        ),
+        ...harness.translate(turnCompletedEvent(stopReason)),
+      ];
+      return { harness, events };
+    }
+
+    function turnStatus(events: ThreadEvent[]) {
+      return events.flatMap((event) =>
+        event.type === "turn/completed" ? [event.status] : [],
+      );
+    }
+
+    it("fails the turn with a rate limit that resets after the stated wait", () => {
+      const { harness, events } = finishReply("antigravity", QUOTA_NOTICE);
+
+      expect(completedItems(events)).toEqual([
+        expect.objectContaining({ type: "agentMessage", text: QUOTA_NOTICE }),
+      ]);
+      expect(events).toContainEqual(
+        expect.objectContaining({
+          type: "provider/rateLimits/updated",
+          rateLimits: expect.objectContaining({
+            status: "blocked",
+            kind: "subscription-window",
+            windows: [
+              expect.objectContaining({
+                status: "blocked",
+                resetsAtMs: NOW_MS + ((3 * 60 + 6) * 60 + 59) * 1_000,
+              }),
+            ],
+          }),
+        }),
+      );
+      expect(events).toContainEqual(
+        expect.objectContaining({
+          type: "provider/error",
+          detail:
+            "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 3h6m59s.",
+          errorInfo: {
+            category: "rate-limit",
+            providerCode: "individual_quota_reached",
+            httpStatusCode: null,
+          },
+        }),
+      );
+      expect(turnStatus(events)).toEqual(["failed"]);
+      expect(harness.openTurnId()).toBe("");
+    });
+
+    it("fails the turn when the notice ends a reply that did other work first", () => {
+      const { events } = finishReply(
+        "antigravity",
+        `Re-running the failed job now.${QUOTA_NOTICE}`,
+      );
+
+      expect(turnStatus(events)).toEqual(["failed"]);
+    });
+
+    it("completes the turn when the reply only quotes the notice", () => {
+      const { events } = finishReply(
+        "antigravity",
+        `${QUOTA_NOTICE}That was the notice agy printed yesterday.\n`,
+      );
+
+      expect(turnStatus(events)).toEqual(["completed"]);
+      expect(events.some((event) => event.type === "provider/error")).toBe(
+        false,
+      );
+    });
+
+    it("keeps the turn interrupted when the user cancelled it", () => {
+      const { events } = finishReply("antigravity", QUOTA_NOTICE, "cancelled");
+
+      expect(turnStatus(events)).toEqual(["interrupted"]);
+    });
+
+    it("leaves other agents' replies alone", () => {
+      const { events } = finishReply("acp", QUOTA_NOTICE);
+
+      expect(turnStatus(events)).toEqual(["completed"]);
+    });
+
+    it("forgets a notice from an earlier turn", () => {
+      const { harness } = finishReply("antigravity", QUOTA_NOTICE, "cancelled");
+      harness.translate(turnStartedEvent());
+      harness.translate(
+        updateEvent({
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text: "Done." },
+        }),
+      );
+
+      expect(
+        turnStatus(harness.translate(turnCompletedEvent("end_turn"))),
+      ).toEqual(["completed"]);
     });
   });
 });
