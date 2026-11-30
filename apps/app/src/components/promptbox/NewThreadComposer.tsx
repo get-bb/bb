@@ -745,8 +745,6 @@ async function submitNewThreadRequest({
   isSubmittingRef.current = true;
   setIsSubmitting(true);
   setAttachmentError(null);
-  // Only failures: the server's thread_created already counts every thread
-  // that starts.
   try {
     await sendPromptDraft(promptDraft, submittedDraft, async () => {
       await onSubmit(request);
