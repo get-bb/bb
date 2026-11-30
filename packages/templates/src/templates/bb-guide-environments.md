@@ -147,7 +147,10 @@ Making your repo work with bb:
                                           live or stopping. The command returns with cleanup
                                           requested; lifecycle becomes destroyed only after
                                           provider removal completes. Unarchiving one of its
-                                          threads before removal starts cancels the request
+                                          threads before removal starts cancels the request.
+                                          Fails with environment_needs_recovery (HTTP 409)
+                                          once teardown needs recovery; run
+                                          bb environment cleanup <id> --recover instead
   bb environment cleanup <id>             Remove an unused provider-managed environment now
     --recover                             After inspection, acknowledge interrupted hooks and
                                           retry failed cleanup (Linux and macOS same-user process guard)
