@@ -134,7 +134,7 @@ describe("acp file change kinds", () => {
     return item.changes;
   }
 
-  it("reads Cursor's /dev/null diff as a new file and drops its header line", () => {
+  it("reads an agent's /dev/null diff as a new file and drops its header line", () => {
     expect(
       fileChangesFor([
         {
@@ -1226,7 +1226,7 @@ describe("acp delta translation (moved from the legacy adapter suite)", () => {
     expect(countChangedLines(change?.diff)).toEqual({ added: 1, removed: 1 });
   });
 
-  it("keeps a Cursor edit in one file-change lifecycle when the final diff supplies its path", () => {
+  it("keeps an edit in one file-change lifecycle when the final diff supplies its path", () => {
     const harness = startedHarness();
     const turnId = harness.openTurnId();
 
@@ -2254,7 +2254,7 @@ describe("acp delta translation (raw payloads and real results)", () => {
     ]);
   });
 
-  it("reports the exit code and stderr Cursor sent, not a status guess", () => {
+  it("reports the exit code and stderr the agent sent, not a status guess", () => {
     const events = startedHarness().translate(
       updateEvent({
         sessionUpdate: "tool_call",
@@ -3096,16 +3096,17 @@ describe("acp delta translation (dialects)", () => {
     });
   });
 
-  it("opens a Cursor task call as a delegation and takes the report's detail", () => {
-    const harness = dialectHarness("cursor");
+  it("opens a sub-agent call as a delegation and takes a later report's detail", () => {
+    const harness = dialectHarness("grok");
     const opened = harness.translate(
       updateEvent({
         sessionUpdate: "tool_call",
         toolCallId: "call-task",
-        title: "Task: Subagent task",
+        title: "spawn_subagent",
         kind: "other",
         status: "pending",
-        rawInput: { _toolName: "task" },
+        rawInput: { description: "Subagent task" },
+        _meta: { "x.ai/tool": { name: "spawn_subagent", kind: "other" } },
       }),
     );
     expect(opened[0]).toMatchObject({
@@ -3164,15 +3165,16 @@ describe("acp delta translation (dialects)", () => {
   });
 
   it("ignores a delegation report for a call that already settled", () => {
-    const harness = dialectHarness("cursor");
+    const harness = dialectHarness("grok");
     harness.translate(
       updateEvent({
         sessionUpdate: "tool_call",
         toolCallId: "call-task",
-        title: "Task: Subagent task",
+        title: "spawn_subagent",
         kind: "other",
         status: "completed",
-        rawInput: { _toolName: "task" },
+        rawInput: { description: "Subagent task" },
+        _meta: { "x.ai/tool": { name: "spawn_subagent", kind: "other" } },
       }),
     );
 
@@ -3222,8 +3224,37 @@ describe("acp delta translation (dialects)", () => {
     });
   });
 
+  it("draws grok's ask_user_question call as a question", () => {
+    expect(
+      dialectHarness("grok").translate(
+        updateEvent({
+          sessionUpdate: "tool_call",
+          toolCallId: "call-ask",
+          title: "ask_user_question",
+          status: "pending",
+          rawInput: { questions: [{ question: "Tabs or spaces?" }] },
+          _meta: { "x.ai/tool": { name: "ask_user_question" } },
+        }),
+      )[0],
+    ).toMatchObject({
+      type: "item/started",
+      item: {
+        type: "toolCall",
+        tool: "ask_user_question",
+        presentation: {
+          label: {
+            pending: "Asking a question",
+            completed: "Asked a question",
+          },
+          icon: { glyph: "MessageQuestion" },
+          title: "Tabs or spaces?",
+        },
+      },
+    });
+  });
+
   it("keeps a bb-injected tool binding ahead of the dialect", () => {
-    const harness = dialectHarness("cursor");
+    const harness = dialectHarness("grok");
     harness.translator.configureInjectedTools([{ name: "AskUserQuestion" }]);
     harness.translator.noteInjectedToolCall(THREAD_ID, "AskUserQuestion");
     expect(
@@ -3234,7 +3265,7 @@ describe("acp delta translation (dialects)", () => {
           title: "MCP: AskUserQuestion",
           kind: "other",
           status: "pending",
-          rawInput: { _toolName: "task" },
+          _meta: { "x.ai/tool": { name: "spawn_subagent", kind: "other" } },
         }),
       )[0],
     ).toMatchObject({

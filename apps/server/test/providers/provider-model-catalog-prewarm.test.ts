@@ -37,12 +37,7 @@ import { setServerMoveFrozen } from "../../src/services/server-move/freeze-state
 const BASE_NOW = 1_800_000_000_000;
 const HOUR = 60 * 60_000;
 const PASS_FINISHED = "Provider model catalog prewarm pass finished";
-const ALWAYS_VISIBLE_PROVIDER_IDS = [
-  "acp-cursor",
-  "claude-code",
-  "codex",
-  "pi",
-];
+const ALWAYS_VISIBLE_PROVIDER_IDS = ["acp-grok", "claude-code", "codex", "pi"];
 
 type RpcCommand = HostDaemonOnlineRpcRequestMessage["command"];
 type ListModelsCommand = Extract<RpcCommand, { type: "provider.list_models" }>;
@@ -306,7 +301,7 @@ describe("provider model catalog prewarm", () => {
       const responder = registerResponder(harness, {
         ...host,
         listModels: (command) =>
-          command.providerId === "acp-cursor"
+          command.providerId === "acp-grok"
             ? errorAnswer("command_failed")
             : catalogAnswer(modelList(`${command.providerId}-model`)),
       });
@@ -317,7 +312,7 @@ describe("provider model catalog prewarm", () => {
         });
       await read("claude-code");
       clock.now = BASE_NOW - HOUR;
-      for (const providerId of ["codex", "acp-cursor", "catalog-probe"]) {
+      for (const providerId of ["codex", "acp-grok", "catalog-probe"]) {
         await read(providerId);
       }
       probe.dispose();

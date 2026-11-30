@@ -898,7 +898,7 @@ describe("ModelReasoningPicker", () => {
     const { onSelectedProviderChange } = renderPicker({
       pickerProviderOptions: [
         ...providerOptions,
-        { value: "cursor", label: "Cursor" },
+        { value: "acp-grok", label: "Grok Build" },
       ],
     });
     const trigger = screen.getByRole("button", {
@@ -911,7 +911,7 @@ describe("ModelReasoningPicker", () => {
         target: trigger,
       }),
     ).toBe(true);
-    expect(onSelectedProviderChange).toHaveBeenCalledWith("cursor");
+    expect(onSelectedProviderChange).toHaveBeenCalledWith("acp-grok");
   });
 
   it("stays open while changing both the model and reasoning effort", () => {
@@ -1301,7 +1301,7 @@ describe("ModelReasoningPicker", () => {
       providerRouting: { hostId: "h1" },
       pickerProviderOptions: [
         { value: "codex", label: "Codex" },
-        { value: "cursor", label: "Cursor" },
+        { value: "acp-grok", label: "Grok Build" },
         { value: "pi", label: "Pi" },
       ],
     });

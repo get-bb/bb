@@ -32,7 +32,6 @@ function readyHealth(providerId: string): ProviderHealth {
 const INSTALLED_ONLY_PROVIDER_IDS = new Set([
   "acp-opencode",
   "acp-omp",
-  "acp-grok",
   "acp-hermes-agent",
   "acp-antigravity",
   "acp-fx",
@@ -68,7 +67,7 @@ describe("getProviderStates", () => {
         "codex",
         "claude-code",
         "pi",
-        "acp-cursor",
+        "acp-grok",
       ]);
       expect(result.providers).toEqual(
         expect.arrayContaining([
@@ -283,8 +282,8 @@ describe("getProviderStates", () => {
         "codex",
         "claude-code",
         "pi",
-        "acp-cursor",
         "acp-opencode",
+        "acp-grok",
       ]);
       expect(result.providers[0]).toMatchObject({
         providerId: "codex",
@@ -330,7 +329,6 @@ describe("getProviderStates", () => {
         [
           "acp-antigravity",
           "acp-fx",
-          "acp-cursor",
           "acp-grok",
           "acp-hermes-agent",
           "acp-omp",
@@ -344,8 +342,8 @@ describe("getProviderStates", () => {
         "codex",
         "claude-code",
         "pi",
-        "acp-cursor",
         "acp-opencode",
+        "acp-grok",
       ]);
     });
   });
@@ -360,7 +358,11 @@ describe("getProviderStates", () => {
           sessionId: session.id,
           handle: async (request) => {
             if (request.command.type === "provider.health") {
-              await new Promise((resolve) => setTimeout(resolve, 5));
+              // Hermes answers slowest, so whichever caller asks second
+              // still finds the first caller's check in flight.
+              const delayMs =
+                request.command.providerId === "acp-hermes-agent" ? 50 : 5;
+              await new Promise((resolve) => setTimeout(resolve, delayMs));
               return {
                 ok: true,
                 result: {
@@ -393,7 +395,7 @@ describe("getProviderStates", () => {
             request.command.providerId === "acp-hermes-agent",
         );
         expect(hermesChecks).toHaveLength(1);
-        expect(responder.requests).toHaveLength(10);
+        expect(responder.requests).toHaveLength(9);
         expect(states.providers.map((provider) => provider.providerId)).toEqual(
           listed.map((provider) => provider.id),
         );
@@ -494,7 +496,7 @@ describe("getProviderStates", () => {
             .filter((provider) => provider.internal_DO_NOT_USE_guidedSignIn)
             .map((provider) => provider.providerId)
             .sort(),
-        ).toStrictEqual(["acp-cursor", "claude-code", "codex"]);
+        ).toStrictEqual(["claude-code", "codex"]);
         expect(
           result.providers.find((provider) => provider.providerId === "pi")
             ?.internal_DO_NOT_USE_guidedSignIn,
@@ -677,7 +679,7 @@ describe("getProviderStates", () => {
 
       expect(result.providers[0]?.providerId).toBe("codex");
       expect(primaryCalls).toBe(0);
-      expect(healthCwds).toEqual(Array(10).fill(environment.path));
+      expect(healthCwds).toEqual(Array(9).fill(environment.path));
     });
   });
 });

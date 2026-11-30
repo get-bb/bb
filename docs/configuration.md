@@ -773,8 +773,8 @@ bb plugin config provider-acp set customAgents '[
 
 Each entry needs `id` (lowercase letters, digits, and dashes), `displayName`,
 and `command`. bb derives the provider id `acp-<id>`, which never changes once
-a thread has used it. `cursor` is reserved; an entry with an id bb lists only
-where the agent is installed (`opencode`, `omp`, `grok`, `hermes-agent`,
+a thread has used it. `grok` is reserved; an entry with an id bb lists only
+where the agent is installed (`opencode`, `omp`, `hermes-agent`,
 `antigravity`, `fx`)
 replaces the shipped agent and keeps its `nativeSkillRoots` unless it sets its
 own. Optional fields: `args`, `env`, `cwd`, `modelCli` (CLI model listing and
@@ -783,8 +783,8 @@ selection), `reasoningCli` (launch-time reasoning flags), `nativeReasoning`
 (`{"user": [...], "project": [...]}` relative paths; an entry is a path or
 `{"path": ..., "recursive": true, "ancestors": true}`), `permissionCli`
 (permission-mode launch flags), `supportsManualCompaction` (bb hides
-`/compact` otherwise), `providerUsage`, and `dialect` (`cursor`, `opencode`,
-`omp`, or `grok`).
+`/compact` otherwise), `providerUsage`, and `dialect` (`grok`, `opencode`,
+`omp`, or `fx`).
 
 Changes apply immediately, with no restart. A custom agent's command is local
 code execution and only works with a co-located daemon. The `customAcpAgents`
@@ -816,8 +816,8 @@ restart bb. `bb-app config list` prints the entries.
 }
 ```
 
-`providerId` accepts `codex`, `claude-code`, `pi`, `acp-cursor`, or any
-`acp-*` provider id. `displayName` is optional. bb skips an invalid entry with
+`providerId` accepts `codex`, `claude-code`, `pi`, or any `acp-*` provider
+id. `displayName` is optional. bb skips an invalid entry with
 a warning. Entries appear after the provider's own catalog in the model picker
 and `bb provider models`; the provider catalog wins on an id collision, and
 `streamerMode` hides them. An entry only makes the id selectable:
@@ -882,7 +882,6 @@ declare:
 | Codex        | `~/.agents/skills`, `$CODEX_HOME/skills`                                                                                                      | `.agents/skills` from the repository root to the current directory, plus `.codex/skills`                                                                                                         |
 | Claude Code  | `$CLAUDE_CONFIG_DIR/skills` or `~/.claude/skills`, plus enabled plugin skills                                                                 | `.claude/skills` from the repository root to the current directory, plus enabled plugin skills                                                                                                   |
 | Pi           | `~/.pi/agent/skills`, `~/.agents/skills`                                                                                                      | `.pi/skills` in the workspace; `.agents/skills` from the repository root to the current directory                                                                                                |
-| Cursor       | `~/.cursor/skills`, `~/.agents/skills`, `~/.claude/skills`, `~/.codex/skills`                                                                 | The same four roots in the workspace                                                                                                                                                             |
 | OpenCode     | `~/.config/opencode/skills`, `~/.claude/skills`, `~/.agents/skills`                                                                           | `.opencode/skills`, `.claude/skills`, and `.agents/skills` from the repository root to the current directory                                                                                     |
 | omp          | The active `~/.omp/.../agent` roots and supported Pi, Agents, Claude, Codex, and OpenCode roots                                               | `.omp/skills` and the supported compatibility roots from the repository root to the current directory                                                                                            |
 | Grok Build   | `$GROK_HOME/skills` or `~/.grok/skills`, plus `~/.agents/skills`, `~/.claude/skills`, `~/.cursor/skills`                                      | The same four roots from the repository root to the current directory                                                                                                                            |
@@ -892,7 +891,7 @@ declare:
 
 OpenCode also uses `$OPENCODE_CONFIG_DIR/skills`. Pi and omp use
 `$PI_CODING_AGENT_DIR`; omp selects its profile with `$OMP_PROFILE` or
-`$PI_PROFILE`. Cursor and Hermes roots are scanned recursively, and Pi finds
+`$PI_PROFILE`. Grok Build and Hermes roots are scanned recursively, and Pi finds
 skills at any depth under its roots. Pi settings
 and packages, omp's `skills.customDirectories`, Hermes' `skills.external_dirs`,
 and Grok's `[skills].paths` in `config.toml` add paths; Grok also reads enabled

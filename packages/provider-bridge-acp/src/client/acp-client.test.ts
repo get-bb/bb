@@ -162,7 +162,7 @@ describe("message handling", () => {
     const wakes: unknown[] = [];
     const peer = scriptedPeer({
       requests: {
-        "cursor/task": (params) => ({ accepted: params }),
+        "_vendor/task": (params) => ({ accepted: params }),
       },
       notifications: {
         "_x.ai/sessions/changed": (params) => wakes.push(params),
@@ -176,7 +176,7 @@ describe("message handling", () => {
     peer.feed({
       jsonrpc: "2.0",
       id: 9,
-      method: "cursor/task",
+      method: "_vendor/task",
       params: { agentId: "a1" },
     });
     await peer.nextWritten(1);

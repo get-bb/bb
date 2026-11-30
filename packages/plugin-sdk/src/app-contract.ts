@@ -4197,7 +4197,7 @@ export interface PluginProviderIconRegistration {
   providerKind: "agent" | "machine" | "environment";
   /**
    * The provider this mark is for — the id bb knows the provider by (the
-   * provider declaration's id, e.g. `codex` or `acp-cursor`), not the plugin
+   * provider declaration's id, e.g. `codex` or `acp-grok`), not the plugin
    * id. Letters, digits, `-`, `_`.
    */
   providerId: string;

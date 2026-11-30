@@ -127,7 +127,7 @@ const DEFAULT_PROVIDER_ROSTER: ReadonlyMap<string, ProviderInfo> = new Map(
   [
     makeProviderInfo({ id: "codex", displayName: "Codex" }),
     makeProviderInfo({ id: "claude-code", displayName: "Claude Code" }),
-    makeProviderInfo({ id: "acp-cursor", displayName: "Cursor" }),
+    makeProviderInfo({ id: "acp-grok", displayName: "Grok Build" }),
   ].map((provider) => [provider.id, provider]),
 );
 
@@ -665,8 +665,8 @@ describe("SkillsOverview", () => {
           }),
           makeSkill({
             id: `skill_${"c".repeat(64)}`,
-            name: "cursor-skill",
-            providers: ["acp-cursor"],
+            name: "grok-skill",
+            providers: ["acp-grok"],
           }),
         ]}
         isLoading={false}
@@ -680,13 +680,13 @@ describe("SkillsOverview", () => {
     fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Shared" }));
     expect(await screen.findByText("shared-skill")).toBeTruthy();
     expect(screen.queryByText("bb-skill")).toBeNull();
-    expect(screen.queryByText("cursor-skill")).toBeNull();
+    expect(screen.queryByText("grok-skill")).toBeNull();
 
     fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Shared" }));
     fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Codex" }));
     expect(await screen.findByText("shared-skill")).toBeTruthy();
     expect(screen.queryByText("bb-skill")).toBeNull();
-    expect(screen.queryByText("cursor-skill")).toBeNull();
+    expect(screen.queryByText("grok-skill")).toBeNull();
   });
 
   it("shows provider skills when the library has no bb skills", async () => {
@@ -1506,14 +1506,14 @@ describe("SkillDetailDialogView", () => {
     {
       skill: makeSkill({
         name: "pstack:poteto",
-        providers: ["acp-cursor", "claude-code"],
+        providers: ["acp-grok", "claude-code"],
         scope: "plugin",
         pluginId: "pstack",
         manageable: false,
       }),
       accessibleLabel:
-        "pstack:poteto is included with Pstack plugin, read by Claude Code, Cursor",
-      tooltipName: "Pstack plugin, read by Claude Code, Cursor.",
+        "pstack:poteto is included with Pstack plugin, read by Claude Code, Grok Build",
+      tooltipName: "Pstack plugin, read by Claude Code, Grok Build.",
       providerIcon: "shared",
     },
   ])("presents $skill.name as plugin-provided", async (example) => {

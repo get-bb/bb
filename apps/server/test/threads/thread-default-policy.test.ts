@@ -81,7 +81,6 @@ describe("resolveCreateThreadExecutionDefaults", () => {
       providerFallbackCandidates: [
         "claude-code",
         "pi",
-        "acp-cursor",
         "acp-opencode",
         "acp-omp",
         "acp-grok",
@@ -106,7 +105,6 @@ describe("resolveCreateThreadExecutionDefaults", () => {
       "pi",
       "claude-code",
       "codex",
-      "acp-cursor",
       "acp-opencode",
       "acp-omp",
       "acp-grok",
@@ -151,7 +149,6 @@ describe("resolveCreateThreadExecutionDefaults", () => {
     ).toEqual([
       "pi",
       "claude-code",
-      "acp-cursor",
       "acp-opencode",
       "acp-omp",
       "acp-grok",
@@ -225,7 +222,6 @@ describe("resolveCreateThreadExecutionDefaults", () => {
       providerId: "claude-code",
       providerFallbackCandidates: [
         "pi",
-        "acp-cursor",
         "acp-opencode",
         "acp-omp",
         "acp-grok",

@@ -130,33 +130,14 @@ function isolatePi(root, env) {
   };
 }
 
-function isolateCursor(root, env) {
-  const real =
-    env.CURSOR_CONFIG_DIR ??
-    (env.XDG_CONFIG_HOME ? join(env.XDG_CONFIG_HOME, "cursor") : null) ??
-    join(homedir(), ".cursor");
-  const config = join(root, "cursor-config");
-  copyIfPresent(real, config, ["cli-config.json"]);
-  const data = join(root, "cursor-data");
-  mkdirSync(data, { recursive: true });
-  const skillManifest = join(
-    homedir(),
-    ".cursor",
-    "skills-cursor",
-    ".sync-manifest.json",
-  );
-  const manifestBefore = existsSync(skillManifest)
-    ? readFileSync(skillManifest)
-    : null;
+function isolateGrok(root, env) {
+  const real = env.GROK_HOME?.trim() || join(homedir(), ".grok");
+  const grokHome = join(root, "grok-home");
+  copyIfPresent(real, grokHome, ["auth.json", "config.toml", "agent_id"]);
   return {
-    env: { CURSOR_CONFIG_DIR: config, CURSOR_DATA_DIR: data },
-    finish: async () => {
-      if (manifestBefore === null) {
-        rmSync(skillManifest, { force: true });
-      } else {
-        writeFileSync(skillManifest, manifestBefore);
-      }
-    },
+    env: { GROK_HOME: grokHome },
+    finish: async () =>
+      writeBackIfChanged(join(grokHome, "auth.json"), join(real, "auth.json")),
   };
 }
 
@@ -278,8 +259,8 @@ export async function isolateAgentState(providerId, env, directories) {
       ? isolateCodex(root, env)
       : providerId === "pi"
         ? isolatePi(root, env)
-        : providerId === "acp-cursor"
-          ? isolateCursor(root, env)
+        : providerId === "acp-grok"
+          ? isolateGrok(root, env)
           : providerId === "acp-opencode"
             ? await isolateOpenCode(root, env, directories)
             : providerId === "claude-code"
