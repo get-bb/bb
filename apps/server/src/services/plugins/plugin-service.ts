@@ -1647,6 +1647,17 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
           return { thread: buildThreadDto(thread) };
         });
       },
+      emitThreadCompacted(threadId, sequence) {
+        emitThreadEvent("experimental_thread.compacted", () => {
+          const thread = getThread(deps.db, threadId);
+          return thread === null
+            ? null
+            : {
+                thread: buildThreadDto(thread),
+                sequence,
+              };
+        });
+      },
       emitInteractionPending(thread, interaction) {
         emitThreadEvent("interaction.pending", () => ({
           thread: buildThreadDto(thread),

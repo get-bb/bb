@@ -86,6 +86,7 @@ function recordQueuedAnnouncements(): ThreadQueuedMessage[] {
     emitThreadArchived: () => {},
     emitThreadDeleted: () => {},
     emitThreadRead: () => {},
+    emitThreadCompacted: () => {},
     emitInteractionPending: () => {},
     emitMessageQueued: (entry) => announced.push(entry),
     emitMessageDispatched: () => {},

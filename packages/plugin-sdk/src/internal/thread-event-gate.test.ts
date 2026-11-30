@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createThreadEventGate } from "./thread-event-gate.js";
+import { createThreadEventGate, threadOfEvent } from "./thread-event-gate.js";
+import { makeThreadResponse } from "../testing/fixtures.js";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -103,5 +104,14 @@ describe("thread event gate", () => {
     test.flush();
 
     expect(test.delivered).toEqual(["failed"]);
+  });
+});
+
+describe("thread of event", () => {
+  it("gates experimental_thread.compacted by the thread it carries", () => {
+    const thread = makeThreadResponse({ id: "thr_compacted" });
+    expect(
+      threadOfEvent("experimental_thread.compacted", { thread, sequence: 3 }),
+    ).toEqual({ threadId: "thr_compacted", createdAt: thread.createdAt });
   });
 });

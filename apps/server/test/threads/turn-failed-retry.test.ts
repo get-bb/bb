@@ -90,6 +90,7 @@ function recordTurnFailedAnnouncements(): string[] {
     emitThreadArchived: () => {},
     emitThreadDeleted: () => {},
     emitThreadRead: () => {},
+    emitThreadCompacted: () => {},
     emitInteractionPending: () => {},
     emitMessageQueued: () => {},
     emitMessageDispatched: () => {},

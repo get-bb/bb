@@ -59,6 +59,7 @@ import {
 import { finishThreadLifecycle } from "../services/threads/lifecycle/finish.js";
 import { deferAfterResponse } from "../services/lib/response-deferral.js";
 import { runtimeErrorLogFields } from "../services/lib/error-log-fields.js";
+import { emitPluginThreadCompacted } from "../services/plugins/plugin-thread-events.js";
 import { dropSettledThreadSessionOptionSelections } from "../services/threads/thread-session-options.js";
 import { rememberSessionModelCatalog } from "../services/providers/session-model-catalog.js";
 import {
@@ -655,6 +656,24 @@ function resolveEventsToApply(
   );
 }
 
+function emitInsertedThreadCompactions(
+  args: ResolveActivePruneCandidatesArgs,
+): void {
+  for (const [acceptedIndex, acceptedEvent] of args.acceptedEvents.entries()) {
+    const inputIndex = args.insertedEventIndexes[acceptedIndex];
+    if (inputIndex === undefined) {
+      throw new Error("Missing inserted event index for accepted daemon event");
+    }
+    const entry = args.events[inputIndex];
+    if (entry === undefined) {
+      throw new Error("Missing daemon event for inserted event index");
+    }
+    if (entry.event.type === "thread/compacted") {
+      emitPluginThreadCompacted(entry.threadId, acceptedEvent.sequence);
+    }
+  }
+}
+
 function resolveActivePruneCandidates(
   args: ResolveActivePruneCandidatesArgs,
 ): ActivePruneCandidate[] {
@@ -876,6 +895,11 @@ export async function ingestThreadEvents(
   notifyInsertedEventThreads(deps, {
     eventInputs,
     insertedInputIndexes: appendResult.insertedInputIndexes,
+  });
+  emitInsertedThreadCompactions({
+    acceptedEvents: appendResult.acceptedEvents,
+    events: postableEvents,
+    insertedEventIndexes: appendResult.insertedInputIndexes,
   });
   const turnTraceBatch = {
     committedAt,
