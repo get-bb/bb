@@ -1245,7 +1245,7 @@ describe("provider model catalog store", () => {
         expect(host.listRequests("claude-code")).toHaveLength(1);
       });
       await host.read("codex");
-      await host.read("acp-cursor");
+      await host.read("acp-grok");
       const joinedRead = host.read("claude-code");
       await settleTimers();
       expect(host.listRequests("claude-code")).toHaveLength(1);

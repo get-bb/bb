@@ -45,7 +45,10 @@ function streamToolCallResponse(
     },
   });
   return new Response(body, {
-    headers: { "content-type": "application/json; charset=UTF-8" },
+    headers: {
+      "content-type": "application/json; charset=UTF-8",
+      "cache-control": "no-store, no-transform",
+    },
   });
 }
 

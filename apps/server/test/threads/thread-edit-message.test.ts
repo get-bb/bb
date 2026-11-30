@@ -2027,9 +2027,9 @@ describe("editThreadMessage", () => {
   it.each([
     {
       name: "a provider that declares no session rewind",
-      providerId: "acp-cursor",
+      providerId: "acp-grok",
       archived: false,
-      refusal: "Editing messages is not supported for acp-cursor",
+      refusal: "Editing messages is not supported for acp-grok",
     },
     {
       name: "an archived thread",

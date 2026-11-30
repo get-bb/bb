@@ -8,7 +8,7 @@ import type { AcpSessionEvent } from "./session-types.js";
 
 const RECORDINGS_ROOT = fileURLToPath(
   new URL(
-    "../../../provider-bridge-protocol/recordings/acp-cursor",
+    "../../../provider-bridge-protocol/recordings/acp-grok",
     import.meta.url,
   ),
 );
@@ -49,7 +49,7 @@ const scenarios = readdirSync(RECORDINGS_ROOT, { withFileTypes: true })
   .map((entry) => entry.name)
   .filter((scenario) => recordedSessionUpdates(scenario).length > 0);
 
-describe("recorded Cursor sessions", () => {
+describe("recorded Grok Build sessions", () => {
   it("finds recordings to replay", () => {
     expect(scenarios.length).toBeGreaterThan(5);
   });

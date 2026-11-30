@@ -20,6 +20,7 @@
     "vite-shared-ui-seam.ts",
     "vite-core-plugin-sdk-app.ts",
     "vite-react-compiler.ts",
+    "react-compiler-cache-prune.ts",
     "vite-plugin-zod-runtime.ts",
     "vite-test-lazy-imports.ts"
   ]

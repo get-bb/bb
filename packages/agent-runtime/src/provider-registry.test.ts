@@ -27,9 +27,9 @@ const ACP_BRIDGE_LAUNCH: AgentRuntimeBridgeLaunch = {
   },
   providerOptions: {
     acpLaunchSpec: {
-      displayName: "Cursor",
-      command: "cursor-agent",
-      args: ["acp"],
+      displayName: "Grok Build",
+      command: "grok",
+      args: ["agent", "stdio"],
       env: {},
     },
   },

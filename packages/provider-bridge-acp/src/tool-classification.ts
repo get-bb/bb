@@ -483,6 +483,17 @@ function genericToolFields(
   };
 }
 
+export function acpToolItem(
+  event: AcpToolCallUpdateEvent,
+  tool: string,
+  presentation: DeltaPresentation,
+): AcpClassifiedToolCall {
+  return {
+    item: { type: "tool", tool, ...genericToolFields(event) },
+    presentation,
+  };
+}
+
 function genericToolItem(
   event: AcpToolCallUpdateEvent,
   title: string | undefined,

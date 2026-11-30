@@ -2,12 +2,7 @@ import { join } from "node:path";
 import { providerNativeSkillRootsSchema } from "@bb/domain";
 import { z } from "zod";
 
-const BUNDLED_PROVIDER_IDS = [
-  "codex",
-  "claude-code",
-  "pi",
-  "acp-cursor",
-] as const;
+const BUNDLED_PROVIDER_IDS = ["codex", "claude-code", "pi"] as const;
 
 const BB_APP_CONFIG_FILE_NAME = "config.json";
 const BB_APP_ENV_FILE_NAME = "env.json";

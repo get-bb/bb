@@ -574,9 +574,9 @@ describe("createHostDaemonApp", () => {
     const logger = createLogger();
     const runtimeOptions: RuntimeOptionsRef = { current: null };
     const model = {
-      id: "cursor-model",
-      model: "cursor-model",
-      displayName: "Cursor Model",
+      id: "grok-model",
+      model: "grok-model",
+      displayName: "Grok Model",
       description: "Test model",
       reasoningDiscovery: "known" as const,
       supportedReasoningEfforts: [],
@@ -619,7 +619,7 @@ describe("createHostDaemonApp", () => {
         requestId: "provider-models-app-test",
         command: {
           type: "provider.list_models",
-          providerId: "cursor",
+          providerId: "acp-grok",
           bridgeLaunch: DISPATCH_TEST_BRIDGE_LAUNCH,
           contributedEnv: [],
           cwd: "/tmp/worktree",
@@ -646,7 +646,7 @@ describe("createHostDaemonApp", () => {
         }),
       );
       expect(listModels).toHaveBeenCalledWith({
-        providerId: "cursor",
+        providerId: "acp-grok",
         cwd: "/tmp/worktree",
         contributedEnv: [],
         bridgeLaunch: {
@@ -660,7 +660,7 @@ describe("createHostDaemonApp", () => {
           requestId: "provider-models-app-test-again",
           command: {
             type: "provider.list_models",
-            providerId: "cursor",
+            providerId: "acp-grok",
             bridgeLaunch: DISPATCH_TEST_BRIDGE_LAUNCH,
             contributedEnv: [],
           },

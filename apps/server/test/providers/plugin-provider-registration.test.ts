@@ -357,7 +357,6 @@ describe("buildPluginProviderRegistration", () => {
       codex: "collapse",
       "claude-code": "flat",
       pi: "collapse",
-      "acp-cursor": "collapse",
       "acp-opencode": "collapse",
       "acp-omp": "collapse",
       "acp-grok": "collapse",
