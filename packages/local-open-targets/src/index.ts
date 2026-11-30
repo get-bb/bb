@@ -1958,11 +1958,7 @@ async function resolvePlatformOpenInvocation(
     });
   }
 
-  const targetPath =
-    runtime.platform === "win32"
-      ? args.path.replace(/^\/([A-Za-z]:[\\/])/u, "$1")
-      : args.path;
-  const existingPath = await requireOpenablePath(targetPath);
+  const existingPath = await requireOpenablePath(args.path);
   if (desktopFileId !== null) {
     return resolveLinuxDesktopApplicationOpenInvocation(
       { desktopFileId, existingPath },
