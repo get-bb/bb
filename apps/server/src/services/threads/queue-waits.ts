@@ -2,7 +2,7 @@ import {
   moveQueuedThreadMessageToFrontInTransaction,
   clearQueuedThreadMessageWaitingOn,
   createQueuedThreadMessageInTransaction,
-  QueuedMessageThreadUnavailableError,
+  getThread,
   requeueClaimedQueuedThreadMessages,
   type ClaimedQueuedThreadMessageRow,
   type DbConnection,
@@ -29,6 +29,7 @@ import {
 } from "../plugins/plugin-thread-events.js";
 import { toThreadQueuedMessage } from "./thread-queued-messages.js";
 import { assertThreadHostAcceptsWork } from "./thread-host-admission.js";
+import { ensureThreadQueueIsWritable } from "./thread-send.js";
 
 type QueueWaitDeps = { db: DbQueryConnection; hub: DbNotifier };
 
@@ -117,7 +118,7 @@ export interface RecordQueuedMessageWaitArgs {
  * Returns the row the wait now sits on, or null when a re-queue lost its row
  * (deleted under the drain), which the caller treats as "nothing to do".
  */
-function recordQueuedMessageWaitInternal(
+export function recordQueuedMessageWait(
   deps: QueueWaitDeps,
   args: RecordQueuedMessageWaitArgs,
 ): ThreadQueuedMessage | null {
@@ -128,6 +129,11 @@ function recordQueuedMessageWaitInternal(
   if (leadClaim === undefined) {
     const queued = deps.db.transaction(
       (tx) => {
+        const currentThread = getThread(tx, args.thread.id);
+        if (!currentThread) {
+          throw new ApiError(404, "thread_not_found", "Thread not found");
+        }
+        ensureThreadQueueIsWritable(currentThread);
         assertThreadHostAcceptsWork(tx, args.thread);
         const created = createQueuedThreadMessageInTransaction(tx, {
           threadId: args.thread.id,
@@ -205,18 +211,4 @@ export function clearQueuedMessageWait(
     id: args.queuedMessageId,
     threadId: args.threadId,
   });
-}
-
-export function recordQueuedMessageWait(
-  deps: QueueWaitDeps,
-  args: RecordQueuedMessageWaitArgs,
-): ThreadQueuedMessage | null {
-  try {
-    return recordQueuedMessageWaitInternal(deps, args);
-  } catch (error) {
-    if (error instanceof QueuedMessageThreadUnavailableError) {
-      throw new ApiError(409, "thread_not_writable", error.message);
-    }
-    throw error;
-  }
 }

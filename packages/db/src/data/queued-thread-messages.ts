@@ -2274,10 +2274,7 @@ export type SetQueuedThreadMessageWaitingOnArgs = {
   id: string;
   threadId: string;
 } & (
-  | {
-      waitingOn: Extract<QueuedMessageWaitingOn, { kind: "time" }>;
-      sendAt: number;
-    }
+  | { waitingOn: Extract<QueuedMessageWaitingOn, { kind: "time" }>; sendAt: number }
   | { waitingOn: Exclude<QueuedMessageWaitingOn, { kind: "time" }> }
 );
 
@@ -2425,7 +2422,10 @@ export function listRetryableFailedQueuedThreadMessages(
             .select({ live: sql`1` })
             .from(threads)
             .where(
-              and(eq(threads.id, queuedThreadMessages.threadId), liveThread),
+              and(
+                eq(threads.id, queuedThreadMessages.threadId),
+                liveThread,
+              ),
             ),
         ),
       ),
@@ -2511,7 +2511,10 @@ export function listDueScheduledQueuedThreadMessages(
             .select({ live: sql`1` })
             .from(threads)
             .where(
-              and(eq(threads.id, queuedThreadMessages.threadId), liveThread),
+              and(
+                eq(threads.id, queuedThreadMessages.threadId),
+                liveThread,
+              ),
             ),
         ),
       ),

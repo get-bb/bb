@@ -1052,8 +1052,8 @@ describe("queued thread messages", () => {
       tail.id,
     ]);
     requeueClaimedQueuedThreadMessages(db, noopNotifier, {
-      compactFirstDone: false,
-      claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
+            compactFirstDone: false,
+claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
       threadId: thread.id,
       waitingOn: { kind: "plugin", pluginId: "limits", reason: "At capacity" },
       sendAt: null,
@@ -1134,8 +1134,8 @@ describe("queued thread messages", () => {
       () => true,
     );
     requeueClaimedQueuedThreadMessages(db, noopNotifier, {
-      compactFirstDone: false,
-      claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
+            compactFirstDone: false,
+claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
       threadId: thread.id,
       waitingOn: { kind: "plugin", pluginId: "limits", reason: "At capacity" },
       sendAt: null,
@@ -2064,8 +2064,7 @@ describe("queued thread messages", () => {
           content: null,
           execution: opus,
           reschedule: null,
-          expectedUpdatedAt:
-            getQueuedThreadMessage(db, row.id)?.updatedAt ?? -1,
+          expectedUpdatedAt: getQueuedThreadMessage(db, row.id)?.updatedAt ?? -1,
           id: row.id,
           threadId: thread.id,
         });

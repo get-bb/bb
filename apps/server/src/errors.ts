@@ -1,4 +1,3 @@
-import { QueuedMessageThreadUnavailableError } from "@bb/db";
 import { ProjectAttachmentError } from "@bb/domain";
 import type { ErrorHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -101,9 +100,6 @@ function errorToResponse(
   logger: ServerLogger,
   request: FailedRequest,
 ): Response {
-  if (error instanceof QueuedMessageThreadUnavailableError) {
-    return new ApiError(409, "thread_not_writable", error.message).toResponse();
-  }
   if (error instanceof ProjectAttachmentError) {
     return new ApiError(400, "invalid_request", error.message).toResponse();
   }
