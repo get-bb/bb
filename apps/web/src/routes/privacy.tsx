@@ -71,15 +71,17 @@ function PrivacyRoute() {
 
           <p>
             Unless you turn it off, the bb app sends us anonymous usage events
-            through PostHog about how you use bb, including starting the app,
-            setting it up, and using threads and plugins. We use these events
-            to see how bb is used and to decide what to improve. Each
-            event carries a random install ID, the app version, and basic system
-            details such as your operating system, processor type, and Node.js
-            version. PostHog also records the IP address each event comes from
-            and the approximate location it maps to. Events never include your
-            prompts, code, file names, project names, or account details. To
-            turn this off, go to Settings → General → Share anonymous usage
+            about how you use bb, including starting the app, setting it up,
+            using plugins, and daily counts of the threads and messages you
+            start, by agent provider. We use these events to see how bb is used
+            and to decide what to improve. Each event carries a random install
+            ID, the app version, and basic system details such as your operating
+            system, processor type, and Node.js version. Events go to our server
+            at getbb.app, which adds the approximate location (country, region,
+            and city) Cloudflare derives from your connection and passes them to
+            PostHog for analysis without your IP address. Events never include
+            your prompts, code, file names, project names, or account details.
+            To turn this off, go to Settings → General → Share anonymous usage
             data, or set <code>BB_TELEMETRY=false</code>.
           </p>
 

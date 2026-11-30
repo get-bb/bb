@@ -2682,16 +2682,24 @@ async function startAgentSession(
       session.loading = false;
       session.loadingSessionId = undefined;
       session.pendingLoadUsageUpdate = undefined;
+      const systemPromptParams =
+        params.instructions && capabilities.session.systemPrompt
+          ? dialect.systemPromptParams?.(params.instructions)
+          : undefined;
       const newSession = await connection.request({
         method: "session/new",
         params: {
           cwd: params.cwd,
           mcpServers,
           ...additionalSessionDirectories(params, capabilities),
+          ...systemPromptParams,
         },
         resultSchema: acpSessionNewResultSchema,
         timeoutMs: ACP_SESSION_SETUP_TIMEOUT_MS,
       });
+      if (systemPromptParams !== undefined) {
+        session.pendingInstructions = undefined;
+      }
       sessionId = newSession.sessionId;
       createdFreshSession = true;
       rememberGrokContextWindow(session, newSession.models);

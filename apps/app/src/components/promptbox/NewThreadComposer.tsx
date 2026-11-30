@@ -745,17 +745,9 @@ async function submitNewThreadRequest({
   isSubmittingRef.current = true;
   setIsSubmitting(true);
   setAttachmentError(null);
-  recordTelemetryEvent({
-    name: "new_thread_submit",
-    properties: { outcome: "started" },
-  });
   try {
     await sendPromptDraft(promptDraft, submittedDraft, async () => {
       await onSubmit(request);
-    });
-    recordTelemetryEvent({
-      name: "new_thread_submit",
-      properties: { outcome: "accepted" },
     });
     clearReuseEnvironment();
   } catch (submitError) {

@@ -58,6 +58,7 @@ export interface AcpDialect {
   maintenance?: AcpMaintenanceDialect;
   presentModel?(model: AvailableModel): AvailableModel;
   readonly elicitationDescriptionIsHeading?: boolean;
+  systemPromptParams?(instructions: string): Record<string, unknown>;
 }
 
 export interface AcpClientRequestOutcome {
@@ -478,12 +479,20 @@ export const OPENCODE_ACP_DIALECT: AcpDialect = {
   presentModel: presentProviderPrefixedModel,
 };
 
+export const FX_ACP_DIALECT: AcpDialect = {
+  id: "fx",
+  systemPromptParams: (instructions) => ({
+    systemPrompt: [{ type: "text", text: instructions }],
+  }),
+};
+
 const BUILT_IN_DIALECTS: readonly AcpDialect[] = [
   GENERIC_ACP_DIALECT,
   CURSOR_ACP_DIALECT,
   GROK_ACP_DIALECT,
   OMP_ACP_DIALECT,
   OPENCODE_ACP_DIALECT,
+  FX_ACP_DIALECT,
 ];
 
 const DIALECTS_BY_ID = new Map<string, AcpDialect>(
@@ -504,6 +513,7 @@ export function registerAcpDialect(dialect: AcpDialect): void {
 
 const DIALECT_IDS_BY_COMMAND: Readonly<Record<string, string>> = {
   "cursor-agent": CURSOR_ACP_DIALECT.id,
+  fx: FX_ACP_DIALECT.id,
   grok: GROK_ACP_DIALECT.id,
   omp: OMP_ACP_DIALECT.id,
   opencode: OPENCODE_ACP_DIALECT.id,

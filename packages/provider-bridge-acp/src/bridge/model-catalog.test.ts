@@ -359,6 +359,23 @@ describe("acp configOptions model catalog", () => {
     expect(findAcpModelConfigOption([byId])).toBe(byId);
   });
 
+  it("picks the model id among several model-category selects, as fx sends", () => {
+    const provider = {
+      id: "provider",
+      category: "model",
+      type: "select",
+      options: [{ value: "gateway", name: "Vercel AI Gateway" }],
+    };
+    const model = {
+      id: "model",
+      category: "model",
+      type: "select",
+      options: [{ value: "anthropic/claude-sonnet-4.6", name: "Sonnet" }],
+    };
+
+    expect(findAcpModelConfigOption([provider, model])).toBe(model);
+  });
+
   it("maps model configOptions values, names, and currentValue into picker models", () => {
     const supportByModel = new Map([
       [

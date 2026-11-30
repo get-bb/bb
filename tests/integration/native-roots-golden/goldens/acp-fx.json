@@ -1,0 +1,324 @@
+{
+  "providerId": "acp-fx",
+  "variant": "default",
+  "workspace": {
+    "commands": [
+      {
+        "name": "cwd-bare-skill",
+        "source": "skill",
+        "origin": "project",
+        "description": "cwd-bare-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "cwd-fx-skill",
+        "source": "skill",
+        "origin": "project",
+        "description": "cwd-fx-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "fx-home-skill",
+        "source": "skill",
+        "origin": "user",
+        "description": "fx-home-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "home-agents-skill",
+        "source": "skill",
+        "origin": "user",
+        "description": "home-agents-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "home-claude-skill",
+        "source": "skill",
+        "origin": "user",
+        "description": "home-claude-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "home-claw-skill",
+        "source": "skill",
+        "origin": "user",
+        "description": "home-claw-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "home-codex-skill",
+        "source": "skill",
+        "origin": "user",
+        "description": "home-codex-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "home-opencode-skill",
+        "source": "skill",
+        "origin": "user",
+        "description": "home-opencode-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "pkg-agents-skill",
+        "source": "skill",
+        "origin": "project",
+        "description": "pkg-agents-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "ws-agents-skill",
+        "source": "skill",
+        "origin": "project",
+        "description": "ws-agents-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "ws-bare-skill",
+        "source": "skill",
+        "origin": "project",
+        "description": "ws-bare-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "ws-claude-skill",
+        "source": "skill",
+        "origin": "project",
+        "description": "ws-claude-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "ws-claw-skill",
+        "source": "skill",
+        "origin": "project",
+        "description": "ws-claw-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "ws-codex-skill",
+        "source": "skill",
+        "origin": "project",
+        "description": "ws-codex-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "ws-fx-skill",
+        "source": "skill",
+        "origin": "project",
+        "description": "ws-fx-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "ws-opencode-skill",
+        "source": "skill",
+        "origin": "project",
+        "description": "ws-opencode-skill skill",
+        "argumentHint": null
+      }
+    ],
+    "skills": [
+      {
+        "name": "cwd-bare-skill",
+        "description": "cwd-bare-skill skill",
+        "filePath": "<home>/ws/packages/app/skills/cwd-bare-skill/SKILL.md",
+        "rootKind": "provider-project",
+        "linked": false
+      },
+      {
+        "name": "cwd-fx-skill",
+        "description": "cwd-fx-skill skill",
+        "filePath": "<home>/ws/packages/app/.fx/skills/cwd-fx-skill/SKILL.md",
+        "rootKind": "provider-project",
+        "linked": false
+      },
+      {
+        "name": "fx-home-skill",
+        "description": "fx-home-skill skill",
+        "filePath": "<home>/.fx/skills/fx-home-skill/SKILL.md",
+        "rootKind": "provider-user",
+        "linked": false
+      },
+      {
+        "name": "home-agents-skill",
+        "description": "home-agents-skill skill",
+        "filePath": "<home>/.agents/skills/home-agents-skill/SKILL.md",
+        "rootKind": "provider-user",
+        "linked": false
+      },
+      {
+        "name": "home-claude-skill",
+        "description": "home-claude-skill skill",
+        "filePath": "<home>/.claude/skills/home-claude-skill/SKILL.md",
+        "rootKind": "provider-user",
+        "linked": false
+      },
+      {
+        "name": "home-claw-skill",
+        "description": "home-claw-skill skill",
+        "filePath": "<home>/.claw/skills/home-claw-skill/SKILL.md",
+        "rootKind": "provider-user",
+        "linked": false
+      },
+      {
+        "name": "home-codex-skill",
+        "description": "home-codex-skill skill",
+        "filePath": "<home>/.codex/skills/home-codex-skill/SKILL.md",
+        "rootKind": "provider-user",
+        "linked": false
+      },
+      {
+        "name": "home-opencode-skill",
+        "description": "home-opencode-skill skill",
+        "filePath": "<home>/.config/opencode/skills/home-opencode-skill/SKILL.md",
+        "rootKind": "provider-user",
+        "linked": false
+      },
+      {
+        "name": "pkg-agents-skill",
+        "description": "pkg-agents-skill skill",
+        "filePath": "<home>/ws/packages/.agents/skills/pkg-agents-skill/SKILL.md",
+        "rootKind": "provider-project",
+        "linked": false
+      },
+      {
+        "name": "ws-agents-skill",
+        "description": "ws-agents-skill skill",
+        "filePath": "<home>/ws/.agents/skills/ws-agents-skill/SKILL.md",
+        "rootKind": "provider-project",
+        "linked": false
+      },
+      {
+        "name": "ws-bare-skill",
+        "description": "ws-bare-skill skill",
+        "filePath": "<home>/ws/skills/ws-bare-skill/SKILL.md",
+        "rootKind": "provider-project",
+        "linked": false
+      },
+      {
+        "name": "ws-claude-skill",
+        "description": "ws-claude-skill skill",
+        "filePath": "<home>/ws/.claude/skills/ws-claude-skill/SKILL.md",
+        "rootKind": "provider-project",
+        "linked": false
+      },
+      {
+        "name": "ws-claw-skill",
+        "description": "ws-claw-skill skill",
+        "filePath": "<home>/ws/.claw/skills/ws-claw-skill/SKILL.md",
+        "rootKind": "provider-project",
+        "linked": false
+      },
+      {
+        "name": "ws-codex-skill",
+        "description": "ws-codex-skill skill",
+        "filePath": "<home>/ws/.codex/skills/ws-codex-skill/SKILL.md",
+        "rootKind": "provider-project",
+        "linked": false
+      },
+      {
+        "name": "ws-fx-skill",
+        "description": "ws-fx-skill skill",
+        "filePath": "<home>/ws/.fx/skills/ws-fx-skill/SKILL.md",
+        "rootKind": "provider-project",
+        "linked": false
+      },
+      {
+        "name": "ws-opencode-skill",
+        "description": "ws-opencode-skill skill",
+        "filePath": "<home>/ws/.opencode/skills/ws-opencode-skill/SKILL.md",
+        "rootKind": "provider-project",
+        "linked": false
+      }
+    ]
+  },
+  "userOnly": {
+    "commands": [
+      {
+        "name": "fx-home-skill",
+        "source": "skill",
+        "origin": "user",
+        "description": "fx-home-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "home-agents-skill",
+        "source": "skill",
+        "origin": "user",
+        "description": "home-agents-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "home-claude-skill",
+        "source": "skill",
+        "origin": "user",
+        "description": "home-claude-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "home-claw-skill",
+        "source": "skill",
+        "origin": "user",
+        "description": "home-claw-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "home-codex-skill",
+        "source": "skill",
+        "origin": "user",
+        "description": "home-codex-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "home-opencode-skill",
+        "source": "skill",
+        "origin": "user",
+        "description": "home-opencode-skill skill",
+        "argumentHint": null
+      }
+    ],
+    "skills": [
+      {
+        "name": "fx-home-skill",
+        "description": "fx-home-skill skill",
+        "filePath": "<home>/.fx/skills/fx-home-skill/SKILL.md",
+        "rootKind": "provider-user",
+        "linked": false
+      },
+      {
+        "name": "home-agents-skill",
+        "description": "home-agents-skill skill",
+        "filePath": "<home>/.agents/skills/home-agents-skill/SKILL.md",
+        "rootKind": "provider-user",
+        "linked": false
+      },
+      {
+        "name": "home-claude-skill",
+        "description": "home-claude-skill skill",
+        "filePath": "<home>/.claude/skills/home-claude-skill/SKILL.md",
+        "rootKind": "provider-user",
+        "linked": false
+      },
+      {
+        "name": "home-claw-skill",
+        "description": "home-claw-skill skill",
+        "filePath": "<home>/.claw/skills/home-claw-skill/SKILL.md",
+        "rootKind": "provider-user",
+        "linked": false
+      },
+      {
+        "name": "home-codex-skill",
+        "description": "home-codex-skill skill",
+        "filePath": "<home>/.codex/skills/home-codex-skill/SKILL.md",
+        "rootKind": "provider-user",
+        "linked": false
+      },
+      {
+        "name": "home-opencode-skill",
+        "description": "home-opencode-skill skill",
+        "filePath": "<home>/.config/opencode/skills/home-opencode-skill/SKILL.md",
+        "rootKind": "provider-user",
+        "linked": false
+      }
+    ]
+  }
+}

@@ -210,6 +210,31 @@ describe("buildAcpSessionParams", () => {
     });
   });
 
+  it("passes the service tier to a protocol model selection", () => {
+    expect(
+      buildAcpSessionParams({
+        additionalWorkspaceWriteRoots: [],
+        cwd: "/workspace",
+        options: {
+          ...BASE_OPTIONS,
+          model: "openai/gpt-6-luna",
+          serviceTier: "fast",
+        },
+        parameterizedModelPicker: false,
+        launchSpec: launchSpecFor({
+          displayName: "fx",
+          command: "fx",
+          args: ["acp"],
+          env: {},
+        }),
+        providerLabel: "acp-fx",
+        threadId: "thread-1",
+      }),
+    ).toMatchObject({
+      modelSelection: { modelId: "openai/gpt-6-luna", serviceTier: "fast" },
+    });
+  });
+
   it("pins the launch reasoning level only when the spec has a reasoning CLI", () => {
     const reasoningCli: NonNullable<AcpLaunchSpec["reasoningCli"]> = {
       flag: "--reasoning-effort",
