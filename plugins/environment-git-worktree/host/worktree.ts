@@ -27,6 +27,7 @@ import {
   withGitRefMutationLock,
   withWorktreeMetadataLock,
 } from "bb-environment-provider-host/locks";
+import { removeTree } from "bb-environment-provider-host/remove-tree";
 import {
   createProvisionCancelledError,
   emitCwd,
@@ -913,7 +914,7 @@ export async function removeWorktree(args: RemoveWorktreeArgs): Promise<void> {
   }
 
   throwIfProvisionAborted(args.signal);
-  await fs.rm(workspacePath, { recursive: true, force: true });
+  await removeTree(workspacePath);
   await removeDirectoryIfEmpty(parentPath);
 }
 
