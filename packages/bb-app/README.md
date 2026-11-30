@@ -101,7 +101,8 @@ under the data directory, keeping the five newest files per service. Output that
 bypasses the logger, such as startup errors and crashes, goes directly to
 `logs/server-stdio.log` and `logs/host-daemon-stdio.log`. These files append
 across restarts; when one is over 10 MB as a service starts, it is renamed to
-`-stdio.1.log`, replacing the previous one. The launcher prints status and log
+`-stdio.1.log`, replacing the previous one, which keeps only its last 10 MB. The
+launcher prints status and log
 locations without forwarding service output to the terminal, so a stalled
 terminal cannot block service logging. To follow everything with the default
 data directory:
