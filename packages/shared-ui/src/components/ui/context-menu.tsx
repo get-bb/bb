@@ -2,6 +2,7 @@ import * as React from "react";
 import * as ContextMenuPrimitive from "@radix-ui/react-context-menu";
 
 import { cn } from "../../lib/utils";
+import { useNavigationGestureBlocker } from "../../hooks/useNavigationGestureBlocker";
 import { usePortalScopeProps } from "../../lib/portal-scope";
 import { COARSE_POINTER_CHECK_SLOT_CLASS } from "./coarse-pointer-sizing.js";
 import {
@@ -143,6 +144,11 @@ const ContextMenuSubContent = React.forwardRef<
 ));
 ContextMenuSubContent.displayName = ContextMenuPrimitive.SubContent.displayName;
 
+function NavigationGestureBlock() {
+  useNavigationGestureBlocker(true);
+  return null;
+}
+
 const ContextMenuContent = React.forwardRef<
   ContextMenuContentElement,
   ContextMenuContentProps
@@ -162,6 +168,7 @@ const ContextMenuContent = React.forwardRef<
         if (event.button !== 0) event.preventDefault();
       }}
     >
+      <NavigationGestureBlock />
       <MenuHoverProvider>{children}</MenuHoverProvider>
     </ContextMenuPrimitive.Content>
   </ContextMenuPrimitive.Portal>

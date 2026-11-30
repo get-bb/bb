@@ -5,6 +5,7 @@ import { Slot } from "@radix-ui/react-slot";
 import { cn } from "../../lib/utils";
 import { usePortalScopeProps } from "../../lib/portal-scope";
 import { useBrowserDimmingModal } from "../../hooks/useBrowserDimmingModal";
+import { useNavigationGestureBlocker } from "../../hooks/useNavigationGestureBlocker";
 import {
   type ResponsiveOverlayContextValue,
   useResponsiveRoot,
@@ -247,6 +248,7 @@ const DialogContent = React.forwardRef<HTMLDivElement, DialogContentProps>(
     const { isCompactViewport, open, onOpenChange, titleId, descriptionId } =
       useResponsiveDialog();
     useBrowserDimmingModal(open);
+    useNavigationGestureBlocker(open && !isCompactViewport);
     const scopeProps = usePortalScopeProps();
     const { content, finishClosing } = useChildrenRetainedWhileClosing(
       open,

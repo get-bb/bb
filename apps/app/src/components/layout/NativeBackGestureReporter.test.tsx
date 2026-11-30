@@ -5,12 +5,41 @@ import {
   parsePageToShellMessage,
   type NativeShellHandshake,
 } from "@bb/mobile-bridge";
-import { useNavigationGestureBlocker } from "@bb/shared-ui/hooks/use-navigation-gesture-blocker";
-import { act, cleanup, render } from "@testing-library/react";
-import { useEffect, useState } from "react";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from "@bb/shared-ui/context-menu";
+import { Dialog, DialogContent, DialogTitle } from "@bb/shared-ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@bb/shared-ui/dropdown-menu";
+import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact-viewport";
+import { Popover, PopoverContent, PopoverTrigger } from "@bb/shared-ui/popover";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@bb/shared-ui/select";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { useEffect, useState, type ReactNode } from "react";
 import { MemoryRouter, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CompactSecondaryPanelShelf } from "@/components/secondary-panel/CompactSecondaryPanelShelf";
 import { browserNavigationEdgeGuardPx } from "@/components/ui/gesture-dom";
+import { ImageLightbox } from "@/components/ui/image-lightbox";
 import {
   resetAppRouteHistoryForTest,
   useRouteStateHistoryNavigation,
@@ -86,38 +115,104 @@ function guards(): { left: number; right: number } {
   };
 }
 
+type OverlayName =
+  | "dialog"
+  | "dropdown menu"
+  | "popover"
+  | "select"
+  | "image lightbox"
+  | "secondary panel shelf";
+
+const overlays: Record<OverlayName, (open: boolean) => ReactNode> = {
+  dialog: (open) => (
+    <Dialog open={open}>
+      <DialogContent>
+        <DialogTitle>Rename thread</DialogTitle>
+      </DialogContent>
+    </Dialog>
+  ),
+  "dropdown menu": (open) => (
+    <DropdownMenu open={open}>
+      <DropdownMenuTrigger>Thread actions</DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <DropdownMenuItem>Rename</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ),
+  popover: (open) => (
+    <Popover open={open}>
+      <PopoverTrigger>Details</PopoverTrigger>
+      <PopoverContent>Thread details</PopoverContent>
+    </Popover>
+  ),
+  select: (open) => (
+    <Select open={open} value="opus">
+      <SelectTrigger>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="opus">Opus</SelectItem>
+      </SelectContent>
+    </Select>
+  ),
+  "image lightbox": (open) => (
+    <ImageLightbox
+      imageSrc={open ? "/screenshot.png" : null}
+      imageAlt="Screenshot"
+      title="Image preview"
+      onClose={() => undefined}
+    />
+  ),
+  "secondary panel shelf": (open) => (
+    <CompactSecondaryPanelShelf
+      open={open}
+      onClose={() => undefined}
+      srLabel="Right panel"
+    >
+      Files
+    </CompactSecondaryPanelShelf>
+  ),
+};
+
 const handles: {
   navigate: ReturnType<typeof useNavigate>;
-  setSheetOpen: (open: boolean) => void;
-} = { navigate: () => undefined, setSheetOpen: () => undefined };
+  setOpenOverlay: (name: OverlayName | null) => void;
+} = { navigate: () => undefined, setOpenOverlay: () => undefined };
 
-function Sheet({ open }: { open: boolean }) {
-  useNavigationGestureBlocker(open);
-  return null;
-}
-
-function Harness() {
+function Harness({ compact }: { compact: boolean }) {
   useRouteStateHistoryNavigation();
   const navigate = useNavigate();
-  const [sheetOpen, setOpen] = useState(false);
+  const [openOverlay, setOpenOverlay] = useState<OverlayName | null>(null);
   useEffect(() => {
     handles.navigate = navigate;
-    handles.setSheetOpen = setOpen;
+    handles.setOpenOverlay = setOpenOverlay;
   }, [navigate]);
   return (
-    <>
-      <Sheet open={sheetOpen} />
+    <CompactViewportOverrideProvider isCompactViewport={compact}>
+      {Object.entries(overlays).map(([name, renderOverlay]) => (
+        <div key={name}>{renderOverlay(openOverlay === name)}</div>
+      ))}
+      <ContextMenu modal={false}>
+        <ContextMenuTrigger>Thread row</ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem>Archive</ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
       <NativeBackGestureReporter />
-    </>
+    </CompactViewportOverrideProvider>
   );
 }
 
-function renderApp(): ReturnType<typeof render> {
+function renderApp(compact = true): ReturnType<typeof render> {
   return render(
     <MemoryRouter initialEntries={["/"]}>
-      <Harness />
+      <Harness compact={compact} />
     </MemoryRouter>,
   );
+}
+
+function settle(): void {
+  act(() => vi.advanceTimersByTime(1000));
 }
 
 async function go(to: string | number): Promise<void> {
@@ -125,9 +220,15 @@ async function go(to: string | number): Promise<void> {
     if (typeof to === "number") await handles.navigate(to);
     else await handles.navigate(to);
   });
+  settle();
+}
+
+function openOverlay(name: OverlayName | null): void {
+  act(() => handles.setOpenOverlay(name));
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   posted.length = 0;
   sidebar.set(false);
   resetAppRouteHistoryForTest();
@@ -136,6 +237,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   Reflect.deleteProperty(window as unknown as Record<string, unknown>, "bb");
   Reflect.deleteProperty(
     window as unknown as Record<string, unknown>,
@@ -145,7 +247,7 @@ afterEach(() => {
 });
 
 describe("NativeBackGestureReporter", () => {
-  it("arms WebKit's back swipe only when a different screen is behind", async () => {
+  it("arms WebKit's swipe only when a different screen is behind", async () => {
     installShell({ backGesture: true });
     renderApp();
     expect(lastArming()).toBe(false);
@@ -165,31 +267,97 @@ describe("NativeBackGestureReporter", () => {
     expect(guards()).toEqual({ left: 0, right: 0 });
   });
 
+  it("guards the right edge for WebKit's forward swipe whenever a forward entry exists", async () => {
+    installShell({ backGesture: true });
+    renderApp();
+    await go("/threads/thr_a");
+    await go("/threads/thr_a");
+    await go(-1);
+    expect(lastArming()).toBe(true);
+    expect(guards()).toEqual({ left: 24, right: 24 });
+  });
+
   it("disarms while the entry directly behind is the same screen", async () => {
     installShell({ backGesture: true });
     renderApp();
     await go("/threads/thr_a");
     await go("/threads/thr_a");
     expect(lastArming()).toBe(false);
-    expect(guards().left).toBe(0);
+    expect(guards()).toEqual({ left: 0, right: 0 });
   });
 
-  it("disarms while a sheet or the mobile sidebar is open", async () => {
+  for (const compact of [true, false]) {
+    for (const name of Object.keys(overlays) as OverlayName[]) {
+      it(`disarms while the ${name} is open (${compact ? "phone" : "tablet"} width)`, async () => {
+        installShell({ backGesture: true });
+        renderApp(compact);
+        await go("/threads/thr_a");
+        expect(lastArming()).toBe(true);
+
+        openOverlay(name);
+        expect(lastArming()).toBe(false);
+        expect(guards()).toEqual({ left: 0, right: 0 });
+
+        openOverlay(null);
+        settle();
+        expect(lastArming()).toBe(true);
+        expect(guards()).toEqual({ left: 24, right: 0 });
+      });
+    }
+  }
+
+  it("disarms while a context menu is open (tablet width)", async () => {
+    installShell({ backGesture: true });
+    renderApp(false);
+    await go("/threads/thr_a");
+
+    fireEvent.contextMenu(screen.getByText("Thread row"));
+    expect(screen.getByText("Archive")).toBeTruthy();
+    expect(lastArming()).toBe(false);
+    expect(guards()).toEqual({ left: 0, right: 0 });
+
+    fireEvent.keyDown(screen.getByText("Archive"), { key: "Escape" });
+    settle();
+    expect(screen.queryByText("Archive")).toBeNull();
+    expect(lastArming()).toBe(true);
+  });
+
+  it("disarms while the mobile sidebar is open", async () => {
     installShell({ backGesture: true });
     renderApp();
     await go("/threads/thr_a");
-    expect(lastArming()).toBe(true);
-
-    act(() => handles.setSheetOpen(true));
-    expect(lastArming()).toBe(false);
-    expect(guards().left).toBe(0);
-    act(() => handles.setSheetOpen(false));
-    expect(lastArming()).toBe(true);
-
     act(() => sidebar.set(true));
     expect(lastArming()).toBe(false);
     act(() => sidebar.set(false));
+    settle();
     expect(lastArming()).toBe(true);
+  });
+
+  it("stays disarmed when a menu hands off to a dialog", async () => {
+    installShell({ backGesture: true });
+    renderApp(false);
+    await go("/threads/thr_a");
+    openOverlay("dropdown menu");
+    const messagesBeforeHandoff = backGestureMessages().length;
+
+    openOverlay(null);
+    act(() => vi.advanceTimersByTime(21));
+    openOverlay("dialog");
+    settle();
+
+    expect(backGestureMessages().slice(messagesBeforeHandoff)).not.toContain(
+      true,
+    );
+    expect(guards()).toEqual({ left: 0, right: 0 });
+  });
+
+  it("reports its arming again after every navigation, so the shell recovers from a load-start reset", async () => {
+    installShell({ backGesture: true });
+    renderApp();
+    await go("/threads/thr_a");
+    const reports = backGestureMessages().length;
+    await go("/threads/thr_b");
+    expect(backGestureMessages().slice(reports)).toEqual([true]);
   });
 
   it("disarms when the page unmounts the reporter", async () => {

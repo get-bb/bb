@@ -41,10 +41,9 @@ import {
   bridgeServersForProfiles,
   buildShellUrl,
   canSwitchToProfile,
-  INITIAL_SHELL_BACK_GESTURE,
+  disarmBackGestureOnLoadStart,
   isExternallyOpenable,
   isShellNavigation,
-  receiveBackGesture,
   resolveOpenWindowAction,
   resolveShellLoadPath,
   resolveShellOpen,
@@ -55,6 +54,7 @@ import {
   shouldReloadForSession,
   subscribeToShellCommands,
   webViewBackGestureProps,
+  type PageBackGestureReport,
   type ShellLoadPhase,
 } from "@/lib/shell";
 import {
@@ -76,6 +76,8 @@ import {
 const APP_VERSION =
   nativeApplicationVersion ?? String(Constants.expoConfig?.version ?? "0.0.0");
 const ANDROID_VERSION_CODE = Number(nativeBuildVersion);
+const SHELL_PLATFORM: NativeShellHandshake["platform"] =
+  Platform.OS === "android" ? "android" : "ios";
 
 const IDLE_SESSION = { status: "idle" } as const;
 
@@ -103,7 +105,9 @@ export function ProfileWebViewScreen() {
   const webViewRef = useRef<WebView>(null);
   const canGoBack = useRef(false);
   const pageNavigates = useRef(false);
-  const [backGesture, setBackGesture] = useState(INITIAL_SHELL_BACK_GESTURE);
+  const [backGesture, setBackGesture] = useState<PageBackGestureReport | null>(
+    null,
+  );
   const [load, setLoad] = useState<ShellLoadPhase>({ kind: "loading" });
   const [reloadKey, setReloadKey] = useState(0);
   const [openPath, setOpenPath] = useState<string | null>(null);
@@ -118,8 +122,8 @@ export function ProfileWebViewScreen() {
   useEffect(() => {
     canGoBack.current = false;
     pageNavigates.current = false;
-    setBackGesture(INITIAL_SHELL_BACK_GESTURE);
   }, [loadScope, reloadKey]);
+  const pageScope = `${loadScope ?? ""}#${reloadKey}`;
 
   useFocusEffect(
     useCallback(() => {
@@ -207,7 +211,7 @@ export function ProfileWebViewScreen() {
         });
       });
     },
-    onBackGesture: (enabled) => setBackGesture(receiveBackGesture(enabled)),
+    onBackGesture: (enabled) => setBackGesture({ scope: pageScope, enabled }),
   });
 
   const openRequest = useEffectEvent(
@@ -321,7 +325,7 @@ export function ProfileWebViewScreen() {
       ANDROID_VERSION_CODE > 0
         ? { androidVersionCode: ANDROID_VERSION_CODE }
         : {}),
-      platform: Platform.OS === "android" ? "android" : "ios",
+      platform: SHELL_PLATFORM,
       profileMode: profile.mode,
       secureContext: sourceUrl.startsWith("https://"),
       safeArea,
@@ -339,7 +343,7 @@ export function ProfileWebViewScreen() {
       ...(SHELL_NATIVE_DOWNLOADS_SUPPORTED
         ? { nativeDownloads: true as const }
         : {}),
-      ...backGestureHandshakeFields(Platform.OS === "ios" ? "ios" : "android"),
+      ...backGestureHandshakeFields(SHELL_PLATFORM),
     };
   }, [profile, safeArea, sourceUrl]);
 
@@ -450,10 +454,7 @@ export function ProfileWebViewScreen() {
         mediaPlaybackRequiresUserAction={false}
         mediaCapturePermissionGrantType="grant"
         hideKeyboardAccessoryView
-        {...webViewBackGestureProps(
-          Platform.OS === "ios" ? "ios" : "android",
-          backGesture,
-        )}
+        {...webViewBackGestureProps(SHELL_PLATFORM, backGesture, pageScope)}
         bounces={false}
         setBuiltInZoomControls={false}
         pullToRefreshEnabled={false}
@@ -524,6 +525,7 @@ export function ProfileWebViewScreen() {
           const path = shellPathFromUrl(state.url, profile.serverUrl);
           if (path !== null) rememberPath(path);
         }}
+        onLoadStart={() => setBackGesture(disarmBackGestureOnLoadStart)}
         onLoadEnd={() =>
           setLoad((previous) =>
             previous.kind === "loading" ? { kind: "ready" } : previous,
