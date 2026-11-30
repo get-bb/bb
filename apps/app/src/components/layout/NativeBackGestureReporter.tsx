@@ -5,9 +5,10 @@ import { useSidebar } from "@/components/ui/sidebar";
 import { useAppRouteHistoryState } from "@/lib/app-route-history";
 import {
   armedNavigationGestureGuards,
+  nativeNavigationGestureGuards,
   resolveNativeNavigationGestureArmed,
   setNativeNavigationGestureGuards,
-  UNGUARDED_NAVIGATION_EDGES,
+  NO_NATIVE_NAVIGATION_GESTURE_GUARDS,
   type NativeNavigationGestureGuards,
 } from "@/lib/native-navigation-gesture";
 import {
@@ -44,18 +45,23 @@ function ShellBackGestureReporter({ shell }: { shell: NativeShell }) {
 
   useLayoutEffect(() => {
     if (!armed) {
-      reportArming(shell, false, UNGUARDED_NAVIGATION_EDGES);
+      reportArming(shell, false, NO_NATIVE_NAVIGATION_GESTURE_GUARDS);
+      return;
+    }
+    const guards = armedNavigationGestureGuards(history);
+    if (nativeNavigationGestureGuards().left) {
+      reportArming(shell, true, guards);
       return;
     }
     const timer = window.setTimeout(
-      () => reportArming(shell, true, armedNavigationGestureGuards(history)),
+      () => reportArming(shell, true, guards),
       BACK_GESTURE_REARM_DELAY_MS,
     );
     return () => window.clearTimeout(timer);
   }, [armed, history, shell]);
 
   useEffect(
-    () => () => reportArming(shell, false, UNGUARDED_NAVIGATION_EDGES),
+    () => () => reportArming(shell, false, NO_NATIVE_NAVIGATION_GESTURE_GUARDS),
     [shell],
   );
 

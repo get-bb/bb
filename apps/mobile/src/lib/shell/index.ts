@@ -24,9 +24,4 @@ export {
   supportsNativeDownloads,
 } from "./shell-save-file";
 export { bridgeServersForProfiles, canSwitchToProfile } from "./shell-servers";
-export {
-  backGestureHandshakeFields,
-  disarmBackGestureOnLoadStart,
-  webViewBackGestureProps,
-  type PageBackGestureReport,
-} from "./shell-back-gesture";
+export { backGestureHandshakeFields } from "./shell-back-gesture";

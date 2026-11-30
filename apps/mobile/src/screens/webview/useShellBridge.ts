@@ -8,7 +8,7 @@ import {
   type PageToShellMessage,
   type ShellToPageEvent,
 } from "@bb/mobile-bridge";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Linking, Platform, Share } from "react-native";
 import type { WebView, WebViewMessageEvent } from "react-native-webview";
 import { describeError } from "@/lib/describe-error";
@@ -53,9 +53,7 @@ export function useShellBridge(
   }, [voice]);
   useEffect(() => resetVoice, [resetVoice, callbacks.voiceServerUrl]);
   const callbacksRef = useRef(callbacks);
-  useLayoutEffect(() => {
-    callbacksRef.current = callbacks;
-  });
+  callbacksRef.current = callbacks;
 
   const send = useCallback(
     (event: ShellToPageEvent) => {
