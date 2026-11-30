@@ -1,37 +1,41 @@
 import type {
-  ExperimentalMessageActionAvailability,
-  ExperimentalMessageActionAvailabilityInput,
+  ExperimentalMessageAction,
   ExperimentalMessageActionInvocation,
-  ExperimentalMessageRequests,
+  ExperimentalMessageActionItemInput,
   ExperimentalPluginActionContext,
+  ExperimentalThreadChatMessageAction,
   PluginComposerApi,
   PluginMessageActionContext,
-  PluginMessageActionRegistration,
   ThreadChatMessageReference,
 } from "@get-bb/plugin-sdk";
 import type { PluginComposerHost } from "@/components/plugin/plugin-composer-host";
 import type { ThreadTimelineMessageAction } from "@/components/thread/timeline/types";
 import { createComposerHandleBinding } from "@get-bb/plugin-sdk/internal/composer-handle";
-import { collectMessageActionRegistration } from "@get-bb/plugin-sdk/internal/plugin-app-collector";
+import { collectThreadChatMessageAction } from "@get-bb/plugin-sdk/internal/plugin-app-collector";
 import { detachedComposerController } from "./plugin-composer-handle";
 import type { PluginMessageActionSlot } from "./plugin-slots";
 import { createRetiredOpenPanel } from "./plugin-panel-controller";
+import {
+  messageActionSlotKey,
+  type MessageActionData,
+} from "./message-action-data-store";
 
 export interface MessageActionTarget {
   threadId: string;
   message: ThreadChatMessageReference;
-  messageRequests: ExperimentalMessageRequests;
+  requestEdit: (() => void) | null;
   canFork: boolean;
   canSpawnChild: boolean;
 }
 
 export interface MessageActionSelection {
   text: string;
-  readMarkdown: () => string | null;
+  markdown: string;
 }
 
 interface BuildMessageActionsArgs {
   slots: readonly PluginMessageActionSlot[];
+  data: MessageActionData;
   target: MessageActionTarget;
   selection?: MessageActionSelection;
   composerHost: PluginComposerHost | null;
@@ -75,59 +79,113 @@ function messageActionComposer(
   return handle;
 }
 
-function warnMessageAction(
+type MessageActionPhase =
+  | "experimental_item"
+  | "experimental_selectionItem"
+  | "run";
+
+const reportedFailures = new WeakMap<
+  PluginMessageActionSlot,
+  Set<MessageActionPhase>
+>();
+
+function reportMessageActionFailure(
   slot: PluginMessageActionSlot,
-  phase: "availability" | "run",
+  phase: MessageActionPhase,
   detail: unknown,
 ): void {
+  if (phase !== "run") {
+    const reported = reportedFailures.get(slot) ?? new Set();
+    if (reported.has(phase)) return;
+    reported.add(phase);
+    reportedFailures.set(slot, reported);
+  }
   console.warn(
     `[plugin:${slot.pluginId}] messageAction "${slot.id}" ${
-      phase === "run" ? "failed" : "availability failed"
+      phase === "run" ? "failed" : `${phase} failed`
     }: ${detail instanceof Error ? detail.message : String(detail)}`,
   );
 }
 
-function isAvailability(
-  value: unknown,
-): value is ExperimentalMessageActionAvailability {
-  return value === "enabled" || value === "disabled" || value === "hidden";
+type ItemInput = ExperimentalMessageActionItemInput<unknown> & {
+  selection?: MessageActionSelection;
+};
+
+function runOnlyItem(
+  slot: PluginMessageActionSlot,
+  run: NonNullable<PluginMessageActionSlot["run"]>,
+  input: ItemInput,
+): ExperimentalMessageAction {
+  const context: PluginMessageActionContext & {
+    openPanel: ReturnType<typeof createRetiredOpenPanel>;
+  } = {
+    sdk: input.sdk,
+    navigate: input.navigate,
+    panel: input.panel,
+    threadRequests: input.threadRequests,
+    openPanel: createRetiredOpenPanel(input.panel),
+    composer: input.composer,
+    threadId: input.threadId,
+    message: input.message,
+    ...(input.selection === undefined
+      ? {}
+      : { selectedText: input.selection.text }),
+  };
+  return { label: slot.title, run: () => run(context) };
 }
 
-function evaluateAvailability(
+function evaluateItem(
   slot: PluginMessageActionSlot,
-  input: ExperimentalMessageActionAvailabilityInput,
-): ExperimentalMessageActionAvailability {
-  if (!slot.experimental_roles.includes(input.message.role)) return "hidden";
-  const availability = slot.experimental_availability;
-  if (availability === undefined) return "enabled";
+  input: ItemInput,
+): ExperimentalMessageAction | null {
+  if (slot.run !== undefined) return runOnlyItem(slot, slot.run, input);
+  const phase =
+    input.selection === undefined
+      ? "experimental_item"
+      : "experimental_selectionItem";
   try {
-    const result: unknown = availability(input);
-    if (isAvailability(result)) return result;
-    warnMessageAction(
-      slot,
-      "availability",
-      `returned ${JSON.stringify(result)}, expected "enabled", "disabled" or "hidden"`,
-    );
+    const action: unknown =
+      input.selection === undefined
+        ? (slot.experimental_item?.(input) ?? null)
+        : (slot.experimental_selectionItem?.({
+            ...input,
+            selection: input.selection,
+          }) ?? null);
+    if (action === null) return null;
+    if (isMessageAction(action)) return action;
+    reportMessageActionFailure(slot, phase, "expected null or { label, run }");
   } catch (error) {
-    warnMessageAction(slot, "availability", error);
+    reportMessageActionFailure(slot, phase, error);
   }
-  return "hidden";
+  return null;
+}
+
+function isMessageAction(value: unknown): value is ExperimentalMessageAction {
+  if (typeof value !== "object" || value === null) return false;
+  return (
+    "label" in value &&
+    typeof value.label === "string" &&
+    "run" in value &&
+    typeof value.run === "function"
+  );
 }
 
 async function runMessageAction(
   slot: PluginMessageActionSlot,
-  context: () => PluginMessageActionContext,
+  action: ExperimentalMessageAction,
+  invokedFrom: ExperimentalMessageActionInvocation,
 ): Promise<boolean> {
   try {
-    return (await slot.run(context())) === true;
+    return (await action.run({ invokedFrom })) === true;
   } catch (error) {
-    warnMessageAction(slot, "run", error);
+    reportMessageActionFailure(slot, "run", error);
     return false;
   }
 }
 
 export function buildMessageActions({
   slots,
+  data,
   target,
   selection,
   composerHost,
@@ -135,58 +193,46 @@ export function buildMessageActions({
 }: BuildMessageActionsArgs): readonly ThreadTimelineMessageAction[] {
   const actions: (ThreadTimelineMessageAction & { order: number })[] = [];
   for (const slot of slots) {
-    const placement = slot.experimental_placements.find((candidate) =>
+    if (
       selection === undefined
-        ? candidate !== "selection"
-        : candidate === "selection",
-    );
-    if (placement === undefined) continue;
-    const composer = messageActionComposer(
-      slot.pluginId,
-      target.threadId,
-      composerHost,
-    );
-    const availability = evaluateAvailability(slot, {
+        ? slot.experimental_item === undefined && slot.run === undefined
+        : slot.experimental_selectionItem === undefined &&
+          slot.run === undefined
+    ) {
+      continue;
+    }
+    const key = messageActionSlotKey(slot);
+    const collected =
+      slot.experimental_useData === undefined
+        ? { data: undefined }
+        : data.get(key);
+    if (collected === undefined) continue;
+    const action = evaluateItem(slot, {
+      ...actionContext(slot.pluginId),
+      composer: messageActionComposer(
+        slot.pluginId,
+        target.threadId,
+        composerHost,
+      ),
       threadId: target.threadId,
       message: target.message,
-      ...(selection === undefined ? {} : { selectedText: selection.text }),
-      messageRequests: target.messageRequests,
-      composer,
+      requestEdit: target.requestEdit,
       canFork: target.canFork,
       canSpawnChild: target.canSpawnChild,
+      data: collected.data,
+      ...(selection === undefined ? {} : { selection }),
     });
-    if (availability === "hidden") continue;
+    if (action === null) continue;
     actions.push({
-      key: `${slot.pluginId}/${slot.id}/${slot.generation}`,
+      key,
       pluginId: slot.pluginId,
-      icon: slot.icon ?? null,
-      label: slot.title,
-      placement,
-      disabled: availability === "disabled",
+      icon: action.icon ?? slot.icon ?? null,
+      label: action.label,
+      placement:
+        selection === undefined ? slot.experimental_placement : "selection",
+      disabled: action.disabled === true,
       order: slot.experimental_order ?? Number.POSITIVE_INFINITY,
-      run: (invokedFrom: ExperimentalMessageActionInvocation) =>
-        runMessageAction(slot, () => {
-          const markdown = selection?.readMarkdown() ?? null;
-          const bound = actionContext(slot.pluginId);
-          const context: PluginMessageActionContext & {
-            openPanel: ReturnType<typeof createRetiredOpenPanel>;
-          } = {
-            ...bound,
-            threadId: target.threadId,
-            message: target.message,
-            ...(selection === undefined
-              ? {}
-              : {
-                  selectedText: selection.text,
-                  experimental_selectedMarkdown: markdown ?? selection.text,
-                }),
-            openPanel: createRetiredOpenPanel(bound.panel),
-            composer,
-            experimental_invokedFrom: invokedFrom,
-            experimental_messageRequests: target.messageRequests,
-          };
-          return context;
-        }),
+      run: (invokedFrom) => runMessageAction(slot, action, invokedFrom),
     });
   }
   return actions.sort((left, right) =>
@@ -211,38 +257,40 @@ function warnRetiredThreadChatActions(pluginId: string): void {
   if (warnedRetiredThreadChatPlugins.has(pluginId)) return;
   warnedRetiredThreadChatPlugins.add(pluginId);
   console.warn(
-    `[plugin:${pluginId}] ThreadChat "messageActions" is retired; pass "experimental_messageActions" registrations instead ({ id, title, icon, experimental_roles, experimental_placements: ["inline"], run({ message }) }).`,
+    `[plugin:${pluginId}] ThreadChat "messageActions" is retired; pass "experimental_messageActions" instead ({ id, title, icon, experimental_item({ message }) { return { label, run } } }).`,
   );
 }
 
 function retiredThreadChatAction(
   action: RetiredThreadChatMessageAction,
-): PluginMessageActionRegistration {
+): ExperimentalThreadChatMessageAction {
+  const roles = action.roles;
   return {
     id: action.id,
     title: action.title,
     ...(action.icon === undefined ? {} : { icon: action.icon }),
-    ...(action.roles === undefined ? {} : { experimental_roles: action.roles }),
-    experimental_placements: ["inline"],
-    run: (context) => action.run(context.message),
+    experimental_item: ({ message }) =>
+      roles === undefined || roles.includes(message.role)
+        ? { label: action.title, run: () => action.run(message) }
+        : null,
   };
 }
 
 export function collectThreadChatMessageActions({
   pluginId,
   retiredActions,
-  registrations,
+  actions,
 }: {
   pluginId: string;
   retiredActions: readonly RetiredThreadChatMessageAction[] | undefined;
-  registrations: readonly PluginMessageActionRegistration[] | undefined;
+  actions: readonly ExperimentalThreadChatMessageAction[] | undefined;
 }): readonly PluginMessageActionSlot[] {
   const seenIds = new Set<string>();
   const collect = (
     kind: string,
-    registration: PluginMessageActionRegistration,
+    action: ExperimentalThreadChatMessageAction,
   ): PluginMessageActionSlot => {
-    const collected = collectMessageActionRegistration(kind, registration);
+    const collected = collectThreadChatMessageAction(kind, action);
     if (seenIds.has(collected.id)) {
       throw new Error(`${kind}: duplicate id "${collected.id}"`);
     }
@@ -264,8 +312,8 @@ export function collectThreadChatMessageActions({
         retiredThreadChatAction(action),
       ),
     ),
-    ...(registrations ?? []).map((registration) =>
-      collect(THREAD_CHAT_ACTIONS_KIND, registration),
+    ...(actions ?? []).map((action) =>
+      collect(THREAD_CHAT_ACTIONS_KIND, action),
     ),
   ];
 }

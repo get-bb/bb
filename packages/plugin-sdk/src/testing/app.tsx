@@ -173,7 +173,7 @@ import {
   type ExperimentalVoiceInputTextareaProps,
   type PluginEnvironmentProviderInputsRegistration,
   type PluginMachineProviderInputsRegistration,
-  type ThreadChatMessageReference,
+  type ExperimentalThreadChatMessageAction,
   type ThreadChatProps,
   type DiffProps,
   type SourceCodeProps,
@@ -951,29 +951,56 @@ function isPluginAppDefinition(value: unknown): value is PluginAppDefinition {
  * Stand-in for the host-owned ThreadChat component: a recognizable stub that
  * records every public prop as a data attribute so plugin tests can assert
  * what their slot component passed without the real chat engine.
- * `leadingContent` renders inside the stub. Each `experimental_messageActions`
- * entry renders as a button
- * (`data-testid="bb-thread-chat-experimental-action-<id>"`, ids also listed in
- * `data-message-actions`) that runs it with a {@link makeActionContext}
- * context, a synthetic message reference of its first role, a null composer,
- * an inline-button invocation, and no Edit request, so plugin tests can drive
- * the action without the real timeline.
+ * `leadingContent` renders inside the stub. Every
+ * `experimental_messageActions` id is listed in `data-message-actions`, and
+ * each entry's `experimental_item` is evaluated for one synthetic assistant
+ * message with a {@link makeActionContext} context, a null composer, no Edit
+ * request, `canFork: false` and `canSpawnChild: true`. An action it returns
+ * renders as a button (`data-testid="bb-thread-chat-experimental-action-<id>"`)
+ * labelled with its `label` that runs it as an inline-button invocation, so
+ * plugin tests can drive the action without the real timeline.
  */
-function testMessageReference(
-  threadId: string,
-  role: "user" | "assistant",
-): ThreadChatMessageReference {
-  return {
-    id: "test-message",
-    threadId,
-    role,
-    text: "test message text",
-    sourceSeqEnd: 1,
-    experimental_messageSeq: 1,
-    experimental_settled: true,
-    experimental_attachments: [],
-    experimental_imageUrls: [],
-  };
+function TestThreadChatMessageAction({
+  threadId,
+  action,
+}: {
+  threadId: string;
+  action: ExperimentalThreadChatMessageAction;
+}) {
+  const item =
+    action.experimental_item?.({
+      ...makeActionContext(),
+      composer: null,
+      threadId,
+      message: {
+        id: "test-message",
+        threadId,
+        role: "assistant",
+        text: "test message text",
+        sourceSeqEnd: 1,
+        experimental_messageSeq: 1,
+        experimental_settled: true,
+        experimental_attachments: [],
+        experimental_imageUrls: [],
+      },
+      requestEdit: null,
+      canFork: false,
+      canSpawnChild: true,
+      data: undefined,
+    }) ?? null;
+  if (item === null) return null;
+  return (
+    <button
+      type="button"
+      disabled={item.disabled === true}
+      data-testid={`bb-thread-chat-experimental-action-${action.id}`}
+      onClick={() => {
+        void item.run({ invokedFrom: "button" });
+      }}
+    >
+      {item.label}
+    </button>
+  );
 }
 
 function TestThreadChat({
@@ -1004,27 +1031,11 @@ function TestThreadChat({
       )}
       ThreadChat stub ({threadId})
       {(experimental_messageActions ?? []).map((action) => (
-        <button
+        <TestThreadChatMessageAction
           key={action.id}
-          type="button"
-          data-testid={`bb-thread-chat-experimental-action-${action.id}`}
-          data-roles={(action.experimental_roles ?? []).join(" ")}
-          onClick={() => {
-            void action.run({
-              ...makeActionContext(),
-              threadId,
-              message: testMessageReference(
-                threadId,
-                action.experimental_roles?.[0] ?? "assistant",
-              ),
-              composer: null,
-              experimental_invokedFrom: "button",
-              experimental_messageRequests: { edit: null },
-            });
-          }}
-        >
-          {action.title}
-        </button>
+          threadId={threadId}
+          action={action}
+        />
       ))}
     </div>
   );
@@ -2422,7 +2433,7 @@ export interface CapturedPluginApp {
   composers: ExperimentalComposerRegistration[];
   messageDirectives: PluginMessageDirectiveRegistration[];
   codeFenceRenderers: ExperimentalCodeFenceRendererRegistration[];
-  messageActions: PluginMessageActionRegistration[];
+  messageActions: PluginMessageActionRegistration<unknown>[];
   messageMetadata: ExperimentalMessageMetadataRegistration[];
   providerIcons: CollectedPluginProviderIconRegistration[];
   icons: ExperimentalIconRegistration[];

@@ -4077,8 +4077,9 @@ export interface ExperimentalMessageMetadataRegistration {
 export type ExperimentalMessageActionSurface = "thread-view" | "embedded-chat";
 
 /**
- * Where a `messageAction` shows; see
- * {@link PluginMessageActionRegistration.experimental_placements}.
+ * Where a `messageAction`'s `experimental_item` shows; see
+ * {@link PluginMessageActionRegistration.experimental_placement}. The
+ * text-selection menu has its own `experimental_selectionItem`.
  *
  * - `"inline"`: an icon button in the message's action row. When the row is
  *   too narrow for every inline action, the ones that do not fit move into
@@ -4087,16 +4088,11 @@ export type ExperimentalMessageActionSurface = "thread-view" | "embedded-chat";
  *   screens the menu lists every inline action, and on touch screens every
  *   message but the latest shows only the menu.
  * - `"menu"`: a row in the overflow menu only.
- * - `"selection"`: a button in the menu that appears over text selected in
- *   an assistant message. Its `run` gets `selectedText`.
  */
-export type ExperimentalMessageActionPlacement =
-  | "inline"
-  | "menu"
-  | "selection";
+export type ExperimentalMessageActionPlacement = "inline" | "menu";
 
 /**
- * The control the user activated to run a `messageAction`: an inline
+ * The control the user activated to run a message action: an inline
  * `"button"` in the action row, a `"menu"` row in the overflow menu, or a
  * button in the `"selection"` menu.
  */
@@ -4106,47 +4102,47 @@ export type ExperimentalMessageActionInvocation =
   | "selection";
 
 /**
- * bb's own flows on one message that have no public API of their own, the
- * ones bb's Edit action runs. Each is null when bb would not offer that
- * action on this message right now. Experimental: see docs/api_to_audit.md.
+ * What a `messageAction`'s `experimental_useData` receives. Experimental:
+ * see docs/api_to_audit.md.
  */
-export interface ExperimentalMessageRequests {
+export interface ExperimentalMessageActionDataInput {
   /**
-   * Opens bb's inline editor on this user message; sending the edit rewinds
-   * the thread to it. Null unless this is a user message the user typed,
-   * sent on its own (not grouped with others), accepted, and without remote
-   * images, and the thread can be edited now: it has a composer here, its
-   * provider supports editing, no question or approval is pending, no send
-   * is in flight, and no other message is being edited.
+   * Every thread whose timeline is on screen and shows message actions,
+   * sorted and deduplicated. Load per-thread state for these ids.
    */
-  edit: (() => void) | null;
+  threadIds: readonly string[];
 }
 
 /**
- * What a `messageAction`'s `experimental_availability` receives for one
- * message. Experimental: see docs/api_to_audit.md.
+ * What a `messageAction`'s `experimental_item` receives for one message.
+ * `composer` is the composer of the message's thread on this surface, or
+ * the inline editor of that thread's queued message while the user edits
+ * one, or null when the surface has none, as in a `ThreadChat` with
+ * `variant: "timeline"`; bb's Add to chat quotes into it with
+ * `experimental_appendQuoteToDraft`. Experimental: see docs/api_to_audit.md.
  */
-export interface ExperimentalMessageActionAvailabilityInput {
+export interface ExperimentalMessageActionItemInput<
+  Data,
+> extends ExperimentalPluginActionContext {
   /** The thread whose timeline shows the message. */
   threadId: string;
   message: ThreadChatMessageReference;
   /**
-   * Present only when bb asks for the selection menu: the text the user
-   * highlighted in `message`.
+   * Opens bb's inline editor on this user message, as bb's Edit does;
+   * sending the edit rewinds the thread to it. Null unless this is a user
+   * message the user typed, sent on its own (not grouped with others),
+   * accepted, and without remote images, and the thread can be edited now:
+   * it has a composer here, its provider supports editing, no question or
+   * approval is pending, no send is in flight, and no other message is
+   * being edited.
    */
-  selectedText?: string;
-  messageRequests: ExperimentalMessageRequests;
-  /**
-   * The composer `run` gets as `composer` for this message, or null when it
-   * will get none.
-   */
-  composer: PluginComposerApi | null;
+  requestEdit: (() => void) | null;
   /**
    * Whether bb offers its Fork on this message: false when the thread's
    * provider cannot fork, the thread has no environment or is archived, or
    * this `ThreadChat` has no composer. bb's own Fork into new thread is
    * `sdk.threads.fork({ sourceThreadId: threadId, sourceSeqEnd:
-   * message.sourceSeqEnd })` then `navigate.toThread`.
+   * message.sourceSeqEnd, origin: "app" })` then `navigate.toThread`.
    */
   canFork: boolean;
   /**
@@ -4154,16 +4150,55 @@ export interface ExperimentalMessageActionAvailabilityInput {
    * limit, where bb shows its own Fork disabled.
    */
   canSpawnChild: boolean;
+  /** What `experimental_useData` last returned; undefined without it. */
+  data: Data;
 }
 
 /**
- * How a `messageAction` shows on one message: `"enabled"`, `"disabled"`
- * (visible but inert), or `"hidden"`.
+ * What a `messageAction`'s `experimental_selectionItem` receives: the
+ * message's {@link ExperimentalMessageActionItemInput} plus the text the
+ * user highlighted in it. Experimental: see docs/api_to_audit.md.
  */
-export type ExperimentalMessageActionAvailability =
-  | "enabled"
-  | "disabled"
-  | "hidden";
+export interface ExperimentalMessageActionSelectionInput<
+  Data,
+> extends ExperimentalMessageActionItemInput<Data> {
+  selection: {
+    /** The exact text the user highlighted. */
+    text: string;
+    /**
+     * The selection as the Markdown source it was rendered from (code
+     * spans, emphasis and lists keep their syntax), which bb's Add to chat
+     * quotes; `text` when bb cannot map the selection to its source.
+     */
+    markdown: string;
+  };
+}
+
+/** What an evaluated message action's `run` receives. */
+export interface ExperimentalMessageActionRunInput {
+  invokedFrom: ExperimentalMessageActionInvocation;
+}
+
+/**
+ * One evaluated message action: what a registration shows on one message
+ * or selection. Experimental: see docs/api_to_audit.md.
+ */
+export interface ExperimentalMessageAction {
+  label: string;
+  /** Defaults to the registration's `icon`. */
+  icon?: BbIconName;
+  /** Shows the action greyed out and ignores activation. */
+  disabled?: boolean;
+  /**
+   * Runs when the user activates the action. Resolve `true` to confirm
+   * success on an inline button: it shows a check mark for 2 seconds and
+   * ignores clicks meanwhile. Errors (sync or async) are contained and
+   * logged; they never break the timeline.
+   */
+  run(
+    input: ExperimentalMessageActionRunInput,
+  ): void | boolean | Promise<void | boolean>;
+}
 
 /**
  * bb's own Archive and Delete flows, the ones its thread menus and selection
@@ -4231,7 +4266,10 @@ export interface ExperimentalComposerActionContext extends ExperimentalPluginAct
   composer: PluginComposerApi;
 }
 
-/** Context handed to a `messageAction`'s `run`. */
+/**
+ * Context handed to a `messageAction`'s `run` in the original, run-only
+ * form of the registration.
+ */
 export interface PluginMessageActionContext extends ExperimentalPluginActionContext {
   /** The thread whose timeline surfaced the action. */
   threadId: string;
@@ -4242,51 +4280,39 @@ export interface PluginMessageActionContext extends ExperimentalPluginActionCont
    */
   selectedText?: string;
   /**
-   * Present with `selectedText`: the selection as the Markdown source it was
-   * rendered from (code spans, emphasis and lists keep their syntax), which
-   * bb's Add to chat quotes. Falls back to `selectedText` when bb cannot map
-   * the selection to its source. Experimental: see docs/api_to_audit.md.
-   */
-  experimental_selectedMarkdown?: string;
-  /**
    * The composer of the thread the message is in, or null when that thread's
-   * composer is not available on this surface, as in a `ThreadChat` with
-   * `variant: "timeline"`. While the user edits one of the thread's queued
-   * messages, this is that message's editor. The same handle `useComposer()`
-   * returns there. bb's Add to chat quotes into it with
-   * `experimental_appendQuoteToDraft`.
+   * composer is not available on this surface. The same handle
+   * `useComposer()` returns there.
    */
   composer: PluginComposerApi | null;
-  /**
-   * The control the user activated (see
-   * {@link ExperimentalMessageActionInvocation}). Experimental: see
-   * docs/api_to_audit.md.
-   */
-  experimental_invokedFrom: ExperimentalMessageActionInvocation;
-  /**
-   * bb's own Edit for this message (see
-   * {@link ExperimentalMessageRequests}). Experimental: see
-   * docs/api_to_audit.md.
-   */
-  experimental_messageRequests: ExperimentalMessageRequests;
 }
 
 /**
  * An action on chat messages in every thread timeline, including embedded
- * `ThreadChat` timelines unless `experimental_surfaces` narrows it. By
- * default it is an icon button in the message's action row on user and
- * assistant messages, and a button in the assistant-message text-selection
- * menu; `experimental_roles`, `experimental_placements` and
- * `experimental_availability` narrow that. Host-rendered chrome — the plugin
- * supplies title, icon, and `run` behavior only. Resolved icon names take
- * precedence over plugin branding; omitted or unknown names fall back to
- * branding.
+ * `ThreadChat` timelines unless `experimental_surfaces` narrows it.
+ * Host-rendered chrome. bb's own Copy link, Copy, Edit, Add to chat and Fork
+ * are registrations of this same shape. Generated messages (from
+ * automations, other threads or bb itself) show no actions.
  *
- * bb's own Copy, Edit, Copy link, Add to chat and Fork are registrations of
- * this same shape. Generated messages (from automations, other threads or
- * bb itself) show no actions.
+ * The registration takes one of two forms:
+ *
+ * - `experimental_item` and/or `experimental_selectionItem`, the model
+ *   `experimental_threadAction` uses. `experimental_useData` is a React hook
+ *   bb calls once for the whole app, never per message; read plugin state
+ *   there. `experimental_item` is pure and synchronous: it derives the
+ *   action for one message from that message and `data`, closing over
+ *   everything `run` needs, or returns null to leave it off the message.
+ *   bb calls it while rendering each message. `experimental_selectionItem`
+ *   does the same for text the user selects in an assistant message. A
+ *   throw from any of them drops this registration and is logged.
+ *   Experimental: see docs/api_to_audit.md.
+ * - `run` alone: an icon button in the action row of every user and
+ *   assistant message and a button in the selection menu, labelled `title`.
+ *
+ * Resolved icon names take precedence over plugin branding; omitted or
+ * unknown names fall back to branding.
  */
-export interface PluginMessageActionRegistration {
+export interface PluginMessageActionRegistration<Data = undefined> {
   /** Unique within the plugin; letters, digits, `-`, `_`. */
   id: string;
   /** Tooltip / menu label for the action. */
@@ -4299,16 +4325,11 @@ export interface PluginMessageActionRegistration {
    */
   experimental_surfaces?: readonly ExperimentalMessageActionSurface[];
   /**
-   * Message roles the action shows on. Omit for both. Experimental: see
-   * docs/api_to_audit.md.
+   * Where `experimental_item` shows (see
+   * {@link ExperimentalMessageActionPlacement}); defaults to `"inline"`.
+   * Experimental: see docs/api_to_audit.md.
    */
-  experimental_roles?: readonly ("user" | "assistant")[];
-  /**
-   * Where the action shows (see {@link ExperimentalMessageActionPlacement}).
-   * `"inline"` and `"menu"` exclude each other. Omit for
-   * `["inline", "selection"]`. Experimental: see docs/api_to_audit.md.
-   */
-  experimental_placements?: readonly ExperimentalMessageActionPlacement[];
+  experimental_placement?: ExperimentalMessageActionPlacement;
   /**
    * Sorts the action row, its overflow menu and the selection menu.
    * Ascending; unset sorts last; ties keep registration order. bb's own:
@@ -4316,26 +4337,36 @@ export interface PluginMessageActionRegistration {
    * selection menu's Add to chat -10. Experimental: see docs/api_to_audit.md.
    */
   experimental_order?: number;
+  /** See the registration's description. Experimental: see docs/api_to_audit.md. */
+  experimental_useData?(input: ExperimentalMessageActionDataInput): Data;
+  /** See the registration's description. Experimental: see docs/api_to_audit.md. */
+  experimental_item?(
+    input: ExperimentalMessageActionItemInput<Data>,
+  ): ExperimentalMessageAction | null;
+  /** See the registration's description. Experimental: see docs/api_to_audit.md. */
+  experimental_selectionItem?(
+    input: ExperimentalMessageActionSelectionInput<Data>,
+  ): ExperimentalMessageAction | null;
   /**
-   * Decides how the action shows on one message; omit to show it enabled
-   * wherever its roles and placements allow. bb calls it while rendering the
-   * message, once for the action row and again for the selection menu, so it
-   * must be pure and synchronous. A throw hides the action on that message and
-   * is logged. Experimental: see docs/api_to_audit.md.
+   * The run-only form: runs when the user activates the action. Not
+   * allowed with `experimental_item` or `experimental_selectionItem`.
+   * Errors (sync or async) are contained and logged; they never break the
+   * timeline.
    */
-  experimental_availability?(
-    input: ExperimentalMessageActionAvailabilityInput,
-  ): ExperimentalMessageActionAvailability;
-  /**
-   * Runs when the user activates the action. Resolve `true` to confirm
-   * success on an inline button: it shows a check mark for 2 seconds and
-   * ignores clicks meanwhile. Errors (sync or async) are contained and
-   * logged; they never break the timeline.
-   */
-  run(
-    context: PluginMessageActionContext,
-  ): void | boolean | Promise<void | boolean>;
+  run?(context: PluginMessageActionContext): void | Promise<void>;
 }
+
+/**
+ * A message action for one `ThreadChat` instance (see
+ * {@link ThreadChatProps.experimental_messageActions}): a registration in
+ * the item form without `experimental_surfaces` or `experimental_useData`,
+ * since it can read the rendering component's state directly.
+ * Experimental: see docs/api_to_audit.md.
+ */
+export type ExperimentalThreadChatMessageAction = Omit<
+  PluginMessageActionRegistration,
+  "experimental_surfaces" | "experimental_useData" | "run"
+>;
 
 /**
  * Current context for palette and keyboard command invocations. `navigate`
@@ -4822,7 +4853,9 @@ export interface PluginAppSlots {
   experimental_codeFenceRenderer(
     registration: ExperimentalCodeFenceRendererRegistration,
   ): void;
-  messageAction(registration: PluginMessageActionRegistration): void;
+  messageAction<Data = undefined>(
+    registration: PluginMessageActionRegistration<Data>,
+  ): void;
   /** Register React message metadata. Experimental: see docs/api_to_audit.md. */
   experimental_messageMetadata(
     registration: ExperimentalMessageMetadataRegistration,
@@ -5657,13 +5690,14 @@ export interface ThreadChatProps {
   /** Rendered above the conversation, scrolling with it. */
   leadingContent?: ReactNode;
   /**
-   * Message actions for this instance only, validated and shown like
+   * Message actions for this instance only (see
+   * {@link ExperimentalThreadChatMessageAction}), validated and shown like
    * `slots.messageAction` registrations (ids must be unique within the
    * list); in ties of `experimental_order` they follow every registered
-   * action. `experimental_surfaces` is ignored. They run with
-   * the rendering plugin's context. Experimental: see docs/api_to_audit.md.
+   * action. They run with the rendering plugin's context. Experimental: see
+   * docs/api_to_audit.md.
    */
-  experimental_messageActions?: readonly PluginMessageActionRegistration[];
+  experimental_messageActions?: readonly ExperimentalThreadChatMessageAction[];
 }
 
 // ---------------------------------------------------------------------------

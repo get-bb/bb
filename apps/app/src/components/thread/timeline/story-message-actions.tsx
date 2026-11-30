@@ -11,6 +11,8 @@ import type { PluginComposerHost } from "@/components/plugin/plugin-composer-hos
 import { STORY_THREAD_ID } from "./StoryDraftPromptBox";
 import type { ThreadTimelineMessageAction } from "./types";
 
+const NO_MESSAGE_ACTION_DATA = new Map<string, { data: unknown }>();
+
 interface StoryPluginAction {
   key: string;
   icon: string;
@@ -34,8 +36,7 @@ function storyPluginSlot(action: StoryPluginAction): PluginMessageActionSlot {
     title: action.label,
     icon: action.icon,
     experimental_surfaces: ["thread-view", "embedded-chat"],
-    experimental_roles: ["user", "assistant"],
-    experimental_placements: ["inline", "selection"],
+    experimental_placement: "inline",
     run: action.onSelect,
     pluginId: "story",
     generation: 0,
@@ -58,6 +59,7 @@ export function useStoryMessageActions({
       ...EMPTY_PLUGIN_SLOT_SNAPSHOT.messageActions,
       ...pluginActions.map(storyPluginSlot),
     ],
+    data: NO_MESSAGE_ACTION_DATA,
     target: {
       threadId: STORY_THREAD_ID,
       message: {
@@ -71,7 +73,7 @@ export function useStoryMessageActions({
         experimental_attachments: [],
         experimental_imageUrls: [],
       },
-      messageRequests: { edit: onEdit ?? null },
+      requestEdit: onEdit ?? null,
       canFork,
       canSpawnChild: !forkDisabled,
     },

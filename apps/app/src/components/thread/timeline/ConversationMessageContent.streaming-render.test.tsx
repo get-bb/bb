@@ -51,6 +51,7 @@ const registry = buildMessageDirectiveRegistry(
 function coreActions(text: string, streaming: boolean) {
   return buildMessageActions({
     slots: EMPTY_PLUGIN_SLOT_SNAPSHOT.messageActions,
+    data: new Map(),
     target: {
       threadId: "thr_stream",
       message: {
@@ -64,7 +65,7 @@ function coreActions(text: string, streaming: boolean) {
         experimental_attachments: [],
         experimental_imageUrls: [],
       },
-      messageRequests: { edit: null },
+      requestEdit: null,
       canFork: true,
       canSpawnChild: true,
     },

@@ -24,6 +24,7 @@ import type {
   PluginComposerScope,
   PluginMessageActionRegistration,
   ExperimentalMessageActionPlacement,
+  ExperimentalThreadChatMessageAction,
   ExperimentalMessageActionSurface,
   ExperimentalMessageMetadataRegistration,
   PluginMessageDirectiveRegistration,
@@ -344,69 +345,24 @@ export type CollectedPluginCommandRegistration =
     });
 
 export type CollectedPluginMessageActionRegistration = Omit<
-  PluginMessageActionRegistration,
-  "experimental_surfaces" | "experimental_roles" | "experimental_placements"
+  PluginMessageActionRegistration<unknown>,
+  "experimental_surfaces" | "experimental_placement"
 > & {
   experimental_surfaces: readonly ExperimentalMessageActionSurface[];
-  experimental_roles: readonly MessageActionRole[];
-  experimental_placements: readonly ExperimentalMessageActionPlacement[];
+  experimental_placement: ExperimentalMessageActionPlacement;
 };
 
-type MessageActionRole = "user" | "assistant";
-
-const MESSAGE_ACTION_ROLES: readonly MessageActionRole[] = [
-  "user",
-  "assistant",
-];
-const MESSAGE_ACTION_PLACEMENTS: readonly ExperimentalMessageActionPlacement[] =
-  ["inline", "menu", "selection"];
-const DEFAULT_MESSAGE_ACTION_PLACEMENTS: readonly ExperimentalMessageActionPlacement[] =
-  ["inline", "selection"];
-
-function collectMessageActionRoles(
+function collectMessageActionPlacement(
   kind: string,
   value: unknown,
-): readonly MessageActionRole[] {
-  if (value === undefined) return MESSAGE_ACTION_ROLES;
-  if (
-    !Array.isArray(value) ||
-    value.length === 0 ||
-    !value.every((role) => role === "user" || role === "assistant")
-  ) {
+): ExperimentalMessageActionPlacement {
+  if (value === undefined) return "inline";
+  if (value !== "inline" && value !== "menu") {
     throw new Error(
-      `${kind}: "experimental_roles" must be a non-empty array of "user" or "assistant", got ${JSON.stringify(value)}`,
+      `${kind}: "experimental_placement" must be "inline" or "menu" when set, got ${JSON.stringify(value)}`,
     );
   }
-  return MESSAGE_ACTION_ROLES.filter((role) => value.includes(role));
-}
-
-function collectMessageActionPlacements(
-  kind: string,
-  value: unknown,
-): readonly ExperimentalMessageActionPlacement[] {
-  if (value === undefined) return DEFAULT_MESSAGE_ACTION_PLACEMENTS;
-  if (
-    !Array.isArray(value) ||
-    value.length === 0 ||
-    !value.every(
-      (placement) =>
-        placement === "inline" ||
-        placement === "menu" ||
-        placement === "selection",
-    )
-  ) {
-    throw new Error(
-      `${kind}: "experimental_placements" must be a non-empty array of "inline", "menu" or "selection", got ${JSON.stringify(value)}`,
-    );
-  }
-  if (value.includes("inline") && value.includes("menu")) {
-    throw new Error(
-      `${kind}: "experimental_placements" cannot hold both "inline" and "menu"; an inline action already moves into the menu when it does not fit`,
-    );
-  }
-  return MESSAGE_ACTION_PLACEMENTS.filter((placement) =>
-    value.includes(placement),
-  );
+  return value;
 }
 
 function collectMessageActionOrder(
@@ -422,30 +378,59 @@ function collectMessageActionOrder(
   return value;
 }
 
+function optionalFunction<T>(kind: string, field: string, value: T): T {
+  if (value !== undefined && typeof value !== "function") {
+    throw new Error(`${kind}: "${field}" must be a function when set`);
+  }
+  return value;
+}
+
 /**
- * Validates one message action and fills its defaults, for
- * `slots.messageAction` and `ThreadChat`'s `experimental_messageActions`.
+ * Validates one `slots.messageAction` registration and fills its defaults.
+ * It is either the item form (`experimental_item` and/or
+ * `experimental_selectionItem`) or the run-only form (`run`).
  */
 export function collectMessageActionRegistration(
   kind: string,
-  registration: PluginMessageActionRegistration,
+  registration: PluginMessageActionRegistration<unknown>,
 ): CollectedPluginMessageActionRegistration {
   const id = requireSlotId(kind, registration?.id);
-  if (typeof registration.run !== "function") {
-    throw new Error(`${kind}: "run" must be a function`);
+  const item = optionalFunction(
+    kind,
+    "experimental_item",
+    registration.experimental_item,
+  );
+  const selectionItem = optionalFunction(
+    kind,
+    "experimental_selectionItem",
+    registration.experimental_selectionItem,
+  );
+  const useData = optionalFunction(
+    kind,
+    "experimental_useData",
+    registration.experimental_useData,
+  );
+  const run = optionalFunction(kind, "run", registration.run);
+  const hasItem = item !== undefined || selectionItem !== undefined;
+  if (hasItem === (run !== undefined)) {
+    throw new Error(
+      `${kind}: needs "experimental_item" and/or "experimental_selectionItem", or "run" alone`,
+    );
+  }
+  if (useData !== undefined && !hasItem) {
+    throw new Error(
+      `${kind}: "experimental_useData" needs "experimental_item" or "experimental_selectionItem"`,
+    );
+  }
+  if (registration.experimental_placement !== undefined && item === undefined) {
+    throw new Error(
+      `${kind}: "experimental_placement" places "experimental_item"; set it only with one`,
+    );
   }
   const order = collectMessageActionOrder(
     kind,
     registration.experimental_order,
   );
-  if (
-    registration.experimental_availability !== undefined &&
-    typeof registration.experimental_availability !== "function"
-  ) {
-    throw new Error(
-      `${kind}: "experimental_availability" must be a function when set`,
-    );
-  }
   return {
     id,
     title: requireNonEmptyString(kind, "title", registration.title),
@@ -456,20 +441,41 @@ export function collectMessageActionRegistration(
       kind,
       registration.experimental_surfaces,
     ),
-    experimental_roles: collectMessageActionRoles(
+    experimental_placement: collectMessageActionPlacement(
       kind,
-      registration.experimental_roles,
-    ),
-    experimental_placements: collectMessageActionPlacements(
-      kind,
-      registration.experimental_placements,
+      registration.experimental_placement,
     ),
     ...(order === undefined ? {} : { experimental_order: order }),
-    ...(registration.experimental_availability !== undefined
-      ? { experimental_availability: registration.experimental_availability }
-      : {}),
-    run: registration.run,
+    ...(useData === undefined ? {} : { experimental_useData: useData }),
+    ...(item === undefined ? {} : { experimental_item: item }),
+    ...(selectionItem === undefined
+      ? {}
+      : { experimental_selectionItem: selectionItem }),
+    ...(run === undefined ? {} : { run }),
   };
+}
+
+/**
+ * Validates one `ThreadChat` `experimental_messageActions` entry: the item
+ * form without `experimental_surfaces` or `experimental_useData`.
+ */
+export function collectThreadChatMessageAction(
+  kind: string,
+  action: ExperimentalThreadChatMessageAction,
+): CollectedPluginMessageActionRegistration {
+  const fields: Record<string, unknown> = { ...action };
+  for (const field of [
+    "experimental_surfaces",
+    "experimental_useData",
+    "run",
+  ]) {
+    if (fields[field] !== undefined) {
+      throw new Error(
+        `${kind}: "${field}" is not supported on a ThreadChat message action`,
+      );
+    }
+  }
+  return collectMessageActionRegistration(kind, action);
 }
 
 const MESSAGE_ACTION_SURFACES: readonly ExperimentalMessageActionSurface[] = [

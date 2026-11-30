@@ -14,12 +14,18 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AppNavigationHostProvider } from "@/lib/app-navigation-host";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useState, type ComponentProps, type ReactElement } from "react";
+import {
+  useState,
+  useSyncExternalStore,
+  type ComponentProps,
+  type ReactElement,
+} from "react";
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { COMPACT_VIEWPORT_QUERY } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { POINTER_COARSE_QUERY } from "@bb/shared-ui/hooks/use-pointer-coarse";
 import type {
-  ExperimentalMessageActionAvailabilityInput,
+  ExperimentalMessageActionItemInput,
+  ExperimentalMessageActionSelectionInput,
   PluginMessageActionRegistration,
 } from "@get-bb/plugin-sdk";
 import {
@@ -35,6 +41,7 @@ import {
 import { ThreadTimelineRows } from "./ThreadTimelineRows";
 import { collectMessageActionRegistration } from "@get-bb/plugin-sdk/internal/plugin-app-collector";
 import { collectThreadChatMessageActions } from "@/lib/plugin-message-actions";
+import { MessageActionCollectors } from "@/components/plugin/MessageActionCollectors";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import { makeThreadResponse } from "@/test/fixtures/thread-responses";
 import { sdk } from "@/lib/sdk";
@@ -76,7 +83,7 @@ function quoted(text: string): string {
 }
 
 function messageActionRegistrationSet(
-  messageActions: readonly PluginMessageActionRegistration[],
+  messageActions: readonly PluginMessageActionRegistration<unknown>[],
 ): PluginRegistrationSet {
   return makePluginRegistrationSet({
     messageActions: messageActions.map((action) =>
@@ -1565,7 +1572,7 @@ describe("ThreadTimelineRows actions", () => {
               run,
             },
           ],
-          registrations: undefined,
+          actions: undefined,
         })}
         threadRuntimeDisplayStatus="idle"
       />,
@@ -1625,7 +1632,7 @@ describe("ThreadTimelineRows actions", () => {
               },
             },
           ],
-          registrations: undefined,
+          actions: undefined,
         })}
         threadRuntimeDisplayStatus="idle"
       />,
@@ -1669,7 +1676,7 @@ describe("ThreadTimelineRows actions", () => {
           retiredActions: [
             { id: "link", title: "Consumer link", run: consumerRun },
           ],
-          registrations: undefined,
+          actions: undefined,
         })}
         threadRuntimeDisplayStatus="idle"
       />,
@@ -1686,15 +1693,17 @@ describe("ThreadTimelineRows actions", () => {
     });
   });
 
-  it("shows an action only on the message roles it names", () => {
+  it("shows an item only on the messages it returns an action for", () => {
     setPluginSlotRegistrations(
       "demo",
       messageActionRegistrationSet([
         {
           id: "reply",
-          title: "Reply here",
-          experimental_roles: ["assistant"],
-          run: vi.fn(),
+          title: "Reply",
+          experimental_item: ({ message }) =>
+            message.role === "assistant"
+              ? { label: "Reply here", run: vi.fn() }
+              : null,
         },
       ]),
     );
@@ -1722,28 +1731,21 @@ describe("ThreadTimelineRows actions", () => {
     expect(rows).toEqual(["assistant_row"]);
   });
 
-  it("hides or disables an action per message from its availability input", () => {
+  it("hides or disables an item per message from its input", () => {
     const run = vi.fn();
-    const availability = vi.fn(
+    const item = vi.fn(
       ({
         canFork,
         canSpawnChild,
-      }: ExperimentalMessageActionAvailabilityInput) =>
-        !canFork
-          ? ("hidden" as const)
-          : canSpawnChild
-            ? ("enabled" as const)
-            : ("disabled" as const),
+      }: ExperimentalMessageActionItemInput<unknown>) =>
+        canFork
+          ? { label: "Fork elsewhere", disabled: !canSpawnChild, run }
+          : null,
     );
     setPluginSlotRegistrations(
       "demo",
       messageActionRegistrationSet([
-        {
-          id: "fork-elsewhere",
-          title: "Fork elsewhere",
-          experimental_availability: availability,
-          run,
-        },
+        { id: "fork-elsewhere", title: "Fork", experimental_item: item },
       ]),
     );
     const rows = [
@@ -1757,13 +1759,14 @@ describe("ThreadTimelineRows actions", () => {
       />,
     );
     expect(screen.queryByRole("button", { name: "Fork elsewhere" })).toBeNull();
-    expect(availability.mock.calls[0]![0]).toMatchObject({
+    expect(item.mock.calls[0]![0]).toMatchObject({
       threadId: "thr_main",
       message: { id: "assistant_row", experimental_settled: true },
-      messageRequests: { edit: null },
+      requestEdit: null,
       composer: null,
       canFork: false,
       canSpawnChild: false,
+      data: undefined,
     });
 
     rerender(
@@ -1795,8 +1798,7 @@ describe("ThreadTimelineRows actions", () => {
       </QueryClientProvider>,
     );
     fireEvent.click(screen.getByRole("button", { name: "Fork elsewhere" }));
-    const context = run.mock.calls[0]![0];
-    expect(context.experimental_invokedFrom).toBe("button");
+    expect(run).toHaveBeenCalledWith({ invokedFrom: "button" });
   });
 
   it("forks through the public fork API once per click and opens the fork", async () => {
@@ -1883,18 +1885,16 @@ describe("ThreadTimelineRows actions", () => {
   });
 
   it("gives message actions only their own thread's composer, including its queued-message editor", () => {
-    const availability = vi.fn(
-      ({ composer }: ExperimentalMessageActionAvailabilityInput) =>
-        composer === null ? ("hidden" as const) : ("enabled" as const),
-    );
     setPluginSlotRegistrations(
       "demo",
       messageActionRegistrationSet([
         {
           id: "needs-composer",
           title: "Needs composer",
-          experimental_availability: availability,
-          run: vi.fn(),
+          experimental_item: ({ composer }) =>
+            composer === null
+              ? null
+              : { label: "Needs composer", run: vi.fn() },
         },
       ]),
     );
@@ -1955,10 +1955,13 @@ describe("ThreadTimelineRows actions", () => {
       messageActionRegistrationSet([
         {
           id: "between",
-          title: "Between add and fork",
-          experimental_placements: ["menu"],
+          title: "Between",
+          experimental_placement: "menu",
           experimental_order: 15,
-          run: vi.fn(),
+          experimental_item: () => ({
+            label: "Between add and fork",
+            run: vi.fn(),
+          }),
         },
       ]),
     );
@@ -2046,15 +2049,20 @@ describe("ThreadTimelineRows actions", () => {
 
   it("shows a selection-only action in the selection menu after bb's Add to chat, with the selection's Markdown", async () => {
     const run = vi.fn();
+    const selectionItem = vi.fn(
+      (_input: ExperimentalMessageActionSelectionInput<unknown>) => ({
+        label: "Quote selection",
+        run,
+      }),
+    );
     const composer = testComposer("thr_main");
     setPluginSlotRegistrations(
       "demo",
       messageActionRegistrationSet([
         {
           id: "quote",
-          title: "Quote selection",
-          experimental_placements: ["selection"],
-          run,
+          title: "Quote",
+          experimental_selectionItem: selectionItem,
         },
       ]),
     );
@@ -2092,14 +2100,86 @@ describe("ThreadTimelineRows actions", () => {
     ].map((button) => button.textContent);
     expect(menuLabels).toEqual(["Add to chat", "Quote selection"]);
     fireEvent.click(quote);
-    const context = run.mock.calls[0]![0];
-    expect(context.experimental_invokedFrom).toBe("selection");
-    expect(context.selectedText).toBe("part of this answer");
-    expect(context.experimental_selectedMarkdown).toBe("part of this answer");
+    expect(run).toHaveBeenCalledWith({ invokedFrom: "selection" });
+    expect(selectionItem.mock.lastCall![0]).toMatchObject({
+      message: { id: "selectable_row" },
+      selection: {
+        text: "part of this answer",
+        markdown: "part of this answer",
+      },
+    });
   });
 
-  it("runs ThreadChat's own registrations with the full message action context", () => {
+  it("evaluates items with the data useData collects for the threads on screen", async () => {
+    let pinned = "first";
+    const listeners = new Set<() => void>();
+    const subscribe = (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    };
+    const threadIdInputs: (readonly string[])[] = [];
+    function usePinnedData({ threadIds }: { threadIds: readonly string[] }) {
+      threadIdInputs.push(threadIds);
+      return useSyncExternalStore(subscribe, () => pinned);
+    }
+    setPluginSlotRegistrations(
+      "demo",
+      messageActionRegistrationSet([
+        {
+          id: "pin",
+          title: "Pin",
+          experimental_useData: usePinnedData,
+          experimental_item: ({ data }) => ({
+            label: `Pinned ${String(data)}`,
+            run: vi.fn(),
+          }),
+        },
+      ]),
+    );
+    renderWithRouter(
+      <>
+        <MessageActionCollectors />
+        <ThreadTimelineRows
+          threadId="thr_main"
+          timelineRows={[conversationRow({ role: "assistant", text: "Hi." })]}
+          threadRuntimeDisplayStatus="idle"
+        />
+      </>,
+    );
+    expect(
+      await screen.findByRole("button", { name: "Pinned first" }),
+    ).not.toBeNull();
+    expect(threadIdInputs.at(-1)).toEqual(["thr_main"]);
+
+    act(() => {
+      pinned = "second";
+      for (const listener of listeners) listener();
+    });
+    expect(
+      await screen.findByRole("button", { name: "Pinned second" }),
+    ).not.toBeNull();
+  });
+
+  it("rejects ThreadChat actions that carry slot-only fields", () => {
+    expect(() =>
+      collectThreadChatMessageActions({
+        pluginId: "demo",
+        retiredActions: undefined,
+        actions: [
+          {
+            id: "with-data",
+            title: "With data",
+            experimental_item: () => null,
+            ...({ experimental_useData: () => 1 } as object),
+          },
+        ],
+      }),
+    ).toThrow(/"experimental_useData" is not supported/);
+  });
+
+  it("runs ThreadChat's own actions with the full message action input", () => {
     const run = vi.fn();
+    const inputs: ExperimentalMessageActionItemInput<undefined>[] = [];
     renderWithRouter(
       <PluginComposerHostProvider value={testComposer("thr_main").host}>
         <ThreadTimelineRows
@@ -2115,13 +2195,16 @@ describe("ThreadTimelineRows actions", () => {
           instanceMessageActions={collectThreadChatMessageActions({
             pluginId: "demo",
             retiredActions: undefined,
-            registrations: [
+            actions: [
               {
                 id: "send-to-main",
-                title: "Send to main thread",
-                experimental_roles: ["assistant"],
-                experimental_placements: ["menu"],
-                run,
+                title: "Send",
+                experimental_placement: "menu",
+                experimental_item: (input) => {
+                  if (input.message.role !== "assistant") return null;
+                  inputs.push(input);
+                  return { label: "Send to main thread", run };
+                },
               },
             ],
           })}
@@ -2139,11 +2222,11 @@ describe("ThreadTimelineRows actions", () => {
     fireEvent.click(
       screen.getByRole("menuitem", { name: "Send to main thread" }),
     );
-    const context = run.mock.calls[0]![0];
-    expect(context.threadId).toBe("thr_main");
-    expect(context.message.id).toBe("assistant_row");
-    expect(context.experimental_invokedFrom).toBe("menu");
-    expect(context.composer).not.toBeNull();
+    expect(run).toHaveBeenCalledWith({ invokedFrom: "menu" });
+    const input = inputs.at(-1)!;
+    expect(input.threadId).toBe("thr_main");
+    expect(input.message.id).toBe("assistant_row");
+    expect(input.composer).not.toBeNull();
   });
 
   it("passes the highlighted text to plugin selection actions", async () => {

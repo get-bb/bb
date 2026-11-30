@@ -479,11 +479,12 @@ function ThreadChatPage({ subPath }: PluginNavPanelProps) {
           id: "send-to-main",
           title: "Send to main thread",
           icon: "ArrowTurnBackward",
-          experimental_roles: ["assistant"],
-          experimental_placements: ["inline"],
-          run: ({ message }) => {
-            messageActionRuns.push(message);
-          },
+          experimental_item: ({ message }) => ({
+            label: "Send to main thread",
+            run: () => {
+              messageActionRuns.push(message);
+            },
+          }),
         },
       ]}
     />
@@ -1350,15 +1351,12 @@ describe("loadPluginApp", () => {
     await expect(
       loadPluginApp(
         definePluginApp((builder) => {
-          builder.slots.messageAction({
-            id: "no-run",
-            title: "No run",
-            // @ts-expect-error deliberately invalid: run is required
-            run: undefined,
-          });
+          builder.slots.messageAction({ id: "no-run", title: "No run" });
         }),
       ),
-    ).rejects.toThrow('slots.messageAction: "run" must be a function');
+    ).rejects.toThrow(
+      'slots.messageAction: needs "experimental_item" and/or "experimental_selectionItem", or "run" alone',
+    );
     await expect(
       loadPluginApp(
         definePluginApp((builder) => {
@@ -1518,7 +1516,7 @@ describe("loadPluginApp", () => {
       toggleTab: () => true,
       close: () => true,
     });
-    await app.messageActions[0]!.run({
+    await app.messageActions[0]!.run!({
       ...makeActionContext({ panel }),
       threadId: "thr_main",
       message: {
@@ -1534,8 +1532,6 @@ describe("loadPluginApp", () => {
       },
       selectedText: "answer",
       composer: null,
-      experimental_invokedFrom: "selection",
-      experimental_messageRequests: { edit: null },
     });
     expect(messageActionRuns).toHaveLength(1);
     expect(messageActionRuns[0]).toMatchObject({
@@ -1598,7 +1594,7 @@ describe("loadPluginApp", () => {
     const action = slot.getByTestId(
       "bb-thread-chat-experimental-action-send-to-main",
     );
-    expect(action.getAttribute("data-roles")).toBe("assistant");
+    expect(action.textContent).toBe("Send to main thread");
     fireEvent.click(action);
     expect(messageActionRuns).toEqual([
       {

@@ -862,8 +862,7 @@ describe("collectPluginAppRegistrations", () => {
         title: "Summarize",
         icon: "Zap",
         experimental_surfaces: ["thread-view", "embedded-chat"],
-        experimental_roles: ["user", "assistant"],
-        experimental_placements: ["inline", "selection"],
+        experimental_placement: "inline",
         run,
       },
     ]);
@@ -1112,16 +1111,12 @@ describe("collectPluginAppRegistrations", () => {
       /"id" must match/,
     ],
     [
-      "message action without a run function",
+      "message action with neither an item nor a run function",
       () =>
         definePluginApp((app) => {
-          app.slots.messageAction({
-            id: "no-run",
-            title: "No run",
-            run: undefined as never,
-          });
+          app.slots.messageAction({ id: "no-run", title: "No run" });
         }),
-      /"run" must be a function/,
+      /or "run" alone/,
     ],
     [
       "duplicate message action id",

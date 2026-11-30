@@ -127,14 +127,17 @@ export default definePluginApp((app) => {
     id: "fork-to-new-workspace",
     title: "Fork to new workspace",
     icon: "FolderGit",
-    experimental_roles: ["assistant"],
-    experimental_availability: ({ canFork }) =>
-      canFork ? "enabled" : "hidden",
-    async run(context) {
-      await forkToNewWorkspace(context).catch((error: unknown) =>
-        reportFailure("Could not fork to a new workspace", error),
-      );
-    },
+    experimental_item: (input) =>
+      input.message.role === "assistant" && input.canFork
+        ? {
+            label: "Fork to new workspace",
+            async run() {
+              await forkToNewWorkspace(input).catch((error: unknown) =>
+                reportFailure("Could not fork to a new workspace", error),
+              );
+            },
+          }
+        : null,
   });
   app.commands.register({
     id: "run",

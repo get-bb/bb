@@ -1,7 +1,7 @@
 import { useCallback, useContext, useMemo, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import type {
-  PluginMessageActionRegistration,
+  ExperimentalThreadChatMessageAction,
   ThreadChatProps,
 } from "@get-bb/plugin-sdk";
 import { CORE_PLUGIN_ID } from "@bb/domain";
@@ -105,7 +105,7 @@ interface PluginThreadChatBodyProps {
   leadingContent: ReactNode;
   messageActions: readonly RetiredThreadChatMessageAction[] | undefined;
   experimentalMessageActions:
-    | readonly PluginMessageActionRegistration[]
+    | readonly ExperimentalThreadChatMessageAction[]
     | undefined;
 }
 
@@ -228,7 +228,7 @@ function PluginThreadChatBody({
       collectThreadChatMessageActions({
         pluginId: pluginId ?? CORE_PLUGIN_ID,
         retiredActions: messageActions,
-        registrations: experimentalMessageActions,
+        actions: experimentalMessageActions,
       }),
     [experimentalMessageActions, messageActions, pluginId],
   );

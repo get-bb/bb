@@ -68,120 +68,129 @@ function addToChat(
 
 const forksInFlight = new Set<string>();
 
-function enabledWhen(condition: boolean) {
-  return condition ? "enabled" : "hidden";
-}
-
 export default definePluginApp((app) => {
   app.slots.messageAction({
     id: "copyLink",
     title: "Copy link",
     icon: "Link",
-    experimental_placements: ["menu"],
+    experimental_placement: "menu",
     experimental_order: -30,
-    experimental_availability: ({ message }) =>
-      enabledWhen(message.experimental_settled),
-    async run({ message, navigate }) {
-      const url = new URL(
-        navigate.experimental_threadHref(message.threadId, {
-          messageSeq: message.experimental_messageSeq,
-        }),
-        window.location.origin,
-      ).toString();
-      if (await experimental_copyToClipboard({ text: url })) {
-        toast.success("Message link copied");
-      } else {
-        toast.error("Failed to copy message link");
-      }
-    },
+    experimental_item: ({ message, navigate }) =>
+      message.experimental_settled
+        ? {
+            label: "Copy link",
+            async run() {
+              const url = new URL(
+                navigate.experimental_threadHref(message.threadId, {
+                  messageSeq: message.experimental_messageSeq,
+                }),
+                window.location.origin,
+              ).toString();
+              if (await experimental_copyToClipboard({ text: url })) {
+                toast.success("Message link copied");
+              } else {
+                toast.error("Failed to copy message link");
+              }
+            },
+          }
+        : null,
   });
   app.slots.messageAction({
     id: "copy",
     title: "Copy message",
     icon: "Copy",
-    experimental_placements: ["inline"],
     experimental_order: -20,
-    experimental_availability: ({ message }) =>
-      enabledWhen(hasCopyableContent(message)),
-    run: ({ message, experimental_invokedFrom }) =>
-      copyMessage(message, experimental_invokedFrom !== "button"),
+    experimental_item: ({ message }) =>
+      hasCopyableContent(message)
+        ? {
+            label: "Copy message",
+            run: ({ invokedFrom }) =>
+              copyMessage(message, invokedFrom !== "button"),
+          }
+        : null,
   });
   app.slots.messageAction({
     id: "edit",
     title: "Edit message",
     icon: "Edit",
-    experimental_roles: ["user"],
-    experimental_placements: ["inline"],
     experimental_order: -10,
-    experimental_availability: ({ messageRequests }) =>
-      enabledWhen(messageRequests.edit !== null),
-    run({ experimental_messageRequests }) {
-      experimental_messageRequests.edit?.();
-    },
-  });
-  app.slots.messageAction({
-    id: "addSelectionToChat",
-    title: "Add to chat",
-    icon: "MessageSquarePlus",
-    experimental_placements: ["selection"],
-    experimental_order: -10,
-    experimental_availability: ({ composer }) => enabledWhen(composer !== null),
-    run({ selectedText, experimental_selectedMarkdown, composer }) {
-      const text = experimental_selectedMarkdown ?? selectedText;
-      if (text === undefined || composer === null) return;
-      addToChat(composer, text);
-    },
+    experimental_item: ({ requestEdit }) =>
+      requestEdit === null
+        ? null
+        : { label: "Edit message", run: () => requestEdit() },
   });
   app.slots.messageAction({
     id: "addToChat",
     title: "Add to chat",
     icon: "MessageSquarePlus",
-    experimental_placements: ["menu"],
+    experimental_placement: "menu",
     experimental_order: 10,
-    experimental_availability: ({ message, composer }) =>
-      enabledWhen(
-        composer !== null &&
-          (hasCopyableContent(message) ||
-            message.experimental_attachments.length > 0),
-      ),
-    run({ message, composer }) {
-      if (composer === null) return;
-      addToChat(
-        composer,
-        copyableText(message),
-        message.experimental_attachments,
-      );
-    },
+    experimental_item: ({ message, composer }) =>
+      composer !== null &&
+      (hasCopyableContent(message) ||
+        message.experimental_attachments.length > 0)
+        ? {
+            label: "Add to chat",
+            run: () =>
+              addToChat(
+                composer,
+                copyableText(message),
+                message.experimental_attachments,
+              ),
+          }
+        : null,
+  });
+  app.slots.messageAction({
+    id: "addSelectionToChat",
+    title: "Add to chat",
+    icon: "MessageSquarePlus",
+    experimental_order: -10,
+    experimental_selectionItem: ({ selection, composer }) =>
+      composer === null
+        ? null
+        : {
+            label: "Add to chat",
+            run: () => addToChat(composer, selection.markdown),
+          },
   });
   app.slots.messageAction({
     id: "fork",
     title: "Fork into new thread",
     icon: "Fork",
-    experimental_roles: ["assistant"],
-    experimental_placements: ["menu"],
+    experimental_placement: "menu",
     experimental_order: 20,
-    experimental_availability: ({ canFork, canSpawnChild }) => {
-      if (!canFork) return "hidden";
-      return canSpawnChild ? "enabled" : "disabled";
-    },
-    async run({ threadId, message, sdk, navigate }) {
-      if (forksInFlight.has(threadId)) return;
-      forksInFlight.add(threadId);
-      try {
-        const fork = await sdk.threads.fork({
-          sourceThreadId: threadId,
-          sourceSeqEnd: message.sourceSeqEnd,
-          origin: "app",
-        });
-        navigate.toThread(fork.id);
-      } catch (error) {
-        experimental_showErrorToast({
-          error,
-          fallbackMessage: "Failed to fork thread.",
-        });
-      } finally {
-        forksInFlight.delete(threadId);
-      }
-    },
+    experimental_item: ({
+      threadId,
+      message,
+      canFork,
+      canSpawnChild,
+      sdk,
+      navigate,
+    }) =>
+      message.role !== "assistant" || !canFork
+        ? null
+        : {
+            label: "Fork into new thread",
+            disabled: !canSpawnChild,
+            async run() {
+              if (forksInFlight.has(threadId)) return;
+              forksInFlight.add(threadId);
+              try {
+                const fork = await sdk.threads.fork({
+                  sourceThreadId: threadId,
+                  sourceSeqEnd: message.sourceSeqEnd,
+                  origin: "app",
+                });
+                navigate.toThread(fork.id);
+              } catch (error) {
+                experimental_showErrorToast({
+                  error,
+                  fallbackMessage: "Failed to fork thread.",
+                });
+              } finally {
+                forksInFlight.delete(threadId);
+              }
+            },
+          },
   });
 });

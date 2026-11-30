@@ -42,7 +42,7 @@ export interface ThreadTimelineMessageAction {
   pluginId: string;
   icon: string | null;
   label: string;
-  placement: ExperimentalMessageActionPlacement;
+  placement: ExperimentalMessageActionPlacement | "selection";
   disabled: boolean;
   run(invokedFrom: ExperimentalMessageActionInvocation): Promise<boolean>;
 }

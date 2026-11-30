@@ -1,11 +1,11 @@
 import { toast } from "sonner";
-import type { PluginMessageActionContext } from "@get-bb/plugin-sdk/app";
+import type { ExperimentalMessageActionItemInput } from "@get-bb/plugin-sdk/app";
 
 const WORKTREE_PROVIDER_ID = "git-worktree";
 
 export async function forkToNewWorkspace(
   context: Pick<
-    PluginMessageActionContext,
+    ExperimentalMessageActionItemInput<undefined>,
     "threadId" | "message" | "sdk" | "navigate"
   >,
 ): Promise<void> {

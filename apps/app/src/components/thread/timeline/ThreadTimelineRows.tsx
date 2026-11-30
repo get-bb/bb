@@ -145,6 +145,11 @@ import type { ExperimentalPluginActionContext } from "@get-bb/plugin-sdk";
 import { useBindPluginActionContext } from "@/lib/plugin-action-context-provider";
 import { useAppNavigationHost } from "@/lib/app-navigation-host";
 import { useSurfaceMessageActionSlots } from "@/lib/message-action-surface";
+import {
+  useMessageActionData,
+  useRetainMessageActionThread,
+  type MessageActionData,
+} from "@/lib/message-action-data-store";
 import { usePluginComposerHost } from "@/components/plugin/plugin-composer-host";
 import { isPluginSideChatSenderThread } from "@/lib/side-chat-plugin.js";
 import { MessageSlotRegistriesProvider } from "@/components/ui/message-markdown-slots.js";
@@ -185,6 +190,7 @@ interface TimelineRendererStaticContextValue {
   onEditMessage: ThreadTimelineEditMessageHandler | undefined;
   inlineMessageEditor: ThreadTimelineInlineMessageEditor | undefined;
   messageActionSlots: readonly PluginMessageActionSlot[];
+  messageActionData: MessageActionData;
   messageMetadata: readonly PluginMessageMetadataSlot[];
   reportProseSelection:
     | ((
@@ -829,6 +835,7 @@ const ConversationRowContent = memo(function ConversationRowContent({
     onEditMessage,
     canFork,
     messageActionSlots,
+    messageActionData,
     messageMetadata,
     reportProseSelection,
     messageActionContext,
@@ -879,24 +886,23 @@ const ConversationRowContent = memo(function ConversationRowContent({
   const actionTarget: MessageActionTarget = {
     threadId: threadId ?? row.threadId,
     message: messageReference,
-    messageRequests: {
-      edit:
-        row.role === "user" &&
-        onEditMessage !== undefined &&
-        isEditableUserMessage(row)
-          ? () =>
-              onEditMessage({
-                messageId: row.id,
-                expectedRequestSequence: row.sourceSeqStart,
-                input: buildEditInput(row),
-              })
-          : null,
-    },
+    requestEdit:
+      row.role === "user" &&
+      onEditMessage !== undefined &&
+      isEditableUserMessage(row)
+        ? () =>
+            onEditMessage({
+              messageId: row.id,
+              expectedRequestSequence: row.sourceSeqStart,
+              input: buildEditInput(row),
+            })
+        : null,
     canFork,
     canSpawnChild,
   };
   const actions = buildMessageActions({
     slots: messageActionSlots,
+    data: messageActionData,
     target: actionTarget,
     composerHost,
     actionContext: messageActionContext,
@@ -2270,12 +2276,19 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
     [instanceMessageActions, surfaceMessageActionSlots],
   );
   const messageMetadataSlots = usePluginSlotKind("messageMetadata");
-  const hasSelectionActions = messageActionSlots.some((slot) =>
-    slot.experimental_placements.includes("selection"),
+  const hasSelectionActions = messageActionSlots.some(
+    (slot) =>
+      slot.experimental_selectionItem !== undefined || slot.run !== undefined,
+  );
+  const messageActionData = useMessageActionData();
+  useRetainMessageActionThread(
+    props.threadId ?? props.timelineRows[0]?.threadId ?? null,
+    messageActionSlots.some((slot) => slot.experimental_useData !== undefined),
   );
   const [activeSelection, setActiveSelection] = useState<{
     rowId: string;
     selection: MessageProseSelection;
+    markdown: string;
     target: MessageActionTarget;
   } | null>(null);
   const reportProseSelection = useMemo<
@@ -2291,7 +2304,12 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
         ? (rowId, selection, target) => {
             setActiveSelection((current) => {
               if (selection !== null) {
-                return { rowId, selection, target };
+                return {
+                  rowId,
+                  selection,
+                  markdown: readSelectedMessageMarkdown() ?? selection.text,
+                  target,
+                };
               }
               return current?.rowId === rowId ? null : current;
             });
@@ -2310,10 +2328,19 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
     latestNavigationHost.current = navigationHost;
   });
   const bindPluginActionContext = useBindPluginActionContext();
-  const [messageActionContext] = useState(
-    () => (pluginId: string) =>
-      bindPluginActionContext(pluginId, () => latestNavigationHost.current),
-  );
+  const [messageActionContext] = useState(() => {
+    const bound = new Map<string, ExperimentalPluginActionContext>();
+    return (pluginId: string) => {
+      const existing = bound.get(pluginId);
+      if (existing !== undefined) return existing;
+      const context = bindPluginActionContext(
+        pluginId,
+        () => latestNavigationHost.current,
+      );
+      bound.set(pluginId, context);
+      return context;
+    };
+  });
   const selectionActions = useMemo<
     readonly ThreadTimelineMessageAction[]
   >(() => {
@@ -2322,15 +2349,22 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
     }
     return buildMessageActions({
       slots: messageActionSlots,
+      data: messageActionData,
       target: activeSelection.target,
       selection: {
         text: activeSelection.selection.text,
-        readMarkdown: readSelectedMessageMarkdown,
+        markdown: activeSelection.markdown,
       },
       composerHost,
       actionContext: messageActionContext,
     });
-  }, [activeSelection, composerHost, messageActionContext, messageActionSlots]);
+  }, [
+    activeSelection,
+    composerHost,
+    messageActionContext,
+    messageActionData,
+    messageActionSlots,
+  ]);
   const staticContextValue = useMemo<TimelineRendererStaticContextValue>(
     () => ({
       canSpawnChild: props.canSpawnChild ?? false,
@@ -2339,6 +2373,7 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
       onEditMessage: props.onEditMessage,
       inlineMessageEditor: props.inlineMessageEditor,
       messageActionSlots,
+      messageActionData,
       messageMetadata: messageMetadataSlots,
       reportProseSelection,
       messageActionContext,
@@ -2356,6 +2391,7 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
       props.onEditMessage,
       props.inlineMessageEditor,
       messageActionSlots,
+      messageActionData,
       messageMetadataSlots,
       reportProseSelection,
       messageActionContext,

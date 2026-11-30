@@ -360,8 +360,7 @@ describe("PluginThreadChat", () => {
         pluginId: "demo",
         icon: "ArrowTurnBackward",
         title: "Send to main thread",
-        experimental_roles: ["assistant"],
-        experimental_placements: ["inline"],
+        experimental_placement: "inline",
       }),
     );
     const retiredWarnings = warn.mock.calls.filter(([message]) =>
