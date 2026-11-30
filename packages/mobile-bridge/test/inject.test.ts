@@ -5,6 +5,7 @@ import {
   parsePageToShellMessage,
   type NativeShellApi,
   type NativeShellHandshake,
+  NATIVE_REQUEST_TIMEOUT_MESSAGE,
 } from "../src/index.js";
 
 const handshake: NativeShellHandshake = {
@@ -154,7 +155,9 @@ describe("buildBridgeInjectionScript", () => {
     try {
       const { native } = installBridge();
       const promise = native.request("share", { text: "hello" });
-      const assertion = expect(promise).rejects.toThrow("timed out");
+      const assertion = expect(promise).rejects.toThrow(
+        NATIVE_REQUEST_TIMEOUT_MESSAGE,
+      );
       await vi.advanceTimersByTimeAsync(10_001);
       await assertion;
     } finally {
@@ -174,7 +177,9 @@ describe("buildBridgeInjectionScript", () => {
       void promise.catch(rejected);
       await vi.advanceTimersByTimeAsync(10_001);
       expect(rejected).not.toHaveBeenCalled();
-      const assertion = expect(promise).rejects.toThrow("timed out");
+      const assertion = expect(promise).rejects.toThrow(
+        NATIVE_REQUEST_TIMEOUT_MESSAGE,
+      );
       await vi.advanceTimersByTimeAsync(20_000);
       await assertion;
     } finally {

@@ -212,6 +212,26 @@ describe("NativeShellNavigator", () => {
   });
 });
 
+it("leaves the bottom inset unset on a shell without the safe-area capability", () => {
+  installShell({ capabilities: ["haptic", "share"] });
+  render(createElement(MemoryRouter, null, createElement(NativeShellReporter)));
+  expect(
+    document.documentElement.style.getPropertyValue("--bb-safe-area-bottom"),
+  ).toBe("");
+  act(() => {
+    new Function(
+      "window",
+      buildBridgeEventScript({
+        type: "safe-area",
+        safeArea: { top: 0, right: 0, bottom: 21, left: 0 },
+      }),
+    )(window);
+  });
+  expect(
+    document.documentElement.style.getPropertyValue("--bb-safe-area-bottom"),
+  ).toBe("");
+});
+
 describe("application link compatibility", () => {
   it.each([2, 3])(
     "uses an acknowledged native request only with bridge version 3 (version %s)",

@@ -418,6 +418,12 @@ export const experimental_showErrorToast = runtimeFunction(
   "experimental_showErrorToast",
 );
 export const experimental_saveFile = runtimeFunction("experimental_saveFile");
+export const experimental_getNativeShell = runtimeFunction(
+  "experimental_getNativeShell",
+);
+export const experimental_useNativeShellSafeArea = runtimeFunction(
+  "experimental_useNativeShellSafeArea",
+);
 
 export const experimental_getApplicationLinkApprovals = runtimeFunction(
   "experimental_getApplicationLinkApprovals",

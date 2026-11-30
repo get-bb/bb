@@ -2667,6 +2667,9 @@ importers:
       '@bb/domain':
         specifier: workspace:*
         version: link:../domain
+      '@bb/mobile-bridge':
+        specifier: workspace:*
+        version: link:../mobile-bridge
       '@bb/process-utils':
         specifier: workspace:*
         version: link:../process-utils

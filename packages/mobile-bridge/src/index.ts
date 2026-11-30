@@ -15,10 +15,16 @@ export {
   type SafeAreaInsets,
 } from "./handshake.js";
 export {
+  HAPTIC_KINDS,
+  type HapticKind,
+  NATIVE_REQUEST_TIMEOUT_MESSAGE,
+  parseBridgeSharePayload,
+  type BridgeSharePayload,
+} from "./page-features.js";
+export {
   type NativeScreen,
   type PageCapability,
   parsePageToShellMessage,
-  type BridgeSharePayload,
   type PageToShellMessage,
 } from "./messages.js";
 export {

@@ -1,4 +1,5 @@
 import type { BridgeServer, NativeShellHandshake } from "./handshake.js";
+import { NATIVE_REQUEST_TIMEOUT_MESSAGE } from "./page-features.js";
 import { NATIVE_BRIDGE_GLOBAL } from "./version.js";
 
 export interface NativeShellApi extends NativeShellHandshake {
@@ -149,7 +150,7 @@ export function buildBridgeInjectionScript(
           var id = "r" + String(nextId++) + "-" + String(Date.now());
           var timer = setTimeout(function () {
             delete pending[id];
-            reject(new Error("native request timed out"));
+            reject(new Error(${encodeForScript(NATIVE_REQUEST_TIMEOUT_MESSAGE)}));
           }, kind === "clipboard" ? 30000 : 10000);
           pending[id] = { resolve: resolve, reject: reject, timer: timer };
           try {

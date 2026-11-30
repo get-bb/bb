@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import { makeActionContext, makePanelController } from "../fixtures.js";
 import { useEffect, useState } from "react";
-import { cleanup, fireEvent, render, within } from "@testing-library/react";
+import {
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type {
@@ -39,6 +45,8 @@ const {
   useRpc,
   useSdk,
   experimental_copyToClipboard,
+  experimental_getNativeShell,
+  experimental_useNativeShellSafeArea,
   experimental_useSidebarNavigation,
   experimental_useSidebarNavigationSplit,
   experimental_SidebarNavigationIcon: SidebarNavigationIcon,
@@ -2626,5 +2634,149 @@ describe("sidebar navigation test runtime", () => {
         }),
       ),
     ).rejects.toThrow('slots.experimental_sidebarHeader: duplicate id "icons"');
+  });
+});
+
+describe("native shell", () => {
+  function NativeShellProbe() {
+    const insets = experimental_useNativeShellSafeArea();
+    const [outcome, setOutcome] = useState<string | null>(null);
+    return (
+      <div>
+        <output aria-label="insets">
+          {insets === null
+            ? "none"
+            : `${insets.top} ${insets.right} ${insets.bottom} ${insets.left}`}
+        </output>
+        <output aria-label="outcome">{outcome ?? ""}</output>
+        <button
+          onClick={() => {
+            const shell = experimental_getNativeShell();
+            shell?.haptic("impact-medium");
+            void shell
+              ?.share({ title: "T", url: "https://example.com" })
+              .then(setOutcome);
+          }}
+        >
+          Share
+        </button>
+      </div>
+    );
+  }
+
+  it("reports no shell without the render option", () => {
+    const slot = renderSlot({ component: NativeShellProbe }, {});
+    expect(slot.getByLabelText("insets").textContent).toBe("none");
+    expect(experimental_getNativeShell()).toBeNull();
+  });
+
+  it("records haptics and shares and fires safe-area changes", async () => {
+    const slot = renderSlot(
+      { component: NativeShellProbe },
+      {},
+      {
+        experimental_nativeShell: {
+          platform: "android",
+          safeArea: { top: 24, right: 0, bottom: 16, left: 0 },
+          share: async () => "dismissed",
+        },
+      },
+    );
+    expect(experimental_getNativeShell()?.platform).toBe("android");
+    expect(slot.getByLabelText("insets").textContent).toBe("24 0 16 0");
+    fireEvent.click(slot.getByRole("button", { name: "Share" }));
+    await slot.findByText("dismissed");
+    expect(slot.inspection.experimental_nativeShellHaptics).toEqual([
+      "impact-medium",
+    ]);
+    expect(slot.inspection.experimental_nativeShellShares).toEqual([
+      { title: "T", url: "https://example.com" },
+    ]);
+    await slot.behavior.experimental_setNativeShellSafeArea({
+      top: 0,
+      right: 24,
+      bottom: 16,
+      left: 44,
+    });
+    expect(slot.getByLabelText("insets").textContent).toBe("0 24 16 44");
+  });
+
+  it("clears the shell when the slot unmounts", () => {
+    const slot = renderSlot(
+      { component: NativeShellProbe },
+      {},
+      { experimental_nativeShell: { platform: "android" } },
+    );
+    expect(experimental_getNativeShell()?.platform).toBe("android");
+    slot.lifecycle.unmount();
+    expect(experimental_getNativeShell()).toBeNull();
+  });
+
+  it("keeps the shell through React strict mode's remount", () => {
+    configure({ reactStrictMode: true });
+    try {
+      const slot = renderSlot(
+        { component: NativeShellProbe },
+        {},
+        {
+          experimental_nativeShell: {
+            safeArea: { top: 0, right: 0, bottom: 7, left: 0 },
+          },
+        },
+      );
+      expect(slot.getByLabelText("insets").textContent).toBe("0 0 7 0");
+      expect(experimental_getNativeShell()).not.toBeNull();
+    } finally {
+      configure({ reactStrictMode: false });
+    }
+  });
+
+  it("resolves failed, never rejects, for payloads the bridge refuses", async () => {
+    const slot = renderSlot(
+      { component: NativeShellProbe },
+      {},
+      { experimental_nativeShell: {} },
+    );
+    const shell = experimental_getNativeShell();
+    await expect(shell?.share(null as never)).resolves.toBe("failed");
+    await expect(shell?.share({ title: 5, text: "hi" } as never)).resolves.toBe(
+      "failed",
+    );
+    expect(slot.inspection.experimental_nativeShellShares).toEqual([]);
+  });
+
+  it("reports no safe area without the capability", () => {
+    const slot = renderSlot(
+      { component: NativeShellProbe },
+      {},
+      { experimental_nativeShell: { capabilities: ["haptic", "share"] } },
+    );
+    expect(slot.getByLabelText("insets").textContent).toBe("none");
+  });
+
+  it("releases the shell when content scripts are disposed", async () => {
+    const captured = await loadPluginApp(definePluginApp(() => {}));
+    const mounted = await mountPluginContentScripts(captured, {
+      pluginId: "demo",
+      experimental_nativeShell: { platform: "android" },
+    });
+    expect(experimental_getNativeShell()?.platform).toBe("android");
+    await mounted.lifecycle.dispose();
+    expect(experimental_getNativeShell()).toBeNull();
+  });
+
+  it("no-ops on a shell without haptic or share", async () => {
+    const slot = renderSlot(
+      { component: NativeShellProbe },
+      {},
+      { experimental_nativeShell: { capabilities: ["safe-area"] } },
+    );
+    fireEvent.click(slot.getByRole("button", { name: "Share" }));
+    await slot.findByText("unavailable");
+    expect(slot.inspection.experimental_nativeShellHaptics).toEqual([]);
+    expect(slot.inspection.experimental_nativeShellShares).toEqual([]);
+    await expect(
+      experimental_getNativeShell()?.share({ title: "no text or url" }),
+    ).resolves.toBe("unavailable");
   });
 });

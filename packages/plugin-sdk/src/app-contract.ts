@@ -1746,6 +1746,94 @@ export type ExperimentalSaveFileRequest =
 export type ExperimentalSaveFileOutcome = "started" | "failed";
 
 /**
+ * A haptic the bb mobile app plays through
+ * {@link ExperimentalNativeShell.haptic}: `selection` for picker, tab and
+ * toggle changes, the `impact-*` kinds for physical taps, and `success`,
+ * `warning`, `error` for outcomes.
+ */
+export type ExperimentalNativeShellHapticKind =
+  | "selection"
+  | "impact-light"
+  | "impact-medium"
+  | "impact-heavy"
+  | "success"
+  | "warning"
+  | "error";
+
+/**
+ * A feature {@link ExperimentalNativeShell.has} reports. An older bb mobile
+ * app can lack any of them.
+ */
+export type ExperimentalNativeShellCapability =
+  | "haptic"
+  | "share"
+  | "safe-area";
+
+/**
+ * What {@link ExperimentalNativeShell.share} hands the system share sheet.
+ * It needs `text` or `url`. `url` must be http or https; `title` holds at
+ * most 200 characters and `text` at most 4000.
+ */
+export interface ExperimentalNativeShellSharePayload {
+  title?: string;
+  text?: string;
+  url?: string;
+}
+
+/**
+ * How {@link ExperimentalNativeShell.share} ended:
+ * - `shared`: the user picked a share target. Android always reports
+ *   `shared`, even when the user closed the sheet.
+ * - `dismissed`: the user closed the sheet (iOS only).
+ * - `unavailable`: this app has no share sheet; nothing opened.
+ * - `failed`: the payload was invalid or the app reported an error.
+ * - `unknown`: the app did not answer within 10 seconds. The sheet may still
+ *   be open.
+ */
+export type ExperimentalNativeShellShareOutcome =
+  | "shared"
+  | "dismissed"
+  | "unavailable"
+  | "failed"
+  | "unknown";
+
+/** Safe-area insets of the bb mobile app's web view, in CSS pixels. */
+export interface ExperimentalNativeShellSafeArea {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+/**
+ * The bb mobile app hosting the page, from
+ * {@link PluginSdkApp.experimental_getNativeShell}. Every method checks its
+ * capability first, so calls are safe on an older app that lacks one.
+ */
+export interface ExperimentalNativeShell {
+  readonly platform: "ios" | "android";
+  /** The app's version string, such as `1.4.0`. */
+  readonly appVersion: string;
+  has(capability: ExperimentalNativeShellCapability): boolean;
+  /** Plays a haptic. Does nothing without the `haptic` capability. */
+  haptic(kind: ExperimentalNativeShellHapticKind): void;
+  /**
+   * Opens the system share sheet and resolves once it closes. Never rejects.
+   * Resolves `unavailable` without the `share` capability.
+   */
+  share(
+    payload: ExperimentalNativeShellSharePayload,
+  ): Promise<ExperimentalNativeShellShareOutcome>;
+  /**
+   * The current safe-area insets. Use
+   * {@link PluginSdkApp.experimental_useNativeShellSafeArea} to re-render when
+   * they change. Without the `safe-area` capability these are the insets at
+   * launch.
+   */
+  safeArea(): ExperimentalNativeShellSafeArea;
+}
+
+/**
  * The `threads` area of {@link PluginBrowserBbSdk}: bb's public thread API
  * with the calling plugin's identity filled in. `spawn` and `fork` stamp
  * `origin: "plugin"` and `originPluginId` unless the call names another
@@ -7343,6 +7431,20 @@ export interface PluginSdkApp {
   experimental_saveFile(
     request: ExperimentalSaveFileRequest,
   ): Promise<ExperimentalSaveFileOutcome>;
+  /**
+   * The bb mobile app hosting this page, through the same reader bb's own
+   * haptics and safe-area handling use. Null in a browser, in bb Desktop, and
+   * when the app's bridge is unusable. A plain function: call it from
+   * components, event handlers, content scripts, and command callbacks.
+   * Experimental: see docs/api_to_audit.md.
+   */
+  experimental_getNativeShell(): ExperimentalNativeShell | null;
+  /**
+   * The bb mobile app's safe-area insets, re-rendering when they change,
+   * such as on rotation. Null outside the app and on an app without the
+   * `safe-area` capability. Experimental: see docs/api_to_audit.md.
+   */
+  experimental_useNativeShellSafeArea(): ExperimentalNativeShellSafeArea | null;
   /**
    * The host-owned chat component (see {@link ThreadChatProps}): bb's own
    * chat, not a generic UI kit. Generic primitives stay vendored from the BB
