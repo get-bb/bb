@@ -932,6 +932,7 @@ describe("expanded page opener", () => {
   it("draws BB's preview of the file with the themed page as its body", async () => {
     document.documentElement.classList.add("dark");
     const url = `${window.location.origin}/api/v1/threads/thr_1/thread-storage/files/reports/result%20file.html`;
+    const inlineRequests: unknown[] = [];
     const slot = renderSlot(
       app.fileOpeners[0]!,
       {
@@ -949,12 +950,31 @@ describe("expanded page opener", () => {
           target.kind === "thread-storage" &&
           target.threadId === "thr_1" &&
           target.path === "reports/result file.html"
-            ? { content: "<h1>Report</h1>", url }
+            ? { content: '<h1>Report</h1><img src="chart.png">', url }
             : null,
+        rpc: {
+          inlineAssets: (input) => {
+            inlineRequests.push(input);
+            return {
+              content: '<h1>Report</h1><img src="data:image/png;base64,AA==">',
+            };
+          },
+        },
       },
     );
 
     const srcDoc = (await findFrame(slot)).getAttribute("srcdoc") ?? "";
+    expect(inlineRequests).toEqual([
+      {
+        target: {
+          kind: "thread-storage",
+          threadId: "thr_1",
+          path: "reports/result file.html",
+        },
+        content: '<h1>Report</h1><img src="chart.png">',
+      },
+    ]);
+    expect(srcDoc).toContain('<img src="data:image/png;base64,AA==">');
     expect(slot.getByTestId("bb-file-preview").getAttribute("data-path")).toBe(
       "reports/result file.html",
     );

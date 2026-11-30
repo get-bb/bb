@@ -17,7 +17,6 @@ import {
   useBbNavigate,
   useRpc,
   type ExperimentalCodeFenceRendererProps,
-  type ExperimentalLiveFileTarget,
   type PluginFileOpenerProps,
   type PluginFileOpenerSource,
   type PluginMessageDirectiveProps,
@@ -801,7 +800,7 @@ const PAGE_OPENER_ID = "page";
 function pageTarget(
   path: string,
   source: PluginFileOpenerSource,
-): ExperimentalLiveFileTarget | null {
+): PreviewTarget | null {
   if (source.kind === "workspace" && source.environmentId !== null) {
     return { kind: "workspace", environmentId: source.environmentId, path };
   }
@@ -809,6 +808,47 @@ function pageTarget(
     return { kind: "thread-storage", threadId: source.threadId, path };
   }
   return null;
+}
+
+function InlinedPageFrame({
+  title,
+  target,
+  content,
+  baseHref,
+}: {
+  title: string;
+  target: PreviewTarget;
+  content: string;
+  baseHref: string;
+}) {
+  const rpc = useRpc<typeof inlineVisRpcContract>();
+  const targetKey = JSON.stringify(target);
+  const latestTarget = useRef(target);
+  useLayoutEffect(() => {
+    latestTarget.current = target;
+  }, [target]);
+  const [inlined, setInlined] = useState<string | null>(null);
+  useEffect(() => {
+    const cleanup = new AbortController();
+    rpc.call("inlineAssets", { target: latestTarget.current, content }).then(
+      (result) => {
+        if (!cleanup.signal.aborted) setInlined(result.content);
+      },
+      () => {
+        if (!cleanup.signal.aborted) setInlined(content);
+      },
+    );
+    return () => cleanup.abort();
+  }, [rpc, targetKey, content]);
+  if (inlined === null) return null;
+  return (
+    <ThemedFrame
+      title={title}
+      content={inlined}
+      baseHref={baseHref}
+      onContentHeight={null}
+    />
+  );
 }
 
 function InlineVisPageOpener({
@@ -822,11 +862,11 @@ function InlineVisPageOpener({
     <FilePreview
       target={target}
       renderPreview={(file) => (
-        <ThemedFrame
+        <InlinedPageFrame
           title={`inline-vis: ${path}`}
+          target={target}
           content={file.content}
           baseHref={file.url}
-          onContentHeight={null}
         />
       )}
     />

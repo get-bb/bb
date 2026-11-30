@@ -143,7 +143,11 @@ scrollbar. Your own CSS overrides it.
   media, fetches, and WebSockets are allowed subject to normal browser CORS,
   mixed-content, and remote-server policies.
 - Relative assets next to a file shown with the directive load from the same
-  source. A fenced block has no sibling files.
+  source: images, video, audio, `<script src>`, stylesheets and their `url()`
+  and `@import` references are embedded into the page (up to 16 MiB in
+  total), so they also show when bb is opened remotely. Files the page fetches
+  at runtime (`fetch`, dynamic `import()`) are not embedded and do not load
+  remotely; inline that data instead. A fenced block has no sibling files.
 - Scripts run in a sandboxed frame with an opaque origin and cannot access the
   bb page, cookies, or storage. Forms work; pop-ups and downloads do not.
 - A link to another site opens in a new browser tab when the reader clicks
