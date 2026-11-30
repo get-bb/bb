@@ -208,6 +208,9 @@ export const pluginAppStateSchema = z.object({
       sdkVersion: z.string(),
       compatible: z.boolean(),
       runtimeSlots: z.array(z.string()),
+      staticChunkUrls: z.array(z.string()),
+      lazyChunkUrls: z.array(z.string()),
+      lazyRuntimeSlots: z.array(z.string()),
     })
     .nullable(),
 });
@@ -673,6 +676,8 @@ export const pluginMarketplaceSchema = z.object({
   displayName: z.string(),
   description: z.string().nullable(),
   official: z.boolean(),
+  enabled: z.boolean(),
+  canDisable: z.boolean(),
   sourceKind: pluginMarketplaceSourceKindSchema,
   source: z.string(),
   subdirectory: z.string().nullable().default(null),
@@ -704,6 +709,12 @@ export const pluginMarketplaceRemoveResponseSchema = z.object({
   ok: z.literal(true),
   convertedPluginIds: z.array(z.string()),
 });
+
+export const pluginMarketplaceSetEnabledRequestSchema = z
+  .object({
+    enabled: z.boolean(),
+  })
+  .strict();
 
 export const pluginMarketplaceRefreshRequestSchema = z
   .object({

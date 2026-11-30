@@ -17,7 +17,7 @@ const USAGE_RESPONSE: ProviderUsageResponse = {
     windows: [{ label: "5-hour", usedPercent: 42, resetsAt: null }],
   },
   "claude-code": { status: "unauthenticated" },
-  "acp-cursor": { status: "unauthenticated" },
+  "acp-grok": { status: "unauthenticated" },
 };
 
 function providerUsage(providerId: string): ProviderUsage | null {
@@ -268,7 +268,7 @@ describe("GET /api/v1/system/usage-limits", () => {
             ? [request.command.providerId]
             : [],
         ),
-      ).toEqual(["codex", "claude-code", "acp-cursor"]);
+      ).toEqual(["codex", "claude-code", "acp-grok"]);
     });
   });
 });

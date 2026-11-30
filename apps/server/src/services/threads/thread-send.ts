@@ -77,10 +77,7 @@ import {
   type GroupedPrompt,
   type PromptWithGroups,
 } from "./deferred-first-turn-context.js";
-import type {
-  TelemetryEvent,
-  TelemetryInitiator,
-} from "../system/telemetry.js";
+import type { TelemetryInitiator } from "../system/telemetry.js";
 import {
   initiatorTelemetryProperty,
   resolveTelemetryInitiator,
@@ -287,6 +284,7 @@ function ensureRuntimeCanAcceptActiveSend(
 
   const runtime = resolveThreadRuntimeState(deps, {
     environmentHostId: args.environment.hostId,
+    failure: null,
     status: args.thread.status,
   });
   if (runtime.displayStatus === "active") {
@@ -393,28 +391,14 @@ export async function appendPluginMentionContext(
   };
 }
 
-type UserMessageSentProperties = Extract<
-  TelemetryEvent,
-  { name: "user_message_sent" }
->["properties"];
-
-export function captureUserMessageSentTelemetry(
+export function countMessageSent(
   deps: Pick<LoggedPendingInteractionWorkSessionDeps, "config" | "telemetry">,
-  args: {
-    isChildThread: boolean;
-    messageSource: UserMessageSentProperties["message_source"];
-    providerId: string;
-    initiator: TelemetryInitiator;
-  },
+  args: { providerId: string; initiator: TelemetryInitiator },
 ): void {
-  deps.telemetry.capture({
-    name: "user_message_sent",
-    properties: {
-      is_child_thread: args.isChildThread,
-      message_source: args.messageSource,
-      provider: args.providerId,
-      ...initiatorTelemetryProperty(deps.config.featureFlags, args.initiator),
-    },
+  deps.telemetry.count({
+    name: "message_sent",
+    provider: args.providerId,
+    ...initiatorTelemetryProperty(deps.config.featureFlags, args.initiator),
   });
 }
 
@@ -686,9 +670,7 @@ async function sendThreadMessageWithoutContextClear(
   });
   if (reprovisionDispatch !== null) {
     if (shouldCaptureUserMessageSent) {
-      captureUserMessageSentTelemetry(deps, {
-        isChildThread: thread.parentThreadId !== null,
-        messageSource: "thread_send",
+      countMessageSent(deps, {
         providerId: thread.providerId,
         initiator: telemetryInitiator,
       });
@@ -808,9 +790,7 @@ async function sendThreadMessageWithoutContextClear(
       },
     });
     if (shouldCaptureUserMessageSent) {
-      captureUserMessageSentTelemetry(deps, {
-        isChildThread: thread.parentThreadId !== null,
-        messageSource: "thread_send",
+      countMessageSent(deps, {
         providerId: thread.providerId,
         initiator: telemetryInitiator,
       });
@@ -887,9 +867,7 @@ async function sendThreadMessageWithoutContextClear(
     },
   });
   if (shouldCaptureUserMessageSent) {
-    captureUserMessageSentTelemetry(deps, {
-      isChildThread: thread.parentThreadId !== null,
-      messageSource: "thread_send",
+    countMessageSent(deps, {
       providerId: thread.providerId,
       initiator: telemetryInitiator,
     });

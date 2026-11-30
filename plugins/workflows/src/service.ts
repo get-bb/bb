@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import Ajv from "ajv";
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { experimental_BbHttpError, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import {
   WORKFLOW_CALL_CACHE_VERSION,
@@ -107,6 +107,7 @@ const RETRY_HANDOFF_POLL_MS = 1_000;
 const RETENTION_SWEEP_RUNS = 20;
 const MAINTENANCE_MIN_INTERVAL_MS = 1_000;
 const MAINTENANCE_SAFETY_INTERVAL_MS = 60_000;
+const STRUCTURED_RESULT_CLEANUP_GRACE_MS = 30_000;
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -432,6 +433,7 @@ export function createWorkflowService(
   const handlerTasks = new Set<Promise<void>>();
   const idleHandlerTasks = new Map<string, Promise<void>>();
   const childStops = new Map<string, Promise<void>>();
+  const resultCleanupDeadlines = new Map<string, number>();
   const waiters = new Map<
     string,
     { resolve: (value: JsonValue) => void; reject: (error: Error) => void }
@@ -551,9 +553,11 @@ export function createWorkflowService(
       if (
         spawningCalls.has(worker.callId) ||
         handoffCalls.has(worker.callId) ||
+        Date.now() < (resultCleanupDeadlines.get(worker.threadId) ?? 0) ||
         !isWorkerRetired(db, worker.threadId)
       )
         continue;
+      resultCleanupDeadlines.delete(worker.threadId);
       recordWorkerCleanup(
         db,
         worker.threadId,
@@ -760,6 +764,8 @@ export function createWorkflowService(
     const catalog = await bb.sdk.providers.models({
       environmentId: run.environmentId,
       providerId: requested.provider,
+      selectedModel: requested.model,
+      signal,
     });
     throwIfCancelled(signal);
     if (catalog.modelLoadError !== null) {
@@ -767,10 +773,7 @@ export function createWorkflowService(
         `Could not load models for provider ${requested.provider}: ${catalog.modelLoadError.code}`,
       );
     }
-    const eligibleModels = inherited
-      ? [...catalog.models, ...catalog.selectedOnlyModels]
-      : catalog.models;
-    const model = eligibleModels.find(
+    const model = [...catalog.models, ...catalog.selectedOnlyModels].find(
       (candidate) =>
         candidate.id === requested.model || candidate.model === requested.model,
     );
@@ -996,6 +999,7 @@ export function createWorkflowService(
         if (signal.aborted) handoffCalls.delete(call.id);
         throwIfCancelled(signal);
         let failure = error;
+        let providerRetryGaveUp: string | null = null;
         while (handoffCalls.has(call.id)) {
           const failedWorker = getCall(
             db,
@@ -1018,6 +1022,8 @@ export function createWorkflowService(
             handoffCalls.delete(call.id);
           }
           if (reopened === null || handoff.kind !== "stand-down") {
+            if (handoff.kind === "give-up")
+              providerRetryGaveUp = handoff.reason;
             wakeWorker();
             break;
           }
@@ -1032,6 +1038,12 @@ export function createWorkflowService(
             throwIfCancelled(signal);
             failure = handedOffError;
           }
+        }
+        if (providerRetryGaveUp !== null) {
+          bb.log.info(
+            `[${run.id}] Agent call ${callIndex + 1} is not retried: provider retry declined it (${providerRetryGaveUp})`,
+          );
+          throw failure;
         }
         const delay = PROVIDER_RETRY_DELAYS_MS[call.providerRetryAttempts];
         if (delay === undefined || !isRetryableProviderFailure(failure)) {
@@ -1260,6 +1272,7 @@ export function createWorkflowService(
   }
 
   function onThreadIdle(threadId: string, output: string | null): void {
+    if (resultCleanupDeadlines.delete(threadId)) wakeWorker();
     const call = getCallByChildThread(db, threadId);
     if (call === null || idleHandlers.has(call.id)) return;
     idleHandlers.add(call.id);
@@ -1289,6 +1302,7 @@ export function createWorkflowService(
   }
 
   function failThreadCall(threadId: string, error: string): void {
+    if (resultCleanupDeadlines.delete(threadId)) wakeWorker();
     const call = getCallByChildThread(db, threadId);
     if (call === null || call.status !== "running") return;
     settleCall(db, { id: call.id, status: "failed", result: null, error });
@@ -1320,6 +1334,10 @@ export function createWorkflowService(
     if (validation.valid) {
       const stored = storeStructuredResult(db, call.id, resolved.value);
       if (stored === "accepted") {
+        resultCleanupDeadlines.set(
+          threadId,
+          Date.now() + STRUCTURED_RESULT_CLEANUP_GRACE_MS,
+        );
         settleCall(db, {
           id: call.id,
           status: "succeeded",
@@ -1327,11 +1345,9 @@ export function createWorkflowService(
           error: null,
         });
         wakeCall(call);
-        await stopChild(threadId);
         return { ok: true };
       }
       if (stored === "idempotent") {
-        await stopChild(threadId);
         return { ok: true };
       }
       if (stored === "conflict") {
@@ -1362,9 +1378,12 @@ export function createWorkflowService(
     publishRunProgress(call.runId);
     if (attempts > MAX_REPAIR_ATTEMPTS) {
       const error = `Structured output failed after ${MAX_REPAIR_ATTEMPTS} corrective retries: ${validation.error}`;
+      resultCleanupDeadlines.set(
+        threadId,
+        Date.now() + STRUCTURED_RESULT_CLEANUP_GRACE_MS,
+      );
       settleCall(db, { id: call.id, status: "failed", result: null, error });
       wakeCall(call);
-      await stopChild(threadId);
       return { ok: false, terminal: true, error };
     }
     return {
@@ -1653,9 +1672,10 @@ export function createWorkflowService(
   }
 
   function isMissingThread(error: unknown): boolean {
-    if (typeof error !== "object" || error === null) return false;
-    const candidate = error as { status?: unknown; code?: unknown };
-    return candidate.status === 404 || candidate.code === "thread_not_found";
+    return (
+      error instanceof experimental_BbHttpError &&
+      (error.status === 404 || error.code === "thread_not_found")
+    );
   }
 
   async function reconcileRunningCalls(): Promise<void> {

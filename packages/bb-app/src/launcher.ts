@@ -2,7 +2,6 @@
 import {
   hostToolchain,
   nodeNetworkArgs,
-  readAgentCpuPriority,
   spawnHostProcess as spawn,
 } from "@bb/process-utils";
 import type { ChildProcess } from "node:child_process";
@@ -202,7 +201,7 @@ const STARTUP_ONLY_MANAGED_ENV_KEYS = new Set<string>([
   "BB_LOG_LEVEL",
   "BB_PERF_DIAGNOSTICS",
   "BB_MANAGED_DEV_BUILTIN_PLUGIN_HOT_RELOAD",
-  "BB_POSTHOG_API_KEY",
+  "BB_TELEMETRY_URL",
   "BB_SERVER_BIND_HOST",
   "BB_SERVER_PORT",
   "BB_TELEMETRY",
@@ -441,7 +440,6 @@ export interface ManagedFullStackProcesses {
 }
 
 interface SpawnNamedManagedProcessArgs {
-  appScheduling: boolean;
   ipc?: boolean;
   logDir: string;
   args: string[];
@@ -1589,7 +1587,7 @@ Startup-only server and launcher keys:
   BB_APP_SURFACE, BB_APP_URL, BB_DATA_DIR, BB_DEV_APP_PORT,
   BB_EXTERNAL_URL, BB_HOST_DAEMON_PORT, BB_INHERITED_SKILLS_ROOTS,
   BB_LOG_LEVEL, BB_MANAGED_DEV_BUILTIN_PLUGIN_HOT_RELOAD, BB_PERF_DIAGNOSTICS,
-  BB_POSTHOG_API_KEY,
+  BB_TELEMETRY_URL,
   BB_SERVER_BIND_HOST, BB_SERVER_PORT, BB_TELEMETRY, and BB_FF_* feature
   flags.
   Changes require a full bb-app restart with bb-app stop && bb-app start,
@@ -2868,7 +2866,6 @@ Exits with code 3 without starting when the server on this data directory moved 
 
   log(" ", dim(`logs: ${runtime.context.logDir}/`));
   const childProcess = spawnLoggedProcess({
-    appScheduling: readAgentCpuPriority(runtime.context.dataDir),
     command: process.execPath,
     args: [...nodeNetworkArgs(runtime.serverEnv), runtime.context.serverEntry],
     logDir: runtime.context.logDir,
@@ -2941,7 +2938,6 @@ async function runHostDaemonOnly(args: RunHostDaemonOnlyArgs): Promise<void> {
 
   const startDaemon = (): ChildManagedProcessRun =>
     spawnNamedManagedProcess({
-      appScheduling: readAgentCpuPriority(args.context.dataDir),
       args: [...nodeNetworkArgs(daemonEnv), args.context.daemonEntry],
       command: process.execPath,
       env: daemonEnv,
@@ -3166,7 +3162,6 @@ export async function startFullStackServerProcess(
 
   const launchId = randomUUID();
   const serverRun = spawnNamedManagedProcess({
-    appScheduling: readAgentCpuPriority(args.context.dataDir),
     args: [...nodeNetworkArgs(args.env), args.context.serverEntry],
     command: process.execPath,
     env: { ...args.env, BB_SERVER_LAUNCH_ID: launchId },
@@ -3203,7 +3198,6 @@ async function startDaemonProcess(
   args: StartDaemonProcessArgs,
 ): Promise<ManagedProcessRun> {
   const daemonRun = spawnNamedManagedProcess({
-    appScheduling: readAgentCpuPriority(args.context.dataDir),
     args: [...nodeNetworkArgs(args.env), args.context.daemonEntry],
     command: process.execPath,
     env: args.env,

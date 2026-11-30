@@ -275,7 +275,6 @@ function buildPayload(
 
 function adapterFor(enforcer: Enforcer): BridgeProtocolAdapter {
   const adapter = createProviderForId("fake", {
-    additionalWorkspaceWriteRoots: [],
     bridgeLaunch: createScriptedEchoLaunch(),
   });
   const [initialize] = adapter.buildPostInitializeRequests();
@@ -389,6 +388,7 @@ async function runCell(
     toolCalls: new RuntimeProviderRequests(),
     getActiveTurnId: () => "turn-1",
     getThreadExecutionOptions: () => executionOptions,
+    onStderr: undefined,
     onInteractiveRequest,
     onToolCall: async () => ({
       contentItems: [{ type: "inputText", text: "unused" }],

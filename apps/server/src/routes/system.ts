@@ -11,9 +11,10 @@ import {
   replaceMachineEnvironment,
 } from "../services/machines/environment-settings.js";
 import { getGateAuthKind } from "../request-context.js";
-import { serverAccessStatus } from "../services/machines/server-access.js";
+import { serverAccessOverview } from "../services/machines/server-access.js";
 import {
   getAppSettings,
+  listRunningThreads,
   getAppKeybindingOverrides,
   getExperiments,
   getStoredFaviconColor,
@@ -211,9 +212,12 @@ export function registerSystemRoutes(
         ...deps.hub.listDaemonLocalApiPorts(),
       ]),
     ];
+    const access = await serverAccessOverview(deps);
     return {
+      serverId: access.serverId,
+      routes: access.routes,
       generalSettings: compatibleGeneralSettings(),
-      serverAccess: await serverAccessStatus(deps),
+      serverAccess: access.status,
       keybindings: applyAppKeybindingOverrides(
         DEFAULT_APP_KEYBINDINGS,
         keybindingOverrides,
@@ -302,6 +306,14 @@ export function registerSystemRoutes(
     return context.json(await machineEnvironmentView(deps.db));
   });
 
+  get(routes.quitStatus, (context) => {
+    context.header("cache-control", "no-store");
+    return context.json({
+      confirmDesktopQuit: getAppSettings(deps.db).confirmDesktopQuit,
+      runningAgentCount: listRunningThreads(deps.db).length,
+    });
+  });
+
   put(routes.generalSettings, (context, payload) => {
     const { showUnhandledProviderEvents, ...settings } = payload;
     const current = getAppSettings(deps.db);
@@ -327,6 +339,8 @@ export function registerSystemRoutes(
         settings.summarizeShellCommands ?? current.summarizeShellCommands,
       confirmThreadArchive:
         settings.confirmThreadArchive ?? current.confirmThreadArchive,
+      confirmDesktopQuit:
+        settings.confirmDesktopQuit ?? current.confirmDesktopQuit,
       earlyAdopter: settings.earlyAdopter ?? current.earlyAdopter,
       onboardingCompletedAt:
         settings.onboardingCompletedAt === undefined

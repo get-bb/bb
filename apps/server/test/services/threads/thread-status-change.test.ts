@@ -198,9 +198,11 @@ describe("announceThreadStatusChange", () => {
           status: "active",
           runtime: {
             displayStatus: "active",
+            failure: null,
           },
           activity: NO_ACTIVITY,
           latestAttentionAt: row?.latestAttentionAt,
+          statusChangedAt: row?.statusChangedAt,
           updatedAt: row?.updatedAt,
         },
       },

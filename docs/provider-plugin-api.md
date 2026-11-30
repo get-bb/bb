@@ -11,7 +11,7 @@ provider plugin is in the bb-plugin-authoring skill
 wire grammar is [provider-bridge-protocol.md](provider-bridge-protocol.md).
 
 A "provider" is a coding agent BB can run a thread on (Claude Code, Codex, Pi,
-ACP agents such as Cursor or Amp). The design goal is that **everything a
+ACP agents such as Grok Build or Amp). The design goal is that **everything a
 provider touches is owned by its plugin** — translating the agent's native
 output into BB's data model, projecting that data onto the timeline, and how
 its tools are represented — with the smallest possible provider-agnostic core.
@@ -41,7 +41,7 @@ timeline projection (core)  ─►  renderers (core + optional plugin web render
 ## 1. Registration (plugin server code)
 
 A plugin registers one or more providers through `bb.providers.register`. One
-plugin may own several providers (the ACP plugin owns Cursor and the
+plugin may own several providers (the ACP plugin owns Grok Build and the
 user-configured agents); user-configured instances are rows in the plugin's
 own settings that produce registrations at runtime.
 
@@ -254,12 +254,14 @@ semantics in [provider-bridge-protocol.md](provider-bridge-protocol.md),
   fork: "none" | "tip" | "checkpoint",
   approvalEnforcedBy: "runtime" | "provider",
   steerMode: "inject" | "queue", // declared and recorded; nothing acts on it yet
-  skills: { configure: boolean }, // the bridge handles skills/configure
+  skills: { configure: boolean, reconfigure?: boolean }, // handles skills/configure; reconfigure: a repeat applies to open sessions
 }
 ```
 
 **Runtime → bridge**: `initialize`, `model/list`,
 `thread/{start,resume,fork,stop,discard,archive,unarchive,name/set,goal/clear}`,
+`thread/backgroundTask/stop` (only for a pending `backgroundTask` item the
+bridge marked `stoppable: true`),
 `turn/{start,steer}`, `skills/configure {roots}` (only when the handshake
 declares `skills.configure`),
 `provider/{health,usage,installation/status,installation/run}`.
@@ -501,7 +503,9 @@ instead of answered from cache; a failure of that retry is reported in
 `modelLoadError`. Concurrent reads share one discovery request. Interactive
 pickers pass `preferCached: true` to answer immediately from the cache,
 including a recent model-load failure, while discovery refreshes in the
-background.
+background. A model with `reasoningDiscovery: "unknown"` has no reasoning
+levels yet. Pass its id as `selectedModel` (`--selected-model` in the CLI) to
+wait for that model's reasoning discovery; the result is cached.
 
 ## 6. Distribution
 

@@ -437,7 +437,7 @@ describe("bb settings commands", () => {
     const getUsage = vi.fn(async () => ({
       codex: { status: "unauthenticated" },
       "claude-code": { status: "unauthenticated" },
-      "acp-cursor": { status: "unauthenticated" },
+      "acp-grok": { status: "unauthenticated" },
     }));
     stubServerApi({
       "v1.hosts.$get": vi.fn(async () => [
@@ -446,6 +446,7 @@ describe("bb settings commands", () => {
           name: "builder",
           status: "connected",
           lastSeenAt: 1,
+          route: null,
           lastRejectedProtocolVersion: null,
           createdAt: 1,
           updatedAt: 1,

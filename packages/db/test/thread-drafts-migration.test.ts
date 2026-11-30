@@ -17,8 +17,18 @@ import {
   dropThreadParentNotificationsColumn,
   dropQueuedMessageDeliveryColumns,
   dropPluginFailureLabelColumns,
+  dropPluginMarketplaceEnabledColumn,
   rewindMachineTeardownRecoveryColumns,
+  dropEnvironmentHoldColumns,
+  dropForkHistoryCopyIndex,
+  dropQueuedMessageRecheckAtColumn,
+  dropProjectFolderSchema,
+  dropThreadSearchOrderIndex,
+  rewindThreadFailureKindColumn,
+  rewindThreadPurgeStartedColumn,
+  dropQueuedMessageSourcesAndCompactFirstColumns,
   dropThreadRunStateTables,
+  dropServerAccessRouteTables,
   dropThreadStatusChangedAtColumn,
   dropQueuedMessageEditHeldUntilColumn,
 } from "./helpers/rewind.js";
@@ -126,8 +136,18 @@ it.each([false, true])(
       dropQueuedMessageDeliveryColumns(db);
       dropThreadStatusChangedAtColumn(db);
       dropThreadRunStateTables(db);
+      dropServerAccessRouteTables(db);
       dropPluginFailureLabelColumns(db);
       rewindMachineTeardownRecoveryColumns(db);
+      dropPluginMarketplaceEnabledColumn(db);
+      dropQueuedMessageRecheckAtColumn(db);
+      dropProjectFolderSchema(db);
+      dropForkHistoryCopyIndex(db);
+      dropEnvironmentHoldColumns(db);
+      dropThreadSearchOrderIndex(db);
+      rewindThreadFailureKindColumn(db);
+      rewindThreadPurgeStartedColumn(db);
+      dropQueuedMessageSourcesAndCompactFirstColumns(db);
       migrate(db);
       migrate(db);
 

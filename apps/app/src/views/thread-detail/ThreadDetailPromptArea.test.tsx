@@ -173,7 +173,6 @@ function buildPromptAreaElement({
         providerCommands={null}
         sessionOptions={sessionOptions}
         modelFallback={modelFallback}
-        parentThreadSection={null}
         pendingInteractions={pendingInteractions}
         queuedMessageCount={queuedMessageCount}
         pendingTodos={null}
@@ -219,7 +218,7 @@ describe("shared draft submission ownership", () => {
       thread: makeThread({
         id: threadId,
         status: "active",
-        runtime: { displayStatus: "active" },
+        runtime: { displayStatus: "active", failure: null },
       }),
     });
     fireEvent.click(
@@ -619,7 +618,7 @@ describe("ThreadDetailPromptArea", () => {
     mocks.promptDraft.text = "Queue this with data";
     renderPromptArea({
       thread: makeThread({
-        runtime: { displayStatus: "active" },
+        runtime: { displayStatus: "active", failure: null },
         status: "active",
       }),
     });
@@ -645,7 +644,7 @@ describe("ThreadDetailPromptArea", () => {
     mocks.promptDraft.text = "Try again";
     renderPromptArea({
       thread: makeThread({
-        runtime: { displayStatus: "stopping" },
+        runtime: { displayStatus: "stopping", failure: null },
         status: "stopping",
       }),
     });
@@ -670,7 +669,7 @@ describe("ThreadDetailPromptArea", () => {
     mocks.promptDraft.text = "Steer this later";
     renderPromptArea({
       thread: makeThread({
-        runtime: { displayStatus: "active" },
+        runtime: { displayStatus: "active", failure: null },
         status: "active",
       }),
     });
@@ -700,7 +699,7 @@ describe("ThreadDetailPromptArea", () => {
     mocks.queuedMessages = [makeQueuedMessage()];
     renderPromptArea({
       thread: makeThread({
-        runtime: { displayStatus: "idle" },
+        runtime: { displayStatus: "idle", failure: null },
         status: "idle",
       }),
     });
@@ -928,6 +927,43 @@ describe("ThreadDetailPromptArea", () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["active", "stopping"] as const)(
+    "submits a sent-message edit while the thread is %s",
+    (status) => {
+      const hostElement = document.createElement("div");
+      hostElement.dataset.sentMessageEditorTestHost = "";
+      document.body.append(hostElement);
+      const onSubmit = vi.fn();
+
+      renderPromptArea({
+        thread: makeThread({
+          runtime: { displayStatus: status, failure: null },
+          status,
+        }),
+        sentMessageEdit: {
+          draft: { text: "Edited request", mentions: [], attachments: [] },
+          hostElement,
+          isSubmitting: false,
+          operationId: "edit-operation-1",
+          onCancel: vi.fn(),
+          onSubmit,
+          updateDraft: vi.fn(),
+        },
+      });
+
+      fireEvent.click(
+        within(hostElement).getByRole("button", { name: "Submit composer" }),
+      );
+
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          input: [{ type: "text", text: "Edited request", mentions: [] }],
+        }),
+      );
+      expect(mocks.sendMessageMutateAsync).not.toHaveBeenCalled();
+    },
+  );
+
   it("keeps the queued drawer adjacent to the bottom composer", () => {
     mocks.queuedMessages = [makeQueuedMessage()];
 
@@ -947,6 +983,7 @@ describe("ThreadDetailPromptArea", () => {
       thread: makeThread({
         runtime: {
           displayStatus: "idle",
+          failure: null,
         },
         status: "idle",
       }),
@@ -973,6 +1010,7 @@ describe("ThreadDetailPromptArea", () => {
       thread: makeThread({
         runtime: {
           displayStatus: "provisioning",
+          failure: null,
         },
         status: "starting",
       }),
@@ -1243,6 +1281,55 @@ describe("ThreadDetailPromptArea", () => {
         }) as HTMLInputElement
       ).value,
     ).toBe("First plugin update + second plugin update");
+  });
+
+  it("scopes thread and queued-message composers to the thread's project and current environment", () => {
+    mocks.queuedMessages = [makeQueuedMessage({ id: "qmsg_1" })];
+    const thread = makeThread({ projectId: "proj_vault", environmentId: null });
+    const mounted = renderPromptArea({ thread });
+    const captureBottomHost = () => {
+      fireEvent.click(
+        within(mounted.container).getByRole("button", {
+          name: "Capture plugin host",
+        }),
+      );
+      return mocks.pluginComposerHost;
+    };
+    expect(captureBottomHost()?.scope).toEqual({
+      kind: "thread",
+      threadId: thread.id,
+      projectId: "proj_vault",
+      environmentId: null,
+    });
+
+    mounted.rerender(
+      buildPromptAreaElement({
+        thread: { ...thread, environmentId: "env_vault" },
+      }),
+    );
+    expect(captureBottomHost()?.scope).toEqual({
+      kind: "thread",
+      threadId: thread.id,
+      projectId: "proj_vault",
+      environmentId: "env_vault",
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Edit queued message 1" }),
+    );
+    fireEvent.click(
+      within(screen.getByTestId("inline-queued-message-editor")).getByRole(
+        "button",
+        { name: "Capture plugin host" },
+      ),
+    );
+    expect(mocks.pluginComposerHost?.scope).toEqual({
+      kind: "queued-message",
+      threadId: thread.id,
+      queuedMessageId: "qmsg_1",
+      projectId: "proj_vault",
+      environmentId: "env_vault",
+    });
   });
 
   it("renders text effects only for the active queued edit session", () => {
@@ -2133,6 +2220,33 @@ describe("ThreadDetailPromptArea", () => {
     expect(mocks.sendMessageMutateAsync).not.toHaveBeenCalled();
   });
 
+  it("creates the handoff of a child thread next to its source", async () => {
+    mocks.promptDraft.text = "Keep going";
+    mocks.createThreadMutateAsync.mockResolvedValue({
+      id: "thr_new",
+      projectId: "proj_1",
+    });
+    renderPromptArea({
+      thread: makeThread({
+        parentThreadId: "thr_coordinator",
+        parentNotifications: "stuck",
+        sectionId: "sec_work",
+      }),
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Start handoff" }));
+    fireEvent.click(screen.getByRole("button", { name: "Submit composer" }));
+
+    await waitFor(() =>
+      expect(mocks.createThreadMutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          parentThreadId: "thr_coordinator",
+          parentNotifications: "stuck",
+          sectionId: "sec_work",
+        }),
+      ),
+    );
+  });
+
   it("marks a supported handoff service tier explicit", async () => {
     mocks.promptDraft.text = "Keep going";
     mocks.serviceTier = "fast";
@@ -2317,7 +2431,7 @@ describe("ThreadDetailPromptArea", () => {
         environmentId: "env_1",
         id: "thr_source",
         projectId: "proj_source",
-        runtime: { displayStatus: "active" },
+        runtime: { displayStatus: "active", failure: null },
         status: "active",
         title: "Source thread",
         titleFallback: null,

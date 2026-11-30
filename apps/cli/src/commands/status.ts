@@ -1,4 +1,6 @@
 import { Command } from "commander";
+import { z } from "zod";
+import { serverRouteSchema, type ServerRoute } from "@bb/server-contract";
 import type {
   ThreadParentNotifications,
   ThreadTimelinePendingTodos,
@@ -8,6 +10,7 @@ import {
   resolveContextSnapshot,
   type ContextSnapshot,
 } from "../context-env.js";
+import type { BbSdk } from "@bb/sdk";
 import { cliFetch, createCliBbSdk } from "../client.js";
 import { reportCommandResult } from "../command-result.js";
 import { getErrorMessage } from "./helpers.js";
@@ -18,8 +21,15 @@ import {
 } from "./environment-helpers.js";
 import { printPendingTodos } from "./thread/pending-todos.js";
 
+const statusServerSchema = z.object({
+  serverId: z.string().min(1),
+  routes: z.array(serverRouteSchema),
+});
+
 interface StatusPayload {
   dataDir: string | null;
+  serverId: string | null;
+  routes: ServerRoute[];
   project: { id: string; name: string } | null;
   thread: {
     id: string;
@@ -43,6 +53,25 @@ interface StatusCommandOptions {
   json?: boolean;
 }
 
+async function fetchStatusWithEnvironment(args: {
+  sdk: BbSdk;
+  projectId: string | undefined;
+  threadId: string | undefined;
+}) {
+  const status = await args.sdk.status.get({
+    projectId: args.projectId,
+    threadId: args.threadId,
+  });
+  const environmentId = status.thread?.environmentId;
+  const environmentInfo = environmentId
+    ? await args.sdk.environments.get({ environmentId }).then(
+        (environment) => fetchEnvironmentInfo({ environment, sdk: args.sdk }),
+        () => null,
+      )
+    : null;
+  return { status, environmentInfo };
+}
+
 type ResolveServerUrl = () => string;
 type ResolveStatusContext = () => ContextSnapshot;
 
@@ -61,6 +90,8 @@ export function registerStatusCommand(
 
         const payload: StatusPayload = {
           dataDir: null,
+          serverId: null,
+          routes: [],
           project: null,
           thread: null,
           childThreads: null,
@@ -71,10 +102,32 @@ export function registerStatusCommand(
         let serverAvailable = false;
         let serverError: string | null = null;
 
+        const sdk = createCliBbSdk(getUrl());
+        const [configResult, pluginsResult, statusResult] =
+          await Promise.allSettled([
+            cliFetch(`${getUrl()}/api/v1/system/config`),
+            sdk.plugins.list(),
+            context.projectId || context.threadId
+              ? fetchStatusWithEnvironment({
+                  sdk,
+                  projectId: context.projectId,
+                  threadId: context.threadId,
+                })
+              : null,
+          ]);
+
         try {
-          const response = await cliFetch(`${getUrl()}/api/v1/system/config`);
+          if (configResult.status === "rejected") {
+            throw configResult.reason;
+          }
+          const response = configResult.value;
           if (response.ok) {
             const config = (await response.json()) as { dataDir?: unknown };
+            const server = statusServerSchema.safeParse(config);
+            if (server.success) {
+              payload.serverId = server.data.serverId;
+              payload.routes = server.data.routes;
+            }
             if (typeof config.dataDir === "string") {
               payload.dataDir = config.dataDir;
               serverAvailable = true;
@@ -87,7 +140,10 @@ export function registerStatusCommand(
         }
 
         if (serverAvailable) {
-          const { plugins } = await createCliBbSdk(getUrl()).plugins.list();
+          if (pluginsResult.status === "rejected") {
+            throw pluginsResult.reason;
+          }
+          const { plugins } = pluginsResult.value;
           payload.pluginsNeedingAttention = plugins
             .filter(
               (p) =>
@@ -97,12 +153,15 @@ export function registerStatusCommand(
             .map((p) => ({ id: p.id, status: p.status }));
         }
 
-        if (serverError === null && (context.projectId || context.threadId)) {
-          const sdk = createCliBbSdk(getUrl());
-          const status = await sdk.status.get({
-            projectId: context.projectId,
-            threadId: context.threadId,
-          });
+        if (serverError === null && statusResult.status === "rejected") {
+          throw statusResult.reason;
+        }
+        if (
+          serverError === null &&
+          statusResult.status === "fulfilled" &&
+          statusResult.value
+        ) {
+          const { status, environmentInfo } = statusResult.value;
 
           if (status.project) {
             payload.project = {
@@ -113,14 +172,6 @@ export function registerStatusCommand(
           }
 
           if (status.thread) {
-            let environmentInfo: ThreadEnvironmentInfo | null = null;
-            if (status.thread.environmentId) {
-              environmentInfo = await fetchEnvironmentInfo({
-                environmentId: status.thread.environmentId,
-                sdk,
-              });
-            }
-
             payload.pendingTodos = status.pendingTodos;
             payload.thread = {
               id: status.thread.id,
@@ -206,6 +257,13 @@ export function registerStatusCommand(
             if (payload.dataDir) {
               console.log("");
               console.log(`Data dir: ${payload.dataDir}`);
+            }
+
+            if (payload.routes.length > 0) {
+              console.log(`Reachable at:`);
+              for (const route of payload.routes) {
+                console.log(`  ${route.url}  (${route.displayName})`);
+              }
             }
 
             const attention = payload.pluginsNeedingAttention;

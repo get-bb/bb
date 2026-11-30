@@ -42,6 +42,7 @@ function registerInstallationProviders(
   for (const providerId of providerIds) {
     const pluginId = `provider-${providerId}`;
     harness.deps.providerRegistry.register({
+      reportBridgeFailure: () => undefined,
       ...buildPluginProviderRegistration({
         iconHash: null,
         available: true,
@@ -80,8 +81,8 @@ function installationStatus(providerId: string) {
   const executableName =
     providerId === "claude-code"
       ? "claude"
-      : providerId === "acp-cursor"
-        ? "cursor-agent"
+      : providerId === "acp-grok"
+        ? "grok"
         : providerId === "pi"
           ? "pi"
           : "codex";
@@ -268,13 +269,13 @@ describe("public provider installation routes", () => {
         "codex",
         "claude-code",
         "pi",
-        "acp-cursor",
+        "acp-grok",
       ]);
       expect(Object.values(body).map((status) => status.displayName)).toEqual([
         "Codex",
         "Claude Code",
         "Pi",
-        "Cursor",
+        "Grok Build",
       ]);
       expect(
         responder.requests
@@ -296,7 +297,7 @@ describe("public provider installation routes", () => {
               ? request.command.providerId
               : null,
           ),
-      ).toEqual(["codex", "claude-code", "pi", "acp-cursor"]);
+      ).toEqual(["codex", "claude-code", "pi", "acp-grok"]);
     });
   });
 
@@ -331,11 +332,11 @@ describe("public provider installation routes", () => {
 
       expect(response.status).toBe(200);
       const body = (await readJson(response)) as ProviderCliStatusResponse;
-      expect(Object.keys(body)).toEqual(["codex", "pi", "acp-cursor"]);
+      expect(Object.keys(body)).toEqual(["codex", "pi", "acp-grok"]);
       expect(Object.values(body).map((status) => status.displayName)).toEqual([
         "Codex",
         "Pi",
-        "Cursor",
+        "Grok Build",
       ]);
       expect(warn).toHaveBeenCalledWith(
         {
@@ -650,7 +651,8 @@ describe("public provider installation routes", () => {
                   {
                     type: "error" as const,
                     provider: command.providerId,
-                    message: "Codex update is no longer available on this host.",
+                    message:
+                      "Codex update is no longer available on this host.",
                   },
                 ],
               },

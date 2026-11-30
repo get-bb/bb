@@ -37,6 +37,7 @@ import {
 } from "./question-form-state";
 import { useQuestionFormDraft } from "./question-form-draft";
 import { isNonImeKey } from "../../lib/ime-keyboard";
+import { Markdown } from "@get-bb/plugin-sdk/app";
 
 const OTHER_OPTION_LABEL = "Other…";
 const FREE_TEXT_MIN_HEIGHT = 84;
@@ -362,9 +363,10 @@ function QuestionInputBlock({
     <fieldset disabled={disabled} className="min-w-0">
       <legend className="sr-only">{question.prompt}</legend>
       {showPrompt && question.prompt ? (
-        <div className="text-xs font-medium text-foreground">
-          {question.prompt}
-        </div>
+        <Markdown
+          content={question.prompt}
+          className="text-xs font-medium text-foreground"
+        />
       ) : null}
       {question.required ? null : (
         <div className="text-xs text-muted-foreground">Optional</div>
@@ -456,7 +458,6 @@ export function QuestionForm({
   const {
     density,
     promptShownAbove,
-    closeInline,
     shortcuts,
     actionShortcuts,
     registerChoiceHandler,
@@ -472,8 +473,7 @@ export function QuestionForm({
     [formState, questions],
   );
   const navigationDisabled = disabled || voiceBusy;
-  const cancelBlocked =
-    closeInline === null && (cancelDisabled || settledAction !== null);
+  const cancelBlocked = cancelDisabled || settledAction !== null;
 
   const updateQuestionState = useCallback(
     (
@@ -541,10 +541,6 @@ export function QuestionForm({
   };
 
   const handleCancel = async (): Promise<void> => {
-    if (closeInline) {
-      closeInline();
-      return;
-    }
     try {
       await onCancel();
       setSettledAction("cancel");

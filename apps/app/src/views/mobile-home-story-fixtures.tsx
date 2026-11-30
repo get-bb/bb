@@ -13,7 +13,7 @@ import {
   PROJECT_IDS,
   PROJECT_NAMES,
   STORY_CLAUDE_CODE_PROVIDER_ID,
-  STORY_CURSOR_PROVIDER_ID,
+  STORY_GROK_BUILD_PROVIDER_ID,
   STORY_PROVIDERS_BY_ID,
   STORY_PROJECTS,
   STORY_PROJECT_SOURCES,
@@ -52,7 +52,7 @@ export const HOME_THREADS: ThreadListEntry[] = [
   makeThreadListEntry({
     id: "thr_home_child_b",
     parentThreadId: "thr_home_parent",
-    providerId: STORY_CURSOR_PROVIDER_ID,
+    providerId: STORY_GROK_BUILD_PROVIDER_ID,
     title: "Migrate folder fixtures",
     titleFallback: "Migrate folder fixtures",
     latestAttentionAt: 870,
@@ -75,7 +75,7 @@ export const HOME_THREADS: ThreadListEntry[] = [
   makeThreadListEntry({
     id: "thr_home_daemon",
     projectId: PROJECT_IDS.pierre,
-    providerId: STORY_CURSOR_PROVIDER_ID,
+    providerId: STORY_GROK_BUILD_PROVIDER_ID,
     title: "Debug host daemon reconnect",
     titleFallback: "Debug host daemon reconnect",
     latestAttentionAt: 840,

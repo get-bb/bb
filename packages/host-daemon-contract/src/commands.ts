@@ -21,12 +21,12 @@ import {
   clientTurnRequestIdSchema,
   jsonObjectSchema,
   jsonValueSchema,
-  providerNativeRootSetSchema,
   providerNativeRootsSchema,
   FILE_LIST_EXCLUDE_NAME_MAX_LENGTH,
   FILE_LIST_EXCLUDE_NAMES_MAX,
   FILE_LIST_LIMIT_MAX,
   FILE_LIST_QUERY_MAX_LENGTH,
+  PATH_LIST_ROOT_PATHS_MAX,
   flattenPromptInputGroups,
   BRANCH_LIST_LIMIT_MAX,
   BRANCH_LIST_QUERY_MAX_LENGTH,
@@ -217,6 +217,7 @@ const hostDaemonThreadRuntimeContextSchema = z
     bridgeLaunch: hostDaemonBridgeLaunchSchema,
     options: runtimeThreadExecutionOptionsSchema,
     instructions: z.string().min(1),
+    additionalWorkspaceFolders: z.array(z.string().min(1)),
     dynamicTools: z.array(dynamicToolSchema),
     contributedEnv: z.array(hostDaemonContributedEnvEntrySchema).default([]),
     injectedSkillSources: z.array(hostDaemonInjectedSkillSourceSchema),
@@ -390,6 +391,13 @@ const threadPlanCancelCommandSchema = hostDaemonThreadTargetSchema
   })
   .strict();
 
+const threadBackgroundTaskStopCommandSchema = hostDaemonThreadTargetSchema
+  .extend({
+    type: z.literal("thread.background_task.stop"),
+    itemId: z.string().min(1),
+  })
+  .strict();
+
 const threadRenameCommandSchema = hostDaemonThreadTargetSchema
   .extend({
     type: z.literal("thread.rename"),
@@ -468,7 +476,9 @@ const hostReadFileCommandSchema = z
     }
   });
 
-export const HOST_FILE_CHUNK_MAX_BYTES = 1024 * 1024;
+export const HOST_FILE_CHUNK_MAX_BYTES = 64 * 1024;
+
+const hostFileRevisionSchema = z.string().regex(/^[a-f0-9]{64}$/u);
 
 const hostReadFileChunkCommandSchema = z
   .object({
@@ -477,10 +487,8 @@ const hostReadFileChunkCommandSchema = z
     rootPath: z.string().min(1),
     offset: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
     length: z.number().int().nonnegative().max(HOST_FILE_CHUNK_MAX_BYTES),
-    revision: z
-      .string()
-      .regex(/^[a-f0-9]{64}$/u)
-      .nullable(),
+    revision: hostFileRevisionSchema.nullable(),
+    knownRevisions: z.array(hostFileRevisionSchema).max(16),
   })
   .strict();
 
@@ -490,9 +498,11 @@ const hostReadFileChunkResultSchema = z
     sizeBytes: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
     modifiedAtMs: z.number().finite(),
     mimeType: z.string().nullable(),
-    revision: z.string().regex(/^[a-f0-9]{64}$/u),
+    revision: hostFileRevisionSchema,
     offset: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
-    content: z.string().max(4 * Math.ceil(HOST_FILE_CHUNK_MAX_BYTES / 3)),
+    content: z
+      .instanceof(Uint8Array)
+      .refine((content) => content.byteLength <= HOST_FILE_CHUNK_MAX_BYTES),
   })
   .strict();
 
@@ -533,13 +543,15 @@ const hostPathEntrySchema = z.object({
   name: z.string(),
   score: z.number(),
   positions: z.array(z.number().int().nonnegative()),
+  rootPath: z.string(),
 });
 export type HostPathEntry = z.infer<typeof hostPathEntrySchema>;
 
 const hostListPathsCommandSchema = z
   .object({
     type: z.literal("host.list_paths"),
-    path: z.string().min(1),
+    rootPaths: z.array(z.string().min(1)).min(1).max(PATH_LIST_ROOT_PATHS_MAX),
+    followRootSymlink: z.boolean(),
     query: z.string().max(FILE_LIST_QUERY_MAX_LENGTH).optional(),
     limit: z.number().int().positive().max(FILE_LIST_LIMIT_MAX),
     includeFiles: z.boolean(),
@@ -588,6 +600,43 @@ const hostPathsExistCommandSchema = pathsExistRequestSchema
   .extend({
     type: z.literal("host.paths_exist"),
   })
+  .strict();
+
+export const HOST_FIND_GIT_REPOS_MAX_FOLDERS = 64;
+export const HOST_FIND_GIT_REPOS_MAX_DEPTH = 4;
+export const HOST_FIND_GIT_REPOS_MAX_REPOS = 256;
+
+const hostFindGitReposCommandSchema = z
+  .object({
+    type: z.literal("host.find_git_repos"),
+    folderPaths: z
+      .array(z.string().min(1))
+      .min(1)
+      .max(HOST_FIND_GIT_REPOS_MAX_FOLDERS),
+    maxDepth: z.number().int().min(1).max(HOST_FIND_GIT_REPOS_MAX_DEPTH),
+    maxRepos: z.number().int().min(1).max(HOST_FIND_GIT_REPOS_MAX_REPOS),
+  })
+  .strict();
+
+const hostFoundGitRepoSchema = z
+  .object({
+    path: z.string().min(1),
+    gitRoot: z.string().min(1),
+  })
+  .strict();
+
+const hostFindGitReposFolderSchema = z
+  .object({
+    path: z.string().min(1),
+    exists: z.boolean(),
+    gitRoot: z.string().min(1).nullable(),
+    repos: z.array(hostFoundGitRepoSchema),
+    truncated: z.boolean(),
+  })
+  .strict();
+
+const hostFindGitReposResultSchema = z
+  .object({ folders: z.array(hostFindGitReposFolderSchema) })
   .strict();
 
 const projectInspectCommandSchema = z
@@ -715,12 +764,44 @@ const hostProviderCommandSchema = z.object({
 });
 export type HostProviderCommand = z.infer<typeof hostProviderCommandSchema>;
 
+const hostNativeRootsResolverSchema = z
+  .object({
+    pluginId: z.string().min(1),
+    generation: z.string().min(1),
+    artifact: pluginHostArtifactSchema,
+  })
+  .strict();
+
+const hostNativeRootScanSchema = z
+  .object({
+    providerId: z.string().min(1),
+    declaredRoots: z
+      .object({
+        skills: providerNativeRootsSchema,
+        commands: providerNativeRootsSchema,
+      })
+      .strict(),
+    resolver: hostNativeRootsResolverSchema.nullable(),
+  })
+  .strict();
+export type HostNativeRootScan = z.infer<typeof hostNativeRootScanSchema>;
+
+const hostNativeRootResolutionSchema = z
+  .object({
+    contributedEnv: z.array(hostDaemonContributedEnvEntrySchema),
+    timeoutMs: z.number().int().positive().max(MAX_NODE_TIMER_DELAY_MS),
+  })
+  .strict();
+export type HostNativeRootResolution = z.infer<
+  typeof hostNativeRootResolutionSchema
+>;
+
 const hostListCommandsCommandSchema = z
   .object({
     type: z.literal("host.list_commands"),
-    providerId: z.string().min(1),
     cwd: z.string().min(1).nullable(),
-    nativeRoots: providerNativeRootSetSchema,
+    provider: hostNativeRootScanSchema,
+    resolution: hostNativeRootResolutionSchema,
   })
   .strict();
 
@@ -751,9 +832,10 @@ export type DiscoveredSkill = z.infer<typeof discoveredSkillSchema>;
 const hostListSkillsCommandSchema = z
   .object({
     type: z.literal("host.list_skills"),
-    providerId: z.string().min(1),
     cwd: z.string().min(1).nullable(),
-    nativeRoots: providerNativeRootSetSchema,
+    providers: z.array(hostNativeRootScanSchema),
+    sharedRoots: providerNativeRootsSchema,
+    resolution: hostNativeRootResolutionSchema,
   })
   .strict();
 
@@ -761,11 +843,12 @@ const hostReadWorkspaceAgentContextCommandSchema = z
   .object({
     type: z.literal("host.read_workspace_agent_context"),
     includeAgentInstructions: z.boolean(),
+    folderPaths: z.array(z.string().min(1)),
     projectSkillRead: z
       .object({
         limit: z.number().int().positive(),
         maxFileBytes: z.number().int().positive(),
-        maxContentBytes: z.number().int().positive(),
+        maxFrontmatterBytes: z.number().int().positive(),
         excludeNames: z.array(z.string()),
       })
       .strict(),
@@ -785,7 +868,7 @@ const workspaceProjectSkillFileSchema = z.discriminatedUnion("kind", [
     .object({
       kind: z.literal("file"),
       directoryName: z.string().min(1),
-      content: z.string(),
+      frontmatter: z.string(),
     })
     .strict(),
   z
@@ -918,7 +1001,7 @@ const hostListBranchOptionsCommandSchema = z
     query: z.string().max(BRANCH_LIST_QUERY_MAX_LENGTH).optional(),
     selectedBranch: gitBranchNameSchema.optional(),
     limit: z.number().int().positive().max(BRANCH_LIST_LIMIT_MAX),
-    remoteRefresh: z.enum(["background", "none"]),
+    remoteRefresh: z.enum(["background", "blocking"]),
   })
   .strict();
 
@@ -1079,7 +1162,14 @@ const commandListResultSchema = z.object({
 });
 
 const skillListResultSchema = z.object({
-  skills: z.array(discoveredSkillSchema),
+  workspaceSkills: z.array(discoveredSkillSchema),
+  sharedSkills: z.array(discoveredSkillSchema),
+  providers: z.array(
+    z.object({
+      providerId: z.string().min(1),
+      skills: z.array(discoveredSkillSchema),
+    }),
+  ),
 });
 
 const hostReadWorkspaceAgentContextResultSchema = z
@@ -1088,6 +1178,15 @@ const hostReadWorkspaceAgentContextResultSchema = z
     projectSkills: z.array(workspaceProjectSkillFileSchema),
     projectSkillsTruncated: z.boolean(),
     sharedSkills: z.array(discoveredSkillSchema),
+    folders: z.array(
+      z
+        .object({
+          path: z.string(),
+          exists: z.boolean(),
+          isGitRepo: z.boolean(),
+        })
+        .strict(),
+    ),
   })
   .strict();
 
@@ -1492,6 +1591,15 @@ export const hostDaemonCommandRegistry = {
     flushEventsBeforeResult: true,
     envLane: null,
   }),
+  "thread.background_task.stop": defineHostDaemonCommandDescriptor({
+    type: "thread.background_task.stop",
+    schema: threadBackgroundTaskStopCommandSchema,
+    resultSchema: z.object({ stopped: z.boolean() }).strict(),
+    transport: "settled",
+    retryable: false,
+    flushEventsBeforeResult: true,
+    envLane: null,
+  }),
   "thread.rename": defineHostDaemonCommandDescriptor({
     type: "thread.rename",
     schema: threadRenameCommandSchema,
@@ -1622,6 +1730,15 @@ export const hostDaemonCommandRegistry = {
     type: "host.paths_exist",
     schema: hostPathsExistCommandSchema,
     resultSchema: pathsExistResponseSchema,
+    transport: "onlineRpc",
+    retryable: true,
+    flushEventsBeforeResult: false,
+    envLane: null,
+  }),
+  "host.find_git_repos": defineHostDaemonCommandDescriptor({
+    type: "host.find_git_repos",
+    schema: hostFindGitReposCommandSchema,
+    resultSchema: hostFindGitReposResultSchema,
     transport: "onlineRpc",
     retryable: true,
     flushEventsBeforeResult: false,

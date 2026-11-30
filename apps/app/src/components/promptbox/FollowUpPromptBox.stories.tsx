@@ -45,7 +45,7 @@ import {
   formatWorkspaceCheckoutDisplay,
   type WorkspaceCheckoutDisplay,
 } from "@bb/shared-ui/lib/workspace-checkout-display";
-import type { PickerOption } from "@/components/pickers/OptionPicker";
+import type { PickerOption } from "@bb/shared-ui/option-picker";
 import { selectWorkspaceChangedFilesSection } from "../../../../../plugins/git/ui/workspace-change-summary";
 import { StoryCard, StoryRow } from "../../../.ladle/story-card";
 import {
@@ -443,9 +443,6 @@ const contextBannerElement: ReactNode = dirtyContextBannerSection ? (
         projectId: "proj_story",
         environment: null,
       }}
-      core={{
-        parentThread: null,
-      }}
       archivedSection={null}
       environmentGoneSection={null}
       expandedSegment={null}
@@ -461,9 +458,6 @@ const archivedContextBannerElement: ReactNode = (
       projectId: "proj_story",
       environment: null,
     }}
-    core={{
-      parentThread: null,
-    }}
     archivedSection={{ archivedAt: 1_731_456_000_000 }}
     environmentGoneSection={null}
     expandedSegment={null}
@@ -477,9 +471,6 @@ const environmentGoneContextBannerElement: ReactNode = (
       threadId: "thr_story",
       projectId: "proj_story",
       environment: null,
-    }}
-    core={{
-      parentThread: null,
     }}
     archivedSection={null}
     environmentGoneSection={{ status: "destroyed" }}

@@ -1,7 +1,7 @@
 ---
 kind: instruction
 title: bb Guide — Thread lifecycle
-summary: Command reference for retrying, stopping, archiving, clearing, compacting, and deleting threads.
+summary: Command reference for retrying, stopping, archiving, clearing, compacting, and deleting threads, and stopping single background tasks.
 intent: Document how agents recover and end threads.
 editingNotes: Keep flags accurate against the CLI implementation. Run the json-flag-enforcement and command-output tests after changes.
 ---
@@ -30,6 +30,18 @@ Lifecycle:
   with `provider_session_unavailable` (`details.reason` foreign, ambiguous, or
   invalid: the recorded provider session belongs to another thread or has no
   usable identity).
+
+Background tasks:
+
+  bb thread background-tasks list [id]     List running background commands and agents
+  bb thread background-tasks stop <task-id> [id]
+                                           Stop one background task
+    --self                                 Target current thread
+
+  Stopping a background task leaves the thread and its other tasks running;
+  `bb thread stop` ends them all. Only tasks listed as stoppable can be
+  stopped (Claude Code tasks are, and so are Codex commands still running
+  after their turn ends); the task's timeline row then settles as stopped.
 
   bb thread retry [id]                     Retry the thread's failed turn
     --self                                 Target current thread
@@ -105,6 +117,25 @@ Lifecycle:
 
   bb thread unarchive [id]                 Unarchive a thread
     --self                                 Unarchive current thread
+
+  bb thread export [id]                    Write the thread to a .jsonl.zst thread file
+    --self                                 Export current thread
+    -o, --output <path>                    Where to write it (default ./<id>.jsonl.zst)
+  bb thread import <file>                  Bring back a deleted thread from a thread file
+    --json                                 Machine-readable output (both)
+
+  A thread file is JSONL under zstd: a header line naming the thread, title,
+  project and provider, then the thread's rows, every event in sequence order,
+  and its attachments. `zstdcat <file> | jq` and `rg -z` read it without bb.
+  Import only recreates a deleted thread, never touches one that still exists,
+  and only accepts a file whose project is on this server. A deleted thread
+  can be exported until bb starts removing its rows, and imported again once
+  they are gone; a recreated archived thread counts as archived from the
+  moment it came back. Its links to a parent, source or lifecycle owner that
+  is deleted or not on this server are dropped. To move old archived threads out of the database
+  automatically, use the Storage & retention plugin's cold storage policy
+  (`bb storage retention --cold-store-after 14 --save --yes`, then
+  `bb storage cold-list` and `bb storage restore`).
 
   bb thread restore-environment [id]       Restore a destroyed workspace
     --self                                 Restore current thread

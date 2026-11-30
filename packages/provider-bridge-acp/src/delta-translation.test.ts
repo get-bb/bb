@@ -1,4 +1,5 @@
 import path from "node:path";
+import { homedir } from "node:os";
 import { describe, expect, it } from "vitest";
 import { threadScope, turnScope, type ThreadEvent } from "@bb/domain";
 import type { ProviderRuntimeEvent } from "@bb/provider-bridge-protocol/bridge-kit";
@@ -8,6 +9,7 @@ import {
   ACP_COMPACTION_COMPLETED_METHOD,
   ACP_COMPACTION_STARTED_METHOD,
   ACP_FS_WRITE_METHOD,
+  ACP_PROMPT_INTERRUPTED_METHOD,
   ACP_TURN_COMPLETED_METHOD,
   ACP_TURN_STARTED_METHOD,
   ACP_UPDATE_METHOD,
@@ -132,7 +134,7 @@ describe("acp file change kinds", () => {
     return item.changes;
   }
 
-  it("reads Cursor's /dev/null diff as a new file and drops its header line", () => {
+  it("reads an agent's /dev/null diff as a new file and drops its header line", () => {
     expect(
       fileChangesFor([
         {
@@ -513,6 +515,7 @@ describe("acp delta translation (moved from the legacy adapter suite)", () => {
       { method: "error", status: "failed" },
       { method: ACP_TURN_STARTED_METHOD, status: "interrupted" },
       { method: ACP_COMPACTION_STARTED_METHOD, status: "interrupted" },
+      { method: ACP_PROMPT_INTERRUPTED_METHOD, status: "interrupted" },
     ].flatMap((boundary) => [
       {
         ...boundary,
@@ -1223,7 +1226,7 @@ describe("acp delta translation (moved from the legacy adapter suite)", () => {
     expect(countChangedLines(change?.diff)).toEqual({ added: 1, removed: 1 });
   });
 
-  it("keeps a Cursor edit in one file-change lifecycle when the final diff supplies its path", () => {
+  it("keeps an edit in one file-change lifecycle when the final diff supplies its path", () => {
     const harness = startedHarness();
     const turnId = harness.openTurnId();
 
@@ -1864,6 +1867,99 @@ describe("acp delta translation (native kinds → core kinds)", () => {
     });
   });
 
+  it.each([
+    [
+      { locations: [{ path: "/workspace/capture.png" }] },
+      "/workspace/capture.png",
+    ],
+    [{ locations: [{ path: "/workspace/photo.jpg" }] }, "/workspace/photo.jpg"],
+    [
+      { rawInput: { file_path: "assets/photo.JPEG" } },
+      path.resolve(SESSION_CWD, "assets/photo.JPEG"),
+    ],
+    [
+      { locations: [{ path: "~/animation.gif" }] },
+      path.join(homedir(), "animation.gif"),
+    ],
+    [
+      { title: "Read `./assets/preview.webp`" },
+      path.resolve(SESSION_CWD, "assets/preview.webp"),
+    ],
+    [{ rawInput: { path: "/workspace/bitmap.bmp" } }, "/workspace/bitmap.bmp"],
+  ])(
+    "previews a local image read through one stable lifecycle: %j",
+    (source, imagePath) => {
+      const harness = createHarness();
+      harness.translate(turnStartedEvent());
+      const started = harness.translate(
+        updateEvent({
+          sessionUpdate: "tool_call",
+          toolCallId: "local-image",
+          kind: "read",
+          status: "in_progress",
+          ...source,
+        }),
+      );
+      const completed = harness.translate(
+        updateEvent({
+          sessionUpdate: "tool_call_update",
+          toolCallId: "local-image",
+          status: "completed",
+        }),
+      );
+      expect(started).toHaveLength(1);
+      expect(completed).toHaveLength(1);
+      const startedEvent = started[0];
+      const completedEvent = completed[0];
+      if (
+        startedEvent?.type !== "item/started" ||
+        completedEvent?.type !== "item/completed"
+      ) {
+        throw new Error("Expected one started and one completed image item");
+      }
+      const image = { type: "imageView", path: imagePath };
+      expect(startedEvent.item).toMatchObject(image);
+      expect(completedEvent.item).toMatchObject({
+        ...image,
+        id: startedEvent.item.id,
+      });
+      expect(completedEvent.item).not.toHaveProperty("presentation");
+      expect(
+        completedItems(harness.translate(turnCompletedEvent("end_turn"))),
+      ).toEqual([]);
+    },
+  );
+
+  it.each([
+    "/workspace/notes.md",
+    "/workspace/picture.png.txt",
+    "https://images.invalid/capture.png",
+    "file:///workspace/capture.png",
+    "//images.invalid/capture.png",
+    "~another/capture.png",
+  ])("keeps non-local-image reads out of imageView: %s", (readPath) => {
+    expect(
+      openItem({
+        toolCallId: "ordinary-read",
+        kind: "read",
+        locations: [{ path: readPath }],
+      }),
+    ).toMatchObject({ type: "fileRead" });
+  });
+
+  it.each([
+    ["~/notes/plan.md", path.join(homedir(), "notes/plan.md")],
+    ["https://example.invalid/plan.md", "https://example.invalid/plan.md"],
+  ])("resolves an edit path %s like a read path", (editPath, expected) => {
+    expect(
+      openItem({
+        toolCallId: "edit-path",
+        kind: "edit",
+        locations: [{ path: editPath }],
+      }),
+    ).toMatchObject({ type: "fileChange", changes: [{ path: expected }] });
+  });
+
   it("recovers the read path from a single code-ticked title token", () => {
     expect(
       openItem({
@@ -2158,7 +2254,7 @@ describe("acp delta translation (raw payloads and real results)", () => {
     ]);
   });
 
-  it("reports the exit code and stderr Cursor sent, not a status guess", () => {
+  it("reports the exit code and stderr the agent sent, not a status guess", () => {
     const events = startedHarness().translate(
       updateEvent({
         sessionUpdate: "tool_call",
@@ -3000,16 +3096,17 @@ describe("acp delta translation (dialects)", () => {
     });
   });
 
-  it("opens a Cursor task call as a delegation and takes the report's detail", () => {
-    const harness = dialectHarness("cursor");
+  it("opens a sub-agent call as a delegation and takes a later report's detail", () => {
+    const harness = dialectHarness("grok");
     const opened = harness.translate(
       updateEvent({
         sessionUpdate: "tool_call",
         toolCallId: "call-task",
-        title: "Task: Subagent task",
+        title: "spawn_subagent",
         kind: "other",
         status: "pending",
-        rawInput: { _toolName: "task" },
+        rawInput: { description: "Subagent task" },
+        _meta: { "x.ai/tool": { name: "spawn_subagent", kind: "other" } },
       }),
     );
     expect(opened[0]).toMatchObject({
@@ -3068,15 +3165,16 @@ describe("acp delta translation (dialects)", () => {
   });
 
   it("ignores a delegation report for a call that already settled", () => {
-    const harness = dialectHarness("cursor");
+    const harness = dialectHarness("grok");
     harness.translate(
       updateEvent({
         sessionUpdate: "tool_call",
         toolCallId: "call-task",
-        title: "Task: Subagent task",
+        title: "spawn_subagent",
         kind: "other",
         status: "completed",
-        rawInput: { _toolName: "task" },
+        rawInput: { description: "Subagent task" },
+        _meta: { "x.ai/tool": { name: "spawn_subagent", kind: "other" } },
       }),
     );
 
@@ -3126,8 +3224,37 @@ describe("acp delta translation (dialects)", () => {
     });
   });
 
+  it("draws grok's ask_user_question call as a question", () => {
+    expect(
+      dialectHarness("grok").translate(
+        updateEvent({
+          sessionUpdate: "tool_call",
+          toolCallId: "call-ask",
+          title: "ask_user_question",
+          status: "pending",
+          rawInput: { questions: [{ question: "Tabs or spaces?" }] },
+          _meta: { "x.ai/tool": { name: "ask_user_question" } },
+        }),
+      )[0],
+    ).toMatchObject({
+      type: "item/started",
+      item: {
+        type: "toolCall",
+        tool: "ask_user_question",
+        presentation: {
+          label: {
+            pending: "Asking a question",
+            completed: "Asked a question",
+          },
+          icon: { glyph: "MessageQuestion" },
+          title: "Tabs or spaces?",
+        },
+      },
+    });
+  });
+
   it("keeps a bb-injected tool binding ahead of the dialect", () => {
-    const harness = dialectHarness("cursor");
+    const harness = dialectHarness("grok");
     harness.translator.configureInjectedTools([{ name: "AskUserQuestion" }]);
     harness.translator.noteInjectedToolCall(THREAD_ID, "AskUserQuestion");
     expect(
@@ -3138,7 +3265,7 @@ describe("acp delta translation (dialects)", () => {
           title: "MCP: AskUserQuestion",
           kind: "other",
           status: "pending",
-          rawInput: { _toolName: "task" },
+          _meta: { "x.ai/tool": { name: "spawn_subagent", kind: "other" } },
         }),
       )[0],
     ).toMatchObject({

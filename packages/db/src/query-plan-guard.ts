@@ -63,6 +63,11 @@ export interface QueryPlanAuditorOptions {
 
 export interface QueryPlanAuditor extends QueryPlanExecutionObserver {
   observe(source: string, params: readonly unknown[], caller: string): void;
+  observeLazy(
+    source: string,
+    params: readonly unknown[],
+    caller: () => string | null,
+  ): void;
   flush(): void;
 }
 
@@ -403,6 +408,10 @@ export function createQueryPlanAuditor(
   const allowed = new Set(QUERY_PLAN_ALLOWLIST.map(allowlistKey));
   const literals = partialIndexLiterals(options.auditDatabase);
   const audited = new Map<string, Map<string, Set<string>>>();
+  const plans = new Map<
+    string,
+    Map<string, Omit<QueryPlanFindingReport, "caller" | "allowed">[]>
+  >();
   function firstAudit(
     caller: string,
     source: string,
@@ -424,22 +433,30 @@ export function createQueryPlanAuditor(
     return true;
   }
 
-  function audit(sql: string, caller: string, params: readonly unknown[]) {
+  function findings(sql: string, params: readonly unknown[]) {
     const result = auditQueryPlan(options.auditDatabase, sql, {
       largeTables: LARGE_TABLES,
       boundedKeyColumns: BOUNDED_KEY_COLUMNS,
       ...(isParameterList(params) ? { params } : {}),
     });
-    if (result.status !== "audited") return;
-    for (const finding of result.findings) {
-      if (!GUARDED_RULES.has(finding.rule)) continue;
-      options.onFinding({
-        rule: finding.rule,
-        table: finding.table,
-        caller,
-        detail: finding.detail,
+    if (result.status !== "audited") return [];
+    return result.findings
+      .filter((finding) => GUARDED_RULES.has(finding.rule))
+      .map((finding) => ({
+        ...finding,
         sql,
         plan: result.plan.map((step) => step.detail),
+      }));
+  }
+
+  function report(
+    results: Omit<QueryPlanFindingReport, "caller" | "allowed">[],
+    caller: string,
+  ) {
+    for (const finding of results) {
+      options.onFinding({
+        ...finding,
+        caller,
         allowed: allowed.has(
           allowlistKey({ rule: finding.rule, table: finding.table, caller }),
         ),
@@ -463,6 +480,25 @@ export function createQueryPlanAuditor(
       if (!firstAudit(caller, source, params)) return;
       enqueue(source, () => caller, params);
     },
+    observeLazy(source, params, captureCaller) {
+      if (!isExplainableStatement(source)) return;
+      let signatures = plans.get(source);
+      if (signatures === undefined) {
+        signatures = new Map();
+        plans.set(source, signatures);
+      }
+      const signature = planSignature(params, literals);
+      let results = signatures.get(signature);
+      if (results === undefined) {
+        results = findings(source, params);
+        signatures.set(signature, results);
+      }
+      if (results.length === 0) return;
+      const caller = captureCaller();
+      if (caller !== null && firstAudit(caller, source, params)) {
+        report(results, caller);
+      }
+    },
     observeFirstExecution(source, params) {
       if (!isExplainableStatement(source)) return;
       if (!firstAudit("", source, params)) return;
@@ -478,7 +514,7 @@ export function createQueryPlanAuditor(
       queue = [];
       for (const entry of pending) {
         const caller = entry.caller();
-        if (caller !== null) audit(entry.sql, caller, entry.params);
+        if (caller !== null) report(findings(entry.sql, entry.params), caller);
       }
     },
   };

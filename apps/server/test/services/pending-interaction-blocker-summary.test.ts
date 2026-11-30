@@ -26,7 +26,7 @@ function interaction(
       const provider = {
         ...base,
         turnId: "turn_1",
-        providerId: "acp-cursor",
+        providerId: "acp-grok",
         providerThreadId: "pt_1",
         providerRequestId: "req_1",
         resolution: null,

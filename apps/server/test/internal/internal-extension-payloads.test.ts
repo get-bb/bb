@@ -47,6 +47,7 @@ function registerExtensionProvider(
   },
 ) {
   harness.deps.providerRegistry.register({
+    reportBridgeFailure: () => undefined,
     ...buildPluginProviderRegistration({
       iconHash: null,
       available: true,
@@ -717,6 +718,7 @@ describe("extension kind ownership at ingest", () => {
           origin: "builtin",
           description: "Review the diff",
           argumentHint: null,
+          submitOnSelect: false,
         },
         {
           name: "web",
@@ -724,6 +726,7 @@ describe("extension kind ownership at ingest", () => {
           origin: "builtin",
           description: null,
           argumentHint: "query",
+          submitOnSelect: false,
         },
       ]);
       expect(timeline.sessionOptions).toEqual([

@@ -120,7 +120,6 @@ function createSecondaryPanel(
     tabs: [],
     fixedTabs: [],
     isOpen,
-    metadataContent: null,
     onCollapse: noop,
     onClose: noop,
     onTabReorder: noop,
@@ -166,6 +165,7 @@ function renderRootCompose(args: RenderRootComposeArgs) {
             isCompactHomeLayout={false}
             isSecondaryPanelOpen={renderArgs.isSecondaryPanelOpen}
             onToggleSecondaryPanel={() => undefined}
+            projectId={null}
             secondaryPanel={createSecondaryPanel(
               renderArgs.isSecondaryPanelOpen,
             )}
@@ -209,6 +209,7 @@ describe("RootComposeSecondaryContent desktop layout", () => {
           isCompactHomeLayout={isCompactViewport}
           isSecondaryPanelOpen={false}
           onToggleSecondaryPanel={noop}
+          projectId={null}
           secondaryPanel={createSecondaryPanel(false)}
         >
           <div data-testid="root-compose-content" />

@@ -45,7 +45,10 @@ function streamToolCallResponse(
     },
   });
   return new Response(body, {
-    headers: { "content-type": "application/json; charset=UTF-8" },
+    headers: {
+      "content-type": "application/json; charset=UTF-8",
+      "cache-control": "no-store, no-transform",
+    },
   });
 }
 
@@ -107,12 +110,14 @@ export function registerInternalToolCallRoutes(app: Hono, deps: AppDeps): void {
                 signal,
               },
             }),
-          onDetachedResult: (result) =>
+          onDetachedResult: ({ response, wakeIdleThread, dispatch }) =>
             deliverDetachedToolResult(deps, {
               threadId: thread.id,
               toolName: payload.tool,
               presentation: pluginTool.record.presentation,
-              response: result,
+              response,
+              wakeIdleThread,
+              dispatch,
             }),
         });
         return streamToolCallResponse(response, roundTrip);

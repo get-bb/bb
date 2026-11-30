@@ -21,7 +21,10 @@ import { cn } from "@bb/shared-ui/lib/utils";
 import { useIsCompactViewport } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { Icon } from "@bb/shared-ui/icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@bb/shared-ui/tooltip";
-import { useAppCommandHandler } from "@/components/commands/AppCommandProvider";
+import {
+  useAppCommandFocusedPluginPage,
+  useAppCommandHandler,
+} from "@/components/commands/AppCommandProvider";
 import { PluginItemIcon } from "@/components/plugin/PluginIcon";
 import {
   RIGHT_PANEL_TOGGLE_BUTTON_CLASS,
@@ -79,7 +82,12 @@ import { useIsSidebarFramed } from "@/components/ui/sidebar.js";
 import { UrlOpenRoutingProvider } from "@/lib/url-open-routing";
 import type { MarkdownPreviewLinkHandler } from "@/components/ui/markdown-link";
 import { usePluginSlotKind } from "@/lib/plugin-slots";
-import { AppNavigationSurfaceProvider } from "@/lib/app-navigation-host";
+import {
+  AppNavigationHostCapture,
+  AppNavigationSurfaceProvider,
+  useAppNavigationHostRef,
+} from "@/lib/app-navigation-host";
+import { useBindPluginActionContext } from "@/lib/plugin-action-context-provider";
 import {
   FixedTabTargetScope,
   getPluginFixedTabOwnerId,
@@ -212,10 +220,12 @@ export function PluginPanelRightPanelHost({
       (candidate) =>
         candidate.pluginId === pluginId && candidate.path === panelPath,
     ) ?? null;
+  const awaitedPluginIds = useMemo(() => [pluginId], [pluginId]);
   const registeredTabs = usePluginTabs(
     panel === null
       ? null
       : { kind: "nav-panel", panelId: panel.id, pluginId, subPath },
+    awaitedPluginIds,
   );
   const pageTabs = useMemo(
     () =>
@@ -473,6 +483,8 @@ export function PluginPanelRightPanelHost({
     close: hidePanel,
     destinations: panelDestinations,
   });
+  const surfaceHost = useAppNavigationHostRef();
+  const bindPluginActionContext = useBindPluginActionContext();
   const pluginActions = useMemo(
     () =>
       pageActions.map((action) => ({
@@ -491,11 +503,21 @@ export function PluginPanelRightPanelHost({
               panelId: panel.id,
               subPath,
             },
-            panel: panelController,
+            actionContext: bindPluginActionContext(
+              action.pluginId,
+              () => surfaceHost.current,
+            ),
           });
         },
       })),
-    [pageActions, panel, pluginId, subPath, panelController],
+    [
+      bindPluginActionContext,
+      pageActions,
+      panel,
+      pluginId,
+      subPath,
+      surfaceHost,
+    ],
   );
   const panelFiles = usePanelFiles({
     available: panel !== null,
@@ -539,6 +561,7 @@ export function PluginPanelRightPanelHost({
     revealPanel();
   }, [activeTab, isOpen, openTab, panelController, revealPanel]);
 
+  useAppCommandFocusedPluginPage(pluginId, isFocused && panel !== null);
   useAppCommandHandler("panel.toggle", () => {
     if (!isFocused || panel === null) return false;
     togglePanel();
@@ -834,7 +857,7 @@ export function PluginPanelRightPanelHost({
         <LazyThreadSecondaryPanel
           drawerFallback={drawerFallback}
           activeTab={activeTab}
-          metadataContent={null}
+          threadInfo={null}
           tabs={panelTabs}
           splitPanelStateId={panelStateId}
           onTabReorder={reorderTab}
@@ -960,6 +983,7 @@ export function PluginPanelRightPanelHost({
         capabilities={navigationCapabilities}
         isFocused={isFocused && panel !== null}
       >
+        <AppNavigationHostCapture hostRef={surfaceHost} />
         <AppPanelTabsPublisher
           publish={panelController.publishTabs}
           activeTabId={activeTab?.id ?? null}

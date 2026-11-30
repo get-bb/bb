@@ -1,6 +1,16 @@
 import { useMemo, type ReactNode } from "react";
 import type { PluginMessageDirectiveMessage } from "@get-bb/plugin-sdk";
-import { usePluginSlotKind } from "@/lib/plugin-slots";
+import { useAtomValue } from "jotai";
+import {
+  codeFencePicksAtom,
+  messageDirectivePicksAtom,
+} from "@/lib/plugin-choice-picks";
+import { useExclusiveBootState } from "@/lib/plugin-replacement-preference";
+import { usePluginFrontendsSettled } from "@/lib/plugin-frontend-boot-state";
+import {
+  usePluginSlotKind,
+  type PluginMessageDirectiveSlot,
+} from "@/lib/plugin-slots";
 import {
   buildCodeFenceRendererRegistry,
   CodeFenceRendererHost,
@@ -12,7 +22,45 @@ import {
   MessageDirectiveRegistryProvider,
   useMessageDirectiveRegistry,
   type MarkdownMessageDirectives,
+  type MessageDirectiveRegistry,
+  type UnclaimedMessageDirectivePolicy,
 } from "./markdown-message-directives.js";
+
+interface MessageDirectiveRegistryInputs {
+  bbPluginIds: ReadonlySet<string>;
+  picks: Readonly<Record<string, string>>;
+  settledOnce: boolean;
+  slots: readonly PluginMessageDirectiveSlot[];
+  unclaimed: UnclaimedMessageDirectivePolicy;
+}
+
+let latestMessageDirectiveRegistry: {
+  inputs: MessageDirectiveRegistryInputs;
+  registry: MessageDirectiveRegistry;
+} | null = null;
+
+function resolveMessageDirectiveRegistry(
+  inputs: MessageDirectiveRegistryInputs,
+): MessageDirectiveRegistry {
+  const latest = latestMessageDirectiveRegistry;
+  if (
+    latest !== null &&
+    latest.inputs.bbPluginIds === inputs.bbPluginIds &&
+    latest.inputs.picks === inputs.picks &&
+    latest.inputs.settledOnce === inputs.settledOnce &&
+    latest.inputs.slots === inputs.slots &&
+    latest.inputs.unclaimed === inputs.unclaimed
+  ) {
+    return latest.registry;
+  }
+  const registry = buildMessageDirectiveRegistry(inputs.slots, {
+    unclaimed: inputs.unclaimed,
+    picks: inputs.picks,
+    boot: { bbPluginIds: inputs.bbPluginIds, settledOnce: inputs.settledOnce },
+  });
+  latestMessageDirectiveRegistry = { inputs, registry };
+  return registry;
+}
 
 export function MessageSlotRegistriesProvider({
   children,
@@ -21,13 +69,24 @@ export function MessageSlotRegistriesProvider({
 }) {
   const messageDirectiveSlots = usePluginSlotKind("messageDirectives");
   const codeFenceRendererSlots = usePluginSlotKind("codeFenceRenderers");
-  const messageDirectiveRegistry = useMemo(
-    () => buildMessageDirectiveRegistry(messageDirectiveSlots),
-    [messageDirectiveSlots],
-  );
+  const directivePicks = useAtomValue(messageDirectivePicksAtom);
+  const codeFencePicks = useAtomValue(codeFencePicksAtom);
+  const { bbPluginIds, settledOnce } = useExclusiveBootState();
+  const settled = usePluginFrontendsSettled();
+  const messageDirectiveRegistry = resolveMessageDirectiveRegistry({
+    bbPluginIds,
+    picks: directivePicks,
+    settledOnce,
+    slots: messageDirectiveSlots,
+    unclaimed: settled ? "literal" : "hold",
+  });
   const codeFenceRendererRegistry = useMemo(
-    () => buildCodeFenceRendererRegistry(codeFenceRendererSlots),
-    [codeFenceRendererSlots],
+    () =>
+      buildCodeFenceRendererRegistry(codeFenceRendererSlots, codeFencePicks, {
+        bbPluginIds,
+        settledOnce,
+      }),
+    [bbPluginIds, codeFencePicks, codeFenceRendererSlots, settledOnce],
   );
   return (
     <CodeFenceRendererRegistryProvider registry={codeFenceRendererRegistry}>
@@ -45,7 +104,8 @@ export function useMessageDirectives(
   const registry = useMessageDirectiveRegistry();
   return useMemo(
     () =>
-      registry === null || registry.size === 0
+      registry === null ||
+      (registry.directives.size === 0 && registry.unclaimed === "literal")
         ? undefined
         : { registry, message, openWorkspaceFile },
     [registry, message, openWorkspaceFile],

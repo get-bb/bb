@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { useLayoutEffect, useRef, type ReactNode } from "react";
+
 import {
   act,
   cleanup,
@@ -25,6 +27,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { systemExecutionOptionsQueryKey } from "@/hooks/queries/query-keys";
 import { sdk } from "@/lib/sdk";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
+import { registerActiveComposerCandidate } from "@/lib/active-composer";
 import { expectNonmodalPicker } from "@/test/nonmodal-picker";
 import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { setPluginAssetIcons } from "@bb/shared-ui/icon-registry";
@@ -38,7 +41,7 @@ import {
   type ModelReasoningPickerHandoff,
 } from "./ModelReasoningPicker";
 import { ModelReasoningMenu } from "./ModelReasoningMenuSplit";
-import type { PickerOption } from "./OptionPicker";
+import type { PickerOption } from "@bb/shared-ui/option-picker";
 import type { ProviderPickerOption } from "./model-brand-prefix";
 import type { ModelPickerOption } from "./model-picker-option";
 import {
@@ -162,6 +165,24 @@ function executionOptions({
   };
 }
 
+function ComposerShell({ children }: { children: ReactNode }) {
+  const shellRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(
+    () =>
+      registerActiveComposerCandidate({
+        shell: () => shellRef.current,
+        surface: null,
+        host: null,
+      }),
+    [],
+  );
+  return (
+    <div ref={shellRef} data-app-composer>
+      {children}
+    </div>
+  );
+}
+
 function renderPicker({
   onSelectedProviderChange = vi.fn(),
   onModelChange = vi.fn(),
@@ -237,7 +258,7 @@ function renderPicker({
   );
 
   const picker = (
-    <div data-app-composer>
+    <ComposerShell>
       <ModelReasoningPicker
         providerOptions={pickerProviderOptions}
         providerRouting={providerRouting}
@@ -264,7 +285,7 @@ function renderPicker({
         onAgentOptionChange={onAgentOptionChange}
       />
       <button type="button">Composer action</button>
-    </div>
+    </ComposerShell>
   );
   const pickerWithPane = splitPane ? (
     <PaneContext.Provider value={splitPaneContext}>
@@ -877,7 +898,7 @@ describe("ModelReasoningPicker", () => {
     const { onSelectedProviderChange } = renderPicker({
       pickerProviderOptions: [
         ...providerOptions,
-        { value: "cursor", label: "Cursor" },
+        { value: "acp-grok", label: "Grok Build" },
       ],
     });
     const trigger = screen.getByRole("button", {
@@ -890,7 +911,7 @@ describe("ModelReasoningPicker", () => {
         target: trigger,
       }),
     ).toBe(true);
-    expect(onSelectedProviderChange).toHaveBeenCalledWith("cursor");
+    expect(onSelectedProviderChange).toHaveBeenCalledWith("acp-grok");
   });
 
   it("stays open while changing both the model and reasoning effort", () => {
@@ -963,28 +984,50 @@ describe("ModelReasoningPicker", () => {
     ).not.toContain("max-h-");
   });
 
-  it("commits a provider tab immediately and keeps its models selectable", async () => {
-    const { onSelectedProviderChange, onModelChange } = renderPicker();
+  it.each([false, true])(
+    "exposes the pressed provider while switching (compact=%s)",
+    async (compact) => {
+      const { onSelectedProviderChange, onModelChange } = renderPicker({
+        compact,
+        pickerProviderOptions: providerOptions.map((provider) => ({
+          ...provider,
+          icon: () => <svg aria-hidden="true" />,
+        })),
+      });
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Provider, model and reasoning",
-      }),
-    );
-    expect(screen.getAllByText("5.5")).toHaveLength(2);
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Provider, model and reasoning",
+        }),
+      );
+      expect(
+        await screen.findByRole("button", { name: "Codex", pressed: true }),
+      ).not.toBeNull();
+      expect(screen.getAllByText("5.5")).toHaveLength(2);
+      const alternateProvider = screen.getByRole("button", {
+        name: "Claude Code",
+        pressed: false,
+      });
 
-    fireEvent.click(screen.getByTitle("Claude Code"));
+      fireEvent.click(alternateProvider);
 
-    expect(onSelectedProviderChange).toHaveBeenCalledWith("claude-code");
-    expect(await screen.findByText("Opus 4.7")).not.toBeNull();
-    expect(screen.getAllByText("5.5")).toHaveLength(1);
-    expect(onModelChange).not.toHaveBeenCalled();
+      expect(onSelectedProviderChange).toHaveBeenCalledWith("claude-code");
+      expect(await screen.findByText("Opus 4.7")).not.toBeNull();
+      expect(
+        screen.getByRole("button", { name: "Codex", pressed: false }),
+      ).not.toBeNull();
+      expect(
+        screen.getByRole("button", { name: "Claude Code", pressed: true }),
+      ).toBe(alternateProvider);
+      expect(screen.getAllByText("5.5")).toHaveLength(1);
+      expect(onModelChange).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByText("Opus 4.7"));
+      fireEvent.click(screen.getByText("Opus 4.7"));
 
-    expect(onSelectedProviderChange).toHaveBeenCalledTimes(1);
-    expect(onModelChange).toHaveBeenCalledWith("claude-opus-4-7");
-  });
+      expect(onSelectedProviderChange).toHaveBeenCalledTimes(1);
+      expect(onModelChange).toHaveBeenCalledWith("claude-opus-4-7");
+    },
+  );
 
   it("discards provider browsing on Escape without starting a handoff", async () => {
     const onStart = vi.fn();
@@ -1258,7 +1301,7 @@ describe("ModelReasoningPicker", () => {
       providerRouting: { hostId: "h1" },
       pickerProviderOptions: [
         { value: "codex", label: "Codex" },
-        { value: "cursor", label: "Cursor" },
+        { value: "acp-grok", label: "Grok Build" },
         { value: "pi", label: "Pi" },
       ],
     });

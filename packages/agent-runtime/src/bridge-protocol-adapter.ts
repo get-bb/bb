@@ -118,10 +118,14 @@ function toBridgeWireOptions(
     permissionScope,
     approvalReviewer,
     permissionEscalation,
+    additionalWorkspaceWriteRoots,
   } = options;
   const providerOptions = {
     ...staticProviderOptions,
     ...options.providerOptions,
+    ...(additionalWorkspaceWriteRoots.length > 0
+      ? { additionalWorkspaceWriteRoots: [...additionalWorkspaceWriteRoots] }
+      : {}),
   };
   return {
     ...(model !== undefined ? { model } : {}),
@@ -286,6 +290,21 @@ export function createBridgeProtocolAdapter(
             method: BRIDGE_REQUEST_METHODS.skillsConfigure,
             params: { roots: command.skillRoots },
           };
+        case "skills/reconfigure":
+          if (
+            !handshake.skills.configure ||
+            handshake.skills.reconfigure !== true
+          ) {
+            return {
+              kind: "noop",
+              reason: "skills.reconfigure not advertised",
+            };
+          }
+          return {
+            kind: "request",
+            method: BRIDGE_REQUEST_METHODS.skillsConfigure,
+            params: { roots: command.skillRoots },
+          };
         case "thread/start":
           return {
             kind: "request",
@@ -428,6 +447,16 @@ export function createBridgeProtocolAdapter(
               providerThreadId: command.providerThreadId,
             },
           });
+        case "thread/backgroundTask/stop":
+          return {
+            kind: "request",
+            method: BRIDGE_REQUEST_METHODS.threadBackgroundTaskStop,
+            params: {
+              threadId: command.threadId,
+              providerThreadId: command.providerThreadId,
+              familyId: command.familyId,
+            },
+          };
         case "thread/goal/clear":
           return gate("threadGoalClear", {
             kind: "request",

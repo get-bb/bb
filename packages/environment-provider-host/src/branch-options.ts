@@ -422,12 +422,16 @@ export async function readBranchOptions({
 }
 
 export async function listBranchOptions(
-  args: ReadBranchOptionsArgs & { remoteRefresh: "background" | "none" },
+  args: ReadBranchOptionsArgs & { remoteRefresh: RemoteRefreshMode | "none" },
 ): Promise<GitBranchOptions> {
   const { remoteRefresh, ...readArgs } = args;
-  const processOptions: GitProcessOptions = {
+  const detachedOptions: GitProcessOptions = {
     ...(readArgs.shellPath === undefined ? {} : { shellPath: readArgs.shellPath }),
     ...(readArgs.priority === undefined ? {} : { priority: readArgs.priority }),
+  };
+  const processOptions: GitProcessOptions = {
+    ...detachedOptions,
+    ...(readArgs.signal === undefined ? {} : { signal: readArgs.signal }),
   };
   const repo = await readGitRepo(readArgs.path, processOptions);
   if (repo === null) {
@@ -443,8 +447,10 @@ export async function listBranchOptions(
       }),
     };
   }
-  if (remoteRefresh === "background") {
-    void refreshRemoteBranches(repo, processOptions, "background").catch(
+  if (remoteRefresh === "blocking") {
+    await refreshRemoteBranches(repo, processOptions, "blocking");
+  } else if (remoteRefresh === "background") {
+    void refreshRemoteBranches(repo, detachedOptions, "background").catch(
       () => undefined,
     );
   }

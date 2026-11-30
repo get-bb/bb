@@ -1,6 +1,4 @@
 import {
-  createContext,
-  useContext,
   useId,
   useLayoutEffect,
   useMemo,
@@ -10,10 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { useAtom } from "jotai";
-import type {
-  ExperimentalThreadContextCardProps,
-  ExperimentalThreadContextKind,
-} from "@get-bb/plugin-sdk";
+import type { ExperimentalThreadContextCardProps } from "@get-bb/plugin-sdk";
 import { Button } from "@bb/shared-ui/button";
 import { CHROME_SUBTLE_ICON_BUTTON_FOREGROUND_CLASS } from "@bb/shared-ui/chrome-style-tokens";
 import { Icon } from "@bb/shared-ui/icon";
@@ -33,16 +28,19 @@ import {
 } from "@/lib/plugin-slots";
 import { createSyncedPreferenceAtom } from "@/lib/ui-preferences/synced-preference-atom";
 import { InfoSectionHeading } from "@/components/secondary-panel/info/info-list";
+import { CORE_PLUGIN_ID } from "@bb/domain";
 import { PluginSlotMount } from "./PluginSlotMount";
+import { useOrderedReveal } from "@/lib/lazy-parts";
+import {
+  ThreadContextCardPaneContext,
+  usePaneState,
+} from "./thread-context-card-pane";
 import {
   THREAD_CONTEXT_CARD_SECTION_HEADING_CLASS,
   ThreadContextCardSectionScopeContext,
   useThreadContextCardSectionCollapse,
 } from "./ThreadContextCardSection";
-import {
-  CORE_THREAD_CONTEXT_OWNER,
-  threadContextSegmentKey,
-} from "./PluginThreadContextSegments";
+import { threadContextSegmentKey } from "./PluginThreadContextSegments";
 
 export interface CoreThreadContextCardRow {
   id: string;
@@ -66,28 +64,25 @@ type ThreadContextCardSectionEntry =
   | { owner: "core"; slot: CoreThreadContextCardSection }
   | { owner: "plugin"; slot: PluginThreadContextCardSectionSlot };
 
-export type ThreadContextCardLayout = "gutter" | "shift" | "banner";
+export type ThreadContextCardLayout = "card" | "banner";
 
 const TRANSCRIPT_MAX_WIDTH_PX = 760;
 const CARD_WIDTH_PX = 288;
-export const THREAD_CONTEXT_CARD_RESERVED_WIDTH_PX = CARD_WIDTH_PX + 24;
+const RESERVED_WIDTH_PX = CARD_WIDTH_PX + 24;
+const TRANSCRIPT_CENTERED_MIN_WIDTH_PX =
+  TRANSCRIPT_MAX_WIDTH_PX + 2 * RESERVED_WIDTH_PX;
 
 export function resolveThreadContextCardLayout(
   paneWidth: number,
 ): ThreadContextCardLayout {
-  const gutter = (paneWidth - TRANSCRIPT_MAX_WIDTH_PX) / 2;
-  if (gutter >= THREAD_CONTEXT_CARD_RESERVED_WIDTH_PX) return "gutter";
-  if (
-    paneWidth - THREAD_CONTEXT_CARD_RESERVED_WIDTH_PX >=
-    TRANSCRIPT_MAX_WIDTH_PX
-  )
-    return "shift";
-  return "banner";
+  return paneWidth - RESERVED_WIDTH_PX >= TRANSCRIPT_MAX_WIDTH_PX
+    ? "card"
+    : "banner";
 }
 
 const pinnedAtom = createSyncedPreferenceAtom("threadContextCard.pinned");
 
-interface ThreadContextCardPaneState {
+export interface ThreadContextCardPaneState {
   props: ExperimentalThreadContextCardProps;
   rows: readonly ThreadContextCardRowEntry[];
   sections: readonly ThreadContextCardSectionEntry[];
@@ -100,9 +95,6 @@ interface ThreadContextCardPaneState {
   cardRevealed: boolean;
   setCardRevealedForThreadId(threadId: string | null): void;
 }
-
-const ThreadContextCardPaneContext =
-  createContext<ThreadContextCardPaneState | null>(null);
 
 function sortByPlacement<Item>(
   items: readonly Item[],
@@ -120,6 +112,16 @@ function sortByPlacement<Item>(
     )
     .map(({ item }) => item);
 }
+
+const ORDERED_CARD_ENTRIES = {
+  key: (entry: ThreadContextCardRowEntry | ThreadContextCardSectionEntry) =>
+    entry.owner === "core"
+      ? `core/${entry.slot.id}`
+      : `${entry.slot.pluginId}/${entry.slot.id}/${entry.slot.generation}`,
+  parts: (entry: ThreadContextCardRowEntry | ThreadContextCardSectionEntry) => [
+    entry.slot.component,
+  ],
+};
 
 export function ThreadContextCardProvider({
   enabled,
@@ -147,14 +149,9 @@ export function ThreadContextCardProvider({
   >(null);
   const cardRevealed = cardRevealedForThreadId === threadId;
   const environmentId = environment?.id ?? null;
-  const value = useMemo<ThreadContextCardPaneState>(
-    () => ({
-      props: {
-        threadId,
-        projectId,
-        environment: environmentId === null ? null : { id: environmentId },
-      },
-      rows: enabled
+  const sortedRows = useMemo(
+    () =>
+      enabled
         ? sortByPlacement<ThreadContextCardRowEntry>(
             [
               ...coreRows.map((slot) => ({ owner: "core" as const, slot })),
@@ -166,7 +163,11 @@ export function ThreadContextCardProvider({
             (entry) => entry.slot,
           )
         : [],
-      sections: enabled
+    [coreRows, enabled, threadContextCardRows],
+  );
+  const sortedSections = useMemo(
+    () =>
+      enabled
         ? sortByPlacement<ThreadContextCardSectionEntry>(
             [
               ...coreSections.map((slot) => ({ owner: "core" as const, slot })),
@@ -178,6 +179,19 @@ export function ThreadContextCardProvider({
             (entry) => entry.slot,
           )
         : [],
+    [coreSections, enabled, threadContextCardSections],
+  );
+  const rows = useOrderedReveal(sortedRows, ORDERED_CARD_ENTRIES);
+  const sections = useOrderedReveal(sortedSections, ORDERED_CARD_ENTRIES);
+  const value = useMemo<ThreadContextCardPaneState>(
+    () => ({
+      props: {
+        threadId,
+        projectId,
+        environment: environmentId === null ? null : { id: environmentId },
+      },
+      rows,
+      sections,
       layout,
       setLayout,
       popoverOpen,
@@ -188,17 +202,14 @@ export function ThreadContextCardProvider({
       setCardRevealedForThreadId,
     }),
     [
-      coreRows,
       cardHasContent,
       cardRevealed,
-      coreSections,
-      enabled,
       environmentId,
       layout,
       popoverOpen,
       projectId,
-      threadContextCardRows,
-      threadContextCardSections,
+      rows,
+      sections,
       threadId,
     ],
   );
@@ -221,18 +232,6 @@ export function WithoutThreadContextCard({
   );
 }
 
-function usePaneState(): ThreadContextCardPaneState | null {
-  const state = useContext(ThreadContextCardPaneContext);
-  return state !== null && state.rows.length + state.sections.length > 0
-    ? state
-    : null;
-}
-
-export function useThreadContextKind(): ExperimentalThreadContextKind {
-  const state = usePaneState();
-  return state === null || state.layout === "banner" ? "banner" : "card";
-}
-
 function isCardShown(
   state: ThreadContextCardPaneState,
   pinned: boolean,
@@ -240,14 +239,14 @@ function isCardShown(
   return state.cardRevealed || (pinned && state.cardHasContent);
 }
 
-export function useThreadContextCardContentInset(): number {
+export function useThreadContextCardTranscriptCenteredMinWidth():
+  | number
+  | undefined {
   const state = usePaneState();
   const [pinned] = useAtom(pinnedAtom);
-  return state !== null &&
-    state.layout === "shift" &&
-    isCardShown(state, pinned)
-    ? THREAD_CONTEXT_CARD_RESERVED_WIDTH_PX
-    : 0;
+  return state !== null && state.layout === "card" && isCardShown(state, pinned)
+    ? TRANSCRIPT_CENTERED_MIN_WIDTH_PX
+    : undefined;
 }
 
 const CONTENT_SELECTOR =
@@ -368,9 +367,7 @@ function ThreadContextCardContent({
       {state.sections.map((entry) => {
         const Component = entry.slot.component;
         const pluginId =
-          entry.owner === "core"
-            ? CORE_THREAD_CONTEXT_OWNER
-            : entry.slot.pluginId;
+          entry.owner === "core" ? CORE_PLUGIN_ID : entry.slot.pluginId;
         return (
           <ThreadContextCardSectionView
             key={

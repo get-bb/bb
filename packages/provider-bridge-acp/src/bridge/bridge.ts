@@ -85,6 +85,7 @@ import {
   grokContextWindowSizeFromSessionModels,
   resolveAcpDialect,
   type AcpDialect,
+  type AcpNativeQuestion,
 } from "../dialect.js";
 import type { AcpMaintenanceDialect } from "./provider-maintenance.js";
 import { describeAcpSignIn } from "../auth-guidance.js";
@@ -92,7 +93,11 @@ import {
   applyOpenCodeSessionPermissions,
   openCodeUsesSessionPermissions,
 } from "./opencode-session-permissions.js";
-import { planAcpElicitation } from "../elicitation.js";
+import {
+  planAcpElicitation,
+  readAcpElicitationResponse,
+  type AcpElicitationResponse,
+} from "../elicitation.js";
 import {
   buildAcpPermissionInteractionPayload,
   resolveAcpPermissionDecision,
@@ -107,7 +112,6 @@ import {
   type AcpSessionParams,
   type AcpSkillRoot,
 } from "../session-params.js";
-import { buildCursorParameterizedModelCatalog } from "../cursor-model-selection.js";
 import {
   getAcpProviderHealth,
   getAcpProviderInstallationRun,
@@ -158,11 +162,6 @@ import {
   toThreadSessionOptionsState,
 } from "../session/thread-state.js";
 import type { AcpSessionEvent } from "../session/session-types.js";
-import {
-  approveCursorSessionMcpServer,
-  revokeCursorSessionMcpServer,
-  type CursorMcpApproval,
-} from "./cursor-mcp-approval.js";
 import {
   buildAgentModelCatalog,
   buildAcpNativeReasoningSupport,
@@ -249,7 +248,6 @@ interface AcpThreadSession {
   sessionGrants: Set<string>;
   pendingElicitations: Map<AcpAgentRequestResponder, AbortController>;
   pendingToolCalls: Set<AbortController>;
-  cursorMcpApproval: CursorMcpApproval | undefined;
   deferStartEmit: AcpDeferredStartEmitter | undefined;
   awaitingFirstPrompt: boolean;
   turnOutputCount: number;
@@ -925,11 +923,8 @@ let cachedDeclaredSessionOptions: {
   fetchedAt: number;
 } | null = null;
 
-function declaredSessionOptionsKey(
-  agent: AcpAgentCommandParam,
-  parameterizedModelPicker: boolean,
-): string {
-  return JSON.stringify({ agent, parameterizedModelPicker });
+function declaredSessionOptionsKey(agent: AcpAgentCommandParam): string {
+  return JSON.stringify({ agent });
 }
 
 function rememberDeclaredSessionOptions(
@@ -1054,10 +1049,9 @@ function inModelListWorkspace(
 
 async function loadDeclaredSessionOptions(
   agent: AcpAgentCommandParam,
-  parameterizedModelPicker: boolean,
   dialectId: string,
 ): Promise<ThreadSessionOption[]> {
-  const key = declaredSessionOptionsKey(agent, parameterizedModelPicker);
+  const key = declaredSessionOptionsKey(agent);
   const cached = freshDeclaredSessionOptions(key);
   if (cached !== null) {
     return cached;
@@ -1096,7 +1090,6 @@ async function loadDeclaredSessionOptions(
     await Promise.race([
       (async () => {
         const capabilities = await requestAcpInitialize(connection, {
-          parameterizedModelPicker,
           fsAccess: false,
         });
         await authenticateAcpAgent({
@@ -1150,14 +1143,10 @@ function settleDeclaredSessionOptions(key: string): ThreadSessionOption[] {
 
 async function loadSessionDiscoveredModels(
   agent: AcpAgentCommandParam,
-  parameterizedModelPicker: boolean,
   dialectId: string,
   selectedModel: string | undefined,
 ): Promise<AvailableModel[] | null> {
-  const key = JSON.stringify({
-    agent,
-    parameterizedModelPicker,
-  });
+  const key = declaredSessionOptionsKey(agent);
   if (
     selectedModel === undefined &&
     cachedSessionDiscoveredModels?.key === key &&
@@ -1177,7 +1166,7 @@ async function loadSessionDiscoveredModels(
     onResponse: (method, result) => {
       if (method === "session/new") {
         rememberDeclaredSessionOptions(
-          declaredSessionOptionsKey(agent, parameterizedModelPicker),
+          declaredSessionOptionsKey(agent),
           result,
         );
       }
@@ -1207,7 +1196,6 @@ async function loadSessionDiscoveredModels(
     const newSession = await Promise.race([
       (async () => {
         const capabilities = await requestAcpInitialize(connection, {
-          parameterizedModelPicker,
           fsAccess: false,
         });
         discoveredCapabilities = capabilities;
@@ -1249,16 +1237,32 @@ async function loadSessionDiscoveredModels(
       return sessionModels;
     }
 
-    const supportByModel = await discoverAcpNativeModelSupport({
+    const declaredSupport =
+      resolveAcpDialect({
+        dialectId,
+        command: agent.command,
+      }).modelSupportFromSessionModels?.(newSession.models) ??
+      new Map<string, AcpNativeModelSupport>();
+    const probedSupport = await discoverAcpNativeModelSupport({
       connection,
       sessionId: newSession.sessionId,
       modelOption,
       configOptions: newSession.configOptions,
-      selectedModel,
+      selectedModel:
+        selectedModel !== undefined && declaredSupport.has(selectedModel)
+          ? undefined
+          : selectedModel,
     });
+    const sessionDescriptions = new Map(
+      sessionModels.map((model) => [model.id, model.description]),
+    );
     const models = buildModelCatalogFromConfigOptions(
       modelOption,
-      supportByModel,
+      new Map([...declaredSupport, ...probedSupport]),
+    ).map((model) =>
+      model.description === ""
+        ? { ...model, description: sessionDescriptions.get(model.id) ?? "" }
+        : model,
     );
     if (selectedModel === undefined) {
       cachedSessionDiscoveredModels = { key, models, fetchedAt: Date.now() };
@@ -1286,9 +1290,7 @@ async function loadSessionDiscoveredModels(
       dialectId,
       session: discoverySession,
     });
-    settleDeclaredSessionOptions(
-      declaredSessionOptionsKey(agent, parameterizedModelPicker),
-    );
+    settleDeclaredSessionOptions(declaredSessionOptionsKey(agent));
   }
 }
 
@@ -1450,8 +1452,6 @@ function isAcpAuthRequiredText(...texts: readonly string[]): boolean {
   return (
     text.includes("Authentication required") &&
     (text.includes("agent login") ||
-      text.includes("CURSOR_API_KEY") ||
-      text.includes("CURSOR_AUTH_TOKEN") ||
       text.includes("auth token") ||
       text.includes("api key") ||
       text.includes("login"))
@@ -2001,7 +2001,10 @@ function handleElicitationRequest(
     answerWithoutUser(session, responder, COMPACTION_QUESTION_CAUSE);
     return;
   }
-  const plan = planAcpElicitation(params);
+  const plan = planAcpElicitation(params, {
+    descriptionIsHeading:
+      session.dialect.elicitationDescriptionIsHeading === true,
+  });
   if (plan.kind === "unsupported") {
     answerWithoutUser(session, responder, {
       kind: "unshowable-request",
@@ -2052,6 +2055,28 @@ function handleElicitationRequest(
       }
       answerWithoutUser(session, responder, runtimeErrorCause(error));
     });
+}
+
+function handleNativeQuestionRequest(
+  session: AcpThreadSession,
+  nativeQuestion: AcpNativeQuestion,
+  params: unknown,
+  responder: AcpAgentRequestResponder,
+): void {
+  const elicitation = nativeQuestion.toElicitation(params);
+  if (elicitation === null) {
+    answerWithoutUser(session, responder, {
+      kind: "unshowable-request",
+      detail: `bb could not read the agent's ${nativeQuestion.method} request`,
+    });
+    return;
+  }
+  const answer = (response: AcpElicitationResponse) =>
+    responder.result(nativeQuestion.toResponse(params, response));
+  handleElicitationRequest(session, elicitation, {
+    result: (value) => answer(readAcpElicitationResponse(value)),
+    error: () => answer({ action: "cancel" }),
+  });
 }
 
 function handlePermissionRequest(
@@ -2139,7 +2164,10 @@ function handlePermissionRequest(
     classifyToolCall: session.dialect.classifyToolCall,
   });
   const grantKey = acpSessionGrantKey(payload);
-  if (grantKey !== null && session.sessionGrants.has(grantKey)) {
+  if (
+    (grantKey !== null && session.sessionGrants.has(grantKey)) ||
+    acceptsWorkspaceEdit(session, payload)
+  ) {
     respondPermission(session, pending, "allow_once");
     return;
   }
@@ -2185,6 +2213,25 @@ function handlePermissionRequest(
       }
       answerWithoutUser(session, pending.responder, runtimeErrorCause(error));
     });
+}
+
+function acceptsWorkspaceEdit(
+  session: AcpThreadSession,
+  payload: ReturnType<typeof buildAcpPermissionInteractionPayload>,
+): boolean {
+  if (
+    session.policy.permissionMode !== "accept-edits" ||
+    session.dialect.asksBeforeWorkspaceEdits !== true ||
+    payload.kind !== "approval" ||
+    payload.subject.kind !== "file_change"
+  ) {
+    return false;
+  }
+  const writeScope = payload.subject.writeScope;
+  return (
+    typeof writeScope === "string" &&
+    isPathInsideRoots(writeScope, session.policy.workspaceWriteRoots)
+  );
 }
 
 function isPathInsideRoots(targetPath: string, roots: string[]): boolean {
@@ -2302,25 +2349,6 @@ function removeSession(session: AcpThreadSession): void {
     session.bbThreadId
   ) {
     bbThreadIdByProviderThreadId.delete(session.providerThreadId);
-  }
-}
-
-async function releaseCursorMcpApproval(
-  session: AcpThreadSession,
-): Promise<void> {
-  const approval = session.cursorMcpApproval;
-  session.cursorMcpApproval = undefined;
-  if (!approval) {
-    return;
-  }
-  try {
-    await revokeCursorSessionMcpServer(approval);
-  } catch (error) {
-    process.stderr.write(
-      `acp bridge: failed to remove Cursor session MCP approval for thread "${session.bbThreadId}": ${
-        error instanceof Error ? error.message : String(error)
-      }\n`,
-    );
   }
 }
 
@@ -2463,6 +2491,9 @@ async function startAgentSession(
     requestMethods: [
       ...ACP_CORE_CLIENT_REQUEST_METHODS,
       ...(dialect.clientRequestMethods ?? []),
+      ...(dialect.nativeQuestion === undefined
+        ? []
+        : [dialect.nativeQuestion.method]),
     ],
     onResponse: (method, result) => noteAgentResponse(session, method, result),
     onNotification: (method, notificationParams) =>
@@ -2476,7 +2507,6 @@ async function startAgentSession(
         removeSession(session);
         return;
       }
-      void releaseCursorMcpApproval(session);
       emitSessionError(
         session,
         `ACP agent "${agentLabel}" exited unexpectedly` +
@@ -2529,7 +2559,6 @@ async function startAgentSession(
     sessionGrants: new Set(),
     pendingElicitations: new Map(),
     pendingToolCalls: new Set(),
-    cursorMcpApproval: undefined,
     deferStartEmit: emitStartNotification,
     awaitingFirstPrompt: true,
   };
@@ -2537,7 +2566,6 @@ async function startAgentSession(
 
   try {
     const capabilities = await requestAcpInitialize(connection, {
-      parameterizedModelPicker: params.parameterizedModelPicker,
       fsAccess: true,
       elicitation: true,
     });
@@ -2558,20 +2586,6 @@ async function startAgentSession(
     session.supportsLoadSession =
       supportsLoadSession || capabilities.session.resume;
     const mcpServers = await buildSessionMcpServers(params);
-    const mcpServer = mcpServers[0];
-    if (mcpServer) {
-      session.cursorMcpApproval = await approveCursorSessionMcpServer({
-        agentCommand: params.agent.command,
-        config: mcpServer,
-        cwd: params.cwd,
-        env: childEnv,
-      });
-      if (session.cursorMcpApproval?.installedByBb) {
-        process.stderr.write(
-          `acp bridge: installed Cursor session MCP approval for thread "${bbThreadId}"\n`,
-        );
-      }
-    }
 
     let sessionId: string | undefined;
     let loadedConfigOptions: readonly AcpConfigOption[] | undefined;
@@ -2679,16 +2693,24 @@ async function startAgentSession(
       session.loading = false;
       session.loadingSessionId = undefined;
       session.pendingLoadUsageUpdate = undefined;
+      const systemPromptParams =
+        params.instructions && capabilities.session.systemPrompt
+          ? dialect.systemPromptParams?.(params.instructions)
+          : undefined;
       const newSession = await connection.request({
         method: "session/new",
         params: {
           cwd: params.cwd,
           mcpServers,
           ...additionalSessionDirectories(params, capabilities),
+          ...systemPromptParams,
         },
         resultSchema: acpSessionNewResultSchema,
         timeoutMs: ACP_SESSION_SETUP_TIMEOUT_MS,
       });
+      if (systemPromptParams !== undefined) {
+        session.pendingInstructions = undefined;
+      }
       sessionId = newSession.sessionId;
       createdFreshSession = true;
       rememberGrokContextWindow(session, newSession.models);
@@ -2795,7 +2817,6 @@ async function startAgentSession(
     session.deferStartEmit = undefined;
     await connection.kill();
     removeSession(session);
-    await releaseCursorMcpApproval(session);
     throw withAcpSignInGuidance(error, {
       command: params.agent.command,
       args: params.agent.args,
@@ -2835,7 +2856,6 @@ async function stopSession(
 
   await session.connection.kill();
   removeSession(session);
-  await releaseCursorMcpApproval(session);
 }
 
 function settleInterruptedPrompt(session: AcpThreadSession): void {
@@ -3136,7 +3156,6 @@ async function releaseSession(session: AcpThreadSession): Promise<void> {
   cancelPendingPermissions(session);
   await session.connection.kill();
   removeSession(session);
-  await releaseCursorMcpApproval(session);
 }
 
 function requestSteerCancel(session: AcpThreadSession): void {
@@ -3435,13 +3454,7 @@ function reconcileExecutionSettings(
   const modelParams =
     launchSpec === null
       ? session.construction
-      : buildAcpModelSelectionParams(
-          launchSpec,
-          options,
-          decodeAcpModelPickerOptions(options.providerOptions)
-            .parameterizedModelPicker,
-          decodeDialectId(options.providerOptions),
-        );
+      : buildAcpModelSelectionParams(launchSpec, options);
   const construction: AcpSessionParams = {
     ...session.construction,
     modelSelection: modelParams.modelSelection,
@@ -3475,10 +3488,18 @@ function reconcileExecutionSettings(
       dialectLaunchEnv(session.dialect.id, construction.permissionMode),
     ) ||
     launchModelChanged;
+  const additionalDirectoriesChanged =
+    session.capabilities !== undefined &&
+    session.supportsLoadSession &&
+    !isDeepStrictEqual(
+      additionalSessionDirectories(session.construction, session.capabilities),
+      additionalSessionDirectories(construction, session.capabilities),
+    );
   const restart =
     session.connection.exited ||
     session.rebuildBeforeNextPrompt !== null ||
     launchArgsChanged ||
+    additionalDirectoriesChanged ||
     !isDeepStrictEqual(envVars ?? {}, session.construction.envVars ?? {});
   withdrawPendingQuestions(session, "a new prompt started before you answered");
   session.policy = {
@@ -3706,6 +3727,11 @@ function handleAgentRequest(
     question(session, params, responder);
     return;
   }
+  const nativeQuestion = session.dialect.nativeQuestion;
+  if (nativeQuestion !== undefined && method === nativeQuestion.method) {
+    handleNativeQuestionRequest(session, nativeQuestion, params, responder);
+    return;
+  }
   switch (method) {
     case "fs/read_text_file":
       void handleFsReadTextFile(params, responder);
@@ -3921,11 +3947,7 @@ async function handleModelList(
   const resolvedDialectId = dialect.id;
   const declaredOptions = (): Promise<ThreadSessionOption[]> =>
     params.optionsAgent
-      ? loadDeclaredSessionOptions(
-          params.optionsAgent,
-          params.parameterizedModelPicker,
-          resolvedDialectId,
-        )
+      ? loadDeclaredSessionOptions(params.optionsAgent, resolvedDialectId)
       : Promise.resolve([]);
   function withDeclaredOptions(
     models: readonly AvailableModel[],
@@ -3958,11 +3980,7 @@ async function handleModelList(
     ? await loadAgentModelCatalog(params.listCommand)
     : null;
   if (catalog) {
-    await sendModels(
-      params.parameterizedModelPicker && dialectId === "cursor"
-        ? buildCursorParameterizedModelCatalog(catalog.models)
-        : catalog.models,
-    );
+    await sendModels(catalog.models);
     return;
   }
   if (params.listCommand) {
@@ -3973,7 +3991,6 @@ async function handleModelList(
   const sessionDiscoveredModels = params.agent
     ? await loadSessionDiscoveredModels(
         params.agent,
-        params.parameterizedModelPicker,
         resolvedDialectId,
         selectedModel,
       )
@@ -4009,13 +4026,11 @@ const acpProviderOptionsSchema = z
   .object({
     additionalWorkspaceWriteRoots: z.array(z.string()).optional(),
     acpDialect: z.string().min(1).optional(),
-    parameterizedModelPicker: z.boolean().optional(),
     primaryModels: z.array(z.string().min(1)).optional(),
   })
   .passthrough();
 
 interface AcpModelPickerOptions {
-  parameterizedModelPicker: boolean;
   primaryModels?: string[];
 }
 
@@ -4024,7 +4039,6 @@ function decodeAcpModelPickerOptions(
 ): AcpModelPickerOptions {
   const parsed = acpProviderOptionsSchema.parse(providerOptions ?? {});
   return {
-    parameterizedModelPicker: parsed.parameterizedModelPicker === true,
     ...(parsed.primaryModels === undefined
       ? {}
       : { primaryModels: [...parsed.primaryModels] }),
@@ -4184,9 +4198,6 @@ async function handleRequest(
         );
         return;
       }
-      const modelPicker = decodeAcpModelPickerOptions(
-        params.options.providerOptions,
-      );
       const sessionParams = buildAcpSessionParams({
         additionalWorkspaceWriteRoots: decodeAdditionalWorkspaceWriteRoots(
           params.options.providerOptions,
@@ -4198,7 +4209,6 @@ async function handleRequest(
           ...params.options,
           skillRoots: configuredSkillRoots ?? undefined,
         },
-        parameterizedModelPicker: modelPicker.parameterizedModelPicker,
         launchSpec,
         providerLabel: launchSpec.displayName,
         threadId: params.threadId,

@@ -42,14 +42,15 @@ describe("provider management", () => {
         await harness.pluginService.install("builtin:provider-acp", {
           kind: "root",
         });
-        const order = ["acp-grok", "acp-cursor"];
+        const order = ["acp-opencode", "acp-grok"];
         const saved = await harness.app.request("/api/v1/settings/general", {
           method: "PUT",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ ...defaultAppSettings, providerOrder: order }),
         });
         expect(saved.status).toBe(200);
-        expect(await visibleProviderIds(harness)).not.toContain("acp-grok");
+        expect(await visibleProviderIds(harness)).not.toContain("acp-opencode");
+        expect(await visibleProviderIds(harness)).toContain("acp-grok");
 
         const catalog = await readCatalog(
           await harness.app.request("/api/v1/system/providers/catalog"),
@@ -78,22 +79,22 @@ describe("provider management", () => {
           kind: "root",
         });
         const disabled = await readCatalog(
-          await setProviderEnabled(harness, "acp-cursor", false),
+          await setProviderEnabled(harness, "acp-grok", false),
         );
         expect(
-          disabled.find((provider) => provider.id === "acp-cursor")?.enabled,
+          disabled.find((provider) => provider.id === "acp-grok")?.enabled,
         ).toBe(false);
-        expect(getDisabledProviderIds(harness.db)).toEqual(["acp-cursor"]);
-        expect(await visibleProviderIds(harness)).not.toContain("acp-cursor");
+        expect(getDisabledProviderIds(harness.db)).toEqual(["acp-grok"]);
+        expect(await visibleProviderIds(harness)).not.toContain("acp-grok");
         expect(() =>
-          requireBridgeLaunchForProviderId(harness.deps, "acp-cursor"),
-        ).toThrow('Provider "acp-cursor" is disabled');
+          requireBridgeLaunchForProviderId(harness.deps, "acp-grok"),
+        ).toThrow('Provider "acp-grok" is disabled');
         expect(() =>
           resolveCreateThreadExecutionDefaults(harness.deps.providerRegistry, {
-            requestedProviderId: "acp-cursor",
+            requestedProviderId: "acp-grok",
             storedDefaults: null,
           }),
-        ).toThrow('Provider "acp-cursor" is disabled');
+        ).toThrow('Provider "acp-grok" is disabled');
 
         await readCatalog(
           await setProviderEnabled(harness, "acp-opencode", false),
@@ -106,15 +107,15 @@ describe("provider management", () => {
           catalog.find((provider) => provider.id === "acp-opencode"),
         ).toMatchObject({ enabled: false, pluginEnabled: false });
         const enabled = await readCatalog(
-          await setProviderEnabled(harness, "acp-cursor", true),
+          await setProviderEnabled(harness, "acp-grok", true),
         );
         expect(
-          enabled.find((provider) => provider.id === "acp-cursor"),
+          enabled.find((provider) => provider.id === "acp-grok"),
         ).toMatchObject({ enabled: true, pluginEnabled: true });
         expect(
           enabled.find((provider) => provider.id === "acp-opencode")?.enabled,
         ).toBe(false);
-        expect(await visibleProviderIds(harness)).toContain("acp-cursor");
+        expect(await visibleProviderIds(harness)).toContain("acp-grok");
       },
     );
   });

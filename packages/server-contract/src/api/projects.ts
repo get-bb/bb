@@ -16,6 +16,7 @@ import {
   branchListQuerySchema,
   isCommaSeparatedIncludeQueryValue,
   pathListIncludeQueryValueSchema,
+  workspacePathSearchFoldersSchema,
 } from "./shared.js";
 
 const localProjectPathRequestSchema = z
@@ -58,6 +59,24 @@ export const createProjectSourceRequestSchema = z.discriminatedUnion("type", [
 ]);
 export type CreateProjectSourceRequest = z.infer<
   typeof createProjectSourceRequestSchema
+>;
+
+export const createProjectSourceFolderRequestSchema = z
+  .object({
+    path: localProjectPathRequestSchema,
+  })
+  .strict();
+export type CreateProjectSourceFolderRequest = z.infer<
+  typeof createProjectSourceFolderRequestSchema
+>;
+
+export const updateProjectSourceFolderRequestSchema = z
+  .object({
+    path: localProjectPathRequestSchema,
+  })
+  .strict();
+export type UpdateProjectSourceFolderRequest = z.infer<
+  typeof updateProjectSourceFolderRequestSchema
 >;
 
 export const createProjectRequestSchema = z.object({
@@ -176,6 +195,7 @@ export const projectPathsQuerySchema = z
     limit: z.string().regex(/^\d+$/).optional(),
     includeFiles: pathListIncludeQueryValueSchema,
     includeDirectories: pathListIncludeQueryValueSchema,
+    folders: workspacePathSearchFoldersSchema.optional(),
   })
   .partial({
     hostId: true,
@@ -265,6 +285,7 @@ export const providerCommandSchema = z.object({
   origin: providerCommandOriginSchema,
   description: z.string().nullable(),
   argumentHint: z.string().nullable(),
+  submitOnSelect: z.boolean(),
   pluginId: z.string().min(1).optional(),
 });
 export type ProviderCommand = z.infer<typeof providerCommandSchema>;
@@ -335,7 +356,7 @@ export const skillSummarySchema = z.object({
   id: installedSkillIdSchema,
   name: z.string(),
   description: z.string().nullable(),
-  provider: skillProviderSchema.nullable(),
+  providers: z.array(skillProviderSchema),
   scope: skillScopeSchema,
   pluginId: z.string().min(1).nullable(),
   filePath: z.string(),

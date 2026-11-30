@@ -25,7 +25,7 @@ import {
 } from "@bb/test-helpers/domain-fixtures";
 import { makeProjectResponse } from "../src/test/fixtures/projects";
 import { getProviderIconInfo } from "../src/lib/provider-icon";
-import type { PickerOption } from "../src/components/pickers/OptionPicker";
+import type { PickerOption } from "@bb/shared-ui/option-picker";
 import type { ModelPickerOption } from "../src/components/pickers/model-picker-option";
 import type { ProjectSelectorOption } from "../src/components/pickers/ProjectSelector";
 import type { ReuseThreadOption } from "../src/components/pickers/ReuseEnvironmentPicker";
@@ -127,12 +127,16 @@ const storyClaudeCodeProvider = makeStoryProvider(
   "Claude Code",
   "Brain",
 );
-const storyCursorProvider = makeStoryProvider("acp-cursor", "Cursor", "Zap");
+const storyGrokBuildProvider = makeStoryProvider(
+  "acp-grok",
+  "Grok Build",
+  "Zap",
+);
 export const STORY_CLAUDE_CODE_PROVIDER_ID = storyClaudeCodeProvider.id;
-export const STORY_CURSOR_PROVIDER_ID = storyCursorProvider.id;
+export const STORY_GROK_BUILD_PROVIDER_ID = storyGrokBuildProvider.id;
 
 export const STORY_PROVIDERS_BY_ID: ReadonlyMap<string, ProviderInfo> = new Map(
-  [storyCodexProvider, storyClaudeCodeProvider, storyCursorProvider].map(
+  [storyCodexProvider, storyClaudeCodeProvider, storyGrokBuildProvider].map(
     (provider) => [provider.id, provider],
   ),
 );
@@ -570,7 +574,7 @@ export function makeProviderCliStatus(
       ? { displayName: "Codex", executableName: "codex" }
       : provider === "claude-code"
         ? { displayName: "Claude Code", executableName: "claude" }
-        : { displayName: "Cursor", executableName: "agent" };
+        : { displayName: "Grok Build", executableName: "grok" };
   return {
     displayName: identity.displayName,
     executableName: identity.executableName,
