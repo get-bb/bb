@@ -42,6 +42,8 @@ const INSTALLED_ONLY_PROVIDER_IDS = [
   "acp-omp",
   "acp-grok",
   "acp-hermes-agent",
+  "acp-antigravity",
+  "acp-fx",
 ] as const;
 
 function registerInstalledOnlyProviderFixtures(harness: TestAppHarness): void {
@@ -373,7 +375,7 @@ describe("resolveSystemExecutionOptions", () => {
         responder.requests.filter(
           (request) => request.command.type === "provider.health",
         ),
-      ).toHaveLength(4);
+      ).toHaveLength(6);
       const modelRequest = responder.requests.find(
         (request) => request.command.type === "provider.list_models",
       );
@@ -586,7 +588,7 @@ describe("resolveSystemExecutionOptions", () => {
             responder.requests.filter(
               (request) => request.command.type === "provider.health",
             ),
-          ).toHaveLength(failStatusRequest ? 0 : 4);
+          ).toHaveLength(failStatusRequest ? 0 : 6);
           expect(
             responder.requests.filter(
               (request) => request.command.type === "provider.list_models",
@@ -1095,7 +1097,7 @@ describe("resolveSystemExecutionOptions", () => {
           responder.requests.filter(
             (request) => request.command.type === "provider.health",
           ),
-        ).toHaveLength(4);
+        ).toHaveLength(6);
         const modelRequest = responder.requests.find(
           (request) => request.command.type === "provider.list_models",
         );

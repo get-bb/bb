@@ -86,8 +86,12 @@ export function findAcpModelConfigOption(
   configOptions: readonly AcpConfigOption[] | undefined,
 ): AcpConfigOption | undefined {
   const options = configOptions ?? [];
+  const modelCategory = options.filter((option) => option.category === "model");
   return (
-    options.find((option) => option.category === "model") ??
+    (modelCategory.length > 1
+      ? modelCategory.find((option) => option.id === "model")
+      : undefined) ??
+    modelCategory[0] ??
     options.find((option) => option.id === "model")
   );
 }

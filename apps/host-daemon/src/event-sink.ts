@@ -100,7 +100,7 @@ function isPermanentPostRejection(error: Error): boolean {
   return (
     error instanceof ServerResponseError &&
     !error.retryable &&
-    error.code === "invalid_request"
+    (error.code === "invalid_request" || error.status === 413)
   );
 }
 

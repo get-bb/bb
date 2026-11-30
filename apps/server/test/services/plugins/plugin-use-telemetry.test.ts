@@ -38,8 +38,11 @@ function arrange(enabled = true) {
   const capture = vi.fn<TelemetryService["capture"]>();
   const telemetry: TelemetryService = {
     capture,
+    count: () => {},
     isEnabled: () => enabled,
     setEnabled: () => {},
+    flush: async () => {},
+    stop: async () => {},
   };
   return { deps: { db, telemetry }, capture };
 }
