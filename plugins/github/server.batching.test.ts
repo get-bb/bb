@@ -221,9 +221,9 @@ it.each([
 );
 
 it("answers a mention search with the newest 8 open matches through the index", async () => {
-  const openIssues = [3, 9, 1, 7, 5, 2, 8, 4, 6].map((number) => ({
+  const openIssues = [3, 10, 9, 1, 7, 5, 2, 8, 4, 6].map((number) => ({
     ...node(number),
-    updatedAt: `2026-09-1${number}T00:00:00Z`,
+    updatedAt: `2026-09-1${Math.min(number, 9)}T00:00:00Z`,
   }));
   fake.responses.set(
     "one",
@@ -253,7 +253,7 @@ it("answers a mention search with the newest 8 open matches through the index", 
   prepare.mockRestore();
 
   expect(results).toEqual(
-    [9, 8, 7, 6, 5, 4, 3, 2].map((number) => ({
+    [10, 9, 8, 7, 6, 5, 4, 3].map((number) => ({
       id: `acme/one#${number}`,
       title: `#${number} Title ${number}`,
       subtitle: "acme/one",

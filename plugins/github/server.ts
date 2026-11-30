@@ -733,7 +733,7 @@ export default async function plugin(bb: BbPluginApi) {
        PRIMARY KEY (repo, kind, number)
      )`,
     `ALTER TABLE items ADD COLUMN assignees TEXT NOT NULL DEFAULT '[]'`,
-    `CREATE INDEX items_kind_state_updated ON items (kind, state, updated_at)`,
+    `CREATE INDEX items_kind_state_updated_number ON items (kind, state, updated_at, number)`,
   ]);
 
   function parseStringArray(raw: unknown): string[] {
@@ -799,7 +799,9 @@ export default async function plugin(bb: BbPluginApi) {
     const limit = options.limit === undefined ? "" : "LIMIT ?";
     if (options.limit !== undefined) params.push(options.limit);
     const rows = db
-      .prepare(`SELECT * FROM items ${where} ORDER BY updated_at DESC ${limit}`)
+      .prepare(
+        `SELECT * FROM items ${where} ORDER BY updated_at DESC, number DESC ${limit}`,
+      )
       .all(...params) as Record<string, unknown>[];
     return rows.map(rowToItem);
   }
