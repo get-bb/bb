@@ -315,6 +315,63 @@ describe("internal event and tool-call routes", () => {
     await running;
   });
 
+  it("cancels a pending plugin tool call when the daemon drops its uncompressed response", async () => {
+    const server = await startTestServer();
+    const record = { name: "wait_for_user" } as PluginAgentToolRecord;
+    let toolSignal: AbortSignal | undefined;
+    const daemonRequest = new AbortController();
+    setPluginAgentContributions({
+      listSkillRootContributions: () => [],
+      listAgentTools: () => [],
+      listInstructionContributions: () => [],
+      findAgentTool: (name) =>
+        name === record.name ? { pluginId: "fixture", record } : undefined,
+      invokeAgentTool: ({ ctx }) => {
+        toolSignal = ctx.signal;
+        return new Promise<ToolCallResponse>(() => undefined);
+      },
+      resolveMention: async () => ({ ok: false, error: "unused" }),
+    });
+    try {
+      const { session, thread } = seedThreadFixture(server, {
+        thread: { status: "active" },
+      });
+      const headers = new Headers(internalAuthHeaders(server));
+      headers.set("accept-encoding", "gzip, deflate");
+      const response = await fetch(
+        `${server.baseUrl}/internal/session/tool-call`,
+        {
+          method: "POST",
+          headers,
+          signal: daemonRequest.signal,
+          body: JSON.stringify({
+            sessionId: session.id,
+            threadId: thread.id,
+            providerThreadId: "provider-tool-call",
+            turnId: "turn-tool-call",
+            callId: "call-tool-call",
+            tool: record.name,
+          }),
+        },
+      );
+      expect(response.status).toBe(200);
+      expect(response.headers.has("content-encoding")).toBe(false);
+      if (toolSignal === undefined) {
+        throw new Error("Expected the plugin tool to be invoked");
+      }
+      const toolAborted = once(toolSignal, "abort");
+
+      daemonRequest.abort();
+
+      await toolAborted;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    } finally {
+      daemonRequest.abort();
+      setPluginAgentContributions(undefined);
+      await server.close();
+    }
+  });
+
   it("serves a small event batch response over HTTP with an exact Content-Length", async () => {
     const server = await startTestServer();
     try {
