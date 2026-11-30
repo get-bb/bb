@@ -215,7 +215,9 @@ function renderApp(compact = true): ReturnType<typeof render> {
 }
 
 function settle(): void {
-  act(() => vi.advanceTimersByTime(1000));
+  act(() => {
+    vi.advanceTimersByTime(1000);
+  });
 }
 
 async function navigateWithoutSettling(to: string | number): Promise<void> {
@@ -358,7 +360,9 @@ describe("NativeBackGestureReporter", () => {
     const messagesBeforeHandoff = backGestureMessages().length;
 
     openOverlay(null);
-    act(() => vi.advanceTimersByTime(21));
+    act(() => {
+      vi.advanceTimersByTime(21);
+    });
     openOverlay("dialog");
     settle();
 
