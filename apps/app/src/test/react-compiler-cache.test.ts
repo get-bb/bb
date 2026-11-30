@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import * as cacache from "cacache";
-import { build, createServer } from "vite";
+import { build, createServer, normalizePath } from "vite";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   compilerCacheNamespace,
@@ -128,6 +128,7 @@ it.each([
       );
       async function transform() {
         const plugin = await compiler(directory);
+        let compiled: string | undefined;
         const server = await createServer({
           configFile: false,
           root,
@@ -135,11 +136,21 @@ it.each([
           appType: "custom",
           server: { middlewareMode: true, ws: false },
           optimizeDeps: { noDiscovery: true },
-          plugins: [react(), plugin],
+          plugins: [
+            react(),
+            plugin,
+            {
+              name: "compiler-output",
+              enforce: "pre",
+              transform(code, id) {
+                if (id === normalizePath(input)) compiled = code;
+              },
+            },
+          ],
         });
         try {
-          const result = await server.transformRequest(input);
-          return { code: result?.code, stats: plugin.api.compilerCache };
+          await server.transformRequest(input);
+          return { code: compiled, stats: plugin.api.compilerCache };
         } finally {
           await server.close();
         }
