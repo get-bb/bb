@@ -6,7 +6,7 @@ import {
   type ClientTurnRequestId,
   type PromptInput,
 } from "@bb/domain";
-import { resolveContainedPath } from "@bb/process-utils";
+import { filenameWithSuffix, resolveContainedPath } from "@bb/process-utils";
 import {
   CommandDispatchError,
   type CommandDispatchOptions,
@@ -143,14 +143,6 @@ function resolveStagingDir(args: StagePromptAttachmentsArgs): string {
   );
 }
 
-function appendFilenameSuffix(filename: string, suffix: string): string {
-  const extension = path.extname(filename);
-  if (!extension) {
-    return `${filename}${suffix}`;
-  }
-  return `${filename.slice(0, -extension.length)}${suffix}${extension}`;
-}
-
 async function hasContents(
   filePath: string,
   written: WrittenFile,
@@ -171,7 +163,7 @@ async function publishStagedAttachment(
   for (let suffix = 1; ; suffix += 1) {
     const candidate = path.join(
       args.stagingDir,
-      suffix === 1 ? filename : appendFilenameSuffix(filename, `-${suffix}`),
+      filenameWithSuffix(filename, suffix === 1 ? "" : `-${suffix}`),
     );
     if (args.stagedPaths.includes(candidate)) continue;
     if (await publishFileWithoutReplacing(downloadPath, candidate)) {

@@ -26,8 +26,8 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { basename, dirname, extname, join, resolve } from "node:path";
-import { resolveContainedPath } from "@bb/process-utils";
+import { basename, dirname, join, resolve } from "node:path";
+import { filenameWithSuffix, resolveContainedPath } from "@bb/process-utils";
 import type { PromptInput } from "@bb/domain";
 import type { UploadedPromptAttachment } from "@bb/server-contract";
 import mimeTypes from "mime-types";
@@ -55,11 +55,8 @@ function sanitizeFilename(name: string): string {
 }
 
 function buildStoredFilename(originalName: string): string {
-  const sanitized = sanitizeFilename(originalName);
-  const extension = extname(sanitized);
-  const stem =
-    extension.length > 0 ? sanitized.slice(0, -extension.length) : sanitized;
-  return `${stem}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}${extension}`;
+  const suffix = `-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  return filenameWithSuffix(sanitizeFilename(originalName), suffix);
 }
 
 function projectAttachmentDir(dataDir: string, projectId: string): string {

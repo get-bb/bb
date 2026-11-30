@@ -1,3 +1,4 @@
+import { extname } from "node:path";
 import { describe, expect, it } from "vitest";
 import { uploadedPromptAttachmentSchema } from "@bb/server-contract";
 import { readJson } from "../helpers/json.js";
@@ -93,6 +94,38 @@ describe("public project attachments", () => {
         expect(revalidated.headers.get("etag")).toBe(etag);
         expect((await revalidated.arrayBuffer()).byteLength).toBe(0);
       }
+    });
+  });
+
+  it.each([
+    { kind: "stem", filename: "a".repeat(240) + ".pdf", extension: ".pdf" },
+    { kind: "extension", filename: "a." + "b".repeat(253), extension: "" },
+  ])("uploads a file with a long $kind", async ({ filename, extension }) => {
+    await withTestHarness(async (harness) => {
+      const { host } = seedHostSession(harness.deps, {
+        id: "host-long-attachment-filename",
+      });
+      const { project } = seedProjectWithSource(harness.deps, {
+        hostId: host.id,
+      });
+      const bytes = "attachment content";
+      const response = await upload(
+        harness.app,
+        project.id,
+        new File([bytes], filename),
+      );
+      expect(response.status).toBe(201);
+      const uploaded = uploadedPromptAttachmentSchema.parse(
+        await readJson(response),
+      );
+      expect(uploaded.name).toBe(filename);
+      expect(Buffer.byteLength(uploaded.path)).toBeLessThanOrEqual(255);
+      expect(extname(uploaded.path)).toBe(extension);
+      const content = await harness.app.request(
+        `/api/v1/projects/${project.id}/attachments/content?path=${encodeURIComponent(uploaded.path)}`,
+      );
+      expect(content.status).toBe(200);
+      await expect(content.text()).resolves.toBe(bytes);
     });
   });
 

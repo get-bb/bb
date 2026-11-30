@@ -820,7 +820,7 @@ describe("thread command dispatch", () => {
     ).rejects.toThrow();
   });
 
-  it("stages beside an earlier turn's differing attachment instead of overwriting it", async () => {
+  it.each(["short", "255-byte"])("keeps %s attachments", async (kind) => {
     const threadStorageRootPath = await makeTempDir("bb-restage-attachments-");
     const harness = createHarness();
     const requestId = nextClientRequestId();
@@ -829,7 +829,10 @@ describe("thread command dispatch", () => {
       "thread-restage-attachments",
       "Attachments",
     );
-    const restagedPath = path.join(stagingDir, "fresh-uploaded.txt");
+    const stem = kind === "short" ? "fresh-uploaded" : "a".repeat(251);
+    const filename = `${stem}.txt`;
+    const restagedPath = path.join(stagingDir, filename);
+    const suffixedStem = stem.slice(0, 249);
     await fs.mkdir(stagingDir, { recursive: true });
     await fs.writeFile(restagedPath, "stale");
     const fetchProjectAttachment = vi.fn<FetchProjectAttachment>(async () => ({
@@ -849,8 +852,8 @@ describe("thread command dispatch", () => {
         providerId: "fake",
         requestId,
         input: [
-          { type: "localFile", path: "fresh-uploaded.txt" },
-          { type: "localFile", path: "fresh-uploaded.txt" },
+          { type: "localFile", path: "fresh-uploaded.txt", name: filename },
+          { type: "localFile", path: "fresh-uploaded.txt", name: filename },
         ],
         options: {
           model: "gpt-5",
@@ -877,15 +880,15 @@ describe("thread command dispatch", () => {
 
     await expect(fs.readFile(restagedPath, "utf8")).resolves.toBe("stale");
     await expect(fs.readdir(stagingDir)).resolves.toEqual([
-      "fresh-uploaded-2.txt",
-      "fresh-uploaded-3.txt",
-      "fresh-uploaded.txt",
+      `${suffixedStem}-2.txt`,
+      `${suffixedStem}-3.txt`,
+      filename,
     ]);
     expect(
       harness.runtimeState.startedInput?.map((input) =>
         "path" in input ? path.basename(input.path) : input.type,
       ),
-    ).toEqual(["fresh-uploaded-2.txt", "fresh-uploaded-3.txt"]);
+    ).toEqual([`${suffixedStem}-2.txt`, `${suffixedStem}-3.txt`]);
   });
 
   it("reuses an identical earlier attachment and keeps it when the runtime fails", async () => {

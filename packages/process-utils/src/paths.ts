@@ -1,5 +1,18 @@
 import { access } from "node:fs/promises";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { extname, isAbsolute, relative, resolve, sep } from "node:path";
+
+const MAX_FILENAME_BYTES = 255;
+
+export function filenameWithSuffix(
+  asciiFilename: string,
+  asciiSuffix: string,
+): string {
+  const extension = extname(asciiFilename);
+  const stem = asciiFilename.slice(0, asciiFilename.length - extension.length);
+  const available = MAX_FILENAME_BYTES - asciiSuffix.length;
+  const keptExtension = extension.length < available ? extension : "";
+  return `${stem.slice(0, available - keptExtension.length)}${asciiSuffix}${keptExtension}`;
+}
 
 interface ResolveContainedPathArgs {
   rootPath: string;
