@@ -787,6 +787,7 @@ describe("review fixes", () => {
         .run();
       startThreadTitleGeneration(harness.deps, {
         input: textInput("Please give this held environment a proper title"),
+        projectId: project.id,
         threadId: thread.id,
       });
       await expect.poll(() => title.started()).toBe(true);
