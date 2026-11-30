@@ -387,9 +387,9 @@ describe("canThreadSpawnChild", () => {
     });
   });
 
-  it("applies the depth cap to source-derived side chats", async () => {
+  it("lets a thread at the depth cap be forked into a top-level thread", async () => {
     await withTestHarness(async (harness) => {
-      const path = "/tmp/source-derived-depth-cap-project";
+      const path = "/tmp/max-depth-fork-source-project";
       const { host } = seedHostSession(harness.deps, {
         id: "host-source-derived-depth-cap",
       });
@@ -418,35 +418,35 @@ describe("canThreadSpawnChild", () => {
         parentThreadId: level3.id,
       });
 
-      let caught: ApiError | null = null;
-      try {
-        await createThreadFromRequest(harness.deps, {
-          environment: {
-            type: "host",
-            hostId: host.id,
-            workspace: { type: "unmanaged", path },
-          },
-          input: textInput("Side chat from a max-depth source"),
-          origin: "app",
-          originKind: "fork",
-          projectId: project.id,
-          providerId: "codex",
-          sourceThreadId: level4.id,
-          startedOnBehalfOf: null,
-        });
-      } catch (error) {
-        if (!(error instanceof ApiError)) {
-          throw error;
-        }
-        caught = error;
-      }
-
-      expect(caught?.status).toBe(400);
-      expect(caught?.body.code).toBe("parent_thread_invalid");
-      expect(caught?.body.details).toEqual({
-        reason: "too_deep",
-        subject: "parent",
+      seedThreadIdentity(harness.deps, {
+        threadId: level4.id,
+        providerThreadId: "provider-max-depth-source",
       });
+      seedTurnStarted(harness.deps, {
+        threadId: level4.id,
+        turnId: "turn-max-depth-source",
+        providerThreadId: "provider-max-depth-source",
+      });
+
+      const fork = await createThreadFromRequest(harness.deps, {
+        environment: {
+          type: "host",
+          hostId: host.id,
+          workspace: { type: "unmanaged", path },
+        },
+        input: textInput("Fork from a max-depth source"),
+        origin: "app",
+        originKind: "fork",
+        projectId: project.id,
+        providerId: "codex",
+        sourceThreadId: level4.id,
+        startedOnBehalfOf: null,
+      });
+
+      const persistedFork = getThread(harness.db, fork.id);
+      expect(persistedFork?.sourceThreadId).toBe(level4.id);
+      expect(persistedFork?.parentThreadId).toBeNull();
+      expect(canThreadSpawnChild(harness.deps, { thread: level4 })).toBe(false);
     });
   });
 });
