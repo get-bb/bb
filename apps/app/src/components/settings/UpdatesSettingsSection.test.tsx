@@ -84,7 +84,7 @@ vi.mock("@/lib/sdk", async () => {
         list: vi.fn(async () => [
           makeProviderInfo({ id: "codex", displayName: "Codex" }),
           makeProviderInfo({ id: "claude-code", displayName: "Claude Code" }),
-          makeProviderInfo({ id: "acp-cursor", displayName: "Cursor" }),
+          makeProviderInfo({ id: "acp-grok", displayName: "Grok Build" }),
         ]),
       },
     },
@@ -182,7 +182,7 @@ function makeUpdateIssue(args: {
       ? { displayName: "Codex", executableName: "codex" }
       : args.provider === "claude-code"
         ? { displayName: "Claude Code", executableName: "claude" }
-        : { displayName: "Cursor", executableName: "agent" };
+        : { displayName: "Grok Build", executableName: "grok" };
   const { displayName, executableName } = identity;
   const action = {
     kind: "update" as const,
@@ -249,11 +249,11 @@ function makeMachine(args: {
       needsUpdate: false,
     };
   };
-  const cursorIssue = issues.find((entry) => entry.provider === "acp-cursor");
-  const cursorStatus =
-    cursorIssue?.status ??
+  const grokIssue = issues.find((entry) => entry.provider === "acp-grok");
+  const grokStatus =
+    grokIssue?.status ??
     ({
-      ...makeUpdateIssue({ provider: "acp-cursor" }).status,
+      ...makeUpdateIssue({ provider: "acp-grok" }).status,
       installed: false,
       currentVersion: null,
       latestVersion: null,
@@ -268,7 +268,7 @@ function makeMachine(args: {
         ? {
             codex: upToDate("codex"),
             "claude-code": upToDate("claude-code"),
-            "acp-cursor": cursorStatus,
+            "acp-grok": grokStatus,
           }
         : null,
     statusPending: args.statusPending ?? false,
@@ -1276,7 +1276,7 @@ The published lede.
         entry.getAttribute("data-provider-row"),
       ),
     ).toEqual(["codex", "claude-code"]);
-    expect(within(detail).queryByText("Cursor")).toBeNull();
+    expect(within(detail).queryByText("Grok Build")).toBeNull();
     const claudeRow = detail.querySelector('[data-provider-row="claude-code"]');
     expect(
       claudeRow?.querySelector('[data-update-state="up-to-date"]'),
@@ -1497,33 +1497,33 @@ The published lede.
     expect(primaryHeading.textContent).not.toContain("This machine");
   });
 
-  it("lists Cursor updates with the other provider CLIs", async () => {
+  it("lists Grok Build updates with the other provider CLIs", async () => {
     useDesktopUpdateInfoMock.mockReturnValue({
       desktopApi: null,
       desktopInfo: null,
       isDesktop: false,
     });
     const host = makeHost({ id: "host_1", name: "workstation" });
-    const cursorIssue = makeUpdateIssue({ provider: "acp-cursor" });
+    const grokIssue = makeUpdateIssue({ provider: "acp-grok" });
     useUpdateInventoryMock.mockReturnValue(
       makeInventory({
-        machines: [makeMachine({ host, issues: [cursorIssue] })],
+        machines: [makeMachine({ host, issues: [grokIssue] })],
       }),
     );
 
     renderSection();
 
     expect(
-      document.querySelector('[data-provider-avatar="acp-cursor"]'),
+      document.querySelector('[data-provider-avatar="acp-grok"]'),
     ).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "workstation" }));
     expect(
-      document.querySelector('[data-provider-row="acp-cursor"]')?.textContent,
-    ).toContain("Cursor");
+      document.querySelector('[data-provider-row="acp-grok"]')?.textContent,
+    ).toContain("Grok Build");
     fireEvent.click(screen.getByRole("button", { name: "Update workstation" }));
     expect(startInstallMock).toHaveBeenCalledWith({
       hostId: "host_1",
-      issue: cursorIssue,
+      issue: grokIssue,
     });
   });
 
@@ -1740,7 +1740,7 @@ The published lede.
             issues: [
               makeUpdateIssue({ provider: "codex" }),
               makeUpdateIssue({ provider: "claude-code" }),
-              makeUpdateIssue({ provider: "acp-cursor" }),
+              makeUpdateIssue({ provider: "acp-grok" }),
             ],
           }),
         ],
@@ -1766,19 +1766,19 @@ The published lede.
       document.querySelector("[data-updates-progress]")?.textContent ?? null;
 
     useProviderCliInstallRunnerMock.mockReturnValue(
-      runner("host_1:codex", ["host_1:claude-code", "host_1:acp-cursor"]),
+      runner("host_1:codex", ["host_1:claude-code", "host_1:acp-grok"]),
     );
     const view = render(tree());
     expect(progress()).toBe("Updating 1 of 3");
 
     useProviderCliInstallRunnerMock.mockReturnValue(
-      runner("host_1:claude-code", ["host_1:acp-cursor"]),
+      runner("host_1:claude-code", ["host_1:acp-grok"]),
     );
     view.rerender(tree());
     expect(progress()).toBe("Updating 2 of 3");
 
     useProviderCliInstallRunnerMock.mockReturnValue(
-      runner("host_1:acp-cursor", []),
+      runner("host_1:acp-grok", []),
     );
     view.rerender(tree());
     expect(progress()).toBe("Updating 3 of 3");

@@ -31,6 +31,7 @@ export interface AcpAgentCapabilities {
     delete: boolean;
     fork: boolean;
     additionalDirectories: boolean;
+    systemPrompt: boolean;
   };
   logout: boolean;
   authMethods: AcpAuthMethod[];
@@ -158,6 +159,7 @@ export function readAcpAgentCapabilities(
       delete: isPresent(session, "delete"),
       fork: isPresent(session, "fork"),
       additionalDirectories: isPresent(session, "additionalDirectories"),
+      systemPrompt: isPresent(session, "systemPrompt"),
     },
     logout: isPresent(auth, "logout"),
     authMethods: decodeAuthMethods(initializeResult["authMethods"]),

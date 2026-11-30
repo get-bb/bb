@@ -56,6 +56,7 @@ interface DiffOptions {
   maxDiffBytes: number;
   maxFileListBytes: number;
   maxUntrackedFiles: number;
+  signal?: AbortSignal;
 }
 
 interface StatusOptions {
@@ -64,6 +65,7 @@ interface StatusOptions {
   maxFiles?: number;
   maxUntrackedLineStatFiles?: number;
   maxUntrackedLineStatBytes?: number;
+  signal?: AbortSignal;
 }
 
 interface DiffFilesArgs {
@@ -71,6 +73,7 @@ interface DiffFilesArgs {
   target: WorkspaceDiffTarget;
   maxFiles: number;
   ignoreWhitespace: boolean;
+  signal?: AbortSignal;
 }
 
 interface DiffFilesResult {
@@ -86,6 +89,7 @@ interface DiffPatchArgs {
   paths: string[];
   maxBytesPerFile: number;
   ignoreWhitespace: boolean;
+  signal?: AbortSignal;
 }
 
 type TruncatedOutput = {
@@ -112,6 +116,7 @@ type ReadTrackedPatchByPathArgs = {
   paths: string[];
   maxBytesPerFile: number;
   ignoreWhitespace: boolean;
+  signal?: AbortSignal;
 };
 
 type ResolvedTrackedDiffRange = {
@@ -209,6 +214,28 @@ function remember<V>(
     if (oldest.done === true) break;
     map.delete(oldest.value);
   }
+}
+
+function untilAborted<T>(
+  promise: Promise<T>,
+  signal: AbortSignal | undefined,
+): Promise<T> {
+  if (signal === undefined) return promise;
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
 }
 
 function cachedRead<T>(
@@ -509,11 +536,13 @@ async function readEmptyTreeSha(
   workspacePath: string,
   run: GitRunner,
   timeoutMs?: number,
+  signal?: AbortSignal,
 ): Promise<string> {
   const emptyTree = await run(["hash-object", "-t", "tree", "--stdin"], {
     cwd: workspacePath,
     input: "",
     timeoutMs,
+    signal,
   });
   const emptyTreeSha = emptyTree.stdout.trim();
   if (emptyTreeSha.length === 0) {
@@ -560,6 +589,7 @@ function createUncommittedDiffRunner<R extends GitCommandResult>(
       workspacePath,
       run,
       options.timeoutMs,
+      options.signal,
     );
     return runDiff(buildArgs(await emptyTreeShaPromise), options);
   };
@@ -657,8 +687,9 @@ export class WorkspaceReads {
 
   private async requireStatusSnapshot(
     work: string,
+    signal: AbortSignal | undefined,
   ): Promise<StatusSnapshot & { parsed: NonNullable<StatusSnapshot["parsed"]> }> {
-    const snapshot = await this.statusSnapshot(work);
+    const snapshot = await untilAborted(this.statusSnapshot(work), signal);
     if (snapshot.parsed === null) throw statusFailure(snapshot.result, this.path);
     return { ...snapshot, parsed: snapshot.parsed };
   }
@@ -679,18 +710,20 @@ export class WorkspaceReads {
   private async resolveMergeBaseRef(
     freshness: GitReadFreshness,
     mergeBaseBranch: string,
+    signal: AbortSignal | undefined,
   ): Promise<string> {
-    const snapshot = await this.requireStatusSnapshot(freshness.work);
-    const read = () =>
-      readMergeBaseRef(this.path, mergeBaseBranch, {});
+    const snapshot = await this.requireStatusSnapshot(freshness.work, signal);
     const headOid = snapshot.parsed.headOid;
     return headOid === null
-      ? read()
-      : cachedRead(
-          this.mergeBaseReads,
-          [freshness.refs, headOid, mergeBaseBranch],
-          read,
-          REF_READ_LIMIT,
+      ? readMergeBaseRef(this.path, mergeBaseBranch, { signal })
+      : untilAborted(
+          cachedRead(
+            this.mergeBaseReads,
+            [freshness.refs, headOid, mergeBaseBranch],
+            () => readMergeBaseRef(this.path, mergeBaseBranch, {}),
+            REF_READ_LIMIT,
+          ),
+          signal,
         );
   }
 
@@ -723,17 +756,23 @@ export class WorkspaceReads {
     options: { signal?: AbortSignal; timeoutMs?: number } = {},
   ): Promise<Map<string, UntrackedFileStat>> {
     const registered = this.untrackedStatsRegistration.then(() =>
-      this.registerUntrackedStats(work, relativePaths, options),
+      this.registerUntrackedStats(work, relativePaths, {
+        timeoutMs: options.timeoutMs,
+      }),
     );
     this.untrackedStatsRegistration = registered.then(
       () => undefined,
       () => undefined,
     );
-    const signatures = await registered;
+    const signatures = await untilAborted(registered, options.signal);
     const stats = new Map<string, UntrackedFileStat>();
     for (const [relativePath, signed] of signatures) {
       if (signed === null) continue;
-      const stat = await this.untrackedStats.get(relativePath)?.stat;
+      const stat = await untilAborted(
+        this.untrackedStats.get(relativePath)?.stat ??
+          Promise.resolve(undefined),
+        options.signal,
+      );
       if (stat !== undefined) stats.set(relativePath, stat);
     }
     return stats;
@@ -742,7 +781,7 @@ export class WorkspaceReads {
   private async registerUntrackedStats(
     work: string,
     relativePaths: readonly string[],
-    options: { signal?: AbortSignal; timeoutMs?: number },
+    options: { timeoutMs?: number },
   ): Promise<
     (readonly [string, { signature: string; racy: boolean } | null])[]
   > {
@@ -774,7 +813,6 @@ export class WorkspaceReads {
             {
               cwd: this.path,
               env,
-              signal: options.signal,
               timeoutMs: options.timeoutMs,
               maxBufferBytes:
                 DIFF_NUMSTAT_BASE_BUFFER_BYTES +
@@ -1011,12 +1049,19 @@ export class WorkspaceReads {
       );
     }
     const mergeBaseBranch = options.mergeBaseBranch;
-    const { freshness } = options;
-    const snapshotRead = this.statusSnapshot(freshness.work);
+    const { freshness, signal } = options;
+    const snapshotRead = untilAborted(
+      this.statusSnapshot(freshness.work),
+      signal,
+    );
     const otherReads = Promise.all([
       createUncommittedDiffRunner(this.path, this.gitRunner, this.gitRunner)(
         (baseRef) => ["diff", "--numstat", "-z", baseRef, "--"],
-        { cwd: this.path, timeoutMs: WORKSPACE_STATUS_GIT_TIMEOUT_MS },
+        {
+          cwd: this.path,
+          timeoutMs: WORKSPACE_STATUS_GIT_TIMEOUT_MS,
+          signal,
+        },
       ).then((result) => result.stdout),
       this.defaultBranch(freshness.refs),
       mergeBaseBranch
@@ -1036,7 +1081,10 @@ export class WorkspaceReads {
     if (snapshot.parsed === null) {
       throw statusFailure(snapshot.result, this.path);
     }
-    const [diffOutput, defaultBranch, mergeBaseData] = await otherReads;
+    const [diffOutput, defaultBranch, mergeBaseData] = await untilAborted(
+      otherReads,
+      signal,
+    );
     const committedBaseRef = mergeBaseData?.hasCommittedUnmergedChanges
       ? mergeBaseData.baseRef
       : null;
@@ -1045,6 +1093,7 @@ export class WorkspaceReads {
         ? this.runGit(["diff", "--numstat", "-z", committedBaseRef, "--"], {
             cwd: this.path,
             timeoutMs: WORKSPACE_STATUS_GIT_TIMEOUT_MS,
+            signal,
           }).then((result) => parseNumstatEntriesZ(result.stdout))
         : null;
     sinceBaseNumstatRead?.catch(() => undefined);
@@ -1067,12 +1116,15 @@ export class WorkspaceReads {
     const untrackedNumstatEnrichment =
       maxUntrackedLineStatFiles !== undefined &&
       maxUntrackedLineStatBytes !== undefined
-        ? await this.readBoundedUntrackedStatusNumstat({
-            work: freshness.work,
-            paths: untrackedPaths,
-            maxFiles: maxUntrackedLineStatFiles,
-            maxBytes: maxUntrackedLineStatBytes,
-          })
+        ? await untilAborted(
+            this.readBoundedUntrackedStatusNumstat({
+              work: freshness.work,
+              paths: untrackedPaths,
+              maxFiles: maxUntrackedLineStatFiles,
+              maxBytes: maxUntrackedLineStatBytes,
+            }),
+            signal,
+          )
         : { entries: [], complete: false };
     const trackedNumstatByPath = new Map(
       trackedNumstatEntries.map((entry) => [entry.path, entry] as const),
@@ -1166,15 +1218,16 @@ export class WorkspaceReads {
   }
 
   async getDiff(options: DiffOptions): Promise<ThreadGitDiffResponse> {
-    const { target, freshness, maxDiffBytes, maxFileListBytes } = options;
+    const { target, freshness, maxDiffBytes, maxFileListBytes, signal } =
+      options;
     assertPositiveInteger(options.maxUntrackedFiles, "maxUntrackedFiles");
-    const range = await this.resolveTrackedDiffRange(target, freshness);
+    const range = await this.resolveTrackedDiffRange(target, freshness, signal);
     const runRange = this.rangeGitRunner(range, this.gitRunner);
     const includesUntracked = this.targetIncludesUntracked(target);
     const [trackedDiff, trackedStat, trackedFiles] = await Promise.all([
       runRange(
         (rangeArgs) => [...range.baseArgs, "--binary", ...rangeArgs],
-        buildDiffOutputGitOptions(this.path, maxDiffBytes),
+        { ...buildDiffOutputGitOptions(this.path, maxDiffBytes), signal },
       ),
       runRange(
         (rangeArgs) => [
@@ -1182,11 +1235,11 @@ export class WorkspaceReads {
           includesUntracked ? "--numstat" : "--shortstat",
           ...rangeArgs,
         ],
-        { cwd: this.path },
+        { cwd: this.path, signal },
       ),
       runRange(
         (rangeArgs) => [...range.baseArgs, "--name-status", ...rangeArgs],
-        buildDiffOutputGitOptions(this.path, maxFileListBytes),
+        { ...buildDiffOutputGitOptions(this.path, maxFileListBytes), signal },
       ),
     ]);
     let diff = trackedDiff.stdout;
@@ -1194,8 +1247,9 @@ export class WorkspaceReads {
     let shortstat = trackedStat.stdout;
     let untrackedTruncated = false;
     if (includesUntracked) {
-      const allUntracked = (await this.requireStatusSnapshot(freshness.work))
-        .untrackedPaths;
+      const allUntracked = (
+        await this.requireStatusSnapshot(freshness.work, signal)
+      ).untrackedPaths;
       const untrackedPaths = allUntracked.slice(0, options.maxUntrackedFiles);
       untrackedTruncated = untrackedPaths.length < allUntracked.length;
       const untracked =
@@ -1210,14 +1264,17 @@ export class WorkspaceReads {
                     this.runGit(["diff", "--no-ext-diff", "--binary"], {
                       ...buildDiffOutputGitOptions(this.path, maxDiffBytes),
                       env,
+                      signal,
                     }),
                     this.runGit(["diff", "--no-ext-diff", "--numstat"], {
                       cwd: this.path,
                       env,
+                      signal,
                     }),
                     this.runGit(["diff", "--no-ext-diff", "--name-status"], {
                       ...buildDiffOutputGitOptions(this.path, maxFileListBytes),
                       env,
+                      signal,
                     }),
                   ]);
                 return {
@@ -1226,6 +1283,7 @@ export class WorkspaceReads {
                   files: untrackedFiles.stdout,
                 };
               },
+              { signal },
             );
       if (untracked !== null) {
         diff = joinDiffArtifactOutput([diff, untracked.diff]);
@@ -1277,6 +1335,7 @@ export class WorkspaceReads {
       args.maxFiles,
       args.ignoreWhitespace,
       args.freshness,
+      args.signal,
     );
     const numstatByPath = new Map(
       parseNumstatEntriesZ(stats.numstat).map(
@@ -1286,14 +1345,15 @@ export class WorkspaceReads {
     const untrackedStats = await this.readUntrackedStats(
       args.freshness.work,
       stats.untrackedPaths,
+      { signal: args.signal },
     );
     const unhashedUntracked = [...untrackedStats.values()].flatMap((stat) =>
       stat.raw !== undefined && stat.blob === undefined ? [stat.raw] : [],
     );
-    const worktreeBlobs = await this.hashWorktreeBlobs([
-      ...stats.trackedEntries,
-      ...unhashedUntracked,
-    ]);
+    const worktreeBlobs = await this.hashWorktreeBlobs(
+      [...stats.trackedEntries, ...unhashedUntracked],
+      args.signal,
+    );
     for (const stat of untrackedStats.values()) {
       if (stat.raw === undefined) continue;
       if (stat.blob === undefined) {
@@ -1361,7 +1421,7 @@ export class WorkspaceReads {
     const untrackedForTarget = this.targetIncludesUntracked(args.target)
       ? new Set(
           (
-            await this.requireStatusSnapshot(args.freshness.work)
+            await this.requireStatusSnapshot(args.freshness.work, args.signal)
           ).untrackedPaths.filter((relativePath) => requested.has(relativePath)),
         )
       : new Set<string>();
@@ -1377,6 +1437,7 @@ export class WorkspaceReads {
             paths: trackedPaths,
             maxBytesPerFile: args.maxBytesPerFile,
             ignoreWhitespace: args.ignoreWhitespace,
+            signal: args.signal,
           })
         : new Map<string, string>();
 
@@ -1385,6 +1446,7 @@ export class WorkspaceReads {
       paths: untrackedPaths,
       maxBytesPerFile: args.maxBytesPerFile,
       ignoreWhitespace: args.ignoreWhitespace,
+      signal: args.signal,
     });
 
     const seen = new Set<string>();
@@ -1856,8 +1918,9 @@ export class WorkspaceReads {
     maxFiles: number,
     ignoreWhitespace: boolean,
     freshness: GitReadFreshness,
+    signal: AbortSignal | undefined,
   ): Promise<BoundedDiffStatArtifacts> {
-    const range = await this.resolveTrackedDiffRange(target, freshness);
+    const range = await this.resolveTrackedDiffRange(target, freshness, signal);
 
     const overflowCount = maxFiles + 1;
     const readNumstat = async () =>
@@ -1872,6 +1935,7 @@ export class WorkspaceReads {
           ],
           recordFormat: "numstat",
           maxRecords: overflowCount,
+          signal,
         })
       ).stdout;
     const [combined, whitespaceNumstat] = await Promise.all([
@@ -1882,6 +1946,7 @@ export class WorkspaceReads {
           : ["--raw", "--numstat", "--no-abbrev", "-M", "-z"],
         recordFormat: ignoreWhitespace ? "raw" : "raw-numstat",
         maxRecords: overflowCount,
+        signal,
       }),
       ignoreWhitespace ? readNumstat() : null,
     ]);
@@ -1905,7 +1970,7 @@ export class WorkspaceReads {
     const enumeratedUntrackedPaths =
       !trackedTruncated && this.targetIncludesUntracked(target)
         ? (
-            await this.requireStatusSnapshot(freshness.work)
+            await this.requireStatusSnapshot(freshness.work, signal)
           ).untrackedPaths.slice(0, remainingFileSlots + 1)
         : [];
     const untrackedTruncated =
@@ -1928,6 +1993,7 @@ export class WorkspaceReads {
     outputArgs: string[];
     recordFormat: GitNullRecordFormat;
     maxRecords: number;
+    signal: AbortSignal | undefined;
   }): Promise<GitNullRecordLimitResult> {
     return this.rangeGitRunner(args.range, (gitArgs, options) =>
       this.runGitWithNullRecordLimit(
@@ -1938,12 +2004,13 @@ export class WorkspaceReads {
       ),
     )(
       (rangeArgs) => [...args.range.baseArgs, ...args.outputArgs, ...rangeArgs],
-      { cwd: this.path },
+      { cwd: this.path, signal: args.signal },
     );
   }
 
   private async hashWorktreeBlobs(
     entries: readonly RawDiffEntry[],
+    signal: AbortSignal | undefined,
   ): Promise<Map<string, string>> {
     const pending = entries.filter(
       (entry) =>
@@ -1962,6 +2029,7 @@ export class WorkspaceReads {
         cwd: this.path,
         input: `${batchPaths.join("\n")}\n`,
         allowFailure: true,
+        signal,
       });
       const hashes = batch.stdout.split("\n").filter((line) => line !== "");
       if (batch.exitCode === 0 && hashes.length === batchPaths.length) {
@@ -1974,7 +2042,7 @@ export class WorkspaceReads {
       if (blobs.has(entry.path)) {
         continue;
       }
-      const blob = await this.hashWorktreeBlob(entry);
+      const blob = await this.hashWorktreeBlob(entry, signal);
       if (blob !== null) {
         blobs.set(entry.path, blob);
       }
@@ -1982,7 +2050,10 @@ export class WorkspaceReads {
     return blobs;
   }
 
-  private async hashWorktreeBlob(entry: RawDiffEntry): Promise<string | null> {
+  private async hashWorktreeBlob(
+    entry: RawDiffEntry,
+    signal: AbortSignal | undefined,
+  ): Promise<string | null> {
     if (entry.newMode === "120000") {
       const linkTarget = await fs
         .readlink(path.join(this.path, entry.path))
@@ -1994,12 +2065,14 @@ export class WorkspaceReads {
         cwd: this.path,
         input: linkTarget,
         allowFailure: true,
+        signal,
       });
       return result.exitCode === 0 ? result.stdout.trim() : null;
     }
     const result = await this.runGit(["hash-object", "--", entry.path], {
       cwd: this.path,
       allowFailure: true,
+      signal,
     });
     return result.exitCode === 0 ? result.stdout.trim() : null;
   }
@@ -2009,6 +2082,7 @@ export class WorkspaceReads {
     paths: string[];
     maxBytesPerFile: number;
     ignoreWhitespace: boolean;
+    signal: AbortSignal | undefined;
   }): Promise<Map<string, string>> {
     if (args.paths.length === 0) {
       return new Map();
@@ -2029,6 +2103,7 @@ export class WorkspaceReads {
           {
             ...buildDiffOutputGitOptions(this.path, args.maxBytesPerFile),
             env,
+            signal: args.signal,
           },
         );
         return new Map([[onlyPath, result.stdout]]);
@@ -2044,7 +2119,7 @@ export class WorkspaceReads {
             "--",
             ...pathspec,
           ],
-          { cwd: this.path, env },
+          { cwd: this.path, env, signal: args.signal },
         ),
         this.runGit(
           ["diff", "--no-ext-diff", "--binary", ...whitespaceArgs, "--", ...pathspec],
@@ -2054,6 +2129,7 @@ export class WorkspaceReads {
               combinedPageBufferBudget(indexedPaths.length, args.maxBytesPerFile),
             ),
             env,
+            signal: args.signal,
           },
         ),
       ]);
@@ -2079,6 +2155,7 @@ export class WorkspaceReads {
           {
             ...buildDiffOutputGitOptions(this.path, args.maxBytesPerFile),
             env,
+            signal: args.signal,
           },
         );
         patchByPath.set(relativePath, result.stdout);
@@ -2092,7 +2169,9 @@ export class WorkspaceReads {
     );
     return retained !== null
       ? retained.value
-      : this.withTemporaryUntrackedIndex(args.paths, readPatches);
+      : this.withTemporaryUntrackedIndex(args.paths, readPatches, {
+          signal: args.signal,
+        });
   }
 
   private async readTrackedPatchByPathCombined(
@@ -2101,6 +2180,7 @@ export class WorkspaceReads {
     const range = await this.resolveTrackedDiffRange(
       args.target,
       args.freshness,
+      args.signal,
     );
 
     const runRangeGit = this.rangeGitRunner(range, this.gitRunner);
@@ -2126,7 +2206,7 @@ export class WorkspaceReads {
                   "-M",
                   ...rangeArgs,
                 ],
-                { cwd: this.path },
+                { cwd: this.path, signal: args.signal },
               )
             ).stdout,
           );
@@ -2154,7 +2234,10 @@ export class WorkspaceReads {
             ],
             pagePathspec,
           ),
-        buildDiffOutputGitOptions(this.path, args.maxBytesPerFile),
+        {
+          ...buildDiffOutputGitOptions(this.path, args.maxBytesPerFile),
+          signal: args.signal,
+        },
       );
       return new Map([[onlyPath, patch.stdout]]);
     }
@@ -2173,7 +2256,7 @@ export class WorkspaceReads {
             ],
             pagePathspec,
           ),
-        { cwd: this.path },
+        { cwd: this.path, signal: args.signal },
       ),
       runRangeGit(
         (rangeArgs) =>
@@ -2187,10 +2270,13 @@ export class WorkspaceReads {
             ],
             pagePathspec,
           ),
-        buildDiffOutputGitOptions(
-          this.path,
-          combinedPageBufferBudget(pagePathspec.length, args.maxBytesPerFile),
-        ),
+        {
+          ...buildDiffOutputGitOptions(
+            this.path,
+            combinedPageBufferBudget(pagePathspec.length, args.maxBytesPerFile),
+          ),
+          signal: args.signal,
+        },
       ),
     ]);
 
@@ -2221,7 +2307,10 @@ export class WorkspaceReads {
               ],
               pathspec,
             ),
-          buildDiffOutputGitOptions(this.path, args.maxBytesPerFile),
+          {
+            ...buildDiffOutputGitOptions(this.path, args.maxBytesPerFile),
+            signal: args.signal,
+          },
         );
         return [relativePath, result.stdout] as const;
       }),
@@ -2232,6 +2321,7 @@ export class WorkspaceReads {
   private async resolveTrackedDiffRange(
     target: WorkspaceDiffTarget,
     freshness: GitReadFreshness,
+    signal: AbortSignal | undefined,
   ): Promise<ResolvedTrackedDiffRange> {
     const diffBase = ["diff", "--no-ext-diff"];
     switch (target.type) {
@@ -2247,6 +2337,7 @@ export class WorkspaceReads {
         const mergeBaseRef = await this.resolveMergeBaseRef(
           freshness,
           target.mergeBaseBranch,
+          signal,
         );
         const rangeArgs =
           target.type === "branch_committed"

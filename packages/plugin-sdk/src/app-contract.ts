@@ -1089,9 +1089,10 @@ export interface PluginNavPanelRegistration {
   /**
    * Sidebar shown instead of the thread list while this panel's route is
    * active, in the same section sidebar as Settings, Plugins and Skills. BB
-   * keeps the navigation rail, top chrome and resize handle; in the top-list
-   * layout it adds a "Back to app" row and the panel title, and Back to app
-   * (Escape) returns to the last app page. Receives the page's current
+   * keeps the navigation rail, top chrome and resize handle, and names the
+   * sidebar region by the panel title for assistive technology; in the
+   * top-list layout it adds a "Back to app" row, and Back to app (Escape)
+   * returns to the last app page. Receives the page's current
    * subPath. Other routes keep their usual sidebar. A crash shows a crash
    * notice until the subPath or plugin generation changes.
    * Experimental: see docs/api_to_audit.md.
@@ -3336,6 +3337,11 @@ export interface ExperimentalComposerCommandSuggestion {
   origin: "builtin" | "project" | "user";
   description: string | null;
   argumentHint: string | null;
+  /**
+   * True for bb's own standalone commands, such as `/compact`, which run as
+   * soon as they are picked. Other commands insert so the user can add input.
+   */
+  submitOnSelect: boolean;
   /** The plugin that contributed the command; absent for the provider's own. */
   pluginId?: string;
 }
@@ -4196,7 +4202,7 @@ export interface PluginProviderIconRegistration {
   providerKind: "agent" | "machine" | "environment";
   /**
    * The provider this mark is for — the id bb knows the provider by (the
-   * provider declaration's id, e.g. `codex` or `acp-cursor`), not the plugin
+   * provider declaration's id, e.g. `codex` or `acp-grok`), not the plugin
    * id. Letters, digits, `-`, `_`.
    */
   providerId: string;

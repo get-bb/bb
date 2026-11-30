@@ -7,7 +7,7 @@ describe("provider logos", () => {
   it("serves the icon a plugin registered", async () => {
     await withTestHarness({}, async (harness) => {
       const response = await harness.app.request(
-        "/api/v1/system/providers/acp-cursor/logo",
+        "/api/v1/system/providers/acp-grok/logo",
       );
 
       expect(response.status).toBe(200);

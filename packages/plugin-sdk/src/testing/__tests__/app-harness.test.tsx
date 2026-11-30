@@ -1471,13 +1471,13 @@ describe("loadPluginApp", () => {
       definePluginApp((builder) => {
         builder.slots.experimental_providerIcon({
           providerKind: "agent",
-          providerId: "acp-cursor",
+          providerId: "acp-grok",
           icon: () => null,
         });
       }),
     );
     expect(captured.providerIcons).toHaveLength(1);
-    expect(captured.providerIcons[0]?.providerId).toBe("acp-cursor");
+    expect(captured.providerIcons[0]?.providerId).toBe("acp-grok");
     await expect(
       loadPluginApp(
         definePluginApp((builder) => {

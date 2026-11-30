@@ -248,7 +248,7 @@ describe("AgentSignInInstruction", () => {
     render(
       <p data-testid="instruction">
         <AgentSignInInstruction
-          agentName={overrides.agentName ?? "Cursor"}
+          agentName={overrides.agentName ?? "Grok Build"}
           view={{
             guide:
               url === null
@@ -269,10 +269,10 @@ describe("AgentSignInInstruction", () => {
   }
 
   it("names the website to sign in on", () => {
-    const line = renderInstruction("https://www.cursor.com/login");
+    const line = renderInstruction("https://www.grok.com/login");
 
-    expect(screen.getByRole("link", { name: "cursor.com" })).toBeTruthy();
-    expect(line.textContent).toBe("Sign in on cursor.com.");
+    expect(screen.getByRole("link", { name: "grok.com" })).toBeTruthy();
+    expect(line.textContent).toBe("Sign in on grok.com.");
   });
 
   it("names the website for paste sign-ins", () => {
@@ -443,14 +443,14 @@ describe("AgentStep progress", () => {
         setup: "connect",
       },
       agent("codex", { status: "install", canInstall: true }),
-      agent("cursor", { status: "ready", detail: "me@example.com · Pro" }),
+      agent("acp-grok", { status: "ready", detail: "me@example.com · Pro" }),
       agent("amp", { status: "update", detail: null, canInstall: true }),
     ]);
 
     expect(hasSubtitle("claude-code")).toBe(false);
     expect(hasSubtitle("pi")).toBe(false);
     expect(hasSubtitle("codex")).toBe(false);
-    expect(hasSubtitle("cursor")).toBe(true);
+    expect(hasSubtitle("acp-grok")).toBe(true);
     expect(hasSubtitle("amp")).toBe(true);
     within(
       document.querySelector<HTMLElement>('[data-agent-id="pi"]')!,
@@ -465,14 +465,14 @@ describe("AgentStep progress", () => {
   it("leaves a ready agent without account detail to its Ready label", () => {
     renderAgents([
       agent("claude-code", { status: "ready", detail: null }),
-      agent("cursor", { status: "ready", detail: "you@example.com · Pro" }),
+      agent("acp-grok", { status: "ready", detail: "you@example.com · Pro" }),
       { ...agent("pi", { status: "ready", detail: null }), setup: "connect" },
     ]);
 
     expect(hasSubtitle("claude-code")).toBe(false);
     within(rowOf("claude-code")).getByText("Ready");
     expect(screen.queryByText("Signed in")).toBeNull();
-    within(rowOf("cursor")).getByText("you@example.com · Pro");
+    within(rowOf("acp-grok")).getByText("you@example.com · Pro");
     expect(hasSubtitle("pi")).toBe(false);
     within(rowOf("pi")).getByText("Ready");
   });

@@ -126,7 +126,7 @@ These entries are startup-only:
 - `BB_HOST_DAEMON_PORT` and `BB_INHERITED_SKILLS_ROOTS`
 - `BB_LOG_LEVEL`,
   `BB_MANAGED_DEV_BUILTIN_PLUGIN_HOT_RELOAD`, `BB_MARKETPLACE_URL`,
-  `BB_PERF_DIAGNOSTICS`, `BB_POSTHOG_API_KEY`, `BB_QUERY_PLAN_AUDIT`, and
+  `BB_PERF_DIAGNOSTICS`, `BB_TELEMETRY_URL`, `BB_QUERY_PLAN_AUDIT`, and
   `BB_TELEMETRY`
 - `BB_SERVER_BIND_HOST`, `BB_SERVER_PORT`, and all `BB_FF_*` feature flags
 
@@ -355,18 +355,30 @@ lists what `bb project discover` and
 Every install gets the same guide. `GET /api/v1/system/setup-guide` stays for
 older apps and always returns `{ "variant": "new" }`.
 
-**Anonymous usage telemetry.** PostHog events carry a random install id, app
-version, install kind, platform, OS release, architecture, and Node version.
-Every event sets `$process_person_profile: false`, so PostHog keeps no person
-profile for an install.
-The server sends events such as `app_started`, `telemetry_disabled`, `thread_created`,
-`user_message_sent`, and `plugin_installed`. The app reports setup-guide and
+**Anonymous usage telemetry.** The server batches events to
+`BB_TELEMETRY_URL` (default `https://getbb.app/api/telemetry/v1/batch`, bb's
+telemetry Worker in `apps/telemetry`), about once a minute and at shutdown. The
+Worker checks each batch, adds approximate location (country, region, city)
+from Cloudflare without passing on the IP address, and forwards it to PostHog
+with `$process_person_profile: false`, so PostHog keeps no person profile for
+an install. Batches carry a random install id, app version, install kind,
+platform, OS release, architecture, and Node version. The id lives in
+`telemetry-id-v2` in the data directory; the older `telemetry-id` is no longer
+read. Unsent telemetry waits in `telemetry-outbox.json` in the data directory
+(not `bb.db`) and is sent on the next start; opting out deletes it.
+Threads and messages are counted, not sent one by one: the counts go out as
+`usage_counts` events, one per period, provider, and initiator, with
+`threads_created`, `messages_sent`, `period` (the bucket length, now `day`), and
+`period_start` (UTC). A period is sent once it is over, or at shutdown for the
+period so far.
+The server sends events such as `app_started`, `telemetry_disabled`, and
+`plugin_installed`. The app reports setup-guide and
 first-send events through `POST /api/v1/system/telemetry/events`
 (`sdk.system.experimental_recordTelemetryEvent`), such as `onboarding_started`,
 `onboarding_step_reached`, `onboarding_step_completed`,
 `onboarding_step_skipped`, `onboarding_finished`, `onboarding_agent_state`,
-`onboarding_sign_in`, `onboarding_left`, `onboarding_error`, `new_thread_submit` (started,
-accepted, or failed),
+`onboarding_sign_in`, `onboarding_left`, `onboarding_error`, `new_thread_submit` (failed
+submits only),
 `plugin_creation_started` (no properties; sent when you choose New plugin in
 the app or run `bb plugin new`, so it records intent, not a finished plugin),
 and `release_notes_opened` from Settings → Updates (`view` `inline` when the
@@ -472,9 +484,8 @@ route accepts only allow-listed events and values, plus a
 `release_version` of digits and dots (such as `0.47.0`): no custom provider ids,
 account details, prompts, release-note text, project or file names, terminal
 output, error messages, or session ids. Sign-in `exited` means the command exited before
-readiness was observed, not that authentication succeeded; `new_thread_submit`
-`accepted` means the thread was created, not that the provider answered.
-By default (`BB_FF_INITIATOR_TELEMETRY=false` turns it off), `thread_created` and `user_message_sent` also carry
+readiness was observed, not that authentication succeeded.
+By default (`BB_FF_INITIATOR_TELEMETRY=false` turns it off), `usage_counts` events are also split by
 `initiator`: `user`, `agent`, `automation` (started by the automations
 plugin), `plugin` (any other plugin), or `system` (bb's own retries and follow-ups). Sends from a plugin carry its ID (the plugin SDK adds `originPluginId`), so automation
 runs into an existing thread report `automation`. `bb thread spawn` run inside a thread
@@ -762,8 +773,9 @@ bb plugin config provider-acp set customAgents '[
 
 Each entry needs `id` (lowercase letters, digits, and dashes), `displayName`,
 and `command`. bb derives the provider id `acp-<id>`, which never changes once
-a thread has used it. `cursor` is reserved; an entry with an id bb lists only
-where the agent is installed (`opencode`, `omp`, `grok`, `hermes-agent`)
+a thread has used it. `grok` is reserved; an entry with an id bb lists only
+where the agent is installed (`opencode`, `omp`, `hermes-agent`,
+`antigravity`, `fx`)
 replaces the shipped agent and keeps its `nativeSkillRoots` unless it sets its
 own. Optional fields: `args`, `env`, `cwd`, `modelCli` (CLI model listing and
 selection), `reasoningCli` (launch-time reasoning flags), `nativeReasoning`
@@ -771,8 +783,8 @@ selection), `reasoningCli` (launch-time reasoning flags), `nativeReasoning`
 (`{"user": [...], "project": [...]}` relative paths; an entry is a path or
 `{"path": ..., "recursive": true, "ancestors": true}`), `permissionCli`
 (permission-mode launch flags), `supportsManualCompaction` (bb hides
-`/compact` otherwise), `providerUsage`, and `dialect` (`cursor`, `opencode`,
-`omp`, or `grok`).
+`/compact` otherwise), `providerUsage`, and `dialect` (`grok`, `opencode`,
+`omp`, or `fx`).
 
 Changes apply immediately, with no restart. A custom agent's command is local
 code execution and only works with a co-located daemon. The `customAcpAgents`
@@ -804,8 +816,8 @@ restart bb. `bb-app config list` prints the entries.
 }
 ```
 
-`providerId` accepts `codex`, `claude-code`, `pi`, `acp-cursor`, or any
-`acp-*` provider id. `displayName` is optional. bb skips an invalid entry with
+`providerId` accepts `codex`, `claude-code`, `pi`, or any `acp-*` provider
+id. `displayName` is optional. bb skips an invalid entry with
 a warning. Entries appear after the provider's own catalog in the model picker
 and `bb provider models`; the provider catalog wins on an id collision, and
 `streamerMode` hides them. An entry only makes the id selectable:
@@ -865,20 +877,21 @@ bb also indexes each provider's native skill roots for that provider's `/`
 menu, the Skills page, and `bb skill list`. The shipped provider plugins
 declare:
 
-| Provider     | User roots                                                                                               | Project roots                                                                                                |
-| ------------ | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Codex        | `~/.agents/skills`, `$CODEX_HOME/skills`                                                                 | `.agents/skills` from the repository root to the current directory, plus `.codex/skills`                     |
-| Claude Code  | `$CLAUDE_CONFIG_DIR/skills` or `~/.claude/skills`, plus enabled plugin skills                            | `.claude/skills` from the repository root to the current directory, plus enabled plugin skills               |
-| Pi           | `~/.pi/agent/skills`, `~/.agents/skills`                                                                 | `.pi/skills` in the workspace; `.agents/skills` from the repository root to the current directory            |
-| Cursor       | `~/.cursor/skills`, `~/.agents/skills`, `~/.claude/skills`, `~/.codex/skills`                            | The same four roots in the workspace                                                                         |
-| OpenCode     | `~/.config/opencode/skills`, `~/.claude/skills`, `~/.agents/skills`                                      | `.opencode/skills`, `.claude/skills`, and `.agents/skills` from the repository root to the current directory |
-| omp          | The active `~/.omp/.../agent` roots and supported Pi, Agents, Claude, Codex, and OpenCode roots          | `.omp/skills` and the supported compatibility roots from the repository root to the current directory        |
-| Grok Build   | `$GROK_HOME/skills` or `~/.grok/skills`, plus `~/.agents/skills`, `~/.claude/skills`, `~/.cursor/skills` | The same four roots from the repository root to the current directory                                        |
-| Hermes Agent | `$HERMES_HOME/skills` or `~/.hermes/skills`                                                              | None                                                                                                         |
+| Provider     | User roots                                                                                                                                    | Project roots                                                                                                                                                                                    |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Codex        | `~/.agents/skills`, `$CODEX_HOME/skills`                                                                                                      | `.agents/skills` from the repository root to the current directory, plus `.codex/skills`                                                                                                         |
+| Claude Code  | `$CLAUDE_CONFIG_DIR/skills` or `~/.claude/skills`, plus enabled plugin skills                                                                 | `.claude/skills` from the repository root to the current directory, plus enabled plugin skills                                                                                                   |
+| Pi           | `~/.pi/agent/skills`, `~/.agents/skills`                                                                                                      | `.pi/skills` in the workspace; `.agents/skills` from the repository root to the current directory                                                                                                |
+| OpenCode     | `~/.config/opencode/skills`, `~/.claude/skills`, `~/.agents/skills`                                                                           | `.opencode/skills`, `.claude/skills`, and `.agents/skills` from the repository root to the current directory                                                                                     |
+| omp          | The active `~/.omp/.../agent` roots and supported Pi, Agents, Claude, Codex, and OpenCode roots                                               | `.omp/skills` and the supported compatibility roots from the repository root to the current directory                                                                                            |
+| Grok Build   | `$GROK_HOME/skills` or `~/.grok/skills`, plus `~/.agents/skills`, `~/.claude/skills`, `~/.cursor/skills`                                      | The same four roots from the repository root to the current directory                                                                                                                            |
+| Hermes Agent | `$HERMES_HOME/skills` or `~/.hermes/skills`                                                                                                   | None                                                                                                                                                                                             |
+| Antigravity  | `~/.gemini/config/skills`, `~/.gemini/skills`, `~/.agents/skills`                                                                             | `.agents/skills` and `.agent/skills` from the repository root to the current directory                                                                                                           |
+| fx           | `$FX_HOME/skills` or `~/.fx/skills`, `~/.agents/skills`, `~/.claude/skills`, `~/.claw/skills`, `~/.codex/skills`, `~/.config/opencode/skills` | `.fx/skills`, `skills`, `.agents/skills`, `.claude/skills`, `.claw/skills`, `.codex/skills`, `.opencode/skills` in every folder from the current directory up to home, or up to `/` outside home |
 
 OpenCode also uses `$OPENCODE_CONFIG_DIR/skills`. Pi and omp use
 `$PI_CODING_AGENT_DIR`; omp selects its profile with `$OMP_PROFILE` or
-`$PI_PROFILE`. Cursor and Hermes roots are scanned recursively, and Pi finds
+`$PI_PROFILE`. Grok Build and Hermes roots are scanned recursively, and Pi finds
 skills at any depth under its roots. Pi settings
 and packages, omp's `skills.customDirectories`, Hermes' `skills.external_dirs`,
 and Grok's `[skills].paths` in `config.toml` add paths; Grok also reads enabled
@@ -1764,9 +1777,10 @@ provider child. Recordings can contain secrets; redact them with
 [provider-bridge-protocol.md](provider-bridge-protocol.md) and
 [debugging-and-qa.md](debugging-and-qa.md).
 
-App production builds cache React Compiler output at
+App builds, the app dev server, and app tests cache React Compiler output at
 `<git-common-dir>/bb-cache/react-compiler`; it has no configuration and can be
-deleted while no build runs.
+deleted while none of them runs. At most once a day, the first of them to start
+removes entries written more than 30 days ago, in a background process.
 
 Desktop Settings → Server → **Show This Mac** (or **Show This Computer** off macOS)
 defaults to checked and is disabled while This Mac/Computer is selected.

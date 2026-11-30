@@ -49,7 +49,7 @@ describe("recorded fixtures", () => {
   it("has every matrix provider", () => {
     const providers = new Set(cells.map((cell) => cell.provider));
     expect([...providers].sort()).toEqual([
-      "acp-cursor",
+      "acp-grok",
       "claude-code",
       "codex",
       "pi",
@@ -245,12 +245,12 @@ describe("old-leg pre-check", () => {
 
   it("admits an old checkout that only has the legacy bridge path the launch would resolve", () => {
     const root = fakeCheckout(["plugins/provider-acp/src/bridge/bridge.ts"]);
-    expect(missingBridgeModule(root, "acp-cursor")).toBeNull();
+    expect(missingBridgeModule(root, "acp-grok")).toBeNull();
   });
 
   it("reports the current path when neither it nor a legacy path exists", () => {
     const root = fakeCheckout([]);
-    expect(missingBridgeModule(root, "acp-cursor")).toBe(
+    expect(missingBridgeModule(root, "acp-grok")).toBe(
       "plugins/provider-acp/src/host.ts",
     );
   });

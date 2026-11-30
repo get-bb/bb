@@ -6,11 +6,12 @@ export const PROVIDER_IDS = [
   "claude-code",
   "codex",
   "pi",
-  "acp-cursor",
   "acp-opencode",
   "acp-omp",
   "acp-grok",
   "acp-hermes-agent",
+  "acp-antigravity",
+  "acp-fx",
 ] as const;
 export type ProviderId = (typeof PROVIDER_IDS)[number];
 
@@ -27,6 +28,7 @@ export const NATIVE_ROOT_ENV_KEYS = [
   "GROK_CLAUDE_SKILLS_ENABLED",
   "GROK_CURSOR_SKILLS_ENABLED",
   "HERMES_HOME",
+  "FX_HOME",
 ] as const;
 export type NativeRootEnvKey = (typeof NATIVE_ROOT_ENV_KEYS)[number];
 export type FixtureEnv = Partial<Record<NativeRootEnvKey, string>>;
@@ -48,6 +50,7 @@ export interface FixtureVariant {
   variant: string;
   env: (paths: FixturePaths) => FixtureEnv;
   build: (paths: FixturePaths) => Promise<void>;
+  home?: (paths: FixturePaths) => string;
   expected: { workspace: ExpectedNames; userOnly: ExpectedNames };
 }
 
@@ -662,76 +665,6 @@ function piVariant(
   };
 }
 
-const CURSOR_DIRS = [".cursor", ".agents", ".claude", ".codex"] as const;
-
-async function buildCursor(paths: FixturePaths): Promise<void> {
-  const { home, workspace, cwd } = paths;
-  await writeSkill(path.join(cwd, ".agents", "skills"), "cwd-agents-skill");
-  await symlinkDir(
-    path.join("..", ".agents", "skills"),
-    path.join(cwd, ".cursor", "skills"),
-  );
-  await writeSkill(path.join(cwd, ".claude", "skills"), "cwd-claude-skill");
-  await writeSkill(path.join(cwd, ".codex", "skills"), "cwd-codex-skill");
-  await writeSkill(
-    path.join(cwd, ".agents", "skills", "team"),
-    "nested-agents-skill",
-  );
-  await writeSkill(
-    path.join(workspace, ".cursor", "skills"),
-    "ws-cursor-skill",
-  );
-  for (const dir of CURSOR_DIRS) {
-    await writeSkill(
-      path.join(home, dir, "skills"),
-      `home-${dir.slice(1)}-skill`,
-    );
-  }
-  await writeSkill(
-    path.join(home, ".cursor", "skills", "team"),
-    "home-nested-cursor-skill",
-  );
-}
-
-const CURSOR_USER_NAMES = CURSOR_DIRS.map(
-  (dir) => `home-${dir.slice(1)}-skill`,
-);
-const CURSOR_PROJECT_NAMES = [
-  "cwd-agents-skill",
-  "cwd-claude-skill",
-  "cwd-codex-skill",
-  "nested-agents-skill",
-];
-const CURSOR_USER_NAMES_NESTED = ["home-nested-cursor-skill"];
-const CURSOR_REPO_ROOT_NAMES = ["ws-cursor-skill"];
-const CURSOR_ABSENT: string[] = [];
-
-const CURSOR_VARIANT: FixtureVariant = {
-  providerId: "acp-cursor",
-  variant: "default",
-  env: () => ({}),
-  build: buildCursor,
-  expected: {
-    workspace: {
-      present: [
-        ...CURSOR_PROJECT_NAMES,
-        ...CURSOR_REPO_ROOT_NAMES,
-        ...CURSOR_USER_NAMES,
-        ...CURSOR_USER_NAMES_NESTED,
-      ],
-      absent: CURSOR_ABSENT,
-    },
-    userOnly: {
-      present: [...CURSOR_USER_NAMES, ...CURSOR_USER_NAMES_NESTED],
-      absent: [
-        ...CURSOR_ABSENT,
-        ...CURSOR_PROJECT_NAMES,
-        ...CURSOR_REPO_ROOT_NAMES,
-      ],
-    },
-  },
-};
-
 interface OpenCodeDirs {
   configDir: string;
   customConfigDir: string | null;
@@ -1259,51 +1192,6 @@ function grokSymlinkVariant(
   };
 }
 
-async function buildCursorSymlinkBoundary(paths: FixturePaths): Promise<void> {
-  const { root, home, workspace, cwd } = paths;
-  await writeSkill(path.join(cwd, ".codex", "skills"), "cwd-codex-skill");
-  await writeSkill(path.join(home, ".cursor", "skills"), "home-cursor-skill");
-  await writeLinkedSkillsRoot(
-    path.join(cwd, ".cursor", "skills"),
-    path.join(cwd, "shared", "cursor-skills"),
-    "linked-cwd-cursor-skill",
-  );
-  await writeLinkedSkillsRoot(
-    path.join(cwd, ".agents", "skills"),
-    path.join(workspace, "shared", "agents-skills"),
-    "linked-repo-agents-skill",
-  );
-  await writeLinkedSkillsRoot(
-    path.join(cwd, ".claude", "skills"),
-    path.join(root, "outside", "claude-skills"),
-    "escaped-claude-skill",
-  );
-}
-const CURSOR_SYMLINK_PROJECT = [
-  "cwd-codex-skill",
-  "linked-cwd-cursor-skill",
-  "linked-repo-agents-skill",
-];
-const CURSOR_SYMLINK_USER = ["home-cursor-skill"];
-const CURSOR_SYMLINK_ABSENT = ["escaped-claude-skill"];
-
-const CURSOR_SYMLINK_VARIANT: FixtureVariant = {
-  providerId: "acp-cursor",
-  variant: "symlink-boundary",
-  env: () => ({}),
-  build: buildCursorSymlinkBoundary,
-  expected: {
-    workspace: {
-      present: [...CURSOR_SYMLINK_PROJECT, ...CURSOR_SYMLINK_USER],
-      absent: CURSOR_SYMLINK_ABSENT,
-    },
-    userOnly: {
-      present: CURSOR_SYMLINK_USER,
-      absent: [...CURSOR_SYMLINK_ABSENT, ...CURSOR_SYMLINK_PROJECT],
-    },
-  },
-};
-
 async function buildHermes(
   paths: FixturePaths,
   hermesDir: string,
@@ -1345,6 +1233,238 @@ function hermesVariant(
     build: (paths) =>
       buildHermes(paths, hermesDirFor(paths), externalDirsYamlFor(paths)),
     expected: { workspace: names, userOnly: names },
+  };
+}
+
+async function buildAntigravity(paths: FixturePaths): Promise<void> {
+  const { root, home, workspace, cwd } = paths;
+  await writeSkill(path.join(cwd, ".agents", "skills"), "cwd-agents-skill");
+  await writeSkill(path.join(cwd, ".agent", "skills"), "cwd-agent-skill");
+  await writeSkill(
+    path.join(workspace, ".agents", "skills"),
+    "ws-agents-skill",
+  );
+  await writeSkill(
+    path.join(workspace, "packages", ".agent", "skills"),
+    "pkg-agent-skill",
+  );
+  await writeSkill(
+    path.join(workspace, ".agents", "skills", "nested"),
+    "nested-agents-skill",
+  );
+  await writeSkill(path.join(root, ".agents", "skills"), "above-root-skill");
+  await writeSkill(path.join(cwd, ".claude", "skills"), "cwd-claude-skill");
+  await writeSkill(
+    path.join(home, ".gemini", "config", "skills"),
+    "gemini-config-skill",
+  );
+  await writeSkill(path.join(home, ".gemini", "skills"), "gemini-home-skill");
+  await writeSkill(path.join(home, ".agents", "skills"), "home-agents-skill");
+  await writeSkill(path.join(home, ".claude", "skills"), "home-claude-skill");
+  const userPlugins = path.join(home, ".gemini", "config", "plugins");
+  await writeJson(path.join(userPlugins, "team", "plugin.json"), {});
+  await writeSkill(path.join(userPlugins, "team", "skills"), "plugin-skill");
+  await writeJson(
+    path.join(userPlugins, "dotted", ".antigravity-plugin", "plugin.json"),
+    {},
+  );
+  await writeSkill(
+    path.join(userPlugins, "dotted", "skills"),
+    "dotted-plugin-skill",
+  );
+  await writeJson(path.join(userPlugins, "switched-off", "plugin.json"), {});
+  await writeSkill(
+    path.join(userPlugins, "switched-off", "skills"),
+    "switched-off-plugin-skill",
+  );
+  await writeJson(path.join(userPlugins, "ships-off", "plugin.json"), {
+    disabled: true,
+  });
+  await writeSkill(
+    path.join(userPlugins, "ships-off", "skills"),
+    "ships-off-plugin-skill",
+  );
+  await writeSkill(
+    path.join(userPlugins, "no-manifest", "skills"),
+    "no-manifest-plugin-skill",
+  );
+  await writeJson(path.join(home, ".gemini", "config", "config.json"), {
+    plugins: { "switched-off": { enabled: false } },
+  });
+  await writeJson(
+    path.join(home, ".gemini", "plugins", "legacy", "plugin.json"),
+    {},
+  );
+  await writeSkill(
+    path.join(home, ".gemini", "plugins", "legacy", "skills"),
+    "legacy-plugin-skill",
+  );
+  await writeJson(
+    path.join(home, ".agents", "plugins", "agents", "plugin.json"),
+    {},
+  );
+  await writeSkill(
+    path.join(home, ".agents", "plugins", "agents", "skills"),
+    "home-agents-plugin-skill",
+  );
+  await writeJson(
+    path.join(workspace, ".agents", "plugins", "repo", "plugin.json"),
+    {},
+  );
+  await writeSkill(
+    path.join(workspace, ".agents", "plugins", "repo", "skills"),
+    "ws-plugin-skill",
+  );
+  await writeJson(
+    path.join(cwd, ".agent", "plugins", "local", "plugin.json"),
+    {},
+  );
+  await writeSkill(
+    path.join(cwd, ".agent", "plugins", "local", "skills"),
+    "cwd-plugin-skill",
+  );
+}
+
+const ANTIGRAVITY_PROJECT_NAMES = [
+  "cwd-agents-skill",
+  "cwd-agent-skill",
+  "ws-agents-skill",
+  "pkg-agent-skill",
+  "ws-plugin-skill",
+  "cwd-plugin-skill",
+];
+const ANTIGRAVITY_USER_NAMES = [
+  "gemini-config-skill",
+  "gemini-home-skill",
+  "home-agents-skill",
+  "plugin-skill",
+  "dotted-plugin-skill",
+  "legacy-plugin-skill",
+];
+const ANTIGRAVITY_ABSENT = [
+  "nested-agents-skill",
+  "above-root-skill",
+  "cwd-claude-skill",
+  "home-claude-skill",
+  "switched-off-plugin-skill",
+  "ships-off-plugin-skill",
+  "no-manifest-plugin-skill",
+  "home-agents-plugin-skill",
+];
+
+const ANTIGRAVITY_VARIANT: FixtureVariant = {
+  providerId: "acp-antigravity",
+  variant: "default",
+  env: () => ({}),
+  build: buildAntigravity,
+  expected: {
+    workspace: {
+      present: [...ANTIGRAVITY_PROJECT_NAMES, ...ANTIGRAVITY_USER_NAMES],
+      absent: ANTIGRAVITY_ABSENT,
+    },
+    userOnly: {
+      present: ANTIGRAVITY_USER_NAMES,
+      absent: [...ANTIGRAVITY_ABSENT, ...ANTIGRAVITY_PROJECT_NAMES],
+    },
+  },
+};
+
+async function buildFx(paths: FixturePaths): Promise<void> {
+  const { root, home, workspace, cwd } = paths;
+  await writeSkill(path.join(home, ".fx", "skills"), "fx-home-skill");
+  await writeSkill(path.join(root, "fx-home", "skills"), "fx-env-home-skill");
+  await writeSkill(path.join(home, ".agents", "skills"), "home-agents-skill");
+  await writeSkill(path.join(home, ".claude", "skills"), "home-claude-skill");
+  await writeSkill(path.join(home, ".claw", "skills"), "home-claw-skill");
+  await writeSkill(path.join(home, ".codex", "skills"), "home-codex-skill");
+  await writeSkill(
+    path.join(home, ".config", "opencode", "skills"),
+    "home-opencode-skill",
+  );
+  await writeSkill(path.join(home, "skills"), "home-bare-skill");
+  await writeSkill(
+    path.join(home, ".opencode", "skills"),
+    "home-dot-opencode-skill",
+  );
+  await writeSkill(
+    path.join(home, ".agents", "skills", "group"),
+    "home-nested-skill",
+  );
+  await writeSkill(path.join(workspace, ".fx", "skills"), "ws-fx-skill");
+  await writeSkill(path.join(workspace, "skills"), "ws-bare-skill");
+  await writeSkill(
+    path.join(workspace, ".agents", "skills"),
+    "ws-agents-skill",
+  );
+  await writeSkill(
+    path.join(workspace, ".claude", "skills"),
+    "ws-claude-skill",
+  );
+  await writeSkill(path.join(workspace, ".claw", "skills"), "ws-claw-skill");
+  await writeSkill(path.join(workspace, ".codex", "skills"), "ws-codex-skill");
+  await writeSkill(
+    path.join(workspace, ".opencode", "skills"),
+    "ws-opencode-skill",
+  );
+  await writeSkill(
+    path.join(workspace, ".agents", "skills", "group"),
+    "ws-nested-skill",
+  );
+  await writeSkill(
+    path.join(workspace, "packages", ".agents", "skills"),
+    "pkg-agents-skill",
+  );
+  await writeSkill(path.join(cwd, ".fx", "skills"), "cwd-fx-skill");
+  await writeSkill(path.join(cwd, "skills"), "cwd-bare-skill");
+}
+
+const FX_PROJECT_NAMES = [
+  "ws-fx-skill",
+  "ws-bare-skill",
+  "ws-agents-skill",
+  "ws-claude-skill",
+  "ws-claw-skill",
+  "ws-codex-skill",
+  "ws-opencode-skill",
+  "pkg-agents-skill",
+  "cwd-fx-skill",
+  "cwd-bare-skill",
+];
+const FX_SHARED_USER_NAMES = [
+  "home-agents-skill",
+  "home-claude-skill",
+  "home-claw-skill",
+  "home-codex-skill",
+  "home-opencode-skill",
+];
+const FX_ABSENT = [
+  "home-bare-skill",
+  "home-dot-opencode-skill",
+  "home-nested-skill",
+  "ws-nested-skill",
+];
+
+function fxVariant(
+  variant: string,
+  env: (paths: FixturePaths) => FixtureEnv,
+  fxHomeName: string,
+  otherFxHomeName: string,
+): FixtureVariant {
+  const userNames = [...FX_SHARED_USER_NAMES, fxHomeName];
+  const absent = [...FX_ABSENT, otherFxHomeName];
+  return {
+    providerId: "acp-fx",
+    variant,
+    env,
+    build: buildFx,
+    home: (paths) => paths.root,
+    expected: {
+      workspace: { present: [...FX_PROJECT_NAMES, ...userNames], absent },
+      userOnly: {
+        present: userNames,
+        absent: [...absent, ...FX_PROJECT_NAMES],
+      },
+    },
   };
 }
 
@@ -1390,7 +1510,6 @@ export const FIXTURE_VARIANTS: readonly FixtureVariant[] = [
     (paths) => ({ PI_CODING_AGENT_DIR: path.join(paths.root, "pi-agent") }),
     true,
   ),
-  CURSOR_VARIANT,
   openCodeVariant(
     "default",
     (paths) => ({
@@ -1481,7 +1600,6 @@ export const FIXTURE_VARIANTS: readonly FixtureVariant[] = [
     present: GROK_SYMLINK_CWD_PROJECT,
     absent: [],
   }),
-  CURSOR_SYMLINK_VARIANT,
   hermesVariant(
     "default",
     (paths) => path.join(paths.home, ".hermes"),
@@ -1502,5 +1620,13 @@ export const FIXTURE_VARIANTS: readonly FixtureVariant[] = [
     (paths) =>
       `skills:\n  external_dirs: ${path.join(paths.root, "hermes-external")}\n`,
     ["top-hermes-skill", "nested-hermes-skill", "hermes-external-skill"],
+  ),
+  ANTIGRAVITY_VARIANT,
+  fxVariant("default", () => ({}), "fx-home-skill", "fx-env-home-skill"),
+  fxVariant(
+    "fx-home",
+    (paths) => ({ FX_HOME: path.join(paths.root, "fx-home") }),
+    "fx-env-home-skill",
+    "fx-home-skill",
   ),
 ];
