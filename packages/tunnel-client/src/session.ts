@@ -4,6 +4,7 @@ import {
   type RequestOptions,
 } from "node:http";
 import { request as httpsRequest } from "node:https";
+import { COMPRESSIBLE_CONTENT_TYPE_REGEX } from "hono/utils/compress";
 import { WebSocket as NodeWebSocket } from "ws";
 import {
   HEARTBEAT_REQUEST,
@@ -74,6 +75,18 @@ function responseHeaderPairs(response: IncomingMessage): HeaderPair[] {
     }
   }
   return headers;
+}
+
+function isCompressibleBody(response: IncomingMessage): boolean {
+  const encoding = response.headers["content-encoding"];
+  if (encoding !== undefined && encoding.trim().toLowerCase() !== "identity") {
+    return false;
+  }
+  const contentType = response.headers["content-type"];
+  return (
+    contentType !== undefined &&
+    COMPRESSIBLE_CONTENT_TYPE_REGEX.test(contentType)
+  );
 }
 
 function isInitialThreadLoad(path: string): boolean {
@@ -200,7 +213,11 @@ export class TunnelSession {
         tunnel.terminate();
         return;
       }
-      this.sendRaw(HEARTBEAT_REQUEST, Buffer.byteLength(HEARTBEAT_REQUEST));
+      this.sendRaw(
+        HEARTBEAT_REQUEST,
+        Buffer.byteLength(HEARTBEAT_REQUEST),
+        true,
+      );
     }, HEARTBEAT_INTERVAL_MS);
 
     tunnel.on("message", (data: Buffer, isBinary: boolean) => {
@@ -252,7 +269,11 @@ export class TunnelSession {
     this.setRemoteClients(Math.max(0, this.remoteClientCount + delta));
   }
 
-  private send(frame: Frame, compress = true): void {
+  private send(frame: Frame): void {
+    this.sendFrame(frame, true);
+  }
+
+  private sendFrame(frame: Frame, compress: boolean): void {
     if (this.options.tunnel.readyState === NodeWebSocket.OPEN) {
       const encoded = encodeFrame(frame);
       this.sendRaw(encoded, encoded.byteLength, compress);
@@ -273,7 +294,7 @@ export class TunnelSession {
   private sendRaw(
     data: string | Uint8Array,
     byteLength: number,
-    compress = true,
+    compress: boolean,
   ): void {
     this.options.tunnel.send(data, { compress });
     this.bytesSent += byteLength;
@@ -455,14 +476,15 @@ export class TunnelSession {
         status: res.statusCode ?? 502,
         headers: respHeaders,
       });
-      const compressBody = res.headers["content-encoding"] === undefined;
+      const compressBody = isCompressibleBody(res);
       let responseBytes = 0;
       for await (const chunk of res) {
         const value =
           chunk instanceof Uint8Array ? chunk : Buffer.from(String(chunk));
         responseBytes += value.byteLength;
-        for (const frame of chunkBody(streamId, value))
-          this.send(frame, compressBody);
+        for (const frame of chunkBody(streamId, value)) {
+          this.sendFrame(frame, compressBody);
+        }
         await this.waitForSendBuffer(stream.abort.signal);
       }
       this.send({ type: "body-end", streamId });

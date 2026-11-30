@@ -26,7 +26,8 @@ function port(server: Server | WebSocketServer): number {
 beforeAll(async () => {
   origin = createServer((request, response) => {
     const headers: Record<string, string> = {
-      "content-type": "application/json",
+      "content-type":
+        request.url === "/image" ? "image/png" : "application/json",
     };
     if (request.url === "/encoded") headers["content-encoding"] = "br";
     response.writeHead(200, headers);
@@ -109,6 +110,21 @@ describe("tunnel send compression", () => {
         streamId: 1,
         method: "GET",
         path: "/encoded",
+        headers: [],
+        hasBody: false,
+      },
+      "body-end",
+    );
+    expect(bytes).toBeGreaterThan(PAYLOAD_BYTES);
+  });
+
+  it("sends an incompressible content type uncompressed", async () => {
+    const bytes = await relayWireBytes(
+      {
+        type: "open-http",
+        streamId: 7,
+        method: "GET",
+        path: "/image",
         headers: [],
         hasBody: false,
       },
