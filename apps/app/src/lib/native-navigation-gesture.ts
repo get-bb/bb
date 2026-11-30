@@ -8,12 +8,13 @@ export interface NativeNavigationGestureGuards {
   right: boolean;
 }
 
-export const UNGUARDED_NAVIGATION_EDGES: NativeNavigationGestureGuards = {
-  left: false,
-  right: false,
-};
+export const NO_NATIVE_NAVIGATION_GESTURE_GUARDS: NativeNavigationGestureGuards =
+  {
+    left: false,
+    right: false,
+  };
 
-let guards = UNGUARDED_NAVIGATION_EDGES;
+let guards = NO_NATIVE_NAVIGATION_GESTURE_GUARDS;
 
 export function nativeNavigationGestureGuards(): NativeNavigationGestureGuards {
   return guards;
