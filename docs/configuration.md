@@ -1189,8 +1189,12 @@ plugin's rules. The app adds the attribute to every element labeled
 
 SQLite WAL checkpoints for `bb.db` and plugin `data.db` files run off the
 server's main thread. A background worker thread opens its own connection to
-each database and runs `wal_checkpoint(PASSIVE)` every 100 ms, and right away again while the WAL holds 4,096 frames or more
-and is still growing; the server's own connections set
+each database. Every 100 ms it reads the WAL index header and runs
+`wal_checkpoint(PASSIVE)` once the WAL holds 1,000 frames the database file
+lacks, the same point SQLite's default autocheckpoint would; it checkpoints
+right away again while the WAL holds 4,096 frames or more and is still
+growing. Small commits therefore cost no fsync until 1,000 frames accumulate.
+The server's own connections set
 `wal_autocheckpoint=0`, so a commit no longer copies the WAL into the
 database file and fsyncs it. If sustained writes grow the WAL past 16,384
 frames across two worker passes, the server checkpoints the small remaining

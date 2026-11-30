@@ -109,6 +109,40 @@ describe("startWalCheckpointer", () => {
     });
   });
 
+  it("leaves a WAL alone until it holds a thousand frames the database lacks", async () => {
+    await withDatabase(async (db, path) => {
+      const checkpointer = startWalCheckpointer({
+        logger: new CapturingLogger(),
+      });
+      try {
+        checkpointer.attach(db.$client);
+        await checkpointer.checkpoint(db.$client);
+        const insert = db.$client.prepare(
+          `INSERT INTO blobs (body) VALUES (randomblob(${PAGE_SIZE / 2}))`,
+        );
+        insert.run();
+        const restartsBefore = walRestartCount(path);
+        for (let commit = 0; commit < 20; commit += 1) {
+          insert.run();
+          await new Promise<void>((resolve) => setTimeout(resolve, 25));
+        }
+        expect(walRestartCount(path)).toBe(restartsBefore);
+
+        const deadline = performance.now() + 10_000;
+        while (
+          walRestartCount(path) === restartsBefore &&
+          performance.now() < deadline
+        ) {
+          insert.run();
+          await new Promise<void>((resolve) => setImmediate(resolve));
+        }
+        expect(walRestartCount(path)).toBeGreaterThan(restartsBefore);
+      } finally {
+        await checkpointer.stop();
+      }
+    });
+  });
+
   it("waits out a reader that pins the WAL instead of asking the main thread to checkpoint", async () => {
     await withDatabase(async (db, path) => {
       const logger = new CapturingLogger();
