@@ -21,20 +21,23 @@ const indexEntry = z.object({
   time: z.number(),
 });
 
-async function listFiles(directory: string) {
+async function unlessMissing<T>(read: Promise<T>) {
   try {
-    const entries = await readdir(directory, {
-      recursive: true,
-      withFileTypes: true,
-    });
-    return entries
-      .filter((entry) => entry.isFile())
-      .map((entry) => join(entry.parentPath, entry.name));
+    return await read;
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "ENOENT")
-      return [];
+      return null;
     throw error;
   }
+}
+
+async function listFiles(directory: string) {
+  const entries = await unlessMissing(
+    readdir(directory, { recursive: true, withFileTypes: true }),
+  );
+  return (entries ?? [])
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name));
 }
 
 function bucketEntries(contents: string) {
@@ -55,7 +58,9 @@ export async function pruneCompilerCache(directory: string, now: number) {
   const live = new Set<string>();
   let removedEntries = 0;
   for (const bucket of await listFiles(join(directory, "index-v5"))) {
-    const entries = bucketEntries(await readFile(bucket, "utf8"));
+    const contents = await unlessMissing(readFile(bucket, "utf8"));
+    if (contents === null) continue;
+    const entries = bucketEntries(contents);
     if (entries.every((entry) => entry.time < cutoff)) {
       await rm(bucket, { force: true });
       removedEntries++;
@@ -70,7 +75,9 @@ export async function pruneCompilerCache(directory: string, now: number) {
   for (const file of await listFiles(contentDirectory)) {
     const [algorithm, ...digest] = relative(contentDirectory, file).split(sep);
     const integrity = `${algorithm}-${Buffer.from(digest.join(""), "hex").toString("base64")}`;
-    if (live.has(integrity) || (await stat(file)).mtimeMs >= cutoff) continue;
+    if (live.has(integrity)) continue;
+    const stored = await unlessMissing(stat(file));
+    if (!stored || stored.mtimeMs >= cutoff) continue;
     await rm(file, { force: true });
     removedContent++;
   }

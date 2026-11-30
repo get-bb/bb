@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm, stat, utimes } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,7 +24,7 @@ async function temporaryCache() {
   return mkdtemp(resolve(temporary, "react-compiler-prune-test-"));
 }
 
-it("removes expired entries and their unreferenced content, keeping content a recent entry uses", async () => {
+it("removes expired entries and their unreferenced content, keeping content a recent entry uses or a writer just stored", async () => {
   const directory = await temporaryCache();
   const now = Date.now();
   const expired = now - compilerCacheMaxAge - 60_000;
@@ -40,6 +41,18 @@ it("removes expired entries and their unreferenced content, keeping content a re
       return info.path;
     }
     const expiredContent = await contentPath("expired");
+    await cacache.put(directory, "unindexed", "unindexed output");
+    const unindexedContent = await contentPath("unindexed");
+    const bucket = createHash("sha256").update("unindexed").digest("hex");
+    await rm(
+      resolve(
+        directory,
+        "index-v5",
+        bucket.slice(0, 2),
+        bucket.slice(2, 4),
+        bucket.slice(4),
+      ),
+    );
     for (const path of [expiredContent, await contentPath("expired-shared")])
       await utimes(path, expired / 1000, expired / 1000);
 
@@ -48,6 +61,7 @@ it("removes expired entries and their unreferenced content, keeping content a re
     await expect(cacache.get(directory, "expired")).rejects.toThrow();
     await expect(cacache.get(directory, "expired-shared")).rejects.toThrow();
     await expect(stat(expiredContent)).rejects.toThrow();
+    await expect(stat(unindexedContent)).resolves.toBeDefined();
     expect(
       (await cacache.get(directory, "recent-shared")).data.toString(),
     ).toBe("shared output");
