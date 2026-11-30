@@ -390,6 +390,10 @@ export function resolveAppServerLaunch(env: NodeJS.ProcessEnv): {
   const poolBaseUrl = env[CODEX_POOL_BASE_URL_ENV];
   const poolToken = env[CODEX_POOL_AUTH_TOKEN_ENV];
   if (!poolBaseUrl || !poolToken) return { command: command ?? "codex", args };
+  const poolCatalogUrl = new URL(poolBaseUrl);
+  poolCatalogUrl.pathname = `${poolCatalogUrl.pathname.replace(/\/+$/u, "")}/models`;
+  poolCatalogUrl.search = "";
+  poolCatalogUrl.hash = "";
   return {
     command: command ?? "codex",
     args: [
@@ -400,6 +404,10 @@ export function resolveAppServerLaunch(env: NodeJS.ProcessEnv): {
       'model_providers.bb-account-pool.name="OpenAI"',
       "-c",
       `model_providers.bb-account-pool.base_url=${JSON.stringify(poolBaseUrl)}`,
+      "-c",
+      `model_providers.bb-account-pool.model_catalog_url=${JSON.stringify(poolCatalogUrl.href)}`,
+      "-c",
+      'model_providers.bb-account-pool.env_key="CODEX_POOL_AUTH_TOKEN"',
       "-c",
       'model_providers.bb-account-pool.wire_api="responses"',
       "-c",

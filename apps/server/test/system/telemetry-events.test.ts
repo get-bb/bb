@@ -47,7 +47,7 @@ describe("client telemetry events", () => {
               "claude-code": "unauthenticated",
               codex: "not_installed",
               pi: "unknown",
-              "acp-cursor": "expired",
+              "acp-opencode": "expired",
               "acp-grok": "unsupported_version",
               "acp-hermes-agent": "ready",
             },

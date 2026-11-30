@@ -252,7 +252,7 @@ describe("createAgentRuntime input accepted events", () => {
         environmentId: "env-1",
         threadId: "t1",
         projectId: "p1",
-        providerId: "acp-cursor",
+        providerId: "acp-grok",
         options: fullRuntimeOptions,
       });
       await runtime.runTurn({
@@ -264,7 +264,7 @@ describe("createAgentRuntime input accepted events", () => {
       });
       const { turnId } = await waitForThreadTurnStarted({
         events,
-        providerId: "acp-cursor",
+        providerId: "acp-grok",
         runtime,
         threadId: "t1",
       });

@@ -4,6 +4,7 @@ import {
   type RequestOptions,
 } from "node:http";
 import { request as httpsRequest } from "node:https";
+import { COMPRESSIBLE_CONTENT_TYPE_REGEX } from "hono/utils/compress";
 import { WebSocket as NodeWebSocket } from "ws";
 import {
   HEARTBEAT_REQUEST,
@@ -74,6 +75,18 @@ function responseHeaderPairs(response: IncomingMessage): HeaderPair[] {
     }
   }
   return headers;
+}
+
+function isCompressibleBody(response: IncomingMessage): boolean {
+  const encoding = response.headers["content-encoding"];
+  if (encoding !== undefined && encoding.trim().toLowerCase() !== "identity") {
+    return false;
+  }
+  const contentType = response.headers["content-type"];
+  return (
+    contentType !== undefined &&
+    COMPRESSIBLE_CONTENT_TYPE_REGEX.test(contentType)
+  );
 }
 
 function isInitialThreadLoad(path: string): boolean {
@@ -155,6 +168,26 @@ export class TunnelSession {
   private lastSentAt: number | null = null;
   lastRemoteActivityAt: number | null = null;
 
+  private readonly onMessage = (data: Buffer, isBinary: boolean): void => {
+    this.bytesReceived += data.byteLength;
+    this.lastReceivedAt = Date.now();
+    if (!isBinary) {
+      if (data.toString() === HEARTBEAT_RESPONSE) {
+        this.lastAck = Date.now();
+        this.lastReceivedAckAt = this.lastAck;
+        this.stallGraceSinceAck = false;
+      }
+      return;
+    }
+    try {
+      this.onFrame(decodeFrame(data));
+    } catch (error) {
+      this.options.log.warn(`tunnel bad frame: ${String(error)}`);
+    }
+  };
+
+  private readonly onClose = (): void => this.dispose();
+
   constructor(private readonly options: TunnelSessionOptions) {}
 
   get remoteClients(): number {
@@ -200,30 +233,20 @@ export class TunnelSession {
         tunnel.terminate();
         return;
       }
-      this.sendRaw(HEARTBEAT_REQUEST, Buffer.byteLength(HEARTBEAT_REQUEST));
+      this.sendRaw(
+        HEARTBEAT_REQUEST,
+        Buffer.byteLength(HEARTBEAT_REQUEST),
+        true,
+      );
     }, HEARTBEAT_INTERVAL_MS);
 
-    tunnel.on("message", (data: Buffer, isBinary: boolean) => {
-      this.bytesReceived += data.byteLength;
-      this.lastReceivedAt = Date.now();
-      if (!isBinary) {
-        if (data.toString() === HEARTBEAT_RESPONSE) {
-          this.lastAck = Date.now();
-          this.lastReceivedAckAt = this.lastAck;
-          this.stallGraceSinceAck = false;
-        }
-        return;
-      }
-      try {
-        this.onFrame(decodeFrame(data));
-      } catch (e) {
-        this.options.log.warn(`tunnel bad frame: ${String(e)}`);
-      }
-    });
-    tunnel.on("close", () => this.dispose());
+    tunnel.on("message", this.onMessage);
+    tunnel.on("close", this.onClose);
   }
 
   dispose(): void {
+    this.options.tunnel.off("message", this.onMessage);
+    this.options.tunnel.off("close", this.onClose);
     if (this.heartbeat) clearInterval(this.heartbeat);
     for (const s of this.httpStreams.values()) s.abort.abort();
     for (const s of this.wsStreams.values())
@@ -253,9 +276,13 @@ export class TunnelSession {
   }
 
   private send(frame: Frame): void {
+    this.sendFrame(frame, true);
+  }
+
+  private sendFrame(frame: Frame, compress: boolean): void {
     if (this.options.tunnel.readyState === NodeWebSocket.OPEN) {
       const encoded = encodeFrame(frame);
-      this.sendRaw(encoded, encoded.byteLength);
+      this.sendRaw(encoded, encoded.byteLength, compress);
     }
   }
 
@@ -270,8 +297,12 @@ export class TunnelSession {
     }
   }
 
-  private sendRaw(data: string | Uint8Array, byteLength: number): void {
-    this.options.tunnel.send(data);
+  private sendRaw(
+    data: string | Uint8Array,
+    byteLength: number,
+    compress: boolean,
+  ): void {
+    this.options.tunnel.send(data, { compress });
     this.bytesSent += byteLength;
     this.lastSentAt = Date.now();
   }
@@ -451,12 +482,15 @@ export class TunnelSession {
         status: res.statusCode ?? 502,
         headers: respHeaders,
       });
+      const compressBody = isCompressibleBody(res);
       let responseBytes = 0;
       for await (const chunk of res) {
         const value =
           chunk instanceof Uint8Array ? chunk : Buffer.from(String(chunk));
         responseBytes += value.byteLength;
-        for (const frame of chunkBody(streamId, value)) this.send(frame);
+        for (const frame of chunkBody(streamId, value)) {
+          this.sendFrame(frame, compressBody);
+        }
         await this.waitForSendBuffer(stream.abort.signal);
       }
       this.send({ type: "body-end", streamId });

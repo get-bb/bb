@@ -1075,7 +1075,6 @@ describe("PluginNewThreadComposer seeding", () => {
     await submit();
 
     expect(recordEvent.mock.calls.map(([event]) => event)).toEqual([
-      { name: "new_thread_submit", properties: { outcome: "started" } },
       {
         name: "new_thread_submit",
         properties: { outcome: "failed", failure_reason: "host_unavailable" },

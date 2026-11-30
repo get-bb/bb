@@ -953,7 +953,7 @@ describe("public thread compaction", () => {
       });
       const unsupportedThread = seedThread(harness.deps, {
         projectId: project.id,
-        providerId: "acp-cursor",
+        providerId: "acp-hermes-agent",
         status: "idle",
       });
       const activeThread = seedThread(harness.deps, {

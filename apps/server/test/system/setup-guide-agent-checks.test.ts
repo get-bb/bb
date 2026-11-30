@@ -16,8 +16,9 @@ import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
 const INSTALLED_ONLY_PROVIDER_IDS = new Set([
   "acp-opencode",
   "acp-omp",
-  "acp-grok",
   "acp-hermes-agent",
+  "acp-antigravity",
+  "acp-fx",
 ]);
 
 function health(providerId: string): ProviderHealth {
@@ -95,7 +96,7 @@ describe("setup guide agent checks", () => {
         "codex",
         "claude-code",
         "pi",
-        "acp-cursor",
+        "acp-grok",
         "acp-hermes-agent",
       ]);
       expect(

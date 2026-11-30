@@ -1347,12 +1347,12 @@ describe("public project skills route", () => {
               "/home/.codex/skills/cx/SKILL.md",
             ),
           ],
-          "acp-cursor": [
+          "acp-grok": [
             {
               ...discovered(
                 "impeccable",
                 "provider-project",
-                "/cwd/.cursor/skills/impeccable/SKILL.md",
+                "/cwd/.grok/skills/impeccable/SKILL.md",
               ),
               linked: true,
             },
@@ -1379,13 +1379,13 @@ describe("public project skills route", () => {
           registrySkillId: null,
         },
         {
-          id: skillId("/cwd/.cursor/skills/impeccable/SKILL.md"),
+          id: skillId("/cwd/.grok/skills/impeccable/SKILL.md"),
           name: "impeccable",
           description: "impeccable skill",
-          providers: ["acp-cursor"],
+          providers: ["acp-grok"],
           scope: "provider-project",
           pluginId: null,
-          filePath: "/cwd/.cursor/skills/impeccable/SKILL.md",
+          filePath: "/cwd/.grok/skills/impeccable/SKILL.md",
           manageable: false,
           registrySkillId: null,
         },
@@ -1435,9 +1435,9 @@ describe("public project skills route", () => {
       const scanned = (command?.providers ?? [])
         .map((provider) => provider.providerId)
         .sort();
-      expect(scanned).toEqual(["acp-cursor", "claude-code", "codex", "pi"]);
+      expect(scanned).toEqual(["acp-grok", "claude-code", "codex", "pi"]);
       expect(surfaced).toEqual(
-        expect.arrayContaining([...scanned, "acp-grok", "acp-omp"]),
+        expect.arrayContaining([...scanned, "acp-omp", "acp-opencode"]),
       );
       expect(command).toEqual({
         type: "host.list_skills",
@@ -1481,10 +1481,10 @@ describe("public project skills route", () => {
         "plugin",
         "/home/.claude/plugins/cache/m/pstack/1.0.0/skills/poteto/SKILL.md",
       );
-      const cursorOnly = discovered(
-        "cursor-only",
+      const grokOnly = discovered(
+        "grok-only",
         "provider-user",
-        "/home/.cursor/skills/cursor-only/SKILL.md",
+        "/home/.grok/skills/grok-only/SKILL.md",
       );
       const claudeCopy = discovered(
         "review",
@@ -1502,10 +1502,10 @@ describe("public project skills route", () => {
       const stub = registerSkillRpc(harness, {
         hostId: host.id,
         sessionId: session.id,
-        installedProviders: ["acp-grok"],
+        installedProviders: ["acp-opencode"],
         skillsByProvider: {
-          "acp-cursor": [readByProvider("acp-cursor", agentsSkill), cursorOnly],
-          "acp-grok": [readByProvider("acp-grok", claudePluginSkill)],
+          "acp-grok": [readByProvider("acp-grok", agentsSkill), grokOnly],
+          "acp-opencode": [readByProvider("acp-opencode", claudePluginSkill)],
           "acp-omp": [
             readByProvider("acp-omp", agentsSkill),
             readByProvider("acp-omp", claudePluginSkill),
@@ -1527,7 +1527,7 @@ describe("public project skills route", () => {
       const raw = await readJson(response);
       expect(raw).toMatchObject({
         skills: [
-          { name: "cursor-only", provider: "acp-cursor" },
+          { name: "grok-only", provider: "acp-grok" },
           { name: "bb-cli", provider: null },
           { name: "review", provider: "claude-code" },
           { name: "pstack:poteto", provider: null },
@@ -1544,16 +1544,16 @@ describe("public project skills route", () => {
         })),
       ).toEqual([
         {
-          name: "cursor-only",
+          name: "grok-only",
           scope: "provider-user",
-          providers: ["acp-cursor"],
+          providers: ["acp-grok"],
           pluginId: null,
           manageable: true,
         },
         {
           name: "bb-cli",
           scope: "provider-user",
-          providers: ["acp-cursor", "codex", "pi"],
+          providers: ["acp-grok", "codex", "pi"],
           pluginId: null,
           manageable: true,
         },
@@ -1567,7 +1567,7 @@ describe("public project skills route", () => {
         {
           name: "pstack:poteto",
           scope: "plugin",
-          providers: ["acp-grok", "claude-code"],
+          providers: ["acp-opencode", "claude-code"],
           pluginId: "pstack",
           manageable: false,
         },

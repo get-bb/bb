@@ -81,11 +81,12 @@ describe("resolveCreateThreadExecutionDefaults", () => {
       providerFallbackCandidates: [
         "claude-code",
         "pi",
-        "acp-cursor",
         "acp-opencode",
         "acp-omp",
         "acp-grok",
         "acp-hermes-agent",
+        "acp-antigravity",
+        "acp-fx",
       ],
     });
   });
@@ -104,11 +105,12 @@ describe("resolveCreateThreadExecutionDefaults", () => {
       "pi",
       "claude-code",
       "codex",
-      "acp-cursor",
       "acp-opencode",
       "acp-omp",
       "acp-grok",
       "acp-hermes-agent",
+      "acp-antigravity",
+      "acp-fx",
     ]);
     expect(
       resolveCreateThreadExecutionDefaults(userRegistry, {
@@ -147,11 +149,12 @@ describe("resolveCreateThreadExecutionDefaults", () => {
     ).toEqual([
       "pi",
       "claude-code",
-      "acp-cursor",
       "acp-opencode",
       "acp-omp",
       "acp-grok",
       "acp-hermes-agent",
+      "acp-antigravity",
+      "acp-fx",
     ]);
   });
 
@@ -219,11 +222,12 @@ describe("resolveCreateThreadExecutionDefaults", () => {
       providerId: "claude-code",
       providerFallbackCandidates: [
         "pi",
-        "acp-cursor",
         "acp-opencode",
         "acp-omp",
         "acp-grok",
         "acp-hermes-agent",
+        "acp-antigravity",
+        "acp-fx",
       ],
     });
   });

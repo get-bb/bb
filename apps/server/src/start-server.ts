@@ -252,7 +252,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
   });
 
   const telemetry = await createTelemetryService({
-    apiKey: serverConfig.BB_POSTHOG_API_KEY,
+    url: serverConfig.BB_TELEMETRY_URL,
     appInstall: appInstallFromServerConfig(serverConfig),
     appSurface: serverConfig.BB_APP_SURFACE,
     appVersion: serverConfig.BB_APP_VERSION,
@@ -635,6 +635,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       });
       await closeWebSockets();
       await closeServer;
+      await telemetry.stop();
       await walCheckpointer.stop();
     })();
     return shutdownPromise;

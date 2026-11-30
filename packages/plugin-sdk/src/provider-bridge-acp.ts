@@ -27,11 +27,11 @@
  *
  * **Dialects.** Version 1 of the protocol has no sub-agent concept and
  * standardizes nothing about `rawInput`, so what most distinguishes one
- * agent from another lives beside the protocol: grok stamps
- * `_meta["x.ai/tool"]` on every tool event, Cursor reports sub-agents
- * through a vendor `cursor/task` request. A dialect is a small module that
- * reads those channels; the bridge ships `acp` (the generic one), `cursor`,
- * `grok`, `omp` and `opencode`, named by id in the registration's bridge
+ * agent from another lives beside the protocol: Grok Build stamps
+ * `_meta["x.ai/tool"]` on every tool event; other agents report sub-agents
+ * through a vendor request. A dialect is a small module that reads those
+ * channels; the bridge ships `acp` (the generic one), `grok`, `omp`,
+ * `opencode` and `fx`, named by id in the registration's bridge
  * options (`acpDialect`). A plugin supplies its own with
  * `experimental_registerAcpDialect`, called at module load in the same
  * `bb.host` artifact that re-exports the bridge:

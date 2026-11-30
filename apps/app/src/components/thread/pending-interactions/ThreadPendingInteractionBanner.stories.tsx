@@ -93,7 +93,7 @@ const multiLineCommandApproval: PendingInteraction = {
   ...basePendingInteraction(),
   resolution: null,
   id: "pi_demo_multiline",
-  providerId: "acp-cursor",
+  providerId: "acp-grok",
   payload: {
     kind: "approval",
     subject: {
