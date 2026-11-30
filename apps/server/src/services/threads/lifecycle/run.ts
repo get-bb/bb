@@ -27,7 +27,7 @@ import {
   appendThreadEventInTransaction,
   getLastProviderThreadId,
 } from "../thread-events.js";
-import { getThreadProvisionContext } from "../thread-startup-store.js";
+import { getThreadProvisionContextFromRow } from "../thread-startup-store.js";
 import { settleDanglingBackgroundTasksForStoppedThreadInTransaction } from "../background-task-reconciliation.js";
 import {
   transitionThreadLifecycle,
@@ -89,7 +89,7 @@ export function loadThreadLifecycleState(
       activeTurnId: getActiveStoredTurnId(db, thread.id),
       archived: thread.archivedAt !== null,
       deleted: thread.deletedAt !== null,
-      provisioning: getThreadProvisionContext(db, thread.id) !== null,
+      provisioning: getThreadProvisionContextFromRow(thread) !== null,
       status: thread.status,
     },
     stored,
@@ -266,14 +266,13 @@ export function runThreadLifecycleInTransaction(
     };
   }
   const written = writeThreadLifecycleStateInTransaction(deps.db, {
-    expectedStatus: state.status,
     failureKind:
       input.type === "provisioning.failed" && transition.next.status === "error"
         ? "provisioning"
         : null,
     next: transition.next,
     previous: stored,
-    threadId,
+    thread,
   });
   if (written.kind === "conflict") {
     throw new Error(
