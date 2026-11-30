@@ -17,6 +17,7 @@ import {
   setCompactSecondaryPanelSwipeOpening,
 } from "@/components/ui/secondary-panel-shelf-visibility";
 import { isCompactSidebarDrawerShowing } from "@/components/ui/sidebar-mobile-drawer-visibility";
+import { useNavigationGestureBlocker } from "@bb/shared-ui/hooks/use-navigation-gesture-blocker";
 
 const SHELF_TRANSITION_CLASS =
   "[transition:translate_220ms_cubic-bezier(0.32,0.72,0,1),width_220ms_cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none!";
@@ -45,6 +46,7 @@ export function CompactSecondaryPanelShelf({
   const panelRef = useRef<HTMLDivElement | null>(null);
   const draggedInsetRef = useRef<HTMLElement | null>(null);
   const state = open ? "full" : "closed";
+  useNavigationGestureBlocker(open);
   const onCloseRef = useRef(onClose);
   useLayoutEffect(() => {
     onCloseRef.current = onClose;

@@ -223,7 +223,7 @@ function createSidebarInsetSwipeSession({
 
 function isSidebarSwipeEdgeZoneTouch(clientX: number): boolean {
   return (
-    clientX >= browserNavigationEdgeGuardPx() &&
+    clientX >= browserNavigationEdgeGuardPx("left") &&
     clientX < SIDEBAR_MOBILE_SWIPE_OPEN_EDGE_ZONE_PX
   );
 }
@@ -1467,7 +1467,10 @@ const SidebarInset = React.forwardRef<
       }
 
       const touch = event.touches.item(0);
-      if (touch == null || touch.clientX < browserNavigationEdgeGuardPx()) {
+      if (
+        touch == null ||
+        touch.clientX < browserNavigationEdgeGuardPx("left")
+      ) {
         return;
       }
 
@@ -1521,7 +1524,7 @@ const SidebarInset = React.forwardRef<
         event.pointerType !== "touch" ||
         !event.isPrimary ||
         event.button !== 0 ||
-        event.clientX < browserNavigationEdgeGuardPx() ||
+        event.clientX < browserNavigationEdgeGuardPx("left") ||
         !isSidebarInsetSwipeTarget(event.target) ||
         shouldIgnoreSidebarSwipeTarget(event.target)
       ) {
@@ -1620,7 +1623,7 @@ const SidebarInset = React.forwardRef<
         event.defaultPrevented ||
         !isCompactViewport ||
         openMobile ||
-        event.clientX < browserNavigationEdgeGuardPx() ||
+        event.clientX < browserNavigationEdgeGuardPx("left") ||
         !isSidebarInsetSwipeTarget(event.target) ||
         shouldIgnoreSidebarSwipeTarget(event.target)
       ) {
