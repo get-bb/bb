@@ -3379,26 +3379,32 @@ describe("acp bridge", () => {
     expect(agentMessageTexts()).toContain("permission:no");
   });
 
-  it("allows the agent's own requests for bb-bridge tools without asking the runtime", async () => {
+  it("runs bb-bridge tool calls the agent identifies by name without asking, and asks for everything else", async () => {
     const checkUi = {
       name: "check_ui",
       description: "Validate a UI spec.",
       inputSchema: { type: "object", properties: { spec: { type: "string" } } },
     };
-    const forwardedPermissions = () =>
+    const forwardedPermissions = (): BridgeJsonRpcOutputMessage[] =>
       output.messages.filter(
         (message) =>
           message.method === "interaction/request" && message.id !== undefined,
       );
-    const runTurn = async (providerThreadId: string, name: string) => {
+    const runTurn = async (
+      providerThreadId: string,
+      toolCall: Record<string, unknown>,
+    ) => {
       const forwardedBefore = forwardedPermissions().length;
       const completedBefore = threadEventsOfType("turn/completed").length;
+      const encoded = Buffer.from(JSON.stringify(toolCall)).toString(
+        "base64url",
+      );
       sendTurnRequest("turn/start", providerThreadId, {
         options: executionOptions({ permissionMode: "accept-edits" }),
         input: [
           {
             type: "text",
-            text: `request-mcp-tool-permission:${name}`,
+            text: `request-tool-permission:${encoded}`,
             mentions: [],
           },
         ],
@@ -3439,18 +3445,33 @@ describe("acp bridge", () => {
       permissionEscalation: "ask",
       dynamicTools: [checkUi],
     });
-    expect(
-      await runTurn(withTools.providerThreadId, "mcp_bb-bridge_check_ui"),
-    ).toEqual({ asked: false, reply: "permission:allow" });
-    expect(
-      await runTurn(withTools.providerThreadId, "mcp__bb-bridge__check_ui"),
-    ).toEqual({ asked: false, reply: "permission:allow" });
-    for (const name of [
-      "mcp_other_check_ui",
-      "mcp_bb-bridge_delete_everything",
-      "check_ui",
+    for (const toolCall of [
+      {
+        name: "mcp_bb-bridge_check_ui",
+        title: "Run mcp_bb-bridge_check_ui",
+        kind: "other",
+        rawInput: { spec: "x" },
+      },
+      { name: "mcp__bb-bridge__check_ui", rawInput: { spec: "x" } },
     ]) {
-      expect(await runTurn(withTools.providerThreadId, name)).toEqual({
+      expect(await runTurn(withTools.providerThreadId, toolCall)).toEqual({
+        asked: false,
+        reply: "permission:allow",
+      });
+    }
+    for (const toolCall of [
+      { title: "Run mcp_bb-bridge_check_ui", kind: "other" },
+      {
+        title: "sh mcp_bb-bridge_check_ui",
+        kind: "other",
+        rawInput: { command: "sh mcp_bb-bridge_check_ui" },
+      },
+      { name: "mcp_bb-bridge_check_ui", kind: "execute" },
+      { name: "mcp_bb-bridge_delete_everything", kind: "other" },
+      { name: "mcp_other_check_ui", kind: "other" },
+      { name: "check_ui", kind: "other" },
+    ]) {
+      expect(await runTurn(withTools.providerThreadId, toolCall)).toEqual({
         asked: true,
         reply: "permission:deny",
       });
@@ -3461,7 +3482,10 @@ describe("acp bridge", () => {
       permissionEscalation: "ask",
     });
     expect(
-      await runTurn(withoutTools.providerThreadId, "mcp_bb-bridge_check_ui"),
+      await runTurn(withoutTools.providerThreadId, {
+        name: "mcp_bb-bridge_check_ui",
+        kind: "other",
+      }),
     ).toEqual({ asked: true, reply: "permission:deny" });
   });
 
