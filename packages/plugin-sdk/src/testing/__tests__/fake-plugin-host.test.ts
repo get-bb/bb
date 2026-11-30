@@ -1071,6 +1071,32 @@ describe("thread events", () => {
     expect(errors).toEqual([]);
   });
 
+  it("delivers experimental_thread.compacted and counts its handlers", async () => {
+    const { bb, harness } = createFakePluginHost();
+    const seen: string[] = [];
+    expect(
+      harness.registrations.threadEventHandlers[
+        "experimental_thread.compacted"
+      ],
+    ).toBe(0);
+    bb.events.on("experimental_thread.compacted", ({ thread, sequence }) => {
+      seen.push(`${thread.id}:${sequence}`);
+    });
+    expect(
+      harness.registrations.threadEventHandlers[
+        "experimental_thread.compacted"
+      ],
+    ).toBe(1);
+
+    const { errors } = await harness.emitThreadEvent(
+      "experimental_thread.compacted",
+      { thread: makeThreadResponse({ id: "th_compacted" }), sequence: 7 },
+    );
+
+    expect(seen).toEqual(["th_compacted:7"]);
+    expect(errors).toEqual([]);
+  });
+
   it("emitThreadEvent delivers typed payloads and captures handler errors", async () => {
     const { bb, harness } = createFakePluginHost();
     const seen: Array<string | null> = [];

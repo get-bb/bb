@@ -22,6 +22,7 @@ export function recordQueuedMessageEvents(): RecordedQueuedMessageEvent[] {
     emitThreadParentChanged: noop,
     emitThreadDeleted: noop,
     emitThreadRead: noop,
+    emitThreadCompacted: noop,
     emitInteractionPending: noop,
     emitMessageQueued: (entry) =>
       events.push({ event: "queued", id: entry.id }),
