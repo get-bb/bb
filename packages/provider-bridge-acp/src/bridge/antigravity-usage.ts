@@ -18,7 +18,12 @@ const usageResponseSchema = z.object({
                   name: z.string().min(1),
                   window: z.string().min(1),
                   remaining_fraction: z.number().min(0).max(1),
-                  reset_time: z.iso.datetime({ offset: true }).nullish(),
+                  reset_time: z.iso
+                    .datetime({ offset: true })
+                    .nullish()
+                    .transform((time) =>
+                      time && Date.parse(time) > 0 ? time : null,
+                    ),
                 }),
               )
               .min(1),
@@ -28,67 +33,71 @@ const usageResponseSchema = z.object({
     }),
   }),
 });
+const failedProcessSchema = z.object({ stderr: z.string() });
+
+function unavailable(message: string): ProviderUsageResult {
+  return {
+    supported: true,
+    usage: { status: "error", accountEmail: null, planLabel: null, message },
+  };
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
 
 export async function readAntigravityUsage(
   context: AcpMaintenanceContext,
 ): Promise<ProviderUsageResult> {
+  let stdout: string;
   try {
-    const { stdout } = await execPortableFile(
-      context.command,
-      ["-p", "/usage", "--output-format", "json", "--print-timeout", "15s"],
-      {
-        cwd: process.cwd(),
-        env: context.env,
-        timeout: 20_000,
-        maxBuffer: 1024 * 1024,
-      },
+    ({ stdout } = await execPortableFile(context.command, ["usage", "--json"], {
+      cwd: process.cwd(),
+      env: context.env,
+      timeout: 20_000,
+      maxBuffer: 1024 * 1024,
+    }));
+  } catch (error) {
+    const stderr = failedProcessSchema.safeParse(error).data?.stderr ?? "";
+    if (stderr.includes("Please sign in"))
+      return { supported: true, usage: { status: "unauthenticated" } };
+    if (stderr.includes('unexpected argument "usage"'))
+      return unavailable(
+        "Update the Antigravity CLI to 1.5.22 or later to see its quota.",
+      );
+    return unavailable(
+      "Could not read Antigravity quota. Run agy usage for details.",
     );
-    const parsed = usageResponseSchema.safeParse(JSON.parse(stdout));
-    if (!parsed.success) {
-      return {
-        supported: true,
-        usage: {
-          status: "error",
-          accountEmail: null,
-          planLabel: null,
-          message: "Antigravity returned invalid usage information.",
-        },
-      };
-    }
-    return {
-      supported: true,
-      usage: {
-        status: "ok",
-        accountKey: null,
-        accountEmail: null,
-        planLabel: null,
-        windows: parsed.data.command.data.groups.flatMap((group) =>
-          group.buckets.map((bucket) => ({
-            label: `${group.name}: ${bucket.name.replace(/\s+remaining$/iu, "")}`,
-            model: group.name,
-            kind:
-              bucket.window === "5h"
-                ? ("five-hour" as const)
-                : bucket.window === "weekly"
-                  ? ("weekly" as const)
-                  : ("custom" as const),
-            usedPercent:
-              Math.round((1 - bucket.remaining_fraction) * 10_000) / 100,
-            resetsAt: bucket.reset_time ?? null,
-          })),
-        ),
-      },
-    };
-  } catch {
-    return {
-      supported: true,
-      usage: {
-        status: "error",
-        accountEmail: null,
-        planLabel: null,
-        message:
-          "Could not read Antigravity usage. Run `agy acp --login` on this machine and try again.",
-      },
-    };
   }
+  const parsed = usageResponseSchema.safeParse(parseJson(stdout));
+  if (!parsed.success)
+    return unavailable("Antigravity returned invalid usage information.");
+  return {
+    supported: true,
+    usage: {
+      status: "ok",
+      accountKey: null,
+      accountEmail: null,
+      planLabel: null,
+      windows: parsed.data.command.data.groups.flatMap((group) =>
+        group.buckets.map((bucket) => ({
+          label: `${group.name}: ${bucket.name.replace(/\s+remaining$/iu, "")}`,
+          model: group.name,
+          kind:
+            bucket.window === "5h"
+              ? ("five-hour" as const)
+              : bucket.window === "weekly"
+                ? ("weekly" as const)
+                : ("custom" as const),
+          usedPercent:
+            Math.round((1 - bucket.remaining_fraction) * 10_000) / 100,
+          resetsAt: bucket.reset_time,
+        })),
+      ),
+    },
+  };
 }

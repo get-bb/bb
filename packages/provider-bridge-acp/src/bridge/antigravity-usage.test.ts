@@ -41,6 +41,12 @@ const response = {
               name: "Weekly Limit Remaining",
               window: "weekly",
               remaining_fraction: 1,
+              reset_time: "1970-01-01T00:00:00Z",
+            },
+            {
+              name: "Five Hour Limit Remaining",
+              window: "5h",
+              remaining_fraction: 1,
             },
           ],
         },
@@ -56,8 +62,12 @@ beforeEach(async () => {
     script,
     `
     require("node:fs").readFileSync(0);
-    if (JSON.stringify(process.argv.slice(2)) !== JSON.stringify(["-p", "/usage", "--output-format", "json", "--print-timeout", "15s"])) process.exit(2);
+    if (JSON.stringify(process.argv.slice(2)) !== JSON.stringify(["usage", "--json"])) process.exit(2);
     if (process.env.BB_TEST_AGY_ENV !== "launch-env") process.exit(3);
+    if (process.env.BB_TEST_AGY_STDERR) {
+      process.stderr.write(process.env.BB_TEST_AGY_STDERR);
+      process.exit(Number(process.env.BB_TEST_AGY_EXIT_CODE ?? 1));
+    }
     process.stdout.write(process.env.BB_TEST_AGY_OUTPUT);
     if (process.env.BB_TEST_AGY_FAIL) { process.stderr.write("secret-token"); process.exit(1); }
   `,
@@ -85,7 +95,7 @@ afterEach(async () => {
 });
 
 describe("Antigravity quota collection", () => {
-  it("reads structured quota without an agent turn and preserves model groups and resets", async () => {
+  it("reads structured quota and reports agy's zero or missing reset time as unknown", async () => {
     expect(
       providerUsageResultSchema.parse(
         await readAntigravityUsage({ command, env }),
@@ -115,6 +125,13 @@ describe("Antigravity quota collection", () => {
           {
             label: "Claude and GPT models: Weekly Limit",
             kind: "weekly",
+            model: "Claude and GPT models",
+            usedPercent: 0,
+            resetsAt: null,
+          },
+          {
+            label: "Claude and GPT models: Five Hour Limit",
+            kind: "five-hour",
             model: "Claude and GPT models",
             usedPercent: 0,
             resetsAt: null,
@@ -154,6 +171,64 @@ describe("Antigravity quota collection", () => {
       expect(JSON.stringify(result)).not.toContain("secret-token");
     },
   );
+
+  it("reports a signed-out CLI as unauthenticated", async () => {
+    expect(
+      await readAntigravityUsage({
+        command,
+        env: {
+          ...env,
+          BB_TEST_AGY_STDERR:
+            "Error: Please sign in to view account usage. Launch the CLI without arguments to sign in.\n",
+        },
+      }),
+    ).toEqual({ supported: true, usage: { status: "unauthenticated" } });
+  });
+
+  it("asks for an update when the CLI has no usage command", async () => {
+    expect(
+      await readAntigravityUsage({
+        command,
+        env: {
+          ...env,
+          BB_TEST_AGY_STDERR:
+            'Error: unexpected argument "usage".\nPrompts are read only from -p/--print, -i/--prompt-interactive, or stdin, so this argument would have been ignored.\n',
+          BB_TEST_AGY_EXIT_CODE: "2",
+        },
+      }),
+    ).toEqual({
+      supported: true,
+      usage: {
+        status: "error",
+        accountEmail: null,
+        planLabel: null,
+        message:
+          "Update the Antigravity CLI to 1.5.22 or later to see its quota.",
+      },
+    });
+  });
+
+  it("keeps CLI diagnostics out of the usage response", async () => {
+    const result = await readAntigravityUsage({
+      command,
+      env: {
+        ...env,
+        BB_TEST_AGY_STDERR:
+          'Error: retrieving quota summary: Post "https://internal-host.test/v1internal:loadCodeAssist": dial tcp: lookup internal-host.test: Temporary failure in name resolution\n',
+      },
+    });
+
+    expect(result).toEqual({
+      supported: true,
+      usage: {
+        status: "error",
+        accountEmail: null,
+        planLabel: null,
+        message: "Could not read Antigravity quota. Run agy usage for details.",
+      },
+    });
+    expect(JSON.stringify(result)).not.toContain("internal-host.test");
+  });
 
   it("does not turn failed commands into zero usage or expose process output", async () => {
     const result = await readAntigravityUsage({
@@ -218,6 +293,7 @@ describe("Antigravity quota collection", () => {
           windows: [
             { usedPercent: 37.5 },
             { usedPercent: 100 },
+            { usedPercent: 0 },
             { usedPercent: 0 },
           ],
         },
