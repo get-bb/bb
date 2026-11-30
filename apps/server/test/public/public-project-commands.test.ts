@@ -207,6 +207,7 @@ describe("public project command typeahead route", () => {
           origin: "project",
           description: "Review code from one shared source.",
           argumentHint: null,
+          submitOnSelect: false,
         });
         expect(stub.skillRequests[0]?.command).toMatchObject({
           includeAgentInstructions: false,
@@ -433,6 +434,7 @@ describe("public project command typeahead route", () => {
         origin: "user",
         description: "Synced remote skill",
         argumentHint: null,
+        submitOnSelect: false,
       });
       expect(stub.requests[0]?.command).toEqual({
         type: "host.list_commands",
@@ -487,6 +489,7 @@ describe("public project command typeahead route", () => {
           origin: "builtin",
           description: "Start fresh context in this thread",
           argumentHint: null,
+          submitOnSelect: true,
         },
         {
           name: "compact",
@@ -494,6 +497,7 @@ describe("public project command typeahead route", () => {
           origin: "builtin",
           description: "Compact context",
           argumentHint: null,
+          submitOnSelect: true,
         },
         {
           name: "deploy",
@@ -501,6 +505,7 @@ describe("public project command typeahead route", () => {
           origin: "user",
           description: null,
           argumentHint: null,
+          submitOnSelect: false,
         },
         {
           name: "refactor",
@@ -508,6 +513,7 @@ describe("public project command typeahead route", () => {
           origin: "project",
           description: null,
           argumentHint: null,
+          submitOnSelect: false,
         },
         {
           name: "review",
@@ -515,6 +521,7 @@ describe("public project command typeahead route", () => {
           origin: "project",
           description: "Project review skill",
           argumentHint: "<path>",
+          submitOnSelect: false,
         },
         {
           name: "review",
@@ -522,6 +529,7 @@ describe("public project command typeahead route", () => {
           origin: "project",
           description: "Legacy review command",
           argumentHint: null,
+          submitOnSelect: false,
         },
       ]);
 

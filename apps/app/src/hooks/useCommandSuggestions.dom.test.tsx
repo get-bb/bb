@@ -74,6 +74,7 @@ describe("useCommandSuggestions", () => {
           origin: "user",
           description: null,
           argumentHint: null,
+          submitOnSelect: false,
         },
       ],
     });

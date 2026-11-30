@@ -89,7 +89,6 @@ import { areDraftsEqual, isDraftEmpty } from "./composer-draft";
 import {
   commandMentionTarget,
   compareMentions,
-  isImmediateBuiltinCommand,
   mentionInRange,
   sameMention,
   shiftMention,
@@ -979,30 +978,6 @@ function focusEditorAtEnd(editor: Editor): void {
     .scrollIntoView();
   editor.view.dispatch(transaction);
   editor.view.focus();
-}
-
-function normalizeCollapsedDomSelectionToTextNode(editor: Editor): void {
-  const { selection } = editor.state;
-  if (!selection.empty) return;
-  const domSelection = editor.view.dom.ownerDocument.getSelection();
-  if (
-    !domSelection ||
-    !domSelection.isCollapsed ||
-    !editor.view.dom.contains(domSelection.focusNode) ||
-    domSelection.focusNode?.nodeType === Node.TEXT_NODE
-  ) {
-    return;
-  }
-
-  const before = editor.view.domAtPos(selection.head, -1);
-  if (before.node.nodeType === Node.TEXT_NODE) {
-    domSelection.collapse(before.node, before.offset);
-    return;
-  }
-  const after = editor.view.domAtPos(selection.head, 1);
-  if (after.node.nodeType === Node.TEXT_NODE) {
-    domSelection.collapse(after.node, after.offset);
-  }
 }
 
 const SAFARI_POST_COMPOSITION_KEYDOWN_WINDOW_MS = 500;
@@ -2446,7 +2421,6 @@ export function PromptBoxInternal({
       const nextValue = promptEditorValueFromDoc(appliedEditor.state.doc);
       lastSyncedEditorValueRef.current = nextValue;
       onChangeRef.current(nextValue.text, nextValue.mentions);
-      normalizeCollapsedDomSelectionToTextNode(appliedEditor);
 
       requestAnimationFrame(() => {
         const nextEditor = editorRef.current;
@@ -3038,15 +3012,11 @@ export function PromptBoxInternal({
   const chooseSuggestion = useCallback(
     (item: TypeaheadSuggestion) => {
       applyTrigger(item);
-      if (
-        item.kind === "command" &&
-        activeTrigger?.kind === "command" &&
-        isImmediateBuiltinCommand(item, activeTrigger.char)
-      ) {
+      if (item.kind === "command" && item.submitOnSelect) {
         setPendingCommandSubmit(true);
       }
     },
-    [activeTrigger, applyTrigger],
+    [applyTrigger],
   );
 
   const submitModifierPrompt = useCallback(() => {

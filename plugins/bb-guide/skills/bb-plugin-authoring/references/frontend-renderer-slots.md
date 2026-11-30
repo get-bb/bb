@@ -80,7 +80,9 @@ Original }`. `experimental_fullFileContents` is either
   event that opens, changes or closes (`null`) the menu, next to your own
   state update, and the ranked `groups` for that query arrive in the same
   render. Each mention suggestion carries the `mention` to insert, its `text`
-  and per-kind display fields. Call `dispatchAppCommandKey(event)` from the editor's key
+  and per-kind display fields. A command suggestion with `submitOnSelect`
+  (bb's own `/clear`, `/compact` and `/handoff`) sends when picked; insert
+  every other command so the user can add input. Call `dispatchAppCommandKey(event)` from the editor's key
   handler before handling a key, so bb's shortcuts work inside an editor that
   swallows keys. Pills look and copy like bb's own with
   `experimental_describePromptMention(mention)` (classes, tooltip, text) and

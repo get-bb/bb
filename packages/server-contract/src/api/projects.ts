@@ -285,6 +285,7 @@ export const providerCommandSchema = z.object({
   origin: providerCommandOriginSchema,
   description: z.string().nullable(),
   argumentHint: z.string().nullable(),
+  submitOnSelect: z.boolean(),
   pluginId: z.string().min(1).optional(),
 });
 export type ProviderCommand = z.infer<typeof providerCommandSchema>;
