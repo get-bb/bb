@@ -1,5 +1,4 @@
-import { chmod, lstat, mkdir, readdir, rm, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, stat } from "node:fs/promises";
 import {
   experimental_defineHostEntry,
   experimental_killProcessesWithCwdUnder,
@@ -9,44 +8,7 @@ import {
   assertRemovableWorkspacePath,
   resolveWorkspacePath,
 } from "./host/paths.js";
-
-function isFsErrorCode(error: unknown, code: string): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    error.code === code
-  );
-}
-
-async function makeOwnerWritable(target: string): Promise<void> {
-  let stats;
-  try {
-    stats = await lstat(target);
-  } catch (error) {
-    if (isFsErrorCode(error, "ENOENT")) return;
-    throw error;
-  }
-  if (stats.isSymbolicLink()) return;
-  const isDirectory = stats.isDirectory();
-  await chmod(target, stats.mode | (isDirectory ? 0o700 : 0o600));
-  if (!isDirectory) return;
-  for (const name of await readdir(target)) {
-    await makeOwnerWritable(join(target, name));
-  }
-}
-
-async function removeWorkspaceTree(target: string): Promise<void> {
-  try {
-    await rm(target, { recursive: true, force: true });
-  } catch (error) {
-    if (!isFsErrorCode(error, "EACCES") && !isFsErrorCode(error, "EPERM")) {
-      throw error;
-    }
-    await makeOwnerWritable(target);
-    await rm(target, { recursive: true, force: true });
-  }
-}
+import { removeTree } from "./host/remove-tree.js";
 
 async function pathExists(target: string): Promise<boolean> {
   try {
@@ -87,7 +49,7 @@ export function createPersonalWorkspaceHostEntry() {
             directories: [target],
           });
         }
-        await removeWorkspaceTree(target);
+        await removeTree(target);
         return { removed: existed };
       },
     },

@@ -2,11 +2,9 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import {
   chmod,
-  lstat,
+  link,
   mkdir,
   mkdtemp,
-  readdir,
-  rm,
   stat,
   symlink,
   writeFile,
@@ -17,6 +15,7 @@ import { join } from "node:path";
 import { experimental_createHostEntryHarness } from "@get-bb/plugin-sdk/testing/host";
 import { afterEach, describe, expect, it } from "vitest";
 import { createPersonalWorkspaceHostEntry } from "./host.js";
+import { removeTree } from "./host/remove-tree.js";
 
 const temporaryRoots: string[] = [];
 
@@ -35,22 +34,9 @@ function createHarness(dataDir: string) {
   );
 }
 
-async function makeWritableRecursive(target: string): Promise<void> {
-  const entry = await lstat(target).catch(() => null);
-  if (entry === null || entry.isSymbolicLink()) return;
-  await chmod(target, entry.mode | 0o700).catch(() => undefined);
-  if (!entry.isDirectory()) return;
-  for (const name of await readdir(target).catch(() => [])) {
-    await makeWritableRecursive(join(target, name));
-  }
-}
-
 afterEach(async () => {
   await Promise.all(
-    temporaryRoots.splice(0).map(async (root) => {
-      await makeWritableRecursive(root);
-      await rm(root, { recursive: true, force: true });
-    }),
+    temporaryRoots.splice(0).map((root) => removeTree(root)),
   );
 });
 
@@ -162,6 +148,43 @@ describe("personal workspace host entry", () => {
     expect(existsSync(created.path)).toBe(false);
   });
 
+  it.skipIf(process.platform === "win32")(
+    "removes a read-only Go module cache without changing permissions outside the workspace",
+    async () => {
+      const dataDir = await createDataDir();
+      const harness = createHarness(dataDir);
+      const created = await harness.experimental_call("createWorkspace", {
+        pathKey: "thr_readonly",
+      });
+      const outside = join(dataDir, "..", "outside");
+      const outsideDirectory = join(outside, "directory");
+      const hardLinkedFile = join(outside, "hard-linked.txt");
+      await mkdir(outsideDirectory, { recursive: true });
+      await writeFile(hardLinkedFile, "h");
+      await chmod(hardLinkedFile, 0o444);
+      await chmod(outsideDirectory, 0o555);
+      const module = join(created.path, ".module-cache", "pkg", "mod", "x@v1");
+      await mkdir(module, { recursive: true });
+      await writeFile(join(module, "go.mod"), "module x\n");
+      await symlink(outsideDirectory, join(module, "directory-link"));
+      await link(hardLinkedFile, join(module, "hard-link"));
+      await chmod(join(module, "go.mod"), 0o444);
+      await chmod(module, 0o555);
+
+      expect(
+        await harness.experimental_call("removeWorkspace", {
+          pathKey: "thr_readonly",
+          path: created.path,
+        }),
+      ).toEqual({ removed: true });
+      expect(existsSync(created.path)).toBe(false);
+      expect({
+        directory: ((await stat(outsideDirectory)).mode & 0o777).toString(8),
+        hardLinked: ((await stat(hardLinkedFile)).mode & 0o777).toString(8),
+      }).toEqual({ directory: "555", hardLinked: "444" });
+    },
+  );
+
   it("refuses a path outside the personal workspace roots", async () => {
     const dataDir = await createDataDir();
     const harness = createHarness(dataDir);
@@ -176,47 +199,5 @@ describe("personal workspace host entry", () => {
     await expect(
       harness.experimental_call("createWorkspace", { pathKey: "../escape" }),
     ).rejects.toThrow(/single path segment/);
-  });
-
-  it("removes a workspace containing read-only directories and files without modifying symlink targets outside it", async ({
-    skip,
-  }) => {
-    skip(
-      process.platform === "win32",
-      "POSIX directory mode bits do not enforce unlink permissions on Windows",
-    );
-    const dataDir = await createDataDir();
-    const harness = createHarness(dataDir);
-    const created = await harness.experimental_call("createWorkspace", {
-      pathKey: "thr_readonly",
-    });
-    const outside = join(dataDir, "..", "outside-readonly");
-    await mkdir(outside, { recursive: true });
-    await chmod(outside, 0o555);
-    const outsideMode = (await stat(outside)).mode;
-
-    const modCacheDir = join(
-      created.path,
-      ".module-cache",
-      "pkg",
-      "mod",
-      "example.com@v1.0.0",
-    );
-    const modFile = join(modCacheDir, "go.mod");
-    await mkdir(modCacheDir, { recursive: true });
-    await writeFile(modFile, "module example.com\n");
-    await symlink(outside, join(modCacheDir, "external-link"));
-    await chmod(modFile, 0o444);
-    await chmod(modCacheDir, 0o555);
-    await chmod(join(created.path, ".module-cache", "pkg", "mod"), 0o555);
-
-    const removed = await harness.experimental_call("removeWorkspace", {
-      pathKey: "thr_readonly",
-      path: created.path,
-    });
-
-    expect(removed).toEqual({ removed: true });
-    expect(existsSync(created.path)).toBe(false);
-    expect((await stat(outside)).mode).toBe(outsideMode);
   });
 });
