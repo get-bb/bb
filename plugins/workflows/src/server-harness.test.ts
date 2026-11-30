@@ -393,13 +393,16 @@ describe("workflows plugin", () => {
           { threadId: "child-1", projectId: "project-test" },
         ),
       ).resolves.toBe(JSON.stringify({ accepted: true }, null, 2));
-      expect(
-        harness.sdk
-          .callsTo("threads.stop")
-          .some(
-            ([input]) => (input as { threadId: string }).threadId === "child-1",
-          ),
-      ).toBe(true);
+      expect
+        .soft(
+          harness.sdk
+            .callsTo("threads.stop")
+            .some(
+              ([input]) =>
+                (input as { threadId: string }).threadId === "child-1",
+            ),
+        )
+        .toBe(false);
       await expect(
         harness.callAgentTool(
           "bb_workflow_result",
@@ -407,6 +410,9 @@ describe("workflows plugin", () => {
           { threadId: "child-1", projectId: "project-test" },
         ),
       ).resolves.toBe(JSON.stringify({ accepted: true }, null, 2));
+      await new Promise((resolve) => setTimeout(resolve, 1_200));
+      expect.soft(harness.sdk.callsTo("threads.stop")).toHaveLength(0);
+      expect.soft(harness.sdk.callsTo("threads.archive")).toHaveLength(0);
       await expect(
         harness.callAgentTool(
           "bb_workflow_result",
@@ -429,6 +435,7 @@ describe("workflows plugin", () => {
       });
       await eventually(() => {
         expect(harness.sdk.callsTo("threads.send")).toHaveLength(1);
+        expect(harness.sdk.callsTo("threads.archive")).toHaveLength(1);
       });
       expect(harness.sdk.callsTo("threads.send")[0]?.[0]).toMatchObject({
         threadId: "thread-test",
@@ -613,6 +620,14 @@ describe("workflows plugin", () => {
           ),
         ).resolves.toMatchObject({ isError: true });
       }
+      expect(harness.sdk.callsTo("threads.stop")).not.toContainEqual([
+        { threadId: "child-2" },
+      ]);
+      await harness.emitThreadEvent("experimental_thread.settled", {
+        outcome: "completed",
+        thread: { id: "child-2" } as never,
+        lastAssistantText: null,
+      });
       await eventually(() => {
         expect(
           harness.sdk
