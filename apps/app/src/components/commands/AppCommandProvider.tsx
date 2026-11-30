@@ -148,9 +148,22 @@ export function AppCommandProvider({ children }: { children: ReactNode }) {
       shortcutHintModifierHeldRef.current = false;
       setIsShortcutHintModifierHeld(false);
     };
+    const isShortcutHintModifierDown = (event: KeyboardEvent | MouseEvent) =>
+      event.ctrlKey || (isMac && event.metaKey);
+    const clearReleasedModifierHold = (event: KeyboardEvent | MouseEvent) => {
+      const holdActive =
+        modifierHoldTimerRef.current !== null ||
+        shortcutHintModifierHeldRef.current;
+      if (holdActive && !isShortcutHintModifierDown(event)) {
+        clearModifierHold();
+      }
+    };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (!isShortcutHintModifier(event.key)) {
-        if (!shortcutHintModifierHeldRef.current) {
+        if (
+          !shortcutHintModifierHeldRef.current ||
+          !isShortcutHintModifierDown(event)
+        ) {
           clearModifierHold();
         }
         return;
@@ -176,18 +189,28 @@ export function AppCommandProvider({ children }: { children: ReactNode }) {
       }, SHORTCUT_HINT_HOLD_DELAY_MS);
     };
     const handleKeyUp = (event: KeyboardEvent) => {
-      if (!event.ctrlKey && !(isMac && event.metaKey)) clearModifierHold();
+      if (!isShortcutHintModifierDown(event)) clearModifierHold();
     };
     const handleBlur = () => clearModifierHold();
+    const pointerEventTypes = ["pointermove", "pointerdown", "wheel"] as const;
 
     window.addEventListener("keydown", handleKeyDown, true);
     window.addEventListener("keyup", handleKeyUp, true);
     window.addEventListener("blur", handleBlur);
+    for (const type of pointerEventTypes) {
+      window.addEventListener(type, clearReleasedModifierHold, {
+        capture: true,
+        passive: true,
+      });
+    }
     return () => {
       clearModifierHold();
       window.removeEventListener("keydown", handleKeyDown, true);
       window.removeEventListener("keyup", handleKeyUp, true);
       window.removeEventListener("blur", handleBlur);
+      for (const type of pointerEventTypes) {
+        window.removeEventListener(type, clearReleasedModifierHold, true);
+      }
     };
   }, [showKeyboardHints]);
 
