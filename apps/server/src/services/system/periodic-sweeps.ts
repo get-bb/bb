@@ -469,6 +469,13 @@ async function runThreadOrphanCleanupSweeps(
   now: number,
 ): Promise<void> {
   await threadProvisioningSweep(deps).run(deps, now);
+  await runThreadTeardownSweeps(deps, now);
+}
+
+async function runThreadTeardownSweeps(
+  deps: LoggedPendingInteractionWorkSessionDeps,
+  now: number,
+): Promise<void> {
   await archivedThreadTeardownSweep(deps, now).run(deps, now);
   await deletedThreadFinalizationSweep(deps).run(deps, now);
 }
@@ -904,8 +911,11 @@ export async function runStartupRecoverySweep(
   await runStartupRecoveryStep(deps, "environment-provisioning", () =>
     runEnvironmentProvisioningSweep(deps),
   );
-  await runStartupRecoveryStep(deps, "thread-orphan-cleanup", () =>
-    runThreadOrphanCleanupSweeps(deps, Date.now()),
+  void runStartupRecoveryStep(deps, "thread-provisioning", () =>
+    threadProvisioningSweep(deps).run(deps, Date.now()),
+  );
+  await runStartupRecoveryStep(deps, "thread-teardown", () =>
+    runThreadTeardownSweeps(deps, Date.now()),
   );
   await runStartupRecoveryStep(deps, "environment-provider-lifecycle", () =>
     sweepProviderLifecycles(deps),
