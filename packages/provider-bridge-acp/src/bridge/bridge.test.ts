@@ -3283,12 +3283,13 @@ describe("acp bridge", () => {
       ),
     ).toHaveLength(0);
 
+    const outsidePath = join(dirname(workspaceDir), "outside-notes.md");
     const outside = sendTurnRequest("turn/start", providerThreadId, {
       options: executionOptions({ permissionMode: "accept-edits" }),
       input: [
         {
           type: "text",
-          text: "request-edit-permission:/etc/hosts",
+          text: `request-edit-permission:${outsidePath}`,
           mentions: [],
         },
       ],
@@ -3306,7 +3307,7 @@ describe("acp bridge", () => {
     expect(forwarded.params).toMatchObject({
       payload: {
         kind: "approval",
-        subject: { kind: "file_change", writeScope: "/etc/hosts" },
+        subject: { kind: "file_change", writeScope: outsidePath },
       },
     });
   });
