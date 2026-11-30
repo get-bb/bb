@@ -18,10 +18,12 @@ const NOT_FOUND: ExperimentalThreadState = { status: "notFound", thread: null };
 const ERROR: ExperimentalThreadState = { status: "error", thread: null };
 
 const stateBySource = new WeakMap<ThreadWithRuntime, ExperimentalThreadState>();
+const threadBySource = new WeakMap<ThreadWithRuntime, ExperimentalThread>();
 
-function stateOf(source: ThreadWithRuntime): ExperimentalThreadState {
-  if (source.deletedAt !== null) return NOT_FOUND;
-  const cached = stateBySource.get(source);
+export function toExperimentalThread(
+  source: ThreadWithRuntime,
+): ExperimentalThread {
+  const cached = threadBySource.get(source);
   if (cached !== undefined) return cached;
   const thread: ExperimentalThread = {
     id: source.id,
@@ -48,7 +50,18 @@ function stateOf(source: ThreadWithRuntime): ExperimentalThreadState {
     updatedAt: source.updatedAt,
     runtime: source.runtime,
   };
-  const state: ExperimentalThreadState = { status: "ready", thread };
+  threadBySource.set(source, thread);
+  return thread;
+}
+
+function stateOf(source: ThreadWithRuntime): ExperimentalThreadState {
+  if (source.deletedAt !== null) return NOT_FOUND;
+  const cached = stateBySource.get(source);
+  if (cached !== undefined) return cached;
+  const state: ExperimentalThreadState = {
+    status: "ready",
+    thread: toExperimentalThread(source),
+  };
   stateBySource.set(source, state);
   return state;
 }

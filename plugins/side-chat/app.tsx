@@ -137,7 +137,7 @@ function replyInSideChat(
     label: "Reply in side chat",
     run: () =>
       openSideChat({
-        sourceThreadId: input.threadId,
+        sourceThreadId: input.thread.id,
         anchorText,
         sourceSeqEnd: input.message.sourceSeqEnd,
         panel: input.panel,

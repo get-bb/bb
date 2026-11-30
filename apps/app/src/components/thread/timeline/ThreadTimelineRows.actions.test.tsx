@@ -38,7 +38,10 @@ import {
   setPluginSlotRegistrations,
   type PluginRegistrationSet,
 } from "@/lib/plugin-slots";
-import { ThreadTimelineRows } from "./ThreadTimelineRows";
+import { ThreadTimelineRows as TimelineRowsUnderTest } from "./ThreadTimelineRows";
+import { StoryForkableProviders } from "./story-message-actions";
+import { toExperimentalThread } from "@/lib/thread-state";
+import type { ExperimentalThread } from "@get-bb/plugin-sdk";
 import { collectMessageActionRegistration } from "@get-bb/plugin-sdk/internal/plugin-app-collector";
 import { collectThreadChatMessageActions } from "@/lib/plugin-message-actions";
 import { MessageActionCollectors } from "@/components/plugin/MessageActionCollectors";
@@ -73,6 +76,33 @@ function testComposer(threadId = "thread-1") {
     focus,
   };
   return { host, focus, draft: () => draft };
+}
+
+const testThreads = new Map<string, ExperimentalThread>();
+
+function testThread(id: string): ExperimentalThread {
+  const existing = testThreads.get(id);
+  if (existing !== undefined) return existing;
+  const thread = toExperimentalThread(makeThreadResponse({ id }));
+  testThreads.set(id, thread);
+  return thread;
+}
+
+function ThreadTimelineRows({
+  forkable = false,
+  ...props
+}: ComponentProps<typeof TimelineRowsUnderTest> & { forkable?: boolean }) {
+  return (
+    <>
+      {forkable ? <StoryForkableProviders /> : null}
+      <TimelineRowsUnderTest
+        thread={testThread(
+          props.threadId ?? props.timelineRows[0]?.threadId ?? "thread-1",
+        )}
+        {...props}
+      />
+    </>
+  );
 }
 
 function quoted(text: string): string {
@@ -348,8 +378,7 @@ describe("ThreadTimelineRows actions", () => {
               text: "The latest answer.",
             }),
           ]}
-          canSpawnChild
-          canFork
+          forkable
           threadRuntimeDisplayStatus="idle"
         />
       </PluginComposerHostProvider>,
@@ -1731,16 +1760,17 @@ describe("ThreadTimelineRows actions", () => {
     expect(rows).toEqual(["assistant_row"]);
   });
 
-  it("hides or disables an item per message from its input", () => {
+  it("hides or disables an item per message from its thread", () => {
     const run = vi.fn();
     const item = vi.fn(
-      ({
-        canFork,
-        canSpawnChild,
-      }: ExperimentalMessageActionItemInput<unknown>) =>
-        canFork
-          ? { label: "Fork elsewhere", disabled: !canSpawnChild, run }
-          : null,
+      ({ thread }: ExperimentalMessageActionItemInput<unknown>) =>
+        thread.archivedAt !== null
+          ? null
+          : {
+              label: "Fork elsewhere",
+              disabled: thread.environmentId === null,
+              run,
+            },
     );
     setPluginSlotRegistrations(
       "demo",
@@ -1751,54 +1781,85 @@ describe("ThreadTimelineRows actions", () => {
     const rows = [
       conversationRow({ id: "assistant_row", role: "assistant", text: "Hi." }),
     ];
-    const { rerender } = renderWithRouter(
-      <ThreadTimelineRows
-        threadId="thr_main"
-        timelineRows={rows}
-        threadRuntimeDisplayStatus="idle"
-      />,
+    const renderThread = (overrides: Partial<ThreadResponse>) => (
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <ThreadTimelineRows
+            threadId="thr_main"
+            thread={toExperimentalThread(
+              makeThreadResponse({ id: "thr_main", ...overrides }),
+            )}
+            timelineRows={rows}
+            threadRuntimeDisplayStatus="idle"
+          />
+        </MemoryRouter>
+      </QueryClientProvider>
     );
+    const { rerender } = render(renderThread({ archivedAt: 1 }));
     expect(screen.queryByRole("button", { name: "Fork elsewhere" })).toBeNull();
     expect(item.mock.calls[0]![0]).toMatchObject({
-      threadId: "thr_main",
+      thread: { id: "thr_main", archivedAt: 1 },
       message: { id: "assistant_row", experimental_settled: true },
       requestEdit: null,
       composer: null,
-      canFork: false,
-      canSpawnChild: false,
       data: undefined,
     });
 
-    rerender(
-      <QueryClientProvider client={new QueryClient()}>
-        <MemoryRouter>
-          <ThreadTimelineRows
-            threadId="thr_main"
-            timelineRows={rows}
-            canFork
-            threadRuntimeDisplayStatus="idle"
-          />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
+    rerender(renderThread({ environmentId: null }));
     const disabled = screen.getByRole("button", { name: "Fork elsewhere" });
     expect(disabled.hasAttribute("disabled")).toBe(true);
 
-    rerender(
-      <QueryClientProvider client={new QueryClient()}>
-        <MemoryRouter>
-          <ThreadTimelineRows
-            threadId="thr_main"
-            timelineRows={rows}
-            canSpawnChild
-            canFork
-            threadRuntimeDisplayStatus="idle"
-          />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
+    rerender(renderThread({}));
     fireEvent.click(screen.getByRole("button", { name: "Fork elsewhere" }));
     expect(run).toHaveBeenCalledWith({ invokedFrom: "button" });
+  });
+
+  it("offers bb's Fork only with a composer on an unarchived thread with an environment", async () => {
+    const forkOffered = async (
+      overrides: Partial<ThreadResponse>,
+      withComposer = true,
+    ) => {
+      const rows = (
+        <ThreadTimelineRows
+          threadId="thr_main"
+          thread={toExperimentalThread(
+            makeThreadResponse({ id: "thr_main", ...overrides }),
+          )}
+          timelineRows={[
+            conversationRow({
+              role: "assistant",
+              text: "Fork from here.",
+              threadId: "thr_main",
+            }),
+          ]}
+          forkable
+          threadRuntimeDisplayStatus="idle"
+        />
+      );
+      renderWithRouter(
+        withComposer ? (
+          <PluginComposerHostProvider value={testComposer("thr_main").host}>
+            {rows}
+          </PluginComposerHostProvider>
+        ) : (
+          rows
+        ),
+      );
+      await act(async () => {});
+      fireEvent.pointerDown(
+        screen.getByRole("button", { name: "Message actions" }),
+      );
+      const offered =
+        screen.queryByRole("menuitem", { name: "Fork into new thread" }) !==
+        null;
+      cleanup();
+      return offered;
+    };
+    expect(await forkOffered({})).toBe(true);
+    expect(await forkOffered({ archivedAt: 1 })).toBe(false);
+    expect(await forkOffered({ environmentId: null })).toBe(false);
+    expect(await forkOffered({ providerId: "unknown-provider" })).toBe(false);
+    expect(await forkOffered({}, false)).toBe(false);
   });
 
   it("forks through the public fork API once per click and opens the fork", async () => {
@@ -1806,23 +1867,25 @@ describe("ThreadTimelineRows actions", () => {
     const fork = vi.spyOn(sdk.threads, "fork").mockReturnValue(pending.promise);
     renderWithRouter(
       <PluginActionContextProvider>
-        <ThreadTimelineRows
-          threadId="thr_main"
-          timelineRows={[
-            conversationRow({
-              role: "assistant",
-              text: "Fork from here.",
-              sourceSeqEnd: 7,
-              threadId: "thr_main",
-            }),
-          ]}
-          canFork
-          canSpawnChild
-          threadRuntimeDisplayStatus="idle"
-        />
+        <PluginComposerHostProvider value={testComposer("thr_main").host}>
+          <ThreadTimelineRows
+            threadId="thr_main"
+            timelineRows={[
+              conversationRow({
+                role: "assistant",
+                text: "Fork from here.",
+                sourceSeqEnd: 7,
+                threadId: "thr_main",
+              }),
+            ]}
+            forkable
+            threadRuntimeDisplayStatus="idle"
+          />
+        </PluginComposerHostProvider>
         <LocationProbe />
       </PluginActionContextProvider>,
     );
+    await act(async () => {});
 
     selectMessageMenuItem("Fork into new thread");
     selectMessageMenuItem("Fork into new thread");
@@ -1859,22 +1922,24 @@ describe("ThreadTimelineRows actions", () => {
       .mockRejectedValue(new Error("fork_source_session_unavailable"));
     renderWithRouter(
       <PluginActionContextProvider>
-        <ThreadTimelineRows
-          threadId="thr_main"
-          timelineRows={[
-            conversationRow({
-              role: "assistant",
-              text: "Fork from here.",
-              threadId: "thr_main",
-            }),
-          ]}
-          canFork
-          canSpawnChild
-          threadRuntimeDisplayStatus="idle"
-        />
+        <PluginComposerHostProvider value={testComposer("thr_main").host}>
+          <ThreadTimelineRows
+            threadId="thr_main"
+            timelineRows={[
+              conversationRow({
+                role: "assistant",
+                text: "Fork from here.",
+                threadId: "thr_main",
+              }),
+            ]}
+            forkable
+            threadRuntimeDisplayStatus="idle"
+          />
+        </PluginComposerHostProvider>
         <LocationProbe />
       </PluginActionContextProvider>,
     );
+    await act(async () => {});
 
     selectMessageMenuItem("Fork into new thread");
     await waitFor(() => expect(fork).toHaveBeenCalledTimes(1));
@@ -1949,7 +2014,7 @@ describe("ThreadTimelineRows actions", () => {
     expect(otherThread.draft().text).toBe("");
   });
 
-  it("orders a menu-only action among bb's own menu rows and keeps it out of the row", () => {
+  it("orders a menu-only action among bb's own menu rows and keeps it out of the row", async () => {
     setPluginSlotRegistrations(
       "demo",
       messageActionRegistrationSet([
@@ -1977,12 +2042,12 @@ describe("ThreadTimelineRows actions", () => {
               text: "Hi.",
             }),
           ]}
-          canSpawnChild
-          canFork
+          forkable
           threadRuntimeDisplayStatus="idle"
         />
       </PluginComposerHostProvider>,
     );
+    await act(async () => {});
     expect(
       screen.queryByRole("button", { name: "Between add and fork" }),
     ).toBeNull();
@@ -2024,8 +2089,7 @@ describe("ThreadTimelineRows actions", () => {
               text: "B.",
             }),
           ]}
-          canSpawnChild
-          canFork
+          forkable
           threadRuntimeDisplayStatus="idle"
         />
       </PluginComposerHostProvider>,
@@ -2110,16 +2174,14 @@ describe("ThreadTimelineRows actions", () => {
     });
   });
 
-  it("evaluates items with the data useData collects for the threads on screen", async () => {
+  it("evaluates items with the data useData collects", async () => {
     let pinned = "first";
     const listeners = new Set<() => void>();
     const subscribe = (listener: () => void) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     };
-    const threadIdInputs: (readonly string[])[] = [];
-    function usePinnedData({ threadIds }: { threadIds: readonly string[] }) {
-      threadIdInputs.push(threadIds);
+    function usePinnedData() {
       return useSyncExternalStore(subscribe, () => pinned);
     }
     setPluginSlotRegistrations(
@@ -2149,7 +2211,6 @@ describe("ThreadTimelineRows actions", () => {
     expect(
       await screen.findByRole("button", { name: "Pinned first" }),
     ).not.toBeNull();
-    expect(threadIdInputs.at(-1)).toEqual(["thr_main"]);
 
     act(() => {
       pinned = "second";
@@ -2224,7 +2285,7 @@ describe("ThreadTimelineRows actions", () => {
     );
     expect(run).toHaveBeenCalledWith({ invokedFrom: "menu" });
     const input = inputs.at(-1)!;
-    expect(input.threadId).toBe("thr_main");
+    expect(input.thread.id).toBe("thr_main");
     expect(input.message.id).toBe("assistant_row");
     expect(input.composer).not.toBeNull();
   });
@@ -2371,8 +2432,7 @@ describe("ThreadTimelineRows shared message column width", () => {
               text: "The latest answer.",
             }),
           ]}
-          canSpawnChild
-          canFork
+          forkable
           threadRuntimeDisplayStatus="idle"
         />
       </PluginComposerHostProvider>,
@@ -2450,8 +2510,7 @@ describe("ThreadTimelineRows shared message column width", () => {
               text: "The latest answer.",
             }),
           ]}
-          canSpawnChild
-          canFork
+          forkable
           threadRuntimeDisplayStatus="idle"
         />
       </PluginComposerHostProvider>,

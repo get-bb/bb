@@ -155,7 +155,6 @@ function screenElement(presentation: ThreadScreenPresentation) {
         environmentHostName: null,
         leadingContent: null,
         messageActionSurface: "thread-view",
-        canFork: false,
         onTitleAction: null,
         unreadDividerAutoScroll: false,
         unreadDividerPlacement: null,

@@ -1,5 +1,9 @@
 import type { TimelineRow } from "@bb/server-contract";
-import { StoryConversationMessage } from "@/components/thread/timeline/story-message-actions";
+import {
+  StoryConversationMessage,
+  StoryForkableProviders,
+  storyMessageActionThread,
+} from "@/components/thread/timeline/story-message-actions";
 import { ConversationMessageContent } from "@/components/thread/timeline/ConversationMessageContent";
 import { ThreadTimelineRows } from "@/components/thread/timeline/ThreadTimelineRows";
 import { PluginComposerHostProvider } from "@/components/plugin/plugin-composer-host";
@@ -326,10 +330,10 @@ export function MobileActionsAndSelection() {
         selection menu.
       </p>
       <PluginComposerHostProvider value={promptDraft.composerHost}>
+        <StoryForkableProviders />
         <ThreadTimelineRows
-          canSpawnChild
-          canFork
           threadId={MOBILE_REVIEW_THREAD_ID}
+          thread={storyMessageActionThread(MOBILE_REVIEW_THREAD_ID)}
           threadRuntimeDisplayStatus="idle"
           timelineRows={mobileReviewRows}
         />

@@ -205,7 +205,7 @@ import {
   parseMcpElicitation,
   validateMcpFormContent,
 } from "../internal/mcp-elicitation.js";
-import { makeActionContext } from "./fixtures.js";
+import { makeActionContext, makeThreadResponse } from "./fixtures.js";
 import {
   experimental_THREAD_CONTEXT_SEGMENT_GROUPS,
   experimental_THREAD_INFO_ROW_GROUPS,
@@ -954,8 +954,9 @@ function isPluginAppDefinition(value: unknown): value is PluginAppDefinition {
  * `leadingContent` renders inside the stub. Every
  * `experimental_messageActions` id is listed in `data-message-actions`, and
  * each entry's `experimental_item` is evaluated for one synthetic assistant
- * message with a {@link makeActionContext} context, a null composer, no Edit
- * request, `canFork: false` and `canSpawnChild: true`. An action it returns
+ * message with a {@link makeActionContext} context, a
+ * {@link makeThreadResponse} thread with the chat's `threadId`, a null
+ * composer, no Edit request and undefined `data`. An action it returns
  * renders as a button (`data-testid="bb-thread-chat-experimental-action-<id>"`)
  * labelled with its `label` that runs it as an inline-button invocation, so
  * plugin tests can drive the action without the real timeline.
@@ -971,7 +972,7 @@ function TestThreadChatMessageAction({
     action.experimental_item?.({
       ...makeActionContext(),
       composer: null,
-      threadId,
+      thread: makeThreadResponse({ id: threadId }),
       message: {
         id: "test-message",
         threadId,
@@ -984,8 +985,6 @@ function TestThreadChatMessageAction({
         experimental_imageUrls: [],
       },
       requestEdit: null,
-      canFork: false,
-      canSpawnChild: true,
       data: undefined,
     }) ?? null;
   if (item === null) return null;

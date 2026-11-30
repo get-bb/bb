@@ -1,17 +1,64 @@
-import type { ComponentProps } from "react";
+import { useLayoutEffect, type ComponentProps } from "react";
+import { CORE_PLUGIN_ID } from "@bb/domain";
+import {
+  makeProviderInfo,
+  makeThreadWithRuntime,
+} from "@bb/test-helpers/domain-fixtures";
 import { ConversationMessageContent } from "./ConversationMessageContent";
 import { useAppNavigationHost } from "@/lib/app-navigation-host";
 import { useBindPluginActionContext } from "@/lib/plugin-action-context-provider";
+import {
+  dropMessageActionData,
+  messageActionSlotKey,
+  publishMessageActionData,
+} from "@/lib/message-action-data-store";
+import { toExperimentalThread } from "@/lib/thread-state";
 import { buildMessageActions } from "@/lib/plugin-message-actions";
 import {
   EMPTY_PLUGIN_SLOT_SNAPSHOT,
+  usePluginSlotKind,
   type PluginMessageActionSlot,
 } from "@/lib/plugin-slots";
 import type { PluginComposerHost } from "@/components/plugin/plugin-composer-host";
 import { STORY_THREAD_ID } from "./StoryDraftPromptBox";
 import type { ThreadTimelineMessageAction } from "./types";
 
-const NO_MESSAGE_ACTION_DATA = new Map<string, { data: unknown }>();
+export function storyMessageActionThread(id: string) {
+  return toExperimentalThread(makeThreadWithRuntime({ id }));
+}
+
+const STORY_THREAD = storyMessageActionThread(STORY_THREAD_ID);
+
+function storyProviders(canFork: boolean) {
+  return {
+    status: "ready" as const,
+    providers: [
+      makeProviderInfo({
+        id: STORY_THREAD.providerId,
+        capabilities: { supportsFork: canFork },
+      }),
+    ],
+  };
+}
+
+export function StoryForkableProviders() {
+  const slots = usePluginSlotKind("messageActions");
+  useLayoutEffect(() => {
+    const providers = storyProviders(true);
+    const keys = slots
+      .filter(
+        (slot) =>
+          slot.pluginId === CORE_PLUGIN_ID &&
+          slot.experimental_useData !== undefined,
+      )
+      .map(messageActionSlotKey);
+    for (const key of keys) publishMessageActionData(key, providers);
+    return () => {
+      for (const key of keys) dropMessageActionData(key);
+    };
+  }, [slots]);
+  return null;
+}
 
 interface StoryPluginAction {
   key: string;
@@ -26,7 +73,6 @@ interface StoryMessageActionsArgs {
   composerHost?: PluginComposerHost;
   onEdit?: () => void;
   canFork?: boolean;
-  forkDisabled?: boolean;
   pluginActions?: readonly StoryPluginAction[];
 }
 
@@ -49,19 +95,24 @@ export function useStoryMessageActions({
   composerHost,
   onEdit,
   canFork = false,
-  forkDisabled = false,
   pluginActions = [],
 }: StoryMessageActionsArgs): readonly ThreadTimelineMessageAction[] {
   const bind = useBindPluginActionContext();
   const host = useAppNavigationHost();
+  const slots = [
+    ...EMPTY_PLUGIN_SLOT_SNAPSHOT.messageActions,
+    ...pluginActions.map(storyPluginSlot),
+  ];
+  const providers = storyProviders(canFork);
   return buildMessageActions({
-    slots: [
-      ...EMPTY_PLUGIN_SLOT_SNAPSHOT.messageActions,
-      ...pluginActions.map(storyPluginSlot),
-    ],
-    data: NO_MESSAGE_ACTION_DATA,
+    slots,
+    data: new Map(
+      slots
+        .filter((slot) => slot.experimental_useData !== undefined)
+        .map((slot) => [messageActionSlotKey(slot), { data: providers }]),
+    ),
+    thread: STORY_THREAD,
     target: {
-      threadId: STORY_THREAD_ID,
       message: {
         id: "msg_story",
         threadId: STORY_THREAD_ID,
@@ -74,8 +125,6 @@ export function useStoryMessageActions({
         experimental_imageUrls: [],
       },
       requestEdit: onEdit ?? null,
-      canFork,
-      canSpawnChild: !forkDisabled,
     },
     composerHost: composerHost ?? null,
     actionContext: (pluginId) => bind(pluginId, () => host),
@@ -93,7 +142,6 @@ export function StoryConversationMessage({
   composerHost,
   onEdit,
   canFork,
-  forkDisabled,
   pluginActions,
   ...props
 }: StoryConversationMessageProps) {
@@ -103,7 +151,6 @@ export function StoryConversationMessage({
     ...(composerHost === undefined ? {} : { composerHost }),
     ...(onEdit === undefined ? {} : { onEdit }),
     ...(canFork === undefined ? {} : { canFork }),
-    ...(forkDisabled === undefined ? {} : { forkDisabled }),
     ...(pluginActions === undefined ? {} : { pluginActions }),
   });
   return <ConversationMessageContent {...props} actions={actions} />;

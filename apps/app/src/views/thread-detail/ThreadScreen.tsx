@@ -9,6 +9,7 @@ import {
 } from "react";
 import type { ExperimentalMessageActionSurface } from "@get-bb/plugin-sdk";
 import { MessageActionSurfaceProvider } from "@/lib/message-action-surface";
+import { toExperimentalThread } from "@/lib/thread-state";
 import { nanoid } from "nanoid";
 import { defaultAppSettings, type Environment } from "@bb/domain";
 import type { ThreadResponse, TimelineRow } from "@bb/server-contract";
@@ -108,7 +109,6 @@ export interface ThreadScreenTimelineHost {
   environmentHostName: string | null;
   leadingContent: ReactNode;
   messageActionSurface: ExperimentalMessageActionSurface;
-  canFork: boolean;
   onTitleAction: TimelineTitleActionResolver | null;
   unreadDividerAutoScroll: boolean;
   unreadDividerPlacement: ThreadTimelineUnreadDividerPlacement | null;
@@ -591,7 +591,6 @@ export function ThreadScreen({
       <MessageActionSurfaceProvider value={timelineHost.messageActionSurface}>
         <ThreadTimelineSurface
           activeThinking={timeline.activeThinking}
-          canSpawnChild={thread.canSpawnChild}
           contextBoundarySeq={timeline.contextBoundarySeq}
           hasOlderTimelineRows={timeline.hasOlderTimelineRows}
           hostConnectionNotice={buildHostConnectionNotice(
@@ -612,7 +611,6 @@ export function ThreadScreen({
           }
           leadingContent={timelineHost.leadingContent}
           instanceMessageActions={timelineHost.instanceMessageActions}
-          canFork={timelineHost.canFork}
           onEditMessage={handleEditSentMessage}
           inlineMessageEditor={inlineMessageEditor}
           onLoadOlderRows={timeline.loadOlderTimelineRows}
@@ -629,6 +627,7 @@ export function ThreadScreen({
           isStopping={thread.status === "stopping"}
           stoppingAnchorAt={thread.updatedAt}
           threadId={thread.id}
+          thread={toExperimentalThread(thread)}
           threadRuntimeDisplayStatus={thread.runtime.displayStatus}
           unreadDividerAutoScroll={timelineHost.unreadDividerAutoScroll}
           unreadDividerPlacement={timelineHost.unreadDividerPlacement}

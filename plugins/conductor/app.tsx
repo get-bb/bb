@@ -1,6 +1,7 @@
 import { toast } from "sonner";
 import {
   definePluginApp,
+  experimental_useProviders,
   experimental_useSidebarThreads as useSidebarThreads,
   type ExperimentalPageTitle,
   type ExperimentalThreadHeaderRowProps,
@@ -8,7 +9,7 @@ import {
   type PluginThreadListProps,
 } from "@get-bb/plugin-sdk/app";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { forkToNewWorkspace } from "./app/fork.js";
+import { canForkThread, forkToNewWorkspace } from "./app/fork.js";
 import { WorkspaceBreadcrumb } from "./app/header/WorkspaceBreadcrumb.js";
 import { NewChatPage } from "./app/new-chat/NewChatPage.js";
 import {
@@ -127,8 +128,11 @@ export default definePluginApp((app) => {
     id: "fork-to-new-workspace",
     title: "Fork to new workspace",
     icon: "FolderGit",
+    experimental_useData: experimental_useProviders,
     experimental_item: (input) =>
-      input.message.role === "assistant" && input.canFork
+      input.message.role === "assistant" &&
+      input.composer !== null &&
+      canForkThread(input.thread, input.data)
         ? {
             label: "Fork to new workspace",
             async run() {

@@ -444,7 +444,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Add an action to messages in a thread. With this, a plugin can:",
         bullets: [
           "Appear under user or assistant messages, in their menu, or on text selected in a reply",
-          "Decide per message, from its own app-wide data, whether to show, hide or disable itself",
+          "Show, hide or disable itself per message, from the message, its thread and its own data",
           "Receive the message with its link sequence and attachments, or the selected text and its Markdown",
           "Quote into the prompt box, fork the thread, or open bb's Edit, as bb's own actions do",
         ],
@@ -464,7 +464,6 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "PluginMessageActionRegistration.experimental_selectionItem",
           "ExperimentalMessageActionPlacement",
           "ExperimentalMessageActionInvocation",
-          "ExperimentalMessageActionDataInput",
           "ExperimentalMessageActionItemInput",
           "ExperimentalMessageActionSelectionInput",
           "ExperimentalMessageActionRunInput",

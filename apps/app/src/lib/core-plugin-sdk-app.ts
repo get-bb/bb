@@ -35,6 +35,7 @@ export {
   useEnvironmentProviders,
   experimental_useAppPanel,
   experimental_usePanelTabs,
+  useProviders as experimental_useProviders,
 } from "@/lib/plugin-sdk-hooks";
 export { useSidebarThreadActions as experimental_useSidebarThreadActions } from "@/lib/plugin-sidebar-hooks";
 export { ProviderIcon as experimental_ProviderIcon } from "@/components/plugin/ProviderIcon";

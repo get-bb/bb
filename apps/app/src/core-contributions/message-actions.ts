@@ -1,7 +1,9 @@
 import { toast } from "sonner";
 import type {
   ComposerAttachment,
+  ExperimentalThread,
   PluginComposerApi,
+  PluginProvidersState,
   ThreadChatMessageReference,
 } from "@get-bb/plugin-sdk";
 import {
@@ -9,6 +11,7 @@ import {
   experimental_appendQuoteToDraft,
   experimental_copyToClipboard,
   experimental_showErrorToast,
+  experimental_useProviders as useProviders,
 } from "@get-bb/plugin-sdk/app";
 import { COMPACT_VIEWPORT_QUERY } from "@bb/shared-ui/hooks/use-compact-viewport";
 
@@ -64,6 +67,20 @@ function addToChat(
     experimental_appendQuoteToDraft(current, text, attachments),
   );
   composer.focus();
+}
+
+function isForkable(
+  thread: ExperimentalThread,
+  { providers }: PluginProvidersState,
+): boolean {
+  return (
+    thread.environmentId !== null &&
+    thread.archivedAt === null &&
+    providers.some(
+      (provider) =>
+        provider.id === thread.providerId && provider.capabilities.supportsFork,
+    )
+  );
 }
 
 const forksInFlight = new Set<string>();
@@ -159,20 +176,16 @@ export default definePluginApp((app) => {
     icon: "Fork",
     experimental_placement: "menu",
     experimental_order: 20,
-    experimental_item: ({
-      threadId,
-      message,
-      canFork,
-      canSpawnChild,
-      sdk,
-      navigate,
-    }) =>
-      message.role !== "assistant" || !canFork
+    experimental_useData: useProviders,
+    experimental_item: ({ thread, message, composer, data, sdk, navigate }) =>
+      message.role !== "assistant" ||
+      composer === null ||
+      !isForkable(thread, data)
         ? null
         : {
             label: "Fork into new thread",
-            disabled: !canSpawnChild,
             async run() {
+              const threadId = thread.id;
               if (forksInFlight.has(threadId)) return;
               forksInFlight.add(threadId);
               try {

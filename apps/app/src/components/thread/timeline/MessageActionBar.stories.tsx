@@ -24,14 +24,12 @@ function StoryBar({
   role,
   withComposer = false,
   canFork,
-  forkDisabled,
 }: {
   text: string;
   mobileActionDisplay: "inline" | "overflow";
   role: "user" | "assistant";
   withComposer?: boolean;
   canFork?: boolean;
-  forkDisabled?: boolean;
 }) {
   const promptDraft = useStoryPromptDraft();
   const actions = useStoryMessageActions({
@@ -39,7 +37,6 @@ function StoryBar({
     text,
     ...(withComposer ? { composerHost: promptDraft.composerHost } : {}),
     ...(canFork === undefined ? {} : { canFork }),
-    ...(forkDisabled === undefined ? {} : { forkDisabled }),
   });
   return (
     <MessageActionBar
@@ -61,6 +58,7 @@ export function Overview() {
               role="assistant"
               text="An agent message you can fork or reply to."
               mobileActionDisplay="inline"
+              withComposer
               canFork
             />
           </HoverRevealStage>
@@ -72,17 +70,6 @@ export function Overview() {
               text="A user message you can quote into the composer."
               mobileActionDisplay="overflow"
               withComposer
-            />
-          </HoverRevealStage>
-        </StoryRow>
-        <StoryRow label="disabled" hint="thread not forkable → greyed">
-          <HoverRevealStage>
-            <StoryBar
-              role="assistant"
-              text="Fork/Reply greyed when the thread can't fork."
-              mobileActionDisplay="inline"
-              canFork
-              forkDisabled
             />
           </HoverRevealStage>
         </StoryRow>

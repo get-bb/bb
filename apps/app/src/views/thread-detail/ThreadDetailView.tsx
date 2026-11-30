@@ -148,7 +148,6 @@ import {
 import {
   getFilePreviewLineRangeStart,
   isSecondaryFileTab,
-  isThreadForkable,
   type PromptMentionLinkResolver,
 } from "@bb/client-core";
 import { useThreadOpenFileSignal } from "@/components/secondary-panel/useThreadOpenFileSignal";
@@ -555,10 +554,6 @@ function ThreadDetailViewInternal(
       pluginId: threadProviderPluginId,
     }),
     [thread?.providerId, threadProviderPluginId],
-  );
-  const isForkAvailable = isThreadForkable(
-    thread ?? null,
-    threadProviderInfo?.capabilities.supportsFork ?? false,
   );
   const handleSelectionAddToChat = useThreadComposerAddToChat({
     id: thread?.id ?? "",
@@ -1384,7 +1379,6 @@ function ThreadDetailViewInternal(
         instanceMessageActions: NO_INSTANCE_MESSAGE_ACTIONS,
         leadingContent: null,
         messageActionSurface: "thread-view",
-        canFork: isForkAvailable,
         onTitleAction: handleTimelineTitleAction,
         unreadDividerAutoScroll: unreadDividerState.autoScroll,
         unreadDividerPlacement: unreadDividerState.placement,

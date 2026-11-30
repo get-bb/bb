@@ -3,6 +3,7 @@ import type {
   ExperimentalMessageActionInvocation,
   ExperimentalMessageActionItemInput,
   ExperimentalPluginActionContext,
+  ExperimentalThread,
   ExperimentalThreadChatMessageAction,
   PluginComposerApi,
   PluginMessageActionContext,
@@ -21,11 +22,8 @@ import {
 } from "./message-action-data-store";
 
 export interface MessageActionTarget {
-  threadId: string;
   message: ThreadChatMessageReference;
   requestEdit: (() => void) | null;
-  canFork: boolean;
-  canSpawnChild: boolean;
 }
 
 export interface MessageActionSelection {
@@ -36,6 +34,7 @@ export interface MessageActionSelection {
 interface BuildMessageActionsArgs {
   slots: readonly PluginMessageActionSlot[];
   data: MessageActionData;
+  thread: ExperimentalThread;
   target: MessageActionTarget;
   selection?: MessageActionSelection;
   composerHost: PluginComposerHost | null;
@@ -125,7 +124,7 @@ function runOnlyItem(
     threadRequests: input.threadRequests,
     openPanel: createRetiredOpenPanel(input.panel),
     composer: input.composer,
-    threadId: input.threadId,
+    threadId: input.thread.id,
     message: input.message,
     ...(input.selection === undefined
       ? {}
@@ -186,6 +185,7 @@ async function runMessageAction(
 export function buildMessageActions({
   slots,
   data,
+  thread,
   target,
   selection,
   composerHost,
@@ -209,16 +209,10 @@ export function buildMessageActions({
     if (collected === undefined) continue;
     const action = evaluateItem(slot, {
       ...actionContext(slot.pluginId),
-      composer: messageActionComposer(
-        slot.pluginId,
-        target.threadId,
-        composerHost,
-      ),
-      threadId: target.threadId,
+      composer: messageActionComposer(slot.pluginId, thread.id, composerHost),
+      thread,
       message: target.message,
       requestEdit: target.requestEdit,
-      canFork: target.canFork,
-      canSpawnChild: target.canSpawnChild,
       data: collected.data,
       ...(selection === undefined ? {} : { selection }),
     });

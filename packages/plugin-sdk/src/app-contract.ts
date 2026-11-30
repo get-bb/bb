@@ -4102,18 +4102,6 @@ export type ExperimentalMessageActionInvocation =
   | "selection";
 
 /**
- * What a `messageAction`'s `experimental_useData` receives. Experimental:
- * see docs/api_to_audit.md.
- */
-export interface ExperimentalMessageActionDataInput {
-  /**
-   * Every thread whose timeline is on screen and shows message actions,
-   * sorted and deduplicated. Load per-thread state for these ids.
-   */
-  threadIds: readonly string[];
-}
-
-/**
  * What a `messageAction`'s `experimental_item` receives for one message.
  * `composer` is the composer of the message's thread on this surface, or
  * the inline editor of that thread's queued message while the user edits
@@ -4124,8 +4112,12 @@ export interface ExperimentalMessageActionDataInput {
 export interface ExperimentalMessageActionItemInput<
   Data,
 > extends ExperimentalPluginActionContext {
-  /** The thread whose timeline shows the message. */
-  threadId: string;
+  /**
+   * The thread whose timeline shows the message, as `experimental_useThread`
+   * reports it. A forked thread's timeline also shows messages from its
+   * source thread; `thread` is still the forked thread.
+   */
+  thread: ExperimentalThread;
   message: ThreadChatMessageReference;
   /**
    * Opens bb's inline editor on this user message, as bb's Edit does;
@@ -4137,19 +4129,6 @@ export interface ExperimentalMessageActionItemInput<
    * being edited.
    */
   requestEdit: (() => void) | null;
-  /**
-   * Whether bb offers its Fork on this message: false when the thread's
-   * provider cannot fork, the thread has no environment or is archived, or
-   * this `ThreadChat` has no composer. bb's own Fork into new thread is
-   * `sdk.threads.fork({ sourceThreadId: threadId, sourceSeqEnd:
-   * message.sourceSeqEnd, origin: "app" })` then `navigate.toThread`.
-   */
-  canFork: boolean;
-  /**
-   * The thread's `canSpawnChild`: false when it is at bb's thread-nesting
-   * limit, where bb shows its own Fork disabled.
-   */
-  canSpawnChild: boolean;
   /** What `experimental_useData` last returned; undefined without it. */
   data: Data;
 }
@@ -4298,9 +4277,11 @@ export interface PluginMessageActionContext extends ExperimentalPluginActionCont
  *
  * - `experimental_item` and/or `experimental_selectionItem`, the model
  *   `experimental_threadAction` uses. `experimental_useData` is a React hook
- *   bb calls once for the whole app, never per message; read plugin state
- *   there. `experimental_item` is pure and synchronous: it derives the
- *   action for one message from that message and `data`, closing over
+ *   bb calls once for the whole app, with no input, never per message or
+ *   thread; read plugin state there (bb's Fork reads
+ *   `experimental_useProviders()`). `experimental_item` is pure and
+ *   synchronous: it derives the action for one message from that message,
+ *   its `thread` and `data`, closing over
  *   everything `run` needs, or returns null to leave it off the message.
  *   bb calls it while rendering each message. `experimental_selectionItem`
  *   does the same for text the user selects in an assistant message. A
@@ -4338,7 +4319,7 @@ export interface PluginMessageActionRegistration<Data = undefined> {
    */
   experimental_order?: number;
   /** See the registration's description. Experimental: see docs/api_to_audit.md. */
-  experimental_useData?(input: ExperimentalMessageActionDataInput): Data;
+  experimental_useData?(): Data;
   /** See the registration's description. Experimental: see docs/api_to_audit.md. */
   experimental_item?(
     input: ExperimentalMessageActionItemInput<Data>,

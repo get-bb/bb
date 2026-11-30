@@ -16,7 +16,6 @@ import {
 import { EmptyStatePanel } from "@bb/shared-ui/empty-state";
 import { cn } from "@bb/shared-ui/lib/utils";
 import type { PromptMentionLinkResolver } from "@bb/client-core";
-import { isThreadForkable } from "@bb/client-core";
 import {
   ThreadTimelineNavigationProvider,
   useThreadTimelineNavigation,
@@ -168,12 +167,6 @@ function PluginThreadChatBody({
     },
     [navigate, paneNavigateInPane],
   );
-  const isForkAvailable =
-    hasComposer &&
-    isThreadForkable(
-      thread ?? null,
-      threadProviderInfo?.capabilities.supportsFork ?? false,
-    );
   const { isLocalDaemonHost } = useHostDaemon();
   const environmentQuery = useEnvironment(thread?.environmentId ?? null);
   const environment = environmentQuery.data ?? null;
@@ -369,7 +362,6 @@ function PluginThreadChatBody({
                   : null,
               leadingContent: leadingContent ?? null,
               messageActionSurface: "embedded-chat",
-              canFork: isForkAvailable,
               onTitleAction: handleTimelineTitleAction,
               unreadDividerAutoScroll: unreadDividerState.autoScroll,
               unreadDividerPlacement: unreadDividerState.placement,

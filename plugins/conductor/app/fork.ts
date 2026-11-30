@@ -1,16 +1,34 @@
 import { toast } from "sonner";
-import type { ExperimentalMessageActionItemInput } from "@get-bb/plugin-sdk/app";
+import type {
+  ExperimentalMessageActionItemInput,
+  ExperimentalThread,
+  PluginProvidersState,
+} from "@get-bb/plugin-sdk/app";
 
 const WORKTREE_PROVIDER_ID = "git-worktree";
 
+export function canForkThread(
+  thread: ExperimentalThread,
+  { providers }: PluginProvidersState,
+): boolean {
+  return (
+    thread.environmentId !== null &&
+    thread.archivedAt === null &&
+    providers.some(
+      (provider) =>
+        provider.id === thread.providerId && provider.capabilities.supportsFork,
+    )
+  );
+}
+
 export async function forkToNewWorkspace(
   context: Pick<
-    ExperimentalMessageActionItemInput<undefined>,
-    "threadId" | "message" | "sdk" | "navigate"
+    ExperimentalMessageActionItemInput<PluginProvidersState>,
+    "thread" | "message" | "sdk" | "navigate"
   >,
 ): Promise<void> {
   const { sdk, navigate } = context;
-  const source = await sdk.threads.get({ threadId: context.threadId });
+  const source = context.thread;
   const environmentId = source.environmentId;
   const environment =
     environmentId === null
