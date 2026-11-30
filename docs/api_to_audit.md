@@ -1758,7 +1758,9 @@ Docs: `bb guide thread-lifecycle`, `backend-sdk.md`.
 `POST /threads/:id/title/regenerate` asks the thread-title AI service for a new
 title built from the thread's first task message, up to eight of its latest
 user messages, and the first 125 columns of the agent's final reply in each of
-its latest thirty-two turns, in the task's language. The prompt includes the
+its latest thirty-two turns, in the task's language. Messages include the
+start of their uploaded text attachments, such as long pastes, as text. The
+prompt includes the
 current title so the service can keep it; a changed title replaces the current
 one and syncs to providers that support renaming, like a manual rename. When
 no title service is available, generation fails, or the thread has no task
