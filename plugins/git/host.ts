@@ -23,7 +23,9 @@ import {
   WorkspaceReads,
 } from "./host/workspace-reads.js";
 import { gitPriority, withGitPriority } from "./host/git.js";
-import type { WorkspaceResolutionFailure } from "bb-environment-provider-host/git-types";
+import type {
+  WorkspaceResolutionFailure,
+} from "bb-environment-provider-host/git-types";
 import {
   listBranchOptions,
   refreshRemoteBranches,
@@ -82,7 +84,6 @@ async function resolveReads(
   }
   try {
     await fs.access(path);
-    signal.throwIfAborted();
     if (!(await detectGitRepo(path, { priority: gitPriority(), signal }))) {
       return {
         outcome: "unavailable",
@@ -307,10 +308,7 @@ export default experimental_defineHostEntry({
       read(path, context, (reads) =>
         readStatus(reads, freshness, mergeBaseBranch, context.signal),
       ),
-    diff: (
-      { path, freshness, target, maxDiffBytes, maxFileListBytes },
-      context,
-    ) =>
+    diff: ({ path, freshness, target, maxDiffBytes, maxFileListBytes }, context) =>
       interactive(() =>
         read(path, context, (reads) =>
           reads.getDiff({
@@ -397,12 +395,8 @@ export default experimental_defineHostEntry({
           ...(selectedBranch === undefined ? {} : { selectedBranch }),
         }),
       ),
-    fetchRemoteBranches: async ({ path }, context) => {
-      context.signal.throwIfAborted();
-      const options = {
-        priority: "interactive",
-        signal: context.lifecycle.signal,
-      } as const;
+    fetchRemoteBranches: ({ path }) => {
+      const options = { priority: "interactive" } as const;
       void readGitRepo(path, options)
         .then((repo) =>
           repo === null
@@ -410,7 +404,7 @@ export default experimental_defineHostEntry({
             : refreshRemoteBranches(repo, options, "background"),
         )
         .catch(() => undefined);
-      return { ok: true as const };
+      return Promise.resolve({ ok: true as const });
     },
   },
 });

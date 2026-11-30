@@ -83,8 +83,7 @@ export default function gitPlugin(bb: BbPluginApi): void {
   const generations = createReadGenerations((environmentId) =>
     watchedEnvironments.has(environmentId),
   );
-  const lifecycle = new AbortController();
-  const reads = createGitReads(bb, generations.freshness, lifecycle.signal);
+  const reads = createGitReads(bb, generations.freshness);
   const invalidator = createCoalescedInvalidator(publish);
   const viewed = createGitViewed(bb, (environmentId) => {
     if (watchedEnvironments.has(environmentId))
@@ -523,8 +522,8 @@ export default function gitPlugin(bb: BbPluginApi): void {
           ...(query === undefined ? {} : { query }),
           ...(selectedBranch === undefined ? {} : { selectedBranch }),
         }),
-      fetchRemoteBranches: ({ environmentId }, context) =>
-        reads.fetchRemoteBranches(environmentId, context.experimental_signal),
+      fetchRemoteBranches: ({ environmentId }) =>
+        reads.fetchRemoteBranches(environmentId),
       viewed: ({ environmentId, target, paths }) =>
         viewed.list(environmentId, target, paths),
       markViewed: ({ environmentId, target, path, revision }) =>
@@ -614,7 +613,6 @@ export default function gitPlugin(bb: BbPluginApi): void {
 
   bb.cli.register(createGitCli(reads, viewed));
   bb.onDispose(() => {
-    lifecycle.abort();
     stopEnvironmentEvents?.();
     stopEnvironmentEvents = null;
     watchedEnvironments.clear();

@@ -325,10 +325,7 @@ export interface GitReads {
     selectedBranch?: string;
     signal?: AbortSignal;
   }): Promise<GitBranchOptions>;
-  fetchRemoteBranches(
-    environmentId: string,
-    signal?: AbortSignal,
-  ): Promise<{ ok: true }>;
+  fetchRemoteBranches(environmentId: string): Promise<{ ok: true }>;
   clearUnwatchedFiles(
     environmentId: string,
     watched: WatchedQueryKeys | undefined,
@@ -337,7 +334,7 @@ export interface GitReads {
   clearHostCaches(hostId: string): void;
 }
 
-function createHostClient(bb: BbPluginApi, lifecycleSignal?: AbortSignal) {
+function createHostClient(bb: BbPluginApi) {
   const host = bb.hosts.experimental_client({ contract: gitHostContract });
   return {
     call<Method extends keyof typeof gitHostContract & string>(
@@ -346,16 +343,10 @@ function createHostClient(bb: BbPluginApi, lifecycleSignal?: AbortSignal) {
       hostId: string,
       signal?: AbortSignal,
     ) {
-      const combinedSignal =
-        lifecycleSignal === undefined
-          ? signal
-          : signal === undefined
-            ? lifecycleSignal
-            : AbortSignal.any([lifecycleSignal, signal]);
       return host.call(method, input, {
         hostId,
         timeoutMs: HOST_CALL_TIMEOUT_MS,
-        ...(combinedSignal === undefined ? {} : { signal: combinedSignal }),
+        ...(signal === undefined ? {} : { signal }),
       });
     },
   };
@@ -377,9 +368,8 @@ function resolveFileSideRef(query: GitFileSideQuery): string | null {
 export function createGitReads(
   bb: BbPluginApi,
   freshness: (environmentId: string, shared: boolean) => GitReadFreshness,
-  lifecycleSignal?: AbortSignal,
 ): GitReads {
-  const host = createHostClient(bb, lifecycleSignal);
+  const host = createHostClient(bb);
   const statusCache = createReadMemo<GitStatusResult>();
   const filesCache = createReadMemo<GitRepoFilesResult>();
   const lastFiles = new ByteBudgetCache<LastRead<AvailableRepoFiles>>(
@@ -1016,13 +1006,12 @@ export function createGitReads(
         signal,
       );
     },
-    async fetchRemoteBranches(environmentId, signal) {
+    async fetchRemoteBranches(environmentId) {
       const environment = await requireGitEnvironment(bb, environmentId);
       return host.call(
         "fetchRemoteBranches",
         { path: requireWorkspacePath(environment) },
         environment.hostId,
-        signal,
       );
     },
     clearUnwatchedFiles(environmentId, watched) {

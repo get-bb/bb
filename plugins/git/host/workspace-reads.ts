@@ -138,7 +138,7 @@ const mergeBaseStatusCache = new ByteBudgetCache<
 >(MERGE_BASE_STATUS_CACHE_BYTES);
 const pendingMergeBaseStatuses = new Map<
   string,
-  SharedAbortable<MergeBaseStatusComputation>
+  Promise<MergeBaseStatusComputation>
 >();
 const SQUASH_MERGE_MAX_METADATA_COMMITS = 1_000;
 const SQUASH_MERGE_TIMEOUT_MS = 1_000;
@@ -216,110 +216,43 @@ function remember<V>(
   }
 }
 
-function abortError(reason: unknown): Error {
-  return reason instanceof Error
-    ? reason
-    : Object.assign(new Error("The operation was aborted"), {
-        name: "AbortError",
-        code: "ABORT_ERR",
-      });
-}
-
-function combineSignals(
-  first: AbortSignal | undefined,
-  second: AbortSignal | undefined,
-): AbortSignal | undefined {
-  if (first === undefined) return second;
-  if (second === undefined) return first;
-  return AbortSignal.any([first, second]);
-}
-
-interface SharedAbortable<T> {
-  readonly promise: Promise<T>;
-  readonly cancelled: boolean;
-  join(signal?: AbortSignal): Promise<T>;
-}
-
-function startSharedAbortable<T>(
-  load: (signal?: AbortSignal) => Promise<T>,
-  cancellable: boolean,
-  onCancel?: () => void,
-): SharedAbortable<T> {
-  const controller = cancellable ? new AbortController() : null;
-  let waiters = 0;
-  let settled = false;
-  let cancelled = false;
-  const promise = load(controller?.signal).finally(() => {
-    settled = true;
+function untilAborted<T>(
+  promise: Promise<T>,
+  signal: AbortSignal | undefined,
+): Promise<T> {
+  if (signal === undefined) return promise;
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
   });
-  promise.catch(() => undefined);
-  return {
-    promise,
-    get cancelled() {
-      return cancelled;
-    },
-    join(signal?: AbortSignal): Promise<T> {
-      if (signal?.aborted) {
-        return Promise.reject(abortError(signal.reason));
-      }
-      if (settled) return promise;
-      waiters += 1;
-      if (signal === undefined) {
-        return promise.finally(() => {
-          waiters -= 1;
-        });
-      }
-      return new Promise<T>((resolve, reject) => {
-        let active = true;
-        const release = (): boolean => {
-          if (!active) return false;
-          active = false;
-          waiters -= 1;
-          signal.removeEventListener("abort", onAbort);
-          return true;
-        };
-        const onAbort = (): void => {
-          if (!release()) return;
-          if (waiters === 0 && !settled && controller !== null) {
-            cancelled = true;
-            onCancel?.();
-            controller.abort(signal.reason);
-          }
-          reject(abortError(signal.reason));
-        };
-        signal.addEventListener("abort", onAbort, { once: true });
-        promise.then(
-          (value) => {
-            if (release()) resolve(value);
-          },
-          (error: unknown) => {
-            if (release()) reject(error);
-          },
-        );
-      });
-    },
-  };
 }
 
 function cachedRead<T>(
-  map: Map<string, SharedAbortable<T>>,
+  map: Map<string, Promise<T>>,
   key: readonly unknown[],
-  load: (signal?: AbortSignal) => Promise<T>,
+  load: () => Promise<T>,
   limit: number,
-  signal?: AbortSignal,
 ): Promise<T> {
-  if (signal?.aborted) return Promise.reject(abortError(signal.reason));
   const id = JSON.stringify(key);
   const known = map.get(id);
-  if (known !== undefined && !known.cancelled) return known.join(signal);
-  let read: SharedAbortable<T>;
-  const evict = (): void => {
-    if (map.get(id) === read) map.delete(id);
-  };
-  read = startSharedAbortable(load, signal !== undefined, evict);
+  if (known !== undefined) return known;
+  const read = load();
   remember(map, id, read, limit);
-  read.promise.catch(evict);
-  return read.join(signal);
+  read.catch(() => {
+    if (map.get(id) === read) map.delete(id);
+  });
+  return read;
 }
 
 interface IndexCopy {
@@ -665,19 +598,16 @@ function createUncommittedDiffRunner<R extends GitCommandResult>(
 export class WorkspaceReads {
   readonly path: string;
 
-  private readonly statusSnapshots = new Map<
-    string,
-    SharedAbortable<StatusSnapshot>
-  >();
+  private readonly statusSnapshots = new Map<string, Promise<StatusSnapshot>>();
   private readonly defaultBranchReads = new Map<
     string,
-    SharedAbortable<string | undefined>
+    Promise<string | undefined>
   >();
-  private readonly commitReads = new Map<
+  private readonly commitReads = new Map<string, Promise<string | null>>();
+  private readonly mergeBaseReads = new Map<
     string,
-    SharedAbortable<string | null>
+    Promise<string>
   >();
-  private readonly mergeBaseReads = new Map<string, SharedAbortable<string>>();
   private readonly trackedEntriesByDiff = new Map<
     string,
     Promise<RawDiffEntry[]>
@@ -688,12 +618,12 @@ export class WorkspaceReads {
       signature: string;
       racy: boolean;
       work: string;
-      stat: SharedAbortable<UntrackedFileStat | undefined>;
+      stat: Promise<UntrackedFileStat | undefined>;
     }
   >();
   private retainedIndex: RetainedUntrackedIndex | null = null;
   private untrackedStatsRegistration: Promise<void> = Promise.resolve();
-  private realIndexPathRead: SharedAbortable<string> | null = null;
+  private realIndexPathRead: Promise<string> | null = null;
   private indexCopy: IndexCopy | null = null;
 
   constructor(
@@ -719,102 +649,80 @@ export class WorkspaceReads {
     return fs.mkdtemp(path.join(this.tempRoot, prefix));
   }
 
-  private statusSnapshot(
-    work: string,
-    signal?: AbortSignal,
-  ): Promise<StatusSnapshot> {
-    if (signal?.aborted) return Promise.reject(abortError(signal.reason));
+  private statusSnapshot(work: string): Promise<StatusSnapshot> {
     const known = this.statusSnapshots.get(work);
-    if (known !== undefined && !known.cancelled) return known.join(signal);
+    if (known !== undefined) return known;
     if (this.retainedIndex !== null && this.retainedIndex.work !== work) {
       const retained = this.retainedIndex;
       this.retainedIndex = null;
       void this.releaseRetainedIndex(retained, true);
     }
-    let snapshot: SharedAbortable<StatusSnapshot>;
-    const evict = (): void => {
+    const snapshot = this.runGit(STATUS_ARGS, {
+      cwd: this.path,
+      allowFailure: true,
+      timeoutMs: WORKSPACE_STATUS_GIT_TIMEOUT_MS,
+    }).then((result): StatusSnapshot => {
+      const parsed =
+        result.exitCode === 0 ? parsePorcelainV2StatusZ(result.stdout) : null;
+      const untrackedPaths =
+        parsed?.entries
+          .filter((entry) => entry.status === "??")
+          .map((entry) => entry.path) ?? [];
+      if (parsed !== null) {
+        const current = new Set(untrackedPaths);
+        for (const known of this.untrackedStats.keys()) {
+          if (!current.has(known)) this.untrackedStats.delete(known);
+        }
+      }
+      return { result, parsed, untrackedPaths };
+    });
+    remember(this.statusSnapshots, work, snapshot, STATUS_SNAPSHOT_LIMIT);
+    snapshot.catch(() => {
       if (this.statusSnapshots.get(work) === snapshot) {
         this.statusSnapshots.delete(work);
       }
-    };
-    snapshot = startSharedAbortable(
-      (snapshotSignal) =>
-        this.runGit(STATUS_ARGS, {
-          cwd: this.path,
-          allowFailure: true,
-          timeoutMs: WORKSPACE_STATUS_GIT_TIMEOUT_MS,
-          signal: snapshotSignal,
-        }).then((result): StatusSnapshot => {
-          const parsed =
-            result.exitCode === 0
-              ? parsePorcelainV2StatusZ(result.stdout)
-              : null;
-          const untrackedPaths =
-            parsed?.entries
-              .filter((entry) => entry.status === "??")
-              .map((entry) => entry.path) ?? [];
-          if (parsed !== null) {
-            const current = new Set(untrackedPaths);
-            for (const known of this.untrackedStats.keys()) {
-              if (!current.has(known)) this.untrackedStats.delete(known);
-            }
-          }
-          return { result, parsed, untrackedPaths };
-        }),
-      signal !== undefined,
-      evict,
-    );
-    remember(this.statusSnapshots, work, snapshot, STATUS_SNAPSHOT_LIMIT);
-    snapshot.promise.catch(evict);
-    return snapshot.join(signal);
+    });
+    return snapshot;
   }
 
   private async requireStatusSnapshot(
     work: string,
-    signal?: AbortSignal,
-  ): Promise<
-    StatusSnapshot & { parsed: NonNullable<StatusSnapshot["parsed"]> }
-  > {
-    const snapshot = await this.statusSnapshot(work, signal);
-    if (snapshot.parsed === null)
-      throw statusFailure(snapshot.result, this.path);
+    signal: AbortSignal | undefined,
+  ): Promise<StatusSnapshot & { parsed: NonNullable<StatusSnapshot["parsed"]> }> {
+    const snapshot = await untilAborted(this.statusSnapshot(work), signal);
+    if (snapshot.parsed === null) throw statusFailure(snapshot.result, this.path);
     return { ...snapshot, parsed: snapshot.parsed };
   }
 
-  private defaultBranch(
-    refs: string,
-    signal?: AbortSignal,
-  ): Promise<string | undefined> {
+  private defaultBranch(refs: string): Promise<string | undefined> {
     return cachedRead(
       this.defaultBranchReads,
       [refs],
-      (readSignal) =>
+      () =>
         readRepoDefaultBranch(this.path, {
           timeoutMs: WORKSPACE_STATUS_GIT_TIMEOUT_MS,
           priority: gitPriority(),
-          signal: readSignal,
         }),
       REF_READ_LIMIT,
-      signal,
     );
   }
 
   private async resolveMergeBaseRef(
     freshness: GitReadFreshness,
     mergeBaseBranch: string,
-    signal?: AbortSignal,
+    signal: AbortSignal | undefined,
   ): Promise<string> {
     const snapshot = await this.requireStatusSnapshot(freshness.work, signal);
-    const read = (readSignal?: AbortSignal) =>
-      readMergeBaseRef(this.path, mergeBaseBranch, { signal: readSignal });
     const headOid = snapshot.parsed.headOid;
     return headOid === null
-      ? read(signal)
-      : cachedRead(
-          this.mergeBaseReads,
-          [freshness.refs, headOid, mergeBaseBranch],
-          read,
-          REF_READ_LIMIT,
+      ? readMergeBaseRef(this.path, mergeBaseBranch, { signal })
+      : untilAborted(
+          cachedRead(
+            this.mergeBaseReads,
+            [freshness.refs, headOid, mergeBaseBranch],
+            () => readMergeBaseRef(this.path, mergeBaseBranch, {}),
+            REF_READ_LIMIT,
+          ),
           signal,
         );
   }
@@ -847,159 +755,109 @@ export class WorkspaceReads {
     relativePaths: readonly string[],
     options: { signal?: AbortSignal; timeoutMs?: number } = {},
   ): Promise<Map<string, UntrackedFileStat>> {
-    if (options.signal?.aborted) throw abortError(options.signal.reason);
     const registered = this.untrackedStatsRegistration.then(() =>
-      this.registerUntrackedStats(work, relativePaths, options),
+      this.registerUntrackedStats(work, relativePaths, {
+        timeoutMs: options.timeoutMs,
+      }),
     );
     this.untrackedStatsRegistration = registered.then(
       () => undefined,
       () => undefined,
     );
-    const { pending } = await registered;
-    return await pending;
+    const signatures = await untilAborted(registered, options.signal);
+    const stats = new Map<string, UntrackedFileStat>();
+    for (const [relativePath, signed] of signatures) {
+      if (signed === null) continue;
+      const stat = await untilAborted(
+        this.untrackedStats.get(relativePath)?.stat ??
+          Promise.resolve(undefined),
+        options.signal,
+      );
+      if (stat !== undefined) stats.set(relativePath, stat);
+    }
+    return stats;
   }
 
   private async registerUntrackedStats(
     work: string,
     relativePaths: readonly string[],
-    options: { signal?: AbortSignal; timeoutMs?: number },
-  ): Promise<{ pending: Promise<Map<string, UntrackedFileStat>> }> {
-    if (options.signal?.aborted) throw abortError(options.signal.reason);
+    options: { timeoutMs?: number },
+  ): Promise<
+    (readonly [string, { signature: string; racy: boolean } | null])[]
+  > {
     const signatures = await Promise.all(
       relativePaths.map(
         async (relativePath) =>
           [relativePath, await this.fileSignature(relativePath)] as const,
       ),
     );
-    if (options.signal?.aborted) throw abortError(options.signal.reason);
     const missing = signatures.flatMap(([relativePath, signed]) => {
       if (signed === null) return [];
       const cached = this.untrackedStats.get(relativePath);
       return cached === undefined ||
-        cached.stat.cancelled ||
         cached.signature !== signed.signature ||
         (cached.racy && cached.work !== work)
         ? [{ relativePath, signature: signed.signature, racy: signed.racy }]
         : [];
     });
     if (missing.length > 0) {
-      const entries: Array<{
-        relativePath: string;
-        stat: SharedAbortable<UntrackedFileStat | undefined>;
-      }> = [];
-      const evictBatch = (): void => {
-        for (const entry of entries) {
-          if (
-            this.untrackedStats.get(entry.relativePath)?.stat === entry.stat
-          ) {
-            this.untrackedStats.delete(entry.relativePath);
+      const batch = this.withRetainedUntrackedIndex(
+        work,
+        missing.map((entry) => entry.relativePath),
+        async (env, indexedPaths) => {
+          if (indexedPaths.length === 0) {
+            return new Map<string, UntrackedFileStat>();
           }
-        }
-      };
-      const batch = startSharedAbortable(
-        (batchSignal) =>
-          this.withRetainedUntrackedIndex(
-            work,
-            missing.map((entry) => entry.relativePath),
-            async (env, indexedPaths) => {
-              if (indexedPaths.length === 0) {
-                return new Map<string, UntrackedFileStat>();
-              }
-              const result = await this.runGit(
-                [
-                  "diff",
-                  "--no-ext-diff",
-                  "--raw",
-                  "--numstat",
-                  "--no-abbrev",
-                  "-z",
-                ],
-                {
-                  cwd: this.path,
-                  env,
-                  signal: batchSignal,
-                  timeoutMs: options.timeoutMs,
-                  maxBufferBytes:
-                    DIFF_NUMSTAT_BASE_BUFFER_BYTES +
-                    indexedPaths.length *
-                      2 *
-                      DIFF_NUMSTAT_PER_FILE_BUFFER_BYTES,
-                },
-              );
-              const { raw, numstat } = splitRawNumstatZ(result.stdout);
-              const rawByPath = new Map(
-                parseRawDiffEntriesZ(raw).map(
-                  (entry) => [entry.path, entry] as const,
-                ),
-              );
-              const numstatByPath = new Map(
-                parseNumstatEntriesZ(numstat).map(
-                  (entry) => [entry.path, entry] as const,
-                ),
-              );
-              return new Map(
-                indexedPaths.map((relativePath) => [
-                  relativePath,
-                  {
-                    numstat: numstatByPath.get(relativePath),
-                    raw: rawByPath.get(relativePath),
-                    blob: undefined,
-                  },
-                ]),
-              );
+          const result = await this.runGit(
+            ["diff", "--no-ext-diff", "--raw", "--numstat", "--no-abbrev", "-z"],
+            {
+              cwd: this.path,
+              env,
+              timeoutMs: options.timeoutMs,
+              maxBufferBytes:
+                DIFF_NUMSTAT_BASE_BUFFER_BYTES +
+                indexedPaths.length * 2 * DIFF_NUMSTAT_PER_FILE_BUFFER_BYTES,
             },
-            { timeoutMs: options.timeoutMs, signal: batchSignal },
-          ),
-        options.signal !== undefined,
-        evictBatch,
+          );
+          const { raw, numstat } = splitRawNumstatZ(result.stdout);
+          const rawByPath = new Map(
+            parseRawDiffEntriesZ(raw).map((entry) => [entry.path, entry] as const),
+          );
+          const numstatByPath = new Map(
+            parseNumstatEntriesZ(numstat).map(
+              (entry) => [entry.path, entry] as const,
+            ),
+          );
+          return new Map(
+            indexedPaths.map((relativePath) => [
+              relativePath,
+              {
+                numstat: numstatByPath.get(relativePath),
+                raw: rawByPath.get(relativePath),
+                blob: undefined,
+              },
+            ]),
+          );
+        },
+        options,
       );
       for (const { relativePath, signature, racy } of missing) {
-        const stat: SharedAbortable<UntrackedFileStat | undefined> = {
-          promise: batch.promise.then((stats) => stats.get(relativePath)),
-          get cancelled() {
-            return batch.cancelled;
-          },
-          join: (signal?: AbortSignal) =>
-            batch.join(signal).then((stats) => stats.get(relativePath)),
-        };
-        entries.push({ relativePath, stat });
+        const stat = batch.then((stats) => stats.get(relativePath));
         this.untrackedStats.set(relativePath, { signature, racy, work, stat });
-        stat.promise.catch(() => {
+        stat.catch(() => {
           if (this.untrackedStats.get(relativePath)?.stat === stat) {
             this.untrackedStats.delete(relativePath);
           }
         });
       }
     }
-    const joined = signatures.flatMap(([relativePath, signed]) => {
-      if (signed === null) return [];
-      const cached = this.untrackedStats.get(relativePath);
-      if (cached === undefined) return [];
-      return [[relativePath, cached.stat.join(options.signal)] as const];
-    });
-    const pending = Promise.all(
-      joined.map(
-        async ([relativePath, statPromise]) =>
-          [relativePath, await statPromise] as const,
-      ),
-    ).then((resolved) => {
-      const stats = new Map<string, UntrackedFileStat>();
-      for (const [relativePath, stat] of resolved) {
-        if (stat !== undefined) stats.set(relativePath, stat);
-      }
-      return stats;
-    });
-    pending.catch(() => undefined);
-    return { pending };
+    return signatures;
   }
 
   private async withRetainedUntrackedIndex<T>(
     work: string,
     relativePaths: readonly string[],
-    read: (
-      env: NodeJS.ProcessEnv,
-      indexedPaths: readonly string[],
-    ) => Promise<T>,
+    read: (env: NodeJS.ProcessEnv, indexedPaths: readonly string[]) => Promise<T>,
     options: { signal?: AbortSignal; timeoutMs?: number } = {},
   ): Promise<T> {
     return this.withTemporaryUntrackedIndex(
@@ -1028,10 +886,7 @@ export class WorkspaceReads {
   private async readFromRetainedUntrackedIndex<T>(
     work: string,
     relativePaths: readonly string[],
-    read: (
-      env: NodeJS.ProcessEnv,
-      indexedPaths: readonly string[],
-    ) => Promise<T>,
+    read: (env: NodeJS.ProcessEnv, indexedPaths: readonly string[]) => Promise<T>,
   ): Promise<{ value: T } | null> {
     const retained = this.retainedIndex;
     if (
@@ -1085,7 +940,7 @@ export class WorkspaceReads {
         args,
         {
           ...options,
-          env: { ...READ_ONLY_GIT_ENV, ...indexEnv, ...options.env },
+            env: { ...READ_ONLY_GIT_ENV, ...indexEnv, ...options.env },
         },
         recordFormat,
         maxRecords,
@@ -1098,49 +953,31 @@ export class WorkspaceReads {
     options: RunGitOptions,
     run: (indexEnv: NodeJS.ProcessEnv) => Promise<T>,
   ): Promise<T> {
-    if (options.signal?.aborted) throw abortError(options.signal.reason);
     if (args[0] !== "diff" || options.env?.GIT_INDEX_FILE !== undefined) {
       return run({});
     }
-    const copy = await this.acquireIndexCopy(options.signal);
+    const copy = await this.acquireIndexCopy();
     if (copy === null) return run({});
     try {
-      const indexEnv = await copy.env;
-      if (options.signal?.aborted) throw abortError(options.signal.reason);
-      return await run(indexEnv);
+      return await run(await copy.env);
     } finally {
       copy.users -= 1;
       void removeIfUnused(copy);
     }
   }
 
-  private realIndexPath(signal?: AbortSignal): Promise<string> {
-    if (signal?.aborted) return Promise.reject(abortError(signal.reason));
-    if (this.realIndexPathRead === null || this.realIndexPathRead.cancelled) {
-      let read: SharedAbortable<string>;
-      const evict = (): void => {
-        if (this.realIndexPathRead === read) this.realIndexPathRead = null;
-      };
-      read = startSharedAbortable(
-        (readSignal) =>
-          readGit(["rev-parse", "--git-path", "index"], {
-            cwd: this.path,
-            signal: readSignal,
-          }).then((result) => path.resolve(this.path, result.stdout.trim())),
-        signal !== undefined,
-        evict,
-      );
-      this.realIndexPathRead = read;
-      read.promise.catch(evict);
-    }
-    return this.realIndexPathRead.join(signal);
+  private realIndexPath(): Promise<string> {
+    this.realIndexPathRead ??= readGit(["rev-parse", "--git-path", "index"], {
+      cwd: this.path,
+    }).then((result) => path.resolve(this.path, result.stdout.trim()));
+    this.realIndexPathRead.catch(() => {
+      this.realIndexPathRead = null;
+    });
+    return this.realIndexPathRead;
   }
 
-  private async acquireIndexCopy(
-    signal?: AbortSignal,
-  ): Promise<IndexCopy | null> {
-    const realPath = await this.realIndexPath(signal);
-    if (signal?.aborted) throw abortError(signal.reason);
+  private async acquireIndexCopy(): Promise<IndexCopy | null> {
+    const realPath = await this.realIndexPath();
     const stats = await fs.stat(realPath).catch((error: unknown) => {
       if (
         error instanceof Error &&
@@ -1152,12 +989,9 @@ export class WorkspaceReads {
       throw error;
     });
     if (stats === null) return null;
-    const signature = [
-      stats.size,
-      stats.mtimeMs,
-      stats.ctimeMs,
-      stats.ino,
-    ].join(":");
+    const signature = [stats.size, stats.mtimeMs, stats.ctimeMs, stats.ino].join(
+      ":",
+    );
     let copy = this.indexCopy;
     if (copy?.signature !== signature) {
       if (copy !== null) {
@@ -1216,19 +1050,20 @@ export class WorkspaceReads {
     }
     const mergeBaseBranch = options.mergeBaseBranch;
     const { freshness, signal } = options;
-    if (signal?.aborted) throw abortError(signal.reason);
-    const snapshotRead = this.statusSnapshot(freshness.work, signal);
+    const snapshotRead = untilAborted(
+      this.statusSnapshot(freshness.work),
+      signal,
+    );
     const otherReads = Promise.all([
-      createUncommittedDiffRunner(
-        this.path,
-        this.gitRunner,
-        this.gitRunner,
-      )((baseRef) => ["diff", "--numstat", "-z", baseRef, "--"], {
-        cwd: this.path,
-        timeoutMs: WORKSPACE_STATUS_GIT_TIMEOUT_MS,
-        signal,
-      }).then((result) => result.stdout),
-      this.defaultBranch(freshness.refs, signal),
+      createUncommittedDiffRunner(this.path, this.gitRunner, this.gitRunner)(
+        (baseRef) => ["diff", "--numstat", "-z", baseRef, "--"],
+        {
+          cwd: this.path,
+          timeoutMs: WORKSPACE_STATUS_GIT_TIMEOUT_MS,
+          signal,
+        },
+      ).then((result) => result.stdout),
+      this.defaultBranch(freshness.refs),
       mergeBaseBranch
         ? snapshotRead.then((snapshot) =>
             this.readMergeBaseStatus(
@@ -1237,7 +1072,6 @@ export class WorkspaceReads {
               freshness.refs,
               snapshot.parsed?.headOid ?? null,
               WORKSPACE_STATUS_GIT_TIMEOUT_MS,
-              signal,
             ),
           )
         : null,
@@ -1247,7 +1081,10 @@ export class WorkspaceReads {
     if (snapshot.parsed === null) {
       throw statusFailure(snapshot.result, this.path);
     }
-    const [diffOutput, defaultBranch, mergeBaseData] = await otherReads;
+    const [diffOutput, defaultBranch, mergeBaseData] = await untilAborted(
+      otherReads,
+      signal,
+    );
     const committedBaseRef = mergeBaseData?.hasCommittedUnmergedChanges
       ? mergeBaseData.baseRef
       : null;
@@ -1279,13 +1116,15 @@ export class WorkspaceReads {
     const untrackedNumstatEnrichment =
       maxUntrackedLineStatFiles !== undefined &&
       maxUntrackedLineStatBytes !== undefined
-        ? await this.readBoundedUntrackedStatusNumstat({
-            work: freshness.work,
-            paths: untrackedPaths,
-            maxFiles: maxUntrackedLineStatFiles,
-            maxBytes: maxUntrackedLineStatBytes,
+        ? await untilAborted(
+            this.readBoundedUntrackedStatusNumstat({
+              work: freshness.work,
+              paths: untrackedPaths,
+              maxFiles: maxUntrackedLineStatFiles,
+              maxBytes: maxUntrackedLineStatBytes,
+            }),
             signal,
-          })
+          )
         : { entries: [], complete: false };
     const trackedNumstatByPath = new Map(
       trackedNumstatEntries.map((entry) => [entry.path, entry] as const),
@@ -1382,15 +1221,14 @@ export class WorkspaceReads {
     const { target, freshness, maxDiffBytes, maxFileListBytes, signal } =
       options;
     assertPositiveInteger(options.maxUntrackedFiles, "maxUntrackedFiles");
-    if (signal?.aborted) throw abortError(signal.reason);
     const range = await this.resolveTrackedDiffRange(target, freshness, signal);
     const runRange = this.rangeGitRunner(range, this.gitRunner);
     const includesUntracked = this.targetIncludesUntracked(target);
     const [trackedDiff, trackedStat, trackedFiles] = await Promise.all([
-      runRange((rangeArgs) => [...range.baseArgs, "--binary", ...rangeArgs], {
-        ...buildDiffOutputGitOptions(this.path, maxDiffBytes),
-        signal,
-      }),
+      runRange(
+        (rangeArgs) => [...range.baseArgs, "--binary", ...rangeArgs],
+        { ...buildDiffOutputGitOptions(this.path, maxDiffBytes), signal },
+      ),
       runRange(
         (rangeArgs) => [
           ...range.baseArgs,
@@ -1491,7 +1329,6 @@ export class WorkspaceReads {
 
   async diffFiles(args: DiffFilesArgs): Promise<DiffFilesResult> {
     assertPositiveInteger(args.maxFiles, "maxFiles");
-    if (args.signal?.aborted) throw abortError(args.signal.reason);
 
     const stats = await this.readBoundedDiffStatArtifacts(
       args.target,
@@ -1580,15 +1417,12 @@ export class WorkspaceReads {
   }
 
   async diffPatch(args: DiffPatchArgs): Promise<DiffPatchEntry[]> {
-    if (args.signal?.aborted) throw abortError(args.signal.reason);
     const requested = new Set(args.paths);
     const untrackedForTarget = this.targetIncludesUntracked(args.target)
       ? new Set(
           (
             await this.requireStatusSnapshot(args.freshness.work, args.signal)
-          ).untrackedPaths.filter((relativePath) =>
-            requested.has(relativePath),
-          ),
+          ).untrackedPaths.filter((relativePath) => requested.has(relativePath)),
         )
       : new Set<string>();
 
@@ -1639,22 +1473,18 @@ export class WorkspaceReads {
     refs: string,
     headSha: string | null,
     timeoutMs?: number,
-    signal?: AbortSignal,
   ): Promise<WorkspaceStatus["mergeBase"]> {
-    if (signal?.aborted) throw abortError(signal.reason);
     const baseSha =
       headSha === null
         ? null
         : await cachedRead(
             this.commitReads,
             [refs, mergeBaseBranch],
-            async (readSignal) =>
+            async () =>
               (await resolveMergeBaseBranch(this.path, mergeBaseBranch, {
                 timeoutMs,
-                signal: readSignal,
               })) ?? null,
             REF_READ_LIMIT,
-            signal,
           );
     if (headSha === null || baseSha === null) {
       return (
@@ -1664,7 +1494,6 @@ export class WorkspaceReads {
           mergeBaseBranch,
           maxFiles,
           timeoutMs,
-          signal,
         )
       ).status;
     }
@@ -1678,29 +1507,17 @@ export class WorkspaceReads {
     const cached = mergeBaseStatusCache.get(key);
     if (cached) return structuredClone(cached);
     let pending = pendingMergeBaseStatuses.get(key);
-    if (pending === undefined || pending.cancelled) {
-      let computation: SharedAbortable<MergeBaseStatusComputation>;
-      const evict = (): void => {
-        if (pendingMergeBaseStatuses.get(key) === computation) {
-          pendingMergeBaseStatuses.delete(key);
-        }
-      };
-      computation = startSharedAbortable(
-        (computationSignal) =>
-          this.computeMergeBaseStatus(
-            baseSha,
-            headSha,
-            mergeBaseBranch,
-            maxFiles,
-            timeoutMs,
-            computationSignal,
-          ),
-        signal !== undefined,
-        evict,
+    if (!pending) {
+      const computation = this.computeMergeBaseStatus(
+        baseSha,
+        headSha,
+        mergeBaseBranch,
+        maxFiles,
+        timeoutMs,
       );
       pending = computation;
       pendingMergeBaseStatuses.set(key, computation);
-      computation.promise
+      computation
         .then(({ status, retryable }) => {
           if (status && !retryable) {
             mergeBaseStatusCache.set(
@@ -1711,9 +1528,13 @@ export class WorkspaceReads {
           }
         })
         .catch(() => undefined)
-        .finally(evict);
+        .finally(() => {
+          if (pendingMergeBaseStatuses.get(key) === computation) {
+            pendingMergeBaseStatuses.delete(key);
+          }
+        });
     }
-    return structuredClone((await pending.join(signal)).status);
+    return structuredClone((await pending).status);
   }
 
   private async computeMergeBaseStatus(
@@ -1722,13 +1543,11 @@ export class WorkspaceReads {
     mergeBaseBranch: string,
     maxFiles: number | undefined,
     timeoutMs?: number,
-    signal?: AbortSignal,
   ): Promise<MergeBaseStatusComputation> {
     const [mergeBaseRef, history, nameStatus, numstat] = await Promise.all([
       this.runGit(["merge-base", baseRevision, headRevision], {
         cwd: this.path,
         timeoutMs,
-        signal,
         allowFailure: true,
       }).then((result) =>
         result.exitCode === 0 ? result.stdout.trim() : undefined,
@@ -1740,7 +1559,7 @@ export class WorkspaceReads {
           "--format=%m%x1f%H%x1f%h%x1f%s%x1f%an%x1f%at",
           `${baseRevision}...${headRevision}`,
         ],
-        { cwd: this.path, allowFailure: true, timeoutMs, signal },
+        { cwd: this.path, allowFailure: true, timeoutMs },
       ),
       this.runGit(
         [
@@ -1750,7 +1569,7 @@ export class WorkspaceReads {
           "-z",
           `${baseRevision}...${headRevision}`,
         ],
-        { cwd: this.path, allowFailure: true, timeoutMs, signal },
+        { cwd: this.path, allowFailure: true, timeoutMs },
       ),
       this.runGit(
         [
@@ -1760,7 +1579,7 @@ export class WorkspaceReads {
           "-z",
           `${baseRevision}...${headRevision}`,
         ],
-        { cwd: this.path, allowFailure: true, timeoutMs, signal },
+        { cwd: this.path, allowFailure: true, timeoutMs },
       ),
     ]);
     if (history.exitCode !== 0) {
@@ -1809,7 +1628,6 @@ export class WorkspaceReads {
         cwd: this.path,
         allowFailure: true,
         timeoutMs,
-        signal,
         ...options,
       });
     const equivalent = await readPatchEquivalentCommits(
@@ -1861,7 +1679,6 @@ export class WorkspaceReads {
         headRevision,
         behindCommits,
         timeoutMs,
-        signal,
       );
       squashMergeCheckComplete = merged !== null;
       retryable ||= timedOut;
@@ -1905,29 +1722,23 @@ export class WorkspaceReads {
     headRevision: string,
     behindCommits: string[],
     timeoutMs?: number,
-    outerSignal?: AbortSignal,
   ): Promise<SquashMergeCheck> {
-    if (outerSignal?.aborted) throw abortError(outerSignal.reason);
     const controller = new AbortController();
     const timer = setTimeout(
       () => controller.abort(),
       Math.min(timeoutMs ?? SQUASH_MERGE_TIMEOUT_MS, SQUASH_MERGE_TIMEOUT_MS),
     );
-    const signal =
-      combineSignals(controller.signal, outerSignal) ?? controller.signal;
     try {
       const merged = await this.computeSquashMerge(
         mergeBaseRef,
         headRevision,
         behindCommits,
-        signal,
+        controller.signal,
       );
-      if (outerSignal?.aborted) throw abortError(outerSignal.reason);
       return controller.signal.aborted
         ? { merged: null, timedOut: true }
         : { merged, timedOut: false };
     } catch (error) {
-      if (outerSignal?.aborted) throw error;
       if (controller.signal.aborted) return { merged: null, timedOut: true };
       throw error;
     } finally {
@@ -2023,9 +1834,7 @@ export class WorkspaceReads {
     paths: string[];
     maxFiles: number;
     maxBytes: number;
-    signal?: AbortSignal;
   }): Promise<UntrackedStatusNumstatEnrichment> {
-    if (args.signal?.aborted) throw abortError(args.signal.reason);
     if (args.paths.length === 0) {
       return { entries: [], complete: true };
     }
@@ -2034,31 +1843,23 @@ export class WorkspaceReads {
     }
 
     const controller = new AbortController();
-    const signal =
-      combineSignals(controller.signal, args.signal) ?? controller.signal;
     let timeout: ReturnType<typeof setTimeout> | undefined;
-    let onAbort: (() => void) | undefined;
     const deadline = new Promise<UntrackedStatusNumstatEnrichment>(
-      (resolve, reject) => {
+      (resolve) => {
         timeout = setTimeout(() => {
           controller.abort();
           resolve({ entries: [], complete: false });
         }, WORKSPACE_STATUS_UNTRACKED_ENRICHMENT_TIMEOUT_MS);
-        onAbort = () => reject(abortError(args.signal?.reason));
-        args.signal?.addEventListener("abort", onAbort, { once: true });
       },
     );
     try {
       return await Promise.race([
-        this.readUntrackedStatusNumstatWithinBudget(args, signal, args.signal),
+        this.readUntrackedStatusNumstatWithinBudget(args, controller.signal),
         deadline,
       ]);
     } finally {
       if (timeout !== undefined) {
         clearTimeout(timeout);
-      }
-      if (onAbort !== undefined) {
-        args.signal?.removeEventListener("abort", onAbort);
       }
     }
   }
@@ -2066,7 +1867,6 @@ export class WorkspaceReads {
   private async readUntrackedStatusNumstatWithinBudget(
     args: { work: string; paths: string[]; maxBytes: number },
     signal: AbortSignal,
-    outerSignal?: AbortSignal,
   ): Promise<UntrackedStatusNumstatEnrichment> {
     try {
       const candidates = await Promise.all(
@@ -2074,9 +1874,7 @@ export class WorkspaceReads {
           const stats = await lstatFileOrSymlink(
             path.join(this.path, relativePath),
           );
-          return stats === null
-            ? null
-            : { path: relativePath, size: stats.size };
+          return stats === null ? null : { path: relativePath, size: stats.size };
         }),
       );
       const eligible = candidates.filter(
@@ -2094,12 +1892,11 @@ export class WorkspaceReads {
         return { entries: [], complete: false };
       }
 
-      if (outerSignal?.aborted) throw abortError(outerSignal.reason);
       if (signal.aborted) return { entries: [], complete: false };
       const stats = await this.readUntrackedStats(
         args.work,
         eligible.map((candidate) => candidate.path),
-        { signal, timeoutMs: WORKSPACE_STATUS_GIT_TIMEOUT_MS },
+        { timeoutMs: WORKSPACE_STATUS_GIT_TIMEOUT_MS },
       );
       const entries = eligible.flatMap((candidate) => {
         const numstat = stats.get(candidate.path)?.numstat;
@@ -2111,8 +1908,7 @@ export class WorkspaceReads {
           eligible.length === args.paths.length &&
           entries.length === eligible.length,
       };
-    } catch (error) {
-      if (outerSignal?.aborted) throw error;
+    } catch {
       return { entries: [], complete: false };
     }
   }
@@ -2122,7 +1918,7 @@ export class WorkspaceReads {
     maxFiles: number,
     ignoreWhitespace: boolean,
     freshness: GitReadFreshness,
-    signal?: AbortSignal,
+    signal: AbortSignal | undefined,
   ): Promise<BoundedDiffStatArtifacts> {
     const range = await this.resolveTrackedDiffRange(target, freshness, signal);
 
@@ -2166,7 +1962,8 @@ export class WorkspaceReads {
       TRACKED_ENTRIES_LIMIT,
     );
     const trackedTruncated =
-      combined.recordLimitReached || enumeratedTrackedEntries.length > maxFiles;
+      combined.recordLimitReached ||
+      enumeratedTrackedEntries.length > maxFiles;
     const trackedEntries = enumeratedTrackedEntries.slice(0, maxFiles);
 
     const remainingFileSlots = maxFiles - trackedEntries.length;
@@ -2196,7 +1993,7 @@ export class WorkspaceReads {
     outputArgs: string[];
     recordFormat: GitNullRecordFormat;
     maxRecords: number;
-    signal?: AbortSignal;
+    signal: AbortSignal | undefined;
   }): Promise<GitNullRecordLimitResult> {
     return this.rangeGitRunner(args.range, (gitArgs, options) =>
       this.runGitWithNullRecordLimit(
@@ -2213,9 +2010,8 @@ export class WorkspaceReads {
 
   private async hashWorktreeBlobs(
     entries: readonly RawDiffEntry[],
-    signal?: AbortSignal,
+    signal: AbortSignal | undefined,
   ): Promise<Map<string, string>> {
-    if (signal?.aborted) throw abortError(signal.reason);
     const pending = entries.filter(
       (entry) =>
         ZERO_BLOB_PATTERN.test(entry.newBlob) &&
@@ -2256,9 +2052,8 @@ export class WorkspaceReads {
 
   private async hashWorktreeBlob(
     entry: RawDiffEntry,
-    signal?: AbortSignal,
+    signal: AbortSignal | undefined,
   ): Promise<string | null> {
-    if (signal?.aborted) throw abortError(signal.reason);
     if (entry.newMode === "120000") {
       const linkTarget = await fs
         .readlink(path.join(this.path, entry.path))
@@ -2287,7 +2082,7 @@ export class WorkspaceReads {
     paths: string[];
     maxBytesPerFile: number;
     ignoreWhitespace: boolean;
-    signal?: AbortSignal;
+    signal: AbortSignal | undefined;
   }): Promise<Map<string, string>> {
     if (args.paths.length === 0) {
       return new Map();
@@ -2304,14 +2099,7 @@ export class WorkspaceReads {
       const [onlyPath] = indexedPaths;
       if (indexedPaths.length === 1 && onlyPath !== undefined) {
         const result = await this.runGit(
-          [
-            "diff",
-            "--no-ext-diff",
-            "--binary",
-            ...whitespaceArgs,
-            "--",
-            ...pathspec,
-          ],
+          ["diff", "--no-ext-diff", "--binary", ...whitespaceArgs, "--", ...pathspec],
           {
             ...buildDiffOutputGitOptions(this.path, args.maxBytesPerFile),
             env,
@@ -2334,21 +2122,11 @@ export class WorkspaceReads {
           { cwd: this.path, env, signal: args.signal },
         ),
         this.runGit(
-          [
-            "diff",
-            "--no-ext-diff",
-            "--binary",
-            ...whitespaceArgs,
-            "--",
-            ...pathspec,
-          ],
+          ["diff", "--no-ext-diff", "--binary", ...whitespaceArgs, "--", ...pathspec],
           {
             ...buildDiffOutputGitOptions(
               this.path,
-              combinedPageBufferBudget(
-                indexedPaths.length,
-                args.maxBytesPerFile,
-              ),
+              combinedPageBufferBudget(indexedPaths.length, args.maxBytesPerFile),
             ),
             env,
             signal: args.signal,
@@ -2543,7 +2321,7 @@ export class WorkspaceReads {
   private async resolveTrackedDiffRange(
     target: WorkspaceDiffTarget,
     freshness: GitReadFreshness,
-    signal?: AbortSignal,
+    signal: AbortSignal | undefined,
   ): Promise<ResolvedTrackedDiffRange> {
     const diffBase = ["diff", "--no-ext-diff"];
     switch (target.type) {

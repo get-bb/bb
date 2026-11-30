@@ -168,19 +168,14 @@ async function readRefStoreFingerprint(
     newestMtimeMs = Math.max(newestMtimeMs, Number(stats.mtimeMs));
   };
   const startedAt = Date.now();
-  record(
-    "packed-refs",
-    await statIfPresent(path.join(commonDir, "packed-refs")),
-  );
+  record("packed-refs", await statIfPresent(path.join(commonDir, "packed-refs")));
   const pending = ["refs/heads", "refs/remotes"];
   for (let dir = pending.pop(); dir !== undefined; dir = pending.pop()) {
     const absoluteDir = path.join(commonDir, dir);
     const stats = await statIfPresent(absoluteDir);
     record(dir, stats);
     if (stats === null) continue;
-    for (const child of await fs.readdir(absoluteDir, {
-      withFileTypes: true,
-    })) {
+    for (const child of await fs.readdir(absoluteDir, { withFileTypes: true })) {
       if (child.isDirectory()) pending.push(`${dir}/${child.name}`);
     }
   }
@@ -430,14 +425,12 @@ export async function listBranchOptions(
   args: ReadBranchOptionsArgs & { remoteRefresh: RemoteRefreshMode | "none" },
 ): Promise<GitBranchOptions> {
   const { remoteRefresh, ...readArgs } = args;
-  const baseOptions: GitProcessOptions = {
-    ...(readArgs.shellPath === undefined
-      ? {}
-      : { shellPath: readArgs.shellPath }),
+  const detachedOptions: GitProcessOptions = {
+    ...(readArgs.shellPath === undefined ? {} : { shellPath: readArgs.shellPath }),
     ...(readArgs.priority === undefined ? {} : { priority: readArgs.priority }),
   };
   const processOptions: GitProcessOptions = {
-    ...baseOptions,
+    ...detachedOptions,
     ...(readArgs.signal === undefined ? {} : { signal: readArgs.signal }),
   };
   const repo = await readGitRepo(readArgs.path, processOptions);
@@ -457,7 +450,7 @@ export async function listBranchOptions(
   if (remoteRefresh === "blocking") {
     await refreshRemoteBranches(repo, processOptions, "blocking");
   } else if (remoteRefresh === "background") {
-    void refreshRemoteBranches(repo, baseOptions, "background").catch(
+    void refreshRemoteBranches(repo, detachedOptions, "background").catch(
       () => undefined,
     );
   }
