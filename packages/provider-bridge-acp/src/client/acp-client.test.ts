@@ -381,6 +381,7 @@ describe("agent capabilities", () => {
         delete: false,
         fork: false,
         additionalDirectories: false,
+        systemPrompt: false,
       },
       logout: false,
       authMethods: [

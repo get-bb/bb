@@ -398,15 +398,12 @@ export const recordTelemetryEventRequestSchema = z.discriminatedUnion("name", [
   z
     .object({
       name: z.literal("new_thread_submit"),
-      properties: z.discriminatedUnion("outcome", [
-        z.object({ outcome: z.enum(["started", "accepted"]) }).strict(),
-        z
-          .object({
-            outcome: z.literal("failed"),
-            failure_reason: onboardingFailureReasonTelemetrySchema.optional(),
-          })
-          .strict(),
-      ]),
+      properties: z
+        .object({
+          outcome: z.literal("failed"),
+          failure_reason: onboardingFailureReasonTelemetrySchema.optional(),
+        })
+        .strict(),
     })
     .strict(),
   z

@@ -1,0 +1,268 @@
+{
+  "providerId": "acp-antigravity",
+  "variant": "default",
+  "workspace": {
+    "commands": [
+      {
+        "name": "cwd-agent-skill",
+        "source": "skill",
+        "origin": "project",
+        "description": "cwd-agent-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "cwd-agents-skill",
+        "source": "skill",
+        "origin": "project",
+        "description": "cwd-agents-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "cwd-plugin-skill",
+        "source": "skill",
+        "origin": "project",
+        "description": "cwd-plugin-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "dotted-plugin-skill",
+        "source": "skill",
+        "origin": "user",
+        "description": "dotted-plugin-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "gemini-config-skill",
+        "source": "skill",
+        "origin": "user",
+        "description": "gemini-config-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "gemini-home-skill",
+        "source": "skill",
+        "origin": "user",
+        "description": "gemini-home-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "home-agents-skill",
+        "source": "skill",
+        "origin": "user",
+        "description": "home-agents-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "legacy-plugin-skill",
+        "source": "skill",
+        "origin": "user",
+        "description": "legacy-plugin-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "pkg-agent-skill",
+        "source": "skill",
+        "origin": "project",
+        "description": "pkg-agent-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "plugin-skill",
+        "source": "skill",
+        "origin": "user",
+        "description": "plugin-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "ws-agents-skill",
+        "source": "skill",
+        "origin": "project",
+        "description": "ws-agents-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "ws-plugin-skill",
+        "source": "skill",
+        "origin": "project",
+        "description": "ws-plugin-skill skill",
+        "argumentHint": null
+      }
+    ],
+    "skills": [
+      {
+        "name": "cwd-agent-skill",
+        "description": "cwd-agent-skill skill",
+        "filePath": "<root>/ws/packages/app/.agent/skills/cwd-agent-skill/SKILL.md",
+        "rootKind": "provider-project",
+        "linked": false
+      },
+      {
+        "name": "cwd-agents-skill",
+        "description": "cwd-agents-skill skill",
+        "filePath": "<root>/ws/packages/app/.agents/skills/cwd-agents-skill/SKILL.md",
+        "rootKind": "provider-project",
+        "linked": false
+      },
+      {
+        "name": "cwd-plugin-skill",
+        "description": "cwd-plugin-skill skill",
+        "filePath": "<root>/ws/packages/app/.agent/plugins/local/skills/cwd-plugin-skill/SKILL.md",
+        "rootKind": "provider-project",
+        "linked": false
+      },
+      {
+        "name": "dotted-plugin-skill",
+        "description": "dotted-plugin-skill skill",
+        "filePath": "<home>/.gemini/config/plugins/dotted/skills/dotted-plugin-skill/SKILL.md",
+        "rootKind": "provider-user",
+        "linked": false
+      },
+      {
+        "name": "gemini-config-skill",
+        "description": "gemini-config-skill skill",
+        "filePath": "<home>/.gemini/config/skills/gemini-config-skill/SKILL.md",
+        "rootKind": "provider-user",
+        "linked": false
+      },
+      {
+        "name": "gemini-home-skill",
+        "description": "gemini-home-skill skill",
+        "filePath": "<home>/.gemini/skills/gemini-home-skill/SKILL.md",
+        "rootKind": "provider-user",
+        "linked": false
+      },
+      {
+        "name": "home-agents-skill",
+        "description": "home-agents-skill skill",
+        "filePath": "<home>/.agents/skills/home-agents-skill/SKILL.md",
+        "rootKind": "provider-user",
+        "linked": false
+      },
+      {
+        "name": "legacy-plugin-skill",
+        "description": "legacy-plugin-skill skill",
+        "filePath": "<home>/.gemini/plugins/legacy/skills/legacy-plugin-skill/SKILL.md",
+        "rootKind": "provider-user",
+        "linked": false
+      },
+      {
+        "name": "pkg-agent-skill",
+        "description": "pkg-agent-skill skill",
+        "filePath": "<root>/ws/packages/.agent/skills/pkg-agent-skill/SKILL.md",
+        "rootKind": "provider-project",
+        "linked": false
+      },
+      {
+        "name": "plugin-skill",
+        "description": "plugin-skill skill",
+        "filePath": "<home>/.gemini/config/plugins/team/skills/plugin-skill/SKILL.md",
+        "rootKind": "provider-user",
+        "linked": false
+      },
+      {
+        "name": "ws-agents-skill",
+        "description": "ws-agents-skill skill",
+        "filePath": "<root>/ws/.agents/skills/ws-agents-skill/SKILL.md",
+        "rootKind": "provider-project",
+        "linked": false
+      },
+      {
+        "name": "ws-plugin-skill",
+        "description": "ws-plugin-skill skill",
+        "filePath": "<root>/ws/.agents/plugins/repo/skills/ws-plugin-skill/SKILL.md",
+        "rootKind": "provider-project",
+        "linked": false
+      }
+    ]
+  },
+  "userOnly": {
+    "commands": [
+      {
+        "name": "dotted-plugin-skill",
+        "source": "skill",
+        "origin": "user",
+        "description": "dotted-plugin-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "gemini-config-skill",
+        "source": "skill",
+        "origin": "user",
+        "description": "gemini-config-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "gemini-home-skill",
+        "source": "skill",
+        "origin": "user",
+        "description": "gemini-home-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "home-agents-skill",
+        "source": "skill",
+        "origin": "user",
+        "description": "home-agents-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "legacy-plugin-skill",
+        "source": "skill",
+        "origin": "user",
+        "description": "legacy-plugin-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "plugin-skill",
+        "source": "skill",
+        "origin": "user",
+        "description": "plugin-skill skill",
+        "argumentHint": null
+      }
+    ],
+    "skills": [
+      {
+        "name": "dotted-plugin-skill",
+        "description": "dotted-plugin-skill skill",
+        "filePath": "<home>/.gemini/config/plugins/dotted/skills/dotted-plugin-skill/SKILL.md",
+        "rootKind": "provider-user",
+        "linked": false
+      },
+      {
+        "name": "gemini-config-skill",
+        "description": "gemini-config-skill skill",
+        "filePath": "<home>/.gemini/config/skills/gemini-config-skill/SKILL.md",
+        "rootKind": "provider-user",
+        "linked": false
+      },
+      {
+        "name": "gemini-home-skill",
+        "description": "gemini-home-skill skill",
+        "filePath": "<home>/.gemini/skills/gemini-home-skill/SKILL.md",
+        "rootKind": "provider-user",
+        "linked": false
+      },
+      {
+        "name": "home-agents-skill",
+        "description": "home-agents-skill skill",
+        "filePath": "<home>/.agents/skills/home-agents-skill/SKILL.md",
+        "rootKind": "provider-user",
+        "linked": false
+      },
+      {
+        "name": "legacy-plugin-skill",
+        "description": "legacy-plugin-skill skill",
+        "filePath": "<home>/.gemini/plugins/legacy/skills/legacy-plugin-skill/SKILL.md",
+        "rootKind": "provider-user",
+        "linked": false
+      },
+      {
+        "name": "plugin-skill",
+        "description": "plugin-skill skill",
+        "filePath": "<home>/.gemini/config/plugins/team/skills/plugin-skill/SKILL.md",
+        "rootKind": "provider-user",
+        "linked": false
+      }
+    ]
+  }
+}

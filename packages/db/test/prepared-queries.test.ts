@@ -10,6 +10,10 @@ import {
 import type { DbConnection } from "../src/connection.js";
 import { ensurePersonalProject, getProject } from "../src/data/projects.js";
 import { createEnvironment, getEnvironment } from "../src/data/environments.js";
+import {
+  hasThreadStartTurnRequest,
+  readThreadRunState,
+} from "../src/data/thread-run-state.js";
 import { noopNotifier } from "../src/notifier.js";
 import { describe, expect, it, vi } from "vitest";
 import { hosts, threads } from "../src/schema.js";
@@ -17,31 +21,36 @@ import { eq } from "drizzle-orm";
 
 describe("connection prepared queries", () => {
   it.each([
-    { lookup: getHost, empty: null },
-    { lookup: getNonDestroyedHost, empty: null },
-    { lookup: getThread, empty: null },
-    { lookup: getThreadStatus, empty: null },
-    { lookup: getProject, empty: null },
-    { lookup: getEnvironment, empty: null },
+    { lookup: getHost, missing: null },
+    { lookup: getNonDestroyedHost, missing: null },
+    { lookup: getThread, missing: null },
+    { lookup: getThreadStatus, missing: null },
+    { lookup: getProject, missing: null },
+    { lookup: getEnvironment, missing: null },
     {
       lookup: (db: DbConnection, hostId: string) =>
         listActiveHostThreads(db, { hostId }),
-      empty: [],
+      missing: [],
     },
+    {
+      lookup: readThreadRunState,
+      missing: { heldCompletion: null, requests: [], stop: null },
+    },
+    { lookup: hasThreadStartTurnRequest, missing: false },
   ])(
     "does not rebuild or prepare SQL for warm $lookup.name lookups",
-    ({ lookup, empty }) => {
+    ({ lookup, missing }) => {
       const db = createMigratedConnection();
       const compile = vi.spyOn(SQLiteSyncDialect.prototype, "sqlToQuery");
       const prepare = vi.spyOn(db.$client, "prepare");
       try {
-        expect(lookup(db, "missing-first")).toEqual(empty);
-        expect(compile).toHaveBeenCalledOnce();
-        expect(prepare).toHaveBeenCalledOnce();
+        expect(lookup(db, "missing-first")).toEqual(missing);
+        expect(compile).toHaveBeenCalled();
+        expect(prepare).toHaveBeenCalled();
         compile.mockClear();
         prepare.mockClear();
         for (let index = 0; index < 10; index++) {
-          expect(lookup(db, `missing-${index}`)).toEqual(empty);
+          expect(lookup(db, `missing-${index}`)).toEqual(missing);
         }
         expect.soft(compile).not.toHaveBeenCalled();
         expect.soft(prepare).not.toHaveBeenCalled();

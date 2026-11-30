@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { experimental_nativeRootsResolveOutputSchema } from "@get-bb/plugin-sdk/host";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { resolveFxNativeRoots } from "./fx.js";
 import { resolveGrokNativeRoots } from "./grok.js";
 import { resolveHermesNativeRoots } from "./hermes.js";
 import { resolveOmpNativeRoots } from "./omp.js";
@@ -582,5 +583,47 @@ describe("grok", () => {
       origin: "project",
       namePrefix: "repo-plugin:",
     });
+  });
+});
+
+describe("fx", () => {
+  it("walks every folder above a workspace outside home, past the repository root", async () => {
+    await mkdir(path.join(cwd, ".git"), { recursive: true });
+    const nested = path.join(cwd, "packages", "app");
+    const roots = await resolveSkills(
+      resolveFxNativeRoots,
+      argsFor({}, nested),
+    );
+    expect(byPath(roots, path.join(nested, ".fx", "skills"))).toMatchObject({
+      origin: "project",
+    });
+    expect(
+      byPath(roots, path.join(tempRoot, ".agents", "skills")),
+    ).toMatchObject({ origin: "project" });
+    expect(
+      byPath(roots, path.join(path.parse(tempRoot).root, "skills")),
+    ).toMatchObject({ origin: "project" });
+  });
+
+  it("stops below home for a workspace inside it and reads FX_HOME", async () => {
+    const inside = home("code", "repo");
+    const roots = await resolveSkills(
+      resolveFxNativeRoots,
+      argsFor({ FX_HOME: path.join(tempRoot, "fx") }, inside),
+    );
+    expect(byPath(roots, path.join(inside, "skills"))).toMatchObject({
+      origin: "project",
+    });
+    expect(byPath(roots, home("code", ".fx", "skills"))).toMatchObject({
+      origin: "project",
+    });
+    expect(byPath(roots, home("skills"))).toBeUndefined();
+    expect(byPath(roots, home(".agents", "skills"))).toMatchObject({
+      origin: "user",
+    });
+    expect(byPath(roots, path.join(tempRoot, "fx", "skills"))).toMatchObject({
+      origin: "user",
+    });
+    expect(byPath(roots, home(".fx", "skills"))).toBeUndefined();
   });
 });
