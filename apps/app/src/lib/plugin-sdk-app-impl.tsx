@@ -140,6 +140,10 @@ import { copyToClipboard } from "./clipboard";
 import { showMutationErrorToast } from "./mutation-errors";
 import { saveFile } from "./save-file";
 import {
+  getPublicNativeShell,
+  useNativeShellSafeArea,
+} from "./native-shell/native-shell-api";
+import {
   useSidebarNavigation,
   useSidebarNavigationSplit,
 } from "./plugin-sidebar-navigation";
@@ -304,6 +308,8 @@ export const pluginSdkAppImplementation = {
   experimental_appendQuoteToDraft: appendQuoteToComposerDraft,
   experimental_showErrorToast: showMutationErrorToast,
   experimental_saveFile: saveFile,
+  experimental_getNativeShell: getPublicNativeShell,
+  experimental_useNativeShellSafeArea: useNativeShellSafeArea,
 } satisfies PluginSdkApp;
 
 export const retiredPluginSdkAppMembers = {

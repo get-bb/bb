@@ -3585,6 +3585,61 @@ Docs: `frontend-hooks-and-ui.md`.
 4. **Link helper.** Decide whether the repeated click handler belongs in a
    shared link component.
 
+## Native shell (`experimental_getNativeShell`, `experimental_useNativeShellSafeArea`, `@get-bb/plugin-sdk/app`)
+
+`experimental_getNativeShell()` returns the bb mobile app hosting the page, or
+null in a browser, in bb Desktop, and when the bridge's handshake does not
+parse or its version is unusable. The object carries `platform`, `appVersion`,
+`has(capability)` for `haptic`, `share` and `safe-area`, `haptic(kind)` for
+the bridge's seven kinds, `share(payload)`, and `safeArea()`. Every method
+checks its capability, so an older app that lacks one gets a no-op, or
+`unavailable` from `share`. `share` validates the payload against the bridge
+schema before posting and never rejects. It resolves `shared` or `dismissed`
+from the app; `unavailable` without the capability; `failed` for an invalid
+payload, an app error, or an unexpected result; and `unknown` when the bridge
+times the request out after 10 seconds, while the sheet may still be open.
+Android's `Share.share` always reports `sharedAction`, so Android never
+resolves `dismissed`. `experimental_useNativeShellSafeArea()` returns all four
+insets and re-renders on each `safe-area` event, which the app sends on every
+inset change, such as rotation. It returns null outside the app and on an app
+without the `safe-area` capability; `safeArea()` still returns the launch
+insets there. The test harness takes an `experimental_nativeShell` render or
+mount option that lasts until the slot unmounts or the content scripts are
+disposed. It validates shares with the bridge's own schema, records haptics and
+shares in `inspection.experimental_nativeShellHaptics` and
+`inspection.experimental_nativeShellShares`, and fires safe-area changes with
+`behavior.experimental_setNativeShellSafeArea`.
+
+**Core callers.** The exports are `getPublicNativeShell` and
+`useNativeShellSafeArea` from
+`apps/app/src/lib/native-shell/native-shell-api.ts`, built on core's
+`getNativeShell()` reader. `TerminalMobileControls` plays its key haptic
+through `getPublicNativeShell()?.haptic`, and `NativeShellReporter` sets
+`--bb-safe-area-bottom` from `useNativeShellSafeArea()` alone. Core has no
+share caller yet. The one other reader of `window.bb.native` is
+`plugins/push-notifications/client.ts`, which keeps its raw presence check on
+purpose: it must count a shell whose handshake does not parse as mobile, and
+`experimental_getNativeShell()` returns null for that shell.
+
+Docs: `frontend-hooks-and-ui.md`.
+
+**Audit before stabilizing.**
+
+1. **Share caller.** Core has no share action, so `share` is the one member
+   core does not exercise. Before stabilizing, give core a share caller or
+   record why plugins alone need it.
+2. **Share timeout.** The bridge rejects every non-clipboard request after 10
+   seconds and drops the late reply, so a sheet held open longer resolves
+   `unknown`. A bridge change that exempts `share` from the timeout would let
+   `unknown` go.
+3. **Resume.** The bridge's `resume` event is not exposed, because core has no
+   consumer. bb-plugins subscribes to it directly; decide whether it joins
+   this contract once core uses it.
+4. **Capabilities.** `has` covers only what this API acts on. Decide whether
+   badge, external links and native screens belong here or stay core-only.
+5. **Insets as CSS.** bb sets only `--bb-safe-area-bottom`. Decide whether
+   bb should publish all four edges as CSS variables so plugins need no hook.
+
 ## `app.experimental_usePluginId` (`@get-bb/plugin-sdk/app`)
 
 Returns the id of the plugin that owns the calling component, the same value
