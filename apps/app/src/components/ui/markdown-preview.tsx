@@ -1,5 +1,6 @@
 import { parseApplicationUrl } from "@bb/domain/application-url";
 import { openApplicationUrl } from "@/lib/application-url";
+import { useRecheckedLocalImageSrc } from "./markdown-local-image-recheck";
 import {
   Children,
   cloneElement,
@@ -189,6 +190,7 @@ interface MarkdownRenderOptions {
   imagePolicy: MarkdownImagePolicy;
   imageSourceOffset: number;
   linkRouting: MarkdownLinkRouting | undefined;
+  localImageSources: ReadonlySet<string>;
   preferredTheme: Theme;
   rewriteLocalhostLinks: boolean;
   setExpandedImage: ExpandedMarkdownImageSetter;
@@ -199,10 +201,12 @@ interface BuildLocalAwareUrlTransformArgs {
   fallbackUrlTransform: UrlTransform | undefined;
   localFileRouting: MarkdownLocalFileLinkRouting | undefined;
   localImageRouting: MarkdownLocalImageRouting | undefined;
+  localImageSources: Set<string>;
 }
 
 interface MarkdownImageRendererArgs {
   alt: ComponentPropsWithoutRef<"img">["alt"];
+  isLocalImage: boolean;
   sourceOffset: number | undefined;
   imageAttributes: MarkdownImageRenderAttributes;
   setExpandedImage: ExpandedMarkdownImageSetter;
@@ -542,6 +546,7 @@ function buildLocalAwareUrlTransform({
   fallbackUrlTransform,
   localFileRouting,
   localImageRouting,
+  localImageSources,
 }: BuildLocalAwareUrlTransformArgs): UrlTransform {
   return (value, key, node) => {
     if (key === "href" && localFileRouting !== undefined) {
@@ -565,10 +570,12 @@ function buildLocalAwareUrlTransform({
         localImageRouting.relativePaths,
       );
       if (localImage !== null) {
-        return localImageRouting.resolveSrc(
+        const src = localImageRouting.resolveSrc(
           localImage.link,
           localImage.sourceKind,
         );
+        localImageSources.add(src);
+        return src;
       }
     }
 
@@ -1165,13 +1172,17 @@ function MarkdownTableCell({ children, style }: MarkdownTableCellProps) {
 
 function MarkdownRenderedImage({
   alt,
+  isLocalImage,
   sourceOffset,
   imageAttributes,
   setExpandedImage,
   src,
 }: MarkdownImageRendererArgs) {
   const openGallery = useContext(InlineImageGalleryContext);
-  const imageUrl = typeof src === "string" ? src : "";
+  const imageUrl = useRecheckedLocalImageSrc(
+    typeof src === "string" ? src : "",
+    isLocalImage,
+  );
   if (!imageUrl) return null;
   return (
     <img
@@ -1451,8 +1462,12 @@ function MarkdownImage({
   "data-markdown-image-offset": pieceOffset,
   ...imageAttributes
 }: MarkdownImageProps) {
-  const { imagePolicy, imageSourceOffset, setExpandedImage } =
-    useMarkdownRenderOptions();
+  const {
+    imagePolicy,
+    imageSourceOffset,
+    localImageSources,
+    setExpandedImage,
+  } = useMarkdownRenderOptions();
   if (imagePolicy === "alt-text") {
     return (
       <span data-markdown-image-fallback="">
@@ -1464,6 +1479,7 @@ function MarkdownImage({
   return (
     <MarkdownRenderedImage
       alt={alt}
+      isLocalImage={typeof src === "string" && localImageSources.has(src)}
       sourceOffset={
         sourceOffset === undefined
           ? undefined
@@ -1910,11 +1926,24 @@ function MarkdownPreviewComponent({
       }),
     [tableLayout, hasThreadMentions, hasPromptMentions, hasMessageDirectives],
   );
+  const { localImageSources, resolvedUrlTransform } = useMemo(() => {
+    const sources = new Set<string>();
+    return {
+      localImageSources: sources,
+      resolvedUrlTransform: buildLocalAwareUrlTransform({
+        fallbackUrlTransform: urlTransform,
+        localFileRouting,
+        localImageRouting,
+        localImageSources: sources,
+      }),
+    };
+  }, [localFileRouting, localImageRouting, urlTransform]);
   const markdownRenderOptions = useMemo<MarkdownRenderOptions>(
     () => ({
       imagePolicy,
       imageSourceOffset,
       linkRouting,
+      localImageSources,
       preferredTheme,
       rewriteLocalhostLinks,
       setExpandedImage,
@@ -1924,6 +1953,7 @@ function MarkdownPreviewComponent({
       imagePolicy,
       imageSourceOffset,
       linkRouting,
+      localImageSources,
       preferredTheme,
       rewriteLocalhostLinks,
       threadMentions,
@@ -1960,15 +1990,6 @@ function MarkdownPreviewComponent({
     }
     return plugins;
   }, [baseRemarkPlugins, messageDirectiveMounts, codeFenceRegistry]);
-  const resolvedUrlTransform = useMemo(
-    () =>
-      buildLocalAwareUrlTransform({
-        fallbackUrlTransform: urlTransform,
-        localFileRouting,
-        localImageRouting,
-      }),
-    [localFileRouting, localImageRouting, urlTransform],
-  );
 
   const rehypeKatex = useRehypeKatex(markdownMayContainMath(body));
   const rehypePlugins = useMemo(

@@ -67,6 +67,7 @@ export function workspaceResolutionFailureFromError(
 export interface GitProcessOptions {
   shellPath?: string;
   priority?: ExperimentalVcsProcessPriority;
+  signal?: AbortSignal;
 }
 
 export interface RunGitOptions extends GitProcessOptions {

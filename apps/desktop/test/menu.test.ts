@@ -180,6 +180,23 @@ describe("application menu", () => {
     expect(zoomFocusedPage.mock.calls).toEqual([["reset"], ["in"], ["out"]]);
   });
 
+  it("registers unshifted Control+Equals to zoom the focused page on Windows and Linux", () => {
+    const zoomFocusedPage = vi.fn();
+    const template = buildApplicationMenuTemplate(
+      menuArgs(vi.fn(), { isMac: false, zoomFocusedPage }),
+    );
+    const viewMenu = template.find((item) => item.label === "View");
+    const submenu = viewMenu?.submenu as MenuItemConstructorOptions[];
+    const shortcut = submenu.find(
+      (item) => item.accelerator === "CommandOrControl+=",
+    );
+
+    expect(shortcut).toBeDefined();
+    expect(shortcut?.registerAccelerator).not.toBe(false);
+    shortcut?.click?.({} as never, undefined, {} as never);
+    expect(zoomFocusedPage.mock.calls).toEqual([["in"]]);
+  });
+
   it("shows the bound reload shortcuts without globally stealing browser commands", () => {
     const reloadWindow = vi.fn();
     const template = buildApplicationMenuTemplate(

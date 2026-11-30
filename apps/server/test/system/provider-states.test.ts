@@ -34,6 +34,8 @@ const INSTALLED_ONLY_PROVIDER_IDS = new Set([
   "acp-omp",
   "acp-grok",
   "acp-hermes-agent",
+  "acp-antigravity",
+  "acp-fx",
 ]);
 
 function healthForInstalledOnlyProvider(
@@ -326,6 +328,8 @@ describe("getProviderStates", () => {
       expect(checked.slice(0, 3)).toEqual(["codex", "claude-code", "pi"]);
       expect([...checked].sort()).toEqual(
         [
+          "acp-antigravity",
+          "acp-fx",
           "acp-cursor",
           "acp-grok",
           "acp-hermes-agent",
@@ -389,7 +393,7 @@ describe("getProviderStates", () => {
             request.command.providerId === "acp-hermes-agent",
         );
         expect(hermesChecks).toHaveLength(1);
-        expect(responder.requests).toHaveLength(8);
+        expect(responder.requests).toHaveLength(10);
         expect(states.providers.map((provider) => provider.providerId)).toEqual(
           listed.map((provider) => provider.id),
         );
@@ -673,7 +677,7 @@ describe("getProviderStates", () => {
 
       expect(result.providers[0]?.providerId).toBe("codex");
       expect(primaryCalls).toBe(0);
-      expect(healthCwds).toEqual(Array(8).fill(environment.path));
+      expect(healthCwds).toEqual(Array(10).fill(environment.path));
     });
   });
 });

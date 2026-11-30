@@ -1387,6 +1387,69 @@ describe("workflow service policy integration", () => {
     ).rejects.toThrow("different environment or workspace");
   });
 
+  it.each([
+    { valid: true, idle: true },
+    { valid: false, idle: true },
+    { valid: true, idle: false },
+    { valid: false, idle: false },
+  ])(
+    "defers terminal structured cleanup until idle or a deadline: %j",
+    async ({ valid, idle }) => {
+      const test = setup();
+      harnesses.push(test.harness);
+      const run = await test.start(
+        source(
+          `return await agent("compute", { outputSchema: { type: "number" } });`,
+        ),
+      );
+      const controller = new AbortController();
+      vi.useFakeTimers();
+      const worker = test.service.runWorker(controller.signal);
+      try {
+        await vi.waitFor(() =>
+          expect(getCall(test.db, run.id, 0)?.childThreadId).toBe("child-1"),
+        );
+        if (valid) {
+          await expect(
+            test.service.submitStructuredResult("child-1", 42),
+          ).resolves.toEqual({ ok: true });
+          await expect(
+            test.service.submitStructuredResult("child-1", 42),
+          ).resolves.toEqual({ ok: true });
+        } else {
+          for (let attempt = 0; attempt < 2; attempt += 1) {
+            await expect(
+              test.service.submitStructuredResult("child-1", "invalid"),
+            ).resolves.toMatchObject({ ok: false, terminal: false });
+          }
+          await expect(
+            test.service.submitStructuredResult("child-1", "invalid"),
+          ).resolves.toMatchObject({ ok: false, terminal: true });
+        }
+        await vi.advanceTimersByTimeAsync(2_000);
+        expect(getRunRequired(test.db, run.id).status).toBe(
+          valid ? "succeeded" : "failed",
+        );
+        expect(test.harness.sdk.callsTo("threads.stop")).toHaveLength(0);
+        expect(test.archived).toEqual([]);
+        if (idle) {
+          test.service.onThreadIdle("child-1", null);
+          await vi.advanceTimersByTimeAsync(1_200);
+        } else {
+          await vi.advanceTimersByTimeAsync(29_000);
+        }
+        expect(test.archived).toEqual(["child-1"]);
+      } finally {
+        controller.abort();
+        try {
+          await worker;
+        } finally {
+          vi.useRealTimers();
+        }
+      }
+    },
+  );
+
   it("keeps quiet workers alive until the total run timeout", async () => {
     const test = setup({
       ...DEFAULT_WORKFLOW_SETTINGS,
