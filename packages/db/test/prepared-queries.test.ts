@@ -4,21 +4,35 @@ import { getHost } from "../src/data/hosts.js";
 import { getThread } from "../src/data/threads.js";
 import { getProject } from "../src/data/projects.js";
 import { getEnvironment } from "../src/data/environments.js";
+import {
+  hasThreadStartTurnRequest,
+  readThreadRunState,
+} from "../src/data/thread-run-state.js";
 import { describe, expect, it, vi } from "vitest";
 import { hosts } from "../src/schema.js";
 
 describe("connection prepared queries", () => {
-  it.each([getHost, getThread, getProject, getEnvironment])(
-    "does not rebuild SQL for warm %s lookups",
-    (lookup) => {
+  it.each([
+    { lookup: getHost, missing: null },
+    { lookup: getThread, missing: null },
+    { lookup: getProject, missing: null },
+    { lookup: getEnvironment, missing: null },
+    {
+      lookup: readThreadRunState,
+      missing: { heldCompletion: null, requests: [], stop: null },
+    },
+    { lookup: hasThreadStartTurnRequest, missing: false },
+  ])(
+    "does not rebuild SQL for warm $lookup.name lookups",
+    ({ lookup, missing }) => {
       const db = createMigratedConnection();
       const compile = vi.spyOn(SQLiteSyncDialect.prototype, "sqlToQuery");
       try {
-        expect(lookup(db, "missing-first")).toBeNull();
-        expect(compile).toHaveBeenCalledOnce();
+        expect(lookup(db, "missing-first")).toEqual(missing);
+        expect(compile).toHaveBeenCalled();
         compile.mockClear();
         for (let i = 0; i < 10; i++) {
-          expect(lookup(db, `missing-${i}`)).toBeNull();
+          expect(lookup(db, `missing-${i}`)).toEqual(missing);
         }
         expect(compile).not.toHaveBeenCalled();
       } finally {
