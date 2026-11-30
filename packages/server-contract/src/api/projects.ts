@@ -291,10 +291,10 @@ export const providerCommandSchema = z.object({
 export type ProviderCommand = z.infer<typeof providerCommandSchema>;
 
 export const PROVIDER_COMMAND_SECTIONS = [
-  "agent-command",
   "skill",
   "project-command",
   "user-command",
+  "agent-command",
 ] as const;
 export type ProviderCommandSection = (typeof PROVIDER_COMMAND_SECTIONS)[number];
 

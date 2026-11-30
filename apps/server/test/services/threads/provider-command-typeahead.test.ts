@@ -39,9 +39,9 @@ describe("buildCommandListResponse", () => {
         command.submitOnSelect,
       ]),
     ).toEqual([
+      ["grilling", null, false],
       ["clear", "Start fresh context in this thread", true],
       ["simplify", "Simplify the changed code", false],
-      ["grilling", null, false],
     ]);
     expect(
       response.commands.find((command) => command.name === "simplify"),
