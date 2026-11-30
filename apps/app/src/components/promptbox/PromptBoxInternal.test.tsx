@@ -2689,6 +2689,7 @@ describe("ComposerBox escape", () => {
                 origin: "user",
                 description: null,
                 argumentHint: null,
+                submitOnSelect: false,
               },
             ],
           }),
@@ -6097,6 +6098,7 @@ describe("ComposerBox prompt actions", () => {
           origin: "user",
           description: null,
           argumentHint: null,
+          submitOnSelect: false,
         },
       ],
     });
@@ -6157,22 +6159,39 @@ describe("ComposerBox prompt actions", () => {
 });
 
 describe("ComposerBox command typeahead submit", () => {
-  const compactSuggestion: ProviderCommandSuggestion = {
-    kind: "command",
-    name: "compact",
-    source: "command",
-    origin: "builtin",
-    description: "Compact context",
-    argumentHint: null,
-  };
-  const userSkillSuggestion: ProviderCommandSuggestion = {
-    kind: "command",
-    name: "review",
-    source: "skill",
-    origin: "user",
-    description: "Review a PR",
-    argumentHint: null,
-  };
+  function commandSuggestion(
+    name: string,
+    origin: ProviderCommandSuggestion["origin"],
+    submitOnSelect: boolean,
+  ): ProviderCommandSuggestion {
+    return {
+      kind: "command",
+      name,
+      source: "command",
+      origin,
+      description: null,
+      argumentHint: null,
+      submitOnSelect,
+    };
+  }
+
+  const selectionCases = [
+    {
+      label: "a submit-on-select command",
+      suggestion: commandSuggestion("compact", "builtin", true),
+      sends: true,
+    },
+    {
+      label: "a provider builtin command",
+      suggestion: commandSuggestion("goal", "builtin", false),
+      sends: false,
+    },
+    {
+      label: "a user command",
+      suggestion: commandSuggestion("review", "user", false),
+      sends: false,
+    },
+  ] as const;
 
   function renderCommandPromptBox(suggestion: ProviderCommandSuggestion) {
     const onSubmit = vi.fn();
@@ -6209,100 +6228,97 @@ describe("ComposerBox command typeahead submit", () => {
 
   async function openCommandMenu(
     promptBoxRef: RefObject<PromptBoxHandle | null>,
-    token: string,
     name: string,
   ) {
     await focusPromptEnd(promptBoxRef);
     await act(async () => {
-      promptBoxRef.current?.voice?.deliverTranscript(token, "insert");
+      promptBoxRef.current?.voice?.deliverTranscript(`/${name}`, "insert");
     });
     await act(async () => {});
     await waitFor(() => expect(screen.queryByText(name)).not.toBeNull());
   }
 
-  it("submits when a built-in command is selected with Enter", async () => {
-    const { changes, onSubmit, promptBoxRef } =
-      renderCommandPromptBox(compactSuggestion);
-    await openCommandMenu(promptBoxRef, "/compact", "compact");
-
-    await act(async () => {
-      fireEvent.keyDown(getPromptEditorElement(), { key: "Enter" });
-    });
-    await act(async () => {});
-
-    expect(onSubmit).toHaveBeenCalledTimes(1);
-    expect(latestChange(changes)?.mentions).toEqual([
-      {
-        start: 0,
-        end: "/compact".length,
-        resource: {
-          kind: "command",
-          trigger: "/",
-          name: "compact",
-          source: "command",
-          origin: "builtin",
-          label: "compact",
-          argumentHint: null,
-        },
-      },
-    ]);
-  });
-
-  it("does not submit when a non-built-in command is selected with Enter", async () => {
-    const { changes, onSubmit, promptBoxRef } =
-      renderCommandPromptBox(userSkillSuggestion);
-    await openCommandMenu(promptBoxRef, "/review", "review");
-
-    await act(async () => {
-      fireEvent.keyDown(getPromptEditorElement(), { key: "Enter" });
-    });
-    await act(async () => {});
-
-    expect(onSubmit).not.toHaveBeenCalled();
+  function expectInsertedCommand(
+    changes: readonly PromptChange[],
+    suggestion: ProviderCommandSuggestion,
+  ) {
+    expect(latestChange(changes)?.value).toBe(`/${suggestion.name} `);
     expect(latestChange(changes)?.mentions?.[0]?.resource).toMatchObject({
-      name: "review",
-      origin: "user",
+      kind: "command",
+      name: suggestion.name,
+      origin: suggestion.origin,
     });
-  });
+  }
 
-  it("submits when a built-in command is clicked in the menu", async () => {
+  it.each(selectionCases)(
+    "selecting $label with Enter submits: $sends",
+    async ({ suggestion, sends }) => {
+      const { changes, onSubmit, promptBoxRef } =
+        renderCommandPromptBox(suggestion);
+      await openCommandMenu(promptBoxRef, suggestion.name);
+
+      await act(async () => {
+        fireEvent.keyDown(getPromptEditorElement(), { key: "Enter" });
+      });
+      await act(async () => {});
+
+      expect(onSubmit).toHaveBeenCalledTimes(sends ? 1 : 0);
+      expectInsertedCommand(changes, suggestion);
+    },
+  );
+
+  it.each(selectionCases)(
+    "clicking $label in the menu submits: $sends",
+    async ({ suggestion, sends }) => {
+      const { changes, onSubmit, promptBoxRef } =
+        renderCommandPromptBox(suggestion);
+      await openCommandMenu(promptBoxRef, suggestion.name);
+
+      await act(async () => {
+        fireEvent.mouseDown(
+          screen.getByRole("button", { name: new RegExp(suggestion.name) }),
+        );
+      });
+      await act(async () => {});
+
+      expect(onSubmit).toHaveBeenCalledTimes(sends ? 1 : 0);
+      expectInsertedCommand(changes, suggestion);
+    },
+  );
+
+  it.each(selectionCases)(
+    "tapping $label on a coarse pointer submits: $sends",
+    async ({ suggestion, sends }) => {
+      const restoreMatchMedia = mockPointerCoarse(true);
+      try {
+        const { changes, onSubmit, promptBoxRef } =
+          renderCommandPromptBox(suggestion);
+        await openCommandMenu(promptBoxRef, suggestion.name);
+
+        const button = screen.getByRole("button", {
+          name: new RegExp(suggestion.name),
+        });
+        await act(async () => {
+          fireEvent.pointerDown(button, { button: 0, pointerType: "touch" });
+          fireEvent.mouseDown(button);
+          fireEvent.pointerUp(button, { button: 0, pointerType: "touch" });
+          fireEvent.click(button);
+        });
+        await act(async () => {});
+
+        expect(onSubmit).toHaveBeenCalledTimes(sends ? 1 : 0);
+        expectInsertedCommand(changes, suggestion);
+      } finally {
+        restoreMatchMedia();
+      }
+    },
+  );
+
+  it("does not submit a submit-on-select command selected with Tab", async () => {
+    const suggestion = commandSuggestion("compact", "builtin", true);
     const { changes, onSubmit, promptBoxRef } =
-      renderCommandPromptBox(compactSuggestion);
-    await openCommandMenu(promptBoxRef, "/compact", "compact");
-
-    await act(async () => {
-      fireEvent.mouseDown(screen.getByRole("button", { name: /compact/ }));
-    });
-    await act(async () => {});
-
-    expect(onSubmit).toHaveBeenCalledTimes(1);
-    expect(latestChange(changes)?.mentions?.[0]?.resource).toMatchObject({
-      name: "compact",
-      origin: "builtin",
-    });
-  });
-
-  it("does not submit when a non-built-in command is clicked in the menu", async () => {
-    const { changes, onSubmit, promptBoxRef } =
-      renderCommandPromptBox(userSkillSuggestion);
-    await openCommandMenu(promptBoxRef, "/review", "review");
-
-    await act(async () => {
-      fireEvent.mouseDown(screen.getByRole("button", { name: /review/ }));
-    });
-    await act(async () => {});
-
-    expect(onSubmit).not.toHaveBeenCalled();
-    expect(latestChange(changes)?.mentions?.[0]?.resource).toMatchObject({
-      name: "review",
-      origin: "user",
-    });
-  });
-
-  it("does not submit when a built-in command is selected with Tab", async () => {
-    const { onSubmit, promptBoxRef } =
-      renderCommandPromptBox(compactSuggestion);
-    await openCommandMenu(promptBoxRef, "/compact", "compact");
+      renderCommandPromptBox(suggestion);
+    await openCommandMenu(promptBoxRef, suggestion.name);
 
     await act(async () => {
       fireEvent.keyDown(getPromptEditorElement(), { key: "Tab" });
@@ -6310,6 +6326,7 @@ describe("ComposerBox command typeahead submit", () => {
     await act(async () => {});
 
     expect(onSubmit).not.toHaveBeenCalled();
+    expectInsertedCommand(changes, suggestion);
   });
 });
 
@@ -6324,6 +6341,7 @@ describe("ComposerBox command typeahead navigation", () => {
           origin: "user",
           description: null,
           argumentHint: null,
+          submitOnSelect: false,
         },
         {
           kind: "command",
@@ -6332,6 +6350,7 @@ describe("ComposerBox command typeahead navigation", () => {
           origin: "user",
           description: null,
           argumentHint: null,
+          submitOnSelect: false,
         },
         {
           kind: "command",
@@ -6340,6 +6359,7 @@ describe("ComposerBox command typeahead navigation", () => {
           origin: "builtin",
           description: null,
           argumentHint: null,
+          submitOnSelect: false,
         },
         {
           kind: "command",
@@ -6348,6 +6368,7 @@ describe("ComposerBox command typeahead navigation", () => {
           origin: "user",
           description: null,
           argumentHint: null,
+          submitOnSelect: false,
         },
         {
           kind: "command",
@@ -6356,6 +6377,7 @@ describe("ComposerBox command typeahead navigation", () => {
           origin: "project",
           description: null,
           argumentHint: null,
+          submitOnSelect: false,
         },
       ],
     });
@@ -6404,6 +6426,7 @@ describe("ComposerBox command typeahead navigation", () => {
           origin: "user",
           description: null,
           argumentHint: null,
+          submitOnSelect: false,
         },
         {
           kind: "command",
@@ -6412,6 +6435,7 @@ describe("ComposerBox command typeahead navigation", () => {
           origin: "user",
           description: null,
           argumentHint: null,
+          submitOnSelect: false,
         },
         {
           kind: "command",
@@ -6420,6 +6444,7 @@ describe("ComposerBox command typeahead navigation", () => {
           origin: "user",
           description: null,
           argumentHint: null,
+          submitOnSelect: false,
         },
         {
           kind: "command",
@@ -6428,6 +6453,7 @@ describe("ComposerBox command typeahead navigation", () => {
           origin: "user",
           description: null,
           argumentHint: null,
+          submitOnSelect: false,
         },
         {
           kind: "command",
@@ -6436,6 +6462,7 @@ describe("ComposerBox command typeahead navigation", () => {
           origin: "user",
           description: null,
           argumentHint: null,
+          submitOnSelect: false,
         },
       ],
     });

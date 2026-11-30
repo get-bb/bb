@@ -3337,6 +3337,11 @@ export interface ExperimentalComposerCommandSuggestion {
   origin: "builtin" | "project" | "user";
   description: string | null;
   argumentHint: string | null;
+  /**
+   * True for bb's own standalone commands, such as `/compact`, which run as
+   * soon as they are picked. Other commands insert so the user can add input.
+   */
+  submitOnSelect: boolean;
   /** The plugin that contributed the command; absent for the provider's own. */
   pluginId?: string;
 }

@@ -233,7 +233,12 @@ focusing a composer costs no request. A character is a mention trigger or a comm
 when a plugin mention provider claims `$`, `$` opens the mention menu.
 Every type in the contract is public: mentions, attachments and history use
 the `useComposer()` shapes, and suggestions carry the mention to insert plus
-per-kind display fields. bb's composer works in these types throughout. bb
+per-kind display fields. A command suggestion's `submitOnSelect` marks bb's own
+standalone commands (`/clear` and `/compact` from the server's command list,
+`/handoff` from client-core), which bb's composer sends as soon as one is
+picked with Enter, a click or a tap; Tab and every other command insert. The
+flag replaces reading `origin: "builtin"` as a send policy, since live provider
+commands such as Claude Code's `/goal` also carry that origin. bb's composer works in these types throughout. bb
 reaches a composer only through the editor it hands to
 `experimental_ComposerRoot`.
 
