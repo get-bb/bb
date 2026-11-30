@@ -41,7 +41,6 @@ import {
   bridgeServersForProfiles,
   buildShellUrl,
   canSwitchToProfile,
-  disarmBackGestureOnLoadStart,
   isExternallyOpenable,
   isShellNavigation,
   resolveOpenWindowAction,
@@ -53,8 +52,6 @@ import {
   shellPathFromUrl,
   shouldReloadForSession,
   subscribeToShellCommands,
-  webViewBackGestureProps,
-  type PageBackGestureReport,
   type ShellLoadPhase,
 } from "@/lib/shell";
 import {
@@ -66,6 +63,7 @@ import { useTheme } from "@/theme";
 import { Button, EmptyStatePanel, Spinner, Text, toast } from "@/ui";
 import { describeError } from "@/lib/describe-error";
 import { Linking } from "react-native";
+import { useShellBackGesture } from "./useShellBackGesture";
 import { useShellBridge } from "./useShellBridge";
 import { getActiveProfileConnector } from "@/app-shell/connector";
 import {
@@ -105,9 +103,6 @@ export function ProfileWebViewScreen() {
   const webViewRef = useRef<WebView>(null);
   const canGoBack = useRef(false);
   const pageNavigates = useRef(false);
-  const [backGesture, setBackGesture] = useState<PageBackGestureReport | null>(
-    null,
-  );
   const [load, setLoad] = useState<ShellLoadPhase>({ kind: "loading" });
   const [reloadKey, setReloadKey] = useState(0);
   const [openPath, setOpenPath] = useState<string | null>(null);
@@ -124,6 +119,7 @@ export function ProfileWebViewScreen() {
     pageNavigates.current = false;
   }, [loadScope, reloadKey]);
   const pageScope = `${loadScope ?? ""}#${reloadKey}`;
+  const backGesture = useShellBackGesture(SHELL_PLATFORM, pageScope);
 
   useFocusEffect(
     useCallback(() => {
@@ -211,7 +207,7 @@ export function ProfileWebViewScreen() {
         });
       });
     },
-    onBackGesture: (enabled) => setBackGesture({ scope: pageScope, enabled }),
+    onBackGesture: backGesture.onBackGesture,
   });
 
   const openRequest = useEffectEvent(
@@ -442,7 +438,7 @@ export function ProfileWebViewScreen() {
       testID="shell-webview"
     >
       <ShellWebView
-        key={`${loadScope}#${reloadKey}`}
+        key={pageScope}
         ref={webViewRef}
         initialUrl={sourceUrl}
         style={{ backgroundColor: tokens.background }}
@@ -454,7 +450,7 @@ export function ProfileWebViewScreen() {
         mediaPlaybackRequiresUserAction={false}
         mediaCapturePermissionGrantType="grant"
         hideKeyboardAccessoryView
-        {...webViewBackGestureProps(SHELL_PLATFORM, backGesture, pageScope)}
+        {...backGesture.webViewProps}
         bounces={false}
         setBuiltInZoomControls={false}
         pullToRefreshEnabled={false}
@@ -525,7 +521,6 @@ export function ProfileWebViewScreen() {
           const path = shellPathFromUrl(state.url, profile.serverUrl);
           if (path !== null) rememberPath(path);
         }}
-        onLoadStart={() => setBackGesture(disarmBackGestureOnLoadStart)}
         onLoadEnd={() =>
           setLoad((previous) =>
             previous.kind === "loading" ? { kind: "ready" } : previous,

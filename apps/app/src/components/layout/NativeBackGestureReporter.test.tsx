@@ -115,13 +115,16 @@ function guards(): { left: number; right: number } {
   };
 }
 
-type OverlayName =
-  | "dialog"
-  | "dropdown menu"
-  | "popover"
-  | "select"
-  | "image lightbox"
-  | "secondary panel shelf";
+const overlayNames = [
+  "dialog",
+  "dropdown menu",
+  "popover",
+  "select",
+  "image lightbox",
+  "secondary panel shelf",
+] as const;
+
+type OverlayName = (typeof overlayNames)[number];
 
 const overlays: Record<OverlayName, (open: boolean) => ReactNode> = {
   dialog: (open) => (
@@ -189,8 +192,8 @@ function Harness({ compact }: { compact: boolean }) {
   }, [navigate]);
   return (
     <CompactViewportOverrideProvider isCompactViewport={compact}>
-      {Object.entries(overlays).map(([name, renderOverlay]) => (
-        <div key={name}>{renderOverlay(openOverlay === name)}</div>
+      {overlayNames.map((name) => (
+        <div key={name}>{overlays[name](openOverlay === name)}</div>
       ))}
       <ContextMenu modal={false}>
         <ContextMenuTrigger>Thread row</ContextMenuTrigger>
@@ -215,11 +218,15 @@ function settle(): void {
   act(() => vi.advanceTimersByTime(1000));
 }
 
-async function go(to: string | number): Promise<void> {
+async function navigateWithoutSettling(to: string | number): Promise<void> {
   await act(async () => {
     if (typeof to === "number") await handles.navigate(to);
     else await handles.navigate(to);
   });
+}
+
+async function go(to: string | number): Promise<void> {
+  await navigateWithoutSettling(to);
   settle();
 }
 
@@ -277,6 +284,16 @@ describe("NativeBackGestureReporter", () => {
     expect(guards()).toEqual({ left: 24, right: 24 });
   });
 
+  it("updates the guards at once when a navigation keeps the swipe armed", async () => {
+    installShell({ backGesture: true });
+    renderApp();
+    await go("/threads/thr_a");
+    await go("/threads/thr_b");
+    await navigateWithoutSettling(-1);
+    expect(lastArming()).toBe(true);
+    expect(guards()).toEqual({ left: 24, right: 24 });
+  });
+
   it("disarms while the entry directly behind is the same screen", async () => {
     installShell({ backGesture: true });
     renderApp();
@@ -287,7 +304,7 @@ describe("NativeBackGestureReporter", () => {
   });
 
   for (const compact of [true, false]) {
-    for (const name of Object.keys(overlays) as OverlayName[]) {
+    for (const name of overlayNames) {
       it(`disarms while the ${name} is open (${compact ? "phone" : "tablet"} width)`, async () => {
         installShell({ backGesture: true });
         renderApp(compact);
