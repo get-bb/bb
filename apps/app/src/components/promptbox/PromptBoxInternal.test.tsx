@@ -6390,29 +6390,29 @@ describe("ComposerBox command typeahead navigation", () => {
     }
     const buttons = within(menu).getAllByRole("button");
     expect(buttons.map((button) => button.textContent)).toEqual([
-      "compact",
       "review",
       "deploy",
       "plan",
       "interview",
+      "compact",
     ]);
 
     const editor = getPromptEditorElement();
-    for (const name of ["compact", "review", "deploy", "plan", "interview"]) {
+    for (const name of ["review", "deploy", "plan", "interview", "compact"]) {
       const button = within(menu).getByRole("button", { name });
       await waitFor(() =>
         expect(button.className).toContain("bg-state-active"),
       );
-      if (name !== "interview") {
+      if (name !== "compact") {
         fireEvent.keyDown(editor, { key: "ArrowDown" });
       }
     }
     fireEvent.keyDown(editor, { key: "Enter" });
 
-    await waitFor(() => expect(latestValue(changes)).toBe("/interview "));
+    await waitFor(() => expect(latestValue(changes)).toBe("/compact "));
     expect(latestChange(changes)?.mentions[0]?.resource).toMatchObject({
       kind: "command",
-      name: "interview",
+      name: "compact",
     });
   });
 
