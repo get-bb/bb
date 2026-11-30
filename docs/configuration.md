@@ -126,7 +126,7 @@ These entries are startup-only:
 - `BB_HOST_DAEMON_PORT` and `BB_INHERITED_SKILLS_ROOTS`
 - `BB_LOG_LEVEL`,
   `BB_MANAGED_DEV_BUILTIN_PLUGIN_HOT_RELOAD`, `BB_MARKETPLACE_URL`,
-  `BB_PERF_DIAGNOSTICS`, `BB_POSTHOG_API_KEY`, `BB_QUERY_PLAN_AUDIT`, and
+  `BB_PERF_DIAGNOSTICS`, `BB_TELEMETRY_URL`, `BB_QUERY_PLAN_AUDIT`, and
   `BB_TELEMETRY`
 - `BB_SERVER_BIND_HOST`, `BB_SERVER_PORT`, and all `BB_FF_*` feature flags
 
@@ -355,18 +355,30 @@ lists what `bb project discover` and
 Every install gets the same guide. `GET /api/v1/system/setup-guide` stays for
 older apps and always returns `{ "variant": "new" }`.
 
-**Anonymous usage telemetry.** PostHog events carry a random install id, app
-version, install kind, platform, OS release, architecture, and Node version.
-Every event sets `$process_person_profile: false`, so PostHog keeps no person
-profile for an install.
-The server sends events such as `app_started`, `telemetry_disabled`, `thread_created`,
-`user_message_sent`, and `plugin_installed`. The app reports setup-guide and
+**Anonymous usage telemetry.** The server batches events to
+`BB_TELEMETRY_URL` (default `https://getbb.app/api/telemetry/v1/batch`, bb's
+telemetry Worker in `apps/telemetry`), about once a minute and at shutdown. The
+Worker checks each batch, adds approximate location (country, region, city)
+from Cloudflare without passing on the IP address, and forwards it to PostHog
+with `$process_person_profile: false`, so PostHog keeps no person profile for
+an install. Batches carry a random install id, app version, install kind,
+platform, OS release, architecture, and Node version. The id lives in
+`telemetry-id-v2` in the data directory; the older `telemetry-id` is no longer
+read. Unsent telemetry waits in `telemetry-outbox.json` in the data directory
+(not `bb.db`) and is sent on the next start; opting out deletes it.
+Threads and messages are counted, not sent one by one: the counts go out as
+`usage_counts` events, one per period, provider, and initiator, with
+`threads_created`, `messages_sent`, `period` (the bucket length, now `day`), and
+`period_start` (UTC). A period is sent once it is over, or at shutdown for the
+period so far.
+The server sends events such as `app_started`, `telemetry_disabled`, and
+`plugin_installed`. The app reports setup-guide and
 first-send events through `POST /api/v1/system/telemetry/events`
 (`sdk.system.experimental_recordTelemetryEvent`), such as `onboarding_started`,
 `onboarding_step_reached`, `onboarding_step_completed`,
 `onboarding_step_skipped`, `onboarding_finished`, `onboarding_agent_state`,
-`onboarding_sign_in`, `onboarding_left`, `onboarding_error`, `new_thread_submit` (started,
-accepted, or failed),
+`onboarding_sign_in`, `onboarding_left`, `onboarding_error`, `new_thread_submit` (failed
+submits only),
 `plugin_creation_started` (no properties; sent when you choose New plugin in
 the app or run `bb plugin new`, so it records intent, not a finished plugin),
 and `release_notes_opened` from Settings → Updates (`view` `inline` when the
@@ -472,9 +484,8 @@ route accepts only allow-listed events and values, plus a
 `release_version` of digits and dots (such as `0.47.0`): no custom provider ids,
 account details, prompts, release-note text, project or file names, terminal
 output, error messages, or session ids. Sign-in `exited` means the command exited before
-readiness was observed, not that authentication succeeded; `new_thread_submit`
-`accepted` means the thread was created, not that the provider answered.
-By default (`BB_FF_INITIATOR_TELEMETRY=false` turns it off), `thread_created` and `user_message_sent` also carry
+readiness was observed, not that authentication succeeded.
+By default (`BB_FF_INITIATOR_TELEMETRY=false` turns it off), `usage_counts` events are also split by
 `initiator`: `user`, `agent`, `automation` (started by the automations
 plugin), `plugin` (any other plugin), or `system` (bb's own retries and follow-ups). Sends from a plugin carry its ID (the plugin SDK adds `originPluginId`), so automation
 runs into an existing thread report `automation`. `bb thread spawn` run inside a thread
