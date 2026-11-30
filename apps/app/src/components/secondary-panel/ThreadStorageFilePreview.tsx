@@ -4,7 +4,7 @@ import {
   type FilePreviewState,
   type TextFilePreviewKind,
 } from "./FilePreview";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BbSourceCodeSplit } from "@/components/code/BbSourceCodeSplit";
 import { hashSourceContents } from "@/components/code/source-code-budget";
 import { useRequestPierreWorkerPool } from "@/lib/pierre-worker-pool-gate";
@@ -27,7 +27,6 @@ const GENERIC_HTML_IFRAME_SANDBOX = "allow-scripts";
 
 interface SecondaryPanelFilePreviewProps {
   activePath: string;
-  contentUpdatedAt?: number;
   copyPath?: string | null;
   error?: Error | null;
   filePreview: FilePreview | undefined;
@@ -174,7 +173,6 @@ function resolveSecondaryPanelFilePreviewState({
 
 export function SecondaryPanelFilePreview({
   activePath,
-  contentUpdatedAt,
   copyPath = null,
   error,
   filePreview,
@@ -201,9 +199,20 @@ export function SecondaryPanelFilePreview({
     isLoading,
     lineRange,
   });
+  const [refreshCount, setRefreshCount] = useState(0);
+  const refresh = useMemo(
+    () =>
+      onRefresh === undefined
+        ? undefined
+        : () => {
+            setRefreshCount((count) => count + 1);
+            onRefresh();
+          },
+    [onRefresh],
+  );
   const versionedMarkdownLinkRouting = useMemo(() => {
     const localImage = markdownLinkRouting?.localImage;
-    if (localImage === undefined || contentUpdatedAt === undefined) {
+    if (localImage === undefined || refreshCount === 0) {
       return markdownLinkRouting;
     }
     return {
@@ -211,12 +220,12 @@ export function SecondaryPanelFilePreview({
       localImage: {
         ...localImage,
         resolveSrc: (...args: Parameters<typeof localImage.resolveSrc>) => {
-          const [url, fragment] = localImage.resolveSrc(...args).split("#");
-          return `${url}${url.includes("?") ? "&" : "?"}v=${contentUpdatedAt}${fragment === undefined ? "" : `#${fragment}`}`;
+          const src = localImage.resolveSrc(...args);
+          return `${src}${src.includes("?") ? "&" : "?"}v=${refreshCount}`;
         },
       },
     };
-  }, [contentUpdatedAt, markdownLinkRouting]);
+  }, [markdownLinkRouting, refreshCount]);
   return (
     <FilePreviewSurface
       path={activePath}
@@ -236,7 +245,7 @@ export function SecondaryPanelFilePreview({
       copyPath={copyPath}
       onSelectionAddToChat={onSelectionAddToChat}
       onOpenInEditor={onOpenInEditor}
-      onRefresh={onRefresh}
+      onRefresh={refresh}
       isRefreshing={isRefreshing}
       markdownLinkRouting={
         state.kind === "ready" ? versionedMarkdownLinkRouting : undefined

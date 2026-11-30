@@ -118,14 +118,15 @@ function renderImageSources(element: ReactElement): Map<string, string> {
 describe("secondary-panel Markdown image routing", () => {
   afterEach(() => cleanup());
 
-  it("reloads local Markdown images after manual and background preview refetches even when the text is unchanged", async () => {
+  it("reloads local Markdown images on Refresh but keeps their sources across background refetches", async () => {
     const preview = markdownPreview("docs/readme.md");
     preview.content += "\n\n![remote](https://example.com/chart.png)";
+    let latest: FilePreview = preview;
     const queryClient = new QueryClient();
     projectPreviewQuery.mockImplementation(() =>
       useQuery<FilePreview>({
         queryKey: ["image-refresh"],
-        queryFn: async () => preview,
+        queryFn: async () => latest,
         initialData: preview,
         initialDataUpdatedAt: 1,
         staleTime: Infinity,
@@ -148,15 +149,18 @@ describe("secondary-panel Markdown image routing", () => {
       const imageSource = () =>
         screen.getByRole("img", { name: "relative" }).getAttribute("src");
       const initialSource = imageSource();
+      latest = { ...preview, content: `${preview.content}\n\nEdited` };
+      await queryClient.invalidateQueries({ queryKey: ["image-refresh"] });
+      await screen.findByText("Edited");
+      expect(imageSource()).toBe(initialSource);
       fireEvent.click(screen.getByRole("button", { name: "Refresh file" }));
       await waitFor(() => expect(imageSource()).not.toBe(initialSource));
       const refreshedSource = imageSource();
-      await queryClient.invalidateQueries({ queryKey: ["image-refresh"] });
+      fireEvent.click(screen.getByRole("button", { name: "Refresh file" }));
       await waitFor(() => expect(imageSource()).not.toBe(refreshedSource));
       expect(
         screen.getByRole("img", { name: "remote" }).getAttribute("src"),
       ).toBe("https://example.com/chart.png");
-      expect(queryClient.getQueryData(["image-refresh"])).toBe(preview);
     } finally {
       queryClient.clear();
       projectPreviewQuery.mockImplementation((_projectId, path) =>
