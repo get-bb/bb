@@ -107,6 +107,7 @@ const RETRY_HANDOFF_POLL_MS = 1_000;
 const RETENTION_SWEEP_RUNS = 20;
 const MAINTENANCE_MIN_INTERVAL_MS = 1_000;
 const MAINTENANCE_SAFETY_INTERVAL_MS = 60_000;
+const STRUCTURED_RESULT_CLEANUP_GRACE_MS = 30_000;
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -432,6 +433,7 @@ export function createWorkflowService(
   const handlerTasks = new Set<Promise<void>>();
   const idleHandlerTasks = new Map<string, Promise<void>>();
   const childStops = new Map<string, Promise<void>>();
+  const resultCleanupDeadlines = new Map<string, number>();
   const waiters = new Map<
     string,
     { resolve: (value: JsonValue) => void; reject: (error: Error) => void }
@@ -551,9 +553,11 @@ export function createWorkflowService(
       if (
         spawningCalls.has(worker.callId) ||
         handoffCalls.has(worker.callId) ||
+        Date.now() < (resultCleanupDeadlines.get(worker.threadId) ?? 0) ||
         !isWorkerRetired(db, worker.threadId)
       )
         continue;
+      resultCleanupDeadlines.delete(worker.threadId);
       recordWorkerCleanup(
         db,
         worker.threadId,
@@ -1268,6 +1272,7 @@ export function createWorkflowService(
   }
 
   function onThreadIdle(threadId: string, output: string | null): void {
+    if (resultCleanupDeadlines.delete(threadId)) wakeWorker();
     const call = getCallByChildThread(db, threadId);
     if (call === null || idleHandlers.has(call.id)) return;
     idleHandlers.add(call.id);
@@ -1297,6 +1302,7 @@ export function createWorkflowService(
   }
 
   function failThreadCall(threadId: string, error: string): void {
+    if (resultCleanupDeadlines.delete(threadId)) wakeWorker();
     const call = getCallByChildThread(db, threadId);
     if (call === null || call.status !== "running") return;
     settleCall(db, { id: call.id, status: "failed", result: null, error });
@@ -1328,6 +1334,10 @@ export function createWorkflowService(
     if (validation.valid) {
       const stored = storeStructuredResult(db, call.id, resolved.value);
       if (stored === "accepted") {
+        resultCleanupDeadlines.set(
+          threadId,
+          Date.now() + STRUCTURED_RESULT_CLEANUP_GRACE_MS,
+        );
         settleCall(db, {
           id: call.id,
           status: "succeeded",
@@ -1335,11 +1345,9 @@ export function createWorkflowService(
           error: null,
         });
         wakeCall(call);
-        await stopChild(threadId);
         return { ok: true };
       }
       if (stored === "idempotent") {
-        await stopChild(threadId);
         return { ok: true };
       }
       if (stored === "conflict") {
@@ -1370,9 +1378,12 @@ export function createWorkflowService(
     publishRunProgress(call.runId);
     if (attempts > MAX_REPAIR_ATTEMPTS) {
       const error = `Structured output failed after ${MAX_REPAIR_ATTEMPTS} corrective retries: ${validation.error}`;
+      resultCleanupDeadlines.set(
+        threadId,
+        Date.now() + STRUCTURED_RESULT_CLEANUP_GRACE_MS,
+      );
       settleCall(db, { id: call.id, status: "failed", result: null, error });
       wakeCall(call);
-      await stopChild(threadId);
       return { ok: false, terminal: true, error };
     }
     return {

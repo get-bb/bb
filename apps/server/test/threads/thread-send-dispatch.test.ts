@@ -148,8 +148,8 @@ function seedColdIdleThreadFixture(
 }
 
 function installTelemetryCaptureSpy(harness: TestAppHarness) {
-  const capture = vi.fn<TelemetryService["capture"]>();
-  harness.deps.telemetry = { ...harness.deps.telemetry, capture };
+  const capture = vi.fn<TelemetryService["count"]>();
+  harness.deps.telemetry = { ...harness.deps.telemetry, count: capture };
   return capture;
 }
 
@@ -336,18 +336,14 @@ describe("user message telemetry", () => {
         threadEvents.getLastExecutionOptions(harness.deps, thread.id),
       ).toMatchObject({ model: "gpt-5", reasoningLevel: "medium" });
       expect(capture).toHaveBeenCalledWith({
-        name: "user_message_sent",
-        properties: {
-          initiator: "user",
-          is_child_thread: false,
-          message_source: "thread_send",
-          provider: "codex",
-        },
+        name: "message_sent",
+        initiator: "user",
+        provider: "codex",
       });
     });
   });
 
-  it("labels a send from the automations plugin as automation when initiator telemetry is on", async () => {
+  it("counts a send from the automations plugin as automation", async () => {
     await withTestHarness(async (harness) => {
       const capture = installTelemetryCaptureSpy(harness);
       harness.deps.config.featureFlags = {
@@ -376,13 +372,9 @@ describe("user message telemetry", () => {
       });
 
       expect(capture).toHaveBeenCalledWith({
-        name: "user_message_sent",
-        properties: {
-          is_child_thread: false,
-          message_source: "thread_send",
-          provider: "codex",
-          initiator: "automation",
-        },
+        name: "message_sent",
+        provider: "codex",
+        initiator: "automation",
       });
     });
   });

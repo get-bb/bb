@@ -36,10 +36,7 @@ import {
 } from "./project-execution-defaults.js";
 import { resolvePromptAttachmentReferences } from "../projects/attachments.js";
 import { projectCheckoutPathOnHost } from "../projects/project-workspace.js";
-import {
-  appendPluginMentionContext,
-  captureUserMessageSentTelemetry,
-} from "./thread-send.js";
+import { appendPluginMentionContext, countMessageSent } from "./thread-send.js";
 import {
   attemptDispatch,
   hostIdForEnvironmentIntent,
@@ -898,21 +895,13 @@ export async function createThreadFromRequest(
     initiator:
       spawnedByWorkingAgent && initiator === "user" ? "agent" : initiator,
   });
-  deps.telemetry.capture({
+  deps.telemetry.count({
     name: "thread_created",
-    properties: {
-      is_child_thread: parentThread !== null,
-      provider: request.providerId,
-      ...initiatorTelemetryProperty(
-        deps.config.featureFlags,
-        telemetryInitiator,
-      ),
-    },
+    provider: request.providerId,
+    ...initiatorTelemetryProperty(deps.config.featureFlags, telemetryInitiator),
   });
   if (initiator === "user" && request.input.length > 0) {
-    captureUserMessageSentTelemetry(deps, {
-      isChildThread: parentThread !== null,
-      messageSource: "thread_create",
+    countMessageSent(deps, {
       providerId: request.providerId,
       initiator: telemetryInitiator,
     });
