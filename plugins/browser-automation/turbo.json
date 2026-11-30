@@ -9,7 +9,11 @@
       ]
     },
     "build": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "@bb/cli#build", "topo"]
+      "dependsOn": ["@get-bb/plugin-sdk#build:types", "@bb/cli#build", "topo"],
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
+      ]
     },
     "test": {
       "dependsOn": [
