@@ -1,46 +1,126 @@
 import { createMigratedConnection } from "../src/testing.js";
 import { SQLiteSyncDialect } from "drizzle-orm/sqlite-core";
-import { getHost } from "../src/data/hosts.js";
-import { getThread } from "../src/data/threads.js";
-import { getProject } from "../src/data/projects.js";
-import { getEnvironment } from "../src/data/environments.js";
+import { getHost, getNonDestroyedHost } from "../src/data/hosts.js";
+import {
+  createThread,
+  getThread,
+  getThreadStatus,
+  listActiveHostThreads,
+} from "../src/data/threads.js";
+import type { DbConnection } from "../src/connection.js";
+import { ensurePersonalProject, getProject } from "../src/data/projects.js";
+import { createEnvironment, getEnvironment } from "../src/data/environments.js";
 import {
   hasThreadStartTurnRequest,
   readThreadRunState,
 } from "../src/data/thread-run-state.js";
+import { noopNotifier } from "../src/notifier.js";
 import { describe, expect, it, vi } from "vitest";
-import { hosts } from "../src/schema.js";
+import { hosts, threads } from "../src/schema.js";
+import { eq } from "drizzle-orm";
 
 describe("connection prepared queries", () => {
   it.each([
     { lookup: getHost, missing: null },
+    { lookup: getNonDestroyedHost, missing: null },
     { lookup: getThread, missing: null },
+    { lookup: getThreadStatus, missing: null },
     { lookup: getProject, missing: null },
     { lookup: getEnvironment, missing: null },
+    {
+      lookup: (db: DbConnection, hostId: string) =>
+        listActiveHostThreads(db, { hostId }),
+      missing: [],
+    },
     {
       lookup: readThreadRunState,
       missing: { heldCompletion: null, requests: [], stop: null },
     },
     { lookup: hasThreadStartTurnRequest, missing: false },
   ])(
-    "does not rebuild SQL for warm $lookup.name lookups",
+    "does not rebuild or prepare SQL for warm $lookup.name lookups",
     ({ lookup, missing }) => {
       const db = createMigratedConnection();
       const compile = vi.spyOn(SQLiteSyncDialect.prototype, "sqlToQuery");
+      const prepare = vi.spyOn(db.$client, "prepare");
       try {
         expect(lookup(db, "missing-first")).toEqual(missing);
         expect(compile).toHaveBeenCalled();
+        expect(prepare).toHaveBeenCalled();
         compile.mockClear();
-        for (let i = 0; i < 10; i++) {
-          expect(lookup(db, `missing-${i}`)).toEqual(missing);
+        prepare.mockClear();
+        for (let index = 0; index < 10; index++) {
+          expect(lookup(db, `missing-${index}`)).toEqual(missing);
         }
-        expect(compile).not.toHaveBeenCalled();
+        expect.soft(compile).not.toHaveBeenCalled();
+        expect.soft(prepare).not.toHaveBeenCalled();
       } finally {
+        prepare.mockRestore();
         compile.mockRestore();
         db.$client.close();
       }
     },
   );
+
+  it("keeps cached lifecycle lookups parameterized and observes database changes", () => {
+    const db = createMigratedConnection();
+    const other = createMigratedConnection();
+    try {
+      const project = ensurePersonalProject(db);
+      db.insert(hosts)
+        .values(
+          ["first", "second"].map((id) => ({
+            id,
+            name: id,
+            type: "persistent" as const,
+            createdAt: 1,
+            updatedAt: 1,
+          })),
+        )
+        .run();
+      const environment = createEnvironment(db, noopNotifier, {
+        projectId: project.id,
+        hostId: "first",
+        providerOwnsPath: false,
+      });
+      const thread = createThread(db, noopNotifier, {
+        projectId: project.id,
+        environmentId: environment.id,
+        providerId: "codex",
+        status: "active",
+      });
+      expect(getNonDestroyedHost(db, "first")?.id).toBe("first");
+      expect(getNonDestroyedHost(db, "second")?.id).toBe("second");
+      expect(getThreadStatus(db, thread.id)).toBe("active");
+      expect(getThreadStatus(db, "missing")).toBeNull();
+      expect(listActiveHostThreads(db, { hostId: "first" })).toEqual([thread]);
+      expect(listActiveHostThreads(db, { hostId: "second" })).toEqual([]);
+      expect(getNonDestroyedHost(other, "first")).toBeNull();
+      expect(getThreadStatus(other, thread.id)).toBeNull();
+      expect(listActiveHostThreads(other, { hostId: "first" })).toEqual([]);
+
+      db.update(hosts)
+        .set({ destroyedAt: 2 })
+        .where(eq(hosts.id, "first"))
+        .run();
+      db.update(threads)
+        .set({ deletedAt: 2 })
+        .where(eq(threads.id, thread.id))
+        .run();
+      expect(getNonDestroyedHost(db, "first")).toBeNull();
+      expect(listActiveHostThreads(db, { hostId: "first" })).toEqual([]);
+      expect(getThreadStatus(db, thread.id)).toBe("active");
+      db.update(threads)
+        .set({ status: "idle", deletedAt: null })
+        .where(eq(threads.id, thread.id))
+        .run();
+      expect(getThreadStatus(db, thread.id)).toBe("idle");
+      expect(listActiveHostThreads(db, { hostId: "first" })).toEqual([]);
+    } finally {
+      other.$client.close();
+      db.$client.close();
+    }
+  });
 
   it("reuses compiled lookups across transactions while seeing writes and rollbacks", () => {
     const db = createMigratedConnection();
