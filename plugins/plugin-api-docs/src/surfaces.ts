@@ -460,6 +460,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "PluginMessageActionRegistration.experimental_placement",
           "PluginMessageActionRegistration.experimental_order",
           "PluginMessageActionRegistration.experimental_useData",
+          "ExperimentalMessageActionDataInput",
           "PluginMessageActionRegistration.experimental_item",
           "PluginMessageActionRegistration.experimental_selectionItem",
           "ExperimentalMessageActionPlacement",

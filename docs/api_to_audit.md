@@ -419,12 +419,14 @@ whether more surfaces (New thread previews, plugin documents) need names.
 Requires SDK 0.6.207.
 
 `app.slots.messageAction` registrations take the model
-`experimental_threadAction` uses. `experimental_useData()` is a React hook,
-taking no input, that bb calls once for the whole app (`MessageActionCollectors`,
-`apps/app/src/components/plugin/MessageActionCollectors.tsx`, mounted in
-`AppLayout`, publishing into `apps/app/src/lib/message-action-data-store.ts`);
-a registration with `useData` stays off messages until its first value is
-published.
+`experimental_threadAction` uses. `experimental_useData({ threadId })` is a
+React hook bb calls once per mounted timeline with that timeline's thread
+(`MessageActionCollectors`,
+`apps/app/src/components/plugin/MessageActionCollectors.tsx`, mounted by
+`ThreadTimelineRows`, which keeps the collected values in its own state). It
+runs only while the timeline is mounted, and two timelines showing the same
+thread each run it. A registration with `useData` stays off a timeline's
+messages until its first value is published there.
 `experimental_item(input)` is pure and synchronous, called per message while
 rendering; it returns null or an `ExperimentalMessageAction`
 (`{ label, icon?, disabled?, run({ invokedFrom }) }`) closing over what `run`
@@ -443,7 +445,8 @@ thread update re-renders message rows but not tool or system rows. `experimental
 sibling order fields use). `run` may resolve `true` so an inline button shows a
 check mark for 2 seconds. A throw or a malformed result from `item` or
 `selectionItem` hides the action and logs once per registration; a throw from
-`useData` unmounts its collector and drops the registration. Validation lives
+`useData` unmounts its collector and drops the registration from that
+timeline. Validation lives
 in `collectMessageActionRegistration`
 (`packages/plugin-sdk/src/internal/plugin-app-registration-collector.ts`),
 which fills every default once.
@@ -508,8 +511,7 @@ Before stabilizing, audit whether the overflow block rule is the right one for
 plugin-ordered menus, whether message actions need thread-action-style
 `group`s once menus draw separators, whether bb's order values should be
 exported constants, whether `thread` should be a narrower target like
-`PluginThreadActionTarget` (which lacks `providerId`), whether `useData` needs
-an input once a plugin loads per-thread state for messages, whether the check-mark confirmation should be a field instead of `run`'s
+`PluginThreadActionTarget` (which lacks `providerId`), whether the check-mark confirmation should be a field instead of `run`'s
 result, and whether generated messages (automations, other threads, bb)
 should get actions.
 

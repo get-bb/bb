@@ -4102,6 +4102,14 @@ export type ExperimentalMessageActionInvocation =
   | "selection";
 
 /**
+ * What a `messageAction`'s `experimental_useData` receives: the thread whose
+ * timeline shows the action. Experimental: see docs/api_to_audit.md.
+ */
+export interface ExperimentalMessageActionDataInput {
+  threadId: string;
+}
+
+/**
  * What a `messageAction`'s `experimental_item` receives for one message.
  * `composer` is the composer of the message's thread on this surface, or
  * the inline editor of that thread's queued message while the user edits
@@ -4276,10 +4284,10 @@ export interface PluginMessageActionContext extends ExperimentalPluginActionCont
  * The registration takes one of two forms:
  *
  * - `experimental_item` and/or `experimental_selectionItem`, the model
- *   `experimental_threadAction` uses. `experimental_useData` is a React hook
- *   bb calls once for the whole app, with no input, never per message or
- *   thread; read plugin state there (bb's Fork reads
- *   `experimental_useProviders()`). `experimental_item` is pure and
+ *   `experimental_threadAction` uses. `experimental_useData({ threadId })` is a
+ *   React hook bb calls once per timeline on screen, with that timeline's
+ *   thread, never per message; it runs while the timeline is mounted. Read
+ *   plugin state there (bb's Fork reads `experimental_useProviders()`). `experimental_item` is pure and
  *   synchronous: it derives the action for one message from that message,
  *   its `thread` and `data`, closing over
  *   everything `run` needs, or returns null to leave it off the message.
@@ -4319,7 +4327,7 @@ export interface PluginMessageActionRegistration<Data = undefined> {
    */
   experimental_order?: number;
   /** See the registration's description. Experimental: see docs/api_to_audit.md. */
-  experimental_useData?(): Data;
+  experimental_useData?(input: ExperimentalMessageActionDataInput): Data;
   /** See the registration's description. Experimental: see docs/api_to_audit.md. */
   experimental_item?(
     input: ExperimentalMessageActionItemInput<Data>,

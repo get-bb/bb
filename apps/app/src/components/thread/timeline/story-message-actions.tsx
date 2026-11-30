@@ -1,5 +1,4 @@
-import { useLayoutEffect, type ComponentProps } from "react";
-import { CORE_PLUGIN_ID } from "@bb/domain";
+import type { ComponentProps } from "react";
 import {
   makeProviderInfo,
   makeThreadWithRuntime,
@@ -7,16 +6,13 @@ import {
 import { ConversationMessageContent } from "./ConversationMessageContent";
 import { useAppNavigationHost } from "@/lib/app-navigation-host";
 import { useBindPluginActionContext } from "@/lib/plugin-action-context-provider";
-import {
-  dropMessageActionData,
-  messageActionSlotKey,
-  publishMessageActionData,
-} from "@/lib/message-action-data-store";
 import { toExperimentalThread } from "@/lib/thread-state";
-import { buildMessageActions } from "@/lib/plugin-message-actions";
+import {
+  buildMessageActions,
+  messageActionSlotKey,
+} from "@/lib/plugin-message-actions";
 import {
   EMPTY_PLUGIN_SLOT_SNAPSHOT,
-  usePluginSlotKind,
   type PluginMessageActionSlot,
 } from "@/lib/plugin-slots";
 import type { PluginComposerHost } from "@/components/plugin/plugin-composer-host";
@@ -39,25 +35,6 @@ function storyProviders(canFork: boolean) {
       }),
     ],
   };
-}
-
-export function StoryForkableProviders() {
-  const slots = usePluginSlotKind("messageActions");
-  useLayoutEffect(() => {
-    const providers = storyProviders(true);
-    const keys = slots
-      .filter(
-        (slot) =>
-          slot.pluginId === CORE_PLUGIN_ID &&
-          slot.experimental_useData !== undefined,
-      )
-      .map(messageActionSlotKey);
-    for (const key of keys) publishMessageActionData(key, providers);
-    return () => {
-      for (const key of keys) dropMessageActionData(key);
-    };
-  }, [slots]);
-  return null;
 }
 
 interface StoryPluginAction {

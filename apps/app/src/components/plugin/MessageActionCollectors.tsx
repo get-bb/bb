@@ -1,38 +1,51 @@
 import { useLayoutEffect, type ComponentType } from "react";
+import type { ExperimentalMessageActionDataInput } from "@get-bb/plugin-sdk";
 import { PluginSlotMount } from "@/components/plugin/PluginSlotMount";
-import {
-  dropMessageActionData,
-  messageActionSlotKey,
-  publishMessageActionData,
-} from "@/lib/message-action-data-store";
-import {
-  usePluginSlotKind,
-  type PluginMessageActionSlot,
-} from "@/lib/plugin-slots";
+import { messageActionSlotKey } from "@/lib/plugin-message-actions";
+import type { PluginMessageActionSlot } from "@/lib/plugin-slots";
 
-type UseData = () => unknown;
+export type MessageActionDataSink = (
+  key: string,
+  collected: { data: unknown } | null,
+) => void;
 
-const collectors = new WeakMap<PluginMessageActionSlot, ComponentType>();
+interface CollectorProps {
+  threadId: string;
+  sink: MessageActionDataSink;
+}
+type UseData = (input: ExperimentalMessageActionDataInput) => unknown;
+
+const collectors = new WeakMap<
+  PluginMessageActionSlot,
+  ComponentType<CollectorProps>
+>();
 
 function collectorFor(
   slot: PluginMessageActionSlot,
   useData: UseData,
-): ComponentType {
+): ComponentType<CollectorProps> {
   const existing = collectors.get(slot);
   if (existing !== undefined) return existing;
   const key = messageActionSlotKey(slot);
-  function MessageActionDataCollector() {
-    const data = useData();
-    useLayoutEffect(() => publishMessageActionData(key, data), [data]);
-    useLayoutEffect(() => () => dropMessageActionData(key), []);
+  function MessageActionDataCollector({ threadId, sink }: CollectorProps) {
+    const data = useData({ threadId });
+    useLayoutEffect(() => sink(key, { data }), [data, sink]);
+    useLayoutEffect(() => () => sink(key, null), [sink]);
     return null;
   }
   collectors.set(slot, MessageActionDataCollector);
   return MessageActionDataCollector;
 }
 
-export function MessageActionCollectors() {
-  const slots = usePluginSlotKind("messageActions");
+export function MessageActionCollectors({
+  slots,
+  threadId,
+  sink,
+}: {
+  slots: readonly PluginMessageActionSlot[];
+  threadId: string;
+  sink: MessageActionDataSink;
+}) {
   return slots.map((slot) => {
     const useData = slot.experimental_useData;
     if (useData === undefined) return null;
@@ -43,11 +56,11 @@ export function MessageActionCollectors() {
         pluginId={slot.pluginId}
         slotKind="messageAction"
         slotId={slot.id}
-        instanceId="useData"
+        instanceId={`useData:${threadId}`}
         crashFallback={null}
         wrapRoot={false}
       >
-        <Collector />
+        <Collector threadId={threadId} sink={sink} />
       </PluginSlotMount>
     );
   });

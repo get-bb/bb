@@ -223,9 +223,10 @@ message, Original }` — render fenced code blocks of chosen languages in
   It follows `experimental_threadAction`'s model — registration: `{ id,
 title, icon?, experimental_surfaces?, experimental_placement?,
 experimental_order?, experimental_useData?, experimental_item?,
-experimental_selectionItem? }`. `experimental_useData()` is a React hook
-  bb calls once for the whole app, with no input; read plugin state there
-  (bb's Fork returns `experimental_useProviders()`). `experimental_item(input)` is pure
+experimental_selectionItem? }`. `experimental_useData({ threadId })` is a
+  React hook bb calls once per timeline on screen, with that timeline's
+  thread, while the timeline is mounted; read plugin state there (bb's Fork
+  returns `experimental_useProviders()`). `experimental_item(input)` is pure
   and synchronous, called per message while rendering: return null to leave
   the message without the action, or `{ label, icon?, disabled?, run }`,
   closing over what `run` needs. `experimental_selectionItem(input)` does the

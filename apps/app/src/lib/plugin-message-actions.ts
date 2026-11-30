@@ -16,10 +16,12 @@ import { collectThreadChatMessageAction } from "@get-bb/plugin-sdk/internal/plug
 import { detachedComposerController } from "./plugin-composer-handle";
 import type { PluginMessageActionSlot } from "./plugin-slots";
 import { createRetiredOpenPanel } from "./plugin-panel-controller";
-import {
-  messageActionSlotKey,
-  type MessageActionData,
-} from "./message-action-data-store";
+
+export function messageActionSlotKey(slot: PluginMessageActionSlot): string {
+  return `${slot.pluginId}/${slot.id}/${slot.generation}`;
+}
+
+export type MessageActionData = ReadonlyMap<string, { data: unknown }>;
 
 export interface MessageActionTarget {
   message: ThreadChatMessageReference;

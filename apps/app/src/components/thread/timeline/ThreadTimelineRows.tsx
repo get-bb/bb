@@ -139,8 +139,13 @@ import {
 import {
   buildMessageActions,
   messageActionComposerHost,
+  type MessageActionData,
   type MessageActionTarget,
 } from "@/lib/plugin-message-actions.js";
+import {
+  MessageActionCollectors,
+  type MessageActionDataSink,
+} from "@/components/plugin/MessageActionCollectors";
 import type {
   ExperimentalPluginActionContext,
   ExperimentalThread,
@@ -148,10 +153,6 @@ import type {
 import { useBindPluginActionContext } from "@/lib/plugin-action-context-provider";
 import { useAppNavigationHost } from "@/lib/app-navigation-host";
 import { useSurfaceMessageActionSlots } from "@/lib/message-action-surface";
-import {
-  useMessageActionData,
-  type MessageActionData,
-} from "@/lib/message-action-data-store";
 import { usePluginComposerHost } from "@/components/plugin/plugin-composer-host";
 import { isPluginSideChatSenderThread } from "@/lib/side-chat-plugin.js";
 import { MessageSlotRegistriesProvider } from "@/components/ui/message-markdown-slots.js";
@@ -358,6 +359,7 @@ interface MessageActionInputsContextValue {
 const MessageActionInputsContext =
   createContext<MessageActionInputsContextValue | null>(null);
 const NO_MESSAGE_ACTIONS: readonly ThreadTimelineMessageAction[] = [];
+const NO_MESSAGE_ACTION_DATA: MessageActionData = new Map();
 const LatestActionableAssistantMessageIdContext = createContext<string | null>(
   null,
 );
@@ -2283,7 +2285,29 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
     (slot) =>
       slot.experimental_selectionItem !== undefined || slot.run !== undefined,
   );
-  const messageActionData = useMessageActionData();
+  const [messageActionData, setMessageActionData] = useState<MessageActionData>(
+    NO_MESSAGE_ACTION_DATA,
+  );
+  const messageActionDataSink = useCallback<MessageActionDataSink>(
+    (key, collected) =>
+      setMessageActionData((current) => {
+        const existing = current.get(key);
+        if (collected === null) {
+          if (existing === undefined) return current;
+          const next = new Map(current);
+          next.delete(key);
+          return next;
+        }
+        if (
+          existing !== undefined &&
+          Object.is(existing.data, collected.data)
+        ) {
+          return current;
+        }
+        return new Map(current).set(key, collected);
+      }),
+    [],
+  );
   const messageActionThread = props.thread ?? null;
   const messageActionInputs = useMemo<MessageActionInputsContextValue | null>(
     () =>
@@ -2423,6 +2447,13 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
       <SearchMessageLocationProvider threadId={props.threadId}>
         <TimelineRendererStaticContext.Provider value={staticContextValue}>
           <MessageActionInputsContext.Provider value={messageActionInputs}>
+            {messageActionThread === null ? null : (
+              <MessageActionCollectors
+                slots={messageActionSlots}
+                threadId={messageActionThread.id}
+                sink={messageActionDataSink}
+              />
+            )}
             <LatestActionableAssistantMessageIdContext.Provider
               value={latestActionableAssistantMessageId}
             >

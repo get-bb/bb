@@ -39,12 +39,11 @@ import {
   type PluginRegistrationSet,
 } from "@/lib/plugin-slots";
 import { ThreadTimelineRows as TimelineRowsUnderTest } from "./ThreadTimelineRows";
-import { StoryForkableProviders } from "./story-message-actions";
+import { ForkableProviderCatalog } from "@/test/fixtures/forkable-providers";
 import { toExperimentalThread } from "@/lib/thread-state";
 import type { ExperimentalThread } from "@get-bb/plugin-sdk";
 import { collectMessageActionRegistration } from "@get-bb/plugin-sdk/internal/plugin-app-collector";
 import { collectThreadChatMessageActions } from "@/lib/plugin-message-actions";
-import { MessageActionCollectors } from "@/components/plugin/MessageActionCollectors";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import { makeThreadResponse } from "@/test/fixtures/thread-responses";
 import { sdk } from "@/lib/sdk";
@@ -92,15 +91,15 @@ function ThreadTimelineRows({
   forkable = false,
   ...props
 }: ComponentProps<typeof TimelineRowsUnderTest> & { forkable?: boolean }) {
+  const thread = testThread(
+    props.threadId ?? props.timelineRows[0]?.threadId ?? "thread-1",
+  );
   return (
     <>
-      {forkable ? <StoryForkableProviders /> : null}
-      <TimelineRowsUnderTest
-        thread={testThread(
-          props.threadId ?? props.timelineRows[0]?.threadId ?? "thread-1",
-        )}
-        {...props}
-      />
+      {forkable ? (
+        <ForkableProviderCatalog providerId={thread.providerId} />
+      ) : null}
+      <TimelineRowsUnderTest thread={thread} {...props} />
     </>
   );
 }
@@ -2174,14 +2173,16 @@ describe("ThreadTimelineRows actions", () => {
     });
   });
 
-  it("evaluates items with the data useData collects", async () => {
+  it("evaluates items with the data useData collects for the timeline's thread", async () => {
     let pinned = "first";
     const listeners = new Set<() => void>();
     const subscribe = (listener: () => void) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     };
-    function usePinnedData() {
+    const threadIdInputs: string[] = [];
+    function usePinnedData({ threadId }: { threadId: string }) {
+      threadIdInputs.push(threadId);
       return useSyncExternalStore(subscribe, () => pinned);
     }
     setPluginSlotRegistrations(
@@ -2198,19 +2199,17 @@ describe("ThreadTimelineRows actions", () => {
         },
       ]),
     );
-    renderWithRouter(
-      <>
-        <MessageActionCollectors />
-        <ThreadTimelineRows
-          threadId="thr_main"
-          timelineRows={[conversationRow({ role: "assistant", text: "Hi." })]}
-          threadRuntimeDisplayStatus="idle"
-        />
-      </>,
+    const view = renderWithRouter(
+      <ThreadTimelineRows
+        threadId="thr_main"
+        timelineRows={[conversationRow({ role: "assistant", text: "Hi." })]}
+        threadRuntimeDisplayStatus="idle"
+      />,
     );
     expect(
       await screen.findByRole("button", { name: "Pinned first" }),
     ).not.toBeNull();
+    expect(new Set(threadIdInputs)).toEqual(new Set(["thr_main"]));
 
     act(() => {
       pinned = "second";
@@ -2219,6 +2218,9 @@ describe("ThreadTimelineRows actions", () => {
     expect(
       await screen.findByRole("button", { name: "Pinned second" }),
     ).not.toBeNull();
+
+    view.unmount();
+    expect(listeners.size).toBe(0);
   });
 
   it("rejects ThreadChat actions that carry slot-only fields", () => {
