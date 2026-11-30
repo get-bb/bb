@@ -110,7 +110,7 @@ describe("bb provider command output", () => {
     ]);
   });
 
-  it("bb provider models includes deduplicated selected-only models without --selected-model", async () => {
+  it("bb provider models lists selected-only models after primary models", async () => {
     const get = vi.fn(async () => ({
       providers: [],
       models: [
@@ -127,18 +127,8 @@ describe("bb provider command output", () => {
       ],
       selectedOnlyModels: [
         {
-          model: "grok-4.6",
-          displayName: "Grok 4.6 duplicate",
-          isDefault: false,
-        },
-        {
           model: "gemini-4-neon",
           displayName: "Gemini 4 Neon",
-          isDefault: false,
-        },
-        {
-          model: "gemini-4-neon",
-          displayName: "Gemini 4 Neon duplicate",
           isDefault: false,
         },
         {
@@ -151,11 +141,11 @@ describe("bb provider command output", () => {
     }));
     stubServerApi({ "v1.system.execution-options.$get": get });
 
-    await runCommand(["provider", "models", "acp-cursor", "--json"], register);
+    await runCommand(["provider", "models", "acp-grok", "--json"], register);
 
     expect(get).toHaveBeenCalledWith({
       query: {
-        providerId: "acp-cursor",
+        providerId: "acp-grok",
       },
     });
     expect(collectLogPayloads(vi.mocked(console.log))).toEqual([
@@ -218,7 +208,7 @@ describe("bb provider command output", () => {
       [
         "provider",
         "models",
-        "acp-cursor",
+        "acp-grok",
         "--selected-model",
         "grok-4.7",
         "--json",

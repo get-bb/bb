@@ -177,23 +177,13 @@ export function registerProviderCommands(
 function mergeAvailableModels(
   args: MergeAvailableModelsArgs,
 ): AvailableModel[] {
-  const seen = new Set(args.models.map((model) => model.model));
-  const extraModels: AvailableModel[] = [];
-  let promotedSelectedModel: AvailableModel | undefined;
-  for (const model of args.selectedOnlyModels) {
-    if (seen.has(model.model)) {
-      continue;
-    }
-    seen.add(model.model);
-    if (args.selectedModel && model.model === args.selectedModel) {
-      promotedSelectedModel = model;
-    } else {
-      extraModels.push(model);
-    }
-  }
-  return promotedSelectedModel
-    ? [promotedSelectedModel, ...args.models, ...extraModels]
-    : [...args.models, ...extraModels];
+  const promoted = args.selectedOnlyModels.filter(
+    (model) => model.model === args.selectedModel,
+  );
+  const remaining = args.selectedOnlyModels.filter(
+    (model) => model.model !== args.selectedModel,
+  );
+  return [...promoted, ...args.models, ...remaining];
 }
 
 function printProviderTable(providers: SystemProviderInfo[]): void {
