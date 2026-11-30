@@ -1,0 +1,52 @@
+import { useEffect, useLayoutEffect } from "react";
+import type { PageToShellMessage } from "@bb/mobile-bridge";
+import { useIsNavigationGestureBlocked } from "@bb/shared-ui/hooks/use-navigation-gesture-blocker";
+import { useSidebar } from "@/components/ui/sidebar";
+import { useAppRouteHistoryState } from "@/lib/app-route-history";
+import {
+  resolveNativeNavigationGestureEdges,
+  setNativeNavigationGestureEdges,
+} from "@/lib/native-navigation-gesture";
+import {
+  getNativeShell,
+  type NativeShell,
+} from "@/lib/native-shell/native-shell";
+
+export function NativeBackGestureReporter() {
+  const shell = getNativeShell();
+  if (shell === null || shell.handshake.backGesture !== true) return null;
+  return <ArmedBackGestureReporter shell={shell} />;
+}
+
+function postBackGesture(shell: NativeShell, enabled: boolean): void {
+  const message: PageToShellMessage = { type: "back-gesture", enabled };
+  shell.post(message);
+}
+
+function ArmedBackGestureReporter({ shell }: { shell: NativeShell }) {
+  const history = useAppRouteHistoryState();
+  const { openMobile, isMobileSidebarClosing } = useSidebar();
+  const overlayOpen = useIsNavigationGestureBlocked();
+  const { back, forward } = resolveNativeNavigationGestureEdges({
+    history,
+    blocked: openMobile || isMobileSidebarClosing || overlayOpen,
+  });
+
+  useLayoutEffect(() => {
+    setNativeNavigationGestureEdges({ back, forward });
+  }, [back, forward]);
+
+  useEffect(() => {
+    postBackGesture(shell, back);
+  }, [back, shell]);
+
+  useEffect(
+    () => () => {
+      setNativeNavigationGestureEdges({ back: false, forward: false });
+      postBackGesture(shell, false);
+    },
+    [shell],
+  );
+
+  return null;
+}

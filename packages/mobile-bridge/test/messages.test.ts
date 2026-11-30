@@ -39,6 +39,7 @@ describe("parsePageToShellMessage", () => {
       { type: "open-native", screen: "device-settings" },
       { type: "open-native", screen: "add-server" },
       { type: "switch-server", id: "profile-2" },
+      { type: "back-gesture", enabled: true },
       {
         type: "request",
         id: "r1-app",

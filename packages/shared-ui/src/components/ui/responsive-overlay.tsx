@@ -14,6 +14,7 @@ import { usePointerCoarse } from "./hooks/use-pointer-coarse.js";
 import { usePortalScopeProps } from "../../lib/portal-scope.js";
 import { cn } from "../../lib/utils.js";
 import { isNonImeKey } from "../../lib/ime-keyboard";
+import { useNavigationGestureBlocker } from "../../hooks/useNavigationGestureBlocker";
 
 export interface ResponsiveOverlayContextValue {
   isCompactViewport: boolean;
@@ -690,6 +691,7 @@ export function PersistentResponsiveDrawerShell({
     resetDrawerKeyboardStyles(panelRef.current);
   }, []);
 
+  useNavigationGestureBlocker(open);
   usePersistentOverlayFocus({
     onAfterCloseAutoFocus,
     onBeforeCloseAutoFocus: prepareCloseAutoFocus,

@@ -69,6 +69,7 @@ function pickHandshakeFields(bridge: NativeBridgeGlobal): unknown {
     capabilities: source.capabilities,
     nativeDownloads: source.nativeDownloads,
     deviceAccess: source.deviceAccess,
+    backGesture: source.backGesture,
   };
 }
 
