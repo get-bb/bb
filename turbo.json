@@ -1005,7 +1005,7 @@
     // `@get-bb/plugin-sdk/provider-bridge` to the SDK dist. The installed
     // plugins load from plugins/ source, so it is an input.
     "@bb/integration-tests#test": {
-      "env": ["VITEST_MAX_WORKERS"],
+      "env": ["BB_TEST_TIMEOUT_SCALE", "VITEST_MAX_WORKERS"],
       "dependsOn": [
         "//#ensure-native-modules",
         "@get-bb/plugin-sdk#build",

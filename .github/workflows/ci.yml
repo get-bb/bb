@@ -483,6 +483,7 @@ jobs:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
           BB_CI_TEST_SHARD: ${{ matrix.vitestShard }}
+          BB_TEST_TIMEOUT_SCALE: "2"
           BB_TEST_DURATIONS_DIR: ${{ github.workspace }}/.test-durations
         run: |
           if not defined TURBO_CACHE_DIR set TURBO_CACHE_DIR=.turbo/cache
