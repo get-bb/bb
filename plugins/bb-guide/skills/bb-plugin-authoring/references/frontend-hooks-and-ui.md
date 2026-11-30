@@ -187,28 +187,6 @@ Hooks:
   never rejects; bb shows the error toast on `failed`. `started` means the
   browser or shell took over; completion and share cancellation are not
   reported to the page.
-- `experimental_getNativeShell()` → `ExperimentalNativeShell | null` — the bb
-  mobile app hosting the page, through the reader bb's own haptics and
-  safe-area handling use. Null in a browser, in bb Desktop, and when the app's
-  bridge is unusable. A plain function: call it from handlers, content
-  scripts, and command callbacks. It carries `platform` (`ios` | `android`),
-  `appVersion`, and `has("haptic" | "share" | "safe-area")`; an older app can
-  lack any capability, and every method checks it first.
-  - `haptic(kind)` plays `selection`, `impact-light`, `impact-medium`,
-    `impact-heavy`, `success`, `warning`, or `error`; without `haptic` it does
-    nothing.
-  - `share({ title?, text?, url? })` opens the system share sheet and never
-    rejects. It needs `text` or an http(s) `url`. It resolves `shared`,
-    `dismissed` (iOS only: Android always reports `shared`), `unavailable`
-    (no share sheet, nothing opened), `failed` (invalid payload or an app
-    error), or `unknown` (no answer within 10 seconds; the sheet may still be
-    open). Outside the app, fall back to `navigator.share` yourself.
-  - `safeArea()` returns the current `{ top, right, bottom, left }` in CSS
-    pixels.
-- `experimental_useNativeShellSafeArea()` → the same insets, re-rendering when
-  they change, such as on rotation; null outside the app and on an app without
-  the `safe-area` capability. bb itself sets only
-  the `--bb-safe-area-bottom` CSS variable; read the other edges here.
 
 ```tsx
 const composer = useComposer();

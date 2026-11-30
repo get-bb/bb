@@ -3621,7 +3621,7 @@ share caller yet. The one other reader of `window.bb.native` is
 purpose: it must count a shell whose handshake does not parse as mobile, and
 `experimental_getNativeShell()` returns null for that shell.
 
-Docs: `frontend-hooks-and-ui.md`.
+Docs: `frontend-native-shell.md`.
 
 **Audit before stabilizing.**
 
