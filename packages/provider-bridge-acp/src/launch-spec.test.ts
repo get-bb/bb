@@ -38,18 +38,18 @@ describe("normalizeAcpLaunchSpec", () => {
 
   it("keeps every part that carries something, and is idempotent over a parsed spec", () => {
     const spec = acpLaunchSpecSchema.parse({
-      displayName: "Cursor",
-      command: "cursor-agent",
-      args: ["acp"],
-      env: { CURSOR_API_KEY: "k" },
+      displayName: "Grok Build",
+      command: "grok",
+      args: ["agent", "stdio"],
+      env: { GROK_HOME: "/grok" },
       cwd: "/repo",
       modelCli: {
         listArgs: ["models"],
         selectFlag: "--model",
         primaryModels: ["composer"],
       },
-      permissionCli: { full: ["--force"] },
-      nativeSkillRoots: { user: [".cursor/skills"], project: [] },
+      permissionCli: { full: ["--always-approve"] },
+      nativeSkillRoots: { user: [".grok/skills"], project: [] },
     });
     const normalized = normalizeAcpLaunchSpec(spec);
     expect(normalized).toEqual(spec);

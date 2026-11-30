@@ -17,6 +17,7 @@ function skill(
     origin: "user",
     description,
     argumentHint,
+    submitOnSelect: false,
   };
 }
 

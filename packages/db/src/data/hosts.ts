@@ -185,14 +185,15 @@ export function getHost(db: HostWriteConnection, id: string) {
   return prepareCachedQuery(db, prepareGetHost).get({ id }) ?? null;
 }
 
+const prepareGetNonDestroyedHost = (db: DbQueryConnection) =>
+  db
+    .select()
+    .from(hosts)
+    .where(and(eq(hosts.id, placeholder("id")), isNull(hosts.destroyedAt)))
+    .prepare();
+
 export function getNonDestroyedHost(db: DbConnection, id: string) {
-  return (
-    db
-      .select()
-      .from(hosts)
-      .where(and(eq(hosts.id, id), isNull(hosts.destroyedAt)))
-      .get() ?? null
-  );
+  return prepareCachedQuery(db, prepareGetNonDestroyedHost).get({ id }) ?? null;
 }
 
 export function getNonDestroyedHostByLaunchKey(

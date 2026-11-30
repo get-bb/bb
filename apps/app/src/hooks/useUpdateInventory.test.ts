@@ -40,11 +40,11 @@ function providerStatus(
 }
 
 describe("buildUpdateInventoryProviderIssues", () => {
-  it("includes Cursor updates in the machine inventory", () => {
+  it("includes Grok Build updates in the machine inventory", () => {
     const status: ProviderCliStatusResponse = {
       codex: providerStatus("Codex"),
       "claude-code": providerStatus("Claude Code"),
-      "acp-cursor": providerStatus("Cursor", {
+      "acp-grok": providerStatus("Grok Build", {
         latestVersion: "1.1.0",
         needsUpdate: true,
       }),
@@ -52,8 +52,8 @@ describe("buildUpdateInventoryProviderIssues", () => {
 
     expect(buildUpdateInventoryProviderIssues(status)).toMatchObject([
       {
-        provider: "acp-cursor",
-        title: "Cursor update available",
+        provider: "acp-grok",
+        title: "Grok Build update available",
       },
     ]);
   });

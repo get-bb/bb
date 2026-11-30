@@ -1,0 +1,17 @@
+{
+  "provider": "acp-grok",
+  "cell": "resume",
+  "threadId": "thr_n7zhjq7eyx",
+  "scope": "thread",
+  "cliVersion": "grok 2.0.5 (d7d7ffad0170, public 1.0.96) [unified]",
+  "recordedAt": "2026-11-30",
+  "description": "A turn, a release stop, then a new turn that resumes the session.",
+  "note": "",
+  "bridgeRuns": 2,
+  "lines": {
+    "runtime→bridge": 5,
+    "bridge→runtime": 33,
+    "provider→bridge": 62,
+    "bridge→provider": 12
+  }
+}

@@ -72,6 +72,7 @@ export interface ProviderCommandSuggestion {
   origin: ProviderCommandOrigin;
   description: string | null;
   argumentHint: string | null;
+  submitOnSelect: boolean;
   pluginId?: string;
 }
 
@@ -85,6 +86,7 @@ export function toProviderCommandSuggestion(
     origin: command.origin,
     description: command.description,
     argumentHint: command.argumentHint,
+    submitOnSelect: command.submitOnSelect,
     ...(command.pluginId !== undefined ? { pluginId: command.pluginId } : {}),
   };
 }

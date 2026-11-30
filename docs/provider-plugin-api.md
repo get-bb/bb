@@ -11,7 +11,7 @@ provider plugin is in the bb-plugin-authoring skill
 wire grammar is [provider-bridge-protocol.md](provider-bridge-protocol.md).
 
 A "provider" is a coding agent BB can run a thread on (Claude Code, Codex, Pi,
-ACP agents such as Cursor or Amp). The design goal is that **everything a
+ACP agents such as Grok Build or Amp). The design goal is that **everything a
 provider touches is owned by its plugin** — translating the agent's native
 output into BB's data model, projecting that data onto the timeline, and how
 its tools are represented — with the smallest possible provider-agnostic core.
@@ -41,7 +41,7 @@ timeline projection (core)  ─►  renderers (core + optional plugin web render
 ## 1. Registration (plugin server code)
 
 A plugin registers one or more providers through `bb.providers.register`. One
-plugin may own several providers (the ACP plugin owns Cursor and the
+plugin may own several providers (the ACP plugin owns Grok Build and the
 user-configured agents); user-configured instances are rows in the plugin's
 own settings that produce registrations at runtime.
 

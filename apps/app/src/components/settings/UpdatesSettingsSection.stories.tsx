@@ -130,7 +130,7 @@ function machineOf({
   issues = [],
   statusError = false,
   canRetryDaemonUpdate = false,
-  providers = ["codex", "claude-code", "acp-cursor"],
+  providers = ["codex", "claude-code", "acp-grok"],
 }: {
   host: Host;
   isPrimary?: boolean;
@@ -160,7 +160,7 @@ function machineOf({
 
 function failedProviderMachine(
   hostId: string,
-  providers: readonly ProviderCliKey[] = ["codex", "claude-code", "acp-cursor"],
+  providers: readonly ProviderCliKey[] = ["codex", "claude-code", "acp-grok"],
 ): UpdateInventoryMachine {
   return machineOf({
     host: makeHost({ id: hostId, name: "Old Air" }),
@@ -1236,7 +1236,7 @@ export function SectionVariations() {
     isPrimary: true,
     issues: [
       updateIssue("codex", "0.145.0", "0.146.0"),
-      updateIssue("acp-cursor", "0.48.0", "0.49.0"),
+      updateIssue("acp-grok", "0.48.0", "0.49.0"),
     ],
   });
   const studioMac = machineOf({
@@ -1362,7 +1362,7 @@ export function SectionVariations() {
             runningJobKey={`${workstation.host.id}:codex`}
             queuedJobKeys={
               new Set([
-                `${workstation.host.id}:acp-cursor`,
+                `${workstation.host.id}:acp-grok`,
                 `${studioMac.host.id}:codex`,
                 `${studioMac.host.id}:claude-code`,
               ])

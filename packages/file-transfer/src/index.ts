@@ -1,3 +1,4 @@
+export { portableFilename } from "./portable-filename.js";
 export { replaceFile, type ReplaceFileResult } from "./replace-file.js";
 export {
   ChunkReader,

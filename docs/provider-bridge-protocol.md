@@ -781,8 +781,8 @@ where the provider died in `provider-exit`, and replaces those cells under
 
 The recorder keeps each CLI's own config and state out of the user's real
 directories (`scripts/provider-recordings/isolate-agent-state.mjs`). Codex runs
-with `CODEX_HOME`, Pi with `PI_CODING_AGENT_DIR`, Cursor with
-`CURSOR_CONFIG_DIR` and `CURSOR_DATA_DIR`, and OpenCode with all four `XDG_*`
+with `CODEX_HOME`, Pi with `PI_CODING_AGENT_DIR`, Grok Build with
+`GROK_HOME`, and OpenCode with all four `XDG_*`
 directories pointed at a temporary directory seeded with copies of the files
 the CLI needs to sign in and pick models (OpenCode also gets its own service
 port and a copy of its active credentials); a refreshed `auth.json` is copied

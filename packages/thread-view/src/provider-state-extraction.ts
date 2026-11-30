@@ -63,6 +63,7 @@ export function extractThreadProviderCommands(
     origin: "builtin",
     description: command.description === "" ? null : command.description,
     argumentHint: command.inputHint ?? null,
+    submitOnSelect: false,
   }));
 }
 

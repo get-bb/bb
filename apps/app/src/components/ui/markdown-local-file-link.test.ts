@@ -481,6 +481,26 @@ describe("Windows drive paths", () => {
     });
   });
 
+  it("drops the slash before a drive letter in paths and URLs", () => {
+    for (const { href, path } of [
+      { href: "/C:/src/repo/src/app.ts:12", path: "C:/src/repo/src/app.ts" },
+      { href: "/c:\\src\\repo\\app.ts", path: "c:\\src\\repo\\app.ts" },
+      { href: "/C%3A/src/repo/app.ts", path: "C:/src/repo/app.ts" },
+      { href: "vscode://file/C:/src/repo/app.ts", path: "C:/src/repo/app.ts" },
+      { href: "/D:notes/draft.md", path: "/D:notes/draft.md" },
+    ]) {
+      expect(parseLocalFileHref({ absoluteLinks: trusted, href })?.path).toBe(
+        path,
+      );
+    }
+    expect(
+      parseLocalFileHref({
+        absoluteLinks: { kind: "contained", rootPath: "C:\\src\\repo" },
+        href: "/C:/src/repo/src/app.ts",
+      })?.path,
+    ).toBe("C:\\src\\repo\\src\\app.ts");
+  });
+
   it("rejects drive roots, directories, and drive-relative text", () => {
     for (const href of ["C:\\", "C:/src/repo/", "C:notes.md", "C:"]) {
       expect(parseLocalFileHref({ absoluteLinks: trusted, href })).toBeNull();

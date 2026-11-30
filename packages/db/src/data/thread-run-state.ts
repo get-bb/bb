@@ -1,4 +1,13 @@
-import { and, asc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  placeholder,
+} from "drizzle-orm";
 import type {
   HeldTurnCompletionStatus,
   ThreadFailureKind,
@@ -8,6 +17,7 @@ import type {
   ThreadTurnRequestPhase,
 } from "@bb/domain";
 import type { DbQueryConnection, DbTransaction } from "../connection.js";
+import { prepareCachedQuery } from "../connection.js";
 import {
   environments,
   threadRunStates,
@@ -44,11 +54,8 @@ export interface StoredThreadRunState {
 
 type ThreadRow = typeof threads.$inferSelect;
 
-export function readThreadRunState(
-  db: DbQueryConnection,
-  threadId: string,
-): StoredThreadRunState {
-  const requests = db
+const prepareThreadTurnRequests = (db: DbQueryConnection) =>
+  db
     .select({
       hostId: threadTurnRequests.hostId,
       kind: threadTurnRequests.kind,
@@ -58,15 +65,26 @@ export function readThreadRunState(
       syncTitle: threadTurnRequests.syncTitle,
     })
     .from(threadTurnRequests)
-    .where(eq(threadTurnRequests.threadId, threadId))
+    .where(eq(threadTurnRequests.threadId, placeholder("threadId")))
     .orderBy(asc(threadTurnRequests.sentAt), asc(threadTurnRequests.requestId))
-    .all();
+    .prepare();
+
+const prepareThreadRunState = (db: DbQueryConnection) =>
+  db
+    .select()
+    .from(threadRunStates)
+    .where(eq(threadRunStates.threadId, placeholder("threadId")))
+    .prepare();
+
+export function readThreadRunState(
+  db: DbQueryConnection,
+  threadId: string,
+): StoredThreadRunState {
+  const requests = prepareCachedQuery(db, prepareThreadTurnRequests).all({
+    threadId,
+  });
   const run =
-    db
-      .select()
-      .from(threadRunStates)
-      .where(eq(threadRunStates.threadId, threadId))
-      .get() ?? null;
+    prepareCachedQuery(db, prepareThreadRunState).get({ threadId }) ?? null;
   return {
     heldCompletion:
       run?.heldTurnId != null && run.heldTurnStatus != null
@@ -139,6 +157,18 @@ function sameRunRow(a: StoredThreadRunState, b: StoredThreadRunState): boolean {
   );
 }
 
+const prepareDeleteThreadTurnRequests = (db: DbQueryConnection) =>
+  db
+    .delete(threadTurnRequests)
+    .where(eq(threadTurnRequests.threadId, placeholder("threadId")))
+    .prepare();
+
+const prepareDeleteThreadRunState = (db: DbQueryConnection) =>
+  db
+    .delete(threadRunStates)
+    .where(eq(threadRunStates.threadId, placeholder("threadId")))
+    .prepare();
+
 export function writeThreadLifecycleStateInTransaction(
   tx: DbTransaction,
   args: WriteThreadLifecycleStateArgs,
@@ -181,9 +211,9 @@ export function writeThreadLifecycleStateInTransaction(
     thread = updated;
   }
   if (!sameRequests(args.previous.requests, args.next.requests)) {
-    tx.delete(threadTurnRequests)
-      .where(eq(threadTurnRequests.threadId, threadId))
-      .run();
+    prepareCachedQuery(tx, prepareDeleteThreadTurnRequests).run({
+      threadId,
+    });
     if (args.next.requests.length > 0) {
       tx.insert(threadTurnRequests)
         .values(
@@ -197,9 +227,9 @@ export function writeThreadLifecycleStateInTransaction(
   }
   if (!sameRunRow(args.previous, args.next)) {
     if (args.next.heldCompletion === null && args.next.stop === null) {
-      tx.delete(threadRunStates)
-        .where(eq(threadRunStates.threadId, threadId))
-        .run();
+      prepareCachedQuery(tx, prepareDeleteThreadRunState).run({
+        threadId,
+      });
     } else {
       const values = {
         heldTurnId: args.next.heldCompletion?.turnId ?? null,
@@ -219,22 +249,26 @@ export function writeThreadLifecycleStateInTransaction(
   return { kind: "written", statusChanged, thread };
 }
 
+const prepareThreadStartTurnRequest = (db: DbQueryConnection) =>
+  db
+    .select({ requestId: threadTurnRequests.requestId })
+    .from(threadTurnRequests)
+    .where(
+      and(
+        eq(threadTurnRequests.threadId, placeholder("threadId")),
+        eq(threadTurnRequests.kind, "thread-start"),
+      ),
+    )
+    .limit(1)
+    .prepare();
+
 export function hasThreadStartTurnRequest(
   db: DbQueryConnection,
   threadId: string,
 ): boolean {
   return (
-    db
-      .select({ requestId: threadTurnRequests.requestId })
-      .from(threadTurnRequests)
-      .where(
-        and(
-          eq(threadTurnRequests.threadId, threadId),
-          eq(threadTurnRequests.kind, "thread-start"),
-        ),
-      )
-      .limit(1)
-      .get() !== undefined
+    prepareCachedQuery(db, prepareThreadStartTurnRequest).get({ threadId }) !==
+    undefined
   );
 }
 

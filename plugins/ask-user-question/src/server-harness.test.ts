@@ -69,7 +69,7 @@ describe("provider gating", () => {
     },
   );
 
-  it.each(["codex", "pi", "acp-cursor"])(
+  it.each(["codex", "pi", "acp-grok"])(
     "registers the tool for %s with the schema generated from its input parser",
     async (providerId) => {
       const host = createHost();
@@ -85,7 +85,7 @@ describe("provider gating", () => {
     },
   );
 
-  it.each(["codex", "pi", "acp-cursor"])(
+  it.each(["codex", "pi", "acp-grok"])(
     "does not prescribe provider-specific plan tools to %s",
     async (providerId) => {
       const host = createHost();

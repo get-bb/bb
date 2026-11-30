@@ -15,6 +15,7 @@ const BUILT_IN_PROVIDER_COMMANDS: ProviderCommand[] = [
     origin: "builtin",
     description: "Start fresh context in this thread",
     argumentHint: null,
+    submitOnSelect: true,
   },
   {
     name: "compact",
@@ -22,6 +23,7 @@ const BUILT_IN_PROVIDER_COMMANDS: ProviderCommand[] = [
     origin: "builtin",
     description: "Compact context",
     argumentHint: null,
+    submitOnSelect: true,
   },
 ];
 
@@ -44,6 +46,7 @@ function toProviderCommand(command: HostProviderCommand): ProviderCommand {
     origin: command.origin,
     description: command.description,
     argumentHint: command.argumentHint,
+    submitOnSelect: false,
   };
 }
 
@@ -55,6 +58,7 @@ function toSkillCommand(entry: ResolvedSkillCatalogEntry): ProviderCommand {
     origin: provenance.kind === "project" ? "project" : "user",
     description: runtimeSource.description,
     argumentHint: null,
+    submitOnSelect: false,
     ...(provenance.kind === "plugin" ? { pluginId: provenance.pluginId } : {}),
   };
 }
@@ -98,6 +102,7 @@ function toLiveCommand(command: ThreadProviderCommand): ProviderCommand {
     origin: "builtin",
     description: command.description === "" ? null : command.description,
     argumentHint: command.inputHint ?? null,
+    submitOnSelect: false,
   };
 }
 
