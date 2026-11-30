@@ -63,6 +63,10 @@
  *                            → exit with this code when session/new arrives
  * - FAKE_ACP_SESSION_NEW_DELAY_MS=<ms>
  *                            → answer session/new only after this delay
+ * - FAKE_ACP_LATE_MODEL      → add this model this long after session/new
+ *   FAKE_ACP_LATE_MODEL_DELAY_MS=<ms>
+ *                              and announce it with config_option_update, the
+ *                              way OpenCode publishes plugin-loaded providers
  * - FAKE_ACP_UPDATES_WITH_SESSION_RESPONSE=1
  *                            → write a usage_update and a message chunk for
  *                              the new session (plus one for a stale session
@@ -202,6 +206,10 @@ const sessionNewDelayMs = Number(
 );
 const updatesWithSessionResponse =
   process.env.FAKE_ACP_UPDATES_WITH_SESSION_RESPONSE === "1";
+const lateModel = process.env.FAKE_ACP_LATE_MODEL;
+const lateModelDelayMs = Number(
+  process.env.FAKE_ACP_LATE_MODEL_DELAY_MS ?? "0",
+);
 const ignoreCancel = process.env.FAKE_ACP_IGNORE_CANCEL === "1";
 const resumeSession = process.env.FAKE_ACP_RESUME_SESSION === "1";
 let sessionBusyPromptsLeft = Number(
@@ -1213,6 +1221,16 @@ async function handleMessage(message) {
         sessionId: activeSessionId,
         ...configState(),
       });
+      if (lateModel !== undefined) {
+        const lateSessionId = activeSessionId;
+        setTimeout(() => {
+          fakeModels.push({ value: lateModel, name: lateModel });
+          notifyUpdate(
+            { sessionUpdate: "config_option_update", ...configState() },
+            lateSessionId,
+          );
+        }, lateModelDelayMs);
+      }
       if (process.env.FAKE_ACP_STARTUP_BANNER !== undefined) {
         notifyUpdate(
           {

@@ -1320,6 +1320,25 @@ describe("acp bridge", () => {
     });
   });
 
+  it("lists the models an OpenCode-dialect agent announces after session/new", async () => {
+    const modelListId = sendModelList({
+      dialectId: "opencode",
+      envVars: {
+        FAKE_ACP_MODEL_CONFIG: "1",
+        FAKE_ACP_LATE_MODEL: "zai/glm-late",
+        FAKE_ACP_LATE_MODEL_DELAY_MS: "500",
+      },
+    });
+
+    expect((await waitForResponse(modelListId)).result).toMatchObject({
+      models: [
+        { id: "fake/default" },
+        { id: "fake/strong" },
+        { id: "zai/glm-late" },
+      ],
+    });
+  });
+
   it("advertises launch-time reasoning CLI levels on ACP-native models", async () => {
     const modelListId = sendModelList({
       envVars: { FAKE_ACP_MODELS_FIELD: "1" },
