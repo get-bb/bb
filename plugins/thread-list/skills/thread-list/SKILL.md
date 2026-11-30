@@ -7,7 +7,7 @@ description: "Inspect or change the sidebar thread list's layout preferences: or
 
 The Thread list plugin owns the sidebar's layout state. Read it with
 `bb thread-list prefs list --json`; keys are `showProviderIcons`, `showRowMetadata`, `showEmptyProjects`, `threadLifecycles`, `organizationMode`,
-`environmentGrouping`, `groupByReadStatus`, `chronologicalSort`, `sortDirection`, `sectionOrder`,
+`environmentGrouping`, `groupByReadStatus`, `groupThreadLimit`, `chronologicalSort`, `sortDirection`, `sectionOrder`,
 `manualSectionOrder`, `machineSectionOrder`, `hiddenGroups` (including the
 built-in `threads` group), `rowActions`,
 `collapsedSections`, `collapsedProjects`, `collapsedThreads`,
@@ -111,6 +111,15 @@ defaults to `false`; use `bb thread-list prefs set groupByReadStatus true` to
 turn it on. Parents start collapsed while it is on, without changing
 `collapsedThreads`, and `environmentGrouping` is ignored. The open thread keeps
 its place until another thread is opened.
+
+Organize → Threads per group sets `groupThreadLimit` (`null` by default for All,
+or a positive integer `1`–`1000` such as `5`, `10`, or `20`). When set, each
+project, machine, custom section, and `Threads` group initially shows up to
+that many root threads or worktree groups, keeping active, waiting-for-input,
+unread, and selected threads visible. Clicking Show more reveals that many
+more items in place, and Show less or collapsing the group restores the limit;
+Pinned stays unlimited. Use `bb thread-list prefs set groupThreadLimit 5` or
+`bb thread-list prefs reset groupThreadLimit`.
 
 New threads inherit the sidebar group where creation was invoked. Pinned
 creates pinned threads; custom sections supply their section; project, machine,

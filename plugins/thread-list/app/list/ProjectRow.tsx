@@ -44,6 +44,7 @@ import type { SidebarThread } from "../model/sidebar-thread.js";
 import { toast } from "sonner";
 import {
   experimental_ThreadStatusGlyph as ThreadStatusGlyph,
+  experimental_resolveThreadStatus,
   experimental_useArchiveEnvironmentThreads,
   useBbNavigate,
   useEnvironmentProviders,
@@ -89,6 +90,7 @@ import {
   COARSE_POINTER_GLYPH_BOX_CLASS,
   COARSE_POINTER_ICON_SIZE_CLASS,
   COARSE_POINTER_ROW_ACTION_SIZE_CLASS,
+  COARSE_POINTER_ROW_HEIGHT_CLASS,
 } from "@/components/ui/coarse-pointer-sizing";
 import {
   SIDEBAR_HOVER_ACTIONS_CLASS,
@@ -131,6 +133,7 @@ import { SidebarSectionRow } from "./SidebarSectionRow.js";
 import { TopLevelSidebarSection } from "./TopLevelSidebarSection.js";
 import {
   sidebarCollapsedThreadSectionsAtom,
+  sidebarGroupThreadLimitAtom,
   sidebarGroupThreadsByEnvironmentAtom,
 } from "../preferences/atoms.js";
 import {
@@ -667,9 +670,7 @@ function EnvironmentThreadGroupHeaderActions({
         <SidebarControlButton
           label="New thread in environment"
           icon="MessageSquarePlus"
-          onClick={(event) =>
-            onCreateNewThread(event.metaKey || event.ctrlKey)
-          }
+          onClick={(event) => onCreateNewThread(event.metaKey || event.ctrlKey)}
         />
       }
     >
@@ -1249,6 +1250,261 @@ export function SectionThreadDragOverlay({
   return <SidebarThreadDragChip title={thread.displayTitle} />;
 }
 
+const EMPTY_PROJECT_THREAD_ITEMS: readonly ProjectThreadItem[] = [];
+const EMPTY_REVEALED_ITEM_KEYS: ReadonlySet<string> = new Set();
+const THREAD_DISCLOSURE_CONTROL_CLASS = cn(
+  "cursor-pointer rounded-sm pr-2 text-left text-sm font-normal text-subtle-foreground/70 outline-none transition-colors hover:text-subtle-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+  COARSE_POINTER_ROW_HEIGHT_CLASS,
+);
+
+function isAttentionProjectThreadItem(
+  item: ProjectThreadItem,
+  selectedThreadId: string | undefined,
+): boolean {
+  const threads = getProjectThreadItemDescendants([item]);
+  if (
+    threads.some(
+      (thread) => thread.id === selectedThreadId || thread.status === "active",
+    )
+  ) {
+    return true;
+  }
+  return (
+    experimental_resolveThreadStatus({
+      thread: null,
+      hiddenThreads: threads,
+      hasUnsubmittedDraft: false,
+      rowStatus: null,
+    }).indicator !== "none"
+  );
+}
+
+function useProjectThreadDisclosure(
+  allItems: readonly ProjectThreadItem[],
+  selectedThreadId: string | undefined,
+) {
+  const groupThreadLimit = useAtomValue(sidebarGroupThreadLimitAtom);
+  const [revealedState, setRevealedState] = useState<{
+    limit: number | null;
+    keys: ReadonlySet<string>;
+  }>(() => ({ limit: groupThreadLimit, keys: EMPTY_REVEALED_ITEM_KEYS }));
+  const revealedItemKeys =
+    revealedState.limit === groupThreadLimit
+      ? revealedState.keys
+      : EMPTY_REVEALED_ITEM_KEYS;
+  const [focusItemKey, setFocusItemKey] = useState<string>();
+  const baseVisibleItemKeys = useMemo(() => {
+    if (groupThreadLimit === null) {
+      return null;
+    }
+    const keys = new Set<string>();
+    allItems.forEach((item, index) => {
+      if (
+        index < groupThreadLimit ||
+        isAttentionProjectThreadItem(item, selectedThreadId)
+      ) {
+        keys.add(getSidebarItemKey(item));
+      }
+    });
+    return keys;
+  }, [allItems, groupThreadLimit, selectedThreadId]);
+  const items = useMemo(() => {
+    if (baseVisibleItemKeys === null) {
+      return allItems;
+    }
+    return allItems.filter((item) => {
+      const key = getSidebarItemKey(item);
+      return baseVisibleItemKeys.has(key) || revealedItemKeys.has(key);
+    });
+  }, [allItems, baseVisibleItemKeys, revealedItemKeys]);
+  const visibleItemKeys = new Set(items.map(getSidebarItemKey));
+  const hiddenItems =
+    groupThreadLimit === null
+      ? EMPTY_PROJECT_THREAD_ITEMS
+      : allItems.filter(
+          (item) => !visibleItemKeys.has(getSidebarItemKey(item)),
+        );
+  const hasMoreItems = hiddenItems.length > 0;
+  const canShowLess =
+    baseVisibleItemKeys !== null && items.length > baseVisibleItemKeys.size;
+  const handleShowMore: MouseEventHandler<HTMLButtonElement> = (event) => {
+    if (groupThreadLimit === null) return;
+    const nextItems = hiddenItems.slice(0, groupThreadLimit);
+    setRevealedState({
+      limit: groupThreadLimit,
+      keys: new Set([
+        ...revealedItemKeys,
+        ...visibleItemKeys,
+        ...nextItems.map(getSidebarItemKey),
+      ]),
+    });
+    setFocusItemKey(
+      event.detail === 0 && nextItems[0]
+        ? getSidebarItemKey(nextItems[0])
+        : undefined,
+    );
+  };
+  const handleShowLess: MouseEventHandler<HTMLButtonElement> = () => {
+    setRevealedState({
+      limit: groupThreadLimit,
+      keys: EMPTY_REVEALED_ITEM_KEYS,
+    });
+    setFocusItemKey(undefined);
+  };
+  return {
+    items,
+    focusItemKey,
+    hasMoreItems,
+    canShowLess,
+    handleShowMore,
+    handleShowLess,
+  };
+}
+
+function ThreadDisclosureControls({
+  depth = 0,
+  hasMoreItems,
+  canShowLess,
+  onShowMore,
+  onShowLess,
+}: {
+  depth?: number;
+  hasMoreItems: boolean;
+  canShowLess: boolean;
+  onShowMore: MouseEventHandler<HTMLButtonElement>;
+  onShowLess: MouseEventHandler<HTMLButtonElement>;
+}) {
+  if (!hasMoreItems && !canShowLess) {
+    return null;
+  }
+  return (
+    <div
+      className="flex items-center gap-2"
+      style={{
+        marginLeft: getSidebarThreadRowPaddingLeft(depth),
+      }}
+    >
+      {hasMoreItems ? (
+        <button
+          type="button"
+          onClick={onShowMore}
+          className={THREAD_DISCLOSURE_CONTROL_CLASS}
+        >
+          Show more
+        </button>
+      ) : null}
+      {canShowLess ? (
+        <button
+          type="button"
+          onClick={onShowLess}
+          className={THREAD_DISCLOSURE_CONTROL_CLASS}
+        >
+          Show less
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+interface SectionTreeItemChildrenProps {
+  section: SidebarSectionGroup;
+  depthOffset: number;
+  headerDepth: number;
+  selectedThreadId?: string;
+  collapsedThreadIds: Set<string>;
+  collapsedEnvironmentIds: Set<string>;
+  onProjectSelect?: () => void;
+  onCreateThreadInSection?: (sectionId: string, split: boolean) => void;
+  onRemoveSection?: (section: SidebarSectionDefinition) => void;
+  onToggleThreadCollapsed: (threadId: string) => void;
+  onToggleEnvironmentCollapsed: (environmentId: string) => void;
+  sectionDnd?: SectionThreadDndState;
+}
+
+function SectionTreeItemChildren({
+  section,
+  depthOffset,
+  headerDepth,
+  selectedThreadId,
+  collapsedThreadIds,
+  collapsedEnvironmentIds,
+  onProjectSelect,
+  onCreateThreadInSection,
+  onRemoveSection,
+  onToggleThreadCollapsed,
+  onToggleEnvironmentCollapsed,
+  sectionDnd,
+}: SectionTreeItemChildrenProps) {
+  const {
+    items,
+    focusItemKey,
+    hasMoreItems,
+    canShowLess,
+    handleShowMore,
+    handleShowLess,
+  } = useProjectThreadDisclosure(section.items, selectedThreadId);
+  const { itemKeys, estimateRows, getNavigationEntries, alwaysMountedKeys } =
+    useWindowedThreadItems({
+      items,
+      collapsedThreadIds,
+      collapsedEnvironmentIds,
+      selectedThreadId,
+    });
+  const childDepthOffset = depthOffset === 0 ? 0 : depthOffset + 1;
+
+  return (
+    <div className="relative space-y-px">
+      {depthOffset > 0 ? (
+        <ThreadTreeGroupLine parentRowDepth={headerDepth} />
+      ) : null}
+      <SectionDndSortableList sectionDnd={sectionDnd} parentKey={section.key}>
+        <SidebarWindowedItems
+          itemKeys={itemKeys}
+          focusItemKey={focusItemKey}
+          estimateRows={estimateRows}
+          getNavigationEntries={getNavigationEntries}
+          alwaysMountedKeys={alwaysMountedKeys}
+          renderItem={(index) => {
+            const item = items[index];
+            if (!item) {
+              return null;
+            }
+            const itemKey = getSidebarItemKey(item);
+            return (
+              <Fragment key={itemKey}>
+                <SectionDndItemRow
+                  projectId={getItemProjectId(item)}
+                  item={item}
+                  depthOffset={childDepthOffset}
+                  selectedThreadId={selectedThreadIdWithin(
+                    item,
+                    selectedThreadId,
+                  )}
+                  collapsedThreadIds={collapsedThreadIds}
+                  collapsedEnvironmentIds={collapsedEnvironmentIds}
+                  onProjectSelect={onProjectSelect}
+                  onCreateThreadInSection={onCreateThreadInSection}
+                  onRemoveSection={onRemoveSection}
+                  onToggleThreadCollapsed={onToggleThreadCollapsed}
+                  onToggleEnvironmentCollapsed={onToggleEnvironmentCollapsed}
+                  sectionDnd={sectionDnd}
+                />
+              </Fragment>
+            );
+          }}
+        />
+      </SectionDndSortableList>
+      <ThreadDisclosureControls
+        depth={childDepthOffset}
+        hasMoreItems={hasMoreItems}
+        canShowLess={canShowLess}
+        onShowMore={handleShowMore}
+        onShowLess={handleShowLess}
+      />
+    </div>
+  );
+}
+
 const SectionTreeItemRow = memo(function SectionTreeItemRow({
   section,
   depthOffset,
@@ -1302,58 +1558,22 @@ const SectionTreeItemRow = memo(function SectionTreeItemRow({
     () => getProjectThreadItemDescendants(section.items),
     [section.items],
   );
-  const { itemKeys, estimateRows, getNavigationEntries, alwaysMountedKeys } =
-    useWindowedThreadItems({
-      items: section.items,
-      collapsedThreadIds,
-      collapsedEnvironmentIds,
-      selectedThreadId,
-    });
 
   const childrenArea = showChildren ? (
-    <div className="relative space-y-px">
-      {depthOffset > 0 ? (
-        <ThreadTreeGroupLine parentRowDepth={headerDepth} />
-      ) : null}
-      {showChildren ? (
-        <SectionDndSortableList sectionDnd={sectionDnd} parentKey={section.key}>
-          <SidebarWindowedItems
-            itemKeys={itemKeys}
-            estimateRows={estimateRows}
-            getNavigationEntries={getNavigationEntries}
-            alwaysMountedKeys={alwaysMountedKeys}
-            renderItem={(index) => {
-              const item = section.items[index];
-              if (!item) {
-                return null;
-              }
-              const itemKey = getSidebarItemKey(item);
-              return (
-                <Fragment key={itemKey}>
-                  <SectionDndItemRow
-                    projectId={getItemProjectId(item)}
-                    item={item}
-                    depthOffset={depthOffset === 0 ? 0 : depthOffset + 1}
-                    selectedThreadId={selectedThreadIdWithin(
-                      item,
-                      selectedThreadId,
-                    )}
-                    collapsedThreadIds={collapsedThreadIds}
-                    collapsedEnvironmentIds={collapsedEnvironmentIds}
-                    onProjectSelect={onProjectSelect}
-                    onCreateThreadInSection={onCreateThreadInSection}
-                    onRemoveSection={onRemoveSection}
-                    onToggleThreadCollapsed={onToggleThreadCollapsed}
-                    onToggleEnvironmentCollapsed={onToggleEnvironmentCollapsed}
-                    sectionDnd={sectionDnd}
-                  />
-                </Fragment>
-              );
-            }}
-          />
-        </SectionDndSortableList>
-      ) : null}
-    </div>
+    <SectionTreeItemChildren
+      section={section}
+      depthOffset={depthOffset}
+      headerDepth={headerDepth}
+      selectedThreadId={selectedThreadId}
+      collapsedThreadIds={collapsedThreadIds}
+      collapsedEnvironmentIds={collapsedEnvironmentIds}
+      onProjectSelect={onProjectSelect}
+      onCreateThreadInSection={onCreateThreadInSection}
+      onRemoveSection={onRemoveSection}
+      onToggleThreadCollapsed={onToggleThreadCollapsed}
+      onToggleEnvironmentCollapsed={onToggleEnvironmentCollapsed}
+      sectionDnd={sectionDnd}
+    />
   ) : null;
 
   if (depthOffset === 0) {
@@ -1643,6 +1863,7 @@ function ThreadTreeLoadingSkeleton() {
 
 interface SectionThreadTreeItemsProps {
   items: readonly ProjectThreadItem[];
+  focusItemKey?: string;
   sectionDnd: SectionThreadDndState | null;
   projectId?: string;
   depthOffset?: number;
@@ -1741,6 +1962,7 @@ function useWindowedThreadItems({
 
 function SectionThreadTreeItems({
   items,
+  focusItemKey,
   sectionDnd,
   projectId,
   depthOffset = 0,
@@ -1764,6 +1986,7 @@ function SectionThreadTreeItems({
   const rows = (
     <SidebarWindowedItems
       itemKeys={itemKeys}
+      focusItemKey={focusItemKey}
       estimateRows={estimateRows}
       getNavigationEntries={getNavigationEntries}
       alwaysMountedKeys={alwaysMountedKeys}
@@ -1832,7 +2055,7 @@ export const ProjectThreadTree = memo(function ProjectThreadTree({
   const groupThreadsByEnvironment = useAtomValue(
     sidebarGroupThreadsByEnvironmentAtom,
   );
-  const rootItems = useMemo(
+  const allRootItems = useMemo(
     () =>
       providedRootItems ??
       buildProjectThreadGroups(
@@ -1847,12 +2070,20 @@ export const ProjectThreadTree = memo(function ProjectThreadTree({
       providedRootItems,
     ],
   );
+  const {
+    items: rootItems,
+    focusItemKey,
+    hasMoreItems,
+    canShowLess,
+    handleShowMore,
+    handleShowLess,
+  } = useProjectThreadDisclosure(allRootItems, selectedThreadId);
 
   if (threadListState.status === "loading") {
     return <ThreadTreeLoadingSkeleton />;
   }
 
-  if (rootItems.length === 0) {
+  if (allRootItems.length === 0) {
     return (
       <ThreadListEmptyState
         message={
@@ -1866,20 +2097,94 @@ export const ProjectThreadTree = memo(function ProjectThreadTree({
   }
 
   return (
-    <SectionThreadTreeItems
-      items={rootItems}
-      sectionDnd={dndParentKey !== undefined ? sectionDnd : null}
-      projectId={projectId}
-      sortableParentKey={projectId}
-      selectedThreadId={selectedThreadId}
-      collapsedThreadIds={collapsedThreadIds}
-      collapsedEnvironmentIds={collapsedEnvironmentIds}
-      onProjectSelect={onProjectSelect}
-      onToggleThreadCollapsed={onToggleThreadCollapsed}
-      onToggleEnvironmentCollapsed={onToggleEnvironmentCollapsed}
-    />
+    <>
+      <SectionThreadTreeItems
+        items={rootItems}
+        focusItemKey={focusItemKey}
+        sectionDnd={dndParentKey !== undefined ? sectionDnd : null}
+        projectId={projectId}
+        sortableParentKey={projectId}
+        selectedThreadId={selectedThreadId}
+        collapsedThreadIds={collapsedThreadIds}
+        collapsedEnvironmentIds={collapsedEnvironmentIds}
+        onProjectSelect={onProjectSelect}
+        onToggleThreadCollapsed={onToggleThreadCollapsed}
+        onToggleEnvironmentCollapsed={onToggleEnvironmentCollapsed}
+      />
+      <ThreadDisclosureControls
+        hasMoreItems={hasMoreItems}
+        canShowLess={canShowLess}
+        onShowMore={handleShowMore}
+        onShowLess={handleShowLess}
+      />
+    </>
   );
 });
+
+function ChronologicalLooseThreadTree({
+  looseItems,
+  renderedSectionDnd,
+  selectedThreadId,
+  collapsedThreadIds,
+  collapsedEnvironmentIds,
+  onProjectSelect,
+  onToggleThreadCollapsed,
+  onToggleEnvironmentCollapsed,
+  onCreateThreadInSection,
+  onRemoveSection,
+}: {
+  looseItems: readonly ProjectThreadItem[];
+  renderedSectionDnd: SectionThreadDndState | null;
+  selectedThreadId?: string;
+  collapsedThreadIds: Set<string>;
+  collapsedEnvironmentIds: Set<string>;
+  onProjectSelect?: () => void;
+  onToggleThreadCollapsed: (threadId: string) => void;
+  onToggleEnvironmentCollapsed: (environmentId: string) => void;
+  onCreateThreadInSection?: (sectionId: string, split: boolean) => void;
+  onRemoveSection?: (section: SidebarSectionDefinition) => void;
+}) {
+  const {
+    items,
+    focusItemKey,
+    hasMoreItems,
+    canShowLess,
+    handleShowMore,
+    handleShowLess,
+  } = useProjectThreadDisclosure(looseItems, selectedThreadId);
+  const looseItemIds = useSortableItemIds(
+    useMemo(() => items.map(getSidebarDndItemId), [items]),
+    renderedSectionDnd?.isDragging === true,
+  );
+  return (
+    <>
+      <SortableContext
+        items={looseItemIds}
+        strategy={verticalListSortingStrategy}
+      >
+        <SectionThreadTreeItems
+          items={items}
+          focusItemKey={focusItemKey}
+          sectionDnd={renderedSectionDnd}
+          selectedThreadId={selectedThreadId}
+          collapsedThreadIds={collapsedThreadIds}
+          collapsedEnvironmentIds={collapsedEnvironmentIds}
+          onProjectSelect={onProjectSelect}
+          onToggleThreadCollapsed={onToggleThreadCollapsed}
+          onToggleEnvironmentCollapsed={onToggleEnvironmentCollapsed}
+          onCreateThreadInSection={onCreateThreadInSection}
+          onRemoveSection={onRemoveSection}
+        />
+      </SortableContext>
+      <ThreadDisclosureControls
+        hasMoreItems={hasMoreItems}
+        canShowLess={canShowLess}
+        onShowMore={handleShowMore}
+        onShowLess={handleShowLess}
+      />
+    </>
+  );
+}
 
 export const ChronologicalSectionThreadSections = memo(
   function ChronologicalSectionThreadSections({
@@ -1955,10 +2260,6 @@ export const ChronologicalSectionThreadSections = memo(
       () => rootItems.filter((item) => item.kind !== "section"),
       [rootItems],
     );
-    const looseItemIds = useSortableItemIds(
-      useMemo(() => looseItems.map(getSidebarDndItemId), [looseItems]),
-      renderedSectionDnd?.isDragging === true,
-    );
     const looseThreads = getProjectThreadItemDescendants(looseItems);
 
     const renderItems = (items: readonly ProjectThreadItem[]) => (
@@ -1990,12 +2291,18 @@ export const ChronologicalSectionThreadSections = memo(
       threadListState.status === "loading" ? (
         <ThreadTreeLoadingSkeleton />
       ) : looseItems.length > 0 ? (
-        <SortableContext
-          items={looseItemIds}
-          strategy={verticalListSortingStrategy}
-        >
-          {renderItems(looseItems)}
-        </SortableContext>
+        <ChronologicalLooseThreadTree
+          looseItems={looseItems}
+          renderedSectionDnd={renderedSectionDnd}
+          selectedThreadId={selectedThreadId}
+          collapsedThreadIds={collapsedThreadIds}
+          collapsedEnvironmentIds={collapsedEnvironmentIds}
+          onProjectSelect={onProjectSelect}
+          onToggleThreadCollapsed={onToggleThreadCollapsed}
+          onToggleEnvironmentCollapsed={onToggleEnvironmentCollapsed}
+          onCreateThreadInSection={onCreateThreadInSection}
+          onRemoveSection={onRemoveSection}
+        />
       ) : (
         looseEmptyState
       );

@@ -33,6 +33,15 @@ export const environmentGroupingSchema = z.union([
   z.boolean(),
 ]);
 
+export const GROUP_THREAD_LIMIT_MAX = 1_000;
+export const groupThreadLimitSchema = z
+  .number()
+  .int()
+  .min(1)
+  .max(GROUP_THREAD_LIMIT_MAX)
+  .nullable();
+export type GroupThreadLimit = z.infer<typeof groupThreadLimitSchema>;
+
 export const THREAD_ROW_ACTION_LIMIT = 3;
 const LEGACY_THREAD_ROW_ACTION_KEYS = {
   split: "bb--core/split",
@@ -134,6 +143,12 @@ export const preferenceDefinitions = {
     z.boolean(),
     false,
     "List threads that show an unread dot above the rest, keeping the selected sort within each group. The open thread keeps its place until another thread is opened.",
+    null,
+  ),
+  groupThreadLimit: definePreference(
+    groupThreadLimitSchema,
+    null,
+    "Maximum root threads or worktree groups initially shown in each group before Show more; null shows all.",
     null,
   ),
   chronologicalSort: definePreference(

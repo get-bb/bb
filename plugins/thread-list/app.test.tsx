@@ -435,4 +435,161 @@ describe("thread-list plugin", () => {
     link.click();
     await waitFor(() => expect(listProps.onNavigate).toHaveBeenCalledOnce());
   });
+
+  it("limits threads per project, expands with Show more, collapses with Show less, and resets on project collapse", async () => {
+    setPreferencesMirrorStorageForTest(null);
+    const projectThreads = Array.from({ length: 12 }, (_, index) =>
+      makeSidebarThread({
+        id: `thr_proj_${index}`,
+        projectId: "proj_app",
+        title: `Project thread ${index}`,
+        titleFallback: `Project thread ${index}`,
+        lastReadAt: 100,
+        latestAttentionAt: 100,
+        isUnread: false,
+        createdAt: 100 - index,
+        updatedAt: 100 - index,
+      }),
+    );
+    renderList(
+      { organizationMode: "project", groupThreadLimit: 5 },
+      {
+        sidebarThreads: {
+          projects: PROJECTS.filter((project) => project.id === "proj_app"),
+          sections: [],
+          threads: projectThreads,
+        },
+      },
+    );
+
+    await screen.findByText("Project thread 0");
+    const appGroup = screen
+      .getByTitle("App")
+      .closest("[data-sidebar-sticky-group]") as HTMLElement;
+    expect(within(appGroup).getByText("Project thread 4")).not.toBeNull();
+    expect(within(appGroup).queryByText("Project thread 5")).toBeNull();
+    expect(
+      within(appGroup).queryByRole("button", { name: "Show less" }),
+    ).toBeNull();
+
+    fireEvent.click(
+      within(appGroup).getByRole("button", { name: "Show more" }),
+    );
+    expect(within(appGroup).getByText("Project thread 9")).not.toBeNull();
+    expect(within(appGroup).queryByText("Project thread 10")).toBeNull();
+    expect(
+      within(appGroup).getByRole("button", { name: "Show less" }),
+    ).not.toBeNull();
+
+    fireEvent.click(
+      within(appGroup).getByRole("button", { name: "Show less" }),
+    );
+    expect(within(appGroup).queryByText("Project thread 5")).toBeNull();
+    expect(
+      within(appGroup).queryByRole("button", { name: "Show less" }),
+    ).toBeNull();
+
+    fireEvent.click(
+      within(appGroup).getByRole("button", { name: "Show more" }),
+    );
+    expect(within(appGroup).getByText("Project thread 9")).not.toBeNull();
+
+    fireEvent.click(
+      within(appGroup).getByRole("button", { name: "Collapse App section" }),
+    );
+    expect(within(appGroup).queryByText("Project thread 0")).toBeNull();
+
+    fireEvent.click(
+      within(appGroup).getByRole("button", { name: "Expand App section" }),
+    );
+    expect(within(appGroup).getByText("Project thread 4")).not.toBeNull();
+    expect(within(appGroup).queryByText("Project thread 5")).toBeNull();
+    expect(
+      within(appGroup).queryByRole("button", { name: "Show less" }),
+    ).toBeNull();
+  });
+
+  it("limits threads in custom sections and loose Threads in chronological mode and resets on collapse", async () => {
+    setPreferencesMirrorStorageForTest(null);
+    const customThreads = Array.from({ length: 7 }, (_, index) =>
+      makeSidebarThread({
+        id: `thr_sec_${index}`,
+        projectId: "proj_app",
+        sectionId: "sec_later",
+        title: `Section thread ${index}`,
+        titleFallback: `Section thread ${index}`,
+        lastReadAt: 100,
+        latestAttentionAt: 100,
+        isUnread: false,
+        createdAt: 100 - index,
+        updatedAt: 100 - index,
+      }),
+    );
+    const looseThreads = Array.from({ length: 7 }, (_, index) =>
+      makeSidebarThread({
+        id: `thr_loose_${index}`,
+        projectId: "proj_app",
+        title: `Loose thread ${index}`,
+        titleFallback: `Loose thread ${index}`,
+        lastReadAt: 100,
+        latestAttentionAt: 100,
+        isUnread: false,
+        createdAt: 100 - index,
+        updatedAt: 100 - index,
+      }),
+    );
+    renderList(
+      { organizationMode: "chronological", groupThreadLimit: 5 },
+      {
+        sidebarThreads: {
+          projects: PROJECTS,
+          sections: [SECTIONS[0]],
+          threads: [...customThreads, ...looseThreads],
+        },
+      },
+    );
+
+    await screen.findByText("Section thread 0");
+    const laterGroup = screen
+      .getByTitle("Later")
+      .closest("[data-sidebar-sticky-group]") as HTMLElement;
+    const threadsGroup = screen
+      .getByTitle("Threads")
+      .closest("[data-sidebar-sticky-group]") as HTMLElement;
+
+    expect(within(laterGroup).getByText("Section thread 4")).not.toBeNull();
+    expect(within(laterGroup).queryByText("Section thread 5")).toBeNull();
+    expect(within(threadsGroup).getByText("Loose thread 4")).not.toBeNull();
+    expect(within(threadsGroup).queryByText("Loose thread 5")).toBeNull();
+
+    fireEvent.click(
+      within(laterGroup).getByRole("button", { name: "Show more" }),
+    );
+    expect(within(laterGroup).getByText("Section thread 6")).not.toBeNull();
+    fireEvent.click(
+      within(laterGroup).getByRole("button", {
+        name: "Collapse Later section",
+      }),
+    );
+    fireEvent.click(
+      within(laterGroup).getByRole("button", { name: "Expand Later section" }),
+    );
+    expect(within(laterGroup).queryByText("Section thread 5")).toBeNull();
+
+    fireEvent.click(
+      within(threadsGroup).getByRole("button", { name: "Show more" }),
+    );
+    expect(within(threadsGroup).getByText("Loose thread 6")).not.toBeNull();
+    fireEvent.click(
+      within(threadsGroup).getByRole("button", {
+        name: "Collapse Threads section",
+      }),
+    );
+    fireEvent.click(
+      within(threadsGroup).getByRole("button", {
+        name: "Expand Threads section",
+      }),
+    );
+    expect(within(threadsGroup).queryByText("Loose thread 5")).toBeNull();
+  });
 });

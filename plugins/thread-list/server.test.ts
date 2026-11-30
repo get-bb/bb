@@ -378,3 +378,65 @@ it("validates lifecycle selection through CLI and RPC and broadcasts it", async 
     payload: { key: "threadLifecycles", value: ["archived"], origin: null },
   });
 });
+
+it("validates and resets groupThreadLimit through CLI and RPC", async () => {
+  const { bb, harness } = setup();
+  await plugin(bb);
+
+  const setFive = await harness.behavior.runCli([
+    "prefs",
+    "set",
+    "groupThreadLimit",
+    "5",
+  ]);
+  expect(setFive.exitCode).toBe(0);
+  expect(setFive.stdout).toBe("groupThreadLimit = 5");
+  await expect(bb.storage.kv.get("preference:groupThreadLimit")).resolves.toBe(
+    5,
+  );
+  expect(harness.realtimeSignals).toContainEqual({
+    channel: "preferences",
+    payload: { key: "groupThreadLimit", value: 5, origin: null },
+  });
+
+  await expect(
+    harness.behavior.callRpc("setPreference", {
+      key: "groupThreadLimit",
+      value: null,
+    }),
+  ).resolves.toEqual({ key: "groupThreadLimit", value: null });
+  await expect(
+    bb.storage.kv.get("preference:groupThreadLimit"),
+  ).resolves.toBeNull();
+
+  for (const invalid of [0, -5, 1.5, 1001, "five"]) {
+    await expect(
+      harness.behavior.callRpc("setPreference", {
+        key: "groupThreadLimit",
+        value: invalid,
+      }),
+    ).rejects.toThrow(/Invalid value/);
+  }
+
+  const badCli = await harness.behavior.runCli([
+    "prefs",
+    "set",
+    "groupThreadLimit",
+    "0",
+  ]);
+  expect(badCli.exitCode).not.toBe(0);
+  expect(badCli.stderr).toMatch(/Invalid value for groupThreadLimit/);
+
+  await harness.behavior.runCli(["prefs", "set", "groupThreadLimit", "10"]);
+  const reset = await harness.behavior.runCli([
+    "prefs",
+    "reset",
+    "groupThreadLimit",
+    "--json",
+  ]);
+  expect(reset.exitCode).toBe(0);
+  expect(JSON.parse(reset.stdout)).toEqual({
+    key: "groupThreadLimit",
+    value: null,
+  });
+});

@@ -1561,6 +1561,7 @@ row's Customize actions, or `bb thread-list prefs get|set|reset <key>`
 | `organizationMode`    | `chronological`                   | `project`, `chronological` (Custom), or `machine`                                                                                           |
 | `environmentGrouping` | `auto`                            | `true` collapses sibling threads sharing a worktree into one row, `false` never does, `auto` groups except in `chronological`               |
 | `groupByReadStatus`   | `false`                           | Lists unread threads above the rest; exclusive with environment grouping                                                                    |
+| `groupThreadLimit`    | `null`                            | Maximum root threads or worktree groups initially shown per group before Show more (`1`–`1000`, or `null` for all)                          |
 | `chronologicalSort`   | `updated`                         | Sort field for `chronological`                                                                                                              |
 | `sortDirection`       | `default`                         | `default`, `ascending`, or `descending`                                                                                                     |
 | `sectionOrder`        | `["pinned","projects","threads"]` | Top-level order by project; `manualSectionOrder` and `machineSectionOrder` cover the other modes                                            |

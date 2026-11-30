@@ -22,6 +22,7 @@ import {
   sidebarChronologicalSortAtom,
   sidebarOrganizationModeAtom,
   sidebarEnvironmentGroupingAtom,
+  sidebarGroupThreadLimitAtom,
   sidebarSortDirectionAtom,
   sidebarShowProviderIconsAtom,
   sidebarShowRowMetadataAtom,
@@ -51,6 +52,7 @@ function setup(
   store.set(sidebarChronologicalSortAtom, "updated");
   store.set(sidebarSortDirectionAtom, "default");
   store.set(sidebarEnvironmentGroupingAtom, "auto");
+  store.set(sidebarGroupThreadLimitAtom, null);
   store.set(sidebarShowProviderIconsAtom, false);
   store.set(sidebarShowRowMetadataAtom, false);
   const newThread = vi.fn();
@@ -296,6 +298,29 @@ describe("sidebar header controls", () => {
     fireEvent.click(toggle);
     expect(store.get(sidebarShowRowMetadataAtom)).toBe(true);
     expect(toggle.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("selects group thread limit in the Organize menu", async () => {
+    const { store } = setup();
+    await openMenu();
+    await openSubmenu("Organize");
+    const allOption = await screen.findByRole("menuitemradio", {
+      name: "All",
+    });
+    expect(
+      screen.getByRole("group", { name: "Threads per group" }),
+    ).toBeTruthy();
+    expect(allOption.getAttribute("aria-checked")).toBe("true");
+
+    const limitFive = screen.getByRole("menuitemradio", { name: "5" });
+    fireEvent.click(limitFive);
+    expect(store.get(sidebarGroupThreadLimitAtom)).toBe(5);
+    expect(limitFive.getAttribute("aria-checked")).toBe("true");
+    expect(allOption.getAttribute("aria-checked")).toBe("false");
+
+    fireEvent.click(allOption);
+    expect(store.get(sidebarGroupThreadLimitAtom)).toBeNull();
+    expect(allOption.getAttribute("aria-checked")).toBe("true");
   });
 
   it("resolves legacy sort, toggles direction, and resets it for another field", async () => {

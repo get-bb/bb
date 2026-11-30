@@ -22,6 +22,7 @@ import {
   sidebarGroupThreadsByEnvironmentAtom,
   sidebarEnvironmentGroupingAtom,
   sidebarGroupByReadStatusAtom,
+  sidebarGroupThreadLimitAtom,
   sidebarShowProviderIconsAtom,
   sidebarShowRowMetadataAtom,
   sidebarShowEmptyProjectsAtom,
@@ -37,6 +38,13 @@ const SIDEBAR_SORT_OPTIONS = [
   { label: "Updated at", sort: "updated", direction: "descending" },
   { label: "Created at", sort: "created", direction: "descending" },
   { label: "Alphabetical", sort: "alpha", direction: "ascending" },
+] as const;
+
+const SIDEBAR_GROUP_THREAD_LIMIT_OPTIONS = [
+  { label: "All", limit: null },
+  { label: "5", limit: 5 },
+  { label: "10", limit: 10 },
+  { label: "20", limit: 20 },
 ] as const;
 
 type SidebarViewPage = "organize" | "sort" | "filter";
@@ -144,6 +152,9 @@ function SidebarViewItems({ page }: { page: SidebarViewPage }) {
   const groupByEnvironment = useAtomValue(sidebarGroupThreadsByEnvironmentAtom);
   const [groupByReadStatus, setGroupByReadStatus] = useAtom(
     sidebarGroupByReadStatusAtom,
+  );
+  const [groupThreadLimit, setGroupThreadLimit] = useAtom(
+    sidebarGroupThreadLimitAtom,
   );
   const [showProviderIcons, setShowProviderIcons] = useAtom(
     sidebarShowProviderIconsAtom,
@@ -287,6 +298,28 @@ function SidebarViewItems({ page }: { page: SidebarViewPage }) {
               {showRowMetadata && <Icon name="Check" className="size-4" />}
             </span>
           </DropdownMenuItem>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup aria-label="Threads per group">
+          <DropdownMenuLabel>Threads per group</DropdownMenuLabel>
+          {SIDEBAR_GROUP_THREAD_LIMIT_OPTIONS.map((option) => (
+            <DropdownMenuItem
+              key={option.label}
+              role="menuitemradio"
+              aria-checked={groupThreadLimit === option.limit}
+              onSelect={(event) => {
+                event.preventDefault();
+                setGroupThreadLimit(option.limit);
+              }}
+            >
+              {option.label}
+              <span className="ml-auto inline-flex size-4 shrink-0 items-center justify-center">
+                {groupThreadLimit === option.limit && (
+                  <Icon name="Check" className="size-4" />
+                )}
+              </span>
+            </DropdownMenuItem>
+          ))}
         </DropdownMenuGroup>
       </>
     );
