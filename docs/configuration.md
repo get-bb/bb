@@ -1780,7 +1780,8 @@ provider child. Recordings can contain secrets; redact them with
 
 App builds, the app dev server, and app tests cache React Compiler output at
 `<git-common-dir>/bb-cache/react-compiler`; it has no configuration and can be
-deleted while none of them runs.
+deleted while none of them runs. At most once a day, the first of them to start
+removes entries written more than 30 days ago, in a background process.
 
 Desktop Settings → Server → **Show This Mac** (or **Show This Computer** off macOS)
 defaults to checked and is disabled while This Mac/Computer is selected.

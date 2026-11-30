@@ -1130,7 +1130,10 @@ architecture) to partition Turbo cache entries; do not set it yourself.
 
 App builds, the app dev server, and app tests cache React Compiler transforms
 under `<git-common-dir>/bb-cache/react-compiler`, shared across worktrees;
-delete it while none of them runs to clear it. `BABEL_SHOW_CONFIG_FOR` and
+delete it while none of them runs to clear it. A detached
+`apps/app/react-compiler-cache-prune.ts` process removes entries older than 30
+days at most once a day; `pruned-at` in the cache directory records the last
+run. `BABEL_SHOW_CONFIG_FOR` and
 `ENABLE_REACT_COMPILER_TIMINGS=1` bypass that cache. Use
 `pnpm exec turbo run build --filter=@bb/app --force` to rebuild without Turbo's
 whole-task cache.
