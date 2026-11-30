@@ -99,6 +99,10 @@
  *                              in_progress, then this status
  * - FAKE_ACP_COMPACT_UPDATE_ERROR
  *                            → error text for that terminal update
+ * - FAKE_ACP_COMPACT_EXTENSION=1
+ *                            → after answering /compact, report it with
+ *                              Devin's _cognition.ai/compaction started and
+ *                              completed notifications
  * - FAKE_ACP_RESUME_SESSION=1
  *                            → advertise and serve session/resume
  * - FAKE_ACP_ADDITIONAL_DIRECTORIES=1
@@ -126,6 +130,9 @@
  *                                  completed
  * - "then-unprompted-finished-compaction"
  *                                → a completed update followed by stale progress
+ * - "then-extension-compaction:<status>"
+ *                                → Devin's _cognition.ai/compaction started,
+ *                                  then <status>
  * - "hang-with-open-command"     → start a command, then hang until cancelled
  *                                  without ever closing it
  * - "stop-reason:<reason>"       → end the turn with that stop reason
@@ -353,6 +360,14 @@ function compactionUpdate(compactionId, status, error) {
     status,
     ...(error === undefined ? {} : { error }),
   };
+}
+
+function notifyExtensionCompaction(status, extra = {}) {
+  send({
+    jsonrpc: "2.0",
+    method: "_cognition.ai/compaction",
+    params: { status, sessionId: activeSessionId, ...extra },
+  });
 }
 
 function notifyUpdate(update, targetSessionId = activeSessionId) {
@@ -703,6 +718,24 @@ async function handlePrompt(message) {
         ),
       );
     }
+    if (process.env.FAKE_ACP_COMPACT_EXTENSION === "1") {
+      setTimeout(() => {
+        notifyExtensionCompaction("started");
+        notifyExtensionCompaction("completed", { summary: "manual summary" });
+      }, UNPROMPTED_DELAY_MS);
+    }
+  } else if (text.includes("then-extension-compaction:")) {
+    const status = text.split("then-extension-compaction:")[1].trim();
+    notifyUpdate(messageChunk("prompted reply"));
+    setTimeout(() => {
+      notifyExtensionCompaction("started");
+      setTimeout(() => {
+        notifyExtensionCompaction(status, {
+          summary: "Full conversation history saved at /tmp/history.jsonl",
+          ...(status === "failed" ? { error: "summary model rejected" } : {}),
+        });
+      }, UNPROMPTED_DELAY_MS * 4);
+    }, UNPROMPTED_DELAY_MS);
   } else if (text.includes("then-unprompted-finished-compaction")) {
     notifyUpdate(messageChunk("prompted reply"));
     setTimeout(() => {
