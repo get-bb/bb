@@ -433,7 +433,7 @@ export default function gitPlugin(bb: BbPluginApi): void {
         );
         return Object.fromEntries(results);
       },
-      workspaceStatus: ({ environmentId, mergeBaseBranch }) =>
+      workspaceStatus: ({ environmentId, mergeBaseBranch }, context) =>
         reads.status(
           environmentId,
           {
@@ -443,12 +443,21 @@ export default function gitPlugin(bb: BbPluginApi): void {
               : { branch: mergeBaseBranch }),
           },
           "bypass",
+          context.experimental_signal,
         ),
-      diff: ({ environmentId, target, maxDiffBytes, maxFileListBytes }) =>
-        reads.diff(environmentId, target, {
-          ...(maxDiffBytes === undefined ? {} : { maxDiffBytes }),
-          ...(maxFileListBytes === undefined ? {} : { maxFileListBytes }),
-        }),
+      diff: (
+        { environmentId, target, maxDiffBytes, maxFileListBytes },
+        context,
+      ) =>
+        reads.diff(
+          environmentId,
+          target,
+          {
+            ...(maxDiffBytes === undefined ? {} : { maxDiffBytes }),
+            ...(maxFileListBytes === undefined ? {} : { maxFileListBytes }),
+          },
+          context.experimental_signal,
+        ),
       async files({ environmentId, target, ignoreWhitespace }) {
         const result = await reads.files(
           environmentId,
@@ -459,7 +468,7 @@ export default function gitPlugin(bb: BbPluginApi): void {
         rememberFiles(environmentId, { target, ignoreWhitespace }, result);
         return result;
       },
-      async patches({ keys }) {
+      async patches({ keys }, context) {
         const groups = new Map<string, { key: GitPatchKey; raw: string[] }>();
         const results: Record<string, GitPatchResult> = {};
         for (const raw of keys) {
@@ -487,6 +496,7 @@ export default function gitPlugin(bb: BbPluginApi): void {
               key.ignoreWhitespace,
               [...keysByPath.keys()],
               "shared",
+              context.experimental_signal,
             );
             if (result.outcome !== "available") {
               for (const entry of raw) results[entry] = result;
@@ -504,10 +514,11 @@ export default function gitPlugin(bb: BbPluginApi): void {
       fileSide: ({ environmentId, query }) =>
         reads.fileSide(environmentId, query),
       repos: ({ environmentId }) => reads.repos(environmentId),
-      branches: ({ environmentId, query, limit, selectedBranch }) =>
+      branches: ({ environmentId, query, limit, selectedBranch }, context) =>
         reads.branches({
           environmentId,
           limit: limit ?? DEFAULT_BRANCH_LIMIT,
+          signal: context.experimental_signal,
           ...(query === undefined ? {} : { query }),
           ...(selectedBranch === undefined ? {} : { selectedBranch }),
         }),

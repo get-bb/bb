@@ -9,6 +9,7 @@ import {
   ACP_COMPACTION_COMPLETED_METHOD,
   ACP_COMPACTION_STARTED_METHOD,
   ACP_FS_WRITE_METHOD,
+  ACP_PROMPT_INTERRUPTED_METHOD,
   ACP_TURN_COMPLETED_METHOD,
   ACP_TURN_STARTED_METHOD,
   ACP_UPDATE_METHOD,
@@ -514,6 +515,7 @@ describe("acp delta translation (moved from the legacy adapter suite)", () => {
       { method: "error", status: "failed" },
       { method: ACP_TURN_STARTED_METHOD, status: "interrupted" },
       { method: ACP_COMPACTION_STARTED_METHOD, status: "interrupted" },
+      { method: ACP_PROMPT_INTERRUPTED_METHOD, status: "interrupted" },
     ].flatMap((boundary) => [
       {
         ...boundary,

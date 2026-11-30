@@ -141,7 +141,11 @@ export async function captureVariant(
   pipeline: Pipeline,
   applyEnv: ApplyEnv,
 ): Promise<GoldenFile> {
-  const paths = await createFixturePaths();
+  const createdPaths = await createFixturePaths();
+  const paths = {
+    ...createdPaths,
+    home: variant.home?.(createdPaths) ?? createdPaths.home,
+  };
   const env = variant.env(paths);
   const restoreEnv = applyEnv(fullFixtureEnv(env));
   try {
