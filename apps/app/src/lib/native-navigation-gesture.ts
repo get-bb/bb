@@ -1,34 +1,42 @@
 import {
-  hasDistinctAdjacentEntry,
+  hasDistinctPreviousEntry,
   type AppRouteHistoryState,
 } from "./app-route-history";
 
-export interface NativeNavigationGestureEdges {
-  back: boolean;
-  forward: boolean;
+export interface NativeNavigationGestureGuards {
+  left: boolean;
+  right: boolean;
 }
 
-const DISARMED: NativeNavigationGestureEdges = { back: false, forward: false };
+export const UNGUARDED_NAVIGATION_EDGES: NativeNavigationGestureGuards = {
+  left: false,
+  right: false,
+};
 
-let armedEdges = DISARMED;
+let guards = UNGUARDED_NAVIGATION_EDGES;
 
-export function nativeNavigationGestureEdges(): NativeNavigationGestureEdges {
-  return armedEdges;
+export function nativeNavigationGestureGuards(): NativeNavigationGestureGuards {
+  return guards;
 }
 
-export function setNativeNavigationGestureEdges(
-  edges: NativeNavigationGestureEdges,
+export function setNativeNavigationGestureGuards(
+  next: NativeNavigationGestureGuards,
 ): void {
-  armedEdges = edges.back || edges.forward ? edges : DISARMED;
+  guards = next;
 }
 
-export function resolveNativeNavigationGestureEdges({
+export function resolveNativeNavigationGestureArmed({
   history,
   blocked,
 }: {
   history: AppRouteHistoryState;
   blocked: boolean;
-}): NativeNavigationGestureEdges {
-  if (blocked || !hasDistinctAdjacentEntry(history, -1)) return DISARMED;
-  return { back: true, forward: hasDistinctAdjacentEntry(history, 1) };
+}): boolean {
+  return !blocked && hasDistinctPreviousEntry(history);
+}
+
+export function armedNavigationGestureGuards(
+  history: AppRouteHistoryState,
+): NativeNavigationGestureGuards {
+  return { left: true, right: history.index < history.entries.length - 1 };
 }

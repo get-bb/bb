@@ -4,10 +4,13 @@
   "type": "registry:hook",
   "title": "use-browser-dimming-modal",
   "description": "BB hook \"use-browser-dimming-modal\" — vendored from the BB app's own source (version-matched to this BB release).",
+  "registryDependencies": [
+    "@bb/create-window-counter"
+  ],
   "files": [
     {
       "path": "registry/hooks/useBrowserDimmingModal.ts",
-      "content": "import { useLayoutEffect, useSyncExternalStore } from \"react\";\n\nconst countKey = Symbol.for(\"bb.browser-dimming-modal-count.v1\");\nconst changeEvent = \"bb:browser-dimming-modal-change\";\n\nfunction changeCount(delta: number): void {\n  const owner: Window & { [countKey]?: number } = window;\n  owner[countKey] = (owner[countKey] ?? 0) + delta;\n  window.dispatchEvent(new Event(changeEvent));\n}\n\nfunction isOpen(): boolean {\n  const owner: Window & { [countKey]?: number } = window;\n  return (owner[countKey] ?? 0) > 0;\n}\n\nfunction subscribe(listener: () => void): () => void {\n  window.addEventListener(changeEvent, listener);\n  return () => window.removeEventListener(changeEvent, listener);\n}\n\nexport function useBrowserDimmingModal(active: boolean): void {\n  useLayoutEffect(() => {\n    if (!active) return;\n    changeCount(1);\n    return () => changeCount(-1);\n  }, [active]);\n}\n\nexport function useIsBrowserDimmingModalOpen(): boolean {\n  return useSyncExternalStore(subscribe, isOpen, () => false);\n}\n",
+      "content": "import { createWindowCounter } from \"./createWindowCounter\";\n\nconst browserDimmingModals = createWindowCounter(\n  Symbol.for(\"bb.browser-dimming-modal-count.v1\"),\n  \"bb:browser-dimming-modal-change\",\n);\n\nexport function useBrowserDimmingModal(active: boolean): void {\n  browserDimmingModals.useCount(active);\n}\n\nexport function useIsBrowserDimmingModalOpen(): boolean {\n  return browserDimmingModals.useIsCounted();\n}\n",
       "type": "registry:hook",
       "target": "hooks/useBrowserDimmingModal.ts"
     }

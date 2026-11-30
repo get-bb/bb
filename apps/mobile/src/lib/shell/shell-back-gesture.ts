@@ -1,14 +1,11 @@
-export type ShellPlatform = "ios" | "android";
+import type { NativeShellHandshake } from "@bb/mobile-bridge";
 
-export interface ShellBackGestureState {
-  reportedByPage: boolean;
-  armedByPage: boolean;
+type ShellPlatform = NativeShellHandshake["platform"];
+
+export interface PageBackGestureReport {
+  scope: string;
+  enabled: boolean;
 }
-
-export const INITIAL_SHELL_BACK_GESTURE: ShellBackGestureState = {
-  reportedByPage: false,
-  armedByPage: false,
-};
 
 export function backGestureHandshakeFields(platform: ShellPlatform): {
   backGesture?: true;
@@ -16,20 +13,24 @@ export function backGestureHandshakeFields(platform: ShellPlatform): {
   return platform === "ios" ? { backGesture: true } : {};
 }
 
-export function receiveBackGesture(enabled: boolean): ShellBackGestureState {
-  return { reportedByPage: true, armedByPage: enabled };
+export function disarmBackGestureOnLoadStart(
+  report: PageBackGestureReport | null,
+): PageBackGestureReport | null {
+  return report === null ? null : { scope: report.scope, enabled: false };
 }
 
 export function webViewBackGestureProps(
   platform: ShellPlatform,
-  state: ShellBackGestureState,
+  report: PageBackGestureReport | null,
+  scope: string,
 ): {
   allowsBackForwardNavigationGestures: boolean;
   backForwardNavigationGesturesEnabled: boolean;
 } {
-  const installed = platform === "ios" && state.reportedByPage;
+  const installed =
+    platform === "ios" && report !== null && report.scope === scope;
   return {
     allowsBackForwardNavigationGestures: installed,
-    backForwardNavigationGesturesEnabled: installed && state.armedByPage,
+    backForwardNavigationGesturesEnabled: installed && report.enabled,
   };
 }
