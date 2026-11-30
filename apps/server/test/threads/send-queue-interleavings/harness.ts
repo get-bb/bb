@@ -798,6 +798,19 @@ class Run {
     ]);
   }
 
+  diagnose(): string {
+    return JSON.stringify({
+      resources: process.getActiveResourcesInfo(),
+      held: this.daemon.held.map(describeRpc),
+      outcomes: this.outcomes.map((outcome) => `${outcome.label}:${outcome.settled}`),
+      pending: this.pending.size,
+      status: getThread(this.harness.db, this.threadId)?.status,
+      sequence: getLatestThreadSequence(this.harness.db, { threadId: this.threadId }),
+      queued: this.queuedRows().map((row) => `${labelsIn(row.content).join("+")}:${row.state}:${row.waitingOn ?? ""}`),
+      activeTurn: this.daemon.activeTurn !== null,
+    });
+  }
+
   async quiesce(): Promise<void> {
     let last = this.fingerprint();
     let stable = 0;
@@ -1240,10 +1253,22 @@ async function runOrdering(
         planned !== undefined &&
         labels[index] !== planned.labels[planned.index]
       ) {
+        const atQuiesce = run.diagnose();
+        const changes: string[] = [];
+        let seen = labels.join(", ");
+        const started = performance.now();
+        for (let probe = 0; probe < 400; probe += 1) {
+          await sleep(5);
+          const now = run.enabledActions().map((action) => action.label).join(", ");
+          if (now !== seen) {
+            changes.push(`+${Math.round(performance.now() - started)}ms [${now}] ${run.diagnose()}`);
+            seen = now;
+          }
+        }
         return {
           choices,
           violations: [
-            `replay diverged: expected ${planned.labels[planned.index]}, found ${labels.join(", ")}`,
+            `replay diverged: expected ${planned.labels[planned.index]} in [${planned.labels.join(", ")}], found ${labels.join(", ")}; DIAG at quiesce ${atQuiesce}; DIAG changes ${changes.join(" | ") || "none"}`,
           ],
         };
       }
