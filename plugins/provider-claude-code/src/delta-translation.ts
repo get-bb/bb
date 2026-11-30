@@ -765,6 +765,7 @@ export function createClaudeDeltaTranslator(
     const compactBoundaryMessage =
       claudeCompactBoundarySystemMessageSchema.safeParse(event);
     if (compactBoundaryMessage.success) {
+      state.latestRequestContextTokens = undefined;
       return [
         {
           kind: "context.compacted",

@@ -907,15 +907,22 @@ function sendThreadDeltas(
   });
 }
 
-function sendSessionReset(threadId: string): void {
+function sendSessionReset(
+  threadId: string,
+  context: "kept" | "replaced",
+): void {
   sendThreadDeltas(threadId, [
     { kind: "session.reset" },
-    {
-      kind: "contextWindow",
-      used: null,
-      estimated: true,
-      attach: "currentOrLast",
-    },
+    ...(context === "replaced"
+      ? [
+          {
+            kind: "contextWindow" as const,
+            used: null,
+            estimated: true,
+            attach: "currentOrLast" as const,
+          },
+        ]
+      : []),
   ]);
 }
 
@@ -1508,7 +1515,7 @@ function replaceThreadSession(args: ReplaceThreadSessionArgs): ThreadSession {
   args.attachment.residentSession = replacementSession;
   startResidentThreadSession(args.attachment, args.providerThreadId);
   sendThreadIdentity(args.threadId, args.providerThreadId);
-  sendSessionReset(args.threadId);
+  sendSessionReset(args.threadId, "kept");
   return replacementSession;
 }
 
@@ -2500,8 +2507,9 @@ function attachThreadSession(
   id: string | number,
   params: SessionConstructionParams,
   providerThreadId: string,
-  resume: boolean,
+  origin: "start" | "resume" | "fork",
 ): void {
+  const resume = origin !== "start";
   const threadIdRef = { current: params.threadId };
   const env = buildSessionEnv(readConfigEnvOverrides(params.config));
   const sessionOptions = buildTrackedSessionOptions(params, env, threadIdRef);
@@ -2532,7 +2540,7 @@ function attachThreadSession(
   startResidentThreadSession(attachment, resume ? providerThreadId : undefined);
 
   sendThreadIdentity(params.threadId, providerThreadId);
-  sendSessionReset(params.threadId);
+  sendSessionReset(params.threadId, origin === "resume" ? "kept" : "replaced");
   sendResult(id, { providerThreadId, sessionRestorable: true });
 }
 
@@ -2549,7 +2557,7 @@ async function handleThreadStart(
     });
   }
 
-  attachThreadSession(id, params, randomUUID(), false);
+  attachThreadSession(id, params, randomUUID(), "start");
 }
 
 async function handleThreadResume(
@@ -2614,7 +2622,7 @@ async function handleThreadResume(
     });
   }
 
-  attachThreadSession(id, params, requestedProviderThreadId, true);
+  attachThreadSession(id, params, requestedProviderThreadId, "resume");
 }
 
 async function handleThreadFork(
@@ -2648,7 +2656,7 @@ async function handleThreadFork(
     return;
   }
 
-  attachThreadSession(id, params, forkedProviderThreadId, true);
+  attachThreadSession(id, params, forkedProviderThreadId, "fork");
 }
 
 async function toClaudeSessionParams(

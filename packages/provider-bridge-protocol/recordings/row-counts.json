@@ -108,7 +108,7 @@
     "grammarDrops": 0
   },
   "claude-code/resume": {
-    "events": 22,
+    "events": 21,
     "rows": 2,
     "unhandled": 0,
     "grammarDrops": 0
@@ -120,7 +120,7 @@
     "grammarDrops": 0
   },
   "claude-code/stop-interrupt": {
-    "events": 56,
+    "events": 55,
     "rows": 2,
     "unhandled": 0,
     "grammarDrops": 0
