@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  allowsWebViewBackGesture,
+  INITIAL_SHELL_BACK_GESTURE,
   backGestureHandshakeFields,
+  receiveBackGesture,
+  webViewBackGestureProps,
 } from "./shell-back-gesture";
 
 describe("shell back gesture", () => {
@@ -11,10 +13,31 @@ describe("shell back gesture", () => {
     expect(backGestureHandshakeFields("android")).toEqual({});
   });
 
-  it("enables WebKit's swipe only after the page arms it on iOS", () => {
-    expect(allowsWebViewBackGesture("ios", false)).toBe(false);
-    expect(allowsWebViewBackGesture("ios", true)).toBe(true);
-    expect(allowsWebViewBackGesture("android", true)).toBe(false);
+  it("leaves a page that never reports the gesture without any swipe", () => {
+    expect(webViewBackGestureProps("ios", INITIAL_SHELL_BACK_GESTURE)).toEqual({
+      allowsBackForwardNavigationGestures: false,
+      backForwardNavigationGesturesEnabled: false,
+    });
+  });
+
+  it("installs WebKit's swipe once the page reports, but keeps it off until armed", () => {
+    expect(webViewBackGestureProps("ios", receiveBackGesture(false))).toEqual({
+      allowsBackForwardNavigationGestures: true,
+      backForwardNavigationGesturesEnabled: false,
+    });
+    expect(webViewBackGestureProps("ios", receiveBackGesture(true))).toEqual({
+      allowsBackForwardNavigationGestures: true,
+      backForwardNavigationGesturesEnabled: true,
+    });
+  });
+
+  it("never installs the swipe on Android", () => {
+    expect(
+      webViewBackGestureProps("android", receiveBackGesture(true)),
+    ).toEqual({
+      allowsBackForwardNavigationGestures: false,
+      backForwardNavigationGesturesEnabled: false,
+    });
   });
 
   it("keeps Android predictive back off", () => {

@@ -37,13 +37,14 @@ import { describeThisDevice } from "@/lib/device-label";
 import { createMobileFetch } from "@/lib/sdk/mobile-fetch";
 import {
   allowsSubframeLoad,
-  allowsWebViewBackGesture,
   backGestureHandshakeFields,
   bridgeServersForProfiles,
   buildShellUrl,
   canSwitchToProfile,
+  INITIAL_SHELL_BACK_GESTURE,
   isExternallyOpenable,
   isShellNavigation,
+  receiveBackGesture,
   resolveOpenWindowAction,
   resolveShellLoadPath,
   resolveShellOpen,
@@ -53,6 +54,7 @@ import {
   shellPathFromUrl,
   shouldReloadForSession,
   subscribeToShellCommands,
+  webViewBackGestureProps,
   type ShellLoadPhase,
 } from "@/lib/shell";
 import {
@@ -101,7 +103,7 @@ export function ProfileWebViewScreen() {
   const webViewRef = useRef<WebView>(null);
   const canGoBack = useRef(false);
   const pageNavigates = useRef(false);
-  const [backGestureArmed, setBackGestureArmed] = useState(false);
+  const [backGesture, setBackGesture] = useState(INITIAL_SHELL_BACK_GESTURE);
   const [load, setLoad] = useState<ShellLoadPhase>({ kind: "loading" });
   const [reloadKey, setReloadKey] = useState(0);
   const [openPath, setOpenPath] = useState<string | null>(null);
@@ -116,7 +118,7 @@ export function ProfileWebViewScreen() {
   useEffect(() => {
     canGoBack.current = false;
     pageNavigates.current = false;
-    setBackGestureArmed(false);
+    setBackGesture(INITIAL_SHELL_BACK_GESTURE);
   }, [loadScope, reloadKey]);
 
   useFocusEffect(
@@ -205,7 +207,7 @@ export function ProfileWebViewScreen() {
         });
       });
     },
-    onBackGesture: setBackGestureArmed,
+    onBackGesture: (enabled) => setBackGesture(receiveBackGesture(enabled)),
   });
 
   const openRequest = useEffectEvent(
@@ -448,9 +450,9 @@ export function ProfileWebViewScreen() {
         mediaPlaybackRequiresUserAction={false}
         mediaCapturePermissionGrantType="grant"
         hideKeyboardAccessoryView
-        allowsBackForwardNavigationGestures={allowsWebViewBackGesture(
+        {...webViewBackGestureProps(
           Platform.OS === "ios" ? "ios" : "android",
-          backGestureArmed,
+          backGesture,
         )}
         bounces={false}
         setBuiltInZoomControls={false}
