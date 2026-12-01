@@ -276,6 +276,40 @@ describe("ACP agent stdio lifecycle", () => {
     }
   });
 
+  it("reports the agent's stderr when it exits before reading stdin", async () => {
+    const exited = deferred<AcpAgentExitInfo>();
+    const connection = createAcpAgentConnection({
+      recordThreadId: null,
+      command: process.execPath,
+      args: [
+        "-e",
+        'process.stderr.write("sh: --bad-flag: invalid option\\n"); process.exit(2);',
+      ],
+      cwd: process.cwd(),
+      env: process.env,
+      onNotification() {},
+      onRequest() {},
+      onExit: exited.resolve,
+    });
+
+    try {
+      const request = connection.request({
+        method: "initialize",
+        params: { payload: "x".repeat(EPIPE_PAYLOAD_SIZE) },
+        resultSchema: z.unknown(),
+      });
+
+      await expect(request).rejects.toThrow(
+        /stdin closed[\s\S]*sh: --bad-flag: invalid option/,
+      );
+      await expect(exited.promise).resolves.toMatchObject({
+        stderrTail: expect.stringContaining("sh: --bad-flag: invalid option"),
+      });
+    } finally {
+      await stopConnection(connection, exited.promise);
+    }
+  });
+
   it("rejects pending requests when the agent exits", async () => {
     const exited = deferred<AcpAgentExitInfo>();
     const connection = createAcpAgentConnection({

@@ -136,13 +136,14 @@ export function createAcpAgentConnection(
   let exited = false;
   let stopping = false;
   let stopPromise: Promise<void> | undefined;
+  let stopNotes: string[] = [];
 
   function stopAgent(gracePeriodMs = 1_000): Promise<void> {
     stopPromise ??= managed.stop({ gracePeriodMs }).then((result) => {
       if (result.treeTermination === "unverified") {
-        stderrChunks.push(
+        stopNotes = [
           "ACP agent exited, but descendant cleanup could not be confirmed",
-        );
+        ];
       }
     });
     return stopPromise;
@@ -173,10 +174,15 @@ export function createAcpAgentConnection(
         ? ` (${error.code})`
         : "";
     const detail = `stdin closed${code}: ${error.message}`;
-    rejectAllPending(
-      new AcpAgentExitedError(`ACP agent "${options.command}" ${detail}`),
-    );
     const reportExit = (cleanupError: unknown): void => {
+      const stderrTail = stderrChunks.join("\n");
+      rejectAllPending(
+        new AcpAgentExitedError(
+          `ACP agent "${options.command}" ${detail}${
+            stderrTail ? `: ${stderrTail}` : ""
+          }`,
+        ),
+      );
       const cleanupDetail =
         cleanupError === null
           ? []
@@ -184,7 +190,12 @@ export function createAcpAgentConnection(
       options.onExit({
         code: null,
         signal: null,
-        stderrTail: [...stderrChunks, detail, ...cleanupDetail].join("\n"),
+        stderrTail: [
+          ...stderrChunks,
+          ...stopNotes,
+          detail,
+          ...cleanupDetail,
+        ].join("\n"),
       });
     };
     void stopAgent(0).then(() => reportExit(null), reportExit);
@@ -289,7 +300,9 @@ export function createAcpAgentConnection(
       options.onExit({
         code,
         signal,
-        stderrTail: [...stderrChunks, ...cleanupDetail].join("\n"),
+        stderrTail: [...stderrChunks, ...stopNotes, ...cleanupDetail].join(
+          "\n",
+        ),
       });
     };
     void stopAgent().then(() => reportExit(null), reportExit);
