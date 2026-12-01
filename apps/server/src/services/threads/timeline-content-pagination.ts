@@ -33,16 +33,18 @@ function timelineRowShellJsonBytes(row: TimelineRow): number {
   return bytes;
 }
 
-function timelineRowJsonBytes(row: TimelineRow): number {
-  let bytes = rowJsonBytes.get(row);
-  if (bytes === undefined) {
-    const nested = children(row);
-    bytes =
-      nested === null
-        ? jsonBytes(row)
-        : timelineRowShellJsonBytes(row) + timelineRowsJsonBytes(nested) - 2;
+function timelineRowJsonBytes(row: TimelineRow, maxBytes = Infinity): number {
+  const cached = rowJsonBytes.get(row);
+  if (cached !== undefined) return cached;
+  const nested = children(row);
+  if (nested === null) {
+    const bytes = jsonBytes(row);
     rowJsonBytes.set(row, bytes);
+    return bytes;
   }
+  const shell = timelineRowShellJsonBytes(row);
+  const bytes = shell + timelineRowsJsonBytes(nested, maxBytes - shell + 2) - 2;
+  if (bytes <= maxBytes) rowJsonBytes.set(row, bytes);
   return bytes;
 }
 
@@ -62,28 +64,42 @@ export function measuredTimelineRowJsonBytes(row: TimelineRow): number | null {
   return bytes;
 }
 
-export function timelineRowsJsonBytes(rows: readonly TimelineRow[]): number {
+export function timelineRowsJsonBytes(
+  rows: readonly TimelineRow[],
+  maxBytes = Infinity,
+): number {
   let bytes = 2 + Math.max(0, rows.length - 1);
-  for (const row of rows) bytes += timelineRowJsonBytes(row);
+  for (const row of rows) {
+    if (bytes > maxBytes) break;
+    bytes += timelineRowJsonBytes(row, maxBytes - bytes);
+  }
   return bytes;
+}
+
+function visitTimelineContentLeaves(
+  rows: readonly TimelineRow[],
+  visit: (row: TimelineRow, ancestorBytes: number) => void,
+  ancestorBytes = 0,
+): void {
+  for (const row of rows) {
+    const nested = children(row);
+    if (nested === null) visit(row, ancestorBytes);
+    else
+      visitTimelineContentLeaves(
+        nested,
+        visit,
+        ancestorBytes + timelineRowShellJsonBytes(row),
+      );
+  }
 }
 
 export function measureTimelineContentLeafBytes(
   rows: readonly TimelineRow[],
 ): number[] {
   const costs: number[] = [];
-  const measure = (
-    items: readonly TimelineRow[],
-    ancestorBytes: number,
-  ): void => {
-    for (const row of items) {
-      const nested = children(row);
-      if (nested === null)
-        costs.push(timelineRowJsonBytes(row) + ancestorBytes);
-      else measure(nested, ancestorBytes + timelineRowShellJsonBytes(row));
-    }
-  };
-  measure(rows, 0);
+  visitTimelineContentLeaves(rows, (row, ancestorBytes) => {
+    costs.push(timelineRowJsonBytes(row) + ancestorBytes);
+  });
   return costs;
 }
 
@@ -92,13 +108,23 @@ export function paginateTimelineContents(
   before: number | undefined,
   maxLeaves: number,
   maxBytes: number,
-  costs: readonly number[] = measureTimelineContentLeafBytes(rows),
+  costs?: readonly number[],
 ): TimelineContentPage {
-  const end = Math.min(before ?? costs.length, costs.length);
+  const leaves: { row: TimelineRow; ancestorBytes: number }[] = [];
+  if (costs === undefined)
+    visitTimelineContentLeaves(rows, (row, ancestorBytes) => {
+      leaves.push({ row, ancestorBytes });
+    });
+  const total = costs?.length ?? leaves.length;
+  const end = Math.min(before ?? total, total);
   let start = end;
   let bytes = 0;
   while (start > 0 && end - start < Math.max(1, maxLeaves)) {
-    const cost = costs[start - 1]!;
+    const leaf = leaves[start - 1];
+    const cost =
+      leaf === undefined
+        ? costs![start - 1]!
+        : timelineRowJsonBytes(leaf.row) + leaf.ancestorBytes;
     if (start < end && bytes + cost > maxBytes) break;
     bytes += cost;
     start -= 1;
@@ -142,6 +168,6 @@ export function paginateTimelineContents(
     rows: selectedRows,
     start,
     end,
-    total: costs.length,
+    total,
   };
 }

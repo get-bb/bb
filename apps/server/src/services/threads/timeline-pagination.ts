@@ -1,4 +1,5 @@
 import {
+  measureTimelineContentLeafBytes,
   paginateTimelineContents,
   timelineRowsJsonBytes,
 } from "./timeline-content-pagination.js";
@@ -42,6 +43,7 @@ interface PaginatedTimelineRowsResult {
 }
 
 export interface PaginateTimelineRowsArgs {
+  deferLeafByteMeasurement?: boolean;
   contentCursor?: TimelineContentCursor;
   maxLeaves: number;
   maxBytes: number;
@@ -171,7 +173,12 @@ export function paginateTimelineRows(
       timelineRowChangesFrom(row, windowStart),
     );
     const reported =
-      timelineRowsJsonBytes(updates) > remainingBytes ? [] : changed;
+      timelineRowsJsonBytes(
+        updates,
+        args.deferLeafByteMeasurement ? remainingBytes : Infinity,
+      ) > remainingBytes
+        ? []
+        : changed;
     return {
       olderRowsSourceSeqEnd: omitted
         .filter((row) => !reported.includes(row))
@@ -201,6 +208,9 @@ export function paginateTimelineRows(
       args.contentCursor?.beforeLeaf,
       remainingLeaves,
       remainingBytes,
+      args.deferLeafByteMeasurement
+        ? undefined
+        : measureTimelineContentLeafBytes(segment.rows),
     );
     for (const row of contents.rows) returnedRows.set(row.id, row);
     returnedSegmentCount += 1;
