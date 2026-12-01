@@ -6,10 +6,7 @@ import remarkDirective from "remark-directive";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { expect } from "vitest";
-import {
-  repairStreamingMarkdownTail,
-  splitStreamingMarkdown,
-} from "@/components/thread/timeline/streaming-markdown-split";
+import { resolveStreamingMarkdown } from "@/components/thread/timeline/streaming-markdown-split";
 import {
   createMarkdownPieceCache,
   resolveMarkdownPieces,
@@ -167,30 +164,16 @@ export function expectStreamedFixtureMatchesWholeDocument({
   text: string;
 }): void {
   const expectedDocuments = new Map<string, RenderedMarkdownDocument>();
-  const settledCache = createMarkdownPieceCache();
-  const tailCache = createMarkdownPieceCache();
+  const streamingCache = createMarkdownPieceCache();
   const completedCache = createMarkdownPieceCache();
   for (const end of chunkEnds(text, name.length)) {
-    const streamed = text.slice(0, end);
-    const split = splitStreamingMarkdown(streamed);
-    const live = repairStreamingMarkdownTail(split?.tail ?? streamed);
-    if (split === null) {
-      expectPiecesMatchWholeDocument(
-        settledCache,
-        live,
-        name,
-        expectedDocuments,
-      );
-    } else {
-      expectPiecesMatchWholeDocument(
-        settledCache,
-        split.settled,
-        name,
-        expectedDocuments,
-      );
-      expectPiecesMatchWholeDocument(tailCache, live, name, expectedDocuments);
-    }
+    expectPiecesMatchWholeDocument(
+      streamingCache,
+      resolveStreamingMarkdown(text.slice(0, end), true),
+      name,
+      expectedDocuments,
+    );
   }
-  expectPiecesMatchWholeDocument(settledCache, text, name, expectedDocuments);
+  expectPiecesMatchWholeDocument(streamingCache, text, name, expectedDocuments);
   expectPiecesMatchWholeDocument(completedCache, text, name, expectedDocuments);
 }

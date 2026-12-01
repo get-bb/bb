@@ -18,6 +18,7 @@ import { describe, expect, it } from "vitest";
 import { STREAMING_MARKDOWN_FIXTURES } from "@/test/fixtures/streaming-markdown";
 import {
   repairStreamingMarkdownTail,
+  resolveStreamingMarkdown,
   splitStreamingMarkdown,
 } from "@/components/thread/timeline/streaming-markdown-split";
 import {
@@ -292,24 +293,44 @@ describe("resolveMarkdownPieces", () => {
     expect(recorded).toEqual(["Para three. More"]);
   });
 
-  it("keeps the settled parse volume near the message length while fixtures stream in chunks", () => {
+  it("parses a streamed message as one document no more than a settled document plus a live tail would", () => {
     for (const { name, text } of STREAMING_MARKDOWN_FIXTURES) {
-      const recorded: string[] = [];
-      const recordingConfig = createRecordingConfig(recorded);
-      const cache = createMarkdownPieceCache();
+      const oneDocument: string[] = [];
+      const oneDocumentConfig = createRecordingConfig(oneDocument);
+      const oneDocumentCache = createMarkdownPieceCache();
+      const twoDocuments: string[] = [];
+      const twoDocumentsConfig = createRecordingConfig(twoDocuments);
+      const settledCache = createMarkdownPieceCache();
+      const tailCache = createMarkdownPieceCache();
       for (let end = 7; end < text.length; end += 7) {
         const streamed = text.slice(0, end);
+        resolveMarkdownPieces(
+          oneDocumentCache,
+          oneDocumentConfig,
+          normalizeMathFences(resolveStreamingMarkdown(streamed, true)),
+        );
         const split = splitStreamingMarkdown(streamed);
         resolveMarkdownPieces(
-          cache,
-          recordingConfig,
+          settledCache,
+          twoDocumentsConfig,
+          normalizeMathFences(split?.settled ?? ""),
+        );
+        resolveMarkdownPieces(
+          tailCache,
+          twoDocumentsConfig,
           normalizeMathFences(
-            split?.settled ?? repairStreamingMarkdownTail(streamed),
+            repairStreamingMarkdownTail(split?.tail ?? streamed),
           ),
         );
       }
-      resolveMarkdownPieces(cache, recordingConfig, normalizeMathFences(text));
-      expect(parsedLength(recorded), name).toBeLessThanOrEqual(text.length * 3);
+      resolveMarkdownPieces(
+        oneDocumentCache,
+        oneDocumentConfig,
+        normalizeMathFences(text),
+      );
+      expect(parsedLength(oneDocument), name).toBeLessThanOrEqual(
+        parsedLength(twoDocuments) + text.length,
+      );
     }
   }, 60_000);
 

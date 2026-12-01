@@ -301,12 +301,7 @@ describe("code fence renderers in assistant messages", () => {
     }
     expect(
       view.container.querySelectorAll("[data-markdown-preview]"),
-    ).toHaveLength(2);
-    expect(
-      view.container
-        .querySelectorAll("[data-markdown-preview]")[0]
-        ?.contains(screen.getByTestId("stateful-fence")),
-    ).toBe(true);
+    ).toHaveLength(1);
 
     view.rerender(
       assistantMessage(
@@ -322,7 +317,7 @@ describe("code fence renderers in assistant messages", () => {
     expect(mounts).toBe(1);
   });
 
-  it("numbers fences across the settled and streaming regions of one reply", () => {
+  it("numbers fences across the settled prefix and the live tail of one reply", () => {
     const registry = buildCodeFenceRendererRegistry(
       [slot(UiFence)],
       {},
@@ -338,7 +333,7 @@ describe("code fence renderers in assistant messages", () => {
     );
     expect(
       view.container.querySelectorAll("[data-markdown-preview]"),
-    ).toHaveLength(2);
+    ).toHaveLength(1);
     expect(renderedFences()).toEqual([
       { code: "{ settled }", status: "closed", index: "0" },
       { code: "{ tail", status: "streaming", index: "1" },
