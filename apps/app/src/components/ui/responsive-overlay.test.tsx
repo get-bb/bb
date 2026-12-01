@@ -34,6 +34,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@bb/shared-ui/select";
+import { setGestureCommitFeedback } from "@bb/shared-ui/lib/gesture-commit-feedback";
 import {
   measureDrawerKeyboardOverlap,
   PersistentResponsiveDrawerShell,
@@ -1198,6 +1199,104 @@ describe("PersistentResponsiveDrawerShell drag physics", () => {
 
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(content.style.transform).toBe("translate3d(0, 0, 0)");
+  });
+
+  it("plays the app's gesture-commit feedback when a pull dismisses the sheet", () => {
+    const feedback = vi.fn();
+    setGestureCommitFeedback(document, feedback);
+    const { scroller } = renderSheet();
+
+    flickDown(scroller);
+
+    expect(feedback).toHaveBeenCalledOnce();
+    setGestureCommitFeedback(document, null);
+  });
+
+  it("claims touchmove only for a gesture that can still dismiss", () => {
+    const { content, scroller } = renderSheet();
+    const add = vi.spyOn(content, "addEventListener");
+    const remove = vi.spyOn(content, "removeEventListener");
+    const blockingMoves = () =>
+      add.mock.calls.filter(
+        ([type, , options]) =>
+          type === "touchmove" &&
+          typeof options === "object" &&
+          options.passive === false,
+      ).length;
+
+    scroller.scrollTop = 40;
+    fireSheetTouch(scroller, "touchstart", 200);
+    expect(blockingMoves()).toBe(0);
+    fireSheetTouch(scroller, "touchend", 200);
+
+    scroller.scrollTop = 0;
+    fireSheetTouch(scroller, "touchstart", 200);
+    expect(blockingMoves()).toBe(1);
+    vi.advanceTimersByTime(16);
+    fireSheetTouch(scroller, "touchmove", 180);
+    expect(
+      remove.mock.calls.filter(([type]) => type === "touchmove"),
+    ).toHaveLength(1);
+  });
+
+  it("covers the full rubber-band travel above the sheet with its own surface", () => {
+    const { content } = renderSheet();
+    const handle = document.querySelector<HTMLElement>(
+      "[data-persistent-drawer-handle]",
+    ) as HTMLElement;
+    handle.setPointerCapture = vi.fn();
+    const fill = content.querySelector<HTMLElement>(
+      "[data-persistent-drawer-overscroll]",
+    ) as HTMLElement;
+
+    fireEvent.pointerDown(handle, { button: 0, clientY: 800, pointerId: 1 });
+    fireEvent.pointerMove(handle, { clientY: -5000, pointerId: 1 });
+    const offset = Number(/, (-?[\d.]+)px/.exec(content.style.transform)?.[1]);
+
+    expect(fill.className).toContain("h-full");
+    expect(-offset).toBeLessThan(400);
+  });
+
+  it("does not fade the backdrop when reduced motion is requested", () => {
+    vi.useFakeTimers();
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      matches:
+        query === "(prefers-reduced-motion: reduce)" ||
+        query === POINTER_COARSE_QUERY,
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    }));
+    render(
+      <PersistentResponsiveDrawerShell
+        open={true}
+        onOpenChange={vi.fn()}
+        srLabel="Details"
+      >
+        <div data-testid="sheet-scroller" />
+      </PersistentResponsiveDrawerShell>,
+    );
+    const backdrop = document.querySelector<HTMLElement>(
+      "[data-persistent-drawer-backdrop]",
+    ) as HTMLElement;
+    const content = document.querySelector<HTMLElement>(
+      "[data-persistent-drawer-content]",
+    ) as HTMLElement;
+    Object.defineProperty(content, "clientHeight", { value: 400 });
+    expect(backdrop.style.transition).toBe("none");
+
+    const scroller = screen.getByTestId("sheet-scroller");
+    fireSheetTouch(scroller, "touchstart", 200);
+    vi.advanceTimersByTime(16);
+    fireSheetTouch(scroller, "touchmove", 240);
+    vi.advanceTimersByTime(300);
+    fireSheetTouch(scroller, "touchend", 240);
+    expect(backdrop.style.transition).toBe("none");
+    expect(content.style.transition).toBe("none");
   });
 
   it("resists dragging the handle above its resting position", () => {
