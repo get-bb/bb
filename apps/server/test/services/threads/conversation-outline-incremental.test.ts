@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { recordStatementExecutions } from "../../helpers/statement-executions.js";
 import {
   THREAD_CONTEXT_CLEAR_OPERATION,
   type CompletedTurnDisplay,
@@ -231,31 +232,12 @@ function countSelectedEventRows(
   testThread: TestThread,
   run: () => void,
 ): number {
-  const raw = testThread.db.$client;
-  const originalPrepare = raw.prepare.bind(raw);
-  let count = 0;
-  Object.defineProperty(raw, "prepare", {
-    configurable: true,
-    writable: true,
-    value: (source: string) => {
-      const statement = originalPrepare(source);
-      if (source.includes('from "events"') && source.includes('"created_at"')) {
-        const originalAll = statement.all.bind(statement);
-        statement.all = function (...params: unknown[]) {
-          const rows = originalAll(...params);
-          count += rows.length;
-          return rows;
-        };
-      }
-      return statement;
-    },
-  });
-  try {
-    run();
-  } finally {
-    raw.prepare = originalPrepare;
-  }
-  return count;
+  return recordStatementExecutions(testThread.db.$client, run)
+    .filter(
+      ({ sql }) =>
+        sql.includes('from "events"') && sql.includes('"created_at"'),
+    )
+    .reduce((total, { rows }) => total + rows, 0);
 }
 
 describe("incremental conversation outlines", () => {

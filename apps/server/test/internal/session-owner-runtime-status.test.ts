@@ -2,6 +2,7 @@ import { changedMessageSchema, type ThreadChangedMessage } from "@bb/domain";
 import { archiveThread, getThread, markThreadDeleted } from "@bb/db";
 import { HOST_RECONNECT_GRACE_MS } from "../../src/constants.js";
 import { describe, expect, it, vi } from "vitest";
+import { recordStatementExecutions } from "../helpers/statement-executions.js";
 import {
   handleDaemonSocketClosed,
   handleHostRemoved,
@@ -82,17 +83,11 @@ function seedHostThreads(
   );
 }
 
-function countPreparedStatements(
+function countExecutedStatements(
   harness: TestAppHarness,
   work: () => void,
 ): number {
-  const prepare = vi.spyOn(harness.db.$client, "prepare");
-  try {
-    work();
-    return prepare.mock.calls.length;
-  } finally {
-    prepare.mockRestore();
-  }
+  return recordStatementExecutions(harness.db.$client, work).length;
 }
 
 function statusChangedMessagesFor(
@@ -348,14 +343,14 @@ describe("host thread runtime status notifications", () => {
       const socket = createMockHubSocket();
       harness.hub.subscribe(socket, { kind: "thread-list" });
 
-      const largeStatements = countPreparedStatements(harness, () =>
+      const largeStatements = countExecutedStatements(harness, () =>
         handleDaemonSocketClosed(harness.deps, { sessionId: large.sessionId }),
       );
       harness.hub.cancelPendingDaemonDisconnect(large.sessionId);
       const largeMessages = [...socket.messages];
       socket.messages.length = 0;
 
-      const smallStatements = countPreparedStatements(harness, () =>
+      const smallStatements = countExecutedStatements(harness, () =>
         handleDaemonSocketClosed(harness.deps, { sessionId: small.sessionId }),
       );
       harness.hub.cancelPendingDaemonDisconnect(small.sessionId);

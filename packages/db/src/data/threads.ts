@@ -1,4 +1,7 @@
-import { prepareCachedQuery } from "../connection.js";
+import {
+  prepareCachedQuery,
+  prepareCachedQueryVariant,
+} from "../connection.js";
 import { markThreadPruningPolicyWork } from "./thread-pruning-work.js";
 import { copyProjectAttachmentOwnership } from "./project-attachments.js";
 import {
@@ -87,22 +90,6 @@ export const threadHoldsEnvironment = or(
 
 function liveThreads(...where: ThreadWhere[]): ThreadWhere {
   return and(...where, liveThread);
-}
-
-function countThreadsWhere(
-  db: ThreadWriteConnection,
-  where: ThreadWhere,
-): number {
-  return (
-    db.select({ count: count() }).from(threads).where(where).get()?.count ?? 0
-  );
-}
-
-function listThreadsWhere(
-  db: ThreadWriteConnection,
-  where: ThreadWhere,
-): ThreadRow[] {
-  return db.select().from(threads).where(where).all();
 }
 
 export interface ThreadSearchHighlightRange {
@@ -267,7 +254,10 @@ export function upsertThreadSearchSegments(
 
 export function upsertThreadSearchSegmentBatch(
   db: ThreadWriteConnection,
-  args: { segments: readonly UpsertThreadSearchSegmentInput[]; updatedAt: number },
+  args: {
+    segments: readonly UpsertThreadSearchSegmentInput[];
+    updatedAt: number;
+  },
 ): void {
   const segments = args.segments.flatMap((segment) => {
     const text = segment.text.trim();
@@ -664,7 +654,7 @@ export function listActiveVisiblePinnedThreadRoots(
   return filterVisiblePinnedThreadRoots({ pinnedThreads });
 }
 
-function threadWithPendingInteractionBaseQuery(db: DbConnection) {
+function threadWithPendingInteractionBaseQuery(db: DbQueryConnection) {
   return db
     .select({
       ...getTableColumns(threads),
@@ -782,38 +772,100 @@ export interface ThreadEnvironmentAssignmentRow {
   threadId: string;
 }
 
-function buildListThreadsFilters(options: ListThreadsOptions) {
+interface ListThreadsShape {
+  archived: "any" | "archived" | "unarchived";
+  hasEnvironmentId: boolean;
+  hasHostId: boolean;
+  hasLimit: boolean;
+  hasOffset: boolean;
+  hasOriginKind: boolean;
+  hasOriginPluginId: boolean;
+  hasParent: "any" | "yes" | "no";
+  hasParentThreadId: boolean;
+  hasProjectId: boolean;
+  hasSectionId: boolean;
+  hasSourceThreadId: boolean;
+  hasThreadIds: boolean;
+  includeHidden: boolean;
+  unsectioned: boolean;
+}
+
+function listThreadsShape(options: ListThreadsOptions): ListThreadsShape {
+  return {
+    archived:
+      options.archived === true
+        ? "archived"
+        : options.archived === false
+          ? "unarchived"
+          : "any",
+    hasEnvironmentId: Boolean(options.environmentId),
+    hasHostId: Boolean(options.hostId),
+    hasLimit: options.limit !== undefined,
+    hasOffset: options.offset !== undefined,
+    hasOriginKind: Boolean(options.originKind),
+    hasOriginPluginId: Boolean(options.originPluginId),
+    hasParent:
+      options.hasParent === true
+        ? "yes"
+        : options.hasParent === false
+          ? "no"
+          : "any",
+    hasParentThreadId: Boolean(options.parentThreadId),
+    hasProjectId: Boolean(options.projectId),
+    hasSectionId: Boolean(options.sectionId),
+    hasSourceThreadId: Boolean(options.sourceThreadId),
+    hasThreadIds: options.threadIds !== undefined,
+    includeHidden: options.includeHidden === true,
+    unsectioned: options.unsectioned === true,
+  };
+}
+
+function listThreadsShapeKey(shape: ListThreadsShape): string {
+  return Object.entries(shape)
+    .map(([name, value]) => `${name}=${String(value)}`)
+    .join(":");
+}
+
+function buildListThreadsFilters(shape: ListThreadsShape) {
   return [
-    options.projectId ? eq(threads.projectId, options.projectId) : undefined,
-    options.environmentId
-      ? eq(threads.environmentId, options.environmentId)
+    shape.hasProjectId
+      ? eq(threads.projectId, placeholder("projectId"))
       : undefined,
-    options.hostId ? eq(environments.hostId, options.hostId) : undefined,
-    options.threadIds === undefined
-      ? undefined
-      : inArray(threads.id, [...options.threadIds]),
-    options.sectionId ? eq(threads.sectionId, options.sectionId) : undefined,
-    options.unsectioned ? isNull(threads.sectionId) : undefined,
+    shape.hasEnvironmentId
+      ? eq(threads.environmentId, placeholder("environmentId"))
+      : undefined,
+    shape.hasHostId
+      ? eq(environments.hostId, placeholder("hostId"))
+      : undefined,
+    shape.hasThreadIds
+      ? sql`${threads.id} IN (SELECT value FROM json_each(${placeholder("threadIds")}))`
+      : undefined,
+    shape.hasSectionId
+      ? eq(threads.sectionId, placeholder("sectionId"))
+      : undefined,
+    shape.unsectioned ? isNull(threads.sectionId) : undefined,
     nonDeletedThreads(),
-    options.includeHidden ? undefined : eq(threads.visibility, "visible"),
-    options.parentThreadId
-      ? eq(threads.parentThreadId, options.parentThreadId)
+    shape.includeHidden ? undefined : eq(threads.visibility, "visible"),
+    shape.hasParentThreadId
+      ? eq(threads.parentThreadId, placeholder("parentThreadId"))
       : undefined,
-    options.sourceThreadId
-      ? eq(threads.sourceThreadId, options.sourceThreadId)
+    shape.hasSourceThreadId
+      ? eq(threads.sourceThreadId, placeholder("sourceThreadId"))
       : undefined,
-    options.originKind ? eq(threads.originKind, options.originKind) : undefined,
-    options.originPluginId
-      ? eq(threads.originPluginId, options.originPluginId)
+    shape.hasOriginKind
+      ? eq(threads.originKind, placeholder("originKind"))
       : undefined,
-    options.archived === true
+    shape.hasOriginPluginId
+      ? eq(threads.originPluginId, placeholder("originPluginId"))
+      : undefined,
+    shape.archived === "archived"
       ? isNotNull(threads.archivedAt)
-      : options.archived === false
+      : shape.archived === "unarchived"
         ? isNull(threads.archivedAt)
         : undefined,
-    options.hasParent === true
+    shape.hasParent === "yes"
       ? isNotNull(threads.parentThreadId)
-      : options.hasParent === false
+      : shape.hasParent === "no"
         ? isNull(threads.parentThreadId)
         : undefined,
   ].filter((value) => value !== undefined);
@@ -838,8 +890,8 @@ function buildPinnedThreadOrderBy() {
   ];
 }
 
-function buildListThreadsOrderBy(options: ListThreadsOptions) {
-  if (options.archived === true) {
+function buildListThreadsOrderBy(shape: ListThreadsShape) {
+  if (shape.archived === "archived") {
     return [desc(threads.archivedAt), desc(threads.id)];
   }
   return buildActiveProjectThreadOrderBy();
@@ -976,7 +1028,7 @@ function normalizeThreadSearchHighlightText(text: string): {
   const originalStarts: number[] = [];
   const originalEnds: number[] = [];
 
-  for (let index = 0; index < text.length; ) {
+  for (let index = 0; index < text.length;) {
     const codePoint = text.codePointAt(index);
     if (codePoint === undefined) {
       break;
@@ -1492,6 +1544,89 @@ export interface CountThreadsResult {
   groups?: ThreadCountGroupRow[];
 }
 
+interface CountThreadsShape {
+  groupBy: CountThreadsGroupBy | "none";
+  hasHostId: boolean;
+  hasProjectId: boolean;
+  hasProviderId: boolean;
+  hasStatus: boolean;
+  includeArchived: boolean;
+  includeHidden: boolean;
+  parent: "any" | "root" | "id";
+}
+
+function countThreadsShapeKey(shape: CountThreadsShape): string {
+  return [
+    shape.groupBy,
+    shape.hasHostId,
+    shape.hasProjectId,
+    shape.hasProviderId,
+    shape.hasStatus,
+    shape.includeArchived,
+    shape.includeHidden,
+    shape.parent,
+  ].join(":");
+}
+
+function countThreadsFilters(shape: CountThreadsShape) {
+  return and(
+    nonDeletedThreads(),
+    shape.includeArchived ? undefined : isNull(threads.archivedAt),
+    shape.includeHidden ? undefined : eq(threads.visibility, "visible"),
+    shape.hasStatus ? eq(threads.status, placeholder("status")) : undefined,
+    shape.hasProviderId
+      ? eq(threads.providerId, placeholder("providerId"))
+      : undefined,
+    shape.hasProjectId
+      ? eq(threads.projectId, placeholder("projectId"))
+      : undefined,
+    shape.parent === "root"
+      ? isNull(threads.parentThreadId)
+      : shape.parent === "id"
+        ? eq(threads.parentThreadId, placeholder("parentThreadId"))
+        : undefined,
+    shape.hasHostId
+      ? eq(environments.hostId, placeholder("hostId"))
+      : undefined,
+  );
+}
+
+function prepareCountThreadsTotal(
+  db: DbQueryConnection,
+  shape: CountThreadsShape,
+) {
+  const base = db.select({ value: count() }).from(threads).$dynamic();
+  const joined = shape.hasHostId
+    ? base.leftJoin(environments, eq(environments.id, threads.environmentId))
+    : base;
+  return joined.where(countThreadsFilters(shape)).prepare();
+}
+
+function prepareCountThreadsGroups(
+  db: DbQueryConnection,
+  shape: CountThreadsShape,
+  groupBy: CountThreadsGroupBy,
+) {
+  const groupColumn =
+    groupBy === "host"
+      ? environments.hostId
+      : groupBy === "provider"
+        ? threads.providerId
+        : threads.projectId;
+  const base = db
+    .select({ key: groupColumn, value: count() })
+    .from(threads)
+    .$dynamic();
+  const joined =
+    shape.hasHostId || groupBy === "host"
+      ? base.leftJoin(environments, eq(environments.id, threads.environmentId))
+      : base;
+  return joined
+    .where(countThreadsFilters(shape))
+    .groupBy(groupColumn)
+    .prepare();
+}
+
 /**
  * `SELECT count(*)` over threads, optionally grouped. Backs `bb thread count`,
  * which answers "how many" in the database instead of paging threads into
@@ -1504,61 +1639,41 @@ export function countThreads(
   db: DbQueryConnection,
   options: CountThreadsOptions,
 ): CountThreadsResult {
-  const needsEnvironmentJoin =
-    options.hostId !== undefined || options.groupBy === "host";
-  const filters = [
-    nonDeletedThreads(),
-    options.includeArchived === true ? undefined : isNull(threads.archivedAt),
-    options.includeHidden === true
-      ? undefined
-      : eq(threads.visibility, "visible"),
-    options.status !== undefined
-      ? eq(threads.status, options.status)
-      : undefined,
-    options.providerId !== undefined
-      ? eq(threads.providerId, options.providerId)
-      : undefined,
-    options.projectId !== undefined
-      ? eq(threads.projectId, options.projectId)
-      : undefined,
-    options.parent === undefined
-      ? undefined
-      : options.parent.kind === "root"
-        ? isNull(threads.parentThreadId)
-        : eq(threads.parentThreadId, options.parent.parentThreadId),
-    options.hostId !== undefined
-      ? eq(environments.hostId, options.hostId)
-      : undefined,
-  ].filter((value) => value !== undefined);
+  const shape: CountThreadsShape = {
+    groupBy: options.groupBy ?? "none",
+    hasHostId: options.hostId !== undefined,
+    hasProjectId: options.projectId !== undefined,
+    hasProviderId: options.providerId !== undefined,
+    hasStatus: options.status !== undefined,
+    includeArchived: options.includeArchived === true,
+    includeHidden: options.includeHidden === true,
+    parent: options.parent?.kind ?? "any",
+  };
+  const values = {
+    hostId: options.hostId,
+    parentThreadId:
+      options.parent?.kind === "id" ? options.parent.parentThreadId : undefined,
+    projectId: options.projectId,
+    providerId: options.providerId,
+    status: options.status,
+  };
+  const key = countThreadsShapeKey(shape);
+  const groupBy = options.groupBy;
 
-  const groupColumn =
-    options.groupBy === "host"
-      ? environments.hostId
-      : options.groupBy === "provider"
-        ? threads.providerId
-        : options.groupBy === "project"
-          ? threads.projectId
-          : null;
-
-  if (groupColumn === null) {
-    const base = db.select({ value: count() }).from(threads).$dynamic();
-    const joined = needsEnvironmentJoin
-      ? base.leftJoin(environments, eq(environments.id, threads.environmentId))
-      : base;
-    return { total: joined.where(and(...filters)).get()?.value ?? 0 };
+  if (groupBy === undefined) {
+    const row = prepareCachedQueryVariant(
+      db,
+      `threads.countTotal:${key}`,
+      (connection) => prepareCountThreadsTotal(connection, shape),
+    ).get(values);
+    return { total: row?.value ?? 0 };
   }
 
-  const base = db
-    .select({ key: groupColumn, value: count() })
-    .from(threads)
-    .$dynamic();
-  const joined = needsEnvironmentJoin
-    ? base.leftJoin(environments, eq(environments.id, threads.environmentId))
-    : base;
-  const rows = joined
-    .where(and(...filters))
-    .groupBy(groupColumn)
-    .all();
+  const rows = prepareCachedQueryVariant(
+    db,
+    `threads.countGroups:${key}`,
+    (connection) => prepareCountThreadsGroups(connection, shape, groupBy),
+  ).all(values);
   const groups = rows.map((row) => ({
     key: row.key ?? null,
     count: row.value,
@@ -1614,8 +1729,8 @@ export interface RunningThreadRow {
  * `archived_at IS NULL` is the leading equality and the status set is the
  * range that follows.
  */
-export function listRunningThreads(db: DbQueryConnection): RunningThreadRow[] {
-  return db
+const prepareRunningThreads = (db: DbQueryConnection) =>
+  db
     .select({
       id: threads.id,
       hostId: environments.hostId,
@@ -1629,6 +1744,10 @@ export function listRunningThreads(db: DbQueryConnection): RunningThreadRow[] {
       ),
     )
     .orderBy(asc(threads.id))
+    .prepare();
+
+export function listRunningThreads(db: DbQueryConnection): RunningThreadRow[] {
+  return prepareCachedQuery(db, prepareRunningThreads)
     .all()
     .map((row) => ({ ...row, hostId: row.hostId ?? null }));
 }
@@ -1694,22 +1813,50 @@ export function listArchivedThreadsPendingTeardown(
     .all();
 }
 
+function prepareThreadsWithPendingInteractionState(
+  db: DbQueryConnection,
+  shape: ListThreadsShape,
+) {
+  let query = threadWithPendingInteractionBaseQuery(db)
+    .where(and(...buildListThreadsFilters(shape)))
+    .orderBy(...buildListThreadsOrderBy(shape))
+    .$dynamic();
+  if (shape.hasLimit) {
+    query = query.limit(placeholder("limit"));
+  }
+  if (shape.hasOffset) {
+    query = query.offset(placeholder("offset"));
+  }
+  return query.prepare();
+}
+
 export function listThreadsWithPendingInteractionState(
   db: DbConnection,
   options: ListThreadsOptions,
 ): ThreadWithPendingInteractionState[] {
   if (options.threadIds?.length === 0) return [];
-  let query = threadWithPendingInteractionBaseQuery(db)
-    .where(and(...buildListThreadsFilters(options)))
-    .orderBy(...buildListThreadsOrderBy(options))
-    .$dynamic();
-  if (options.limit !== undefined) {
-    query = query.limit(options.limit);
-  }
-  if (options.offset !== undefined) {
-    query = query.offset(options.offset);
-  }
-  const rows = query.all();
+  const shape = listThreadsShape(options);
+  const rows = prepareCachedQueryVariant(
+    db,
+    `threads.listWithPendingInteractionState:${listThreadsShapeKey(shape)}`,
+    (connection) =>
+      prepareThreadsWithPendingInteractionState(connection, shape),
+  ).all({
+    environmentId: options.environmentId,
+    hostId: options.hostId,
+    limit: options.limit,
+    offset: options.offset,
+    originKind: options.originKind,
+    originPluginId: options.originPluginId,
+    parentThreadId: options.parentThreadId,
+    projectId: options.projectId,
+    sectionId: options.sectionId,
+    sourceThreadId: options.sourceThreadId,
+    threadIds:
+      options.threadIds === undefined
+        ? undefined
+        : JSON.stringify(options.threadIds),
+  });
 
   return rows.map(toThreadWithPendingInteractionState);
 }
@@ -1754,10 +1901,10 @@ export function listThreadsWithPendingInteractionStateForProjects(
     .where(
       and(
         inArray(threads.projectId, [...options.projectIds]),
-        ...buildListThreadsFilters(options),
+        ...buildListThreadsFilters(listThreadsShape(options)),
       ),
     )
-    .orderBy(...buildListThreadsOrderBy(options))
+    .orderBy(...buildListThreadsOrderBy(listThreadsShape(options)))
     .all();
 
   return rows.map(toThreadWithPendingInteractionState);
@@ -1775,47 +1922,85 @@ export function listLiveThreadsInEnvironment(
     .all();
 }
 
+const prepareCountNonDeletedChildThreads = (db: DbQueryConnection) =>
+  db
+    .select({ count: count() })
+    .from(threads)
+    .where(
+      nonDeletedThreads(
+        eq(threads.parentThreadId, placeholder("parentThreadId")),
+      ),
+    )
+    .prepare();
+
 export function countNonDeletedAssignedChildThreads(
   db: DbConnection,
   args: CountNonDeletedAssignedChildThreadsArgs,
 ): number {
-  return countThreadsWhere(
-    db,
-    nonDeletedThreads(eq(threads.parentThreadId, args.parentThreadId)),
+  return (
+    prepareCachedQuery(db, prepareCountNonDeletedChildThreads).get({
+      parentThreadId: args.parentThreadId,
+    })?.count ?? 0
   );
 }
+
+const prepareUnarchivedChildThreads = (db: DbQueryConnection) =>
+  db
+    .select()
+    .from(threads)
+    .where(
+      liveThreads(eq(threads.parentThreadId, placeholder("parentThreadId"))),
+    )
+    .prepare();
 
 export function listUnarchivedAssignedChildThreads(
   db: ThreadWriteConnection,
   args: ListUnarchivedAssignedChildThreadsArgs,
 ): ThreadRow[] {
-  return listThreadsWhere(
-    db,
-    liveThreads(eq(threads.parentThreadId, args.parentThreadId)),
-  );
+  return prepareCachedQuery(db, prepareUnarchivedChildThreads).all({
+    parentThreadId: args.parentThreadId,
+  });
 }
+
+const prepareNonDeletedHiddenSourceThreads = (db: DbQueryConnection) =>
+  db
+    .select()
+    .from(threads)
+    .where(
+      nonDeletedThreads(
+        eq(threads.sourceThreadId, placeholder("sourceThreadId")),
+        eq(threads.visibility, "hidden"),
+      ),
+    )
+    .prepare();
 
 export function listNonDeletedHiddenSourceThreads(
   db: ThreadWriteConnection,
   args: ListNonDeletedHiddenSourceThreadsArgs,
 ): ThreadRow[] {
-  return listThreadsWhere(
-    db,
-    nonDeletedThreads(
-      eq(threads.sourceThreadId, args.sourceThreadId),
-      eq(threads.visibility, "hidden"),
-    ),
-  );
+  return prepareCachedQuery(db, prepareNonDeletedHiddenSourceThreads).all({
+    sourceThreadId: args.sourceThreadId,
+  });
 }
+
+const prepareNonDeletedChildThreads = (db: DbQueryConnection) =>
+  db
+    .select()
+    .from(threads)
+    .where(
+      nonDeletedThreads(
+        eq(threads.parentThreadId, placeholder("parentThreadId")),
+      ),
+    )
+    .prepare();
 
 export function listNonDeletedChildThreads(
   db: ThreadWriteConnection,
   args: ListNonDeletedChildThreadsArgs,
 ): ThreadRow[] {
-  return listThreadsWhere(
-    db,
-    nonDeletedThreads(eq(threads.parentThreadId, args.parentThreadId)),
-  );
+  return prepareCachedQuery(db, prepareNonDeletedChildThreads).all({
+    parentThreadId: args.parentThreadId,
+  });
 }
 
 export function listThreadEnvironmentAssignmentsOnHost(
@@ -2404,15 +2589,18 @@ function deletionThreadTreeIdsForProject(projectId: string): SQL {
   );
 }
 
+const prepareLifecycleThreadDependents = (db: DbQueryConnection) =>
+  db
+    .select()
+    .from(threads)
+    .where(eq(threads.lifecycleOwnerThreadId, placeholder("id")))
+    .prepare();
+
 export function listLifecycleThreadDependents(
   db: DbQueryConnection,
   id: string,
 ) {
-  return db
-    .select()
-    .from(threads)
-    .where(eq(threads.lifecycleOwnerThreadId, id))
-    .all();
+  return prepareCachedQuery(db, prepareLifecycleThreadDependents).all({ id });
 }
 
 export function listThreadDeletionTree(db: DbQueryConnection, id: string) {
@@ -2704,8 +2892,9 @@ export function isThreadCopyingForkHistory(
   threadId: string,
 ): boolean {
   return (
-    prepareCachedQuery(db, prepareIsThreadCopyingForkHistory).get({ threadId }) !==
-    undefined
+    prepareCachedQuery(db, prepareIsThreadCopyingForkHistory).get({
+      threadId,
+    }) !== undefined
   );
 }
 

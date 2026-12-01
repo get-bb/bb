@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { recordStatementExecutionsAsync } from "../helpers/statement-executions.js";
 import { z } from "zod";
 import {
   deleteThreadEventSuffixInTransaction,
@@ -91,13 +92,11 @@ describe("thread-derived caches serve what an uncached build would", () => {
 });
 
 async function countStatements(server: Server, path: string): Promise<number> {
-  const prepare = vi.spyOn(server.db.$client, "prepare");
-  try {
-    await readSurface(server, path);
-    return prepare.mock.calls.length;
-  } finally {
-    prepare.mockRestore();
-  }
+  const executions = await recordStatementExecutionsAsync(
+    server.db.$client,
+    () => readSurface(server, path),
+  );
+  return executions.length;
 }
 
 const RETAINED_SURFACES = [

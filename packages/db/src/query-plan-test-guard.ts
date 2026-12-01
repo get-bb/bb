@@ -117,16 +117,18 @@ export function installTestQueryPlanGuard(
       recordExecutedFunctions(captureCallSite().frames);
     }
     if (!isExplainableStatement(source)) return statement;
+    const prototype: Database.Statement = Object.getPrototypeOf(statement);
     for (const method of ["run", "get", "all", "iterate"] as const) {
-      const original = statement[method].bind(statement) as (
-        ...params: unknown[]
-      ) => unknown;
       Object.defineProperty(statement, method, {
         configurable: true,
         writable: true,
         value: (...params: unknown[]) => {
           auditor.observeLazy(source, params, () => captureCallSite().caller);
-          return original(...params);
+          const execute = prototype[method] as (
+            this: Database.Statement,
+            ...params: unknown[]
+          ) => unknown;
+          return execute.apply(statement, params);
         },
       });
     }
