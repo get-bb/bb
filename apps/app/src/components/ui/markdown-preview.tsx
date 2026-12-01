@@ -2,6 +2,12 @@ import { parseApplicationUrl } from "@bb/domain/application-url";
 import { openApplicationUrl } from "@/lib/application-url";
 import { useRecheckedLocalImageSrc } from "./markdown-local-image-recheck";
 import {
+  forgetMarkdownImageSize,
+  recallMarkdownImageSize,
+  rememberMarkdownImageSize,
+  type MarkdownImageSize,
+} from "./markdown-image-sizes";
+import {
   Children,
   cloneElement,
   createContext,
@@ -1170,6 +1176,9 @@ function MarkdownTableCell({ children, style }: MarkdownTableCellProps) {
   );
 }
 
+type ReservedMarkdownImageStyle = CSSProperties &
+  Record<"--markdown-image-width" | "--markdown-image-height", string>;
+
 function MarkdownRenderedImage({
   alt,
   isLocalImage,
@@ -1179,20 +1188,59 @@ function MarkdownRenderedImage({
   src,
 }: MarkdownImageRendererArgs) {
   const openGallery = useContext(InlineImageGalleryContext);
-  const imageUrl = useRecheckedLocalImageSrc(
-    typeof src === "string" ? src : "",
-    isLocalImage,
-  );
+  const sourceUrl = typeof src === "string" ? src : "";
+  const imageUrl = useRecheckedLocalImageSrc(sourceUrl, isLocalImage);
+  const [learned, setLearned] = useState<{
+    src: string;
+    size: MarkdownImageSize | null;
+  } | null>(null);
+  const size =
+    learned?.src === sourceUrl
+      ? learned.size
+      : recallMarkdownImageSize(sourceUrl);
+  const reservedStyle: ReservedMarkdownImageStyle | null =
+    size === null ||
+    imageAttributes.width !== undefined ||
+    imageAttributes.height !== undefined ||
+    imageAttributes.style !== undefined
+      ? null
+      : {
+          "--markdown-image-width": String(size.width),
+          "--markdown-image-height": String(size.height),
+        };
   if (!imageUrl) return null;
   return (
     <img
       {...imageAttributes}
       src={imageUrl}
       alt={typeof alt === "string" ? alt : "Image"}
-      className="my-2 max-h-[max(384px,50vh)] max-w-full cursor-zoom-in object-contain"
+      className={cn(
+        "my-2 max-h-[max(384px,50vh)] max-w-full cursor-zoom-in object-contain",
+        reservedStyle !== null &&
+          "aspect-[var(--markdown-image-width)/var(--markdown-image-height)] [contain-intrinsic-size:calc(var(--markdown-image-width)*1px)_calc(var(--markdown-image-height)*1px)] [contain:size]",
+      )}
+      style={reservedStyle ?? imageAttributes.style}
       loading="lazy"
       data-markdown-image=""
       data-markdown-image-offset={sourceOffset}
+      onLoad={(event) => {
+        const { naturalWidth, naturalHeight } = event.currentTarget;
+        if (naturalWidth === 0 || naturalHeight === 0) return;
+        rememberMarkdownImageSize(sourceUrl, {
+          width: naturalWidth,
+          height: naturalHeight,
+        });
+        if (size?.width !== naturalWidth || size.height !== naturalHeight) {
+          setLearned({
+            src: sourceUrl,
+            size: { width: naturalWidth, height: naturalHeight },
+          });
+        }
+      }}
+      onError={() => {
+        forgetMarkdownImageSize(sourceUrl);
+        if (size !== null) setLearned({ src: sourceUrl, size: null });
+      }}
       onClick={(event) => {
         if (openGallery) {
           openGallery(event.currentTarget);
