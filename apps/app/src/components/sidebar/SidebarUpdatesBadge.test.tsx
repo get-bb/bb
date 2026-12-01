@@ -158,6 +158,7 @@ vi.mock("@/lib/ws", () => ({
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   window.localStorage.clear();
   live.inventory = null;
   live.providerJobs = {
@@ -340,7 +341,18 @@ function updateButton(): HTMLElement {
   return screen.getByTestId("sidebar-update-button");
 }
 
+function layOutUpdateButton(rect: DOMRect): void {
+  vi.spyOn(updateButton(), "getBoundingClientRect").mockReturnValue(rect);
+}
+
 async function openCard(): Promise<HTMLElement> {
+  vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(
+    1280,
+  );
+  vi.spyOn(document.documentElement, "clientHeight", "get").mockReturnValue(
+    800,
+  );
+  layOutUpdateButton(new DOMRect(200, 760, 28, 28));
   fireEvent.focus(updateButton());
   return await screen.findByTestId("sidebar-update-card");
 }
@@ -410,6 +422,32 @@ describe("SidebarUpdatesBadge", () => {
     expect(
       within(card).getByRole("link", { name: "Details" }).getAttribute("href"),
     ).toBe("/settings/updates");
+  });
+
+  it("closes the card when Details opens Settings › Updates", async () => {
+    appUpdateState.status = appUpdateStatus();
+    renderBadge({ appUpdateAvailable: true });
+
+    const card = await openCard();
+    fireEvent.click(within(card).getByRole("link", { name: "Details" }));
+
+    expect(screen.queryByTestId("sidebar-update-card")).toBeNull();
+  });
+
+  it("hides the card once a route sidebar hides its button", async () => {
+    appUpdateState.status = appUpdateStatus();
+    renderBadge({ appUpdateAvailable: true });
+
+    const card = await openCard();
+    await act(async () => {});
+    expect(getComputedStyle(card).visibility).toBe("visible");
+
+    layOutUpdateButton(new DOMRect(0, 0, 0, 0));
+    await act(async () => {
+      window.dispatchEvent(new Event("resize"));
+    });
+
+    expect(getComputedStyle(card).visibility).toBe("hidden");
   });
 
   it("lists a source update that is not badge-worthy yet once other updates open the card", async () => {
