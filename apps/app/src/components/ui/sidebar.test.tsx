@@ -57,6 +57,12 @@ function installNativeShell(
   resetNativeShellForTests();
 }
 
+function hapticMessages(postMessage: ReturnType<typeof vi.fn>): string[] {
+  return postMessage.mock.calls
+    .map(([message]) => String(message))
+    .filter((message) => message.includes("haptic"));
+}
+
 function uninstallNativeShell() {
   Reflect.deleteProperty(window, "ReactNativeWebView");
   Reflect.deleteProperty(window, "bb");
@@ -1709,10 +1715,11 @@ describe("mobile sidebar shelf release physics", () => {
     fireTouch(window, "touchmove", createTouch(200, 160));
     vi.advanceTimersByTime(100);
     fireTouchEnd(window, createTouch(120, 160));
+    expect(hapticMessages(postMessage)).toHaveLength(0);
+    settleMobileToggle();
 
-    const haptics = postMessage.mock.calls
-      .map(([message]) => String(message))
-      .filter((message) => message.includes("haptic"));
+    const haptics = hapticMessages(postMessage);
+    expect(getMobilePanel()?.dataset.state).toBe("closed");
     expect(haptics).toHaveLength(1);
     expect(haptics[0]).toContain("selection");
   });
@@ -1731,11 +1738,38 @@ describe("mobile sidebar shelf release physics", () => {
     fireTouch(window, "touchmove", createTouch(110, 160));
     vi.advanceTimersByTime(8);
     fireTouchEnd(window, createTouch(110, 160));
+    expect(hapticMessages(postMessage)).toHaveLength(0);
+    settleMobileToggle();
 
-    const haptics = postMessage.mock.calls
-      .map(([message]) => String(message))
-      .filter((message) => message.includes("haptic"));
-    expect(haptics).toHaveLength(1);
+    expect(getMobilePanel()?.dataset.state).toBe("open");
+    expect(hapticMessages(postMessage)).toHaveLength(1);
+  });
+
+  it("settles closed without a haptic when the OS cancels an opening swipe", () => {
+    vi.useFakeTimers();
+    const postMessage = vi.fn();
+    installNativeShell(["haptic"], postMessage);
+    renderSelectableSwipeHarness();
+    const prose = screen.getByText("Selectable message prose");
+
+    fireTouch(prose, "touchstart", createTouch(40, 160));
+    vi.advanceTimersByTime(16);
+    fireTouch(window, "touchmove", createTouch(140, 160));
+    vi.advanceTimersByTime(16);
+    fireTouch(window, "touchmove", createTouch(240, 160));
+    const cancel = new Event("touchcancel", {
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperties(cancel, {
+      touches: { value: createTouchList() },
+      changedTouches: { value: createTouchList(createTouch(240, 160)) },
+    });
+    fireEvent(window, cancel);
+    settleMobileToggle();
+
+    expect(getMobilePanel()?.dataset.state).not.toBe("open");
+    expect(hapticMessages(postMessage)).toHaveLength(0);
   });
 
   it("stays open after a slow short drag that rests before release", () => {

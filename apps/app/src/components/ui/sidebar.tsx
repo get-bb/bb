@@ -1289,6 +1289,7 @@ const SidebarInset = React.forwardRef<
       mobileDragSettleTimeoutRef.current = window.setTimeout(() => {
         mobileDragSettleTimeoutRef.current = null;
         if (open) {
+          playGestureCommitHaptic();
           setSuppressMobileOpenAnimation(true);
           clearSidebarMobileDragStyles();
         } else {
@@ -1414,8 +1415,11 @@ const SidebarInset = React.forwardRef<
       }
 
       suppressNextSwipeClick();
+      if (event.type === "touchcancel" || event.type === "pointercancel") {
+        settleMobileSwipe(false, SIDEBAR_MOBILE_DRAG_SETTLE_MS);
+        return;
+      }
       const release = releaseSidebarMobileSwipe(session);
-      if (release.open) playGestureCommitHaptic();
       settleMobileSwipe(release.open, release.settleMs);
     },
     [clearSwipeSession, settleMobileSwipe, suppressNextSwipeClick],

@@ -107,7 +107,11 @@ export function CompactSecondaryPanelShelf({
     },
     [],
   );
-  const { beginPointerDrag, beginTouchDrag } = useHorizontalDismissDrag({
+  const {
+    beginPointerDrag,
+    beginTouchDrag,
+    retireSettle: retireCloseSettle,
+  } = useHorizontalDismissDrag({
     direction: "right",
     dismissTiming: "immediate",
     enabled: open,
@@ -156,6 +160,10 @@ export function CompactSecondaryPanelShelf({
       if (!(inset instanceof HTMLElement)) {
         return;
       }
+      if (openDraggedInsetRef.current === null) {
+        retireCloseSettle();
+        clearDragStyles();
+      }
       openDraggedInsetRef.current = inset;
       setCompactSecondaryPanelSwipeOpening(true);
       inset.style.translate = `${-width * (1 - progress)}px`;
@@ -164,7 +172,7 @@ export function CompactSecondaryPanelShelf({
       panel.style.translate = "0px";
       panel.style.transition = "none";
     },
-    [],
+    [clearDragStyles, retireCloseSettle],
   );
 
   const canBeginOpenDrag = useCallback(() => {

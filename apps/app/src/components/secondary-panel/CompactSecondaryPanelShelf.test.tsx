@@ -5,7 +5,9 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CompactSecondaryPanelShelf } from "./CompactSecondaryPanelShelf";
 import { MobilePanelTabPager } from "./MobilePanelTabPager";
+import { buildBridgeInjectionScript } from "@bb/mobile-bridge";
 import { APP_OVERLAY_LAYER } from "@/components/ui/app-overlay-layers";
+import { resetNativeShellForTests } from "@/lib/native-shell/native-shell";
 import {
   getCompactSecondaryPanelPresentation,
   isCompactSecondaryPanelSwipeOpening,
@@ -123,6 +125,143 @@ describe("CompactSecondaryPanelShelf", () => {
     expect(shelf.style.visibility).toBe("");
     expect(shelf.style.zIndex).toBe("");
     vi.useRealTimers();
+  });
+
+  it("keeps a reopening drag's page position when it starts during a flick-close slide", () => {
+    vi.useFakeTimers();
+    try {
+      Object.defineProperty(document.documentElement, "clientWidth", {
+        configurable: true,
+        value: 390,
+      });
+      function Harness() {
+        const [open, setOpen] = useState(true);
+        return (
+          <>
+            <main data-sidebar="inset">
+              <div data-testid="main-body" />
+            </main>
+            <CompactSecondaryPanelShelf
+              open={open}
+              onClose={() => setOpen(false)}
+              onOpen={() => setOpen(true)}
+              srLabel="Right panel"
+            >
+              <div data-testid="panel-body" />
+            </CompactSecondaryPanelShelf>
+          </>
+        );
+      }
+      render(<Harness />);
+      const inset = document.querySelector<HTMLElement>(
+        '[data-sidebar="inset"]',
+      );
+      if (inset === null) throw new Error("missing inset");
+      const shelf = screen.getByTestId("secondary-panel-shelf");
+      Object.defineProperty(shelf, "clientWidth", { value: 390 });
+      const panelBody = screen.getByTestId("panel-body");
+
+      fireTouch(panelBody, "touchstart", createTouch(95, 160));
+      vi.advanceTimersByTime(16);
+      fireTouch(panelBody, "touchmove", createTouch(150, 160));
+      vi.advanceTimersByTime(16);
+      fireTouch(panelBody, "touchmove", createTouch(230, 160));
+      vi.advanceTimersByTime(8);
+      fireTouch(panelBody, "touchend", createTouch(240, 160));
+      expect(shelf.dataset.state).toBe("closed");
+
+      const mainBody = screen.getByTestId("main-body");
+      fireTouch(mainBody, "touchstart", createTouch(190, 160));
+      fireTouch(window, "touchmove", createTouch(168, 161));
+      expect(Number.parseFloat(inset.style.translate)).toBeCloseTo(-22);
+      vi.advanceTimersByTime(350);
+
+      expect(Number.parseFloat(inset.style.translate)).toBeCloseTo(-22);
+      expect(shelf.style.zIndex).toBe("");
+      expect(shelf.style.visibility).toBe("visible");
+      fireTouch(window, "touchmove", createTouch(142, 161));
+      expect(Number.parseFloat(inset.style.translate)).toBeCloseTo(-48);
+    } finally {
+      vi.runOnlyPendingTimers();
+      vi.useRealTimers();
+      Reflect.deleteProperty(document.documentElement, "clientWidth");
+    }
+  });
+
+  it("plays no open haptic when a second drag stops an opening flick from committing", () => {
+    vi.useFakeTimers();
+    const postMessage = vi.fn();
+    Object.defineProperty(window, "ReactNativeWebView", {
+      configurable: true,
+      value: { postMessage },
+    });
+    // eslint-disable-next-line no-new-func
+    new Function(
+      "window",
+      buildBridgeInjectionScript({
+        bridgeVersion: 2,
+        appVersion: "0.46.1",
+        platform: "ios",
+        profileMode: "direct",
+        secureContext: true,
+        safeArea: { top: 0, right: 0, bottom: 0, left: 0 },
+        capabilities: ["haptic"],
+        nativeDownloads: true,
+      }),
+    )(window);
+    resetNativeShellForTests();
+    try {
+      Object.defineProperty(document.documentElement, "clientWidth", {
+        configurable: true,
+        value: 400,
+      });
+      const onOpen = vi.fn();
+      render(
+        <>
+          <main data-sidebar="inset">
+            <div data-testid="main-body" />
+          </main>
+          <CompactSecondaryPanelShelf
+            open={false}
+            onClose={vi.fn()}
+            onOpen={onOpen}
+            srLabel="Right panel"
+          >
+            <div data-testid="panel-body" />
+          </CompactSecondaryPanelShelf>
+        </>,
+      );
+      const body = screen.getByTestId("main-body");
+
+      fireTouch(body, "touchstart", createTouch(300, 160));
+      vi.advanceTimersByTime(16);
+      fireTouch(window, "touchmove", createTouch(250, 161));
+      vi.advanceTimersByTime(16);
+      fireTouch(window, "touchmove", createTouch(150, 161));
+      vi.advanceTimersByTime(8);
+      fireTouch(window, "touchend", createTouch(140, 161));
+
+      fireTouch(body, "touchstart", createTouch(150, 160));
+      vi.advanceTimersByTime(20);
+      fireTouch(window, "touchmove", createTouch(130, 161));
+      vi.advanceTimersByTime(200);
+      fireTouch(window, "touchend", createTouch(130, 161));
+      vi.advanceTimersByTime(400);
+
+      expect(onOpen).not.toHaveBeenCalled();
+      expect(
+        postMessage.mock.calls.filter(([message]) =>
+          String(message).includes("haptic"),
+        ),
+      ).toHaveLength(0);
+    } finally {
+      vi.runOnlyPendingTimers();
+      vi.useRealTimers();
+      Reflect.deleteProperty(document.documentElement, "clientWidth");
+      Reflect.deleteProperty(window, "ReactNativeWebView");
+      Reflect.deleteProperty(window, "bb");
+      resetNativeShellForTests();
+    }
   });
 
   it("dismisses from a short quick flick", () => {
