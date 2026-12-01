@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ANTIGRAVITY_ACP_DIALECT,
   GENERIC_ACP_DIALECT,
   GROK_ACP_DIALECT,
   OMP_ACP_DIALECT,
@@ -34,6 +35,9 @@ describe("resolveAcpDialect", () => {
     );
     expect(resolveAcpDialect({ command: "/usr/local/bin/opencode" })).toBe(
       OPENCODE_ACP_DIALECT,
+    );
+    expect(resolveAcpDialect({ command: "/Users/me/.local/bin/agy" })).toBe(
+      ANTIGRAVITY_ACP_DIALECT,
     );
   });
 

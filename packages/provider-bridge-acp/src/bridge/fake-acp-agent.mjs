@@ -105,6 +105,8 @@
  *                            → advertise sessionCapabilities.additionalDirectories
  * - FAKE_ACP_SYSTEM_PROMPT=1
  *                            → advertise sessionCapabilities.systemPrompt
+ * - FAKE_ACP_AGENT_META=<json>
+ *                            → advertise this object as agentCapabilities._meta
  * - FAKE_ACP_SESSION_BUSY_PROMPTS=<n>
  *                            → reject the first n prompts as session_busy
  *                              (omp's typed -32003 rejection)
@@ -154,6 +156,9 @@ const forkSession = process.env.FAKE_ACP_FORK_SESSION === "1";
 const closeSession = process.env.FAKE_ACP_CLOSE_SESSION === "1";
 const deleteSession = process.env.FAKE_ACP_DELETE_SESSION === "1";
 const systemPromptCapability = process.env.FAKE_ACP_SYSTEM_PROMPT === "1";
+const agentMeta = process.env.FAKE_ACP_AGENT_META
+  ? JSON.parse(process.env.FAKE_ACP_AGENT_META)
+  : undefined;
 const additionalDirectories =
   process.env.FAKE_ACP_ADDITIONAL_DIRECTORIES === "1";
 const forkReuseSourceId = process.env.FAKE_ACP_FORK_REUSE_SOURCE_ID === "1";
@@ -1157,6 +1162,7 @@ async function handleMessage(message) {
           agentCapabilities: {
             loadSession,
             promptCapabilities: { image: false },
+            ...(agentMeta === undefined ? {} : { _meta: agentMeta }),
             ...(forkSession ||
             resumeSession ||
             closeSession ||

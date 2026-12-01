@@ -15,6 +15,7 @@ import {
   type AcpMaintenanceDialect,
 } from "./bridge/provider-maintenance.js";
 import type { AcpElicitationResponse } from "./elicitation.js";
+import type { AcpAgentCapabilities } from "./client/capabilities.js";
 import { delegationPresentation } from "./presentation.js";
 import {
   acpToolItem,
@@ -74,7 +75,10 @@ export interface AcpDialect {
   readonly elicitationDescriptionIsHeading?: boolean;
   readonly nativeQuestion?: AcpNativeQuestion;
   readonly asksBeforeWorkspaceEdits?: boolean;
-  systemPromptParams?(instructions: string): Record<string, unknown>;
+  systemPromptParams?(
+    instructions: string,
+    capabilities: AcpAgentCapabilities,
+  ): Record<string, unknown> | undefined;
 }
 
 export interface AcpModelCatalogSettle {
@@ -688,9 +692,24 @@ export const OPENCODE_ACP_DIALECT: AcpDialect = {
 
 export const FX_ACP_DIALECT: AcpDialect = {
   id: "fx",
-  systemPromptParams: (instructions) => ({
-    systemPrompt: [{ type: "text", text: instructions }],
+  systemPromptParams: (instructions, capabilities) =>
+    capabilities.session.systemPrompt
+      ? { systemPrompt: [{ type: "text", text: instructions }] }
+      : undefined,
+};
+
+const antigravitySystemPromptAppendSchema = z.object({
+  antigravity: z.object({
+    systemPrompt: z.object({ append: z.literal(true) }),
   }),
+});
+
+export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
+  id: "antigravity",
+  systemPromptParams: (instructions, capabilities) =>
+    antigravitySystemPromptAppendSchema.safeParse(capabilities.meta).success
+      ? { _meta: { antigravity: { systemPrompt: { append: instructions } } } }
+      : undefined,
 };
 
 const BUILT_IN_DIALECTS: readonly AcpDialect[] = [
@@ -699,6 +718,7 @@ const BUILT_IN_DIALECTS: readonly AcpDialect[] = [
   OMP_ACP_DIALECT,
   OPENCODE_ACP_DIALECT,
   FX_ACP_DIALECT,
+  ANTIGRAVITY_ACP_DIALECT,
 ];
 
 const DIALECTS_BY_ID = new Map<string, AcpDialect>(
@@ -718,6 +738,7 @@ export function registerAcpDialect(dialect: AcpDialect): void {
 }
 
 const DIALECT_IDS_BY_COMMAND: Readonly<Record<string, string>> = {
+  agy: ANTIGRAVITY_ACP_DIALECT.id,
   fx: FX_ACP_DIALECT.id,
   grok: GROK_ACP_DIALECT.id,
   omp: OMP_ACP_DIALECT.id,
