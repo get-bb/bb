@@ -30,6 +30,7 @@ type DragSession = {
   startX: number;
   startY: number;
   width: number;
+  startProgress: number;
   progress: number;
   velocity: VelocityTracker;
   dragging: boolean;
@@ -47,6 +48,7 @@ type Options = {
   direction: "left" | "right";
   dismissTiming: "immediate" | "settled";
   enabled: boolean;
+  getInterruptedProgress?: () => number | null;
   getWidth: () => number;
   onClear: () => void;
   onDismiss: () => void;
@@ -180,7 +182,7 @@ export function useHorizontalDismissDrag(options: Options) {
         return;
       }
       const direction = optionsRef.current.direction === "left" ? -1 : 1;
-      const deltaX = point.x - session.startX;
+      let deltaX = point.x - session.startX;
       const deltaY = point.y - session.startY;
       const absX = Math.abs(deltaX);
       const absY = Math.abs(deltaY);
@@ -208,10 +210,17 @@ export function useHorizontalDismissDrag(options: Options) {
         }
         session.dragging = true;
         clearSettle();
+        const interrupted =
+          optionsRef.current.getInterruptedProgress?.() ?? null;
+        if (interrupted !== null) {
+          session.startProgress = Math.min(1, Math.max(0, interrupted));
+          session.startX = point.x;
+          deltaX = 0;
+        }
       }
       if (event.cancelable) event.preventDefault();
       session.velocity.add(event.timeStamp, point.x);
-      const openPx = session.width - deltaX * direction;
+      const openPx = session.startProgress * session.width - deltaX * direction;
       const trackedPx = optionsRef.current.rubberband
         ? rubberbandClamp(openPx, 0, session.width, session.width)
         : Math.min(session.width, Math.max(0, openPx));
@@ -308,6 +317,7 @@ export function useHorizontalDismissDrag(options: Options) {
         startX: x,
         startY: y,
         width: Math.max(optionsRef.current.getWidth(), 1),
+        startProgress: 1,
         progress: 1,
         velocity: createVelocityTracker(timeStamp, x),
         dragging: false,

@@ -24,6 +24,12 @@ const SHELF_TRANSITION_CLASS =
   "[transition:translate_220ms_cubic-bezier(0.32,0.72,0,1)] data-[state=closed]:[transition:translate_220ms_cubic-bezier(0.32,0.72,0,1),visibility_0s_linear_220ms] motion-reduce:transition-none!";
 const SHELF_SETTLE_MS = 220;
 
+function releaseInsetStyles(inset: HTMLElement, ownedTranslate: string) {
+  if (inset.style.translate !== ownedTranslate) return;
+  inset.style.translate = "";
+  inset.style.transition = "";
+}
+
 function shelfDragTransition(settleMs: number | null): string {
   return settleMs === null
     ? "none"
@@ -50,6 +56,7 @@ export function CompactSecondaryPanelShelf({
   const labelId = useId();
   const panelRef = useRef<HTMLDivElement | null>(null);
   const draggedInsetRef = useRef<HTMLElement | null>(null);
+  const draggedInsetTranslateRef = useRef("");
   const state = open ? "full" : "closed";
   const onCloseRef = useRef(onClose);
   useLayoutEffect(() => {
@@ -61,13 +68,13 @@ export function CompactSecondaryPanelShelf({
     onOpenRef.current = onOpen;
   }, [onOpen]);
   const openDraggedInsetRef = useRef<HTMLElement | null>(null);
+  const openDraggedInsetTranslateRef = useRef("");
   const canSwipeOpen = onOpen !== undefined && !open;
 
   const clearDragStyles = useCallback(() => {
     const inset = draggedInsetRef.current;
     if (inset !== null) {
-      inset.style.translate = "";
-      inset.style.transition = "";
+      releaseInsetStyles(inset, draggedInsetTranslateRef.current);
       draggedInsetRef.current = null;
     }
     const panel = panelRef.current;
@@ -103,6 +110,7 @@ export function CompactSecondaryPanelShelf({
         draggedInsetRef.current = inset;
         inset.style.translate = `${-width * progress}px`;
         inset.style.transition = transition;
+        draggedInsetTranslateRef.current = inset.style.translate;
       }
     },
     [],
@@ -131,8 +139,7 @@ export function CompactSecondaryPanelShelf({
     if (inset === null) {
       return;
     }
-    inset.style.translate = "";
-    inset.style.transition = "";
+    releaseInsetStyles(inset, openDraggedInsetTranslateRef.current);
     openDraggedInsetRef.current = null;
     const panel = panelRef.current;
     if (panel !== null) {
@@ -168,6 +175,7 @@ export function CompactSecondaryPanelShelf({
       setCompactSecondaryPanelSwipeOpening(true);
       inset.style.translate = `${-width * (1 - progress)}px`;
       inset.style.transition = shelfDragTransition(settleMs);
+      openDraggedInsetTranslateRef.current = inset.style.translate;
       panel.style.visibility = "visible";
       panel.style.translate = "0px";
       panel.style.transition = "none";
@@ -185,6 +193,14 @@ export function CompactSecondaryPanelShelf({
     );
   }, []);
 
+  const readInterruptedOpenProgress = useCallback(() => {
+    const inset = draggedInsetRef.current;
+    if (inset === null) return null;
+    const width = inset.ownerDocument.documentElement.clientWidth;
+    const offset = Number.parseFloat(getComputedStyle(inset).translate);
+    return width > 0 && Number.isFinite(offset) ? 1 + offset / width : null;
+  }, []);
+
   const requestOpen = useCallback(() => {
     flushSync(() => onOpenRef.current?.());
     clearOpenDragStyles();
@@ -197,6 +213,7 @@ export function CompactSecondaryPanelShelf({
     direction: "left",
     dismissTiming: "settled",
     enabled: canSwipeOpen,
+    getInterruptedProgress: readInterruptedOpenProgress,
     getWidth: () =>
       panelRef.current?.ownerDocument.documentElement.clientWidth ?? 0,
     onClear: clearOpenDragStyles,
