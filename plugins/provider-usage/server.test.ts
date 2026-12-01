@@ -144,6 +144,10 @@ it("lists cheaply, fetches only the selected source/provider, preserves failed m
       throw new Error("Upstream failed");
     return {
       observedAt: 123,
+      refreshError:
+        input.resourceId === "personal"
+          ? "Last observed from a turn."
+          : undefined,
       usage: {
         status: "ok",
         accountEmail: `${input.resourceId}@example.com`,
@@ -234,7 +238,23 @@ it("lists cheaply, fetches only the selected source/provider, preserves failed m
       machineIds: ["source:pool"],
       providerIds: ["codex"],
     };
-    await host.harness.behavior.callRpc("getUsage", target);
+    const measured = await host.harness.behavior.callRpc("getUsage", target);
+    expect(measured).toMatchObject({
+      machines: [
+        { id: "host" },
+        {
+          id: "source:pool",
+          providers: [
+            {
+              usage: { status: "ok" },
+              refreshError: "Last observed from a turn.",
+            },
+            { usage: { status: "ok" } },
+            { usage: null },
+          ],
+        },
+      ],
+    });
     expect(
       rpc.mock.calls
         .filter(([args]) => args.method === usageFetchMethod)

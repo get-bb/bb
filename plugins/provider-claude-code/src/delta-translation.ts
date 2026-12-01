@@ -330,6 +330,31 @@ function normalizeClaudeRateLimits(
         ? "warning"
         : windowStatus;
   const providerKey = info.rateLimitType ?? null;
+  const primaryWindow = {
+    status: info.status,
+    resetsAt: info.resetsAt,
+    utilization: info.utilization,
+  };
+  const unifiedWindows = Object.entries(info.unifiedWindows ?? {});
+  const windows = [
+    ...(providerKey !== null ||
+    info.utilization !== undefined ||
+    info.resetsAt !== undefined ||
+    unifiedWindows.length === 0
+      ? [
+          [
+            providerKey,
+            {
+              ...primaryWindow,
+              ...(providerKey === null
+                ? {}
+                : info.unifiedWindows?.[providerKey]),
+            },
+          ] as const,
+        ]
+      : []),
+    ...unifiedWindows.filter(([key]) => key !== providerKey),
+  ];
 
   return {
     providerId: "claude-code",
@@ -340,14 +365,18 @@ function normalizeClaudeRateLimits(
         : providerKey === null
           ? "unknown"
           : "subscription-window",
-    windows: [
-      {
-        providerKey,
-        label: claudeRateLimitLabel(info.rateLimitType),
-        status: windowStatus,
-        resetsAtMs: info.resetsAt === undefined ? null : info.resetsAt * 1_000,
-      },
-    ],
+    windows: windows.map(([key, window]) => ({
+      providerKey: key,
+      label: claudeRateLimitLabel(key ?? undefined),
+      status: normalizeClaudeRateLimitStatus(window.status ?? info.status),
+      resetsAtMs:
+        window.resetsAt === undefined ? null : window.resetsAt * 1_000,
+      ...(window.utilization === undefined
+        ? {}
+        : {
+            usedPercent: Math.max(0, Math.min(100, window.utilization * 100)),
+          }),
+    })),
     reachedReason:
       windowStatus === "blocked"
         ? (info.rateLimitType ?? "rate_limit_rejected")
@@ -462,6 +491,7 @@ export interface ClaudeDeltaTranslatorOptions {
   cwd?: string | undefined;
   sandboxEnabled: boolean;
   commandDescriptionsEnabled: boolean;
+  accountKey?: string;
 }
 
 export function createClaudeDeltaTranslator(
@@ -1322,7 +1352,12 @@ export function createClaudeDeltaTranslator(
       return unexpectedSdkEventDeltas(event, context);
     }
     const message = parsedMessage.data;
-    const rateLimits = normalizeClaudeRateLimits(message);
+    const rateLimits = {
+      ...normalizeClaudeRateLimits(message),
+      ...(options.accountKey === undefined
+        ? {}
+        : { accountKey: options.accountKey }),
+    };
     if (!isHardClaudeRateLimitRejection(message)) {
       if (
         rateLimits.status === "allowed" &&

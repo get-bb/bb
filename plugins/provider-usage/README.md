@@ -27,6 +27,14 @@ to inspect their published contracts. RPC calls accept JSON through
 `bb settings usage --json` and `bb.sdk.system.usageLimits()` remain the
 host-local provider-maintenance view; they do not aggregate shared pool accounts.
 
+If Claude Code's usage probe fails, the host-local view uses the latest retained
+turn reading for the same host and known local subscription account. The response
+includes `observedAt` and `refreshError`; the panel shows the failed refresh and
+last observation time. Windows past their reset time remain hidden. A successful
+probe takes precedence. Explicit token overrides and unknown accounts do not reuse
+local-account readings. Cached reads wait one minute before another probe unless
+a refresh is requested. Older events without percentages cannot provide a fallback.
+
 Codex, Claude Code, and ACP provider plugins explicitly implement the usage contract
 for their own providers. Account Pooler implements it for shared accounts. The
 contract is owned here and copied into each source; no additional adapter plugin,

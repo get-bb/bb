@@ -438,6 +438,17 @@ const claudeRateLimitInfoSchema = z
     status: z.string().min(1),
     resetsAt: z.number().optional(),
     rateLimitType: z.string().min(1).optional(),
+    utilization: z.number().finite().optional(),
+    unifiedWindows: z
+      .record(
+        z.string(),
+        z.object({
+          utilization: z.number().finite().optional(),
+          resetsAt: z.number().optional(),
+          status: z.string().optional(),
+        }),
+      )
+      .optional(),
     overageStatus: z.string().min(1).optional(),
     overageDisabledReason: z.string().min(1).optional(),
   })

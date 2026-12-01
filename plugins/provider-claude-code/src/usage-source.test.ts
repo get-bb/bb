@@ -127,6 +127,7 @@ it("publishes only its own maintenance providers without a display and only meas
 });
 
 it("forwards validated provider-owned identity and normalization metadata while tolerating older providers", async () => {
+  const collect = vi.fn();
   const { bb, harness } = createFakePluginHost({
     sdk: {
       hosts: {
@@ -146,24 +147,29 @@ it("forwards validated provider-owned identity and normalization metadata while 
         ],
       },
       system: {
-        usageLimits: async () => ({
-          "claude-code": {
-            status: "ok",
-            accountKey: "issuer:organization:123",
-            accountEmail: "same@example.com",
-            planLabel: "max",
-            plan: { id: "max", multiplier: 20 },
-            windows: [
-              {
-                label: "168 hour window",
-                kind: "weekly",
-                model: "fable",
-                usedPercent: 50,
-                resetsAt: null,
-              },
-            ],
-          },
-        }),
+        usageLimits: async () => {
+          collect();
+          return {
+            "claude-code": {
+              status: "ok",
+              observedAt: 1796140000000,
+              refreshError: "Usage probe failed.",
+              accountKey: "issuer:organization:123",
+              accountEmail: "same@example.com",
+              planLabel: "max",
+              plan: { id: "max", multiplier: 20 },
+              windows: [
+                {
+                  label: "168 hour window",
+                  kind: "weekly",
+                  model: "fable",
+                  usedPercent: 50,
+                  resetsAt: null,
+                },
+              ],
+            },
+          };
+        },
       },
     },
   });
@@ -177,6 +183,9 @@ it("forwards validated provider-owned identity and normalization metadata while 
     );
     expect(value).toMatchObject({
       accountKey: "issuer:organization:123",
+      observedAt: 1796140000000,
+      refreshError:
+        "Usage probe failed. Last observed at 2026-12-01T15:46:40.000Z.",
       usage: {
         plan: { id: "max", multiplier: 20 },
         windows: [{ kind: "weekly", model: "fable" }],
@@ -186,6 +195,11 @@ it("forwards validated provider-owned identity and normalization metadata while 
       await harness.behavior.callRpc(usageListMethod, {}),
     );
     expect(inventory.resources[0]?.accountKey).toBe(value.accountKey);
+    await harness.behavior.callRpc(usageFetchMethod, {
+      resourceId: JSON.stringify(["host", "claude-code"]),
+      refresh: false,
+    });
+    expect(collect).toHaveBeenCalledTimes(1);
   } finally {
     await harness.lifecycle.dispose();
   }

@@ -109,6 +109,7 @@ import {
   getClaudeProviderInstallationRun,
   getClaudeProviderInstallationStatus,
   getClaudeProviderUsage,
+  readClaudeUsageAccountKey,
 } from "./provider-maintenance.js";
 import {
   buildChromeExtraArgs,
@@ -1233,6 +1234,10 @@ function createThreadSession(attachment: ThreadAttachment): ThreadSession {
   );
 
   const translator = createClaudeDeltaTranslator({
+    accountKey: readClaudeUsageAccountKey(
+      attachment.sessionOptions.env ?? process.env,
+      attachment.sessionOptions.cwd,
+    ),
     cwd: attachment.sessionConstructionConfig.sessionOptions.cwd,
     sandboxEnabled: attachment.sessionOptions.sandbox?.enabled === true,
     commandDescriptionsEnabled:

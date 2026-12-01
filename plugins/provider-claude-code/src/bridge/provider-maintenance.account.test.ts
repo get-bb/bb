@@ -12,27 +12,28 @@ const state = vi.hoisted(() => ({
     "rate_limits_available" | "rate_limits"
   >,
   files: [] as string[],
+  error: null as Error | null,
 }));
 
 vi.mock("./initialization-probe.js", () => ({
   probeClaudeInitialization: () => Promise.resolve({ account: state.account }),
   probeClaudeUsage: () =>
-    Promise.resolve({ account: state.account, usage: state.usage }),
+    state.error
+      ? Promise.reject(state.error)
+      : Promise.resolve({ account: state.account, usage: state.usage }),
 }));
 
-vi.mock("node:fs/promises", () => ({
+vi.mock("node:fs", () => ({
   default: {
-    readFile: (file: string) => {
+    readFileSync: (file: string) => {
       state.files.push(file);
-      return Promise.resolve(
-        JSON.stringify({
-          oauthAccount: {
-            accountUuid: "4f6c1d2e-8a9b-4c3d-9e1f-2a3b4c5d6e7f",
-            organizationType: "claude_pro",
-            organizationRateLimitTier: "default_claude_ai",
-          },
-        }),
-      );
+      return JSON.stringify({
+        oauthAccount: {
+          accountUuid: "4f6c1d2e-8a9b-4c3d-9e1f-2a3b4c5d6e7f",
+          organizationType: "claude_pro",
+          organizationRateLimitTier: "default_claude_ai",
+        },
+      });
     },
   },
 }));
@@ -48,6 +49,7 @@ vi.mock("@get-bb/plugin-sdk/provider-bridge", async (importOriginal) => ({
 import {
   getClaudeProviderHealth,
   getClaudeProviderUsage,
+  readClaudeUsageAccountKey,
 } from "./provider-maintenance.js";
 
 const signedIn: AccountInfo = {
@@ -61,6 +63,7 @@ const signedOut: AccountInfo = {
 };
 
 beforeEach(() => {
+  state.error = null;
   state.account = signedIn;
   state.usage = {
     rate_limits_available: true,
@@ -120,6 +123,53 @@ describe("Claude Code account status", () => {
       });
     },
   );
+
+  it.each([false, true])(
+    "retains the local quota identity when usage fails (throws: %s)",
+    async (throws) => {
+      state.usage = { rate_limits_available: true, rate_limits: null };
+      if (throws) state.error = new Error("usage probe failed");
+      expect(await getClaudeProviderUsage({})).toMatchObject({
+        supported: true,
+        usage: {
+          status: "error",
+          accountKey: "anthropic:account:4f6c1d2e-8a9b-4c3d-9e1f-2a3b4c5d6e7f",
+        },
+      });
+    },
+  );
+
+  it("does not attribute an explicit OAuth token to the local profile", async () => {
+    state.usage = { rate_limits_available: true, rate_limits: null };
+    expect(
+      await getClaudeProviderUsage({ CLAUDE_CODE_OAUTH_TOKEN: "test-token" }),
+    ).toMatchObject({
+      supported: true,
+      usage: { status: "error", accountKey: undefined },
+    });
+  });
+
+  it("resolves usage identity from the session HOME instead of the bridge HOME", () => {
+    vi.stubEnv("HOME", "/bridge-home");
+    vi.stubEnv("CLAUDE_CONFIG_DIR", "");
+
+    expect(
+      readClaudeUsageAccountKey({ HOME: "/session-home" }, "/workspace"),
+    ).toBe("anthropic:account:4f6c1d2e-8a9b-4c3d-9e1f-2a3b4c5d6e7f");
+    expect(state.files).toEqual([path.resolve("/session-home/.claude.json")]);
+  });
+
+  it("resolves usage identity from relative CLAUDE_CONFIG_DIR at the session cwd", () => {
+    expect(
+      readClaudeUsageAccountKey(
+        { HOME: "/session-home", CLAUDE_CONFIG_DIR: "profile" },
+        "/session-workspace",
+      ),
+    ).toBe("anthropic:account:4f6c1d2e-8a9b-4c3d-9e1f-2a3b4c5d6e7f");
+    expect(state.files).toEqual([
+      path.resolve("/session-workspace/profile/.claude.json"),
+    ]);
+  });
 
   it("reports health from the account Claude Code signs in with", async () => {
     expect(await getClaudeProviderHealth(process.env)).toMatchObject({

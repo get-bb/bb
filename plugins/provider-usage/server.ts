@@ -361,7 +361,11 @@ export default function providerUsagePlugin(bb: BbPluginApi): void {
           source.pluginId,
           providers,
         );
-        const error = failures.get(key) ?? source.error;
+        const error =
+          failures.get(key) ??
+          source.error ??
+          cached?.value.refreshError ??
+          null;
         if (error !== null) {
           if (provider.usage === null)
             provider.usage = { status: "error", message: error };

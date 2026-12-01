@@ -1,3 +1,7 @@
+import { environments, events } from "@bb/db";
+import { providerRateLimitStateSchema } from "@bb/domain";
+import { and, desc, eq, sql } from "drizzle-orm";
+import { z } from "zod";
 import { createAsyncTtlMemo, type AsyncTtlMemo } from "@bb/async-cache";
 import type {
   ProviderUsage,
@@ -44,6 +48,83 @@ function providerUsageCache(deps: AppDeps) {
   return cache;
 }
 
+const usageIdentitySchema = z.object({
+  accountKey: z.string().min(1).nullish(),
+});
+const rateLimitsDataSchema = z.object({
+  rateLimits: providerRateLimitStateSchema,
+});
+
+function withTurnUsage(
+  deps: AppDeps,
+  hostId: string,
+  usage: ProviderUsage,
+): ProviderUsage {
+  if (usage.status !== "error") return usage;
+  const { accountKey } = usageIdentitySchema.parse(usage);
+  if (!accountKey) return usage;
+  const row = deps.db
+    .select({ data: events.data, observedAt: events.createdAt })
+    .from(events)
+    .innerJoin(environments, eq(environments.id, events.environmentId))
+    .where(
+      and(
+        eq(environments.hostId, hostId),
+        eq(events.type, "provider/rateLimits/updated"),
+        sql`json_extract(${events.data}, '$.rateLimits.providerId') = 'claude-code'`,
+        sql`json_extract(${events.data}, '$.rateLimits.accountKey') = ${accountKey}`,
+        sql`EXISTS (SELECT 1 FROM json_each(${events.data}, '$.rateLimits.windows') WHERE json_type(value, '$.usedPercent') IN ('integer', 'real'))`,
+      ),
+    )
+    .orderBy(desc(events.createdAt), desc(events.sequence))
+    .limit(1)
+    .get();
+  if (!row) return usage;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(row.data);
+  } catch {
+    return usage;
+  }
+  const parsed = rateLimitsDataSchema.safeParse(raw);
+  if (!parsed.success) return usage;
+  const windows = parsed.data.rateLimits.windows.flatMap((window) =>
+    window.usedPercent === undefined
+      ? []
+      : [
+          {
+            label: window.label ?? window.providerKey ?? "Usage limit",
+            kind:
+              window.providerKey === "five_hour"
+                ? "five-hour"
+                : window.providerKey?.startsWith("seven_day")
+                  ? "weekly"
+                  : "custom",
+            ...(window.providerKey === "seven_day_opus"
+              ? { model: "opus" }
+              : window.providerKey === "seven_day_sonnet"
+                ? { model: "sonnet" }
+                : {}),
+            usedPercent: window.usedPercent,
+            resetsAt:
+              window.resetsAtMs === null
+                ? null
+                : new Date(window.resetsAtMs).toISOString(),
+          },
+        ],
+  );
+  if (windows.length === 0) return usage;
+  return {
+    status: "ok",
+    accountEmail: usage.accountEmail,
+    planLabel: usage.planLabel,
+    accountKey,
+    observedAt: row.observedAt,
+    refreshError: usage.message,
+    windows,
+  };
+}
+
 export async function getProviderUsageLimits(
   deps: AppDeps,
   query: SystemUsageLimitsQuery,
@@ -76,7 +157,14 @@ export async function getProviderUsageLimits(
             }),
           { refresh: query.refresh === "true" },
         );
-        return result.supported ? [provider.id, result.usage] : null;
+        return result.supported
+          ? [
+              provider.id,
+              provider.id === "claude-code"
+                ? withTurnUsage(deps, hostId, result.usage)
+                : result.usage,
+            ]
+          : null;
       } catch {
         return [
           provider.id,

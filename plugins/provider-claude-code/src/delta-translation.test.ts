@@ -1,3 +1,4 @@
+import { createClaudeDeltaTranslator } from "./delta-translation.js";
 import { describe, expect, it } from "vitest";
 import type { ThreadEvent } from "@get-bb/plugin-sdk/provider-bridge/testing";
 import {
@@ -1961,6 +1962,153 @@ describe("claude error translation", () => {
       }),
     );
   });
+
+  it.each([
+    [0, 0],
+    [1, 100],
+    [0.005, 0.5],
+    [0.46, 46],
+    [1.4, 100],
+    [-0.1, 0],
+  ])(
+    "preserves unified usage fraction %s as %s percent",
+    (utilization, usedPercent) => {
+      const harness = createClaudeDeltaHarness();
+      const events = harness.translate(
+        sdkMessage({
+          type: "rate_limit_event",
+          rate_limit_info: {
+            status: "allowed",
+            rateLimitType: "seven_day",
+            utilization: 0.2,
+            unifiedWindows: {
+              seven_day: {
+                utilization,
+                resetsAt: 1796418000,
+                status: "allowed",
+              },
+              five_hour: {
+                utilization: 0.1,
+                resetsAt: 1796400000,
+                status: "allowed_warning",
+              },
+            },
+          },
+        }),
+      );
+      expect(events).toContainEqual(
+        expect.objectContaining({
+          type: "provider/rateLimits/updated",
+          rateLimits: expect.objectContaining({
+            windows: [
+              {
+                providerKey: "seven_day",
+                label: "Weekly limit",
+                status: "allowed",
+                resetsAtMs: 1796418000000,
+                usedPercent,
+              },
+              {
+                providerKey: "five_hour",
+                label: "Five-hour limit",
+                status: "warning",
+                resetsAtMs: 1796400000000,
+                usedPercent: 10,
+              },
+            ],
+          }),
+        }),
+      );
+    },
+  );
+
+  it("tags live rate limit deltas with the session account", () => {
+    const translator = createClaudeDeltaTranslator({
+      sandboxEnabled: false,
+      commandDescriptionsEnabled: false,
+      accountKey: "anthropic:account:session",
+    });
+    expect(
+      translator.translate(
+        sdkMessage({
+          type: "rate_limit_event",
+          rate_limit_info: { status: "allowed", utilization: 0.46 },
+        }),
+      ),
+    ).toContainEqual(
+      expect.objectContaining({
+        kind: "provider.rateLimits",
+        rateLimits: expect.objectContaining({
+          accountKey: "anthropic:account:session",
+          windows: [expect.objectContaining({ usedPercent: 46 })],
+        }),
+      }),
+    );
+  });
+
+  it("preserves top-level usage without unified windows", () => {
+    const events = createClaudeDeltaHarness().translate(
+      sdkMessage({
+        type: "rate_limit_event",
+        rate_limit_info: {
+          status: "allowed",
+          rateLimitType: "seven_day",
+          utilization: 0.46,
+        },
+      }),
+    );
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: "provider/rateLimits/updated",
+        rateLimits: expect.objectContaining({
+          windows: [expect.objectContaining({ usedPercent: 46 })],
+        }),
+      }),
+    );
+  });
+
+  it.each([undefined, "five_hour"])(
+    "preserves top-level usage with distinct unified windows (type: %s)",
+    (rateLimitType) => {
+      const events = createClaudeDeltaHarness().translate(
+        sdkMessage({
+          type: "rate_limit_event",
+          rate_limit_info: {
+            status: "allowed",
+            rateLimitType,
+            utilization: 0.005,
+            resetsAt: 1796400000,
+            unifiedWindows: {
+              seven_day: {
+                utilization: 0.46,
+                resetsAt: 1796418000,
+                status: "allowed_warning",
+              },
+            },
+          },
+        }),
+      );
+      expect(events).toContainEqual(
+        expect.objectContaining({
+          type: "provider/rateLimits/updated",
+          rateLimits: expect.objectContaining({
+            windows: [
+              expect.objectContaining({
+                providerKey: rateLimitType ?? null,
+                usedPercent: 0.5,
+                resetsAtMs: 1796400000000,
+              }),
+              expect.objectContaining({
+                providerKey: "seven_day",
+                usedPercent: 46,
+                resetsAtMs: 1796418000000,
+              }),
+            ],
+          }),
+        }),
+      );
+    },
+  );
 
   it("preserves unknown Claude rate limit window keys", () => {
     const harness = createClaudeDeltaHarness();

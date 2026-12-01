@@ -1,5 +1,5 @@
 import type { AccountInfo } from "@anthropic-ai/claude-agent-sdk";
-import fs from "node:fs/promises";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -248,12 +248,18 @@ function probeArgs(env: NodeJS.ProcessEnv) {
   return { env, cwd: process.cwd() };
 }
 
-async function readAccountProfile(env: NodeJS.ProcessEnv) {
+function readAccountProfile(env: NodeJS.ProcessEnv, cwd = process.cwd()) {
   try {
     const parsed = claudeAccountFileSchema.safeParse(
       JSON.parse(
-        await fs.readFile(
-          path.join(env.CLAUDE_CONFIG_DIR || os.homedir(), ".claude.json"),
+        fs.readFileSync(
+          path.resolve(
+            cwd,
+            env.CLAUDE_CONFIG_DIR ||
+              (process.platform === "win32" ? env.USERPROFILE : env.HOME) ||
+              os.userInfo().homedir,
+            ".claude.json",
+          ),
           "utf8",
         ),
       ),
@@ -264,9 +270,34 @@ async function readAccountProfile(env: NodeJS.ProcessEnv) {
   }
 }
 
+export function readClaudeUsageAccountKey(
+  env: NodeJS.ProcessEnv,
+  cwd: string,
+): string | undefined {
+  return claudeUsageAccountKey(env, readAccountProfile(env, cwd));
+}
+
+function claudeUsageAccountKey(
+  env: NodeJS.ProcessEnv,
+  profile: ReturnType<typeof readAccountProfile>,
+): string | undefined {
+  if (
+    env.CLAUDE_CODE_OAUTH_TOKEN ||
+    env.ANTHROPIC_API_KEY ||
+    env.ANTHROPIC_AUTH_TOKEN ||
+    env.ANTHROPIC_BASE_URL ||
+    env.CLAUDE_CODE_USE_BEDROCK ||
+    env.CLAUDE_CODE_USE_VERTEX ||
+    env.CLAUDE_CODE_USE_FOUNDRY
+  )
+    return undefined;
+  const accountUuid = profile?.accountUuid;
+  return accountUuid ? `anthropic:account:${accountUuid}` : undefined;
+}
+
 function profileAccount(
   account: AccountInfo,
-  profile: Awaited<ReturnType<typeof readAccountProfile>>,
+  profile: ReturnType<typeof readAccountProfile>,
 ): AccountInfo {
   if (
     (account.apiProvider ?? "firstParty") !== "firstParty" ||
@@ -350,7 +381,7 @@ export async function getClaudeProviderHealth(
     return isSignedIn(account)
       ? healthResult("ready", {
           ...accountFields(
-            profileAccount(account, await readAccountProfile(process.env)),
+            profileAccount(account, readAccountProfile(process.env)),
           ),
           installedVersion: version,
         })
@@ -504,6 +535,8 @@ export async function getClaudeProviderUsage(
     return { supported: true, usage: { status: "not_installed" } };
   }
   const args = probeArgs(env);
+  const profile = readAccountProfile(args.env, args.cwd);
+  const accountKey = claudeUsageAccountKey(args.env, profile);
   let probe: Awaited<ReturnType<typeof probeClaudeUsage>>;
   try {
     probe = await probeClaudeUsage(args);
@@ -513,6 +546,7 @@ export async function getClaudeProviderUsage(
       usage: {
         status: "error",
         message: error instanceof Error ? error.message : String(error),
+        accountKey,
         accountEmail: null,
         planLabel: null,
       },
@@ -522,7 +556,6 @@ export async function getClaudeProviderUsage(
   if (!isSignedIn(probe.account) || !usage.rate_limits_available) {
     return { supported: true, usage: { status: "unauthenticated" } };
   }
-  const profile = await readAccountProfile(args.env);
   const account = profileAccount(probe.account, profile);
   if (usage.rate_limits === null) {
     return {
@@ -530,6 +563,12 @@ export async function getClaudeProviderUsage(
       usage: {
         status: "error",
         message: "Claude Code could not read this account's plan usage.",
+        accountKey:
+          profile?.emailAddress &&
+          profile.emailAddress.toLowerCase() !==
+            probe.account.email?.toLowerCase()
+            ? undefined
+            : accountKey,
         ...accountFields(account),
       },
     };

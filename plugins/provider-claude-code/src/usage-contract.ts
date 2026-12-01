@@ -90,6 +90,7 @@ export const usageResourceListSchema = z.object({
   resources: z.array(usageResourceSchema),
 });
 export const usageMeasurementSchema = z.object({
+  refreshError: z.string().min(1).optional(),
   accountKey: usageAccountKeySchema,
   observedAt: z
     .number()

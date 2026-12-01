@@ -98,12 +98,14 @@ const providerRateLimitWindowSchema = z.object({
   label: z.string().min(1).nullable(),
   status: providerRateLimitStatusSchema,
   resetsAtMs: z.number().int().nonnegative().nullable(),
+  usedPercent: z.number().min(0).max(100).optional(),
 });
 export type ProviderRateLimitWindow = z.infer<
   typeof providerRateLimitWindowSchema
 >;
 
 export const providerRateLimitStateSchema = z.object({
+  accountKey: z.string().min(1).optional(),
   providerId: z.string().min(1),
   status: providerRateLimitStatusSchema,
   kind: z.enum(["subscription-window", "credits", "spend-control", "unknown"]),

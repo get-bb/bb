@@ -4405,6 +4405,83 @@ describe("bridge", () => {
     }
   });
 
+  it.each([false, true])(
+    "tags session usage with the effective profile (relative config: %s)",
+    async (relativeConfig) => {
+      const root = mkdtempSync(join(process.cwd(), ".task-usage-account-"));
+      tempDirs.push(root);
+      const processHome = join(root, "bridge-home");
+      const sessionHome = join(root, "session-home");
+      const sessionCwd = join(root, "workspace");
+      const profile = relativeConfig
+        ? join(sessionCwd, "profile")
+        : sessionHome;
+      for (const directory of [processHome, sessionHome, sessionCwd, profile]) {
+        mkdirSync(directory, { recursive: true });
+      }
+      writeFileSync(
+        join(processHome, ".claude.json"),
+        JSON.stringify({
+          oauthAccount: { accountUuid: "11111111-1111-4111-8111-111111111111" },
+        }),
+      );
+      writeFileSync(
+        join(profile, ".claude.json"),
+        JSON.stringify({
+          oauthAccount: { accountUuid: "22222222-2222-4222-8222-222222222222" },
+        }),
+      );
+      vi.stubEnv("HOME", processHome);
+      vi.stubEnv("CLAUDE_CONFIG_DIR", "");
+      const bridge = createBridgeJsonRpcTestHarness(handleLine);
+      const queries: ControlledClaudeQuery[] = [];
+      queryMock.mockImplementation(() => {
+        const query = createControlledClaudeQuery();
+        queries.push(query);
+        return query;
+      });
+      const threadId = `thread-usage-account-${relativeConfig}`;
+      try {
+        bridge.sendRequest(1, "thread/start", {
+          threadId,
+          cwd: sessionCwd,
+          instructionMode: "append",
+          options: {
+            ...canonicalOptions({}),
+            envVars: {
+              HOME: sessionHome,
+              ...(relativeConfig ? { CLAUDE_CONFIG_DIR: "profile" } : {}),
+            },
+          },
+        });
+        await bridge.waitForResponse(1);
+        queries[0]!.emit({
+          type: "rate_limit_event",
+          uuid: randomUUID(),
+          session_id: threadId,
+          rate_limit_info: { status: "allowed", utilization: 0.46 },
+        });
+        await vi.waitFor(() => {
+          expect(
+            assembleCapturedThreadEvents(bridge.messages, "claude-code"),
+          ).toContainEqual(
+            expect.objectContaining({
+              type: "provider/rateLimits/updated",
+              rateLimits: expect.objectContaining({
+                accountKey:
+                  "anthropic:account:22222222-2222-4222-8222-222222222222",
+              }),
+            }),
+          );
+        });
+        await stopBridgeThread({ bridge, queries, threadId });
+      } finally {
+        queries[0]?.finish();
+        bridge.restore();
+      }
+    },
+  );
+
   it("includes captured Claude stderr when the SDK stream fails", async () => {
     const bridge = createBridgeJsonRpcTestHarness(handleLine);
     const queries: ControlledClaudeQuery[] = [];
