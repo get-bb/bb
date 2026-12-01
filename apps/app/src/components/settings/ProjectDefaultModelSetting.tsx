@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import type { ProjectDefaultModel, ProjectExecutionDefaults } from "@bb/domain";
 import type { ExperimentalProviderModelPickerValue } from "@get-bb/plugin-sdk";
 import { Button } from "@bb/shared-ui/button";
+import { Icon } from "@bb/shared-ui/icon";
 import { PluginProviderModelPicker } from "@/components/plugin/PluginProviderModelPicker";
 import { useUpdateProject } from "@/hooks/mutations/project-mutations";
 import { useSystemExecutionOptions } from "@/hooks/queries/system-queries";
@@ -149,8 +150,9 @@ export function ProjectDefaultModelSetting({
       {defaultModel === null && !isChoosing ? (
         <Button
           type="button"
-          variant="outline"
+          variant="ghost"
           size="sm"
+          className="px-1"
           disabled={updateProject.isPending}
           onClick={handleSetDefault}
         >
@@ -160,8 +162,9 @@ export function ProjectDefaultModelSetting({
       {unavailable && !isChoosing ? (
         <Button
           type="button"
-          variant="outline"
+          variant="ghost"
           size="sm"
+          className="px-1"
           disabled={updateProject.isPending}
           onClick={() => setIsChoosing(true)}
         >
@@ -172,11 +175,13 @@ export function ProjectDefaultModelSetting({
         <Button
           type="button"
           variant="ghost"
-          size="sm"
+          size="icon"
+          className="size-7 text-subtle-foreground"
+          aria-label="Clear default model"
           disabled={updateProject.isPending}
           onClick={() => save(null)}
         >
-          Clear
+          <Icon name="X" className="size-3.5" />
         </Button>
       ) : null}
     </ProjectDefaultRow>
