@@ -30,7 +30,7 @@ import {
   retryTurnRequestSchema,
   type SendMessageRequest,
 } from "@bb/server-contract";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../../src/errors.js";
 import { requestQueuedMessageDispatch } from "../../../src/services/threads/queued-message-dispatch.js";
 import {
@@ -148,6 +148,15 @@ const MAX_PLUGIN_WAITS_PER_MESSAGE = 1;
 const DISPATCH_REQUEUE_PACING_MS = 1_050;
 const LIMITER_PLUGIN_ID = "limiter";
 const HOLDING_PLUGIN_ID = "drafts-like";
+
+const lateChanges = new Map<string, { count: number; example: string }>();
+let quiesceCount = 0;
+
+export function reportLateChanges(file: string): void {
+  process.stderr.write(
+    `LATE-CHANGES ${file} quiesces=${quiesceCount} late=${[...lateChanges.values()].reduce((sum, entry) => sum + entry.count, 0)} ${JSON.stringify([...lateChanges].map(([signature, entry]) => ({ signature, ...entry })))}`,
+  );
+}
 
 function hasPendingIoRequest(): boolean {
   return process
@@ -824,6 +833,19 @@ class Run {
         last = next;
       }
     }
+    if (process.platform !== "win32") return;
+    quiesceCount += 1;
+    const resources = process.getActiveResourcesInfo().filter((name) => name !== "PipeWrap").sort().join(",");
+    const startedAt = performance.now();
+    await sleep(20);
+    const after = this.fingerprint();
+    if (after !== last) {
+      const signature = `at-settle:[${resources}]`;
+      const entry = lateChanges.get(signature) ?? { count: 0, example: "" };
+      entry.count += 1;
+      if (entry.example === "") entry.example = `${last} => ${after} within ${Math.round(performance.now() - startedAt)}ms; outcomes ${this.outcomes.map((outcome) => `${outcome.label}:${outcome.settled}`).join(",")}`;
+      lateChanges.set(signature, entry);
+    }
   }
 
   enabledActions(): Action[] {
@@ -1349,17 +1371,13 @@ export function describeInterleavings(
     vi.restoreAllMocks();
   });
 
+  afterAll(() => reportLateChanges(title));
+
   describe(title, () => {
     it.each(scenarios.map((scenario) => [scenario.name, scenario] as const))(
       "%s",
       async (_name, scenario) => {
-        const failures: FailedOrdering[] = [];
-        let orderings = 0;
-        for (let round = 0; round < (process.platform === "win32" ? 20 : 1); round += 1) {
-          const explored = await exploreOrderings(scenario);
-          failures.push(...explored.failures);
-          orderings += explored.orderings;
-        }
+        const { failures, orderings } = await exploreOrderings(scenario);
         expect(
           failures.map(
             (failure) =>
@@ -1368,7 +1386,7 @@ export function describeInterleavings(
           `${failures.length} of ${orderings} orderings failed`,
         ).toEqual([]);
       },
-      6_000_000,
+      600_000,
     );
   });
 }
