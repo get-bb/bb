@@ -263,7 +263,6 @@ export const pluginSdkAppImplementation = {
   experimental_THREAD_INFO_SECTION_GROUPS,
   experimental_useSidebarThreadSplit: useSidebarThreadSplit,
   experimental_useExperiment: useExperiment,
-  experimental_useThreadContextKind: useThreadContextKind,
   experimental_useThreadExtensionState: usePluginThreadExtensionState,
   experimental_useSidebarNavigation: useSidebarNavigation,
   experimental_useSidebarNavigationSplit: useSidebarNavigationSplit,
@@ -289,4 +288,5 @@ export const pluginSdkAppImplementation = {
 
 export const retiredPluginSdkAppMembers = {
   experimental_useSidebarThreadPullRequest: useSidebarThreadPullRequest,
+  experimental_useThreadContextKind: useThreadContextKind,
 };

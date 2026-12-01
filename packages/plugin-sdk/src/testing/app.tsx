@@ -127,7 +127,6 @@ import {
   type ExperimentalTimelineViewport,
   type ExperimentalThreadHeaderTitleRegistration,
   type ExperimentalThreadContextCardRowRegistration,
-  type ExperimentalThreadContextKind,
   type ExperimentalThreadContextCardRowProps,
   type ExperimentalPanelTabIconProps,
   type ExperimentalPanelTabs,
@@ -416,7 +415,6 @@ interface SlotEnv {
   environmentStates: ReadonlyMap<string, ExperimentalEnvironmentState>;
   threadStorageFiles: ReadonlyMap<string, ExperimentalThreadStorageFilesState>;
   experiments: ReadonlySet<string>;
-  threadContextKind: ExperimentalThreadContextKind;
   threadExtensionStates: Readonly<
     Record<string, Readonly<Record<string, unknown>>>
   >;
@@ -1883,9 +1881,6 @@ const testPluginSdkApp = {
   experimental_useExperiment(key): boolean {
     return useSlotEnv("experimental_useExperiment").experiments.has(key);
   },
-  experimental_useThreadContextKind(): ExperimentalThreadContextKind {
-    return useSlotEnv("experimental_useThreadContextKind").threadContextKind;
-  },
   experimental_useThreadExtensionState(threadId, kind): unknown {
     return (
       useSlotEnv("experimental_useThreadExtensionState").threadExtensionStates[
@@ -2744,8 +2739,6 @@ export interface RenderSlotOptions<
   >;
   /** Experiment keys `experimental_useExperiment()` reports as on. Omitted → none. */
   experiments?: readonly string[];
-  /** What `experimental_useThreadContextKind()` reports. Omitted → `banner`. */
-  threadContextKind?: ExperimentalThreadContextKind;
   /**
    * What `experimental_useThreadExtensionState(threadId, kind)` reports,
    * keyed by thread id and then by the kind's local name. Omitted → null for
@@ -3818,7 +3811,6 @@ export function renderSlot<
     environmentStates,
     threadStorageFiles,
     experiments: new Set(options.experiments ?? []),
-    threadContextKind: options.threadContextKind ?? "banner",
     threadExtensionStates: options.threadExtensionStates ?? {},
     sidebarRowStatuses,
     sidebarShortcuts,

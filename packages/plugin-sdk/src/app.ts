@@ -342,9 +342,6 @@ export { experimental_threadDisplayTitle } from "./thread-display-title.js";
 export const experimental_useExperiment = runtimeFunction(
   "experimental_useExperiment",
 );
-export const experimental_useThreadContextKind = runtimeFunction(
-  "experimental_useThreadContextKind",
-);
 export const experimental_usePanelTabs = runtimeFunction(
   "experimental_usePanelTabs",
 );

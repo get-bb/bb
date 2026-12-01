@@ -347,8 +347,6 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "ExperimentalThreadContextCardRowRegistration",
           "ExperimentalThreadContextCardSectionRegistration",
           "ExperimentalThreadContextCardProps",
-          "experimental_useThreadContextKind",
-          "ExperimentalThreadContextKind",
           "experimental_ThreadContextCardRow",
           "ExperimentalThreadContextCardRowProps",
         ],

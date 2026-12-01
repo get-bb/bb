@@ -2272,11 +2272,13 @@ export type ExperimentalThreadContextItemCard =
  * One piece of thread context, such as the parent thread or a pull request,
  * that bb places on the thread's surfaces. Register the parts you draw:
  * `banner` for the context row above the composer, `card` for the thread
- * context card at the pane's upper right, or both. bb shows the banner part
- * in panes whose thread context kind is `banner` (see
- * {@link PluginSdkApp.experimental_useThreadContextKind}), and also in `card`
- * panes when the item has no card part. The card part mounts wherever the
- * card does. The host mounts each component in its own crash boundary.
+ * context card at the pane's upper right, or both. A pane uses the card when
+ * the thread is open as a page in a pane wide enough to fit it beside the
+ * transcript, never on a phone or inside a panel; other panes use the context
+ * row. bb shows the banner part in panes that use the context row, and also
+ * in panes that use the card when the item has no card part. The card part
+ * mounts wherever the card does. The host mounts each component in its own
+ * crash boundary.
  */
 export interface ExperimentalThreadContextItemRegistration {
   /**
@@ -2563,19 +2565,12 @@ export interface ExperimentalThreadContextCardProps {
 }
 
 /**
- * How a thread pane shows its thread context: `banner` in the context row
- * above the composer, `card` in the thread context card at the pane's
- * upper-right. bb picks one per pane.
- */
-export type ExperimentalThreadContextKind = "banner" | "card";
-
-/**
  * A row in the thread context card at a thread pane's upper-right, below the
  * header, beside bb's own rows; the card's counterpart of
  * `experimental_threadInfoRow`. Render one or more
  * `experimental_ThreadContextCardRow` elements, or null to show nothing for
  * this thread. bb draws the card and places it, and mounts rows only in panes
- * whose thread context kind is `card`. The card never shows on a phone (a
+ * that use the card. The card never shows on a phone (a
  * compact viewport with a coarse pointer) or for a thread shown inside a
  * panel; to reach those, register an `experimental_threadContextItem` with
  * this row as its card part and a banner part, or an
@@ -6453,16 +6448,6 @@ export interface PluginSdkApp {
    * docs/api_to_audit.md.
    */
   experimental_useExperiment(key: string): boolean;
-  /**
-   * How the thread pane the calling component renders in shows its thread
-   * context (see {@link ExperimentalThreadContextKind}); `banner` outside a
-   * thread pane. To keep thread context out of the banner where the card
-   * shows it, register an `experimental_threadContextItem` with `banner` and
-   * `card` parts instead of reading this in `useVisible`. Read it to draw
-   * differently by kind.
-   * Experimental: see docs/api_to_audit.md.
-   */
-  experimental_useThreadContextKind(): ExperimentalThreadContextKind;
   /**
    * The latest state the calling plugin's provider bridge emitted for one of
    * its declared extension kinds on a thread (`kind` is the local name from

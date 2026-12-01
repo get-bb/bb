@@ -76,9 +76,24 @@ function DeploysSection({ threadId }: ExperimentalThreadContextCardProps) {
 ```
 
 A legacy `experimental_threadContextSegment` has no card part, so it keeps
-showing in both kinds. Move it into an item with a card part rather than
-checking `experimental_useThreadContextKind()` in its `useVisible`; in a
-`card` pane bb then skips the banner part's `useVisible` entirely.
+showing in both kinds. Move it into an item with a card part; in a `card` pane
+bb then skips the banner part's `useVisible` entirely.
+
+`experimental_useThreadContextKind()` is retired. Plugins that still import it
+build and run, with a build warning. A segment that returned false from
+`useVisible` while the kind was `card` becomes an item: move `summary`,
+`action`, `details` and `useVisible` (without the kind check) into `banner`,
+and the matching card row or section component into `card`:
+
+```tsx
+app.slots.experimental_threadContextItem({
+  id: "deploys",
+  title: "Deploys",
+  group: "4_deploys",
+  banner: { summary: DeploySummary, useVisible: useDeploysVisible },
+  card: { row: DeployCardRow },
+});
+```
 
 ## Segment focus and related threads
 

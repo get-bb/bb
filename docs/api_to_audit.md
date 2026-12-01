@@ -4116,13 +4116,14 @@ Requires SDK 0.6.205.
 - **Plugin callers:** none in-repo; 33 community folders ship their own fuzzy search.
 - **Stabilization:** decide whether a `limit` and match positions (for highlighting) belong in the result. Then rename project-wide and remove this entry.
 
-## `app.slots.experimental_threadContextCardRow` / `app.slots.experimental_threadContextCardSection` / `experimental_ThreadContextCardRow` / `experimental_useThreadContextKind` (`@get-bb/plugin-sdk/app`)
+## `app.slots.experimental_threadContextCardRow` / `app.slots.experimental_threadContextCardSection` / `experimental_ThreadContextCardRow` (`@get-bb/plugin-sdk/app`)
 
-A thread pane shows its thread context one of two ways, its
-`ExperimentalThreadContextKind`: `banner`, the context row above the composer,
-or `card`, the thread context card at the pane's upper-right.
-`experimental_useThreadContextKind()` returns the kind of the pane the calling
-component renders in, `banner` outside a thread pane. A pane is `card` for a
+A thread pane shows its thread context one of two ways, its kind: `banner`,
+the context row above the composer, or `card`, the thread context card at the
+pane's upper-right. Core reads it with `useThreadContextKind`
+(`apps/app/src/components/plugin/thread-context-card-pane.ts`), `banner`
+outside a thread pane; plugins no longer read it (see the retired
+`experimental_useThreadContextKind` runtime member). A pane is `card` for a
 thread opened as a page whose pane is wide enough to fit the card beside the transcript (the `card` layout
 `ThreadContextCard` measures), except on phones (a compact
 viewport with a coarse pointer, the rule `MessageActionBar` uses). A narrower
@@ -6131,6 +6132,10 @@ to `composer`.
 ## Retired composer renderer `view` and `key` runtime members
 
 `ExperimentalComposerRendererApi.view`, `.key` and the `ExperimentalComposerView` type are gone from `@get-bb/plugin-sdk/app`, the Plugin Guide and the authoring docs: inside a composer box `useComposer().scope` and `.key` are bound to the box's host and carry the same values, and the bundled composer reads them there. `ComposerBox` still puts `view` and `key` on the renderer object (`RetiredComposerRendererMembers`), and `composer-contract.test.tsx` checks that they match `useComposer()` on every surface. The removal gate is met: the named caller, smsunarto/bb-plugins' t3-composer fork, no longer reads `renderer.key` or `renderer.view`, and the November 2026 scan of 503 community repositories finds no other reader. The runtime members can go.
+
+## Retired `experimental_useThreadContextKind` runtime member
+
+`experimental_useThreadContextKind()` and its `ExperimentalThreadContextKind` type are gone from `@get-bb/plugin-sdk/app`, the testing harness (`threadContextKind` option), the Plugin Guide and the authoring docs. Its one purpose was letting a context segment hide in `useVisible` while the pane showed the same content in the thread context card; thread context items (`app.slots.experimental_threadContextItem`) do that placement in the host, which leaves the banner part out of `card` panes without running its `useVisible`. The core binding (`apps/app/src/lib/core-plugin-sdk-app.ts`) no longer exports it; core keeps `useThreadContextKind` for item placement. The app installs it in `retiredPluginSdkAppMembers` (`apps/app/src/lib/plugin-sdk-app-impl.tsx`) with unchanged behavior, and `RETIRED_PLUGIN_SDK_APP_EXPORTS` (`packages/plugin-build/src/build-plugin-app.ts`) keeps it in the runtime shim with a build warning naming the item registration. Callers in the November 2026 community scan: nickcox/highwater (`ContextRow.tsx`) and koenvg/bb-plugins (`bb-plugin-changes`), both hiding a segment in `card` panes, and kalindudc/bb-marketplace's tavern, which found the kind unreliable (`card` while the card is collapsed) and reads the card's DOM instead; wy3z/bb-cursor-suite and vburojevic/bb-plugin-iris also reference it. Remove the runtime member and the shim entry after they migrate to items.
 
 ## Retired `experimental_useSidebarThreadPullRequest` runtime member
 
