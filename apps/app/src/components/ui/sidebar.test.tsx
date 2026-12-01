@@ -30,6 +30,7 @@ import {
   buildBridgeInjectionScript,
   type NativeCapability,
 } from "@bb/mobile-bridge";
+import { CompactSecondaryPanelShelf } from "@/components/secondary-panel/CompactSecondaryPanelShelf";
 import { resetNativeShellForTests } from "@/lib/native-shell/native-shell";
 
 function installNativeShell(
@@ -617,6 +618,29 @@ function settleMobileRealization() {
   act(() => {
     vi.advanceTimersByTime(MOBILE_REALIZE_TIMEOUT_MS);
   });
+}
+
+function SidebarWithShelf({ shelfOpen }: { shelfOpen: boolean }) {
+  return (
+    <>
+      <CompactViewportOverrideProvider isCompactViewport>
+        <SidebarProvider>
+          <Sidebar>Sidebar content</Sidebar>
+          <SidebarInset>
+            <SidebarTrigger />
+            <div data-sidebar-swipe-selectable>Selectable message prose</div>
+          </SidebarInset>
+        </SidebarProvider>
+      </CompactViewportOverrideProvider>
+      <CompactSecondaryPanelShelf
+        open={shelfOpen}
+        onClose={() => {}}
+        srLabel="Right panel"
+      >
+        <div />
+      </CompactSecondaryPanelShelf>
+    </>
+  );
 }
 
 function renderCompactSidebarHarness() {
@@ -1776,6 +1800,57 @@ describe("mobile sidebar shelf release physics", () => {
     });
 
     expect(getMobilePanel()?.dataset.state).toBe("closed");
+    expect(hapticMessages(postMessage)).toHaveLength(1);
+  });
+
+  it("finishes a backdrop close when the right panel opens programmatically during its settle", () => {
+    vi.useFakeTimers();
+    const view = render(<SidebarWithShelf shelfOpen={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Toggle Sidebar" }));
+    settleMobileToggle();
+    expect(getMobilePanel()?.dataset.state).toBe("open");
+    const backdrop = screen.getByTestId("sidebar-mobile-backdrop");
+
+    fireTouch(backdrop, "touchstart", createTouch(370, 160));
+    vi.advanceTimersByTime(16);
+    fireTouch(window, "touchmove", createTouch(300, 160));
+    vi.advanceTimersByTime(16);
+    fireTouch(window, "touchmove", createTouch(200, 160));
+    vi.advanceTimersByTime(8);
+    fireTouchEnd(window, createTouch(190, 160));
+    act(() => {
+      vi.advanceTimersByTime(40);
+    });
+    view.rerender(<SidebarWithShelf shelfOpen />);
+    settleMobileToggle();
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+
+    expect(getMobilePanel()?.dataset.state).toBe("closed");
+    expect(backdrop.style.opacity).toBe("");
+    expect(getShelfInsetTranslate()).toBe("");
+  });
+
+  it("keeps an opening swipe's ownership when the right panel closes because the sidebar opened", () => {
+    vi.useFakeTimers();
+    const postMessage = vi.fn();
+    installNativeShell(["haptic"], postMessage);
+    const view = render(<SidebarWithShelf shelfOpen />);
+    const prose = screen.getByText("Selectable message prose");
+
+    fireTouch(prose, "touchstart", createTouch(40, 160));
+    vi.advanceTimersByTime(16);
+    fireTouch(window, "touchmove", createTouch(140, 160));
+    view.rerender(<SidebarWithShelf shelfOpen={false} />);
+    vi.advanceTimersByTime(16);
+    fireTouch(window, "touchmove", createTouch(240, 160));
+    vi.advanceTimersByTime(8);
+    fireTouchEnd(window, createTouch(250, 160));
+    settleMobileToggle();
+
+    expect(getMobilePanel()?.dataset.state).toBe("open");
+    expect(getShelfInsetTranslate()).toBe("");
     expect(hapticMessages(postMessage)).toHaveLength(1);
   });
 

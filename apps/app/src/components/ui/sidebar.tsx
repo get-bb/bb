@@ -25,9 +25,9 @@ import {
 } from "./gesture-dom.js";
 import {
   claimPageGesture,
-  markPageGestureCommit,
+  markPageGestureInFlight,
   ownsPageGesture,
-  isPageGestureCommitting,
+  isPageGestureInFlight,
   type PageGestureToken,
 } from "./page-gesture-owner.js";
 import { useHorizontalDismissDrag } from "./use-horizontal-dismiss-drag.js";
@@ -1238,7 +1238,7 @@ const SidebarInset = React.forwardRef<
   const recoverInterruptedMobileSwipe = React.useCallback(() => {
     clearSwipeSession();
     clearMobileDragSettleTimeout();
-    markPageGestureCommit(claimPageGesture());
+    markPageGestureInFlight(claimPageGesture());
     flushSync(() => {
       setSuppressMobileCloseAnimation(true);
       setOpenMobile(false);
@@ -1308,7 +1308,6 @@ const SidebarInset = React.forwardRef<
           setSuppressMobileOpenAnimation(true);
           clearSidebarMobileDragStyles();
         } else {
-          markPageGestureCommit(token);
           flushSync(() => {
             setSuppressMobileCloseAnimation(true);
             setOpenMobile(false);
@@ -1374,7 +1373,7 @@ const SidebarInset = React.forwardRef<
         session.isDragging = true;
         session.token = claimPageGesture();
         clearMobileDragSettleTimeout();
-        markPageGestureCommit(session.token);
+        markPageGestureInFlight(session.token);
         flushSync(() => {
           setSuppressMobileOpenAnimation(true);
           setSuppressMobileCloseAnimation(false);
@@ -1764,7 +1763,7 @@ const SidebarInset = React.forwardRef<
   React.useLayoutEffect(() => {
     if (renderedOpenMobileRef.current === openMobile) return;
     renderedOpenMobileRef.current = openMobile;
-    if (isPageGestureCommitting()) return;
+    if (isPageGestureInFlight()) return;
     claimPageGesture();
     clearMobileDragSettleTimeout();
     clearSidebarMobileDragStyles();
