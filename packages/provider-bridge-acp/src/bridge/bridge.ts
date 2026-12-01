@@ -185,6 +185,10 @@ import {
   runAcpDynamicToolMcpServer,
   type AcpMcpServerConfig,
 } from "./tool-proxy-mcp.js";
+import {
+  readWorkspaceMcpServers,
+  type AcpSessionMcpServer,
+} from "./workspace-mcp-servers.js";
 
 interface AcpSessionPolicy {
   permissionMode: "accept-edits" | "full";
@@ -605,12 +609,36 @@ async function ensureDynamicToolBridge(): Promise<AcpDynamicToolBridge> {
   return dynamicToolBridgePromise;
 }
 
-async function buildSessionMcpServers(
+async function buildSessionMcpServers(args: {
+  params: AcpSessionParams;
+  env: NodeJS.ProcessEnv;
+  capabilities: AcpAgentCapabilities;
+  warn: (summary: string) => void;
+}): Promise<AcpSessionMcpServer[]> {
+  const workspaceServers = await readWorkspaceMcpServers({
+    cwd: args.params.cwd,
+    env: args.env,
+    capabilities: args.capabilities.mcp,
+    reservedNames: new Set([ACP_BRIDGE_MCP_SERVER_NAME]),
+    warn: args.warn,
+  });
+  if (workspaceServers.length > 0) {
+    process.stderr.write(
+      `acp bridge: passing ${workspaceServers.length} workspace MCP servers for thread "${args.params.threadId}" (${workspaceServers.map((server) => server.name).join(", ")})\n`,
+    );
+  }
+  const bridgeServer = await buildDynamicToolMcpServer(args.params);
+  return bridgeServer === null
+    ? workspaceServers
+    : [bridgeServer, ...workspaceServers];
+}
+
+async function buildDynamicToolMcpServer(
   params: AcpSessionParams,
-): Promise<AcpMcpServerConfig[]> {
+): Promise<AcpMcpServerConfig | null> {
   const dynamicTools = params.dynamicTools ?? [];
   if (dynamicTools.length === 0) {
-    return [];
+    return null;
   }
   const bridge = await ensureDynamicToolBridge();
   const config = buildAcpMcpServerConfig({
@@ -626,7 +654,7 @@ async function buildSessionMcpServers(
   process.stderr.write(
     `acp bridge: built "${config.name}" session MCP config for thread "${params.threadId}" (${dynamicTools.length} tools)\n`,
   );
-  return [config];
+  return config;
 }
 
 const ACP_DEFAULT_MODEL: AvailableModel = {
@@ -2670,7 +2698,16 @@ async function startAgentSession(
     }
     session.supportsLoadSession =
       supportsLoadSession || capabilities.session.resume;
-    const mcpServers = await buildSessionMcpServers(params);
+    const mcpServers = await buildSessionMcpServers({
+      params,
+      env: childEnv,
+      capabilities,
+      warn: (summary) =>
+        emitStartNotification(ACP_WARNING_METHOD, {
+          threadId: bbThreadId,
+          summary,
+        }),
+    });
 
     let sessionId: string | undefined;
     let loadedConfigOptions: readonly AcpConfigOption[] | undefined;

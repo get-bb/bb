@@ -118,6 +118,19 @@ without asking. BB sends an agent's allow-always option only when the agent
 offers no allow-once option, so agents do not write the grant to
 their global config, and a new thread asks again.
 
+Every ACP thread also gets the MCP servers in the workspace's `.mcp.json`, the
+file Claude Code reads. bb reads it from the thread's directory when the session
+starts, resumes, or forks and passes its servers to the agent in `session/new`,
+`session/load`, `session/resume`, or `session/fork` next to `bb-bridge`.
+`${VAR}` and `${VAR:-default}` in a server's command, args, env, URL, and headers
+expand from the agent's environment; a server that references an unset
+variable without a default is skipped. A relative command is resolved against
+the workspace and `PATH`. Stdio servers are always passed; `http` and `sse`
+servers only when the agent advertises that MCP transport. A server named
+`bb-bridge` is skipped. Each skipped server, and a file bb cannot read or
+parse, shows as a provider warning in the thread. Edits apply when the next ACP
+session starts.
+
 OpenCode, Grok Build, and Antigravity ACP support the core `bb thread compact`
 command; fx ACP does not expose compatible compaction (fx answers `/compact` with a summary but keeps the context). Check the actual agent's capabilities
 before attempting provider-specific recovery.

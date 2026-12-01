@@ -159,6 +159,7 @@ const systemPromptCapability = process.env.FAKE_ACP_SYSTEM_PROMPT === "1";
 const agentMeta = process.env.FAKE_ACP_AGENT_META
   ? JSON.parse(process.env.FAKE_ACP_AGENT_META)
   : undefined;
+const mcpHttpCapability = process.env.FAKE_ACP_MCP_HTTP === "1";
 const additionalDirectories =
   process.env.FAKE_ACP_ADDITIONAL_DIRECTORIES === "1";
 const forkReuseSourceId = process.env.FAKE_ACP_FORK_REUSE_SOURCE_ID === "1";
@@ -1163,6 +1164,7 @@ async function handleMessage(message) {
             loadSession,
             promptCapabilities: { image: false },
             ...(agentMeta === undefined ? {} : { _meta: agentMeta }),
+            ...(mcpHttpCapability ? { mcpCapabilities: { http: true } } : {}),
             ...(forkSession ||
             resumeSession ||
             closeSession ||

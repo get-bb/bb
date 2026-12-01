@@ -1,6 +1,7 @@
 import {
   chmodSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -2572,6 +2573,88 @@ describe("acp bridge", () => {
       { reasoningEffort: "high", description: "High reasoning effort" },
       { reasoningEffort: "xhigh", description: "Extra high reasoning effort" },
       { reasoningEffort: "max", description: "Maximum reasoning effort" },
+    ]);
+  });
+
+  it("passes the workspace .mcp.json servers alongside bb-bridge at session/new", async () => {
+    const serverPath = join(workspaceDir, "tools", "workspace-mcp");
+    mkdirSync(dirname(serverPath));
+    writeFileSync(serverPath, "#!/bin/sh\n", { mode: 0o755 });
+    writeFileSync(
+      join(workspaceDir, ".mcp.json"),
+      JSON.stringify({
+        mcpServers: {
+          local: {
+            command: "./tools/workspace-mcp",
+            args: ["--token", "${WORKSPACE_MCP_TOKEN}"],
+            env: { MODE: "${WORKSPACE_MCP_MODE:-quiet}" },
+          },
+          pending: { command: "./tools/not-built-yet" },
+          docs: {
+            type: "http",
+            url: "https://mcp.example.test/${WORKSPACE_MCP_TOKEN}",
+            headers: { Authorization: "Bearer ${WORKSPACE_MCP_TOKEN}" },
+          },
+          events: { type: "sse", url: "https://mcp.example.test/sse" },
+          unset: { command: "node", args: ["${WORKSPACE_MCP_MISSING}"] },
+          [ACP_BRIDGE_MCP_SERVER_NAME]: { command: "node" },
+        },
+      }),
+    );
+    const { providerThreadId } = await startThread({
+      envVars: { FAKE_ACP_MCP_HTTP: "1", WORKSPACE_MCP_TOKEN: "t0k" },
+      dynamicTools: [
+        {
+          name: "update_environment_directory",
+          description: "Move this thread to another environment directory.",
+          inputSchema: { type: "object", properties: {} },
+        },
+      ],
+    });
+
+    sendTurnRequest("turn/start", providerThreadId, {
+      input: [{ type: "text", text: "echo-mcp-server-config", mentions: [] }],
+    });
+    await waitForTurnCompleted();
+
+    const configPrefix = "mcp-server-config:";
+    const configText = agentMessageTexts().find((text) =>
+      text.startsWith(configPrefix),
+    );
+    if (!configText) {
+      throw new Error("Fake ACP agent did not report MCP server config");
+    }
+    const [bridgeServer, ...workspaceServers] = JSON.parse(
+      configText.slice(configPrefix.length),
+    ) as { name: string }[];
+    expect(bridgeServer?.name).toBe(ACP_BRIDGE_MCP_SERVER_NAME);
+    expect(workspaceServers).toEqual([
+      {
+        name: "local",
+        command: serverPath,
+        args: ["--token", "t0k"],
+        env: [{ name: "MODE", value: "quiet" }],
+      },
+      {
+        name: "pending",
+        command: join(workspaceDir, "tools", "not-built-yet"),
+        args: [],
+        env: [],
+      },
+      {
+        type: "http",
+        name: "docs",
+        url: "https://mcp.example.test/t0k",
+        headers: [{ name: "Authorization", value: "Bearer t0k" }],
+      },
+    ]);
+    const configPath = join(workspaceDir, ".mcp.json");
+    expect(
+      threadEventsOfType("provider/warning").map((event) => event.summary),
+    ).toEqual([
+      `Skipped MCP server "events" from ${configPath}: the agent does not advertise sse MCP support`,
+      `Skipped MCP server "unset" from ${configPath}: environment variable WORKSPACE_MCP_MISSING is not set`,
+      `Skipped MCP server "${ACP_BRIDGE_MCP_SERVER_NAME}" from ${configPath}: name is reserved by bb`,
     ]);
   });
 

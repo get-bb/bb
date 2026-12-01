@@ -791,6 +791,10 @@ code execution and only works with a co-located daemon. The `customAcpAgents`
 key in `config.json` is no longer read. Known agents, OpenCode launch settings,
 and OpenCode Go usage are covered by the `acp-provider` skill.
 
+Every ACP agent, shipped or custom, also receives the MCP servers declared in
+the workspace's `.mcp.json` at session start, next to bb's own `bb-bridge`
+server; see the `acp-provider` skill for expansion and transport rules.
+
 Agents from the official ACP registry can be added in the same settings
 section or with `bb acp registry`, `bb acp add <agent-id>`, and
 `bb acp remove <agent-id>`. An added agent is a `customAgents` entry running
