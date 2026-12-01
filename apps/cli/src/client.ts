@@ -3,6 +3,7 @@ import {
   CALLER_THREAD_HEADER_NAME,
   CLI_REQUEST_HEADER_NAME,
 } from "@bb/config/app-surface";
+import { loadCliServerHeaders } from "@bb/config/cli";
 import type { Dispatcher } from "undici";
 import { resolveContextThreadId } from "./context-env.js";
 
@@ -12,7 +13,11 @@ export function cliFetch(
   input: RequestInfo | URL,
   init?: CliRequestInit,
 ): Promise<Response> {
-  return fetch(input, init);
+  const headers = new Headers(loadCliServerHeaders());
+  new Headers(init?.headers).forEach((value, name) => {
+    headers.set(name, value);
+  });
+  return fetch(input, { ...init, headers });
 }
 
 function cliSdkFetch(timeoutMs: number | undefined): typeof cliFetch {
