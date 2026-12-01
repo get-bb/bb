@@ -6,6 +6,7 @@ import type { HostPlatform } from "@bb/host-daemon-contract";
 import { Button } from "@bb/shared-ui/button";
 import { Icon } from "@bb/shared-ui/icon";
 import { cn } from "@bb/shared-ui/lib/utils";
+import { Skeleton } from "@bb/shared-ui/skeleton";
 import {
   ResourceOverflowMenu,
   ResourceRowDetailChevron,
@@ -88,6 +89,58 @@ interface MachineRowProps {
   machineProvider: SystemMachineProvider | null;
 }
 
+const MACHINE_ROW_CLASS =
+  "-mx-2 flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-2";
+const MACHINE_ROW_TEXT_CLASS = "min-w-0 flex-1 space-y-1";
+const MACHINE_ROW_NAME_LINE_CLASS = "flex min-w-0 items-center gap-1.5";
+const MACHINE_ROW_DETAIL_LINE_CLASS =
+  "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-subtle-foreground/75";
+const MACHINE_ROW_ACTIONS_CLASS = "flex shrink-0 items-center gap-1";
+
+function MachineRowSkeleton() {
+  return (
+    <SettingsRowList>
+      <SettingsRow>
+        <div
+          role="status"
+          aria-label="Loading machines"
+          data-machine-row-skeleton=""
+          className="flex min-w-0 flex-1 flex-col gap-2"
+        >
+          <div className={MACHINE_ROW_CLASS}>
+            <div className={MACHINE_ROW_TEXT_CLASS}>
+              <div className={MACHINE_ROW_NAME_LINE_CLASS}>
+                <span className="min-w-0 truncate text-sm font-medium">
+                  <Skeleton
+                    aria-hidden
+                    className="inline-block h-3 w-24 rounded-sm align-middle"
+                  />
+                </span>
+              </div>
+              <div className={MACHINE_ROW_DETAIL_LINE_CLASS}>
+                <span className="min-w-0 truncate">
+                  <Skeleton
+                    aria-hidden
+                    className="inline-block h-2.5 w-48 rounded-sm align-middle"
+                  />
+                </span>
+              </div>
+            </div>
+            <div
+              aria-hidden
+              inert
+              className={cn(MACHINE_ROW_ACTIONS_CLASS, "invisible")}
+            >
+              <ResourceOverflowMenu label="Machine actions" items={[]} />
+              <ResourceRowDetailChevron />
+            </div>
+          </div>
+        </div>
+      </SettingsRow>
+    </SettingsRowList>
+  );
+}
+
 export function MachineRowContent({
   host,
   isPrimary,
@@ -121,7 +174,10 @@ export function MachineRowContent({
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div
           data-machine-row
-          className="group group/machine -mx-2 flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-2 py-2 transition-colors hover:bg-state-hover focus-within:bg-state-hover"
+          className={cn(
+            MACHINE_ROW_CLASS,
+            "group group/machine cursor-pointer transition-colors hover:bg-state-hover focus-within:bg-state-hover",
+          )}
           onClick={(event) => {
             if (targetsResourceAction(event)) return;
             void navigate(detailPath);
@@ -132,8 +188,8 @@ export function MachineRowContent({
             aria-label={`Open ${host.name}`}
             className="flex min-w-0 flex-1 items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex min-w-0 items-center gap-1.5">
+            <div className={MACHINE_ROW_TEXT_CLASS}>
+              <div className={MACHINE_ROW_NAME_LINE_CLASS}>
                 <MachineLabel
                   host={host}
                   machineProvider={machineProvider}
@@ -144,7 +200,7 @@ export function MachineRowContent({
                 ) : null}
                 {showServerBadge ? <SettingsBadge>server</SettingsBadge> : null}
               </div>
-              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-subtle-foreground/75">
+              <div className={MACHINE_ROW_DETAIL_LINE_CLASS}>
                 <span className="inline-flex min-w-0 items-center gap-1.5">
                   <MachineStatusDot tone={machineStatusTone(host)} />
                   <span className="min-w-0 truncate">{connectionLabel}</span>
@@ -167,7 +223,7 @@ export function MachineRowContent({
               </div>
             </div>
           </Link>
-          <div className="flex shrink-0 items-center gap-1">
+          <div className={MACHINE_ROW_ACTIONS_CLASS}>
             <ResourceOverflowMenu
               label={`${host.name} actions`}
               items={machineActions({
@@ -428,11 +484,11 @@ export function MachinesSettingsSection() {
         <div
           className={cn(
             "rounded-lg border border-border bg-card px-4 py-3.5",
-            hasMachineRows && "py-2",
+            (hasMachineRows || hosts === undefined) && "py-2",
           )}
         >
           {hosts === undefined ? (
-            <p className="text-sm text-muted-foreground">Loading…</p>
+            <MachineRowSkeleton />
           ) : visibleHosts.length === 0 ? (
             <p className="text-sm text-subtle-foreground">No machines yet.</p>
           ) : (

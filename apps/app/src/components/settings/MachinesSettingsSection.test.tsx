@@ -312,6 +312,35 @@ describe("MachinesSettingsSection", () => {
     expect(screen.queryByText(sandboxHost.name)).toBeNull();
   });
 
+  it("holds the machine list's place with a row of the same layout while machines load", async () => {
+    vi.mocked(sdk.system.config).mockResolvedValue(systemConfig());
+    let resolveHosts: (hosts: Host[]) => void = () => undefined;
+    vi.mocked(sdk.hosts.list).mockReturnValue(
+      new Promise<Host[]>((resolve) => {
+        resolveHosts = resolve;
+      }),
+    );
+    stubSidebarBootstrapFetch();
+
+    renderSection();
+
+    const skeleton = await screen.findByRole("status", {
+      name: "Loading machines",
+    });
+    const loadingCardClass = skeleton.closest(".rounded-lg")?.className;
+    const skeletonRowClasses =
+      skeleton.firstElementChild?.className.split(" ") ?? [];
+    expect(skeletonRowClasses.length).toBeGreaterThan(0);
+
+    resolveHosts([primaryHost]);
+    await screen.findByText(primaryHost.name);
+    const row = document.querySelector("[data-machine-row]");
+    expect(row?.closest(".rounded-lg")?.className).toBe(loadingCardClass);
+    expect(row?.className.split(" ")).toEqual(
+      expect.arrayContaining(skeletonRowClasses),
+    );
+  });
+
   it("distinguishes the client-local daemon from the server machine", async () => {
     hostDaemon.localDaemonHostId = "host_remote";
     hostDaemon.platform = "linux";
