@@ -110,14 +110,6 @@ export const KNOWN_ACP_AGENTS: readonly AcpAgentDefinition[] = [
     providerInstallation: true,
     supportsManualCompaction: true,
     reasoningLevels: ["none", "low", "medium", "high", "xhigh", "max"],
-    primaryModels: [
-      "default",
-      "grok-4.7",
-      "claude-opus-5-5",
-      "gpt-5.6-sol",
-      "claude-fable-5-2",
-      "composer-2.5",
-    ],
     fork: "none",
     launch: {
       displayName: "Grok Build",

@@ -19,7 +19,6 @@ export interface AcpAgentDefinition {
   icon?: string;
   launch: AcpLaunchSpec;
   dialect?: string;
-  primaryModels?: readonly string[];
   visibility?: "always" | "installed";
   signInCommand?: string;
   installUrl?: string;

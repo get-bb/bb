@@ -313,14 +313,6 @@ describe("acpProviderDeclaration", () => {
     expect(byId.get("acp-opencode")?.capabilities.fork).toBe("tip");
     expect(byId.get("acp-grok")?.experimental_bridgeOptions).toMatchObject({
       acpDialect: "grok",
-      primaryModels: [
-        "default",
-        "grok-4.7",
-        "claude-opus-5-5",
-        "gpt-5.6-sol",
-        "claude-fable-5-2",
-        "composer-2.5",
-      ],
       acpLaunchSpec: {
         command: "grok",
         args: ["agent", "stdio"],
