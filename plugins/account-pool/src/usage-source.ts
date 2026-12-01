@@ -140,10 +140,16 @@ export function registerUsageSource(bb: BbPluginApi, hub: AccountPoolHub) {
             accountEmail: account.email,
             planLabel: plan?.label ?? null,
           };
+          const checkFailure = hub.usageCheckFailure(account.id);
           const error =
             (account.error === null
               ? null
               : "Usage could not be collected for this account. Try refreshing usage.") ??
+            (checkFailure === "rate-limited"
+              ? `${account.provider === "claude" ? "Anthropic" : "OpenAI"} is rate-limiting usage checks for this account.`
+              : checkFailure === "failed"
+                ? "Couldn’t check usage for this account."
+                : null) ??
             (account.observedAt === null
               ? "Usage has not been observed for this account."
               : null);

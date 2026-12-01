@@ -70,6 +70,23 @@ export interface AdapterUsageContext {
   now: () => number;
 }
 
+export type UsageRefreshResult =
+  { kind: "done" } | { kind: "failed"; retryAt: number | null };
+
+export async function failedUsageRefresh(
+  response: Response,
+  now: number,
+): Promise<UsageRefreshResult> {
+  await response.body?.cancel();
+  return {
+    kind: "failed",
+    retryAt:
+      response.status === 429
+        ? now + retryAfterMilliseconds(response.headers.get("retry-after"), now)
+        : null,
+  };
+}
+
 export interface ProviderAdapter {
   provider: PoolProvider;
   upstreamName: string;
@@ -99,7 +116,7 @@ export interface ProviderAdapter {
   refreshSecret(
     context: AdapterSecretContext,
   ): Promise<{ secret: AccountSecret; refreshed: boolean }>;
-  refreshUsage(context: AdapterUsageContext): Promise<void>;
+  refreshUsage(context: AdapterUsageContext): Promise<UsageRefreshResult>;
   errorResponse(
     status: number,
     message: string,

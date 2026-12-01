@@ -39,7 +39,12 @@ type ScenarioName =
   | "offline"
   | "authentication"
   | "missingProvider"
-  | "failedRefresh";
+  | "failedRefresh"
+  | "staleReset";
+
+function pastIso(hours: number): string {
+  return new Date(Date.now() - hours * 60 * 60_000).toISOString();
+}
 
 function futureIso(hours: number): string {
   return new Date(Date.now() + hours * 60 * 60_000).toISOString();
@@ -330,6 +335,40 @@ const scenarios: Record<
       ]),
     ],
   },
+  staleReset: {
+    machines: [
+      machine("source:account-pool", "Account Pooler", [
+        provider(
+          "current",
+          "claude-code",
+          measured("current@example.com", 16, "Ultra"),
+        ),
+        {
+          ...provider("stale", "claude-code", {
+            status: "ok",
+            accountEmail: "stale@example.com",
+            planLabel: "Ultra",
+            windows: [
+              {
+                label: "Weekly limit",
+                usedPercent: 83,
+                resetsAt: pastIso(54),
+                cost: null,
+              },
+              {
+                label: "Weekly · fable",
+                usedPercent: 0,
+                resetsAt: pastIso(54),
+                cost: null,
+              },
+            ],
+          }),
+          refreshError:
+            "Anthropic is rate-limiting usage checks for this account.",
+        },
+      ]),
+    ],
+  },
 };
 
 function storySnapshot(name: ScenarioName): UsageStoreSnapshot {
@@ -398,6 +437,8 @@ const descriptions: Record<ScenarioName, string> = {
   missingProvider: "The selected machine does not have the provider installed.",
   failedRefresh:
     "The latest refresh failed while cached measurements remain visible.",
+  staleReset:
+    "The last measurement predates its limits resetting and usage checks are failing.",
 };
 
 const storyRows: readonly { label: string; scenario: ScenarioName }[] = [
@@ -412,6 +453,7 @@ const storyRows: readonly { label: string; scenario: ScenarioName }[] = [
   { label: "authentication", scenario: "authentication" },
   { label: "missing provider", scenario: "missingProvider" },
   { label: "failed refresh", scenario: "failedRefresh" },
+  { label: "stale after reset", scenario: "staleReset" },
 ];
 
 function ScenarioRows({
