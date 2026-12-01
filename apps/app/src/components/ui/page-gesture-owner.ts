@@ -3,11 +3,11 @@ export type PageGestureToken = number & {
 };
 
 let currentToken = 0 as PageGestureToken;
-let committingToken: PageGestureToken | null = null;
+let inFlightToken: PageGestureToken | null = null;
 
 export function claimPageGesture(): PageGestureToken {
   currentToken = (currentToken + 1) as PageGestureToken;
-  committingToken = null;
+  inFlightToken = null;
   return currentToken;
 }
 
@@ -15,10 +15,10 @@ export function ownsPageGesture(token: PageGestureToken): boolean {
   return token === currentToken;
 }
 
-export function markPageGestureCommit(token: PageGestureToken): void {
-  if (ownsPageGesture(token)) committingToken = token;
+export function markPageGestureInFlight(token: PageGestureToken): void {
+  if (ownsPageGesture(token)) inFlightToken = token;
 }
 
-export function isPageGestureCommitting(): boolean {
-  return committingToken !== null && ownsPageGesture(committingToken);
+export function isPageGestureInFlight(): boolean {
+  return inFlightToken !== null && ownsPageGesture(inFlightToken);
 }

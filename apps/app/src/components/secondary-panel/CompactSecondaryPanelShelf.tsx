@@ -16,7 +16,7 @@ import { hasTextSelectionWithin } from "@/components/ui/gesture-dom";
 import {
   claimPageGesture,
   ownsPageGesture,
-  isPageGestureCommitting,
+  isPageGestureInFlight,
   type PageGestureToken,
 } from "@/components/ui/page-gesture-owner";
 import { useHorizontalDismissDrag } from "@/components/ui/use-horizontal-dismiss-drag";
@@ -241,7 +241,7 @@ export function CompactSecondaryPanelShelf({
   useLayoutEffect(() => {
     if (renderedOpenRef.current === open) return;
     renderedOpenRef.current = open;
-    if (isPageGestureCommitting()) return;
+    if (isPageGestureInFlight()) return;
     claimPageGesture();
     retireCloseSettle();
     retireOpenSettle();
