@@ -297,7 +297,8 @@ export function ProjectsSettingsSection() {
           <p className="text-sm text-destructive" role="alert">
             Couldn't load projects.
           </p>
-        ) : projects === undefined ? (
+        ) : projects === undefined ||
+          (hostsQuery.data === undefined && !hostsQuery.isError) ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : projects.length === 0 ? (
           <p className="text-sm text-subtle-foreground">
