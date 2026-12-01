@@ -15,6 +15,12 @@ import {
   listenToGesture,
   playGestureCommitHaptic,
 } from "./gesture-dom";
+import {
+  claimPageGesture,
+  markPageGestureCommit,
+  ownsPageGesture,
+  type PageGestureToken,
+} from "./page-gesture-owner";
 
 const DRAG_INTENT_PX = 12;
 const DRAG_SETTLE_MS = 220;
@@ -34,6 +40,7 @@ type DragSession = {
   progress: number;
   velocity: VelocityTracker;
   dragging: boolean;
+  token: PageGestureToken | null;
   target: Element | null;
   boundary: Element;
 };
@@ -41,6 +48,7 @@ type DragSession = {
 type DragProgress = {
   progress: number;
   settleMs: number | null;
+  token: PageGestureToken;
   width: number;
 };
 
@@ -50,7 +58,7 @@ type Options = {
   enabled: boolean;
   getInterruptedProgress?: () => number | null;
   getWidth: () => number;
-  onClear: () => void;
+  onClear: (token: PageGestureToken | null) => void;
   onDismiss: () => void;
   onProgress: (progress: DragProgress) => void;
   resetKey: string;
@@ -144,24 +152,31 @@ export function useHorizontalDismissDrag(options: Options) {
   const settle = React.useCallback(
     (
       progress: number,
-      session: DragSession,
+      token: PageGestureToken,
+      width: number,
       dismiss: boolean,
       settleMs: number,
     ) => {
       clearSettle();
       const current = optionsRef.current;
-      current.onProgress({ progress, settleMs, width: session.width });
+      current.onProgress({ progress, settleMs, token, width });
       if (dismiss && current.dismissTiming === "immediate") {
         playGestureCommitHaptic();
+        markPageGestureCommit(token);
         current.onDismiss();
       }
       settleTimeoutRef.current = window.setTimeout(() => {
         settleTimeoutRef.current = null;
-        if (dismiss && current.dismissTiming === "settled") {
+        if (
+          dismiss &&
+          current.dismissTiming === "settled" &&
+          ownsPageGesture(token)
+        ) {
           playGestureCommitHaptic();
+          markPageGestureCommit(token);
           optionsRef.current.onDismiss();
         } else {
-          optionsRef.current.onClear();
+          optionsRef.current.onClear(token);
         }
       }, settleMs);
     },
@@ -217,7 +232,10 @@ export function useHorizontalDismissDrag(options: Options) {
           session.startX = point.x;
           deltaX = 0;
         }
+        session.token = claimPageGesture();
       }
+      const token = session.token;
+      if (token === null) return;
       if (event.cancelable) event.preventDefault();
       session.velocity.add(event.timeStamp, point.x);
       const openPx = session.startProgress * session.width - deltaX * direction;
@@ -228,6 +246,7 @@ export function useHorizontalDismissDrag(options: Options) {
       optionsRef.current.onProgress({
         progress: session.progress,
         settleMs: null,
+        token,
         width: session.width,
       });
     },
@@ -241,7 +260,8 @@ export function useHorizontalDismissDrag(options: Options) {
       const point = trackedPoint(event, session);
       if (point === null) return;
       clearSession();
-      if (!session.dragging) return;
+      const token = session.token;
+      if (!session.dragging || token === null) return;
       if (event.cancelable) event.preventDefault();
       if (optionsRef.current.suppressClick) suppressNextClick();
       session.velocity.add(event.timeStamp, point.x);
@@ -253,7 +273,13 @@ export function useHorizontalDismissDrag(options: Options) {
         maxDurationMs: DRAG_SETTLE_MS,
       });
       const dismiss = release.target === 0;
-      settle(dismiss ? 0 : 1, session, dismiss, release.durationMs);
+      settle(
+        dismiss ? 0 : 1,
+        token,
+        session.width,
+        dismiss,
+        release.durationMs,
+      );
     },
     [clearSession, optionsRef, settle],
   );
@@ -263,7 +289,9 @@ export function useHorizontalDismissDrag(options: Options) {
       const session = sessionRef.current;
       if (session === null || trackedPoint(event, session) === null) return;
       clearSession();
-      if (session.dragging) settle(1, session, false, DRAG_SETTLE_MS);
+      if (session.dragging && session.token !== null) {
+        settle(1, session.token, session.width, false, DRAG_SETTLE_MS);
+      }
     },
     [clearSession, settle],
   );
@@ -321,6 +349,7 @@ export function useHorizontalDismissDrag(options: Options) {
         progress: 1,
         velocity: createVelocityTracker(timeStamp, x),
         dragging: false,
+        token: null,
         target: target instanceof Element ? target : null,
         boundary,
       };
@@ -404,7 +433,7 @@ export function useHorizontalDismissDrag(options: Options) {
     if (options.enabled || options.dismissTiming === "settled") {
       clearSession();
       clearSettle();
-      optionsRef.current.onClear();
+      optionsRef.current.onClear(null);
     }
   }, [
     clearSession,
@@ -419,7 +448,7 @@ export function useHorizontalDismissDrag(options: Options) {
     () => () => {
       clearSession();
       clearSettle();
-      optionsRef.current.onClear();
+      optionsRef.current.onClear(null);
     },
     [clearSession, clearSettle, optionsRef],
   );
