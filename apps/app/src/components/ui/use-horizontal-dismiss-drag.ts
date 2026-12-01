@@ -150,11 +150,13 @@ export function useHorizontalDismissDrag(options: Options) {
       const current = optionsRef.current;
       current.onProgress({ progress, settleMs, width: session.width });
       if (dismiss && current.dismissTiming === "immediate") {
+        playGestureCommitHaptic();
         current.onDismiss();
       }
       settleTimeoutRef.current = window.setTimeout(() => {
         settleTimeoutRef.current = null;
         if (dismiss && current.dismissTiming === "settled") {
+          playGestureCommitHaptic();
           optionsRef.current.onDismiss();
         } else {
           optionsRef.current.onClear();
@@ -242,7 +244,6 @@ export function useHorizontalDismissDrag(options: Options) {
         maxDurationMs: DRAG_SETTLE_MS,
       });
       const dismiss = release.target === 0;
-      if (dismiss) playGestureCommitHaptic();
       settle(dismiss ? 0 : 1, session, dismiss, release.durationMs);
     },
     [clearSession, optionsRef, settle],
@@ -414,6 +415,7 @@ export function useHorizontalDismissDrag(options: Options) {
   );
 
   return {
+    retireSettle: clearSettle,
     beginNativePointerDrag,
     beginNativeTouchDrag,
     beginPointerDrag,
