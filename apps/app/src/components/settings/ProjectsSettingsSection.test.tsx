@@ -288,6 +288,28 @@ describe("ProjectsSettingsSection", () => {
     ).toBe("/settings/projects/proj_bb");
   });
 
+  it("keeps the list loading until machines load, so no row claims it needs setup and then rewraps", async () => {
+    let resolveHosts: (hosts: Host[]) => void = () => undefined;
+    vi.mocked(sdk.hosts.list).mockReturnValue(
+      new Promise<Host[]>((resolve) => {
+        resolveHosts = resolve;
+      }),
+    );
+    stubSidebarBootstrapFetch(projects);
+
+    renderSection();
+
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getByText("Loading…")).toBeDefined();
+    expect(screen.queryByText("Not set up on any machine")).toBeNull();
+    expect(screen.queryByText("needs setup")).toBeNull();
+
+    resolveHosts([primaryHost, remoteHost]);
+    expect(await screen.findByText("2 of 2 machines")).toBeDefined();
+    expect(screen.queryByText("Loading…")).toBeNull();
+  });
+
   it("marks a project offline when every configured machine is disconnected", async () => {
     stubSidebarBootstrapFetch(projects);
 
