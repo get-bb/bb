@@ -1353,7 +1353,13 @@ export function describeInterleavings(
     it.each(scenarios.map((scenario) => [scenario.name, scenario] as const))(
       "%s",
       async (_name, scenario) => {
-        const { failures, orderings } = await exploreOrderings(scenario);
+        const failures: FailedOrdering[] = [];
+        let orderings = 0;
+        for (let round = 0; round < (process.platform === "win32" ? 6 : 1); round += 1) {
+          const explored = await exploreOrderings(scenario);
+          failures.push(...explored.failures);
+          orderings += explored.orderings;
+        }
         expect(
           failures.map(
             (failure) =>
@@ -1362,7 +1368,7 @@ export function describeInterleavings(
           `${failures.length} of ${orderings} orderings failed`,
         ).toEqual([]);
       },
-      600_000,
+      3_000_000,
     );
   });
 }
