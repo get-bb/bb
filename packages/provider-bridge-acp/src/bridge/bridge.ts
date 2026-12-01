@@ -85,6 +85,7 @@ import {
   grokContextWindowSizeFromSessionModels,
   resolveAcpDialect,
   type AcpDialect,
+  type AcpModelCatalogSettle,
   type AcpNativeQuestion,
 } from "../dialect.js";
 import type { AcpMaintenanceDialect } from "./provider-maintenance.js";
@@ -1141,6 +1142,61 @@ function settleDeclaredSessionOptions(key: string): ThreadSessionOption[] {
   return [];
 }
 
+interface DiscoveryConfigUpdates {
+  record(method: string, params: unknown): void;
+  latest(sessionId: string): readonly AcpConfigOption[] | undefined;
+  settle(sessionId: string, settle: AcpModelCatalogSettle): Promise<void>;
+}
+
+function watchDiscoveryConfigUpdates(): DiscoveryConfigUpdates {
+  const latestBySession = new Map<
+    string,
+    { configOptions: readonly AcpConfigOption[]; receivedAt: number }
+  >();
+  return {
+    record(method, params) {
+      if (method !== "session/update") {
+        return;
+      }
+      const notification = acpSessionNotificationParamsSchema.safeParse(params);
+      if (
+        !notification.success ||
+        notification.data.update.sessionUpdate !== "config_option_update"
+      ) {
+        return;
+      }
+      const state = acpConfigStateResultSchema.safeParse(
+        notification.data.update,
+      );
+      if (state.success && state.data.configOptions) {
+        latestBySession.set(notification.data.sessionId, {
+          configOptions: state.data.configOptions,
+          receivedAt: Date.now(),
+        });
+      }
+    },
+    latest(sessionId) {
+      return latestBySession.get(sessionId)?.configOptions;
+    },
+    async settle(sessionId, { quietMs, maxMs }) {
+      const startedAt = Date.now();
+      const deadline = startedAt + maxMs;
+      for (;;) {
+        const lastUpdateAt = Math.max(
+          startedAt,
+          latestBySession.get(sessionId)?.receivedAt ?? startedAt,
+        );
+        const wakeAt = Math.min(deadline, lastUpdateAt + quietMs);
+        const remainingMs = wakeAt - Date.now();
+        if (remainingMs <= 0) {
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, remainingMs));
+      }
+    },
+  };
+}
+
 async function loadSessionDiscoveredModels(
   agent: AcpAgentCommandParam,
   dialectId: string,
@@ -1156,6 +1212,8 @@ async function loadSessionDiscoveredModels(
     return cachedSessionDiscoveredModels.models;
   }
 
+  const dialect = resolveAcpDialect({ dialectId, command: agent.command });
+  const configUpdates = watchDiscoveryConfigUpdates();
   const childEnv = buildProviderCliEnv(agent.envVars);
   const connection = createBridgeAgentConnection({
     command: agent.command,
@@ -1171,7 +1229,7 @@ async function loadSessionDiscoveredModels(
         );
       }
     },
-    onNotification: () => {},
+    onNotification: (method, params) => configUpdates.record(method, params),
     onRequest: (_method, _params, responder) => {
       responder.error(-32601, "ACP model discovery does not support requests");
     },
@@ -1219,7 +1277,15 @@ async function loadSessionDiscoveredModels(
       timeout = undefined;
     }
 
-    const modelOption = findAcpModelConfigOption(newSession.configOptions);
+    if (dialect.modelCatalogSettle !== undefined) {
+      await configUpdates.settle(
+        newSession.sessionId,
+        dialect.modelCatalogSettle,
+      );
+    }
+    const configOptions =
+      configUpdates.latest(newSession.sessionId) ?? newSession.configOptions;
+    const modelOption = findAcpModelConfigOption(configOptions);
     const configOptionModels = buildModelCatalogFromConfigOptions(modelOption);
     const sessionModels = buildModelCatalogFromSessionModels(newSession.models);
     if (configOptionModels.length === 0 && sessionModels.length === 0) {
@@ -1238,16 +1304,13 @@ async function loadSessionDiscoveredModels(
     }
 
     const declaredSupport =
-      resolveAcpDialect({
-        dialectId,
-        command: agent.command,
-      }).modelSupportFromSessionModels?.(newSession.models) ??
+      dialect.modelSupportFromSessionModels?.(newSession.models) ??
       new Map<string, AcpNativeModelSupport>();
     const probedSupport = await discoverAcpNativeModelSupport({
       connection,
       sessionId: newSession.sessionId,
       modelOption,
-      configOptions: newSession.configOptions,
+      configOptions,
       selectedModel:
         selectedModel !== undefined && declaredSupport.has(selectedModel)
           ? undefined
