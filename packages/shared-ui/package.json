@@ -340,6 +340,11 @@
       "types": "./src/lib/gesture-physics.ts",
       "default": "./src/lib/gesture-physics.ts"
     },
+    "./lib/gesture-commit-feedback": {
+      "source": "./src/lib/gesture-commit-feedback.ts",
+      "types": "./src/lib/gesture-commit-feedback.ts",
+      "default": "./src/lib/gesture-commit-feedback.ts"
+    },
     "./lib/ime-keyboard": {
       "source": "./src/lib/ime-keyboard.ts",
       "types": "./src/lib/ime-keyboard.ts",

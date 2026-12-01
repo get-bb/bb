@@ -1,0 +1,15 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "gesture-commit-feedback",
+  "type": "registry:lib",
+  "title": "gesture-commit-feedback",
+  "description": "BB lib \"gesture-commit-feedback\" — vendored from the BB app's own source (version-matched to this BB release).",
+  "files": [
+    {
+      "path": "registry/lib/gesture-commit-feedback.ts",
+      "content": "const GESTURE_COMMIT_FEEDBACK_KEY = Symbol.for(\"bb.gesture-commit-feedback.v1\");\n\nexport function setGestureCommitFeedback(\n  ownerDocument: Document,\n  feedback: (() => void) | null,\n): void {\n  if (feedback === null) {\n    Reflect.deleteProperty(ownerDocument, GESTURE_COMMIT_FEEDBACK_KEY);\n    return;\n  }\n  Reflect.set(ownerDocument, GESTURE_COMMIT_FEEDBACK_KEY, feedback);\n}\n\nexport function playGestureCommitFeedback(ownerDocument: Document): void {\n  const feedback: unknown = Reflect.get(\n    ownerDocument,\n    GESTURE_COMMIT_FEEDBACK_KEY,\n  );\n  if (typeof feedback === \"function\") feedback();\n}\n",
+      "type": "registry:lib",
+      "target": "lib/gesture-commit-feedback.ts"
+    }
+  ]
+}
