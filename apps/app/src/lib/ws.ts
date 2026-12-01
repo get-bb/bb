@@ -87,6 +87,28 @@ interface ActiveSubscription {
   target: RealtimeSubscriptionTarget;
 }
 
+function parseRealtimeMessage(parsed: unknown) {
+  if (typeof parsed !== "object" || parsed === null || !("type" in parsed)) {
+    return null;
+  }
+  switch (parsed.type) {
+    case "pong":
+      return pongMessageLenientSchema.safeParse(parsed);
+    case "thread-timeline":
+      return threadTimelineSignalLenientSchema.safeParse(parsed);
+    case "thread-open":
+      return threadOpenSignalLenientSchema.safeParse(parsed);
+    case "thread-pane-action":
+      return threadPaneActionSignalLenientSchema.safeParse(parsed);
+    case "plugin-signal":
+      return pluginSignalLenientSchema.safeParse(parsed);
+    case "changed":
+      return changedMessageLenientSchema.safeParse(parsed);
+    default:
+      return null;
+  }
+}
+
 export class WebSocketManager {
   private socket: ReconnectingWebSocket | null = null;
   private subscriptions = new Map<string, ActiveSubscription>();
@@ -397,62 +419,53 @@ export class WebSocketManager {
       return;
     }
 
-    if (pongMessageLenientSchema.safeParse(parsed).success) {
-      this.clearPongTimer();
+    const result = parseRealtimeMessage(parsed);
+    if (result === null) {
+      console.error("Ignored invalid realtime message", parsed);
       return;
     }
-
-    const threadTimeline = threadTimelineSignalLenientSchema.safeParse(parsed);
-    if (threadTimeline.success) {
-      const { target, timeline } = threadTimeline.data;
-      const key = realtimeSubscriptionTargetKey(target);
-      if (timeline !== null && this.subscriptions.has(key)) {
-        this.timelineTags.set(key, timeline.tag);
-      }
-      for (const cb of this.threadTimelineCallbacks) {
-        cb(threadTimeline.data);
-      }
+    if (!result.success) {
+      console.error("Ignored invalid realtime message", result.error);
       return;
     }
-
-    const threadOpen = threadOpenSignalLenientSchema.safeParse(parsed);
-    if (threadOpen.success) {
-      if (threadOpen.data.file !== null) {
-        this.pendingOpenFileByThreadId.set(
-          threadOpen.data.threadId,
-          threadOpen.data.file,
-        );
+    const message = result.data;
+    switch (message.type) {
+      case "pong":
+        this.clearPongTimer();
+        return;
+      case "thread-timeline": {
+        const { target, timeline } = message;
+        const key = realtimeSubscriptionTargetKey(target);
+        if (timeline !== null && this.subscriptions.has(key)) {
+          this.timelineTags.set(key, timeline.tag);
+        }
+        for (const cb of this.threadTimelineCallbacks) {
+          cb(message);
+        }
+        return;
       }
-      for (const cb of this.threadOpenCallbacks) {
-        cb(threadOpen.data);
-      }
-      return;
-    }
-
-    const threadPaneAction =
-      threadPaneActionSignalLenientSchema.safeParse(parsed);
-    if (threadPaneAction.success) {
-      for (const cb of this.threadPaneActionCallbacks) {
-        cb(threadPaneAction.data);
-      }
-      return;
-    }
-
-    const pluginSignal = pluginSignalLenientSchema.safeParse(parsed);
-    if (pluginSignal.success) {
-      for (const cb of this.pluginSignalCallbacks) {
-        cb(pluginSignal.data);
-      }
-      return;
-    }
-
-    const msg = changedMessageLenientSchema.safeParse(parsed);
-    if (msg.success) {
-      for (const cb of this.callbacks) {
-        cb(msg.data);
-      }
-    } else {
-      console.error("Ignored invalid realtime message", msg.error);
+      case "thread-open":
+        if (message.file !== null) {
+          this.pendingOpenFileByThreadId.set(message.threadId, message.file);
+        }
+        for (const cb of this.threadOpenCallbacks) {
+          cb(message);
+        }
+        return;
+      case "thread-pane-action":
+        for (const cb of this.threadPaneActionCallbacks) {
+          cb(message);
+        }
+        return;
+      case "plugin-signal":
+        for (const cb of this.pluginSignalCallbacks) {
+          cb(message);
+        }
+        return;
+      case "changed":
+        for (const cb of this.callbacks) {
+          cb(message);
+        }
     }
   }
 
