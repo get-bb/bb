@@ -43,6 +43,71 @@ function fireTouch(
   fireEvent(target, event);
 }
 
+function installHapticBridge() {
+  const postMessage = vi.fn();
+  Object.defineProperty(window, "ReactNativeWebView", {
+    configurable: true,
+    value: { postMessage },
+  });
+  // eslint-disable-next-line no-new-func
+  new Function(
+    "window",
+    buildBridgeInjectionScript({
+      bridgeVersion: 2,
+      appVersion: "0.46.1",
+      platform: "ios",
+      profileMode: "direct",
+      secureContext: true,
+      safeArea: { top: 0, right: 0, bottom: 0, left: 0 },
+      capabilities: ["haptic"],
+      nativeDownloads: true,
+    }),
+  )(window);
+  resetNativeShellForTests();
+  return postMessage;
+}
+
+function uninstallHapticBridge() {
+  Reflect.deleteProperty(window, "ReactNativeWebView");
+  Reflect.deleteProperty(window, "bb");
+  resetNativeShellForTests();
+}
+
+function hapticCount(postMessage: ReturnType<typeof vi.fn>): number {
+  return postMessage.mock.calls.filter(([message]) =>
+    String(message).includes("haptic"),
+  ).length;
+}
+
+function ToggleHarness() {
+  const [open, setOpen] = useState(true);
+  return (
+    <>
+      <main data-sidebar="inset">
+        <div data-testid="main-body" />
+      </main>
+      <CompactSecondaryPanelShelf
+        open={open}
+        onClose={() => setOpen(false)}
+        onOpen={() => setOpen(true)}
+        srLabel="Right panel"
+      >
+        <div data-testid="panel-body" />
+      </CompactSecondaryPanelShelf>
+    </>
+  );
+}
+
+function flickShelfClosed(panelBody: Element) {
+  fireTouch(panelBody, "touchstart", createTouch(95, 160));
+  vi.advanceTimersByTime(16);
+  fireTouch(panelBody, "touchmove", createTouch(150, 160));
+  vi.advanceTimersByTime(16);
+  fireTouch(panelBody, "touchmove", createTouch(230, 160));
+  vi.advanceTimersByTime(8);
+  fireTouch(panelBody, "touchend", createTouch(240, 160));
+}
+
 afterEach(() => {
   cleanup();
   window.getSelection()?.removeAllRanges();
@@ -127,60 +192,44 @@ describe("CompactSecondaryPanelShelf", () => {
     vi.useRealTimers();
   });
 
-  it("keeps a reopening drag's page position when it starts during a flick-close slide", () => {
+  it("picks up the page where a flick-close left it and keeps it under a still finger", () => {
     vi.useFakeTimers();
     try {
       Object.defineProperty(document.documentElement, "clientWidth", {
         configurable: true,
         value: 390,
       });
-      function Harness() {
-        const [open, setOpen] = useState(true);
-        return (
-          <>
-            <main data-sidebar="inset">
-              <div data-testid="main-body" />
-            </main>
-            <CompactSecondaryPanelShelf
-              open={open}
-              onClose={() => setOpen(false)}
-              onOpen={() => setOpen(true)}
-              srLabel="Right panel"
-            >
-              <div data-testid="panel-body" />
-            </CompactSecondaryPanelShelf>
-          </>
-        );
-      }
-      render(<Harness />);
+      render(<ToggleHarness />);
       const inset = document.querySelector<HTMLElement>(
         '[data-sidebar="inset"]',
       );
       if (inset === null) throw new Error("missing inset");
       const shelf = screen.getByTestId("secondary-panel-shelf");
       Object.defineProperty(shelf, "clientWidth", { value: 390 });
-      const panelBody = screen.getByTestId("panel-body");
 
-      fireTouch(panelBody, "touchstart", createTouch(95, 160));
-      vi.advanceTimersByTime(16);
-      fireTouch(panelBody, "touchmove", createTouch(150, 160));
-      vi.advanceTimersByTime(16);
-      fireTouch(panelBody, "touchmove", createTouch(230, 160));
-      vi.advanceTimersByTime(8);
-      fireTouch(panelBody, "touchend", createTouch(240, 160));
+      flickShelfClosed(screen.getByTestId("panel-body"));
       expect(shelf.dataset.state).toBe("closed");
+      const computedStyle = window.getComputedStyle.bind(window);
+      vi.spyOn(window, "getComputedStyle").mockImplementation(
+        (element, pseudo) => {
+          const style = computedStyle(element, pseudo);
+          return element === inset
+            ? ({ ...style, translate: "-60px" } as CSSStyleDeclaration)
+            : style;
+        },
+      );
 
       const mainBody = screen.getByTestId("main-body");
       fireTouch(mainBody, "touchstart", createTouch(190, 160));
       fireTouch(window, "touchmove", createTouch(168, 161));
-      expect(Number.parseFloat(inset.style.translate)).toBeCloseTo(-22);
+      expect(Number.parseFloat(inset.style.translate)).toBeCloseTo(-60);
       vi.advanceTimersByTime(350);
 
-      expect(Number.parseFloat(inset.style.translate)).toBeCloseTo(-22);
+      expect(Number.parseFloat(inset.style.translate)).toBeCloseTo(-60);
       expect(shelf.style.zIndex).toBe("");
       expect(shelf.style.visibility).toBe("visible");
       fireTouch(window, "touchmove", createTouch(142, 161));
-      expect(Number.parseFloat(inset.style.translate)).toBeCloseTo(-48);
+      expect(Number.parseFloat(inset.style.translate)).toBeCloseTo(-86);
     } finally {
       vi.runOnlyPendingTimers();
       vi.useRealTimers();
@@ -188,28 +237,77 @@ describe("CompactSecondaryPanelShelf", () => {
     }
   });
 
+  it("leaves the page to another gesture that takes it during a flick-close slide", () => {
+    vi.useFakeTimers();
+    try {
+      Object.defineProperty(document.documentElement, "clientWidth", {
+        configurable: true,
+        value: 390,
+      });
+      render(<ToggleHarness />);
+      const inset = document.querySelector<HTMLElement>(
+        '[data-sidebar="inset"]',
+      );
+      if (inset === null) throw new Error("missing inset");
+      const shelf = screen.getByTestId("secondary-panel-shelf");
+      Object.defineProperty(shelf, "clientWidth", { value: 390 });
+
+      flickShelfClosed(screen.getByTestId("panel-body"));
+      inset.style.translate = "40px";
+      inset.style.transition = "none";
+      vi.advanceTimersByTime(400);
+
+      expect(inset.style.translate).toBe("40px");
+      expect(inset.style.transition).toBe("none");
+      expect(shelf.style.zIndex).toBe("");
+    } finally {
+      vi.runOnlyPendingTimers();
+      vi.useRealTimers();
+      Reflect.deleteProperty(document.documentElement, "clientWidth");
+    }
+  });
+
+  it("plays exactly one haptic for a flick close and one for a committed swipe open", () => {
+    vi.useFakeTimers();
+    const postMessage = installHapticBridge();
+    try {
+      Object.defineProperty(document.documentElement, "clientWidth", {
+        configurable: true,
+        value: 390,
+      });
+      render(<ToggleHarness />);
+      const shelf = screen.getByTestId("secondary-panel-shelf");
+      Object.defineProperty(shelf, "clientWidth", { value: 390 });
+
+      flickShelfClosed(screen.getByTestId("panel-body"));
+      vi.advanceTimersByTime(400);
+      expect(shelf.dataset.state).toBe("closed");
+      expect(hapticCount(postMessage)).toBe(1);
+
+      const mainBody = screen.getByTestId("main-body");
+      fireTouch(mainBody, "touchstart", createTouch(300, 160));
+      vi.advanceTimersByTime(16);
+      fireTouch(window, "touchmove", createTouch(250, 161));
+      vi.advanceTimersByTime(16);
+      fireTouch(window, "touchmove", createTouch(150, 161));
+      vi.advanceTimersByTime(8);
+      fireTouch(window, "touchend", createTouch(140, 161));
+      expect(hapticCount(postMessage)).toBe(1);
+      vi.advanceTimersByTime(400);
+
+      expect(shelf.dataset.state).toBe("full");
+      expect(hapticCount(postMessage)).toBe(2);
+    } finally {
+      vi.runOnlyPendingTimers();
+      vi.useRealTimers();
+      Reflect.deleteProperty(document.documentElement, "clientWidth");
+      uninstallHapticBridge();
+    }
+  });
+
   it("plays no open haptic when a second drag stops an opening flick from committing", () => {
     vi.useFakeTimers();
-    const postMessage = vi.fn();
-    Object.defineProperty(window, "ReactNativeWebView", {
-      configurable: true,
-      value: { postMessage },
-    });
-    // eslint-disable-next-line no-new-func
-    new Function(
-      "window",
-      buildBridgeInjectionScript({
-        bridgeVersion: 2,
-        appVersion: "0.46.1",
-        platform: "ios",
-        profileMode: "direct",
-        secureContext: true,
-        safeArea: { top: 0, right: 0, bottom: 0, left: 0 },
-        capabilities: ["haptic"],
-        nativeDownloads: true,
-      }),
-    )(window);
-    resetNativeShellForTests();
+    const postMessage = installHapticBridge();
     try {
       Object.defineProperty(document.documentElement, "clientWidth", {
         configurable: true,
@@ -249,18 +347,12 @@ describe("CompactSecondaryPanelShelf", () => {
       vi.advanceTimersByTime(400);
 
       expect(onOpen).not.toHaveBeenCalled();
-      expect(
-        postMessage.mock.calls.filter(([message]) =>
-          String(message).includes("haptic"),
-        ),
-      ).toHaveLength(0);
+      expect(hapticCount(postMessage)).toBe(0);
     } finally {
       vi.runOnlyPendingTimers();
       vi.useRealTimers();
       Reflect.deleteProperty(document.documentElement, "clientWidth");
-      Reflect.deleteProperty(window, "ReactNativeWebView");
-      Reflect.deleteProperty(window, "bb");
-      resetNativeShellForTests();
+      uninstallHapticBridge();
     }
   });
 
