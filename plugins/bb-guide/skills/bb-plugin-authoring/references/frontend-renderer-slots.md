@@ -193,7 +193,14 @@ message, Original }` — render fenced code blocks of chosen languages in
   block. A language several plugins claim follows the exclusive-slot rule
   (`codeFence.byLanguage`; see exclusive-slots.md).
   BB's code block renders when the user picks it, when the plugin is missing
-  or disabled, and for a fence whose component throws. A throw
+  or disabled, and for a fence whose component throws. While plugins load
+  after a reload, a language a plugin drew last time keeps the size the fence
+  last drew at that column width, showing BB's code block clipped to it, so
+  the reply doesn't move when the component mounts; if no plugin claims the
+  language once loading finishes, BB's code block renders. Mount at your final
+  size for the same reason: a component that draws in stages (a frame that
+  waits for its page to report a height) should remember its last size and
+  start there, as `plugins/inline-vis` does. A throw
   affects that fence only, and BB tries the component again when the fence's
   `code` or `status` changes, so a renderer that fails on a half-streamed
   body recovers on the next chunk. Treat `code` as attacker-controlled even

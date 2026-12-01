@@ -3828,7 +3828,12 @@ iframes alive where `Element.moveBefore` exists. A language several plugins
 claim follows the shared exclusive-slot rule (`codeFence.byLanguage`, Settings
 → Appearance → Markdown, one row per set of languages with the same
 claimants). A missing plugin and a throwing fence fall back to
-`Original`. The harness
+`Original`. While plugin frontends boot, a language a plugin rendered last
+time resolves to loading instead of `Original`, and its fence keeps the box
+it last drew at that column width (localStorage, the 500 most recently seen
+messages) with BB's code block clipped inside, so the component mounts
+without moving the reply; the component should mount at its final size.
+The harness
 exposes `loadPluginApp(...).codeFenceRenderers`.
 
 **Core callers.** `MarkdownPreview`'s code renderer
