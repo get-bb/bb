@@ -369,7 +369,11 @@ export function useScrollToSearchedMessage(
     targetSeq === null || targetMatch === null
       ? null
       : findSearchTargetRow(rows, targetSeq, targetMatch);
-  const loadedRange = useMemo(() => getRowsSeqRange(rows), [rows]);
+  const hasSearchTarget = targetSeq !== null;
+  const loadedRange = useMemo(
+    () => (hasSearchTarget ? getRowsSeqRange(rows) : null),
+    [hasSearchTarget, rows],
+  );
   const targetIsOlderThanLoadedRows =
     loadedRange !== null && targetSeq !== null && targetSeq < loadedRange.max;
   const targetIsMissing =

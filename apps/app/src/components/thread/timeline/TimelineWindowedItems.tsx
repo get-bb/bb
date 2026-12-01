@@ -403,6 +403,8 @@ export function TimelineWindowedItems({
   });
 
   const modelCacheRef = useRef<{
+    estimateItemHeight: (index: number) => number;
+    gap: number;
     itemKeys: readonly string[];
     mountedIndexes: readonly number[];
     renderedHeights: ReadonlyMap<string, number>;
@@ -414,6 +416,8 @@ export function TimelineWindowedItems({
     const cached = modelCacheRef.current;
     if (
       cached !== null &&
+      cached.estimateItemHeight === live.estimateItemHeight &&
+      cached.gap === live.gap &&
       cached.itemKeys === live.itemKeys &&
       cached.mountedIndexes === live.mountedIndexes &&
       cached.renderedHeights === live.renderedHeights &&
@@ -434,6 +438,8 @@ export function TimelineWindowedItems({
       live.gap,
     );
     modelCacheRef.current = {
+      estimateItemHeight: live.estimateItemHeight,
+      gap: live.gap,
       itemKeys: live.itemKeys,
       mountedIndexes: live.mountedIndexes,
       renderedHeights: live.renderedHeights,

@@ -541,11 +541,10 @@ function useTimelineSearchExpansionRowIds(
 }
 
 function useTimelineViewRowsCache(): GetTimelineViewRows {
-  const cacheRef = useRef(createTimelineViewRowsCache());
+  const [cache] = useState(createTimelineViewRowsCache);
   return useCallback<GetTimelineViewRows>(
-    (rawRows, options) =>
-      buildTimelineViewRows(rawRows, { ...options, cache: cacheRef.current }),
-    [],
+    (rawRows, options) => buildTimelineViewRows(rawRows, { ...options, cache }),
+    [cache],
   );
 }
 
@@ -2138,6 +2137,48 @@ function estimateTimelineWindowedRowHeight(
   return 20 + lineCount * 23;
 }
 
+function timelineListItemKey(item: TimelineRowsListItem): string {
+  return item.kind === "row" ? item.row.id : `divider:${item.id}`;
+}
+
+function estimateTimelineListItemHeight(
+  item: TimelineRowsListItem,
+  spacing: TimelineRowsListSpacing,
+): number {
+  return item.kind === "row"
+    ? estimateTimelineWindowedRowHeight(item.row, spacing)
+    : 28;
+}
+
+function useTimelineWindowLayout(
+  items: readonly TimelineRowsListItem[],
+  spacing: TimelineRowsListSpacing,
+) {
+  const buildLayout = () => ({
+    itemKeys: items.map(timelineListItemKey),
+    estimatedHeights: items.map((item) =>
+      estimateTimelineListItemHeight(item, spacing),
+    ),
+  });
+  const [layout, setLayout] = useState(buildLayout);
+  if (
+    items.length !== layout.itemKeys.length ||
+    items.some(
+      (item, index) =>
+        timelineListItemKey(item) !== layout.itemKeys[index] ||
+        !Object.is(
+          estimateTimelineListItemHeight(item, spacing),
+          layout.estimatedHeights[index],
+        ),
+    )
+  ) {
+    const next = buildLayout();
+    setLayout(next);
+    return next;
+  }
+  return layout;
+}
+
 function TimelineRowsList({
   compactActivityIntents,
   hasOlderTimelineRows,
@@ -2195,12 +2236,13 @@ function TimelineRowsList({
     unreadDividerAutoScroll,
     unreadDividerPlacement: loadedUnreadDividerPlacement,
   });
-  const itemKeys = useMemo(
-    () =>
-      items.map((item) =>
-        item.kind === "row" ? item.row.id : `divider:${item.id}`,
-      ),
-    [items],
+  const { itemKeys, estimatedHeights } = useTimelineWindowLayout(
+    items,
+    spacing,
+  );
+  const estimateItemHeight = useCallback(
+    (index: number) => estimatedHeights[index] ?? 28,
+    [estimatedHeights],
   );
   const alwaysMountedKeys = useMemo(() => {
     const keys = new Set<string>();
@@ -2218,6 +2260,7 @@ function TimelineRowsList({
     }
     return keys;
   }, [items, rows, stableSearchExpandedRowIds]);
+  const stableAlwaysMountedKeys = useStableReadonlySet(alwaysMountedKeys);
   const isTopLevelList = spacing === "top-level";
   return (
     <TimelineSearchExpansionContext.Provider value={stableSearchExpandedRowIds}>
@@ -2232,13 +2275,8 @@ function TimelineRowsList({
         aria-busy={isInitialRevealPending || undefined}
       >
         <TimelineWindowedItems
-          alwaysMountedKeys={alwaysMountedKeys}
-          estimateItemHeight={(index) => {
-            const item = items[index];
-            return item?.kind === "row"
-              ? estimateTimelineWindowedRowHeight(item.row, spacing)
-              : 28;
-          }}
+          alwaysMountedKeys={stableAlwaysMountedKeys}
+          estimateItemHeight={estimateItemHeight}
           gap={spacing === "bundle" ? 0 : 8}
           initialWindowAnchor={
             isTopLevelList && detailScrollRoot === null ? scrollRestore : null
