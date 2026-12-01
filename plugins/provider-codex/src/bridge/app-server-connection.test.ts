@@ -44,6 +44,36 @@ function childRequestLine(): string {
 }
 
 describe("codex app-server connection", () => {
+  it("reads Unicode separators inside a JSON-RPC response", async () => {
+    const text = "first\u2028second\u2029third";
+    const reply = JSON.stringify({ jsonrpc: "2.0", id: 1, result: { text } });
+    const connection = createCodexAppServerConnection({
+      command: process.execPath,
+      args: [
+        "-e",
+        'process.stdin.once("data", () => process.stdout.end(Buffer.from(process.argv[1], "hex")));',
+        Buffer.from(reply + "\r\n").toString("hex"),
+      ],
+      cwd: process.cwd(),
+      env: process.env,
+      recordThreadId: null,
+      onNotification: () => undefined,
+      onRequest: () => undefined,
+      onExit: () => undefined,
+    });
+    try {
+      await expect(
+        connection.request({
+          method: "thread/fork",
+          resultSchema: z.object({ text: z.string() }),
+          timeoutMs: 2_000,
+        }),
+      ).resolves.toEqual({ text });
+    } finally {
+      await connection.kill();
+    }
+  });
+
   it("allows stdin shutdown cleanup before terminating the provider", async () => {
     const ready = deferred<void>();
     const exited = deferred<CodexAppServerExitInfo>();

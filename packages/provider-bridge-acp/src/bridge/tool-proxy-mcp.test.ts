@@ -273,6 +273,21 @@ describe("bb-bridge MCP server keeps long tool calls alive", () => {
     expect(fakeBridge.requests).toHaveLength(1);
   }, 20_000);
 
+  it("forwards tool arguments containing Unicode line separators", async () => {
+    const fakeBridge = await listenFakeBridge({ responseDelayMs: 0 });
+    const client = await connectLikeOpenCode(fakeBridge.port);
+    const text = "first\u2028second\u2029third";
+
+    const result = await client.callTool(
+      { name: "AskUserQuestion", arguments: { text } },
+      CallToolResultSchema,
+      { timeout: 5_000 },
+    );
+
+    expect(result.isError).toBeFalsy();
+    expect(fakeBridge.requests).toMatchObject([{ arguments: { text } }]);
+  }, 20_000);
+
   it("relays an image-only result as an MCP image block", async () => {
     const fakeBridge = await listenFakeBridge({
       responseDelayMs: 0,
