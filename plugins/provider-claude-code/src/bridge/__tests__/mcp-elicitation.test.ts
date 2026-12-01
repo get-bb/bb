@@ -41,8 +41,9 @@ const interactionRequestSchema = z.object({
   id: z.union([z.string(), z.number()]),
   params: z.object({
     payload: z.object({
-      kind: z.literal("user_question"),
-      questions: z.array(z.object({ id: z.string(), prompt: z.string() })),
+      kind: z.literal("provider-claude-code/mcp-elicitation"),
+      title: z.string(),
+      data: z.unknown(),
     }),
   }),
 });
@@ -83,13 +84,25 @@ async function nthInteractionRequest(
   );
 }
 
-function answer(id: string | number, answers: Record<string, unknown>): void {
+function answer(id: string | number, value: Record<string, unknown>): void {
   handleLine(
     JSON.stringify({
       jsonrpc: "2.0",
       id,
-      result: { kind: "user_answer", answers },
+      result: { kind: "request_answer", value },
     }),
+  );
+}
+
+function hasWarning(
+  messages: readonly BridgeJsonRpcOutputMessage[],
+  threadId: string,
+): boolean {
+  return messages.some(
+    (message) =>
+      message.method === "thread/delta" &&
+      JSON.stringify(message.params).includes(threadId) &&
+      JSON.stringify(message.params).includes('"provider.warning"'),
   );
 }
 
@@ -189,31 +202,36 @@ const FORM_REQUEST = {
 };
 
 describe("Claude Code MCP elicitation", () => {
-  it("shows an MCP form as a user question that names the server and sends the answer back to the MCP server", async () => {
+  it("shows an MCP form as one card that names the server and sends the answer back to the MCP server", async () => {
     const { harness, wireResponse, resultPath } =
       await startThreadWithElicitation(FORM_REQUEST);
 
-    const gate = await nthInteractionRequest(harness, 0);
-    expect(gate.params.payload.questions).toEqual([
-      {
-        id: "confirm",
-        prompt:
-          "Requested by MCP server `deploy`\n\nChoose a deployment destination\n\nThe form asks for: destination, dryRun",
+    const request = await nthInteractionRequest(harness, 0);
+    expect(request.params.payload).toEqual({
+      kind: "provider-claude-code/mcp-elicitation",
+      title: "Choose a deployment destination",
+      data: {
+        kind: "form",
+        serverName: "deploy",
+        message: "Choose a deployment destination",
+        fields: [
+          expect.objectContaining({
+            name: "destination",
+            kind: "enum",
+            required: true,
+          }),
+          expect.objectContaining({
+            name: "dryRun",
+            kind: "boolean",
+            required: true,
+          }),
+        ],
       },
-    ]);
-    answer(gate.id, { confirm: { selected: ["answer"] } });
-
-    const request = await nthInteractionRequest(harness, 1);
+    });
     expect(existsSync(resultPath)).toBe(false);
-    expect(
-      request.params.payload.questions.map((question) => question.id),
-    ).toEqual(["destination", "dryRun"]);
-    expect(request.params.payload.questions[0]?.prompt).toMatch(
-      /^Requested by MCP server `deploy`\n/,
-    );
     answer(request.id, {
-      destination: { selected: ["staging"] },
-      dryRun: { selected: ["true"] },
+      action: "accept",
+      content: { destination: "staging", dryRun: true },
     });
 
     expect(await wireResponse()).toEqual({
@@ -223,29 +241,67 @@ describe("Claude Code MCP elicitation", () => {
         content: { destination: "staging", dryRun: true },
       },
     });
+    expect(harness.messages.filter(isInteractionRequest)).toHaveLength(1);
   }, 20_000);
 
-  it("sends decline to the MCP server when the user declines the form, and asks nothing more", async () => {
+  it("sends decline to the MCP server when the user declines the form", async () => {
     const { harness, wireResponse } =
       await startThreadWithElicitation(FORM_REQUEST);
 
-    const gate = await nthInteractionRequest(harness, 0);
-    answer(gate.id, { confirm: { selected: ["decline"] } });
+    const request = await nthInteractionRequest(harness, 0);
+    answer(request.id, { action: "decline" });
 
     expect(await wireResponse()).toEqual({
       subtype: "success",
       response: { action: "decline" },
     });
-    expect(harness.messages.filter(isInteractionRequest)).toHaveLength(1);
+  }, 20_000);
+
+  it("asks for a URL and sends accept once the user opens it", async () => {
+    const { harness, wireResponse } = await startThreadWithElicitation({
+      subtype: "elicitation",
+      mcp_server_name: "auth",
+      message: "Sign in",
+      mode: "url",
+      url: "https://example.com/sign-in",
+      elicitation_id: "sign-in-1",
+    });
+
+    const request = await nthInteractionRequest(harness, 0);
+    expect(request.params.payload.data).toEqual({
+      kind: "url",
+      serverName: "auth",
+      message: "Sign in",
+      url: "https://example.com/sign-in",
+      elicitationId: "sign-in-1",
+    });
+    answer(request.id, { action: "accept" });
+
+    expect(await wireResponse()).toEqual({
+      subtype: "success",
+      response: { action: "accept" },
+    });
+  }, 20_000);
+
+  it("rejects an answer that breaks the form's rules with an error and a warning", async () => {
+    const { harness, threadId, wireResponse } =
+      await startThreadWithElicitation(FORM_REQUEST);
+
+    const request = await nthInteractionRequest(harness, 0);
+    answer(request.id, {
+      action: "accept",
+      content: { destination: "nowhere", dryRun: true },
+    });
+
+    expect(await wireResponse()).toMatchObject({ subtype: "error" });
+    expect(hasWarning(harness.messages, threadId)).toBe(true);
   }, 20_000);
 
   it("withdraws an open form and sends cancel to the MCP server when bb stops the thread", async () => {
     const { harness, threadId, wireResponse } =
       await startThreadWithElicitation(FORM_REQUEST);
 
-    const gate = await nthInteractionRequest(harness, 0);
-    answer(gate.id, { confirm: { selected: ["answer"] } });
-    const form = await nthInteractionRequest(harness, 1);
+    const form = await nthInteractionRequest(harness, 0);
     harness.sendRequest(50, "thread/stop", {
       threadId,
       providerThreadId: threadId,
@@ -265,22 +321,14 @@ describe("Claude Code MCP elicitation", () => {
             JSON.stringify({ requestId: form.id }),
       ),
     ).toBe(true);
-    expect(
-      harness.messages.some(
-        (message) =>
-          message.method === "thread/delta" &&
-          JSON.stringify(message.params).includes('"provider.warning"'),
-      ),
-    ).toBe(false);
+    expect(hasWarning(harness.messages, threadId)).toBe(false);
   }, 20_000);
 
-  it("withdraws the open form, not the answered Decline step, when Claude Code cancels the request", async () => {
+  it("withdraws the open form when Claude Code cancels the request", async () => {
     const { harness, cancelFromClaudeCode } =
       await startThreadWithElicitation(FORM_REQUEST);
 
-    const gate = await nthInteractionRequest(harness, 0);
-    answer(gate.id, { confirm: { selected: ["answer"] } });
-    const form = await nthInteractionRequest(harness, 1);
+    const form = await nthInteractionRequest(harness, 0);
     cancelFromClaudeCode();
 
     await vi.waitFor(
@@ -295,34 +343,5 @@ describe("Claude Code MCP elicitation", () => {
         ).toEqual([{ requestId: form.id }]),
       { timeout: 10_000 },
     );
-    expect(harness.messages.filter(isInteractionRequest)).toHaveLength(2);
-  }, 20_000);
-
-  it("answers a form bb cannot show with an error and a warning, never a decline", async () => {
-    const { harness, threadId, wireResponse } =
-      await startThreadWithElicitation({
-        subtype: "elicitation",
-        mcp_server_name: "auth",
-        message: "Sign in",
-        mode: "url",
-        url: "https://example.com/sign-in",
-        elicitation_id: "sign-in-1",
-      });
-
-    const response = await wireResponse();
-
-    expect(response).toMatchObject({
-      subtype: "error",
-      error: expect.stringContaining('"url" elicitation mode'),
-    });
-    expect(harness.messages.some(isInteractionRequest)).toBe(false);
-    expect(
-      harness.messages.some(
-        (message) =>
-          message.method === "thread/delta" &&
-          JSON.stringify(message.params).includes(threadId) &&
-          JSON.stringify(message.params).includes('"provider.warning"'),
-      ),
-    ).toBe(true);
   }, 20_000);
 });

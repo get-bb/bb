@@ -10,7 +10,7 @@ import {
   asyncQuestionResponseSchema,
   formatAsyncQuestionAnswer,
 } from "./async-question-form.js";
-import { truncateCodePoints } from "./mcp-elicitation.js";
+import { truncateCodePoints } from "./mcp-elicitation-permission.js";
 
 const CODEX_PROVIDER_ID = "codex";
 const QUESTION_TIMEOUT_MS = 60 * 60 * 1000;

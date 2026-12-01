@@ -30,14 +30,15 @@ import {
   experimental_buildProviderCliEnv as buildProviderCliEnv,
   type BridgeJsonRpcResponse,
   type BridgeToolCallRequest,
-  type McpElicitationQuestions,
-  type McpElicitationStep,
+  type McpElicitation,
   type UnansweredInteractionCause,
+  experimental_buildMcpElicitationResult as buildMcpElicitationResult,
   experimental_defineProviderBridge,
-  experimental_planMcpElicitation as planMcpElicitation,
+  experimental_mcpElicitationResponseSchema as mcpElicitationResponseSchema,
+  experimental_normalizeMcpElicitation as normalizeMcpElicitation,
   experimental_unansweredInteractionErrorMessage,
   experimental_unansweredInteractionWarning,
-  userQuestionInteractionOutcomeSchema,
+  PLUGIN_INTERACTION_MAX_TITLE_LENGTH,
 } from "@get-bb/plugin-sdk/provider-bridge";
 import { randomUUID } from "node:crypto";
 import { join as joinPath, resolve as resolvePath } from "node:path";
@@ -241,9 +242,8 @@ type PendingToolRequest = PendingPermissionRequest | PendingUserQuestionRequest;
 
 interface PendingMcpElicitationRequest {
   kind: "mcp_elicitation";
-  plan: McpElicitationQuestions;
-  ask: (plan: McpElicitationQuestions) => void;
-  settle: (result: ElicitationResult | Error) => void;
+  answer: (response: BridgeJsonRpcResponse) => void;
+  cancel: () => void;
 }
 
 type PendingInteractiveRequest =
@@ -1832,7 +1832,7 @@ function resolvePendingInteractiveRequests(
   for (const [requestId, pending] of threadSession.pendingInteractiveRequests) {
     withdrawInteractiveRequest(threadSession, requestId);
     if (pending.kind === "mcp_elicitation") {
-      pending.settle({ action: "cancel" });
+      pending.cancel();
       continue;
     }
     pending.resolve({
@@ -2192,47 +2192,76 @@ function createForwardUserQuestionRequest(
     });
 }
 
-function mcpElicitationErrorWithoutUser(
-  threadId: string,
-  cause: UnansweredInteractionCause,
-): Error {
-  sendThreadDeltas(threadId, [
-    experimental_unansweredInteractionWarning({
-      cause,
-      answer: { kind: "error" },
-    }),
-  ]);
-  return new Error(experimental_unansweredInteractionErrorMessage(cause));
+const CLAUDE_MCP_ELICITATION_KIND = "provider-claude-code/mcp-elicitation";
+
+const requestAnswerResolutionSchema = z.object({
+  kind: z.literal("request_answer"),
+  value: z.unknown(),
+});
+
+type McpElicitationOutcome =
+  | { kind: "answered"; result: ElicitationResult }
+  | { kind: "unanswered"; cause: UnansweredInteractionCause; cancel: boolean };
+
+function mcpElicitationTitle(message: string): string {
+  const title = message.trim();
+  if (title.length <= PLUGIN_INTERACTION_MAX_TITLE_LENGTH) return title;
+  let truncated = "";
+  for (const codePoint of title) {
+    if (
+      truncated.length + codePoint.length >=
+      PLUGIN_INTERACTION_MAX_TITLE_LENGTH
+    )
+      break;
+    truncated += codePoint;
+  }
+  return `${truncated.trimEnd()}…`;
 }
 
-function mcpElicitationStep(
-  threadId: string,
-  plan: McpElicitationQuestions,
+function mcpElicitationOutcome(
+  elicitation: McpElicitation,
   response: BridgeJsonRpcResponse,
-): Exclude<McpElicitationStep, { unmappable: string }> | Error {
+): McpElicitationOutcome {
   if ("error" in response) {
-    return mcpElicitationErrorWithoutUser(threadId, {
-      kind: "runtime-error",
-      message: response.error.message ?? "the interaction failed",
-    });
+    return {
+      kind: "unanswered",
+      cause: {
+        kind: "runtime-error",
+        message: response.error.message ?? "the interaction failed",
+      },
+      cancel: true,
+    };
   }
-  const outcome = userQuestionInteractionOutcomeSchema.safeParse({
-    payload: plan.payload,
-    resolution: response.result,
-  });
-  if (!outcome.success) {
-    return mcpElicitationErrorWithoutUser(threadId, {
-      kind: "unreadable-resolution",
-    });
+  const resolution = requestAnswerResolutionSchema.safeParse(response.result);
+  if (!resolution.success) {
+    return {
+      kind: "unanswered",
+      cause: { kind: "unreadable-resolution" },
+      cancel: true,
+    };
   }
-  const step = plan.toResponse(outcome.data.resolution);
-  if ("unmappable" in step) {
-    return mcpElicitationErrorWithoutUser(threadId, {
-      kind: "unmappable-answer",
-      detail: step.unmappable,
-    });
+  try {
+    const result = buildMcpElicitationResult(
+      elicitation,
+      mcpElicitationResponseSchema.parse(resolution.data.value),
+    );
+    return {
+      kind: "answered",
+      result:
+        result.action === "accept" && result.content !== null
+          ? { action: "accept", content: result.content }
+          : { action: result.action },
+    };
+  } catch (error) {
+    return {
+      kind: "unanswered",
+      cause: {
+        kind: "unmappable-answer",
+        detail: error instanceof Error ? error.message : String(error),
+      },
+      cancel: false,
+    };
   }
-  return step;
 }
 
 function createOnElicitation(threadIdRef: ThreadIdRef): OnElicitation {
@@ -2245,30 +2274,21 @@ function createOnElicitation(threadIdRef: ThreadIdRef): OnElicitation {
         reject(new Error("Thread session not found"));
         return;
       }
-      if (attachment?.closing || threadSession.closing || signal.aborted) {
+      if (attachment.closing || threadSession.closing || signal.aborted) {
         resolve({ action: "cancel" });
         return;
       }
-      const plan = planMcpElicitation(request, {
-        kind: "mcp_server",
+      const elicitation = normalizeMcpElicitation({
         serverName: request.serverName,
+        message: request.message,
+        mode: request.mode ?? "form",
+        requestedSchema: request.requestedSchema,
+        url: request.url,
+        elicitationId: request.elicitationId,
       });
-      if (plan.kind === "unsupported") {
-        reject(
-          mcpElicitationErrorWithoutUser(threadId, {
-            kind: "unshowable-request",
-            detail: plan.reason,
-          }),
-        );
-        return;
-      }
-
-      let requestId: string | null = null;
+      const requestId = nextInteractiveRequestId();
       const onAbort = (): void => {
-        if (
-          requestId !== null &&
-          withdrawInteractiveRequest(threadSession, requestId)
-        ) {
+        if (withdrawInteractiveRequest(threadSession, requestId)) {
           resolve({ action: "cancel" });
         }
       };
@@ -2280,33 +2300,49 @@ function createOnElicitation(threadIdRef: ThreadIdRef): OnElicitation {
           resolve(result);
         }
       };
-      const ask = (current: McpElicitationQuestions): void => {
-        if (attachment.closing || threadSession.closing || signal.aborted) {
-          settle({ action: "cancel" });
-          return;
-        }
-        requestId = nextInteractiveRequestId();
-        threadSession.pendingInteractiveRequests.set(requestId, {
-          kind: "mcp_elicitation",
-          plan: current,
-          ask,
-          settle,
-        });
-        send({
-          jsonrpc: "2.0",
-          id: requestId,
-          method: BRIDGE_INBOUND_REQUEST_METHODS.interactionRequest,
-          params: {
-            threadId,
-            providerThreadId:
-              threadSession.attachment.providerThreadId ?? threadId,
-            turnId: null,
-            payload: current.payload,
-          },
-        });
-      };
+      threadSession.pendingInteractiveRequests.set(requestId, {
+        kind: "mcp_elicitation",
+        cancel: () => settle({ action: "cancel" }),
+        answer: (response) => {
+          const outcome = mcpElicitationOutcome(elicitation, response);
+          if (outcome.kind === "answered") {
+            settle(outcome.result);
+            return;
+          }
+          sendThreadDeltas(threadId, [
+            experimental_unansweredInteractionWarning({
+              cause: outcome.cause,
+              answer: outcome.cancel
+                ? { kind: "value", value: "cancel" }
+                : { kind: "error" },
+            }),
+          ]);
+          settle(
+            outcome.cancel
+              ? { action: "cancel" }
+              : new Error(
+                  experimental_unansweredInteractionErrorMessage(outcome.cause),
+                ),
+          );
+        },
+      });
       signal.addEventListener("abort", onAbort, { once: true });
-      ask(plan);
+      send({
+        jsonrpc: "2.0",
+        id: requestId,
+        method: BRIDGE_INBOUND_REQUEST_METHODS.interactionRequest,
+        params: {
+          threadId,
+          providerThreadId:
+            threadSession.attachment.providerThreadId ?? threadId,
+          turnId: null,
+          payload: {
+            kind: CLAUDE_MCP_ELICITATION_KIND,
+            title: mcpElicitationTitle(elicitation.message),
+            data: elicitation,
+          },
+        },
+      });
     });
 }
 
@@ -3089,12 +3125,7 @@ function handleParsedMessage(parsed: unknown): void {
     threadSession.pendingInteractiveRequests.delete(response.id);
     const threadId = threadSession.attachment.threadIdRef.current;
     if (pending.kind === "mcp_elicitation") {
-      const step = mcpElicitationStep(threadId, pending.plan, response);
-      if (!(step instanceof Error) && "next" in step) {
-        pending.ask(step.next);
-      } else {
-        pending.settle(step);
-      }
+      pending.answer(response);
       return;
     }
     if ("error" in response) {

@@ -15,12 +15,14 @@ import {
   decodeCodexInteractiveRequest,
 } from "./interactive-requests.js";
 import {
-  CODEX_MCP_ELICITATION_KIND,
   normalizeCodexMcpElicitation,
   buildCodexMcpElicitationResponse,
+} from "./mcp-elicitation.js";
+import {
+  CODEX_MCP_ELICITATION_KIND,
   type CodexComputerUsePermission,
   type CodexMcpToolApproval,
-} from "./mcp-elicitation.js";
+} from "./mcp-elicitation-permission.js";
 import { codexMcpElicitationTitle } from "./mcp-elicitation-title.js";
 
 const capturedParams = computerUseElicitation.params;
@@ -378,7 +380,7 @@ describe("MCP tool-call approval decoding", () => {
 
   it.each([
     [{ action: "accept", persist: "always" }, /did not offer/],
-    [{ action: "accept", content: {} }, /does not include form values/],
+    [{ action: "accept", content: {} }, /Unrecognized key/],
   ] as const)("rejects %j", (response, message) => {
     expect(() =>
       buildCodexMcpElicitationResponse(
@@ -475,4 +477,38 @@ describe("Computer Use elicitation responses", () => {
       }),
     ).toThrowError(ProviderResponseEncodeError);
   });
+});
+
+describe("Codex form modes", () => {
+  it.each(["form", "openai/form", "openaiForm"])(
+    "decodes %s as a form and encodes the native answer",
+    (mode) => {
+      const { elicitation } = normalizeCodexMcpElicitation({
+        threadId: "thread-1",
+        turnId: null,
+        serverName: "survey",
+        message: "Who is reading?",
+        mode,
+        requestedSchema: {
+          type: "object",
+          properties: { name: { type: "string" } },
+          required: ["name"],
+        },
+        _meta: null,
+      });
+      expect(elicitation).toMatchObject({ kind: "form", serverName: "survey" });
+      expect(
+        buildCodexMcpElicitationResponse(elicitation, {
+          action: "accept",
+          content: { name: "Reader" },
+        }),
+      ).toEqual({ action: "accept", content: { name: "Reader" }, _meta: null });
+      expect(() =>
+        buildCodexMcpElicitationResponse(elicitation, {
+          action: "accept",
+          persist: "always",
+        }),
+      ).toThrow();
+    },
+  );
 });

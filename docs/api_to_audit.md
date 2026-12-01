@@ -2098,7 +2098,7 @@ names what the provider got (an error or a protocol value such as `cancel`).
 Summary and details wording is bb's, and the delta is vouched to the open turn.
 Core callers: the ACP bridge (`packages/provider-bridge-acp`), the Pi
 extension-dialog coordinator, every Codex question request, and Claude Code's
-canUseTool denials. The `unanswered-interactions` contract test in
+canUseTool denials and MCP elicitations. The `unanswered-interactions` contract test in
 `@bb/provider-bridge-protocol` runs each bridge's question kinds (ACP, Pi and
 Codex rows come from the kinds each bridge routes) through every cause and a
 stopped turn.
@@ -2115,64 +2115,45 @@ stopped turn.
    should pick the provider answer too (it cannot without knowing each
    protocol) or keep only the warning and the message.
 
-## `experimental_planMcpElicitation`, `McpElicitationPlan`, `McpElicitationQuestions`, `McpElicitationRequester`, `McpElicitationStep` (`@get-bb/plugin-sdk/provider-bridge`)
+## MCP elicitation forms (`@get-bb/plugin-sdk/provider-bridge`, `@get-bb/plugin-sdk/app`)
 
-`experimental_planMcpElicitation(params, requester)` maps an MCP
-`elicitation/create` request to a `user_question` payload. Form fields become
-questions (choices, multi-choices, booleans, text, numbers); a form without
-fields becomes an Accept or Decline question. Each question prompt states the
-field's limits (`minimum`/`maximum`, `minLength`/`maxLength`,
-`minItems`/`maxItems`) and its `email`, `uri`, `date` or `date-time` format.
-The plan's `toResponse(resolution)` returns a step: the MCP result, an
-`unmappable` reason for an answer the card could not have sent, or `next`, a
-further question to ask before the result. An answer outside a field's limits,
-or a typed number that is not a JSON number, gives `next`: the same form again,
-with the problem on its first question, because the card cannot check limits
-before submit. Formats are shown but not checked: Zod's validators are stricter
-than JSON Schema formats (`admin@localhost`), so the MCP server checks them.
-URL mode, a field bb cannot show, limits no answer can meet, and more than
-`USER_QUESTION_MAX_QUESTIONS` questions give an `unsupported` plan with a
-reason.
+A provider bridge passes an MCP server's elicitation request (server name,
+message, mode, and the requested schema, URL, or elicitation id) to
+`experimental_normalizeMcpElicitation`. It returns the pending interaction
+data: a `form` with typed fields (text with length and format limits,
+numbers and integers with ranges, Yes/No, one choice, several choices with
+count limits), a `url` limited to HTTP(S), or an `unsupported` request with a
+reason, which the user can only decline. `experimental_mcpElicitationSchema`
+reads that data back and `experimental_mcpElicitationResponseSchema` reads the
+answer (`accept` with content, `accept`, `decline`, `cancel`).
+`experimental_buildMcpElicitationResult` turns the answer into the MCP result
+and throws when it breaks the form's rules or does not fit the request.
 
-`requester` says who asks:
+On the app side, `experimental_parseMcpElicitation` reads the same data and
+`experimental_validateMcpFormContent` applies the same field rules, keyed by
+field name, so the form shows an error before it submits. The component
+registry's `mcp-elicitation-form` (`packages/shared-ui`) renders all three
+kinds through these two functions, with Decline on the card. Its hook and
+heading also serve Codex's own Computer Use and tool-approval cards.
 
-- `{ kind: "mcp_server", serverName }`: an MCP server's form. The first
-  question of each step starts with "Requested by MCP server `<name>`". A form
-  with fields first asks
-  "Fill in the form" or "Decline", because a `user_question` card has no
-  Decline of its own; Decline answers `decline` for this form only. Cancel on
-  the card stops the turn, as for every provider request ("A provider's request
-  cannot be cancelled; stop the turn instead" in
-  `apps/server/src/services/interactions/pending-interactions.ts`), and the
-  bridge then answers `cancel`.
-- `{ kind: "agent", descriptionIsHeading }`: an agent's own question sent as a
-  form (ACP). A text field named `<field>__other` (omp) or `<field>_other`
-  (Droid) is folded into its choice question. `descriptionIsHeading` uses a
-  field's description as the question heading (omp's dialect). No server line
-  and no Decline step: these are the agent's questions, like Claude Code's
-  `AskUserQuestion`.
-
-Core callers: the ACP bridge's `elicitation/create` handler
-(`packages/provider-bridge-acp`, `agent`) and the Claude Code bridge's
-`onElicitation` (`plugins/provider-claude-code`, `mcp_server`, with the SDK's
-`serverName`). The `unanswered-interactions` contract test runs both through
-every unanswered cause. The Codex bridge does not use it: Codex forms open in
-the Codex plugin's own form (`provider-codex/mcp-elicitation`), which also
-shows Computer Use and tool-approval requests that a `user_question` cannot
-hold, and which has its own Decline button.
+Core callers on the same path: the Codex bridge decodes every
+`mcpServer/elicitation/request` that is not a Computer Use or tool-approval
+request through `experimental_normalizeMcpElicitation`, and the Claude Code
+bridge's `onElicitation` does the same for every Claude Code elicitation. Both
+plugins render the result with `mcp-elicitation-form`. The
+`unanswered-interactions` contract test runs both bridges' MCP rows.
 
 **Audit before stabilizing.**
 
-1. **Field coverage is bb's.** A form with a field type the planner does not
-   know is unsupported. Decide whether a third-party bridge needs to extend the
-   field list or only to read the reason.
-2. **Decline is a separate step.** If the `user_question` card gets a Decline
-   action of its own, drop the `next` step and the "Fill in the form" question.
-3. **The Other folding is a naming convention** (`__other`, `_other`) taken
-   from omp and Droid. Decide whether it stays tied to `agent`.
-4. **Asking again loses the other answers.** The repeated form is a new
-   interaction, so the card starts empty. If the card learns to check limits,
-   drop the repeat.
+1. **ACP.** The ACP bridge still asks MCP forms as user questions. Decide
+   whether ACP agents should send this payload instead, which needs a plugin
+   app for ACP providers.
+2. **Field coverage.** The form follows the MCP spec's flat primitive schema.
+   A server that sends nested objects, other string formats, or patterns gets
+   the unsupported card. Decide whether to widen the field set first.
+3. **Two app helpers or one component.** Plugins vendor the form from the
+   registry and call the two pure helpers. Decide whether bb should instead
+   ship the form itself as an `/app` component.
 
 ## `experimental_readBoundedLines` (`@get-bb/plugin-sdk/provider-bridge`)
 

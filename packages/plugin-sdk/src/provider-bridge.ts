@@ -210,7 +210,6 @@ export {
   npmGlobalInstallCommand as experimental_npmGlobalInstallCommand,
   npmGlobalInstallSource as experimental_npmGlobalInstallSource,
   npmLatestVersion as experimental_npmLatestVersion,
-  planMcpElicitation as experimental_planMcpElicitation,
   planStepsPresentation as experimental_planStepsPresentation,
   presentationDetail as experimental_presentationDetail,
   presentationFileName as experimental_presentationFileName,
@@ -249,10 +248,6 @@ export type {
   BuildInteractiveResponseArgs,
   DecodedInteractiveRequest,
   JsonRpcMessage,
-  McpElicitationPlan,
-  McpElicitationQuestions,
-  McpElicitationRequester,
-  McpElicitationStep,
   PreparedProviderCommandDispatch,
   ProviderInboundRequest,
   ProviderPostInitializeRequest,
@@ -294,6 +289,28 @@ export { killPortableProcess as experimental_killPortableProcess } from "@bb/pro
  * docs/api_to_audit.md.
  */
 export { serializeJsonRpcLine as experimental_serializeJsonRpcLine } from "@bb/provider-bridge-protocol/bridge-kit";
+
+/**
+ * Turns an MCP server's elicitation request into a pending interaction
+ * payload, and the user's response into the MCP result: form fields with
+ * their constraints, an HTTP(S) URL to open, or a request bb cannot show,
+ * which the user can only decline or cancel. Plugin apps render the payload
+ * with the component registry's `mcp-elicitation-form`. Experimental: see
+ * docs/api_to_audit.md.
+ */
+export {
+  buildMcpElicitationResult as experimental_buildMcpElicitationResult,
+  mcpElicitationResponseSchema as experimental_mcpElicitationResponseSchema,
+  mcpElicitationSchema as experimental_mcpElicitationSchema,
+  normalizeMcpElicitation as experimental_normalizeMcpElicitation,
+} from "./internal/mcp-elicitation.js";
+export type {
+  McpElicitation,
+  McpElicitationRequest,
+  McpElicitationResponse,
+  McpElicitationResult,
+  McpFormContent,
+} from "./internal/mcp-elicitation.js";
 
 // ---------------------------------------------------------------------------
 // 4. The domain vocabulary the protocol's payloads reference

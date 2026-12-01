@@ -11,7 +11,7 @@ const fieldBase = {
   required: z.boolean(),
 };
 
-export const codexMcpFormFieldSchema = z.discriminatedUnion("kind", [
+export const mcpFormFieldSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     ...fieldBase,
     kind: z.literal("string"),
@@ -47,7 +47,7 @@ export const codexMcpFormFieldSchema = z.discriminatedUnion("kind", [
     maxItems: z.number().int().nonnegative().nullable(),
   }),
 ]);
-export type CodexMcpFormField = z.infer<typeof codexMcpFormFieldSchema>;
+export type McpFormField = z.infer<typeof mcpFormFieldSchema>;
 
 const safeDictionarySchema = z
   .unknown()
@@ -59,13 +59,13 @@ const safeDictionarySchema = z
     { message: 'The field name "__proto__" is not supported.' },
   );
 
-export const codexMcpFormContentSchema = safeDictionarySchema.pipe(
+export const mcpFormContentSchema = safeDictionarySchema.pipe(
   z.record(
     z.string(),
     z.union([z.string(), z.number(), z.boolean(), z.array(z.string())]),
   ),
 );
-export type CodexMcpFormContent = z.infer<typeof codexMcpFormContentSchema>;
+export type McpFormContent = z.infer<typeof mcpFormContentSchema>;
 
 const nativeBase = {
   title: z.string().optional(),
@@ -133,8 +133,8 @@ const nativeFormSchema = z.strictObject({
 });
 
 function validateFieldValue(
-  field: CodexMcpFormField,
-  value: CodexMcpFormContent[string],
+  field: McpFormField,
+  value: McpFormContent[string],
 ): string | null {
   switch (field.kind) {
     case "string": {
@@ -197,17 +197,19 @@ function validateFieldValue(
   }
 }
 
-export function validateCodexMcpFormContent(
-  fields: CodexMcpFormField[],
-  content: unknown,
-):
-  | { success: true; data: CodexMcpFormContent }
+export type McpFormValidation =
+  | { success: true; data: McpFormContent }
   | {
       success: false;
       errors: Record<string, string>;
       formError: string | null;
-    } {
-  const parsed = codexMcpFormContentSchema.safeParse(content);
+    };
+
+export function validateMcpFormContent(
+  fields: readonly McpFormField[],
+  content: unknown,
+): McpFormValidation {
+  const parsed = mcpFormContentSchema.safeParse(content);
   if (!parsed.success) {
     const issues = parsed.error.issues;
     const fieldErrors = issues.flatMap((issue) =>
@@ -243,7 +245,7 @@ export function validateCodexMcpFormContent(
     : { success: false, errors: Object.fromEntries(errors), formError };
 }
 
-export function normalizeCodexMcpForm(schema: unknown): CodexMcpFormField[] {
+export function normalizeMcpForm(schema: unknown): McpFormField[] {
   const parsed = nativeFormSchema.parse(schema);
   const required = new Set(parsed.required ?? []);
   for (const name of required) {
@@ -251,7 +253,7 @@ export function normalizeCodexMcpForm(schema: unknown): CodexMcpFormField[] {
       throw new Error(`Required field "${name}" is not declared.`);
   }
   const fields = Object.entries(parsed.properties).map(
-    ([name, field]): CodexMcpFormField => {
+    ([name, field]): McpFormField => {
       const base = {
         name,
         title: field.title ?? (name || "Value"),
@@ -365,4 +367,143 @@ export function normalizeCodexMcpForm(schema: unknown): CodexMcpFormField[] {
     }
   }
   return fields;
+}
+
+const httpUrlSchema = z.url({ protocol: /^https?$/ });
+const elicitationBase = {
+  serverName: z.string().min(1),
+  message: z.string().trim().min(1),
+};
+
+export const mcpElicitationSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    ...elicitationBase,
+    kind: z.literal("form"),
+    fields: z.array(mcpFormFieldSchema),
+  }),
+  z.strictObject({
+    ...elicitationBase,
+    kind: z.literal("url"),
+    url: httpUrlSchema,
+    elicitationId: z.string().min(1),
+  }),
+  z.strictObject({
+    ...elicitationBase,
+    kind: z.literal("unsupported"),
+    nativeMode: z.string(),
+    reason: z.string(),
+  }),
+]);
+export type McpElicitation = z.infer<typeof mcpElicitationSchema>;
+
+export const mcpElicitationResponseSchema = z.union([
+  z.strictObject({
+    action: z.literal("accept"),
+    content: mcpFormContentSchema,
+  }),
+  z.strictObject({ action: z.literal("accept") }),
+  z.strictObject({ action: z.literal("decline") }),
+  z.strictObject({ action: z.literal("cancel") }),
+]);
+export type McpElicitationResponse = z.infer<
+  typeof mcpElicitationResponseSchema
+>;
+
+export interface McpElicitationRequest {
+  serverName: string;
+  message: string;
+  mode: string;
+  requestedSchema?: unknown;
+  url?: unknown;
+  elicitationId?: unknown;
+}
+
+export type McpElicitationResult =
+  | { action: "accept"; content: McpFormContent | null }
+  | { action: "decline" | "cancel" };
+
+export function normalizeMcpElicitation(
+  request: McpElicitationRequest,
+): McpElicitation {
+  const base = {
+    serverName: request.serverName,
+    message:
+      request.message.trim() === ""
+        ? `${request.serverName} is asking for a response.`
+        : request.message,
+  };
+  try {
+    if (request.mode === "form") {
+      return {
+        ...base,
+        kind: "form",
+        fields: normalizeMcpForm(request.requestedSchema),
+      };
+    }
+    if (request.mode === "url") {
+      return {
+        ...base,
+        kind: "url",
+        url: httpUrlSchema.parse(request.url),
+        elicitationId: z.string().min(1).parse(request.elicitationId),
+      };
+    }
+    throw new Error(`Elicitation mode "${request.mode}" is not supported.`);
+  } catch (error) {
+    return {
+      ...base,
+      kind: "unsupported",
+      nativeMode: request.mode,
+      reason:
+        error instanceof z.ZodError
+          ? request.mode === "url"
+            ? "This link is not a valid HTTP or HTTPS URL, or its request identifier is missing."
+            : "This form uses fields or constraints BB cannot display."
+          : error instanceof Error
+            ? error.message
+            : "The requested elicitation cannot be represented.",
+    };
+  }
+}
+
+export function buildMcpElicitationResult(
+  elicitation: McpElicitation,
+  response: McpElicitationResponse,
+): McpElicitationResult {
+  if (response.action !== "accept") return { action: response.action };
+  switch (elicitation.kind) {
+    case "form": {
+      if (!("content" in response))
+        throw new Error("Form acceptance requires the requested form values.");
+      const parsed = validateMcpFormContent(
+        elicitation.fields,
+        response.content,
+      );
+      if (!parsed.success)
+        throw new Error(
+          [
+            parsed.formError,
+            ...Object.entries(parsed.errors).map(
+              ([name, message]) => `${name}: ${message}`,
+            ),
+          ]
+            .filter((message) => message !== null)
+            .join(" "),
+        );
+      return { action: "accept", content: parsed.data };
+    }
+    case "url":
+      if ("content" in response)
+        throw new Error("URL acceptance does not include form values.");
+      return { action: "accept", content: null };
+    case "unsupported":
+      throw new Error(
+        "Unsupported elicitations can only be declined or cancelled.",
+      );
+  }
+}
+
+export function parseMcpElicitation(value: unknown): McpElicitation | null {
+  const parsed = mcpElicitationSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
 }
