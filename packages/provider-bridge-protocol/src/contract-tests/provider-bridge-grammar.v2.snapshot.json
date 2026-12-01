@@ -122,7 +122,8 @@
       "summary": "optional",
       "details": "optional",
       "category": "optional",
-      "vouchedTurn": "optional"
+      "vouchedTurn": "optional",
+      "mcpSignIn": "optional"
     },
     "session.ended": {
       "kind": "required"

@@ -34,6 +34,7 @@
   "dependencies": {
     "@bb/domain": "workspace:^",
     "@bb/shared-ui": "workspace:*",
+    "bb-environment-provider-host": "workspace:*",
     "zod": "^4.6.7"
   },
   "devDependencies": {

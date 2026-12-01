@@ -35,6 +35,7 @@ import {
   parseLauncherArgs,
   readBbAppPackageVersion,
   resolveBbAppRuntimeState,
+  resolveBbCliRuntime,
   resolveDataDir,
   resolveBbAppStartContext,
   resolveBbAppCommand,
@@ -168,7 +169,7 @@ const startupOnlyManagedEnvCases: StartupOnlyManagedEnvCase[] = [
   { key: "BB_INHERITED_SKILLS_ROOTS", value: "/tmp/bb-skills" },
   { key: "BB_LOG_LEVEL", value: "debug" },
   { key: "BB_MANAGED_DEV_BUILTIN_PLUGIN_HOT_RELOAD", value: "1" },
-  { key: "BB_POSTHOG_API_KEY", value: "test-posthog-key" },
+  { key: "BB_TELEMETRY_URL", value: "https://telemetry.test/batch" },
   { key: "BB_SERVER_BIND_HOST", value: "127.0.0.1" },
   { key: "BB_SERVER_PORT", value: "48886" },
   { key: "BB_TELEMETRY", value: "false" },
@@ -853,6 +854,63 @@ describe("bb-app launcher", () => {
 
     expect(exitCode).toBe(0);
     expect(readFileSync(cliThreadIdPath, "utf8")).toBe("thr_parent");
+  });
+
+  it("hands a bb shell's own server connection to BB_CLI instead of the machine's stored one", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "bb-app-bb-shell-"));
+    writeFileSync(
+      join(dataDir, "config.json"),
+      JSON.stringify({
+        serverUrl: "https://stored.example.test",
+        machineCredential: "bbcm_machine",
+      }),
+      "utf8",
+    );
+    const entrypointUrl = pathToFileURL(
+      "/repo/packages/bb-app/dist/bb.js",
+    ).href;
+
+    try {
+      const outsideBb = await resolveBbCliRuntime({
+        entrypointUrl,
+        env: { BB_DATA_DIR: dataDir, BB_SERVER_URL: "http://127.0.0.1:43187" },
+        homeDir: "/home/tester",
+      });
+      expect(outsideBb.env.BB_SERVER_URL).toBe("https://stored.example.test");
+      expect(outsideBb.env.BB_SERVER_HEADERS).toBe(
+        JSON.stringify({ "x-bb-connect-machine": "bbcm_machine" }),
+      );
+
+      const insideBb = await resolveBbCliRuntime({
+        entrypointUrl,
+        env: {
+          BB_CLI: process.execPath,
+          BB_DATA_DIR: dataDir,
+          BB_HOST_DAEMON_PORT: "43188",
+          BB_SERVER_URL: "http://127.0.0.1:43187",
+        },
+        homeDir: "/home/tester",
+      });
+      const outputPath = join(dataDir, "cli-connection.json");
+      const exitCode = await runBundledCliCommand({
+        args: [
+          "-e",
+          "require('node:fs').writeFileSync(process.argv[1], JSON.stringify({daemonPort: process.env.BB_HOST_DAEMON_PORT, serverHeaders: process.env.BB_SERVER_HEADERS ?? null, serverUrl: process.env.BB_SERVER_URL}))",
+          outputPath,
+        ],
+        context: insideBb.context,
+        env: insideBb.env,
+      });
+
+      expect(exitCode).toBe(0);
+      expect(JSON.parse(readFileSync(outputPath, "utf8"))).toEqual({
+        daemonPort: "43188",
+        serverHeaders: null,
+        serverUrl: "http://127.0.0.1:43187",
+      });
+    } finally {
+      rmSync(dataDir, { recursive: true, force: true });
+    }
   });
 
   it("rejects an invalid server bind host before launcher startup", async () => {

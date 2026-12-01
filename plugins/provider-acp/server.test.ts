@@ -83,7 +83,7 @@ describe("the ACP plugin's registrations", () => {
       }),
     });
 
-    expect(registeredIds(host)).toContain("acp-cursor");
+    expect(registeredIds(host)).toContain("acp-grok");
     expect(registeredIds(host)).toContain("acp-amp");
   });
 
@@ -102,7 +102,7 @@ describe("the ACP plugin's registrations", () => {
     await vi.waitFor(() =>
       expect(registeredIds(host)).not.toContain("acp-amp"),
     );
-    expect(registeredIds(host)).toContain("acp-cursor");
+    expect(registeredIds(host)).toContain("acp-grok");
   });
 
   it("keeps the rest of the list when one entry is malformed", async () => {
@@ -131,7 +131,7 @@ describe("the ACP plugin's registration bookkeeping", () => {
     host.harness.sdk.stub("hosts.list", () => Promise.resolve([]));
 
     const loading = acpProvidersPlugin(host.bb);
-    expect(registeredIds(host)).toContain("acp-cursor");
+    expect(registeredIds(host)).toContain("acp-grok");
     await loading;
   });
 
@@ -165,7 +165,7 @@ describe("the ACP plugin's registration bookkeeping", () => {
     const host = await loadPlugin({ customAgents: "[]" });
     const idsBefore = registeredIds(host);
     const before = host.harness.registrations.providerRegistrations.find(
-      (declaration) => declaration.id === "acp-cursor",
+      (declaration) => declaration.id === "acp-grok",
     );
 
     await host.harness.setSettings({
@@ -181,15 +181,15 @@ describe("the ACP plugin's registration bookkeeping", () => {
 
     expect(
       host.harness.registrations.providerRegistrations.find(
-        (declaration) => declaration.id === "acp-cursor",
+        (declaration) => declaration.id === "acp-grok",
       ),
     ).toBe(before);
   });
 
   it("serializes overlapping settings changes into one consistent state", async () => {
     const host = await loadPlugin({ customAgents: "[]" });
-    const cursorBefore = host.harness.registrations.providerRegistrations.find(
-      (declaration) => declaration.id === "acp-cursor",
+    const grokBefore = host.harness.registrations.providerRegistrations.find(
+      (declaration) => declaration.id === "acp-grok",
     );
 
     await Promise.all([
@@ -215,9 +215,9 @@ describe("the ACP plugin's registration bookkeeping", () => {
     );
     expect(
       host.harness.registrations.providerRegistrations.find(
-        (declaration) => declaration.id === "acp-cursor",
+        (declaration) => declaration.id === "acp-grok",
       ),
-    ).toBe(cursorBefore);
+    ).toBe(grokBefore);
   });
 });
 
@@ -251,8 +251,8 @@ describe("the ACP plugin's capability probe", () => {
     await run.done;
 
     expect(forkOf(host, "acp-opencode")).toBe("tip");
-    expect(probed).not.toContain("cursor-agent");
-    expect(forkOf(host, "acp-cursor")).toBe("none");
+    expect(probed).not.toContain("grok");
+    expect(forkOf(host, "acp-grok")).toBe("none");
   });
 
   it("only spawns the agents a probe answer could change", async () => {
@@ -275,7 +275,7 @@ describe("the ACP plugin's capability probe", () => {
     run.controller.abort();
     await run.done;
 
-    expect(probed).not.toContain("cursor-agent");
+    expect(probed).not.toContain("grok");
     expect(probed).not.toContain("amp");
     expect(probed.length).toBeGreaterThan(0);
   });
@@ -403,10 +403,10 @@ describe("the ACP registry", () => {
         },
       },
       {
-        id: "cursor",
-        name: "Cursor",
+        id: "grok",
+        name: "Grok Build",
         version: "1.0.0",
-        distribution: { npx: { package: "cursor-acp@1.0.0" } },
+        distribution: { npx: { package: "grok-acp@1.0.0" } },
       },
       {
         id: "native-only",
@@ -446,7 +446,7 @@ describe("the ACP registry", () => {
     });
     expect(statuses(listed)).toEqual({
       "claude-acp": "available",
-      cursor: "built-in",
+      grok: "built-in",
       "native-only": "manual-install",
     });
 
@@ -475,7 +475,7 @@ describe("the ACP registry", () => {
     const listing = await host.harness.runCli(["registry"]);
     expect(listing.stdout.split("\n")).toEqual([
       "claude-acp  Claude Agent 0.88.0  [added]  ACP wrapper for Anthropic's Claude",
-      "cursor  Cursor 1.0.0  [built in]",
+      "grok  Grok Build 1.0.0  [built in]",
       "native-only  Native Only 2.0.0  [manual install]",
     ]);
   });
@@ -485,7 +485,7 @@ describe("the ACP registry", () => {
     const host = await loadPlugin({});
 
     await expect(
-      host.harness.callRpc("addRegistryAgent", { id: "cursor" }),
+      host.harness.callRpc("addRegistryAgent", { id: "grok" }),
     ).rejects.toThrow("already built into bb");
     await expect(
       host.harness.callRpc("addRegistryAgent", { id: "native-only" }),

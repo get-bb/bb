@@ -118,7 +118,7 @@ const toolUseApproval: PendingInteraction = {
 const providerPluginRequest: PendingInteraction = {
   ...planReview,
   id: "pint_provider_request",
-  providerId: "acp-cursor",
+  providerId: "acp-grok",
   resolution: null,
   payload: {
     kind: "secrets/secret-request",
@@ -144,7 +144,7 @@ const pluginRequest: PluginPendingInteraction = {
 const commandApproval: PendingInteraction = {
   ...planReview,
   id: "pint_cmd",
-  providerId: "acp-cursor",
+  providerId: "acp-grok",
   payload: {
     kind: "approval",
     reason: "Not in allowlist: bash",

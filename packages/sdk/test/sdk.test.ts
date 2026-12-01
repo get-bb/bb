@@ -909,7 +909,7 @@ describe("@bb/sdk", () => {
     const usage = {
       codex: { status: "unauthenticated" as const },
       "claude-code": { status: "unauthenticated" as const },
-      "acp-cursor": { status: "unauthenticated" as const },
+      "acp-grok": { status: "unauthenticated" as const },
     };
     const queue = createFetchQueue([{ body: usage }]);
     const sdk = createBbSdk({

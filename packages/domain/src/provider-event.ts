@@ -331,6 +331,13 @@ export type ThreadEventWarningCategory = z.infer<
   typeof threadEventWarningCategorySchema
 >;
 
+export const threadEventMcpSignInSchema = z
+  .object({
+    server: z.string().trim().min(1).max(256),
+  })
+  .strict();
+export type ThreadEventMcpSignIn = z.infer<typeof threadEventMcpSignInSchema>;
+
 export const providerRawEventSchema = z.object({
   jsonrpc: z.literal("2.0"),
   id: z.union([z.string(), z.number()]).optional(),
@@ -699,6 +706,7 @@ const unscopedProviderEventSchema = z.discriminatedUnion("type", [
     category: threadEventWarningCategorySchema,
     summary: z.string().optional(),
     details: z.string().optional(),
+    mcpSignIn: threadEventMcpSignInSchema.optional(),
   }),
   z.object({
     type: z.literal("provider/modelFallback"),

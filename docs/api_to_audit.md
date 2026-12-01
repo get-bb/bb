@@ -233,7 +233,12 @@ focusing a composer costs no request. A character is a mention trigger or a comm
 when a plugin mention provider claims `$`, `$` opens the mention menu.
 Every type in the contract is public: mentions, attachments and history use
 the `useComposer()` shapes, and suggestions carry the mention to insert plus
-per-kind display fields. bb's composer works in these types throughout. bb
+per-kind display fields. A command suggestion's `submitOnSelect` marks bb's own
+standalone commands (`/clear` and `/compact` from the server's command list,
+`/handoff` from client-core), which bb's composer sends as soon as one is
+picked with Enter, a click or a tap; Tab and every other command insert. The
+flag replaces reading `origin: "builtin"` as a send policy, since live provider
+commands such as Claude Code's `/goal` also carry that origin. bb's composer works in these types throughout. bb
 reaches a composer only through the editor it hands to
 `experimental_ComposerRoot`.
 
@@ -1384,8 +1389,8 @@ bridge parses.
 
 `experimental_registerAcpDialect` adds a dialect. A plugin calls it at module
 load in its `bb.host` artifact with an `AcpDialect` and names the id as
-`acpDialect` in its registration. Empty and built-in ids (`acp`, `cursor`,
-`grok`, `omp`, `opencode`) throw, re-registering an id replaces it, and an
+`acpDialect` in its registration. Empty and built-in ids (`acp`, `grok`,
+`omp`, `opencode`, `fx`, `antigravity`) throw, re-registering an id replaces it, and an
 unregistered id resolves to the generic dialect. bb's own dialects resolve
 through the same registry (`resolveAcpDialect`).
 
@@ -1753,7 +1758,9 @@ Docs: `bb guide thread-lifecycle`, `backend-sdk.md`.
 `POST /threads/:id/title/regenerate` asks the thread-title AI service for a new
 title built from the thread's first task message, up to eight of its latest
 user messages, and the first 125 columns of the agent's final reply in each of
-its latest thirty-two turns, in the task's language. The prompt includes the
+its latest thirty-two turns, in the task's language. Messages include the
+start of their uploaded text attachments, such as long pastes, as text. The
+prompt includes the
 current title so the service can keep it; a changed title replaces the current
 one and syncs to providers that support renaming, like a manual rename. When
 no title service is available, generation fails, or the thread has no task
@@ -1905,8 +1912,8 @@ projects it onto every provider-states row (`GET /system/provider-states`) as
 a required boolean, so the Agent step's row and its sign-in mode come from the
 same response. It is not part of `ProviderInfo`.
 
-Callers: `provider-claude-code`, `provider-codex`, and `provider-acp` for its
-Cursor agent only. Core caller: the onboarding Agent step
+Callers: `provider-claude-code` and `provider-codex`. `provider-acp` sets it
+for none of its agents: `grok login` opens a sign-in method picker first. Core caller: the onboarding Agent step
 (`OnboardingFlow`), which reads `SystemProviderState.internal_DO_NOT_USE_guidedSignIn`
 instead of a list of provider ids.
 
@@ -5925,7 +5932,9 @@ entry. `AppLayoutSidebar` mounts whichever entry resolves in the alternate
 sidebar body, holds the outgoing entry while a compact drawer closes, and
 retains the native rail and mounted thread-list state. Every entry renders in
 `SectionSidebar`, which owns the top chrome and history controls, the "Back to
-app" row and title in the top-list layout, compact-drawer dismissal for SDK and
+app" row in the top-list layout, the region's accessible name (the section or
+panel title; no visible title label in either layout, since the page header
+shows it), compact-drawer dismissal for SDK and
 delegated-link navigation, and the resize handle. Panel sidebar routes are
 section routes in `useAppSettingsRouteMemory`, so Back to app and the `app.back`
 command return to the last core app route, as from Plugins and Skills. A crash

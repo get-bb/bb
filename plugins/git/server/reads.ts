@@ -282,11 +282,13 @@ export interface GitReads {
     environmentId: string,
     mergeBase: { kind: "environment" } | { kind: "explicit"; branch?: string },
     cache: ReadCacheUse,
+    signal?: AbortSignal,
   ): Promise<GitStatusResult>;
   diff(
     environmentId: string,
     target: WorkspaceDiffTarget,
     limits?: { maxDiffBytes?: number; maxFileListBytes?: number },
+    signal?: AbortSignal,
   ): Promise<GitDiffResult>;
   files(
     environmentId: string,
@@ -300,6 +302,7 @@ export interface GitReads {
     ignoreWhitespace: boolean,
     paths: string[],
     cache: ReadCacheUse,
+    signal?: AbortSignal,
   ): Promise<
     | { outcome: "available"; patches: DiffPatchEntry[] }
     | Exclude<GitFilesResult, { outcome: "available" }>
@@ -320,6 +323,7 @@ export interface GitReads {
     query?: string;
     limit: number;
     selectedBranch?: string;
+    signal?: AbortSignal;
   }): Promise<GitBranchOptions>;
   fetchRemoteBranches(environmentId: string): Promise<{ ok: true }>;
   clearUnwatchedFiles(
@@ -337,10 +341,12 @@ function createHostClient(bb: BbPluginApi) {
       method: Method,
       input: Parameters<typeof host.call<Method>>[1],
       hostId: string,
+      signal?: AbortSignal,
     ) {
       return host.call(method, input, {
         hostId,
         timeoutMs: HOST_CALL_TIMEOUT_MS,
+        ...(signal === undefined ? {} : { signal }),
       });
     },
   };
@@ -611,7 +617,7 @@ export function createGitReads(
   }
 
   return {
-    async status(environmentId, mergeBase, cache) {
+    async status(environmentId, mergeBase, cache, signal) {
       const ready = await requireReady(environmentId);
       if (ready === null) return notApplicable("status");
       const mergeBaseBranch =
@@ -630,6 +636,7 @@ export function createGitReads(
               ...(mergeBaseBranch === undefined ? {} : { mergeBaseBranch }),
             },
             ready.hostId,
+            cache === "bypass" ? signal : undefined,
           );
           return result.outcome === "available"
             ? { outcome: "available", workspace: result.value }
@@ -637,7 +644,7 @@ export function createGitReads(
         },
       );
     },
-    async diff(environmentId, target, limits = {}) {
+    async diff(environmentId, target, limits = {}, signal) {
       const ready = await requireReady(environmentId);
       if (ready === null) return notApplicable("diff");
       const result = await host.call(
@@ -651,6 +658,7 @@ export function createGitReads(
             limits.maxFileListBytes ?? GIT_DIFF_MAX_FILE_LIST_BYTES,
         },
         ready.hostId,
+        signal,
       );
       return result.outcome === "available"
         ? { outcome: "available", diff: result.value }
@@ -846,7 +854,14 @@ export function createGitReads(
       ]);
       return { status: statusResult, files: fileResults };
     },
-    async patches(environmentId, target, ignoreWhitespace, paths, cache) {
+    async patches(
+      environmentId,
+      target,
+      ignoreWhitespace,
+      paths,
+      cache,
+      signal,
+    ) {
       const ready = await requireRepos(environmentId);
       if (ready === null) return notApplicable("diff");
       const readFreshness = freshness(environmentId, cache === "shared");
@@ -881,6 +896,7 @@ export function createGitReads(
               paths: pending,
             },
             ready.hostId,
+            signal,
           );
           if (result.outcome !== "available") {
             if (pathsByRepo.size === 1) return result;
@@ -975,7 +991,7 @@ export function createGitReads(
         return { outcome: "unavailable", ...failure };
       }
     },
-    async branches({ environmentId, query, limit, selectedBranch }) {
+    async branches({ environmentId, query, limit, selectedBranch, signal }) {
       const environment = await requireGitEnvironment(bb, environmentId);
       const path = requireWorkspacePath(environment);
       return host.call(
@@ -987,6 +1003,7 @@ export function createGitReads(
           ...(selectedBranch === undefined ? {} : { selectedBranch }),
         },
         environment.hostId,
+        signal,
       );
     },
     async fetchRemoteBranches(environmentId) {

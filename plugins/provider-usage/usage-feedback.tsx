@@ -1,6 +1,10 @@
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import type { UsageMachine, UsageProvider } from "./usage-schema.js";
+import type {
+  UsageMachine,
+  UsageProvider,
+  UsageWindow,
+} from "./usage-schema.js";
 
 export const usageFeedbackMessages = {
   loading: "Loading usage…",
@@ -8,7 +12,32 @@ export const usageFeedbackMessages = {
   loadFailed: "Couldn’t load usage.",
   refreshFailed: "Couldn’t refresh. Showing last update.",
   unavailable: "Usage unavailable.",
+  resetSinceUpdate: "Limits have reset since the last update.",
+  noLimits: "No usage limits reported for this plan.",
 } as const;
+
+export function currentUsageWindows(
+  windows: readonly UsageWindow[],
+): UsageWindow[] {
+  const now = Date.now();
+  return windows.filter(
+    (window) =>
+      window.resetsAt === null || !(Date.parse(window.resetsAt) <= now),
+  );
+}
+
+export function emptyWindowsMessage(reported: readonly UsageWindow[]): string {
+  return reported.length === 0
+    ? usageFeedbackMessages.noLimits
+    : usageFeedbackMessages.resetSinceUpdate;
+}
+
+export function refreshErrorNotice(
+  refreshError: string,
+  showsWindows: boolean,
+): string {
+  return showsWindows ? `${refreshError} Showing last update.` : refreshError;
+}
 
 export function hasReportedUsage(providers: readonly UsageProvider[]): boolean {
   return providers.some((provider) => provider.usage !== null);

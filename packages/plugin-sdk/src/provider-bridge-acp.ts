@@ -27,11 +27,11 @@
  *
  * **Dialects.** Version 1 of the protocol has no sub-agent concept and
  * standardizes nothing about `rawInput`, so what most distinguishes one
- * agent from another lives beside the protocol: grok stamps
- * `_meta["x.ai/tool"]` on every tool event, Cursor reports sub-agents
- * through a vendor `cursor/task` request. A dialect is a small module that
- * reads those channels; the bridge ships `acp` (the generic one), `cursor`,
- * `grok`, `omp` and `opencode`, named by id in the registration's bridge
+ * agent from another lives beside the protocol: Grok Build stamps
+ * `_meta["x.ai/tool"]` on every tool event; other agents report sub-agents
+ * through a vendor request. A dialect is a small module that reads those
+ * channels; the bridge ships `acp` (the generic one), `grok`, `omp`,
+ * `opencode`, `fx` and `antigravity`, named by id in the registration's bridge
  * options (`acpDialect`). A plugin supplies its own with
  * `experimental_registerAcpDialect`, called at module load in the same
  * `bb.host` artifact that re-exports the bridge:
@@ -55,6 +55,13 @@
  * so far, this update included. A dialect can therefore judge an update by
  * the call's `rawInput` without keeping per-call state; the two arguments
  * are the same event when the call closes.
+ *
+ * `systemPromptParams` receives bb's instructions and the capabilities the
+ * agent advertised in `initialize`, and returns the extra `session/new`
+ * params that deliver the instructions as the agent's system prompt, or
+ * `undefined` when this agent cannot take one. When it returns params, the
+ * first prompt carries no `<system_instructions>` block; otherwise the
+ * instructions are prepended to the first prompt.
  *
  * The registration then names it: `acpDialect: "amp"`. A built-in id cannot
  * be replaced, and an id nothing registered falls back to the generic

@@ -1,0 +1,28 @@
+name: Cache native prebuilds
+description: >-
+  Reuse the better-sqlite3 prebuilt that ensure-native-modules downloads, so
+  jobs installed with --ignore-scripts do not depend on a live GitHub release
+  download. Run after dependency installation. Turbo strips npm_config_cache
+  from that task, so prebuild-install always uses npm's default cache directory.
+runs:
+  using: composite
+  steps:
+    - name: Identify native prebuilds
+      id: identity
+      shell: node {0}
+      run: |
+        const { appendFileSync } = require('node:fs');
+        const { createRequire } = require('node:module');
+        const { homedir } = require('node:os');
+        const { join, resolve } = require('node:path');
+        const { version } = createRequire(resolve('packages/db/package.json'))('better-sqlite3/package.json');
+        const npmCache = process.env.APPDATA ? join(process.env.APPDATA, 'npm-cache') : join(homedir(), '.npm');
+        const key = `native-prebuilds-v1-${process.platform}-${process.arch}-node-v${process.versions.modules}-better-sqlite3-${version}`;
+        appendFileSync(process.env.GITHUB_OUTPUT, `path=${join(npmCache, '_prebuilds')}\nkey=${key}\n`);
+    - name: Restore native prebuilds
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      env:
+        SEGMENT_DOWNLOAD_TIMEOUT_MINS: "1"
+      with:
+        path: ${{ steps.identity.outputs.path }}
+        key: ${{ steps.identity.outputs.key }}

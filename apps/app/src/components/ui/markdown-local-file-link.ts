@@ -223,6 +223,12 @@ function isAbsoluteLocalFilePathStart(path: string): boolean {
   );
 }
 
+function removeSlashBeforeWindowsDrive(path: string): string {
+  return path.startsWith("/") && isWindowsDriveLocalFilePath(path.slice(1))
+    ? path.slice(1)
+    : path;
+}
+
 function hasLikelyFileBasename(path: string): boolean {
   const segments = isWindowsDriveLocalFilePath(path)
     ? path.split(/[\\/]/u)
@@ -273,17 +279,13 @@ function parseAbsoluteLocalFileHref(
   }
 
   const parsed = parseLineSuffix(safeDecodeURIComponent(href));
-  if (
-    !parsed ||
-    !isValidAbsoluteLocalFilePath({
-      path: parsed.path,
-      requireLikelyFileBasename,
-    })
-  ) {
+  if (parsed === null) {
     return null;
   }
-
-  return parsed;
+  const path = removeSlashBeforeWindowsDrive(parsed.path);
+  return isValidAbsoluteLocalFilePath({ path, requireLikelyFileBasename })
+    ? { ...parsed, path }
+    : null;
 }
 
 const URI_SCHEME_PATTERN = /^[a-zA-Z][a-zA-Z0-9+.-]*:/u;
@@ -380,13 +382,10 @@ function parseLocalFileUrl(href: string): LocalFileUrlParts | null {
   if (url.search.length > 0) {
     return null;
   }
-  const pathname = isWindowsDriveLocalFilePath(url.pathname.slice(1))
-    ? url.pathname.slice(1)
-    : url.pathname;
   if (url.protocol === "file:") {
     return url.host.length > 0
       ? null
-      : { openTargetId: null, path: pathname + url.hash };
+      : { openTargetId: null, path: url.pathname + url.hash };
   }
   const openTargetId = EDITOR_FILE_URL_OPEN_TARGET_IDS.get(
     url.protocol.slice(0, -1),
@@ -400,7 +399,7 @@ function parseLocalFileUrl(href: string): LocalFileUrlParts | null {
   ) {
     return null;
   }
-  return { openTargetId, path: pathname };
+  return { openTargetId, path: url.pathname };
 }
 
 export function parseLocalFileHref({

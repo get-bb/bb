@@ -7663,6 +7663,255 @@ it("logs a sanitized transport cause when pooled fetch fails", async () => {
   ).not.toContain("private request data");
 });
 
+it("stops fanning out across pooled accounts and backs off per provider on host-level ETIMEDOUT", async () => {
+  let now = 1_000_000;
+  let claudeUnreachable = false;
+  const attempts: string[] = [];
+  const timedOutError = () =>
+    new TypeError("fetch failed", {
+      cause: Object.assign(new Error("connect ETIMEDOUT 160.79.104.10:443"), {
+        code: "ETIMEDOUT",
+      }),
+    });
+  const fixture = await createFixture({
+    upstreamUrl: "https://upstream.example",
+    apiKey: "sk-first",
+    priority: 0,
+    options: {
+      now: () => now,
+      codexUsageUrl: "data:application/json,{}",
+      codexLogin: async () => ({
+        accessToken: testJwt({ exp: Math.floor((now + 3_600_000) / 1_000) }),
+        refreshToken: "codex-refresh",
+        idToken: null,
+        accountId: "codex-acct-1",
+        email: "codex@example.com",
+        expiresAt: now + 3_600_000,
+      }),
+      fetch: async (input, init) => {
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url;
+        if (url.startsWith("data:")) return Response.json({});
+        const headers = new Headers(init?.headers);
+        if (url.includes("/responses")) {
+          attempts.push("codex");
+          return Response.json({ ok: true });
+        }
+        const key = headers.get("x-api-key") ?? "unknown";
+        attempts.push(key);
+        if (claudeUnreachable) throw timedOutError();
+        return Response.json({ ok: true });
+      },
+    },
+  });
+  await addApiAccount(fixture, "sk-second", 100);
+  await addApiAccount(fixture, "sk-third", 200);
+  await addExistingAccount(
+    {
+      host: fixture.host,
+      logins: {
+        codexLogin: async () => ({
+          accessToken: testJwt({ exp: Math.floor((now + 3_600_000) / 1_000) }),
+          refreshToken: "codex-refresh",
+          idToken: null,
+          accountId: "codex-acct-1",
+          email: "codex@example.com",
+          expiresAt: now + 3_600_000,
+        }),
+      },
+    },
+    "codex",
+    { priority: 0 },
+  );
+
+  const pinnedBody = JSON.stringify({
+    model: "claude-sonnet-4-6",
+    metadata: { user_id: JSON.stringify({ session_id: "pinned-1" }) },
+  });
+  const warm = await fixture.host.harness.behavior.fetchHttp(
+    "POST",
+    "/v1/messages",
+    { headers: authHeaders(fixture.key), body: pinnedBody },
+  );
+  expect(warm.status).toBe(200);
+  await warm.text();
+  expect(attempts).toEqual(["sk-first"]);
+
+  attempts.length = 0;
+  claudeUnreachable = true;
+  const firstFailure = await fixture.host.harness.behavior.fetchHttp(
+    "POST",
+    "/v1/messages",
+    { headers: authHeaders(fixture.key), body: pinnedBody },
+  );
+  expect(firstFailure.status).toBe(502);
+  expect(firstFailure.headers.get("retry-after")).toBe("2");
+  expect(attempts).toEqual(["sk-first"]);
+
+  now += 500;
+  const shortCircuited = await fixture.host.harness.behavior.fetchHttp(
+    "POST",
+    "/v1/messages",
+    { headers: authHeaders(fixture.key), body: pinnedBody },
+  );
+  expect(shortCircuited.status).toBe(502);
+  expect(shortCircuited.headers.get("retry-after")).toBe("2");
+  expect(attempts).toEqual(["sk-first"]);
+
+  const codexResponse = await fixture.host.harness.behavior.fetchHttp(
+    "POST",
+    "/v1/responses",
+    { headers: authHeaders(fixture.key), body: "{}" },
+  );
+  expect(codexResponse.status).toBe(200);
+  await codexResponse.text();
+  expect(attempts).toEqual(["sk-first", "codex"]);
+
+  now += 1_500;
+  const secondFailure = await fixture.host.harness.behavior.fetchHttp(
+    "POST",
+    "/v1/messages",
+    { headers: authHeaders(fixture.key), body: pinnedBody },
+  );
+  expect(secondFailure.status).toBe(502);
+  expect(secondFailure.headers.get("retry-after")).toBe("4");
+  expect(attempts).toEqual(["sk-first", "codex", "sk-first"]);
+
+  now += 4_000;
+  claudeUnreachable = false;
+  const recovered = await fixture.host.harness.behavior.fetchHttp(
+    "POST",
+    "/v1/messages",
+    { headers: authHeaders(fixture.key), body: pinnedBody },
+  );
+  expect(recovered.status).toBe(200);
+  await recovered.text();
+  const followUp = await fixture.host.harness.behavior.fetchHttp(
+    "POST",
+    "/v1/messages",
+    { headers: authHeaders(fixture.key), body: pinnedBody },
+  );
+  expect(followUp.status).toBe(200);
+  await followUp.text();
+  expect(attempts).toEqual([
+    "sk-first",
+    "codex",
+    "sk-first",
+    "sk-first",
+    "sk-first",
+  ]);
+});
+
+it("allows only one probe at a time after a provider transport backoff expires and recovers if the probe is canceled", async () => {
+  let now = 2_000_000;
+  let calls = 0;
+  let probeGate = deferred();
+  let mode: "timeout" | "hold-then-abort" | "hold-then-ok" = "timeout";
+  const fixture = await createFixture({
+    upstreamUrl: "https://upstream.example",
+    apiKey: "sk-first",
+    priority: 0,
+    options: {
+      now: () => now,
+      fetch: async (_input, init) => {
+        calls++;
+        if (mode === "timeout") {
+          throw new TypeError("fetch failed", {
+            cause: new AggregateError(
+              [
+                Object.assign(new Error("connect ENETUNREACH"), {
+                  code: "ENETUNREACH",
+                }),
+                Object.assign(new Error("connect ETIMEDOUT"), {
+                  code: "ETIMEDOUT",
+                }),
+              ],
+              "",
+            ),
+          });
+        }
+        if (mode === "hold-then-abort") {
+          return await new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener(
+              "abort",
+              () => reject(init.signal?.reason ?? new Error("aborted")),
+              { once: true },
+            );
+          });
+        }
+        await probeGate.promise;
+        return Response.json({ ok: true });
+      },
+    },
+  });
+  await addApiAccount(fixture, "sk-second", 100);
+
+  const initial = await fixture.host.harness.behavior.fetchHttp(
+    "POST",
+    "/v1/messages",
+    { headers: authHeaders(fixture.key), body: "{}" },
+  );
+  expect(initial.status).toBe(502);
+  expect(calls).toBe(1);
+
+  now += 2_000;
+  mode = "hold-then-abort";
+  const abortController = new AbortController();
+  const canceledProbe = fixture.host.harness.behavior.fetchHttp(
+    "POST",
+    "/v1/messages",
+    {
+      headers: authHeaders(fixture.key),
+      body: "{}",
+      signal: abortController.signal,
+    },
+  );
+  await vi.waitFor(() => {
+    expect(calls).toBe(2);
+  });
+
+  const concurrentWhileProbing = await fixture.host.harness.behavior.fetchHttp(
+    "POST",
+    "/v1/messages",
+    { headers: authHeaders(fixture.key), body: "{}" },
+  );
+  expect(concurrentWhileProbing.status).toBe(502);
+  expect(concurrentWhileProbing.headers.get("retry-after")).toBe("1");
+  expect(calls).toBe(2);
+
+  abortController.abort();
+  const canceledResponse = await canceledProbe;
+  expect(canceledResponse.status).toBe(499);
+
+  mode = "hold-then-ok";
+  probeGate = deferred();
+  const liveProbe = fixture.host.harness.behavior.fetchHttp(
+    "POST",
+    "/v1/messages",
+    { headers: authHeaders(fixture.key), body: "{}" },
+  );
+  await vi.waitFor(() => {
+    expect(calls).toBe(3);
+  });
+
+  const blockedDuringLiveProbe = await fixture.host.harness.behavior.fetchHttp(
+    "POST",
+    "/v1/messages",
+    { headers: authHeaders(fixture.key), body: "{}" },
+  );
+  expect(blockedDuringLiveProbe.status).toBe(502);
+  expect(calls).toBe(3);
+
+  probeGate.resolve();
+  const okProbe = await liveProbe;
+  expect(okProbe.status).toBe(200);
+  await okProbe.text();
+});
+
 it("drains a streamed response before disposing the owned transport", async () => {
   const finish = deferred();
   const upstream = await startUpstream(async (request, response) => {
@@ -7754,7 +8003,7 @@ it("publishes pooled subscription usage without a display plugin and does not in
     observedAt: null,
     usage: {
       status: "error",
-      message: "Usage has not been observed for this account.",
+      message: "Couldn’t check usage for this account.",
     },
   });
   await expect(
@@ -8071,4 +8320,64 @@ describe("Account Pool nested proxy", () => {
     expect(allowed.status).toBe(200);
     expect(await allowed.json()).toEqual({ claude: true, codex: false });
   });
+});
+
+it("backs off usage checks the provider rate-limits and reports the failure until a check succeeds", async () => {
+  let now = Date.now();
+  let usage: Response | null = null;
+  const calls: string[] = [];
+  const weekly = (utilization: number) =>
+    Response.json({
+      seven_day: {
+        utilization,
+        resets_at: String(Math.floor(now / 1_000) + 86_400),
+      },
+    });
+  const fixture = await createFixture({
+    upstreamUrl: "https://upstream.example",
+    source: "oauth",
+    options: {
+      now: () => now,
+      usageUrl: "https://upstream.example/usage",
+      claudeLogin: async () =>
+        claudeCredentials({ expiresAt: now + 30 * 86_400_000 }),
+      fetch: async (input) => {
+        const url = new URL(String(input));
+        if (url.pathname !== "/usage") return Response.json({});
+        calls.push(url.pathname);
+        return usage ?? weekly(83);
+      },
+    },
+  });
+  const fetchUsage = async () =>
+    usageMeasurementSchema.parse(
+      await fixture.host.harness.behavior.callRpc(usageFetchMethod, {
+        resourceId: fixture.account.id,
+        refresh: true,
+      }),
+    ).usage;
+  const rateLimited = {
+    status: "error",
+    message: "Anthropic is rate-limiting usage checks for this account.",
+  };
+  expect(await fetchUsage()).toMatchObject({
+    status: "ok",
+    windows: [expect.objectContaining({ usedPercent: 83 })],
+  });
+  usage = Response.json(
+    { error: { type: "rate_limit_error" } },
+    { status: 429, headers: { "retry-after": "3000" } },
+  );
+  expect(await fetchUsage()).toMatchObject(rateLimited);
+  const rateLimitedCalls = calls.length;
+  now += 2_999_000;
+  expect(await fetchUsage()).toMatchObject(rateLimited);
+  expect(calls).toHaveLength(rateLimitedCalls);
+  now += 1_000;
+  usage = weekly(10);
+  expect(await fetchUsage()).toMatchObject({
+    status: "ok",
+    windows: [expect.objectContaining({ usedPercent: 10 })],
+  });
+  expect(calls).toHaveLength(rateLimitedCalls + 1);
 });

@@ -56,7 +56,7 @@ describe("ACP agent registry settings", () => {
               agent("claude-acp", "Claude Agent", "available"),
               agent("gemini", "Gemini CLI", "added"),
               agent("goose", "Goose", "update-available"),
-              agent("cursor", "Cursor", "built-in"),
+              agent("grok", "Grok Build", "built-in"),
               agent("native", "Native Only", "manual-install", {
                 launch: null,
                 command: null,
@@ -74,7 +74,7 @@ describe("ACP agent registry settings", () => {
     expect(slot.queryByRole("button", { name: "Add Gemini CLI" })).toBeNull();
     expect(slot.getByRole("button", { name: "Update Goose" })).toBeTruthy();
     expect(slot.getByRole("button", { name: "Remove Goose" })).toBeTruthy();
-    expect(slot.queryByRole("button", { name: /Cursor/ })).toBeNull();
+    expect(slot.queryByRole("button", { name: /Grok Build/ })).toBeNull();
     expect(slot.queryByRole("button", { name: /Native Only/ })).toBeNull();
     expect(slot.getByText("Runs npx -y claude-acp@1.0.0")).toBeTruthy();
     expect(
