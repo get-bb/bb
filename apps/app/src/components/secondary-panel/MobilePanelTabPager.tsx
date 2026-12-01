@@ -1,10 +1,10 @@
+import type * as React from "react";
 import {
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
-  type TouchEvent,
 } from "react";
 import { Button } from "@bb/shared-ui/button";
 import { Icon } from "@bb/shared-ui/icon";
@@ -28,18 +28,36 @@ const PAGE_INTENT_PX = 10;
 const PAGE_SETTLE_MS = 220;
 const CLICK_SUPPRESSION_MS = 500;
 
+type PageStep = { previous: number | null; next: number | null };
+
 type PageDrag = {
+  id: number;
   startX: number;
   startY: number;
+  baseOffset: number;
   deltaX: number;
   paging: boolean;
+  step: PageStep;
   velocity: VelocityTracker;
 };
 
-type PageStep = { previous: number | null; next: number | null };
+function readTranslateX(element: HTMLElement): number {
+  const transform = getComputedStyle(element).transform;
+  const matrix = /matrix\(([^)]+)\)/.exec(transform);
+  if (matrix !== null) return Number(matrix[1]!.split(",")[4] ?? 0);
+  const translate = /translateX\((-?[\d.]+)px\)/.exec(transform);
+  return translate === null ? 0 : Number(translate[1]);
+}
 
-function firstTouch(event: TouchEvent<HTMLDivElement>) {
-  return event.touches[0] ?? event.changedTouches[0] ?? null;
+function trackedTouch(
+  touches: ArrayLike<Touch | React.Touch>,
+  id: number,
+): Touch | React.Touch | null {
+  for (let index = 0; index < touches.length; index += 1) {
+    const touch = touches[index];
+    if (touch?.identifier === id) return touch;
+  }
+  return null;
 }
 
 interface MobilePanelTab {
@@ -103,13 +121,13 @@ export function MobilePanelTabPager({
     };
   };
 
-  const trackPage = (drag: PageDrag, step: PageStep) => {
+  const trackPage = (drag: PageDrag) => {
     const content = contentRef.current;
     if (content === null) return;
-    const min = -(step.next ?? 0);
-    const max = step.previous ?? 0;
+    const min = -(drag.step.next ?? 0);
+    const max = drag.step.previous ?? 0;
     const offset = rubberbandClamp(
-      drag.deltaX,
+      drag.baseOffset + drag.deltaX,
       min,
       max,
       Math.max(visible.available, 1),
@@ -129,7 +147,7 @@ export function MobilePanelTabPager({
         Math.abs(deltaY) > PAGE_INTENT_PX &&
         Math.abs(deltaY) > Math.abs(drag.deltaX)
       ) {
-        pageDrag.current = null;
+        abandonDrag();
         return;
       }
       if (
@@ -141,7 +159,37 @@ export function MobilePanelTabPager({
       drag.paging = true;
       setIsPaging(true);
     }
-    trackPage(drag, pageStep());
+    trackPage(drag);
+  };
+
+  const beginDrag = (touch: React.Touch, timeStamp: number) => {
+    const content = contentRef.current;
+    let baseOffset = 0;
+    if (settleTimer.current !== null && content !== null) {
+      window.clearTimeout(settleTimer.current);
+      settleTimer.current = null;
+      baseOffset = readTranslateX(content) + visible.offset;
+      content.style.transition = "none";
+      content.style.transform = `translateX(${baseOffset - visible.offset}px)`;
+    }
+    pageDrag.current = {
+      id: touch.identifier,
+      startX: touch.clientX,
+      startY: touch.clientY,
+      baseOffset,
+      deltaX: 0,
+      paging: false,
+      step: pageStep(),
+      velocity: createVelocityTracker(timeStamp, touch.clientX),
+    };
+  };
+
+  const abandonDrag = () => {
+    const drag = pageDrag.current;
+    pageDrag.current = null;
+    if (drag !== null && (drag.paging || drag.baseOffset !== 0)) {
+      settlePage(PAGE_SETTLE_MS);
+    }
   };
 
   const settlePage = (settleMs: number) => {
@@ -163,15 +211,18 @@ export function MobilePanelTabPager({
   const finishDrag = (clientX: number, clientY: number, timeStamp: number) => {
     moveDrag(clientX, clientY, timeStamp);
     const drag = pageDrag.current;
+    if (drag === null || !drag.paging) {
+      abandonDrag();
+      return;
+    }
     pageDrag.current = null;
-    if (drag === null || !drag.paging) return;
     suppressClickUntil.current = Date.now() + CLICK_SUPPRESSION_MS;
-    const step = pageStep();
+    const { step } = drag;
     const targets: [number, ...number[]] = [0];
     if (step.previous !== null) targets.push(step.previous);
     if (step.next !== null) targets.push(-step.next);
     const release = settleGestureRelease({
-      position: drag.deltaX,
+      position: drag.baseOffset + drag.deltaX,
       velocityPxPerSec: drag.velocity.velocityPxPerSec(),
       targets,
       maxDurationMs: PAGE_SETTLE_MS,
@@ -311,35 +362,29 @@ export function MobilePanelTabPager({
           onTouchStartCapture={(event) => {
             suppressClickUntil.current = 0;
             const touch = event.touches[0];
-            pageDrag.current =
-              event.touches.length === 1 && touch
-                ? {
-                    startX: touch.clientX,
-                    startY: touch.clientY,
-                    deltaX: 0,
-                    paging: false,
-                    velocity: createVelocityTracker(
-                      event.timeStamp,
-                      touch.clientX,
-                    ),
-                  }
-                : null;
+            if (event.touches.length !== 1 || touch === undefined) {
+              abandonDrag();
+              return;
+            }
+            beginDrag(touch, event.timeStamp);
           }}
           onTouchMoveCapture={(event) => {
-            const touch = firstTouch(event);
+            const drag = pageDrag.current;
+            const touch =
+              drag === null ? null : trackedTouch(event.touches, drag.id);
             if (touch !== null) {
               moveDrag(touch.clientX, touch.clientY, event.timeStamp);
             }
           }}
-          onTouchCancelCapture={() => {
-            const drag = pageDrag.current;
-            pageDrag.current = null;
-            if (drag?.paging) settlePage(PAGE_SETTLE_MS);
-          }}
+          onTouchCancelCapture={abandonDrag}
           onTouchEndCapture={(event) => {
-            const touch = event.changedTouches[0];
-            if (touch === undefined) {
-              pageDrag.current = null;
+            const drag = pageDrag.current;
+            const touch =
+              drag === null
+                ? null
+                : trackedTouch(event.changedTouches, drag.id);
+            if (touch === null) {
+              abandonDrag();
               return;
             }
             finishDrag(touch.clientX, touch.clientY, event.timeStamp);
