@@ -248,4 +248,61 @@ describe("useConversationOutline", () => {
     expect(assistant.view.result.current.items).not.toBe(assistantItems);
     expect(assistant.view.result.current.items[0]?.messageSeq).toBe(3);
   });
+
+  it("keeps live preview CPU work bounded once the preview is full", async () => {
+    const { queryClient, view } = renderOutline("assistant");
+    const prefix = "\uFEFF\n" + "x".repeat(197) + "\u2003\t🌱";
+    const tailChunk = " later\tcontent\n".repeat(16_384);
+    const timelineKey = threadTimelineQueryKey(THREAD_ID);
+    await setTimeline(queryClient, [
+      conversationRow({ id: "a1", role: "assistant", seq: 1, text: prefix }),
+    ]);
+
+    const updates = Array.from({ length: 8 }, (_, index) =>
+      makeThreadTimelineResponse({
+        rows: [
+          conversationRow({
+            id: "a1",
+            role: "assistant",
+            seq: index + 2,
+            text: prefix + tailChunk.repeat(index + 1),
+          }),
+        ],
+      }),
+    );
+    let cpuMicroseconds = 0;
+    await act(async () => {
+      const start = process.threadCpuUsage();
+      for (const update of updates)
+        queryClient.setQueryData(timelineKey, update);
+      const { user, system } = process.threadCpuUsage(start);
+      cpuMicroseconds = user + system;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(view.result.current.items[0]).toMatchObject({
+      messageSeq: 9,
+      preview: "x".repeat(197) + " 🌱",
+    });
+    expect(cpuMicroseconds, "CPU microseconds for eight updates").toBeLessThan(
+      100_000,
+    );
+  });
+
+  it.each([
+    ["all whitespace", "\uFEFF\n\t\u2003", ""],
+    ["trailing whitespace", "\tFirst\u2003line\r\n", "First line"],
+    ["a space at the limit", "x".repeat(199) + "\u2003tail", "x".repeat(199)],
+    [
+      "a surrogate pair at the limit",
+      "x".repeat(199) + "🌱",
+      "x".repeat(199) + "\uD83C",
+    ],
+  ])("preserves the live preview for %s", async (_name, text, preview) => {
+    const { queryClient, view } = renderOutline("assistant");
+    await setTimeline(queryClient, [
+      conversationRow({ id: "a1", role: "assistant", seq: 1, text }),
+    ]);
+    expect(view.result.current.items[0]?.preview).toBe(preview);
+  });
 });
