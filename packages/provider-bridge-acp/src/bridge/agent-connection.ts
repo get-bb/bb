@@ -3,7 +3,7 @@ import {
   isClosedProcessStdinError,
 } from "@bb/process-utils";
 import { RequestError } from "@agentclientprotocol/sdk";
-import { createInterface } from "node:readline";
+import { StringDecoder } from "node:string_decoder";
 import { experimental_recordProviderChildIo } from "@bb/provider-bridge-protocol/bridge-kit";
 import { connectAcpClient, type AcpClient } from "../client/acp-client.js";
 import {
@@ -14,6 +14,7 @@ import {
 import { z } from "zod";
 
 const STDERR_TAIL_MAX_CHUNKS = 40;
+const STDERR_PARTIAL_LINE_MAX_CHARS = 4_096;
 export interface AcpAgentRequestResponder {
   result(value: unknown): void;
   error(code: number, message: string): void;
@@ -132,6 +133,7 @@ export function createAcpAgentConnection(
   });
 
   const stderrChunks: string[] = [];
+  let stderrPartialLine = "";
   let client: AcpClient | undefined;
   let exited = false;
   let stopping = false;
@@ -175,12 +177,10 @@ export function createAcpAgentConnection(
         : "";
     const detail = `stdin closed${code}: ${error.message}`;
     const reportExit = (cleanupError: unknown): void => {
-      const stderrTail = stderrChunks.join("\n");
+      const tail = stderrTail().join("\n");
       rejectAllPending(
         new AcpAgentExitedError(
-          `ACP agent "${options.command}" ${detail}${
-            stderrTail ? `: ${stderrTail}` : ""
-          }`,
+          `ACP agent "${options.command}" ${detail}${tail ? `: ${tail}` : ""}`,
         ),
       );
       const cleanupDetail =
@@ -191,7 +191,7 @@ export function createAcpAgentConnection(
         code: null,
         signal: null,
         stderrTail: [
-          ...stderrChunks,
+          ...stderrTail(),
           ...stopNotes,
           detail,
           ...cleanupDetail,
@@ -253,16 +253,22 @@ export function createAcpAgentConnection(
     });
   }
 
+  function stderrTail(): string[] {
+    const partial = stderrPartialLine.replace(/\r$/u, "");
+    return partial === "" ? [...stderrChunks] : [...stderrChunks, partial];
+  }
+
   if (child.stderr) {
-    const stderrLines = createInterface({
-      input: child.stderr,
-      terminal: false,
-    });
-    stderrLines.on("line", (line) => {
-      stderrChunks.push(line);
-      if (stderrChunks.length > STDERR_TAIL_MAX_CHUNKS) {
-        stderrChunks.shift();
-      }
+    const decoder = new StringDecoder("utf8");
+    child.stderr.on("data", (chunk: Buffer) => {
+      const lines = (stderrPartialLine + decoder.write(chunk)).split(
+        /\r\n|\r(?!$)|\n/u,
+      );
+      stderrPartialLine = (lines.pop() ?? "").slice(
+        -STDERR_PARTIAL_LINE_MAX_CHARS,
+      );
+      stderrChunks.push(...lines.slice(-STDERR_TAIL_MAX_CHUNKS));
+      stderrChunks.splice(0, stderrChunks.length - STDERR_TAIL_MAX_CHUNKS);
     });
   }
 
@@ -284,11 +290,11 @@ export function createAcpAgentConnection(
       return;
     }
     exited = true;
-    const stderrTail = stderrChunks.join("\n");
+    const tail = stderrTail().join("\n");
     rejectAllPending(
       new AcpAgentExitedError(
         `ACP agent "${options.command}" exited (code ${code ?? "null"}, signal ${signal ?? "null"})${
-          stderrTail ? `: ${stderrTail}` : ""
+          tail ? `: ${tail}` : ""
         }`,
       ),
     );
@@ -300,7 +306,7 @@ export function createAcpAgentConnection(
       options.onExit({
         code,
         signal,
-        stderrTail: [...stderrChunks, ...stopNotes, ...cleanupDetail].join(
+        stderrTail: [...stderrTail(), ...stopNotes, ...cleanupDetail].join(
           "\n",
         ),
       });
