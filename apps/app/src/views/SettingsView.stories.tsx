@@ -310,6 +310,7 @@ function FilePreferencesStory() {
         directoryTargetId={state.directoryTargetId}
         fileTargetId={state.fileTargetId}
         hasDaemon={true}
+        isLoading={false}
         onDirectoryTargetChange={handleDirectoryTargetChange}
         onFileTargetChange={handleFileTargetChange}
         onRequestAccess={async () => true}
