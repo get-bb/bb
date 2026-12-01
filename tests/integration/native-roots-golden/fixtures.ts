@@ -11,6 +11,7 @@ export const PROVIDER_IDS = [
   "acp-omp",
   "acp-grok",
   "acp-hermes-agent",
+  "acp-antigravity",
 ] as const;
 export type ProviderId = (typeof PROVIDER_IDS)[number];
 
@@ -1348,6 +1349,77 @@ function hermesVariant(
   };
 }
 
+async function buildAntigravity(paths: FixturePaths): Promise<void> {
+  const { root, home, workspace, cwd } = paths;
+  await writeSkill(path.join(cwd, ".agents", "skills"), "cwd-agents-skill");
+  await writeSkill(path.join(cwd, ".agent", "skills"), "cwd-agent-skill");
+  await writeSkill(path.join(cwd, "_agents", "skills"), "cwd-underscore-skill");
+  await writeSkill(
+    path.join(workspace, ".agents", "skills"),
+    "ws-agents-skill",
+  );
+  await writeSkill(
+    path.join(root, ".agents", "skills"),
+    "above-root-agents-skill",
+  );
+  await writeSkill(path.join(cwd, ".gemini", "skills"), "cwd-gemini-skill");
+  await writeSkill(path.join(cwd, ".claude", "skills"), "cwd-claude-skill");
+  await writeSkill(path.join(home, ".gemini", "skills"), "home-gemini-skill");
+  await writeSkill(
+    path.join(home, ".gemini", "config", "skills"),
+    "home-gemini-config-skill",
+  );
+  await writeSkill(
+    path.join(home, ".gemini", "antigravity-cli", "skills"),
+    "home-antigravity-cli-skill",
+  );
+  await writeSkill(path.join(home, ".agents", "skills"), "home-agents-skill");
+  await writeSkill(
+    path.join(home, ".gemini", "antigravity", "skills"),
+    "home-antigravity-ide-skill",
+  );
+  await writeSkill(path.join(home, ".claude", "skills"), "home-claude-skill");
+  await writeSkill(path.join(home, ".agent", "skills"), "home-agent-skill");
+}
+
+const ANTIGRAVITY_USER_NAMES = [
+  "home-gemini-skill",
+  "home-gemini-config-skill",
+  "home-antigravity-cli-skill",
+  "home-agents-skill",
+];
+const ANTIGRAVITY_PROJECT_NAMES = [
+  "cwd-agents-skill",
+  "cwd-agent-skill",
+  "cwd-underscore-skill",
+  "ws-agents-skill",
+];
+const ANTIGRAVITY_ABSENT = [
+  "above-root-agents-skill",
+  "cwd-gemini-skill",
+  "cwd-claude-skill",
+  "home-antigravity-ide-skill",
+  "home-claude-skill",
+  "home-agent-skill",
+];
+
+const ANTIGRAVITY_VARIANT: FixtureVariant = {
+  providerId: "acp-antigravity",
+  variant: "default",
+  env: () => ({}),
+  build: buildAntigravity,
+  expected: {
+    workspace: {
+      present: [...ANTIGRAVITY_PROJECT_NAMES, ...ANTIGRAVITY_USER_NAMES],
+      absent: ANTIGRAVITY_ABSENT,
+    },
+    userOnly: {
+      present: ANTIGRAVITY_USER_NAMES,
+      absent: [...ANTIGRAVITY_ABSENT, ...ANTIGRAVITY_PROJECT_NAMES],
+    },
+  },
+};
+
 const defaultClaudeDir = (paths: FixturePaths): string =>
   path.join(paths.home, ".claude");
 
@@ -1503,4 +1575,5 @@ export const FIXTURE_VARIANTS: readonly FixtureVariant[] = [
       `skills:\n  external_dirs: ${path.join(paths.root, "hermes-external")}\n`,
     ["top-hermes-skill", "nested-hermes-skill", "hermes-external-skill"],
   ),
+  ANTIGRAVITY_VARIANT,
 ];

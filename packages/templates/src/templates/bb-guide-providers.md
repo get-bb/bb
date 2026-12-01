@@ -110,16 +110,17 @@ subscription-window limits come from the bundled Provider retry plugin
 failed turn, use `bb thread retry`.
 
 Known ACP agents can appear automatically when their CLI is installed on the
-host. For example, opencode, omp, Grok Build's grok CLI, or Hermes' hermes CLI
-on PATH appears as provider acp-opencode, acp-omp, acp-grok, or
-acp-hermes-agent. The acp-provider skill covers OpenCode launch settings,
-OpenCode Go usage, and per-agent compaction support.
+host. For example, opencode, omp, Grok Build's grok CLI, Hermes' hermes CLI, or
+Antigravity's agy CLI on PATH appears as provider acp-opencode, acp-omp,
+acp-grok, acp-hermes-agent, or acp-antigravity. The acp-provider skill covers
+OpenCode launch settings, OpenCode Go usage, and per-agent compaction support.
 
 bb indexes the native user and project skill roots for Codex, Claude Code, Pi,
-Cursor, OpenCode, omp, Grok Build, and Hermes Agent. This includes compatibility
-roots such as .agents/skills and .claude/skills when the provider supports them.
-It also includes project ancestor roots for providers that search to the Git
-repository root. Configured Pi, omp, Grok, and Hermes directories are included.
+Cursor, OpenCode, omp, Grok Build, Hermes Agent, and Antigravity. This
+includes compatibility roots such as .agents/skills and .claude/skills when the
+provider supports them. It also includes project ancestor roots for providers
+that search to the Git repository root. Configured Pi, omp, Grok, and Hermes
+directories are included.
 Enabled provider plugins also contribute skills to the selected provider's `/`
 command menu. `bb skill list` shows the native skills of every enabled,
 installed provider that declares skill roots. Each skill's providers field names

@@ -197,6 +197,46 @@ export const KNOWN_ACP_AGENTS: readonly AcpAgentDefinition[] = [
     },
     nativeRootsResolver: resolveHermesNativeRoots,
   },
+  {
+    id: "acp-antigravity",
+    displayName: "Antigravity",
+    icon: declaredIcon("antigravity"),
+    signInCommand: "agy acp --login",
+    installUrl: "https://antigravity.google/docs/getting-started",
+    visibility: "installed",
+    supportsManualCompaction: true,
+    fork: "none",
+    reasoningLevels: ["low", "medium", "high", "xhigh"],
+    launch: {
+      displayName: "Antigravity",
+      command: "agy",
+      args: ["acp"],
+      env: {},
+      permissionCli: {
+        full: ["--dangerously-skip-permissions"],
+        workspaceWrite: ["--cli_dir_name", "bb-accept-edits"],
+        insertAfterArgs: 1,
+      },
+      nativeReasoning: {
+        configId: "thought_level",
+        supportedLevels: ["low", "medium", "high", "xhigh"],
+        defaultLevel: "high",
+      },
+      nativeSkillRoots: {
+        user: plainRoots([
+          ".gemini/skills",
+          ".gemini/config/skills",
+          ".gemini/antigravity-cli/skills",
+          ".agents/skills",
+        ]),
+        project: ancestorRoots([
+          ".agents/skills",
+          ".agent/skills",
+          "_agents/skills",
+        ]),
+      },
+    },
+  },
 ];
 
 export const RESERVED_ACP_PROVIDER_IDS: ReadonlySet<string> = new Set(

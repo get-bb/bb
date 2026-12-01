@@ -6,10 +6,10 @@ description: "Configure or troubleshoot ACP agent discovery, custom models, skil
 # ACP providers
 
 Known agents can be discovered automatically when their CLI is installed on the
-host: `opencode`, `omp`, `grok`, and `hermes` appear as `acp-opencode`, `acp-omp`,
-`acp-grok`, and `acp-hermes-agent`. Inspect the target host's catalog with
-`bb provider list` and `bb provider models <provider-id>` using its environment
-or machine selector.
+host: `opencode`, `omp`, `grok`, `hermes`, and `agy` appear as `acp-opencode`,
+`acp-omp`, `acp-grok`, `acp-hermes-agent`, and `acp-antigravity`. Inspect the
+target host's catalog with `bb provider list` and
+`bb provider models <provider-id>` using its environment or machine selector.
 
 Agents in the official ACP registry can be added without writing JSON.
 `bb acp registry [--refresh] [--json]` lists them with a status: `available`,
@@ -73,6 +73,21 @@ list.
 Grok Build advertises models and `thought_level` options over ACP, so the
 picker follows the connected agent (including `xhigh` on grok-4.6).
 
+Antigravity (`agy acp`) advertises its models and the current model's
+`thought_level` options over ACP. bb offers `low` through `xhigh` for every
+Antigravity model and sets `thought_level` when a thread starts or switches
+models. A model without the requested level, such as Gemini Flash without
+`xhigh`, keeps its current level. Sign in on the host with `agy acp --login`.
+In `full` permission mode bb launches `agy acp --dangerously-skip-permissions`.
+In `accept-edits` bb launches `agy acp --cli_dir_name bb-accept-edits`, so agy
+reads its CLI settings from `~/.gemini/antigravity-cli/bb-accept-edits/`
+instead of your own `settings.json`. A `toolPermission` such as
+`always-proceed` in your own settings therefore does not apply to bb threads.
+With no settings there, agy edits workspace files without asking and asks
+before running commands such as one that writes outside the workspace; bb
+shows those requests as approvals. The sign-in is shared with your normal agy
+setup.
+
 BB launches OpenCode sessions with `OPENCODE_CLIENT=acp` and
 `OPENCODE_ENABLE_QUESTION_TOOL=false`, overriding inherited and custom launch
 values. Native questions have no ACP interaction handler in BB; agents use the
@@ -101,8 +116,8 @@ without asking. BB sends an agent's allow-always option only when the agent
 offers no allow-once option, so agents such as Cursor do not write the grant to
 their global config, and a new thread asks again.
 
-OpenCode and Grok ACP support the core `bb thread compact` command; Cursor ACP
-does not expose compatible compaction. Check the actual agent's capabilities
+OpenCode, Grok, and Antigravity ACP support the core `bb thread compact`
+command; Cursor ACP does not expose compatible compaction. Check the actual agent's capabilities
 before attempting provider-specific recovery.
 
 OpenCode 2.x also reports compaction through its `opencode/compaction` session metadata. bb maps those notifications to the same compaction row.
@@ -179,8 +194,8 @@ restart is needed.
 
 - Required: `id` (lowercase letters, digits, and dashes; permanent),
   `displayName`, and `command`. The provider id is `acp-<id>`. `cursor` is
-  reserved; an entry with id `opencode`, `omp`, `grok`, or `hermes-agent`
-  replaces the shipped agent.
+  reserved; an entry with id `opencode`, `omp`, `grok`, `hermes-agent`, or
+  `antigravity` replaces the shipped agent.
 - Launch: `args`, `env`, and `cwd`.
 - `modelCli` for CLI model listing and selection, `reasoningCli` for
   launch-time reasoning flags, `nativeReasoning` for ACP

@@ -763,13 +763,14 @@ bb plugin config provider-acp set customAgents '[
 Each entry needs `id` (lowercase letters, digits, and dashes), `displayName`,
 and `command`. bb derives the provider id `acp-<id>`, which never changes once
 a thread has used it. `cursor` is reserved; an entry with an id bb lists only
-where the agent is installed (`opencode`, `omp`, `grok`, `hermes-agent`)
-replaces the shipped agent and keeps its `nativeSkillRoots` unless it sets its
-own. Optional fields: `args`, `env`, `cwd`, `modelCli` (CLI model listing and
-selection), `reasoningCli` (launch-time reasoning flags), `nativeReasoning`
-(ACP `session/set_config_option` reasoning), `nativeSkillRoots`
-(`{"user": [...], "project": [...]}` relative paths; an entry is a path or
-`{"path": ..., "recursive": true, "ancestors": true}`), `permissionCli`
+where the agent is installed (`opencode`, `omp`, `grok`, `hermes-agent`,
+`antigravity`) replaces the shipped agent and keeps its `nativeSkillRoots`
+unless it sets its own. Optional fields: `args`, `env`, `cwd`, `modelCli` (CLI
+model listing and selection), `reasoningCli` (launch-time reasoning flags),
+`nativeReasoning` (ACP `session/set_config_option` reasoning),
+`nativeSkillRoots` (`{"user": [...], "project": [...]}` relative paths; an
+entry is a path or `{"path": ..., "recursive": true, "ancestors": true}`),
+`permissionCli`
 (permission-mode launch flags), `supportsManualCompaction` (bb hides
 `/compact` otherwise), `providerUsage`, and `dialect` (`cursor`, `opencode`,
 `omp`, or `grok`).
@@ -875,6 +876,7 @@ declare:
 | omp          | The active `~/.omp/.../agent` roots and supported Pi, Agents, Claude, Codex, and OpenCode roots          | `.omp/skills` and the supported compatibility roots from the repository root to the current directory        |
 | Grok Build   | `$GROK_HOME/skills` or `~/.grok/skills`, plus `~/.agents/skills`, `~/.claude/skills`, `~/.cursor/skills` | The same four roots from the repository root to the current directory                                        |
 | Hermes Agent | `$HERMES_HOME/skills` or `~/.hermes/skills`                                                              | None                                                                                                         |
+| Antigravity  | `~/.gemini/skills`, `~/.gemini/config/skills`, `~/.gemini/antigravity-cli/skills`, `~/.agents/skills`    | `.agents/skills`, `.agent/skills`, and `_agents/skills` from the repository root to the current directory    |
 
 OpenCode also uses `$OPENCODE_CONFIG_DIR/skills`. Pi and omp use
 `$PI_CODING_AGENT_DIR`; omp selects its profile with `$OMP_PROFILE` or
