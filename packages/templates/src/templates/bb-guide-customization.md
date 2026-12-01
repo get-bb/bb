@@ -281,6 +281,8 @@ badges shown while holding the modifier key; shortcuts work either way.
 in the current window, like the sidebar arrows. `thread.previous` /
 `thread.next` follow sidebar order instead: `Mod+Shift+[` / `Mod+Shift+]`
 on desktop and `Control+Shift+[` / `Control+Shift+]` on the web.
+Each press advances from the last thread the shortcut opened, even while that
+thread is still loading.
 
 `thread.rename`, `thread.archive`, `thread.markRead`, and `thread.pin` start
 unbound and act on the focused pane's open thread; Mark read and Pin toggle
