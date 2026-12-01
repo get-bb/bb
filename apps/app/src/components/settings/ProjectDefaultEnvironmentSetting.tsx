@@ -5,15 +5,23 @@ import type { PluginEnvironmentProviderInputsChange } from "@get-bb/plugin-sdk";
 import { OptionPicker, type PickerOption } from "@bb/shared-ui/option-picker";
 import { providerInputsControlRequired } from "@/components/pickers/environment-provider-inputs";
 import { PluginSlotMount } from "@/components/plugin/PluginSlotMount";
-import { SettingsWithControl } from "@bb/shared-ui/settings-section";
 import { useUpdateProject } from "@/hooks/mutations/project-mutations";
 import { useSystemEnvironmentProviders } from "@/hooks/queries/environment-provider-queries";
 import { usePluginSlotKind } from "@/lib/plugin-slots";
+import {
+  ProjectDefaultRow,
+  ProjectDefaultWarning,
+  notSetDescription,
+} from "./ProjectDefaultRow";
 
 const BUILT_IN_VALUE = "";
 
 const BUILT_IN_DESCRIPTION =
   "A worktree for Git projects, the folder itself otherwise. Child threads of a running thread are placed next to their parent instead.";
+
+const BUILT_IN_ROW_DESCRIPTION = notSetDescription(
+  "New threads get a worktree in Git projects and the project folder otherwise.",
+);
 
 interface DraftEnvironment {
   environmentProviderId: string;
@@ -219,62 +227,57 @@ export function ProjectDefaultEnvironmentSetting({
     saved !== null &&
     registeredProviders !== undefined &&
     !providers.some((provider) => provider.id === saved.environmentProviderId);
-  const rowDescription = savedProviderMissing
-    ? `"${saved.environmentProviderId}" is not available, so new threads without a chosen environment fail. Enable its plugin or pick another default.`
-    : draft === null
-      ? BUILT_IN_DESCRIPTION
-      : draft.blockedReason !== null
-        ? draft.blockedReason
-        : selectedProvider !== undefined &&
-            inputsPending(draft, selectedProvider)
-          ? `Choose ${selectedProvider.displayName} options to save it as the default.`
-          : undefined;
+  const rowDescription = savedProviderMissing ? (
+    <ProjectDefaultWarning>
+      {`"${saved.environmentProviderId}" is not available, so new threads without a chosen environment fail. Enable its plugin or pick another default.`}
+    </ProjectDefaultWarning>
+  ) : draft === null ? (
+    BUILT_IN_ROW_DESCRIPTION
+  ) : draft.blockedReason !== null ? (
+    draft.blockedReason
+  ) : selectedProvider !== undefined &&
+    inputsPending(draft, selectedProvider) ? (
+    `Choose ${selectedProvider.displayName} options to save it as the default.`
+  ) : undefined;
 
   return (
-    <div className="py-2.5 first:pt-0 last:pb-0">
-      <SettingsWithControl
+    <ProjectDefaultRow label="Environment" description={rowDescription}>
+      <OptionPicker
         label="Default environment"
-        description={rowDescription}
-      >
-        <div className="flex flex-wrap items-center gap-1 @min-[36rem]/settings:justify-end">
-          <OptionPicker
-            label="Default environment"
-            value={draft?.environmentProviderId ?? BUILT_IN_VALUE}
-            options={options}
-            onChange={selectProvider}
-            disabled={registeredProviders === undefined}
-            align="end"
-            {...(draft !== null && selectedProvider === undefined
-              ? {
-                  displayOverride: {
-                    label:
-                      registeredProviders === undefined
-                        ? "Loading…"
-                        : draft.environmentProviderId,
-                  },
-                }
-              : {})}
+        value={draft?.environmentProviderId ?? BUILT_IN_VALUE}
+        options={options}
+        onChange={selectProvider}
+        disabled={registeredProviders === undefined}
+        align="end"
+        {...(draft !== null && selectedProvider === undefined
+          ? {
+              displayOverride: {
+                label:
+                  registeredProviders === undefined
+                    ? "Loading…"
+                    : draft.environmentProviderId,
+              },
+            }
+          : {})}
+      />
+      {selectedProvider !== undefined && selectedSlot !== undefined ? (
+        <PluginSlotMount
+          pluginId={selectedSlot.pluginId}
+          slotKind="environmentProviderInputs"
+          slotId={selectedSlot.environmentProviderId}
+        >
+          <selectedSlot.component
+            projectId={projectId}
+            target={
+              inputsHostId === null
+                ? { kind: "new-host" }
+                : { kind: "existing-host", hostId: inputsHostId }
+            }
+            value={draft?.inputs ?? null}
+            onChange={changeInputs}
           />
-          {selectedProvider !== undefined && selectedSlot !== undefined ? (
-            <PluginSlotMount
-              pluginId={selectedSlot.pluginId}
-              slotKind="environmentProviderInputs"
-              slotId={selectedSlot.environmentProviderId}
-            >
-              <selectedSlot.component
-                projectId={projectId}
-                target={
-                  inputsHostId === null
-                    ? { kind: "new-host" }
-                    : { kind: "existing-host", hostId: inputsHostId }
-                }
-                value={draft?.inputs ?? null}
-                onChange={changeInputs}
-              />
-            </PluginSlotMount>
-          ) : null}
-        </div>
-      </SettingsWithControl>
-    </div>
+        </PluginSlotMount>
+      ) : null}
+    </ProjectDefaultRow>
   );
 }

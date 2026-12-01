@@ -24,6 +24,7 @@ import { SETTINGS_PROJECT_ROUTE_PATH } from "@/lib/route-paths";
 import { ProjectDetailSettingsView } from "./ProjectDetailSettingsView";
 
 vi.mock("@/lib/sdk", () => ({
+  BbHttpError: class BbHttpError extends Error {},
   sdk: {
     hosts: {
       cloneDefaultPath: vi.fn(),
@@ -236,6 +237,31 @@ afterEach(() => {
 });
 
 describe("ProjectDetailSettingsView", () => {
+  it("shows the last-used options as the fallback for unset defaults", async () => {
+    stubSidebarBootstrapFetch([
+      { hostId: "host_primary", path: "/Users/me/bb" },
+    ]);
+    const defaults: ProjectExecutionDefaults = {
+      providerId: "codex",
+      model: "gpt-6-astra",
+      serviceTier: "default",
+      reasoningLevel: "medium",
+      permissionMode: "auto",
+    };
+    vi.mocked(sdk.projects.defaultExecutionOptions).mockResolvedValue(defaults);
+
+    renderView();
+
+    expect(
+      await screen.findByText(
+        /^Not set\. Uses the last one used here: (gpt-6-astra|GPT-6 Astra), Medium\.$/u,
+      ),
+    ).toBeDefined();
+    expect(
+      screen.getByText("Not set. Uses the last one used here: Approve for me."),
+    ).toBeDefined();
+  });
+
   it("warns when the project's default model is no longer offered", async () => {
     stubSidebarBootstrapFetch(
       [{ hostId: "host_primary", path: "/Users/me/bb" }],
@@ -271,9 +297,10 @@ describe("ProjectDetailSettingsView", () => {
     renderView();
 
     expect(
-      await screen.findByRole("region", {
-        name: "Default model is no longer available",
-      }),
+      await screen.findByText(/^Codex no longer offers gpt-retired/u),
+    ).toBeDefined();
+    expect(
+      screen.getByRole("button", { name: "Choose another model" }),
     ).toBeDefined();
     expect(sdk.projects.update).not.toHaveBeenCalled();
   });
@@ -332,7 +359,7 @@ describe("ProjectDetailSettingsView", () => {
     expect(sdk.projects.update).toHaveBeenCalledTimes(1);
   });
 
-  it("distinguishes a failed defaults load from an empty one", async () => {
+  it("does not describe a failed last-used load as an empty history", async () => {
     stubSidebarBootstrapFetch([
       { hostId: "host_primary", path: "/Users/me/bb" },
     ]);
@@ -342,10 +369,14 @@ describe("ProjectDetailSettingsView", () => {
 
     renderView();
 
+    await waitFor(() => {
+      expect(sdk.projects.defaultExecutionOptions).toHaveBeenCalled();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(await screen.findAllByText("Not set.")).toHaveLength(2);
     expect(
-      await screen.findByText("Couldn't load thread defaults."),
-    ).toBeDefined();
-    expect(screen.queryByText(/^No threads have run here yet/u)).toBeNull();
+      screen.queryByText(/default model\.$|^Not set\. New threads use/u),
+    ).toBeNull();
   });
 
   it.each([
