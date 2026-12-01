@@ -2589,6 +2589,7 @@ describe("acp bridge", () => {
             args: ["--token", "${WORKSPACE_MCP_TOKEN}"],
             env: { MODE: "${WORKSPACE_MCP_MODE:-quiet}" },
           },
+          pending: { command: "./tools/not-built-yet" },
           docs: {
             type: "http",
             url: "https://mcp.example.test/${WORKSPACE_MCP_TOKEN}",
@@ -2633,6 +2634,12 @@ describe("acp bridge", () => {
         command: serverPath,
         args: ["--token", "t0k"],
         env: [{ name: "MODE", value: "quiet" }],
+      },
+      {
+        name: "pending",
+        command: join(workspaceDir, "tools", "not-built-yet"),
+        args: [],
+        env: [],
       },
       {
         type: "http",

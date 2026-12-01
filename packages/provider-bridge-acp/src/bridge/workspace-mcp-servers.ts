@@ -71,6 +71,17 @@ function expandEntries(
   }));
 }
 
+function resolveServerCommand(
+  command: string,
+  args: { cwd: string; env: NodeJS.ProcessEnv },
+): string {
+  const resolved = resolvePortableCommand(command, args);
+  if (resolved !== undefined) {
+    return resolved;
+  }
+  return /[\\/]/u.test(command) ? path.resolve(args.cwd, command) : command;
+}
+
 function toSessionMcpServer(
   name: string,
   server: z.infer<typeof workspaceMcpServerSchema>,
@@ -80,7 +91,7 @@ function toSessionMcpServer(
     const command = expandEnvReferences(server.command, args.env);
     return {
       name,
-      command: resolvePortableCommand(command, args) ?? command,
+      command: resolveServerCommand(command, args),
       args: server.args.map((arg) => expandEnvReferences(arg, args.env)),
       env: expandEntries(server.env, args.env),
     };
