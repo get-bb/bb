@@ -28,6 +28,7 @@ import type {
 import { Button } from "@bb/shared-ui/button";
 import { Icon } from "@bb/shared-ui/icon";
 import { Input } from "@bb/shared-ui/input";
+import { Skeleton } from "@bb/shared-ui/skeleton";
 import { Switch } from "@bb/shared-ui/switch";
 import { COARSE_POINTER_ICON_SIZE_CLASS } from "@bb/shared-ui/coarse-pointer-sizing";
 import {
@@ -49,6 +50,7 @@ import {
   type ThemePreference,
 } from "@/hooks/useTheme";
 import { useHostDaemon, useLocalHostDaemonAccess } from "@/hooks/useHostDaemon";
+import { useSettledLocalOpenTargetAccess } from "@/lib/local-open-target-access-memory";
 import { useAppThemePreview } from "@/hooks/useAppThemePreview";
 import { ProvidersSettingsSection } from "@/components/settings/ProvidersSettingsSection";
 import { SidebarFooterSettings } from "@/components/settings/SidebarFooterSettings";
@@ -130,6 +132,7 @@ interface LocalOpenTargetPreferenceDefinition {
 
 interface LocalOpenTargetPreferenceControlProps {
   definition: LocalOpenTargetPreferenceDefinition;
+  isLoading: boolean;
   onTargetChange: (targetId: WorkspaceOpenTargetId) => void;
   preferredTargetId: StoredWorkspaceOpenTargetPreference;
   targets: WorkspaceOpenTarget[];
@@ -140,6 +143,7 @@ export interface LocalOpenTargetSettingsSectionProps {
   directoryTargetId: StoredWorkspaceOpenTargetPreference;
   fileTargetId: StoredWorkspaceOpenTargetPreference;
   hasDaemon: boolean;
+  isLoading: boolean;
   onDirectoryTargetChange: (targetId: WorkspaceOpenTargetId) => void;
   onFileTargetChange: (targetId: WorkspaceOpenTargetId) => void;
   onRequestAccess: () => Promise<boolean>;
@@ -394,6 +398,7 @@ const FILE_TARGET_PREFERENCE: LocalOpenTargetPreferenceDefinition = {
 
 function LocalOpenTargetPreferenceControl({
   definition,
+  isLoading,
   onTargetChange,
   preferredTargetId,
   targets,
@@ -435,18 +440,29 @@ function LocalOpenTargetPreferenceControl({
             size="sm"
             className={SETTINGS_DROPDOWN_TRIGGER_CLASS}
             aria-label={definition.label}
+            disabled={isLoading}
           >
-            <span className="flex min-w-0 items-center gap-2">
-              {selectedTargetId ? (
-                <WorkspaceOpenTargetIcon
-                  {...(resolvedTarget
-                    ? { target: resolvedTarget }
-                    : { targetId: selectedTargetId })}
-                  className="size-5"
-                />
-              ) : null}
-              <span className="min-w-0 truncate">{buttonLabel}</span>
-            </span>
+            {isLoading ? (
+              <span
+                data-open-target-pending=""
+                className="flex min-w-0 items-center gap-2"
+              >
+                <Skeleton aria-hidden className="size-5 shrink-0 rounded-sm" />
+                <Skeleton aria-hidden className="h-3 w-16 rounded-sm" />
+              </span>
+            ) : (
+              <span className="flex min-w-0 items-center gap-2">
+                {selectedTargetId ? (
+                  <WorkspaceOpenTargetIcon
+                    {...(resolvedTarget
+                      ? { target: resolvedTarget }
+                      : { targetId: selectedTargetId })}
+                    className="size-5"
+                  />
+                ) : null}
+                <span className="min-w-0 truncate">{buttonLabel}</span>
+              </span>
+            )}
             <Icon
               name="ChevronDown"
               className="size-3.5 text-muted-foreground"
@@ -511,6 +527,7 @@ export function LocalOpenTargetSettingsSection({
   directoryTargetId,
   fileTargetId,
   hasDaemon,
+  isLoading,
   onDirectoryTargetChange,
   onFileTargetChange,
   onRequestAccess,
@@ -574,7 +591,7 @@ export function LocalOpenTargetSettingsSection({
             type="button"
             variant="outline"
             size="sm"
-            disabled={accessRequestPending || accessDenied}
+            disabled={accessRequestPending || accessDenied || isLoading}
             onClick={() => void handleRequestAccess()}
           >
             {buttonLabel}
@@ -589,12 +606,14 @@ export function LocalOpenTargetSettingsSection({
       <div className="space-y-5">
         <LocalOpenTargetPreferenceControl
           definition={DIRECTORY_TARGET_PREFERENCE}
+          isLoading={isLoading}
           onTargetChange={onDirectoryTargetChange}
           preferredTargetId={directoryTargetId}
           targets={targets}
         />
         <LocalOpenTargetPreferenceControl
           definition={FILE_TARGET_PREFERENCE}
+          isLoading={isLoading}
           onTargetChange={onFileTargetChange}
           preferredTargetId={fileTargetId}
           targets={targets}
@@ -1298,11 +1317,22 @@ export function SettingsView() {
   const openNewThread = useOpenNewThread();
   const themePreference = useThemePreference();
   const systemConfigQuery = useSystemConfig();
-  const { hasDaemon } = useHostDaemon();
-  const { accessState, requestAccess } = useLocalHostDaemonAccess();
-  const { workspaceOpenTargets } = useWorkspaceOpenTargets({
-    enabled: hasDaemon,
+  const { hasDaemon, hasDaemonPending } = useHostDaemon();
+  const {
+    accessState,
+    isLoading: accessStatePending,
+    requestAccess,
+  } = useLocalHostDaemonAccess();
+  const localOpenTargetAccessPending = accessStatePending || hasDaemonPending;
+  const shownLocalOpenTargetAccess = useSettledLocalOpenTargetAccess({
+    accessState,
+    hasDaemon,
+    pending: localOpenTargetAccessPending,
   });
+  const { isLoading: workspaceOpenTargetsLoading, workspaceOpenTargets } =
+    useWorkspaceOpenTargets({
+      enabled: hasDaemon,
+    });
   const [directoryTargetId, setDirectoryTargetId] =
     useWorkspaceOpenTargetPreference(workspaceOpenTargets);
   const [fileTargetId, setFileTargetId] =
@@ -1414,10 +1444,13 @@ export function SettingsView() {
     content = (
       <>
         <LocalOpenTargetSettingsSection
-          accessState={accessState}
+          accessState={shownLocalOpenTargetAccess.accessState}
           directoryTargetId={directoryTargetId}
           fileTargetId={fileTargetId}
-          hasDaemon={hasDaemon}
+          hasDaemon={shownLocalOpenTargetAccess.hasDaemon}
+          isLoading={
+            localOpenTargetAccessPending || workspaceOpenTargetsLoading
+          }
           onDirectoryTargetChange={setDirectoryTargetId}
           onFileTargetChange={setFileTargetId}
           onRequestAccess={requestAccess}
