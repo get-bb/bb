@@ -187,21 +187,26 @@ describe("usePromptDraftStorage", () => {
       threadId: "thr-batch-3",
     });
     let batchRenders = 0;
-    const { result, rerender } = renderHook(() => {
-      batchRenders += 1;
-      return usePromptDraftInputThreadIds(threadRefs);
-    });
+    const { result, rerender } = renderHook(
+      ({ threads }) => {
+        batchRenders += 1;
+        return usePromptDraftInputThreadIds(threads);
+      },
+      { initialProps: { threads: threadRefs } },
+    );
     act(() => {
       composer.setDraft({ text: "first", mentions: [], attachments: [] });
     });
     expect([...result.current]).toEqual(["thr-batch-3"]);
+    const presenceBeforeRerender = result.current;
 
     const getItem = vi.spyOn(Storage.prototype, "getItem");
     const presenceReads = () =>
       getItem.mock.calls.filter(([key]) => String(key).includes(projectId))
         .length;
-    rerender();
+    rerender({ threads: threadRefs.map((thread) => ({ ...thread })) });
     expect(presenceReads()).toBe(0);
+    expect(result.current).toBe(presenceBeforeRerender);
 
     const rendersBefore = batchRenders;
     act(() => {
@@ -220,6 +225,42 @@ describe("usePromptDraftStorage", () => {
     expect([...result.current]).toEqual([]);
     expect(batchRenders).toBe(rendersBefore + 1);
     getItem.mockRestore();
+  });
+
+  it("follows reordered, re-scoped, and removed threads in a draft presence batch", () => {
+    const thread = { id: "thr-batch-moved", projectId: "proj-batch-first" };
+    const other = { id: "thr-batch-other", projectId: "proj-batch-first" };
+    const firstDraft = getPromptDraftAccessor({
+      kind: "thread",
+      projectId: thread.projectId,
+      threadId: thread.id,
+    });
+    firstDraft.setDraft({ text: "first", mentions: [], attachments: [] });
+    const { result, rerender } = renderHook(
+      ({ threads }) => usePromptDraftInputThreadIds(threads),
+      { initialProps: { threads: [thread, other] } },
+    );
+    expect([...result.current]).toEqual([thread.id]);
+
+    rerender({ threads: [other, thread] });
+    expect([...result.current]).toEqual([thread.id]);
+
+    const moved = { ...thread, projectId: "proj-batch-second" };
+    rerender({ threads: [other, moved] });
+    expect([...result.current]).toEqual([]);
+    act(() => {
+      getPromptDraftAccessor({
+        kind: "thread",
+        projectId: moved.projectId,
+        threadId: moved.id,
+      }).setDraft({ text: "second", mentions: [], attachments: [] });
+    });
+    expect([...result.current]).toEqual([thread.id]);
+
+    rerender({ threads: [other] });
+    expect([...result.current]).toEqual([]);
+    act(() => firstDraft.clear());
+    expect([...result.current]).toEqual([]);
   });
 
   it("uses project-agnostic storage for new-thread prompt contents", () => {
