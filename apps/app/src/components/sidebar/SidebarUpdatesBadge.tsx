@@ -287,6 +287,7 @@ export function SidebarUpdateButton({
         side="top"
         align="end"
         sideOffset={8}
+        hideWhenDetached
         data-testid="sidebar-update-card"
         className={UPDATE_CARD_CLASS}
       >
