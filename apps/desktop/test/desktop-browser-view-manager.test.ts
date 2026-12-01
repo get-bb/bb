@@ -787,6 +787,7 @@ const electronMock = vi.hoisted(() => {
 
     constructor(
       public readonly options: {
+        webContents?: FakeWebContents;
         webPreferences: {
           partition: string;
           preload?: string;
@@ -794,7 +795,8 @@ const electronMock = vi.hoisted(() => {
         };
       },
     ) {
-      this.webContents = new FakeWebContents(nextWebContentsId);
+      this.webContents =
+        options.webContents ?? new FakeWebContents(nextWebContentsId);
       this.webContents.setBackgroundThrottling(
         options.webPreferences.backgroundThrottling ?? true,
       );
@@ -3786,6 +3788,40 @@ describe("DesktopBrowserViewManager", () => {
       ]);
     },
   );
+
+  it("adopts a Chromium child tab of a controlled page without replaying its URL", () => {
+    const { manager, hostWindow, view } = createRendererRecoveryFixture(91);
+    const scope = { hostWebContentsId: 91, threadId: "thread-1" };
+    const [source] = manager.listTabs(scope);
+    if (!source) throw new Error("Missing source");
+    manager.setTabLeased(
+      { ...scope, tabId: source.tabId, generation: source.generation },
+      true,
+    );
+    const observed = vi.fn();
+    manager.subscribeAutomationTabs(observed);
+    const decision = view.webContents.emitWindowOpen(
+      "https://example.com/confirm",
+      { frameName: "confirm" },
+    );
+    expect(decision.action).toBe("allow");
+    const contents = electronMock.createFakeWebContents();
+    expect(decision.createWindow?.({ webContents: contents })).toBe(contents);
+    const [child] = manager
+      .listTabs(scope)
+      .filter((tab) => tab.tabId !== source.tabId);
+    if (!child) throw new Error("Missing child");
+    expect(observed).toHaveBeenCalledWith({
+      ...scope,
+      tabId: child.tabId,
+      generation: child.generation,
+    });
+    expect(contents.loadURLCalls).toEqual([]);
+    expect(openTabPushesOf(hostWindow)).toEqual([]);
+    expect(manager.listTabs({ ...scope, threadId: "another-thread" })).toEqual(
+      [],
+    );
+  });
 
   it("opens popup dispositions in a hardened native window", () => {
     const manager = createDesktopBrowserViewManager({
