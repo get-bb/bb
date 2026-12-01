@@ -922,15 +922,22 @@ function sendThreadDeltas(
   });
 }
 
-function sendSessionReset(threadId: string): void {
+function sendSessionReset(
+  threadId: string,
+  context: "kept" | "replaced",
+): void {
   sendThreadDeltas(threadId, [
     { kind: "session.reset" },
-    {
-      kind: "contextWindow",
-      used: null,
-      estimated: true,
-      attach: "currentOrLast",
-    },
+    ...(context === "replaced"
+      ? [
+          {
+            kind: "contextWindow" as const,
+            used: null,
+            estimated: true,
+            attach: "currentOrLast" as const,
+          },
+        ]
+      : []),
   ]);
 }
 
@@ -1526,7 +1533,7 @@ function replaceThreadSession(args: ReplaceThreadSessionArgs): ThreadSession {
   args.attachment.residentSession = replacementSession;
   startResidentThreadSession(args.attachment, args.providerThreadId);
   sendThreadIdentity(args.threadId, args.providerThreadId);
-  sendSessionReset(args.threadId);
+  sendSessionReset(args.threadId, "kept");
   return replacementSession;
 }
 
@@ -1808,18 +1815,21 @@ function createOnSdkMessage(
                 args.threadIdRef.current,
                 snapshot.contextWindowTokens,
               );
-            sendThreadDeltas(args.threadIdRef.current, [
+            sendThreadDeltas(
+              args.threadIdRef.current,
               snapshotCurrent
-                ? {
-                    kind: "contextWindow",
-                    used: snapshot.usedTokens,
-                    size: snapshot.contextWindowTokens,
-                    estimated: snapshot.estimated,
-                    snapshot,
-                    attach: "currentOrLast",
-                  }
+                ? [
+                    {
+                      kind: "contextWindow",
+                      used: snapshot.usedTokens,
+                      size: snapshot.contextWindowTokens,
+                      estimated: snapshot.estimated,
+                      snapshot,
+                      attach: "currentOrLast",
+                    },
+                  ]
                 : capacity,
-            ]);
+            );
           },
         });
       }
@@ -2582,16 +2592,16 @@ function attachThreadSession(
   id: string | number,
   params: SessionConstructionParams,
   providerThreadId: string,
-  resume: { forkBoundary: string | null } | null,
+  origin: "start" | "resume" | "fork",
+  forkBoundary: string | null,
 ): void {
   const threadIdRef = { current: params.threadId };
-  const forkBoundary = resume?.forkBoundary ?? null;
   const env = {
     ...buildSessionEnv(readConfigEnvOverrides(params.config)),
     ...forkBoundaryEnv(forkBoundary),
   };
   const sessionOptions = buildTrackedSessionOptions(params, env, threadIdRef);
-  if (resume === null) {
+  if (origin === "start") {
     sessionOptions.sessionId = providerThreadId;
   }
   sessionOptions.canUseTool = createCanUseTool(threadIdRef);
@@ -2618,11 +2628,11 @@ function attachThreadSession(
   threadAttachments.set(params.threadId, attachment);
   startResidentThreadSession(
     attachment,
-    resume === null ? undefined : providerThreadId,
+    origin === "start" ? undefined : providerThreadId,
   );
 
   sendThreadIdentity(params.threadId, providerThreadId);
-  sendSessionReset(params.threadId);
+  sendSessionReset(params.threadId, origin === "resume" ? "kept" : "replaced");
   sendResult(id, { providerThreadId, sessionRestorable: true });
 }
 
@@ -2639,7 +2649,7 @@ async function handleThreadStart(
     });
   }
 
-  attachThreadSession(id, params, randomUUID(), null);
+  attachThreadSession(id, params, randomUUID(), "start", null);
 }
 
 async function handleThreadResume(
@@ -2710,7 +2720,13 @@ async function handleThreadResume(
     });
   }
 
-  attachThreadSession(id, params, requestedProviderThreadId, { forkBoundary });
+  attachThreadSession(
+    id,
+    params,
+    requestedProviderThreadId,
+    "resume",
+    forkBoundary,
+  );
 }
 
 function readSessionForkBoundary(
@@ -2762,7 +2778,7 @@ async function handleThreadFork(
     return;
   }
 
-  attachThreadSession(id, params, forkedProviderThreadId, { forkBoundary });
+  attachThreadSession(id, params, forkedProviderThreadId, "fork", forkBoundary);
 }
 
 async function toClaudeSessionParams(

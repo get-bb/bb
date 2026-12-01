@@ -765,6 +765,7 @@ export function createClaudeDeltaTranslator(
     const compactBoundaryMessage =
       claudeCompactBoundarySystemMessageSchema.safeParse(event);
     if (compactBoundaryMessage.success) {
+      state.latestRequestContextTokens = undefined;
       return [
         {
           kind: "context.compacted",
@@ -1550,16 +1551,19 @@ export function createClaudeDeltaTranslator(
   function setClaudeReportedContextWindow(
     threadId: string,
     size: number,
-  ): ThreadDelta {
+  ): ThreadDelta[] {
     const state = stateFor({ threadId });
     state.selectedModelContextWindow = size;
-    return {
-      kind: "contextWindow",
-      used: state.latestRequestContextTokens ?? null,
-      size,
-      estimated: true,
-      attach: "currentOrLast",
-    };
+    if (state.latestRequestContextTokens === undefined) return [];
+    return [
+      {
+        kind: "contextWindow",
+        used: state.latestRequestContextTokens,
+        size,
+        estimated: true,
+        attach: "currentOrLast",
+      },
+    ];
   }
 
   return {
