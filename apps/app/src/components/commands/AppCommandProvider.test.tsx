@@ -337,7 +337,7 @@ describe("AppCommandProvider", () => {
       vi.advanceTimersByTime(700);
     });
     expect(screen.getByText("held")).toBeDefined();
-    fireEvent.keyUp(window, { key: "Meta" });
+    fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.getByText("released")).toBeDefined();
 
     fireEvent.keyDown(window, { key: "Control", ctrlKey: true });
@@ -345,7 +345,7 @@ describe("AppCommandProvider", () => {
       vi.advanceTimersByTime(700);
     });
     expect(screen.getByText("held")).toBeDefined();
-    fireEvent.keyUp(window, { key: "Control" });
+    fireEvent.pointerDown(window);
     expect(screen.getByText("released")).toBeDefined();
     vi.useRealTimers();
   });

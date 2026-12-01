@@ -48,7 +48,8 @@ import {
   useIsAppCommandModifierHeld,
   useIndexedAppCommandHandlers,
 } from "@/components/commands/AppCommandProvider";
-import { useRouteState } from "@/hooks/useRouteState";
+import { useRouteNavigate } from "@/components/ui/app-route-anchor";
+import { getThreadRouteThreadId, resolveRouteHref } from "@/lib/route-paths";
 import { SidebarNavigationModelProvider } from "./SidebarNavigationModel";
 import { SIDEBAR_FOOTER_MORE_ID } from "./sidebarFooterPreferences";
 import { LazySidebarFooterCustomize } from "./LazySidebarFooterCustomize";
@@ -109,8 +110,8 @@ export function AppSidebar({
   const [desktopInfo] = useState(getBbDesktopInfo);
   const isFramed = useIsSidebarFramed();
   const threadListReplacement = useThreadListReplacement();
-  const { threadId: activeThreadId } = useRouteState();
   const navigate = useNavigate();
+  const navigateRoute = useRouteNavigate();
   const openNewThread = useOpenNewThread();
   const closeOnMobile = useCloseMobileSidebar();
   const { isCompactViewport, open, openMobile } = useSidebar();
@@ -174,6 +175,7 @@ export function AppSidebar({
     (offset: -1 | 1): boolean => {
       const targets = getSidebarThreadNavigationTargets(sidebarRef.current);
       if (targets.length === 0) return false;
+      const activeThreadId = getThreadRouteThreadId(window.location.pathname);
       const activeIndex = targets.findIndex(
         (target) => target.threadId === activeThreadId,
       );
@@ -186,19 +188,25 @@ export function AppSidebar({
       const target = targets[nextIndex];
       if (!target) return false;
       if (target.element) {
-        target.element.click();
+        const route = resolveRouteHref({
+          currentOrigin: window.location.origin,
+          href: target.element.getAttribute("href") ?? "",
+        });
+        if (!route) return false;
+        closeOnMobile();
+        navigateRoute(route.path);
         return true;
       }
       if (!target.projectId) return false;
       closeOnMobile();
       openThread({
-        navigate,
+        navigate: navigateRoute,
         projectId: target.projectId,
         threadId: target.threadId,
       });
       return true;
     },
-    [activeThreadId, closeOnMobile, navigate],
+    [closeOnMobile, navigateRoute],
   );
 
   const [customizeVisibility, setCustomizeVisibility] = useState({

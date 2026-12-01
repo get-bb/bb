@@ -568,6 +568,7 @@ function ThreadRowComponent({
               return;
             }
             if (
+              event.detail > 0 &&
               consumeSidebarTitleDoubleClick(thread.id) &&
               startEditingFromDoubleClick()
             ) {
