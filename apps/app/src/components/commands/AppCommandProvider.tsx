@@ -150,10 +150,7 @@ export function AppCommandProvider({ children }: { children: ReactNode }) {
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (!isShortcutHintModifier(event.key)) {
-        if (
-          !shortcutHintModifierHeldRef.current ||
-          (!event.ctrlKey && !(isMac && event.metaKey))
-        ) {
+        if (!shortcutHintModifierHeldRef.current) {
           clearModifierHold();
         }
         return;
@@ -178,25 +175,18 @@ export function AppCommandProvider({ children }: { children: ReactNode }) {
         setIsShortcutHintModifierHeld(true);
       }, SHORTCUT_HINT_HOLD_DELAY_MS);
     };
-    const handleModifierRelease = (event: KeyboardEvent | PointerEvent) => {
+    const handleKeyUp = (event: KeyboardEvent) => {
       if (!event.ctrlKey && !(isMac && event.metaKey)) clearModifierHold();
-    };
-    const handleFocusIn = (event: FocusEvent) => {
-      if (isEditableKeyboardTarget(event.target)) clearModifierHold();
     };
     const handleBlur = () => clearModifierHold();
 
     window.addEventListener("keydown", handleKeyDown, true);
-    window.addEventListener("keyup", handleModifierRelease, true);
-    window.addEventListener("pointerdown", handleModifierRelease, true);
-    window.addEventListener("focusin", handleFocusIn, true);
+    window.addEventListener("keyup", handleKeyUp, true);
     window.addEventListener("blur", handleBlur);
     return () => {
       clearModifierHold();
       window.removeEventListener("keydown", handleKeyDown, true);
-      window.removeEventListener("keyup", handleModifierRelease, true);
-      window.removeEventListener("pointerdown", handleModifierRelease, true);
-      window.removeEventListener("focusin", handleFocusIn, true);
+      window.removeEventListener("keyup", handleKeyUp, true);
       window.removeEventListener("blur", handleBlur);
     };
   }, [showKeyboardHints]);
