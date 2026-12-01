@@ -50,7 +50,7 @@ import type {
   UnansweredInteractionCause,
 } from "@bb/provider-bridge-protocol/bridge-kit";
 import { execPortableFile } from "@bb/process-utils";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { promises as fs, readFileSync, statSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { dirname, isAbsolute, basename, relative, resolve } from "node:path";
@@ -131,9 +131,12 @@ import {
   acpAgentMessageChunkUpdateSchema,
   acpCompactionUpdateSchema,
   extractAcpContentText,
-  readOpenCodeCompactionUpdate,
+  readAcpExtensionCompactionNotification,
+  readAcpMetaCompaction,
+  type AcpExtensionCompaction,
   acpUsageUpdateSchema,
   type AcpCompactionUpdate,
+  type AcpSessionUpdate,
   type AcpConfigStateResult,
   type AcpSessionModels,
   type AcpUsageUpdate,
@@ -239,6 +242,8 @@ interface AcpThreadSession {
   compactionUpdateOutcome: AcpCompactionUpdateOutcome | undefined;
   openAgentCompactionIds: Set<string>;
   finishedAgentCompactionIds: Set<string>;
+  openExtensionCompactionIds: Map<string, string>;
+  awaitingLateCompactionReport: boolean;
   queuedInputs: AcpPendingTurnInput[];
   promptRequestPending: boolean;
   cancelRequested: boolean;
@@ -2657,6 +2662,8 @@ async function startAgentSession(
     compactionUpdateOutcome: undefined,
     openAgentCompactionIds: new Set(),
     finishedAgentCompactionIds: new Set(),
+    openExtensionCompactionIds: new Map(),
+    awaitingLateCompactionReport: false,
     queuedInputs: [],
     promptRequestPending: false,
     cancelRequested: false,
@@ -3417,6 +3424,7 @@ function runTurn(
   turnAlreadyOpen = false,
 ): void {
   setActivePromptKind(session, "turn");
+  session.awaitingLateCompactionReport = false;
   if (!turnAlreadyOpen) {
     emitForSession(session, ACP_TURN_STARTED_METHOD, {
       threadId: session.bbThreadId,
@@ -3760,6 +3768,7 @@ function startCompaction(
   session.awaitingFirstPrompt = false;
   session.compactionAgentMessage = "";
   session.compactionUpdateOutcome = undefined;
+  session.awaitingLateCompactionReport = true;
   emitForSession(session, ACP_COMPACTION_STARTED_METHOD, {
     threadId: session.bbThreadId,
   });
@@ -3893,12 +3902,30 @@ function handleAgentNotification(
   method: string,
   params: unknown,
 ): void {
-  if (method !== "session/update") {
-    return;
-  }
   if (session.stopping) {
     return;
   }
+  if (method === "session/update") {
+    handleSessionUpdateNotification(session, params);
+    return;
+  }
+  const extension = readAcpExtensionCompactionNotification(method, params);
+  if (
+    extension === undefined ||
+    session.loading ||
+    session.providerThreadId === "" ||
+    extension.sessionId !== session.providerThreadId
+  ) {
+    return;
+  }
+  const update = compactionUpdateFromExtension(session, extension.compaction);
+  applyLiveSessionUpdate(session, update, update);
+}
+
+function handleSessionUpdateNotification(
+  session: AcpThreadSession,
+  params: unknown,
+): void {
   const parsed = acpSessionNotificationParamsSchema.safeParse(params);
   if (!parsed.success) {
     return;
@@ -3939,25 +3966,61 @@ function handleAgentNotification(
       };
     }
   }
-  const compactionUpdate =
-    session.dialect.id === "opencode"
-      ? readOpenCodeCompactionUpdate(parsed.data.update)
-      : undefined;
-  const update = compactionUpdate ?? parsed.data.update;
+  const metaCompaction = readAcpMetaCompaction(parsed.data.update);
+  applyLiveSessionUpdate(
+    session,
+    metaCompaction === undefined
+      ? parsed.data.update
+      : compactionUpdateFromExtension(session, metaCompaction),
+    rawUpdate,
+  );
+}
+
+function compactionUpdateFromExtension(
+  session: AcpThreadSession,
+  compaction: AcpExtensionCompaction,
+): AcpCompactionUpdate {
+  const compactionId =
+    compaction.compactionId ??
+    session.openExtensionCompactionIds.get(compaction.extension) ??
+    `${compaction.extension}:${randomUUID()}`;
+  if (TERMINAL_COMPACTION_STATUSES.has(compaction.status)) {
+    session.openExtensionCompactionIds.delete(compaction.extension);
+  } else if (compaction.compactionId === undefined) {
+    session.openExtensionCompactionIds.set(compaction.extension, compactionId);
+  }
+  return {
+    sessionUpdate: "compaction_update",
+    compactionId,
+    status: compaction.status,
+    ...(compaction.error === undefined ? {} : { error: compaction.error }),
+  };
+}
+
+function applyLiveSessionUpdate(
+  session: AcpThreadSession,
+  update: AcpSessionUpdate | AcpCompactionUpdate,
+  rawUpdate: unknown,
+): void {
   const parsedCompaction = acpCompactionUpdateSchema.safeParse(update);
   if (session.activePromptKind === "compaction") {
     if (parsedCompaction.success) {
+      session.awaitingLateCompactionReport = false;
       recordCompactionUpdateOutcome(session, parsedCompaction.data);
       return;
     }
-    const chunk = acpAgentMessageChunkUpdateSchema.safeParse(
-      parsed.data.update,
-    );
+    const chunk = acpAgentMessageChunkUpdateSchema.safeParse(update);
     if (chunk.success) {
       session.compactionAgentMessage +=
         extractAcpContentText(chunk.data.content) ?? "";
     }
   } else if (parsedCompaction.success) {
+    if (session.awaitingLateCompactionReport) {
+      if (TERMINAL_COMPACTION_STATUSES.has(parsedCompaction.data.status)) {
+        session.awaitingLateCompactionReport = false;
+      }
+      return;
+    }
     trackAgentCompaction(session, parsedCompaction.data);
   }
   emitSessionUpdate(session, update, rawUpdate);

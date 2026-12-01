@@ -135,7 +135,15 @@ OpenCode, Grok Build, and Antigravity ACP support the core `bb thread compact`
 command; fx ACP does not expose compatible compaction (fx answers `/compact` with a summary but keeps the context). Check the actual agent's capabilities
 before attempting provider-specific recovery.
 
-OpenCode 2.x also reports compaction through its `opencode/compaction` session metadata. bb maps those notifications to the same compaction row.
+Some agents report compaction through a vendor extension instead: a
+`<namespace>/compaction` key in session update `_meta` (OpenCode 2.x's
+`opencode/compaction`) or a top-level `_<namespace>/compaction` notification
+(Devin's `_cognition.ai/compaction`). bb shows any such extension with a
+`status` of `started`, `in_progress`, `completed`, `failed`, or `cancelled` as
+the same compaction row. When the extension carries no compaction ID, bb
+treats each run from start to a final status as one compaction. A report that
+arrives after bb's own `/compact` has finished counts as part of that
+compaction, not as a second one.
 
 bb sends `clientCapabilities.session.compaction: {}` at `initialize`. An agent
 that reports its own compaction with the ACP `compaction_update` session update

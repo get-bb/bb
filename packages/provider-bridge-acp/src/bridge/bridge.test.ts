@@ -4385,6 +4385,32 @@ describe("acp bridge", () => {
     expect(contextCompactionItems("item/started")).toHaveLength(1);
   });
 
+  it("shows one compaction row when the agent reports /compact afterwards through a vendor extension notification", async () => {
+    const { providerThreadId } = await startThread({
+      envVars: { FAKE_ACP_COMPACT_EXTENSION: "1" },
+    });
+
+    const turnId = sendTurnRequest("turn/start", providerThreadId, {
+      input: compactCommandInput(),
+    });
+    expect((await waitForResponse(turnId)).error).toBeUndefined();
+    expect(await waitForTurnCompleted()).toMatchObject({ status: "completed" });
+
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const nextTurnId = sendTurnRequest("turn/start", providerThreadId, {
+      input: [{ type: "text", text: "after compaction", mentions: [] }],
+    });
+    expect((await waitForResponse(nextTurnId)).error).toBeUndefined();
+    await waitFor(
+      () =>
+        threadEventsOfType("turn/completed").length === 2 ? true : undefined,
+      "turn after compaction",
+    );
+    expect(threadEventsOfType("thread/compacted")).toHaveLength(1);
+    expect(contextCompactionItems("item/started")).toHaveLength(1);
+    expect(threadEventsOfType("turn/started")).toHaveLength(2);
+  });
+
   it.each([
     [
       "failed",
@@ -5797,6 +5823,45 @@ describe("acp bridge: work the agent starts on its own", () => {
         "agent turn completion",
       );
       expect(turnStatuses()).toEqual(["completed", "completed"]);
+      expect(threadEventsOfType("provider/unhandled")).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows a compaction the agent reports through a vendor extension notification", async () => {
+    const { providerThreadId } = await startThread();
+    vi.useFakeTimers({ toFake: [...FAKED_TIMERS] });
+    try {
+      await runPromptedTurn(
+        providerThreadId,
+        "then-extension-compaction:completed",
+      );
+      await waitForTurnStartedCount(2);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(turnStatuses()).toEqual(["completed"]);
+
+      await waitFor(
+        () =>
+          threadEventsOfType("thread/compacted").length === 1
+            ? true
+            : undefined,
+        "extension compaction end",
+      );
+      await vi.advanceTimersByTimeAsync(5_000);
+      await waitFor(
+        () => (turnStatuses().length === 2 ? true : undefined),
+        "agent turn completion",
+      );
+      expect(turnStatuses()).toEqual(["completed", "completed"]);
+      const compactionItems = (type: string) =>
+        threadEventsOfType(type).filter(
+          (event) =>
+            (event.item as { type?: string } | undefined)?.type ===
+            "contextCompaction",
+        );
+      expect(compactionItems("item/started")).toHaveLength(1);
+      expect(compactionItems("item/completed")).toHaveLength(1);
       expect(threadEventsOfType("provider/unhandled")).toEqual([]);
     } finally {
       vi.useRealTimers();
