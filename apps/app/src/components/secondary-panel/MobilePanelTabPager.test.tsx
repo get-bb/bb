@@ -353,6 +353,44 @@ describe("MobilePanelTabPager paging physics", () => {
     expect(tabs[0].onSelect).not.toHaveBeenCalled();
   });
 
+  it("settles the strip back when a second finger interrupts a drag", () => {
+    const { tabs, viewport, strip } = renderPager("package.json");
+    const rest = stripOffset(strip);
+
+    fireEvent.touchStart(viewport, {
+      touches: [{ identifier: 1, clientX: 160, clientY: 20 }],
+    });
+    act(() => {
+      vi.advanceTimersByTime(16);
+    });
+    fireEvent.touchMove(viewport, {
+      touches: [{ identifier: 1, clientX: 195, clientY: 20 }],
+    });
+    expect(stripOffset(strip)).toBeCloseTo(rest + 35);
+
+    fireEvent.touchStart(viewport, {
+      touches: [
+        { identifier: 1, clientX: 195, clientY: 20 },
+        { identifier: 2, clientX: 120, clientY: 20 },
+      ],
+    });
+    fireEvent.touchEnd(viewport, {
+      changedTouches: [{ identifier: 2, clientX: 120, clientY: 20 }],
+    });
+    fireEvent.touchEnd(viewport, {
+      changedTouches: [{ identifier: 1, clientX: 195, clientY: 20 }],
+    });
+
+    expect(stripOffset(strip)).toBeCloseTo(rest);
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    expect(stripOffset(strip)).toBeCloseTo(rest);
+    expect(tabs.every((tab) => tab.onSelect.mock.calls.length === 0)).toBe(
+      true,
+    );
+  });
+
   it("resists a drag past the last tab and settles back without paging", () => {
     const { tabs, viewport, strip } = renderPager("AGENTS.md");
     const rest = stripOffset(strip);

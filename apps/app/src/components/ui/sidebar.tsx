@@ -21,6 +21,7 @@ import {
   hasTextSelectionWithin,
   isHorizontallyScrollableElement,
   listenToGesture,
+  playGestureCommitHaptic,
 } from "./gesture-dom.js";
 import { useHorizontalDismissDrag } from "./use-horizontal-dismiss-drag.js";
 import {
@@ -838,10 +839,10 @@ const Sidebar = React.forwardRef<HTMLDivElement, React.ComponentProps<"div">>(
         <div
           data-sidebar="panel"
           className={cn(
-            "fixed inset-y-0 z-10 flex h-(--bb-shell-height) w-(--sidebar-width) select-none flex-col bg-sidebar text-sidebar-foreground [transition:translate_200ms_cubic-bezier(0.23,1,0.32,1),width_200ms_cubic-bezier(0.23,1,0.32,1),visibility_0s_linear_0s]",
-            "group-data-[collapsible=offcanvas]:invisible group-data-[collapsible=offcanvas]:[transition:translate_200ms_cubic-bezier(0.23,1,0.32,1),width_200ms_cubic-bezier(0.23,1,0.32,1),visibility_0s_linear_200ms]",
+            "fixed inset-y-0 z-10 flex h-(--bb-shell-height) w-(--sidebar-width) select-none flex-col bg-sidebar text-sidebar-foreground [transition:left_200ms_cubic-bezier(0.23,1,0.32,1),right_200ms_cubic-bezier(0.23,1,0.32,1),width_200ms_cubic-bezier(0.23,1,0.32,1),visibility_0s_linear_0s]",
+            "group-data-[collapsible=offcanvas]:invisible group-data-[collapsible=offcanvas]:[transition:left_200ms_cubic-bezier(0.23,1,0.32,1),right_200ms_cubic-bezier(0.23,1,0.32,1),width_200ms_cubic-bezier(0.23,1,0.32,1),visibility_0s_linear_200ms]",
             "motion-reduce:[transition:visibility_0s_linear_0s]!",
-            "left-(--bb-window-frame-leading-lip) group-data-[collapsible=offcanvas]:-translate-x-[calc(100%+var(--bb-window-frame-leading-lip))]",
+            "left-(--bb-window-frame-leading-lip) group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)]",
             "group-data-[collapsible=rail]:w-(--sidebar-rail-width)",
             "border-border-seam group-data-[side=left]:border-r",
             SIDEBAR_FRAMED_PANEL_CLASS,
@@ -1060,7 +1061,6 @@ const SidebarMobilePanel = React.forwardRef<
       dismissTiming: "settled",
       enabled: open,
       getWidth: getSidebarMobilePanelWidth,
-      hapticOnDismiss: true,
       onClear: clearSidebarMobileDragStyles,
       onDismiss: () => onOpenChange(false),
       onProgress: ({ progress, settleMs }) => {
@@ -1140,7 +1140,7 @@ const SidebarMobilePanel = React.forwardRef<
           <div
             aria-hidden="true"
             data-sidebar-overscroll=""
-            className="pointer-events-none absolute inset-y-0 left-full w-24 bg-inherit"
+            className="pointer-events-none absolute inset-y-0 left-full w-full bg-inherit"
           />
           <div
             data-sidebar="sidebar"
@@ -1415,6 +1415,7 @@ const SidebarInset = React.forwardRef<
 
       suppressNextSwipeClick();
       const release = releaseSidebarMobileSwipe(session);
+      if (release.open) playGestureCommitHaptic();
       settleMobileSwipe(release.open, release.settleMs);
     },
     [clearSwipeSession, settleMobileSwipe, suppressNextSwipeClick],

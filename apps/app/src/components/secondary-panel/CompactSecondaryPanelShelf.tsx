@@ -4,6 +4,7 @@ import {
   useId,
   useLayoutEffect,
   useRef,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -73,6 +74,8 @@ export function CompactSecondaryPanelShelf({
     if (panel !== null) {
       panel.style.translate = "";
       panel.style.transition = "";
+      panel.style.visibility = "";
+      panel.style.zIndex = "";
     }
   }, []);
 
@@ -93,6 +96,8 @@ export function CompactSecondaryPanelShelf({
       const transition = shelfDragTransition(settleMs);
       panel.style.translate = `${width * (1 - progress)}px`;
       panel.style.transition = transition;
+      panel.style.visibility = "visible";
+      panel.style.zIndex = String(APP_OVERLAY_LAYER.secondaryPanelFullPage);
       const inset = panel.ownerDocument.querySelector('[data-sidebar="inset"]');
       if (inset instanceof HTMLElement) {
         draggedInsetRef.current = inset;
@@ -107,7 +112,6 @@ export function CompactSecondaryPanelShelf({
     dismissTiming: "immediate",
     enabled: open,
     getWidth: () => panelRef.current?.clientWidth ?? 0,
-    hapticOnDismiss: true,
     onClear: clearDragStyles,
     onDismiss: requestClose,
     onProgress: applyDragProgress,
@@ -187,7 +191,6 @@ export function CompactSecondaryPanelShelf({
     enabled: canSwipeOpen,
     getWidth: () =>
       panelRef.current?.ownerDocument.documentElement.clientWidth ?? 0,
-    hapticOnDismiss: false,
     onClear: clearOpenDragStyles,
     onDismiss: requestOpen,
     onProgress: applyOpenDragProgress,
@@ -267,14 +270,16 @@ export function CompactSecondaryPanelShelf({
       inert={!open}
       data-testid="secondary-panel-shelf"
       data-state={state}
-      style={{
-        zIndex:
-          state === "full"
-            ? APP_OVERLAY_LAYER.secondaryPanelFullPage
-            : APP_OVERLAY_LAYER.secondaryPanel,
-      }}
+      style={
+        {
+          "--secondary-panel-shelf-layer":
+            state === "full"
+              ? APP_OVERLAY_LAYER.secondaryPanelFullPage
+              : APP_OVERLAY_LAYER.secondaryPanel,
+        } as CSSProperties
+      }
       className={cn(
-        "fixed inset-y-0 right-0 flex h-(--bb-shell-height) flex-col overflow-hidden border-l border-border-seam bg-sidebar pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[var(--bb-safe-area-bottom,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] outline-none",
+        "fixed inset-y-0 right-0 z-(--secondary-panel-shelf-layer) flex h-(--bb-shell-height) flex-col overflow-hidden border-l border-border-seam bg-sidebar pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[var(--bb-safe-area-bottom,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] outline-none",
         "w-full data-[state=closed]:translate-x-[calc(100%-var(--secondary-panel-width-mobile))] data-[state=full]:border-l-0",
         SHELF_TRANSITION_CLASS,
         "data-[state=closed]:invisible",

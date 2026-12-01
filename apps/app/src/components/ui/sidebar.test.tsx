@@ -1717,6 +1717,27 @@ describe("mobile sidebar shelf release physics", () => {
     expect(haptics[0]).toContain("selection");
   });
 
+  it("plays a selection haptic when a swipe commits the open", () => {
+    vi.useFakeTimers();
+    const postMessage = vi.fn();
+    installNativeShell(["haptic"], postMessage);
+    renderSelectableSwipeHarness();
+    const prose = screen.getByText("Selectable message prose");
+
+    fireTouch(prose, "touchstart", createTouch(40, 160));
+    vi.advanceTimersByTime(16);
+    fireTouch(window, "touchmove", createTouch(60, 160));
+    vi.advanceTimersByTime(16);
+    fireTouch(window, "touchmove", createTouch(110, 160));
+    vi.advanceTimersByTime(8);
+    fireTouchEnd(window, createTouch(110, 160));
+
+    const haptics = postMessage.mock.calls
+      .map(([message]) => String(message))
+      .filter((message) => message.includes("haptic"));
+    expect(haptics).toHaveLength(1);
+  });
+
   it("stays open after a slow short drag that rests before release", () => {
     const backdrop = openShelf();
 
