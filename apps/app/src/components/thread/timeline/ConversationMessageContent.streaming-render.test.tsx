@@ -21,7 +21,7 @@ import type { ThreadTimelineLocalFileLinkHandler } from "./types";
 import { ConversationMessageContent } from "./ConversationMessageContent";
 import { experimental_makeActionContext } from "@get-bb/plugin-sdk/testing";
 import { buildMessageActions } from "@/lib/plugin-message-actions";
-import { EMPTY_PLUGIN_SLOT_SNAPSHOT } from "@/lib/plugin-slots";
+import { CORE_MESSAGE_ACTION_SLOTS } from "@/lib/message-action-surface";
 import { ThreadTimelineNavigationProvider } from "./ThreadTimelineNavigationContext";
 
 const mentionedThread = makeThreadListEntry({
@@ -50,7 +50,7 @@ const registry = buildMessageDirectiveRegistry(
 
 function coreActions(text: string, streaming: boolean) {
   return buildMessageActions({
-    slots: EMPTY_PLUGIN_SLOT_SNAPSHOT.messageActions,
+    slots: CORE_MESSAGE_ACTION_SLOTS,
     data: new Map(),
     target: {
       message: {

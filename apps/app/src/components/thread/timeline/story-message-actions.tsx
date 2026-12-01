@@ -6,10 +6,8 @@ import {
   buildMessageActions,
   messageActionSlotKey,
 } from "@/lib/plugin-message-actions";
-import {
-  EMPTY_PLUGIN_SLOT_SNAPSHOT,
-  type PluginMessageActionSlot,
-} from "@/lib/plugin-slots";
+import { type PluginMessageActionSlot } from "@/lib/plugin-slots";
+import { CORE_MESSAGE_ACTION_SLOTS } from "@/lib/message-action-surface";
 import type { PluginComposerHost } from "@/components/plugin/plugin-composer-host";
 import { STORY_THREAD_ID } from "./StoryDraftPromptBox";
 import type { ThreadTimelineMessageAction } from "./types";
@@ -54,7 +52,7 @@ export function useStoryMessageActions({
   const bind = useBindPluginActionContext();
   const host = useAppNavigationHost();
   const slots = [
-    ...EMPTY_PLUGIN_SLOT_SNAPSHOT.messageActions,
+    ...CORE_MESSAGE_ACTION_SLOTS,
     ...pluginActions.map(storyPluginSlot),
   ];
   return buildMessageActions({
