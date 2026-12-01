@@ -170,7 +170,12 @@ export function createDesktopBrowserBroker(args: {
       for (const threadId of instance.threads) publish(instance, threadId);
     }
   }
-  const unsubscribeManager = args.manager.subscribeAutomationTabs(changed);
+  const unsubscribeManager = args.manager.subscribeAutomationTabs((opened) => {
+    changed();
+    if (!opened || hostId === null) return;
+    const instance = instanceForWindow(opened.hostWebContentsId);
+    if (instance) reveal(instance, opened.threadId, opened.tabId);
+  });
 
   function requireInstance(target: {
     instanceId: string;

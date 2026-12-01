@@ -787,6 +787,7 @@ const electronMock = vi.hoisted(() => {
 
     constructor(
       public readonly options: {
+        webContents?: FakeWebContents;
         webPreferences: {
           partition: string;
           preload?: string;
@@ -794,7 +795,8 @@ const electronMock = vi.hoisted(() => {
         };
       },
     ) {
-      this.webContents = new FakeWebContents(nextWebContentsId);
+      this.webContents =
+        options.webContents ?? new FakeWebContents(nextWebContentsId);
       this.webContents.setBackgroundThrottling(
         options.webPreferences.backgroundThrottling ?? true,
       );
@@ -3786,6 +3788,88 @@ describe("DesktopBrowserViewManager", () => {
       ]);
     },
   );
+
+  it("adopts a Chromium child tab of a controlled page without replaying its URL", () => {
+    const { manager, hostWindow, view } = createRendererRecoveryFixture(91);
+    const scope = { hostWebContentsId: 91, threadId: "thread-1" };
+    const [source] = manager.listTabs(scope);
+    if (!source) throw new Error("Missing source");
+    manager.setTabLeased(
+      { ...scope, tabId: source.tabId, generation: source.generation },
+      true,
+    );
+    const observed = vi.fn();
+    manager.subscribeAutomationTabs(observed);
+    const decision = view.webContents.emitWindowOpen(
+      "https://example.com/confirm",
+      { frameName: "confirm" },
+    );
+    expect(decision.action).toBe("allow");
+    const contents = electronMock.createFakeWebContents();
+    expect(decision.createWindow?.({ webContents: contents })).toBe(contents);
+    const [child] = manager
+      .listTabs(scope)
+      .filter((tab) => tab.tabId !== source.tabId);
+    if (!child) throw new Error("Missing child");
+    expect(observed).toHaveBeenCalledWith({
+      ...scope,
+      tabId: child.tabId,
+      generation: child.generation,
+    });
+    expect(contents.loadURLCalls).toEqual([]);
+    expect(openTabPushesOf(hostWindow)).toEqual([]);
+    expect(manager.listTabs({ ...scope, threadId: "another-thread" })).toEqual(
+      [],
+    );
+  });
+
+  it("keeps a hidden child of an agent tab resident and adopts the tabs it opens", () => {
+    vi.useFakeTimers();
+    try {
+      const manager = createDesktopBrowserViewManager();
+      const hostWindow = new FakeHostWindow({
+        webContentsId: 92,
+        contentBounds: { width: 1000, height: 800 },
+      });
+      manager.createTab({
+        hostWindow,
+        tabId: "browser:agent",
+        threadId: "thread-1",
+        url: "https://example.com/start",
+        viewport: { width: 800, height: 600 },
+      });
+      const scope = { hostWebContentsId: 92, threadId: "thread-1" };
+      const childContents = electronMock.createFakeWebContents();
+      requireFakeView(0)
+        .webContents.emitWindowOpen("https://example.com/confirm", {
+          frameName: "confirm",
+        })
+        .createWindow?.({ webContents: childContents });
+      const child = manager
+        .listTabs(scope)
+        .find((tab) => tab.tabId !== "browser:agent");
+      if (!child) throw new Error("Missing child");
+      manager.setVisible({
+        hostWindow,
+        request: { tabId: child.tabId, visible: true },
+      });
+      manager.setVisible({
+        hostWindow,
+        request: { tabId: child.tabId, visible: false },
+      });
+      vi.advanceTimersByTime(6 * 60_000);
+      expect(childContents.isDestroyed()).toBe(false);
+      const nested = childContents.emitWindowOpen(
+        "https://example.com/nested",
+        { frameName: "nested" },
+      );
+      expect(nested.action).toBe("allow");
+      expect(openTabPushesOf(hostWindow)).toEqual([]);
+      manager.destroyAll();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it("opens popup dispositions in a hardened native window", () => {
     const manager = createDesktopBrowserViewManager({
