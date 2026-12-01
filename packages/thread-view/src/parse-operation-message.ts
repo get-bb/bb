@@ -623,6 +623,9 @@ export function parseOperationMessage(
       title,
       detail: detail.length > 0 ? detail : undefined,
       status: "completed",
+      ...(decoded.mcpSignIn !== undefined
+        ? { mcpSignIn: { server: decoded.mcpSignIn.server } }
+        : {}),
     });
   }
 
