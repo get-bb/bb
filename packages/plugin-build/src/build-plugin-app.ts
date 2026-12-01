@@ -171,6 +171,8 @@ export const PLUGIN_APP_CHUNK_DIRECTORY = "chunks";
 const RETIRED_PLUGIN_SDK_APP_EXPORTS: Readonly<Record<string, string>> = {
   experimental_useSidebarThreadPullRequest:
     'Render <experimental_ThreadRowMetadata thread={thread} /> in the row to draw bb\'s pull request badge, or read pull requests from the GitHub PR Status plugin: experimental_useRpcKeyedQuery({ pluginId: "bb--github-pr-status", contract, method: "pullRequests", keys: [thread.environment.id] }). See "Migrating from experimental_useSidebarThreadPullRequest" in the bb-plugin-authoring skill.',
+  experimental_useThreadContextKind:
+    "To keep a context segment out of the context row where the thread context card shows the same thing, register it with app.slots.experimental_threadContextItem({ id, title, group, banner: { summary, action, details, useVisible }, card: { row } }) instead of checking the kind in useVisible: bb then leaves the banner part out of panes that show the card. See frontend-thread-context-card.md in the bb-plugin-authoring skill.",
 };
 
 const NAMED_IMPORT_PATTERN =

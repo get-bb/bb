@@ -127,7 +127,6 @@ import {
   type ExperimentalTimelineViewport,
   type ExperimentalThreadHeaderTitleRegistration,
   type ExperimentalThreadContextCardRowRegistration,
-  type ExperimentalThreadContextKind,
   type ExperimentalThreadContextCardRowProps,
   type ExperimentalPanelTabIconProps,
   type ExperimentalPanelTabs,
@@ -199,6 +198,7 @@ import { normalizePluginThreadRowStatus } from "../internal/composer-customizati
 import { normalizeExperimentalFileOpenOptions } from "../internal/file-navigation-validation.js";
 import { experimental_THREAD_ACTION_GROUPS } from "../thread-action-groups.js";
 import { experimental_resolveThreadStatus } from "../internal/thread-status.js";
+import { experimental_threadDisplayTitle } from "../thread-display-title.js";
 import {
   experimental_THREAD_CONTEXT_SEGMENT_GROUPS,
   experimental_THREAD_INFO_ROW_GROUPS,
@@ -415,7 +415,6 @@ interface SlotEnv {
   environmentStates: ReadonlyMap<string, ExperimentalEnvironmentState>;
   threadStorageFiles: ReadonlyMap<string, ExperimentalThreadStorageFilesState>;
   experiments: ReadonlySet<string>;
-  threadContextKind: ExperimentalThreadContextKind;
   threadExtensionStates: Readonly<
     Record<string, Readonly<Record<string, unknown>>>
   >;
@@ -1882,9 +1881,6 @@ const testPluginSdkApp = {
   experimental_useExperiment(key): boolean {
     return useSlotEnv("experimental_useExperiment").experiments.has(key);
   },
-  experimental_useThreadContextKind(): ExperimentalThreadContextKind {
-    return useSlotEnv("experimental_useThreadContextKind").threadContextKind;
-  },
   experimental_useThreadExtensionState(threadId, kind): unknown {
     return (
       useSlotEnv("experimental_useThreadExtensionState").threadExtensionStates[
@@ -2269,6 +2265,7 @@ const testPluginSdkApp = {
   ThreadTitle: TestThreadTitle,
   experimental_ThreadStatusGlyph: TestThreadStatusGlyph,
   experimental_resolveThreadStatus,
+  experimental_threadDisplayTitle,
   experimental_ThreadRowMetadata: TestThreadRowMetadata,
   useEnvironmentProviders(): PluginEnvironmentProvidersState {
     return useSlotEnv("useEnvironmentProviders").environmentProviders;
@@ -2372,6 +2369,8 @@ export interface CapturedPluginApp {
   threadLists: PluginThreadListRegistration[];
   experimentalSidebarNavigations: ExperimentalSidebarNavigationRegistration[];
   threadHeaderActions: import("../internal/plugin-app-registration-collector.js").LegacyThreadHeaderActionRegistration[];
+  /** `app.slots.experimental_threadContextItem` registrations, after the host's validation: an absent part is null, and `card` carries its `kind`. */
+  threadContextItems: import("../internal/plugin-app-registration-collector.js").CollectedThreadContextItemRegistration[];
   threadContextSegments: ExperimentalThreadContextSegmentRegistration[];
   threadInfoRows: ExperimentalThreadInfoRowRegistration[];
   threadRowMetadata: ExperimentalThreadRowMetadataRegistration<unknown>[];
@@ -2740,8 +2739,6 @@ export interface RenderSlotOptions<
   >;
   /** Experiment keys `experimental_useExperiment()` reports as on. Omitted → none. */
   experiments?: readonly string[];
-  /** What `experimental_useThreadContextKind()` reports. Omitted → `banner`. */
-  threadContextKind?: ExperimentalThreadContextKind;
   /**
    * What `experimental_useThreadExtensionState(threadId, kind)` reports,
    * keyed by thread id and then by the kind's local name. Omitted → null for
@@ -3814,7 +3811,6 @@ export function renderSlot<
     environmentStates,
     threadStorageFiles,
     experiments: new Set(options.experiments ?? []),
-    threadContextKind: options.threadContextKind ?? "banner",
     threadExtensionStates: options.threadExtensionStates ?? {},
     sidebarRowStatuses,
     sidebarShortcuts,
