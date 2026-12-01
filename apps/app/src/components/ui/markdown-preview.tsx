@@ -1194,20 +1194,23 @@ function MarkdownRenderedImage({
     src: string;
     size: MarkdownImageSize | null;
   } | null>(null);
+  const learnedHere = learned?.src === sourceUrl ? learned : null;
   const size =
-    learned?.src === sourceUrl
-      ? learned.size
-      : recallMarkdownImageSize(sourceUrl);
-  const reservedStyle: ReservedMarkdownImageStyle | null =
-    size === null ||
+    learnedHere === null
+      ? recallMarkdownImageSize(sourceUrl)
+      : learnedHere.size;
+  const authorSized =
     imageAttributes.width !== undefined ||
     imageAttributes.height !== undefined ||
-    imageAttributes.style !== undefined
+    imageAttributes.style !== undefined;
+  const reservedStyle: ReservedMarkdownImageStyle | null =
+    size === null || authorSized
       ? null
       : {
           "--markdown-image-width": String(size.width),
           "--markdown-image-height": String(size.height),
         };
+  const awaitingSize = !authorSized && size === null && learnedHere === null;
   if (!imageUrl) return null;
   return (
     <img
@@ -1218,6 +1221,7 @@ function MarkdownRenderedImage({
         "my-2 max-h-[max(384px,50vh)] max-w-full cursor-zoom-in object-contain",
         reservedStyle !== null &&
           "aspect-[var(--markdown-image-width)/var(--markdown-image-height)] [contain-intrinsic-size:calc(var(--markdown-image-width)*1px)_calc(var(--markdown-image-height)*1px)] [contain:size]",
+        awaitingSize && "[contain-intrinsic-size:0_0] [contain:size]",
       )}
       style={reservedStyle ?? imageAttributes.style}
       loading="lazy"
@@ -1225,7 +1229,10 @@ function MarkdownRenderedImage({
       data-markdown-image-offset={sourceOffset}
       onLoad={(event) => {
         const { naturalWidth, naturalHeight } = event.currentTarget;
-        if (naturalWidth === 0 || naturalHeight === 0) return;
+        if (naturalWidth === 0 || naturalHeight === 0) {
+          if (awaitingSize) setLearned({ src: sourceUrl, size: null });
+          return;
+        }
         rememberMarkdownImageSize(sourceUrl, {
           width: naturalWidth,
           height: naturalHeight,
@@ -1239,7 +1246,9 @@ function MarkdownRenderedImage({
       }}
       onError={() => {
         forgetMarkdownImageSize(sourceUrl);
-        if (size !== null) setLearned({ src: sourceUrl, size: null });
+        if (learnedHere === null || learnedHere.size !== null) {
+          setLearned({ src: sourceUrl, size: null });
+        }
       }}
       onClick={(event) => {
         if (openGallery) {
