@@ -48,10 +48,10 @@ import {
   type PluginComposerHost,
 } from "@/components/plugin/plugin-composer-host";
 import {
-  activeComposerHandle,
   getActiveComposer,
   subscribeActiveComposer,
 } from "@/lib/active-composer";
+import { activeComposerHandle } from "@/lib/active-composer-handle";
 import {
   getComposerEditorBridges,
   subscribeComposerEditorBridges,

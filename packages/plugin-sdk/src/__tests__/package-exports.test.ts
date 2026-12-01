@@ -36,6 +36,7 @@ describe("packed plugin SDK exports", () => {
       "./app",
       "./host",
       "./internal/composer-customization-validation",
+      "./internal/composer-draft-transforms",
       "./internal/composer-handle",
       "./internal/composer-view",
       "./internal/thread-status",

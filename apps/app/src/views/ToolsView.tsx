@@ -42,7 +42,7 @@ import { matchPath, useLocation, useNavigate } from "react-router-dom";
 import "@bb/shared-ui/icon-extended";
 import { useMutation } from "@tanstack/react-query";
 import { buildPluginEditThreadPrompt } from "@/lib/resource-edit-prompt";
-import { initialPromptSeedFromComposer } from "@/lib/plugin-composer-handle";
+import { initialPromptSeedFromComposer } from "@/lib/initial-prompt-seed";
 import { appToast } from "@/components/ui/app-toast";
 import { OverflowFade } from "@bb/shared-ui/overflow-fade";
 import { useScrollOverflowState } from "@bb/shared-ui/use-scroll-overflow-state";

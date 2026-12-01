@@ -3,7 +3,7 @@ import {
   buildPluginEditThreadPrompt,
   buildSkillEditThreadPrompt,
 } from "@/lib/resource-edit-prompt";
-import { initialPromptSeedFromComposer } from "@/lib/plugin-composer-handle";
+import { initialPromptSeedFromComposer } from "@/lib/initial-prompt-seed";
 
 describe("resource edit thread prompts", () => {
   it("points the thread at the writable resource with a path mention", () => {
