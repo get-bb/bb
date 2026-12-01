@@ -2806,6 +2806,94 @@ describe("DesktopBrowserViewManager", () => {
     }
   });
 
+  it("adds a tab a controlled page opens to its lease and keeps the lease when that tab closes itself", async () => {
+    const { manager, hostWindow, view } = createRendererRecoveryFixture(91);
+    const broker = createDesktopBrowserBroker({
+      manager,
+      product: "Chrome/test",
+    });
+    broker.registerWindow(
+      Object.assign(hostWindow, {
+        focus() {},
+        show() {},
+        restore() {},
+        isMinimized: () => false,
+      }),
+    );
+    broker.setHostId("host-1");
+    const instance = broker.listInstances()[0]!;
+    const scope = {
+      instanceId: instance.instanceId,
+      generation: instance.generation,
+      threadId: "thread-1",
+    };
+    let socket: WebSocket | null = null;
+    try {
+      await broker.execute({
+        type: "desktop.browser.acquire_control",
+        ...scope,
+        leaseId: "lease",
+        tabIds: ["browser:a"],
+        controllerLabel: "Agent",
+        expiresAt: Date.now() + 60_000,
+      });
+      const connection = await broker.execute({
+        type: "desktop.browser.open_connection",
+        ...scope,
+        leaseId: "lease",
+        tabIds: ["browser:a"],
+      });
+      if (!("wsEndpoint" in connection)) throw new Error("Expected connection");
+      socket = new WebSocket(connection.wsEndpoint);
+      await once(socket, "open");
+      const events: Array<{ method?: string; params?: unknown }> = [];
+      socket.on("message", (data) => events.push(JSON.parse(String(data))));
+      socket.send(
+        JSON.stringify({
+          id: 1,
+          method: "Target.setDiscoverTargets",
+          params: { discover: true, filter: [{ type: "page" }] },
+        }),
+      );
+      const created = () =>
+        events.filter((event) => event.method === "Target.targetCreated");
+      await vi.waitFor(() => expect(created()).toHaveLength(1));
+      const childContents = electronMock.createFakeWebContents();
+      view.webContents
+        .emitWindowOpen("https://example.com/confirm", {
+          frameName: "confirm",
+        })
+        .createWindow?.({ webContents: childContents });
+      const child = manager
+        .listTabs({ hostWebContentsId: 91, threadId: "thread-1" })
+        .find((tab) => tab.tabId !== "browser:a");
+      if (!child) throw new Error("Missing child");
+      expect(broker.getControl(91, child.tabId)?.control?.leaseId).toBe(
+        "lease",
+      );
+      await vi.waitFor(() => expect(created()).toHaveLength(2));
+
+      childContents.close();
+      await vi.waitFor(() =>
+        expect(events).toContainEqual(
+          expect.objectContaining({ method: "Target.targetDestroyed" }),
+        ),
+      );
+      expect(broker.getControl(91, "browser:a")?.control?.leaseId).toBe(
+        "lease",
+      );
+      expect(socket.readyState).toBe(WebSocket.OPEN);
+
+      const closed = once(socket, "close");
+      view.webContents.close();
+      await closed;
+    } finally {
+      socket?.terminate();
+      broker.dispose();
+      manager.destroyAll();
+    }
+  });
+
   it("revokes native debugger control synchronously on takeover and fences reconnect generations", async () => {
     const { manager, hostWindow, view } = createRendererRecoveryFixture(91);
     const broker = createDesktopBrowserBroker({
@@ -3815,6 +3903,7 @@ describe("DesktopBrowserViewManager", () => {
       ...scope,
       tabId: child.tabId,
       generation: child.generation,
+      openerTabId: source.tabId,
     });
     expect(contents.loadURLCalls).toEqual([]);
     expect(openTabPushesOf(hostWindow)).toEqual([]);

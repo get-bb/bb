@@ -190,6 +190,10 @@ interface NativeTabRef extends NativeTabScope {
   generation: string;
 }
 
+export interface OpenedChildTab extends NativeTabRef {
+  openerTabId: string;
+}
+
 interface BrowserViewEntry {
   registry: Map<string, BrowserViewEntry>;
   webContents: WebContents;
@@ -333,7 +337,7 @@ export interface DesktopBrowserViewManager {
     threadId: string;
   }): Array<{ tabId: string; webContents: WebContents }>;
   subscribeAutomationTabs(
-    listener: (opened?: NativeTabRef) => void,
+    listener: (opened?: OpenedChildTab) => void,
   ): () => void;
   setAutomationControlled(webContents: WebContents, controlled: boolean): void;
   setTabLeased(ref: NativeTabRef, leased: boolean): void;
@@ -511,7 +515,7 @@ export function createDesktopBrowserViewManager(
   >();
   let serverOrigin: string | null = null;
   let parkingWindow: BaseWindow | null = null;
-  const automationTabListeners = new Set<(opened?: NativeTabRef) => void>();
+  const automationTabListeners = new Set<(opened?: OpenedChildTab) => void>();
   const popupWindows = new Set<BrowserWindow>();
   const resizingHostIds = new Set<number>();
   let hardenedSession: Session | null = null;
@@ -668,7 +672,7 @@ export function createDesktopBrowserViewManager(
     }
   }
 
-  function notifyAutomationTabs(opened?: NativeTabRef): void {
+  function notifyAutomationTabs(opened?: OpenedChildTab): void {
     for (const listener of automationTabListeners) {
       listener(opened);
     }
@@ -1140,6 +1144,7 @@ export function createDesktopBrowserViewManager(
               threadId: entry.threadId,
               tabId: childId,
               generation: child.generation,
+              openerTabId: tabId,
             });
             return child.webContents;
           },
