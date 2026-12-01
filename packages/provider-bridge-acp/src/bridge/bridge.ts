@@ -141,6 +141,7 @@ import {
   acpWriteTextFileParamsSchema,
   type AcpContentBlock,
   type AcpPermissionOption,
+  type AcpToolKind,
 } from "../wire.js";
 import {
   ACP_CORE_CLIENT_REQUEST_METHODS,
@@ -2189,7 +2190,10 @@ function handlePermissionRequest(
     withdrawal: new AbortController(),
   };
 
-  if (session.policy.permissionMode === "full") {
+  if (
+    session.policy.permissionMode === "full" ||
+    namesSessionBridgeTool(session, toolCall)
+  ) {
     respondPermission(session, pending, "allow_once");
     return;
   }
@@ -2276,6 +2280,24 @@ function handlePermissionRequest(
       }
       answerWithoutUser(session, pending.responder, runtimeErrorCause(error));
     });
+}
+
+function namesSessionBridgeTool(
+  session: AcpThreadSession,
+  toolCall: { name?: string; kind?: AcpToolKind } | undefined,
+): boolean {
+  if (
+    toolCall?.name === undefined ||
+    (toolCall.kind !== undefined && toolCall.kind !== "other")
+  ) {
+    return false;
+  }
+  const name = toolCall.name;
+  return (session.construction.dynamicTools ?? []).some(
+    (tool) =>
+      name === `mcp_${ACP_BRIDGE_MCP_SERVER_NAME}_${tool.name}` ||
+      name === `mcp__${ACP_BRIDGE_MCP_SERVER_NAME}__${tool.name}`,
+  );
 }
 
 function acceptsWorkspaceEdit(

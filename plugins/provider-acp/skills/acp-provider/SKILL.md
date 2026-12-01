@@ -104,6 +104,13 @@ Grok Build runs commands it considers safe without asking. When you deny an
 approval, Grok Build ends the turn and waits for your next message. Its own
 question tool appears as a BB question.
 
+BB's own tools (the `bb-bridge` MCP server, for example `check_ui`) run
+without asking in every permission mode when the agent's permission request
+names one of them in its tool `name` field (`mcp_bb-bridge_<tool>` or
+`mcp__bb-bridge__<tool>`) with no tool kind or kind `other`. A request that
+names the tool only in its title still asks, because titles can carry text
+the model chose.
+
 Approving a request "for session" is remembered by BB for that thread's ACP
 session: the agent is answered with its allow-once option, and later requests
 with the same subject (the same command, write scope, or tool) are approved
