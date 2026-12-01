@@ -253,7 +253,7 @@ describe("MobilePanelTabPager", () => {
     const close = screen.getByRole("button", { name: "Close package.json" });
     fireEvent.touchStart(close, { touches: [{ clientX: 160, clientY: 20 }] });
     fireEvent.touchEnd(close, {
-      changedTouches: [{ clientX: 80, clientY: 25 }],
+      changedTouches: [{ clientX: 40, clientY: 25 }],
     });
     fireEvent.click(close);
     expect(tabs[2].onSelect).toHaveBeenCalledOnce();
@@ -268,7 +268,7 @@ describe("MobilePanelTabPager", () => {
     const clock = vi.spyOn(Date, "now").mockReturnValue(now);
     fireEvent.touchStart(close, { touches: [{ clientX: 160, clientY: 20 }] });
     fireEvent.touchEnd(close, {
-      changedTouches: [{ clientX: 80, clientY: 25 }],
+      changedTouches: [{ clientX: 40, clientY: 25 }],
     });
     clock.mockReturnValue(now + 501);
     fireEvent.click(close);
@@ -295,5 +295,88 @@ describe("MobilePanelTabPager", () => {
     }
     expect(tabs[0].onSelect).not.toHaveBeenCalled();
     expect(tabs[2].onSelect).not.toHaveBeenCalled();
+  });
+});
+
+describe("MobilePanelTabPager paging physics", () => {
+  function renderPager(activeTabId: string) {
+    vi.useFakeTimers();
+    const tabs = createTabs();
+    render(
+      <MobilePanelTabPager
+        activeTabId={activeTabId}
+        fixedTabs={createFixedTabs()}
+        tabs={tabs}
+        newTabControl={null}
+      />,
+    );
+    const viewport = screen.getByTestId("mobile-panel-tab-viewport");
+    const strip = viewport.firstElementChild as HTMLElement;
+    return { tabs, viewport, strip };
+  }
+
+  function stripOffset(strip: HTMLElement): number {
+    return Number(
+      /translateX\((-?[\d.]+)px\)/.exec(strip.style.transform)?.[1],
+    );
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("moves the tab strip with the finger and pages on a short quick flick", () => {
+    const { tabs, viewport, strip } = renderPager("package.json");
+    const rest = stripOffset(strip);
+
+    fireEvent.touchStart(viewport, {
+      touches: [{ clientX: 160, clientY: 20 }],
+    });
+    act(() => {
+      vi.advanceTimersByTime(16);
+    });
+    fireEvent.touchMove(viewport, { touches: [{ clientX: 145, clientY: 20 }] });
+    expect(stripOffset(strip)).toBeCloseTo(rest - 15);
+
+    act(() => {
+      vi.advanceTimersByTime(16);
+    });
+    fireEvent.touchMove(viewport, { touches: [{ clientX: 132, clientY: 20 }] });
+    act(() => {
+      vi.advanceTimersByTime(8);
+    });
+    fireEvent.touchEnd(viewport, {
+      changedTouches: [{ clientX: 128, clientY: 20 }],
+    });
+
+    expect(tabs[2].onSelect).toHaveBeenCalledOnce();
+    expect(tabs[0].onSelect).not.toHaveBeenCalled();
+  });
+
+  it("resists a drag past the last tab and settles back without paging", () => {
+    const { tabs, viewport, strip } = renderPager("AGENTS.md");
+    const rest = stripOffset(strip);
+
+    fireEvent.touchStart(viewport, {
+      touches: [{ clientX: 160, clientY: 20 }],
+    });
+    act(() => {
+      vi.advanceTimersByTime(16);
+    });
+    fireEvent.touchMove(viewport, { touches: [{ clientX: 60, clientY: 20 }] });
+    const pulled = rest - stripOffset(strip);
+    expect(pulled).toBeGreaterThan(0);
+    expect(pulled).toBeLessThan(100);
+
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    fireEvent.touchEnd(viewport, {
+      changedTouches: [{ clientX: 60, clientY: 20 }],
+    });
+    expect(stripOffset(strip)).toBeCloseTo(rest);
+    expect(tabs.every((tab) => tab.onSelect.mock.calls.length === 0)).toBe(
+      true,
+    );
   });
 });

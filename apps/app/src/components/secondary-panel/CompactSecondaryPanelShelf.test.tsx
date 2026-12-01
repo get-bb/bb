@@ -61,6 +61,54 @@ function renderShelf(open: boolean, onClose = vi.fn()) {
 }
 
 describe("CompactSecondaryPanelShelf", () => {
+  it("moves the open panel with the finger and cancels a dismissal the finger reverses", () => {
+    vi.useFakeTimers();
+    const { onClose } = renderShelf(true);
+    const shelf = screen.getByTestId("secondary-panel-shelf");
+    Object.defineProperty(shelf, "clientWidth", { value: 390 });
+    const body = screen.getByTestId("panel-body");
+
+    fireTouch(body, "touchstart", createTouch(60, 160));
+    vi.advanceTimersByTime(100);
+    fireTouch(body, "touchmove", createTouch(160, 160));
+    vi.advanceTimersByTime(100);
+    fireTouch(body, "touchmove", createTouch(260, 160));
+    expect(Number.parseFloat(shelf.style.translate)).toBeCloseTo(200);
+
+    vi.advanceTimersByTime(16);
+    fireTouch(body, "touchmove", createTouch(240, 160));
+    vi.advanceTimersByTime(16);
+    fireTouch(body, "touchmove", createTouch(215, 160));
+    vi.advanceTimersByTime(8);
+    fireTouch(body, "touchend", createTouch(210, 160));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(shelf.style.translate).toBe("0px");
+
+    vi.advanceTimersByTime(400);
+    expect(shelf.style.translate).toBe("");
+    vi.useRealTimers();
+  });
+
+  it("dismisses from a short quick flick", () => {
+    vi.useFakeTimers();
+    const { onClose } = renderShelf(true);
+    const shelf = screen.getByTestId("secondary-panel-shelf");
+    Object.defineProperty(shelf, "clientWidth", { value: 390 });
+    const body = screen.getByTestId("panel-body");
+
+    fireTouch(body, "touchstart", createTouch(60, 160));
+    vi.advanceTimersByTime(16);
+    fireTouch(body, "touchmove", createTouch(80, 160));
+    vi.advanceTimersByTime(16);
+    fireTouch(body, "touchmove", createTouch(105, 160));
+    vi.advanceTimersByTime(8);
+    fireTouch(body, "touchend", createTouch(110, 160));
+
+    expect(onClose).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(400);
+    vi.useRealTimers();
+  });
+
   it("keeps portaled panel controls inside the device safe area", () => {
     renderShelf(true);
 
@@ -232,8 +280,8 @@ describe("CompactSecondaryPanelShelf", () => {
     fireTouch(window, "touchmove", createTouch(100, 162));
     rerender(view(2));
     expect(body.isConnected).toBe(false);
-    fireTouch(body, "touchmove", createTouch(240, 164));
-    fireTouch(body, "touchend", createTouch(240, 164));
+    fireTouch(body, "touchmove", createTouch(280, 164));
+    fireTouch(body, "touchend", createTouch(280, 164));
 
     expect(onClose).toHaveBeenCalledOnce();
   });
@@ -274,8 +322,8 @@ describe("CompactSecondaryPanelShelf", () => {
 
     const body = screen.getByTestId("panel-body");
     fireTouch(body, "touchstart", createTouch(60, 160));
-    fireTouch(body, "touchmove", createTouch(240, 164));
-    fireTouch(body, "touchend", createTouch(240, 164));
+    fireTouch(body, "touchmove", createTouch(280, 164));
+    fireTouch(body, "touchend", createTouch(280, 164));
     expect(onClose).toHaveBeenCalledOnce();
   });
 
@@ -375,9 +423,7 @@ describe("CompactSecondaryPanelShelf", () => {
     expect(shelf.dataset.state).toBe("closed");
     expect(shelf.style.zIndex).toBe(String(APP_OVERLAY_LAYER.secondaryPanel));
     expect(shelf.className).toContain("data-[state=closed]:invisible");
-    expect(shelf.className).toContain(
-      "data-[state=closed]:[transition:visibility_0s_linear_220ms]",
-    );
+    expect(shelf.className).toContain("visibility_0s_linear_220ms]");
     expect(shelf.className).toContain("motion-reduce:transition-none!");
   });
 

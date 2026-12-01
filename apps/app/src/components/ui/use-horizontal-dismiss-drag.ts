@@ -1,5 +1,11 @@
 import * as React from "react";
 
+import {
+  createVelocityTracker,
+  rubberbandClamp,
+  settleGestureRelease,
+  type VelocityTracker,
+} from "@bb/shared-ui/lib/gesture-physics";
 import { useLatestRef } from "@bb/shared-ui/hooks/use-latest-ref";
 import {
   browserNavigationEdgeGuardPx,
@@ -7,6 +13,7 @@ import {
   hasTextSelectionWithin,
   isHorizontallyScrollableElement,
   listenToGesture,
+  playGestureCommitHaptic,
 } from "./gesture-dom";
 
 const DRAG_INTENT_PX = 12;
@@ -24,9 +31,7 @@ type DragSession = {
   startY: number;
   width: number;
   progress: number;
-  lastX: number;
-  lastTime: number;
-  velocityX: number;
+  velocity: VelocityTracker;
   dragging: boolean;
   target: Element | null;
   boundary: Element;
@@ -34,7 +39,7 @@ type DragSession = {
 
 type DragProgress = {
   progress: number;
-  settling: boolean;
+  settleMs: number | null;
   width: number;
 };
 
@@ -43,10 +48,13 @@ type Options = {
   dismissTiming: "immediate" | "settled";
   enabled: boolean;
   getWidth: () => number;
+  hapticOnDismiss: boolean;
   onClear: () => void;
   onDismiss: () => void;
   onProgress: (progress: DragProgress) => void;
   resetKey: string;
+  reverseStartSelector?: string;
+  rubberband: boolean;
   shouldBeginDrag: () => boolean;
   suppressClick: boolean;
 };
@@ -88,6 +96,18 @@ function startsInHorizontalScroller(session: DragSession): boolean {
   return false;
 }
 
+function canStartAgainstDismissal(
+  session: DragSession,
+  options: Pick<Options, "reverseStartSelector" | "rubberband">,
+): boolean {
+  return (
+    options.rubberband &&
+    options.reverseStartSelector !== undefined &&
+    session.target !== null &&
+    session.target.closest(options.reverseStartSelector) !== null
+  );
+}
+
 function suppressNextClick() {
   const cleanup = () => {
     window.removeEventListener("click", suppress, { capture: true });
@@ -121,10 +141,15 @@ export function useHorizontalDismissDrag(options: Options) {
   }, []);
 
   const settle = React.useCallback(
-    (progress: number, session: DragSession, dismiss: boolean) => {
+    (
+      progress: number,
+      session: DragSession,
+      dismiss: boolean,
+      settleMs: number,
+    ) => {
       clearSettle();
       const current = optionsRef.current;
-      current.onProgress({ progress, settling: true, width: session.width });
+      current.onProgress({ progress, settleMs, width: session.width });
       if (dismiss && current.dismissTiming === "immediate") {
         current.onDismiss();
       }
@@ -135,7 +160,7 @@ export function useHorizontalDismissDrag(options: Options) {
         } else {
           optionsRef.current.onClear();
         }
-      }, DRAG_SETTLE_MS);
+      }, settleMs);
     },
     [clearSettle, optionsRef],
   );
@@ -163,7 +188,12 @@ export function useHorizontalDismissDrag(options: Options) {
           clearSession();
           return;
         }
-        if (deltaX * direction < DRAG_INTENT_PX || absX <= absY * 1.25) {
+        const towardDismiss = deltaX * direction >= DRAG_INTENT_PX;
+        const reverseStart =
+          !towardDismiss &&
+          absX >= DRAG_INTENT_PX &&
+          canStartAgainstDismissal(session, optionsRef.current);
+        if ((!towardDismiss && !reverseStart) || absX <= absY * 1.25) {
           return;
         }
         if (
@@ -179,20 +209,15 @@ export function useHorizontalDismissDrag(options: Options) {
         clearSettle();
       }
       if (event.cancelable) event.preventDefault();
-      const now = Date.now();
-      const elapsed = now - session.lastTime;
-      if (elapsed > 0) {
-        session.velocityX = ((point.x - session.lastX) / elapsed) * 1000;
-        session.lastX = point.x;
-        session.lastTime = now;
-      }
-      session.progress = Math.min(
-        1,
-        Math.max(0, 1 - (deltaX * direction) / session.width),
-      );
+      session.velocity.add(event.timeStamp, point.x);
+      const openPx = session.width - deltaX * direction;
+      const trackedPx = optionsRef.current.rubberband
+        ? rubberbandClamp(openPx, 0, session.width, session.width)
+        : Math.min(session.width, Math.max(0, openPx));
+      session.progress = trackedPx / session.width;
       optionsRef.current.onProgress({
         progress: session.progress,
-        settling: false,
+        settleMs: null,
         width: session.width,
       });
     },
@@ -202,16 +227,26 @@ export function useHorizontalDismissDrag(options: Options) {
   const finish = React.useCallback(
     (event: Event) => {
       const session = sessionRef.current;
-      if (session === null || trackedPoint(event, session) === null) return;
+      if (session === null) return;
+      const point = trackedPoint(event, session);
+      if (point === null) return;
       clearSession();
       if (!session.dragging) return;
       if (event.cancelable) event.preventDefault();
       if (optionsRef.current.suppressClick) suppressNextClick();
+      session.velocity.add(event.timeStamp, point.x);
       const direction = optionsRef.current.direction === "left" ? -1 : 1;
-      const dismiss =
-        session.progress <= 0.75 ||
-        (session.progress <= 0.88 && session.velocityX * direction >= 450);
-      settle(dismiss ? 0 : 1, session, dismiss);
+      const release = settleGestureRelease({
+        position: session.progress * session.width,
+        velocityPxPerSec: -direction * session.velocity.velocityPxPerSec(),
+        targets: [0, session.width],
+        maxDurationMs: DRAG_SETTLE_MS,
+      });
+      const dismiss = release.target === 0;
+      if (dismiss && optionsRef.current.hapticOnDismiss) {
+        playGestureCommitHaptic();
+      }
+      settle(dismiss ? 0 : 1, session, dismiss, release.durationMs);
     },
     [clearSession, optionsRef, settle],
   );
@@ -221,7 +256,7 @@ export function useHorizontalDismissDrag(options: Options) {
       const session = sessionRef.current;
       if (session === null || trackedPoint(event, session) === null) return;
       clearSession();
-      if (session.dragging) settle(1, session, false);
+      if (session.dragging) settle(1, session, false, DRAG_SETTLE_MS);
     },
     [clearSession, settle],
   );
@@ -254,6 +289,7 @@ export function useHorizontalDismissDrag(options: Options) {
       id: number,
       x: number,
       y: number,
+      timeStamp: number,
       target: EventTarget | null,
       boundary: Element,
     ) => {
@@ -275,9 +311,7 @@ export function useHorizontalDismissDrag(options: Options) {
         startY: y,
         width: Math.max(optionsRef.current.getWidth(), 1),
         progress: 1,
-        lastX: x,
-        lastTime: Date.now(),
-        velocityX: 0,
+        velocity: createVelocityTracker(timeStamp, x),
         dragging: false,
         target: target instanceof Element ? target : null,
         boundary,
@@ -306,6 +340,7 @@ export function useHorizontalDismissDrag(options: Options) {
         event.pointerId,
         event.clientX,
         event.clientY,
+        event.timeStamp,
         event.target,
         boundary,
       );
@@ -335,6 +370,7 @@ export function useHorizontalDismissDrag(options: Options) {
         touch.identifier,
         touch.clientX,
         touch.clientY,
+        event.timeStamp,
         event.target,
         boundary,
       );
