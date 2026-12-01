@@ -695,9 +695,28 @@ describe("a fence whose plugin renderer is still loading", () => {
     ["plugins settled without the renderer", true, 600, SETTLED_BOOT],
   ])("shows BB's code block when %s", (_label, finished, width, boot) => {
     drawOnce(!finished);
+    if (boot === SETTLED_BOOT) {
+      markPluginFrontendBootStarted();
+      markPluginFrontendsSettled();
+    }
     const { container } = reopen(width, boot);
     expect(container.querySelector("[data-code-fence-reserved]")).toBeNull();
     expect(container.textContent).toContain("{ pending }");
+  });
+
+  it("keeps the box the renderer last drew while it waits for its plugin past the loading deadline, with the code and status inside", () => {
+    drawOnce(false);
+    markPluginFrontendBootStarted();
+    const { container } = reopen(600, SETTLED_BOOT);
+    const reserved = container.querySelector<HTMLElement>(
+      "[data-code-fence-reserved]",
+    );
+    expect(reserved?.style.height).toBe("320px");
+    expect(reserved?.style.marginTop).toBe("12px");
+    expect(reserved?.textContent).toContain("{ pending }");
+    expect(
+      reserved?.querySelector('[role="status"]')?.textContent ?? null,
+    ).toBe("Waiting for demo to load.");
   });
 
   it.each([
