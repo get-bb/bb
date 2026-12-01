@@ -136,7 +136,7 @@ export function AppPageHeader({
             MACOS_CHROME_CONTROL_AXIS_CLASS,
             MACOS_TITLE_BAR_CONTROL_SIZE_CLASS,
           ],
-          "transition-[padding] duration-200 ease-linear",
+          "transition-[padding] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
           windowTopLeftReserveClassName,
         )}
       >
