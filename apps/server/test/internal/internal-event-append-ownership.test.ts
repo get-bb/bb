@@ -754,7 +754,7 @@ describe("internal event append ownership", () => {
       const threadMention = `@thread:${childThread.id}`;
       expect(input.text).toContain(
         [
-          `${threadMention} failed.`,
+          `${threadMention} failed: Provider process exited.`,
           "",
           "Review the thread before deciding next steps.",
         ].join("\n"),
