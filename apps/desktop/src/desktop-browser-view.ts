@@ -1131,6 +1131,7 @@ export function createDesktopBrowserViewManager(
               desiredBounds: entry.desiredBounds,
               view,
             });
+            child.agentOwned = entry.agentOwned;
             applyEntryDesiredBounds(child, hostWindow);
             applyEntryVisibility(child, hostWindow);
             if (!options.webContents) loadBrowserUrl(child, details.url);
