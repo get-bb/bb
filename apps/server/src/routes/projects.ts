@@ -114,6 +114,8 @@ import {
 } from "../services/providers/native-roots.js";
 import { assertUsableHostId } from "../services/hosts/primary-host.js";
 import { listProviderLiveCommands } from "../services/providers/provider-live-commands.js";
+import { validateProjectDefaultEnvironment } from "../services/projects/project-default-environment.js";
+import { validateProjectDefaultModel } from "../services/projects/project-default-model.js";
 import {
   resolveProjectCommandWorkspace,
   resolveProjectWorkspaceTarget,
@@ -129,6 +131,9 @@ function toProjectResponseProjectFields(
     kind: project.kind,
     name: project.name,
     gitRemoteUrl: project.gitRemoteUrl,
+    defaultModel: project.defaultModel,
+    defaultPermissionMode: project.defaultPermissionMode,
+    defaultEnvironment: project.defaultEnvironment,
     createdAt: project.createdAt,
     updatedAt: project.updatedAt,
   };
@@ -516,6 +521,15 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
 
   patch(routes.update, async (context, payload) => {
     requirePublicStandardProject(deps.db, context.req.param("id"));
+    if (payload.defaultModel !== undefined && payload.defaultModel !== null) {
+      await validateProjectDefaultModel(deps, payload.defaultModel);
+    }
+    if (
+      payload.defaultEnvironment !== undefined &&
+      payload.defaultEnvironment !== null
+    ) {
+      await validateProjectDefaultEnvironment(payload.defaultEnvironment);
+    }
     const project = updateProject(
       deps.db,
       deps.hub,

@@ -3,6 +3,9 @@ import {
   FILE_LIST_QUERY_MAX_LENGTH,
   getProjectPathValidationMessage,
   normalizeProjectPathInput,
+  permissionModeSchema,
+  projectDefaultEnvironmentSchema,
+  projectDefaultModelSchema,
   projectExecutionDefaultsSchema,
   projectSchema,
   projectSourceSchema,
@@ -243,13 +246,28 @@ export type PromptHistoryResponse = z.infer<typeof promptHistoryResponseSchema>;
 
 export type ProjectAttachmentUploadForm = Record<"file", Blob>;
 
+/**
+ * Sets the options new threads in the project start with when the request
+ * does not choose them. `defaultModel` is the provider, model and reasoning
+ * level; `defaultPermissionMode` the permission mode; `defaultEnvironment` the
+ * environment provider and its inputs. `null` clears a field: model and
+ * permission mode then fall back to the project's last-used choice, and the
+ * environment to bb's built-in placement. Omit a field to leave it unchanged.
+ */
 export const updateProjectRequestSchema = z
   .object({
     name: z.string().min(1),
+    defaultModel: projectDefaultModelSchema.nullable(),
+    defaultPermissionMode: permissionModeSchema.nullable(),
+    defaultEnvironment: projectDefaultEnvironmentSchema.nullable(),
   })
   .partial()
   .refine(
-    (value) => value.name !== undefined,
+    (value) =>
+      value.name !== undefined ||
+      value.defaultModel !== undefined ||
+      value.defaultPermissionMode !== undefined ||
+      value.defaultEnvironment !== undefined,
     "At least one field must be provided",
   );
 export type UpdateProjectRequest = z.infer<typeof updateProjectRequestSchema>;

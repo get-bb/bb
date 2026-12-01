@@ -457,6 +457,9 @@ const OPTIONAL_SERVER_FIELD_GROUPS: readonly OptionalServerFieldGroup[] = [
     reason:
       "Project and project-source PATCH requests omit fields that should be left unchanged.",
     fields: [
+      "updateProjectRequestSchema.defaultEnvironment",
+      "updateProjectRequestSchema.defaultModel",
+      "updateProjectRequestSchema.defaultPermissionMode",
       "updateProjectRequestSchema.name",
       "updateProjectSourceRequestSchema.isDefault",
       "updateProjectSourceRequestSchema.path",

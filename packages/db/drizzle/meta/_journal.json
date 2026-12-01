@@ -1212,6 +1212,13 @@
       "when": 1795565649440,
       "tag": "0172_thread_failure_kind",
       "breakpoints": true
+    },
+    {
+      "idx": 173,
+      "version": "6",
+      "when": 1795669779363,
+      "tag": "0173_project_thread_defaults",
+      "breakpoints": true
     }
   ]
 }

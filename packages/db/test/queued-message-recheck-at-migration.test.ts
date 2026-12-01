@@ -7,7 +7,10 @@ import {
   noopNotifier,
   type DbConnection,
 } from "../src/index.js";
-import { rewindQueuedMessageRecheckAtMigration } from "./helpers/rewind.js";
+import {
+  dropProjectThreadDefaultColumns,
+  rewindQueuedMessageRecheckAtMigration,
+} from "./helpers/rewind.js";
 
 const limiter = JSON.stringify({
   kind: "plugin",
@@ -69,6 +72,7 @@ describe("queued message recheck_at migration", () => {
         status: "idle",
       });
       rewindQueuedMessageRecheckAtMigration(db);
+      dropProjectThreadDefaultColumns(db);
       const plugin = { waitingOn: limiter, waitHolder: "plugin:limiter" };
       insertLegacyRow(db, thread.id, {
         id: "plugin-scheduled",

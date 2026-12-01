@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { jsonValueSchema } from "./json-value.js";
+import { permissionModeSchema, reasoningLevelSchema } from "./shared-types.js";
 
 export const PERSONAL_PROJECT_ID = "proj_personal";
 
@@ -6,11 +8,33 @@ const projectKindValues = ["standard", "personal"] as const;
 const projectKindSchema = z.enum(projectKindValues);
 export type ProjectKind = z.infer<typeof projectKindSchema>;
 
+export const projectDefaultModelSchema = z
+  .object({
+    providerId: z.string().min(1),
+    model: z.string().min(1),
+    reasoningLevel: reasoningLevelSchema,
+  })
+  .strict();
+export type ProjectDefaultModel = z.infer<typeof projectDefaultModelSchema>;
+
+export const projectDefaultEnvironmentSchema = z
+  .object({
+    environmentProviderId: z.string().min(1),
+    inputs: jsonValueSchema.nullable(),
+  })
+  .strict();
+export type ProjectDefaultEnvironment = z.infer<
+  typeof projectDefaultEnvironmentSchema
+>;
+
 export const projectSchema = z.object({
   id: z.string(),
   kind: projectKindSchema,
   name: z.string(),
   gitRemoteUrl: z.string().nullable(),
+  defaultModel: projectDefaultModelSchema.nullable(),
+  defaultPermissionMode: permissionModeSchema.nullable(),
+  defaultEnvironment: projectDefaultEnvironmentSchema.nullable(),
   createdAt: z.number(),
   updatedAt: z.number(),
 });

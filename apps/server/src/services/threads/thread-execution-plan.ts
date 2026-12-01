@@ -59,6 +59,7 @@ interface ExistingThreadExecutionInputRequestSources {
 
 interface ResolveExistingThreadExecutionPlanArgs {
   defaultModel?: string;
+  defaultReasoningLevel?: ReasoningLevel;
   executionSource: ThreadExecutionSource;
   hostId?: string | null;
   input: ExistingThreadExecutionInput;
@@ -342,6 +343,7 @@ export async function resolveExistingThreadExecutionPlan(
     args.input.reasoningLevel?.value ??
     thread.reasoningLevelOverride ??
     lastExecution?.reasoningLevel ??
+    args.defaultReasoningLevel ??
     defaults.reasoningLevel;
   validateProviderReasoningLevel(
     deps.providerRegistry,

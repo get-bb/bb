@@ -6,7 +6,15 @@ import {
 import { readFile, writeFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { Command } from "commander";
-import type { ProjectSourceFolder } from "@bb/domain";
+import {
+  jsonValueSchema,
+  permissionModeSchema,
+  type JsonValue,
+  type PermissionMode,
+  type ProjectDefaultEnvironment,
+  type ProjectDefaultModel,
+  type ProjectSourceFolder,
+} from "@bb/domain";
 import type {
   CreateProjectSourceRequest,
   HostDiscoveredRepo,
@@ -80,6 +88,15 @@ function addProjectWorkspaceRoutingOptions(command: Command): Command {
 
 interface ProjectUpdateCommandOptions {
   name?: string;
+  defaultProvider?: string;
+  defaultModel?: string;
+  defaultReasoningLevel?: string;
+  clearDefaultModel?: boolean;
+  defaultPermissionMode?: string;
+  clearDefaultPermissionMode?: boolean;
+  defaultEnvironment?: string;
+  defaultEnvironmentInputs?: string;
+  clearDefaultEnvironment?: boolean;
   json?: boolean;
 }
 
@@ -609,16 +626,74 @@ export function registerProjectCommands(
     .command("update <id>")
     .description("Update a project")
     .option("--name <name>", "Set the project name")
+    .option(
+      "--default-provider <id>",
+      "Provider of the project's default model for new threads",
+    )
+    .option(
+      "--default-model <model>",
+      "Model new threads in this project start with (see bb provider models)",
+    )
+    .option(
+      "--default-reasoning-level <level>",
+      "Reasoning level new threads in this project start with",
+    )
+    .option(
+      "--clear-default-model",
+      "Remove the project's default model; new threads use the last-used choice",
+    )
+    .option(
+      "--default-permission-mode <mode>",
+      "Permission mode new threads in this project start with: accept-edits, auto, or full",
+    )
+    .option(
+      "--clear-default-permission-mode",
+      "Remove the project's default permission mode; new threads use the last-used choice",
+    )
+    .option(
+      "--default-environment <provider-id>",
+      "Environment provider new threads in this project start in (see bb environment providers)",
+    )
+    .option(
+      "--default-environment-inputs <json>",
+      "Inputs for --default-environment, as JSON matching the provider's schema",
+    )
+    .option(
+      "--clear-default-environment",
+      "Remove the project's default environment; new threads use bb's built-in placement",
+    )
     .option("--json", "Print machine-readable JSON output")
     .action(
       action(async (id: string, opts: ProjectUpdateCommandOptions) => {
-        if (!opts.name) {
-          throw new Error("No changes requested. Provide --name.");
+        const defaultModel = parseProjectDefaultModelOptions(opts);
+        const defaultPermissionMode =
+          parseProjectDefaultPermissionModeOptions(opts);
+        assertDefaultEnvironmentOptions(opts);
+        if (
+          opts.name === undefined &&
+          defaultModel === undefined &&
+          defaultPermissionMode === undefined &&
+          opts.defaultEnvironment === undefined &&
+          opts.clearDefaultEnvironment !== true
+        ) {
+          throw new Error(
+            "No changes requested. Provide --name, --default-model, --default-permission-mode, --default-environment, or a --clear-default-* flag.",
+          );
         }
         const sdk = createCliBbSdk(getUrl());
+        const defaultEnvironment = await resolveDefaultEnvironmentOptions(
+          sdk,
+          id,
+          opts,
+        );
         const updated = await sdk.projects.update({
           projectId: id,
-          name: opts.name,
+          ...(opts.name !== undefined ? { name: opts.name } : {}),
+          ...(defaultModel !== undefined ? { defaultModel } : {}),
+          ...(defaultPermissionMode !== undefined
+            ? { defaultPermissionMode }
+            : {}),
+          ...(defaultEnvironment !== undefined ? { defaultEnvironment } : {}),
         });
         if (outputJson(opts, updated)) return;
         console.log(`Project ${updated.id} updated`);
@@ -866,12 +941,13 @@ export function registerProjectCommands(
             projectId,
             sourceId: projectSource.id,
           });
-          const updated = await sdk.projects.sources.experimental_folders.update({
-            projectId,
-            sourceId: projectSource.id,
-            folderId: target.id,
-            path: newPath,
-          });
+          const updated =
+            await sdk.projects.sources.experimental_folders.update({
+              projectId,
+              sourceId: projectSource.id,
+              folderId: target.id,
+              path: newPath,
+            });
           if (outputJson(opts, updated)) return;
           console.log(
             `Project folder updated: ${updated.id}  ${target.path} -> ${updated.path}`,
@@ -926,10 +1002,163 @@ export function registerProjectCommands(
     );
 }
 
+function parseProjectDefaultModelOptions(
+  opts: ProjectUpdateCommandOptions,
+): ProjectDefaultModel | null | undefined {
+  const fields = [
+    opts.defaultProvider,
+    opts.defaultModel,
+    opts.defaultReasoningLevel,
+  ];
+  if (opts.clearDefaultModel === true) {
+    if (fields.some((field) => field !== undefined)) {
+      throw new Error(
+        "--clear-default-model cannot be combined with --default-provider, --default-model or --default-reasoning-level.",
+      );
+    }
+    return null;
+  }
+  if (fields.every((field) => field === undefined)) {
+    return undefined;
+  }
+  if (
+    opts.defaultProvider === undefined ||
+    opts.defaultModel === undefined ||
+    opts.defaultReasoningLevel === undefined
+  ) {
+    throw new Error(
+      "Set a default model with all of --default-provider, --default-model and --default-reasoning-level.",
+    );
+  }
+  return {
+    providerId: opts.defaultProvider,
+    model: opts.defaultModel,
+    reasoningLevel: opts.defaultReasoningLevel,
+  };
+}
+
+function parseProjectDefaultPermissionModeOptions(
+  opts: ProjectUpdateCommandOptions,
+): PermissionMode | null | undefined {
+  if (opts.clearDefaultPermissionMode === true) {
+    if (opts.defaultPermissionMode !== undefined) {
+      throw new Error(
+        "--clear-default-permission-mode cannot be combined with --default-permission-mode.",
+      );
+    }
+    return null;
+  }
+  if (opts.defaultPermissionMode === undefined) {
+    return undefined;
+  }
+  const parsed = permissionModeSchema.safeParse(opts.defaultPermissionMode);
+  if (!parsed.success) {
+    throw new Error(
+      `Unknown permission mode '${opts.defaultPermissionMode}'. Use accept-edits, auto, or full.`,
+    );
+  }
+  return parsed.data;
+}
+
+function assertDefaultEnvironmentOptions(
+  opts: ProjectUpdateCommandOptions,
+): void {
+  if (
+    opts.clearDefaultEnvironment === true &&
+    (opts.defaultEnvironment !== undefined ||
+      opts.defaultEnvironmentInputs !== undefined)
+  ) {
+    throw new Error(
+      "--clear-default-environment cannot be combined with --default-environment or --default-environment-inputs.",
+    );
+  }
+  if (
+    opts.defaultEnvironment === undefined &&
+    opts.defaultEnvironmentInputs !== undefined
+  ) {
+    throw new Error(
+      "--default-environment-inputs requires --default-environment.",
+    );
+  }
+}
+
+function parseDefaultEnvironmentInputs(raw: string): JsonValue {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error("--default-environment-inputs must be valid JSON.");
+  }
+  return jsonValueSchema.parse(parsed);
+}
+
+async function resolveDefaultEnvironmentOptions(
+  sdk: ReturnType<typeof createCliBbSdk>,
+  projectId: string,
+  opts: ProjectUpdateCommandOptions,
+): Promise<ProjectDefaultEnvironment | null | undefined> {
+  if (opts.clearDefaultEnvironment === true) {
+    return null;
+  }
+  if (opts.defaultEnvironment === undefined) {
+    return undefined;
+  }
+  const requested = opts.defaultEnvironment.trim();
+  const providers = await sdk.environments.listProviders({ projectId });
+  const match = providers.find((provider) => provider.id === requested);
+  if (match === undefined) {
+    const available = providers.map((provider) => provider.id).join(", ");
+    throw new Error(
+      `Unknown environment provider '${requested}'.${available ? ` Available: ${available}.` : ""}`,
+    );
+  }
+  let inputs =
+    opts.defaultEnvironmentInputs === undefined
+      ? null
+      : parseDefaultEnvironmentInputs(opts.defaultEnvironmentInputs);
+  if (match.inputs !== null && inputs === null) {
+    if (!match.acceptsEmptyInputs) {
+      throw new Error(
+        `The '${match.id}' environment provider needs --default-environment-inputs <json>; \`bb environment providers --json\` shows its schema.`,
+      );
+    }
+    inputs = {};
+  }
+  if (match.inputs === null && inputs !== null) {
+    throw new Error(
+      `The '${match.id}' environment provider takes no --default-environment-inputs.`,
+    );
+  }
+  return { environmentProviderId: match.id, inputs };
+}
+
+function formatProjectDefaultEnvironment(project: ProjectResponse): string {
+  const configured = project.defaultEnvironment;
+  if (configured === null) {
+    return "none (a worktree for Git projects, the folder otherwise)";
+  }
+  return configured.inputs === null
+    ? configured.environmentProviderId
+    : `${configured.environmentProviderId} ${JSON.stringify(configured.inputs)}`;
+}
+
+function formatProjectDefaultModel(project: ProjectResponse): string {
+  return project.defaultModel === null
+    ? "none (new threads use the last-used choice)"
+    : `${project.defaultModel.providerId} ${project.defaultModel.model} (${project.defaultModel.reasoningLevel} reasoning)`;
+}
+
 function printProject(project: ProjectResponse): void {
   console.log("");
   console.log(`  ID:       ${project.id}`);
   console.log(`  Name:     ${project.name}`);
+  console.log(`  Default model: ${formatProjectDefaultModel(project)}`);
+  console.log(
+    `  Default permission mode: ${project.defaultPermissionMode ?? "none (new threads use the last-used choice)"}`,
+  );
+  console.log(
+    `  Default environment: ${formatProjectDefaultEnvironment(project)}`,
+  );
   console.log(`  Created:  ${new Date(project.createdAt).toLocaleString()}`);
   console.log(`  Updated:  ${new Date(project.updatedAt).toLocaleString()}`);
   if (project.sources.length > 0) {

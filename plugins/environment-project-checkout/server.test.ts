@@ -21,6 +21,9 @@ const PROJECT: PluginEnvironmentProviderCreateContext["project"] = {
   kind: "standard",
   name: "bb",
   gitRemoteUrl: null,
+  defaultModel: null,
+  defaultPermissionMode: null,
+  defaultEnvironment: null,
   createdAt: 1,
   updatedAt: 1,
 };

@@ -781,4 +781,209 @@ describe("bb project command output", () => {
       }),
     );
   });
+
+  describe("bb project update thread defaults", () => {
+    const providerBase = {
+      description: "Prepare a workspace for this thread.",
+      icon: "Folder",
+      machineAvailability: {},
+      availability: null,
+      requires: {
+        projectCheckout: false,
+        gitCheckout: false,
+        gitRemote: false,
+        projectless: false,
+      },
+    };
+    const environmentProviders = [
+      {
+        ...providerBase,
+        id: "sandbox",
+        displayName: "Sandbox",
+        pluginId: "sandbox",
+        acceptsEmptyInputs: false,
+        inputs: { type: "object", properties: { preset: { type: "string" } } },
+      },
+      {
+        ...providerBase,
+        id: "git-worktree",
+        displayName: "Worktree",
+        pluginId: "environment-git-worktree",
+        acceptsEmptyInputs: true,
+        inputs: { type: "object" },
+      },
+    ];
+    const noDefaults = {
+      defaultModel: null,
+      defaultPermissionMode: null,
+      defaultEnvironment: null,
+    };
+
+    function stubUpdate() {
+      const patch = vi.fn(
+        async ({ json }: { json: Record<string, unknown> }) => ({
+          id: "proj-1",
+          kind: "standard",
+          name: "Alpha",
+          gitRemoteUrl: null,
+          ...noDefaults,
+          ...json,
+          createdAt: 1,
+          updatedAt: 2,
+          sources: [],
+        }),
+      );
+      stubServerApi({
+        "v1.projects.:id.$patch": patch,
+        "v1.system.environment-providers.$get": vi.fn(async () => ({
+          providers: environmentProviders,
+        })),
+      });
+      return patch;
+    }
+
+    it.each([
+      {
+        name: "sets the default model",
+        args: [
+          "--default-provider",
+          "codex",
+          "--default-model",
+          "gpt-5",
+          "--default-reasoning-level",
+          "low",
+        ],
+        json: {
+          defaultModel: {
+            providerId: "codex",
+            model: "gpt-5",
+            reasoningLevel: "low",
+          },
+        },
+        printed: "  Default model: codex gpt-5 (low reasoning)",
+      },
+      {
+        name: "clears the default model",
+        args: ["--clear-default-model"],
+        json: { defaultModel: null },
+        printed: "  Default model: none (new threads use the last-used choice)",
+      },
+      {
+        name: "sets the default permission mode",
+        args: ["--default-permission-mode", "full"],
+        json: { defaultPermissionMode: "full" },
+        printed: "  Default permission mode: full",
+      },
+      {
+        name: "clears the default permission mode",
+        args: ["--clear-default-permission-mode"],
+        json: { defaultPermissionMode: null },
+        printed:
+          "  Default permission mode: none (new threads use the last-used choice)",
+      },
+      {
+        name: "sets a default environment with parsed inputs",
+        args: [
+          "--default-environment",
+          "sandbox",
+          "--default-environment-inputs",
+          '{"preset":"large"}',
+        ],
+        json: {
+          defaultEnvironment: {
+            environmentProviderId: "sandbox",
+            inputs: { preset: "large" },
+          },
+        },
+        printed: '  Default environment: sandbox {"preset":"large"}',
+      },
+      {
+        name: "fills empty inputs for a provider that accepts them",
+        args: ["--default-environment", "git-worktree"],
+        json: {
+          defaultEnvironment: {
+            environmentProviderId: "git-worktree",
+            inputs: {},
+          },
+        },
+        printed: "  Default environment: git-worktree {}",
+      },
+      {
+        name: "clears the default environment",
+        args: ["--clear-default-environment"],
+        json: { defaultEnvironment: null },
+        printed:
+          "  Default environment: none (a worktree for Git projects, the folder otherwise)",
+      },
+    ])("bb project update $name", async ({ args, json, printed }) => {
+      const patch = stubUpdate();
+
+      await runCommand(["project", "update", "proj-1", ...args], register);
+
+      expect(patch).toHaveBeenCalledWith({ json, param: { id: "proj-1" } });
+      expect(collectLogLines(vi.mocked(console.log))).toContainEqual(printed);
+    });
+
+    it.each([
+      {
+        name: "a partial default model",
+        args: ["--default-model", "gpt-5"],
+        error:
+          "Error: Set a default model with all of --default-provider, --default-model and --default-reasoning-level.",
+      },
+      {
+        name: "clearing and setting the default model together",
+        args: ["--clear-default-model", "--default-model", "gpt-5"],
+        error:
+          "Error: --clear-default-model cannot be combined with --default-provider, --default-model or --default-reasoning-level.",
+      },
+      {
+        name: "an unknown permission mode",
+        args: ["--default-permission-mode", "yolo"],
+        error:
+          "Error: Unknown permission mode 'yolo'. Use accept-edits, auto, or full.",
+      },
+      {
+        name: "clearing and setting the permission mode together",
+        args: [
+          "--clear-default-permission-mode",
+          "--default-permission-mode",
+          "full",
+        ],
+        error:
+          "Error: --clear-default-permission-mode cannot be combined with --default-permission-mode.",
+      },
+      {
+        name: "a provider that needs inputs without them",
+        args: ["--default-environment", "sandbox"],
+        error:
+          "Error: The 'sandbox' environment provider needs --default-environment-inputs <json>; `bb environment providers --json` shows its schema.",
+      },
+      {
+        name: "an unknown environment provider",
+        args: ["--default-environment", "missing"],
+        error:
+          "Error: Unknown environment provider 'missing'. Available: sandbox, git-worktree.",
+      },
+      {
+        name: "clearing and setting the environment together",
+        args: [
+          "--clear-default-environment",
+          "--default-environment",
+          "sandbox",
+        ],
+        error:
+          "Error: --clear-default-environment cannot be combined with --default-environment or --default-environment-inputs.",
+      },
+    ])("bb project update rejects $name", async ({ args, error }) => {
+      const patch = stubUpdate();
+
+      await expect(
+        runCommand(["project", "update", "proj-1", ...args], register),
+      ).rejects.toThrow("process.exit:1");
+
+      expect(console.error).toHaveBeenCalledWith(error);
+      expect(patch).not.toHaveBeenCalled();
+    });
+  });
 });
