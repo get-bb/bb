@@ -2585,6 +2585,58 @@ describe("SplitThreadArea", () => {
     expect(owners()[0]?.getAttribute("data-testid")).toBe("pane-thr-a");
   });
 
+  it("keeps the plugin page header in place while the plugin registers its panel", async () => {
+    const content: PaneContent = {
+      kind: "plugin-panel",
+      pluginId: "automations",
+      panelPath: "automations",
+      subPath: "",
+    };
+    renderSplitArea({
+      path: "/plugins/automations/automations",
+      layout: {
+        root: { type: "pane", paneId: "pane-automation", content },
+        focusedPaneId: "pane-automation",
+      },
+      routeContent: content,
+    });
+
+    const paneContent = await waitFor(() => {
+      const element = document.querySelector("[data-pane-content]");
+      expect(element).not.toBeNull();
+      return element;
+    });
+    const header = paneContent?.previousElementSibling;
+    expect(header?.tagName).toBe("HEADER");
+    expect(screen.getByRole("status", { name: "Loading page" })).toBeTruthy();
+
+    act(() => {
+      setPluginSlotRegistrations(
+        "automations",
+        makePluginRegistrationSet({
+          navPanels: [
+            {
+              id: "automations",
+              title: "Automations",
+              icon: "Clock",
+              path: "automations",
+              component: () => <div>Automation list</div>,
+            },
+          ],
+          threadPanelActions: [],
+          pendingInteractions: [],
+          sidebarFooterActions: [],
+          fileOpeners: [],
+        }),
+      );
+    });
+
+    expect(await screen.findByText("Automation list")).toBeTruthy();
+    expect(screen.getByText("Automations")).toBeTruthy();
+    expect(document.querySelector("[data-pane-content]")).toBe(paneContent);
+    expect(paneContent?.previousElementSibling).toBe(header);
+  });
+
   it("ignores a layout written by another tab (issue #873)", async () => {
     renderSplitArea({ path: threadPath("thr-a") });
     expect(await screen.findByTestId("pane-thr-a")).toBeTruthy();
