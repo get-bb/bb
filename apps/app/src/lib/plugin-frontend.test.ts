@@ -145,6 +145,8 @@ describe("installPluginRuntime", () => {
       ...pluginSdkAppImplementation,
       experimental_useSidebarThreadPullRequest:
         retiredPluginSdkAppMembers.experimental_useSidebarThreadPullRequest,
+      experimental_useThreadContextKind:
+        retiredPluginSdkAppMembers.experimental_useThreadContextKind,
     });
 
     installPluginRuntime();

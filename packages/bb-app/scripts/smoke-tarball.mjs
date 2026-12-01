@@ -24,6 +24,7 @@ import {
   sep,
 } from "node:path";
 import { fileURLToPath } from "node:url";
+import { omitNpmScriptPolicyEnv } from "../../process-utils/src/environment.ts";
 import { createManagedProcessStop } from "./managed-process.mjs";
 
 const HTTP_WAIT_TIMEOUT_MS = 60_000;
@@ -183,7 +184,7 @@ async function runCommand({ args, command, cwd = tempRoot, env = {}, label }) {
     windowsVerbatimArguments: launch.windowsVerbatimArguments === true,
     cwd,
     env: {
-      ...process.env,
+      ...omitNpmScriptPolicyEnv(process.env),
       ...env,
       ...smokeProcessEnv,
     },
@@ -561,8 +562,8 @@ async function packTarball() {
       command: "npm",
       label: "npm pack",
     });
-    const packed = JSON.parse(stdout);
-    if (!Array.isArray(packed) || packed.length !== 1) {
+    const packed = Object.values(JSON.parse(stdout));
+    if (packed.length !== 1) {
       throw new Error(`Unexpected npm pack output: ${stdout}`);
     }
     const [entry] = packed;
@@ -1081,7 +1082,7 @@ async function smokeInstalledRepack(installedPackageDir) {
     cwd: installedPackageDir,
     label: "repack installed bb-app",
   });
-  const [packed] = JSON.parse(stdout);
+  const [packed] = Object.values(JSON.parse(stdout));
   if (!Array.isArray(packed?.files)) throw new Error("Invalid npm pack output");
   const chunkPrefix = "host-daemon/dist/bb-chunks/";
   const liveChunks = readdirSync(join(installedPackageDir, chunkPrefix))

@@ -3295,6 +3295,9 @@ importers:
         specifier: ^7.8.6
         version: 7.8.6
     devDependencies:
+      '@bb/process-utils':
+        specifier: workspace:*
+        version: link:../process-utils
       '@bb/tsconfig':
         specifier: workspace:*
         version: link:../tsconfig

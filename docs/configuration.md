@@ -1171,8 +1171,9 @@ A header button opens the card or pins it: a pinned card sits beside the
 transcript in a wide pane and moves the transcript aside in a medium one,
 and a narrow pane or window keeps the context row above the composer and
 opens the card over the transcript. Phones keep the context row above the
-composer and show no card. Plugins read how a pane
-shows thread context with `experimental_useThreadContextKind()`.
+composer and show no card. Plugins register thread context with
+`app.slots.experimental_threadContextItem` and bb places it in the context row,
+the card, or both.
 
 ## CPU priority, plugin styles, and database checkpoints
 
