@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { killProcessesReferencingPath } from "./packages/test-helpers/src/process-sweep.js";
@@ -8,6 +8,7 @@ const ACTIVE = Symbol.for("@bb/vitest-tmpdir-sandbox");
 interface Sandbox {
   root: string;
   previous: string | undefined;
+  previousGitConfig: string | undefined;
   references: number;
 }
 
@@ -21,10 +22,14 @@ export default function setup(): () => Promise<void> {
     sandbox = {
       root: mkdtempSync(join(tmpdir(), "bb-vt-")),
       previous,
+      previousGitConfig: process.env.GIT_CONFIG_GLOBAL,
       references: 0,
     };
     holder[ACTIVE] = sandbox;
     process.env.TMPDIR = sandbox.root;
+    const gitConfig = join(sandbox.root, "gitconfig");
+    writeFileSync(gitConfig, "");
+    process.env.GIT_CONFIG_GLOBAL = gitConfig;
   }
   sandbox.references += 1;
   return async () => {
@@ -35,6 +40,9 @@ export default function setup(): () => Promise<void> {
     delete holder[ACTIVE];
     if (active.previous === undefined) delete process.env.TMPDIR;
     else process.env.TMPDIR = active.previous;
+    if (active.previousGitConfig === undefined)
+      delete process.env.GIT_CONFIG_GLOBAL;
+    else process.env.GIT_CONFIG_GLOBAL = active.previousGitConfig;
     await killProcessesReferencingPath(active.root);
     rmSync(active.root, {
       recursive: true,
