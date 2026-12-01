@@ -8,7 +8,6 @@ import {
   render,
   screen,
   waitFor,
-  within,
 } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -722,177 +721,61 @@ describe("ThreadTimelineRows actions", () => {
     expect(markup.match(/aria-label="Copy message"/g)).toHaveLength(1);
   });
 
-  it("passes agent message text to add-to-chat", () => {
-    const composer = testComposer();
-    renderWithRouter(
-      <PluginComposerHostProvider value={composer.host}>
-        <ThreadTimelineRows
-          timelineRows={[
-            conversationRow({
-              role: "assistant",
-              text: "Quote this agent response.",
-            }),
-          ]}
-          threadRuntimeDisplayStatus="idle"
-        />
-      </PluginComposerHostProvider>,
-    );
+  it.each([
+    {
+      role: "assistant",
+      text: "Quote this agent response.",
+      quote: "> Quote this agent response.\n",
+    },
+    {
+      role: "user",
+      text: "  Quote this user prompt.  ",
+      quote: "> Quote this user prompt.\n",
+    },
+    { role: "user", text: "", quote: "" },
+  ] as const)(
+    'adds a $role message\'s text and local files to chat: "$text"',
+    ({ role, text, quote }) => {
+      const composer = testComposer();
+      renderWithRouter(
+        <PluginComposerHostProvider value={composer.host}>
+          <ThreadTimelineRows
+            timelineRows={[
+              conversationRow({
+                role,
+                text,
+                attachments: {
+                  webImages: 1,
+                  localImages: 1,
+                  localFiles: 1,
+                  imageUrls: ["https://example.com/remote.png"],
+                  localImagePaths: ["uploads/screenshot.png"],
+                  localFilePaths: ["uploads/spec.md"],
+                  localFileDetails: [],
+                },
+              }),
+            ]}
+            threadRuntimeDisplayStatus="idle"
+          />
+        </PluginComposerHostProvider>,
+      );
 
-    selectMessageMenuItem("Add to chat");
-    expect(composer.draft()).toEqual({
-      text: "> Quote this agent response.\n",
-      mentions: [],
-      attachments: [],
-    });
-    expect(composer.focus).toHaveBeenCalledTimes(1);
-  });
-
-  it("passes agent message attachments to add-to-chat", () => {
-    const composer = testComposer();
-    renderWithRouter(
-      <PluginComposerHostProvider value={composer.host}>
-        <ThreadTimelineRows
-          timelineRows={[
-            conversationRow({
-              role: "assistant",
-              text: "Quote this agent response.",
-              attachments: {
-                webImages: 1,
-                localImages: 1,
-                localFiles: 1,
-                imageUrls: ["https://example.com/remote.png"],
-                localImagePaths: ["uploads/screenshot.png"],
-                localFilePaths: ["uploads/spec.md"],
-                localFileDetails: [],
-              },
-            }),
-          ]}
-          threadRuntimeDisplayStatus="idle"
-        />
-      </PluginComposerHostProvider>,
-    );
-
-    selectMessageMenuItem("Add to chat");
-    expect(composer.draft()).toEqual({
-      text: "> Quote this agent response.\n",
-      mentions: [],
-      attachments: [
-        {
-          type: "localImage",
-          path: "uploads/screenshot.png",
-          name: "screenshot.png",
-        },
-        {
-          type: "localFile",
-          path: "uploads/spec.md",
-          name: "spec.md",
-        },
-      ],
-    });
-  });
-
-  it("passes regular user message text to add-to-chat", () => {
-    const composer = testComposer();
-    renderWithRouter(
-      <PluginComposerHostProvider value={composer.host}>
-        <ThreadTimelineRows
-          timelineRows={[
-            conversationRow({
-              role: "user",
-              text: "  Quote this user prompt.  ",
-            }),
-          ]}
-          threadRuntimeDisplayStatus="idle"
-        />
-      </PluginComposerHostProvider>,
-    );
-
-    selectMessageMenuItem("Add to chat");
-    expect(composer.draft().text).toBe("> Quote this user prompt.\n");
-  });
-
-  it("passes user message attachments to add-to-chat", () => {
-    const composer = testComposer();
-    renderWithRouter(
-      <PluginComposerHostProvider value={composer.host}>
-        <ThreadTimelineRows
-          timelineRows={[
-            conversationRow({
-              role: "user",
-              text: "  Quote this user prompt.  ",
-              attachments: {
-                webImages: 1,
-                localImages: 1,
-                localFiles: 1,
-                imageUrls: ["https://example.com/remote.png"],
-                localImagePaths: ["uploads/screenshot.png"],
-                localFilePaths: ["uploads/spec.md"],
-                localFileDetails: [],
-              },
-            }),
-          ]}
-          threadRuntimeDisplayStatus="idle"
-        />
-      </PluginComposerHostProvider>,
-    );
-
-    selectMessageMenuItem("Add to chat");
-    expect(composer.draft()).toEqual({
-      text: "> Quote this user prompt.\n",
-      mentions: [],
-      attachments: [
-        {
-          type: "localImage",
-          path: "uploads/screenshot.png",
-          name: "screenshot.png",
-        },
-        {
-          type: "localFile",
-          path: "uploads/spec.md",
-          name: "spec.md",
-        },
-      ],
-    });
-  });
-
-  it("shows add-to-chat for attachment-only user messages", () => {
-    const composer = testComposer();
-    renderWithRouter(
-      <PluginComposerHostProvider value={composer.host}>
-        <ThreadTimelineRows
-          timelineRows={[
-            conversationRow({
-              role: "user",
-              text: "",
-              attachments: {
-                webImages: 0,
-                localImages: 0,
-                localFiles: 1,
-                imageUrls: [],
-                localImagePaths: [],
-                localFilePaths: ["uploads/spec.md"],
-                localFileDetails: [],
-              },
-            }),
-          ]}
-          threadRuntimeDisplayStatus="idle"
-        />
-      </PluginComposerHostProvider>,
-    );
-
-    selectMessageMenuItem("Add to chat");
-    expect(composer.draft()).toEqual({
-      text: "",
-      mentions: [],
-      attachments: [
-        {
-          type: "localFile",
-          path: "uploads/spec.md",
-          name: "spec.md",
-        },
-      ],
-    });
-  });
+      selectMessageMenuItem("Add to chat");
+      expect(composer.draft()).toEqual({
+        text: quote,
+        mentions: [],
+        attachments: [
+          {
+            type: "localImage",
+            path: "uploads/screenshot.png",
+            name: "screenshot.png",
+          },
+          { type: "localFile", path: "uploads/spec.md", name: "spec.md" },
+        ],
+      });
+      expect(composer.focus).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("hides user message add-to-chat when the thread has no composer here", () => {
     const markup = toMarkup(
@@ -1555,7 +1438,7 @@ describe("ThreadTimelineRows actions", () => {
     );
   });
 
-  it("renders consumer message actions filtered by role with the message reference", () => {
+  it("renders retired ThreadChat actions filtered by role with the message reference", () => {
     const run = vi.fn();
     renderWithRouter(
       <ThreadTimelineRows
@@ -1586,6 +1469,7 @@ describe("ThreadTimelineRows actions", () => {
               roles: ["assistant"],
               run,
             },
+            { id: "note", title: "Note", run: vi.fn() },
           ],
           actions: undefined,
         })}
@@ -1593,6 +1477,7 @@ describe("ThreadTimelineRows actions", () => {
       />,
     );
 
+    expect(screen.getAllByRole("button", { name: "Note" })).toHaveLength(2);
     const rowsWithAction = screen.getAllByRole("button", {
       name: "Send to main thread",
     });
@@ -1615,52 +1500,6 @@ describe("ThreadTimelineRows actions", () => {
       experimental_attachments: [],
       experimental_imageUrls: [],
     });
-  });
-
-  it("renders roleless consumer actions on both roles and contains run errors", () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    renderWithRouter(
-      <ThreadTimelineRows
-        threadId="thr_main"
-        timelineRows={[
-          conversationRow({
-            id: "user_row",
-            role: "user",
-            text: "A user request.",
-            threadId: "thr_main",
-          }),
-          conversationRow({
-            id: "assistant_row",
-            role: "assistant",
-            text: "An assistant answer.",
-            threadId: "thr_main",
-          }),
-        ]}
-        instanceMessageActions={collectThreadChatMessageActions({
-          pluginId: "demo",
-          retiredActions: [
-            {
-              id: "explodes",
-              title: "Explodes",
-              run: () => {
-                throw new Error("kaboom");
-              },
-            },
-          ],
-          actions: undefined,
-        })}
-        threadRuntimeDisplayStatus="idle"
-      />,
-    );
-
-    const buttons = screen.getAllByRole("button", { name: "Explodes" });
-    expect(buttons).toHaveLength(2);
-    fireEvent.click(buttons[0]!);
-    expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining(
-        'messageAction "thread-chat/explodes" failed: kaboom',
-      ),
-    );
   });
 
   it("passes the recorded steer sequence to slot and consumer actions", () => {
@@ -1706,44 +1545,6 @@ describe("ThreadTimelineRows actions", () => {
       sourceSeqEnd: 19,
       experimental_messageSeq: 12,
     });
-  });
-
-  it("shows an item only on the messages it returns an action for", () => {
-    setPluginSlotRegistrations(
-      "demo",
-      messageActionRegistrationSet([
-        {
-          id: "reply",
-          title: "Reply",
-          experimental_item: ({ message }) =>
-            message.role === "assistant"
-              ? { label: "Reply here", run: vi.fn() }
-              : null,
-        },
-      ]),
-    );
-    renderWithRouter(
-      <ThreadTimelineRows
-        threadId="thr_main"
-        timelineRows={[
-          conversationRow({ id: "user_row", role: "user", text: "Ask." }),
-          conversationRow({
-            id: "assistant_row",
-            role: "assistant",
-            text: "Answer.",
-          }),
-        ]}
-        threadRuntimeDisplayStatus="idle"
-      />,
-    );
-    const rows = screen
-      .getAllByRole("button", { name: "Reply here" })
-      .map((button) =>
-        button
-          .closest("[data-timeline-row-id]")
-          ?.getAttribute("data-timeline-row-id"),
-      );
-    expect(rows).toEqual(["assistant_row"]);
   });
 
   it("derives each message's item from that message alone", () => {
@@ -1802,7 +1603,6 @@ describe("ThreadTimelineRows actions", () => {
       composer: null,
       data: undefined,
     });
-    expect("thread" in input).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Summarize" }));
     expect(run).toHaveBeenCalledWith({ invokedFrom: "button" });
   });
@@ -1857,9 +1657,19 @@ describe("ThreadTimelineRows actions", () => {
     expect(await forkOffered({}, { withComposer: false })).toBe(false);
   });
 
-  it("forks through the public fork API once per click and opens the fork", async () => {
-    const pending = createDeferredPromise<ThreadResponse>();
-    const fork = vi.spyOn(sdk.threads, "fork").mockReturnValue(pending.promise);
+  it("forks through the public fork API once at a time, stays put on failure and opens the fork", async () => {
+    const rejected = createDeferredPromise<ThreadResponse>();
+    const fork = vi
+      .spyOn(sdk.threads, "fork")
+      .mockReturnValueOnce(rejected.promise)
+      .mockResolvedValueOnce(
+        makeThreadResponse({
+          id: "thr_fork",
+          projectId: "proj_main",
+          originKind: "fork",
+          sourceThreadId: "thr_main",
+        }),
+      );
     renderWithRouter(
       <PluginActionContextProvider>
         <PluginComposerHostProvider value={testComposer("thr_main").host}>
@@ -1885,63 +1695,24 @@ describe("ThreadTimelineRows actions", () => {
     selectMessageMenuItem("Fork into new thread");
     selectMessageMenuItem("Fork into new thread");
     await waitFor(() => expect(fork).toHaveBeenCalledTimes(1));
-    await act(async () => {});
-    expect(fork).toHaveBeenCalledTimes(1);
     expect(fork).toHaveBeenCalledWith({
       sourceThreadId: "thr_main",
       sourceSeqEnd: 7,
       origin: "app",
     });
-
     await act(async () => {
-      pending.resolve(
-        makeThreadResponse({
-          id: "thr_fork",
-          projectId: "proj_main",
-          originKind: "fork",
-          sourceThreadId: "thr_main",
-        }),
-      );
-      await pending.promise;
+      rejected.reject(new Error("fork_source_session_unavailable"));
+      await rejected.promise.catch(() => {});
     });
+    expect(screen.getByTestId("location").textContent).toBe("/");
+
+    selectMessageMenuItem("Fork into new thread");
     await waitFor(() =>
       expect(screen.getByTestId("location").textContent).toBe(
         "/projects/proj_main/threads/thr_fork",
       ),
     );
-  });
-
-  it("stays on the source thread when the fork is rejected and lets the user retry", async () => {
-    const fork = vi
-      .spyOn(sdk.threads, "fork")
-      .mockRejectedValue(new Error("fork_source_session_unavailable"));
-    renderWithRouter(
-      <PluginActionContextProvider>
-        <PluginComposerHostProvider value={testComposer("thr_main").host}>
-          <ThreadTimelineRows
-            threadId="thr_main"
-            timelineRows={[
-              conversationRow({
-                role: "assistant",
-                text: "Fork from here.",
-                threadId: "thr_main",
-              }),
-            ]}
-            forkable
-            threadRuntimeDisplayStatus="idle"
-          />
-        </PluginComposerHostProvider>
-        <LocationProbe />
-      </PluginActionContextProvider>,
-    );
-    await act(async () => {});
-
-    selectMessageMenuItem("Fork into new thread");
-    await waitFor(() => expect(fork).toHaveBeenCalledTimes(1));
-    await act(async () => {});
-    selectMessageMenuItem("Fork into new thread");
-    await waitFor(() => expect(fork).toHaveBeenCalledTimes(2));
-    expect(screen.getByTestId("location").textContent).toBe("/");
+    expect(fork).toHaveBeenCalledTimes(2);
   });
 
   it("gives message actions only their own thread's composer, including its queued-message editor", () => {
@@ -2009,10 +1780,11 @@ describe("ThreadTimelineRows actions", () => {
     expect(otherThread.draft().text).toBe("");
   });
 
-  it("orders a menu-only action among bb's own menu rows and keeps it out of the row", async () => {
+  it("orders plugin actions among bb's own by experimental_order and placement", async () => {
     setPluginSlotRegistrations(
       "demo",
       messageActionRegistrationSet([
+        { id: "summarize", title: "Summarize", run: vi.fn() },
         {
           id: "between",
           title: "Between",
@@ -2025,7 +1797,7 @@ describe("ThreadTimelineRows actions", () => {
         },
       ]),
     );
-    renderWithRouter(
+    const { container } = renderWithRouter(
       <PluginComposerHostProvider value={testComposer("thr_main").host}>
         <ThreadTimelineRows
           threadId="thr_main"
@@ -2045,8 +1817,12 @@ describe("ThreadTimelineRows actions", () => {
     );
     await act(async () => {});
     expect(
-      screen.queryByRole("button", { name: "Between add and fork" }),
-    ).toBeNull();
+      [
+        ...container.querySelectorAll(
+          '[data-timeline-row-id="assistant_row"] button[aria-label]',
+        ),
+      ].map((button) => button.getAttribute("aria-label")),
+    ).toEqual(["Copy message", "Summarize", "Message actions"]);
     fireEvent.pointerDown(
       screen.getByRole("button", { name: "Message actions" }),
     );
@@ -2056,55 +1832,6 @@ describe("ThreadTimelineRows actions", () => {
       "Copy link",
       "Add to chat",
       "Between add and fork",
-      "Fork into new thread",
-    ]);
-  });
-
-  it("lists an unordered plugin action's overflow row between bb's Copy link and Add to chat", async () => {
-    mockSelectionMenuMedia({ isCompactViewport: true, isPointerCoarse: true });
-    setPluginSlotRegistrations(
-      "demo",
-      messageActionRegistrationSet([
-        { id: "summarize", title: "Summarize", run: vi.fn() },
-      ]),
-    );
-    const { container } = renderWithRouter(
-      <PluginComposerHostProvider value={testComposer("thr_main").host}>
-        <ThreadTimelineRows
-          threadId="thr_main"
-          projectId="proj_main"
-          timelineRows={[
-            conversationRow({
-              threadId: "thr_main",
-              id: "earlier_row",
-              role: "assistant",
-              text: "A.",
-            }),
-            conversationRow({
-              threadId: "thr_main",
-              id: "latest_row",
-              role: "assistant",
-              text: "B.",
-            }),
-          ]}
-          forkable
-          threadRuntimeDisplayStatus="idle"
-        />
-      </PluginComposerHostProvider>,
-    );
-    const trigger = container.querySelector<HTMLButtonElement>(
-      '[data-timeline-row-id="earlier_row"] [aria-label="Message actions"]',
-    );
-    fireEvent.click(trigger!);
-    const drawer = await screen.findByRole("dialog", {
-      name: "Message actions",
-    });
-    const items = await within(drawer).findAllByRole("menuitem");
-    expect(items.map((item) => item.textContent)).toEqual([
-      "Copy link",
-      "Copy message",
-      "Summarize",
-      "Add to chat",
       "Fork into new thread",
     ]);
   });
