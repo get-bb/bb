@@ -4,6 +4,7 @@ import {
   buildBridgeToolCallContent as experimental_buildBridgeToolCallContent,
   providerToolCallCancellationSchema,
   PROVIDER_TOOL_CALL_CANCELLED_METHOD,
+  readBoundedLines,
 } from "@bb/provider-bridge-protocol/bridge-kit";
 import { createConnection } from "node:net";
 import {
@@ -16,7 +17,6 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { createInterface } from "node:readline";
 import { z } from "zod";
 
 export const ACP_BRIDGE_MCP_SERVER_NAME = "bb-bridge";
@@ -405,21 +405,28 @@ async function handleRequest(
 export function runAcpDynamicToolMcpServer(): void {
   const env = readEnvironment();
   const pending = new Map<string | number, AbortController>();
-  const rl = createInterface({ input: process.stdin, terminal: false });
-  rl.on("close", () => {
-    for (const controller of pending.values()) controller.abort();
-  });
-  rl.on("line", (line) => {
-    const trimmed = line.trim();
-    if (!trimmed) {
-      return;
-    }
-    let message: JsonRpcMessage;
-    try {
-      message = jsonRpcMessageSchema.parse(JSON.parse(trimmed));
-    } catch {
-      return;
-    }
-    void handleRequest(env, message, pending);
+  readBoundedLines({
+    input: process.stdin,
+    onLine(line) {
+      const trimmed = line.trim();
+      if (!trimmed) {
+        return;
+      }
+      let message: JsonRpcMessage;
+      try {
+        message = jsonRpcMessageSchema.parse(JSON.parse(trimmed));
+      } catch {
+        return;
+      }
+      void handleRequest(env, message, pending);
+    },
+    onOverflow(bytes) {
+      process.stderr.write(
+        `bb-bridge MCP: dropped a ${bytes}-byte stdin line\n`,
+      );
+    },
+    onClose() {
+      for (const controller of pending.values()) controller.abort();
+    },
   });
 }
