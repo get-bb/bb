@@ -40,7 +40,7 @@ type ScenarioName =
   | "authentication"
   | "missingProvider"
   | "failedRefresh"
-  | "staleReset";
+  | "staleUsage";
 
 function pastIso(hours: number): string {
   return new Date(Date.now() - hours * 60 * 60_000).toISOString();
@@ -90,6 +90,30 @@ function measured(
         cost: null,
       },
     ],
+  };
+}
+
+const rateLimitedChecks =
+  "Anthropic is rate-limiting usage checks for this account.";
+
+function timedAccount(
+  id: string,
+  windows: readonly (readonly [string, number, number])[],
+  refreshError?: string,
+): UsageProvider {
+  return {
+    ...provider(id, "claude-code", {
+      status: "ok",
+      accountEmail: `${id}@example.com`,
+      planLabel: "Ultra",
+      windows: windows.map(([label, usedPercent, hours]) => ({
+        label,
+        usedPercent,
+        resetsAt: hours < 0 ? pastIso(-hours) : futureIso(hours),
+        cost: null,
+      })),
+    }),
+    ...(refreshError === undefined ? {} : { refreshError }),
   };
 }
 
@@ -335,37 +359,41 @@ const scenarios: Record<
       ]),
     ],
   },
-  staleReset: {
+  staleUsage: {
     machines: [
       machine("source:account-pool", "Account Pooler", [
-        provider(
-          "current",
-          "claude-code",
-          measured("current@example.com", 16, "Ultra"),
+        timedAccount("healthy", [
+          ["Five-hour limit", 40, 2],
+          ["Weekly limit", 16, 83],
+        ]),
+        timedAccount(
+          "checks-failing",
+          [
+            ["Five-hour limit", 40, 2],
+            ["Weekly limit", 83, 30],
+          ],
+          rateLimitedChecks,
         ),
-        {
-          ...provider("stale", "claude-code", {
-            status: "ok",
-            accountEmail: "stale@example.com",
-            planLabel: "Ultra",
-            windows: [
-              {
-                label: "Weekly limit",
-                usedPercent: 83,
-                resetsAt: pastIso(54),
-                cost: null,
-              },
-              {
-                label: "Weekly · fable",
-                usedPercent: 0,
-                resetsAt: pastIso(54),
-                cost: null,
-              },
-            ],
-          }),
-          refreshError:
-            "Anthropic is rate-limiting usage checks for this account.",
-        },
+        timedAccount("partly-reset", [
+          ["Five-hour limit", 97, -3],
+          ["Weekly limit", 60, 30],
+        ]),
+        timedAccount("limits-reset", [
+          ["Weekly limit", 83, -54],
+          ["Weekly · fable", 0, -54],
+        ]),
+        timedAccount(
+          "failing-and-reset",
+          [
+            ["Weekly limit", 83, -54],
+            ["Weekly · fable", 0, -54],
+          ],
+          rateLimitedChecks,
+        ),
+        provider("no-reading", "claude-code", {
+          status: "error",
+          message: rateLimitedChecks,
+        }),
       ]),
     ],
   },
@@ -437,8 +465,8 @@ const descriptions: Record<ScenarioName, string> = {
   missingProvider: "The selected machine does not have the provider installed.",
   failedRefresh:
     "The latest refresh failed while cached measurements remain visible.",
-  staleReset:
-    "The last measurement predates its limits resetting and usage checks are failing.",
+  staleUsage:
+    "Healthy, failing checks, partly reset, fully reset, both, and no reading.",
 };
 
 const storyRows: readonly { label: string; scenario: ScenarioName }[] = [
@@ -453,7 +481,7 @@ const storyRows: readonly { label: string; scenario: ScenarioName }[] = [
   { label: "authentication", scenario: "authentication" },
   { label: "missing provider", scenario: "missingProvider" },
   { label: "failed refresh", scenario: "failedRefresh" },
-  { label: "stale after reset", scenario: "staleReset" },
+  { label: "stale usage", scenario: "staleUsage" },
 ];
 
 function ScenarioRows({
