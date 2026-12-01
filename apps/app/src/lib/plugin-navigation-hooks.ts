@@ -43,7 +43,7 @@ import {
   withRetiredPanelAlias,
 } from "@/lib/plugin-panel-controller";
 import { getActiveComposerHandle } from "@/lib/active-composer";
-import { initialPromptSeedFromComposer } from "@/lib/plugin-composer-handle";
+import { initialPromptSeedFromComposer } from "@/lib/initial-prompt-seed";
 import { bindThreadRequests } from "@/lib/thread-requests";
 
 export function useSdk(): PluginBrowserBbSdk {

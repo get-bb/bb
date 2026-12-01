@@ -2,15 +2,12 @@ import { z } from "zod";
 import type {
   ComposerDraftReplacement,
   ComposerDraftSnapshot,
-  ComposerInsertPart,
-  ComposerMention,
   ComposerSelection,
   PluginComposerApi,
 } from "@get-bb/plugin-sdk";
 import {
   appendComposerDraft,
   appendQuoteAndAttachmentsToDraft,
-  composerDraftFromInsertParts,
   createComposerHandleBinding,
   createComposerDraftActions,
   OFF_SCREEN_EDITOR_STATE,
@@ -26,14 +23,12 @@ import {
 import { createThreadEnvironmentArgsSchema } from "@bb/server-contract";
 import {
   composerMentionFromPromptTextMention,
-  promptMentionResourceFromComposerMention,
   promptTextMentionFromComposerMention,
   type PromptDraftState,
 } from "@bb/client-core";
 import type { PluginComposerHost } from "@/components/plugin/plugin-composer-host";
-import type { InitialPromptSeed } from "@/components/promptbox/mentions/initial-prompt-draft";
-import { serializedTextForPromptMentionResource } from "@bb/client-core";
 import { subscribeComposerSubmitted } from "./composer-submissions";
+import { mentionText } from "./initial-prompt-seed";
 import {
   getComposerEditorBridge,
   subscribeComposerEditorBridge,
@@ -95,27 +90,6 @@ export function parseComposerSelection(selection: unknown): ComposerSelection {
       ? "The selection is not valid."
       : `The selection's ${label} is not valid.`,
   );
-}
-
-function mentionText(mention: ComposerMention): string {
-  return serializedTextForPromptMentionResource(
-    promptMentionResourceFromComposerMention(mention),
-  );
-}
-
-export function initialPromptSeedFromComposer(
-  initialPrompt: string | readonly ComposerInsertPart[],
-  pluginId: string | null,
-): InitialPromptSeed {
-  if (typeof initialPrompt === "string") return initialPrompt;
-  const draft = composerDraftFromInsertParts(initialPrompt, {
-    pluginId,
-    mentionText,
-  });
-  return {
-    text: draft.text,
-    mentions: draft.mentions.map(promptTextMentionFromComposerMention),
-  };
 }
 
 const composerDrafts = new WeakMap<PromptDraftState, ComposerDraftSnapshot>();

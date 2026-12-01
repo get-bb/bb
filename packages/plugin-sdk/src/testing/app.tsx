@@ -191,11 +191,11 @@ import { isComposerDraftEmpty } from "../internal/composer-view.js";
 import {
   appendComposerDraft,
   appendQuoteToComposerDraft,
-  composerDraftFromInsertParts,
   createComposerHandleBinding,
   reconcileComposerMentions,
   type ComposerHandleTarget,
 } from "../internal/composer-handle.js";
+import { composerDraftFromInsertParts } from "../internal/composer-draft-transforms.js";
 import { normalizePluginThreadRowStatus } from "../internal/composer-customization-validation.js";
 import { normalizeExperimentalFileOpenOptions } from "../internal/file-navigation-validation.js";
 import { experimental_THREAD_ACTION_GROUPS } from "../thread-action-groups.js";

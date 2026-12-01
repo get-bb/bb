@@ -1,6 +1,6 @@
 {
   "name": "@get-bb/plugin-sdk",
-  "version": "0.6.215",
+  "version": "0.6.216",
   "license": "MIT",
   "homepage": "https://github.com/get-bb/bb#readme",
   "bugs": {
@@ -80,6 +80,12 @@
       "types": "./bundled-types/bb-plugin-sdk-internal-composer-customization-validation.d.ts",
       "import": "./dist/internal/composer-customization-validation.js",
       "default": "./dist/internal/composer-customization-validation.js"
+    },
+    "./internal/composer-draft-transforms": {
+      "source": "./src/internal/composer-draft-transforms.ts",
+      "types": "./bundled-types/bb-plugin-sdk-internal-composer-draft-transforms.d.ts",
+      "import": "./dist/internal/composer-draft-transforms.js",
+      "default": "./dist/internal/composer-draft-transforms.js"
     },
     "./internal/composer-handle": {
       "source": "./src/internal/composer-handle.ts",

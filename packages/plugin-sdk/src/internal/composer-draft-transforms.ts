@@ -2,6 +2,7 @@ import type {
   ComposerAttachment,
   ComposerDraft,
   ComposerDraftSnapshot,
+  ComposerInsertPart,
   ComposerMention,
 } from "../app-contract.js";
 
@@ -166,4 +167,66 @@ export function appendQuoteToComposerDraft(
   attachments: readonly ComposerAttachment[] = [],
 ): ComposerDraftSnapshot {
   return appendQuoteAndAttachmentsToDraft(draft, text, attachments);
+}
+
+export function validProviderId(provider: string): string | null {
+  const trimmed = provider.trim();
+  return trimmed.length === 0 || trimmed.includes(":") ? null : trimmed;
+}
+
+export interface ComposerInsertContext {
+  pluginId: string | null;
+  mentionText(mention: ComposerMention): string;
+}
+
+export function composerDraftFromInsertParts(
+  parts: ComposerInsertPart | readonly ComposerInsertPart[],
+  context: ComposerInsertContext,
+): ComposerDraft {
+  const list: readonly ComposerInsertPart[] = Array.isArray(parts)
+    ? parts
+    : [parts as ComposerInsertPart];
+  let text = "";
+  const mentions: ComposerMention[] = [];
+  for (const part of list) {
+    if (typeof part === "string") {
+      text += part;
+      continue;
+    }
+    let mention: ComposerMention;
+    if ("kind" in part) {
+      mention = part;
+    } else {
+      if (context.pluginId === null) {
+        throw new Error(
+          `Mention "${part.label}" has no kind and no plugin to resolve it.`,
+        );
+      }
+      const provider = validProviderId(part.provider);
+      if (provider === null) {
+        throw new Error(`Invalid mention provider id "${part.provider}".`);
+      }
+      if (part.id.length === 0) {
+        throw new Error(`Mention "${part.label}" has an empty id.`);
+      }
+      mention = {
+        from: 0,
+        to: 0,
+        label: part.label.trim() || part.id,
+        kind: "plugin",
+        pluginId: context.pluginId,
+        provider,
+        id: part.id,
+        icon: null,
+      };
+    }
+    const serialized = context.mentionText(mention);
+    mentions.push({
+      ...mention,
+      from: text.length,
+      to: text.length + serialized.length,
+    });
+    text += serialized;
+  }
+  return { text, mentions };
 }

@@ -173,6 +173,7 @@ function ComposerShell({ children }: { children: ReactNode }) {
         shell: () => shellRef.current,
         surface: null,
         host: null,
+        handle: () => null,
       }),
     [],
   );
