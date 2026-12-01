@@ -200,6 +200,10 @@ import { experimental_THREAD_ACTION_GROUPS } from "../thread-action-groups.js";
 import { experimental_resolveThreadStatus } from "../internal/thread-status.js";
 import { experimental_threadDisplayTitle } from "../thread-display-title.js";
 import {
+  parseMcpElicitation,
+  validateMcpFormContent,
+} from "../internal/mcp-elicitation.js";
+import {
   experimental_THREAD_CONTEXT_SEGMENT_GROUPS,
   experimental_THREAD_INFO_ROW_GROUPS,
   experimental_THREAD_INFO_SECTION_GROUPS,
@@ -2265,6 +2269,8 @@ const testPluginSdkApp = {
   ThreadTitle: TestThreadTitle,
   experimental_ThreadStatusGlyph: TestThreadStatusGlyph,
   experimental_resolveThreadStatus,
+  experimental_parseMcpElicitation: parseMcpElicitation,
+  experimental_validateMcpFormContent: validateMcpFormContent,
   experimental_threadDisplayTitle,
   experimental_ThreadRowMetadata: TestThreadRowMetadata,
   useEnvironmentProviders(): PluginEnvironmentProvidersState {

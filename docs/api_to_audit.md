@@ -2106,7 +2106,7 @@ names what the provider got (an error or a protocol value such as `cancel`).
 Summary and details wording is bb's, and the delta is vouched to the open turn.
 Core callers: the ACP bridge (`packages/provider-bridge-acp`), the Pi
 extension-dialog coordinator, every Codex question request, and Claude Code's
-canUseTool denials. The `unanswered-interactions` contract test in
+canUseTool denials and MCP elicitations. The `unanswered-interactions` contract test in
 `@bb/provider-bridge-protocol` runs each bridge's question kinds (ACP, Pi and
 Codex rows come from the kinds each bridge routes) through every cause and a
 stopped turn.
@@ -2122,6 +2122,46 @@ stopped turn.
 3. **Error versus cancel stays the bridge's call.** Decide whether the kit
    should pick the provider answer too (it cannot without knowing each
    protocol) or keep only the warning and the message.
+
+## MCP elicitation forms (`@get-bb/plugin-sdk/provider-bridge`, `@get-bb/plugin-sdk/app`)
+
+A provider bridge passes an MCP server's elicitation request (server name,
+message, mode, and the requested schema, URL, or elicitation id) to
+`experimental_normalizeMcpElicitation`. It returns the pending interaction
+data: a `form` with typed fields (text with length and format limits,
+numbers and integers with ranges, Yes/No, one choice, several choices with
+count limits), a `url` limited to HTTP(S), or an `unsupported` request with a
+reason, which the user can only decline. `experimental_mcpElicitationSchema`
+reads that data back and `experimental_mcpElicitationResponseSchema` reads the
+answer (`accept` with content, `accept`, `decline`, `cancel`).
+`experimental_buildMcpElicitationResult` turns the answer into the MCP result
+and throws when it breaks the form's rules or does not fit the request.
+
+On the app side, `experimental_parseMcpElicitation` reads the same data and
+`experimental_validateMcpFormContent` applies the same field rules, keyed by
+field name, so the form shows an error before it submits. The component
+registry's `mcp-elicitation-form` (`packages/shared-ui`) renders all three
+kinds through these two functions, with Decline on the card. Its hook and
+heading also serve Codex's own Computer Use and tool-approval cards.
+
+Core callers on the same path: the Codex bridge decodes every
+`mcpServer/elicitation/request` that is not a Computer Use or tool-approval
+request through `experimental_normalizeMcpElicitation`, and the Claude Code
+bridge's `onElicitation` does the same for every Claude Code elicitation. Both
+plugins render the result with `mcp-elicitation-form`. The
+`unanswered-interactions` contract test runs both bridges' MCP rows.
+
+**Audit before stabilizing.**
+
+1. **ACP.** The ACP bridge still asks MCP forms as user questions. Decide
+   whether ACP agents should send this payload instead, which needs a plugin
+   app for ACP providers.
+2. **Field coverage.** The form follows the MCP spec's flat primitive schema.
+   A server that sends nested objects, other string formats, or patterns gets
+   the unsupported card. Decide whether to widen the field set first.
+3. **Two app helpers or one component.** Plugins vendor the form from the
+   registry and call the two pure helpers. Decide whether bb should instead
+   ship the form itself as an `/app` component.
 
 ## `experimental_readBoundedLines` (`@get-bb/plugin-sdk/provider-bridge`)
 

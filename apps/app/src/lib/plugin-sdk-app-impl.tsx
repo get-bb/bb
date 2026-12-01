@@ -115,6 +115,10 @@ import {
 } from "@get-bb/plugin-sdk";
 import { experimental_resolveThreadStatus } from "@get-bb/plugin-sdk/internal/thread-status";
 import {
+  parseMcpElicitation,
+  validateMcpFormContent,
+} from "@get-bb/plugin-sdk/internal/mcp-elicitation";
+import {
   ThreadActionsContextMenu,
   ThreadActionsMenu,
 } from "@/components/thread/ThreadActionsMenu";
@@ -276,6 +280,8 @@ export const pluginSdkAppImplementation = {
   ThreadTitle: PluginThreadTitle,
   experimental_ThreadStatusGlyph: ThreadStatusGlyph,
   experimental_resolveThreadStatus,
+  experimental_parseMcpElicitation: parseMcpElicitation,
+  experimental_validateMcpFormContent: validateMcpFormContent,
   experimental_threadDisplayTitle,
   useEnvironmentProviders,
   useSdk,

@@ -13,7 +13,7 @@ import {
 import { experimental_createBridgeJsonRpcTestHarness as createBridgeJsonRpcTestHarness } from "@get-bb/plugin-sdk/provider-bridge/testing";
 import computerUseElicitation from "../fixtures/computer-use-elicitation.json";
 import mcpToolApprovalElicitation from "../fixtures/mcp-tool-approval-elicitation.json";
-import { CODEX_MCP_ELICITATION_KIND } from "../mcp-elicitation.js";
+import { CODEX_MCP_ELICITATION_KIND } from "../mcp-elicitation-permission.js";
 import { handleLine } from "./bridge.js";
 
 vi.mock("../native-application-icon.js", () => ({

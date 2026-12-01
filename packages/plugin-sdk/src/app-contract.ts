@@ -49,6 +49,19 @@ import type {
   ThreadPluginMetadataUpdateArgs,
 } from "@bb/sdk";
 import type { JsonValue } from "./json-value.js";
+import type {
+  McpElicitation,
+  McpFormField,
+  McpFormValidation,
+} from "./internal/mcp-elicitation.js";
+
+export type {
+  McpElicitation,
+  McpElicitationResponse,
+  McpFormContent,
+  McpFormField,
+  McpFormValidation,
+} from "./internal/mcp-elicitation.js";
 import type { PluginMentionTrigger } from "./backend-contract.js";
 
 /**
@@ -6847,6 +6860,24 @@ export interface PluginSdkApp {
   experimental_resolveThreadStatus(
     input: PluginThreadStatusInput,
   ): PluginThreadStatus;
+  /**
+   * Reads a pending interaction payload that a provider bridge built with
+   * `experimental_normalizeMcpElicitation` (`@get-bb/plugin-sdk/provider-bridge`):
+   * an MCP form, a URL to open, or a request bb cannot show, which the user
+   * can only decline. Returns null for any other value. A pure function, not
+   * a hook. Experimental: see docs/api_to_audit.md.
+   */
+  experimental_parseMcpElicitation(value: unknown): McpElicitation | null;
+  /**
+   * Checks MCP form values with the rules the provider bridge applies before
+   * it answers the server: required fields, value types, lengths, ranges,
+   * formats, and offered options. Errors are keyed by field name. A pure
+   * function, not a hook. Experimental: see docs/api_to_audit.md.
+   */
+  experimental_validateMcpFormContent(
+    fields: readonly McpFormField[],
+    content: unknown,
+  ): McpFormValidation;
   /**
    * The title bb shows for a thread, before mentions resolve: `title`, else
    * `titleFallback`, else `Thread ` and the id's first 8 characters. Pass it

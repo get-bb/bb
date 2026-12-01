@@ -490,6 +490,9 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Show bb's answer shortcuts and respond to its answer, submit, switch, and cancel keys",
           "Dictate editable answers and wait for voice input before navigating or submitting",
         ],
+        reference: [
+          "A provider plugin shows an MCP server's form, link, or unsupported request with the component registry's mcp-elicitation-form. The form reads the payload with experimental_parseMcpElicitation and checks answers with experimental_validateMcpFormContent, the rules the bridge applies before it answers the server. The Codex and Claude Code providers render MCP elicitations this way.",
+        ],
         apiSymbols: [
           "PluginUi",
           "PluginInteractionRequest",
@@ -501,8 +504,21 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "ExperimentalQuestionFormAction",
           "PluginPendingInteractionProps",
           "PluginPendingInteractionView",
+          "experimental_parseMcpElicitation",
+          "experimental_validateMcpFormContent",
+          "McpElicitation",
+          "McpElicitationResponse",
+          "McpFormContent",
+          "McpFormField",
+          "McpFormValidation",
         ],
-        firstParty: ["Ask User Question", "Pi provider", "Secrets"],
+        firstParty: [
+          "Ask User Question",
+          "Claude Code provider",
+          "Codex provider",
+          "Pi provider",
+          "Secrets",
+        ],
       },
       {
         id: "thread-info",
@@ -1608,6 +1624,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Test it against bb's conformance suite and recorded sessions, without a running bb",
         ],
         reference: [
+          "Forward an MCP server's elicitation with experimental_normalizeMcpElicitation, which builds the form, link, or unsupported-request payload the registry's mcp-elicitation-form renders, then turn the user's answer into the MCP result with experimental_buildMcpElicitationResult. It rejects answers that break the form's rules.",
           "Use @get-bb/plugin-sdk/process for hostToolchain executable and environment discovery, or spawnHostProcess, forkHostProcess and execHostFile (all experimental_ exports). Core uses these same launch paths; ENOENT or exit 127 starts a background discovery refresh without replaying side effects, and launches never wait for discovery. Explicit cwd and env are preserved, Windows shims are quoted, and workers recover a replaced Node runtime only when its native-module ABI matches. Node launches that carry --use-env-proxy keep it only when the child's HTTP(S)_PROXY values are http(s) URLs, and then bypass the proxy for loopback.",
         ],
         apiSymbols: [
@@ -1641,6 +1658,12 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "experimental_planStepsPresentation",
           "experimental_unansweredInteractionWarning",
           "experimental_unansweredInteractionErrorMessage",
+          "experimental_normalizeMcpElicitation",
+          "experimental_buildMcpElicitationResult",
+          "experimental_mcpElicitationSchema",
+          "experimental_mcpElicitationResponseSchema",
+          "McpElicitationRequest",
+          "McpElicitationResult",
           "UnansweredInteractionCause",
           "UnansweredInteractionAnswer",
           "UnansweredInteractionWarningArgs",
@@ -2009,7 +2032,12 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Hosts that stack entries reveal one only after the entries above it are ready, holding the rest for at most 3 seconds behind a slow entry, which then appears in its place when it loads; a page waits for the lazy parts of the plugin that owns it. bb's own core contributions use the same helper.",
         ],
         apiSymbols: ["experimental_lazy", "ExperimentalLazyComponent"],
-        firstParty: ["Account Pooler [Experimental]", "Automations", "bb connect", "Git"],
+        firstParty: [
+          "Account Pooler [Experimental]",
+          "Automations",
+          "bb connect",
+          "Git",
+        ],
         experimental: true,
       },
       {

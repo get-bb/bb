@@ -3,10 +3,8 @@ import { cleanup, fireEvent, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import type { PluginPendingInteractionProps } from "@get-bb/plugin-sdk/app";
-import {
-  codexMcpElicitationSchema,
-  type CodexMcpElicitationResponse,
-} from "./mcp-elicitation.js";
+import { parseCodexMcpElicitation } from "./mcp-elicitation.js";
+import type { CodexMcpPermissionResponse } from "./mcp-elicitation-permission.js";
 import { decodeCodexInteractiveRequest } from "./interactive-requests.js";
 import computerUseElicitation from "./fixtures/computer-use-elicitation.json";
 import mcpToolApprovalElicitation from "./fixtures/mcp-tool-approval-elicitation.json";
@@ -40,7 +38,7 @@ if (!decoded || !("data" in decoded.payload)) {
     "Computer Use fixture did not decode as an extension request",
   );
 }
-const permission = codexMcpElicitationSchema.parse(decoded.payload.data);
+const permission = parseCodexMcpElicitation(decoded.payload.data);
 if (permission.kind !== "computer_use")
   throw new Error("Expected Computer Use fixture");
 
@@ -69,7 +67,7 @@ function renderPermission(
 
 const responses: {
   label: string;
-  response: CodexMcpElicitationResponse;
+  response: CodexMcpPermissionResponse;
 }[] = [
   {
     label: "Allow for this session",
@@ -326,7 +324,7 @@ function formPayload(
   if (!request || !("data" in request.payload)) {
     throw new Error("Expected decoded form request");
   }
-  const payload = codexMcpElicitationSchema.parse(request.payload.data);
+  const payload = parseCodexMcpElicitation(request.payload.data);
   if (payload.kind !== "form")
     throw new Error("Expected supported form payload");
   return payload;
@@ -780,7 +778,7 @@ function decodedPayload(
   const decoded = decodeCodexInteractiveRequest(request);
   if (!decoded || !("data" in decoded.payload))
     throw new Error("Expected a decoded elicitation");
-  return codexMcpElicitationSchema.parse(decoded.payload.data);
+  return parseCodexMcpElicitation(decoded.payload.data);
 }
 
 describe("Codex MCP tool-call approvals", () => {

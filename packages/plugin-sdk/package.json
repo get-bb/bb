@@ -1,6 +1,6 @@
 {
   "name": "@get-bb/plugin-sdk",
-  "version": "0.6.213",
+  "version": "0.6.214",
   "license": "MIT",
   "homepage": "https://github.com/get-bb/bb#readme",
   "bugs": {
@@ -98,6 +98,12 @@
       "types": "./bundled-types/bb-plugin-sdk-internal-thread-status.d.ts",
       "import": "./dist/internal/thread-status.js",
       "default": "./dist/internal/thread-status.js"
+    },
+    "./internal/mcp-elicitation": {
+      "source": "./src/internal/mcp-elicitation.ts",
+      "types": "./bundled-types/bb-plugin-sdk-internal-mcp-elicitation.d.ts",
+      "import": "./dist/internal/mcp-elicitation.js",
+      "default": "./dist/internal/mcp-elicitation.js"
     },
     "./internal/thread-event-gate": {
       "source": "./src/internal/thread-event-gate.ts",

@@ -301,9 +301,7 @@ export const experimental_useThreadStorageFiles = runtimeFunction(
 export const experimental_useEnvironment = runtimeFunction(
   "experimental_useEnvironment",
 );
-export const experimental_useThread = runtimeFunction(
-  "experimental_useThread",
-);
+export const experimental_useThread = runtimeFunction("experimental_useThread");
 export const experimental_useConversationOutline = runtimeFunction(
   "experimental_useConversationOutline",
 );
@@ -379,6 +377,12 @@ export const experimental_ThreadStatusGlyph = runtimeComponent(
   "experimental_ThreadStatusGlyph",
 );
 export { experimental_resolveThreadStatus } from "./internal/thread-status.js";
+export const experimental_parseMcpElicitation = runtimeFunction(
+  "experimental_parseMcpElicitation",
+);
+export const experimental_validateMcpFormContent = runtimeFunction(
+  "experimental_validateMcpFormContent",
+);
 export const experimental_ThreadRowMetadata = runtimeComponent(
   "experimental_ThreadRowMetadata",
 );

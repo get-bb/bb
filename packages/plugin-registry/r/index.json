@@ -182,6 +182,14 @@
       "type": "registry:ui"
     },
     {
+      "name": "mcp-elicitation-field",
+      "type": "registry:ui"
+    },
+    {
+      "name": "mcp-elicitation-form",
+      "type": "registry:ui"
+    },
+    {
       "name": "menu-item-hover",
       "type": "registry:ui"
     },

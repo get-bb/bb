@@ -1,25 +1,25 @@
 import { useId } from "react";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import type { CodexMcpFormField } from "./mcp-elicitation.js";
+import { Button } from "./button";
+import { Checkbox } from "./checkbox";
+import { Input } from "./input";
+import { Label } from "./label";
+import { RadioGroup, RadioGroupItem } from "./radio-group";
+import type { McpFormField } from "@get-bb/plugin-sdk/app";
 
-export type CodexMcpFormDraftValue = string | boolean | string[];
+export type McpFormDraftValue = string | boolean | string[];
 
-export function CodexMcpElicitationField({
+export function McpElicitationField({
   field,
   value,
   error,
   disabled,
   onChange,
 }: {
-  field: CodexMcpFormField;
-  value: CodexMcpFormDraftValue | undefined;
+  field: McpFormField;
+  value: McpFormDraftValue | undefined;
   error: string | undefined;
   disabled: boolean;
-  onChange(value: CodexMcpFormDraftValue | undefined): void;
+  onChange(value: McpFormDraftValue | undefined): void;
 }) {
   const id = useId();
   const descriptionId = `${id}-description`;

@@ -28,18 +28,26 @@ import {
   runBridgeRequest,
   shouldAutoDenyInteractiveRequest,
   experimental_buildProviderCliEnv as buildProviderCliEnv,
+  type BridgeJsonRpcResponse,
   type BridgeToolCallRequest,
+  type McpElicitation,
   type UnansweredInteractionCause,
+  experimental_buildMcpElicitationResult as buildMcpElicitationResult,
   experimental_defineProviderBridge,
+  experimental_mcpElicitationResponseSchema as mcpElicitationResponseSchema,
+  experimental_normalizeMcpElicitation as normalizeMcpElicitation,
   experimental_unansweredInteractionErrorMessage,
   experimental_unansweredInteractionWarning,
+  PLUGIN_INTERACTION_MAX_TITLE_LENGTH,
 } from "@get-bb/plugin-sdk/provider-bridge";
 import { randomUUID } from "node:crypto";
 import { join as joinPath, resolve as resolvePath } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
   type CanUseTool,
+  type ElicitationResult,
   type HookCallback,
+  type OnElicitation,
   type PermissionResult,
   type SDKMessage,
 } from "@anthropic-ai/claude-agent-sdk";
@@ -234,9 +242,17 @@ interface PendingUserQuestionRequest extends PendingInteractiveRequestBase {
   kind: "user_question";
 }
 
+type PendingToolRequest = PendingPermissionRequest | PendingUserQuestionRequest;
+
+interface PendingMcpElicitationRequest {
+  kind: "mcp_elicitation";
+  answer: (response: BridgeJsonRpcResponse) => void;
+  cancel: () => void;
+}
+
 type PendingInteractiveRequest =
-  | PendingPermissionRequest
-  | PendingUserQuestionRequest;
+  | PendingToolRequest
+  | PendingMcpElicitationRequest;
 
 interface ClaudeSessionPermissionGrant {
   permissions: PendingInteractionGrantedPermissionProfile;
@@ -1910,6 +1926,10 @@ function resolvePendingInteractiveRequests(
 ): void {
   for (const [requestId, pending] of threadSession.pendingInteractiveRequests) {
     withdrawInteractiveRequest(threadSession, requestId);
+    if (pending.kind === "mcp_elicitation") {
+      pending.cancel();
+      continue;
+    }
     pending.resolve({
       behavior: "deny",
       interrupt: true,
@@ -2031,7 +2051,7 @@ function buildUserQuestionRequestParams(
 }
 
 function decodePendingInteractiveResponse(
-  pending: PendingInteractiveRequest,
+  pending: PendingToolRequest,
   result: unknown,
 ):
   | { response: ClaudeInteractiveResponse }
@@ -2061,7 +2081,7 @@ function decodePendingInteractiveResponse(
 }
 
 function buildInteractivePermissionResult(
-  pending: PendingInteractiveRequest,
+  pending: PendingToolRequest,
   response: ClaudeInteractiveResponse,
 ): PermissionResult {
   switch (pending.kind) {
@@ -2262,6 +2282,160 @@ function createForwardUserQuestionRequest(
           providerThreadId: args.providerThreadId,
           turnId: null,
           payload,
+        },
+      });
+    });
+}
+
+const CLAUDE_MCP_ELICITATION_KIND = "provider-claude-code/mcp-elicitation";
+
+const requestAnswerResolutionSchema = z.object({
+  kind: z.literal("request_answer"),
+  value: z.unknown(),
+});
+
+type McpElicitationOutcome =
+  | { kind: "answered"; result: ElicitationResult }
+  | { kind: "unanswered"; cause: UnansweredInteractionCause; cancel: boolean };
+
+function mcpElicitationTitle(message: string): string {
+  const title = message.trim();
+  if (title.length <= PLUGIN_INTERACTION_MAX_TITLE_LENGTH) return title;
+  let truncated = "";
+  for (const codePoint of title) {
+    if (
+      truncated.length + codePoint.length >=
+      PLUGIN_INTERACTION_MAX_TITLE_LENGTH
+    )
+      break;
+    truncated += codePoint;
+  }
+  return `${truncated.trimEnd()}…`;
+}
+
+function mcpElicitationOutcome(
+  elicitation: McpElicitation,
+  response: BridgeJsonRpcResponse,
+): McpElicitationOutcome {
+  if ("error" in response) {
+    return {
+      kind: "unanswered",
+      cause: {
+        kind: "runtime-error",
+        message: response.error.message ?? "the interaction failed",
+      },
+      cancel: true,
+    };
+  }
+  const resolution = requestAnswerResolutionSchema.safeParse(response.result);
+  if (!resolution.success) {
+    return {
+      kind: "unanswered",
+      cause: { kind: "unreadable-resolution" },
+      cancel: true,
+    };
+  }
+  try {
+    const result = buildMcpElicitationResult(
+      elicitation,
+      mcpElicitationResponseSchema.parse(resolution.data.value),
+    );
+    return {
+      kind: "answered",
+      result:
+        result.action === "accept" && result.content !== null
+          ? { action: "accept", content: result.content }
+          : { action: result.action },
+    };
+  } catch (error) {
+    return {
+      kind: "unanswered",
+      cause: {
+        kind: "unmappable-answer",
+        detail: error instanceof Error ? error.message : String(error),
+      },
+      cancel: false,
+    };
+  }
+}
+
+function createOnElicitation(threadIdRef: ThreadIdRef): OnElicitation {
+  return (request, { signal }) =>
+    new Promise<ElicitationResult>((resolve, reject) => {
+      const threadId = threadIdRef.current;
+      const attachment = threadAttachments.get(threadId);
+      const threadSession = attachment?.residentSession;
+      if (!threadSession) {
+        reject(new Error("Thread session not found"));
+        return;
+      }
+      if (attachment.closing || threadSession.closing || signal.aborted) {
+        resolve({ action: "cancel" });
+        return;
+      }
+      const elicitation = normalizeMcpElicitation({
+        serverName: request.serverName,
+        message: request.message,
+        mode: request.mode ?? "form",
+        requestedSchema: request.requestedSchema,
+        url: request.url,
+        elicitationId: request.elicitationId,
+      });
+      const requestId = nextInteractiveRequestId();
+      const onAbort = (): void => {
+        if (withdrawInteractiveRequest(threadSession, requestId)) {
+          resolve({ action: "cancel" });
+        }
+      };
+      const settle = (result: ElicitationResult | Error): void => {
+        signal.removeEventListener("abort", onAbort);
+        if (result instanceof Error) {
+          reject(result);
+        } else {
+          resolve(result);
+        }
+      };
+      threadSession.pendingInteractiveRequests.set(requestId, {
+        kind: "mcp_elicitation",
+        cancel: () => settle({ action: "cancel" }),
+        answer: (response) => {
+          const outcome = mcpElicitationOutcome(elicitation, response);
+          if (outcome.kind === "answered") {
+            settle(outcome.result);
+            return;
+          }
+          sendThreadDeltas(threadId, [
+            experimental_unansweredInteractionWarning({
+              cause: outcome.cause,
+              answer: outcome.cancel
+                ? { kind: "value", value: "cancel" }
+                : { kind: "error" },
+            }),
+          ]);
+          settle(
+            outcome.cancel
+              ? { action: "cancel" }
+              : new Error(
+                  experimental_unansweredInteractionErrorMessage(outcome.cause),
+                ),
+          );
+        },
+      });
+      signal.addEventListener("abort", onAbort, { once: true });
+      send({
+        jsonrpc: "2.0",
+        id: requestId,
+        method: BRIDGE_INBOUND_REQUEST_METHODS.interactionRequest,
+        params: {
+          threadId,
+          providerThreadId:
+            threadSession.attachment.providerThreadId ?? threadId,
+          turnId: null,
+          payload: {
+            kind: CLAUDE_MCP_ELICITATION_KIND,
+            title: mcpElicitationTitle(elicitation.message),
+            data: elicitation,
+          },
         },
       });
     });
@@ -2605,6 +2779,7 @@ function attachThreadSession(
     sessionOptions.sessionId = providerThreadId;
   }
   sessionOptions.canUseTool = createCanUseTool(threadIdRef);
+  sessionOptions.onElicitation = createOnElicitation(threadIdRef);
   if (params.dynamicTools && params.dynamicTools.length > 0) {
     const mcpServer = buildBridgeMcpServer(
       params.dynamicTools,
@@ -3082,6 +3257,10 @@ function handleParsedMessage(parsed: unknown): void {
     const pending = threadSession.pendingInteractiveRequests.get(response.id)!;
     threadSession.pendingInteractiveRequests.delete(response.id);
     const threadId = threadSession.attachment.threadIdRef.current;
+    if (pending.kind === "mcp_elicitation") {
+      pending.answer(response);
+      return;
+    }
     if ("error" in response) {
       pending.resolve(
         denyWithoutUser(threadId, pending.itemId, {
