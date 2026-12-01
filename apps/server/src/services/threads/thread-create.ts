@@ -666,11 +666,6 @@ export async function createThreadFromRequest(
         sourceThreadId,
       })
     : null;
-  if (originKind !== null && sourceThread !== null) {
-    assertValidParentThread(deps, {
-      parentThreadId: sourceThread.id,
-    });
-  }
   if (originKind !== null && sourceThread === null) {
     throw new ApiError(
       400,

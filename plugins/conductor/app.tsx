@@ -8,7 +8,7 @@ import {
   type PluginThreadListProps,
 } from "@get-bb/plugin-sdk/app";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { forkToNewWorkspace } from "./app/fork.js";
+import { forkToNewWorkspace, useForkable } from "./app/fork.js";
 import { WorkspaceBreadcrumb } from "./app/header/WorkspaceBreadcrumb.js";
 import { NewChatPage } from "./app/new-chat/NewChatPage.js";
 import {
@@ -127,11 +127,20 @@ export default definePluginApp((app) => {
     id: "fork-to-new-workspace",
     title: "Fork to new workspace",
     icon: "FolderGit",
-    async run(context) {
-      await forkToNewWorkspace(context).catch((error: unknown) =>
-        reportFailure("Could not fork to a new workspace", error),
-      );
-    },
+    experimental_useData: useForkable,
+    experimental_item: (input) =>
+      input.message.role === "assistant" &&
+      input.composer !== null &&
+      input.data
+        ? {
+            label: "Fork to new workspace",
+            async run() {
+              await forkToNewWorkspace(input).catch((error: unknown) =>
+                reportFailure("Could not fork to a new workspace", error),
+              );
+            },
+          }
+        : null,
   });
   app.commands.register({
     id: "run",

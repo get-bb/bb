@@ -331,6 +331,7 @@ export const experimental_ThreadActionsContextMenu = runtimeComponent(
   "experimental_ThreadActionsContextMenu",
 );
 export { experimental_THREAD_ACTION_GROUPS } from "./thread-action-groups.js";
+export { experimental_MESSAGE_ACTION_GROUPS } from "./message-action-groups.js";
 export {
   experimental_THREAD_CONTEXT_SEGMENT_GROUPS,
   experimental_THREAD_INFO_ROW_GROUPS,
@@ -404,6 +405,11 @@ export const experimental_useCodeTheme = runtimeFunction(
 // see docs/api_to_audit.md).
 export const experimental_copyToClipboard = runtimeFunction(
   "experimental_copyToClipboard",
+);
+// bb's Add to chat quoting, for `composer.replace` (experimental — see
+// docs/api_to_audit.md).
+export const experimental_appendQuoteToDraft = runtimeFunction(
+  "experimental_appendQuoteToDraft",
 );
 export const experimental_showErrorToast = runtimeFunction(
   "experimental_showErrorToast",

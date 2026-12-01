@@ -2,6 +2,7 @@ import { useConversationOutline } from "@/lib/conversation-outline";
 import { lazyComponent } from "./lazy-component";
 import { useTimelineViewport } from "@/lib/timeline-viewport";
 import { applicationLinkApprovals } from "./application-url";
+import { appendQuoteToComposerDraft } from "@get-bb/plugin-sdk/internal/composer-handle";
 import { matchesAppShortcutKey } from "@bb/domain";
 import { sliceUtf16Head } from "@bb/text-utils";
 import { searchPickerOptions } from "@bb/fuzzy-match";
@@ -73,7 +74,6 @@ import {
   useActiveComposer,
   useComposerView,
   useEnvironmentProviders,
-  useProviders,
   useRealtime,
   useRealtimeConnectionState,
   useRpc,
@@ -87,6 +87,7 @@ import {
   experimental_useFixedTabTarget,
   experimental_usePanelTabs,
 } from "./plugin-sdk-hooks";
+import { useProviders } from "./provider-directory-state";
 import { useAppNavigationHost } from "./app-navigation-host";
 import { useThreadRequests } from "./thread-requests";
 import {
@@ -108,6 +109,7 @@ import { useExperiment } from "./plugin-experiments";
 import {
   experimental_PluginRpcCallError,
   experimental_THREAD_ACTION_GROUPS,
+  experimental_MESSAGE_ACTION_GROUPS,
   experimental_THREAD_CONTEXT_SEGMENT_GROUPS,
   experimental_THREAD_INFO_ROW_GROUPS,
   experimental_THREAD_INFO_SECTION_GROUPS,
@@ -262,6 +264,7 @@ export const pluginSdkAppImplementation = {
   experimental_ThreadActionsContextMenu: ThreadActionsContextMenu,
   experimental_PluginRpcCallError,
   experimental_THREAD_ACTION_GROUPS,
+  experimental_MESSAGE_ACTION_GROUPS,
   experimental_THREAD_CONTEXT_SEGMENT_GROUPS,
   experimental_THREAD_INFO_ROW_GROUPS,
   experimental_THREAD_INFO_SECTION_GROUPS,
@@ -288,6 +291,7 @@ export const pluginSdkAppImplementation = {
   experimental_useProviders: useProviders,
   experimental_useCodeTheme: useCodeTheme,
   experimental_copyToClipboard: copyToClipboard,
+  experimental_appendQuoteToDraft: appendQuoteToComposerDraft,
   experimental_showErrorToast: showMutationErrorToast,
   experimental_saveFile: saveFile,
 } satisfies PluginSdkApp;

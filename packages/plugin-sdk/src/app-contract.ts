@@ -1716,6 +1716,14 @@ export interface PluginCodeThemeState {
 export interface ExperimentalClipboardContent {
   text: string;
   html?: string;
+  /**
+   * An image to copy with the text, such as one of
+   * `ThreadChatMessageReference.experimental_imageUrls`. bb fetches it and
+   * writes it as PNG beside the text, plus HTML holding both, in place of
+   * `html`. The copy fails, writing nothing, when the image cannot be
+   * fetched or written; bb Desktop accepts only same-origin http(s) images.
+   */
+  imageUrl?: string;
 }
 
 /**
@@ -3999,6 +4007,28 @@ export interface ThreadChatMessageReference {
    * which can differ from the acceptance sequence in `sourceSeqEnd`.
    */
   experimental_messageSeq: number;
+  /**
+   * False while the message can still change: an assistant message that is
+   * still streaming, or a user message whose request is still pending (queued
+   * or not yet accepted). bb's Copy link waits for true. Experimental: see
+   * docs/api_to_audit.md.
+   */
+  experimental_settled: boolean;
+  /**
+   * The files the user attached to the message, in the shape
+   * `PluginComposerApi.replace` takes, so they can be added to a draft as
+   * bb's Add to chat does with `experimental_appendQuoteToDraft`. Empty for
+   * assistant messages and for messages with only remote images.
+   * Experimental: see docs/api_to_audit.md.
+   */
+  experimental_attachments: readonly ComposerAttachment[];
+  /**
+   * The URLs bb displays the message's images from, in display order, without
+   * videos. Pass one to `experimental_copyToClipboard` as `imageUrl` to copy
+   * it, as bb's Copy does with the first. Experimental: see
+   * docs/api_to_audit.md.
+   */
+  experimental_imageUrls: readonly string[];
 }
 
 /** Stable identity and creation time of one rendered conversation message. */
@@ -4045,6 +4075,113 @@ export interface ExperimentalMessageMetadataRegistration {
 
 /** A timeline a `messageAction` can show in; see {@link PluginMessageActionRegistration.experimental_surfaces}. */
 export type ExperimentalMessageActionSurface = "thread-view" | "embedded-chat";
+
+/**
+ * Where a `messageAction`'s `experimental_item` shows; see
+ * {@link PluginMessageActionRegistration.experimental_placement}. The
+ * text-selection menu has its own `experimental_selectionItem`.
+ *
+ * - `"inline"`: an icon button in the message's action row. When the row is
+ *   too narrow for every inline action, the ones that do not fit move into
+ *   the row's overflow ("…") menu as one block, in row order, placed where
+ *   the row's first inline action sorts among the menu actions. On compact
+ *   screens the menu lists every inline action, and on touch screens every
+ *   message but the latest shows only the menu.
+ * - `"menu"`: a row in the overflow menu only.
+ */
+export type ExperimentalMessageActionPlacement = "inline" | "menu";
+
+/**
+ * The control the user activated to run a message action: an inline
+ * `"button"` in the action row, a `"menu"` row in the overflow menu, or a
+ * button in the `"selection"` menu.
+ */
+export type ExperimentalMessageActionInvocation =
+  | "button"
+  | "menu"
+  | "selection";
+
+/**
+ * What a `messageAction`'s `experimental_useData` receives: the thread whose
+ * timeline shows the action. Experimental: see docs/api_to_audit.md.
+ */
+export interface ExperimentalMessageActionDataInput {
+  threadId: string;
+}
+
+/**
+ * What a `messageAction`'s `experimental_item` receives for one message.
+ * `composer` is the composer of the message's thread on this surface, or
+ * the inline editor of that thread's queued message while the user edits
+ * one, or null when the surface has none, as in a `ThreadChat` with
+ * `variant: "timeline"`; bb's Add to chat quotes into it with
+ * `experimental_appendQuoteToDraft`. Experimental: see docs/api_to_audit.md.
+ */
+export interface ExperimentalMessageActionItemInput<
+  Data,
+> extends ExperimentalPluginActionContext {
+  message: ThreadChatMessageReference;
+  /**
+   * Opens bb's inline editor on this user message, as bb's Edit does;
+   * sending the edit rewinds the thread to it. Null unless this is a user
+   * message the user typed, sent on its own (not grouped with others),
+   * accepted, and without remote images, and the thread can be edited now:
+   * it has a composer here, its provider supports editing, no question or
+   * approval is pending, no send is in flight, and no other message is
+   * being edited.
+   */
+  requestEdit: (() => void) | null;
+  /** What `experimental_useData` last returned; undefined without it. */
+  data: Data;
+}
+
+/**
+ * What a `messageAction`'s `experimental_selectionItem` receives: the
+ * message's {@link ExperimentalMessageActionItemInput} plus the text the
+ * user highlighted in it. Experimental: see docs/api_to_audit.md.
+ */
+export interface ExperimentalMessageActionSelectionInput<
+  Data,
+> extends ExperimentalMessageActionItemInput<Data> {
+  selection: {
+    /** The exact text the user highlighted. */
+    text: string;
+    /**
+     * The selection as the Markdown source it was rendered from (code
+     * spans, emphasis and lists keep their syntax), which bb's Add to chat
+     * quotes; `text` when bb cannot map the selection to its source.
+     */
+    markdown: string;
+  };
+}
+
+/** What an evaluated message action's `run` receives. */
+export interface ExperimentalMessageActionRunInput {
+  invokedFrom: ExperimentalMessageActionInvocation;
+  /**
+   * Confirms the action succeeded, as bb's Copy does: an inline button shows
+   * a check mark for 2 seconds and ignores clicks meanwhile. Does nothing when
+   * the action ran from a menu.
+   */
+  confirm(): void;
+}
+
+/**
+ * One evaluated message action: what a registration shows on one message
+ * or selection. Experimental: see docs/api_to_audit.md.
+ */
+export interface ExperimentalMessageAction {
+  label: string;
+  /** Defaults to the registration's `icon`. */
+  icon?: BbIconName;
+  /** Shows the action greyed out and ignores activation. */
+  disabled?: boolean;
+  /**
+   * Runs when the user activates the action. Errors (sync or async) are
+   * contained and logged; they never break the timeline.
+   */
+  run(input: ExperimentalMessageActionRunInput): void | Promise<void>;
+}
 
 /**
  * bb's own Archive and Delete flows, the ones its thread menus and selection
@@ -4112,7 +4249,10 @@ export interface ExperimentalComposerActionContext extends ExperimentalPluginAct
   composer: PluginComposerApi;
 }
 
-/** Context handed to a `messageAction`'s `run`. */
+/**
+ * Context handed to a `messageAction`'s `run` in the original, run-only
+ * form of the registration.
+ */
 export interface PluginMessageActionContext extends ExperimentalPluginActionContext {
   /** The thread whose timeline surfaced the action. */
   threadId: string;
@@ -4132,14 +4272,35 @@ export interface PluginMessageActionContext extends ExperimentalPluginActionCont
 
 /**
  * An action on chat messages in every thread timeline, including embedded
- * `ThreadChat` timelines unless `experimental_surfaces` narrows it: an icon
- * button in the per-message action bar (user and assistant messages) and an
- * entry in the assistant-message text-selection menu. Host-rendered chrome —
- * the plugin supplies title, icon, and `run` behavior only. Resolved icon
- * names take precedence over plugin branding; omitted or unknown names fall
- * back to branding.
+ * `ThreadChat` timelines unless `experimental_surfaces` narrows it.
+ * Host-rendered chrome. bb's own Copy link, Copy, Edit, Add to chat and Fork
+ * are registrations of this same shape. Generated messages (from
+ * automations, other threads or bb itself) show no actions.
+ *
+ * The registration takes one of two forms:
+ *
+ * - `experimental_item` and/or `experimental_selectionItem`, the model
+ *   `experimental_threadAction` uses. `experimental_useData({ threadId })` is a
+ *   React hook bb calls once per timeline on screen, with that timeline's
+ *   thread, never per message; it runs while the timeline is mounted. Read
+ *   thread and plugin state there and return only what `experimental_item`
+ *   needs: every message's actions are derived again whenever any
+ *   registration's value changes. bb's Fork reads `experimental_useThread`
+ *   and `experimental_useProviders` and returns whether the thread can fork.
+ *   `experimental_item` is pure and synchronous: it derives the action for
+ *   one message from that message and `data`, closing over
+ *   everything `run` needs, or returns null to leave it off the message.
+ *   bb calls it while rendering each message. `experimental_selectionItem`
+ *   does the same for text the user selects in an assistant message. A
+ *   throw from any of them drops this registration and is logged.
+ *   Experimental: see docs/api_to_audit.md.
+ * - `run` alone: an icon button in the action row of every user and
+ *   assistant message and a button in the selection menu, labelled `title`.
+ *
+ * Resolved icon names take precedence over plugin branding; omitted or
+ * unknown names fall back to branding.
  */
-export interface PluginMessageActionRegistration {
+export interface PluginMessageActionRegistration<Data = undefined> {
   /** Unique within the plugin; letters, digits, `-`, `_`. */
   id: string;
   /** Tooltip / menu label for the action. */
@@ -4152,11 +4313,54 @@ export interface PluginMessageActionRegistration {
    */
   experimental_surfaces?: readonly ExperimentalMessageActionSurface[];
   /**
-   * Runs when the user activates the action. Errors (sync or async) are
-   * contained and logged; they never break the timeline.
+   * Where `experimental_item` shows (see
+   * {@link ExperimentalMessageActionPlacement}); defaults to `"inline"`.
+   * Experimental: see docs/api_to_audit.md.
    */
-  run(context: PluginMessageActionContext): void | Promise<void>;
+  experimental_placement?: ExperimentalMessageActionPlacement;
+  /**
+   * The action row, its overflow menu and the selection menu sort by
+   * `experimental_group` (string compare; unset sorts after every group),
+   * then by `experimental_order` within a group (ascending; unset sorts
+   * last), then by registration order, with bb's own first on a tie. Groups
+   * only order actions; the menus draw no separator between them. bb's groups
+   * are {@link PluginSdkApp.experimental_MESSAGE_ACTION_GROUPS}; any other
+   * string is a group of its own, placed where it sorts. Experimental: see
+   * docs/api_to_audit.md.
+   */
+  experimental_group?: string;
+  /** See `experimental_group`. Experimental: see docs/api_to_audit.md. */
+  experimental_order?: number;
+  /** See the registration's description. Experimental: see docs/api_to_audit.md. */
+  experimental_useData?(input: ExperimentalMessageActionDataInput): Data;
+  /** See the registration's description. Experimental: see docs/api_to_audit.md. */
+  experimental_item?(
+    input: ExperimentalMessageActionItemInput<Data>,
+  ): ExperimentalMessageAction | null;
+  /** See the registration's description. Experimental: see docs/api_to_audit.md. */
+  experimental_selectionItem?(
+    input: ExperimentalMessageActionSelectionInput<Data>,
+  ): ExperimentalMessageAction | null;
+  /**
+   * The run-only form: runs when the user activates the action. Not
+   * allowed with `experimental_item` or `experimental_selectionItem`.
+   * Errors (sync or async) are contained and logged; they never break the
+   * timeline.
+   */
+  run?(context: PluginMessageActionContext): void | Promise<void>;
 }
+
+/**
+ * A message action for one `ThreadChat` instance (see
+ * {@link ThreadChatProps.experimental_messageActions}): a registration in
+ * the item form without `experimental_surfaces` or `experimental_useData`,
+ * since it can read the rendering component's state directly.
+ * Experimental: see docs/api_to_audit.md.
+ */
+export type ExperimentalThreadChatMessageAction = Omit<
+  PluginMessageActionRegistration,
+  "experimental_surfaces" | "experimental_useData" | "run"
+>;
 
 /**
  * Current context for palette and keyboard command invocations. `navigate`
@@ -4643,7 +4847,9 @@ export interface PluginAppSlots {
   experimental_codeFenceRenderer(
     registration: ExperimentalCodeFenceRendererRegistration,
   ): void;
-  messageAction(registration: PluginMessageActionRegistration): void;
+  messageAction<Data = undefined>(
+    registration: PluginMessageActionRegistration<Data>,
+  ): void;
   /** Register React message metadata. Experimental: see docs/api_to_audit.md. */
   experimental_messageMetadata(
     registration: ExperimentalMessageMetadataRegistration,
@@ -5442,31 +5648,6 @@ export type ExperimentalComposerSubmitOptions = ComposerSubmitOptions;
 // ---------------------------------------------------------------------------
 
 /**
- * A consumer-supplied action on the messages of one `ThreadChat` instance,
- * rendered in the embedded timeline's per-message action bar alongside the
- * native and slot-registered `messageAction` actions. Unlike the
- * `messageAction` slot this is scoped to the rendering component, not
- * registered globally.
- */
-export interface ThreadChatMessageAction {
-  /** Unique within this ThreadChat instance; letters, digits, `-`, `_`. */
-  id: string;
-  /** Tooltip / menu label for the action. */
-  title: string;
-  icon?: BbIconName;
-  /**
-   * Message roles the action applies to. Omitted = both user and assistant
-   * messages.
-   */
-  roles?: readonly ("user" | "assistant")[];
-  /**
-   * Runs when the user activates the action. Errors (sync or async) are
-   * contained and logged; they never break the timeline.
-   */
-  run(message: ThreadChatMessageReference): void | Promise<void>;
-}
-
-/**
  * Props of the host-owned `ThreadChat` component — one thread's chat
  * (timeline, and for the composer variants the full send/queue/draft
  * engine), rendered by the BB app inside a plugin slot. This is the
@@ -5503,10 +5684,14 @@ export interface ThreadChatProps {
   /** Rendered above the conversation, scrolling with it. */
   leadingContent?: ReactNode;
   /**
-   * Actions rendered in this instance's per-message action bar (see
-   * {@link ThreadChatMessageAction}).
+   * Message actions for this instance only (see
+   * {@link ExperimentalThreadChatMessageAction}), validated and shown like
+   * `slots.messageAction` registrations (ids must be unique within the
+   * list); in ties of `experimental_order` they follow every registered
+   * action. They run with the rendering plugin's context. Experimental: see
+   * docs/api_to_audit.md.
    */
-  messageActions?: readonly ThreadChatMessageAction[];
+  experimental_messageActions?: readonly ExperimentalThreadChatMessageAction[];
 }
 
 // ---------------------------------------------------------------------------
@@ -6661,6 +6846,18 @@ export interface PluginSdkApp {
     readonly lifecycle: "4_lifecycle";
   };
   /**
+   * bb's message action groups, for a `messageAction` that joins one: `copy`
+   * (Copy link, Copy), `edit` (Edit), `compose` (Add to chat, in the row menu
+   * and the selection menu) and `branch` (Fork into new thread). Experimental:
+   * see docs/api_to_audit.md.
+   */
+  experimental_MESSAGE_ACTION_GROUPS: {
+    readonly copy: "1_copy";
+    readonly edit: "2_edit";
+    readonly compose: "3_compose";
+    readonly branch: "4_branch";
+  };
+  /**
    * bb's thread context segment groups, for an
    * `experimental_threadContextSegment` that joins one: `thread` (Parent
    * thread) and `git` (Changed files). They hold the same values as
@@ -6953,6 +7150,20 @@ export interface PluginSdkApp {
   experimental_copyToClipboard(
     content: ExperimentalClipboardContent,
   ): Promise<boolean>;
+  /**
+   * bb's Add to chat quoting: returns `draft` with `text` appended as a `> `
+   * blockquote on its own lines and every attachment in `attachments` whose
+   * path the draft does not hold yet. Blank text adds no quote, and the
+   * draft comes back unchanged when nothing is added. Pure; pass it to
+   * `composer.replace`, as bb's own Add to chat does:
+   * `composer.replace((current) => experimental_appendQuoteToDraft(current, text))`.
+   * Experimental: see docs/api_to_audit.md.
+   */
+  experimental_appendQuoteToDraft(
+    draft: ComposerDraftSnapshot,
+    text: string,
+    attachments?: readonly ComposerAttachment[],
+  ): ComposerDraftSnapshot;
   /**
    * Shows the error toast bb's own actions show when a request fails. A plain
    * function, callable from components, action callbacks, and command

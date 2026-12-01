@@ -1,6 +1,7 @@
 export { definePluginApp } from "@/lib/plugin-app-definition";
 export { lazyComponent as experimental_lazy } from "@/lib/lazy-component";
 export { copyToClipboard as experimental_copyToClipboard } from "@/lib/clipboard";
+export { appendQuoteToComposerDraft as experimental_appendQuoteToDraft } from "@get-bb/plugin-sdk/internal/composer-handle";
 export { showMutationErrorToast as experimental_showErrorToast } from "@/lib/mutation-errors";
 export {
   ThreadTitle as experimental_ThreadTitleText,
@@ -35,6 +36,7 @@ export {
   experimental_useAppPanel,
   experimental_usePanelTabs,
 } from "@/lib/plugin-sdk-hooks";
+export { useProviders as experimental_useProviders } from "@/lib/provider-directory-state";
 export { useSidebarThreadActions as experimental_useSidebarThreadActions } from "@/lib/plugin-sidebar-hooks";
 export { ProviderIcon as experimental_ProviderIcon } from "@/components/plugin/ProviderIcon";
 export { useThreadStorageFilesState as experimental_useThreadStorageFiles } from "@/lib/thread-storage-files-state";

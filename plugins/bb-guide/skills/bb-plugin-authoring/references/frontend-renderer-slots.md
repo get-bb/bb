@@ -225,26 +225,66 @@ message, Original }` — render fenced code blocks of chosen languages in
   independently. Text streaming does not update this context, and windowed-out
   rows unmount the component. See the Plugin Guide message metadata card for the
   public contract and examples.
-- `messageAction` → an action on chat messages: an icon button in the
-  per-message action bar (user and assistant messages) and an entry in the
-  assistant-message text-selection menu, in bb's thread view and in embedded
-  `ThreadChat`. `experimental_surfaces` limits it to `"thread-view"` and/or
-  `"embedded-chat"` (omitted = both); an empty or unknown list fails
-  registration. Host-rendered chrome, no plugin
-  component — registration: `{ id, title, icon?, experimental_surfaces?, run }`. Activating it calls
-  `run(context)` with `{ threadId, message, selectedText?, composer }` plus the
-  [callback context](frontend-hooks-and-ui.md#callback-context)
-  `{ sdk, navigate, panel }`:
-  `message` is a narrow stable reference
-  `{ id, threadId, role: "user" | "assistant", text, sourceSeqEnd, experimental_messageSeq }` (never
-  an internal timeline row); `experimental_messageSeq` is the recorded message
-  sequence used by `?msg=`, `sdk.threads.message`, and `bb thread log --message`,
-  while `sourceSeqEnd` anchors provider-history forks; `selectedText` is present only for
-  selection-menu invocations and holds the exact highlighted text; and
-  `navigate` and `panel` act on that thread view (terminals,
-  files and URLs open in its side panel). Errors from `run` (sync or
-  async) are contained and
-  logged, never breaking the timeline.
+- `messageAction` → an action on chat messages, in bb's thread view and in
+  embedded `ThreadChat`. bb's own Copy, Edit, Copy link, Add to chat and Fork
+  are registrations of this shape. Host-rendered chrome, no plugin component.
+  It follows `experimental_threadAction`'s model — registration: `{ id,
+title, icon?, experimental_surfaces?, experimental_placement?,
+experimental_group?, experimental_order?, experimental_useData?, experimental_item?,
+experimental_selectionItem? }`. `experimental_useData({ threadId })` is a
+  React hook bb calls once per timeline on screen, with that timeline's
+  thread, while the timeline is mounted. Read the thread
+  (`experimental_useThread(threadId)`) and plugin state there and return
+  only what `item` needs: every message's actions are derived again when any
+  `useData` value changes. bb's Fork returns one boolean: whether the thread
+  has an environment, is not archived and its provider supports forking. `experimental_item(input)` is pure
+  and synchronous, called per message while rendering: return null to leave
+  the message without the action, or `{ label, icon?, disabled?, run }`,
+  closing over what `run` needs. `experimental_selectionItem(input)` does the
+  same for text selected in an assistant message; its input adds
+  `selection: { text, markdown }` (`markdown` is the selection's Markdown
+  source, which bb's Add to chat quotes). The item input is the
+  [callback context](frontend-hooks-and-ui.md#callback-context) plus
+  `{ message, composer, requestEdit, data }`; `message.threadId` is the
+  timeline's thread.
+  `experimental_placement` puts the item `"inline"` (default; an icon button
+  that overflows into the "…" menu) or in the `"menu"` only.
+  `experimental_surfaces` limits it to `"thread-view"` and/or
+  `"embedded-chat"`. Every list sorts by `experimental_group` (unset sorts
+  after every group), then `experimental_order` within it (ascending; unset
+  last), then registration order with bb's own first, as thread actions do;
+  groups draw no separator. Join one of bb's groups with
+  `experimental_MESSAGE_ACTION_GROUPS` (`copy`: Copy link 10, Copy 20;
+  `edit`: Edit 10; `compose`: Add to chat 10; `branch`: Fork 10). Inline
+  actions that do not fit join the overflow menu as one block where the row's
+  first inline action sorts. `run({ invokedFrom, confirm })` gets `"button"`,
+  `"menu"` or `"selection"`; call `confirm()` to show a check mark on an
+  inline button (it does nothing from a menu).
+  `message` is a narrow stable reference `{ id, threadId, role, text,
+sourceSeqEnd, experimental_messageSeq, experimental_settled,
+experimental_attachments, experimental_imageUrls }` (never an internal
+  timeline row): `experimental_messageSeq` is the sequence `?msg=`,
+  `sdk.threads.message` and `bb thread log --message` use, `sourceSeqEnd`
+  anchors provider-history forks, and `experimental_settled` is false while
+  the message streams or its request is pending. `requestEdit` opens bb's
+  inline sent-message editor, null when bb would not offer Edit there. bb's
+  Fork is `sdk.threads.fork({ sourceThreadId: message.threadId,
+sourceSeqEnd: message.sourceSeqEnd, origin: "app" })` then
+  `navigate.toThread(fork.id)`, offered on assistant messages when
+  `composer` is set and its `useData` value is true. `composer` is
+  the message's thread composer on this surface (or the inline editor of one
+  of its queued messages while open), else null; bb's Add to chat is
+  `composer.replace((d) => experimental_appendQuoteToDraft(d, text,
+attachments))` then `composer.focus()`. `experimental_appendQuoteToDraft(draft,
+text, attachments?)` (from `@get-bb/plugin-sdk/app`) is pure: it returns the
+  draft with `text` appended as a `> ` blockquote on its own lines and each
+  attachment the draft lacks (by path) added. A throw from `useData`, `item` or
+  `selectionItem` drops the registration and is logged; errors from `run`
+  (sync or async) are contained and logged, never breaking the timeline.
+  The original form `{ id, title, icon?, experimental_surfaces?, run }` still
+  works: an inline button on every user and assistant message and a
+  selection-menu button, with `run({ threadId, message, selectedText?,
+composer })` plus the callback context.
 - `app.commands.register` → a row in bb's quick palette (Mod+Shift+P), listed
   under "Plugins" beside bb's own commands. Host-rendered chrome, no plugin
   component — registration: `{ id, title, defaultShortcut?, experimental_keyScope?, isAvailable?, run }`. Both callbacks

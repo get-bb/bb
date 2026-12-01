@@ -474,15 +474,17 @@ function ThreadChatPage({ subPath }: PluginNavPanelProps) {
       focusRequest={2}
       className="demo-chat"
       leadingContent={<div>Replying to something earlier</div>}
-      messageActions={[
+      experimental_messageActions={[
         {
           id: "send-to-main",
           title: "Send to main thread",
           icon: "ArrowTurnBackward",
-          roles: ["assistant"],
-          run: (message) => {
-            messageActionRuns.push(message);
-          },
+          experimental_item: ({ message }) => ({
+            label: "Send to main thread",
+            run: () => {
+              messageActionRuns.push(message);
+            },
+          }),
         },
       ]}
     />
@@ -1349,15 +1351,12 @@ describe("loadPluginApp", () => {
     await expect(
       loadPluginApp(
         definePluginApp((builder) => {
-          builder.slots.messageAction({
-            id: "no-run",
-            title: "No run",
-            // @ts-expect-error deliberately invalid: run is required
-            run: undefined,
-          });
+          builder.slots.messageAction({ id: "no-run", title: "No run" });
         }),
       ),
-    ).rejects.toThrow('slots.messageAction: "run" must be a function');
+    ).rejects.toThrow(
+      'slots.messageAction: needs "experimental_item" and/or "experimental_selectionItem", or "run" alone',
+    );
     await expect(
       loadPluginApp(
         definePluginApp((builder) => {
@@ -1517,7 +1516,7 @@ describe("loadPluginApp", () => {
       toggleTab: () => true,
       close: () => true,
     });
-    await app.messageActions[0]!.run({
+    await app.messageActions[0]!.run!({
       ...makeActionContext({ panel }),
       threadId: "thr_main",
       message: {
@@ -1527,6 +1526,9 @@ describe("loadPluginApp", () => {
         text: "An answer.",
         sourceSeqEnd: 12,
         experimental_messageSeq: 12,
+        experimental_settled: true,
+        experimental_attachments: [],
+        experimental_imageUrls: [],
       },
       selectedText: "answer",
       composer: null,
@@ -1582,15 +1584,17 @@ describe("loadPluginApp", () => {
     expect(stub.className).toBe("demo-chat");
   });
 
-  it("renders leadingContent and drives messageActions through the stub", () => {
+  it("renders leadingContent and drives experimental_messageActions through the stub", () => {
     const chatPanel = app.navPanels.find((panel) => panel.id === "chat")!;
     const slot = renderSlot(chatPanel, { subPath: "thr_42" });
     expect(
       slot.getByTestId("bb-thread-chat-leading-content").textContent,
     ).toContain("Replying to something earlier");
 
-    const action = slot.getByTestId("bb-thread-chat-action-send-to-main");
-    expect(action.getAttribute("data-roles")).toBe("assistant");
+    const action = slot.getByTestId(
+      "bb-thread-chat-experimental-action-send-to-main",
+    );
+    expect(action.textContent).toBe("Send to main thread");
     fireEvent.click(action);
     expect(messageActionRuns).toEqual([
       {
@@ -1600,6 +1604,9 @@ describe("loadPluginApp", () => {
         text: "test message text",
         sourceSeqEnd: 1,
         experimental_messageSeq: 1,
+        experimental_settled: true,
+        experimental_attachments: [],
+        experimental_imageUrls: [],
       },
     ]);
   });

@@ -414,6 +414,120 @@ Before stabilizing, decide whether surfaces should instead follow panel
 capability (whether the surface's panel can host the tab the action opens), and
 whether more surfaces (New thread previews, plugin documents) need names.
 
+## Message action items, data, placement, groups, order and bb's message flows (`@get-bb/plugin-sdk/app`)
+
+Requires SDK 0.6.215.
+
+`app.slots.messageAction` registrations take the model
+`experimental_threadAction` uses. `experimental_useData({ threadId })` is a
+React hook bb calls once per mounted timeline with that timeline's thread
+(`MessageActionCollectors`,
+`apps/app/src/components/plugin/MessageActionCollectors.tsx`, mounted by
+`ThreadTimelineRows`, which keeps the collected values in its own state). It
+runs only while the timeline is mounted, and two timelines showing the same
+thread each run it. A registration with `useData` stays off a timeline's
+messages until its first value is published there. Thread facts come from
+`experimental_useThread(threadId)` inside `useData`, not from the item input:
+the timeline passes the collected values through their own context, so only a
+changed `useData` value re-renders the message rows, and a registration that
+returns a narrow value (bb's Fork returns a boolean) keeps thread bookkeeping
+updates such as `lastReadAt` from reaching them.
+`experimental_item(input)` is pure and synchronous, called per message while
+rendering; it returns null or an `ExperimentalMessageAction`
+(`{ label, icon?, disabled?, run({ invokedFrom, confirm }) }`) closing over what `run`
+needs. `experimental_selectionItem(input)` does the same for the
+assistant-text selection menu, its input adding `selection: { text, markdown }`.
+The item input (`ExperimentalMessageActionItemInput`) is the callback context
+plus `message` (whose `threadId` is the timeline's thread; a fork copies its
+source's history into itself), the thread's `composer` on this surface,
+`requestEdit` (bb's inline sent-message editor, null when bb would not offer
+Edit; a request because that editor has no public API) and `data`.
+`experimental_placement` is `"inline"` (default) or `"menu"`.
+The row, its overflow menu and the selection menu sort by `experimental_group`
+(string compare; unset sorts after every group), then `experimental_order`
+within the group (ascending; unset sorts last), then registration order with
+bb's own first on a tie: the rule `experimental_threadAction` uses with its
+`group` and `order`. `experimental_group` is optional here, unlike every other
+slot's `group`, because `slots.messageAction` is a stable slot whose run-only
+form predates groups. Groups only order actions; the menus draw no separator.
+`experimental_MESSAGE_ACTION_GROUPS` exports bb's groups: `copy` (Copy link
+10, Copy 20), `edit` (Edit 10), `compose` (Add to chat 10, in the row menu and
+the selection menu) and `branch` (Fork 10). `run` calls `confirm()` to show a check mark on an
+inline button for 2 seconds (bb's Copy does after a successful copy);
+`confirm()` does nothing when the action ran from a menu. A throw or a malformed result from `item` or
+`selectionItem` hides the action and logs once per registration; a throw from
+`useData` unmounts its collector and drops the registration from that
+timeline. Validation lives
+in `collectMessageActionRegistration`
+(`packages/plugin-sdk/src/internal/plugin-app-registration-collector.ts`),
+which fills every default once.
+
+The original run-only form (`{ id, title, icon?, experimental_surfaces?, run }`
+with `PluginMessageActionContext`) still works and shows where it always did:
+inline on every user and assistant message and in the selection menu.
+`buildMessageActions` (`apps/app/src/lib/plugin-message-actions.ts`) adapts it
+into an item; a registration mixing `run` with `experimental_item` or
+`experimental_selectionItem` fails registration.
+
+`ThreadChatMessageReference` gains `experimental_settled`,
+`experimental_attachments` (as `ComposerAttachment`s) and
+`experimental_imageUrls`. `ExperimentalClipboardContent.imageUrl` copies an
+image with the text through bb's own image clipboard writer.
+
+`ThreadChatProps.experimental_messageActions` takes
+`ExperimentalThreadChatMessageAction`s for one embedded chat: the item form
+without `experimental_surfaces` or `experimental_useData` (the rendering
+component can read its own state), validated by
+`collectThreadChatMessageAction` and resolved, filtered and ordered with the
+registered ones. It replaces `ThreadChatProps.messageActions`
+(`ThreadChatMessageAction`, with `roles` and `run(message)`), which is gone
+from the types and docs. Compiled plugins that still pass it keep working:
+`PluginThreadChat` adapts each entry into an inline item that returns null
+outside its roles (`collectThreadChatMessageActions` in
+`apps/app/src/lib/plugin-message-actions.ts`) and warns once per plugin.
+
+bb's Fork into new thread is `sdk.threads.fork({ sourceThreadId,
+sourceSeqEnd, origin: "app" })` then `navigate.toThread`, so a plugin forks
+exactly as bb does. Its `useData` reads `experimental_useThread` and
+`experimental_useProviders` and returns whether the thread has an
+environment, is not archived and its provider declares `supportsFork`; its
+`item` offers Fork on assistant messages when that is true and the surface
+has a composer. The fork route makes the same checks and also requires the
+source environment to be ready. A fork is a top-level
+thread, so the server no longer applies the child-nesting depth cap to fork
+sources (`createThreadFromRequest`,
+`apps/server/src/services/threads/thread-create.ts`), and Fork is never shown
+disabled. The fork route takes the source's next-turn model and
+reasoning level, and a visible fork also its section and pin (a hidden fork,
+such as Side chat's, has no sidebar place), and the plugin-bound `fork` puts the new
+thread in the app's cache before the caller navigates. bb's Add to chat is
+`composer.replace` with `experimental_appendQuoteToDraft` (below), then
+`composer.focus()`.
+
+Core callers: bb's Copy link, Copy, Edit, Add to chat (an `item` and a
+`selectionItem` registration) and Fork are item registrations in
+`apps/app/src/core-contributions/message-actions.ts`, collected with the
+plugin registrations in `apps/app/src/lib/plugin-slots.ts` and resolved for
+every surface by `buildMessageActions`. The action row (`MessageActionBar`)
+and the selection menu (`TimelineSelectionMenu`) render only that resolved
+list. First-party plugin callers: Side chat ("Reply in side chat" is an
+assistant-only `item` and `selectionItem`; "Send to main thread" uses
+`experimental_messageActions`) and Conductor ("Fork to new workspace" is an
+assistant-only `item` with the same fork checks as bb's Fork in its own
+`experimental_useData`; its `run` reads the source thread with
+`sdk.threads.get`).
+
+Inline actions that do not fit the row join its overflow menu as one block,
+in row order, where the row's first inline action sorts among the menu
+actions. That keeps an ungrouped plugin action's overflow row between bb's
+Copy link and Add to chat, as before.
+
+Decided and kept: overflowed inline actions join the menu as one block rather
+than each taking its own sorted place, so the menu continues the row; a plugin
+that needs a fixed menu position uses `experimental_placement: "menu"`. The
+overflow menu draws no separators between groups. Generated messages
+(automations, other threads, bb) get no actions.
+
 ## `app.commands.register`
 
 Unprefixed by explicit request. Registers frontend commands
@@ -3050,6 +3164,30 @@ Docs: `frontend-hooks-and-ui.md`.
    marketplace audit found it in 22 repositories, which feed it to Monaco,
    Shiki and terminal renderers. Confirm the payload serves the terminal
    engines before the prefix drops.
+
+## `app.experimental_appendQuoteToDraft` (`@get-bb/plugin-sdk/app`)
+
+A pure function, `(draft, text, attachments?) => ComposerDraftSnapshot`:
+bb's Add to chat quoting. It appends `text` to the draft as a `> ` blockquote
+on its own lines (blank text adds nothing, blank lines between quoted blocks
+collapse) and adds each attachment whose path the draft does not hold yet,
+returning the same draft when nothing changes. Plugins pass it to
+`composer.replace`.
+
+**Core callers.** The implementation is `appendQuoteAndAttachmentsToDraft` in
+`packages/plugin-sdk/src/internal/composer-draft-transforms.ts`, the only copy:
+bb's message Add to chat (`apps/app/src/core-contributions/message-actions.ts`,
+through this export), the diff, file-preview and terminal selection Add to
+chat (`useThreadComposerAddToChat` in `ThreadScreen.tsx`), root compose's
+quote (`RootComposeView.tsx`) and the deprecated `composer.addQuote`. The test
+harness runs the same function.
+
+Docs: `frontend-renderer-slots.md`.
+
+**Audit before stabilizing.** Whether the quote should carry a source link or
+mention back to the quoted message, whether the attachment merge should
+consider names as well as paths, and whether a cursor-position variant is
+needed beside the append-at-end one.
 
 ## `app.experimental_copyToClipboard` (`@get-bb/plugin-sdk/app`)
 

@@ -23,6 +23,8 @@ import type {
   ExperimentalComposerCommandRegistration,
   PluginComposerScope,
   PluginMessageActionRegistration,
+  ExperimentalMessageActionPlacement,
+  ExperimentalThreadChatMessageAction,
   ExperimentalMessageActionSurface,
   ExperimentalMessageMetadataRegistration,
   PluginMessageDirectiveRegistration,
@@ -343,11 +345,147 @@ export type CollectedPluginCommandRegistration =
     });
 
 export type CollectedPluginMessageActionRegistration = Omit<
-  PluginMessageActionRegistration,
-  "experimental_surfaces"
+  PluginMessageActionRegistration<unknown>,
+  "experimental_surfaces" | "experimental_placement"
 > & {
   experimental_surfaces: readonly ExperimentalMessageActionSurface[];
+  experimental_placement: ExperimentalMessageActionPlacement;
 };
+
+function collectMessageActionPlacement(
+  kind: string,
+  value: unknown,
+): ExperimentalMessageActionPlacement {
+  if (value === undefined) return "inline";
+  if (value !== "inline" && value !== "menu") {
+    throw new Error(
+      `${kind}: "experimental_placement" must be "inline" or "menu" when set, got ${JSON.stringify(value)}`,
+    );
+  }
+  return value;
+}
+
+function collectMessageActionOrder(
+  kind: string,
+  value: unknown,
+): number | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new Error(
+      `${kind}: "experimental_order" must be a finite number when set, got ${JSON.stringify(value)}`,
+    );
+  }
+  return value;
+}
+
+function optionalFunction<T>(kind: string, field: string, value: T): T {
+  if (value !== undefined && typeof value !== "function") {
+    throw new Error(`${kind}: "${field}" must be a function when set`);
+  }
+  return value;
+}
+
+/**
+ * Validates one `slots.messageAction` registration and fills its defaults.
+ * It is either the item form (`experimental_item` and/or
+ * `experimental_selectionItem`) or the run-only form (`run`).
+ */
+export function collectMessageActionRegistration(
+  kind: string,
+  registration: PluginMessageActionRegistration<unknown>,
+): CollectedPluginMessageActionRegistration {
+  const id = requireSlotId(kind, registration?.id);
+  const item = optionalFunction(
+    kind,
+    "experimental_item",
+    registration.experimental_item,
+  );
+  const selectionItem = optionalFunction(
+    kind,
+    "experimental_selectionItem",
+    registration.experimental_selectionItem,
+  );
+  const useData = optionalFunction(
+    kind,
+    "experimental_useData",
+    registration.experimental_useData,
+  );
+  const run = optionalFunction(kind, "run", registration.run);
+  const hasItem = item !== undefined || selectionItem !== undefined;
+  if (hasItem === (run !== undefined)) {
+    throw new Error(
+      `${kind}: needs "experimental_item" and/or "experimental_selectionItem", or "run" alone`,
+    );
+  }
+  if (useData !== undefined && !hasItem) {
+    throw new Error(
+      `${kind}: "experimental_useData" needs "experimental_item" or "experimental_selectionItem"`,
+    );
+  }
+  if (registration.experimental_placement !== undefined && item === undefined) {
+    throw new Error(
+      `${kind}: "experimental_placement" places "experimental_item"; set it only with one`,
+    );
+  }
+  const order = collectMessageActionOrder(
+    kind,
+    registration.experimental_order,
+  );
+  const group =
+    registration.experimental_group === undefined
+      ? undefined
+      : requireNonEmptyString(
+          kind,
+          "experimental_group",
+          registration.experimental_group,
+        );
+  return {
+    id,
+    title: requireNonEmptyString(kind, "title", registration.title),
+    ...(registration.icon !== undefined
+      ? { icon: requireNonEmptyString(kind, "icon", registration.icon) }
+      : {}),
+    experimental_surfaces: collectMessageActionSurfaces(
+      kind,
+      registration.experimental_surfaces,
+    ),
+    experimental_placement: collectMessageActionPlacement(
+      kind,
+      registration.experimental_placement,
+    ),
+    ...(group === undefined ? {} : { experimental_group: group }),
+    ...(order === undefined ? {} : { experimental_order: order }),
+    ...(useData === undefined ? {} : { experimental_useData: useData }),
+    ...(item === undefined ? {} : { experimental_item: item }),
+    ...(selectionItem === undefined
+      ? {}
+      : { experimental_selectionItem: selectionItem }),
+    ...(run === undefined ? {} : { run }),
+  };
+}
+
+/**
+ * Validates one `ThreadChat` `experimental_messageActions` entry: the item
+ * form without `experimental_surfaces` or `experimental_useData`.
+ */
+export function collectThreadChatMessageAction(
+  kind: string,
+  action: ExperimentalThreadChatMessageAction,
+): CollectedPluginMessageActionRegistration {
+  const fields: Record<string, unknown> = { ...action };
+  for (const field of [
+    "experimental_surfaces",
+    "experimental_useData",
+    "run",
+  ]) {
+    if (fields[field] !== undefined) {
+      throw new Error(
+        `${kind}: "${field}" is not supported on a ThreadChat message action`,
+      );
+    }
+  }
+  return collectMessageActionRegistration(kind, action);
+}
 
 const MESSAGE_ACTION_SURFACES: readonly ExperimentalMessageActionSurface[] = [
   "thread-view",
@@ -1516,25 +1654,9 @@ export function collectPluginAppRegistrations(
       },
       messageAction(registration) {
         const kind = "slots.messageAction";
-        const id = requireSlotId(kind, registration?.id);
-        requireUniqueId(kind, seenIds.messageAction, id);
-        if (typeof registration.run !== "function") {
-          throw new Error(`${kind}: "run" must be a function`);
-        }
-        collected.messageActions.push({
-          id,
-          title: requireNonEmptyString(kind, "title", registration.title),
-          ...(registration.icon !== undefined
-            ? {
-                icon: requireNonEmptyString(kind, "icon", registration.icon),
-              }
-            : {}),
-          experimental_surfaces: collectMessageActionSurfaces(
-            kind,
-            registration.experimental_surfaces,
-          ),
-          run: registration.run,
-        });
+        const action = collectMessageActionRegistration(kind, registration);
+        requireUniqueId(kind, seenIds.messageAction, action.id);
+        collected.messageActions.push(action);
       },
       experimental_messageMetadata(registration) {
         const kind = "slots.experimental_messageMetadata";

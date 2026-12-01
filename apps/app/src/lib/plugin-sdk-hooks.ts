@@ -28,7 +28,6 @@ import type {
   PluginRpcClient,
   PluginEnvironmentProvider,
   PluginEnvironmentProvidersState,
-  PluginProvidersState,
   PluginSettingsState,
   ExperimentalPanelController,
   ExperimentalPanelTabs,
@@ -64,7 +63,6 @@ import {
   listedComposerHandles,
   type ComposerSource,
 } from "@/lib/plugin-composer-handle";
-import { useProviderDirectory } from "@/hooks/queries/system-queries";
 import { useThread } from "@/hooks/queries/thread-queries";
 import { useSystemEnvironmentProviders } from "@/hooks/queries/environment-provider-queries";
 import { requestComposerFocus } from "@/lib/composer-focus-requests";
@@ -91,10 +89,7 @@ import {
   getPluginFixedTabOwnerId,
   useAppFixedTabTarget,
 } from "@/lib/app-fixed-tab-navigation";
-export {
-  useSdk,
-  useBbNavigate,
-} from "./plugin-navigation-hooks";
+export { useSdk, useBbNavigate } from "./plugin-navigation-hooks";
 export { usePluginCanOpenFileExternally } from "./plugin-file-open-hooks";
 type FetchLike = (
   input: string,
@@ -289,23 +284,6 @@ export function useSettings(): PluginSettingsState {
     values: query.data ?? undefined,
     isLoading: query.isLoading,
   };
-}
-
-const EMPTY_PROVIDERS: readonly never[] = [];
-
-export function useProviders(): PluginProvidersState {
-  const query = useProviderDirectory();
-  const providers = query.data;
-  return useMemo<PluginProvidersState>(
-    () =>
-      providers === undefined
-        ? {
-            status: query.isError ? "error" : "loading",
-            providers: EMPTY_PROVIDERS,
-          }
-        : { status: "ready", providers },
-    [providers, query.isError],
-  );
 }
 
 const EMPTY_ENVIRONMENT_PROVIDERS: readonly PluginEnvironmentProvider[] = [];
