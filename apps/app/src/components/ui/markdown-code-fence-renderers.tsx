@@ -30,6 +30,7 @@ import {
   measureCodeFenceBox,
   recallCodeFenceBox,
   rememberCodeFenceBox,
+  type CodeFenceBox,
 } from "./code-fence-box-memory.js";
 import {
   closesAnyIndentMarkdownFence,
@@ -39,6 +40,7 @@ import {
 const CODE_FENCE_OFFSET_PROPERTY = "dataCodeFenceOffset";
 const CODE_FENCE_CLOSED_PROPERTY = "dataCodeFenceClosed";
 const MARKDOWN_CONTAINER_PREFIX_PATTERN = /^[ \t>]*/u;
+const CODE_FENCE_BOX_SETTLE_MS = 500;
 
 export type CodeFenceRenderer =
   | { status: "ok"; slot: PluginCodeFenceRendererSlot }
@@ -369,14 +371,16 @@ function CodeFenceReservedBox({
   }
   return (
     <div
-      aria-hidden
       data-code-fence-reserved=""
+      className="overflow-hidden [&>*]:my-0"
       style={{
         height: box.height,
         marginTop: box.marginTop,
         marginBottom: box.marginBottom,
       }}
-    />
+    >
+      <CodeFenceOriginal />
+    </div>
   );
 }
 
@@ -385,19 +389,32 @@ function CodeFenceBoxRecorder({
   messageId,
   offset,
 }: CodeFenceBoxProps) {
-  useEffect(
-    () =>
-      observeSharedResize(container, {
-        read: () =>
-          container.parentElement === null
-            ? null
-            : measureCodeFenceBox(container.parentElement),
-        write: (box) => {
-          if (box !== null) rememberCodeFenceBox(messageId, offset, box);
-        },
-      }),
-    [container, messageId, offset],
-  );
+  useEffect(() => {
+    let settling: CodeFenceBox | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const save = () => {
+      clearTimeout(timer);
+      if (settling === null) return;
+      rememberCodeFenceBox(messageId, offset, settling);
+      settling = null;
+    };
+    const stop = observeSharedResize(container, {
+      read: () =>
+        container.parentElement === null
+          ? null
+          : measureCodeFenceBox(container.parentElement),
+      write: (box) => {
+        if (box === null) return;
+        settling = box;
+        clearTimeout(timer);
+        timer = setTimeout(save, CODE_FENCE_BOX_SETTLE_MS);
+      },
+    });
+    return () => {
+      stop();
+      save();
+    };
+  }, [container, messageId, offset]);
   return null;
 }
 

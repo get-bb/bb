@@ -651,7 +651,7 @@ describe("a fence whose plugin renderer is still loading", () => {
     ).toBe(false);
   });
 
-  it("reserves the box the renderer last drew, margins included, instead of showing the source", () => {
+  it("shows BB's code block inside the box the renderer last drew, margins included", () => {
     drawOnce(false);
     const { container } = reopen(600);
     const reserved = container.querySelector<HTMLElement>(
@@ -660,7 +660,7 @@ describe("a fence whose plugin renderer is still loading", () => {
     expect(reserved?.style.height).toBe("320px");
     expect(reserved?.style.marginTop).toBe("12px");
     expect(reserved?.style.marginBottom).toBe("12px");
-    expect(container.textContent).not.toContain("{ pending }");
+    expect(reserved?.textContent).toContain("{ pending }");
   });
 
   it("keeps the box for each recent column width", () => {
