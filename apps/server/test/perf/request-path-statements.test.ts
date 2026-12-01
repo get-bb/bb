@@ -60,9 +60,14 @@ function describeWorld(size: WorldSize): string {
   return `${size.historyTurns} turns, ${size.longTurnSteps}-step long turns, ${size.neighborThreads} other threads`;
 }
 
+interface PreparedStatement {
+  sql: string;
+  caller: string;
+}
+
 interface StatementRecording {
   executed: string[];
-  prepared: string[];
+  prepared: PreparedStatement[];
 }
 
 interface StatementCounter {
@@ -79,7 +84,7 @@ interface SizedServer {
 
 interface RequestPath {
   name: string;
-  expectedWarmPrepares?: number;
+  writes?: true;
   linearStatements?: Partial<Record<AxisName, string>>;
   linearResponse?: Partial<Record<AxisName, string>>;
   run(server: SizedServer): Promise<void>;
@@ -88,6 +93,21 @@ interface RequestPath {
 const EXECUTE_METHODS = ["run", "get", "all", "iterate"] as const;
 const originalPrepare = Database.prototype.prepare;
 const activeRecordings = new WeakMap<Database.Database, StatementRecording>();
+const SOURCE_FRAME =
+  /^\s*at (?:async )?(?:\S+\.)?(\S+) \(.*?\/((?:apps|packages)\/[^:]+\.ts):\d+:\d+\)$/;
+
+function sourceCaller(): string {
+  const previousLimit = Error.stackTraceLimit;
+  Error.stackTraceLimit = 50;
+  const stack = new Error().stack ?? "";
+  Error.stackTraceLimit = previousLimit;
+  for (const line of stack.split("\n")) {
+    const match = SOURCE_FRAME.exec(line.replaceAll("\\", "/"));
+    if (match === null || match[2].startsWith("apps/server/test/")) continue;
+    return `${match[2]}#${match[1]}`;
+  }
+  return "unknown caller";
+}
 
 Database.prototype.prepare = function prepare(
   this: Database.Database,
@@ -95,7 +115,9 @@ Database.prototype.prepare = function prepare(
 ) {
   const statement = originalPrepare.call(this, source);
   const database = this;
-  activeRecordings.get(database)?.prepared.push(source);
+  activeRecordings
+    .get(database)
+    ?.prepared.push({ sql: source, caller: sourceCaller() });
   for (const method of EXECUTE_METHODS) {
     const original = statement[method].bind(statement) as (
       ...params: unknown[]
@@ -390,10 +412,55 @@ function streamedIntoLiveTurn(server: SizedServer): HostDaemonEventEnvelope[] {
   return events.map((event) => ({ threadId, event }));
 }
 
+const VARYING_SHAPE_QUERIES: Readonly<Record<string, string>> = {
+  "packages/db/src/data/events.ts#queryBatch":
+    "Placeholder count follows the size of each batch",
+  "packages/db/src/data/queued-thread-messages.ts#queryBatch":
+    "Placeholder count follows the size of each batch",
+  "packages/db/src/data/retained-event-outputs.ts#queryBatch":
+    "Placeholder count follows the size of each batch",
+  "packages/db/src/data/threads.ts#listThreadSearchMatchRows":
+    "Adds one token clause per search term",
+  "packages/db/src/data/threads.ts#hydrateThreadSearchGroup":
+    "Placeholder count follows the number of matched threads",
+};
+
+const UNCACHED_READ_QUERIES: Readonly<Record<string, string>> = {
+  "packages/db/src/data/events.ts#getLatestStoredConversationOutlineSequence":
+    "Fixed shape, not cached yet",
+  "packages/db/src/data/events.ts#selectStoredConversationOutlineEventRows":
+    "Shape varies only with rootOnly, not cached yet",
+  "packages/db/src/data/events.ts#getLatestModelFallbackRowSinceTurnRequest":
+    "Fixed shape, not cached yet",
+  "packages/db/src/data/events.ts#listTodoSnapshotEventRowsForThread":
+    "Fixed shape, not cached yet",
+  "packages/db/src/data/events.ts#listPage":
+    "Shape varies with the page options, not cached per variant yet",
+  "packages/db/src/data/threads.ts#listThreadsWithPendingInteractionState":
+    "Shape varies with the list options, not cached per variant yet",
+  "packages/db/src/data/threads.ts#countThreads":
+    "Shape varies with the count options, not cached per variant yet",
+  "packages/db/src/data/threads.ts#countThreadsWhere":
+    "Callers pass a where clause, not cached per variant yet",
+  "packages/db/src/data/threads.ts#listThreadsWhere":
+    "Callers pass a where clause, not cached per variant yet",
+  "packages/db/src/data/threads.ts#listRunningThreads":
+    "Fixed shape, not cached yet",
+  "packages/db/src/data/threads.ts#listLifecycleThreadDependents":
+    "Fixed shape, not cached yet",
+  "packages/db/src/data/prompt-history.ts#listStoredThreadPromptHistoryRows":
+    "Fixed shape, not cached yet",
+  "packages/db/src/data/project-execution-defaults.ts#getProjectExecutionDefaults":
+    "Fixed shape, not cached yet",
+};
+
+function isExempt(caller: string): boolean {
+  return caller in VARYING_SHAPE_QUERIES || caller in UNCACHED_READ_QUERIES;
+}
+
 const REQUEST_PATHS: readonly RequestPath[] = [
   {
     name: "thread list",
-    expectedWarmPrepares: 4,
     linearResponse: {
       "thread history":
         "Lists every thread, and the longer world has twice as many",
@@ -402,18 +469,15 @@ const REQUEST_PATHS: readonly RequestPath[] = [
   },
   {
     name: "thread detail",
-    expectedWarmPrepares: 2,
     run: (server) => get(server, `/threads/${server.fixture.threadId}`),
   },
   {
     name: "timeline open",
-    expectedWarmPrepares: 0,
     run: (server) =>
       get(server, `/threads/${server.fixture.threadId}/timeline`),
   },
   {
     name: "conversation outline",
-    expectedWarmPrepares: 1,
     linearResponse: {
       "thread history": "Lists every message in the thread",
       "turn size":
@@ -424,24 +488,20 @@ const REQUEST_PATHS: readonly RequestPath[] = [
   },
   {
     name: "thread context",
-    expectedWarmPrepares: 0,
     run: (server) => get(server, `/threads/${server.fixture.threadId}/context`),
   },
   {
     name: "head state",
-    expectedWarmPrepares: 7,
     run: (server) =>
       get(server, `/threads/${server.fixture.threadId}/head-state`),
   },
   {
     name: "queued messages",
-    expectedWarmPrepares: 0,
     run: (server) =>
       get(server, `/threads/${server.fixture.threadId}/queued-messages`),
   },
   {
     name: "oldest turn details",
-    expectedWarmPrepares: 0,
     linearResponse: { "turn size": "Returns every row of the turn" },
     run: (server) => {
       const turn = firstTurn(server);
@@ -458,7 +518,6 @@ const REQUEST_PATHS: readonly RequestPath[] = [
   },
   {
     name: "oldest message",
-    expectedWarmPrepares: 1,
     run: (server) =>
       get(
         server,
@@ -467,28 +526,23 @@ const REQUEST_PATHS: readonly RequestPath[] = [
   },
   {
     name: "thread search",
-    expectedWarmPrepares: 5,
     run: (server) => get(server, "/threads/search?query=failing%20build"),
   },
   {
     name: "thread count",
-    expectedWarmPrepares: 1,
     run: (server) => get(server, "/threads/count"),
   },
   {
     name: "running threads",
-    expectedWarmPrepares: 1,
     run: (server) => get(server, "/threads/running"),
   },
   {
     name: "prompt history",
-    expectedWarmPrepares: 1,
     run: (server) =>
       get(server, `/threads/${server.fixture.threadId}/prompt-history`),
   },
   {
     name: "oldest events page",
-    expectedWarmPrepares: 3,
     run: (server) => {
       const query = new URLSearchParams({
         afterSeq: "0",
@@ -501,13 +555,11 @@ const REQUEST_PATHS: readonly RequestPath[] = [
   },
   {
     name: "child summary",
-    expectedWarmPrepares: 4,
     run: (server) =>
       get(server, `/threads/${server.fixture.threadId}/child-summary`),
   },
   {
     name: "default execution options",
-    expectedWarmPrepares: 1,
     run: (server) =>
       get(
         server,
@@ -516,6 +568,7 @@ const REQUEST_PATHS: readonly RequestPath[] = [
   },
   {
     name: "mark read and unread",
+    writes: true,
     run: async (server) => {
       await post(server, `/threads/${server.fixture.threadId}/read`, {});
       await post(server, `/threads/${server.fixture.threadId}/unread`, {});
@@ -523,6 +576,7 @@ const REQUEST_PATHS: readonly RequestPath[] = [
   },
   {
     name: "pin and unpin",
+    writes: true,
     run: async (server) => {
       await post(server, `/threads/${server.fixture.threadId}/pin`, {});
       await post(server, `/threads/${server.fixture.threadId}/unpin`, {});
@@ -530,10 +584,12 @@ const REQUEST_PATHS: readonly RequestPath[] = [
   },
   {
     name: "daemon streams a turn",
+    writes: true,
     run: (server) => postDaemonEvents(server, streamedTurn(server)),
   },
   {
     name: "periodic sweeps",
+    writes: true,
     linearStatements: {
       "thread history":
         "Queues and runs pruning work for every thread with new events, up to each sweep's per-run budget",
@@ -549,6 +605,7 @@ const REQUEST_PATHS: readonly RequestPath[] = [
   },
   {
     name: "send while a retry is queued",
+    writes: true,
     run: (server) =>
       post(server, `/threads/${server.fixture.threadId}/send`, {
         mode: "queue-if-active",
@@ -557,6 +614,7 @@ const REQUEST_PATHS: readonly RequestPath[] = [
   },
   {
     name: "edit the last message",
+    writes: true,
     run: (server) =>
       post(server, `/threads/${server.fixture.threadId}/edit-message`, {
         operationId: "edit-last-message",
@@ -565,24 +623,22 @@ const REQUEST_PATHS: readonly RequestPath[] = [
   },
   {
     name: "stop",
+    writes: true,
     run: (server) =>
       post(server, `/threads/${server.fixture.threadId}/stop`, {}),
   },
   {
     name: "live thread detail",
-    expectedWarmPrepares: 2,
     run: (server) =>
       get(server, `/threads/${server.fixture.liveTurn.threadId}`),
   },
   {
     name: "live timeline open",
-    expectedWarmPrepares: 0,
     run: (server) =>
       get(server, `/threads/${server.fixture.liveTurn.threadId}/timeline`),
   },
   {
     name: "live conversation outline",
-    expectedWarmPrepares: 1,
     linearResponse: {
       "turn size":
         "Lists every message, including the commentary in long turns",
@@ -595,19 +651,16 @@ const REQUEST_PATHS: readonly RequestPath[] = [
   },
   {
     name: "live thread context",
-    expectedWarmPrepares: 0,
     run: (server) =>
       get(server, `/threads/${server.fixture.liveTurn.threadId}/context`),
   },
   {
     name: "live head state",
-    expectedWarmPrepares: 8,
     run: (server) =>
       get(server, `/threads/${server.fixture.liveTurn.threadId}/head-state`),
   },
   {
     name: "live turn details",
-    expectedWarmPrepares: 0,
     linearResponse: { "turn size": "Returns every row of the turn" },
     run: (server) => {
       const { liveTurn } = server.fixture;
@@ -624,6 +677,7 @@ const REQUEST_PATHS: readonly RequestPath[] = [
   },
   {
     name: "timeline delta while an open long turn streams",
+    writes: true,
     run: async (server) => {
       const path = `/threads/${server.fixture.liveTurn.threadId}/timeline`;
       const { tag } = timelineTagSchema.parse(
@@ -637,10 +691,12 @@ const REQUEST_PATHS: readonly RequestPath[] = [
   },
   {
     name: "daemon streams into an open long turn",
+    writes: true,
     run: (server) => postDaemonEvents(server, streamedIntoLiveTurn(server)),
   },
   {
     name: "send to a running thread",
+    writes: true,
     run: (server) =>
       post(server, `/threads/${server.fixture.liveTurn.threadId}/send`, {
         mode: "queue-if-active",
@@ -649,11 +705,13 @@ const REQUEST_PATHS: readonly RequestPath[] = [
   },
   {
     name: "stop a running thread",
+    writes: true,
     run: (server) =>
       post(server, `/threads/${server.fixture.liveTurn.threadId}/stop`, {}),
   },
   {
     name: "fork",
+    writes: true,
     linearStatements: {
       "thread history": "Copies every source event into the fork, in batches",
       "turn size": "Copies every source event into the fork, in batches",
@@ -712,8 +770,9 @@ describe.each(GROWTH_AXES)("request path costs as $name grows", (axis) => {
   );
 });
 
-describe("warm request prepares", () => {
+describe("warm read compiles", () => {
   let server: SizedServer;
+  const usedExemptions = new Set<string>();
 
   beforeAll(async () => {
     server = await startSizedServer(GROWTH_AXES[0].small);
@@ -723,16 +782,34 @@ describe("warm request prepares", () => {
     await server.harness.cleanup();
   });
 
-  it.each(
-    REQUEST_PATHS.filter((path) => path.expectedWarmPrepares !== undefined),
-  )("$name stays at its warm SQLite prepare baseline", async (path) => {
-    await path.run(server);
-    const warm = await server.counter.record(() => path.run(server));
-    expect(warm.executed.length).toBeGreaterThan(0);
-    expect(
-      warm.prepared.length,
-      warm.prepared.map((sql) => sql.trim().replace(/\s+/g, " ")).join("\n"),
-    ).toBe(path.expectedWarmPrepares);
+  it.each(REQUEST_PATHS.filter((path) => path.writes === undefined))(
+    "$name compiles no SQL it already compiled",
+    async (path) => {
+      const cold = await server.counter.record(() => path.run(server));
+      const warm = await server.counter.record(() => path.run(server));
+      expect(warm.executed.length).toBeGreaterThan(0);
+      const compiled = new Set(cold.prepared.map(({ sql }) => sql));
+      const recompiled: string[] = [];
+      for (const { sql, caller } of warm.prepared) {
+        if (compiled.has(sql)) {
+          if (isExempt(caller)) {
+            usedExemptions.add(caller);
+          } else {
+            recompiled.push(`${caller}: ${sql.replace(/\s+/g, " ").trim()}`);
+          }
+        }
+        compiled.add(sql);
+      }
+      expect(recompiled).toEqual([]);
+    },
+  );
+
+  it("lists only queries that still recompile on a warm read", () => {
+    const listed = [
+      ...Object.keys(VARYING_SHAPE_QUERIES),
+      ...Object.keys(UNCACHED_READ_QUERIES),
+    ];
+    expect(listed.filter((caller) => !usedExemptions.has(caller))).toEqual([]);
   });
 });
 
