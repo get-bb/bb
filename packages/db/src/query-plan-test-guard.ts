@@ -105,26 +105,18 @@ export function installTestQueryPlanGuard(
     onQueued() {},
   });
 
-  const captureCaller = () =>
+  const captureCallSite = () =>
     captureQueryCallSite(STACK_DEPTH, { root: REPO_ROOT, bundle: null });
-  const observe = (source: string, params: readonly unknown[]) => {
-    if (executedFunctionsPath === null) {
-      auditor.observeLazy(source, params, () => captureCaller().caller);
-      return;
-    }
-    const { caller, frames } = captureCaller();
-    recordExecutedFunctions(frames);
-    if (caller !== null) auditor.observe(source, params, caller);
-  };
 
   function guardedPrepare(
     this: Database.Database,
     source: string,
   ): Database.Statement {
     const statement = originalPrepare.call(this, source);
-    if (executedFunctionsPath === null && !isExplainableStatement(source)) {
-      return statement;
+    if (executedFunctionsPath !== null) {
+      recordExecutedFunctions(captureCallSite().frames);
     }
+    if (!isExplainableStatement(source)) return statement;
     for (const method of ["run", "get", "all", "iterate"] as const) {
       const original = statement[method].bind(statement) as (
         ...params: unknown[]
@@ -133,7 +125,7 @@ export function installTestQueryPlanGuard(
         configurable: true,
         writable: true,
         value: (...params: unknown[]) => {
-          observe(source, params);
+          auditor.observeLazy(source, params, () => captureCallSite().caller);
           return original(...params);
         },
       });

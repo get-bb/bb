@@ -62,7 +62,6 @@ export interface QueryPlanAuditorOptions {
 }
 
 export interface QueryPlanAuditor extends QueryPlanExecutionObserver {
-  observe(source: string, params: readonly unknown[], caller: string): void;
   observeLazy(
     source: string,
     params: readonly unknown[],
@@ -475,11 +474,6 @@ export function createQueryPlanAuditor(
   }
 
   return {
-    observe(source, params, caller) {
-      if (!isExplainableStatement(source)) return;
-      if (!firstAudit(caller, source, params)) return;
-      enqueue(source, () => caller, params);
-    },
     observeLazy(source, params, captureCaller) {
       if (!isExplainableStatement(source)) return;
       let signatures = plans.get(source);
