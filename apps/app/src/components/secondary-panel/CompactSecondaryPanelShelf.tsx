@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal, flushSync } from "react-dom";
+import { GESTURE_SETTLE_EASING } from "@bb/shared-ui/lib/gesture-physics";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { usePersistentOverlayFocus } from "@bb/shared-ui/responsive-overlay";
 import { APP_OVERLAY_LAYER } from "@/components/ui/app-overlay-layers";
@@ -19,10 +20,14 @@ import {
 import { isCompactSidebarDrawerShowing } from "@/components/ui/sidebar-mobile-drawer-visibility";
 
 const SHELF_TRANSITION_CLASS =
-  "[transition:translate_220ms_cubic-bezier(0.32,0.72,0,1),width_220ms_cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none!";
+  "[transition:translate_220ms_cubic-bezier(0.32,0.72,0,1)] data-[state=closed]:[transition:translate_220ms_cubic-bezier(0.32,0.72,0,1),visibility_0s_linear_220ms] motion-reduce:transition-none!";
 const SHELF_SETTLE_MS = 220;
-const SHELF_DRAG_SETTLE_TRANSITION =
-  "translate 220ms cubic-bezier(0.32, 0.72, 0, 1)";
+
+function shelfDragTransition(settleMs: number | null): string {
+  return settleMs === null
+    ? "none"
+    : `translate ${settleMs}ms ${GESTURE_SETTLE_EASING}`;
+}
 
 interface CompactSecondaryPanelShelfProps {
   children: ReactNode;
@@ -64,29 +69,35 @@ export function CompactSecondaryPanelShelf({
       inset.style.transition = "";
       draggedInsetRef.current = null;
     }
+    const panel = panelRef.current;
+    if (panel !== null) {
+      panel.style.translate = "";
+      panel.style.transition = "";
+    }
   }, []);
 
   const applyDragProgress = useCallback(
     ({
       progress,
       width,
-      settling,
+      settleMs,
     }: {
       progress: number;
       width: number;
-      settling: boolean;
+      settleMs: number | null;
     }) => {
       const panel = panelRef.current;
       if (panel === null) {
         return;
       }
+      const transition = shelfDragTransition(settleMs);
+      panel.style.translate = `${width * (1 - progress)}px`;
+      panel.style.transition = transition;
       const inset = panel.ownerDocument.querySelector('[data-sidebar="inset"]');
       if (inset instanceof HTMLElement) {
         draggedInsetRef.current = inset;
         inset.style.translate = `${-width * progress}px`;
-        inset.style.transition = settling
-          ? SHELF_DRAG_SETTLE_TRANSITION
-          : "none";
+        inset.style.transition = transition;
       }
     },
     [],
@@ -96,10 +107,12 @@ export function CompactSecondaryPanelShelf({
     dismissTiming: "immediate",
     enabled: open,
     getWidth: () => panelRef.current?.clientWidth ?? 0,
+    hapticOnDismiss: true,
     onClear: clearDragStyles,
     onDismiss: requestClose,
     onProgress: applyDragProgress,
     resetKey: state,
+    rubberband: false,
     shouldBeginDrag: () => true,
     suppressClick: false,
   });
@@ -116,7 +129,7 @@ export function CompactSecondaryPanelShelf({
     const panel = panelRef.current;
     if (panel !== null) {
       panel.style.visibility = "";
-      panel.style.width = "";
+      panel.style.translate = "";
       panel.style.transition = "";
     }
   }, []);
@@ -125,11 +138,11 @@ export function CompactSecondaryPanelShelf({
     ({
       progress,
       width,
-      settling,
+      settleMs,
     }: {
       progress: number;
       width: number;
-      settling: boolean;
+      settleMs: number | null;
     }) => {
       const panel = panelRef.current;
       if (panel === null) {
@@ -142,9 +155,9 @@ export function CompactSecondaryPanelShelf({
       openDraggedInsetRef.current = inset;
       setCompactSecondaryPanelSwipeOpening(true);
       inset.style.translate = `${-width * (1 - progress)}px`;
-      inset.style.transition = settling ? SHELF_DRAG_SETTLE_TRANSITION : "none";
+      inset.style.transition = shelfDragTransition(settleMs);
       panel.style.visibility = "visible";
-      panel.style.width = "100%";
+      panel.style.translate = "0px";
       panel.style.transition = "none";
     },
     [],
@@ -174,10 +187,12 @@ export function CompactSecondaryPanelShelf({
     enabled: canSwipeOpen,
     getWidth: () =>
       panelRef.current?.ownerDocument.documentElement.clientWidth ?? 0,
+    hapticOnDismiss: false,
     onClear: clearOpenDragStyles,
     onDismiss: requestOpen,
     onProgress: applyOpenDragProgress,
     resetKey: state,
+    rubberband: false,
     shouldBeginDrag: canBeginOpenDrag,
     suppressClick: true,
   });
@@ -260,9 +275,9 @@ export function CompactSecondaryPanelShelf({
       }}
       className={cn(
         "fixed inset-y-0 right-0 flex h-(--bb-shell-height) flex-col overflow-hidden border-l border-border-seam bg-sidebar pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[var(--bb-safe-area-bottom,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] outline-none",
-        "w-(--secondary-panel-width-mobile) data-[state=full]:w-full data-[state=full]:border-l-0",
+        "w-full data-[state=closed]:translate-x-[calc(100%-var(--secondary-panel-width-mobile))] data-[state=full]:border-l-0",
         SHELF_TRANSITION_CLASS,
-        "data-[state=closed]:invisible data-[state=closed]:[transition:visibility_0s_linear_220ms]",
+        "data-[state=closed]:invisible",
       )}
       onPointerDown={beginPointerDrag}
       onTouchStart={beginTouchDrag}

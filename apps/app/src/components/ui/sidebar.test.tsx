@@ -24,13 +24,19 @@ import {
   useSidebarKeepsCollapsedRail,
 } from "./sidebar";
 import { setCompactSecondaryPanelSwipeOpening } from "./secondary-panel-shelf-visibility";
-import { buildBridgeInjectionScript } from "@bb/mobile-bridge";
+import {
+  buildBridgeInjectionScript,
+  type NativeCapability,
+} from "@bb/mobile-bridge";
 import { resetNativeShellForTests } from "@/lib/native-shell/native-shell";
 
-function installNativeShell() {
+function installNativeShell(
+  capabilities: NativeCapability[] = [],
+  postMessage: (message: string) => void = () => {},
+) {
   Object.defineProperty(window, "ReactNativeWebView", {
     configurable: true,
-    value: { postMessage: () => {} },
+    value: { postMessage },
   });
   // eslint-disable-next-line no-new-func
   new Function(
@@ -42,7 +48,7 @@ function installNativeShell() {
       profileMode: "direct",
       secureContext: true,
       safeArea: { top: 0, right: 0, bottom: 0, left: 0 },
-      capabilities: [],
+      capabilities,
       nativeDownloads: true,
     }),
   )(window);
@@ -940,11 +946,11 @@ describe("mobile sidebar interrupted swipe sessions", () => {
       rerender(harness(2));
       expect(prose.isConnected).toBe(false);
       if (kind === "touch") {
-        fireTouch(prose, "touchmove", createTouch(190, 160));
-        fireTouchEnd(prose, createTouch(190, 160));
+        fireTouch(prose, "touchmove", createTouch(240, 160));
+        fireTouchEnd(prose, createTouch(240, 160));
       } else {
-        firePointer(prose, "pointermove", 190, 160);
-        firePointer(prose, "pointerup", 190, 160);
+        firePointer(prose, "pointermove", 240, 160);
+        firePointer(prose, "pointerup", 240, 160);
       }
 
       settleMobileToggle();
@@ -968,14 +974,14 @@ describe("mobile sidebar interrupted swipe sessions", () => {
         fireTouch(prose, "touchstart", createTouch(40, 160));
         fireTouch(window, "touchmove", createTouch(60, 160));
         fireTouch(prose, "touchstart", createTouch(40, 160, 2));
-        fireTouch(window, "touchmove", createTouch(190, 160, 2));
-        fireTouchEnd(window, createTouch(190, 160, 2));
+        fireTouch(window, "touchmove", createTouch(240, 160, 2));
+        fireTouchEnd(window, createTouch(240, 160, 2));
       } else {
         firePointer(prose, "pointerdown", 40, 160);
         firePointer(window, "pointermove", 60, 160);
         firePointer(prose, "pointerdown", 40, 160, 2);
-        firePointer(window, "pointermove", 190, 160, 2);
-        firePointer(window, "pointerup", 190, 160, 2);
+        firePointer(window, "pointermove", 240, 160, 2);
+        firePointer(window, "pointerup", 240, 160, 2);
       }
 
       settleMobileToggle();
@@ -999,8 +1005,8 @@ describe("mobile sidebar interrupted swipe sessions", () => {
 
     firePointer(prose, "pointerdown", 40, 160, 2);
     fireTouch(prose, "touchstart", createTouch(40, 160, 2));
-    fireTouch(window, "touchmove", createTouch(190, 160, 2));
-    fireTouchEnd(window, createTouch(190, 160, 2));
+    fireTouch(window, "touchmove", createTouch(240, 160, 2));
+    fireTouchEnd(window, createTouch(240, 160, 2));
 
     settleMobileToggle();
     expect(getMobilePanel()?.dataset.state).toBe("open");
@@ -1017,11 +1023,11 @@ describe("mobile sidebar interrupted swipe sessions", () => {
       if (kind === "touch") {
         fireTouch(prose, "touchstart", createTouch(40, 160));
         fireTouch(window, "touchmove", createTouch(60, 160));
-        fireTouchEnd(window, createTouch(190, 160));
+        fireTouchEnd(window, createTouch(240, 160));
       } else {
         firePointer(prose, "pointerdown", 40, 160);
         firePointer(window, "pointermove", 60, 160);
-        firePointer(window, "pointerup", 190, 160);
+        firePointer(window, "pointerup", 240, 160);
       }
 
       settleMobileToggle();
@@ -1069,11 +1075,11 @@ describe("mobile sidebar interrupted swipe sessions", () => {
       if (kind === "touch") {
         fireTouch(prose, "touchstart", createTouch(8, 160));
         fireTouch(window, "touchmove", createTouch(60, 160));
-        fireTouchEnd(window, createTouch(190, 160));
+        fireTouchEnd(window, createTouch(240, 160));
       } else {
         firePointer(prose, "pointerdown", 8, 160);
         firePointer(window, "pointermove", 60, 160);
-        firePointer(window, "pointerup", 190, 160);
+        firePointer(window, "pointerup", 240, 160);
       }
 
       settleMobileToggle();
@@ -1092,11 +1098,11 @@ describe("mobile sidebar interrupted swipe sessions", () => {
       if (kind === "touch") {
         fireTouch(prose, "touchstart", createTouch(2, 160));
         fireTouch(window, "touchmove", createTouch(60, 160));
-        fireTouchEnd(window, createTouch(190, 160));
+        fireTouchEnd(window, createTouch(240, 160));
       } else {
         firePointer(prose, "pointerdown", 2, 160);
         firePointer(window, "pointermove", 60, 160);
-        firePointer(window, "pointerup", 190, 160);
+        firePointer(window, "pointerup", 240, 160);
       }
 
       settleMobileToggle();
@@ -1138,8 +1144,8 @@ describe("mobile sidebar interrupted swipe sessions", () => {
     });
     fireEvent(window, otherFingerEnd);
 
-    fireTouch(window, "touchmove", createTouch(190, 160));
-    fireTouchEnd(window, createTouch(190, 160));
+    fireTouch(window, "touchmove", createTouch(240, 160));
+    fireTouchEnd(window, createTouch(240, 160));
     settleMobileToggle();
     expect(getMobilePanel()?.dataset.state).toBe("open");
   });
@@ -1325,8 +1331,90 @@ describe("mobile sidebar text-selection arbitration", () => {
 
     hasSelection = false;
     fireTouch(prose, "touchstart", createTouch(40, 160, 2));
-    fireTouch(window, "touchmove", createTouch(190, 160, 2));
-    fireTouchEnd(window, createTouch(190, 160, 2));
+    fireTouch(window, "touchmove", createTouch(240, 160, 2));
+    fireTouchEnd(window, createTouch(240, 160, 2));
+    settleMobileToggle();
+    expect(getMobilePanel()?.dataset.state).toBe("open");
+  });
+});
+
+describe("mobile sidebar shelf release physics", () => {
+  afterEach(() => {
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+  });
+
+  function openShelf() {
+    vi.useFakeTimers();
+    renderCompactSidebarHarness();
+    fireEvent.click(screen.getByRole("button", { name: "Toggle Sidebar" }));
+    settleMobileToggle();
+    expect(getMobilePanel()?.dataset.state).toBe("open");
+    return screen.getByTestId("sidebar-mobile-backdrop");
+  }
+
+  it("closes from a short quick flick toward closed", () => {
+    const backdrop = openShelf();
+
+    fireTouch(backdrop, "touchstart", createTouch(370, 160));
+    vi.advanceTimersByTime(16);
+    fireTouch(window, "touchmove", createTouch(352, 160));
+    vi.advanceTimersByTime(16);
+    fireTouch(window, "touchmove", createTouch(335, 160));
+    vi.advanceTimersByTime(8);
+    fireTouchEnd(window, createTouch(330, 160));
+    settleMobileToggle();
+
+    expect(getMobilePanel()?.dataset.state).toBe("closed");
+  });
+
+  it("plays a selection haptic when a drag commits the close", () => {
+    const postMessage = vi.fn();
+    installNativeShell(["haptic"], postMessage);
+    const backdrop = openShelf();
+    postMessage.mockClear();
+
+    fireTouch(backdrop, "touchstart", createTouch(370, 160));
+    vi.advanceTimersByTime(100);
+    fireTouch(window, "touchmove", createTouch(200, 160));
+    vi.advanceTimersByTime(100);
+    fireTouchEnd(window, createTouch(120, 160));
+
+    const haptics = postMessage.mock.calls
+      .map(([message]) => String(message))
+      .filter((message) => message.includes("haptic"));
+    expect(haptics).toHaveLength(1);
+    expect(haptics[0]).toContain("selection");
+  });
+
+  it("stays open after a slow short drag that rests before release", () => {
+    const backdrop = openShelf();
+
+    fireTouch(backdrop, "touchstart", createTouch(370, 160));
+    vi.advanceTimersByTime(200);
+    fireTouch(window, "touchmove", createTouch(300, 160));
+    vi.advanceTimersByTime(200);
+    fireTouch(window, "touchmove", createTouch(270, 160));
+    vi.advanceTimersByTime(200);
+    fireTouchEnd(window, createTouch(270, 160));
+    settleMobileToggle();
+
+    expect(getMobilePanel()?.dataset.state).toBe("open");
+  });
+
+  it("resists a drag past the open edge from the exposed page", () => {
+    const backdrop = openShelf();
+
+    fireTouch(backdrop, "touchstart", createTouch(300, 160));
+    vi.advanceTimersByTime(16);
+    fireTouch(window, "touchmove", createTouch(380, 160));
+    const overshoot = Number.parseFloat(getShelfInsetTranslate()) - 360;
+
+    expect(overshoot).toBeGreaterThan(0);
+    expect(overshoot).toBeLessThan(80);
+    vi.advanceTimersByTime(200);
+    fireTouchEnd(window, createTouch(380, 160));
     settleMobileToggle();
     expect(getMobilePanel()?.dataset.state).toBe("open");
   });

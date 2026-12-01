@@ -11,6 +11,14 @@ import {
 } from "./overlay-trigger.js";
 import { useIsCompactViewport } from "./hooks/use-compact-viewport.js";
 import { usePointerCoarse } from "./hooks/use-pointer-coarse.js";
+import { useMediaQuery } from "./hooks/use-media-query.js";
+import {
+  createVelocityTracker,
+  GESTURE_SETTLE_EASING,
+  rubberbandClamp,
+  settleGestureRelease,
+  type VelocityTracker,
+} from "../../lib/gesture-physics.js";
 import { usePortalScopeProps } from "../../lib/portal-scope.js";
 import { cn } from "../../lib/utils.js";
 import { isNonImeKey } from "../../lib/ime-keyboard";
@@ -404,9 +412,9 @@ interface PersistentResponsiveDrawerShellProps extends DrawerDismissalHandlers {
   children: React.ReactNode;
 }
 
-const PERSISTENT_DRAWER_EASING = "cubic-bezier(0.32, 0.72, 0, 1)";
-const PERSISTENT_DRAWER_CLOSE_RATIO = 0.25;
-const PERSISTENT_DRAWER_CLOSE_VELOCITY_PX_PER_SEC = 450;
+const PERSISTENT_DRAWER_DRAG_INTENT_PX = 8;
+const PERSISTENT_DRAWER_NO_DRAG_SELECTOR =
+  'input, textarea, select, [contenteditable="true"], [role="slider"], [data-vaul-no-drag], [data-persistent-drawer-handle]';
 const PERSISTENT_DRAWER_FOCUSABLE_SELECTOR = [
   "a[href]",
   "button:not([disabled])",
@@ -643,13 +651,34 @@ export function usePersistentOverlayFocus({
 }
 
 type PersistentDrawerDrag = {
-  pointerId: number;
+  input: "pointer" | "touch";
+  id: number;
+  startX: number;
   startY: number;
-  lastY: number;
-  lastTimeMs: number;
-  velocityY: number;
+  offsetY: number;
   height: number;
+  velocity: VelocityTracker;
+  tracking: boolean;
 };
+
+function findTouch(touches: TouchList, id: number): Touch | null {
+  for (let index = 0; index < touches.length; index += 1) {
+    const touch = touches.item(index);
+    if (touch?.identifier === id) return touch;
+  }
+  return null;
+}
+
+function isScrolledBelowTop(target: Element, panel: HTMLElement): boolean {
+  for (
+    let element: Element | null = target;
+    element !== null && element !== panel.parentElement;
+    element = element.parentElement
+  ) {
+    if (element.scrollTop > 0) return true;
+  }
+  return false;
+}
 
 export function PersistentResponsiveDrawerShell({
   open,
@@ -674,8 +703,16 @@ export function PersistentResponsiveDrawerShell({
   const settledStateRef = React.useRef<boolean | null>(null);
   const labelId = React.useId();
   const portalScopeProps = usePortalScopeProps();
-  const transition = `transform ${motionDurationMs}ms ${PERSISTENT_DRAWER_EASING}`;
-  const backdropTransition = `opacity ${motionDurationMs}ms ${PERSISTENT_DRAWER_EASING}`;
+  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const panelTransitionFor = React.useCallback(
+    (durationMs: number) =>
+      reducedMotion
+        ? "none"
+        : `transform ${durationMs}ms ${GESTURE_SETTLE_EASING}`,
+    [reducedMotion],
+  );
+  const transition = panelTransitionFor(motionDurationMs);
+  const backdropTransition = `opacity ${motionDurationMs}ms ${GESTURE_SETTLE_EASING}`;
   const onOpenChangeRef = React.useRef(onOpenChange);
   React.useLayoutEffect(() => {
     onOpenChangeRef.current = onOpenChange;
@@ -738,20 +775,88 @@ export function PersistentResponsiveDrawerShell({
   }, [motionDurationMs, open, reportSettled]);
 
   const setDragPosition = React.useCallback(
-    (offsetY: number, height: number, animate: boolean) => {
+    (offsetY: number, height: number, settleMs: number | null) => {
       const panel = panelRef.current;
       const backdrop = backdropRef.current;
       if (panel === null || backdrop === null) {
         return;
       }
-      panel.style.transition = animate ? transition : "none";
+      panel.style.transition =
+        settleMs === null ? "none" : panelTransitionFor(settleMs);
       panel.style.transform = `translate3d(0, ${offsetY}px, 0)`;
-      backdrop.style.transition = animate ? backdropTransition : "none";
+      backdrop.style.transition =
+        settleMs === null
+          ? "none"
+          : `opacity ${settleMs}ms ${GESTURE_SETTLE_EASING}`;
       backdrop.style.opacity = String(
         Math.max(0, Math.min(1, 1 - offsetY / height)),
       );
     },
-    [backdropTransition, transition],
+    [panelTransitionFor],
+  );
+
+  const beginDrag = React.useCallback(
+    (
+      input: PersistentDrawerDrag["input"],
+      id: number,
+      clientX: number,
+      clientY: number,
+      timeStamp: number,
+      tracking: boolean,
+    ) => {
+      dragRef.current = {
+        input,
+        id,
+        startX: clientX,
+        startY: clientY,
+        offsetY: 0,
+        height: Math.max(panelRef.current?.clientHeight ?? 0, 1),
+        velocity: createVelocityTracker(timeStamp, clientY),
+        tracking,
+      };
+    },
+    [],
+  );
+
+  const trackDrag = React.useCallback(
+    (drag: PersistentDrawerDrag, clientY: number, timeStamp: number) => {
+      drag.velocity.add(timeStamp, clientY);
+      drag.offsetY = rubberbandClamp(
+        clientY - drag.startY,
+        0,
+        Number.POSITIVE_INFINITY,
+        drag.height,
+      );
+      setDragPosition(drag.offsetY, drag.height, null);
+    },
+    [setDragPosition],
+  );
+
+  const releaseDrag = React.useCallback(
+    (
+      drag: PersistentDrawerDrag,
+      clientY: number,
+      timeStamp: number,
+      cancelled: boolean,
+    ) => {
+      dragRef.current = null;
+      if (!drag.tracking) return;
+      if (!cancelled) trackDrag(drag, clientY, timeStamp);
+      const release = settleGestureRelease({
+        position: drag.offsetY,
+        velocityPxPerSec: cancelled ? 0 : drag.velocity.velocityPxPerSec(),
+        targets: [0, drag.height],
+        maxDurationMs: motionDurationMs,
+      });
+      const close = !cancelled && release.target === drag.height;
+      setDragPosition(
+        close ? drag.height : 0,
+        drag.height,
+        cancelled ? motionDurationMs : release.durationMs,
+      );
+      if (close) requestClose();
+    },
+    [motionDurationMs, requestClose, setDragPosition, trackDrag],
   );
 
   const handleDragStart = React.useCallback(
@@ -760,67 +865,120 @@ export function PersistentResponsiveDrawerShell({
         return;
       }
       event.currentTarget.setPointerCapture(event.pointerId);
-      const nowMs = Date.now();
-      const height = Math.max(panelRef.current?.clientHeight ?? 0, 1);
-      dragRef.current = {
-        pointerId: event.pointerId,
-        startY: event.clientY,
-        lastY: event.clientY,
-        lastTimeMs: nowMs,
-        velocityY: 0,
-        height,
-      };
-      setDragPosition(0, height, false);
+      beginDrag(
+        "pointer",
+        event.pointerId,
+        event.clientX,
+        event.clientY,
+        event.timeStamp,
+        true,
+      );
       event.preventDefault();
     },
-    [open, setDragPosition],
+    [beginDrag, open],
   );
 
   const handleDragMove = React.useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {
       const drag = dragRef.current;
-      if (drag === null || drag.pointerId !== event.pointerId) {
+      if (drag?.input !== "pointer" || drag.id !== event.pointerId) {
         return;
       }
-      const nowMs = Date.now();
-      const elapsedMs = nowMs - drag.lastTimeMs;
-      if (elapsedMs > 0) {
-        drag.velocityY = ((event.clientY - drag.lastY) / elapsedMs) * 1000;
-        drag.lastY = event.clientY;
-        drag.lastTimeMs = nowMs;
-      }
-      setDragPosition(
-        Math.max(0, event.clientY - drag.startY),
-        drag.height,
-        false,
-      );
+      trackDrag(drag, event.clientY, event.timeStamp);
       event.preventDefault();
     },
-    [setDragPosition],
+    [trackDrag],
   );
 
   const finishDrag = React.useCallback(
     (event: React.PointerEvent<HTMLDivElement>, cancelled: boolean) => {
       const drag = dragRef.current;
-      if (drag === null || drag.pointerId !== event.pointerId) {
+      if (drag?.input !== "pointer" || drag.id !== event.pointerId) {
         return;
       }
-      dragRef.current = null;
-      const offsetY = Math.max(0, event.clientY - drag.startY);
-      const shouldClose =
-        !cancelled &&
-        (offsetY >= drag.height * PERSISTENT_DRAWER_CLOSE_RATIO ||
-          drag.velocityY >= PERSISTENT_DRAWER_CLOSE_VELOCITY_PX_PER_SEC);
-      if (shouldClose) {
-        setDragPosition(drag.height, drag.height, true);
-        requestClose();
-      } else {
-        setDragPosition(0, drag.height, true);
-      }
+      releaseDrag(drag, event.clientY, event.timeStamp, cancelled);
       event.preventDefault();
     },
-    [requestClose, setDragPosition],
+    [releaseDrag],
   );
+
+  React.useEffect(() => {
+    const panel = panelRef.current;
+    if (!open || panel === null) return;
+    const handleTouchStart = (event: TouchEvent) => {
+      const touch = event.touches.item(0);
+      if (
+        event.touches.length !== 1 ||
+        touch === null ||
+        dragRef.current !== null ||
+        !(event.target instanceof Element) ||
+        event.target.closest(PERSISTENT_DRAWER_NO_DRAG_SELECTOR) !== null
+      ) {
+        return;
+      }
+      beginDrag(
+        "touch",
+        touch.identifier,
+        touch.clientX,
+        touch.clientY,
+        event.timeStamp,
+        false,
+      );
+    };
+    const handleTouchMove = (event: TouchEvent) => {
+      const drag = dragRef.current;
+      if (drag?.input !== "touch") return;
+      const touch = findTouch(event.changedTouches, drag.id);
+      if (touch === null) return;
+      if (!drag.tracking) {
+        const deltaX = touch.clientX - drag.startX;
+        const deltaY = touch.clientY - drag.startY;
+        if (
+          Math.abs(deltaY) < PERSISTENT_DRAWER_DRAG_INTENT_PX &&
+          Math.abs(deltaX) < PERSISTENT_DRAWER_DRAG_INTENT_PX
+        ) {
+          return;
+        }
+        if (
+          deltaY <= Math.abs(deltaX) ||
+          !event.cancelable ||
+          !(event.target instanceof Element) ||
+          isScrolledBelowTop(event.target, panel)
+        ) {
+          dragRef.current = null;
+          return;
+        }
+        drag.tracking = true;
+        drag.startY = touch.clientY;
+      }
+      event.preventDefault();
+      trackDrag(drag, touch.clientY, event.timeStamp);
+    };
+    const handleTouchEnd = (event: TouchEvent) => {
+      const drag = dragRef.current;
+      if (drag?.input !== "touch") return;
+      const touch = findTouch(event.changedTouches, drag.id);
+      if (touch === null) return;
+      if (drag.tracking && event.cancelable) event.preventDefault();
+      releaseDrag(
+        drag,
+        touch.clientY,
+        event.timeStamp,
+        event.type === "touchcancel",
+      );
+    };
+    panel.addEventListener("touchstart", handleTouchStart, { passive: true });
+    panel.addEventListener("touchmove", handleTouchMove, { passive: false });
+    panel.addEventListener("touchend", handleTouchEnd);
+    panel.addEventListener("touchcancel", handleTouchEnd);
+    return () => {
+      panel.removeEventListener("touchstart", handleTouchStart);
+      panel.removeEventListener("touchmove", handleTouchMove);
+      panel.removeEventListener("touchend", handleTouchEnd);
+      panel.removeEventListener("touchcancel", handleTouchEnd);
+      if (dragRef.current?.input === "touch") dragRef.current = null;
+    };
+  }, [beginDrag, open, releaseDrag, trackDrag]);
 
   const portalTarget = typeof document === "undefined" ? null : document.body;
   if (portalTarget === null) {
@@ -835,7 +993,7 @@ export function PersistentResponsiveDrawerShell({
         aria-hidden="true"
         data-persistent-drawer-backdrop=""
         data-state={open ? "open" : "closed"}
-        className="fixed inset-0 z-50 bg-black/40"
+        className="fixed inset-0 z-50 bg-surface-dim"
         style={{
           opacity: open ? 1 : 0,
           pointerEvents: open ? "auto" : "none",
@@ -876,6 +1034,7 @@ export function PersistentResponsiveDrawerShell({
             event.currentTarget === event.target &&
             event.propertyName === "transform"
           ) {
+            event.currentTarget.style.transition = transition;
             reportSettled(open);
           }
         }}
@@ -890,6 +1049,11 @@ export function PersistentResponsiveDrawerShell({
         >
           <div className="h-1 w-10 rounded-full bg-muted-foreground/20" />
         </div>
+        <div
+          aria-hidden="true"
+          data-persistent-drawer-overscroll=""
+          className="pointer-events-none absolute inset-x-0 top-full h-24 bg-inherit"
+        />
         {srLabel === undefined ? null : (
           <h2 id={labelId} className="sr-only">
             {srLabel}
