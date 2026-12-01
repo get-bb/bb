@@ -1911,7 +1911,7 @@ describe("workspace open targets", () => {
     });
   });
 
-  it.each([
+  it.skipIf(process.platform === "win32").each([
     {
       appleScriptPrefix: 'tell application "Terminal" to do script "',
       availableBundleIdSubstrings: [],
