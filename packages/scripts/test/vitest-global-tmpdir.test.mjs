@@ -76,7 +76,12 @@ describe("vitest tmpdir sandbox", () => {
       const teardown = setupTmpdirSandbox();
       try {
         const cwd = process.env.TMPDIR;
-        const git = (args) => execFileSync("git", args, { cwd, stdio: "pipe" });
+        const git = (args) =>
+          execFileSync("git", args, {
+            cwd,
+            env: { ...process.env, GIT_EDITOR: "false" },
+            stdio: "pipe",
+          });
         git(["init", "--quiet"]);
         git(["config", "user.name", "Sandbox Test"]);
         git(["config", "user.email", "sandbox@example.invalid"]);
