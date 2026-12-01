@@ -23,6 +23,13 @@ import {
   listenToGesture,
   playGestureCommitHaptic,
 } from "./gesture-dom.js";
+import {
+  claimPageGesture,
+  markPageGestureCommit,
+  ownsPageGesture,
+  isPageGestureCommitting,
+  type PageGestureToken,
+} from "./page-gesture-owner.js";
 import { useHorizontalDismissDrag } from "./use-horizontal-dismiss-drag.js";
 import {
   createVelocityTracker,
@@ -80,6 +87,7 @@ type SidebarInsetSwipeSession = {
   lastProgress: number;
   velocity: VelocityTracker;
   isDragging: boolean;
+  token: PageGestureToken | null;
   selectionRoot: Element | null;
   startTarget: Element | null;
   canPreventDefault: boolean;
@@ -228,6 +236,7 @@ function createSidebarInsetSwipeSession({
     lastProgress: 0,
     velocity: createVelocityTracker(startTimeMs, startX),
     isDragging: false,
+    token: null,
     selectionRoot,
     startTarget,
     canPreventDefault,
@@ -1061,7 +1070,11 @@ const SidebarMobilePanel = React.forwardRef<
       dismissTiming: "settled",
       enabled: open,
       getWidth: getSidebarMobilePanelWidth,
-      onClear: clearSidebarMobileDragStyles,
+      onClear: (token) => {
+        if (token === null || ownsPageGesture(token)) {
+          clearSidebarMobileDragStyles();
+        }
+      },
       onDismiss: () => onOpenChange(false),
       onProgress: ({ progress, settleMs }) => {
         applySidebarMobileDragStyles({ progress, settleMs });
@@ -1225,6 +1238,7 @@ const SidebarInset = React.forwardRef<
   const recoverInterruptedMobileSwipe = React.useCallback(() => {
     clearSwipeSession();
     clearMobileDragSettleTimeout();
+    markPageGestureCommit(claimPageGesture());
     flushSync(() => {
       setSuppressMobileCloseAnimation(true);
       setOpenMobile(false);
@@ -1280,7 +1294,7 @@ const SidebarInset = React.forwardRef<
   }, []);
 
   const settleMobileSwipe = React.useCallback(
-    (open: boolean, settleMs: number) => {
+    (open: boolean, settleMs: number, token: PageGestureToken) => {
       clearMobileDragSettleTimeout();
       applySidebarMobileDragStyles({
         progress: open ? 1 : 0,
@@ -1288,11 +1302,13 @@ const SidebarInset = React.forwardRef<
       });
       mobileDragSettleTimeoutRef.current = window.setTimeout(() => {
         mobileDragSettleTimeoutRef.current = null;
+        if (!ownsPageGesture(token)) return;
         if (open) {
           playGestureCommitHaptic();
           setSuppressMobileOpenAnimation(true);
           clearSidebarMobileDragStyles();
         } else {
+          markPageGestureCommit(token);
           flushSync(() => {
             setSuppressMobileCloseAnimation(true);
             setOpenMobile(false);
@@ -1356,7 +1372,9 @@ const SidebarInset = React.forwardRef<
         }
 
         session.isDragging = true;
+        session.token = claimPageGesture();
         clearMobileDragSettleTimeout();
+        markPageGestureCommit(session.token);
         flushSync(() => {
           setSuppressMobileOpenAnimation(true);
           setSuppressMobileCloseAnimation(false);
@@ -1405,7 +1423,7 @@ const SidebarInset = React.forwardRef<
       }
 
       clearSwipeSession();
-      if (!session.isDragging) {
+      if (!session.isDragging || session.token === null) {
         clearSidebarMobileDragStyles();
         return;
       }
@@ -1416,11 +1434,11 @@ const SidebarInset = React.forwardRef<
 
       suppressNextSwipeClick();
       if (event.type === "touchcancel" || event.type === "pointercancel") {
-        settleMobileSwipe(false, SIDEBAR_MOBILE_DRAG_SETTLE_MS);
+        settleMobileSwipe(false, SIDEBAR_MOBILE_DRAG_SETTLE_MS, session.token);
         return;
       }
       const release = releaseSidebarMobileSwipe(session);
-      settleMobileSwipe(release.open, release.settleMs);
+      settleMobileSwipe(release.open, release.settleMs, session.token);
     },
     [clearSwipeSession, settleMobileSwipe, suppressNextSwipeClick],
   );
@@ -1741,6 +1759,16 @@ const SidebarInset = React.forwardRef<
       clearSwipeSession();
     }
   }, [clearSwipeSession, isCompactViewport, openMobile]);
+
+  const renderedOpenMobileRef = React.useRef(openMobile);
+  React.useLayoutEffect(() => {
+    if (renderedOpenMobileRef.current === openMobile) return;
+    renderedOpenMobileRef.current = openMobile;
+    if (isPageGestureCommitting()) return;
+    claimPageGesture();
+    clearMobileDragSettleTimeout();
+    clearSidebarMobileDragStyles();
+  }, [clearMobileDragSettleTimeout, openMobile]);
 
   const shelfState = isCompactViewport
     ? openMobile

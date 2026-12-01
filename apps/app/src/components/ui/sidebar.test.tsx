@@ -1745,6 +1745,40 @@ describe("mobile sidebar shelf release physics", () => {
     expect(hapticMessages(postMessage)).toHaveLength(1);
   });
 
+  it("plays only the close haptic when a backdrop flick interrupts the opening settle", () => {
+    vi.useFakeTimers();
+    const postMessage = vi.fn();
+    installNativeShell(["haptic"], postMessage);
+    renderSelectableSwipeHarness();
+    const prose = screen.getByText("Selectable message prose");
+
+    fireTouch(prose, "touchstart", createTouch(40, 160));
+    vi.advanceTimersByTime(200);
+    fireTouch(window, "touchmove", createTouch(200, 160));
+    vi.advanceTimersByTime(200);
+    fireTouch(window, "touchmove", createTouch(300, 160));
+    vi.advanceTimersByTime(200);
+    fireTouchEnd(window, createTouch(300, 160));
+    vi.advanceTimersByTime(40);
+    expect(hapticMessages(postMessage)).toHaveLength(0);
+
+    const backdrop = screen.getByTestId("sidebar-mobile-backdrop");
+    fireTouch(backdrop, "touchstart", createTouch(370, 160));
+    vi.advanceTimersByTime(16);
+    fireTouch(window, "touchmove", createTouch(300, 160));
+    vi.advanceTimersByTime(16);
+    fireTouch(window, "touchmove", createTouch(200, 160));
+    vi.advanceTimersByTime(8);
+    fireTouchEnd(window, createTouch(190, 160));
+    settleMobileToggle();
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+
+    expect(getMobilePanel()?.dataset.state).toBe("closed");
+    expect(hapticMessages(postMessage)).toHaveLength(1);
+  });
+
   it("settles closed without a haptic when the OS cancels an opening swipe", () => {
     vi.useFakeTimers();
     const postMessage = vi.fn();

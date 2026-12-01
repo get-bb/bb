@@ -7,6 +7,7 @@ import { CompactSecondaryPanelShelf } from "./CompactSecondaryPanelShelf";
 import { MobilePanelTabPager } from "./MobilePanelTabPager";
 import { buildBridgeInjectionScript } from "@bb/mobile-bridge";
 import { APP_OVERLAY_LAYER } from "@/components/ui/app-overlay-layers";
+import { claimPageGesture } from "@/components/ui/page-gesture-owner";
 import { resetNativeShellForTests } from "@/lib/native-shell/native-shell";
 import {
   getCompactSecondaryPanelPresentation,
@@ -79,8 +80,8 @@ function hapticCount(postMessage: ReturnType<typeof vi.fn>): number {
   ).length;
 }
 
-function ToggleHarness() {
-  const [open, setOpen] = useState(true);
+function ToggleHarness({ initialOpen = true }: { initialOpen?: boolean }) {
+  const [open, setOpen] = useState(initialOpen);
   return (
     <>
       <main data-sidebar="inset">
@@ -237,7 +238,7 @@ describe("CompactSecondaryPanelShelf", () => {
     }
   });
 
-  it("leaves the page to another gesture that takes it during a flick-close slide", () => {
+  it("leaves the page to a newer gesture even when it writes the same value during a flick-close slide", () => {
     vi.useFakeTimers();
     try {
       Object.defineProperty(document.documentElement, "clientWidth", {
@@ -253,17 +254,87 @@ describe("CompactSecondaryPanelShelf", () => {
       Object.defineProperty(shelf, "clientWidth", { value: 390 });
 
       flickShelfClosed(screen.getByTestId("panel-body"));
-      inset.style.translate = "40px";
-      inset.style.transition = "none";
+      expect(inset.style.translate).toBe("0px");
+      claimPageGesture();
+      inset.style.translate = "0px";
+      inset.style.transition = "translate 180ms ease-out";
       vi.advanceTimersByTime(400);
 
-      expect(inset.style.translate).toBe("40px");
-      expect(inset.style.transition).toBe("none");
+      expect(inset.style.translate).toBe("0px");
+      expect(inset.style.transition).toBe("translate 180ms ease-out");
       expect(shelf.style.zIndex).toBe("");
+      expect(shelf.style.visibility).toBe("");
     } finally {
       vi.runOnlyPendingTimers();
       vi.useRealTimers();
       Reflect.deleteProperty(document.documentElement, "clientWidth");
+    }
+  });
+
+  it("restores the page to rest on Escape after a swipe-open whose offset a theme capped", () => {
+    vi.useFakeTimers();
+    try {
+      Object.defineProperty(document.documentElement, "clientWidth", {
+        configurable: true,
+        value: 390,
+      });
+      render(<ToggleHarness initialOpen={false} />);
+      const inset = document.querySelector<HTMLElement>(
+        '[data-sidebar="inset"]',
+      );
+      if (inset === null) throw new Error("missing inset");
+      const shelf = screen.getByTestId("secondary-panel-shelf");
+      const capToThemeShelfWidth = () => {
+        if (Number.parseFloat(inset.style.translate) < -335.4) {
+          inset.style.translate = "-335.4px";
+        }
+      };
+
+      const mainBody = screen.getByTestId("main-body");
+      fireTouch(mainBody, "touchstart", createTouch(285, 160));
+      vi.advanceTimersByTime(16);
+      fireTouch(window, "touchmove", createTouch(255, 161));
+      capToThemeShelfWidth();
+      vi.advanceTimersByTime(16);
+      fireTouch(window, "touchmove", createTouch(210, 161));
+      capToThemeShelfWidth();
+      vi.advanceTimersByTime(8);
+      fireTouch(window, "touchend", createTouch(205, 161));
+      capToThemeShelfWidth();
+      vi.advanceTimersByTime(400);
+      expect(shelf.dataset.state).toBe("full");
+
+      fireEvent.keyDown(document, { key: "Escape" });
+      vi.advanceTimersByTime(500);
+
+      expect(shelf.dataset.state).toBe("closed");
+      expect(inset.style.translate).toBe("");
+      expect(inset.style.transition).toBe("");
+    } finally {
+      vi.runOnlyPendingTimers();
+      vi.useRealTimers();
+      Reflect.deleteProperty(document.documentElement, "clientWidth");
+    }
+  });
+
+  it("restores the page to rest on Escape while a theme holds the open page offset", () => {
+    vi.useFakeTimers();
+    try {
+      render(<ToggleHarness />);
+      const inset = document.querySelector<HTMLElement>(
+        '[data-sidebar="inset"]',
+      );
+      if (inset === null) throw new Error("missing inset");
+      inset.style.translate = "-335.4px";
+
+      fireEvent.keyDown(document, { key: "Escape" });
+
+      expect(screen.getByTestId("secondary-panel-shelf").dataset.state).toBe(
+        "closed",
+      );
+      expect(inset.style.translate).toBe("");
+    } finally {
+      vi.useRealTimers();
     }
   });
 
