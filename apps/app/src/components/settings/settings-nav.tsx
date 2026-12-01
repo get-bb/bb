@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { z } from "zod";
 import { matchPath, useLocation } from "react-router-dom";
 import { useHostDaemon, useLocalHostDaemonAccess } from "@/hooks/useHostDaemon";
 import type { LocalHostDaemonAccessState } from "@/lib/local-host-daemon-access";
@@ -8,6 +9,7 @@ import {
 } from "@/lib/plugin-slots";
 import { usePluginList } from "@/hooks/queries/plugin-settings-queries";
 import { useSystemConfig } from "@/hooks/queries/system-queries";
+import { createRememberedPluginEntries } from "@/lib/remembered-plugin-entries";
 import {
   SETTINGS_MACHINE_ROUTE_PATH,
   SETTINGS_PLUGIN_ROUTE_PATH,
@@ -117,12 +119,27 @@ export function useSettingsNavSections(
   );
 }
 
+const rememberedSettingsSectionOwners = createRememberedPluginEntries(
+  "settings-section-owners",
+  z.object({ key: z.string().min(1), pluginId: z.string().min(1) }),
+);
+
 export function useSettingsNavState(): SettingsNavState {
   const location = useLocation();
   const fileOpeners = usePluginSlotKind("fileOpeners");
   const settingsSections = usePluginSlotKind("settingsSections");
   const sections = useSettingsNavSections(fileOpeners);
   const pluginListQuery = usePluginList({ enabled: true });
+  const liveSectionOwners = useMemo(
+    () =>
+      settingsSections.map((section) => ({
+        key: `${section.pluginId}/${section.id}`,
+        pluginId: section.pluginId,
+      })),
+    [settingsSections],
+  );
+  const sectionOwners =
+    rememberedSettingsSectionOwners.useEntries(liveSectionOwners);
 
   const { activePluginId, activeSection, hasUnknownSection } =
     resolveSettingsRoute(location);
@@ -130,7 +147,7 @@ export function useSettingsNavState(): SettingsNavState {
   const installedPlugins = pluginListQuery.data?.plugins ?? [];
   const pluginEntries = buildPluginSettingsEntries({
     installedPlugins,
-    settingsSections,
+    settingsSections: sectionOwners,
   });
 
   return {

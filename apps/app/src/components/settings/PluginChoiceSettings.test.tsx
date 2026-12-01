@@ -14,8 +14,14 @@ import {
   messageDirectivePicksAtom,
 } from "@/lib/plugin-choice-picks";
 import {
+  markPluginFrontendBootStarted,
+  markPluginFrontendsSettled,
+  resetPluginFrontendBootStateForTest,
+} from "@/lib/plugin-frontend-boot-state";
+import {
   resetPluginSlotStoreForTest,
   setBuiltinPluginIds,
+  setLoadingPluginFrontends,
   setPluginSlotRegistrations,
 } from "@/lib/plugin-slots";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
@@ -31,6 +37,7 @@ afterEach(() => {
   cleanup();
   window.localStorage.clear();
   resetPluginSlotStoreForTest();
+  resetPluginFrontendBootStateForTest();
 });
 
 function renderChoices() {
@@ -142,5 +149,93 @@ describe("plugin choice settings", () => {
     expect(store.get(messageDirectivePicksAtom)).toEqual({
       run: "__builtin__",
     });
+  });
+
+  it("keeps last boot's rows in place while their plugins load, so later sections do not move", () => {
+    const registerViewers = () => {
+      setPluginSlotRegistrations(
+        "pdf-viewer",
+        makePluginRegistrationSet({
+          fileOpeners: [
+            {
+              id: "pdf",
+              title: "PDF viewer",
+              extensions: ["pdf"],
+              component: () => null,
+            },
+          ],
+        }),
+      );
+      setPluginSlotRegistrations(
+        "genui",
+        makePluginRegistrationSet({
+          codeFenceRenderers: [
+            { id: "ui", languages: ["ui"], component: () => null },
+          ],
+        }),
+      );
+    };
+    registerViewers();
+    markPluginFrontendBootStarted();
+    markPluginFrontendsSettled();
+    renderChoices();
+    cleanup();
+
+    resetPluginSlotStoreForTest();
+    resetPluginFrontendBootStateForTest();
+    setLoadingPluginFrontends(["pdf-viewer", "genui"]);
+    renderChoices();
+    const pdfRow = screen.getByRole("button", {
+      name: "Plugin for .pdf files",
+    });
+    const uiRow = screen.getByRole("button", {
+      name: "Plugin for ui code blocks",
+    });
+
+    act(() => {
+      registerViewers();
+      setLoadingPluginFrontends([]);
+    });
+    expect(screen.getByRole("button", { name: "Plugin for .pdf files" })).toBe(
+      pdfRow,
+    );
+    expect(
+      screen.getByRole("button", { name: "Plugin for ui code blocks" }),
+    ).toBe(uiRow);
+  });
+
+  it("drops a remembered row once its plugin loads without it", () => {
+    setPluginSlotRegistrations(
+      "pdf-viewer",
+      makePluginRegistrationSet({
+        fileOpeners: [
+          {
+            id: "pdf",
+            title: "PDF viewer",
+            extensions: ["pdf"],
+            component: () => null,
+          },
+        ],
+      }),
+    );
+    markPluginFrontendBootStarted();
+    markPluginFrontendsSettled();
+    renderChoices();
+    cleanup();
+
+    resetPluginSlotStoreForTest();
+    resetPluginFrontendBootStateForTest();
+    setLoadingPluginFrontends(["pdf-viewer"]);
+    renderChoices();
+    expect(
+      screen.getByRole("button", { name: "Plugin for .pdf files" }),
+    ).toBeDefined();
+
+    act(() => {
+      setLoadingPluginFrontends([]);
+    });
+    expect(
+      screen.queryByRole("button", { name: "Plugin for .pdf files" }),
+    ).toBeNull();
   });
 });

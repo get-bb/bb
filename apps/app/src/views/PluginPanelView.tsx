@@ -27,14 +27,10 @@ export function PluginPanelView({
 
   if (panel === null) {
     if (!pluginSettled) {
-      return (
-        <PageShell contentClassName="pt-[calc(var(--bb-app-chrome-row-height)+1rem)] md:pt-[calc(var(--bb-app-chrome-row-height)+1.25rem)]">
-          {null}
-        </PageShell>
-      );
+      return <PageShell contentClassName="pt-4 md:pt-5">{null}</PageShell>;
     }
     return (
-      <PageShell contentClassName="pt-[calc(var(--bb-app-chrome-row-height)+1rem)] md:pt-[calc(var(--bb-app-chrome-row-height)+1.25rem)]">
+      <PageShell contentClassName="pt-4 md:pt-5">
         <EmptyStatePanel className="rounded-lg p-6 text-sm">
           This plugin panel is not available. The plugin may have been disabled
           or removed.
