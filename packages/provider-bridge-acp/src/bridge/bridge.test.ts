@@ -241,7 +241,6 @@ interface AgentLaunchArgs {
   permissionCli?: {
     full?: string[];
     workspaceWrite?: string[];
-    readonly?: string[];
     insertAfterArgs?: number;
   };
 }
