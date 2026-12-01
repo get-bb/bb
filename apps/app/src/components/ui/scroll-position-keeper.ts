@@ -82,6 +82,12 @@ const PROGRAMMATIC_SMOOTH_SESSION_MS = 1_000;
 const SESSION_EXTENSION_MS = 150;
 const MOMENTUM_SESSION_MS = 3_000;
 const FREE: ReadingPosition = { kind: "free" };
+const CONTENT_MUTATIONS: MutationObserverInit = {
+  attributeFilter: ["class", "hidden", "open"],
+  characterData: true,
+  childList: true,
+  subtree: true,
+};
 
 export function getDirectTimelineRows(list: Element): NodeListOf<HTMLElement> {
   return list.querySelectorAll<HTMLElement>(DIRECT_ROW_SELECTOR);
@@ -311,13 +317,13 @@ export class ScrollPositionKeeper {
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener(WINDOW_FIND_OPEN_EVENT, onWindowFindOpen);
     window.addEventListener("focus", onWindowFocus);
+    const content = this.options.getContentElement();
     let observer: ResizeObserver | undefined;
     if (typeof ResizeObserver !== "undefined") {
       observer = new ResizeObserver(() => {
         this.remeasure();
       });
       observer.observe(scrollElement);
-      const content = this.options.getContentElement();
       if (content !== null) {
         observer.observe(content);
         const parent = content.parentElement;
@@ -326,10 +332,25 @@ export class ScrollPositionKeeper {
         }
       }
     }
+    let mutationObserver: MutationObserver | undefined;
+    if (content !== null && typeof MutationObserver !== "undefined") {
+      let contentHeight = content.getBoundingClientRect().height;
+      const onContentMutation = () => {
+        const height = content.getBoundingClientRect().height;
+        if (height === contentHeight) {
+          return;
+        }
+        contentHeight = height;
+        this.remeasure();
+      };
+      mutationObserver = new MutationObserver(onContentMutation);
+      mutationObserver.observe(content, CONTENT_MUTATIONS);
+    }
     this.syncFloor();
     this.reconcile();
     return () => {
       observer?.disconnect();
+      mutationObserver?.disconnect();
       releaseTouchTargets();
       this.clearFloor();
       scrollElement.removeEventListener("scroll", onScroll);
