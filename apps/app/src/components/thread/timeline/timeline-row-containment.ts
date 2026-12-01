@@ -4,7 +4,16 @@ import { supportsScrollAnchoring } from "@/lib/scroll-anchoring-support";
 
 export const TOP_LEVEL_TIMELINE_ROW_INTRINSIC_SIZE_CLASS_NAME =
   "max-md:[contain-intrinsic-block-size:auto_1.25rem]";
+export const TOP_LEVEL_TIMELINE_ROW_CONTAINMENT_CLASS_NAME =
+  "max-md:[contain:layout_paint_style]";
+const ARMABLE_TOP_LEVEL_TIMELINE_ROW_CLASS_NAME = `${TOP_LEVEL_TIMELINE_ROW_INTRINSIC_SIZE_CLASS_NAME} ${TOP_LEVEL_TIMELINE_ROW_CONTAINMENT_CLASS_NAME}`;
 const CONTENT_VISIBILITY_CLASS_NAME = "max-md:[content-visibility:auto]";
+
+export function topLevelTimelineRowClassName(): string {
+  return supportsScrollAnchoring()
+    ? ARMABLE_TOP_LEVEL_TIMELINE_ROW_CLASS_NAME
+    : TOP_LEVEL_TIMELINE_ROW_INTRINSIC_SIZE_CLASS_NAME;
+}
 
 export function useArmTopLevelTimelineRowContainment(
   wrapperRef: RefObject<HTMLElement | null>,

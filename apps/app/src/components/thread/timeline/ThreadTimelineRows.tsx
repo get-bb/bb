@@ -117,8 +117,8 @@ import {
 } from "./useScrollToSearchedMessage.js";
 import { timelineRowRenderSignature } from "@bb/client-core";
 import {
-  TOP_LEVEL_TIMELINE_ROW_INTRINSIC_SIZE_CLASS_NAME,
   timelineRowContainmentStyle,
+  topLevelTimelineRowClassName,
   useArmTopLevelTimelineRowContainment,
 } from "./timeline-row-containment.js";
 import { NESTED_TIMELINE_GROUP_LINE_CLASS_NAME } from "./timeline-nested-group-line.js";
@@ -2004,7 +2004,7 @@ function TimelineRowItem({
       data-timeline-window-key={row.id}
       className={
         isTopLevel && !windowingEnabled
-          ? TOP_LEVEL_TIMELINE_ROW_INTRINSIC_SIZE_CLASS_NAME
+          ? topLevelTimelineRowClassName()
           : undefined
       }
       style={

@@ -12,6 +12,7 @@ import {
 import { ThreadTimelineRows } from "./ThreadTimelineRows";
 import {
   estimateTimelineRowIntrinsicBlockSizePx,
+  TOP_LEVEL_TIMELINE_ROW_CONTAINMENT_CLASS_NAME,
   TOP_LEVEL_TIMELINE_ROW_INTRINSIC_SIZE_CLASS_NAME,
 } from "./timeline-row-containment";
 
@@ -48,7 +49,7 @@ function nextAnimationFrame(): Promise<void> {
 }
 
 describe("ThreadTimelineRows row containment", () => {
-  it("applies content-visibility containment to top-level row wrappers only, after their first layout", async () => {
+  it("contains top-level row wrappers from their first render and arms content-visibility after their first layout", async () => {
     const rows = [
       conversationRow({
         id: "user_1",
@@ -89,23 +90,24 @@ describe("ThreadTimelineRows row containment", () => {
       </MemoryRouter>,
     );
 
+    const firstRenderClassNames = [
+      TOP_LEVEL_TIMELINE_ROW_INTRINSIC_SIZE_CLASS_NAME,
+      TOP_LEVEL_TIMELINE_ROW_CONTAINMENT_CLASS_NAME,
+    ];
     for (const rowId of ["user_1", "turn_1", "assistant_1"]) {
-      expect(rowWrapper(view.container, rowId).className).toBe(
-        TOP_LEVEL_TIMELINE_ROW_INTRINSIC_SIZE_CLASS_NAME,
-      );
+      expect(
+        Array.from(rowWrapper(view.container, rowId).classList).sort(),
+      ).toEqual([...firstRenderClassNames].sort());
     }
-    expect(TOP_LEVEL_TIMELINE_ROW_INTRINSIC_SIZE_CLASS_NAME).not.toContain(
-      "content-visibility",
-    );
 
     await act(nextAnimationFrame);
-    expect(rowWrapper(view.container, "assistant_1").className).toBe(
-      TOP_LEVEL_TIMELINE_ROW_INTRINSIC_SIZE_CLASS_NAME,
-    );
+    expect(
+      Array.from(rowWrapper(view.container, "assistant_1").classList).sort(),
+    ).toEqual([...firstRenderClassNames].sort());
     await act(nextAnimationFrame);
     const armedClassNames = [
       "max-md:[content-visibility:auto]",
-      TOP_LEVEL_TIMELINE_ROW_INTRINSIC_SIZE_CLASS_NAME,
+      ...firstRenderClassNames,
     ];
     for (const rowId of ["user_1", "turn_1", "assistant_1"]) {
       expect(
@@ -187,6 +189,9 @@ describe("ThreadTimelineRows row containment", () => {
         TOP_LEVEL_TIMELINE_ROW_INTRINSIC_SIZE_CLASS_NAME,
       );
       expect(classes).not.toContain("max-md:[content-visibility:auto]");
+      expect(classes).not.toContain(
+        TOP_LEVEL_TIMELINE_ROW_CONTAINMENT_CLASS_NAME,
+      );
     }
   });
 });
