@@ -1,7 +1,10 @@
+import { SQLiteSyncDialect } from "drizzle-orm/sqlite-core";
 import { expect, it, vi } from "vitest";
-import { threadScope, turnScope } from "@bb/domain";
-import type { DbQueryConnection } from "../../src/connection.js";
+import { threadScope, turnScope, type ThreadEventType } from "@bb/domain";
+import type { DbConnection, DbQueryConnection } from "../../src/connection.js";
 import {
+  findStoredTimelineWindowByteBudgetFloor,
+  findTimelineWindowBudgetFloorSequence,
   getActiveStoredTurnId,
   getHighWaterMarks,
   getLastStoredTurnRequestEvent,
@@ -10,7 +13,12 @@ import {
   insertEvents,
   isTurnAimedAtByEarlierStop,
   listOpenTurnInputAcceptedRowsByThreadIds,
+  listStoredThreadNoticeAndInteractionRows,
+  listStoredTimelineThreadWindowEventRows,
+  listStoredTimelineTurnEventRows,
+  listTimelineRootWindowTurnIds,
   type InsertEventInput,
+  type ListStoredTimelineWindowEventRowsArgs,
 } from "../../src/data/events.js";
 import { ensurePersonalProject } from "../../src/data/projects.js";
 import { createThread } from "../../src/data/threads.js";
@@ -143,3 +151,233 @@ it.each(cases)(
     }
   },
 );
+
+const timelineFixture = [
+  { type: "provider/warning", scope: threadScope() },
+  { type: "turn/started", scope: turnScope("root-a") },
+  { type: "provider.env-resolved", scope: threadScope() },
+  { type: "provider/warning", scope: threadScope() },
+  { type: "turn/started", scope: turnScope("root-b") },
+  { type: "system/error", scope: threadScope() },
+] satisfies Pick<InsertEventInput, "type" | "scope">[];
+
+type TimelineReadArgs = ListStoredTimelineWindowEventRowsArgs & {
+  eventBudget: number;
+  excludedTypes: readonly ThreadEventType[];
+};
+
+const sequencesOf = (rows: readonly { sequence: number }[]) =>
+  rows.map((row) => row.sequence);
+
+const timelineReads: {
+  name: string;
+  read: (db: DbConnection, args: TimelineReadArgs) => unknown;
+  expected: (sequences: number[], args: TimelineReadArgs) => unknown;
+}[] = [
+  {
+    name: "budget floor",
+    read: findTimelineWindowBudgetFloorSequence,
+    expected: (sequences, args) => sequences.at(-args.eventBudget - 1),
+  },
+  {
+    name: "byte budget floor",
+    read: (db, args) => {
+      const floor = findStoredTimelineWindowByteBudgetFloor(db, {
+        ...args,
+        maxDataBytes: 0,
+      });
+      return floor.kind === "single-event-too-large"
+        ? [floor.sequenceStart, floor.hasOlderRows]
+        : floor.kind;
+    },
+    expected: (sequences) =>
+      sequences.length === 0
+        ? "fits"
+        : [sequences.at(-1), sequences.length > 1],
+  },
+  {
+    name: "root turns",
+    read: listTimelineRootWindowTurnIds,
+    expected: (sequences) =>
+      sequences.flatMap((sequence) =>
+        sequence === 2 ? ["root-a"] : sequence === 5 ? ["root-b"] : [],
+      ),
+  },
+  {
+    name: "thread window",
+    read: (db, args) =>
+      sequencesOf(listStoredTimelineThreadWindowEventRows(db, args)),
+    expected: (sequences) =>
+      sequences.filter((sequence) => sequence !== 2 && sequence !== 5),
+  },
+  {
+    name: "notices",
+    read: (db, args) =>
+      sequencesOf(listStoredThreadNoticeAndInteractionRows(db, args)),
+    expected: (sequences) =>
+      sequences.filter((sequence) => sequence === 1 || sequence === 4),
+  },
+  {
+    name: "turn rows",
+    read: (db, args) =>
+      sequencesOf(
+        listStoredTimelineTurnEventRows(db, {
+          ...args,
+          turnIds: ["root-a", "root-b"],
+        }),
+      ),
+    expected: (sequences) =>
+      sequences.filter((sequence) => sequence === 2 || sequence === 5),
+  },
+];
+
+const timelineWindows: Omit<TimelineReadArgs, "threadId">[] = (
+  [
+    { sequenceStart: 1, eventBudget: 0, excludedTypes: [] },
+    { sequenceStart: 1, beforeSequence: 6, eventBudget: 1, excludedTypes: [] },
+    { sequenceStart: 3, beforeSequence: 5, eventBudget: 0, excludedTypes: [] },
+    {
+      sequenceStart: 1,
+      eventBudget: 1,
+      excludeDiagnosticEvents: true,
+      excludedTypes: [],
+    },
+    { sequenceStart: 1, eventBudget: 0, excludedTypes: ["provider/warning"] },
+    {
+      sequenceStart: 2,
+      beforeSequence: 6,
+      eventBudget: 1,
+      excludedTypes: ["system/error"],
+    },
+  ] satisfies Omit<TimelineReadArgs, "threadId" | "maxInlineOutputChars">[]
+).map((window) => ({ ...window, maxInlineOutputChars: null }));
+
+it.each(timelineReads)(
+  "reuses compiled timeline $name reads with fresh bindings and shapes",
+  ({ read, expected }) => {
+    const db = createMigratedConnection();
+    try {
+      const project = ensurePersonalProject(db);
+      const makeThread = () =>
+        createThread(db, noopNotifier, {
+          projectId: project.id,
+          providerId: "codex",
+          status: "idle",
+        });
+      const thread = makeThread();
+      const other = makeThread();
+      insertEvents(
+        db,
+        noopNotifier,
+        timelineFixture.map((event, index) => ({
+          ...event,
+          threadId: thread.id,
+          sequence: index + 1,
+          data: "{}",
+          itemId: null,
+          itemKind: null,
+          parentToolCallId: null,
+        })),
+      );
+      const check = (args: TimelineReadArgs) => {
+        const sequences =
+          args.threadId === other.id
+            ? []
+            : timelineFixture.flatMap((event, index) => {
+                const sequence = index + 1;
+                const inWindow =
+                  sequence >= args.sequenceStart &&
+                  (args.beforeSequence === undefined ||
+                    sequence < args.beforeSequence) &&
+                  !(
+                    args.excludeDiagnosticEvents &&
+                    event.type === "provider.env-resolved"
+                  ) &&
+                  !args.excludedTypes.includes(event.type);
+                return inWindow ? [sequence] : [];
+              });
+        expect(read(db, args)).toEqual(expected(sequences, args));
+      };
+      const readAll = () => {
+        for (const window of timelineWindows) {
+          check({ ...window, threadId: thread.id });
+          check({ ...window, threadId: other.id });
+        }
+      };
+      readAll();
+      const compile = vi.spyOn(SQLiteSyncDialect.prototype, "sqlToQuery");
+      const prepare = vi.spyOn(db.$client, "prepare");
+      try {
+        readAll();
+        expect(compile).not.toHaveBeenCalled();
+        expect(prepare).not.toHaveBeenCalled();
+      } finally {
+        compile.mockRestore();
+        prepare.mockRestore();
+      }
+    } finally {
+      db.$client.close();
+    }
+  },
+);
+
+it("keeps output limits apart in cached timeline row reads", () => {
+  const db = createMigratedConnection();
+  try {
+    const project = ensurePersonalProject(db);
+    const thread = createThread(db, noopNotifier, {
+      projectId: project.id,
+      providerId: "codex",
+      status: "idle",
+    });
+    const output = "abcdefghijklmnopqrstuvwxyz";
+    const data = JSON.stringify({ item: { aggregatedOutput: output } });
+    insertEvents(
+      db,
+      noopNotifier,
+      (
+        [
+          { type: "provider/warning", scope: threadScope() },
+          { type: "turn/started", scope: turnScope("turn-output") },
+        ] satisfies Pick<InsertEventInput, "type" | "scope">[]
+      ).map((event, index) => ({
+        ...event,
+        threadId: thread.id,
+        sequence: index + 1,
+        data,
+        itemId: null,
+        itemKind: null,
+        parentToolCallId: null,
+      })),
+    );
+    const reads = [
+      listStoredTimelineThreadWindowEventRows,
+      listStoredThreadNoticeAndInteractionRows,
+      (db: DbConnection, args: ListStoredTimelineWindowEventRowsArgs) =>
+        listStoredTimelineTurnEventRows(db, {
+          ...args,
+          turnIds: ["turn-output"],
+        }),
+    ];
+    for (const [maxInlineOutputChars, expected] of [
+      [null, output],
+      [8, "abcdefgh\n…[18 more characters truncated]"],
+      [16, "abcdefghijklmnop\n…[10 more characters truncated]"],
+      [null, output],
+      [8, "abcdefgh\n…[18 more characters truncated]"],
+    ] as const) {
+      for (const read of reads) {
+        const rows = read(db, {
+          threadId: thread.id,
+          sequenceStart: 1,
+          maxInlineOutputChars,
+        });
+        expect(rows.map((row) => row.data)).toEqual([
+          JSON.stringify({ item: { aggregatedOutput: expected } }),
+        ]);
+      }
+    }
+  } finally {
+    db.$client.close();
+  }
+});
