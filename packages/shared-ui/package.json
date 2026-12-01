@@ -324,6 +324,11 @@
       "types": "./src/lib/utils.ts",
       "default": "./src/lib/utils.ts"
     },
+    "./lib/gesture-physics": {
+      "source": "./src/lib/gesture-physics.ts",
+      "types": "./src/lib/gesture-physics.ts",
+      "default": "./src/lib/gesture-physics.ts"
+    },
     "./lib/ime-keyboard": {
       "source": "./src/lib/ime-keyboard.ts",
       "types": "./src/lib/ime-keyboard.ts",
