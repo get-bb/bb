@@ -11,6 +11,7 @@ import { pathExists } from "./path-exists.js";
 import { toWatchErrorMessage } from "./watch-error.js";
 import {
   canonicalizePath,
+  changesIgnoreRules,
   collectWorkspaceStatusChanges,
   resolveMetadataWatchSpecs,
   type WatchSubscriptionSpec,
@@ -21,7 +22,10 @@ import {
   type WorkspaceStatusWatchArgs,
   type WorkspaceStatusWatchError,
 } from "./watch-status-types.js";
-import { resolveWorkspaceRootIgnores } from "./workspace-root-ignores.js";
+import {
+  resolveWorkspaceRootIgnores,
+  type IgnoredPathFilter,
+} from "./workspace-root-ignores.js";
 
 const WORKSPACE_STATUS_WATCH_DEBOUNCE_MS = 75;
 const WORKSPACE_STATUS_WATCH_MAX_WAIT_MS = 500;
@@ -57,6 +61,7 @@ class WorkspaceStatusWatcher {
   private readonly changeKinds = new Set<WorkspaceStatusWatchChangeKind>();
   private disposed = false;
   private gitWorkspace = false;
+  private ignoredPathFilter: IgnoredPathFilter | null = null;
   private metadataRetryAttempt = 0;
   private metadataStartRetryTimer: ReturnType<typeof setTimeout> | null = null;
   private gitWorkspacePromotion: Promise<void> | null = null;
@@ -135,7 +140,7 @@ class WorkspaceStatusWatcher {
     if (this.disposed || this.subscriptions.has(rootPath)) {
       return;
     }
-    const { dropIgnoredPaths, failures, ignore } =
+    const { failures, ignore, ignoredPathFilter } =
       await resolveWorkspaceRootIgnores({
         cwd: this.args.cwd,
         gitRoot: this.gitWorkspace,
@@ -150,8 +155,8 @@ class WorkspaceStatusWatcher {
         rootPath,
       });
     }
+    this.ignoredPathFilter = ignoredPathFilter;
     this.startWatchSubscription({
-      dropIgnoredPaths,
       kind: "workspace-root",
       options: { ignore },
       rootPath,
@@ -189,13 +194,19 @@ class WorkspaceStatusWatcher {
     if (events.length === 0) {
       return;
     }
+    if (changesIgnoreRules({ events, spec })) {
+      this.ignoredPathFilter?.forgetLateClassifications();
+    }
     const changeEvent = collectWorkspaceStatusChanges({ events, spec });
     if (!changeEvent) {
       return;
     }
-    const changedPaths = spec.dropIgnoredPaths
-      ? await spec.dropIgnoredPaths(changeEvent.changedPaths)
-      : changeEvent.changedPaths;
+    const changedPaths =
+      spec.kind === "workspace-root" && this.ignoredPathFilter
+        ? await this.ignoredPathFilter.dropIgnoredPaths(
+            changeEvent.changedPaths,
+          )
+        : changeEvent.changedPaths;
     if (this.disposed || changedPaths.length === 0) {
       return;
     }

@@ -8,7 +8,6 @@ import type {
 import type { WorkspaceStatusChangeEvent } from "./watch-status-types.js";
 
 export interface WatchSubscriptionSpec {
-  dropIgnoredPaths?: (changedPaths: string[]) => Promise<string[]>;
   includeSharedGitRefs?: boolean;
   kind: "common-dir" | "git-dir" | "workspace-root";
   options?: ParcelWatcherSubscribeOptions;
@@ -88,7 +87,7 @@ async function resolveGitMetadataLayout(
 
 function createCommonDirWatchOptions(): ParcelWatcherSubscribeOptions {
   return {
-    ignore: ["hooks", "info", "logs", "modules", "objects", "worktrees"],
+    ignore: ["hooks", "logs", "modules", "objects", "worktrees"],
   };
 }
 
@@ -136,6 +135,35 @@ function classifyCommonDirPath(
   relativePath: string,
 ): WorkspaceStatusChangeEvent["changeKinds"][number] | null {
   return isSharedGitRefPath(relativePath) ? "shared-git-refs-changed" : null;
+}
+
+function isIgnoreRulesPath(
+  kind: WatchSubscriptionSpec["kind"],
+  relativePath: string,
+): boolean {
+  if (kind === "workspace-root") {
+    return path.posix.basename(relativePath) === ".gitignore";
+  }
+  if (relativePath === "info/exclude") {
+    return true;
+  }
+  return kind === "git-dir" && relativePath === "index";
+}
+
+export function changesIgnoreRules(args: {
+  events: ParcelWatcherEventBatch;
+  spec: WatchSubscriptionSpec;
+}): boolean {
+  return args.events.some((event) => {
+    const candidatePath = resolveEventPath(args.spec.rootPath, event.path);
+    return (
+      isPathWithinDirectory(args.spec.rootPath, candidatePath) &&
+      isIgnoreRulesPath(
+        args.spec.kind,
+        normalizeRelativePath(args.spec.rootPath, candidatePath),
+      )
+    );
+  });
 }
 
 export function collectWorkspaceStatusChanges(args: {

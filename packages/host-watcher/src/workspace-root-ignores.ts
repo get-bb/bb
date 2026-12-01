@@ -33,10 +33,15 @@ interface DirectorySearchBudget {
   remaining: number;
 }
 
-interface WorkspaceRootIgnores {
+export interface IgnoredPathFilter {
   dropIgnoredPaths: (changedPaths: string[]) => Promise<string[]>;
+  forgetLateClassifications: () => void;
+}
+
+interface WorkspaceRootIgnores {
   failures: string[];
   ignore: string[];
+  ignoredPathFilter: IgnoredPathFilter;
 }
 
 function runGit(args: {
@@ -230,18 +235,28 @@ function listAncestorDirectories(relativePath: string): string[] {
     .map((_segment, index) => segments.slice(0, index + 1).join("/"));
 }
 
-function createIgnoredPathDropper(args: {
+function createIgnoredPathFilter(args: {
   cwd: string;
-  ignoredDirectories: Set<string>;
   repositories: readonly string[];
   rootPath: string;
-}): (changedPaths: string[]) => Promise<string[]> {
+  startIgnoredDirectories: ReadonlySet<string>;
+}): IgnoredPathFilter {
   const classifications = new Map<string, Promise<void>>();
+  const lateIgnoredDirectories = new Set<string>();
+  let generation = 0;
+
+  function isIgnoredDirectory(directory: string): boolean {
+    return (
+      args.startIgnoredDirectories.has(directory) ||
+      lateIgnoredDirectories.has(directory)
+    );
+  }
 
   function classifyDirectories(
     repository: string,
     relativeDirectories: string[],
   ): Promise<void> {
+    const classificationGeneration = generation;
     const classification = runGitCheckIgnore(
       path.join(args.cwd, repository),
       relativeDirectories.map((relativeDirectory) =>
@@ -251,13 +266,19 @@ function createIgnoredPathDropper(args: {
       ),
     ).then(
       (ignored) => {
+        if (classificationGeneration !== generation) {
+          return;
+        }
         for (const ignoredDirectory of ignored) {
-          args.ignoredDirectories.add(
+          lateIgnoredDirectories.add(
             joinRelativePath(repository, ignoredDirectory),
           );
         }
       },
       () => {
+        if (classificationGeneration !== generation) {
+          return;
+        }
         for (const relativeDirectory of relativeDirectories) {
           classifications.delete(relativeDirectory);
         }
@@ -271,11 +292,11 @@ function createIgnoredPathDropper(args: {
 
   function hasIgnoredAncestor(relativePath: string): boolean {
     return [...listAncestorDirectories(relativePath), relativePath].some(
-      (directory) => args.ignoredDirectories.has(directory),
+      isIgnoredDirectory,
     );
   }
 
-  return async (changedPaths) => {
+  async function dropIgnoredPaths(changedPaths: string[]): Promise<string[]> {
     const relativePaths = changedPaths.map((changedPath) =>
       path.relative(args.rootPath, changedPath).split(path.sep).join("/"),
     );
@@ -283,7 +304,7 @@ function createIgnoredPathDropper(args: {
     const unclassifiedByRepository = new Map<string, Set<string>>();
     for (const relativePath of relativePaths) {
       for (const directory of listAncestorDirectories(relativePath)) {
-        if (args.ignoredDirectories.has(directory)) {
+        if (isIgnoredDirectory(directory)) {
           break;
         }
         const classification = classifications.get(directory);
@@ -309,7 +330,15 @@ function createIgnoredPathDropper(args: {
     return changedPaths.filter(
       (_changedPath, index) => !hasIgnoredAncestor(relativePaths[index] ?? ""),
     );
-  };
+  }
+
+  function forgetLateClassifications(): void {
+    generation += 1;
+    classifications.clear();
+    lateIgnoredDirectories.clear();
+  }
+
+  return { dropIgnoredPaths, forgetLateClassifications };
 }
 
 function createWorkspaceRootBaseIgnores(gitRoot: boolean): string[] {
@@ -324,7 +353,7 @@ export async function resolveWorkspaceRootIgnores(args: {
   rootPath: string;
 }): Promise<WorkspaceRootIgnores> {
   const ignore = new Set(createWorkspaceRootBaseIgnores(args.gitRoot));
-  const ignoredDirectories = new Set<string>();
+  const startIgnoredDirectories = new Set<string>();
   const statusRepositories: string[] = [];
   const failures: string[] = [];
   const budget: DirectorySearchBudget = {
@@ -362,7 +391,7 @@ export async function resolveWorkspaceRootIgnores(args: {
             ignoredDirectory,
           );
           ignore.add(relativeDirectory);
-          ignoredDirectories.add(relativeDirectory);
+          startIgnoredDirectories.add(relativeDirectory);
         }
         return findRepositories({
           budget,
@@ -376,13 +405,13 @@ export async function resolveWorkspaceRootIgnores(args: {
     repositories = discovered.flat();
   }
   return {
-    dropIgnoredPaths: createIgnoredPathDropper({
-      cwd: args.cwd,
-      ignoredDirectories,
-      repositories: statusRepositories,
-      rootPath: args.rootPath,
-    }),
     failures,
     ignore: Array.from(ignore),
+    ignoredPathFilter: createIgnoredPathFilter({
+      cwd: args.cwd,
+      repositories: statusRepositories,
+      rootPath: args.rootPath,
+      startIgnoredDirectories,
+    }),
   };
 }

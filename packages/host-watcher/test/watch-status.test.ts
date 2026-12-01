@@ -841,6 +841,94 @@ describe.sequential("watchWorkspaceStatus", () => {
     }
   });
 
+  it.each([
+    {
+      name: "a .gitignore edit stops ignoring it",
+      ignoreFile: ".gitignore",
+      changeRules: async (repoPath: string) => {
+        await fs.writeFile(path.join(repoPath, ".gitignore"), "\n", "utf8");
+        return { rootPath: repoPath, changedPath: ".gitignore" };
+      },
+    },
+    {
+      name: "an info/exclude edit stops ignoring it",
+      ignoreFile: ".git/info/exclude",
+      changeRules: async (repoPath: string) => {
+        await fs.writeFile(
+          path.join(repoPath, ".git", "info", "exclude"),
+          "\n",
+          "utf8",
+        );
+        return {
+          rootPath: path.join(repoPath, ".git"),
+          changedPath: "info/exclude",
+        };
+      },
+    },
+    {
+      name: "a file inside it is force-added to the index",
+      ignoreFile: ".gitignore",
+      changeRules: async (repoPath: string) => {
+        await runGit({
+          args: ["add", "-f", "dist/chunks/a.js"],
+          cwd: repoPath,
+        });
+        return { rootPath: path.join(repoPath, ".git"), changedPath: "index" };
+      },
+    },
+  ])(
+    "watches a late ignored directory again after $name",
+    async ({ changeRules, ignoreFile }) => {
+      const repoPath = await initRepo(
+        await fs.realpath(await makeTempDir("bb-workspace-repo-")),
+      );
+      await fs.writeFile(path.join(repoPath, ignoreFile), "dist/\n", "utf8");
+      if (ignoreFile === ".gitignore") {
+        await runGit({ args: ["add", ".gitignore"], cwd: repoPath });
+        await runGit({ args: ["commit", "-m", "Ignore dist"], cwd: repoPath });
+      }
+      const { emitEvents, ready, watchWorkspaceStatus } =
+        await importWatchWorkspaceStatusWithManualRootEvents({
+          expectedRootPaths: await resolveExpectedWatchRootPaths(repoPath),
+          workspaceRootPath: repoPath,
+        });
+      const changes: WorkspaceStatusChangeEvent[] = [];
+      const stopWatching = watchWorkspaceStatus(repoPath, {
+        onChange: (change) => {
+          changes.push(change);
+        },
+        onWatchError: ignoreWatchError,
+      });
+
+      try {
+        await ready;
+        const ignoredOutputPath = path.join(repoPath, "dist", "chunks", "a.js");
+        await fs.mkdir(path.dirname(ignoredOutputPath), { recursive: true });
+        await fs.writeFile(ignoredOutputPath, "a\n", "utf8");
+        emitEvents(repoPath, [{ path: ignoredOutputPath, type: "create" }]);
+        await ensureCallCountStays(() => changes.length, 0);
+
+        const rulesChange = await changeRules(repoPath);
+        emitEvents(rulesChange.rootPath, [
+          {
+            path: path.join(rulesChange.rootPath, rulesChange.changedPath),
+            type: "update",
+          },
+        ]);
+        await waitForCallCount(() => changes.length, 1, WATCH_TEST_TIMEOUT_MS);
+        await fs.appendFile(ignoredOutputPath, "edit\n", "utf8");
+        emitEvents(repoPath, [{ path: ignoredOutputPath, type: "update" }]);
+        await waitForCallCount(() => changes.length, 2, WATCH_TEST_TIMEOUT_MS);
+        expect(changes.at(-1)).toEqual({
+          changedPaths: [ignoredOutputPath],
+          changeKinds: ["workspace-content-changed"],
+        });
+      } finally {
+        await stopWatching();
+      }
+    },
+  );
+
   it("falls back to a live root watch when Git ignored directory discovery fails", async () => {
     const repoPath = await initRepo(
       await fs.realpath(await makeTempDir("bb-workspace-repo-")),
