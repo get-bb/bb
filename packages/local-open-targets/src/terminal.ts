@@ -1,3 +1,5 @@
+import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 
 import type {
@@ -222,11 +224,27 @@ export function buildMacTerminalAppLocalOpenArgs(
   ];
 }
 
-export function buildMacTerminalRemoteSshOpenArgs(
+async function writeTerminalLaunchScript(command: string[]): Promise<string> {
+  const directory = await fs.mkdtemp(
+    path.join(os.tmpdir(), "bb-terminal-open-"),
+  );
+  const scriptPath = path.join(directory, "open.sh");
+  await fs.writeFile(
+    scriptPath,
+    `rm -rf -- ${quoteShellArg(directory)}\nexec ${buildShellCommand(command)}\n`,
+    { mode: 0o600 },
+  );
+  return scriptPath;
+}
+
+export async function buildMacTerminalRemoteSshOpenArgs(
   args: BuildMacRemoteSshOpenArgs & { appName: "Terminal" | "iTerm" },
-): string[] {
+): Promise<string[]> {
+  const scriptPath = await writeTerminalLaunchScript(
+    buildRemoteTerminalSshArgs(args),
+  );
   const command = escapeAppleScriptString(
-    buildShellCommand(buildRemoteTerminalSshArgs(args)),
+    buildShellCommand(["/bin/sh", scriptPath]),
   );
 
   if (args.appName === "Terminal") {

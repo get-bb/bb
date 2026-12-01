@@ -1575,7 +1575,7 @@ async function resolveMacRemoteSshOpenInvocation(
     file: commandExecutable.file,
     args: [
       ...commandExecutable.argsPrefix,
-      ...remoteSshOpenCommand.toArgs({
+      ...(await remoteSshOpenCommand.toArgs({
         columnNumber: remoteSshOpenCommand.capabilities.openFileAtColumn
           ? args.columnNumber
           : null,
@@ -1584,7 +1584,7 @@ async function resolveMacRemoteSshOpenInvocation(
           : null,
         path: args.path,
         sshAuthority: args.sshAuthority,
-      }),
+      })),
     ],
     env: commandExecutable.env,
   };
