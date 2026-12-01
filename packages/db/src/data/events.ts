@@ -460,25 +460,45 @@ function insertStoredEventRow(
     itemKind: args.itemKind,
     type: args.type,
   });
-  const insert =
-    args.conflict === "ignore" ? sql`INSERT OR IGNORE` : sql`INSERT`;
-  const result = db.run(sql`${insert} INTO events
-    (id, thread_id, environment_id, scope_kind, turn_id, provider_thread_id, sequence, type, item_id, item_kind, parent_tool_call_id, data, created_at)
-    VALUES (
-      ${id},
-      ${args.threadId},
-      ${args.environmentId},
-      ${args.scopeKind},
-      ${args.turnId},
-      ${args.providerThreadId},
-      ${args.sequence},
-      ${args.type},
-      ${args.itemId},
-      ${args.itemKind},
-      ${args.parentToolCallId},
-      ${prepared.data},
-      ${args.createdAt}
-    )`);
+  const conflict = args.conflict;
+  const result = prepareCachedQueryVariant(
+    db,
+    `events.insertStoredEventRow:${conflict}`,
+    (connection) => {
+      const query = connection.insert(events).values({
+        id: placeholder("id"),
+        threadId: placeholder("threadId"),
+        environmentId: placeholder("environmentId"),
+        scopeKind: placeholder("scopeKind"),
+        turnId: placeholder("turnId"),
+        providerThreadId: placeholder("providerThreadId"),
+        sequence: placeholder("sequence"),
+        type: placeholder("type"),
+        itemId: placeholder("itemId"),
+        itemKind: placeholder("itemKind"),
+        parentToolCallId: placeholder("parentToolCallId"),
+        data: placeholder("data"),
+        createdAt: placeholder("createdAt"),
+      });
+      return (
+        conflict === "ignore" ? query.onConflictDoNothing() : query
+      ).prepare();
+    },
+  ).run({
+    id,
+    threadId: args.threadId,
+    environmentId: args.environmentId,
+    scopeKind: args.scopeKind,
+    turnId: args.turnId,
+    providerThreadId: args.providerThreadId,
+    sequence: args.sequence,
+    type: args.type,
+    itemId: args.itemId,
+    itemKind: args.itemKind,
+    parentToolCallId: args.parentToolCallId,
+    data: prepared.data,
+    createdAt: args.createdAt,
+  });
   if (result.changes === 0) {
     return { id, inserted: false };
   }
