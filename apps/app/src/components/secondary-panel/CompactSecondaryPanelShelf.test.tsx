@@ -5,6 +5,7 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CompactSecondaryPanelShelf } from "./CompactSecondaryPanelShelf";
 import { MobilePanelTabPager } from "./MobilePanelTabPager";
+import { APP_OVERLAY_LAYER } from "@/components/ui/app-overlay-layers";
 import {
   getCompactSecondaryPanelPresentation,
   isCompactSecondaryPanelSwipeOpening,
@@ -87,6 +88,42 @@ describe("CompactSecondaryPanelShelf", () => {
     expect(shelf.style.translate).toBe("");
     vi.useRealTimers();
   });
+  it("keeps a flick-dismissed panel visible and on top until its slide finishes", () => {
+    vi.useFakeTimers();
+    const { onClose, rerender } = renderShelf(true);
+    const shelf = screen.getByTestId("secondary-panel-shelf");
+    Object.defineProperty(shelf, "clientWidth", { value: 390 });
+    const body = screen.getByTestId("panel-body");
+
+    fireTouch(body, "touchstart", createTouch(60, 160));
+    vi.advanceTimersByTime(16);
+    fireTouch(body, "touchmove", createTouch(80, 160));
+    vi.advanceTimersByTime(16);
+    fireTouch(body, "touchmove", createTouch(105, 160));
+    vi.advanceTimersByTime(8);
+    fireTouch(body, "touchend", createTouch(110, 160));
+    expect(onClose).toHaveBeenCalledOnce();
+    rerender(
+      <CompactSecondaryPanelShelf
+        open={false}
+        onClose={onClose}
+        srLabel="Right panel"
+      >
+        <div data-testid="panel-body" />
+      </CompactSecondaryPanelShelf>,
+    );
+
+    expect(shelf.dataset.state).toBe("closed");
+    expect(shelf.style.visibility).toBe("visible");
+    expect(shelf.style.zIndex).toBe(
+      String(APP_OVERLAY_LAYER.secondaryPanelFullPage),
+    );
+    vi.advanceTimersByTime(220);
+    expect(shelf.style.visibility).toBe("");
+    expect(shelf.style.zIndex).toBe("");
+    vi.useRealTimers();
+  });
+
   it("dismisses from a short quick flick", () => {
     vi.useFakeTimers();
     const { onClose } = renderShelf(true);

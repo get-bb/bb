@@ -48,7 +48,6 @@ type Options = {
   dismissTiming: "immediate" | "settled";
   enabled: boolean;
   getWidth: () => number;
-  hapticOnDismiss: boolean;
   onClear: () => void;
   onDismiss: () => void;
   onProgress: (progress: DragProgress) => void;
@@ -243,9 +242,7 @@ export function useHorizontalDismissDrag(options: Options) {
         maxDurationMs: DRAG_SETTLE_MS,
       });
       const dismiss = release.target === 0;
-      if (dismiss && optionsRef.current.hapticOnDismiss) {
-        playGestureCommitHaptic();
-      }
+      if (dismiss) playGestureCommitHaptic();
       settle(dismiss ? 0 : 1, session, dismiss, release.durationMs);
     },
     [clearSession, optionsRef, settle],
