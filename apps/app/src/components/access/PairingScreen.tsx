@@ -10,9 +10,8 @@ import {
   formatPairingCodeInput,
   isCompletePairingCode,
   pairingCodeFromHash,
-  pairingErrorMessage,
 } from "./pairing-code";
-import { redeemPairingCode } from "./redeem-pairing";
+import { pairingErrorMessage, redeemPairingCode } from "./redeem-pairing";
 
 interface PairingScreenProps {
   reason: AccessSignOutReason;
@@ -68,7 +67,7 @@ function NativeShellSignIn({ shell }: { shell: NativeShell }) {
 
 export function PairingScreen(props: PairingScreenProps) {
   const shell = getNativeShell();
-  return shell?.has("device-sign-in") ? (
+  return shell?.handshake.deviceAccess === "sign-in" ? (
     <NativeShellSignIn shell={shell} />
   ) : (
     <CodePairingScreen {...props} />

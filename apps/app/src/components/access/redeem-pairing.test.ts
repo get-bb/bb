@@ -6,8 +6,7 @@ vi.mock("@/lib/sdk", () => ({
   sdk: { experimental_access: { redeemPairing } },
 }));
 
-import { pairingErrorMessage } from "./pairing-code";
-import { redeemPairingCode } from "./redeem-pairing";
+import { pairingErrorMessage, redeemPairingCode } from "./redeem-pairing";
 
 describe("redeemPairingCode", () => {
   beforeEach(() => {

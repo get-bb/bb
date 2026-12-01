@@ -15,7 +15,7 @@ import {
   type RevokeAccessCredentialResponse,
   type SetRequireSignInResponse,
 } from "@bb/server-contract";
-import { createDpopProof, type DpopSigner } from "../dpop.js";
+import type { DpopSigner } from "../dpop.js";
 import { signalRequestArgs, type CreateSdkAreaArgs } from "./common.js";
 
 export type {
@@ -95,6 +95,7 @@ export function createAccessArea(
           ? globalThis.location.origin
           : transport.baseUrl,
       ).toString();
+      const { createDpopProof } = await import("../dpop.js");
       const proof = await createDpopProof({
         signer: input.signer,
         method: "POST",
