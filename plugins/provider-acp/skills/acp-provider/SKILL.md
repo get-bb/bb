@@ -69,9 +69,9 @@ to start on one it cannot parse, such as `tools` written as a comma-separated
 list.
 
 Grok Build advertises its models (Grok, Composer, Claude, GPT, Gemini and open
-models) with each model's reasoning levels and Fast option, so the picker shows
-every model's own ladder (for example `max` on Claude Opus) without switching
-models. Sign in with `grok login`; Settings → Provider usage shows the plan
+models) with each model's reasoning levels and Fast option, so the picker lists
+every model in one searchable list, each with its own ladder (for example `max`
+on Claude Opus), without switching models. Sign in with `grok login`; Settings → Provider usage shows the plan
 limit and pay-as-you-go spend from `grok usage`. Cursor CLI users switch with
 `cursor-agent update --channel grok`, which points `cursor-agent`, `agent` and
 `grok` at Grok Build.

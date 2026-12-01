@@ -174,7 +174,6 @@ function buildAcpModelDiscoveryAgentCommand(
 }
 
 interface AcpModelListOptions {
-  primaryModels?: readonly string[];
   envVars: Readonly<Record<string, string>>;
 }
 
@@ -182,9 +181,7 @@ export function buildAcpModelListParams(
   launchSpec: AcpLaunchSpec | null,
   options: AcpModelListOptions,
 ): AcpModelListParams {
-  const primaryModels = [
-    ...(options.primaryModels ?? launchSpec?.modelCli?.primaryModels ?? []),
-  ];
+  const primaryModels = [...(launchSpec?.modelCli?.primaryModels ?? [])];
   if (launchSpec === null) {
     return { primaryModels };
   }

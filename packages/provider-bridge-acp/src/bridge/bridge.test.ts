@@ -226,7 +226,6 @@ interface AgentLaunchArgs {
   modelListArgs?: string[];
   selectFlag?: string;
   primaryModels?: string[];
-  modelPickerPrimaryModels?: string[];
   reasoningCli?: {
     flag: string;
     supportedLevels: ReasoningLevel[];
@@ -275,9 +274,6 @@ function acpLaunchSpec(args: AgentLaunchArgs): Record<string, unknown> {
 function launchProviderOptions(args: AgentLaunchArgs): Record<string, unknown> {
   return {
     ...(args.dialectId ? { acpDialect: args.dialectId } : {}),
-    ...(args.modelPickerPrimaryModels
-      ? { primaryModels: args.modelPickerPrimaryModels }
-      : {}),
     acpLaunchSpec: acpLaunchSpec(args),
   };
 }
@@ -444,9 +440,6 @@ function sendModelList(
     ...(cwd === undefined ? {} : { cwd }),
     providerOptions: {
       ...(launch.dialectId ? { acpDialect: launch.dialectId } : {}),
-      ...(launch.modelPickerPrimaryModels
-        ? { primaryModels: launch.modelPickerPrimaryModels }
-        : {}),
       acpLaunchSpec: acpLaunchSpec(
         modelLines === undefined
           ? launch
@@ -986,7 +979,6 @@ describe("acp bridge", () => {
     const requestLog = join(workspaceDir, "grok-discovery-requests.jsonl");
     const modelListId = sendModelList({
       dialectId: "grok",
-      modelPickerPrimaryModels: ["default", "composer-2.5", "grok-4.6"],
       selectedModel: "grok-4.6",
       envVars: {
         FAKE_ACP_GROK_MODELS: "1",
@@ -1001,10 +993,7 @@ describe("acp bridge", () => {
         defaultReasoningEffort: string;
         supportedServiceTiers: { id: string }[];
       }[];
-      selectedOnlyModels: {
-        id: string;
-        supportedReasoningEfforts: { reasoningEffort: string }[];
-      }[];
+      selectedOnlyModels: unknown[];
     };
     expect(
       result.models.map((model) => [
@@ -1016,20 +1005,18 @@ describe("acp bridge", () => {
       ["default", [], []],
       ["composer-2.5", [], [{ id: "fast" }]],
       ["grok-4.6", ["low", "medium", "high", "xhigh"], [{ id: "fast" }]],
+      ["grok-4.5", [], [{ id: "fast" }]],
+      [
+        "claude-sonnet-4-6",
+        ["low", "medium", "high", "xhigh"],
+        [{ id: "fast" }],
+      ],
     ]);
     expect(
       result.models.find((model) => model.id === "grok-4.6")
         ?.defaultReasoningEffort,
     ).toBe("high");
-    expect(
-      result.selectedOnlyModels.map((model) => [
-        model.id,
-        model.supportedReasoningEfforts.length,
-      ]),
-    ).toEqual([
-      ["grok-4.5", 0],
-      ["claude-sonnet-4-6", 4],
-    ]);
+    expect(result.selectedOnlyModels).toEqual([]);
     expect(
       loggedAcpRequests(requestLog).filter(
         (request) => request.method === "session/set_config_option",

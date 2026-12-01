@@ -17,7 +17,7 @@ function launchSpecFor(spec: AcpLaunchSpec): AcpLaunchSpec {
 }
 
 describe("buildAcpModelListParams", () => {
-  it("keeps a custom CLI catalog when model-picker options are absent", () => {
+  it("keeps a custom CLI catalog's primary models", () => {
     const params = buildAcpModelListParams(
       launchSpecFor({
         displayName: "Custom ACP",

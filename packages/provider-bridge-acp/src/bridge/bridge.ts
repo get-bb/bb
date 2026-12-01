@@ -4210,24 +4210,8 @@ const acpProviderOptionsSchema = z
   .object({
     additionalWorkspaceWriteRoots: z.array(z.string()).optional(),
     acpDialect: z.string().min(1).optional(),
-    primaryModels: z.array(z.string().min(1)).optional(),
   })
   .passthrough();
-
-interface AcpModelPickerOptions {
-  primaryModels?: string[];
-}
-
-function decodeAcpModelPickerOptions(
-  providerOptions: Record<string, unknown> | undefined,
-): AcpModelPickerOptions {
-  const parsed = acpProviderOptionsSchema.parse(providerOptions ?? {});
-  return {
-    ...(parsed.primaryModels === undefined
-      ? {}
-      : { primaryModels: [...parsed.primaryModels] }),
-  };
-}
 
 function decodeAdditionalWorkspaceWriteRoots(
   providerOptions: Record<string, unknown> | undefined,
@@ -4291,15 +4275,12 @@ async function handleRequest(
       return;
 
     case "model/list": {
-      const modelPicker = decodeAcpModelPickerOptions(
-        request.params.providerOptions,
-      );
       await handleModelList(
         request.id,
         inModelListWorkspace(
           buildAcpModelListParams(
             decodeLaunchSpec(request.params.providerOptions),
-            { ...modelPicker, envVars: request.params.envVars ?? {} },
+            { envVars: request.params.envVars ?? {} },
           ),
           await resolveModelListWorkspace(request.params.cwd),
         ),

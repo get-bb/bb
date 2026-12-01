@@ -65,9 +65,6 @@ export function acpProviderDeclaration(
       : { experimental_resolvesNativeRoots: true }),
     experimental_bridgeOptions: {
       ...(agent.dialect === undefined ? {} : { acpDialect: agent.dialect }),
-      ...(agent.primaryModels === undefined
-        ? {}
-        : { primaryModels: [...agent.primaryModels] }),
       acpLaunchSpec: { ...agent.launch },
     },
     models: { scope: agent.modelCatalogScope ?? "host" },
