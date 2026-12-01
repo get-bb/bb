@@ -9,6 +9,7 @@ import { reactCompilerPreset } from "@vitejs/plugin-react";
 import * as cacache from "cacache";
 import type { ResolvedConfig } from "vite";
 import { z } from "zod";
+import { schedulePrune } from "./react-compiler-cache-prune.js";
 
 const transformResult = z
   .object({
@@ -164,6 +165,13 @@ async function cachedBabel(
           .sort(),
       }),
     };
+    try {
+      await schedulePrune(cache.directory, Date.now());
+    } catch (error) {
+      config.logger.warn(
+        `Unable to schedule React Compiler cache pruning: ${String(error)}`,
+      );
+    }
   };
   transform.handler = async function (code, id, options) {
     const key =

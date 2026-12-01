@@ -3,21 +3,20 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Run bb threads with ACP agents (supports Cursor, opencode, omp and more).",
+  "description": "Run bb threads with ACP agents (supports Grok Build, opencode, omp and more).",
   "engines": {
     "bb": ">=0.0",
     "bbPluginSdk": ">=0.4.90"
   },
   "bb": {
     "name": "ACP providers",
-    "description": "Run bb threads with ACP agents (supports Cursor, opencode, omp and more).",
+    "description": "Run bb threads with ACP agents (supports Grok Build, opencode, omp and more).",
     "branding": {
       "icon": "./icons/acp.svg",
       "experimental_icons": {
-        "cursor": "./icons/cursor.svg",
         "opencode": "./icons/opencode.svg",
         "omp": "./icons/omp.svg",
-        "grok": "./icons/grok.svg",
+        "grok-build": "./icons/grok-build.svg",
         "hermes-agent": "./icons/hermes-agent.svg",
         "fx": "./icons/fx.svg",
         "registry-agoragentic-acp": "./icons/registry-agoragentic-acp.svg",
@@ -74,11 +73,6 @@
     "experimental_providers": [
       {
         "kind": "agent",
-        "id": "acp-cursor",
-        "displayName": "Cursor"
-      },
-      {
-        "kind": "agent",
         "id": "acp-opencode",
         "displayName": "OpenCode"
       },
@@ -90,7 +84,7 @@
       {
         "kind": "agent",
         "id": "acp-grok",
-        "displayName": "Grok"
+        "displayName": "Grok Build"
       },
       {
         "kind": "agent",

@@ -120,6 +120,7 @@ function runProbe(
         cwd: homedir(),
         env,
         stdio: ["ignore", "pipe", "ignore"],
+        detached: process.platform !== "win32",
         windowsHide: true,
       });
     } catch {

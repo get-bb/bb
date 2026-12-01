@@ -466,6 +466,77 @@ describe("child parent-notification policy", () => {
   );
 });
 
+describe("child provider failures", () => {
+  it("tells the parent why the provider failed the child's turn", async () => {
+    await withTestHarness(async (harness) => {
+      const { parent, child, environment, session } = seedParentAndChild(
+        harness,
+        "active",
+      );
+      seedTurnStarted(harness.deps, {
+        environmentId: environment.id,
+        threadId: child.id,
+        turnId: "refused-turn",
+      });
+      const refusal =
+        "This content was flagged for possible cybersecurity risk. If this seems wrong, try rephrasing your request.";
+
+      vi.useFakeTimers();
+      const response = await harness.app.request("/internal/session/events", {
+        method: "POST",
+        headers: internalAuthHeaders(harness),
+        body: JSON.stringify({
+          sessionId: session.id,
+          eventGroups: groupHostDaemonEvents([
+            {
+              threadId: child.id,
+              event: {
+                type: "provider/error",
+                threadId: child.id,
+                providerThreadId: "provider-child-turn",
+                scope: turnScope("refused-turn"),
+                message: "Provider error",
+                detail: refusal,
+                willRetry: false,
+                errorInfo: {
+                  category: "policy",
+                  providerCode: "cyberPolicy",
+                  httpStatusCode: null,
+                },
+              },
+            },
+            {
+              threadId: child.id,
+              event: {
+                type: "turn/completed",
+                threadId: child.id,
+                providerThreadId: "provider-child-turn",
+                scope: turnScope("refused-turn"),
+                status: "failed",
+              },
+            },
+          ]),
+        }),
+      });
+      expect(response.status).toBe(200);
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      await vi.waitFor(() =>
+        expect(parentSystemRequests(harness, parent.id)).toMatchObject([
+          { systemMessageKind: "child-failed" },
+        ]),
+      );
+      const [request] = parentSystemRequests(harness, parent.id);
+      const text = request?.input
+        .map((part) => (part.type === "text" ? part.text : ""))
+        .join("");
+      expect(text).toContain(
+        `failed: ${refusal} (policy, cyberPolicy).\n\nReview the thread before deciding next steps.`,
+      );
+    });
+  });
+});
+
 describe("child turns that end around a stop", () => {
   it("tells the parent about a turn that completes before its stop lands", async () => {
     await withTestHarness(async (harness) => {

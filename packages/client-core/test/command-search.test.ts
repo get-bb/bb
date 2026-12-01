@@ -17,6 +17,7 @@ function skill(
     origin: "user",
     description,
     argumentHint,
+    submitOnSelect: false,
   };
 }
 
@@ -214,6 +215,35 @@ describe("orderCommandSuggestions", () => {
   ])("$label", ({ suggestions, query, expected }) => {
     expect(orderedNames(suggestions, query)).toEqual(expected);
   });
+
+  it.each([
+    { origin: "project" as const, source: "skill" as const },
+    { origin: "user" as const, source: "skill" as const },
+    { origin: "project" as const, source: "command" as const },
+    { origin: "user" as const, source: "command" as const },
+  ])(
+    "ranks a $origin $source above agent-shipped entries on an equal match",
+    ({ origin, source }) => {
+      const own: ProviderCommandSuggestion = {
+        ...skill("designs"),
+        source,
+        origin,
+      };
+      const bundled = [
+        command("design", "builtin"),
+        command("design-consent", "builtin"),
+        command("design-sync", "builtin"),
+      ];
+      expect(orderedNames([...bundled, own], "des")).toEqual([
+        "designs",
+        "design",
+        "design-consent",
+        "design-sync",
+      ]);
+      expect(orderedNames([...bundled, own], "design")[0]).toBe("design");
+      expect(orderedNames([...bundled, own], "designs")[0]).toBe("designs");
+    },
+  );
 
   it("falls back to section order when several sections match exactly", () => {
     expect(

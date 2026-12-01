@@ -1964,13 +1964,13 @@ describe("pending interaction lifecycle", () => {
       const thread = seedThread(harness.deps, {
         projectId: project.id,
         environmentId: environment.id,
-        providerId: "acp-cursor",
+        providerId: "acp-grok",
       });
 
       const request = {
         threadId: thread.id,
         turnId: "turn-plugin-request",
-        providerId: "acp-cursor",
+        providerId: "acp-grok",
         providerThreadId: "provider-thread-plugin-request",
         providerRequestId: "request-plugin-request",
         payload: {

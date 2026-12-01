@@ -44,6 +44,55 @@ const FIRST_PARTY_PROVIDER_PLUGIN_IDS = [
   "provider-acp",
 ] as const;
 
+type ProviderIconSnapshot = {
+  bytes: Uint8Array;
+  contentType: string;
+  hash: string;
+};
+
+interface FirstPartyProviderPlugin {
+  hostArtifact: PluginHostArtifactSnapshot | null;
+  iconNames: readonly string[];
+  providers: readonly {
+    declaration: NormalizedPluginProviderDeclaration;
+    icon: ProviderIconSnapshot | null;
+  }[];
+}
+
+const firstPartyProviderPlugins = new Map<
+  string,
+  Promise<FirstPartyProviderPlugin>
+>();
+
+function loadFirstPartyProviderPlugin(
+  pluginId: string,
+): Promise<FirstPartyProviderPlugin> {
+  let loaded = firstPartyProviderPlugins.get(pluginId);
+  if (loaded === undefined) {
+    loaded = readFirstPartyProviderPlugin(pluginId);
+    firstPartyProviderPlugins.set(pluginId, loaded);
+    loaded.catch(() => firstPartyProviderPlugins.delete(pluginId));
+  }
+  return loaded;
+}
+
+async function readFirstPartyProviderPlugin(
+  pluginId: string,
+): Promise<FirstPartyProviderPlugin> {
+  const declarations = await captureFirstPartyProviderDeclarations(pluginId);
+  const icons = await declaredIcons(pluginId);
+  return {
+    hostArtifact: (await hasHostEntry(firstPartyPluginRootDir(pluginId)))
+      ? stubHostArtifact(pluginId)
+      : null,
+    iconNames: [...icons.keys()],
+    providers: declarations.map((declaration) => ({
+      declaration,
+      icon: providerIconSnapshot({ pluginId, icon: declaration.icon, icons }),
+    })),
+  };
+}
+
 export async function loadFirstPartyProviderDeclarations(): Promise<
   ReadonlyMap<string, readonly NormalizedPluginProviderDeclaration[]>
 > {
@@ -52,7 +101,9 @@ export async function loadFirstPartyProviderDeclarations(): Promise<
       async (pluginId) =>
         [
           pluginId,
-          await captureFirstPartyProviderDeclarations(pluginId),
+          (await loadFirstPartyProviderPlugin(pluginId)).providers.map(
+            (provider) => provider.declaration,
+          ),
         ] as const,
     ),
   );
@@ -77,7 +128,7 @@ function providerIconSnapshot(args: {
   pluginId: string;
   icon: string | undefined;
   icons: ReadonlyMap<string, string>;
-}): { bytes: Uint8Array; contentType: string; hash: string } | null {
+}): ProviderIconSnapshot | null {
   const namespaced =
     args.icon === undefined ? null : parseNamespacedGlyph(args.icon);
   const asset =
@@ -103,21 +154,15 @@ export async function registerFirstPartyProviders(
     if (excluded.has(pluginId)) {
       continue;
     }
-    const declarations = await captureFirstPartyProviderDeclarations(pluginId);
-    const icons = await declaredIcons(pluginId);
+    const plugin = await loadFirstPartyProviderPlugin(pluginId);
     if (
       options.artifacts !== undefined &&
       !unavailable.has(pluginId) &&
-      (await hasHostEntry(firstPartyPluginRootDir(pluginId)))
+      plugin.hostArtifact !== null
     ) {
-      options.artifacts.set(pluginId, stubHostArtifact(pluginId));
+      options.artifacts.set(pluginId, plugin.hostArtifact);
     }
-    for (const declaration of declarations) {
-      const icon = providerIconSnapshot({
-        pluginId,
-        icon: declaration.icon,
-        icons,
-      });
+    for (const { declaration, icon } of plugin.providers) {
       registry.register({
         reportBridgeFailure: () => undefined,
         ...buildPluginProviderRegistration({
@@ -129,7 +174,7 @@ export async function registerFirstPartyProviders(
         }),
         ...(icon === null ? {} : { icon }),
         pluginId,
-        iconNames: new Set(icons.keys()),
+        iconNames: new Set(plugin.iconNames),
         installRank: {
           bundledIndex: FIRST_PARTY_PROVIDER_PLUGIN_IDS.indexOf(pluginId),
           installedAt: 0,
@@ -309,8 +354,7 @@ export async function buildScriptedEchoProviderArtifact(): Promise<PluginHostArt
 }
 
 let scriptedEchoProviderArtifact:
-  | Promise<PluginHostArtifactSnapshot>
-  | undefined;
+  Promise<PluginHostArtifactSnapshot> | undefined;
 
 export async function registerFakeProviders(
   registry: ProviderRegistryService,

@@ -5,6 +5,7 @@ import { performance } from "node:perf_hooks";
 import { Worker } from "node:worker_threads";
 
 const WAL_CHECKPOINT_INTERVAL_MS = 100;
+const WAL_CHECKPOINT_PENDING_FRAMES = 1_000;
 const WAL_CHECKPOINT_FRAME_THRESHOLD = 4_096;
 const WAL_CHECKPOINT_STARVED_FRAMES = 16_384;
 const SLOW_WAL_CHECKPOINT_MS = 100;
@@ -15,7 +16,10 @@ const walCheckpointWorkerSource = String.raw`
 "use strict";
 const { parentPort, workerData } = require("node:worker_threads");
 const { performance } = require("node:perf_hooks");
+const { closeSync, openSync, readSync } = require("node:fs");
 const Database = require(workerData.driverPath);
+const WAL_INDEX_VERSION = 3007000;
+const WAL_INDEX_BYTES_THROUGH_BACKFILL = 100;
 const targets = new Map();
 function errorMessage(error) {
   return error instanceof Error ? error.message : String(error);
@@ -25,7 +29,33 @@ function close(id) {
   if (target === undefined) return;
   clearTimeout(target.timer);
   targets.delete(id);
+  if (target.walIndex !== null) closeSync(target.walIndex);
   target.database.close();
+}
+function pendingFrames(target) {
+  try {
+    target.walIndex ??= openSync(target.walIndexPath, "r");
+    const header = new Uint32Array(WAL_INDEX_BYTES_THROUGH_BACKFILL / 4);
+    if (
+      readSync(target.walIndex, header, 0, WAL_INDEX_BYTES_THROUGH_BACKFILL, 0) <
+      WAL_INDEX_BYTES_THROUGH_BACKFILL
+    ) {
+      return null;
+    }
+    if (header[0] !== WAL_INDEX_VERSION) return null;
+    return header[4] - header[24];
+  } catch {
+    return null;
+  }
+}
+function poll(id, target) {
+  const pending = pendingFrames(target);
+  if (pending !== null && pending < workerData.pendingFrames) {
+    clearTimeout(target.timer);
+    target.timer = setTimeout(() => poll(id, target), workerData.intervalMs);
+    return;
+  }
+  run(id, target);
 }
 function checkpoint(id, target) {
   const startedAt = performance.now();
@@ -70,7 +100,9 @@ function run(id, target) {
     progressed &&
     result.walFrames >= workerData.frameThreshold &&
     (growing || result.checkpointedFrames < result.walFrames);
-  target.timer = setTimeout(() => run(id, target), catchUp ? 0 : workerData.intervalMs);
+  target.timer = catchUp
+    ? setTimeout(() => run(id, target), 0)
+    : setTimeout(() => poll(id, target), workerData.intervalMs);
 }
 parentPort.on("message", (message) => {
   switch (message.type) {
@@ -85,6 +117,8 @@ parentPort.on("message", (message) => {
       }
       const target = {
         database,
+        walIndex: null,
+        walIndexPath: message.path + "-shm",
         timer: null,
         paused: false,
         previousWalFrames: 0,
@@ -92,7 +126,7 @@ parentPort.on("message", (message) => {
       };
       targets.set(message.id, target);
       parentPort.postMessage({ type: "attached", id: message.id });
-      run(message.id, target);
+      poll(message.id, target);
       return;
     }
     case "checkpoint": {
@@ -332,6 +366,7 @@ export function startWalCheckpointer(args: {
         driverPath,
         frameThreshold: WAL_CHECKPOINT_FRAME_THRESHOLD,
         intervalMs: WAL_CHECKPOINT_INTERVAL_MS,
+        pendingFrames: WAL_CHECKPOINT_PENDING_FRAMES,
         slowCheckpointMs: SLOW_WAL_CHECKPOINT_MS,
         starvedFrames: WAL_CHECKPOINT_STARVED_FRAMES,
       },

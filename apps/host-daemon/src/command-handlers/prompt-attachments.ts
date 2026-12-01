@@ -13,6 +13,7 @@ import {
 } from "../command-dispatch-support.js";
 import {
   hashFile,
+  portableFilename,
   publishFileWithoutReplacing,
   writeVerifiedFile,
   type WrittenFile,
@@ -81,15 +82,10 @@ function shouldStageAttachment(
   return !pathLooksRuntimeReadable(input.path);
 }
 
-function attachmentFilename(attachment: AttachmentPromptInput): string {
-  const rawName =
-    attachment.type === "localFile" && attachment.name
-      ? attachment.name
-      : attachment.path;
-  const normalized = rawName.replaceAll("\\", "/");
-  const basename = path.posix.basename(normalized);
-  const sanitized = basename.replace(/[^a-zA-Z0-9._-]+/gu, "-");
-  return sanitized.length > 0 ? sanitized : "attachment";
+function attachmentName(attachment: AttachmentPromptInput): string {
+  return attachment.type === "localFile" && attachment.name
+    ? attachment.name
+    : attachment.path;
 }
 
 function attachmentFetchErrorMessage(error: unknown): string {
@@ -143,14 +139,6 @@ function resolveStagingDir(args: StagePromptAttachmentsArgs): string {
   );
 }
 
-function appendFilenameSuffix(filename: string, suffix: string): string {
-  const extension = path.extname(filename);
-  if (!extension) {
-    return `${filename}${suffix}`;
-  }
-  return `${filename.slice(0, -extension.length)}${suffix}${extension}`;
-}
-
 async function hasContents(
   filePath: string,
   written: WrittenFile,
@@ -167,11 +155,11 @@ async function publishStagedAttachment(
   downloadPath: string,
   written: WrittenFile,
 ): Promise<string> {
-  const filename = attachmentFilename(args.attachment);
+  const name = attachmentName(args.attachment);
   for (let suffix = 1; ; suffix += 1) {
     const candidate = path.join(
       args.stagingDir,
-      suffix === 1 ? filename : appendFilenameSuffix(filename, `-${suffix}`),
+      portableFilename(name, suffix === 1 ? "" : `-${suffix}`),
     );
     if (args.stagedPaths.includes(candidate)) continue;
     if (await publishFileWithoutReplacing(downloadPath, candidate)) {

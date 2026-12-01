@@ -217,6 +217,7 @@ export async function ensureThreadProvisionEnvironmentReady(
     if (!context.request.titleProvided)
       startThreadTitleGeneration(deps, {
         input: context.request.input,
+        projectId: thread.projectId,
         threadId: thread.id,
       });
   }

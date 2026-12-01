@@ -35,6 +35,7 @@ describe("promptActionCommandSuggestions", () => {
         origin: "user",
         description: null,
         argumentHint: null,
+        submitOnSelect: false,
       },
       {
         kind: "command",
@@ -43,6 +44,7 @@ describe("promptActionCommandSuggestions", () => {
         origin: "user",
         description: null,
         argumentHint: null,
+        submitOnSelect: false,
       },
     ]);
   });
@@ -66,6 +68,7 @@ describe("threadProviderCommandSuggestions", () => {
       origin: "builtin",
       description: "Review the diff",
       argumentHint: null,
+      submitOnSelect: false,
     },
     {
       name: "web",
@@ -73,6 +76,7 @@ describe("threadProviderCommandSuggestions", () => {
       origin: "builtin",
       description: null,
       argumentHint: "query",
+      submitOnSelect: false,
     },
   ] as const;
 
@@ -92,6 +96,7 @@ describe("threadProviderCommandSuggestions", () => {
         origin: "builtin",
         description: "Review the diff",
         argumentHint: null,
+        submitOnSelect: false,
       },
       {
         kind: "command",
@@ -100,6 +105,7 @@ describe("threadProviderCommandSuggestions", () => {
         origin: "builtin",
         description: null,
         argumentHint: "query",
+        submitOnSelect: false,
       },
     ]);
     expect(
@@ -142,6 +148,7 @@ describe("threadProviderCommandSuggestions", () => {
             origin: "user",
             description: "Review from the user's skill",
             argumentHint: null,
+            submitOnSelect: false,
           },
         ],
         query: "",
@@ -162,6 +169,7 @@ describe("discoveredCommandSuggestions", () => {
             origin: "user",
             description: "Write agent instructions",
             argumentHint: null,
+            submitOnSelect: false,
           },
           {
             name: "plan",
@@ -169,6 +177,7 @@ describe("discoveredCommandSuggestions", () => {
             origin: "builtin",
             description: "Plan work",
             argumentHint: null,
+            submitOnSelect: false,
           },
         ],
         trigger: "$",

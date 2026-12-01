@@ -16,6 +16,7 @@ import {
 import {
   TEARDOWN_RETRY_DELAYS_MS,
   needsRecoveryMessage,
+  teardownNeedsRecovery,
 } from "../lib/persisted-retry.js";
 import {
   assertEnvironmentPathAvailable,
@@ -1480,9 +1481,21 @@ export function readEnvironmentRemovalProgress(
   environmentId: string,
 ): OperationResponse {
   const row = getEnvironment(deps.db, environmentId);
-  return row === null || row.teardownStatus === "removed"
-    ? operationComplete()
-    : operationInProgress();
+  if (row === null || row.teardownStatus === "removed") {
+    return operationComplete();
+  }
+  if (teardownNeedsRecovery(row)) {
+    throw environmentNeedsRecoveryError(environmentId);
+  }
+  return operationInProgress();
+}
+
+function environmentNeedsRecoveryError(environmentId: string): ApiError {
+  return new ApiError(
+    409,
+    "environment_needs_recovery",
+    `Needs recovery. Inspect the workspace, then run bb environment cleanup ${environmentId} --recover.`,
+  );
 }
 
 export function cleanupEnvironment(deps: Deps, environmentId: string): boolean {
@@ -1496,11 +1509,7 @@ export function cleanupEnvironment(deps: Deps, environmentId: string): boolean {
     return false;
   if (row.teardownStatus === "removed") return true;
   if (persistedRetryExhausted(TEARDOWN_RETRY_DELAYS_MS, row.teardownAttempt))
-    throw new ApiError(
-      409,
-      "environment_needs_recovery",
-      `Needs recovery. Inspect the workspace, then run bb environment cleanup ${environmentId} --recover.`,
-    );
+    throw environmentNeedsRecoveryError(environmentId);
   writeEnvironment(deps, environmentId, { retireAt: Date.now() });
   void sweepProviderEnvironment(deps, environmentId).catch((error) => {
     deps.logger.warn(

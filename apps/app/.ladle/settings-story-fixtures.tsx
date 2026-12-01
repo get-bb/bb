@@ -51,7 +51,7 @@ import {
 } from "./story-fixtures";
 import codexLogoUrl from "../../../plugins/provider-codex/icons/codex.svg";
 import claudeCodeLogoUrl from "../../../plugins/provider-claude-code/icons/claude-code.svg";
-import cursorLogoUrl from "../../../plugins/provider-acp/icons/cursor.svg";
+import grokBuildLogoUrl from "../../../plugins/provider-acp/icons/grok-build.svg";
 
 const STORY_GIT_HEALTH = {
   status: "logged in" as const,
@@ -128,7 +128,7 @@ const localProviderStatus = {
     currentVersion: "2.1.0",
     latestVersion: "2.1.0",
   }),
-  "acp-cursor": makeProviderCliStatus("acp-cursor", {
+  "acp-grok": makeProviderCliStatus("acp-grok", {
     currentVersion: "0.49.0",
     latestVersion: "0.49.0",
   }),
@@ -149,7 +149,7 @@ const remoteProviderStatus = {
     currentVersion: "2.1.0",
     latestVersion: "2.1.0",
   }),
-  "acp-cursor": makeProviderCliStatus("acp-cursor", {
+  "acp-grok": makeProviderCliStatus("acp-grok", {
     installed: false,
     executablePath: null,
     currentVersion: null,
@@ -254,9 +254,9 @@ const systemProviders = [
     logoUrl: claudeCodeLogoUrl,
   }),
   makeProviderInfo({
-    id: "acp-cursor",
-    displayName: "Cursor",
-    logoUrl: cursorLogoUrl,
+    id: "acp-grok",
+    displayName: "Grok Build",
+    logoUrl: grokBuildLogoUrl,
   }),
 ] satisfies ProviderInfo[];
 

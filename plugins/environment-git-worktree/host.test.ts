@@ -2,6 +2,7 @@ import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
 import {
+  chmod,
   cp,
   mkdir,
   mkdtemp,
@@ -328,6 +329,50 @@ describe.concurrent("worktree host entry", () => {
     ).toEqual({ status: "removed" });
     expect(existsSync(created.path)).toBe(false);
   });
+
+  it.skipIf(process.platform === "win32")(
+    "removes a worktree containing a read-only Go module cache",
+    async ({ onTestFinished }) => {
+      const { sourcePath, dataDir } =
+        await createSourceRepository(onTestFinished);
+      const harness = createHarness(dataDir);
+      onTestFinished(() => harness.experimental_dispose());
+      const created = await harness.experimental_call(
+        "create",
+        createInput({
+          operationId: "create-readonly",
+          sourcePath,
+          pathKey: "readonly",
+          branchName: "bb/readonly",
+        }),
+      );
+      if (created.status !== "created") throw new Error(created.message);
+      const module = join(created.path, ".module-cache", "pkg", "mod", "x@v1");
+      await mkdir(module, { recursive: true });
+      await writeFile(join(module, "go.mod"), "module x\n");
+      await chmod(join(module, "go.mod"), 0o444);
+      await chmod(module, 0o555);
+
+      expect(
+        await harness.experimental_call("remove", {
+          operationId: "remove-readonly",
+          pathKey: "readonly",
+          path: created.path,
+          ownedBranch: {
+            name: "bb/readonly",
+            repositoryPath: sourcePath,
+            baseBranch: created.baseBranch,
+          },
+          folderBranches: [],
+        }),
+      ).toEqual({ status: "removed" });
+      expect(existsSync(created.path)).toBe(false);
+      expect(await git(sourcePath, "worktree", "list", "--porcelain")).not.toContain(
+        created.path,
+      );
+      expect(await git(sourcePath, "branch", "--list", "bb/readonly")).toBe("");
+    },
+  );
 
   it.for(["main", "release", "origin/main", "refs/heads/main"])(
     "resolves and fetches a stale named base %s",

@@ -1558,6 +1558,16 @@ describe("core environment orchestration", () => {
             .set({ archivedAt: Date.now() })
             .where(eq(threads.id, fixture.thread.id))
             .run();
+          const removal = await harness.app.request(
+            `/api/v1/environments/${environmentId}`,
+            { method: "DELETE" },
+          );
+          expect(removal.status).toBe(200);
+          expect(await removal.json()).toEqual({
+            ok: true,
+            progress: "in-progress",
+          });
+          expect(removes).toBe(1);
           const sdk = createBbSdk({
             transport: createHttpTransport({
               baseUrl: "http://localhost",
@@ -2850,12 +2860,22 @@ it.each([
             .where(eq(environmentHookOperations.id, hookId))
             .get()?.finishedAt,
         ).toBeNull();
-      const response = await harness.app.request(
-        `/api/v1/environments/${row.id}/cleanup`,
-        { method: "POST" },
-      );
-      expect(response.status).toBe(409);
-      expect(await response.text()).toContain("--recover");
+      const failed = fixture.row();
+      const environmentUrl = `/api/v1/environments/${row.id}`;
+      for (const [method, url] of [
+        ["POST", `${environmentUrl}/cleanup`],
+        ["DELETE", environmentUrl],
+      ] as const) {
+        const response = await harness.app.request(url, { method });
+        expect(response.status).toBe(409);
+        expect(await response.json()).toMatchObject({
+          code: "environment_needs_recovery",
+          message: expect.stringContaining(
+            `bb environment cleanup ${row.id} --recover`,
+          ),
+        });
+      }
+      expect(fixture.row()).toEqual(failed);
     });
   },
 );

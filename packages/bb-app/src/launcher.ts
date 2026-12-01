@@ -2780,15 +2780,36 @@ export async function runBundledCliCommand(
   return toExitCode(await waitForProcessExit(childProcess));
 }
 
+interface ResolveBbCliRuntimeArgs {
+  entrypointUrl: string;
+  env: NodeJS.ProcessEnv;
+  homeDir: string;
+}
+
+export async function resolveBbCliRuntime(
+  args: ResolveBbCliRuntimeArgs,
+): Promise<{ context: BbAppStartContext; env: NodeJS.ProcessEnv }> {
+  if (toOptionalString(args.env.BB_CLI) !== undefined) {
+    return {
+      context: resolveBbAppStartContext(args),
+      env: args.env,
+    };
+  }
+  const runtime = await resolveBbAppRuntimeState({
+    ...args,
+    options: createDefaultLauncherOptions(),
+    serverUrlMode: "managed",
+  });
+  return { context: runtime.context, env: runtime.env };
+}
+
 export async function runBbCli(
   cliArgs: string[] = process.argv.slice(2),
 ): Promise<void> {
-  const runtime = await resolveBbAppRuntimeState({
+  const runtime = await resolveBbCliRuntime({
     entrypointUrl: import.meta.url,
     env: process.env,
     homeDir: homedir(),
-    options: createDefaultLauncherOptions(),
-    serverUrlMode: "managed",
   });
   assertBbHostArtifacts(runtime.context);
   process.exitCode = await runBundledCliCommand({

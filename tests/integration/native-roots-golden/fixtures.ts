@@ -6,7 +6,6 @@ export const PROVIDER_IDS = [
   "claude-code",
   "codex",
   "pi",
-  "acp-cursor",
   "acp-opencode",
   "acp-omp",
   "acp-grok",
@@ -666,76 +665,6 @@ function piVariant(
   };
 }
 
-const CURSOR_DIRS = [".cursor", ".agents", ".claude", ".codex"] as const;
-
-async function buildCursor(paths: FixturePaths): Promise<void> {
-  const { home, workspace, cwd } = paths;
-  await writeSkill(path.join(cwd, ".agents", "skills"), "cwd-agents-skill");
-  await symlinkDir(
-    path.join("..", ".agents", "skills"),
-    path.join(cwd, ".cursor", "skills"),
-  );
-  await writeSkill(path.join(cwd, ".claude", "skills"), "cwd-claude-skill");
-  await writeSkill(path.join(cwd, ".codex", "skills"), "cwd-codex-skill");
-  await writeSkill(
-    path.join(cwd, ".agents", "skills", "team"),
-    "nested-agents-skill",
-  );
-  await writeSkill(
-    path.join(workspace, ".cursor", "skills"),
-    "ws-cursor-skill",
-  );
-  for (const dir of CURSOR_DIRS) {
-    await writeSkill(
-      path.join(home, dir, "skills"),
-      `home-${dir.slice(1)}-skill`,
-    );
-  }
-  await writeSkill(
-    path.join(home, ".cursor", "skills", "team"),
-    "home-nested-cursor-skill",
-  );
-}
-
-const CURSOR_USER_NAMES = CURSOR_DIRS.map(
-  (dir) => `home-${dir.slice(1)}-skill`,
-);
-const CURSOR_PROJECT_NAMES = [
-  "cwd-agents-skill",
-  "cwd-claude-skill",
-  "cwd-codex-skill",
-  "nested-agents-skill",
-];
-const CURSOR_USER_NAMES_NESTED = ["home-nested-cursor-skill"];
-const CURSOR_REPO_ROOT_NAMES = ["ws-cursor-skill"];
-const CURSOR_ABSENT: string[] = [];
-
-const CURSOR_VARIANT: FixtureVariant = {
-  providerId: "acp-cursor",
-  variant: "default",
-  env: () => ({}),
-  build: buildCursor,
-  expected: {
-    workspace: {
-      present: [
-        ...CURSOR_PROJECT_NAMES,
-        ...CURSOR_REPO_ROOT_NAMES,
-        ...CURSOR_USER_NAMES,
-        ...CURSOR_USER_NAMES_NESTED,
-      ],
-      absent: CURSOR_ABSENT,
-    },
-    userOnly: {
-      present: [...CURSOR_USER_NAMES, ...CURSOR_USER_NAMES_NESTED],
-      absent: [
-        ...CURSOR_ABSENT,
-        ...CURSOR_PROJECT_NAMES,
-        ...CURSOR_REPO_ROOT_NAMES,
-      ],
-    },
-  },
-};
-
 interface OpenCodeDirs {
   configDir: string;
   customConfigDir: string | null;
@@ -1263,51 +1192,6 @@ function grokSymlinkVariant(
   };
 }
 
-async function buildCursorSymlinkBoundary(paths: FixturePaths): Promise<void> {
-  const { root, home, workspace, cwd } = paths;
-  await writeSkill(path.join(cwd, ".codex", "skills"), "cwd-codex-skill");
-  await writeSkill(path.join(home, ".cursor", "skills"), "home-cursor-skill");
-  await writeLinkedSkillsRoot(
-    path.join(cwd, ".cursor", "skills"),
-    path.join(cwd, "shared", "cursor-skills"),
-    "linked-cwd-cursor-skill",
-  );
-  await writeLinkedSkillsRoot(
-    path.join(cwd, ".agents", "skills"),
-    path.join(workspace, "shared", "agents-skills"),
-    "linked-repo-agents-skill",
-  );
-  await writeLinkedSkillsRoot(
-    path.join(cwd, ".claude", "skills"),
-    path.join(root, "outside", "claude-skills"),
-    "escaped-claude-skill",
-  );
-}
-const CURSOR_SYMLINK_PROJECT = [
-  "cwd-codex-skill",
-  "linked-cwd-cursor-skill",
-  "linked-repo-agents-skill",
-];
-const CURSOR_SYMLINK_USER = ["home-cursor-skill"];
-const CURSOR_SYMLINK_ABSENT = ["escaped-claude-skill"];
-
-const CURSOR_SYMLINK_VARIANT: FixtureVariant = {
-  providerId: "acp-cursor",
-  variant: "symlink-boundary",
-  env: () => ({}),
-  build: buildCursorSymlinkBoundary,
-  expected: {
-    workspace: {
-      present: [...CURSOR_SYMLINK_PROJECT, ...CURSOR_SYMLINK_USER],
-      absent: CURSOR_SYMLINK_ABSENT,
-    },
-    userOnly: {
-      present: CURSOR_SYMLINK_USER,
-      absent: [...CURSOR_SYMLINK_ABSENT, ...CURSOR_SYMLINK_PROJECT],
-    },
-  },
-};
-
 async function buildHermes(
   paths: FixturePaths,
   hermesDir: string,
@@ -1626,7 +1510,6 @@ export const FIXTURE_VARIANTS: readonly FixtureVariant[] = [
     (paths) => ({ PI_CODING_AGENT_DIR: path.join(paths.root, "pi-agent") }),
     true,
   ),
-  CURSOR_VARIANT,
   openCodeVariant(
     "default",
     (paths) => ({
@@ -1717,7 +1600,6 @@ export const FIXTURE_VARIANTS: readonly FixtureVariant[] = [
     present: GROK_SYMLINK_CWD_PROJECT,
     absent: [],
   }),
-  CURSOR_SYMLINK_VARIANT,
   hermesVariant(
     "default",
     (paths) => path.join(paths.home, ".hermes"),

@@ -554,9 +554,10 @@ const RUN_STATE_CASES: readonly QueryCostCase<ThreadsSeed>[] = [
   {
     name: `${RUN_STATE}#writeThreadLifecycleStateInTransaction`,
     run: (db, _fixture, seed) =>
-      db.transaction((tx) =>
-        writeThreadLifecycleStateInTransaction(tx, {
-          expectedStatus: "idle",
+      db.transaction((tx) => {
+        const thread = getThread(tx, seed.idleThreadId);
+        if (thread === null) throw new Error("Seeded idle thread is missing");
+        return writeThreadLifecycleStateInTransaction(tx, {
           failureKind: null,
           next: {
             heldCompletion: null,
@@ -570,9 +571,9 @@ const RUN_STATE_CASES: readonly QueryCostCase<ThreadsSeed>[] = [
             },
           },
           previous: { heldCompletion: null, requests: [], stop: null },
-          threadId: seed.idleThreadId,
-        }),
-      ),
+          thread,
+        });
+      }),
   },
   {
     name: `${RUN_STATE}#hasThreadStartTurnRequest`,

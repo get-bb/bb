@@ -18,7 +18,6 @@ import type {
 } from "@bb/domain";
 import type { DbQueryConnection, DbTransaction } from "../connection.js";
 import { prepareCachedQuery } from "../connection.js";
-import { getThread } from "./threads.js";
 import {
   environments,
   threadRunStates,
@@ -105,11 +104,10 @@ export function readThreadRunState(
 }
 
 interface WriteThreadLifecycleStateArgs {
-  expectedStatus: ThreadStatus;
   failureKind: ThreadFailureKind | null;
   next: StoredThreadRunState & { status: ThreadStatus };
   previous: StoredThreadRunState;
-  threadId: string;
+  thread: ThreadRow;
 }
 
 export type WriteThreadLifecycleStateResult =
@@ -176,10 +174,8 @@ export function writeThreadLifecycleStateInTransaction(
   args: WriteThreadLifecycleStateArgs,
 ): WriteThreadLifecycleStateResult {
   const now = Date.now();
-  const current = getThread(tx, args.threadId);
-  if (!current || current.status !== args.expectedStatus) {
-    return { kind: "conflict" };
-  }
+  const current = args.thread;
+  const threadId = current.id;
   let thread: ThreadRow = current;
   const statusChanged = args.next.status !== current.status;
   if (statusChanged) {
@@ -205,7 +201,7 @@ export function writeThreadLifecycleStateInTransaction(
       .update(threads)
       .set(set)
       .where(
-        and(eq(threads.id, args.threadId), eq(threads.status, current.status)),
+        and(eq(threads.id, threadId), eq(threads.status, current.status)),
       )
       .returning()
       .get();
@@ -216,14 +212,14 @@ export function writeThreadLifecycleStateInTransaction(
   }
   if (!sameRequests(args.previous.requests, args.next.requests)) {
     prepareCachedQuery(tx, prepareDeleteThreadTurnRequests).run({
-      threadId: args.threadId,
+      threadId,
     });
     if (args.next.requests.length > 0) {
       tx.insert(threadTurnRequests)
         .values(
           args.next.requests.map((request) => ({
             ...request,
-            threadId: args.threadId,
+            threadId,
           })),
         )
         .run();
@@ -232,7 +228,7 @@ export function writeThreadLifecycleStateInTransaction(
   if (!sameRunRow(args.previous, args.next)) {
     if (args.next.heldCompletion === null && args.next.stop === null) {
       prepareCachedQuery(tx, prepareDeleteThreadRunState).run({
-        threadId: args.threadId,
+        threadId,
       });
     } else {
       const values = {
@@ -245,7 +241,7 @@ export function writeThreadLifecycleStateInTransaction(
         updatedAt: now,
       };
       tx.insert(threadRunStates)
-        .values({ threadId: args.threadId, ...values })
+        .values({ threadId, ...values })
         .onConflictDoUpdate({ target: threadRunStates.threadId, set: values })
         .run();
     }

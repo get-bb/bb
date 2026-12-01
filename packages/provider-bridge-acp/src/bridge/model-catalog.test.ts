@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { SAMPLE_LIST } from "./model-catalog.fixture.js";
 import {
@@ -73,24 +72,6 @@ describe("acp model catalog", () => {
     });
     expect(
       codex?.supportedReasoningEfforts.map((e) => e.reasoningEffort),
-    ).toEqual(["low", "medium", "high", "xhigh"]);
-  });
-
-  it("keys a real Cursor list's Grok 4.6 family by its -medium variant (#1688)", () => {
-    const catalog = buildAgentModelCatalog(
-      parseAgentModelLines(
-        readFileSync(
-          new URL("./issue-1688-cursor-list-models.txt", import.meta.url),
-          "utf8",
-        ),
-      ),
-    );
-    const grok46 = catalog?.models.find(
-      (m) => m.displayName === "Cursor Grok 4.6",
-    );
-    expect(grok46?.id).toBe("cursor-grok-4.6-medium");
-    expect(
-      grok46?.supportedReasoningEfforts.map((e) => e.reasoningEffort),
     ).toEqual(["low", "medium", "high", "xhigh"]);
   });
 
@@ -201,7 +182,7 @@ describe("acp model catalog", () => {
     ).toEqual(["Opus 4.8 1M Medium", "Opus 4.8 1M"]);
   });
 
-  it("strips 1M, NO ZDR, and Cursor's default/current annotations", () => {
+  it("strips 1M, NO ZDR, and default/current annotations", () => {
     const catalog = buildAgentModelCatalog(
       parseAgentModelLines(
         [

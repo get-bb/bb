@@ -15,7 +15,7 @@ import { seedHostSession } from "../helpers/seed.js";
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
 
 const PASS_FINISHED = "Provider CLI status prewarm pass finished";
-const INSTALLATION_PROVIDER_IDS = ["acp-cursor", "claude-code", "codex", "pi"];
+const INSTALLATION_PROVIDER_IDS = ["acp-grok", "claude-code", "codex", "pi"];
 
 type StatusCommand = Extract<
   HostDaemonOnlineRpcRequestMessage["command"],

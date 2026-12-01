@@ -671,6 +671,61 @@ describe("startup queue waits", () => {
     },
   );
 
+  it.each([
+    ["archive", "archived"],
+    ["delete", "deleted"],
+  ] as const)(
+    "does not queue a scheduled send when %s wins during preparation",
+    async (operation, reason) => {
+      await withTestHarness(async (harness) => {
+        const { thread } = seedProviderThreadFixture({
+          harness,
+          status: "idle",
+          value: operation === "archive" ? 168 : 169,
+        });
+        const build = threadCommands.buildExecutionOptions;
+        vi.spyOn(threadCommands, "buildExecutionOptions").mockImplementation(
+          async (...args) => {
+            if (operation === "archive") {
+              archiveThread(harness.db, harness.hub, thread.id);
+            } else {
+              markThreadDeleted(harness.db, harness.hub, {
+                threadId: thread.id,
+              });
+            }
+            return build(...args);
+          },
+        );
+        const notifyThread = vi.spyOn(harness.hub, "notifyThread");
+
+        await expect(
+          acceptThreadSendRequest(harness.deps, {
+            payload: {
+              input: textInput(`scheduled send racing ${operation}`),
+              mode: "auto",
+              sendAt: Date.now() + 60 * 60_000,
+              model: "gpt-5",
+              permissionMode: "full",
+              reasoningLevel: "medium",
+              serviceTier: "default",
+            },
+            thread,
+          }),
+        ).rejects.toMatchObject({
+          body: {
+            code: "thread_not_writable",
+            details: { reason },
+          },
+          status: 409,
+        });
+        expect(listQueuedThreadMessages(harness.db, thread.id)).toEqual([]);
+        expect(notifyThread).not.toHaveBeenCalledWith(thread.id, [
+          "queue-changed",
+        ]);
+      });
+    },
+  );
+
   it("rejects a steer when the thread fails during startup admission", async () => {
     await withTestHarness(async (harness) => {
       const { thread } = seedProviderThreadFixture({

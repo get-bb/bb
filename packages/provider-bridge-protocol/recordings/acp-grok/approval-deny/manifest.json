@@ -1,0 +1,17 @@
+{
+  "provider": "acp-grok",
+  "cell": "approval-deny",
+  "threadId": "thr_mj3wvairyc",
+  "scope": "thread",
+  "cliVersion": "grok 2.0.5 (d7d7ffad0170, public 1.0.96) [unified]",
+  "recordedAt": "2026-11-30",
+  "description": "accept-edits mode; an out-of-sandbox command denied.",
+  "note": "",
+  "bridgeRuns": 1,
+  "lines": {
+    "runtime→bridge": 3,
+    "bridge→runtime": 41,
+    "provider→bridge": 59,
+    "bridge→provider": 7
+  }
+}

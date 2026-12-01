@@ -1,11 +1,11 @@
 import {
   chmodSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import type { ChildProcess } from "node:child_process";
@@ -221,7 +221,6 @@ function executionOptions(args: {
 
 interface AgentLaunchArgs {
   dialectId?: string;
-  parameterizedModelPicker?: boolean;
   agent?: { command: string; args: string[] };
   envVars?: Record<string, string>;
   modelListArgs?: string[];
@@ -276,9 +275,6 @@ function acpLaunchSpec(args: AgentLaunchArgs): Record<string, unknown> {
 function launchProviderOptions(args: AgentLaunchArgs): Record<string, unknown> {
   return {
     ...(args.dialectId ? { acpDialect: args.dialectId } : {}),
-    ...(args.parameterizedModelPicker === true
-      ? { parameterizedModelPicker: true }
-      : {}),
     ...(args.modelPickerPrimaryModels
       ? { primaryModels: args.modelPickerPrimaryModels }
       : {}),
@@ -448,9 +444,6 @@ function sendModelList(
     ...(cwd === undefined ? {} : { cwd }),
     providerOptions: {
       ...(launch.dialectId ? { acpDialect: launch.dialectId } : {}),
-      ...(launch.parameterizedModelPicker === true
-        ? { parameterizedModelPicker: true }
-        : {}),
       ...(launch.modelPickerPrimaryModels
         ? { primaryModels: launch.modelPickerPrimaryModels }
         : {}),
@@ -838,36 +831,6 @@ describe("acp bridge", () => {
     },
   );
 
-  it("uses Cursor CLI variants as reasoning metadata for bare ACP models", async () => {
-    const modelListId = sendModelList({
-      dialectId: "cursor",
-      parameterizedModelPicker: true,
-      modelPickerPrimaryModels: ["default", "gemini-3.8-flash"],
-      modelLines: [
-        "auto - Auto (default)",
-        "gemini-3.8-flash-low - Gemini 3.8 Flash Low",
-        "gemini-3.8-flash-medium - Gemini 3.8 Flash Medium",
-        "gemini-3.8-flash-high - Gemini 3.8 Flash High",
-      ].join("\n"),
-    });
-
-    const result = (await waitForResponse(modelListId)).result as {
-      models: {
-        id: string;
-        supportedReasoningEfforts: { reasoningEffort: string }[];
-      }[];
-    };
-    expect(result.models.map((model) => model.id)).toEqual([
-      "default",
-      "gemini-3.8-flash",
-    ]);
-    expect(
-      result.models[1]?.supportedReasoningEfforts.map(
-        (effort) => effort.reasoningEffort,
-      ),
-    ).toEqual(["low", "medium", "high"]);
-  });
-
   it("reads only the current model's reasoning when listing ACP-native models, without switching models", async () => {
     const requestLog = join(workspaceDir, "list-without-probes.jsonl");
     const modelListId = sendModelList({
@@ -1019,15 +982,14 @@ describe("acp bridge", () => {
     30_000,
   );
 
-  it("advertises Cursor's parameterized model picker during discovery", async () => {
-    const requestLog = join(workspaceDir, "cursor-discovery-requests.jsonl");
+  it("reads every Grok Build model's reasoning from session/new without switching models", async () => {
+    const requestLog = join(workspaceDir, "grok-discovery-requests.jsonl");
     const modelListId = sendModelList({
-      dialectId: "cursor",
-      parameterizedModelPicker: true,
+      dialectId: "grok",
       modelPickerPrimaryModels: ["default", "composer-2.5", "grok-4.6"],
       selectedModel: "grok-4.6",
       envVars: {
-        FAKE_ACP_CURSOR_PARAMETERIZED_MODELS: "1",
+        FAKE_ACP_GROK_MODELS: "1",
         FAKE_ACP_REQUEST_LOG: requestLog,
       },
     });
@@ -1036,45 +998,43 @@ describe("acp bridge", () => {
       models: {
         id: string;
         supportedReasoningEfforts: { reasoningEffort: string }[];
+        defaultReasoningEffort: string;
         supportedServiceTiers: { id: string }[];
       }[];
-      selectedOnlyModels: { id: string }[];
+      selectedOnlyModels: {
+        id: string;
+        supportedReasoningEfforts: { reasoningEffort: string }[];
+      }[];
     };
     expect(
-      result.models.map((model) => [model.id, model.supportedServiceTiers]),
+      result.models.map((model) => [
+        model.id,
+        model.supportedReasoningEfforts.map((effort) => effort.reasoningEffort),
+        model.supportedServiceTiers,
+      ]),
     ).toEqual([
-      ["default", []],
-      ["composer-2.5", []],
-      ["grok-4.6", [{ id: "fast" }]],
+      ["default", [], []],
+      ["composer-2.5", [], [{ id: "fast" }]],
+      ["grok-4.6", ["low", "medium", "high", "xhigh"], [{ id: "fast" }]],
     ]);
-    const initialize = loggedAcpRequests(requestLog).find(
-      (request) => request.method === "initialize",
-    );
-    expect.soft(initialize?.params).toMatchObject({
-      clientCapabilities: {
-        _meta: { parameterizedModelPicker: true },
-      },
-    });
-    expect.soft(result.models.map((model) => model.id)).toContain("grok-4.6");
     expect(
-      result.models
-        .find((model) => model.id === "grok-4.6")
-        ?.supportedReasoningEfforts.map((effort) => effort.reasoningEffort),
-    ).toEqual(["low", "medium", "high", "xhigh"]);
+      result.models.find((model) => model.id === "grok-4.6")
+        ?.defaultReasoningEffort,
+    ).toBe("high");
     expect(
-      loggedAcpRequests(requestLog)
-        .filter((request) => request.method === "session/set_config_option")
-        .map((request) => request.params?.["value"]),
-    ).toEqual(["grok-4.6", "default"]);
-    expect(result.models.map((model) => model.id)).toEqual([
-      "default",
-      "composer-2.5",
-      "grok-4.6",
+      result.selectedOnlyModels.map((model) => [
+        model.id,
+        model.supportedReasoningEfforts.length,
+      ]),
+    ).toEqual([
+      ["grok-4.5", 0],
+      ["claude-sonnet-4-6", 4],
     ]);
-    expect(result.selectedOnlyModels.map((model) => model.id)).toEqual([
-      "grok-4.5",
-      "claude-sonnet-4-6",
-    ]);
+    expect(
+      loggedAcpRequests(requestLog).filter(
+        (request) => request.method === "session/set_config_option",
+      ),
+    ).toEqual([]);
   });
 
   it.each([
@@ -1089,17 +1049,16 @@ describe("acp bridge", () => {
       selectedFast: "true",
     },
   ])(
-    "applies Cursor model parameters and maps $serviceTier to fast=$selectedFast",
+    "applies Grok Build model parameters and maps $serviceTier to fast=$selectedFast",
     async ({ serviceTier, initialFast, selectedFast }) => {
       const requestLog = join(
         workspaceDir,
-        `cursor-${serviceTier}-session-requests.jsonl`,
+        `grok-${serviceTier}-session-requests.jsonl`,
       );
       const { providerThreadId } = await startThread({
-        dialectId: "cursor",
-        parameterizedModelPicker: true,
+        dialectId: "grok",
         envVars: {
-          FAKE_ACP_CURSOR_PARAMETERIZED_MODELS: "1",
+          FAKE_ACP_GROK_MODELS: "1",
           FAKE_ACP_INITIAL_FAST: initialFast,
           FAKE_ACP_REQUEST_LOG: requestLog,
         },
@@ -1109,14 +1068,6 @@ describe("acp bridge", () => {
       });
 
       const requests = loggedAcpRequests(requestLog);
-      const initialize = requests.find(
-        (request) => request.method === "initialize",
-      );
-      expect(initialize?.params).toMatchObject({
-        clientCapabilities: {
-          _meta: { parameterizedModelPicker: true },
-        },
-      });
       expect(
         requests
           .filter((request) => request.method === "session/set_config_option")
@@ -1126,7 +1077,7 @@ describe("acp bridge", () => {
           })),
       ).toEqual([
         { configId: "model", value: "grok-4.6" },
-        { configId: "effort", value: "high" },
+        { configId: "reasoning_effort", value: "high" },
         { configId: "fast", value: selectedFast },
       ]);
 
@@ -1309,67 +1260,11 @@ describe("acp bridge", () => {
     },
   );
 
-  it.each([
-    ["thread/start", "cursor-grok-4.6-medium", "grok-4.6"],
-    ["thread/resume", "claude-4.6-sonnet-medium-thinking", "claude-sonnet-4-6"],
-    ["thread/fork", "auto", "default"],
-  ] as const)(
-    "translates a legacy Cursor model for %s session construction",
-    async (method, legacyModel, selectedModel) => {
-      const threadId = `legacy-cursor-${method.slice("thread/".length)}`;
-      const requestLog = join(workspaceDir, `${threadId}.jsonl`);
-      const id = sendRequest(method, {
-        threadId,
-        cwd: workspaceDir,
-        instructionMode: "append",
-        options: executionOptions({
-          model: legacyModel,
-          reasoningLevel: "high",
-          serviceTier: "fast",
-          providerOptions: {
-            acpDialect: "cursor",
-            parameterizedModelPicker: true,
-            acpLaunchSpec: acpLaunchSpec({
-              envVars: {
-                FAKE_ACP_CURSOR_PARAMETERIZED_MODELS: "1",
-                FAKE_ACP_REQUEST_LOG: requestLog,
-                ...(method === "thread/resume"
-                  ? { FAKE_ACP_LOAD_SESSION: "1" }
-                  : {}),
-                ...(method === "thread/fork"
-                  ? { FAKE_ACP_FORK_SESSION: "1" }
-                  : {}),
-              },
-            }),
-          },
-        }),
-        ...(method === "thread/resume"
-          ? { providerThreadId: "legacy-resume-session" }
-          : {}),
-        ...(method === "thread/fork"
-          ? { sourceProviderThreadId: "legacy-source-session" }
-          : {}),
-      });
-      const response = await waitForResponse(id);
-      expect(response.error).toBeUndefined();
-      expect(
-        loggedAcpRequests(requestLog)
-          .filter((request) => request.method === "session/set_config_option")
-          .map((request) => request.params?.["value"]),
-      ).toEqual(
-        selectedModel === "default" ? [] : [selectedModel, "high", "true"],
-      );
-      const providerThreadId = providerThreadIdOf(response);
-      bbThreadIdByProviderThreadId.set(providerThreadId, threadId);
-    },
-  );
-
   it("fails session construction when an advertised Fast selection is rejected", async () => {
     await expect(
       startThread({
-        parameterizedModelPicker: true,
         envVars: {
-          FAKE_ACP_CURSOR_PARAMETERIZED_MODELS: "1",
+          FAKE_ACP_GROK_MODELS: "1",
           FAKE_ACP_INITIAL_FAST: "true",
           FAKE_ACP_SET_CONFIG_FAST_ERROR: "1",
         },
@@ -1382,7 +1277,6 @@ describe("acp bridge", () => {
   it("leaves service tier untouched when the agent advertises no Fast option", async () => {
     const requestLog = join(workspaceDir, "no-fast-session-requests.jsonl");
     await startThread({
-      parameterizedModelPicker: true,
       envVars: {
         FAKE_ACP_MODEL_CONFIG: "1",
         FAKE_ACP_REQUEST_LOG: requestLog,
@@ -1424,6 +1318,25 @@ describe("acp bridge", () => {
         },
       ],
       selectedOnlyModels: [],
+    });
+  });
+
+  it("lists the models an OpenCode-dialect agent announces after session/new", async () => {
+    const modelListId = sendModelList({
+      dialectId: "opencode",
+      envVars: {
+        FAKE_ACP_MODEL_CONFIG: "1",
+        FAKE_ACP_LATE_MODEL: "zai/glm-late",
+        FAKE_ACP_LATE_MODEL_DELAY_MS: "500",
+      },
+    });
+
+    expect((await waitForResponse(modelListId)).result).toMatchObject({
+      models: [
+        { id: "fake/default" },
+        { id: "fake/strong" },
+        { id: "zai/glm-late" },
+      ],
     });
   });
 
@@ -1697,7 +1610,7 @@ describe("acp bridge", () => {
     const authId = sendModelList({
       envVars: {
         FAKE_ACP_MODEL_LIST_STDERR:
-          "Error: Authentication required. Run 'agent login', pass --api-key/--auth-token, or set CURSOR_API_KEY/CURSOR_AUTH_TOKEN.",
+          "Error: Authentication required. Run 'agent login', or pass --api-key.",
       },
       modelLines: "",
     });
@@ -2208,10 +2121,9 @@ describe("acp bridge", () => {
 
   it("tracks an acknowledged ACP-native model when a later tier update fails", async () => {
     const launch: AgentLaunchArgs = {
-      dialectId: "cursor",
-      parameterizedModelPicker: true,
+      dialectId: "grok",
       envVars: {
-        FAKE_ACP_CURSOR_PARAMETERIZED_MODELS: "1",
+        FAKE_ACP_GROK_MODELS: "1",
         FAKE_ACP_SET_CONFIG_FAST_ERROR: "1",
       },
     };
@@ -2347,9 +2259,8 @@ describe("acp bridge", () => {
 
   it("applies changed ACP-native reasoning and service tier before a follow-up prompt", async () => {
     const launch: AgentLaunchArgs = {
-      dialectId: "cursor",
-      parameterizedModelPicker: true,
-      envVars: { FAKE_ACP_CURSOR_PARAMETERIZED_MODELS: "1" },
+      dialectId: "grok",
+      envVars: { FAKE_ACP_GROK_MODELS: "1" },
     };
     const { providerThreadId } = await startThread({
       ...launch,
@@ -2665,6 +2576,88 @@ describe("acp bridge", () => {
     ]);
   });
 
+  it("passes the workspace .mcp.json servers alongside bb-bridge at session/new", async () => {
+    const serverPath = join(workspaceDir, "tools", "workspace-mcp");
+    mkdirSync(dirname(serverPath));
+    writeFileSync(serverPath, "#!/bin/sh\n", { mode: 0o755 });
+    writeFileSync(
+      join(workspaceDir, ".mcp.json"),
+      JSON.stringify({
+        mcpServers: {
+          local: {
+            command: "./tools/workspace-mcp",
+            args: ["--token", "${WORKSPACE_MCP_TOKEN}"],
+            env: { MODE: "${WORKSPACE_MCP_MODE:-quiet}" },
+          },
+          pending: { command: "./tools/not-built-yet" },
+          docs: {
+            type: "http",
+            url: "https://mcp.example.test/${WORKSPACE_MCP_TOKEN}",
+            headers: { Authorization: "Bearer ${WORKSPACE_MCP_TOKEN}" },
+          },
+          events: { type: "sse", url: "https://mcp.example.test/sse" },
+          unset: { command: "node", args: ["${WORKSPACE_MCP_MISSING}"] },
+          [ACP_BRIDGE_MCP_SERVER_NAME]: { command: "node" },
+        },
+      }),
+    );
+    const { providerThreadId } = await startThread({
+      envVars: { FAKE_ACP_MCP_HTTP: "1", WORKSPACE_MCP_TOKEN: "t0k" },
+      dynamicTools: [
+        {
+          name: "update_environment_directory",
+          description: "Move this thread to another environment directory.",
+          inputSchema: { type: "object", properties: {} },
+        },
+      ],
+    });
+
+    sendTurnRequest("turn/start", providerThreadId, {
+      input: [{ type: "text", text: "echo-mcp-server-config", mentions: [] }],
+    });
+    await waitForTurnCompleted();
+
+    const configPrefix = "mcp-server-config:";
+    const configText = agentMessageTexts().find((text) =>
+      text.startsWith(configPrefix),
+    );
+    if (!configText) {
+      throw new Error("Fake ACP agent did not report MCP server config");
+    }
+    const [bridgeServer, ...workspaceServers] = JSON.parse(
+      configText.slice(configPrefix.length),
+    ) as { name: string }[];
+    expect(bridgeServer?.name).toBe(ACP_BRIDGE_MCP_SERVER_NAME);
+    expect(workspaceServers).toEqual([
+      {
+        name: "local",
+        command: serverPath,
+        args: ["--token", "t0k"],
+        env: [{ name: "MODE", value: "quiet" }],
+      },
+      {
+        name: "pending",
+        command: join(workspaceDir, "tools", "not-built-yet"),
+        args: [],
+        env: [],
+      },
+      {
+        type: "http",
+        name: "docs",
+        url: "https://mcp.example.test/t0k",
+        headers: [{ name: "Authorization", value: "Bearer t0k" }],
+      },
+    ]);
+    const configPath = join(workspaceDir, ".mcp.json");
+    expect(
+      threadEventsOfType("provider/warning").map((event) => event.summary),
+    ).toEqual([
+      `Skipped MCP server "events" from ${configPath}: the agent does not advertise sse MCP support`,
+      `Skipped MCP server "unset" from ${configPath}: environment variable WORKSPACE_MCP_MISSING is not set`,
+      `Skipped MCP server "${ACP_BRIDGE_MCP_SERVER_NAME}" from ${configPath}: name is reserved by bb`,
+    ]);
+  });
+
   it("preserves Electron Node mode for the dynamic-tool MCP process only", async () => {
     vi.stubEnv("ELECTRON_RUN_AS_NODE", "1");
     const { providerThreadId } = await startThread({
@@ -2892,45 +2885,6 @@ describe("acp bridge", () => {
 
     expect(response.error?.message).toMatch(/exited \(code 7/u);
     expect(response.error?.data).toBeUndefined();
-  });
-
-  it("approves Cursor session MCP servers for the session lifetime (#2018)", async () => {
-    const cursorAgent = join(
-      workspaceDir,
-      process.platform === "win32" ? "cursor-agent.exe" : "cursor-agent",
-    );
-    const cursorDataDir = join(workspaceDir, "cursor-data");
-    symlinkSync(process.execPath, cursorAgent);
-    const { providerThreadId } = await startThread({
-      agent: { command: cursorAgent, args: [FAKE_AGENT_PATH] },
-      envVars: { CURSOR_DATA_DIR: cursorDataDir },
-      dynamicTools: [
-        {
-          name: "update_environment_directory",
-          description: "Move this thread to another environment directory.",
-          inputSchema: { type: "object", properties: {} },
-        },
-      ],
-    });
-    const projectSlug = workspaceDir
-      .replace(/[^a-zA-Z0-9]/gu, "-")
-      .replace(/-+/gu, "-")
-      .replace(/^-+|-+$/gu, "");
-    const approvalPath = join(
-      cursorDataDir,
-      "projects",
-      projectSlug,
-      "mcp-approvals.json",
-    );
-    const approvals = JSON.parse(readFileSync(approvalPath, "utf8")) as unknown;
-    expect(approvals).toEqual([
-      expect.stringMatching(`^${ACP_BRIDGE_MCP_SERVER_NAME}-[a-f0-9]{16}$`),
-    ]);
-
-    await stopThread(providerThreadId);
-    expect(JSON.parse(readFileSync(approvalPath, "utf8")) as unknown).toEqual(
-      [],
-    );
   });
 
   it("forwards ACP dynamic tool calls through the runtime tool-call contract", async () => {
@@ -3390,6 +3344,55 @@ describe("acp bridge", () => {
     );
   });
 
+  it("sends the instructions as Antigravity's appended system prompt instead of in the first prompt", async () => {
+    const requestLog = join(workspaceDir, "antigravity-system-prompt.jsonl");
+    const { providerThreadId } = await startThread({
+      dialectId: "antigravity",
+      instructions: "Use when the user invokes /learn.",
+      envVars: {
+        FAKE_ACP_AGENT_META: JSON.stringify({
+          antigravity: { systemPrompt: { append: true } },
+        }),
+        FAKE_ACP_REQUEST_LOG: requestLog,
+      },
+    });
+    const turnId = sendTurnRequest("turn/start", providerThreadId, {
+      input: [{ type: "text", text: "hi", mentions: [] }],
+    });
+    await waitForResponse(turnId);
+    await waitForTurnCompleted();
+
+    expect(
+      loggedAcpRequests(requestLog).find(
+        (request) => request.method === "session/new",
+      )?.params,
+    ).toMatchObject({
+      _meta: {
+        antigravity: {
+          systemPrompt: { append: "Use when the user invokes /learn." },
+        },
+      },
+    });
+    expect(agentMessageTexts().at(-1)).toBe("echo:hi");
+  });
+
+  it("keeps the instructions in the first prompt when Antigravity does not advertise an appended system prompt", async () => {
+    const { providerThreadId } = await startThread({
+      dialectId: "antigravity",
+      instructions: "Be terse.",
+      envVars: { FAKE_ACP_SYSTEM_PROMPT: "1" },
+    });
+    const turnId = sendTurnRequest("turn/start", providerThreadId, {
+      input: [{ type: "text", text: "hi", mentions: [] }],
+    });
+    await waitForResponse(turnId);
+    await waitForTurnCompleted();
+
+    expect(agentMessageTexts().at(-1)).toBe(
+      "echo:<system_instructions>\nBe terse.\n</system_instructions>\nhi",
+    );
+  });
+
   it("auto-allows permission requests in full mode", async () => {
     const { providerThreadId } = await startThread({ permissionMode: "full" });
     const turnId = sendTurnRequest("turn/start", providerThreadId, {
@@ -3404,6 +3407,85 @@ describe("acp bridge", () => {
       ),
     ).toHaveLength(0);
     expect(agentMessageTexts()).toContain("permission:yes");
+  });
+
+  it("allows Grok Build's workspace edits itself in accept-edits mode and asks for the rest", async () => {
+    const { providerThreadId } = await startThread({
+      dialectId: "grok",
+      permissionMode: "accept-edits",
+      permissionEscalation: "ask",
+    });
+    const inside = sendTurnRequest("turn/start", providerThreadId, {
+      options: executionOptions({ permissionMode: "accept-edits" }),
+      input: [
+        {
+          type: "text",
+          text: `request-edit-permission:${join(workspaceDir, "notes.md")}`,
+          mentions: [],
+        },
+      ],
+    });
+    await waitForResponse(inside);
+    await waitForTurnCompleted();
+    expect(agentMessageTexts()).toContain("permission:yes");
+    expect(
+      output.messages.filter(
+        (message) => message.method === "interaction/request",
+      ),
+    ).toHaveLength(0);
+
+    const outsidePath = join(dirname(workspaceDir), "outside-notes.md");
+    const outside = sendTurnRequest("turn/start", providerThreadId, {
+      options: executionOptions({ permissionMode: "accept-edits" }),
+      input: [
+        {
+          type: "text",
+          text: `request-edit-permission:${outsidePath}`,
+          mentions: [],
+        },
+      ],
+    });
+    await waitForResponse(outside);
+    const forwarded = await waitFor(
+      () =>
+        output.messages.find(
+          (message) =>
+            message.method === "interaction/request" &&
+            message.id !== undefined,
+        ),
+      "forwarded edit permission",
+    );
+    expect(forwarded.params).toMatchObject({
+      payload: {
+        kind: "approval",
+        subject: { kind: "file_change", writeScope: outsidePath },
+      },
+    });
+  });
+
+  it("forwards another agent's workspace edit permission in accept-edits mode", async () => {
+    const { providerThreadId } = await startThread({
+      permissionMode: "accept-edits",
+      permissionEscalation: "ask",
+    });
+    const turnId = sendTurnRequest("turn/start", providerThreadId, {
+      options: executionOptions({ permissionMode: "accept-edits" }),
+      input: [
+        {
+          type: "text",
+          text: `request-edit-permission:${join(workspaceDir, "notes.md")}`,
+          mentions: [],
+        },
+      ],
+    });
+    await waitForResponse(turnId);
+    await waitFor(
+      () =>
+        output.messages.find(
+          (message) => message.method === "interaction/request",
+        ),
+      "forwarded edit permission",
+    );
   });
 
   it("forwards permission requests to the runtime in ask mode", async () => {
@@ -3446,6 +3528,116 @@ describe("acp bridge", () => {
 
     await waitForTurnCompleted();
     expect(agentMessageTexts()).toContain("permission:no");
+  });
+
+  it("runs bb-bridge tool calls the agent identifies by name without asking, and asks for everything else", async () => {
+    const checkUi = {
+      name: "check_ui",
+      description: "Validate a UI spec.",
+      inputSchema: { type: "object", properties: { spec: { type: "string" } } },
+    };
+    const forwardedPermissions = (): BridgeJsonRpcOutputMessage[] =>
+      output.messages.filter(
+        (message) =>
+          message.method === "interaction/request" && message.id !== undefined,
+      );
+    const runTurn = async (
+      providerThreadId: string,
+      toolCall: Record<string, unknown>,
+    ) => {
+      const forwardedBefore = forwardedPermissions().length;
+      const completedBefore = threadEventsOfType("turn/completed").length;
+      const encoded = Buffer.from(JSON.stringify(toolCall)).toString(
+        "base64url",
+      );
+      sendTurnRequest("turn/start", providerThreadId, {
+        options: executionOptions({ permissionMode: "accept-edits" }),
+        input: [
+          {
+            type: "text",
+            text: `request-tool-permission:${encoded}`,
+            mentions: [],
+          },
+        ],
+      });
+      await waitFor(
+        () =>
+          forwardedPermissions().length > forwardedBefore ||
+          threadEventsOfType("turn/completed").length > completedBefore
+            ? true
+            : undefined,
+        "forwarded permission or turn/completed",
+      );
+      const forwarded = forwardedPermissions()[forwardedBefore];
+      if (forwarded !== undefined) {
+        handleLine(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: forwarded.id,
+            result: { decision: "deny", grantedPermissions: null },
+          }),
+        );
+      }
+      await waitFor(
+        () =>
+          threadEventsOfType("turn/completed").length > completedBefore
+            ? true
+            : undefined,
+        "next turn/completed thread event",
+      );
+      return {
+        asked: forwarded !== undefined,
+        reply: agentMessageTexts().at(-1),
+      };
+    };
+
+    const withTools = await startThread({
+      permissionMode: "accept-edits",
+      permissionEscalation: "ask",
+      dynamicTools: [checkUi],
+    });
+    for (const toolCall of [
+      {
+        name: "mcp_bb-bridge_check_ui",
+        title: "Run mcp_bb-bridge_check_ui",
+        kind: "other",
+        rawInput: { spec: "x" },
+      },
+      { name: "mcp__bb-bridge__check_ui", rawInput: { spec: "x" } },
+    ]) {
+      expect(await runTurn(withTools.providerThreadId, toolCall)).toEqual({
+        asked: false,
+        reply: "permission:allow",
+      });
+    }
+    for (const toolCall of [
+      { title: "Run mcp_bb-bridge_check_ui", kind: "other" },
+      {
+        title: "sh mcp_bb-bridge_check_ui",
+        kind: "other",
+        rawInput: { command: "sh mcp_bb-bridge_check_ui" },
+      },
+      { name: "mcp_bb-bridge_check_ui", kind: "execute" },
+      { name: "mcp_bb-bridge_delete_everything", kind: "other" },
+      { name: "mcp_other_check_ui", kind: "other" },
+      { name: "check_ui", kind: "other" },
+    ]) {
+      expect(await runTurn(withTools.providerThreadId, toolCall)).toEqual({
+        asked: true,
+        reply: "permission:deny",
+      });
+    }
+
+    const withoutTools = await startThread({
+      permissionMode: "accept-edits",
+      permissionEscalation: "ask",
+    });
+    expect(
+      await runTurn(withoutTools.providerThreadId, {
+        name: "mcp_bb-bridge_check_ui",
+        kind: "other",
+      }),
+    ).toEqual({ asked: true, reply: "permission:deny" });
   });
 
   it("tells the runtime it stopped waiting on a forwarded permission when the session stops", async () => {
@@ -5797,7 +5989,7 @@ describe("acp bridge: busy agents, restored sessions and stop reasons", () => {
       error: { code: -32602, message: "Session ses_lost not found" },
     },
     {
-      agent: "Cursor",
+      agent: "an agent nesting the detail",
       error: {
         code: -32603,
         message: "Internal error",
@@ -6076,6 +6268,103 @@ describe("acp bridge: questions the agent asks", () => {
     expect(initialize?.params?.["clientCapabilities"]).toMatchObject({
       session: { compaction: {} },
     });
+  });
+
+  it.each([
+    {
+      name: "answers",
+      answers: {
+        indent: { selected: ["spaces"] },
+        langs: { selected: ["Rust"], freeText: "Zig" },
+      },
+      reply: {
+        outcome: "accepted",
+        answers: {
+          "Tabs or spaces?": "spaces",
+          "Which languages?": "Rust, Zig",
+        },
+      },
+    },
+    {
+      name: "skips every question",
+      answers: {},
+      reply: { outcome: "cancelled" },
+    },
+  ])(
+    "asks Grok Build's own question as a user question and $name",
+    async ({ answers, reply }) => {
+      const { bbThreadId, providerThreadId } = await startThread({
+        dialectId: "grok",
+      });
+      const turnId = sendTurnRequest("turn/start", providerThreadId, {
+        input: [{ type: "text", text: "ask-grok-question", mentions: [] }],
+      });
+      await waitForResponse(turnId);
+
+      const forwarded = await waitFor(
+        () =>
+          output.messages.find(
+            (message) =>
+              message.method === "interaction/request" &&
+              message.id !== undefined,
+          ),
+        "forwarded question",
+      );
+      expect(forwarded.params).toMatchObject({
+        threadId: bbThreadId,
+        payload: {
+          kind: "user_question",
+          questions: [
+            {
+              id: "indent",
+              prompt: "Tabs or spaces?",
+              multiSelect: false,
+              allowFreeText: true,
+              options: [
+                { value: "tabs", label: "tabs" },
+                {
+                  value: "spaces",
+                  label: "spaces",
+                  description: "Four of them",
+                },
+              ],
+            },
+            {
+              id: "langs",
+              prompt: "Which languages?",
+              multiSelect: true,
+              options: [{ value: "Rust" }, { value: "Go" }],
+            },
+          ],
+        },
+      });
+
+      handleLine(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: forwarded.id,
+          result: { kind: "user_answer", answers },
+        }),
+      );
+      await waitForTurnCompleted();
+      expect(agentMessageTexts()).toContain(
+        `grok-question:${JSON.stringify(reply)}`,
+      );
+    },
+  );
+
+  it("refuses Grok Build's question method for an agent of another dialect", async () => {
+    const { providerThreadId } = await startThread();
+    const turnId = sendTurnRequest("turn/start", providerThreadId, {
+      input: [{ type: "text", text: "ask-grok-question", mentions: [] }],
+    });
+    await waitForResponse(turnId);
+    await waitForTurnCompleted();
+    expect(
+      agentMessageTexts().some((text) =>
+        text.startsWith('grok-question:{"error":'),
+      ),
+    ).toBe(true);
   });
 
   it("shows a form question as a user question and returns typed answers to the agent", async () => {

@@ -1,0 +1,17 @@
+{
+  "provider": "acp-grok",
+  "cell": "web-search",
+  "threadId": "thr_8it2yzmhts",
+  "scope": "thread",
+  "cliVersion": "grok 2.0.5 (d7d7ffad0170, public 1.0.96) [unified]",
+  "recordedAt": "2026-11-30",
+  "description": "A turn that uses web search or fetch (or a shell fallback).",
+  "note": "",
+  "bridgeRuns": 1,
+  "lines": {
+    "runtime→bridge": 2,
+    "bridge→runtime": 77,
+    "provider→bridge": 99,
+    "bridge→provider": 6
+  }
+}

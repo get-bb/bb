@@ -820,73 +820,91 @@ describe("thread command dispatch", () => {
     ).rejects.toThrow();
   });
 
-  it("stages beside an earlier turn's differing attachment instead of overwriting it", async () => {
-    const threadStorageRootPath = await makeTempDir("bb-restage-attachments-");
-    const harness = createHarness();
-    const requestId = nextClientRequestId();
-    const stagingDir = path.join(
-      threadStorageRootPath,
-      "thread-restage-attachments",
-      "Attachments",
-    );
-    const restagedPath = path.join(stagingDir, "fresh-uploaded.txt");
-    await fs.mkdir(stagingDir, { recursive: true });
-    await fs.writeFile(restagedPath, "stale");
-    const fetchProjectAttachment = vi.fn<FetchProjectAttachment>(async () => ({
-      content: attachmentContent("fresh"),
-    }));
+  it.each([
+    {
+      kind: "short",
+      name: "fresh-uploaded.txt",
+      staleName: "fresh-uploaded.txt",
+      stagedNames: ["fresh-uploaded-2.txt", "fresh-uploaded-3.txt"],
+    },
+    {
+      kind: "255-byte",
+      name: `${"a".repeat(251)}.txt`,
+      staleName: `${"a".repeat(124)}.txt`,
+      stagedNames: [`${"a".repeat(122)}-2.txt`, `${"a".repeat(122)}-3.txt`],
+    },
+  ])(
+    "stages a $kind name beside an earlier turn's differing attachment",
+    async ({ name, staleName, stagedNames }) => {
+      const threadStorageRootPath = await makeTempDir(
+        "bb-restage-attachments-",
+      );
+      const harness = createHarness();
+      const requestId = nextClientRequestId();
+      const stagingDir = path.join(
+        threadStorageRootPath,
+        "thread-restage-attachments",
+        "Attachments",
+      );
+      const restagedPath = path.join(stagingDir, staleName);
+      await fs.mkdir(stagingDir, { recursive: true });
+      await fs.writeFile(restagedPath, "stale");
+      const fetchProjectAttachment = vi.fn<FetchProjectAttachment>(
+        async () => ({
+          content: attachmentContent("fresh"),
+        }),
+      );
 
-    await dispatchCommand(
-      {
-        bridgeLaunch: DISPATCH_TEST_BRIDGE_LAUNCH,
-        type: "thread.start",
-        environmentId: "env-restage-attachments",
-        threadId: "thread-restage-attachments",
-        workspaceContext: {
-          workspacePath: "/tmp/env-restage-attachments",
+      await dispatchCommand(
+        {
+          bridgeLaunch: DISPATCH_TEST_BRIDGE_LAUNCH,
+          type: "thread.start",
+          environmentId: "env-restage-attachments",
+          threadId: "thread-restage-attachments",
+          workspaceContext: {
+            workspacePath: "/tmp/env-restage-attachments",
+          },
+          projectId: "project-restage-attachments",
+          providerId: "fake",
+          requestId,
+          input: [
+            { type: "localFile", path: "fresh-uploaded.txt", name },
+            { type: "localFile", path: "fresh-uploaded.txt", name },
+          ],
+          options: {
+            model: "gpt-5",
+            serviceTier: "default",
+            reasoningLevel: "medium",
+            providerOptions: {},
+            permissionMode: "full",
+            permissionScope: "full",
+            approvalReviewer: null,
+            permissionEscalation: null,
+          },
+          instructions: "Be a helpful coding agent.",
+          additionalWorkspaceFolders: [],
+          dynamicTools: [],
+          contributedEnv: [],
+          injectedSkillSources: [],
+          instructionMode: "append",
         },
-        projectId: "project-restage-attachments",
-        providerId: "fake",
-        requestId,
-        input: [
-          { type: "localFile", path: "fresh-uploaded.txt" },
-          { type: "localFile", path: "fresh-uploaded.txt" },
-        ],
-        options: {
-          model: "gpt-5",
-          serviceTier: "default",
-          reasoningLevel: "medium",
-          providerOptions: {},
-          permissionMode: "full",
-          permissionScope: "full",
-          approvalReviewer: null,
-          permissionEscalation: null,
+        {
+          ...harness.dispatchOptions({ threadStorageRootPath }),
+          fetchProjectAttachment,
         },
-        instructions: "Be a helpful coding agent.",
-        additionalWorkspaceFolders: [],
-        dynamicTools: [],
-        contributedEnv: [],
-        injectedSkillSources: [],
-        instructionMode: "append",
-      },
-      {
-        ...harness.dispatchOptions({ threadStorageRootPath }),
-        fetchProjectAttachment,
-      },
-    );
+      );
 
-    await expect(fs.readFile(restagedPath, "utf8")).resolves.toBe("stale");
-    await expect(fs.readdir(stagingDir)).resolves.toEqual([
-      "fresh-uploaded-2.txt",
-      "fresh-uploaded-3.txt",
-      "fresh-uploaded.txt",
-    ]);
-    expect(
-      harness.runtimeState.startedInput?.map((input) =>
-        "path" in input ? path.basename(input.path) : input.type,
-      ),
-    ).toEqual(["fresh-uploaded-2.txt", "fresh-uploaded-3.txt"]);
-  });
+      await expect(fs.readFile(restagedPath, "utf8")).resolves.toBe("stale");
+      await expect(fs.readdir(stagingDir)).resolves.toEqual(
+        [...stagedNames, path.basename(restagedPath)].sort(),
+      );
+      expect(
+        harness.runtimeState.startedInput?.map((input) =>
+          "path" in input ? path.basename(input.path) : input.type,
+        ),
+      ).toEqual(stagedNames);
+    },
+  );
 
   it("reuses an identical earlier attachment and keeps it when the runtime fails", async () => {
     const threadStorageRootPath = await makeTempDir("bb-reuse-attachments-");
