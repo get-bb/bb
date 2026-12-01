@@ -35,6 +35,7 @@
     "semver": "^7.8.6"
   },
   "devDependencies": {
+    "@bb/process-utils": "workspace:*",
     "@bb/tsconfig": "workspace:*",
     "@types/node": "^22.20.5",
     "@types/semver": "^7.8.0",
