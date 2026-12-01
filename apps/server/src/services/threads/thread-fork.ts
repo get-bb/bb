@@ -111,8 +111,12 @@ export async function createThreadForkFromRequest(
         : {}),
       projectId: sourceThread.projectId,
       providerId: sourceThread.providerId,
-      sectionId: sourceThread.sectionId,
-      pinned: sourceThread.pinnedAt !== null,
+      ...(request.visibility === "visible"
+        ? {
+            sectionId: sourceThread.sectionId,
+            pinned: sourceThread.pinnedAt !== null,
+          }
+        : {}),
       ...(request.sourceSeqEnd === undefined
         ? {}
         : { sourceSeqEnd: request.sourceSeqEnd }),

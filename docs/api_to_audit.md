@@ -490,7 +490,8 @@ thread, so the server no longer applies the child-nesting depth cap to fork
 sources (`createThreadFromRequest`,
 `apps/server/src/services/threads/thread-create.ts`), and Fork is never shown
 disabled. The fork route takes the source's next-turn model and
-reasoning level, section and pin, and the plugin-bound `fork` puts the new
+reasoning level, and a visible fork also its section and pin (a hidden fork,
+such as Side chat's, has no sidebar place), and the plugin-bound `fork` puts the new
 thread in the app's cache before the caller navigates. bb's Add to chat is
 `composer.replace` with `experimental_appendQuoteToDraft` (below), then
 `composer.focus()`.

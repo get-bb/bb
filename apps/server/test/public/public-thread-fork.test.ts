@@ -1177,7 +1177,7 @@ describe("public thread fork route", () => {
     });
   });
 
-  it("places the fork in the source's section and pins it when the source is pinned", async () => {
+  it("places a visible fork in the source's section and pins it when the source is pinned, but not a hidden one", async () => {
     await withTestHarness(async (harness) => {
       const { sourceThread } = seedForkSource(harness);
       const section = createThreadSection(harness.db, harness.deps.hub, {
@@ -1201,6 +1201,17 @@ describe("public thread fork route", () => {
       const fork = threadResponseSchema.parse(await readJson(response));
       expect(fork.sectionId).toBe(section.section.id);
       expect(fork.pinnedAt).not.toBeNull();
+
+      const hiddenResponse = await postFork(harness, {
+        sourceThreadId: sourceThread.id,
+        visibility: "hidden",
+      });
+      expect(hiddenResponse.status).toBe(201);
+      const hiddenFork = threadResponseSchema.parse(
+        await readJson(hiddenResponse),
+      );
+      expect(hiddenFork.sectionId).toBeNull();
+      expect(hiddenFork.pinnedAt).toBeNull();
     });
   });
 
