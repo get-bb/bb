@@ -19,6 +19,7 @@ import {
   settleGestureRelease,
   type VelocityTracker,
 } from "../../lib/gesture-physics.js";
+import { playGestureCommitFeedback } from "../../lib/gesture-commit-feedback.js";
 import { usePortalScopeProps } from "../../lib/portal-scope.js";
 import { cn } from "../../lib/utils.js";
 import { isNonImeKey } from "../../lib/ime-keyboard";
@@ -704,15 +705,15 @@ export function PersistentResponsiveDrawerShell({
   const labelId = React.useId();
   const portalScopeProps = usePortalScopeProps();
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
-  const panelTransitionFor = React.useCallback(
-    (durationMs: number) =>
+  const transitionFor = React.useCallback(
+    (property: "transform" | "opacity", durationMs: number) =>
       reducedMotion
         ? "none"
-        : `transform ${durationMs}ms ${GESTURE_SETTLE_EASING}`,
+        : `${property} ${durationMs}ms ${GESTURE_SETTLE_EASING}`,
     [reducedMotion],
   );
-  const transition = panelTransitionFor(motionDurationMs);
-  const backdropTransition = `opacity ${motionDurationMs}ms ${GESTURE_SETTLE_EASING}`;
+  const transition = transitionFor("transform", motionDurationMs);
+  const backdropTransition = transitionFor("opacity", motionDurationMs);
   const onOpenChangeRef = React.useRef(onOpenChange);
   React.useLayoutEffect(() => {
     onOpenChangeRef.current = onOpenChange;
@@ -782,17 +783,15 @@ export function PersistentResponsiveDrawerShell({
         return;
       }
       panel.style.transition =
-        settleMs === null ? "none" : panelTransitionFor(settleMs);
+        settleMs === null ? "none" : transitionFor("transform", settleMs);
       panel.style.transform = `translate3d(0, ${offsetY}px, 0)`;
       backdrop.style.transition =
-        settleMs === null
-          ? "none"
-          : `opacity ${settleMs}ms ${GESTURE_SETTLE_EASING}`;
+        settleMs === null ? "none" : transitionFor("opacity", settleMs);
       backdrop.style.opacity = String(
         Math.max(0, Math.min(1, 1 - offsetY / height)),
       );
     },
-    [panelTransitionFor],
+    [transitionFor],
   );
 
   const beginDrag = React.useCallback(
@@ -854,7 +853,10 @@ export function PersistentResponsiveDrawerShell({
         drag.height,
         cancelled ? motionDurationMs : release.durationMs,
       );
-      if (close) requestClose();
+      if (close) {
+        playGestureCommitFeedback(panelRef.current?.ownerDocument ?? document);
+        requestClose();
+      }
     },
     [motionDurationMs, requestClose, setDragPosition, trackDrag],
   );
@@ -905,29 +907,12 @@ export function PersistentResponsiveDrawerShell({
   React.useEffect(() => {
     const panel = panelRef.current;
     if (!open || panel === null) return;
-    const handleTouchStart = (event: TouchEvent) => {
-      const touch = event.touches.item(0);
-      if (
-        event.touches.length !== 1 ||
-        touch === null ||
-        dragRef.current !== null ||
-        !(event.target instanceof Element) ||
-        event.target.closest(PERSISTENT_DRAWER_NO_DRAG_SELECTOR) !== null
-      ) {
-        return;
-      }
-      beginDrag(
-        "touch",
-        touch.identifier,
-        touch.clientX,
-        touch.clientY,
-        event.timeStamp,
-        false,
-      );
-    };
     const handleTouchMove = (event: TouchEvent) => {
       const drag = dragRef.current;
-      if (drag?.input !== "touch") return;
+      if (drag?.input !== "touch") {
+        endGesture();
+        return;
+      }
       const touch = findTouch(event.changedTouches, drag.id);
       if (touch === null) return;
       if (!drag.tracking) {
@@ -946,6 +931,7 @@ export function PersistentResponsiveDrawerShell({
           isScrolledBelowTop(event.target, panel)
         ) {
           dragRef.current = null;
+          endGesture();
           return;
         }
         drag.tracking = true;
@@ -956,9 +942,13 @@ export function PersistentResponsiveDrawerShell({
     };
     const handleTouchEnd = (event: TouchEvent) => {
       const drag = dragRef.current;
-      if (drag?.input !== "touch") return;
+      if (drag?.input !== "touch") {
+        endGesture();
+        return;
+      }
       const touch = findTouch(event.changedTouches, drag.id);
       if (touch === null) return;
+      endGesture();
       if (drag.tracking && event.cancelable) event.preventDefault();
       releaseDrag(
         drag,
@@ -967,15 +957,39 @@ export function PersistentResponsiveDrawerShell({
         event.type === "touchcancel",
       );
     };
+    const handleTouchStart = (event: TouchEvent) => {
+      const touch = event.touches.item(0);
+      if (
+        event.touches.length !== 1 ||
+        touch === null ||
+        dragRef.current !== null ||
+        !(event.target instanceof Element) ||
+        event.target.closest(PERSISTENT_DRAWER_NO_DRAG_SELECTOR) !== null ||
+        isScrolledBelowTop(event.target, panel)
+      ) {
+        return;
+      }
+      beginDrag(
+        "touch",
+        touch.identifier,
+        touch.clientX,
+        touch.clientY,
+        event.timeStamp,
+        false,
+      );
+      panel.addEventListener("touchmove", handleTouchMove, { passive: false });
+      panel.addEventListener("touchend", handleTouchEnd);
+      panel.addEventListener("touchcancel", handleTouchEnd);
+    };
+    function endGesture() {
+      panel?.removeEventListener("touchmove", handleTouchMove);
+      panel?.removeEventListener("touchend", handleTouchEnd);
+      panel?.removeEventListener("touchcancel", handleTouchEnd);
+    }
     panel.addEventListener("touchstart", handleTouchStart, { passive: true });
-    panel.addEventListener("touchmove", handleTouchMove, { passive: false });
-    panel.addEventListener("touchend", handleTouchEnd);
-    panel.addEventListener("touchcancel", handleTouchEnd);
     return () => {
       panel.removeEventListener("touchstart", handleTouchStart);
-      panel.removeEventListener("touchmove", handleTouchMove);
-      panel.removeEventListener("touchend", handleTouchEnd);
-      panel.removeEventListener("touchcancel", handleTouchEnd);
+      endGesture();
       if (dragRef.current?.input === "touch") dragRef.current = null;
     };
   }, [beginDrag, open, releaseDrag, trackDrag]);
@@ -1052,7 +1066,7 @@ export function PersistentResponsiveDrawerShell({
         <div
           aria-hidden="true"
           data-persistent-drawer-overscroll=""
-          className="pointer-events-none absolute inset-x-0 top-full h-24 bg-inherit"
+          className="pointer-events-none absolute inset-x-0 top-full h-full bg-inherit"
         />
         {srLabel === undefined ? null : (
           <h2 id={labelId} className="sr-only">
