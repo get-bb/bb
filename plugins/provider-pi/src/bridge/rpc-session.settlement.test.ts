@@ -124,6 +124,119 @@ function harness(settlement = true) {
   };
 }
 
+it.each([
+  { resumes: "after the get_state reply", reported: false },
+  { resumes: "before the get_state reply", reported: false },
+  { resumes: "and settles before the get_state reply", reported: false },
+  { resumes: "inside the settlement", reported: false },
+  { resumes: "never", reported: true },
+  { resumes: "never, and get_state fails", reported: true },
+])(
+  "reports an extension abort unless Pi resumes $resumes",
+  async ({ resumes, reported }) => {
+    const h = harness();
+    const resume = () => {
+      h.event({ type: "agent_start" });
+      h.event({
+        type: "message_start",
+        message: { role: "custom", display: false, content: "Resume" },
+      });
+      h.end("resumed");
+    };
+    h.requestOk.mockImplementation(async (command) => {
+      if (command.type !== "get_state") return { disposition: "started" };
+      if (resumes === "never, and get_state fails") {
+        throw new Error("pi did not answer");
+      }
+      if (resumes.includes("before the get_state reply")) resume();
+      if (resumes === "and settles before the get_state reply") {
+        h.settle("resumed");
+      }
+      await flushIo();
+      return {
+        isStreaming:
+          resumes === "after the get_state reply" ||
+          resumes === "before the get_state reply",
+      };
+    });
+    const dispatch = h.session.prompt("plan");
+    await dispatch.consumed;
+    h.event({ type: "agent_start" });
+    h.end("aborted", "aborted");
+    h.event({ type: "compaction_start", reason: "manual" });
+    h.event({
+      type: "compaction_end",
+      reason: "manual",
+      aborted: false,
+      willRetry: false,
+      result: { summary: "plan so far", tokensBefore: 100 },
+    });
+    if (resumes === "inside the settlement") {
+      h.leaf("agent-settled-leaf", "checkpoint-aborted", 1, { aborted: true });
+      resume();
+      h.event({ type: "agent_settled", aborted: true });
+    } else {
+      h.settle("aborted", { aborted: true });
+    }
+    const outcome = await dispatch.settled;
+    if (resumes === "after the get_state reply") resume();
+    if (!resumes.startsWith("never") && !resumes.startsWith("and settles")) {
+      h.settle("resumed");
+    }
+    await h.control.deliveryChain;
+    await flushIo();
+    const translator = createPiDeltaTranslator({
+      resolveModelContextWindow: () => null,
+    });
+    const deltas = h.events.flatMap((event) =>
+      translator.translate({
+        jsonrpc: "2.0",
+        method: "sdk/message",
+        params: { threadId: "extension-abort", message: event },
+      }),
+    );
+    const interruption =
+      "Pi run interrupted unexpectedly; no automatic resume was attempted";
+    expect(
+      deltas.filter(
+        (delta) =>
+          delta.kind === "provider.error" && delta.detail === interruption,
+      ),
+    ).toHaveLength(reported ? 1 : 0);
+    expect(outcome).toEqual({
+      boundaryDelivered: true,
+      ...(reported ? { error: new Error(interruption) } : {}),
+    });
+    expect(h.events.filter((event) => event.settlementOnly)).toHaveLength(
+      reported ? 1 : 2,
+    );
+    expect(stateRequests(h.requestOk)).toHaveLength(
+      resumes === "inside the settlement" ? 0 : 1,
+    );
+  },
+);
+
+it("does not deliver an abort settlement after the session closes during get_state", async () => {
+  const h = harness();
+  const state = deferred();
+  h.requestOk.mockImplementation(async (command) => {
+    if (command.type !== "get_state") return { disposition: "started" };
+    await state.promise;
+    return { isStreaming: false };
+  });
+  const dispatch = h.session.prompt("plan");
+  await dispatch.consumed;
+  h.event({ type: "agent_start" });
+  h.end("aborted", "aborted");
+  h.settle("aborted", { aborted: true });
+  await flushIo();
+  expect(stateRequests(h.requestOk)).toHaveLength(1);
+  h.session.kill();
+  state.resolve();
+  await h.control.deliveryChain;
+  expect(h.events.filter((event) => event.settlementOnly)).toEqual([]);
+});
+
 it("keeps B processing and checkpoints run-local when A delivery is delayed", async () => {
   const h = harness();
   const a = h.session.prompt("A");
@@ -438,7 +551,9 @@ it.each([undefined, false, true, "false", null, 0])(
     expect(outcome?.error instanceof Error).toBe(
       aborted !== undefined && aborted !== false,
     );
-    expect(h.requestOk).toHaveBeenCalledTimes(1);
+    expect(h.requestOk.mock.calls.map(([command]) => command.type)).toEqual(
+      aborted === true ? ["prompt", "get_state"] : ["prompt"],
+    );
   },
 );
 

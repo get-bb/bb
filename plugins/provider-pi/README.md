@@ -81,6 +81,11 @@ variables survive launchers, so pi works behind `cmd.exe` shims (npm, pnpm,
 the Pi installer), Bun's `pi.exe`, and wrappers that start pi as a child
 process, none of which forward extra stdio descriptors.
 
+A Pi extension can abort a run and start the next one itself; SoL-Pi's online
+context compaction aborts, compacts, then resumes. When an aborted run settles,
+the bridge asks pi (`get_state`) whether a new run is already active. If one
+is, bb does not report the abort as an interruption.
+
 ## Tests
 
 The bridge tests drive `src/bridge/fake-pi-rpc.mjs`, a scripted

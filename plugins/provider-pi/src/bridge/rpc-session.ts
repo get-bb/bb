@@ -1,7 +1,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { resolvePiModelSelection, type PiModelRef } from "./model-selection.js";
-import { runSettlementError } from "./run-settlement.js";
+import { PI_RUN_INTERRUPTED, runSettlementError } from "./run-settlement.js";
 import {
   experimental_buildBridgeToolCallContent as buildBridgeToolCallContent,
   experimental_buildProviderCliEnv as buildProviderCliEnv,
@@ -734,7 +734,7 @@ export class PiRpcSession {
     const event = raw as PiRpcEvent;
     if (event.type === "agent_settled" && this.supportsSettlement) {
       void this.deliverInOrder(async () => {
-        this.deliverSettlement(await this.takeAgentSettledLeaf());
+        await this.deliverSettlement(await this.takeAgentSettledLeaf());
       });
       return;
     }
@@ -750,7 +750,7 @@ export class PiRpcSession {
           return;
         }
         if (report.previousSettlement)
-          this.deliverSettlement(report.previousSettlement);
+          await this.deliverSettlement(report.previousSettlement);
         if (this.closed) return;
         if (this.deliveredRunActive) this.reportSupersededRunFailure(runId - 1);
         else this.onEvent(event);
@@ -855,7 +855,9 @@ export class PiRpcSession {
     this.child?.kill();
   }
 
-  private deliverSettlement(report: SettlementReport | null): void {
+  private async deliverSettlement(
+    report: SettlementReport | null,
+  ): Promise<void> {
     if (this.closed) return;
     if (!report) {
       this.failSettlementProtocol();
@@ -868,8 +870,13 @@ export class PiRpcSession {
       this.failSettlementProtocol();
       return;
     }
-    const messages = run.end.messages ?? [];
-    const error = run.recoveryError ?? runSettlementError(event, messages);
+    const runError =
+      run.recoveryError ?? runSettlementError(event, run.end.messages);
+    const resumed =
+      runError === PI_RUN_INTERRUPTED && (await this.piStartedRunAfter(runId));
+    if (this.closed) return;
+    const messages = resumed ? [] : (run.end.messages ?? []);
+    const error = resumed ? undefined : runError;
     const checkpoint = leafId ?? run.leafId;
     const finalEvent: PiRpcEvent = {
       type: "agent_end",
@@ -889,6 +896,15 @@ export class PiRpcSession {
     this.onEvent({ ...event, type: "agent_settled" });
     this.settleRun(finalEvent);
     if (this.agentRunsStarted === runId) this.scheduleTerminalSteerSettlement();
+  }
+
+  private async piStartedRunAfter(runId: number): Promise<boolean> {
+    if (this.agentRunsStarted > runId) return true;
+    const streaming = await this.getState(CHANNEL_REQUEST_TIMEOUT_MS).then(
+      (state) => state.isStreaming === true,
+      () => false,
+    );
+    return streaming || this.agentRunsStarted > runId;
   }
 
   private reportSupersededRunFailure(runId: number): void {
