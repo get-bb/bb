@@ -50,6 +50,7 @@ export const threadProvisionCommonPayloadSchema = z.object({
   titleProvided: z.boolean(),
   seedWithoutRun: z.boolean().default(false),
   initiator: threadTurnInitiatorSchema.default("user"),
+  senderThreadId: z.string().nullable().default(null),
 });
 
 export type ThreadForkDescriptor = z.infer<typeof threadForkDescriptorSchema>;
@@ -234,7 +235,7 @@ export function readDispatchedThreadStartFork(
 }
 
 export function createThreadStartup(
-  request: ThreadProvisionContext["request"],
+  request: z.input<typeof threadProvisionCommonPayloadSchema>,
 ): ThreadProvisionContext {
   return {
     request: threadProvisionCommonPayloadSchema.parse(request),

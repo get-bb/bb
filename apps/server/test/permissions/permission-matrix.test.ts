@@ -9,20 +9,39 @@ import type { RuntimePermissionPolicy, ThreadTurnInitiator } from "@bb/domain";
 import { describe, expect, it } from "vitest";
 import { resolvePermissionEscalation } from "../../src/services/threads/thread-runtime-config.js";
 
-const EXPECTED_ESCALATION = {
+const EXPECTED_ESCALATION_WITHOUT_SENDER = {
   user: "ask",
   agent: "deny",
+  system: "deny",
+} satisfies Record<ThreadTurnInitiator, "ask" | "deny">;
+
+const EXPECTED_ESCALATION_WITH_SENDER = {
+  user: "ask",
+  agent: "ask",
   system: "deny",
 } satisfies Record<ThreadTurnInitiator, "ask" | "deny">;
 
 const threadTurnInitiatorValues = threadTurnInitiatorSchema.options;
 
 describe("permission escalation by turn initiator", () => {
-  it.each(threadTurnInitiatorValues.map((initiator) => [initiator] as const))(
-    "%s",
-    (initiator) => {
-      expect(resolvePermissionEscalation({ initiator })).toBe(
-        EXPECTED_ESCALATION[initiator],
+  it.each(
+    threadTurnInitiatorValues.flatMap((initiator) => [
+      {
+        initiator,
+        senderThreadId: null,
+        expected: EXPECTED_ESCALATION_WITHOUT_SENDER[initiator],
+      },
+      {
+        initiator,
+        senderThreadId: "thr_sender",
+        expected: EXPECTED_ESCALATION_WITH_SENDER[initiator],
+      },
+    ]),
+  )(
+    "$initiator with senderThreadId=$senderThreadId -> $expected",
+    ({ initiator, senderThreadId, expected }) => {
+      expect(resolvePermissionEscalation({ initiator, senderThreadId })).toBe(
+        expected,
       );
     },
   );

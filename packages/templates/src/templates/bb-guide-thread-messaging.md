@@ -110,6 +110,11 @@ Interactions:
   `show` prints a plugin form's `Data` so you can shape the `--value` JSON.
   A provider's plugin-defined request cannot be cancelled; stop the thread to
   back out of it.
+  When invoked from another thread, only the thread that sent the turn (or the
+  target thread's parent when no sender thread started the turn) may answer,
+  and approval authority is bounded by the caller thread's effective
+  permission mode (`accept-edits` cannot approve or grant; `auto` cannot grant
+  permissions beyond workspace scope).
 
 Queued messages:
 
