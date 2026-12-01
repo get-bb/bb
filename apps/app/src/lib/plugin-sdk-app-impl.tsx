@@ -74,7 +74,6 @@ import {
   useActiveComposer,
   useComposerView,
   useEnvironmentProviders,
-  useProviders,
   useRealtime,
   useRealtimeConnectionState,
   useRpc,
@@ -88,6 +87,7 @@ import {
   experimental_useFixedTabTarget,
   experimental_usePanelTabs,
 } from "./plugin-sdk-hooks";
+import { useProviders } from "./provider-directory-state";
 import { useAppNavigationHost } from "./app-navigation-host";
 import { useThreadRequests } from "./thread-requests";
 import {
