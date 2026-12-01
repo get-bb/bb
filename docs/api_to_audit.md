@@ -3869,7 +3869,16 @@ iframes alive where `Element.moveBefore` exists. A language several plugins
 claim follows the shared exclusive-slot rule (`codeFence.byLanguage`, Settings
 → Appearance → Markdown, one row per set of languages with the same
 claimants). A missing plugin and a throwing fence fall back to
-`Original`. The harness
+`Original`. While plugin frontends boot, a language a plugin rendered last
+time resolves to loading instead of `Original`, and its fence keeps the box
+it last drew at that column width (localStorage, the 500 most recently seen
+messages) with a skeleton inside, so the component mounts without moving the
+reply; the component should mount at its final size. The wait lasts at most
+3 s from the start of plugin boot (`PLUGIN_FRONTEND_LOADING_DEADLINE_MS`):
+after that, until the plugin registers, the fence shows `Original` with
+"Waiting for <plugin> to load.", or "<plugin> didn't load." once boot finishes
+with a failure, and the component replaces it when it registers.
+The harness
 exposes `loadPluginApp(...).codeFenceRenderers`.
 
 **Core callers.** `MarkdownPreview`'s code renderer

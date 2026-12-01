@@ -1,11 +1,14 @@
 import { requestToaster } from "@/components/ui/app-toast-runtime";
 import {
   markPluginFrontendBootStarted,
+  markPluginFrontendLoadingDeadlineReached,
   markPluginFrontendsSettled,
   setPluginFrontendLoadFailed,
 } from "./plugin-frontend-boot-state";
 
 type PluginFrontendModule = typeof import("./plugin-frontend");
+
+export const PLUGIN_FRONTEND_LOADING_DEADLINE_MS = 3_000;
 
 export function createRetryingModuleLoader<T>(
   load: () => Promise<T>,
@@ -32,6 +35,12 @@ let bootRequested = false;
 let reconcileRequestedBeforeBoot = false;
 
 export async function bootPluginFrontends(): Promise<void> {
+  if (!bootRequested) {
+    setTimeout(
+      markPluginFrontendLoadingDeadlineReached,
+      PLUGIN_FRONTEND_LOADING_DEADLINE_MS,
+    );
+  }
   bootRequested = true;
   markPluginFrontendBootStarted();
   requestToaster();

@@ -109,9 +109,10 @@ in `app.tsx`):
   app's sans font. When the app's theme or light/dark mode changes, the host
   posts the new values and the bootstrap applies them without a reload.
 - The bootstrap reports the page's content height, and the frame follows it
-  from 80 to 2000 pixels. The last reported height is remembered per page
-  (by content hash for a file, by message and fence index for a fenced block)
-  so a remounted frame starts at the right size.
+  from 80 to 2000 pixels. The last reported height is remembered in the
+  browser per page (by content hash for a file, by message and fence index for
+  a fenced block, the 200 most recent), so a remounted frame, or one in a
+  reopened thread, starts at the right size.
 - A page cannot open windows. When the reader clicks an `http` or `https`
   link, the bootstrap asks the host, and the host opens it in a new tab only
   if the frame has focus and the click is a user activation. Anchor links

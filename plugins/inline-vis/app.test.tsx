@@ -914,6 +914,18 @@ describe("InlineVisFence", () => {
     );
     expect(frameBox(await findFrame(sibling)).style.height).toBe("224px");
   });
+
+  it("starts a reopened page's frame at the height it last reported", async () => {
+    const props = fenceProps({ messageId: "msg_fence_reload", index: 0 });
+    const first = renderSlot(app.codeFenceRenderers[0]!, props);
+    postMessageFrom((await findFrame(first)).contentWindow, sizeChanged(456));
+    first.unmount();
+
+    vi.resetModules();
+    const reloaded = await loadPluginApp(() => import("./app"));
+    const reopened = renderSlot(reloaded.codeFenceRenderers[0]!, props);
+    expect(frameBox(await findFrame(reopened)).style.height).toBe("456px");
+  });
 });
 
 describe("expanded page opener", () => {
@@ -943,9 +955,9 @@ describe("expanded page opener", () => {
     );
 
     const srcDoc = (await findFrame(slot)).getAttribute("srcdoc") ?? "";
-    expect(
-      slot.getByTestId("bb-file-preview").getAttribute("data-path"),
-    ).toBe("reports/result file.html");
+    expect(slot.getByTestId("bb-file-preview").getAttribute("data-path")).toBe(
+      "reports/result file.html",
+    );
     expect(srcDoc).toContain('<style id="bb-theme">:root{color-scheme:dark;');
     expect(srcDoc).toContain(`<base href="${url}">`);
     expect(srcDoc).toContain("<h1>Report</h1>");
