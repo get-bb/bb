@@ -416,7 +416,7 @@ whether more surfaces (New thread previews, plugin documents) need names.
 
 ## Message action items, data, placement, order and bb's message flows (`@get-bb/plugin-sdk/app`)
 
-Requires SDK 0.6.207.
+Requires SDK 0.6.215.
 
 `app.slots.messageAction` registrations take the model
 `experimental_threadAction` uses. `experimental_useData({ threadId })` is a
