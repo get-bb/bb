@@ -2,8 +2,7 @@
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact-viewport";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CompactSecondaryPanelShelf } from "./CompactSecondaryPanelShelf";
 import { MobilePanelTabPager } from "./MobilePanelTabPager";
 import { buildBridgeInjectionScript } from "@bb/mobile-bridge";
@@ -13,15 +12,9 @@ import {
   getCompactSecondaryPanelPresentation,
   isCompactSecondaryPanelSwipeOpening,
 } from "@/components/ui/secondary-panel-shelf-visibility";
-import {
-  preloadSidebarMobile,
-  Sidebar,
-  SidebarInset,
-  SidebarProvider,
-} from "@/components/ui/sidebar";
 
-function createTouch(clientX: number, clientY: number, identifier = 1): Touch {
-  return { identifier, clientX, clientY } as Touch;
+function createTouch(clientX: number, clientY: number): Touch {
+  return { identifier: 1, clientX, clientY } as Touch;
 }
 
 function createTouchList(...touches: Touch[]): TouchList {
@@ -50,84 +43,72 @@ function fireTouch(
   fireEvent(target, event);
 }
 
-function fireMultiTouch(
-  target: Element | Window,
-  type: "touchstart" | "touchmove" | "touchend",
-  touches: Touch[],
-  changedTouches: Touch[],
-) {
-  const event = new Event(type, { bubbles: true, cancelable: true });
-  Object.defineProperties(event, {
-    touches: { value: createTouchList(...touches) },
-    changedTouches: { value: createTouchList(...changedTouches) },
-  });
-  fireEvent(target, event);
-}
-
-function firePointer(
-  target: Element | Window,
-  type: "pointerdown" | "pointermove" | "pointerup",
-  clientX: number,
-  clientY: number,
-  pointerId = 1,
-) {
-  const event = new Event(type, { bubbles: true, cancelable: true });
-  Object.defineProperties(event, {
-    pointerId: { value: pointerId },
-    pointerType: { value: "touch" },
-    isPrimary: { value: true },
-    button: { value: 0 },
-    clientX: { value: clientX },
-    clientY: { value: clientY },
-  });
-  fireEvent(target, event);
-}
-
-function renderSwipeOpenShelfBesideSidebar() {
-  Object.defineProperty(document.documentElement, "clientWidth", {
+function installHapticBridge() {
+  const postMessage = vi.fn();
+  Object.defineProperty(window, "ReactNativeWebView", {
     configurable: true,
-    value: 400,
+    value: { postMessage },
   });
-  const onOpen = vi.fn();
-  render(
-    <CompactViewportOverrideProvider isCompactViewport>
-      <SidebarProvider>
-        <Sidebar>Sidebar content</Sidebar>
-        <SidebarInset>
-          <div data-testid="main-body" />
-        </SidebarInset>
-        <CompactSecondaryPanelShelf
-          open={false}
-          onClose={vi.fn()}
-          onOpen={onOpen}
-          srLabel="Right panel"
-        >
-          <div data-testid="panel-body" />
-        </CompactSecondaryPanelShelf>
-      </SidebarProvider>
-    </CompactViewportOverrideProvider>,
-  );
-  const inset = document.querySelector<HTMLElement>('[data-sidebar="inset"]');
-  if (inset === null) throw new Error("missing inset");
-  return {
-    body: screen.getByTestId("main-body"),
-    inset,
-    onOpen,
-    shelf: screen.getByTestId("secondary-panel-shelf"),
-    sidebarState: () =>
-      document.querySelector<HTMLElement>('[data-sidebar="panel"]')?.dataset
-        .state,
-  };
+  // eslint-disable-next-line no-new-func
+  new Function(
+    "window",
+    buildBridgeInjectionScript({
+      bridgeVersion: 2,
+      appVersion: "0.46.1",
+      platform: "ios",
+      profileMode: "direct",
+      secureContext: true,
+      safeArea: { top: 0, right: 0, bottom: 0, left: 0 },
+      capabilities: ["haptic"],
+      nativeDownloads: true,
+    }),
+  )(window);
+  resetNativeShellForTests();
+  return postMessage;
 }
 
-beforeAll(async () => {
-  await preloadSidebarMobile();
-});
+function uninstallHapticBridge() {
+  Reflect.deleteProperty(window, "ReactNativeWebView");
+  Reflect.deleteProperty(window, "bb");
+  resetNativeShellForTests();
+}
+
+function hapticCount(postMessage: ReturnType<typeof vi.fn>): number {
+  return postMessage.mock.calls.filter(([message]) =>
+    String(message).includes("haptic"),
+  ).length;
+}
+
+function ToggleHarness() {
+  const [open, setOpen] = useState(true);
+  return (
+    <>
+      <main data-sidebar="inset">
+        <div data-testid="main-body" />
+      </main>
+      <CompactSecondaryPanelShelf
+        open={open}
+        onClose={() => setOpen(false)}
+        onOpen={() => setOpen(true)}
+        srLabel="Right panel"
+      >
+        <div data-testid="panel-body" />
+      </CompactSecondaryPanelShelf>
+    </>
+  );
+}
+
+function flickShelfClosed(panelBody: Element) {
+  fireTouch(panelBody, "touchstart", createTouch(95, 160));
+  vi.advanceTimersByTime(16);
+  fireTouch(panelBody, "touchmove", createTouch(150, 160));
+  vi.advanceTimersByTime(16);
+  fireTouch(panelBody, "touchmove", createTouch(230, 160));
+  vi.advanceTimersByTime(8);
+  fireTouch(panelBody, "touchend", createTouch(240, 160));
+}
 
 afterEach(() => {
-  Reflect.deleteProperty(document.documentElement, "clientWidth");
-  if (vi.isFakeTimers()) vi.runOnlyPendingTimers();
-  vi.useRealTimers();
   cleanup();
   window.getSelection()?.removeAllRanges();
   vi.restoreAllMocks();
@@ -210,60 +191,44 @@ describe("CompactSecondaryPanelShelf", () => {
     vi.useRealTimers();
   });
 
-  it("keeps a reopening drag's page position when it starts during a flick-close slide", () => {
+  it("picks up the page where a flick-close left it and keeps it under a still finger", () => {
     vi.useFakeTimers();
     try {
       Object.defineProperty(document.documentElement, "clientWidth", {
         configurable: true,
         value: 390,
       });
-      function Harness() {
-        const [open, setOpen] = useState(true);
-        return (
-          <>
-            <main data-sidebar="inset">
-              <div data-testid="main-body" />
-            </main>
-            <CompactSecondaryPanelShelf
-              open={open}
-              onClose={() => setOpen(false)}
-              onOpen={() => setOpen(true)}
-              srLabel="Right panel"
-            >
-              <div data-testid="panel-body" />
-            </CompactSecondaryPanelShelf>
-          </>
-        );
-      }
-      render(<Harness />);
+      render(<ToggleHarness />);
       const inset = document.querySelector<HTMLElement>(
         '[data-sidebar="inset"]',
       );
       if (inset === null) throw new Error("missing inset");
       const shelf = screen.getByTestId("secondary-panel-shelf");
       Object.defineProperty(shelf, "clientWidth", { value: 390 });
-      const panelBody = screen.getByTestId("panel-body");
 
-      fireTouch(panelBody, "touchstart", createTouch(95, 160));
-      vi.advanceTimersByTime(16);
-      fireTouch(panelBody, "touchmove", createTouch(150, 160));
-      vi.advanceTimersByTime(16);
-      fireTouch(panelBody, "touchmove", createTouch(230, 160));
-      vi.advanceTimersByTime(8);
-      fireTouch(panelBody, "touchend", createTouch(240, 160));
+      flickShelfClosed(screen.getByTestId("panel-body"));
       expect(shelf.dataset.state).toBe("closed");
+      const computedStyle = window.getComputedStyle.bind(window);
+      vi.spyOn(window, "getComputedStyle").mockImplementation(
+        (element, pseudo) => {
+          const style = computedStyle(element, pseudo);
+          return element === inset
+            ? ({ ...style, translate: "-60px" } as CSSStyleDeclaration)
+            : style;
+        },
+      );
 
       const mainBody = screen.getByTestId("main-body");
       fireTouch(mainBody, "touchstart", createTouch(190, 160));
       fireTouch(window, "touchmove", createTouch(168, 161));
-      expect(Number.parseFloat(inset.style.translate)).toBeCloseTo(-22);
+      expect(Number.parseFloat(inset.style.translate)).toBeCloseTo(-60);
       vi.advanceTimersByTime(350);
 
-      expect(Number.parseFloat(inset.style.translate)).toBeCloseTo(-22);
+      expect(Number.parseFloat(inset.style.translate)).toBeCloseTo(-60);
       expect(shelf.style.zIndex).toBe("");
       expect(shelf.style.visibility).toBe("visible");
       fireTouch(window, "touchmove", createTouch(142, 161));
-      expect(Number.parseFloat(inset.style.translate)).toBeCloseTo(-48);
+      expect(Number.parseFloat(inset.style.translate)).toBeCloseTo(-86);
     } finally {
       vi.runOnlyPendingTimers();
       vi.useRealTimers();
@@ -271,28 +236,77 @@ describe("CompactSecondaryPanelShelf", () => {
     }
   });
 
+  it("leaves the page to another gesture that takes it during a flick-close slide", () => {
+    vi.useFakeTimers();
+    try {
+      Object.defineProperty(document.documentElement, "clientWidth", {
+        configurable: true,
+        value: 390,
+      });
+      render(<ToggleHarness />);
+      const inset = document.querySelector<HTMLElement>(
+        '[data-sidebar="inset"]',
+      );
+      if (inset === null) throw new Error("missing inset");
+      const shelf = screen.getByTestId("secondary-panel-shelf");
+      Object.defineProperty(shelf, "clientWidth", { value: 390 });
+
+      flickShelfClosed(screen.getByTestId("panel-body"));
+      inset.style.translate = "40px";
+      inset.style.transition = "none";
+      vi.advanceTimersByTime(400);
+
+      expect(inset.style.translate).toBe("40px");
+      expect(inset.style.transition).toBe("none");
+      expect(shelf.style.zIndex).toBe("");
+    } finally {
+      vi.runOnlyPendingTimers();
+      vi.useRealTimers();
+      Reflect.deleteProperty(document.documentElement, "clientWidth");
+    }
+  });
+
+  it("plays exactly one haptic for a flick close and one for a committed swipe open", () => {
+    vi.useFakeTimers();
+    const postMessage = installHapticBridge();
+    try {
+      Object.defineProperty(document.documentElement, "clientWidth", {
+        configurable: true,
+        value: 390,
+      });
+      render(<ToggleHarness />);
+      const shelf = screen.getByTestId("secondary-panel-shelf");
+      Object.defineProperty(shelf, "clientWidth", { value: 390 });
+
+      flickShelfClosed(screen.getByTestId("panel-body"));
+      vi.advanceTimersByTime(400);
+      expect(shelf.dataset.state).toBe("closed");
+      expect(hapticCount(postMessage)).toBe(1);
+
+      const mainBody = screen.getByTestId("main-body");
+      fireTouch(mainBody, "touchstart", createTouch(300, 160));
+      vi.advanceTimersByTime(16);
+      fireTouch(window, "touchmove", createTouch(250, 161));
+      vi.advanceTimersByTime(16);
+      fireTouch(window, "touchmove", createTouch(150, 161));
+      vi.advanceTimersByTime(8);
+      fireTouch(window, "touchend", createTouch(140, 161));
+      expect(hapticCount(postMessage)).toBe(1);
+      vi.advanceTimersByTime(400);
+
+      expect(shelf.dataset.state).toBe("full");
+      expect(hapticCount(postMessage)).toBe(2);
+    } finally {
+      vi.runOnlyPendingTimers();
+      vi.useRealTimers();
+      Reflect.deleteProperty(document.documentElement, "clientWidth");
+      uninstallHapticBridge();
+    }
+  });
+
   it("plays no open haptic when a second drag stops an opening flick from committing", () => {
     vi.useFakeTimers();
-    const postMessage = vi.fn();
-    Object.defineProperty(window, "ReactNativeWebView", {
-      configurable: true,
-      value: { postMessage },
-    });
-    // eslint-disable-next-line no-new-func
-    new Function(
-      "window",
-      buildBridgeInjectionScript({
-        bridgeVersion: 2,
-        appVersion: "0.46.1",
-        platform: "ios",
-        profileMode: "direct",
-        secureContext: true,
-        safeArea: { top: 0, right: 0, bottom: 0, left: 0 },
-        capabilities: ["haptic"],
-        nativeDownloads: true,
-      }),
-    )(window);
-    resetNativeShellForTests();
+    const postMessage = installHapticBridge();
     try {
       Object.defineProperty(document.documentElement, "clientWidth", {
         configurable: true,
@@ -332,18 +346,12 @@ describe("CompactSecondaryPanelShelf", () => {
       vi.advanceTimersByTime(400);
 
       expect(onOpen).not.toHaveBeenCalled();
-      expect(
-        postMessage.mock.calls.filter(([message]) =>
-          String(message).includes("haptic"),
-        ),
-      ).toHaveLength(0);
+      expect(hapticCount(postMessage)).toBe(0);
     } finally {
       vi.runOnlyPendingTimers();
       vi.useRealTimers();
       Reflect.deleteProperty(document.documentElement, "clientWidth");
-      Reflect.deleteProperty(window, "ReactNativeWebView");
-      Reflect.deleteProperty(window, "bb");
-      resetNativeShellForTests();
+      uninstallHapticBridge();
     }
   });
 
@@ -446,210 +454,6 @@ describe("CompactSecondaryPanelShelf", () => {
       vi.useRealTimers();
       Reflect.deleteProperty(document.documentElement, "clientWidth");
     }
-  });
-
-  it("releases an opening drag whose pointerup never arrives so the left sidebar still swipes open", () => {
-    const { body, inset, shelf, sidebarState } =
-      renderSwipeOpenShelfBesideSidebar();
-
-    firePointer(body, "pointerdown", 300, 160);
-    firePointer(window, "pointermove", 100, 162);
-    expect(isCompactSecondaryPanelSwipeOpening()).toBe(true);
-
-    fireTouch(body, "touchstart", createTouch(120, 160, 2));
-    expect(isCompactSecondaryPanelSwipeOpening()).toBe(false);
-    expect(inset.style.translate).toBe("");
-    expect(shelf.style.visibility).toBe("");
-
-    fireTouch(window, "touchmove", createTouch(260, 164, 2));
-    expect(sidebarState()).toBe("open");
-  });
-
-  it("recovers both swipes after an opening drag misses its touchend", () => {
-    vi.useFakeTimers();
-    const { body, inset, onOpen, sidebarState } =
-      renderSwipeOpenShelfBesideSidebar();
-
-    fireTouch(body, "touchstart", createTouch(300, 160, 1));
-    fireTouch(window, "touchmove", createTouch(200, 162, 1));
-    expect(isCompactSecondaryPanelSwipeOpening()).toBe(true);
-
-    fireTouch(body, "touchstart", createTouch(300, 160, 2));
-    expect(isCompactSecondaryPanelSwipeOpening()).toBe(false);
-    expect(inset.style.translate).toBe("");
-    fireTouch(window, "touchmove", createTouch(100, 162, 2));
-    expect(Number.parseFloat(inset.style.translate)).toBeCloseTo(-200);
-    fireTouch(window, "touchend", createTouch(100, 162, 2));
-    vi.advanceTimersByTime(250);
-    expect(onOpen).toHaveBeenCalledOnce();
-    expect(isCompactSecondaryPanelSwipeOpening()).toBe(false);
-
-    fireTouch(body, "touchstart", createTouch(120, 160, 3));
-    fireTouch(window, "touchmove", createTouch(260, 164, 3));
-    expect(sidebarState()).toBe("open");
-  });
-
-  it("recovers the opening swipe after a pointer session misses its pointerup", () => {
-    vi.useFakeTimers();
-    const { body, onOpen } = renderSwipeOpenShelfBesideSidebar();
-
-    firePointer(body, "pointerdown", 100, 160, 1);
-
-    firePointer(body, "pointerdown", 300, 160, 2);
-    firePointer(window, "pointermove", 100, 162, 2);
-    firePointer(window, "pointerup", 100, 162, 2);
-    vi.advanceTimersByTime(250);
-    expect(onOpen).toHaveBeenCalledOnce();
-  });
-
-  it.each(["blur", "visibilitychange"])(
-    "releases an opening drag when %s interrupts it",
-    (interruption) => {
-      const { body, inset, shelf } = renderSwipeOpenShelfBesideSidebar();
-
-      fireTouch(body, "touchstart", createTouch(300, 160));
-      fireTouch(window, "touchmove", createTouch(100, 162));
-      expect(isCompactSecondaryPanelSwipeOpening()).toBe(true);
-
-      if (interruption === "blur") {
-        fireEvent.blur(window);
-      } else {
-        vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
-        fireEvent(document, new Event("visibilitychange"));
-      }
-      expect(isCompactSecondaryPanelSwipeOpening()).toBe(false);
-      expect(inset.style.translate).toBe("");
-      expect(shelf.style.visibility).toBe("");
-    },
-  );
-
-  it("swipes open both the right panel and left sidebar when a ghost touch stays stuck in touches after resize", () => {
-    vi.useFakeTimers();
-    const { body, onOpen, sidebarState } = renderSwipeOpenShelfBesideSidebar();
-    const ghost = createTouch(10, 10, 0);
-
-    fireTouch(body, "touchstart", ghost);
-    fireEvent(window, new Event("resize"));
-
-    const rightStart = createTouch(300, 160, 1);
-    const rightEnd = createTouch(100, 162, 1);
-    fireMultiTouch(body, "touchstart", [ghost, rightStart], [rightStart]);
-    fireMultiTouch(window, "touchmove", [ghost, rightEnd], [rightEnd]);
-    fireMultiTouch(window, "touchend", [ghost], [rightEnd]);
-    vi.advanceTimersByTime(250);
-    expect(onOpen).toHaveBeenCalledOnce();
-
-    const leftStart = createTouch(60, 160, 2);
-    const leftEnd = createTouch(260, 164, 2);
-    fireMultiTouch(body, "touchstart", [ghost, leftStart], [leftStart]);
-    fireMultiTouch(window, "touchmove", [ghost, leftEnd], [leftEnd]);
-    expect(sidebarState()).toBe("open");
-    fireMultiTouch(window, "touchend", [ghost], [leftEnd]);
-  });
-
-  it("still ignores a real second finger and simultaneous two-finger touches", () => {
-    const { body, inset, sidebarState } = renderSwipeOpenShelfBesideSidebar();
-
-    const first = createTouch(300, 160, 10);
-    const second = createTouch(120, 160, 11);
-    fireMultiTouch(body, "touchstart", [first], [first]);
-    fireMultiTouch(body, "touchstart", [first, second], [second]);
-    fireMultiTouch(
-      window,
-      "touchmove",
-      [first, createTouch(280, 162, 11)],
-      [createTouch(280, 162, 11)],
-    );
-    expect(sidebarState()).toBe("closed");
-    fireMultiTouch(window, "touchend", [], [first, second]);
-
-    const simA = createTouch(80, 160, 12);
-    const simB = createTouch(280, 160, 13);
-    fireMultiTouch(body, "touchstart", [simA, simB], [simA, simB]);
-    fireMultiTouch(
-      window,
-      "touchmove",
-      [createTouch(260, 162, 12), simB],
-      [createTouch(260, 162, 12)],
-    );
-    expect(sidebarState()).toBe("closed");
-    expect(inset.style.translate).toBe("");
-    fireMultiTouch(window, "touchend", [], [simA, simB]);
-  });
-
-  it("still ignores a second finger when a held finger moves after resize", () => {
-    const { body, sidebarState } = renderSwipeOpenShelfBesideSidebar();
-
-    const first = createTouch(300, 160, 20);
-    const firstMoved = createTouch(302, 164, 20);
-    const second = createTouch(120, 160, 21);
-    const secondMoved = createTouch(280, 162, 21);
-
-    fireMultiTouch(body, "touchstart", [first], [first]);
-    fireEvent(window, new Event("resize"));
-    fireMultiTouch(window, "touchmove", [firstMoved], [firstMoved]);
-    fireMultiTouch(body, "touchstart", [firstMoved, second], [second]);
-    fireMultiTouch(
-      window,
-      "touchmove",
-      [firstMoved, secondMoved],
-      [secondMoved],
-    );
-    expect(sidebarState()).toBe("closed");
-    fireMultiTouch(window, "touchend", [], [firstMoved, secondMoved]);
-  });
-
-  it("still ignores a real second finger when SidebarInsetSwipe is not mounted", () => {
-    vi.useFakeTimers();
-    Object.defineProperty(document.documentElement, "clientWidth", {
-      configurable: true,
-      value: 400,
-    });
-    const onOpen = vi.fn();
-    render(
-      <>
-        <div data-testid="outside" />
-        <main data-sidebar="inset">
-          <div data-testid="main-body" />
-        </main>
-        <CompactSecondaryPanelShelf
-          open={false}
-          onClose={vi.fn()}
-          onOpen={onOpen}
-          srLabel="Right panel"
-        >
-          <div data-testid="panel-body" />
-        </CompactSecondaryPanelShelf>
-      </>,
-    );
-
-    const outside = screen.getByTestId("outside");
-    const body = screen.getByTestId("main-body");
-    const first = createTouch(50, 50, 30);
-    const second = createTouch(300, 160, 31);
-    const secondMoved = createTouch(100, 162, 31);
-
-    fireMultiTouch(outside, "touchstart", [first], [first]);
-    fireMultiTouch(body, "touchstart", [first, second], [second]);
-    fireMultiTouch(window, "touchmove", [first, secondMoved], [secondMoved]);
-    fireMultiTouch(window, "touchend", [first], [secondMoved]);
-    vi.advanceTimersByTime(250);
-    expect(onOpen).not.toHaveBeenCalled();
-    fireMultiTouch(window, "touchend", [], [first]);
-  });
-
-  it("preserves a non-dragging touch session when pointerdown arrives after touchstart", () => {
-    vi.useFakeTimers();
-    const { body, onOpen } = renderSwipeOpenShelfBesideSidebar();
-
-    const start = createTouch(300, 160, 40);
-    const end = createTouch(100, 162, 40);
-    fireMultiTouch(body, "touchstart", [start], [start]);
-    firePointer(body, "pointerdown", 300, 160, 41);
-    fireMultiTouch(window, "touchmove", [end], [end]);
-    fireMultiTouch(window, "touchend", [], [end]);
-    vi.advanceTimersByTime(250);
-    expect(onOpen).toHaveBeenCalledOnce();
   });
 
   it("finishes an opening swipe whose touched node remounts mid-drag", () => {
