@@ -35,8 +35,7 @@ export interface InstallTestQueryPlanGuardOptions {
 }
 
 const DATA_FILE = /^packages\/db\/src\/data\//;
-const DEFAULT_STACK_DEPTH = 10;
-const REPORT_STACK_DEPTH = 40;
+const STACK_DEPTH = 40;
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const INSTALLED = Symbol.for("bb.queryPlanTestGuard");
 
@@ -92,8 +91,6 @@ export function installTestQueryPlanGuard(
     writable: true,
     value: originalPrepare,
   });
-  const stackDepth =
-    executedFunctionsPath === null ? DEFAULT_STACK_DEPTH : REPORT_STACK_DEPTH;
   const auditor = createQueryPlanAuditor({
     auditDatabase,
     bundle: null,
@@ -108,33 +105,18 @@ export function installTestQueryPlanGuard(
     onQueued() {},
   });
 
+  const captureCallSite = () =>
+    captureQueryCallSite(STACK_DEPTH, { root: REPO_ROOT, bundle: null });
+
   function guardedPrepare(
     this: Database.Database,
     source: string,
   ): Database.Statement {
     const statement = originalPrepare.call(this, source);
-    let observe: (params: readonly unknown[]) => void;
-    if (executedFunctionsPath === null) {
-      if (!isExplainableStatement(source)) return statement;
-      observe = (params) =>
-        auditor.observeLazy(
-          source,
-          params,
-          () =>
-            captureQueryCallSite(stackDepth, {
-              root: REPO_ROOT,
-              bundle: null,
-            }).caller,
-        );
-    } else {
-      const { caller, frames } = captureQueryCallSite(stackDepth, {
-        root: REPO_ROOT,
-        bundle: null,
-      });
-      recordExecutedFunctions(frames);
-      if (caller === null) return statement;
-      observe = (params) => auditor.observe(source, params, caller);
+    if (executedFunctionsPath !== null) {
+      recordExecutedFunctions(captureCallSite().frames);
     }
+    if (!isExplainableStatement(source)) return statement;
     for (const method of ["run", "get", "all", "iterate"] as const) {
       const original = statement[method].bind(statement) as (
         ...params: unknown[]
@@ -143,7 +125,7 @@ export function installTestQueryPlanGuard(
         configurable: true,
         writable: true,
         value: (...params: unknown[]) => {
-          observe(params);
+          auditor.observeLazy(source, params, () => captureCallSite().caller);
           return original(...params);
         },
       });

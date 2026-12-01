@@ -44,7 +44,7 @@ export const QUERY_PLAN_ALLOWLIST: readonly QueryPlanAllowlistEntry[] = [
     "MAX(sequence) on the unique thread/sequence index reads one entry, once per thread",
   ),
   boundedCorrelatedEvents(
-    `${QUEUED}#prepareIsThreadQueueAutoSendPaused`,
+    `${QUEUED}#isThreadQueueAutoSendPaused`,
     "Runs per manual stop; the later-request EXISTS seeks the first request after the stop and the NOT EXISTS ends at the first later turn start; check:query-costs measures it",
   ),
   boundedCorrelatedEvents(
