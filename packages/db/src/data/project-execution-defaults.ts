@@ -1,11 +1,15 @@
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, placeholder } from "drizzle-orm";
 import type {
   ProjectExecutionDefaults,
   PermissionMode,
   ReasoningLevel,
   ServiceTier,
 } from "@bb/domain";
-import type { DbConnection } from "../connection.js";
+import {
+  prepareCachedQuery,
+  type DbConnection,
+  type DbQueryConnection,
+} from "../connection.js";
 import { projectExecutionDefaults } from "../schema.js";
 
 export interface GetProjectExecutionDefaultsArgs {
@@ -24,11 +28,8 @@ export interface UpsertProjectExecutionDefaultsArgs extends GetProjectExecutionD
   serviceTier: ServiceTier;
 }
 
-export function getProjectExecutionDefaults(
-  db: DbConnection,
-  args: GetProjectExecutionDefaultsArgs,
-): ProjectExecutionDefaults | null {
-  const row = db
+const prepareProjectExecutionDefaults = (db: DbQueryConnection) =>
+  db
     .select({
       providerId: projectExecutionDefaults.providerId,
       model: projectExecutionDefaults.model,
@@ -37,10 +38,18 @@ export function getProjectExecutionDefaults(
       serviceTier: projectExecutionDefaults.serviceTier,
     })
     .from(projectExecutionDefaults)
-    .where(eq(projectExecutionDefaults.projectId, args.projectId))
-    .get();
+    .where(eq(projectExecutionDefaults.projectId, placeholder("projectId")))
+    .prepare();
 
-  return row ?? null;
+export function getProjectExecutionDefaults(
+  db: DbConnection,
+  args: GetProjectExecutionDefaultsArgs,
+): ProjectExecutionDefaults | null {
+  return (
+    prepareCachedQuery(db, prepareProjectExecutionDefaults).get({
+      projectId: args.projectId,
+    }) ?? null
+  );
 }
 
 export function listProjectExecutionDefaultsByProjectIds(

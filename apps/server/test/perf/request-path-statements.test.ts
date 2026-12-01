@@ -425,39 +425,6 @@ const VARYING_SHAPE_QUERIES: Readonly<Record<string, string>> = {
     "Placeholder count follows the number of matched threads",
 };
 
-const UNCACHED_READ_QUERIES: Readonly<Record<string, string>> = {
-  "packages/db/src/data/events.ts#getLatestStoredConversationOutlineSequence":
-    "Fixed shape, not cached yet",
-  "packages/db/src/data/events.ts#selectStoredConversationOutlineEventRows":
-    "Shape varies only with rootOnly, not cached yet",
-  "packages/db/src/data/events.ts#getLatestModelFallbackRowSinceTurnRequest":
-    "Fixed shape, not cached yet",
-  "packages/db/src/data/events.ts#listTodoSnapshotEventRowsForThread":
-    "Fixed shape, not cached yet",
-  "packages/db/src/data/events.ts#listPage":
-    "Shape varies with the page options, not cached per variant yet",
-  "packages/db/src/data/threads.ts#listThreadsWithPendingInteractionState":
-    "Shape varies with the list options, not cached per variant yet",
-  "packages/db/src/data/threads.ts#countThreads":
-    "Shape varies with the count options, not cached per variant yet",
-  "packages/db/src/data/threads.ts#countThreadsWhere":
-    "Callers pass a where clause, not cached per variant yet",
-  "packages/db/src/data/threads.ts#listThreadsWhere":
-    "Callers pass a where clause, not cached per variant yet",
-  "packages/db/src/data/threads.ts#listRunningThreads":
-    "Fixed shape, not cached yet",
-  "packages/db/src/data/threads.ts#listLifecycleThreadDependents":
-    "Fixed shape, not cached yet",
-  "packages/db/src/data/prompt-history.ts#listStoredThreadPromptHistoryRows":
-    "Fixed shape, not cached yet",
-  "packages/db/src/data/project-execution-defaults.ts#getProjectExecutionDefaults":
-    "Fixed shape, not cached yet",
-};
-
-function isExempt(caller: string): boolean {
-  return caller in VARYING_SHAPE_QUERIES || caller in UNCACHED_READ_QUERIES;
-}
-
 const REQUEST_PATHS: readonly RequestPath[] = [
   {
     name: "thread list",
@@ -792,7 +759,7 @@ describe("warm read compiles", () => {
       const recompiled: string[] = [];
       for (const { sql, caller } of warm.prepared) {
         if (compiled.has(sql)) {
-          if (isExempt(caller)) {
+          if (caller in VARYING_SHAPE_QUERIES) {
             usedExemptions.add(caller);
           } else {
             recompiled.push(`${caller}: ${sql.replace(/\s+/g, " ").trim()}`);
@@ -805,11 +772,11 @@ describe("warm read compiles", () => {
   );
 
   it("lists only queries that still recompile on a warm read", () => {
-    const listed = [
-      ...Object.keys(VARYING_SHAPE_QUERIES),
-      ...Object.keys(UNCACHED_READ_QUERIES),
-    ];
-    expect(listed.filter((caller) => !usedExemptions.has(caller))).toEqual([]);
+    expect(
+      Object.keys(VARYING_SHAPE_QUERIES).filter(
+        (caller) => !usedExemptions.has(caller),
+      ),
+    ).toEqual([]);
   });
 });
 
