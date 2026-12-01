@@ -275,6 +275,7 @@ import {
   STARTUP_RELOAD_KEYBINDINGS,
   resolveDesktopReloadShortcut,
 } from "./desktop-reload-shortcut.js";
+import { guardMenuBarAgainstShiftAlt } from "./menu-bar-alt-guard.js";
 import {
   type RendererCrashRecovery,
   watchRendererCrashes,
@@ -3069,6 +3070,11 @@ async function runDesktopApp(): Promise<void> {
     refreshRemoteSystemConfig?.();
     connectSessionRenewal?.renewIfDue();
   });
+  if (process.platform !== "darwin") {
+    app.on("web-contents-created", (_event, webContents) => {
+      guardMenuBarAgainstShiftAlt(webContents);
+    });
+  }
   app.on("browser-window-created", (_event, browserWindow) => {
     const webContentsId = browserWindow.webContents.id;
     windowCrashRecoveries.set(
