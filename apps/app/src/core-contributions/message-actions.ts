@@ -121,8 +121,11 @@ export default definePluginApp((app) => {
       hasCopyableContent(message)
         ? {
             label: "Copy message",
-            run: ({ invokedFrom }) =>
-              copyMessage(message, invokedFrom !== "button"),
+            async run({ invokedFrom, confirm }) {
+              if (await copyMessage(message, invokedFrom !== "button")) {
+                confirm();
+              }
+            },
           }
         : null,
   });

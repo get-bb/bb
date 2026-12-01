@@ -41,7 +41,6 @@ function barAction(
     disabled: false,
     run: async () => {
       run();
-      return false;
     },
   };
 }
@@ -441,9 +440,11 @@ describe("MessageActionBar", () => {
     expect(row?.hasAttribute("data-menu-open")).toBe(false);
   });
 
-  it("confirms an inline run that resolves true with a check mark and ignores clicks meanwhile", async () => {
+  it("shows a check mark when an inline run confirms and ignores clicks meanwhile", async () => {
     vi.useFakeTimers();
-    const run = vi.fn(async () => true);
+    const run = vi.fn(async (_from: string, confirm?: () => void) => {
+      confirm?.();
+    });
     render(
       <MessageActionBar
         timestamp={TIMESTAMP}
@@ -456,7 +457,7 @@ describe("MessageActionBar", () => {
     await act(async () => {
       fireEvent.click(button);
     });
-    expect(run).toHaveBeenCalledWith("button");
+    expect(run).toHaveBeenCalledWith("button", expect.any(Function));
     expect(button.querySelector('[data-icon="Check"]')).not.toBeNull();
     fireEvent.click(button);
     expect(run).toHaveBeenCalledTimes(1);
@@ -469,7 +470,7 @@ describe("MessageActionBar", () => {
   });
 
   it("runs menu rows with the menu invocation and shows disabled rows inert", () => {
-    const run = vi.fn(async () => true);
+    const run = vi.fn(async () => {});
     render(
       <MessageActionBar
         timestamp={TIMESTAMP}

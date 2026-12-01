@@ -246,8 +246,9 @@ experimental_selectionItem? }`. `experimental_useData({ threadId })` is a
   sorts last; ties keep registration order; bb's Copy link −30, Copy −20,
   Edit −10, selection Add to chat −10, Add to chat 10, Fork 20). Inline
   actions that do not fit join the overflow menu as one block where the row's
-  first inline action sorts. `run({ invokedFrom })` gets `"button"`, `"menu"`
-  or `"selection"`; resolve `true` to show a check mark on an inline button.
+  first inline action sorts. `run({ invokedFrom, confirm })` gets `"button"`,
+  `"menu"` or `"selection"`; call `confirm()` to show a check mark on an
+  inline button (it does nothing from a menu).
   `message` is a narrow stable reference `{ id, threadId, role, text,
 sourceSeqEnd, experimental_messageSeq, experimental_settled,
 experimental_attachments, experimental_imageUrls }` (never an internal

@@ -56,7 +56,7 @@ function itemInput(panel: ReturnType<typeof panelStub>) {
 
 function reply(panel: ReturnType<typeof panelStub>) {
   const action = app.messageActions[0]!.experimental_item!(itemInput(panel));
-  return action!.run({ invokedFrom: "button" });
+  return action!.run({ invokedFrom: "button", confirm: () => {} });
 }
 
 describe("parsePanelParams", () => {
@@ -159,7 +159,7 @@ describe("reply-in-side-chat message action", () => {
       ...itemInput(panel),
       selection: { text: "just this part", markdown: "just *this* part" },
     });
-    await action!.run({ invokedFrom: "selection" });
+    await action!.run({ invokedFrom: "selection", confirm: () => {} });
 
     expect(panel.openTab).toHaveBeenCalledWith(
       expect.objectContaining({

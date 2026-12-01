@@ -44,7 +44,10 @@ export interface ThreadTimelineMessageAction {
   label: string;
   placement: ExperimentalMessageActionPlacement | "selection";
   disabled: boolean;
-  run(invokedFrom: ExperimentalMessageActionInvocation): Promise<boolean>;
+  run(
+    invokedFrom: ExperimentalMessageActionInvocation,
+    confirm?: () => void,
+  ): Promise<void>;
 }
 
 export interface ThreadTimelineUnreadDividerPlacement {

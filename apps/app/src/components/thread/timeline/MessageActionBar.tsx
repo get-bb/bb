@@ -198,9 +198,7 @@ function useConfirmedRun(action: ThreadTimelineMessageAction) {
   const { copied: confirmed, markCopied: markConfirmed } = useCopiedFeedback();
   const run = () => {
     if (confirmed) return;
-    void action.run("button").then((succeeded) => {
-      if (succeeded) markConfirmed();
-    });
+    void action.run("button", markConfirmed);
   };
   return { confirmed, run };
 }

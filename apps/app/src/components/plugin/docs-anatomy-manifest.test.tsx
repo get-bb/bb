@@ -234,7 +234,7 @@ describe("docs anatomy manifest", () => {
       label,
       placement,
       disabled: false,
-      run: async () => false,
+      run: async () => {},
     });
     render(
       <TooltipProvider delayDuration={0}>

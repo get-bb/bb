@@ -194,14 +194,16 @@ async function runMessageAction(
   slot: PluginMessageActionSlot,
   action: ExperimentalMessageAction,
   invokedFrom: ExperimentalMessageActionInvocation,
-): Promise<boolean> {
+  confirm: () => void,
+): Promise<void> {
   try {
-    return (await action.run({ invokedFrom })) === true;
+    await action.run({ invokedFrom, confirm });
   } catch (error) {
     reportMessageActionFailure(slot, "run", error);
-    return false;
   }
 }
+
+function ignoreConfirm(): void {}
 
 export function buildMessageActions({
   slots,
@@ -249,7 +251,8 @@ export function buildMessageActions({
         selection === undefined ? slot.experimental_placement : "selection",
       disabled: action.disabled === true,
       order: slot.experimental_order ?? Number.POSITIVE_INFINITY,
-      run: (invokedFrom) => runMessageAction(slot, action, invokedFrom),
+      run: (invokedFrom, confirm = ignoreConfirm) =>
+        runMessageAction(slot, action, invokedFrom, confirm),
     });
   }
   return actions.sort((left, right) =>

@@ -4158,6 +4158,12 @@ export interface ExperimentalMessageActionSelectionInput<
 /** What an evaluated message action's `run` receives. */
 export interface ExperimentalMessageActionRunInput {
   invokedFrom: ExperimentalMessageActionInvocation;
+  /**
+   * Confirms the action succeeded, as bb's Copy does: an inline button shows
+   * a check mark for 2 seconds and ignores clicks meanwhile. Does nothing when
+   * the action ran from a menu.
+   */
+  confirm(): void;
 }
 
 /**
@@ -4171,14 +4177,10 @@ export interface ExperimentalMessageAction {
   /** Shows the action greyed out and ignores activation. */
   disabled?: boolean;
   /**
-   * Runs when the user activates the action. Resolve `true` to confirm
-   * success on an inline button: it shows a check mark for 2 seconds and
-   * ignores clicks meanwhile. Errors (sync or async) are contained and
-   * logged; they never break the timeline.
+   * Runs when the user activates the action. Errors (sync or async) are
+   * contained and logged; they never break the timeline.
    */
-  run(
-    input: ExperimentalMessageActionRunInput,
-  ): void | boolean | Promise<void | boolean>;
+  run(input: ExperimentalMessageActionRunInput): void | Promise<void>;
 }
 
 /**

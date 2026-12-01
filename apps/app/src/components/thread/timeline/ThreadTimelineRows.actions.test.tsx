@@ -24,6 +24,7 @@ import { COMPACT_VIEWPORT_QUERY } from "@bb/shared-ui/hooks/use-compact-viewport
 import { POINTER_COARSE_QUERY } from "@bb/shared-ui/hooks/use-pointer-coarse";
 import type {
   ExperimentalMessageActionItemInput,
+  ExperimentalMessageActionRunInput,
   ExperimentalMessageActionSelectionInput,
   PluginMessageActionRegistration,
 } from "@get-bb/plugin-sdk";
@@ -1547,8 +1548,10 @@ describe("ThreadTimelineRows actions", () => {
     });
   });
 
-  it("derives each message's item from that message alone", () => {
-    const run = vi.fn();
+  it("derives each message's item from that message alone, and shows a check mark when its run confirms", async () => {
+    const run = vi.fn(({ confirm }: ExperimentalMessageActionRunInput) =>
+      confirm(),
+    );
     const item = vi.fn(
       ({ message }: ExperimentalMessageActionItemInput<unknown>) =>
         message.role === "user"
@@ -1603,8 +1606,15 @@ describe("ThreadTimelineRows actions", () => {
       composer: null,
       data: undefined,
     });
-    fireEvent.click(screen.getByRole("button", { name: "Summarize" }));
-    expect(run).toHaveBeenCalledWith({ invokedFrom: "button" });
+    const summarize = screen.getByRole("button", { name: "Summarize" });
+    await act(async () => {
+      fireEvent.click(summarize);
+    });
+    expect(run).toHaveBeenCalledWith({
+      invokedFrom: "button",
+      confirm: expect.any(Function),
+    });
+    expect(summarize.querySelector('[data-icon="Check"]')).not.toBeNull();
   });
 
   it("offers bb's Fork only with a composer on an unarchived thread with an environment", async () => {
@@ -1890,7 +1900,10 @@ describe("ThreadTimelineRows actions", () => {
     ].map((button) => button.textContent);
     expect(menuLabels).toEqual(["Add to chat", "Quote selection"]);
     fireEvent.click(quote);
-    expect(run).toHaveBeenCalledWith({ invokedFrom: "selection" });
+    expect(run).toHaveBeenCalledWith({
+      invokedFrom: "selection",
+      confirm: expect.any(Function),
+    });
     expect(selectionItem.mock.lastCall![0]).toMatchObject({
       message: { id: "selectable_row" },
       selection: {
@@ -2018,7 +2031,10 @@ describe("ThreadTimelineRows actions", () => {
     fireEvent.click(
       screen.getByRole("menuitem", { name: "Send to main thread" }),
     );
-    expect(run).toHaveBeenCalledWith({ invokedFrom: "menu" });
+    expect(run).toHaveBeenCalledWith({
+      invokedFrom: "menu",
+      confirm: expect.any(Function),
+    });
     const input = inputs.at(-1)!;
     expect(input.message.threadId).toBe("thr_main");
     expect(input.message.id).toBe("assistant_row");

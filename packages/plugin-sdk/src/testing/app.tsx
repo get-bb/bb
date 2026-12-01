@@ -992,7 +992,7 @@ function TestThreadChatMessageAction({
       disabled={item.disabled === true}
       data-testid={`bb-thread-chat-experimental-action-${action.id}`}
       onClick={() => {
-        void item.run({ invokedFrom: "button" });
+        void item.run({ invokedFrom: "button", confirm: () => {} });
       }}
     >
       {item.label}

@@ -434,7 +434,7 @@ returns a narrow value (bb's Fork returns a boolean) keeps thread bookkeeping
 updates such as `lastReadAt` from reaching them.
 `experimental_item(input)` is pure and synchronous, called per message while
 rendering; it returns null or an `ExperimentalMessageAction`
-(`{ label, icon?, disabled?, run({ invokedFrom }) }`) closing over what `run`
+(`{ label, icon?, disabled?, run({ invokedFrom, confirm }) }`) closing over what `run`
 needs. `experimental_selectionItem(input)` does the same for the
 assistant-text selection menu, its input adding `selection: { text, markdown }`.
 The item input (`ExperimentalMessageActionItemInput`) is the callback context
@@ -445,8 +445,9 @@ Edit; a request because that editor has no public API) and `data`.
 `experimental_placement` is `"inline"` (default) or `"menu"`.
 `experimental_order` sorts the row, its overflow menu and the selection menu
 (ascending; unset sorts last; ties keep registration order, the rule its
-sibling order fields use). `run` may resolve `true` so an inline button shows a
-check mark for 2 seconds. A throw or a malformed result from `item` or
+sibling order fields use). `run` calls `confirm()` to show a check mark on an
+inline button for 2 seconds (bb's Copy does after a successful copy);
+`confirm()` does nothing when the action ran from a menu. A throw or a malformed result from `item` or
 `selectionItem` hides the action and logs once per registration; a throw from
 `useData` unmounts its collector and drops the registration from that
 timeline. Validation lives
@@ -517,8 +518,7 @@ Copy link and Add to chat, as before.
 Before stabilizing, audit whether the overflow block rule is the right one for
 plugin-ordered menus, whether message actions need thread-action-style
 `group`s once menus draw separators, whether bb's order values should be
-exported constants, whether the check-mark confirmation should be a field instead of `run`'s
-result, and whether generated messages (automations, other threads, bb)
+exported constants, and whether generated messages (automations, other threads, bb)
 should get actions.
 
 ## `app.commands.register`
