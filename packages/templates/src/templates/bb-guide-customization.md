@@ -99,6 +99,10 @@ in `bb guide machines`; prefer `bb server access` for the route keys.
   install with saved settings or work keeps false): when on, Enter steers a
   running thread and Command+Enter queues a follow-up; when off, those are
   reversed. Shift+Enter inserts a newline.
+  In the built-in composer, Enter at the end of a numbered line adds the next
+  number. You can also start a list by typing `1.` and pressing Enter. Press
+  Enter on the empty item to end the list. Use the submit button to send a
+  draft while the cursor is still in the list.
 - Git changes above the composer, the Commit button (off by default) and the
   pull request above the composer are plugin settings:
   `bb plugin config bb--git set showGitChanges false`,

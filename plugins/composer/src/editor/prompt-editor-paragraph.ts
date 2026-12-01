@@ -41,3 +41,42 @@ export function applyPromptParagraphNewline(editor: Editor): boolean {
     createPromptParagraphNewlineTransaction({ state: editor.state, editor }),
   );
 }
+
+export function continuePromptNumberedList(editor: Editor): boolean {
+  const { state } = editor;
+  const { selection } = state;
+  const { $from } = selection;
+  if (
+    !selection.empty ||
+    $from.depth !== 1 ||
+    $from.parent.type.name !== "paragraph" ||
+    $from.parentOffset !== $from.parent.content.size
+  ) {
+    return false;
+  }
+
+  const text = $from.parent.textBetween(0, $from.parentOffset, "\n", (node) =>
+    node.type.name === "hardBreak" ? "\n" : "\uFFFC",
+  );
+  const line = text.slice(text.lastIndexOf("\n") + 1);
+  const marker = /^( {0,3})([0-9]{1,9})\.(?:([ \t]+)(.*))?$/u.exec(line);
+  if (!marker) return false;
+
+  const [, indent, ordinal, spacing, body] = marker;
+  if (!spacing && ordinal !== "1") return false;
+  if (spacing && !body?.trim()) {
+    return dispatchPromptEditorTransaction(
+      editor,
+      state.tr.delete($from.pos - line.length, $from.pos),
+    );
+  }
+
+  const transaction = createPromptParagraphNewlineTransaction({
+    state,
+    editor,
+  });
+  return dispatchPromptEditorTransaction(
+    editor,
+    transaction?.insertText(`${indent}${Number(ordinal) + 1}. `) ?? null,
+  );
+}

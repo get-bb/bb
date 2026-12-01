@@ -121,7 +121,10 @@ import {
   insertParagraphBeforeBlockquote,
   removeEmptyBlockquotes,
 } from "./editor/prompt-editor-blockquote";
-import { applyPromptParagraphNewline } from "./editor/prompt-editor-paragraph";
+import {
+  applyPromptParagraphNewline,
+  continuePromptNumberedList,
+} from "./editor/prompt-editor-paragraph";
 import { MentionMenu } from "./mentions/MentionMenu";
 import { useTypeaheadMenuMaxHeight } from "./useTypeaheadMenuMaxHeight";
 import {
@@ -3243,12 +3246,23 @@ export function PromptBoxInternal({
         return true;
       }
 
-      const isPromptNewlineKey =
+      const isPlainEnter =
         isNonImeKey(event, "Enter") &&
         !event.metaKey &&
         !event.altKey &&
-        !event.ctrlKey &&
-        (event.shiftKey || !canSubmitWithEnterKey);
+        !event.ctrlKey;
+      if (
+        isPlainEnter &&
+        !event.shiftKey &&
+        currentEditor &&
+        continuePromptNumberedList(currentEditor)
+      ) {
+        event.preventDefault();
+        return true;
+      }
+
+      const isPromptNewlineKey =
+        isPlainEnter && (event.shiftKey || !canSubmitWithEnterKey);
       if (
         isPromptNewlineKey &&
         currentEditor &&

@@ -1985,29 +1985,57 @@ describe("ComposerBox submit shortcuts", () => {
     });
   });
 
-  it("continues to submit unmodified Enter on a fine-pointer device", () => {
-    const restoreMatchMedia = mockPointerCoarse(false);
-    try {
+  it.each(["Run this", "2."])(
+    "submits %s on a fine-pointer device",
+    (value) => {
+      const restoreMatchMedia = mockPointerCoarse(false);
+      try {
+        const onSubmit = vi.fn();
+        render(
+          <ControlledComposerBox
+            {...createPromptBoxProps({
+              value,
+              onSubmit,
+            })}
+          />,
+        );
+
+        const wasNotCanceled = fireEvent.keyDown(getPromptEditorElement(), {
+          key: "Enter",
+        });
+
+        expect(wasNotCanceled).toBe(false);
+        expect(onSubmit).toHaveBeenCalledOnce();
+      } finally {
+        restoreMatchMedia();
+      }
+    },
+  );
+
+  it.each([
+    ["1.", false, "1.\n2. "],
+    ["9. Review the diff", false, "9. Review the diff\n10. "],
+    ["1. Review the diff\n2. ", false, "1. Review the diff\n"],
+    ["1. Review the diff", true, "1. Review the diff\n"],
+  ])(
+    "edits numbered draft %s on Enter (Shift: %s)",
+    async (value, shiftKey, expected) => {
+      const onChange = vi.fn();
       const onSubmit = vi.fn();
       render(
         <ControlledComposerBox
-          {...createPromptBoxProps({
-            value: "Run this",
-            onSubmit,
-          })}
+          {...createPromptBoxProps({ value, onChange, onSubmit })}
         />,
       );
 
-      const wasNotCanceled = fireEvent.keyDown(getPromptEditorElement(), {
-        key: "Enter",
-      });
+      fireEvent.keyDown(getPromptEditorElement(), { key: "Enter", shiftKey });
 
-      expect(wasNotCanceled).toBe(false);
-      expect(onSubmit).toHaveBeenCalledOnce();
-    } finally {
-      restoreMatchMedia();
-    }
-  });
+      expect(onSubmit).not.toHaveBeenCalled();
+      await waitFor(() =>
+        expect(onChange).toHaveBeenLastCalledWith(expected, []),
+      );
+    },
+  );
 
   it("submits a Magic Keyboard Enter on coarse-pointer iPadOS WebKit", () => {
     const restoreMatchMedia = mockPointerCoarse(true);
