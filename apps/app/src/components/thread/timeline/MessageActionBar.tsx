@@ -375,7 +375,7 @@ export function MessageActionBar({
                   />
                 ))
             )}
-            <DropdownMenu onOpenChange={setIsMenuOpen}>
+            <DropdownMenu modal={false} onOpenChange={setIsMenuOpen}>
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"

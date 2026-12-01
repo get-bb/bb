@@ -491,4 +491,32 @@ describe("MessageActionBar", () => {
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Copy link" }));
     expect(run).toHaveBeenCalledWith("menu");
   });
+
+  it("keeps focus where a menu row's run moved it", () => {
+    render(
+      <>
+        <textarea aria-label="Composer" />
+        <MessageActionBar
+          timestamp={TIMESTAMP}
+          alignment="start"
+          mobileActionDisplay="inline"
+          actions={[
+            addToChatAction({
+              run: () => screen.getByRole("textbox", { name: "Composer" }).focus(),
+            }),
+          ]}
+        />
+      </>,
+    );
+    const menu = openDesktopMenu();
+    act(() => {
+      fireEvent.click(
+        within(menu).getByRole("menuitem", { name: "Add to chat" }),
+      );
+    });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByRole("textbox", { name: "Composer" }),
+    );
+  });
 });
