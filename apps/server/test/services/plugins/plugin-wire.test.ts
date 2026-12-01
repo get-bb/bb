@@ -68,6 +68,10 @@ const WIRE_SOURCE = `
     bb.http.route("GET", "/open", (c: any) => c.json({ open: true }), {
       auth: "none",
     });
+    bb.http.route("GET", "/scoped", (c: any) => c.json({ scoped: true }), {
+      auth: "local",
+      experimental_oauthScope: "bb",
+    });
     bb.http.route("GET", "/boom", () => {
       throw new Error("route boom");
     });
@@ -477,6 +481,43 @@ describe("plugin wire surfaces (http/rpc dispatcher + realtime)", () => {
     );
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ open: true });
+  });
+
+  it("admits gate OAuth clients only on routes that ask for their scope", async () => {
+    const tunnelled = (path: string, scope: string) =>
+      harness.app.request(`${BASE}/api/v1/plugins/wire/http/${path}`, {
+        headers: {
+          "x-bb-tunnel-marker": harness.deps.access.tunnelMarker,
+          "x-bb-gate-auth": "oauth",
+          "x-bb-gate-oauth-scope": scope,
+        },
+      });
+    const granted = await tunnelled("scoped", "openid bb");
+    expect(granted.status).toBe(200);
+    expect(await granted.json()).toEqual({ scoped: true });
+    expect((await tunnelled("scoped", "openid")).status).toBe(403);
+    expect((await tunnelled("hello", "bb")).status).toBe(401);
+
+    const forged = await harness.app.fetch(
+      new Request(`http://100.64.158.8:3334/api/v1/plugins/wire/http/scoped`, {
+        headers: {
+          "x-bb-gate-auth": "oauth",
+          "x-bb-gate-oauth-scope": "bb",
+        },
+      }),
+      { incoming: { socket: { remoteAddress: "100.64.158.8" } } },
+    );
+    expect(forged.status).toBe(401);
+
+    const signedIn = await harness.app.request(
+      "http://100.64.158.8:3334/api/v1/plugins/wire/http/scoped",
+      {
+        headers: {
+          authorization: await localAuthorization(harness.config.dataDir),
+        },
+      },
+    );
+    expect(signedIn.status).toBe(200);
   });
 
   it("maps unknown route → 404, unknown plugin → 404, disabled plugin → 503", async () => {

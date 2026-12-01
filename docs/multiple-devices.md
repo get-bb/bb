@@ -144,8 +144,9 @@ lasts at most an hour and is renewed by the app with its key.
 A sign-in made over HTTPS (Tailscale Serve, a TLS reverse proxy) is never
 accepted over plain HTTP: the browser cookie is `Secure`, the server refuses it
 on an HTTP request, and the CLI sends a token only to the exact origin it signed
-in at. Ten wrong codes within five minutes pause code sign-in for a few
-minutes.
+in at. After ten wrong codes within five minutes, bb answers further wrong
+codes with "too many wrong codes" for a few minutes; a correct code still
+works.
 
 A local MCP client uses the local address `bb mcp status` prints with the
 header `Authorization: Bearer bbl_<contents of local-access-token>`.

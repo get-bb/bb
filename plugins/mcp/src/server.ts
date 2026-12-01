@@ -6,13 +6,13 @@ import {
   type JsonValue,
 } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { mcpAccessProblem } from "./access.js";
 import { createCliRunner } from "./cli-runner.js";
 import { createCommandIndexLoader } from "./command-index.js";
 import { createBbMcpHttpHandler } from "./mcp-handler.js";
 
 const MCP_SERVER_VERSION = "0.1.0";
 const MCP_ROUTE_PATH = "/mcp";
+const MCP_OAUTH_SCOPE = "bb";
 const ACCOUNT_PLUGIN_ID = "bb-account";
 const GRANTS_PATH = "/api/mcp/grants";
 const GRANTS_REVOKE_PATH = "/api/mcp/grants/revoke";
@@ -95,23 +95,8 @@ export default async function mcpPlugin(bb: BbPluginApi): Promise<void> {
     bb.http.route(
       method,
       MCP_ROUTE_PATH,
-      async (context) => {
-        const problem = mcpAccessProblem(
-          context.req.raw.headers,
-          bb.http.internal_DO_NOT_USE_requestAccess(context),
-        );
-        if (problem !== null) {
-          return Response.json(
-            {
-              error: problem.status === 401 ? "unauthenticated" : "forbidden",
-              message: problem.message,
-            },
-            { status: problem.status },
-          );
-        }
-        return handler.fetch(context.req.raw);
-      },
-      { auth: "none" },
+      (context) => handler.fetch(context.req.raw),
+      { auth: "local", experimental_oauthScope: MCP_OAUTH_SCOPE },
     );
   }
 

@@ -965,11 +965,25 @@ export type ExperimentalPluginWebSocketHandler = (
   context: ExperimentalPluginWebSocketContext,
 ) => ExperimentalPluginWebSocketHandlers;
 
+export interface PluginHttpRouteOptions {
+  auth?: PluginHttpAuthMode;
+  /**
+   * Also admit OAuth clients that a gate in front of bb (bb connect, or a
+   * tunnel plugin using `bb.server.experimental_tunnelMarker`) let in with
+   * this scope in `x-bb-gate-oauth-scope`. Only with auth "local". Core
+   * answers a client whose grant lacks the scope with 403 before the
+   * handler runs.
+   */
+  experimental_oauthScope?: string;
+}
+
 export interface PluginHttp {
   /**
    * Register an HTTP route, mounted at
    * `/api/v1/plugins/<id>/http/<path>`. Auth modes (default "local"):
-   * - "local": Origin/Host must be a local BB app origin; non-GET requires
+   * - "local": the caller must be signed in to bb (this machine, a signed-in
+   *   device, or an enrolled machine), or any caller while Require sign-in
+   *   is off. A browser Origin must be a bb app origin, and non-GET requires
    *   content-type application/json (forces a CORS preflight).
    * - "token": requires the per-plugin token (`bb plugin token <id>`) via
    *   the x-bb-plugin-token header or ?token=.
@@ -979,7 +993,7 @@ export interface PluginHttp {
     method: string,
     path: string,
     handler: PluginHttpHandler,
-    opts?: { auth?: PluginHttpAuthMode },
+    opts?: PluginHttpRouteOptions,
   ): void;
 
   /**
@@ -992,26 +1006,6 @@ export interface PluginHttp {
     handler: ExperimentalPluginWebSocketHandler,
     opts?: { auth?: PluginHttpAuthMode },
   ): void;
-
-  /**
-   * Internal to bb's bundled plugins: who core decided sent a request this
-   * plugin's route is handling. "server-machine": a local process on the
-   * server machine; "signed-in-device": a device holding a bb sign-in;
-   * "connect-session": a browser the bb connect gate signed in; "machine": an
-   * enrolled machine; "oauth": an OAuth client the bb connect gate admitted;
-   * "open": a caller with no sign-in on a server that doesn't require one;
-   * "anonymous": anyone else.
-   */
-  internal_DO_NOT_USE_requestAccess(
-    context: Context,
-  ):
-    | "server-machine"
-    | "signed-in-device"
-    | "connect-session"
-    | "machine"
-    | "oauth"
-    | "open"
-    | "anonymous";
 }
 
 export interface PluginRpc {
@@ -2107,12 +2101,17 @@ export interface PluginServerApi {
   readonly loopbackBaseUrl: string;
 
   /**
-   * Internal to bb's bundled plugins: the header and per-start value bb's own
-   * connect tunnel stamps on what it forwards to `loopbackBaseUrl`, so the
-   * server honours the gate's verdict only for tunnelled requests. Throws for
-   * plugins that are not bundled with bb.
+   * For plugins that run a gate in front of bb and tunnel what it admits to
+   * `loopbackBaseUrl`. The server makes `value` at start. Stamp `header:
+   * value` on every request the tunnel forwards: the server then honours the
+   * gate's `x-bb-gate-*` verdict on it (`x-bb-gate-auth: session` for the
+   * owner's browser, `machine` with `x-bb-gate-machine-id`, or `oauth` with
+   * `x-bb-gate-oauth-scope`), and treats a forwarded request without a
+   * verdict as signed out. On any request without the current value, the
+   * server deletes every `x-bb-gate-*` header before routes or plugins see
+   * it. Never send the value anywhere but `loopbackBaseUrl`.
    */
-  readonly internal_DO_NOT_USE_tunnelMarker: {
+  readonly experimental_tunnelMarker: {
     readonly header: string;
     readonly value: string;
   };

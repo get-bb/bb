@@ -142,7 +142,6 @@ import {
 } from "./plugin-rpc-caller.js";
 import type { PluginInteractionResult } from "../interactions/pending-interactions.js";
 import type { PluginEventLog } from "./plugin-log.js";
-import { getRequestAccess } from "../../request-access.js";
 import {
   readPluginSettingsValues,
   writePluginSettingsUpdate,
@@ -192,6 +191,7 @@ export interface PluginHttpRouteRecord {
   method: string;
   path: string;
   auth: PluginHttpAuthMode;
+  oauthScope: string | null;
   handler: PluginHttpHandler;
 }
 
@@ -890,27 +890,6 @@ export function createPluginApi(options: {
         sockets: new Set(),
       });
     },
-    internal_DO_NOT_USE_requestAccess(context) {
-      assertLive();
-      const access = getRequestAccess(context);
-      switch (access.kind) {
-        case "owner":
-          switch (access.via) {
-            case "credential":
-              return "signed-in-device";
-            case "connect":
-              return "connect-session";
-            case "open":
-              return "open";
-            default:
-              return "server-machine";
-          }
-        case "machine":
-        case "oauth":
-        case "anonymous":
-          return access.kind;
-      }
-    },
   };
 
   const rpc: PluginRpc = {
@@ -1117,11 +1096,11 @@ export function createPluginApi(options: {
       }
       return baseUrl;
     },
-    get internal_DO_NOT_USE_tunnelMarker(): { header: string; value: string } {
+    get experimental_tunnelMarker(): { header: string; value: string } {
       assertLive();
       if (tunnelMarker === null) {
         throw new Error(
-          "bb.server.internal_DO_NOT_USE_tunnelMarker is only available to plugins bundled with bb",
+          "bb.server.experimental_tunnelMarker is not available in this plugin host",
         );
       }
       return tunnelMarker;

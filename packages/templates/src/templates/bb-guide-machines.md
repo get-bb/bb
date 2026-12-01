@@ -379,8 +379,9 @@ directory. Without a credential the API then answers 401 `unauthenticated`.
 - `bb access list [--json]` lists signed-in devices; `bb access revoke <id>`
   signs one out and closes its open connections.
 
-A sign-in made over HTTPS is refused over plain HTTP. Ten wrong codes in five
-minutes pause sign-in for everyone for up to five minutes. Agents on another
+A sign-in made over HTTPS is refused over plain HTTP. After ten wrong codes in
+five minutes, further wrong codes are refused for up to five minutes; a correct
+code still works. Agents on another
 enrolled machine reach the server through the daemon's loopback proxy, which
 signs them in with the machine's credential; machine credentials cannot mint
 codes or sign devices out.

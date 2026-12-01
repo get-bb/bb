@@ -45,6 +45,7 @@ import {
   isAuthenticatedAccess,
   UNAUTHENTICATED_MESSAGE,
 } from "../request-access.js";
+import { getGateOAuthScopes } from "../request-context.js";
 import {
   hashedAssetCacheControl,
   pluginImageResponse,
@@ -67,7 +68,8 @@ interface PluginRoutesDeps {
 
 type LocalAuthProblem =
   | BrowserRequestProblem
-  | { status: 401; code: "unauthenticated"; error: string };
+  | { status: 401; code: "unauthenticated"; error: string }
+  | { status: 403; code: "insufficient_scope"; error: string };
 type WireAuthProblem = LocalAuthProblem | { status: 401; error: string };
 type UpgradeWebSocket = ReturnType<
   typeof createNodeWebSocket
@@ -228,6 +230,23 @@ function localAuthProblem(
   return browserRequestProblem(context, deps, {
     requireJsonForMutation: true,
   });
+}
+
+function localRouteAuthProblem(
+  context: Context,
+  deps: PluginRoutesDeps,
+  oauthScope: string | null,
+): LocalAuthProblem | null {
+  if (oauthScope === null || getRequestAccess(context).kind !== "oauth") {
+    return localAuthProblem(context, deps);
+  }
+  return getGateOAuthScopes(context).includes(oauthScope)
+    ? null
+    : {
+        status: 403,
+        code: "insufficient_scope",
+        error: `This OAuth grant does not include the "${oauthScope}" scope`,
+      };
 }
 
 function isStringArray(value: unknown): value is string[] {
@@ -984,10 +1003,10 @@ export function registerPluginRoutes(
         404,
       );
     }
-    const auth = lookup.value.auth;
+    const { auth, oauthScope } = lookup.value;
     const problem =
       auth === "local"
-        ? localAuthProblem(context, deps)
+        ? localRouteAuthProblem(context, deps, oauthScope)
         : auth === "token"
           ? await tokenAuthProblem(context, plugins, id)
           : null;
@@ -995,7 +1014,11 @@ export function registerPluginRoutes(
       return context.json({ ok: false, error: problem.error }, problem.status);
     }
     const fresh = plugins.getHttpRoute(id, context.req.method, subPath);
-    if (fresh.outcome !== "found" || fresh.value.auth !== auth) {
+    if (
+      fresh.outcome !== "found" ||
+      fresh.value.auth !== auth ||
+      fresh.value.oauthScope !== oauthScope
+    ) {
       return context.json(
         {
           ok: false,
