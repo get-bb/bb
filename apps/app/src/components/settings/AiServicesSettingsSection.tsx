@@ -200,6 +200,22 @@ export function AiServicesSettingsSection() {
   });
 
   const view = aiServicesQuery.data;
+  const isRemembered = aiServicesQuery.isPlaceholderData;
+  const testButton = (row: AiTaskRow, disabled: boolean) => {
+    const task = row.testTask;
+    if (task === null) return null;
+    return (
+      <Button
+        variant="ghost"
+        size="sm"
+        aria-label={`Test ${row.label.toLowerCase()}`}
+        disabled={disabled}
+        onClick={() => test.mutate(task)}
+      >
+        {test.isPending && test.variables === task ? "Testing…" : "Test"}
+      </Button>
+    );
+  };
   return (
     <SettingsSection
       title="AI services"
@@ -218,7 +234,9 @@ export function AiServicesSettingsSection() {
                 selected={{ key: AUTOMATIC_KEY, title: "Loading" }}
                 onSelect={() => undefined}
                 disabled
-              />
+              >
+                {testButton(row, true)}
+              </ChoiceDropdownSetting>
             );
           }
           const options = aiTaskOptions(view, row);
@@ -240,7 +258,7 @@ export function AiServicesSettingsSection() {
               triggerAriaLabel={row.label}
               options={options}
               selected={selected}
-              disabled={select.isPending}
+              disabled={select.isPending || isRemembered}
               onSelect={(nextKey) => {
                 const selection = selectionFromKey(view, nextKey);
                 if (selection === null) return;
@@ -253,19 +271,7 @@ export function AiServicesSettingsSection() {
                 select.mutate({ task: row.task, selection });
               }}
             >
-              {testTask === null ? null : (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-label={`Test ${row.label.toLowerCase()}`}
-                  disabled={test.isPending}
-                  onClick={() => test.mutate(testTask)}
-                >
-                  {test.isPending && test.variables === testTask
-                    ? "Testing…"
-                    : "Test"}
-                </Button>
-              )}
+              {testButton(row, test.isPending || isRemembered)}
             </ChoiceDropdownSetting>
           );
         })}

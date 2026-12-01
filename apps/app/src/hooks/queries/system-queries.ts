@@ -27,6 +27,10 @@ import type {
 } from "@bb/server-contract";
 import type { ProviderCliStatusResponse } from "@bb/host-daemon-contract";
 import { BbHttpError, sdk } from "@/lib/sdk";
+import {
+  readCachedAiServicesView,
+  writeCachedAiServicesView,
+} from "@/lib/ai-services-cache";
 import { isAbortLikeError } from "@/lib/mutation-errors";
 import {
   modelCatalogCacheKey,
@@ -579,7 +583,12 @@ export function systemConfigQueryOptions() {
 export function systemAiServicesQueryOptions() {
   return queryOptions({
     queryKey: systemAiServicesQueryKey(),
-    queryFn: ({ signal }) => sdk.system.aiServices({ signal }),
+    queryFn: async ({ signal }) => {
+      const view = await sdk.system.aiServices({ signal });
+      writeCachedAiServicesView(view);
+      return view;
+    },
+    placeholderData: () => readCachedAiServicesView() ?? undefined,
     staleTime: 10_000,
   });
 }
