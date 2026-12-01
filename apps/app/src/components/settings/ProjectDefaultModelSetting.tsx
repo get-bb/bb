@@ -2,21 +2,15 @@ import { useState, type ReactNode } from "react";
 import type { ProjectDefaultModel, ProjectExecutionDefaults } from "@bb/domain";
 import type { ExperimentalProviderModelPickerValue } from "@get-bb/plugin-sdk";
 import { Button } from "@bb/shared-ui/button";
-import {
-  SettingsDetailRow,
-  SettingsRowList,
-} from "@bb/shared-ui/settings-section";
 import { PluginProviderModelPicker } from "@/components/plugin/PluginProviderModelPicker";
-import { AttentionBanner } from "@/components/ui/attention-banner";
 import { useUpdateProject } from "@/hooks/mutations/project-mutations";
 import { useSystemExecutionOptions } from "@/hooks/queries/system-queries";
-
-interface ProjectDefaultModelSettingProps {
-  children: ReactNode;
-  defaultModel: ProjectDefaultModel | null;
-  projectId: string;
-  rememberedDefaults: ProjectExecutionDefaults | null;
-}
+import { reasoningLevelLabel } from "@/lib/reasoning-labels";
+import {
+  ProjectDefaultRow,
+  ProjectDefaultWarning,
+  notSetDescription,
+} from "./ProjectDefaultRow";
 
 const NO_PICKER_VALUE: ExperimentalProviderModelPickerValue = {
   providerId: "",
@@ -38,44 +32,52 @@ function sameDefaultModel(
 
 type DefaultModelAvailability = "none" | "checking" | "offered" | "missing";
 
-function useProjectDefaultModelAvailability(
-  defaultModel: ProjectDefaultModel | null,
-): DefaultModelAvailability {
-  const query = useSystemExecutionOptions({
-    enabled: defaultModel !== null,
-    ...(defaultModel !== null ? { providerId: defaultModel.providerId } : {}),
-  });
-  if (defaultModel === null) {
-    return "none";
-  }
-  if (query.isError || query.data?.modelLoadError) {
-    return "offered";
-  }
-  if (query.data === undefined || query.isPlaceholderData) {
-    return "checking";
-  }
-  const providerOffered = query.data.providers.some(
-    (provider) => provider.id === defaultModel.providerId,
-  );
-  const modelOffered = [
-    ...query.data.models,
-    ...query.data.selectedOnlyModels,
-  ].some((model) => model.model === defaultModel.model);
-  return providerOffered && modelOffered ? "offered" : "missing";
-}
-
 export function ProjectDefaultModelSetting({
-  children,
   defaultModel,
   projectId,
-  rememberedDefaults,
-}: ProjectDefaultModelSettingProps) {
+  lastUsed,
+}: {
+  defaultModel: ProjectDefaultModel | null;
+  projectId: string;
+  lastUsed: ProjectExecutionDefaults | null | undefined;
+}) {
   const updateProject = useUpdateProject();
   const [isChoosing, setIsChoosing] = useState(false);
   const [pendingDefaultModel, setPendingDefaultModel] =
     useState<ProjectDefaultModel | null>(null);
-  const availability = useProjectDefaultModelAvailability(defaultModel);
-  const unavailable = availability === "missing";
+
+  const described = defaultModel ?? lastUsed ?? null;
+  const catalog = useSystemExecutionOptions({
+    enabled: described !== null,
+    ...(described !== null ? { providerId: described.providerId } : {}),
+  });
+  const catalogData =
+    catalog.data !== undefined && !catalog.isPlaceholderData
+      ? catalog.data
+      : undefined;
+  const provider = catalogData?.providers.find(
+    (entry) => entry.id === described?.providerId,
+  );
+  const catalogModel = (model: string) =>
+    catalogData === undefined
+      ? undefined
+      : [...catalogData.models, ...catalogData.selectedOnlyModels].find(
+          (entry) => entry.model === model,
+        );
+
+  let availability: DefaultModelAvailability = "none";
+  if (defaultModel !== null) {
+    if (catalog.isError || catalog.data?.modelLoadError) {
+      availability = "offered";
+    } else if (catalogData === undefined) {
+      availability = "checking";
+    } else {
+      availability =
+        provider !== undefined && catalogModel(defaultModel.model) !== undefined
+          ? "offered"
+          : "missing";
+    }
+  }
 
   const pickerDefaultModel = pendingDefaultModel ?? defaultModel;
   const save = (next: ProjectDefaultModel | null) => {
@@ -91,6 +93,9 @@ export function ProjectDefaultModelSetting({
     );
   };
   const handlePickerChange = (next: ExperimentalProviderModelPickerValue) => {
+    if (!isChoosing && availability !== "offered") {
+      return;
+    }
     if (next.model.length === 0 || sameDefaultModel(pickerDefaultModel, next)) {
       return;
     }
@@ -101,79 +106,79 @@ export function ProjectDefaultModelSetting({
     });
   };
   const handleSetDefault = () => {
-    if (rememberedDefaults !== null) {
+    if (lastUsed !== null && lastUsed !== undefined) {
       save({
-        providerId: rememberedDefaults.providerId,
-        model: rememberedDefaults.model,
-        reasoningLevel: rememberedDefaults.reasoningLevel,
+        providerId: lastUsed.providerId,
+        model: lastUsed.model,
+        reasoningLevel: lastUsed.reasoningLevel,
       });
       return;
     }
     setIsChoosing(true);
   };
 
-  const showPicker = availability === "offered" || isChoosing;
+  const unavailable = availability === "missing";
+  const showPicker = isChoosing || (defaultModel !== null && !unavailable);
+
+  let description: ReactNode = undefined;
+  if (unavailable && defaultModel !== null) {
+    description = (
+      <ProjectDefaultWarning>
+        {`${provider?.displayName ?? defaultModel.providerId} no longer offers ${defaultModel.model}, so new threads use the last options used here. Choose another model or clear the default.`}
+      </ProjectDefaultWarning>
+    );
+  } else if (defaultModel === null && !isChoosing) {
+    description = notSetDescription(
+      lastUsed === undefined
+        ? null
+        : lastUsed === null
+          ? "New threads use the provider's default model."
+          : `Uses the last one used here: ${catalogModel(lastUsed.model)?.displayName ?? lastUsed.model}, ${reasoningLevelLabel(lastUsed.reasoningLevel, provider)}.`,
+    );
+  }
 
   return (
-    <div className="space-y-3">
-      {unavailable && defaultModel !== null ? (
-        <AttentionBanner title="Default model is no longer available">
-          <p className="text-subtle-foreground">
-            {`${defaultModel.providerId} no longer offers ${defaultModel.model}. New threads in this project use the last options you used here until you choose another default.`}
-          </p>
-        </AttentionBanner>
+    <ProjectDefaultRow label="Model" description={description}>
+      {showPicker ? (
+        <PluginProviderModelPicker
+          value={pickerDefaultModel ?? NO_PICKER_VALUE}
+          onChange={handlePickerChange}
+          disabled={updateProject.isPending}
+        />
       ) : null}
-      <SettingsRowList>
-        <SettingsDetailRow label="Default model">
-          {showPicker ? (
-            <PluginProviderModelPicker
-              value={pickerDefaultModel ?? NO_PICKER_VALUE}
-              onChange={handlePickerChange}
-              disabled={updateProject.isPending}
-            />
-          ) : defaultModel !== null ? (
-            <span className="font-mono text-xs">{`${defaultModel.providerId} ${defaultModel.model}`}</span>
-          ) : (
-            <span>
-              None. New threads start with the last options used here.
-            </span>
-          )}
-          {defaultModel === null && !isChoosing ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={updateProject.isPending}
-              onClick={handleSetDefault}
-            >
-              Set default
-            </Button>
-          ) : null}
-          {unavailable && !isChoosing ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={updateProject.isPending}
-              onClick={() => setIsChoosing(true)}
-            >
-              Choose another model
-            </Button>
-          ) : null}
-          {defaultModel !== null ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={updateProject.isPending}
-              onClick={() => save(null)}
-            >
-              Clear
-            </Button>
-          ) : null}
-        </SettingsDetailRow>
-        {children}
-      </SettingsRowList>
-    </div>
+      {defaultModel === null && !isChoosing ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={updateProject.isPending}
+          onClick={handleSetDefault}
+        >
+          Set default
+        </Button>
+      ) : null}
+      {unavailable && !isChoosing ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={updateProject.isPending}
+          onClick={() => setIsChoosing(true)}
+        >
+          Choose another model
+        </Button>
+      ) : null}
+      {defaultModel !== null ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={updateProject.isPending}
+          onClick={() => save(null)}
+        >
+          Clear
+        </Button>
+      ) : null}
+    </ProjectDefaultRow>
   );
 }

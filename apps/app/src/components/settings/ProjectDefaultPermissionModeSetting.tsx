@@ -1,8 +1,8 @@
-import type { PermissionMode } from "@bb/domain";
+import type { PermissionMode, ProjectExecutionDefaults } from "@bb/domain";
 import { OptionPicker, type PickerOption } from "@bb/shared-ui/option-picker";
-import { SettingsWithControl } from "@bb/shared-ui/settings-section";
 import { useUpdateProject } from "@/hooks/mutations/project-mutations";
 import { PERMISSION_MODE_OPTIONS } from "@/lib/permission-mode-options";
+import { ProjectDefaultRow, notSetDescription } from "./ProjectDefaultRow";
 
 const NOT_SET_VALUE = "";
 
@@ -22,12 +22,21 @@ const OPTIONS: readonly PickerOption<PermissionModePickerValue>[] = [
   })),
 ];
 
+function permissionModeLabel(mode: PermissionMode): string {
+  return (
+    PERMISSION_MODE_OPTIONS.find((option) => option.value === mode)?.label ??
+    mode
+  );
+}
+
 export function ProjectDefaultPermissionModeSetting({
   defaultPermissionMode,
   projectId,
+  lastUsed,
 }: {
   defaultPermissionMode: PermissionMode | null;
   projectId: string;
+  lastUsed: ProjectExecutionDefaults | null | undefined;
 }) {
   const updateProject = useUpdateProject();
   const pending = updateProject.isPending
@@ -35,24 +44,32 @@ export function ProjectDefaultPermissionModeSetting({
     : defaultPermissionMode;
 
   return (
-    <div className="py-2.5 first:pt-0 last:pb-0">
-      <SettingsWithControl label="Default permission mode">
-        <OptionPicker
-          label="Default permission mode"
-          value={pending ?? NOT_SET_VALUE}
-          options={OPTIONS}
-          align="end"
-          disabled={updateProject.isPending}
-          onChange={(value) => {
-            const next = value === NOT_SET_VALUE ? null : value;
-            if (next === defaultPermissionMode) return;
-            updateProject.mutate({
-              id: projectId,
-              defaultPermissionMode: next,
-            });
-          }}
-        />
-      </SettingsWithControl>
-    </div>
+    <ProjectDefaultRow
+      label="Permission mode"
+      description={
+        pending === null
+          ? notSetDescription(
+              lastUsed === undefined
+                ? null
+                : lastUsed === null
+                  ? `New threads use ${permissionModeLabel("auto")}.`
+                  : `Uses the last one used here: ${permissionModeLabel(lastUsed.permissionMode)}.`,
+            )
+          : undefined
+      }
+    >
+      <OptionPicker
+        label="Default permission mode"
+        value={pending ?? NOT_SET_VALUE}
+        options={OPTIONS}
+        align="end"
+        disabled={updateProject.isPending}
+        onChange={(value) => {
+          const next = value === NOT_SET_VALUE ? null : value;
+          if (next === defaultPermissionMode) return;
+          updateProject.mutate({ id: projectId, defaultPermissionMode: next });
+        }}
+      />
+    </ProjectDefaultRow>
   );
 }

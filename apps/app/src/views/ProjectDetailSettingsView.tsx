@@ -72,7 +72,6 @@ import {
   useLocalPathPicker,
   type LocalPathSubmitParams,
 } from "@/hooks/useLocalPathPicker";
-import { PERMISSION_MODE_OPTIONS } from "@/lib/permission-mode-options";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { getSettingsTargetPath } from "@/components/settings/settings-sections";
 
@@ -80,7 +79,7 @@ const FOLDERS_DESCRIPTION =
   "Where this project lives on each machine, plus extra folders its threads there can also read and write. A machine needs a main folder before it can run threads for this project. Folder changes apply from each thread's next turn.";
 
 const DEFAULTS_DESCRIPTION =
-  "What new threads in this project start with when no options are chosen, such as the ones agents and the CLI start. The New thread composer keeps the options you last picked in it and starts from these only when it has none. Without a default, bb uses the last options used here.";
+  "What threads started by agents, the CLI and the SDK begin with. The New thread composer keeps your own picks and starts from these only when it has none.";
 
 interface FolderItemProps {
   path: string;
@@ -498,13 +497,7 @@ export function ProjectDetailSettingsView() {
   const configuredCount = hosts.filter((host) =>
     configuredHostIds.has(host.id),
   ).length;
-  const defaults = defaultsQuery.data ?? null;
-  const permissionLabel =
-    defaults === null
-      ? null
-      : (PERMISSION_MODE_OPTIONS.find(
-          (option) => option.value === defaults.permissionMode,
-        )?.label ?? defaults.permissionMode);
+  const lastUsed = defaultsQuery.isSuccess ? defaultsQuery.data : undefined;
 
   return (
     <PageShell contentClassName="pt-4 md:pt-5">
@@ -660,14 +653,16 @@ export function ProjectDetailSettingsView() {
           title="Thread defaults"
           description={DEFAULTS_DESCRIPTION}
         >
-          <ProjectDefaultModelSetting
-            defaultModel={project.defaultModel}
-            projectId={project.id}
-            rememberedDefaults={defaults}
-          >
+          <SettingsRowList>
+            <ProjectDefaultModelSetting
+              defaultModel={project.defaultModel}
+              projectId={project.id}
+              lastUsed={lastUsed}
+            />
             <ProjectDefaultPermissionModeSetting
               defaultPermissionMode={project.defaultPermissionMode}
               projectId={project.id}
+              lastUsed={lastUsed}
             />
             <ProjectDefaultEnvironmentSetting
               projectId={project.id}
@@ -680,40 +675,7 @@ export function ProjectDetailSettingsView() {
                   : (sources[0]?.hostId ?? primaryHostId)
               }
             />
-            {defaultsQuery.isError ? (
-              <SettingsDetailRow label="Last used">
-                <span className="text-destructive" role="alert">
-                  Couldn't load thread defaults.
-                </span>
-              </SettingsDetailRow>
-            ) : defaultsQuery.isPending ? (
-              <SettingsDetailRow label="Last used">
-                <span>Loading…</span>
-              </SettingsDetailRow>
-            ) : defaults === null ? (
-              <SettingsDetailRow label="Last used">
-                <span>
-                  No threads have run here yet. The first thread's options
-                  become the last-used options.
-                </span>
-              </SettingsDetailRow>
-            ) : (
-              <>
-                <SettingsDetailRow label="Last-used provider">
-                  <span>{defaults.providerId}</span>
-                </SettingsDetailRow>
-                <SettingsDetailRow label="Last-used model">
-                  <span className="font-mono text-xs">{defaults.model}</span>
-                </SettingsDetailRow>
-                <SettingsDetailRow label="Last-used reasoning">
-                  <span>{defaults.reasoningLevel}</span>
-                </SettingsDetailRow>
-                <SettingsDetailRow label="Last-used permission mode">
-                  <span>{permissionLabel}</span>
-                </SettingsDetailRow>
-              </>
-            )}
-          </ProjectDefaultModelSetting>
+          </SettingsRowList>
         </SettingsSection>
 
         <SettingsSection title="Project information">
