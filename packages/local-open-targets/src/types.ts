@@ -151,7 +151,7 @@ export interface MacRemoteSshOpenCommandAdapter extends MacCommandExecutableAdap
   capabilities: WorkspaceOpenTargetCapabilities;
   fallbackExecutables?: MacCommandExecutableAdapter[];
   requiredExecutables?: string[];
-  toArgs: (args: BuildMacRemoteSshOpenArgs) => string[];
+  toArgs: (args: BuildMacRemoteSshOpenArgs) => string[] | Promise<string[]>;
 }
 
 export interface MacBundledExecutableAdapter {
