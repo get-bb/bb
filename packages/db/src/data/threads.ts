@@ -197,12 +197,43 @@ function buildThreadSearchSegmentId(args: {
   return `${args.threadId}:${args.sourceKind}:${args.sourceKey}`;
 }
 
+const prepareDeleteThreadSearchSegmentById = (db: DbQueryConnection) =>
+  db
+    .delete(threadSearchSegments)
+    .where(eq(threadSearchSegments.id, placeholder("id")))
+    .prepare();
+
 function deleteThreadSearchSegmentById(
   db: ThreadWriteConnection,
   id: string,
 ): void {
-  db.delete(threadSearchSegments).where(eq(threadSearchSegments.id, id)).run();
+  prepareCachedQuery(db, prepareDeleteThreadSearchSegmentById).run({ id });
 }
+
+const prepareUpsertThreadSearchSegment = (db: DbQueryConnection) =>
+  db
+    .insert(threadSearchSegments)
+    .values({
+      id: placeholder("id"),
+      threadId: placeholder("threadId"),
+      sourceKind: placeholder("sourceKind"),
+      sourceKey: placeholder("sourceKey"),
+      sourceSeq: placeholder("sourceSeq"),
+      text: placeholder("text"),
+      createdAt: placeholder("updatedAt"),
+      updatedAt: placeholder("updatedAt"),
+    })
+    .onConflictDoUpdate({
+      target: threadSearchSegments.id,
+      set: {
+        sourceKind: sql`${placeholder("sourceKind")}`,
+        sourceKey: sql`${placeholder("sourceKey")}`,
+        sourceSeq: sql`${placeholder("sourceSeq")}`,
+        text: sql`${placeholder("text")}`,
+        updatedAt: sql`${placeholder("updatedAt")}`,
+      },
+    })
+    .prepare();
 
 function upsertThreadSearchSegment(
   db: ThreadWriteConnection,
@@ -214,28 +245,10 @@ function upsertThreadSearchSegment(
     return;
   }
 
-  db.insert(threadSearchSegments)
-    .values({
-      id: args.id,
-      threadId: args.threadId,
-      sourceKind: args.sourceKind,
-      sourceKey: args.sourceKey,
-      sourceSeq: args.sourceSeq,
-      text: searchableText,
-      createdAt: args.updatedAt,
-      updatedAt: args.updatedAt,
-    })
-    .onConflictDoUpdate({
-      target: threadSearchSegments.id,
-      set: {
-        sourceKind: args.sourceKind,
-        sourceKey: args.sourceKey,
-        sourceSeq: args.sourceSeq,
-        text: searchableText,
-        updatedAt: args.updatedAt,
-      },
-    })
-    .run();
+  prepareCachedQuery(db, prepareUpsertThreadSearchSegment).run({
+    ...args,
+    text: searchableText,
+  });
 }
 
 export function upsertThreadSearchSegments(
@@ -2225,16 +2238,20 @@ export function setThreadStartupContext(
   );
 }
 
+const prepareGetThreadStartupContext = (db: DbQueryConnection) =>
+  db
+    .select({ startupContext: threads.startupContext })
+    .from(threads)
+    .where(eq(threads.id, placeholder("threadId")))
+    .prepare();
+
 export function getThreadStartupContext(
   db: DbQueryConnection,
   threadId: string,
 ): string | null {
   return (
-    db
-      .select({ startupContext: threads.startupContext })
-      .from(threads)
-      .where(eq(threads.id, threadId))
-      .get()?.startupContext ?? null
+    prepareCachedQuery(db, prepareGetThreadStartupContext).get({ threadId })
+      ?.startupContext ?? null
   );
 }
 
@@ -2669,22 +2686,26 @@ export function listThreadIdsCopyingForkHistory(
     .map((row) => row.id);
 }
 
+const prepareIsThreadCopyingForkHistory = (db: DbQueryConnection) =>
+  db
+    .select({ id: threads.id })
+    .from(threads)
+    .where(
+      and(
+        eq(threads.id, placeholder("threadId")),
+        isNull(threads.deletedAt),
+        sql`json_extract(${threads.startupContext}, '$.historyCopy') = ${FORK_HISTORY_COPY_MARK}`,
+      ),
+    )
+    .prepare();
+
 export function isThreadCopyingForkHistory(
   db: DbQueryConnection,
   threadId: string,
 ): boolean {
   return (
-    db
-      .select({ id: threads.id })
-      .from(threads)
-      .where(
-        and(
-          eq(threads.id, threadId),
-          isNull(threads.deletedAt),
-          sql`json_extract(${threads.startupContext}, '$.historyCopy') = ${FORK_HISTORY_COPY_MARK}`,
-        ),
-      )
-      .get() !== undefined
+    prepareCachedQuery(db, prepareIsThreadCopyingForkHistory).get({ threadId }) !==
+    undefined
   );
 }
 
