@@ -414,7 +414,7 @@ Before stabilizing, decide whether surfaces should instead follow panel
 capability (whether the surface's panel can host the tab the action opens), and
 whether more surfaces (New thread previews, plugin documents) need names.
 
-## Message action items, data, placement, order and bb's message flows (`@get-bb/plugin-sdk/app`)
+## Message action items, data, placement, groups, order and bb's message flows (`@get-bb/plugin-sdk/app`)
 
 Requires SDK 0.6.215.
 
@@ -443,9 +443,16 @@ source's history into itself), the thread's `composer` on this surface,
 `requestEdit` (bb's inline sent-message editor, null when bb would not offer
 Edit; a request because that editor has no public API) and `data`.
 `experimental_placement` is `"inline"` (default) or `"menu"`.
-`experimental_order` sorts the row, its overflow menu and the selection menu
-(ascending; unset sorts last; ties keep registration order, the rule its
-sibling order fields use). `run` calls `confirm()` to show a check mark on an
+The row, its overflow menu and the selection menu sort by `experimental_group`
+(string compare; unset sorts after every group), then `experimental_order`
+within the group (ascending; unset sorts last), then registration order with
+bb's own first on a tie: the rule `experimental_threadAction` uses with its
+`group` and `order`. `experimental_group` is optional here, unlike every other
+slot's `group`, because `slots.messageAction` is a stable slot whose run-only
+form predates groups. Groups only order actions; the menus draw no separator.
+`experimental_MESSAGE_ACTION_GROUPS` exports bb's groups: `copy` (Copy link
+10, Copy 20), `edit` (Edit 10), `compose` (Add to chat 10, in the row menu and
+the selection menu) and `branch` (Fork 10). `run` calls `confirm()` to show a check mark on an
 inline button for 2 seconds (bb's Copy does after a successful copy);
 `confirm()` does nothing when the action ran from a menu. A throw or a malformed result from `item` or
 `selectionItem` hides the action and logs once per registration; a throw from
@@ -512,14 +519,13 @@ assistant-only `item` with the same fork checks as bb's Fork in its own
 
 Inline actions that do not fit the row join its overflow menu as one block,
 in row order, where the row's first inline action sorts among the menu
-actions. That keeps an unordered plugin action's overflow row between bb's
+actions. That keeps an ungrouped plugin action's overflow row between bb's
 Copy link and Add to chat, as before.
 
 Before stabilizing, audit whether the overflow block rule is the right one for
-plugin-ordered menus, whether message actions need thread-action-style
-`group`s once menus draw separators, whether bb's order values should be
-exported constants, and whether generated messages (automations, other threads, bb)
-should get actions.
+plugin-ordered menus, whether the overflow menu should draw separators between
+groups as thread menus do, and whether generated messages (automations, other
+threads, bb) should get actions.
 
 ## `app.commands.register`
 

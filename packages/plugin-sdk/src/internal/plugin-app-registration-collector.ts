@@ -431,6 +431,14 @@ export function collectMessageActionRegistration(
     kind,
     registration.experimental_order,
   );
+  const group =
+    registration.experimental_group === undefined
+      ? undefined
+      : requireNonEmptyString(
+          kind,
+          "experimental_group",
+          registration.experimental_group,
+        );
   return {
     id,
     title: requireNonEmptyString(kind, "title", registration.title),
@@ -445,6 +453,7 @@ export function collectMessageActionRegistration(
       kind,
       registration.experimental_placement,
     ),
+    ...(group === undefined ? {} : { experimental_group: group }),
     ...(order === undefined ? {} : { experimental_order: order }),
     ...(useData === undefined ? {} : { experimental_useData: useData }),
     ...(item === undefined ? {} : { experimental_item: item }),

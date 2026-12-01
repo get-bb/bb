@@ -199,6 +199,7 @@ import {
 import { normalizePluginThreadRowStatus } from "../internal/composer-customization-validation.js";
 import { normalizeExperimentalFileOpenOptions } from "../internal/file-navigation-validation.js";
 import { experimental_THREAD_ACTION_GROUPS } from "../thread-action-groups.js";
+import { experimental_MESSAGE_ACTION_GROUPS } from "../message-action-groups.js";
 import { experimental_resolveThreadStatus } from "../internal/thread-status.js";
 import { experimental_threadDisplayTitle } from "../thread-display-title.js";
 import {
@@ -2220,6 +2221,7 @@ const testPluginSdkApp = {
   experimental_ThreadActionsContextMenu: TestThreadActionsContextMenu,
   experimental_PluginRpcCallError,
   experimental_THREAD_ACTION_GROUPS,
+  experimental_MESSAGE_ACTION_GROUPS,
   experimental_THREAD_CONTEXT_SEGMENT_GROUPS,
   experimental_THREAD_INFO_ROW_GROUPS,
   experimental_THREAD_INFO_SECTION_GROUPS,

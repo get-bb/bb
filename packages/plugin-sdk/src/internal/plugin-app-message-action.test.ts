@@ -50,10 +50,11 @@ describe("messageAction forms", () => {
   it("places a run-only action inline, where it showed before items", () => {
     const plain = collect({ id: "plain", title: "Plain", run })[0];
     expect(plain).toMatchObject({ experimental_placement: "inline", run });
+    expect(plain).not.toHaveProperty("experimental_group");
     expect(plain).not.toHaveProperty("experimental_order");
   });
 
-  it("keeps the item form's functions, placement and order", () => {
+  it("keeps the item form's functions, placement, group and order", () => {
     const useData = () => 1;
     const selectionItem = () => null;
     expect(
@@ -61,6 +62,7 @@ describe("messageAction forms", () => {
         id: "narrow",
         title: "Narrow",
         experimental_placement: "menu",
+        experimental_group: "3_compose",
         experimental_order: -5,
         experimental_useData: useData,
         experimental_item: item,
@@ -68,6 +70,7 @@ describe("messageAction forms", () => {
       })[0],
     ).toMatchObject({
       experimental_placement: "menu",
+      experimental_group: "3_compose",
       experimental_order: -5,
       experimental_useData: useData,
       experimental_item: item,
@@ -101,7 +104,7 @@ describe("messageAction forms", () => {
     ).toThrow(/experimental_placement/);
   });
 
-  it("rejects invalid placement, order and functions", () => {
+  it("rejects invalid placement, group, order and functions", () => {
     const register =
       (
         fields: Partial<Record<keyof PluginMessageActionRegistration, unknown>>,
@@ -116,6 +119,8 @@ describe("messageAction forms", () => {
     expect(register({ experimental_placement: "selection" })).toThrow(
       /experimental_placement/,
     );
+    expect(register({ experimental_group: "" })).toThrow(/experimental_group/);
+    expect(register({ experimental_group: 2 })).toThrow(/experimental_group/);
     expect(register({ experimental_order: Number.NaN })).toThrow(
       /experimental_order/,
     );

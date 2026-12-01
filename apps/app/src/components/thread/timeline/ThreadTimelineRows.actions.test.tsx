@@ -22,11 +22,12 @@ import {
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { COMPACT_VIEWPORT_QUERY } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { POINTER_COARSE_QUERY } from "@bb/shared-ui/hooks/use-pointer-coarse";
-import type {
-  ExperimentalMessageActionItemInput,
-  ExperimentalMessageActionRunInput,
-  ExperimentalMessageActionSelectionInput,
-  PluginMessageActionRegistration,
+import {
+  experimental_MESSAGE_ACTION_GROUPS,
+  type ExperimentalMessageActionItemInput,
+  type ExperimentalMessageActionRunInput,
+  type ExperimentalMessageActionSelectionInput,
+  type PluginMessageActionRegistration,
 } from "@get-bb/plugin-sdk";
 import {
   conversationRow,
@@ -1790,7 +1791,7 @@ describe("ThreadTimelineRows actions", () => {
     expect(otherThread.draft().text).toBe("");
   });
 
-  it("orders plugin actions among bb's own by experimental_order and placement", async () => {
+  it("orders plugin actions among bb's own by group, order and placement", async () => {
     setPluginSlotRegistrations(
       "demo",
       messageActionRegistrationSet([
@@ -1799,11 +1800,19 @@ describe("ThreadTimelineRows actions", () => {
           id: "between",
           title: "Between",
           experimental_placement: "menu",
-          experimental_order: 15,
+          experimental_group: experimental_MESSAGE_ACTION_GROUPS.compose,
+          experimental_order: 20,
           experimental_item: () => ({
             label: "Between add and fork",
             run: vi.fn(),
           }),
+        },
+        {
+          id: "quote",
+          title: "Quote",
+          experimental_group: experimental_MESSAGE_ACTION_GROUPS.copy,
+          experimental_order: 30,
+          experimental_item: () => ({ label: "Quote", run: vi.fn() }),
         },
       ]),
     );
@@ -1832,7 +1841,7 @@ describe("ThreadTimelineRows actions", () => {
           '[data-timeline-row-id="assistant_row"] button[aria-label]',
         ),
       ].map((button) => button.getAttribute("aria-label")),
-    ).toEqual(["Copy message", "Summarize", "Message actions"]);
+    ).toEqual(["Copy message", "Quote", "Summarize", "Message actions"]);
     fireEvent.pointerDown(
       screen.getByRole("button", { name: "Message actions" }),
     );

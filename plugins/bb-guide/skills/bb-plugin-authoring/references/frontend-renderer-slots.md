@@ -222,7 +222,7 @@ message, Original }` — render fenced code blocks of chosen languages in
   are registrations of this shape. Host-rendered chrome, no plugin component.
   It follows `experimental_threadAction`'s model — registration: `{ id,
 title, icon?, experimental_surfaces?, experimental_placement?,
-experimental_order?, experimental_useData?, experimental_item?,
+experimental_group?, experimental_order?, experimental_useData?, experimental_item?,
 experimental_selectionItem? }`. `experimental_useData({ threadId })` is a
   React hook bb calls once per timeline on screen, with that timeline's
   thread, while the timeline is mounted. Read the thread
@@ -242,9 +242,12 @@ experimental_selectionItem? }`. `experimental_useData({ threadId })` is a
   `experimental_placement` puts the item `"inline"` (default; an icon button
   that overflows into the "…" menu) or in the `"menu"` only.
   `experimental_surfaces` limits it to `"thread-view"` and/or
-  `"embedded-chat"`. `experimental_order` sorts every list (ascending; unset
-  sorts last; ties keep registration order; bb's Copy link −30, Copy −20,
-  Edit −10, selection Add to chat −10, Add to chat 10, Fork 20). Inline
+  `"embedded-chat"`. Every list sorts by `experimental_group` (unset sorts
+  after every group), then `experimental_order` within it (ascending; unset
+  last), then registration order with bb's own first, as thread actions do;
+  groups draw no separator. Join one of bb's groups with
+  `experimental_MESSAGE_ACTION_GROUPS` (`copy`: Copy link 10, Copy 20;
+  `edit`: Edit 10; `compose`: Add to chat 10; `branch`: Fork 10). Inline
   actions that do not fit join the overflow menu as one block where the row's
   first inline action sorts. `run({ invokedFrom, confirm })` gets `"button"`,
   `"menu"` or `"selection"`; call `confirm()` to show a check mark on an

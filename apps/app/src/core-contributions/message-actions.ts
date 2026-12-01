@@ -1,9 +1,10 @@
 import { toast } from "sonner";
-import type {
-  ComposerAttachment,
-  ExperimentalMessageActionDataInput,
-  PluginComposerApi,
-  ThreadChatMessageReference,
+import {
+  experimental_MESSAGE_ACTION_GROUPS as GROUPS,
+  type ComposerAttachment,
+  type ExperimentalMessageActionDataInput,
+  type PluginComposerApi,
+  type ThreadChatMessageReference,
 } from "@get-bb/plugin-sdk";
 import {
   definePluginApp,
@@ -91,7 +92,8 @@ export default definePluginApp((app) => {
     title: "Copy link",
     icon: "Link",
     experimental_placement: "menu",
-    experimental_order: -30,
+    experimental_group: GROUPS.copy,
+    experimental_order: 10,
     experimental_item: ({ message, navigate }) =>
       message.experimental_settled
         ? {
@@ -116,7 +118,8 @@ export default definePluginApp((app) => {
     id: "copy",
     title: "Copy message",
     icon: "Copy",
-    experimental_order: -20,
+    experimental_group: GROUPS.copy,
+    experimental_order: 20,
     experimental_item: ({ message }) =>
       hasCopyableContent(message)
         ? {
@@ -133,7 +136,8 @@ export default definePluginApp((app) => {
     id: "edit",
     title: "Edit message",
     icon: "Edit",
-    experimental_order: -10,
+    experimental_group: GROUPS.edit,
+    experimental_order: 10,
     experimental_item: ({ requestEdit }) =>
       requestEdit === null
         ? null
@@ -144,6 +148,7 @@ export default definePluginApp((app) => {
     title: "Add to chat",
     icon: "MessageSquarePlus",
     experimental_placement: "menu",
+    experimental_group: GROUPS.compose,
     experimental_order: 10,
     experimental_item: ({ message, composer }) =>
       composer !== null &&
@@ -164,7 +169,8 @@ export default definePluginApp((app) => {
     id: "addSelectionToChat",
     title: "Add to chat",
     icon: "MessageSquarePlus",
-    experimental_order: -10,
+    experimental_group: GROUPS.compose,
+    experimental_order: 10,
     experimental_selectionItem: ({ selection, composer }) =>
       composer === null
         ? null
@@ -178,7 +184,8 @@ export default definePluginApp((app) => {
     title: "Fork into new thread",
     icon: "Fork",
     experimental_placement: "menu",
-    experimental_order: 20,
+    experimental_group: GROUPS.branch,
+    experimental_order: 10,
     experimental_useData: useForkable,
     experimental_item: ({
       message,

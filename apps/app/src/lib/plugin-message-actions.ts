@@ -213,7 +213,10 @@ export function buildMessageActions({
   composerHost,
   actionContext,
 }: BuildMessageActionsArgs): readonly ThreadTimelineMessageAction[] {
-  const actions: (ThreadTimelineMessageAction & { order: number })[] = [];
+  const actions: (ThreadTimelineMessageAction & {
+    group: string | null;
+    order: number;
+  })[] = [];
   for (const slot of slots) {
     if (
       selection === undefined
@@ -250,14 +253,25 @@ export function buildMessageActions({
       placement:
         selection === undefined ? slot.experimental_placement : "selection",
       disabled: action.disabled === true,
+      group: slot.experimental_group ?? null,
       order: slot.experimental_order ?? Number.POSITIVE_INFINITY,
       run: (invokedFrom, confirm = ignoreConfirm) =>
         runMessageAction(slot, action, invokedFrom, confirm),
     });
   }
-  return actions.sort((left, right) =>
-    left.order === right.order ? 0 : left.order - right.order,
-  );
+  return actions.sort(compareMessageActions);
+}
+
+function compareMessageActions(
+  left: { group: string | null; order: number },
+  right: { group: string | null; order: number },
+): number {
+  if (left.group !== right.group) {
+    if (left.group === null) return 1;
+    if (right.group === null) return -1;
+    return left.group < right.group ? -1 : 1;
+  }
+  return left.order === right.order ? 0 : left.order - right.order;
 }
 
 const THREAD_CHAT_ACTIONS_KIND = "ThreadChat.experimental_messageActions";

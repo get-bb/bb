@@ -4319,11 +4319,17 @@ export interface PluginMessageActionRegistration<Data = undefined> {
    */
   experimental_placement?: ExperimentalMessageActionPlacement;
   /**
-   * Sorts the action row, its overflow menu and the selection menu.
-   * Ascending; unset sorts last; ties keep registration order. bb's own:
-   * Copy link -30, Copy -20, Edit -10, Add to chat 10, Fork 20, and the
-   * selection menu's Add to chat -10. Experimental: see docs/api_to_audit.md.
+   * The action row, its overflow menu and the selection menu sort by
+   * `experimental_group` (string compare; unset sorts after every group),
+   * then by `experimental_order` within a group (ascending; unset sorts
+   * last), then by registration order, with bb's own first on a tie. Groups
+   * only order actions; the menus draw no separator between them. bb's groups
+   * are {@link PluginSdkApp.experimental_MESSAGE_ACTION_GROUPS}; any other
+   * string is a group of its own, placed where it sorts. Experimental: see
+   * docs/api_to_audit.md.
    */
+  experimental_group?: string;
+  /** See `experimental_group`. Experimental: see docs/api_to_audit.md. */
   experimental_order?: number;
   /** See the registration's description. Experimental: see docs/api_to_audit.md. */
   experimental_useData?(input: ExperimentalMessageActionDataInput): Data;
@@ -6838,6 +6844,18 @@ export interface PluginSdkApp {
     readonly organize: "2_organize";
     readonly settings: "3_settings";
     readonly lifecycle: "4_lifecycle";
+  };
+  /**
+   * bb's message action groups, for a `messageAction` that joins one: `copy`
+   * (Copy link, Copy), `edit` (Edit), `compose` (Add to chat, in the row menu
+   * and the selection menu) and `branch` (Fork into new thread). Experimental:
+   * see docs/api_to_audit.md.
+   */
+  experimental_MESSAGE_ACTION_GROUPS: {
+    readonly copy: "1_copy";
+    readonly edit: "2_edit";
+    readonly compose: "3_compose";
+    readonly branch: "4_branch";
   };
   /**
    * bb's thread context segment groups, for an
