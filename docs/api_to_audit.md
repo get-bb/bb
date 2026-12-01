@@ -522,10 +522,11 @@ in row order, where the row's first inline action sorts among the menu
 actions. That keeps an ungrouped plugin action's overflow row between bb's
 Copy link and Add to chat, as before.
 
-Before stabilizing, audit whether the overflow block rule is the right one for
-plugin-ordered menus, whether the overflow menu should draw separators between
-groups as thread menus do, and whether generated messages (automations, other
-threads, bb) should get actions.
+Decided and kept: overflowed inline actions join the menu as one block rather
+than each taking its own sorted place, so the menu continues the row; a plugin
+that needs a fixed menu position uses `experimental_placement: "menu"`. The
+overflow menu draws no separators between groups. Generated messages
+(automations, other threads, bb) get no actions.
 
 ## `app.commands.register`
 
