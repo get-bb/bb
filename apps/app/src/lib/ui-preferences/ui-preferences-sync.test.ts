@@ -10,7 +10,10 @@ import {
 import type { UiPreferencesResponse } from "@bb/server-contract";
 import { invalidateUiPreferences } from "@/hooks/cache-owners/system-cache-effects";
 import { uiPreferencesQueryOptions } from "@/hooks/queries/system-queries";
-import { createSyncedPreferenceAtom } from "./synced-preference-atom";
+import {
+  createSyncedPreferenceAtom,
+  syncedPreferenceKnownAtom,
+} from "./synced-preference-atom";
 import {
   hasPendingUiPreferenceWrite,
   reconcileUiPreferences,
@@ -196,6 +199,30 @@ describe("ui preferences sync", () => {
 
     expect(store.get(providerAtom)).toBe("navigation/rail");
     expect(remembered).toEqual(["navigation/rail"]);
+  });
+
+  it("marks a preference known and remembers it when the server answers with the value it already has", () => {
+    const queryClient = new QueryClient();
+    const store = createStore();
+    startUiPreferencesSync({ queryClient, store });
+    const remembered: boolean[] = [];
+    let stored: boolean | null = null;
+    const pinnedAtom = createSyncedPreferenceAtom("threadContextCard.pinned", {
+      read: () => stored,
+      write: (value) => {
+        remembered.push(value);
+        stored = value;
+      },
+    });
+    const knownAtom = syncedPreferenceKnownAtom("threadContextCard.pinned");
+    expect(store.get(knownAtom)).toBe(false);
+
+    reconcileUiPreferences(serverResponse());
+
+    expect(store.get(pinnedAtom)).toBe(true);
+    expect(store.get(knownAtom)).toBe(true);
+    expect(remembered).toEqual([true]);
+    expect(createStore().get(knownAtom)).toBe(true);
   });
 
   it("moves a device-only pick to the server when the server is still at its default, and drops it otherwise", async () => {

@@ -1073,7 +1073,7 @@ list|get|set|reset` or `sdk.system.uiPreferences` (see
 | `sidebar.hiddenFooterItems`           | Footer actions moved into More                                                                                                                                                                                |
 | `sidebar.updates.providerCli`         | `true` (default) counts provider CLI updates in the sidebar update button; `false` leaves them out of its count, card, and the card's update button (Settings → Updates and `bb updates` still list them)     |
 | `sidebar.updates.skipped`             | Updates hidden by Skip on the sidebar update card; the button stays hidden until an update outside this list arrives, and `[]` (default) shows it again (Settings → Updates and `bb updates` still list them) |
-| `threadContextCard.pinned`            | `true` (default) keeps a thread pane's thread context card open beside the transcript when the pane is wide enough; `false` hides it there until the header button pins it again                              |
+| `threadContextCard.pinned`            | `true` (default) keeps a thread pane's thread context card open beside the transcript when the pane is wide enough; `false` opens it only from the header                                                     |
 | `threadContextCard.collapsedSections` | Folded thread context card sections (`<pluginId>/<sectionId>`, or `bb--core/<sectionId>` for bb's own); sections start open and the list is shared by every thread                                            |
 | `infoPanel.collapsedSections`         | Collapsed thread Info panel sections as `<pluginId>/<sectionId>`, such as `bb--core/forks` or `bb--git/commits`; legacy bare ids still resolve                                                                |
 
@@ -1202,12 +1202,15 @@ which open the Diff tab, and GitHub PR Status's pull request. The context row
 above the composer drops those segments and keeps other plugins' segments; the
 project, environment, and branch stay below the composer, side chats keep
 their context row, and a new thread's composer is unchanged.
-A header button pins or unpins the card: a pinned card sits beside the
+A header button opens the card or pins it: a pinned card sits beside the
 transcript in a wide pane and moves the transcript aside in a medium one,
 and a narrow pane or window keeps the context row above the composer and
-opens the card over the transcript. A pinned card keeps its place from the
-first frame, so the transcript never moves when its rows load; until a row
-has something to show, the card says "Nothing to show yet". Phones keep the context row above the
+opens the card over the transcript. Opening or closing a card that has
+nothing to show yet affects only that thread; with content, the button
+changes the pin. A pinned card keeps its place from the first frame, and
+says "Nothing to show yet" until a row has something to show, so the
+transcript never moves when rows load. Until this device has seen the
+saved pin, the card waits for it before taking space. Phones keep the context row above the
 composer and show no card. Plugins register thread context with
 `app.slots.experimental_threadContextItem` and bb places it in the context row,
 the card, or both.
