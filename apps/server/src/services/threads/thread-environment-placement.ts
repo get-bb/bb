@@ -47,6 +47,7 @@ import {
 import { appendThreadProvisioningEvent } from "./thread-events.js";
 import { threadTitleSettled } from "./thread-metadata-inference.js";
 import { once } from "../lib/once.js";
+import { teardownNeedsRecovery } from "../lib/persisted-retry.js";
 import { locateEnvironment } from "../environments/environment-creation.js";
 import {
   assertEnvironmentPathAvailable,
@@ -1176,6 +1177,11 @@ export function prepareProviderEnvironment(
         "The environment provider belongs to a different plugin or has no recorded owner.",
     };
   }
+  if (previous !== null && teardownNeedsRecovery(previous))
+    return {
+      action: "reject",
+      message: `Environment ${previous.id}: ${previous.teardownMessage ?? "Cleanup needs recovery before this workspace can be prepared."}`,
+    };
   if (
     previous?.teardownStatus === "running" ||
     previous?.teardownStatus === "failed"

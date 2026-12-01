@@ -19,6 +19,7 @@ import {
   createProjectSource,
   environmentHookOperations,
   ensurePersonalProject,
+  environments,
   getEnvironment,
   getHost,
   getNonDestroyedHostByLaunchKey,
@@ -29,6 +30,7 @@ import {
   listProjectSourcesByProjectIds,
   setProjectGitRemoteUrlIfMissing,
   updateHost,
+  threads,
 } from "@bb/db";
 import { PERSONAL_PROJECT_ID, type JsonValue } from "@bb/domain";
 import type {
@@ -2983,6 +2985,99 @@ describe("a provider-produced environment over its life", () => {
       await vi.waitFor(() => expect(cancelled).toEqual([created.id]));
     });
   });
+
+  it.each([
+    { teardownStatus: "failed", teardownAttempt: 5, needsRecovery: true },
+    { teardownStatus: "failed", teardownAttempt: 1, needsRecovery: false },
+    { teardownStatus: "running", teardownAttempt: 1, needsRecovery: false },
+  ] as const)(
+    "handles $teardownStatus teardown attempt $teardownAttempt when sending to an unarchived thread",
+    async ({ teardownStatus, teardownAttempt, needsRecovery }) => {
+      await withTestHarness(async (harness) => {
+        const provision = vi.fn(
+          () => ({ action: "wait", reason: "Allocating" }) as const,
+        );
+        installTarget({ provision });
+        const { environment, project } = seedTargetFixture(
+          harness,
+          "host-unarchive-teardown",
+          { environmentProviderId: PROVIDER_ID },
+        );
+        const thread = seedThread(harness.deps, {
+          projectId: project.id,
+          environmentId: environment.id,
+          status: "idle",
+        });
+        const teardownMessage = `Needs recovery: Cleanup was interrupted. Inspect workspace ${environment.id} before recovery.`;
+        harness.db
+          .update(environments)
+          .set({
+            status: "error",
+            teardownStatus,
+            teardownAttempt,
+            teardownMessage,
+            retireAt: needsRecovery ? null : Date.now() + 60_000,
+          })
+          .where(eq(environments.id, environment.id))
+          .run();
+        harness.db
+          .update(threads)
+          .set({ archivedAt: Date.now() })
+          .where(eq(threads.id, thread.id))
+          .run();
+        const unarchive = await harness.app.request(
+          `/api/v1/threads/${thread.id}/unarchive`,
+          { method: "POST" },
+        );
+        expect(unarchive.status, await unarchive.text()).toBe(200);
+        const send = await harness.app.request(
+          `/api/v1/threads/${thread.id}/send`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              input: textInput("Continue the task"),
+              mode: "auto",
+              model: "gpt-5",
+            }),
+          },
+        );
+        expect(send.status, await send.text()).toBe(200);
+        await advanceThreadProvisioning(harness.deps, { threadId: thread.id });
+        expect(getThread(harness.db, thread.id)?.status).toBe(
+          needsRecovery ? "error" : "starting",
+        );
+        const errors = listEvents(harness.db, { threadId: thread.id }).filter(
+          (event) => event.type === "system/error",
+        );
+        if (needsRecovery) {
+          expect(errors).toEqual([
+            expect.objectContaining({
+              type: "system/error",
+              environmentId: environment.id,
+            }),
+          ]);
+          expect(JSON.parse(errors[0]?.data ?? "null")).toMatchObject({
+            code: "thread_provisioning_failed",
+            detail: expect.stringContaining(teardownMessage),
+          });
+          expect(scheduledEnvironmentProviderAskCount()).toBe(0);
+        } else {
+          expect(errors).toEqual([]);
+          expect(scheduledEnvironmentProviderAskCount()).toBe(1);
+        }
+        expect(provision).not.toHaveBeenCalled();
+        expect(
+          listQueuedThreadCommands(harness, "thread.start", thread.id),
+        ).toEqual([]);
+        expect(getEnvironment(harness.db, environment.id)).toMatchObject({
+          teardownStatus,
+          teardownAttempt,
+          teardownMessage,
+        });
+      });
+    },
+  );
 
   it("fires thread.unarchived and dispatches provider unarchive when a thread comes back", async () => {
     await withTestHarness(async (harness) => {
