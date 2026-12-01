@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import type { SetStateAction, WritableAtom } from "jotai";
+import type { PrimitiveAtom, SetStateAction, WritableAtom } from "jotai";
 import { getDefaultStore } from "jotai";
 import {
   getUiPreferenceDefault,
@@ -24,6 +24,10 @@ type ValueAtom<Key extends UiPreferenceKey> = WritableAtom<
 
 interface RegisteredPreference<Key extends UiPreferenceKey> {
   valueAtom: ValueAtom<Key>;
+  knownAtom: PrimitiveAtom<boolean>;
+  lastKnown?: {
+    write(value: UiPreferenceValue<Key>): void;
+  };
   legacy?: {
     read(): UiPreferenceValue<Key> | null;
     clear(): void;
@@ -141,6 +145,20 @@ export function reconcileUiPreferences(response: UiPreferencesResponse): void {
 }
 
 function reconcileUiPreference<Key extends UiPreferenceKey>(
+  activeContext: UiPreferencesSyncContext,
+  key: Key,
+  registration: RegisteredPreference<Key>,
+  response: UiPreferencesResponse,
+): void {
+  const { store } = activeContext;
+  const before = store.get(registration.valueAtom);
+  applyServerPreference(activeContext, key, registration, response);
+  const after = store.get(registration.valueAtom);
+  if (after === before) registration.lastKnown?.write(after);
+  store.set(registration.knownAtom, true);
+}
+
+function applyServerPreference<Key extends UiPreferenceKey>(
   activeContext: UiPreferencesSyncContext,
   key: Key,
   { valueAtom, legacy }: RegisteredPreference<Key>,

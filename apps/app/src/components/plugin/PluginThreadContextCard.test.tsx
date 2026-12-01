@@ -23,9 +23,17 @@ import {
   setPluginSlotRegistrations,
   type PluginThreadContextItemSlot,
 } from "@/lib/plugin-slots";
-import { CORE_PLUGIN_ID } from "@bb/domain";
+import { CORE_PLUGIN_ID, defaultUiPreferences } from "@bb/domain";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import { registerLazyPart } from "@/lib/lazy-parts";
+import { syncedPreferenceKnownAtom } from "@/lib/ui-preferences/synced-preference-atom";
+import {
+  reconcileUiPreferences,
+  resetUiPreferencesSyncForTest,
+  startUiPreferencesSync,
+} from "@/lib/ui-preferences/ui-preferences-sync";
+import { QueryClient } from "@tanstack/react-query";
+import type { UiPreferencesResponse } from "@bb/server-contract";
 import { ThreadContextCardRow } from "./ThreadContextCardRow";
 import { SurfaceInfoSection } from "./ThreadContextCardSection";
 import {
@@ -33,6 +41,7 @@ import {
   ThreadContextCardHeaderButton,
   ThreadContextCardProvider,
   resolveThreadContextCardLayout,
+  threadContextCardPinnedAtom,
   useThreadContextCardTranscriptCenteredMinWidth,
   WithoutThreadContextCard,
 } from "./PluginThreadContextCard";
@@ -125,8 +134,10 @@ function renderPane({
   paneWidth = 1600,
   threadIds = ["thr_1"],
   core = CORE,
+  pinKnown = true,
 }: {
   store?: ReturnType<typeof createStore>;
+  pinKnown?: boolean;
   enabled?: boolean;
   paneWidth?: number;
   threadIds?: readonly string[];
@@ -135,6 +146,7 @@ function renderPane({
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(
     paneWidth,
   );
+  if (pinKnown) store.set(PIN_KNOWN, true);
   return render(
     <JotaiProvider store={store}>
       <TooltipProvider>
@@ -163,8 +175,37 @@ function renderPane({
   );
 }
 
+const PIN_KNOWN = syncedPreferenceKnownAtom("threadContextCard.pinned");
+
+function prefsWithPinned(pinned: boolean): UiPreferencesResponse {
+  const preferences = Object.fromEntries(
+    Object.entries(defaultUiPreferences).map(([key, value]) => [
+      key,
+      { revision: 0, value },
+    ]),
+  ) as UiPreferencesResponse["preferences"];
+  return {
+    preferences: {
+      ...preferences,
+      "threadContextCard.pinned": { revision: 1, value: pinned },
+    },
+  };
+}
+
+function centeredMinWidths() {
+  return screen
+    .getAllByLabelText("Transcript centered min width")
+    .map((node) => node.textContent);
+}
+
+function shownCards() {
+  return screen.queryAllByRole("group", { name: "Thread context" }).length;
+}
+
 afterEach(() => {
   cleanup();
+  resetUiPreferencesSyncForTest();
+  window.localStorage.clear();
   removePluginSlotRegistrations("first");
   removePluginSlotRegistrations("second");
   removePluginSlotRegistrations("core");
@@ -336,39 +377,105 @@ describe("thread context card", () => {
     expect(screen.queryByTestId("section")).toBeNull();
   });
 
-  it("keeps the transcript centered while the card is unpinned, and pins it from the header", () => {
+  it("opens and closes an empty card for one thread without changing the synced pin", () => {
     const store = createStore();
-    renderPane({ store, paneWidth: 1200, core: coreItems(Empty, Empty) });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Unpin thread context" }),
-    );
-    expect(screen.queryByRole("group", { name: "Thread context" })).toBeNull();
-    expect(
-      screen.getByLabelText("Transcript centered min width").textContent,
-    ).toBe("none");
-
-    act(() => {
-      setPluginSlotRegistrations(
-        "first",
-        makePluginRegistrationSet({
-          threadContextCardRows: [
-            { id: "branch", group: "3_git", component: section("Branch") },
-          ],
-        }),
-      );
+    renderPane({
+      store,
+      paneWidth: 1200,
+      threadIds: ["thr_1", "thr_2"],
+      core: coreItems(Empty, Empty),
     });
-    expect(screen.queryByRole("group", { name: "Thread context" })).toBeNull();
-    expect(
-      screen.getByLabelText("Transcript centered min width").textContent,
-    ).toBe("none");
+    act(() => store.set(threadContextCardPinnedAtom, false));
+    expect(shownCards()).toBe(0);
 
-    fireEvent.click(screen.getByRole("button", { name: "Pin thread context" }));
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Pin thread context" })[0]!,
+    );
+    expect(store.get(threadContextCardPinnedAtom)).toBe(false);
+    expect(centeredMinWidths()).toEqual(["1384", "none"]);
     expect(
       screen.getByRole("group", { name: "Thread context" }).textContent,
-    ).toContain("Branch for thr_1");
-    expect(
-      screen.getByLabelText("Transcript centered min width").textContent,
-    ).toBe("1384");
+    ).toContain("Nothing to show yet");
+
+    act(() => store.set(threadContextCardPinnedAtom, true));
+    expect(centeredMinWidths()).toEqual(["1384", "1384"]);
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Unpin thread context" })[1]!,
+    );
+    expect(store.get(threadContextCardPinnedAtom)).toBe(true);
+    expect(centeredMinWidths()).toEqual(["1384", "none"]);
+  });
+
+  it("changes the synced pin from the header when the card has content", () => {
+    const store = createStore();
+    renderPane({ store, paneWidth: 1200, threadIds: ["thr_1", "thr_2"] });
+    expect(centeredMinWidths()).toEqual(["1384", "1384"]);
+
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Unpin thread context" })[0]!,
+    );
+    expect(store.get(threadContextCardPinnedAtom)).toBe(false);
+    expect(centeredMinWidths()).toEqual(["none", "none"]);
+    expect(shownCards()).toBe(0);
+  });
+
+  it("reserves nothing until the saved pin is known, so a late unpinned preference moves nothing", () => {
+    const store = createStore();
+    const queryClient = new QueryClient();
+    startUiPreferencesSync({ queryClient, store });
+    renderPane({ store, paneWidth: 1200, pinKnown: false });
+    expect(centeredMinWidths()).toEqual(["none"]);
+    expect(shownCards()).toBe(0);
+
+    act(() => reconcileUiPreferences(prefsWithPinned(false)));
+    expect(centeredMinWidths()).toEqual(["none"]);
+    expect(shownCards()).toBe(0);
+    expect(window.localStorage.getItem("bb.threadContextCard.pinned")).toBe(
+      "false",
+    );
+  });
+
+  it("lays out from the pin saved on this device before the server answers", () => {
+    window.localStorage.setItem("bb.threadContextCard.pinned", "true");
+    const store = createStore();
+    const queryClient = new QueryClient();
+    startUiPreferencesSync({ queryClient, store });
+    renderPane({ store, paneWidth: 1200, pinKnown: false });
+    expect(centeredMinWidths()).toEqual(["1384"]);
+
+    act(() => reconcileUiPreferences(prefsWithPinned(true)));
+    expect(centeredMinWidths()).toEqual(["1384"]);
+    cleanup();
+    resetUiPreferencesSyncForTest();
+
+    window.localStorage.setItem("bb.threadContextCard.pinned", "false");
+    const reloaded = createStore();
+    startUiPreferencesSync({ queryClient: new QueryClient(), store: reloaded });
+    renderPane({ store: reloaded, paneWidth: 1200, pinKnown: false });
+    expect(centeredMinWidths()).toEqual(["none"]);
+    act(() => reconcileUiPreferences(prefsWithPinned(false)));
+    expect(centeredMinWidths()).toEqual(["none"]);
+  });
+
+  it("remembers a default pin answered by the server for the next load", () => {
+    const store = createStore();
+    startUiPreferencesSync({ queryClient: new QueryClient(), store });
+    renderPane({ store, paneWidth: 1200, pinKnown: false });
+    const defaults = prefsWithPinned(true);
+    act(() =>
+      reconcileUiPreferences({
+        preferences: {
+          ...defaults.preferences,
+          "threadContextCard.pinned": { revision: 0, value: true },
+        },
+      }),
+    );
+    expect(centeredMinWidths()).toEqual(["1384"]);
+    cleanup();
+    resetUiPreferencesSyncForTest();
+
+    renderPane({ store: createStore(), paneWidth: 1200, pinKnown: false });
+    expect(centeredMinWidths()).toEqual(["1384"]);
   });
 
   it("lays out the card and the transcript clearance in the same frame as a resize", () => {
