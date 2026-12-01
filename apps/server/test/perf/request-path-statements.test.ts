@@ -60,9 +60,13 @@ function describeWorld(size: WorldSize): string {
   return `${size.historyTurns} turns, ${size.longTurnSteps}-step long turns, ${size.neighborThreads} other threads`;
 }
 
+interface StatementRecording {
+  executed: string[];
+  prepared: string[];
+}
+
 interface StatementCounter {
-  watch(database: Database.Database): void;
-  record(work: () => Promise<void>): Promise<string[]>;
+  record(work: () => Promise<void>): Promise<StatementRecording>;
 }
 
 interface SizedServer {
@@ -75,6 +79,7 @@ interface SizedServer {
 
 interface RequestPath {
   name: string;
+  expectedWarmPrepares?: number;
   linearStatements?: Partial<Record<AxisName, string>>;
   linearResponse?: Partial<Record<AxisName, string>>;
   run(server: SizedServer): Promise<void>;
@@ -82,9 +87,7 @@ interface RequestPath {
 
 const EXECUTE_METHODS = ["run", "get", "all", "iterate"] as const;
 const originalPrepare = Database.prototype.prepare;
-const statementObservers = new Set<
-  (database: Database.Database, sql: string) => void
->();
+const activeRecordings = new WeakMap<Database.Database, StatementRecording>();
 
 Database.prototype.prepare = function prepare(
   this: Database.Database,
@@ -92,6 +95,7 @@ Database.prototype.prepare = function prepare(
 ) {
   const statement = originalPrepare.call(this, source);
   const database = this;
+  activeRecordings.get(database)?.prepared.push(source);
   for (const method of EXECUTE_METHODS) {
     const original = statement[method].bind(statement) as (
       ...params: unknown[]
@@ -100,7 +104,7 @@ Database.prototype.prepare = function prepare(
       configurable: true,
       writable: true,
       value: (...params: unknown[]) => {
-        for (const observe of statementObservers) observe(database, source);
+        activeRecordings.get(database)?.executed.push(source);
         return original(...params);
       },
     });
@@ -108,33 +112,24 @@ Database.prototype.prepare = function prepare(
   return statement;
 } as typeof Database.prototype.prepare;
 
-function createStatementCounter(): StatementCounter {
-  let watched: Database.Database | null = null;
-  let statements: string[] | null = null;
-  statementObservers.add((database, sql) => {
-    if (statements !== null && database === watched) statements.push(sql);
-  });
+function createStatementCounter(database: Database.Database): StatementCounter {
   return {
-    watch(database) {
-      watched = database;
-    },
     async record(work) {
-      const recorded: string[] = [];
-      statements = recorded;
+      const recording: StatementRecording = { executed: [], prepared: [] };
+      activeRecordings.set(database, recording);
       try {
         await work();
       } finally {
-        statements = null;
+        activeRecordings.delete(database);
       }
-      return recorded;
+      return recording;
     },
   };
 }
 
 async function startSizedServer(size: WorldSize): Promise<SizedServer> {
-  const counter = createStatementCounter();
   const harness = await createTestAppHarness();
-  counter.watch(harness.db.$client);
+  const counter = createStatementCounter(harness.db.$client);
   const fixture = buildHistoryFixture(harness.db, {
     historyTurns: size.historyTurns,
     longTurnSteps: size.longTurnSteps,
@@ -398,6 +393,7 @@ function streamedIntoLiveTurn(server: SizedServer): HostDaemonEventEnvelope[] {
 const REQUEST_PATHS: readonly RequestPath[] = [
   {
     name: "thread list",
+    expectedWarmPrepares: 4,
     linearResponse: {
       "thread history":
         "Lists every thread, and the longer world has twice as many",
@@ -406,15 +402,18 @@ const REQUEST_PATHS: readonly RequestPath[] = [
   },
   {
     name: "thread detail",
+    expectedWarmPrepares: 2,
     run: (server) => get(server, `/threads/${server.fixture.threadId}`),
   },
   {
     name: "timeline open",
+    expectedWarmPrepares: 0,
     run: (server) =>
       get(server, `/threads/${server.fixture.threadId}/timeline`),
   },
   {
     name: "conversation outline",
+    expectedWarmPrepares: 1,
     linearResponse: {
       "thread history": "Lists every message in the thread",
       "turn size":
@@ -425,20 +424,24 @@ const REQUEST_PATHS: readonly RequestPath[] = [
   },
   {
     name: "thread context",
+    expectedWarmPrepares: 0,
     run: (server) => get(server, `/threads/${server.fixture.threadId}/context`),
   },
   {
     name: "head state",
+    expectedWarmPrepares: 7,
     run: (server) =>
       get(server, `/threads/${server.fixture.threadId}/head-state`),
   },
   {
     name: "queued messages",
+    expectedWarmPrepares: 0,
     run: (server) =>
       get(server, `/threads/${server.fixture.threadId}/queued-messages`),
   },
   {
     name: "oldest turn details",
+    expectedWarmPrepares: 0,
     linearResponse: { "turn size": "Returns every row of the turn" },
     run: (server) => {
       const turn = firstTurn(server);
@@ -455,6 +458,7 @@ const REQUEST_PATHS: readonly RequestPath[] = [
   },
   {
     name: "oldest message",
+    expectedWarmPrepares: 1,
     run: (server) =>
       get(
         server,
@@ -463,23 +467,28 @@ const REQUEST_PATHS: readonly RequestPath[] = [
   },
   {
     name: "thread search",
+    expectedWarmPrepares: 5,
     run: (server) => get(server, "/threads/search?query=failing%20build"),
   },
   {
     name: "thread count",
+    expectedWarmPrepares: 1,
     run: (server) => get(server, "/threads/count"),
   },
   {
     name: "running threads",
+    expectedWarmPrepares: 1,
     run: (server) => get(server, "/threads/running"),
   },
   {
     name: "prompt history",
+    expectedWarmPrepares: 1,
     run: (server) =>
       get(server, `/threads/${server.fixture.threadId}/prompt-history`),
   },
   {
     name: "oldest events page",
+    expectedWarmPrepares: 3,
     run: (server) => {
       const query = new URLSearchParams({
         afterSeq: "0",
@@ -492,11 +501,13 @@ const REQUEST_PATHS: readonly RequestPath[] = [
   },
   {
     name: "child summary",
+    expectedWarmPrepares: 4,
     run: (server) =>
       get(server, `/threads/${server.fixture.threadId}/child-summary`),
   },
   {
     name: "default execution options",
+    expectedWarmPrepares: 1,
     run: (server) =>
       get(
         server,
@@ -559,16 +570,19 @@ const REQUEST_PATHS: readonly RequestPath[] = [
   },
   {
     name: "live thread detail",
+    expectedWarmPrepares: 2,
     run: (server) =>
       get(server, `/threads/${server.fixture.liveTurn.threadId}`),
   },
   {
     name: "live timeline open",
+    expectedWarmPrepares: 0,
     run: (server) =>
       get(server, `/threads/${server.fixture.liveTurn.threadId}/timeline`),
   },
   {
     name: "live conversation outline",
+    expectedWarmPrepares: 1,
     linearResponse: {
       "turn size":
         "Lists every message, including the commentary in long turns",
@@ -581,16 +595,19 @@ const REQUEST_PATHS: readonly RequestPath[] = [
   },
   {
     name: "live thread context",
+    expectedWarmPrepares: 0,
     run: (server) =>
       get(server, `/threads/${server.fixture.liveTurn.threadId}/context`),
   },
   {
     name: "live head state",
+    expectedWarmPrepares: 8,
     run: (server) =>
       get(server, `/threads/${server.fixture.liveTurn.threadId}/head-state`),
   },
   {
     name: "live turn details",
+    expectedWarmPrepares: 0,
     linearResponse: { "turn size": "Returns every row of the turn" },
     run: (server) => {
       const { liveTurn } = server.fixture;
@@ -666,9 +683,13 @@ describe.each(GROWTH_AXES)("request path costs as $name grows", (axis) => {
     "$name runs a statement count and returns a response that do not grow",
     async (path) => {
       small.received.bytes = 0;
-      const smallStatements = await small.counter.record(() => path.run(small));
+      const { executed: smallStatements } = await small.counter.record(() =>
+        path.run(small),
+      );
       large.received.bytes = 0;
-      const largeStatements = await large.counter.record(() => path.run(large));
+      const { executed: largeStatements } = await large.counter.record(() =>
+        path.run(large),
+      );
       const summary = `${path.name}: ${smallStatements.length} statements and ${small.received.bytes} response bytes with ${describeWorld(axis.small)}, ${largeStatements.length} and ${large.received.bytes} with ${describeWorld(axis.large)}`;
       expect(largeStatements.length).toBeGreaterThan(0);
       if (path.linearResponse?.[axis.name] === undefined) {
@@ -691,7 +712,30 @@ describe.each(GROWTH_AXES)("request path costs as $name grows", (axis) => {
   );
 });
 
+describe("warm request prepares", () => {
+  let server: SizedServer;
+
+  beforeAll(async () => {
+    server = await startSizedServer(GROWTH_AXES[0].small);
+  }, FIXTURE_BUILD_TIMEOUT_MS);
+
+  afterAll(async () => {
+    await server.harness.cleanup();
+  });
+
+  it.each(
+    REQUEST_PATHS.filter((path) => path.expectedWarmPrepares !== undefined),
+  )("$name stays at its warm SQLite prepare baseline", async (path) => {
+    await path.run(server);
+    const warm = await server.counter.record(() => path.run(server));
+    expect(warm.executed.length).toBeGreaterThan(0);
+    expect(
+      warm.prepared.length,
+      warm.prepared.map((sql) => sql.trim().replace(/\s+/g, " ")).join("\n"),
+    ).toBe(path.expectedWarmPrepares);
+  });
+});
+
 afterAll(() => {
-  statementObservers.clear();
   Database.prototype.prepare = originalPrepare;
 });
