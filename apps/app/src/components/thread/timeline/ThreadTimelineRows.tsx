@@ -1552,6 +1552,16 @@ function DelegationRowBody({ row }: { row: TimelineViewDelegationWorkRow }) {
 
 export const PAST_ROW_DIM_CLASS_NAME = "opacity-40";
 
+const WARNING_ROW_ICON_STYLE: CSSProperties = { color: "var(--warning-text)" };
+
+function isWarningRow(row: ThreadTimelineViewRow): boolean {
+  return (
+    row.kind === "system" &&
+    row.systemKind === "operation" &&
+    (row.operationKind === "warning" || row.operationKind === "deprecation")
+  );
+}
+
 export function pastRowDimClassName({
   activeLatestBundleId,
   row,
@@ -1562,11 +1572,7 @@ export function pastRowDimClassName({
   }
   switch (row.kind) {
     case "system":
-      if (
-        row.systemKind === "operation" &&
-        (row.operationKind === "warning" || row.operationKind === "deprecation")
-      )
-        return undefined;
+      if (isWarningRow(row)) return undefined;
       return row.status === "completed" ? PAST_ROW_DIM_CLASS_NAME : undefined;
     case "work":
       return row.status === "completed" || row.status === "error"
@@ -1607,9 +1613,10 @@ function systemOperationLeadingIcon(
       return "CircleArrowShrink";
     case "context-clear":
       return "Clean";
-    case "generic":
     case "warning":
     case "deprecation":
+      return "AlertTriangle";
+    case "generic":
     case "provider-unhandled":
       return undefined;
     default:
@@ -1636,6 +1643,9 @@ function leadingIconForRow(row: ThreadTimelineViewRow): IconName | undefined {
 function leadingIconStyleForRow(
   row: ThreadTimelineViewRow,
 ): CSSProperties | undefined {
+  if (isWarningRow(row)) {
+    return WARNING_ROW_ICON_STYLE;
+  }
   if (row.kind !== "work") {
     return undefined;
   }

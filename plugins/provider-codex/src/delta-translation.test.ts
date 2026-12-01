@@ -1746,29 +1746,66 @@ describe("codex error and warning translation", () => {
     );
   });
 
-  it("ignores MCP startup status updates", () => {
+  it("warns once per server when an MCP server needs sign-in and ignores other startup states", () => {
     const harness = createHarness();
-    const failedEvents = harness.translate({
-      jsonrpc: "2.0",
-      method: "mcpServer/startupStatus/updated",
-      params: {
+    const startup = (params: Record<string, unknown>) =>
+      harness.translate({
+        jsonrpc: "2.0",
+        method: "mcpServer/startupStatus/updated",
+        params,
+      });
+    const reauthFailure = {
+      name: "linear",
+      status: "failed",
+      error: "MCP client for `linear` failed to start: Auth required",
+      failureReason: "reauthenticationRequired",
+    };
+
+    expect(
+      startup({
         name: "codex_apps",
         status: "failed",
         error: "MCP client failed to start",
-      },
-    });
-    const readyEvents = harness.translate({
-      jsonrpc: "2.0",
-      method: "mcpServer/startupStatus/updated",
-      params: {
-        name: "codex_apps",
-        status: "ready",
-        error: null,
-      },
-    });
+      }),
+    ).toEqual([]);
+    expect(
+      startup({ name: "codex_apps", status: "ready", error: null }),
+    ).toEqual([]);
 
-    expect(failedEvents).toEqual([]);
-    expect(readyEvents).toEqual([]);
+    expect(startup(reauthFailure)).toContainEqual(
+      expect.objectContaining({
+        type: "provider/warning",
+        category: "general",
+        summary: 'MCP server "linear" needs you to sign in again',
+        details:
+          "Run codex mcp login linear on the machine running this thread, then send a message.",
+        mcpSignIn: { server: "linear" },
+      }),
+    );
+    expect(startup(reauthFailure)).toEqual([]);
+
+    expect(
+      startup({
+        name: "notion",
+        status: "failed",
+        error: "Auth required. Run `codex mcp login notion` to authenticate.",
+      }),
+    ).toContainEqual(
+      expect.objectContaining({
+        type: "provider/warning",
+        mcpSignIn: { server: "notion" },
+      }),
+    );
+
+    expect(startup({ name: "linear", status: "ready", error: null })).toEqual(
+      [],
+    );
+    expect(startup(reauthFailure)).toContainEqual(
+      expect.objectContaining({
+        type: "provider/warning",
+        mcpSignIn: { server: "linear" },
+      }),
+    );
   });
 });
 

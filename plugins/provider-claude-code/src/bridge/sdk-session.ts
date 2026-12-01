@@ -3,6 +3,7 @@ import {
   query,
   type CanUseTool,
   type McpSdkServerConfigWithInstance,
+  type McpServerStatus,
   type Options,
   type Query,
   type Settings,
@@ -204,6 +205,10 @@ export class SdkSession {
 
   async supportedCommands(): Promise<SlashCommand[]> {
     return this.query ? this.query.supportedCommands() : [];
+  }
+
+  async mcpServerStatus(): Promise<McpServerStatus[]> {
+    return this.query ? this.query.mcpServerStatus() : [];
   }
 
   async stopTask(taskId: string): Promise<void> {
