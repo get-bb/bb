@@ -23,8 +23,14 @@ What lives here:
   `extension_ui_request` lines, the bridge forwards each dialog as a
   `provider-pi/extension-ui` interaction request, and the plugin's pending
   interaction renderer (`app.tsx`) shows it and returns the answer to pi.
-  Fire-and-forget requests (`notify`, `setStatus`, `setWidget`, `setTitle`,
-  `set_editor_text`) are accepted and dropped. A dialog left pending when the
+  `ctx.ui.setStatus` entries become the thread's `provider-pi/extension-status`
+  extension state: the bridge keeps each session's entries, strips terminal
+  escapes, sorts them by key like pi's footer, skips unchanged snapshots and
+  publishes at most one snapshot every 3 seconds. The plugin's composer banner
+  shows them joined with ` · `. A closed session's last snapshot stays visible
+  until the next session publishes its first one. Other fire-and-forget
+  requests (`notify`, `setWidget`, `setTitle`, `set_editor_text`) are accepted
+  and dropped. A dialog left pending when the
   session closes is answered cancelled. Requests that fail validation are
   answered cancelled, never forwarded. Select answers must match an offered
   option. Helper sessions without a dialog handler automatically cancel dialogs

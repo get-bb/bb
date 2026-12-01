@@ -293,7 +293,7 @@ async function closeThreadSession(args: {
   }
   threadSession.closing = true;
   resolvePendingToolCalls(threadSession, args.message);
-  extensionUi.cancelPendingForScope(threadSession);
+  extensionUi.closeScope(threadSession);
   const closePromise = Promise.resolve()
     .then(() =>
       threadSession.session.closeGracefully(THREAD_STOP_CLOSE_TIMEOUT_MS),
@@ -794,7 +794,7 @@ function retireReplacedPiChild(replaced: ThreadSession): void {
     replaced,
     "Pi thread session replaced while tool call was pending",
   );
-  extensionUi.cancelPendingForScope(replaced);
+  extensionUi.closeScope(replaced);
   void replaced.session
     .closeGracefully(THREAD_STOP_CLOSE_TIMEOUT_MS)
     .catch(() => undefined);

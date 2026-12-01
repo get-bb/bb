@@ -491,6 +491,9 @@ async function runPrompt(text) {
       "setTitle",
       "set_editor_text",
     ].includes(spec.method);
+    if (fireAndForget) {
+      send({ type: "extension_ui_request", id: uiId, ...spec });
+    }
     const response = fireAndForget
       ? null
       : await new Promise((resolve) => {

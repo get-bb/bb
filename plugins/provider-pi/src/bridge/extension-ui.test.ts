@@ -165,6 +165,31 @@ it("cancels a pending dialog when the thread is stopped mid-prompt", async () =>
   vi.unstubAllEnvs();
 }, 90_000);
 
+it("publishes a Pi extension status as thread extension state (#8476)", async () => {
+  const threadId = "thr_ui_status";
+  const providerThreadId = await startThread(threadId);
+  turnStart(
+    threadId,
+    providerThreadId,
+    '/ui {"method":"setStatus","statusKey":"lsp","statusText":"LSP Active: typescript"}',
+  );
+  await harness.waitForDelta(
+    threadId,
+    (delta) => delta.kind === "extension.state",
+  );
+  expect(
+    harness.deltasOf(threadId).filter((delta) => delta.kind === "extension.state"),
+  ).toEqual([
+    {
+      kind: "extension.state",
+      extensionKind: "provider-pi/extension-status",
+      payload: {
+        statuses: [{ key: "lsp", text: "LSP Active: typescript" }],
+      },
+    },
+  ]);
+}, 90_000);
+
 it("drops fire-and-forget extension ui requests without a runtime round trip", async () => {
   const threadId = "thr_ui_notify";
   const providerThreadId = await startThread(threadId);

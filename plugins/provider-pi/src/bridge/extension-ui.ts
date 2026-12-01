@@ -4,22 +4,29 @@ import {
   type ThreadDelta,
   type UnansweredInteractionCause,
 } from "@get-bb/plugin-sdk/provider-bridge";
+import { stripVTControlCharacters } from "node:util";
 import type { z } from "zod";
 import {
+  PI_EXTENSION_STATUS_KIND,
+  PI_EXTENSION_STATUS_MAX_ENTRIES,
+  PI_EXTENSION_STATUS_MAX_TEXT_LENGTH,
   PI_EXTENSION_UI_KIND,
+  piExtensionStatusRequestSchema,
   piExtensionUiPayloadDataSchema,
   piExtensionUiRequestSchema,
   piExtensionUiResolutionSchema,
   resolveExtensionUiResponseFields,
   type InteractionUiRequest,
+  type PiExtensionStatusState,
   type PiExtensionUiRequest,
   type PiExtensionUiResponseFields,
   type RuntimeInteractionUiResponse,
 } from "../extension-ui-contract.js";
 
+export const EXTENSION_STATUS_FLUSH_INTERVAL_MS = 3_000;
+
 const FIRE_AND_FORGET_METHODS = new Set([
   "notify",
-  "setStatus",
   "setWidget",
   "setTitle",
   "set_editor_text",
@@ -34,6 +41,14 @@ interface PendingExtensionUiRequest {
     requestId: string | number,
     fields: PiExtensionUiResponseFields,
   ) => void;
+}
+
+interface ScopeExtensionStatuses {
+  threadId: string;
+  statuses: Map<string, string>;
+  sent: string | null;
+  sentAt: number;
+  flushTimer: ReturnType<typeof setTimeout> | null;
 }
 
 export interface ExtensionUiCoordinatorOptions {
@@ -56,7 +71,7 @@ export interface HandleExtensionUiRequestArgs {
 export interface ExtensionUiCoordinator {
   handle(args: HandleExtensionUiRequestArgs): void;
   handleRuntimeResponse(response: RuntimeInteractionUiResponse): boolean;
-  cancelPendingForScope(scope: object): void;
+  closeScope(scope: object): void;
 }
 
 function rawMethod(request: Record<string, unknown>): unknown {
@@ -86,6 +101,20 @@ function cardTitle(title: string): string {
   return `${shortened.trimEnd()}…`;
 }
 
+function statusText(raw: string | undefined): string {
+  if (raw === undefined) return "";
+  const text = stripVTControlCharacters(raw)
+    .replaceAll(/\p{Cc}/gu, " ")
+    .replaceAll(/ +/g, " ")
+    .trim();
+  const codePoints = Array.from(text);
+  if (codePoints.length <= PI_EXTENSION_STATUS_MAX_TEXT_LENGTH) return text;
+  return `${codePoints
+    .slice(0, PI_EXTENSION_STATUS_MAX_TEXT_LENGTH - 1)
+    .join("")
+    .trimEnd()}…`;
+}
+
 function firstIssue(error: z.ZodError): string {
   const issue = error.issues[0];
   if (issue === undefined) return "the dialog request is invalid";
@@ -97,7 +126,67 @@ export function createExtensionUiCoordinator(
   options: ExtensionUiCoordinatorOptions,
 ): ExtensionUiCoordinator {
   const pending = new Map<string, PendingExtensionUiRequest>();
+  const scopeStatuses = new Map<object, ScopeExtensionStatuses>();
   let nextRequestId = 0;
+
+  function flushStatuses(entry: ScopeExtensionStatuses): void {
+    entry.flushTimer = null;
+    const state: PiExtensionStatusState = {
+      statuses: [...entry.statuses]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([key, text]) => ({ key, text })),
+    };
+    const serialized = JSON.stringify(state);
+    if (serialized === entry.sent) return;
+    entry.sent = serialized;
+    entry.sentAt = Date.now();
+    options.sendThreadDeltas(entry.threadId, [
+      {
+        kind: "extension.state",
+        extensionKind: PI_EXTENSION_STATUS_KIND,
+        payload: state,
+      },
+    ]);
+  }
+
+  function setStatus(
+    scope: object,
+    threadId: string,
+    request: Record<string, unknown>,
+  ): void {
+    const parsed = piExtensionStatusRequestSchema.safeParse(request);
+    if (!parsed.success) return;
+    let entry = scopeStatuses.get(scope);
+    if (entry === undefined) {
+      entry = {
+        threadId,
+        statuses: new Map(),
+        sent: null,
+        sentAt: Number.NEGATIVE_INFINITY,
+        flushTimer: null,
+      };
+      scopeStatuses.set(scope, entry);
+    }
+    const key = parsed.data.statusKey;
+    const text = statusText(parsed.data.statusText);
+    if (text === "") {
+      entry.statuses.delete(key);
+    } else if (
+      entry.statuses.has(key) ||
+      entry.statuses.size < PI_EXTENSION_STATUS_MAX_ENTRIES
+    ) {
+      entry.statuses.set(key, text);
+    }
+    if (entry.flushTimer !== null) return;
+    const flushing = entry;
+    flushing.flushTimer = setTimeout(
+      () => flushStatuses(flushing),
+      Math.max(
+        0,
+        flushing.sentAt + EXTENSION_STATUS_FLUSH_INTERVAL_MS - Date.now(),
+      ),
+    );
+  }
 
   function cancelWithoutUser(args: {
     threadId: string;
@@ -138,7 +227,12 @@ export function createExtensionUiCoordinator(
 
   return {
     handle(args) {
-      if (FIRE_AND_FORGET_METHODS.has(String(rawMethod(args.request)))) {
+      const method = String(rawMethod(args.request));
+      if (method === "setStatus") {
+        setStatus(args.scope, args.threadId, args.request);
+        return;
+      }
+      if (FIRE_AND_FORGET_METHODS.has(method)) {
         return;
       }
       const parsed = piExtensionUiRequestSchema.safeParse(args.request);
@@ -255,7 +349,15 @@ export function createExtensionUiCoordinator(
       return true;
     },
 
-    cancelPendingForScope(scope) {
+    closeScope(scope) {
+      const statuses = scopeStatuses.get(scope);
+      if (statuses !== undefined) {
+        scopeStatuses.delete(scope);
+        if (statuses.flushTimer !== null) {
+          clearTimeout(statuses.flushTimer);
+          flushStatuses(statuses);
+        }
+      }
       for (const [interactionId, entry] of [...pending]) {
         if (entry.scope !== scope) {
           continue;

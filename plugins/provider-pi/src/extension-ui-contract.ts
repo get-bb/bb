@@ -19,6 +19,45 @@ const boundedText = (max: number) => z.string().max(max);
 
 export const PI_EXTENSION_UI_MAX_OPTIONS = 64;
 
+export const PI_EXTENSION_STATUS_KIND_NAME = "extension-status";
+
+export const PI_EXTENSION_STATUS_KIND = `${PI_PLUGIN_ID}/${PI_EXTENSION_STATUS_KIND_NAME}`;
+
+export const PI_EXTENSION_STATUS_MAX_ENTRIES = 32;
+
+export const PI_EXTENSION_STATUS_MAX_KEY_LENGTH = 256;
+
+export const PI_EXTENSION_STATUS_MAX_TEXT_LENGTH = 512;
+
+export const piExtensionStatusRequestSchema = z.object({
+  method: z.literal("setStatus"),
+  statusKey: z.string().min(1).max(PI_EXTENSION_STATUS_MAX_KEY_LENGTH),
+  statusText: z.string().optional(),
+});
+
+export type PiExtensionStatusRequest = z.infer<
+  typeof piExtensionStatusRequestSchema
+>;
+
+export const piExtensionStatusStateSchema = z.object({
+  statuses: z
+    .array(
+      z.object({
+        key: z.string().min(1).max(PI_EXTENSION_STATUS_MAX_KEY_LENGTH),
+        text: z.string().min(1).max(PI_EXTENSION_STATUS_MAX_TEXT_LENGTH),
+      }),
+    )
+    .max(PI_EXTENSION_STATUS_MAX_ENTRIES),
+});
+
+export type PiExtensionStatusState = z.infer<
+  typeof piExtensionStatusStateSchema
+>;
+
+export const piExtensionKinds = {
+  [PI_EXTENSION_STATUS_KIND_NAME]: { state: piExtensionStatusStateSchema },
+} as const;
+
 const baseExtensionUiRequestSchema = z.object({
   id: z.union([z.string(), z.number()]),
   method: dialogMethodSchema,

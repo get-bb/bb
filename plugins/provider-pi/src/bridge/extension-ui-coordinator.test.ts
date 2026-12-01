@@ -4,7 +4,11 @@ import type {
   InteractionUiRequest,
   PiExtensionUiResponseFields,
 } from "../extension-ui-contract.js";
-import { createExtensionUiCoordinator } from "./extension-ui.js";
+import type { ThreadDelta } from "@get-bb/plugin-sdk/provider-bridge";
+import {
+  EXTENSION_STATUS_FLUSH_INTERVAL_MS,
+  createExtensionUiCoordinator,
+} from "./extension-ui.js";
 
 function forward(title: string, extra: { timeout?: number } = {}) {
   const sent: InteractionUiRequest[] = [];
@@ -99,8 +103,149 @@ it("withdraws the card when the Pi session closes", () => {
   const { cancelled, coordinator, scope, sent, responses } =
     forward("Continue?");
 
-  coordinator.cancelPendingForScope(scope);
+  coordinator.closeScope(scope);
 
   expect(cancelled).toEqual([sent[0]!.id]);
   expect(responses).toEqual([{ cancelled: true }]);
+});
+
+function statusCoordinator() {
+  const published: unknown[] = [];
+  const coordinator = createExtensionUiCoordinator({
+    sendInteractionRequest: () => {},
+    sendThreadDeltas: (threadId, deltas: ThreadDelta[]) => {
+      for (const delta of deltas) {
+        expect(threadId).toBe("thr_status");
+        expect(delta).toMatchObject({
+          kind: "extension.state",
+          extensionKind: "provider-pi/extension-status",
+        });
+        if (delta.kind === "extension.state") published.push(delta.payload);
+      }
+    },
+    sendRequestCancelled: () => {},
+  });
+  const setStatus = (
+    scope: object,
+    statusKey: string,
+    statusText?: string,
+  ) =>
+    coordinator.handle({
+      scope,
+      request: {
+        type: "extension_ui_request",
+        id: `status-${statusKey}`,
+        method: "setStatus",
+        statusKey,
+        ...(statusText === undefined ? {} : { statusText }),
+      },
+      threadId: "thr_status",
+      providerThreadId: "pi_status",
+      respond: () => {
+        throw new Error("setStatus must not be answered");
+      },
+    });
+  return { coordinator, published, setStatus };
+}
+
+it("publishes one sorted snapshot for a burst of statuses and clears a key on undefined text", () => {
+  vi.useFakeTimers();
+  const { published, setStatus } = statusCoordinator();
+  const scope = {};
+
+  setStatus(scope, "pkgs", "16 pkgs");
+  setStatus(scope, "lsp", "LSP Active: typescript");
+  setStatus(scope, "timer", "1 hour");
+  vi.advanceTimersByTime(0);
+  expect(published).toEqual([
+    {
+      statuses: [
+        { key: "lsp", text: "LSP Active: typescript" },
+        { key: "pkgs", text: "16 pkgs" },
+        { key: "timer", text: "1 hour" },
+      ],
+    },
+  ]);
+
+  setStatus(scope, "timer");
+  vi.advanceTimersByTime(EXTENSION_STATUS_FLUSH_INTERVAL_MS);
+  expect(published.at(-1)).toEqual({
+    statuses: [
+      { key: "lsp", text: "LSP Active: typescript" },
+      { key: "pkgs", text: "16 pkgs" },
+    ],
+  });
+});
+
+it("publishes a ticking status at most once per interval and skips unchanged snapshots", () => {
+  vi.useFakeTimers();
+  const { published, setStatus } = statusCoordinator();
+  const scope = {};
+
+  setStatus(scope, "timer", "1s");
+  vi.advanceTimersByTime(0);
+  for (let second = 2; second <= 5; second += 1) {
+    setStatus(scope, "timer", `${second}s`);
+    vi.advanceTimersByTime(1_000);
+  }
+  expect(published).toEqual([
+    { statuses: [{ key: "timer", text: "1s" }] },
+    { statuses: [{ key: "timer", text: "4s" }] },
+  ]);
+
+  setStatus(scope, "timer", "6s");
+  setStatus(scope, "timer", "4s");
+  vi.advanceTimersByTime(EXTENSION_STATUS_FLUSH_INTERVAL_MS);
+  setStatus(scope, "timer", "4s");
+  vi.advanceTimersByTime(EXTENSION_STATUS_FLUSH_INTERVAL_MS);
+  expect(published).toHaveLength(2);
+});
+
+it("strips terminal escapes and control characters and ignores blank or malformed statuses", () => {
+  vi.useFakeTimers();
+  const { coordinator, published, setStatus } = statusCoordinator();
+  const scope = {};
+
+  setStatus(scope, "lsp", "\u001b[32mLSP\u001b[0m\nActive\t ok ");
+  setStatus(scope, "blank", " \u001b[0m ");
+  coordinator.handle({
+    scope,
+    request: { method: "setStatus", statusKey: 7, statusText: "bad" },
+    threadId: "thr_status",
+    providerThreadId: "pi_status",
+    respond: () => {},
+  });
+  vi.advanceTimersByTime(0);
+
+  expect(published).toEqual([
+    { statuses: [{ key: "lsp", text: "LSP Active ok" }] },
+  ]);
+});
+
+it("flushes a pending status when the session closes and starts the next session's snapshot fresh", () => {
+  vi.useFakeTimers();
+  const { coordinator, published, setStatus } = statusCoordinator();
+  const first = {};
+
+  setStatus(first, "lsp", "LSP Active");
+  setStatus(first, "old", "Only in the first session");
+  vi.advanceTimersByTime(0);
+  setStatus(first, "lsp", "LSP Stopped");
+  coordinator.closeScope(first);
+  expect(published.at(-1)).toEqual({
+    statuses: [
+      { key: "lsp", text: "LSP Stopped" },
+      { key: "old", text: "Only in the first session" },
+    ],
+  });
+
+  vi.advanceTimersByTime(EXTENSION_STATUS_FLUSH_INTERVAL_MS);
+  expect(published).toHaveLength(2);
+
+  const second = {};
+  setStatus(second, "lsp", "LSP Active");
+  vi.advanceTimersByTime(0);
+  expect(published.at(-1)).toEqual({
+    statuses: [{ key: "lsp", text: "LSP Active" }],
+  });
 });

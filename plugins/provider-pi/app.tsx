@@ -1,12 +1,16 @@
 import { useMemo, useState, type FormEvent } from "react";
 import {
   definePluginApp,
+  experimental_useThreadExtensionState,
+  useComposer,
   type PluginPendingInteractionProps,
 } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
 import { QuestionForm } from "@/components/ui/question-form";
 import {
+  PI_EXTENSION_STATUS_KIND_NAME,
   PI_EXTENSION_UI_RENDERER_ID,
+  piExtensionStatusStateSchema,
   piExtensionUiPayloadDataSchema,
   type PiExtensionUiPayloadData,
 } from "./src/extension-ui-contract.js";
@@ -185,9 +189,41 @@ function ExtensionUiInteraction({
   );
 }
 
+function ExtensionStatusLine({ threadId }: { threadId: string }) {
+  const state = piExtensionStatusStateSchema.safeParse(
+    experimental_useThreadExtensionState(
+      threadId,
+      PI_EXTENSION_STATUS_KIND_NAME,
+    ),
+  );
+  if (!state.success || state.data.statuses.length === 0) return null;
+  const line = state.data.statuses.map((status) => status.text).join(" · ");
+  return (
+    <output
+      aria-label="Pi extension status"
+      title={line}
+      className="block truncate px-3 py-1.5 text-xs text-muted-foreground"
+    >
+      {line}
+    </output>
+  );
+}
+
+function ExtensionStatusBanner() {
+  const { scope } = useComposer();
+  return scope.kind === "thread" ? (
+    <ExtensionStatusLine threadId={scope.threadId} />
+  ) : null;
+}
+
 export default definePluginApp((app) => {
   app.slots.pendingInteraction({
     id: PI_EXTENSION_UI_RENDERER_ID,
     component: ExtensionUiInteraction,
+  });
+  app.composer.customize({
+    id: "extension-status",
+    scopes: ["thread"],
+    banners: [{ id: "extension-status", component: ExtensionStatusBanner }],
   });
 });

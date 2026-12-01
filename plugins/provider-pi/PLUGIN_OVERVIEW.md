@@ -6,6 +6,7 @@ Start a thread, pick Pi, and let the Pi coding agent work in your repository fro
 - Checkpoint forks and manual compaction.
 - Pi skills from your home directory and project, listed next to bb skills.
 - Health and install status on each host, with an install or update action.
+- Status lines from your Pi extensions (`ctx.ui.setStatus`) above the composer, as in Pi's own footer.
 
 ## How it works
 
