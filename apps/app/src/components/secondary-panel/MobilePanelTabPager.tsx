@@ -18,6 +18,7 @@ import {
 } from "@bb/shared-ui/lib/gesture-physics";
 import { observeSharedResize } from "@bb/shared-ui/lib/shared-resize-observer";
 import { playGestureCommitHaptic } from "@/components/ui/gesture-dom";
+import { claimPageGesture } from "@/components/ui/page-gesture-owner";
 import { TabPill } from "@/components/ui/tab-pill";
 import { MACOS_APP_REGION_NO_DRAG_CLASS } from "@/lib/bb-desktop";
 import { PANEL_TAB_CONTROL_CLASS } from "./panelChromeClasses";
@@ -158,6 +159,7 @@ export function MobilePanelTabPager({
         return;
       }
       drag.paging = true;
+      claimPageGesture();
       setIsPaging(true);
     }
     trackPage(drag);
