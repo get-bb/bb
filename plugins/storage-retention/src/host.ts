@@ -19,7 +19,7 @@ import {
 } from "./git-worktrees.js";
 import { measureDiskUsage } from "./disk-usage.js";
 import { isFsErrorWithCode } from "./fs-errors.js";
-import { removeTree } from "./remove-tree.js";
+import { removeTree } from "bb-environment-provider-host/remove-tree";
 
 const STORAGE_ENTRY = /^(thr_[a-zA-Z0-9]+|\.bb-trash-[a-zA-Z0-9_-]+)$/;
 

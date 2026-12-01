@@ -1088,7 +1088,11 @@ export function ModelReasoningPicker({
         <ResetBrowseStateOnContentUnmount onReset={resetBrowseState} />
         {handoffMode ? <HandoffModeHeader onBack={exitHandoffMode} /> : null}
         {showProviderTabs ? (
-          <div className="flex shrink-0 items-center gap-0.5 border-b border-border bg-background px-2.5 pt-1">
+          <div
+            role="group"
+            aria-label="Providers"
+            className="flex shrink-0 items-center gap-0.5 border-b border-border bg-background px-2.5 pt-1"
+          >
             {providerOptions.map((provider) => {
               const TabIcon = provider.icon;
               const isActive = provider.value === activeProviderId;
@@ -1105,6 +1109,7 @@ export function ModelReasoningPicker({
                       ? `${provider.label} (current thread)`
                       : provider.label
                   }
+                  aria-pressed={isActive}
                   onMouseDown={(event) => event.preventDefault()}
                   onPointerEnter={() => prefetchProviderTab(provider.value)}
                   onFocus={() => prefetchProviderTab(provider.value)}

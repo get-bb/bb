@@ -1,9 +1,11 @@
 import {
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   realpath,
   rm,
+  rmdir,
   stat,
   writeFile,
 } from "node:fs/promises";
@@ -750,6 +752,35 @@ async function startChunkSlotsWithImports(
   }
 }
 
+async function removeChunksExcept(
+  chunkDir: string,
+  keep: ReadonlySet<string>,
+): Promise<void> {
+  let present: string[];
+  try {
+    present = await readdir(chunkDir);
+  } catch (error) {
+    if (isRecord(error) && error.code === "ENOENT") return;
+    throw error;
+  }
+  await Promise.all(
+    present
+      .filter((file) => !keep.has(file))
+      .map((file) =>
+        rm(join(chunkDir, file), { recursive: true, force: true }),
+      ),
+  );
+  if (keep.size > 0) return;
+  await rmdir(chunkDir).catch((error: unknown) => {
+    if (
+      isRecord(error) &&
+      (error.code === "ENOENT" || error.code === "ENOTEMPTY")
+    )
+      return;
+    throw error;
+  });
+}
+
 interface PluginAppBuildResult {
   jsPath: string;
   cssPath: string;
@@ -901,12 +932,18 @@ export async function buildPluginApp(
       ) + "\n",
     );
 
-    await rm(chunkDir, { recursive: true, force: true });
-    if (graph.chunks.length > 0)
-      await renameIntoPlace(stagedChunkDir, chunkDir);
+    const chunkFiles = await readdir(stagedChunkDir).catch((error: unknown) => {
+      if (isRecord(error) && error.code === "ENOENT") return [];
+      throw error;
+    });
+    if (chunkFiles.length > 0) await mkdir(chunkDir, { recursive: true });
+    for (const file of chunkFiles) {
+      await renameIntoPlace(join(stagedChunkDir, file), join(chunkDir, file));
+    }
     await renameIntoPlace(stagedJsPath, jsPath);
     await renameIntoPlace(stagedCssPath, cssPath);
     await renameIntoPlace(stagedMetaPath, metaPath);
+    await removeChunksExcept(chunkDir, new Set(chunkFiles));
     chunkPaths = graph.chunks.map((file) => join(distDir, file));
   } finally {
     await rm(stageDir, { recursive: true, force: true });

@@ -212,7 +212,7 @@ const hierarchyThreads: ThreadListEntry[] = [
   makeRecentThread({
     overrides: {
       id: "thr_mobile_grandchild",
-      providerId: "acp-cursor",
+      providerId: "acp-grok",
       parentThreadId: "thr_mobile_child_a",
       title: "Backfill folder migration tests",
       titleFallback: "Backfill folder migration tests",

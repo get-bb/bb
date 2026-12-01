@@ -122,6 +122,7 @@ describe("ComposerBox on a real iPadOS ProseMirror build", () => {
           origin: "user",
           description: null,
           argumentHint: null,
+          submitOnSelect: false,
         },
       ],
     });

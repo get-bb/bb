@@ -249,7 +249,15 @@ function command(
   description: string | null,
   argumentHint: string | null,
 ): ExperimentalComposerCommandSuggestion {
-  return { kind: "command", name, source, origin, description, argumentHint };
+  return {
+    kind: "command",
+    name,
+    source,
+    origin,
+    description,
+    argumentHint,
+    submitOnSelect: false,
+  };
 }
 
 const commandState: CommandMenuState = {

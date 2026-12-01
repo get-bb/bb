@@ -18,6 +18,7 @@ import {
   ne,
   notInArray,
   or,
+  placeholder,
   sql,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
@@ -52,6 +53,7 @@ import type {
   DbQueryConnection,
   DbTransaction,
 } from "../connection.js";
+import { prepareCachedQuery } from "../connection.js";
 import type { DbNotifier } from "../notifier.js";
 import {
   environments,
@@ -582,21 +584,26 @@ function requireClaimedQueuedThreadMessage(
   };
 }
 
-export function listQueuedThreadMessages(
-  db: DbQueryConnection,
-  threadId: string,
-): QueuedThreadMessageRow[] {
-  return db
+const prepareListQueuedThreadMessages = (db: DbQueryConnection) =>
+  db
     .select()
     .from(queuedThreadMessages)
     .where(
       and(
-        eq(queuedThreadMessages.threadId, threadId),
+        eq(queuedThreadMessages.threadId, placeholder("threadId")),
         liveQueuedThreadMessage(),
       ),
     )
     .orderBy(asc(queuedThreadMessages.sortKey), asc(queuedThreadMessages.id))
-    .all();
+    .prepare();
+
+export function listQueuedThreadMessages(
+  db: DbQueryConnection,
+  threadId: string,
+): QueuedThreadMessageRow[] {
+  return prepareCachedQuery(db, prepareListQueuedThreadMessages).all({
+    threadId,
+  });
 }
 
 export function getQueuedThreadStartMessage(
@@ -823,10 +830,40 @@ function applyPreservedLeadGroupAfterReorder(
   return changed ? listQueuedThreadMessages(db, threadId) : queuedMessages;
 }
 
+export type QueuedMessageThreadUnavailableReason = "archived" | "deleted";
+
+export class QueuedMessageThreadUnavailableError extends Error {
+  constructor(
+    readonly threadId: string,
+    readonly reason: QueuedMessageThreadUnavailableReason,
+  ) {
+    super(`Cannot queue a message on ${reason} thread ${threadId}`);
+    this.name = "QueuedMessageThreadUnavailableError";
+  }
+}
+
+function assertThreadAcceptsQueuedMessage(
+  tx: DbTransaction,
+  threadId: string,
+): void {
+  const thread = tx
+    .select({ archivedAt: threads.archivedAt, deletedAt: threads.deletedAt })
+    .from(threads)
+    .where(eq(threads.id, threadId))
+    .get();
+  if (!thread || thread.deletedAt !== null) {
+    throw new QueuedMessageThreadUnavailableError(threadId, "deleted");
+  }
+  if (thread.archivedAt !== null) {
+    throw new QueuedMessageThreadUnavailableError(threadId, "archived");
+  }
+}
+
 export function createQueuedThreadMessageInTransaction(
   tx: DbTransaction,
   input: CreateQueuedThreadMessageInput,
 ) {
+  assertThreadAcceptsQueuedMessage(tx, input.threadId);
   const now = Date.now();
   acquireProjectAttachmentOwnership(
     tx,
@@ -1190,22 +1227,27 @@ export function getQueuedThreadMessage(db: DbQueryConnection, id: string) {
   );
 }
 
+const prepareHasClaimedQueuedThreadMessages = (db: DbQueryConnection) =>
+  db
+    .select({ id: queuedThreadMessages.id })
+    .from(queuedThreadMessages)
+    .where(
+      and(
+        eq(queuedThreadMessages.threadId, placeholder("threadId")),
+        eq(queuedThreadMessages.state, "claimed"),
+      ),
+    )
+    .limit(1)
+    .prepare();
+
 export function hasClaimedQueuedThreadMessages(
   db: DbQueryConnection,
   threadId: string,
 ): boolean {
   return (
-    db
-      .select({ id: queuedThreadMessages.id })
-      .from(queuedThreadMessages)
-      .where(
-        and(
-          eq(queuedThreadMessages.threadId, threadId),
-          eq(queuedThreadMessages.state, "claimed"),
-        ),
-      )
-      .limit(1)
-      .get() !== undefined
+    prepareCachedQuery(db, prepareHasClaimedQueuedThreadMessages).get({
+      threadId,
+    }) !== undefined
   );
 }
 
@@ -1366,7 +1408,7 @@ function notSupersededQueuedThreadMessage() {
 
 function manuallyStoppedQueuePauseQuery(
   db: DbQueryConnection,
-  threadId: string | typeof threads.id,
+  threadId: string | typeof threads.id | ReturnType<typeof placeholder>,
 ) {
   const interruption = alias(events, "queue_pause_interruption");
   const laterInterruption = alias(events, "queue_pause_later_interruption");
@@ -1423,11 +1465,18 @@ function manuallyStoppedQueuePauseQuery(
     .limit(1);
 }
 
+const prepareIsThreadQueueAutoSendPaused = (db: DbQueryConnection) =>
+  manuallyStoppedQueuePauseQuery(db, placeholder("threadId")).prepare();
+
 export function isThreadQueueAutoSendPaused(
   db: DbQueryConnection,
   threadId: string,
 ): boolean {
-  return manuallyStoppedQueuePauseQuery(db, threadId).get() !== undefined;
+  return (
+    prepareCachedQuery(db, prepareIsThreadQueueAutoSendPaused).get({
+      threadId,
+    }) !== undefined
+  );
 }
 
 /**
@@ -2590,22 +2639,28 @@ export function listQueuedThreadMessagePluginWaitRefs(
  * thread predicate is what makes this selective, so no index on the extracted
  * kind is warranted.
  */
-export function listQueuedThreadMessagesWaitingOnKind(
-  db: DbQueryConnection,
-  args: ListQueuedThreadMessagesWaitingOnKindArgs,
-): QueuedThreadMessageRow[] {
-  return db
+const prepareListQueuedThreadMessagesWaitingOnKind = (db: DbQueryConnection) =>
+  db
     .select()
     .from(queuedThreadMessages)
     .where(
       and(
-        eq(queuedThreadMessages.threadId, args.threadId),
-        sql`json_extract(${queuedThreadMessages.waitingOn}, '$.kind') = ${args.kind}`,
+        eq(queuedThreadMessages.threadId, placeholder("threadId")),
+        sql`json_extract(${queuedThreadMessages.waitingOn}, '$.kind') = ${placeholder("kind")}`,
         automaticallyDrainableQueuedThreadMessage(),
       ),
     )
     .orderBy(asc(queuedThreadMessages.sortKey), asc(queuedThreadMessages.id))
-    .all();
+    .prepare();
+
+export function listQueuedThreadMessagesWaitingOnKind(
+  db: DbQueryConnection,
+  args: ListQueuedThreadMessagesWaitingOnKindArgs,
+): QueuedThreadMessageRow[] {
+  return prepareCachedQuery(
+    db,
+    prepareListQueuedThreadMessagesWaitingOnKind,
+  ).all({ threadId: args.threadId, kind: args.kind });
 }
 
 /**

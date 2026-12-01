@@ -34,6 +34,11 @@
       "types": "./src/progress.ts",
       "default": "./src/progress.ts"
     },
+    "./remove-tree": {
+      "source": "./src/remove-tree.ts",
+      "types": "./src/remove-tree.ts",
+      "default": "./src/remove-tree.ts"
+    },
     "./terminal-output": {
       "source": "./src/terminal-output.ts",
       "types": "./src/terminal-output.ts",

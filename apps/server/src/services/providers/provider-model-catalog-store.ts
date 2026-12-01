@@ -251,6 +251,7 @@ function keepDiscoveredReasoning(
           reasoningDiscovery: source.reasoningDiscovery,
           supportedReasoningEfforts: source.supportedReasoningEfforts,
           defaultReasoningEffort: source.defaultReasoningEffort,
+          supportedServiceTiers: source.supportedServiceTiers,
         };
   });
 }

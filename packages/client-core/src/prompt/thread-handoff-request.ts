@@ -189,6 +189,7 @@ export const THREAD_HANDOFF_COMMAND_SUGGESTION: ProviderCommandSuggestion = {
   origin: "builtin",
   description: "Hand off to a new thread",
   argumentHint: null,
+  submitOnSelect: true,
 };
 
 export function stripLeadingThreadHandoffCommand(

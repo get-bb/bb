@@ -1,69 +1,63 @@
 {
-  "acp-cursor/approval-allow": {
-    "events": 34,
+  "acp-grok/approval-allow": {
+    "events": 76,
     "rows": 2,
     "unhandled": 0,
     "grammarDrops": 0
   },
-  "acp-cursor/approval-deny": {
+  "acp-grok/approval-deny": {
+    "events": 39,
+    "rows": 3,
+    "unhandled": 0,
+    "grammarDrops": 0
+  },
+  "acp-grok/model-list": {
+    "events": 0,
+    "rows": 0,
+    "unhandled": 0,
+    "grammarDrops": 0
+  },
+  "acp-grok/resume": {
     "events": 32,
-    "rows": 2,
-    "unhandled": 0,
-    "grammarDrops": 0
-  },
-  "acp-cursor/fork": {
-    "events": 0,
-    "rows": 0,
-    "unhandled": 0,
-    "grammarDrops": 0
-  },
-  "acp-cursor/model-list": {
-    "events": 0,
-    "rows": 0,
-    "unhandled": 0,
-    "grammarDrops": 0
-  },
-  "acp-cursor/resume": {
-    "events": 26,
     "rows": 4,
     "unhandled": 0,
     "grammarDrops": 0
   },
-  "acp-cursor/steer": {
-    "events": 71,
+  "acp-grok/steer": {
+    "events": 227,
     "rows": 2,
     "unhandled": 0,
     "grammarDrops": 0
   },
-  "acp-cursor/stop-interrupt": {
-    "events": 44,
+  "acp-grok/stop-interrupt": {
+    "events": 85,
     "rows": 5,
     "unhandled": 0,
     "grammarDrops": 0
   },
-  "acp-cursor/subagent": {
-    "events": 53,
+  "acp-grok/subagent": {
+    "events": 104,
     "rows": 2,
     "unhandled": 0,
     "grammarDrops": 0
   },
-  "acp-cursor/turn-tools": {
-    "events": 101,
+  "acp-grok/turn-tools": {
+    "events": 68,
     "rows": 2,
     "unhandled": 0,
     "grammarDrops": 0
   },
-  "acp-cursor/user-question": {
-    "events": 29,
+  "acp-grok/user-question": {
+    "events": 57,
     "rows": 2,
     "unhandled": 0,
     "grammarDrops": 0
   },
-  "acp-cursor/web-search": {
-    "events": 54,
+  "acp-grok/web-search": {
+    "events": 80,
     "rows": 2,
     "unhandled": 0,
-    "grammarDrops": 0
+    "grammarDrops": 1
   },
   "claude-code/approval-allow": {
     "events": 14,

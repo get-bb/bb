@@ -36,7 +36,7 @@ const CLI_PATTERNS: Record<string, RegExp> = {
   codex: /codex.*app-server/,
   "claude-code": /claude/,
   pi: /\bpi\b|pi-coding-agent/,
-  "acp-cursor": /cursor-agent|\bagent\b.*acp|index\.js.*acp/,
+  "acp-grok": /\bgrok\b.*agent.*stdio|agent-host/,
   "acp-opencode": /opencode/,
 };
 

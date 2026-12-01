@@ -207,6 +207,7 @@ describe("public project command typeahead route", () => {
           origin: "project",
           description: "Review code from one shared source.",
           argumentHint: null,
+          submitOnSelect: false,
         });
         expect(stub.skillRequests[0]?.command).toMatchObject({
           includeAgentInstructions: false,
@@ -303,8 +304,8 @@ describe("public project command typeahead route", () => {
       expect(response.status).toBe(200);
       const body = commandListResponseSchema.parse(await readJson(response));
       expect(body.commands.map((command) => command.name)).toEqual([
-        "clear",
         "vendor:review",
+        "clear",
       ]);
       expect(stub.requests.map((request) => request.command)).toEqual([
         {
@@ -433,6 +434,7 @@ describe("public project command typeahead route", () => {
         origin: "user",
         description: "Synced remote skill",
         argumentHint: null,
+        submitOnSelect: false,
       });
       expect(stub.requests[0]?.command).toEqual({
         type: "host.list_commands",
@@ -482,25 +484,12 @@ describe("public project command typeahead route", () => {
       const body = commandListResponseSchema.parse(await readJson(response));
       expect(body.commands).toEqual([
         {
-          name: "clear",
-          source: "command",
-          origin: "builtin",
-          description: "Start fresh context in this thread",
-          argumentHint: null,
-        },
-        {
-          name: "compact",
-          source: "command",
-          origin: "builtin",
-          description: "Compact context",
-          argumentHint: null,
-        },
-        {
           name: "deploy",
           source: "skill",
           origin: "user",
           description: null,
           argumentHint: null,
+          submitOnSelect: false,
         },
         {
           name: "refactor",
@@ -508,6 +497,7 @@ describe("public project command typeahead route", () => {
           origin: "project",
           description: null,
           argumentHint: null,
+          submitOnSelect: false,
         },
         {
           name: "review",
@@ -515,6 +505,7 @@ describe("public project command typeahead route", () => {
           origin: "project",
           description: "Project review skill",
           argumentHint: "<path>",
+          submitOnSelect: false,
         },
         {
           name: "review",
@@ -522,6 +513,23 @@ describe("public project command typeahead route", () => {
           origin: "project",
           description: "Legacy review command",
           argumentHint: null,
+          submitOnSelect: false,
+        },
+        {
+          name: "clear",
+          source: "command",
+          origin: "builtin",
+          description: "Start fresh context in this thread",
+          argumentHint: null,
+          submitOnSelect: true,
+        },
+        {
+          name: "compact",
+          source: "command",
+          origin: "builtin",
+          description: "Compact context",
+          argumentHint: null,
+          submitOnSelect: true,
         },
       ]);
 
@@ -567,9 +575,9 @@ describe("public project command typeahead route", () => {
         expect(response.status).toBe(200);
         const body = commandListResponseSchema.parse(await readJson(response));
         expect(body.commands.map((command) => command.name)).toEqual([
+          "stories",
           "clear",
           "compact",
-          "stories",
         ]);
         expect(stub.requests[0]?.command).toEqual({
           type: "host.list_commands",
@@ -639,9 +647,9 @@ describe("public project command typeahead route", () => {
       expect(response.status).toBe(200);
       const body = commandListResponseSchema.parse(await readJson(response));
       expect(body.commands.map((command) => command.name)).toEqual([
+        "user-only",
         "clear",
         "compact",
-        "user-only",
       ]);
       expect(stub.requests[0]?.command).toEqual({
         type: "host.list_commands",
@@ -676,9 +684,9 @@ describe("public project command typeahead route", () => {
       expect(response.status).toBe(200);
       const body = commandListResponseSchema.parse(await readJson(response));
       expect(body.commands.map((command) => command.name)).toEqual([
+        "user-only",
         "clear",
         "compact",
-        "user-only",
       ]);
       expect(stub.requests[0]?.command).toEqual({
         type: "host.list_commands",
@@ -711,10 +719,10 @@ describe("public project command typeahead route", () => {
       expect(response.status).toBe(200);
       const body = commandListResponseSchema.parse(await readJson(response));
       expect(body.commands.map((command) => command.name)).toEqual([
+        "home-skill",
         "clear",
         "compact",
         "loop",
-        "home-skill",
       ]);
       expect(stub.requests[0]?.command).toEqual({
         type: "host.list_commands",
@@ -757,10 +765,10 @@ describe("public project command typeahead route", () => {
         clock += PROVIDER_LIVE_COMMANDS_FRESH_MS - 1;
         stub.commands = [skill("added-skill", "user")];
         expect(await listNames()).toEqual([
+          "added-skill",
           "clear",
           "compact",
           "loop",
-          "added-skill",
         ]);
         expect(stub.liveRequests).toHaveLength(1);
         stub.commands = [];

@@ -847,6 +847,32 @@ describe("plugin app runtime shim", () => {
     }
   });
 
+  it("lets concurrent builds of one plugin place the same chunks", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "bb-plugin-split-concurrent-"));
+    tempDirs.push(dir);
+    await writeSplitFixture(dir, true);
+    const toolchain = await testToolchain();
+
+    const builds = await Promise.all(
+      Array.from({ length: 6 }, () =>
+        buildPluginApp(dir, "0.9.0-test", toolchain),
+      ),
+    );
+
+    const meta = JSON.parse(await readFile(builds[0]!.metaPath, "utf8"));
+    expect(meta.chunks.length).toBeGreaterThan(0);
+    expect(
+      (await readdir(join(dir, "dist", "chunks")))
+        .map((file) => `chunks/${file}`)
+        .sort(),
+    ).toEqual(meta.chunks);
+    expect(
+      (await readdir(join(dir, "dist"))).filter((file) =>
+        file.startsWith(".stage-"),
+      ),
+    ).toEqual([]);
+  });
+
   it("removes the chunks of a previous build when a rebuild emits none", async () => {
     const dir = await mkdtemp(join(tmpdir(), "bb-plugin-split-rebuild-"));
     tempDirs.push(dir);

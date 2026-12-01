@@ -7,7 +7,7 @@ import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { isFsErrorWithCode } from "./fs-errors.js";
-import { removeTree } from "./remove-tree.js";
+import { removeTree } from "bb-environment-provider-host/remove-tree";
 import type { hostStorageContract } from "./host-contract.js";
 
 const launchRecordSchema = z.object({ repoRoot: z.string().min(1) });
