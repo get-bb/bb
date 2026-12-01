@@ -7,7 +7,11 @@ import {
   renderHook,
   screen,
 } from "@testing-library/react";
-import type { ComponentType, ReactNode } from "react";
+import {
+  useSyncExternalStore,
+  type ComponentType,
+  type ReactNode,
+} from "react";
 import { Provider as JotaiProvider, createStore } from "jotai";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -21,6 +25,7 @@ import {
 } from "@/lib/plugin-slots";
 import { CORE_PLUGIN_ID } from "@bb/domain";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
+import { registerLazyPart } from "@/lib/lazy-parts";
 import { ThreadContextCardRow } from "./ThreadContextCardRow";
 import { SurfaceInfoSection } from "./ThreadContextCardSection";
 import {
@@ -282,28 +287,65 @@ describe("thread context card", () => {
     ).toBe("false");
   });
 
-  it("shows an empty card from the header without changing the pin preference", async () => {
-    renderPane({
-      paneWidth: 1200,
-      core: coreItems(Empty, Empty),
-    });
-    expect(screen.queryByRole("group", { name: "Thread context" })).toBeNull();
-    expect(
-      screen.getByLabelText("Transcript centered min width").textContent,
-    ).toBe("none");
+  it("reserves the pinned card's space from the first render, before any row has content", () => {
+    let rowContent: string | null = null;
+    const listeners = new Set<() => void>();
+    function LateRow() {
+      const content = useSyncExternalStore(
+        (listener) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+        () => rowContent,
+      );
+      return content === null ? null : <p data-testid="section">{content}</p>;
+    }
+    renderPane({ paneWidth: 1200, core: coreItems(LateRow, Empty) });
+    const centeredMinWidth = () =>
+      screen.getByLabelText("Transcript centered min width").textContent;
 
-    fireEvent.click(screen.getByRole("button", { name: "Pin thread context" }));
+    expect(centeredMinWidth()).toBe("1384");
     expect(
       screen.getByRole("group", { name: "Thread context" }).textContent,
     ).toContain("Nothing to show yet");
+
+    act(() => {
+      rowContent = "Changes +2 -0";
+      for (const listener of listeners) listener();
+    });
+    expect(centeredMinWidth()).toBe("1384");
+    expect(screen.getByTestId("section").textContent).toBe("Changes +2 -0");
+  });
+
+  it("reserves the card's space and shows its header button while every item's code is still loading", () => {
+    function Pending() {
+      return <p data-testid="section">Loaded</p>;
+    }
+    registerLazyPart(Pending, {
+      load: () => new Promise<void>(() => {}),
+      isLoaded: () => false,
+    });
+    renderPane({ paneWidth: 1200, core: coreItems(Pending, Pending) });
+
     expect(
       screen.getByLabelText("Transcript centered min width").textContent,
     ).toBe("1384");
+    expect(
+      screen.getByRole("button", { name: "Unpin thread context" }),
+    ).toBeTruthy();
+    expect(screen.queryByTestId("section")).toBeNull();
+  });
 
+  it("keeps the transcript centered while the card is unpinned, and pins it from the header", () => {
+    const store = createStore();
+    renderPane({ store, paneWidth: 1200, core: coreItems(Empty, Empty) });
     fireEvent.click(
       screen.getByRole("button", { name: "Unpin thread context" }),
     );
     expect(screen.queryByRole("group", { name: "Thread context" })).toBeNull();
+    expect(
+      screen.getByLabelText("Transcript centered min width").textContent,
+    ).toBe("none");
 
     act(() => {
       setPluginSlotRegistrations(
@@ -315,10 +357,18 @@ describe("thread context card", () => {
         }),
       );
     });
+    expect(screen.queryByRole("group", { name: "Thread context" })).toBeNull();
     expect(
-      (await screen.findByRole("group", { name: "Thread context" }))
-        .textContent,
+      screen.getByLabelText("Transcript centered min width").textContent,
+    ).toBe("none");
+
+    fireEvent.click(screen.getByRole("button", { name: "Pin thread context" }));
+    expect(
+      screen.getByRole("group", { name: "Thread context" }).textContent,
     ).toContain("Branch for thr_1");
+    expect(
+      screen.getByLabelText("Transcript centered min width").textContent,
+    ).toBe("1384");
   });
 
   it("lays out the card and the transcript clearance in the same frame as a resize", () => {
