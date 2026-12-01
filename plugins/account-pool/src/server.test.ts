@@ -8003,7 +8003,7 @@ it("publishes pooled subscription usage without a display plugin and does not in
     observedAt: null,
     usage: {
       status: "error",
-      message: "Usage has not been observed for this account.",
+      message: "Couldn’t check usage for this account.",
     },
   });
   await expect(
@@ -8320,4 +8320,64 @@ describe("Account Pool nested proxy", () => {
     expect(allowed.status).toBe(200);
     expect(await allowed.json()).toEqual({ claude: true, codex: false });
   });
+});
+
+it("backs off usage checks the provider rate-limits and reports the failure until a check succeeds", async () => {
+  let now = Date.now();
+  let usage: Response | null = null;
+  const calls: string[] = [];
+  const weekly = (utilization: number) =>
+    Response.json({
+      seven_day: {
+        utilization,
+        resets_at: String(Math.floor(now / 1_000) + 86_400),
+      },
+    });
+  const fixture = await createFixture({
+    upstreamUrl: "https://upstream.example",
+    source: "oauth",
+    options: {
+      now: () => now,
+      usageUrl: "https://upstream.example/usage",
+      claudeLogin: async () =>
+        claudeCredentials({ expiresAt: now + 30 * 86_400_000 }),
+      fetch: async (input) => {
+        const url = new URL(String(input));
+        if (url.pathname !== "/usage") return Response.json({});
+        calls.push(url.pathname);
+        return usage ?? weekly(83);
+      },
+    },
+  });
+  const fetchUsage = async () =>
+    usageMeasurementSchema.parse(
+      await fixture.host.harness.behavior.callRpc(usageFetchMethod, {
+        resourceId: fixture.account.id,
+        refresh: true,
+      }),
+    ).usage;
+  const rateLimited = {
+    status: "error",
+    message: "Anthropic is rate-limiting usage checks for this account.",
+  };
+  expect(await fetchUsage()).toMatchObject({
+    status: "ok",
+    windows: [expect.objectContaining({ usedPercent: 83 })],
+  });
+  usage = Response.json(
+    { error: { type: "rate_limit_error" } },
+    { status: 429, headers: { "retry-after": "3000" } },
+  );
+  expect(await fetchUsage()).toMatchObject(rateLimited);
+  const rateLimitedCalls = calls.length;
+  now += 2_999_000;
+  expect(await fetchUsage()).toMatchObject(rateLimited);
+  expect(calls).toHaveLength(rateLimitedCalls);
+  now += 1_000;
+  usage = weekly(10);
+  expect(await fetchUsage()).toMatchObject({
+    status: "ok",
+    windows: [expect.objectContaining({ usedPercent: 10 })],
+  });
+  expect(calls).toHaveLength(rateLimitedCalls + 1);
 });

@@ -166,6 +166,7 @@ export class AccountPoolHub {
   private activeAccounts = new Map<PoolProvider, ActiveAccount>();
   private readonly usageRefreshes = new Map<string, Promise<void>>();
   private readonly lastUsageRefreshAt = new Map<string, number>();
+  private readonly usageFailures = new Map<string, number | null>();
   private readonly drainWaiters = new Set<() => void>();
 
   constructor(private readonly options: HubOptions) {}
@@ -377,6 +378,7 @@ export class AccountPoolHub {
     const now = this.options.now();
     const last = this.lastUsageRefreshAt.get(account.id);
     if (last !== undefined && now - last < minIntervalMs) return;
+    if ((this.usageFailures.get(account.id) ?? now) > now) return;
     this.lastUsageRefreshAt.set(account.id, now);
     const recover =
       recoverError && this.options.quotas.get(account.id).error !== null;
@@ -399,10 +401,23 @@ export class AccountPoolHub {
         fetch: this.options.fetch,
         now: this.options.now,
       })
-      .catch(() => undefined)
+      .then((result) => {
+        if (result.kind === "done") this.usageFailures.delete(account.id);
+        else this.usageFailures.set(account.id, result.retryAt);
+      })
+      .catch(() => {
+        this.usageFailures.set(account.id, null);
+      })
       .finally(() => this.usageRefreshes.delete(account.id));
     this.usageRefreshes.set(account.id, refresh);
     return refresh;
+  }
+
+  usageCheckFailure(accountId: string): "rate-limited" | "failed" | null {
+    if (!this.usageFailures.has(accountId)) return null;
+    return this.usageFailures.get(accountId) === null
+      ? "failed"
+      : "rate-limited";
   }
 
   async stop(): Promise<void> {
