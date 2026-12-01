@@ -3831,8 +3831,12 @@ claimants). A missing plugin and a throwing fence fall back to
 `Original`. While plugin frontends boot, a language a plugin rendered last
 time resolves to loading instead of `Original`, and its fence keeps the box
 it last drew at that column width (localStorage, the 500 most recently seen
-messages) with BB's code block clipped inside, so the component mounts
-without moving the reply; the component should mount at its final size.
+messages) with a skeleton inside, so the component mounts without moving the
+reply; the component should mount at its final size. The wait lasts at most
+3 s from the start of plugin boot (`PLUGIN_FRONTEND_LOADING_DEADLINE_MS`):
+after that, until the plugin registers, the fence shows `Original` with
+"Waiting for <plugin> to load.", or "<plugin> didn't load." once boot finishes
+with a failure, and the component replaces it when it registers.
 The harness
 exposes `loadPluginApp(...).codeFenceRenderers`.
 

@@ -8,6 +8,7 @@ let serverPluginsStarting = false;
 let reconcilePending = false;
 let loadFailed = false;
 let settledOnce = false;
+let loadingDeadlineReached = false;
 const listeners = new Set<() => void>();
 
 function notify(): void {
@@ -30,6 +31,12 @@ export function markPluginFrontendsSettled(): void {
 export function markPluginFrontendSettleFloorReached(): void {
   if (settleFloorReached) return;
   settleFloorReached = true;
+  notify();
+}
+
+export function markPluginFrontendLoadingDeadlineReached(): void {
+  if (loadingDeadlineReached) return;
+  loadingDeadlineReached = true;
   notify();
 }
 
@@ -90,6 +97,18 @@ export function usePluginFrontendsSettledOnce(): boolean {
   );
 }
 
+function getLoadingDeadlineReachedSnapshot(): boolean {
+  return loadingDeadlineReached;
+}
+
+export function usePluginFrontendLoadingDeadlineReached(): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    getLoadingDeadlineReachedSnapshot,
+    getLoadingDeadlineReachedSnapshot,
+  );
+}
+
 function getLoadFailedSnapshot(): boolean {
   return loadFailed;
 }
@@ -117,4 +136,5 @@ export function resetPluginFrontendBootStateForTest(): void {
   reconcilePending = false;
   loadFailed = false;
   settledOnce = false;
+  loadingDeadlineReached = false;
 }

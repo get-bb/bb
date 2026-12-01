@@ -195,9 +195,10 @@ message, Original }` — render fenced code blocks of chosen languages in
   BB's code block renders when the user picks it, when the plugin is missing
   or disabled, and for a fence whose component throws. While plugins load
   after a reload, a language a plugin drew last time keeps the size the fence
-  last drew at that column width, showing BB's code block clipped to it, so
-  the reply doesn't move when the component mounts; if no plugin claims the
-  language once loading finishes, BB's code block renders. Mount at your final
+  last drew at that column width, showing a skeleton, so the reply doesn't
+  move when the component mounts. After 3 s without your plugin, BB's code
+  block renders with a note that BB is waiting for your plugin (or that it
+  didn't load), and your component replaces it when it registers. Mount at your final
   size for the same reason: a component that draws in stages (a frame that
   waits for its page to report a height) should remember its last size and
   start there, as `plugins/inline-vis` does. A throw

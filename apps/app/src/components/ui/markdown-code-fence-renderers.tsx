@@ -19,10 +19,16 @@ import type {
 import { visit } from "unist-util-visit";
 import { useMeasuredValue } from "@bb/shared-ui/hooks/use-measured-value";
 import { observeSharedResize } from "@bb/shared-ui/lib/shared-resize-observer";
+import { Skeleton } from "@bb/shared-ui/skeleton";
 import { PluginSlotMount } from "@/components/plugin/PluginSlotMount.js";
 import {
-  replacementProviderKey,
-  type ExclusiveBootState,
+  usePluginFrontendLoadFailed,
+  usePluginFrontendsSettledOnce,
+} from "@/lib/plugin-frontend-boot-state";
+import { usePluginDisplayName } from "@/lib/plugin-logos";
+import type {
+  ExclusiveBootState,
+  ReplacementProviderIdentity,
 } from "@/lib/plugin-replacement-preference";
 import { resolveCodeFenceRendererRegistry } from "@/lib/plugin-slot-resolvers.js";
 import type { PluginCodeFenceRendererSlot } from "@/lib/plugin-slots.js";
@@ -44,7 +50,8 @@ const CODE_FENCE_BOX_SETTLE_MS = 500;
 
 export type CodeFenceRenderer =
   | { status: "ok"; slot: PluginCodeFenceRendererSlot }
-  | { status: "loading" };
+  | { status: "loading" }
+  | { status: "waiting"; plugin: ReplacementProviderIdentity };
 
 export type CodeFenceRendererRegistry = ReadonlyMap<string, CodeFenceRenderer>;
 
@@ -61,7 +68,7 @@ export function buildCodeFenceRendererRegistry(
   slots: readonly PluginCodeFenceRendererSlot[],
   picks: Readonly<Record<string, string>>,
   boot: ExclusiveBootState,
-  remembered: Readonly<Record<string, string>>,
+  remembered: Readonly<Record<string, ReplacementProviderIdentity>>,
 ): CodeFenceRendererRegistry {
   const registry = new Map<string, CodeFenceRenderer>();
   for (const [language, resolved] of resolveCodeFenceRendererRegistry(
@@ -75,16 +82,19 @@ export function buildCodeFenceRendererRegistry(
   return registry;
 }
 
-export function codeFenceRendererKeys(
+export function codeFenceRendererWinners(
   registry: CodeFenceRendererRegistry,
-): Record<string, string> {
-  const keys: Record<string, string> = {};
+): Record<string, ReplacementProviderIdentity> {
+  const winners: Record<string, ReplacementProviderIdentity> = {};
   for (const [language, renderer] of registry) {
     if (renderer.status === "ok") {
-      keys[language] = replacementProviderKey(renderer.slot);
+      winners[language] = {
+        pluginId: renderer.slot.pluginId,
+        id: renderer.slot.id,
+      };
     }
   }
-  return keys;
+  return winners;
 }
 
 function isClosedCodeFence(node: Code, markdownSource: string): boolean {
@@ -309,6 +319,8 @@ export function CodeFenceRendererHost({
               messageId={message.id}
               offset={entry.offset}
             />
+          ) : renderer.status === "waiting" ? (
+            <CodeFenceWaiting pluginId={renderer.plugin.pluginId} />
           ) : (
             <>
               <CodeFenceMount
@@ -372,14 +384,32 @@ function CodeFenceReservedBox({
   return (
     <div
       data-code-fence-reserved=""
-      className="overflow-hidden [&>*]:my-0"
       style={{
         height: box.height,
         marginTop: box.marginTop,
         marginBottom: box.marginBottom,
       }}
     >
+      <Skeleton className="size-full rounded-lg" />
+    </div>
+  );
+}
+
+function CodeFenceWaiting({ pluginId }: { pluginId: string }) {
+  const settledOnce = usePluginFrontendsSettledOnce();
+  const loadFailed = usePluginFrontendLoadFailed();
+  const pluginName = usePluginDisplayName(pluginId);
+  if (settledOnce && !loadFailed) {
+    return <CodeFenceOriginal />;
+  }
+  return (
+    <div data-code-fence-waiting="">
       <CodeFenceOriginal />
+      <p role="status" className="-mt-1 mb-3 text-xs text-muted-foreground">
+        {settledOnce
+          ? `${pluginName} didn't load.`
+          : `Waiting for ${pluginName} to load.`}
+      </p>
     </div>
   );
 }

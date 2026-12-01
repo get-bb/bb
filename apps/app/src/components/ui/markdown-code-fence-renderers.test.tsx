@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ComponentType } from "react";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -31,6 +32,13 @@ import {
 import { MarkdownPreview } from "./markdown-preview";
 import { resetCodeFenceBoxMemoryForTest } from "./code-fence-box-memory";
 import { stubResizeObserverDeliveries } from "@/test/resize-observer-deliveries";
+import {
+  markPluginFrontendBootStarted,
+  markPluginFrontendLoadingDeadlineReached,
+  markPluginFrontendsSettled,
+  resetPluginFrontendBootStateForTest,
+  setPluginFrontendLoadFailed,
+} from "@/lib/plugin-frontend-boot-state";
 
 const SETTLED_BOOT = {
   bbPluginIds: new Set<string>(),
@@ -129,6 +137,7 @@ function hostedMarkdown(
 afterEach(() => {
   cleanup();
   resetCodeFenceBoxMemoryForTest();
+  resetPluginFrontendBootStateForTest();
   resetAllCrashedPluginSlotsForTest();
   resetPluginSlotStoreForTest();
   vi.restoreAllMocks();
@@ -590,7 +599,7 @@ describe("buildCodeFenceRendererRegistry", () => {
 
 describe("a fence whose plugin renderer is still loading", () => {
   const BOOTING = { bbPluginIds: new Set<string>(), settledOnce: false };
-  const REMEMBERED = { ui: "demo/generative-ui" };
+  const REMEMBERED = { ui: { pluginId: "demo", id: "generative-ui" } };
   const CONTENT =
     "Before the card.\n\n```ui\n{ pending }\n```\n\nAfter the card.";
 
@@ -636,7 +645,7 @@ describe("a fence whose plugin renderer is still loading", () => {
     );
   }
 
-  it("holds a remembered language until plugins settle, then gives it back to BB's code block", () => {
+  it("holds a remembered language while plugins load, then waits for its plugin on BB's code block", () => {
     const ui = slot(UiFence);
     expect(
       buildCodeFenceRendererRegistry([], {}, BOOTING, REMEMBERED).get("ui"),
@@ -645,13 +654,21 @@ describe("a fence whose plugin renderer is still loading", () => {
       buildCodeFenceRendererRegistry([ui], {}, BOOTING, REMEMBERED).get("ui"),
     ).toEqual({ status: "ok", slot: ui });
     expect(
-      buildCodeFenceRendererRegistry([], {}, SETTLED_BOOT, REMEMBERED).has(
+      buildCodeFenceRendererRegistry([], {}, SETTLED_BOOT, REMEMBERED).get(
         "ui",
       ),
+    ).toEqual({ status: "waiting", plugin: REMEMBERED.ui });
+    expect(
+      buildCodeFenceRendererRegistry(
+        [],
+        { ui: "__builtin__" },
+        SETTLED_BOOT,
+        REMEMBERED,
+      ).has("ui"),
     ).toBe(false);
   });
 
-  it("shows BB's code block inside the box the renderer last drew, margins included", () => {
+  it("fills the box the renderer last drew with a skeleton, margins included", () => {
     drawOnce(false);
     const { container } = reopen(600);
     const reserved = container.querySelector<HTMLElement>(
@@ -660,7 +677,7 @@ describe("a fence whose plugin renderer is still loading", () => {
     expect(reserved?.style.height).toBe("320px");
     expect(reserved?.style.marginTop).toBe("12px");
     expect(reserved?.style.marginBottom).toBe("12px");
-    expect(reserved?.textContent).toContain("{ pending }");
+    expect(reserved?.textContent).toBe("");
   });
 
   it("keeps the box for each recent column width", () => {
@@ -686,5 +703,100 @@ describe("a fence whose plugin renderer is still loading", () => {
     const { container } = reopen(width, boot);
     expect(container.querySelector("[data-code-fence-reserved]")).toBeNull();
     expect(container.textContent).toContain("{ pending }");
+  });
+
+  it.each([
+    ["is still loading", false, false, "Waiting for demo to load."],
+    ["failed to load", true, true, "demo didn't load."],
+    ["was turned off", true, false, null],
+  ])(
+    "labels BB's code block while the awaited plugin %s",
+    (_label, settled, failed, status) => {
+      markPluginFrontendBootStarted();
+      setPluginFrontendLoadFailed(failed);
+      if (settled) markPluginFrontendsSettled();
+      const { container } = reopen(600, SETTLED_BOOT);
+      expect(container.textContent).toContain("{ pending }");
+      expect(screen.queryByRole("status")?.textContent ?? null).toBe(status);
+    },
+  );
+});
+
+describe("the loading deadline for code fence renderers", () => {
+  function DemoFence(props: ExperimentalCodeFenceRendererProps) {
+    return <div data-testid="demo-fence">{props.code}</div>;
+  }
+
+  function registerDemoFence() {
+    setPluginSlotRegistrations(
+      "demo",
+      makePluginRegistrationSet({
+        codeFenceRenderers: [
+          { id: "demo-ui", languages: ["ui"], component: DemoFence },
+        ],
+      }),
+    );
+  }
+
+  function timeline(text: string) {
+    return (
+      <MemoryRouter>
+        <ThreadTimelineRows
+          threadId="thr_main"
+          projectId="proj_main"
+          timelineRows={[
+            conversationRow({
+              id: "asst_1",
+              role: "assistant",
+              text,
+              threadId: "thr_main",
+              turnId: "turn_top",
+            }),
+          ]}
+          threadRuntimeDisplayStatus="active"
+        />
+      </MemoryRouter>
+    );
+  }
+
+  function rememberedWinners(): string | null {
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index);
+      if (key?.startsWith("bb.code-fence-resolved")) {
+        return localStorage.getItem(key);
+      }
+    }
+    return null;
+  }
+
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  it("shows the code once the deadline passes, keeps the remembered renderer, and swaps the card in when it arrives", () => {
+    registerDemoFence();
+    markPluginFrontendBootStarted();
+    markPluginFrontendsSettled();
+    render(timeline("```ui\n{ first }\n```"));
+    const remembered = rememberedWinners();
+    expect(remembered).toContain("demo-ui");
+    cleanup();
+    resetPluginSlotStoreForTest();
+    resetPluginFrontendBootStateForTest();
+
+    markPluginFrontendBootStarted();
+    const { container } = render(timeline("```ui\n{ reopened }\n```"));
+    expect(screen.queryByRole("status")).toBeNull();
+
+    act(() => markPluginFrontendLoadingDeadlineReached());
+    expect(container.textContent).toContain("{ reopened }");
+    expect(screen.getByRole("status").textContent).toBe(
+      "Waiting for demo to load.",
+    );
+    expect(rememberedWinners()).toBe(remembered);
+
+    act(() => registerDemoFence());
+    expect(screen.getByTestId("demo-fence").textContent).toBe("{ reopened }");
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });

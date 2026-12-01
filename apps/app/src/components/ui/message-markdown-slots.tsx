@@ -9,14 +9,17 @@ import {
   createRememberedAutomaticMap,
   useExclusiveBootState,
 } from "@/lib/plugin-replacement-preference";
-import { usePluginFrontendsSettled } from "@/lib/plugin-frontend-boot-state";
+import {
+  usePluginFrontendLoadingDeadlineReached,
+  usePluginFrontendsSettled,
+} from "@/lib/plugin-frontend-boot-state";
 import {
   usePluginSlotKind,
   type PluginMessageDirectiveSlot,
 } from "@/lib/plugin-slots";
 import {
   buildCodeFenceRendererRegistry,
-  codeFenceRendererKeys,
+  codeFenceRendererWinners,
   CodeFenceRendererHost,
   CodeFenceRendererRegistryProvider,
   useCodeFenceRendererRegistry,
@@ -88,7 +91,8 @@ export function MessageSlotRegistriesProvider({
     slots: messageDirectiveSlots,
     unclaimed: settled ? "literal" : "hold",
   });
-  const [rememberedCodeFenceKeys] = useState(() =>
+  const loadingDeadlineReached = usePluginFrontendLoadingDeadlineReached();
+  const [rememberedCodeFenceWinners] = useState(() =>
     rememberedCodeFenceRenderers.read(),
   );
   const codeFenceRendererRegistry = useMemo(
@@ -96,21 +100,22 @@ export function MessageSlotRegistriesProvider({
       buildCodeFenceRendererRegistry(
         codeFenceRendererSlots,
         codeFencePicks,
-        { bbPluginIds, settledOnce },
-        rememberedCodeFenceKeys,
+        { bbPluginIds, settledOnce: settledOnce || loadingDeadlineReached },
+        rememberedCodeFenceWinners,
       ),
     [
       bbPluginIds,
       codeFencePicks,
       codeFenceRendererSlots,
-      rememberedCodeFenceKeys,
+      loadingDeadlineReached,
+      rememberedCodeFenceWinners,
       settledOnce,
     ],
   );
   useEffect(() => {
     if (settledOnce) {
       rememberedCodeFenceRenderers.write(
-        codeFenceRendererKeys(codeFenceRendererRegistry),
+        codeFenceRendererWinners(codeFenceRendererRegistry),
       );
     }
   }, [codeFenceRendererRegistry, settledOnce]);
