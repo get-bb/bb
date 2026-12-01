@@ -17,7 +17,7 @@ import {
 } from "./gesture-dom";
 import {
   claimPageGesture,
-  markPageGestureCommit,
+  markPageGestureInFlight,
   ownsPageGesture,
   type PageGestureToken,
 } from "./page-gesture-owner";
@@ -162,7 +162,6 @@ export function useHorizontalDismissDrag(options: Options) {
       current.onProgress({ progress, settleMs, token, width });
       if (dismiss && current.dismissTiming === "immediate") {
         playGestureCommitHaptic();
-        markPageGestureCommit(token);
         current.onDismiss();
       }
       settleTimeoutRef.current = window.setTimeout(() => {
@@ -173,7 +172,6 @@ export function useHorizontalDismissDrag(options: Options) {
           ownsPageGesture(token)
         ) {
           playGestureCommitHaptic();
-          markPageGestureCommit(token);
           optionsRef.current.onDismiss();
         } else {
           optionsRef.current.onClear(token);
@@ -233,6 +231,7 @@ export function useHorizontalDismissDrag(options: Options) {
           deltaX = 0;
         }
         session.token = claimPageGesture();
+        markPageGestureInFlight(session.token);
       }
       const token = session.token;
       if (token === null) return;
