@@ -30,7 +30,7 @@ import {
   retryTurnRequestSchema,
   type SendMessageRequest,
 } from "@bb/server-contract";
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../../src/errors.js";
 import { requestQueuedMessageDispatch } from "../../../src/services/threads/queued-message-dispatch.js";
 import {
@@ -148,15 +148,6 @@ const MAX_PLUGIN_WAITS_PER_MESSAGE = 1;
 const DISPATCH_REQUEUE_PACING_MS = 1_050;
 const LIMITER_PLUGIN_ID = "limiter";
 const HOLDING_PLUGIN_ID = "drafts-like";
-
-const lateChanges = new Map<string, { count: number; example: string }>();
-let quiesceCount = 0;
-
-export function reportLateChanges(file: string): void {
-  process.stderr.write(
-    `LATE-CHANGES ${file} quiesces=${quiesceCount} late=${[...lateChanges.values()].reduce((sum, entry) => sum + entry.count, 0)} ${JSON.stringify([...lateChanges].map(([signature, entry]) => ({ signature, ...entry })))}`,
-  );
-}
 
 function hasPendingIoRequest(): boolean {
   return process
@@ -807,19 +798,6 @@ class Run {
     ]);
   }
 
-  diagnose(): string {
-    return JSON.stringify({
-      resources: process.getActiveResourcesInfo(),
-      held: this.daemon.held.map(describeRpc),
-      outcomes: this.outcomes.map((outcome) => `${outcome.label}:${outcome.settled}`),
-      pending: this.pending.size,
-      status: getThread(this.harness.db, this.threadId)?.status,
-      sequence: getLatestThreadSequence(this.harness.db, { threadId: this.threadId }),
-      queued: this.queuedRows().map((row) => `${labelsIn(row.content).join("+")}:${row.state}:${row.waitingOn ?? ""}`),
-      activeTurn: this.daemon.activeTurn !== null,
-    });
-  }
-
   async quiesce(): Promise<void> {
     let last = this.fingerprint();
     let stable = 0;
@@ -832,19 +810,6 @@ class Run {
         stable = 0;
         last = next;
       }
-    }
-    if (process.platform !== "win32") return;
-    quiesceCount += 1;
-    const resources = process.getActiveResourcesInfo().filter((name) => name !== "PipeWrap").sort().join(",");
-    const startedAt = performance.now();
-    await sleep(20);
-    const after = this.fingerprint();
-    if (after !== last) {
-      const signature = `at-settle:[${resources}]`;
-      const entry = lateChanges.get(signature) ?? { count: 0, example: "" };
-      entry.count += 1;
-      if (entry.example === "") entry.example = `${last} => ${after} within ${Math.round(performance.now() - startedAt)}ms; outcomes ${this.outcomes.map((outcome) => `${outcome.label}:${outcome.settled}`).join(",")}`;
-      lateChanges.set(signature, entry);
     }
   }
 
@@ -1275,22 +1240,10 @@ async function runOrdering(
         planned !== undefined &&
         labels[index] !== planned.labels[planned.index]
       ) {
-        const atQuiesce = run.diagnose();
-        const changes: string[] = [];
-        let seen = labels.join(", ");
-        const started = performance.now();
-        for (let probe = 0; probe < 400; probe += 1) {
-          await sleep(5);
-          const now = run.enabledActions().map((action) => action.label).join(", ");
-          if (now !== seen) {
-            changes.push(`+${Math.round(performance.now() - started)}ms [${now}] ${run.diagnose()}`);
-            seen = now;
-          }
-        }
         return {
           choices,
           violations: [
-            `replay diverged: expected ${planned.labels[planned.index]} in [${planned.labels.join(", ")}], found ${labels.join(", ")}; DIAG at quiesce ${atQuiesce}; DIAG changes ${changes.join(" | ") || "none"}`,
+            `replay diverged: expected ${planned.labels[planned.index]}, found ${labels.join(", ")}`,
           ],
         };
       }
@@ -1370,8 +1323,6 @@ export function describeInterleavings(
     setPluginHookProvider(undefined);
     vi.restoreAllMocks();
   });
-
-  afterAll(() => reportLateChanges(title));
 
   describe(title, () => {
     it.each(scenarios.map((scenario) => [scenario.name, scenario] as const))(
