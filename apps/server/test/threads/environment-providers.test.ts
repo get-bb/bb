@@ -2965,9 +2965,10 @@ describe("a provider-produced environment over its life", () => {
       const created = await createTargetThread(harness, {
         projectId: project.id,
       });
-      await vi.waitFor(() =>
-        expect(scheduledEnvironmentProviderAskCount()).toBe(1),
-      );
+      await vi.waitFor(() => {
+        expect(new Set(asks)).toEqual(new Set([created.id]));
+        expect(scheduledEnvironmentProviderAskCount()).toBe(1);
+      });
       const response = await harness.app.request(
         `/api/v1/threads/${created.id}`,
         {
