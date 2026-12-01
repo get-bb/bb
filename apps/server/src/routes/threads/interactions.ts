@@ -1,4 +1,8 @@
-import { PLUGIN_INTERACTION_MAX_PAYLOAD_BYTES } from "@bb/domain";
+import {
+  PLUGIN_INTERACTION_MAX_PAYLOAD_BYTES,
+  type PendingInteractionResolution,
+  type Thread,
+} from "@bb/domain";
 import {
   publicApiRoutes,
   typedRoutes,
@@ -8,6 +12,11 @@ import type { Hono } from "hono";
 import { z } from "zod";
 import type { AppDeps } from "../../types.js";
 import { ApiError } from "../../errors.js";
+import {
+  resolveRequestSource,
+  type RequestHeaderReader,
+  type ResolvePluginRpcCaller,
+} from "../../request-context.js";
 import { requirePublicThread } from "../../services/lib/entity-lookup.js";
 
 const pendingInteractionIdSchema = z
@@ -30,11 +39,27 @@ function parsePendingInteractionId(rawInteractionId: string): string {
 export function registerThreadInteractionRoutes(
   app: Hono,
   deps: AppDeps,
+  plugins: { resolveRpcCaller: ResolvePluginRpcCaller },
 ): void {
   const { get, post } = typedRoutes<PublicApiSchema>(app, {
     onValidationError: (msg) => new ApiError(400, "invalid_request", msg),
   });
   const routes = publicApiRoutes.threads;
+
+  const authorizeCaller = (
+    context: RequestHeaderReader,
+    args: {
+      interactionId: string;
+      resolution: PendingInteractionResolution | null;
+      thread: Thread;
+    },
+  ): void => {
+    const source = resolveRequestSource(context, plugins.resolveRpcCaller);
+    deps.pendingInteractions.authorizeInteractionCaller({
+      ...args,
+      callerThreadId: source.kind === "cli" ? source.callerThreadId : null,
+    });
+  };
 
   get(routes.interactions, (context) => {
     const thread = requirePublicThread(deps.db, context.req.param("id"));
@@ -57,12 +82,14 @@ export function registerThreadInteractionRoutes(
 
   post(routes.resolveInteraction, (context, payload) => {
     const thread = requirePublicThread(deps.db, context.req.param("id"));
+    const interactionId = parsePendingInteractionId(
+      context.req.param("interactionId"),
+    );
+    authorizeCaller(context, { interactionId, resolution: payload, thread });
     return context.json(
       deps.pendingInteractions.resolvePendingInteraction({
         threadId: thread.id,
-        interactionId: parsePendingInteractionId(
-          context.req.param("interactionId"),
-        ),
+        interactionId,
         resolution: payload,
       }),
     );
@@ -80,12 +107,14 @@ export function registerThreadInteractionRoutes(
         "Interaction response exceeds 64 KiB",
       );
     }
+    const interactionId = parsePendingInteractionId(
+      context.req.param("interactionId"),
+    );
+    authorizeCaller(context, { interactionId, resolution: null, thread });
     return context.json(
       await deps.pendingInteractions.respondToInteraction({
         threadId: thread.id,
-        interactionId: parsePendingInteractionId(
-          context.req.param("interactionId"),
-        ),
+        interactionId,
         value: payload.value,
       }),
     );
@@ -93,12 +122,14 @@ export function registerThreadInteractionRoutes(
 
   post(routes.cancelInteraction, (context) => {
     const thread = requirePublicThread(deps.db, context.req.param("id"));
+    const interactionId = parsePendingInteractionId(
+      context.req.param("interactionId"),
+    );
+    authorizeCaller(context, { interactionId, resolution: null, thread });
     return context.json(
       deps.pendingInteractions.cancelPluginInteraction({
         threadId: thread.id,
-        interactionId: parsePendingInteractionId(
-          context.req.param("interactionId"),
-        ),
+        interactionId,
         reason: "user",
       }),
     );

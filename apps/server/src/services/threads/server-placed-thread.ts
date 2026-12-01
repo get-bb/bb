@@ -66,9 +66,9 @@ export interface ServerPlacedSteer {
 }
 
 interface SubmitServerPlacedTurnArgs {
+  author: DispatchAuthor;
   bridge: ServerBridgeRuntime;
   execution: ResolvedThreadExecutionOptions;
-  initiator: DispatchAuthor["initiator"];
   input: PromptInput[];
   kind: "new-turn" | "steer" | "thread-start";
   providerThreadId: string | null;
@@ -181,9 +181,7 @@ async function submitServerPlacedTurn(
       options: buildServerPlacedExecutionOptions(deps, {
         execution: args.execution,
         input: args.input,
-        permissionEscalation: resolvePermissionEscalation({
-          initiator: args.initiator,
-        }),
+        permissionEscalation: resolvePermissionEscalation(args.author),
         thread,
       }),
       threadId: thread.id,
@@ -308,9 +306,9 @@ export function sendServerPlacedThreadMessage(
       queued.lifecycle.statusChanged || thread.status === "pending",
   });
   void submitServerPlacedTurnInOrder(deps, {
+    author: args.author,
     bridge,
     execution: args.execution,
-    initiator: args.author.initiator,
     input: args.input,
     kind,
     providerThreadId,

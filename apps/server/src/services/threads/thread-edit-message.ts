@@ -516,6 +516,7 @@ export async function editThreadMessage(
       execution,
       permissionEscalation: resolvePermissionEscalation({
         initiator,
+        senderThreadId,
       }),
       environment: readyEnvironment,
       projectId: editableThread.projectId,

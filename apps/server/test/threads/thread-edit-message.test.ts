@@ -348,8 +348,46 @@ describe("editThreadMessage", () => {
           queued.command.threadId === thread.id,
       );
       expect(start.command).toMatchObject({
-        options: { permissionEscalation: "deny" },
+        options: { permissionEscalation: "ask" },
       });
+    });
+  });
+
+  it("applies agent permission policy to the staged rewind of a later turn", async () => {
+    await withTestHarness(async (harness) => {
+      const { environment, thread } = seedEditableThread(harness);
+      const senderThread = seedThread(harness.deps, {
+        environmentId: environment.id,
+        projectId: thread.projectId,
+        providerId: "codex",
+        status: "active",
+      });
+
+      const editPromise = editThreadMessage(harness.deps, {
+        environment,
+        thread,
+        payload: {
+          operationId: "edit-op-agent-rewind",
+          expectedRequestSequence: 7,
+          input: [{ type: "text", text: "Replacement by agent", mentions: [] }],
+          permissionMode: "accept-edits",
+          senderThreadId: senderThread.id,
+        },
+      });
+      const rewind = await waitForQueuedCommand(
+        harness,
+        (queued) => queued.command.type === "thread.rewind.prepare",
+      );
+      expect(rewind.command).toMatchObject({
+        options: { permissionEscalation: "ask" },
+      });
+      if (rewind.command.type !== "thread.rewind.prepare") {
+        throw new Error("Expected a thread.rewind.prepare command");
+      }
+      await reportQueuedCommandSuccess(harness, rewind, {
+        providerThreadId: "provider-staged-rewind",
+      });
+      await expect(editPromise).resolves.toMatchObject({ ok: true });
     });
   });
 
