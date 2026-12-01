@@ -391,6 +391,59 @@ describe("MobilePanelTabPager paging physics", () => {
     );
   });
 
+  it("ends paging when a tap interrupts a reduced-motion settle", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("prefers-reduced-motion"),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+    }));
+    const { tabs, viewport, strip } = renderPager("package.json");
+    const rest = stripOffset(strip);
+    const visibleTabCount = () =>
+      [...strip.children].filter(
+        (child) =>
+          child instanceof HTMLElement && child.style.visibility !== "hidden",
+      ).length;
+    const restingTabCount = visibleTabCount();
+
+    fireEvent.touchStart(viewport, {
+      touches: [{ identifier: 1, clientX: 160, clientY: 20 }],
+    });
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    fireEvent.touchMove(viewport, {
+      touches: [{ identifier: 1, clientX: 195, clientY: 20 }],
+    });
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    fireEvent.touchEnd(viewport, {
+      changedTouches: [{ identifier: 1, clientX: 195, clientY: 20 }],
+    });
+    expect(visibleTabCount()).toBeGreaterThan(restingTabCount);
+
+    fireEvent.touchStart(viewport, {
+      touches: [{ identifier: 2, clientX: 160, clientY: 20 }],
+    });
+    fireEvent.touchEnd(viewport, {
+      changedTouches: [{ identifier: 2, clientX: 160, clientY: 20 }],
+    });
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+
+    expect(stripOffset(strip)).toBeCloseTo(rest);
+    expect(strip.style.transition).toBe("");
+    expect(visibleTabCount()).toBe(restingTabCount);
+    expect(tabs.every((tab) => tab.onSelect.mock.calls.length === 0)).toBe(
+      true,
+    );
+  });
+
   it("resists a drag past the last tab and settles back without paging", () => {
     const { tabs, viewport, strip } = renderPager("AGENTS.md");
     const rest = stripOffset(strip);

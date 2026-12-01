@@ -36,6 +36,7 @@ type PageDrag = {
   startY: number;
   baseOffset: number;
   deltaX: number;
+  interruptsSettle: boolean;
   paging: boolean;
   step: PageStep;
   velocity: VelocityTracker;
@@ -165,6 +166,7 @@ export function MobilePanelTabPager({
   const beginDrag = (touch: React.Touch, timeStamp: number) => {
     const content = contentRef.current;
     let baseOffset = 0;
+    const interruptsSettle = settleTimer.current !== null;
     if (settleTimer.current !== null && content !== null) {
       window.clearTimeout(settleTimer.current);
       settleTimer.current = null;
@@ -178,6 +180,7 @@ export function MobilePanelTabPager({
       startY: touch.clientY,
       baseOffset,
       deltaX: 0,
+      interruptsSettle,
       paging: false,
       step: pageStep(),
       velocity: createVelocityTracker(timeStamp, touch.clientX),
@@ -187,7 +190,7 @@ export function MobilePanelTabPager({
   const abandonDrag = () => {
     const drag = pageDrag.current;
     pageDrag.current = null;
-    if (drag !== null && (drag.paging || drag.baseOffset !== 0)) {
+    if (drag !== null && (drag.paging || drag.interruptsSettle)) {
       settlePage(PAGE_SETTLE_MS);
     }
   };
