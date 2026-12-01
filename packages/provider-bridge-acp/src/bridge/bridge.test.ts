@@ -3261,6 +3261,55 @@ describe("acp bridge", () => {
     );
   });
 
+  it("sends the instructions as Antigravity's appended system prompt instead of in the first prompt", async () => {
+    const requestLog = join(workspaceDir, "antigravity-system-prompt.jsonl");
+    const { providerThreadId } = await startThread({
+      dialectId: "antigravity",
+      instructions: "Use when the user invokes /learn.",
+      envVars: {
+        FAKE_ACP_AGENT_META: JSON.stringify({
+          antigravity: { systemPrompt: { append: true } },
+        }),
+        FAKE_ACP_REQUEST_LOG: requestLog,
+      },
+    });
+    const turnId = sendTurnRequest("turn/start", providerThreadId, {
+      input: [{ type: "text", text: "hi", mentions: [] }],
+    });
+    await waitForResponse(turnId);
+    await waitForTurnCompleted();
+
+    expect(
+      loggedAcpRequests(requestLog).find(
+        (request) => request.method === "session/new",
+      )?.params,
+    ).toMatchObject({
+      _meta: {
+        antigravity: {
+          systemPrompt: { append: "Use when the user invokes /learn." },
+        },
+      },
+    });
+    expect(agentMessageTexts().at(-1)).toBe("echo:hi");
+  });
+
+  it("keeps the instructions in the first prompt when Antigravity does not advertise an appended system prompt", async () => {
+    const { providerThreadId } = await startThread({
+      dialectId: "antigravity",
+      instructions: "Be terse.",
+      envVars: { FAKE_ACP_SYSTEM_PROMPT: "1" },
+    });
+    const turnId = sendTurnRequest("turn/start", providerThreadId, {
+      input: [{ type: "text", text: "hi", mentions: [] }],
+    });
+    await waitForResponse(turnId);
+    await waitForTurnCompleted();
+
+    expect(agentMessageTexts().at(-1)).toBe(
+      "echo:<system_instructions>\nBe terse.\n</system_instructions>\nhi",
+    );
+  });
+
   it("auto-allows permission requests in full mode", async () => {
     const { providerThreadId } = await startThread({ permissionMode: "full" });
     const turnId = sendTurnRequest("turn/start", providerThreadId, {

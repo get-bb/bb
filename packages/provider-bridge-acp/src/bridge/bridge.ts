@@ -2778,10 +2778,9 @@ async function startAgentSession(
       session.loading = false;
       session.loadingSessionId = undefined;
       session.pendingLoadUsageUpdate = undefined;
-      const systemPromptParams =
-        params.instructions && capabilities.session.systemPrompt
-          ? dialect.systemPromptParams?.(params.instructions)
-          : undefined;
+      const systemPromptParams = params.instructions
+        ? dialect.systemPromptParams?.(params.instructions, capabilities)
+        : undefined;
       const newSession = await connection.request({
         method: "session/new",
         params: {
