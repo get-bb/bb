@@ -4,7 +4,7 @@ import {
   buildBridgeEventScript,
   buildBridgeInjectionScript,
   parsePageToShellMessage,
-  type NativeCapability,
+  type NativeDeviceAccessMode,
 } from "@bb/mobile-bridge";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resetNativeShellForTests } from "@/lib/native-shell";
@@ -15,7 +15,7 @@ import {
 
 const posted: string[] = [];
 
-function installShell(capabilities: NativeCapability[]): void {
+function installShell(deviceAccess: NativeDeviceAccessMode): void {
   Object.defineProperty(window, "ReactNativeWebView", {
     configurable: true,
     value: { postMessage: (raw: string) => posted.push(raw) },
@@ -29,7 +29,8 @@ function installShell(capabilities: NativeCapability[]): void {
       profileMode: "direct",
       secureContext: true,
       safeArea: { top: 0, right: 0, bottom: 0, left: 0 },
-      capabilities,
+      capabilities: ["open-native"],
+      deviceAccess,
     }),
   )(window);
   resetNativeShellForTests();
@@ -61,7 +62,7 @@ afterEach(() => {
 
 describe("adopting the mobile app's device key from a signed-in web view", () => {
   it("hands the app a fresh pairing code to redeem with its own key", async () => {
-    installShell(["open-native", "device-adopt"]);
+    installShell("adopt");
     const paths = stubPairingServer();
     const adopted = adoptNativeShellDeviceOnce();
     await vi.waitFor(() => expect(posted.length).toBe(1));
@@ -87,7 +88,7 @@ describe("adopting the mobile app's device key from a signed-in web view", () =>
   });
 
   it("makes no pairing code when the app already has a device key", async () => {
-    installShell(["open-native", "device-sign-in"]);
+    installShell("sign-in");
     const paths = stubPairingServer();
     expect(await adoptNativeShellDeviceOnce()).toBe(false);
     expect(paths).toEqual([]);

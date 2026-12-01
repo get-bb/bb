@@ -11,20 +11,28 @@ import { ApiError } from "../errors.js";
 import {
   getGateAuthKind,
   getGateMachineId,
+  getTrustedRemoteAddress,
   type RequestHeaderReader,
+  type TrustedRemoteAddressReader,
 } from "../request-context.js";
 import {
   getRequestAccess,
+  isLoopbackPeer,
   type RequestAccessReader,
 } from "../request-access.js";
 import { issueHostEnrollKey } from "../services/hosts/host-enrollment.js";
 import { requireBearerToken } from "./auth.js";
 
-function assertServerMachineRequest(context: RequestAccessReader): void {
+function assertServerMachineRequest(
+  context: RequestAccessReader & TrustedRemoteAddressReader,
+): void {
   const access = getRequestAccess(context);
   if (
     access.kind === "owner" &&
-    (access.via === "local" || access.via === "in-process")
+    (access.via === "local" ||
+      access.via === "in-process" ||
+      (access.via === "open" &&
+        isLoopbackPeer(getTrustedRemoteAddress(context))))
   ) {
     return;
   }

@@ -325,12 +325,10 @@ export function ProfileWebViewScreen() {
         "open-external",
         "safe-area",
         "open-native",
-        ...(profile.mode !== "direct"
-          ? []
-          : profile.access === null
-            ? (["device-adopt"] as const)
-            : (["device-sign-in"] as const)),
       ],
+      ...(profile.mode === "direct"
+        ? { deviceAccess: profile.access === null ? "adopt" : "sign-in" }
+        : {}),
       ...(SHELL_NATIVE_DOWNLOADS_SUPPORTED
         ? { nativeDownloads: true as const }
         : {}),

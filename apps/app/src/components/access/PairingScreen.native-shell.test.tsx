@@ -21,7 +21,8 @@ function installDirectShell(): void {
     profileMode: "direct",
     secureContext: false,
     safeArea: { top: 0, right: 0, bottom: 0, left: 0 },
-    capabilities: ["open-native", "device-sign-in"],
+    capabilities: ["open-native"],
+    deviceAccess: "sign-in",
   };
   Object.defineProperty(window, "ReactNativeWebView", {
     configurable: true,

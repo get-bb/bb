@@ -108,6 +108,19 @@ describe("device-bound tokens", () => {
     ).toBe(200);
   });
 
+  it("accepts a proof for a path with percent-encoded characters", async () => {
+    server = await startTestServer();
+    setExperiments(server.db, { requireSignIn: true });
+    const signer = createNodeDpopSigner(generateDpopPrivateJwk());
+    const { accessToken } = await pairDevice(server, signer);
+    const response = await deviceGet(
+      server,
+      `/api/v1/projects/${encodeURIComponent("app/[id]|page")}`,
+      { token: accessToken, signer },
+    );
+    expect(response.status).toBe(404);
+  });
+
   it("makes a captured token useless without the device's key", async () => {
     server = await startTestServer();
     setExperiments(server.db, { requireSignIn: true });

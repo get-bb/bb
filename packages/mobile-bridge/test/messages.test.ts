@@ -185,9 +185,15 @@ describe("parseNativeShellHandshake", () => {
     expect(
       parseNativeShellHandshake({ ...handshake, safeArea: { top: 1 } }),
     ).toBeNull();
+  });
+
+  it("keeps the native capabilities this page knows and drops newer ones", () => {
     expect(
-      parseNativeShellHandshake({ ...handshake, capabilities: ["teleport"] }),
-    ).toBeNull();
+      parseNativeShellHandshake({
+        ...handshake,
+        capabilities: ["share", "teleport"],
+      }),
+    ).toEqual({ ...handshake, capabilities: ["share"] });
   });
 });
 
@@ -204,6 +210,18 @@ describe("native download support", () => {
         ...handshake,
         capabilities: ["native-downloads"],
       }),
+    ).toEqual({ ...handshake, capabilities: [] });
+  });
+
+  it("advertises device sign-in outside the capability list older pages parse", () => {
+    const signIn = {
+      ...handshake,
+      profileMode: "direct",
+      deviceAccess: "sign-in",
+    };
+    expect(parseNativeShellHandshake(signIn)).toEqual(signIn);
+    expect(
+      parseNativeShellHandshake({ ...handshake, deviceAccess: "device" }),
     ).toBeNull();
   });
 });

@@ -21,6 +21,7 @@ import {
   getAppSettings,
   getDisabledProviderIds,
   getAutoAppUpdate,
+  getExperiments,
   getSkippedAppUpdate,
   setAutoAppUpdate,
   setSkippedAppUpdate,
@@ -519,10 +520,13 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     });
   }
 
-  if (!isLoopbackHostname(serverConfig.BB_SERVER_BIND_HOST)) {
+  if (
+    !isLoopbackHostname(serverConfig.BB_SERVER_BIND_HOST) &&
+    !getExperiments(db).requireSignIn
+  ) {
     logger.warn(
       { bindHost: serverConfig.BB_SERVER_BIND_HOST },
-      "SECURITY WARNING: The public API is unauthenticated and permits command execution and file reads. Wildcard server binding must only be used behind a trusted network boundary.",
+      "SECURITY WARNING: Require sign-in is off, so anyone who can reach this address gets full access, including command execution and file reads. Turn it on with `bb access require-sign-in on`, or bind only behind a trusted network boundary.",
     );
   }
 

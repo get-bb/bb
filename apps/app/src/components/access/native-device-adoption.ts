@@ -8,7 +8,7 @@ let adoption: Promise<boolean> | null = null;
 
 async function adoptNativeShellDevice(): Promise<boolean> {
   const shell = getNativeShell();
-  if (shell === null || !shell.has("device-adopt")) return false;
+  if (shell?.handshake.deviceAccess !== "adopt") return false;
   const pairing = await sdk.experimental_access.createPairing();
   const result = await shell.request("adopt-device", { code: pairing.code });
   return adoptedDeviceSchema.parse(result).adopted;

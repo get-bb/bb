@@ -23,6 +23,7 @@ import {
 interface CreateHostRouteAppArgs {
   deps: ServerAppDeps;
   trustedRemoteAddress: string | undefined;
+  requireSignIn?: boolean;
 }
 
 async function parseHostEnrollKeyResponse(response: Response) {
@@ -39,7 +40,7 @@ function createInternalHostRouteApp(args: CreateHostRouteAppArgs): Hono {
       {
         ...args.deps,
         isPluginCallerToken: () => false,
-        requireSignIn: () => true,
+        requireSignIn: () => args.requireSignIn ?? true,
       },
       args.trustedRemoteAddress,
     );
@@ -123,6 +124,31 @@ describe("host enroll routes", () => {
         code: "local_token_required",
       });
       expect(getHost(harness.db, "host_remote_enroll_key")).toBeNull();
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
+  it("lets this machine join without the local token while sign-in is optional, as before sign-in existed", async () => {
+    const harness = await createTestAppHarness({ appUrl: undefined });
+    const request = (trustedRemoteAddress: string) =>
+      createInternalHostRouteApp({
+        deps: harness.deps,
+        trustedRemoteAddress,
+        requireSignIn: false,
+      }).request("/hosts/enroll-key", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ hostId: "host_open_enroll_key" }),
+      });
+
+    try {
+      expect((await request("127.0.0.1")).status).toBe(201);
+      const lan = await request("192.168.1.20");
+      expect(lan.status).toBe(401);
+      expect(await readJson(lan)).toMatchObject({
+        code: "local_token_required",
+      });
     } finally {
       await harness.cleanup();
     }

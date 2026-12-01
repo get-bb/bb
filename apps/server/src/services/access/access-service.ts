@@ -432,11 +432,16 @@ export function createAccessService(
     redeemPairing(redeem) {
       const at = now();
       prunePendingCodes(at);
-      if (recentFailures(at) >= MAX_PAIRING_FAILURES) {
-        return {
-          outcome: "rate-limited",
-          retryAt: failures[0]! + PAIRING_FAILURE_WINDOW_MS,
-        };
+      const code = normalizePairingCode(redeem.code);
+      if (!pendingCodes.has(code)) {
+        if (recentFailures(at) >= MAX_PAIRING_FAILURES) {
+          return {
+            outcome: "rate-limited",
+            retryAt: failures[0]! + PAIRING_FAILURE_WINDOW_MS,
+          };
+        }
+        failures.push(at);
+        return { outcome: "invalid" };
       }
       let jkt: string | null = null;
       if (redeem.kind === "device") {
@@ -446,11 +451,7 @@ export function createAccessService(
         }
         jkt = checked.jkt;
       }
-      const code = normalizePairingCode(redeem.code);
-      if (!pendingCodes.delete(code)) {
-        failures.push(at);
-        return { outcome: "invalid" };
-      }
+      pendingCodes.delete(code);
       if (jkt === null) {
         const issued = insertBrowserSession({
           label: redeem.label,

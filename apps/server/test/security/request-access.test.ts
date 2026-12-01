@@ -329,23 +329,25 @@ describe("pairing", () => {
     expect(await replay.json()).toMatchObject({ code: "invalid_pairing_code" });
   });
 
-  it("stops accepting codes after ten wrong guesses", async () => {
+  it("throttles wrong guesses without locking out the real code", async () => {
     const target = await createHarness();
     const code = await mintCode(target);
-    for (let attempt = 0; attempt < 10; attempt += 1) {
-      const wrong = await send(target, "/api/v1/access/pairings/redeem", {
-        peer: LAN_PEER,
+    const guess = () =>
+      send(target, "/api/v1/access/pairings/redeem", {
+        peer: "192.168.1.66",
         method: "POST",
         body: { kind: "browser", code: "AAAAA-AAAAA" },
       });
-      expect(wrong.status).toBe(401);
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      expect((await guess()).status).toBe(401);
     }
+    expect((await guess()).status).toBe(429);
     const right = await send(target, "/api/v1/access/pairings/redeem", {
       peer: LAN_PEER,
       method: "POST",
       body: { kind: "browser", code },
     });
-    expect(right.status).toBe(429);
+    expect(right.status).toBe(200);
   });
 
   it("keeps a sign-in made over HTTPS off plain HTTP", async () => {

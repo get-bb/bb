@@ -184,7 +184,7 @@ export function requestUrlForDpop(
     context.req.header("host") ??
     new URL(context.req.url).host;
   const protocol = isHttpsRequest(context, remoteAddress) ? "https" : "http";
-  return `${protocol}://${host}${context.req.path}`;
+  return `${protocol}://${host}${new URL(context.req.url).pathname}`;
 }
 
 function deviceCheckAccess(

@@ -1,4 +1,5 @@
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { dpopPrivateJwkSchema } from "@bb/sdk/node";
 import { z } from "zod";
@@ -51,8 +52,11 @@ function readCredentialsFile(path: string): ServerCredentialsFile {
 
 function writeCredentialsFile(path: string, file: ServerCredentialsFile): void {
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${JSON.stringify(file, null, 2)}\n`, { mode: 0o600 });
-  chmodSync(path, 0o600);
+  const temporaryPath = `${path}.${randomUUID()}.tmp`;
+  writeFileSync(temporaryPath, `${JSON.stringify(file, null, 2)}\n`, {
+    mode: 0o600,
+  });
+  renameSync(temporaryPath, path);
 }
 
 export function serverOrigin(serverUrl: string): string {
