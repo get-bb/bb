@@ -23,8 +23,6 @@ selector is supplied, both commands intentionally inspect the server machine.
 `bb guide threads` describes how `bb thread spawn` picks a default provider and
 model.
 
-Run `bb guide usage` to find provider usage limits and the thread context indicator.
-
 Some providers read their models and options from the directory they run in
 (Pi, and opencode's project-level agents, for example). `--environment` lists
 what the provider reports in that environment's directory. `--project` lists

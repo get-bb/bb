@@ -95,7 +95,6 @@ Inspecting:
   experiment on, `usage.compactionOfferAt` is when the provider's prompt cache
   for this context expires (Claude Code and Pi report cache lifetimes); after
   it, `bb thread tell --compact-first` avoids re-reading the context uncached.
-  Run `bb guide usage` to find the context indicator in the app.
 
   `thread commands` lists the slash commands advertised for the current
   session; ACP agents and Claude Code report these live, so the list is empty

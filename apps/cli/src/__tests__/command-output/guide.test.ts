@@ -17,7 +17,7 @@ describe("bb guide command output", () => {
     const errorOutput = collectLogLines(vi.mocked(console.error)).join("\n");
     expect(errorOutput).toContain("Unknown guide chapter 'missing'");
     expect(errorOutput).toContain(
-      "Available: threads, thread-inspection, thread-messaging, thread-lifecycle, environments, agent-configuration, providers, usage, projects, machines, terminals, browser, customization, plugins, json.",
+      "Available: threads, thread-inspection, thread-messaging, thread-lifecycle, environments, agent-configuration, providers, projects, machines, terminals, browser, customization, plugins, json.",
     );
   });
 
@@ -59,18 +59,11 @@ describe("bb guide command output", () => {
     expect(errorOutput).toContain("Command groups: browser, status");
   }, 30_000);
 
-  it.each([
-    ["terminals", ["bb terminal list --thread <thread-id>"]],
-    ["usage", ["bb settings usage --json", "bb thread context --self"]],
-  ] as const)(
-    "bb guide %s renders its documented commands",
-    async (chapter, commands) => {
-      await runCommand(["guide", chapter], registerGuideCommand);
+  it("bb guide terminals renders the terminals chapter", async () => {
+    await runCommand(["guide", "terminals"], registerGuideCommand);
 
-      const output = collectLogLines(vi.mocked(console.log)).join("\n");
-      for (const command of commands) {
-        expect(output).toContain(command);
-      }
-    },
-  );
+    expect(collectLogLines(vi.mocked(console.log)).join("\n")).toContain(
+      "bb terminal list --thread <thread-id>",
+    );
+  });
 });

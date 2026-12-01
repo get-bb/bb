@@ -21,7 +21,6 @@ const guideChapters: Record<string, TemplateId> = {
   environments: "bbGuideEnvironments",
   "agent-configuration": "bbGuideAgentConfiguration",
   providers: "bbGuideProviders",
-  usage: "bbGuideUsage",
   projects: "bbGuideProjects",
   machines: "bbGuideMachines",
   terminals: "bbGuideTerminals",

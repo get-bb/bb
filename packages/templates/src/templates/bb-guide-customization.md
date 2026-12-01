@@ -159,7 +159,9 @@ the same button.
 
 `bb settings usage --refresh` fetches fresh provider usage; ordinary reads may
 reuse results for 10 seconds. The SDK equivalent is
-`bb.sdk.system.usageLimits({ refresh: true })`.
+`bb.sdk.system.usageLimits({ refresh: true })`. It reports only the provider
+accounts signed in on one machine. For Account Pooler accounts and the
+Provider usage panel, see the `provider-usage` skill.
 
 Command line: Settings → General → Command line puts the `bb` command on PATH
 on the computer that runs the bb server, so the user, a script, or an agent

@@ -32,7 +32,6 @@ bb status --json
 | Enroll, create, update, suspend, or remove machines; move the server    | `bb guide machines`            |
 | Projects, sources, attachments, project files                           | `bb guide projects`            |
 | Providers, models, service tiers, custom models                         | `bb guide providers`           |
-| Provider usage limits and the thread context indicator                  | `bb guide usage`               |
 | Run a command on another machine; dev servers and long-running commands | `bb guide terminals`           |
 | Settings, keyboard shortcuts, sidebar preferences, themes, files, voice | `bb guide customization`       |
 | `AGENTS.md` and skills                                                  | `bb guide agent-configuration` |
