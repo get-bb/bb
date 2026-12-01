@@ -30,6 +30,7 @@ import { MachinesSettingsSection } from "@/components/settings/MachinesSettingsS
 import { UpdatesSettingsSection } from "@/components/settings/UpdatesSettingsSection";
 import { SettingsStoryChrome } from "../../../.ladle/story-settings-chrome";
 import { AppLayoutSidebar } from "@/components/layout/AppLayoutSidebar";
+import { resolveRouteSidebar } from "@/components/layout/routeSidebar";
 import {
   hostProviderCliStatusQueryKey,
   pluginListQueryKey,
@@ -417,21 +418,21 @@ function ScenarioStage({ scenario }: { scenario: Scenario }) {
       }
     >
       <SeededScenario scenario={scenario}>
-        {pathname === "/settings/updates" ? (
-          <SettingsStoryChrome activeSection="updates">
-            <UpdatesSettingsSection />
-          </SettingsStoryChrome>
-        ) : (
-          <SidebarProvider className="h-screen bg-background">
-            <AppLayoutSidebar
-              routeSidebar={null}
-              isSettingsActive={false}
-              isResizing={false}
-              onResizeMouseDown={() => {}}
-              settingsRoutePath="/settings/updates"
-              backToAppRoutePath={null}
-            />
-            <SidebarInset>
+        <SidebarProvider className="h-screen bg-background">
+          <AppLayoutSidebar
+            routeSidebar={resolveRouteSidebar(pathname, null)}
+            isSettingsActive={pathname === "/settings/updates"}
+            isResizing={false}
+            onResizeMouseDown={() => {}}
+            settingsRoutePath="/settings/updates"
+            backToAppRoutePath={null}
+          />
+          <SidebarInset>
+            {pathname === "/settings/updates" ? (
+              <main className="p-6">
+                <UpdatesSettingsSection />
+              </main>
+            ) : (
               <main className="space-y-3 p-6">
                 <SidebarTrigger />
                 <h1 className="text-lg font-semibold">{scenario.title}</h1>
@@ -439,9 +440,9 @@ function ScenarioStage({ scenario }: { scenario: Scenario }) {
                   {scenario.description}
                 </p>
               </main>
-            </SidebarInset>
-          </SidebarProvider>
-        )}
+            )}
+          </SidebarInset>
+        </SidebarProvider>
       </SeededScenario>
     </SettingsStoryFixtures>
   );
