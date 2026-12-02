@@ -59,6 +59,7 @@ describe("marketplace HTTP policy", () => {
     "https://localhost/marketplace.json",
     "https://catalog.localhost/marketplace.json",
     "https://127.0.0.1/marketplace.json",
+    "https://198.18.0.1/marketplace.json",
     "https://[::1]/marketplace.json",
     "https://example.com:8443/marketplace.json",
     "https://user:secret@example.com/marketplace.json",
@@ -117,6 +118,131 @@ describe("marketplace HTTP policy", () => {
       );
     });
     await expect(result).rejects.toThrow(/non-public address 127\.0\.0\.1/u);
+  });
+
+  it("allows DNS answers in 198.18.0.0/15 for hostnames behind Fake-IP VPNs", async () => {
+    const lookup = createPublicMarketplaceLookup((_hostname, callback) => {
+      callback(null, [
+        { address: "198.18.0.1", family: 4 },
+        { address: "198.19.255.254", family: 4 },
+      ]);
+    });
+    const allResult = await new Promise<LookupAddress[]>((resolve, reject) => {
+      lookup(
+        "getbb.app",
+        { all: true } as LookupOptions,
+        (error, addresses) => {
+          if (error !== null) {
+            reject(error);
+            return;
+          }
+          resolve(addresses as LookupAddress[]);
+        },
+      );
+    });
+    expect(allResult).toEqual([
+      { address: "198.18.0.1", family: 4 },
+      { address: "198.19.255.254", family: 4 },
+    ]);
+
+    const singleResult = await new Promise<{
+      address: string;
+      family: number | undefined;
+    }>((resolve, reject) => {
+      lookup("getbb.app", {} as LookupOptions, (error, address, family) => {
+        if (error !== null) {
+          reject(error);
+          return;
+        }
+        resolve({ address: address as string, family });
+      });
+    });
+    expect(singleResult).toEqual({ address: "198.18.0.1", family: 4 });
+  });
+
+  it("still rejects a Fake-IP DNS answer mixed with a private address", async () => {
+    const lookup = createPublicMarketplaceLookup((_hostname, callback) => {
+      callback(null, [
+        { address: "198.18.0.1", family: 4 },
+        { address: "127.0.0.1", family: 4 },
+      ]);
+    });
+    const result = new Promise<LookupAddress[]>((resolve, reject) => {
+      lookup(
+        "getbb.app",
+        { all: true } as LookupOptions,
+        (error, addresses) => {
+          if (error !== null) {
+            reject(error);
+            return;
+          }
+          resolve(addresses as LookupAddress[]);
+        },
+      );
+    });
+    await expect(result).rejects.toThrow(/non-public address 127\.0\.0\.1/u);
+  });
+
+  it("still rejects 198.18.0.0/15 in lookup when hostname is a literal IP", async () => {
+    const lookup = createPublicMarketplaceLookup((_hostname, callback) => {
+      callback(null, [{ address: "198.18.0.1", family: 4 }]);
+    });
+    const result = new Promise<LookupAddress[]>((resolve, reject) => {
+      lookup(
+        "198.18.0.1",
+        { all: true } as LookupOptions,
+        (error, addresses) => {
+          if (error !== null) {
+            reject(error);
+            return;
+          }
+          resolve(addresses as LookupAddress[]);
+        },
+      );
+    });
+    await expect(result).rejects.toThrow(/non-public address 198\.18\.0\.1/u);
+  });
+
+  it("fetches a marketplace catalog when hostname DNS resolves to Fake-IP", async () => {
+    const lookup = createPublicMarketplaceLookup((_hostname, callback) => {
+      callback(null, [{ address: "198.18.0.42", family: 4 }]);
+    });
+    const server = createServer((_request, response) => {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end('{"plugins":[]}');
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
+    const port = (server.address() as AddressInfo).port;
+    try {
+      const fetchMarketplace = createPublicMarketplaceFetch({
+        lookup,
+        timeouts: TEST_TIMEOUTS,
+        request: (url, options, callback) => {
+          let resolvedAddress = "";
+          options.lookup?.(url.hostname, {}, (error, address) => {
+            if (error !== null) {
+              throw error;
+            }
+            resolvedAddress = address as string;
+          });
+          expect(resolvedAddress).toBe("198.18.0.42");
+          return httpRequest(
+            { ...options, host: "127.0.0.1", port, path: url.pathname },
+            callback,
+          );
+        },
+      });
+      const response = await fetchMarketplace(
+        "https://getbb.app/marketplace/v2/marketplace.json",
+        { method: "GET" },
+      );
+      expect(await response.json()).toEqual({ plugins: [] });
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 
   it("refuses registry JSON before an oversized body is read", async () => {
