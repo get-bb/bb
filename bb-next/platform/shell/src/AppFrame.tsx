@@ -10,9 +10,8 @@
  * is in the frame now: it is rebuilt at the app's own address and starts over.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { allowAttribute, sandboxAttribute } from "../../src/frame.ts";
 import { api, CallFailed, type AppInfo, type FrameToken, type Me } from "./api.ts";
-
-const sandbox = "allow-scripts allow-forms allow-popups allow-downloads";
 
 /** The wait before asking again for a token the platform could not give: 1 s, doubling to 30 s. */
 const retryMs = (attempt: number) => Math.min(1000 * 2 ** attempt, 30_000);
@@ -242,7 +241,8 @@ export function AppFrame({
       ref={frame}
       className="app-frame"
       title={app.name}
-      sandbox={sandbox}
+      sandbox={sandboxAttribute}
+      allow={allowAttribute}
       src={`/apps/${app.id}${build.path}`}
       onLoad={(event) => {
         if (event.currentTarget === retired.current) return;

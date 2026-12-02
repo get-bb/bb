@@ -349,7 +349,7 @@ describe("around the router", () => {
     const page = await file("/apps/hello/");
     expect(page.status).toBe(200);
     expect(page.headers["content-security-policy"]).toBe(
-      "sandbox allow-scripts allow-forms allow-popups allow-downloads; frame-ancestors 'self'",
+      "sandbox allow-scripts allow-forms allow-downloads allow-modals allow-pointer-lock allow-popups allow-popups-to-escape-sandbox; frame-ancestors 'self'",
     );
     expect(page.headers["access-control-allow-origin"]).toBe("*");
     const route = await file("/apps/hello/sandbox");

@@ -28,7 +28,6 @@ real history cannot be had by a flag, because on one origin the flag that gives 
 | A stop grace an app can ask for | Do Code drains for up to 25 seconds so a reply or a tool call is not cut; the platform gives 3 |
 | A larger input limit one operation can declare | A message of up to 200,000 characters, against 256 KB for every call |
 | Addresses keep their query and fragment | Links into an app that carry `?…` or `#…` lose them on load and on Back |
-| A looser frame, inside the rule above: popups that leave the sandbox, modals, pointer lock, and the clipboard and full screen granted to the frame | Do Code copies to the clipboard in 10 places, opens links in new tabs in 14, and plays video full screen |
 | An icon and a few rail entries in an app's manifest | The shell's rail takes over from Do Code's own, which has Search and Settings in it |
 
 ## Later

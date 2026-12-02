@@ -47,7 +47,9 @@ for (const engine of engines) {
       platform = await startPlatform({
         apps: appsDir(
           helloApp,
-          ...["leaver", "pictures", "hopper", "spy", "door"].map((name) => fixture("apps", name)),
+          ...["leaver", "pictures", "hopper", "spy", "door", "loose"].map((name) =>
+            fixture("apps", name),
+          ),
         ),
       });
       await platform.waitFor(/\[hello\] ready/);
@@ -452,6 +454,103 @@ for (const engine of engines) {
       await expect.poll(() => new URL(page.url()).pathname).toBe("/a/door/connected");
       await page.frameLocator("iframe.app-frame").locator("p").waitFor();
       expect((await door("oauth.status")).body).toEqual({ connected: true, cookieSeen: false });
+      await page.close();
+    });
+
+    test("the frame may: an alert, a copy, full screen, a new tab that is an ordinary tab", async () => {
+      const page = await ada.context().newPage();
+      await page.goto(`${platform.url}/a/loose/`);
+      const frame = page.frameLocator("iframe.app-frame");
+      const body = frame.locator("body");
+      const noted = (name: string) => body.getAttribute(`data-${name}`);
+      // A modal: the browser shows it (and Playwright answers it).
+      const dialogs: string[] = [];
+      page.on("dialog", (dialog) => {
+        dialogs.push(dialog.message());
+        void dialog.accept();
+      });
+      await frame.locator("#alert").click();
+      await expect.poll(() => dialogs).toEqual(["hello from a frame"]);
+      // The clipboard, on a click. (Headless Chromium asks for the person's leave as a prompt
+      // would; it is given for the platform's address here. Without the frame's permission it
+      // is refused all the same.)
+      if (engine === "chromium") {
+        await page.context().grantPermissions(["clipboard-read", "clipboard-write"], {
+          origin: platform.url,
+        });
+      }
+      await frame.locator("#copy").click();
+      await expect.poll(() => noted("copy")).toBe("ok");
+      // Full screen, on a click.
+      await frame.locator("#fullscreen").click();
+      await expect.poll(() => noted("fullscreen")).toBe("ok");
+      // (Pointer lock is granted too, but headless browsers do not give it to any page.)
+      // A link in a new tab is an ordinary tab: the shell, signed in, not a sandboxed page.
+      const [tab] = await Promise.all([
+        page.context().waitForEvent("page"),
+        frame.locator("#tab").click(),
+      ]);
+      await tab.getByRole("button", { name: "Sign out" }).waitFor();
+      expect(await tab.evaluate(() => self.origin)).toBe(platform.url);
+      expect(new URL(tab.url()).pathname).toBe("/a/loose/from-a-link");
+      expect(await tab.evaluate(() => window.opener)).toBeNull();
+      await tab.close();
+      // Opened by script, it is opened without an opener: the frame gets no handle on it.
+      const [opened] = await Promise.all([
+        page.context().waitForEvent("page"),
+        frame.locator("#open").click(),
+      ]);
+      await expect.poll(() => noted("opened")).toBe("null");
+      await opened.getByRole("button", { name: "Sign out" }).waitFor();
+      await opened.close();
+      await page.close();
+    });
+
+    test("the frame still may not: read the shell, act as the person, or move the shell", async () => {
+      const page = await ada.context().newPage();
+      await page.goto(`${platform.url}/a/loose/`);
+      const frame = page.frameLocator("iframe.app-frame");
+      const body = frame.locator("body");
+      await frame.locator("#reach").click();
+      await expect.poll(() => body.getAttribute("data-shell-me")).not.toBeNull();
+      expect(await body.getAttribute("data-parent-document")).toMatch(/^refused /);
+      // Its request to the shell's own route carries no cookie (or cannot be read).
+      expect(await body.getAttribute("data-shell-me")).not.toBe("200");
+      // Nor can a link that targets the whole tab take it.
+      await frame.locator("#top").click();
+      await page.waitForTimeout(500);
+      expect(new URL(page.url()).pathname).toBe("/a/loose/");
+      // A page on another site the frame opens has no opener, so it cannot move the shell either.
+      let reached = 0;
+      const elsewhere = createServer((request, response) => {
+        if (request.url === "/favicon.ico") return void response.writeHead(404).end();
+        reached++;
+        response.setHeader("content-type", "text/html");
+        response.end(
+          `<title>elsewhere</title><script>
+            document.title = window.opener === null ? "no opener" : "opener";
+            try { opener.top.location = "http://127.0.0.1:${elsewherePort}/took"; } catch {}
+          </script>`,
+        );
+      });
+      await new Promise<void>((resolve) => elsewhere.listen(elsewherePort, "127.0.0.1", resolve));
+      try {
+        const app = page.frames().find((candidate) => candidate.url().includes("/apps/loose/"))!;
+        const [away] = await Promise.all([
+          page.context().waitForEvent("page"),
+          app.evaluate(
+            (url) => void window.open(url, "_blank"),
+            `http://127.0.0.1:${elsewherePort}/`,
+          ),
+        ]);
+        await expect.poll(() => away.title()).toBe("no opener");
+        await page.waitForTimeout(500);
+        expect(new URL(page.url()).pathname).toBe("/a/loose/");
+        expect(reached).toBe(1);
+        await away.close();
+      } finally {
+        elsewhere.close();
+      }
       await page.close();
     });
 

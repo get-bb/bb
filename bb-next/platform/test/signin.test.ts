@@ -285,6 +285,7 @@ describe("the guard", () => {
       expect(page.headers["content-security-policy"]).toBe(
         "frame-src 'self'; frame-ancestors 'none'",
       );
+      expect(page.headers["cross-origin-opener-policy"]).toBe("same-origin");
     }
   });
 

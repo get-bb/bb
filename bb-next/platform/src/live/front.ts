@@ -40,6 +40,7 @@ import {
   unauthenticated,
   unknownOperation,
 } from "../errors.ts";
+import { sandboxPolicy } from "../frame.ts";
 import { isPlainPath } from "../http/guard.ts";
 import { originFor, Settings } from "../settings.ts";
 import { type EventConnection, Hub } from "./hub.ts";
@@ -69,8 +70,8 @@ export const openBurst = 200;
 export const openRefillPerSecond = 20;
 /** An open route's request body may be at most this many bytes. */
 export const maxOpenBodyBytes = 1024 * 1024;
-/** Every answer on an open route carries this policy, beside any the backend sent. */
-export const openSandbox = "sandbox allow-scripts allow-forms allow-popups allow-downloads";
+/** Every answer on an open route carries the frame's sandbox, beside any the backend's policy. */
+export const openSandbox = sandboxPolicy;
 
 /** A topic's key: letters, digits and `._~-`. */
 const keyPattern = /^[A-Za-z0-9._~-]{1,200}$/;

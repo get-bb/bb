@@ -19,11 +19,12 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { extname, isAbsolute, join, relative } from "node:path";
 import { Apps } from "../apps.ts";
 import { notFound } from "../errors.ts";
+import { sandboxPolicy } from "../frame.ts";
 import { Settings } from "../settings.ts";
 import { header, refusal } from "./common.ts";
 
-export const sandbox =
-  "sandbox allow-scripts allow-forms allow-popups allow-downloads; frame-ancestors 'self'";
+/** On every app file: the frame's sandbox (frame.ts), and framed by the shell only. */
+export const sandbox = `${sandboxPolicy}; frame-ancestors 'self'`;
 
 const types: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -104,6 +105,15 @@ export const AppFiles = HttpRouter.use((router) =>
  * app's page, say), where it could pose as the app and ask the shell for a token.
  */
 export const shellPolicy = "frame-src 'self'; frame-ancestors 'none'";
+/**
+ * And it is the only page in its browsing context group: a tab an app's frame opens has no
+ * `opener` (the browser opens it as `noopener`, because the frame is not of the shell's origin),
+ * so a page in it, now outside the sandbox, cannot navigate the shell's tab.
+ */
+const shellHeaders = {
+  "content-security-policy": shellPolicy,
+  "cross-origin-opener-policy": "same-origin",
+};
 
 export const ShellPage = Layer.unwrap(
   Effect.gen(function* () {
@@ -115,7 +125,7 @@ export const ShellPage = Layer.unwrap(
         );
         const withPolicy = (response: HttpServerResponse.HttpServerResponse) =>
           String(response.headers["content-type"] ?? "").startsWith("text/html")
-            ? HttpServerResponse.setHeader(response, "content-security-policy", shellPolicy)
+            ? HttpServerResponse.setHeaders(response, shellHeaders)
             : response;
         // Every address of an app in the shell is the shell's page, whatever it looks like.
         const index = join(settings.shellDir, "index.html");
@@ -134,7 +144,7 @@ export const ShellPage = Layer.unwrap(
         yield* router.add("GET", "/*", () =>
           Effect.map(serve, (response) =>
             String(response.headers["content-type"] ?? "").startsWith("text/html")
-              ? HttpServerResponse.setHeader(response, "content-security-policy", shellPolicy)
+              ? HttpServerResponse.setHeaders(response, shellHeaders)
               : response,
           ),
         );
