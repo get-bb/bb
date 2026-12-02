@@ -1,0 +1,33 @@
+import * as Schema from "effect/Schema";
+import * as SchemaIssue from "effect/SchemaIssue";
+import * as Struct from "effect/Struct";
+
+import { NonNegativeInt, ThreadId } from "./baseSchemas.ts";
+
+const TurnCountRange = Schema.Struct({
+  fromTurnCount: NonNegativeInt,
+  toTurnCount: NonNegativeInt,
+}).check(
+  Schema.makeFilter(
+    (input) =>
+      input.fromTurnCount <= input.toTurnCount ||
+      new SchemaIssue.InvalidValue({
+        message: "fromTurnCount must be less than or equal to toTurnCount",
+      }),
+    { identifier: "OrchestrationTurnDiffRange" },
+  ),
+);
+
+const ThreadTurnDiff = TurnCountRange.mapFields(
+  Struct.assign({
+    threadId: ThreadId,
+    diff: Schema.String,
+  }),
+  { unsafePreserveChecks: true },
+);
+
+export const OrchestrationGetTurnDiffResult = ThreadTurnDiff;
+export type OrchestrationGetTurnDiffResult = typeof OrchestrationGetTurnDiffResult.Type;
+
+export const OrchestrationGetFullThreadDiffResult = ThreadTurnDiff;
+export type OrchestrationGetFullThreadDiffResult = typeof OrchestrationGetFullThreadDiffResult.Type;

@@ -1,0 +1,118 @@
+import { scopeThreadRef } from "~/model/environment";
+import type { EnvironmentShellStatus } from "./state/shell";
+import type { EnvironmentThreadState } from "~/model/state/threads";
+import type { ScopedThreadRef, ThreadId } from "@do-code/shared/types";
+import type { DraftId } from "./composerDraftStore";
+
+export type ThreadRouteTarget =
+  | {
+      kind: "server";
+      threadRef: ScopedThreadRef;
+    }
+  | {
+      kind: "draft";
+      draftId: DraftId;
+    };
+
+type DraftThreadRouteState = {
+  threadId: ThreadId;
+  promotedTo?: ScopedThreadRef | null;
+};
+
+export type ThreadRouteRenderState = "loading" | "ready" | "missing";
+
+export function isThreadRouteSnapshotAuthoritative(
+  status: EnvironmentShellStatus | null | undefined,
+): boolean {
+  return status === "live";
+}
+
+/**
+ * How a thread the shell does not list loads: its status, and once its own state is held, whether
+ * its summary says it is archived.
+ */
+export type UnlistedThreadDetail = EnvironmentThreadState & {
+  readonly held?: { readonly archived: boolean };
+};
+
+export function resolveThreadRouteRenderState(input: {
+  bootstrapComplete: boolean;
+  serverThreadExists: boolean;
+  unlistedThreadDetail: UnlistedThreadDetail;
+  draftThreadExists: boolean;
+}): ThreadRouteRenderState {
+  if (input.draftThreadExists || input.serverThreadExists) {
+    return "ready";
+  }
+  if (!input.bootstrapComplete) {
+    return "loading";
+  }
+  if (input.unlistedThreadDetail.status === "deleted") {
+    return "missing";
+  }
+  // Shell membership can lag a new thread; its detail decides.
+  const held = input.unlistedThreadDetail.held;
+  if (held === undefined) {
+    return "loading";
+  }
+  return held.archived ? "missing" : "ready";
+}
+
+export function buildThreadRouteParams(ref: ScopedThreadRef): { threadId: ThreadId } {
+  return { threadId: ref.threadId };
+}
+
+/** Whether a (decoded) location pathname is `ref`'s own thread route, `/$threadId`. */
+export function isThreadRoutePathname(pathname: string, ref: ScopedThreadRef): boolean {
+  return pathname.replace(/\/$/, "") === `/${ref.threadId}`;
+}
+
+export function buildDraftThreadRouteParams(draftId: DraftId): {
+  draftId: DraftId;
+} {
+  return { draftId };
+}
+
+/** A thread's address is `/$threadId`, on the one server the web talks to. */
+export function resolveThreadRouteRef(
+  params: Partial<Record<"threadId", string | undefined>>,
+): ScopedThreadRef | null {
+  if (!params.threadId) {
+    return null;
+  }
+
+  return scopeThreadRef(params.threadId as ThreadId);
+}
+
+export function resolveThreadRouteTarget(
+  params: Partial<Record<"threadId" | "draftId", string | undefined>>,
+): ThreadRouteTarget | null {
+  if (params.threadId) {
+    return {
+      kind: "server",
+      threadRef: scopeThreadRef(params.threadId as ThreadId),
+    };
+  }
+
+  if (!params.draftId) {
+    return null;
+  }
+
+  return {
+    kind: "draft",
+    draftId: params.draftId as DraftId,
+  };
+}
+
+export function resolveActiveThreadRouteRef(
+  target: ThreadRouteTarget | null,
+  draftThread: DraftThreadRouteState | null,
+): ScopedThreadRef | null {
+  if (target?.kind === "server") {
+    return target.threadRef;
+  }
+  if (target?.kind !== "draft" || !draftThread?.promotedTo) {
+    return null;
+  }
+  return draftThread.promotedTo;
+}

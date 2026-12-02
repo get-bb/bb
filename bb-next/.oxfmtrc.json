@@ -1,5 +1,18 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
   "printWidth": 100,
-  "ignorePatterns": ["**/*.md", "pnpm-lock.yaml", "node_modules/", "dist/", "apps/*/api.json"]
+  "ignorePatterns": [
+    "**/*.md",
+    "pnpm-lock.yaml",
+    "node_modules/",
+    "dist/",
+    "apps/*/api.json",
+    "do-code/apps/web/",
+    "do-code/packages/client/",
+    "do-code/packages/shared/",
+    "do-code/scripts/",
+    "do-code/tsconfig.web.json",
+    "do-code/third-party-licenses.config.json",
+    "do-code/vite.shared.config.ts"
+  ]
 }

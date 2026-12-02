@@ -1,0 +1,41 @@
+{
+  "name": "@do-code/client",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./threadRows": "./src/threadRows.ts",
+    "./channels": "./src/channels.ts",
+    "./thread": "./src/thread.ts",
+    "./runs": "./src/runs.ts",
+    "./heard": "./src/heard.ts",
+    "./beside": "./src/beside.ts",
+    "./subthreads": "./src/subthreads.ts",
+    "./requests": "./src/requests.ts",
+    "./toolTitles": "./src/toolTitles.ts",
+    "./panels": "./src/panels/index.ts",
+    "./appSettings": "./src/appSettings.ts",
+    "./search": "./src/search.ts",
+    "./pullRequestLinks": "./src/pullRequestLinks.ts",
+    "./threadCommands": "./src/threadCommands.ts",
+    "./pages": "./src/pages.ts",
+    "./uploads": "./src/uploads.ts",
+    "./attention": "./src/attention.ts",
+    "./connection": "./src/connection.ts",
+    "./page": "./src/page/index.ts",
+    "./page/*": "./src/page/*.ts"
+  },
+  "scripts": {
+    "check": "tsrs --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@do-code/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:backend",
+    "typescript": "catalog:backend",
+    "vitest": "catalog:backend"
+  }
+}

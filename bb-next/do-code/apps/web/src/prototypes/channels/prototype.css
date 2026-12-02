@@ -1,0 +1,554 @@
+/* The channels prototype's own layout, on the app's tokens (index.css). */
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  margin: 0;
+  background: var(--app-chrome-background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  overflow: hidden;
+}
+#root > div {
+  height: 100%;
+}
+.shell {
+  display: grid;
+  grid-template-columns: 52px 252px minmax(0, 1fr);
+  height: 100vh;
+  padding: 8px 8px 8px 0;
+}
+
+/* people are told apart by a quiet tint; Do is ink */
+.face {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  border-radius: 30%;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: color-mix(in oklab, var(--foreground) 80%, transparent);
+  background: var(--tint, var(--secondary));
+}
+.face[data-who="ada"] {
+  --tint: light-dark(#eadccf, #4a3f36);
+}
+.face[data-who="grace"] {
+  --tint: light-dark(#d6e4d9, #33443a);
+}
+.face[data-who="lin"] {
+  --tint: light-dark(#dddaee, #3d3a52);
+}
+.face[data-who="you"] {
+  --tint: light-dark(#e9e3c8, #48432c);
+}
+.face[data-who="do"] {
+  background: var(--foreground);
+  color: var(--background);
+}
+
+/* the rail */
+.rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0 6px;
+}
+.rail-tab {
+  position: relative;
+  border-radius: var(--radius-element);
+}
+.rail-tab[data-on] {
+  background: var(--sidebar-row-active);
+}
+.rail-count {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--foreground);
+  color: var(--background);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* the sidebar */
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-height: 0;
+  overflow: auto;
+  padding: 6px 8px 2px 0;
+  font-size: 14px;
+}
+.side-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 38px;
+  padding: 2px 2px 8px 8px;
+}
+.team {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.side-tabs {
+  display: flex;
+  gap: 2px;
+  margin: 0 0 2px;
+  padding: 2px;
+  border-radius: var(--radius-element);
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+}
+.side-tabs button {
+  flex: 1;
+  height: 28px;
+  border-radius: calc(var(--radius-element) - 2px);
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+.side-tabs button span {
+  margin-left: 4px;
+  color: var(--faint);
+  font-weight: 400;
+}
+.side-tabs button[data-on] {
+  background: var(--sidebar-row-active);
+  color: var(--foreground);
+}
+.work-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: var(--radius-element);
+  color: var(--muted-foreground);
+  line-height: 1.35;
+  text-align: left;
+}
+.work-row .side-lead {
+  height: 19px;
+}
+.work-row:hover {
+  background: var(--sidebar-row-hover);
+}
+.work-row[data-on] {
+  background: var(--sidebar-row-active);
+}
+.side-head {
+  padding: 16px 8px 4px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 500;
+}
+.side-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--radius-element);
+  color: var(--muted-foreground);
+  text-align: left;
+}
+.side-row:hover {
+  background: var(--sidebar-row-hover);
+}
+.side-row[data-on] {
+  background: var(--sidebar-row-active);
+  color: var(--foreground);
+}
+.side-row[data-unread] {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.side-lead {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  color: var(--faint);
+}
+.side-row[data-on] .side-lead,
+.side-row[data-unread] .side-lead {
+  color: inherit;
+}
+.side-search {
+  margin-bottom: 1px;
+}
+.side-search kbd {
+  color: var(--faint);
+  font-family: inherit;
+  font-size: 12px;
+}
+.count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--foreground) 10%, transparent);
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
+}
+.side-me {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 2px 4px 8px;
+}
+
+/* a panel in front of the chrome */
+.surface {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--radius-container);
+  background: var(--background);
+  box-shadow: 0 0 0 1px var(--border-seam);
+}
+.surface-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 12px 0 20px;
+  border-bottom: 1px solid var(--border-seam);
+}
+.surface-head h1 {
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+.about {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.thread {
+  width: 44%;
+  min-width: 400px;
+  max-width: 560px;
+}
+.feed {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 20px 8px;
+}
+.thread-full .feed > *,
+.thread-full .session,
+.thread-full .dock > * {
+  width: 100%;
+  max-width: 760px;
+  margin-left: auto;
+  margin-right: auto;
+}
+.thread-full .session {
+  padding: 0;
+}
+.thread-full .session,
+.thread-full .dock {
+  padding-left: 20px;
+  padding-right: 20px;
+}
+.feed > :first-child {
+  margin-top: auto;
+}
+.thread .feed > :first-child,
+.feed.inbox > :first-child {
+  margin-top: 0;
+}
+.dock {
+  flex: none;
+  padding: 4px 20px 16px;
+}
+.day {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0;
+  color: var(--faint);
+  font-size: 12px;
+}
+.day::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border-seam);
+}
+
+/* a message */
+.message {
+  display: flex;
+  gap: 12px;
+  padding: 8px 0;
+}
+.message-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  line-height: 1.3;
+}
+.message-head time {
+  color: var(--faint);
+  font-size: 12px;
+}
+.message-body {
+  max-width: 68ch;
+}
+.message-body p {
+  margin: 2px 0 0;
+}
+.at {
+  font-weight: 600;
+}
+.code {
+  padding: 1px 5px;
+  border-radius: var(--radius-inner);
+  background: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.87em;
+}
+.emoji {
+  font-family: "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
+}
+.reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.reaction {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 13px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 500;
+}
+.reaction[data-mine] {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+.replies {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 0 -6px;
+  padding: 4px 10px 4px 6px;
+  border-radius: var(--radius-element);
+  font-size: 13px;
+}
+.replies:hover,
+.replies[data-open] {
+  background: var(--muted);
+}
+.replies-state {
+  color: var(--muted-foreground);
+}
+.work {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.work:hover {
+  color: var(--foreground);
+}
+.pull-request {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-element);
+  background: var(--muted);
+  font-size: 14px;
+}
+.diffstat {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.diffstat [data-kind="add"] {
+  color: var(--success-foreground);
+}
+.diffstat [data-kind="del"] {
+  color: var(--destructive-foreground);
+}
+.shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--muted-foreground) 0%,
+    var(--foreground) 45%,
+    var(--muted-foreground) 90%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: prototype-shimmer 2.2s linear infinite;
+}
+@keyframes prototype-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+.notice {
+  margin: 8px 0 8px 44px;
+  padding: 12px 14px;
+  border-radius: var(--radius-element);
+  background: var(--muted);
+  font-size: 14px;
+}
+
+/* what Do is doing in this thread, above the reply box */
+.session {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+  padding: 0 20px;
+  font-size: 13px;
+}
+
+/* the composer */
+.composer {
+  padding: 10px 8px 6px;
+  border-radius: var(--radius-container);
+  background: var(--background);
+  box-shadow: 0 0 0 1px var(--border);
+}
+.composer-text {
+  min-height: 24px;
+  padding: 0 6px 6px;
+}
+
+/* the inbox: a second column on the chrome, its rows as Do Code's sidebar draws a thread */
+.thread-row {
+  display: block;
+  width: 100%;
+  padding: 5px 8px 6px;
+  border-radius: var(--radius-element);
+  text-align: left;
+}
+.thread-row:hover {
+  background: var(--sidebar-row-hover);
+}
+.thread-row[data-on] {
+  background: var(--sidebar-row-active);
+}
+.thread-row-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 18px;
+}
+.thread-row-title {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: color-mix(in oklab, var(--foreground) 90%, transparent);
+  font-weight: 450;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.thread-row[data-status="needs"] .thread-row-title,
+.thread-row[data-status="unread"] .thread-row-title {
+  color: var(--foreground);
+  font-weight: 500;
+}
+.thread-row-status {
+  flex: none;
+  color: var(--secondary-label);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.thread-row[data-status="needs"] .thread-row-status {
+  color: var(--warning-foreground);
+}
+.thread-row[data-status="working"] .thread-row-status {
+  color: var(--faint);
+}
+.thread-row[data-status="unread"] .thread-row-status {
+  color: var(--foreground);
+  font-weight: 500;
+}
+.thread-row-where {
+  display: block;
+  height: 16px;
+  margin-top: 1px;
+  overflow: hidden;
+  color: var(--secondary-label);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settled {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.settled span {
+  color: var(--faint);
+}
+
+/* which screen */
+.screens {
+  position: fixed;
+  right: 14px;
+  bottom: 12px;
+  z-index: 50;
+  display: flex;
+  gap: 10px;
+  padding: 5px 10px;
+  border-radius: var(--radius-element);
+  background: var(--popover);
+  box-shadow:
+    0 0 0 1px var(--border-raised),
+    var(--shadow-low);
+  font-size: 12px;
+}
+.screens a {
+  color: var(--muted-foreground);
+}
+.screens a[data-on] {
+  color: var(--foreground);
+  font-weight: 600;
+}
