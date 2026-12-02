@@ -259,8 +259,15 @@ export const openAgent = async (options: AgentOptions): Promise<Agent> => {
           }
         }
         // Synchronous from the check to the delete, so a message stored meanwhile finds no
-        // worker and starts a new one.
-        if (closing || store.firstUnanswered(this.thread) === undefined) {
+        // worker and starts a new one. A store that cannot answer is a failure like any other.
+        let left = true;
+        try {
+          left = !closing && store.firstUnanswered(this.thread) !== undefined;
+        } catch (error) {
+          failed = true;
+          console.error(`Thread ${this.thread}: could not read what is left:`, error);
+        }
+        if (closing || !left) {
           if (workers.get(this.thread) === this) workers.delete(this.thread);
           return;
         }

@@ -90,9 +90,11 @@ test("every statement the store runs finds its rows by an index, never by readin
     store.messages(thread.id, 3, 50);
     const first = store.threads(undefined, 1);
     store.threads(first.next, 1);
-    store.unpublishedMessages("", 10);
-    store.unpublishedThreads("", 10);
-    store.messagePublished(reply.id);
+    store.threadsUnpublished("", 10);
+    store.unpublishedMessages(thread.id, 10);
+    store.outgoing(reply.id);
+    store.unpublishedThreads(10);
+    store.messagePublished(reply.id, 3);
     store.threadPublished(thread.id);
   } finally {
     store.db.prepare = prepare;

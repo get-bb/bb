@@ -41,7 +41,7 @@ const setUp = () => {
   let agent: Awaited<ReturnType<typeof openAgent>> | undefined;
   opened.push(async () => {
     await agent?.close();
-    live.close();
+    await live.close();
     store.close();
     rmSync(dir, { recursive: true, force: true });
   });

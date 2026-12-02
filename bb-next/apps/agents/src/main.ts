@@ -9,7 +9,7 @@
  * messages, a few at a time.
  *
  * If pi's harness ends on its own (a storage error), the backend exits 1 so the platform starts it
- * again.
+ * again; so it does on a promise that fails with no handler (last-resort.ts).
  *
  * `BB_AGENTS_IDLE_MS`: how long a model may send nothing before its run is aborted (120000).
  */
@@ -22,12 +22,15 @@ import { join } from "node:path";
 import { openAgent } from "./agent.ts";
 import { agentsApi } from "./api.ts";
 import { handlers } from "./handlers.ts";
+import { exitOnUnhandledRejection } from "./last-resort.ts";
 import { makeLive } from "./live.ts";
 import { chooseModel } from "./model.ts";
 import { Store } from "./store.ts";
 
 const dataDir = process.env["BB_DATA_DIR"] || ".";
 const idleMs = Number(process.env["BB_AGENTS_IDLE_MS"]) || undefined;
+
+exitOnUnhandledRejection();
 
 const program = Effect.gen(function* () {
   mkdirSync(dataDir, { recursive: true });
@@ -37,7 +40,8 @@ const program = Effect.gen(function* () {
   );
   const live = yield* Effect.acquireRelease(
     Effect.sync(() => makeLive({ store })),
-    (live) => Effect.sync(() => live.close()),
+    // Aborts what is on the wire and waits for it, before the store closes.
+    (live) => Effect.promise(() => live.close()),
   );
   const model = chooseModel(process.env);
   const agent = yield* Effect.acquireRelease(
@@ -59,7 +63,7 @@ const program = Effect.gen(function* () {
   );
   console.log(`model ${model.model.provider}/${model.model.modelId}`);
   if (!server.listening) yield* Effect.promise(() => once(server, "listening"));
-  live.recover();
+  void live.recover();
   void agent.recover().catch((error: unknown) => console.error("Recovery failed:", error));
   // Runs until stopped, or until pi ends after a storage error: then everything closes in order
   // and the process exits 1, the platform starts it again, and the start-up pass takes up what

@@ -67,8 +67,11 @@ Subscribe first, then read the page, then apply the events: nothing is missed or
   left with work are taken up a few at a time, once the backend answers. If pi's harness ends
   after a storage error, the backend exits 1 and the platform starts it again.
 - `src/live.ts`: publishing through the platform, in order per topic, each publish with a
-  deadline; final states and `changed` are retried until published, and marked in the store
-  until then.
+  deadline. Final states and `changed` are marked in the store until published, and the store is
+  the backlog: anything that fails, a publish or the store itself, is tried again later from the
+  marks. In memory there is at most a few addresses' worth of events (16 addresses sent to at
+  once, 100 events each) and a wake-up per waiting thread. Stopping aborts what is on the wire and
+  waits for it; what is still marked goes out at the next start.
 - The model: Anthropic through pi when `ANTHROPIC_API_KEY` is set (`BB_AGENTS_MODEL`, default
   `claude-sonnet-5-5`); otherwise an echo model that answers "You said: <text>", four characters
   every 40 ms.
