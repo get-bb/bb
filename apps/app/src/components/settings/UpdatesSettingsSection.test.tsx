@@ -1705,6 +1705,26 @@ The published lede.
     expect(screen.queryByRole("button", { name: "Update" })).toBeNull();
   });
 
+  it("shows provider CLIs as checking, not empty, while machines load", async () => {
+    useDesktopUpdateInfoMock.mockReturnValue({
+      desktopApi: null,
+      desktopInfo: null,
+      isDesktop: false,
+    });
+    useUpdateInventoryMock.mockReturnValue(
+      makeInventory({ isLoading: true, machines: [] }),
+    );
+
+    renderSection();
+
+    expect(screen.queryByText("No machines available.")).toBeNull();
+    expect(
+      document.querySelector('[data-updates-domain="provider-clis"]')
+        ?.textContent,
+    ).toContain("Checking for updates…");
+    expect(document.querySelector("[data-updates-footer-slot]")).not.toBeNull();
+  });
+
   it("updates bb from the app when the launcher supports it", async () => {
     useWebApp();
     vi.mocked(sdk.system.appUpdate).mockResolvedValue(makeAppUpdateStatus());
