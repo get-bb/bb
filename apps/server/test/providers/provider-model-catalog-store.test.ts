@@ -403,6 +403,46 @@ describe("provider model catalog store", () => {
     });
   });
 
+  it("re-probes a model that remained unknown after a probe once the recheck interval passes", async () => {
+    await withTestHarness(async (harness) => {
+      const host = setupCatalogHost(harness, {
+        id: "host-answered-unknown-recheck",
+      });
+      const unknown = modelList("a").map((model) => ({
+        ...model,
+        reasoningDiscovery: "unknown" as const,
+        supportedReasoningEfforts: [],
+      }));
+      host.setAnswer(() => catalogAnswer(unknown));
+      await host.read("codex");
+      await host.read("codex", undefined, "a");
+      expect(host.listRequests()).toHaveLength(2);
+      host.clock.now += 31 * SECOND;
+      await host.read("codex", undefined, "a");
+      expect(host.listRequests()).toHaveLength(2);
+      host.clock.now += MINUTE;
+      host.setAnswer((command) =>
+        catalogAnswer(command.selectedModel ? modelList("a") : unknown),
+      );
+      const recovered = await host.read("codex", undefined, "a");
+      expect(recovered.models[0]?.reasoningDiscovery).toBe("known");
+      expect(
+        recovered.models[0]?.supportedReasoningEfforts.length,
+      ).toBeGreaterThan(0);
+      await settleTimers();
+      host.clock.now += 2 * MINUTE;
+      const requestCountAfterRecovery = host.listRequests().length;
+      await host.read("codex", undefined, "a");
+      await settleTimers();
+      expect(
+        host
+          .listRequests()
+          .slice(requestCountAfterRecovery)
+          .filter((command) => command.selectedModel === "a"),
+      ).toEqual([]);
+    });
+  });
+
   it("does not replace a live session catalog with an older selected-model probe", async () => {
     await withTestHarness(async (harness) => {
       const host = setupCatalogHost(harness, {
