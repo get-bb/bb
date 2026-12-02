@@ -472,7 +472,7 @@ export function MachinesSettingsSection() {
                 hasMachineRows && "py-2",
               )}
             >
-              {hostsQuery.isError ? (
+              {hostsQuery.isError && hosts === undefined ? (
                 <p className="text-sm text-destructive" role="alert">
                   Couldn't load machines.
                 </p>
@@ -504,6 +504,15 @@ export function MachinesSettingsSection() {
                       : "Show all machines"}
                   </span>
                 </button>
+              ) : null}
+              {hostsQuery.isError && hosts !== undefined ? (
+                <p
+                  role="alert"
+                  data-machines-refresh-error=""
+                  className="pt-1 text-xs text-destructive"
+                >
+                  Couldn't refresh machines. Showing the last known list.
+                </p>
               ) : null}
             </div>
           </>
