@@ -157,7 +157,7 @@ export function buildBridgeInjectionScript(
           } catch (error) {
             delete pending[id];
             clearTimeout(timer);
-            reject(error instanceof Error ? error : new Error("native request failed"));
+            reject(new Error("native bridge unavailable"));
           }
         });
       },

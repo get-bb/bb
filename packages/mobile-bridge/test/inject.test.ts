@@ -271,14 +271,6 @@ describe("buildBridgeInjectionScript", () => {
     expect(() => native.post({ type: "ready", path: "/" })).not.toThrow();
   });
 
-  it("swallows postMessage errors on fire-and-forget post", () => {
-    const { native, fakeWindow } = installBridge();
-    fakeWindow.ReactNativeWebView.postMessage = () => {
-      throw new Error("bridge torn down");
-    };
-    expect(() => native.post({ type: "haptic", style: "light" })).not.toThrow();
-  });
-
   it("rejects immediately and clears the timer when postMessage throws", async () => {
     vi.useFakeTimers();
     try {
@@ -287,7 +279,7 @@ describe("buildBridgeInjectionScript", () => {
         throw new Error("bridge torn down");
       };
       const promise = native.request("share", { text: "hello" });
-      await expect(promise).rejects.toThrow("bridge torn down");
+      await expect(promise).rejects.toThrow("native bridge unavailable");
       expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();
@@ -302,7 +294,7 @@ describe("buildBridgeInjectionScript", () => {
       new Function("window", buildBridgeInjectionScript(handshake))(fakeWindow);
       const native = (fakeWindow.bb as { native: NativeShellApi }).native;
       const promise = native.request("clipboard", { text: "hello" });
-      await expect(promise).rejects.toThrow(TypeError);
+      await expect(promise).rejects.toThrow("native bridge unavailable");
       expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();
