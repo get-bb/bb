@@ -393,8 +393,6 @@ describe("the data directory", () => {
   test("an empty auth-secret stops the platform with a reason", async () => {
     const dataDir = tempDir("secret");
     writeFileSync(join(dataDir, "auth-secret"), "");
-    await expect(startPlatform({ dataDir, attempts: 1 })).rejects.toThrow(
-      /auth-secret holds no usable secret/,
-    );
+    await expect(startPlatform({ dataDir })).rejects.toThrow(/auth-secret holds no usable secret/);
   });
 });

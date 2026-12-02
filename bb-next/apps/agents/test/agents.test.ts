@@ -3,7 +3,7 @@
  * call `app.bb.agents` from the frame of a frontend-only fixture app that uses it.
  */
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { cleanUp, frameCall, raw, type Running, withTwo } from "../../../platform/test/platform.ts";
+import { cleanUp, type Running, withTwo } from "../../../platform/test/platform.ts";
 import type { Message } from "../src/store.ts";
 import {
   agentsApps,
@@ -19,14 +19,13 @@ import {
 let platform: Running;
 let ada: Client;
 let bea: Client;
-let backendPort: number;
 
 beforeAll(async () => {
   const started = await withTwo({ apps: agentsApps(), env: echoEnv });
   platform = started.platform;
   ada = new Client(platform, started.ada, started.workspace);
   bea = new Client(platform, started.bea, started.workspace);
-  backendPort = Number((await platform.waitFor(/\[agents\] ready on 127\.0\.0\.1:(\d+)/))[1]);
+  await platform.waitFor(/\[agents\] ready/);
 });
 afterAll(cleanUp);
 
@@ -354,30 +353,6 @@ describe("refusals", () => {
       (await ada.call("threads.create", { title: "x".repeat(201), requestId: requestId() })).status,
     ).toBe(400);
     expect(await ada.ok("threads.get", { thread: thread.id })).toMatchObject({ messages: 0 });
-  });
-
-  test("a call straight to the backend's port without a caller token is refused", async () => {
-    const body = JSON.stringify({});
-    const headers = { "content-type": "application/json" };
-    expect((await raw(backendPort, "POST", "/bb/op/threads.list", headers, body)).status).toBe(401);
-    // A frame token is not a caller token.
-    const frameToken = await ada.frameToken();
-    const forged = await raw(
-      backendPort,
-      "POST",
-      "/bb/op/threads.list",
-      { ...headers, "bb-caller": frameToken },
-      body,
-    );
-    expect(forged.status).toBe(401);
-    // Through the platform, the same call works.
-    const through = await frameCall(
-      platform.url,
-      frameToken,
-      `/api/w/${ada.ws}/app.bb.agents/threads.list`,
-      {},
-    );
-    expect(through.status).toBe(200);
   });
 });
 

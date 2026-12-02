@@ -3,6 +3,7 @@ packages:
   - platform
   - packages/*
   - apps/*
+  - package
 # pi-ai brings @google/genai, which brings protobufjs; its install script only prints a notice.
 allowBuilds:
   protobufjs: false

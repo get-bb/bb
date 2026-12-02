@@ -11,7 +11,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { createServer } from "node:net";
-import { join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { type App, Apps } from "./apps.ts";
@@ -19,7 +19,10 @@ import { Db } from "./db.ts";
 import { privateDir } from "./files.ts";
 import { Settings } from "./settings.ts";
 
-const supervisor = fileURLToPath(new URL("./supervise.ts", import.meta.url));
+// supervise.js beside a built main.js (the package), supervise.ts in the repository.
+const supervisor = fileURLToPath(
+  new URL(import.meta.url.endsWith(".js") ? "./supervise.js" : "./supervise.ts", import.meta.url),
+);
 
 export interface BackendsShape {
   /** The port of the app's backend while it is running and healthy. */
@@ -114,7 +117,14 @@ class Backend {
     this.appToken = appToken;
     const child = spawn(process.execPath, [supervisor, "--", this.app.backend!.start], {
       cwd: this.app.dir,
-      env: { ...process.env, ...this.env, PORT: String(port), BB_APP_TOKEN: appToken },
+      env: {
+        ...process.env,
+        ...this.env,
+        // `node` in a start command is the Node the platform runs on.
+        PATH: [dirname(process.execPath), process.env["PATH"]].filter(Boolean).join(delimiter),
+        PORT: String(port),
+        BB_APP_TOKEN: appToken,
+      },
       stdio: ["pipe", "pipe", "pipe"],
     });
     this.child = child;

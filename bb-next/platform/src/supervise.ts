@@ -3,7 +3,8 @@
  * `node supervise.ts -- <command>`.
  *
  * The command runs in a process group of its own. The group is ended (SIGTERM, then SIGKILL
- * after three seconds) when this process is told to stop, and also when its stdin closes, which
+ * after three seconds) when this process is told to stop (SIGTERM, SIGINT, or SIGHUP when the
+ * terminal it runs in closes), and also when its stdin closes, which
  * is what happens when the platform dies in any way, `kill -9` included, since the platform holds
  * the other end. This process exits with the command's exit code.
  */
@@ -37,6 +38,8 @@ process.stdin.on("close", stop);
 process.stdin.resume();
 process.on("SIGTERM", stop);
 process.on("SIGINT", stop);
+// A closed terminal: the backend's group has a session of its own and would never hear of it.
+process.on("SIGHUP", stop);
 
 child.on("exit", (code, signal) => {
   // Anything the command left running in its group goes with it.

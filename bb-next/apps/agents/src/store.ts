@@ -19,6 +19,7 @@
  */
 import type { Infer } from "@bb-next/app-kit";
 import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import type { message, thread } from "./api.ts";
 
@@ -154,11 +155,60 @@ const parseCursor = (cursor: string) => {
   return match === null ? undefined : { at: Number(match[1]), id: match[2]! };
 };
 
+/** Every table's columns, in order: what a store's layout is. */
+const layoutOf = (db: DatabaseSync) =>
+  JSON.stringify(
+    db
+      .prepare(
+        `select m.name as tbl, p.name, p.type, p."notnull", p.dflt_value, p.pk
+         from sqlite_master m, pragma_table_info(m.name) p
+         where m.type = 'table' order by m.name, p.cid`,
+      )
+      .all(),
+  );
+
+let thisLayout: string | undefined;
+const layout = () => {
+  if (thisLayout === undefined) {
+    const db = new DatabaseSync(":memory:");
+    db.exec(schema);
+    thisLayout = layoutOf(db);
+    db.close();
+  }
+  return thisLayout;
+};
+
+/** Whether this database holds tables, and they are not the ones `schema` makes. */
+const otherLayout = (db: DatabaseSync) =>
+  db.prepare("select 1 from sqlite_master where type = 'table'").get() !== undefined &&
+  layoutOf(db) !== layout();
+
+/**
+ * Whether the store file was written by another layout of this store: one this code cannot read.
+ * There are no migrations; the answer to old data is to delete it. A missing file is fine.
+ */
+export const isOtherLayout = (file: string) => {
+  if (!existsSync(file)) return false;
+  const db = new DatabaseSync(file, { timeout: 5000 });
+  try {
+    return otherLayout(db);
+  } finally {
+    db.close();
+  }
+};
+
 export class Store {
   readonly db: DatabaseSync;
 
   constructor(file: string) {
     this.db = new DatabaseSync(file, { timeout: 5000 });
+    if (otherLayout(this.db)) {
+      this.db.close();
+      throw new Error(
+        `${file} was written by another version of Agents, which this one cannot read. ` +
+          `Delete the folder it is in to start Agents again with no threads.`,
+      );
+    }
     this.db.exec("pragma journal_mode = wal; pragma synchronous = full; pragma foreign_keys = on;");
     this.db.exec(schema);
   }

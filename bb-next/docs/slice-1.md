@@ -1,11 +1,13 @@
 # Slice 1: a shared thread, signed in end to end
 
-A draft to argue with. Nothing is built.
+Built. This page says what the slice is, what it proved, what it leaves out, and what is still
+not checked.
 
 ## What it proves
 
 That the three seams of the design hold with real sign-in on every one of them: browser to
-platform, platform to an app's backend, and one app's frontend to another app's public API.
+platform, platform to an app's backend, and one app's frontend to another app's public API. And
+that the whole of it is one npm package that a person with Node 24 starts with one command.
 
 ## Done when
 
@@ -17,28 +19,41 @@ Two people, two browsers, one workspace:
 4. B sends a follow-up in the same thread. The transcript says who wrote each message.
 5. A removes B. B's open stream closes and B's next call is refused.
 
-And three refusals, checked by tests:
+This is one browser test, `apps/agents-ui/test/browser.test.ts`, "invite, see a thread appear
+and stream live, reply as a second member, and remove access". It runs in Chromium, Firefox and
+Playwright's WebKit on every `pnpm check`, against the workspace. `pnpm check:package` runs the
+same test against the packed package, installed with npm in an empty folder outside the
+repository and started with `npx bb-next`.
 
-- A request sent straight to the Agents backend, without the platform's signed identity, is
-  refused by the backend.
-- A call to an operation whose permission the caller lacks is refused by the platform, and the
-  backend never sees it.
-- The Agents UI cannot call an Agents operation that is not in the public API.
+And three refusals, each a test in `apps/agents/test/refusals.test.ts`, against the real Agents
+backend and the Agents UI's frame token:
 
-## What gets built
+- **Refusal 1.** A request sent straight to the Agents backend, without the platform's signed
+  identity, is refused by the backend.
+- **Refusal 2.** A call to an operation whose permission the caller lacks is refused by the
+  platform, and the backend never sees it.
+- **Refusal 3.** The Agents UI cannot call an Agents operation that is not in the public API.
 
-Three programs and one small library.
+Agents grants both its permissions to every member and has no private operation, so for the
+second and third the test gives the platform a copy of the Agents catalog with `write` for the
+owner only and one private operation added. The same three are tested on `hello` in
+`platform/test/router.test.ts`.
 
-| Part | What it is in this slice |
+## What was built
+
+Three programs, one small library, and the package that holds them.
+
+| Part | What it is |
 |---|---|
-| `platform/` | Sign-up, sign-in, sessions, members, one invitation link. Reads app manifests from a folder, starts each backend, serves each frontend on its own origin. The API router: checks the caller, checks the operation's permission, validates the input against its schema, forwards with a signed identity. Publish and subscribe: a backend publishes an event with one request, and the platform delivers it to every frame subscribed. Raw routes: server-sent events and WebSockets passed straight through. A shell page that lists the apps and frames one. |
-| `apps/agents/` | Backend only. One pi-durable harness for the workspace, one kind (a plain chat agent, with an echo model unless a model key is set). Public API: a page of the thread list, a thread's header, a page of a thread's messages, create a thread, send a message, and two topics it publishes to: one thread's events, and which threads changed. |
-| `apps/agents-ui/` | Frontend only. It declares that it uses the Agents public API and has no backend. Thread list, thread view, composer. |
-| `packages/app-kit/` | What an app written in TypeScript uses so it does not hand-write the protocol: declare the API and emit the catalog, verify the identity header, and a typed client generated from a catalog. An app in another language does without it. |
+| `platform/` | Sign-up, sign-in, sessions, members, invitation links. Reads app manifests from a folder, starts each backend, serves each frontend sandboxed on the platform's own origin. The API router: checks the caller, the calling app, the operation's permission and the input's schema, then forwards with a signed identity. Publish and subscribe: a backend publishes with one request, and the platform delivers to every frame subscribed, over one connection per frame. Raw routes: streamed HTTP and WebSockets passed straight through. A shell page that lists the apps and frames one. |
+| `apps/agents/` | Backend only. One pi-durable harness for the workspace, one kind (a plain chat agent, with an echo model unless `ANTHROPIC_API_KEY` is set). Public API: a page of the thread list, a thread's header, a page of a thread's messages, create a thread, send a message, and two topics: one thread's events, and which threads changed. |
+| `apps/agents-ui/` | Frontend only. It declares that it uses the Agents API and has no backend. Thread list, thread view, composer. |
+| `packages/app-kit/` | What an app written in TypeScript uses so it does not hand-write the protocol: declare the API and write the catalog from it, verify the identity header, publish, and in a frame calls and subscriptions typed from the API declaration. An app in another language does without it; the tests run a Python backend that uses only Python's standard library. |
+| `package/` | The npm package `bb-next`: the platform, the shell, Agents and the Agents UI, each program one JavaScript file with its dependencies inside. No dependencies to install, no install scripts, no native modules. |
 
 Agents and its UI are two apps on purpose. A frontend that ships with its backend will reach for
 private operations, and we would not learn that the public API is too thin until the first
-outside client. Two apps also puts "one app uses another's API" into the first slice with a real
+outside client. Two apps also put "one app uses another's API" into the first slice with a real
 case.
 
 ## What is left out, and what stands in for it
@@ -47,10 +62,11 @@ case.
 |---|---|
 | Runners, commands, files, terminals | None. The agent only talks. |
 | Other workspaces, connections | None. One workspace. |
-| Installing and deploying apps, versions, previews | Apps are folders in this repository, started by the platform at boot. |
-| Containers and other languages | Backends are started with a command from the manifest. One test backend of about 50 lines in another language, to keep the protocol honest. |
+| Installing and deploying apps, versions, previews | Two apps are bundled in the package. `BB_NEXT_APPS` points the platform at another folder of apps instead. |
+| Data migrations | None. Agents refuses a store written by another layout, and says which folder to delete. |
+| Containers and other languages | Backends are started with a command from the manifest. One test backend in Python keeps the protocol honest. |
 | Private APIs | The manifest field exists and the router enforces it; no app uses it yet. |
-| Followed queries (the platform asks again for you when data changes) | Agents publishes "this thread changed" and its UI asks for that page again. Built on top of publish and subscribe when a second app needs it. |
+| Followed queries (the platform asks again for you when data changes) | Agents publishes "this thread changed" and its UI asks for that page again. |
 | Asking a backend whether one person may subscribe to one key | Anyone with the topic's permission may subscribe to any key. |
 | A backend subscribing to another app's topic | None. Only frames subscribe. |
 | Hooks from outside, secrets per app | None. |
@@ -58,61 +74,39 @@ case.
 | Git hosting (pushing an app to install it; a thread's changes kept where any runner can fetch them) | None. Both uses arrive with what they serve: app installs, and runners. |
 | MCP and CLI made from the catalog | None. The catalog is served as JSON. |
 | Kinds beyond one, standing agents, sub-agents | None. |
-| Roles beyond owner and member, groups, grants per app | Every member may use every app. Operations name a permission, and there are two: `read` and `write`. |
+| Roles beyond owner and member, groups, grants per app | Every member may use every app. Operations name a permission; Agents has two, `read` and `write`. |
 | Sign-in providers, password reset, email | Email and password only. |
-| Phone and desktop shells | The shell is a web page. |
+| Phone and desktop shells | The shell is a web page; below 700 px wide its rail runs across the top. |
+| Running it for others | It listens on `127.0.0.1`. An address in front of it (a tailnet name, a tunnel) is the person's to set up, with `BB_NEXT_URL` and `BB_NEXT_HOSTS`. |
 
 ## How it is built
 
-- **TypeScript on Node, with Effect inside the platform and inside the Agents backend.** Effect's
-  HTTP API and Schema give the catalog, the validation and the types from one definition, and its
-  scopes fit what the platform does all day: streams that must close when a member is removed,
-  and backends that must be restarted.
-- **Effect stops at three edges.** The protocol and the manifest are plain JSON over HTTP.
-  `app-kit` shows plain TypeScript to an app's author. Frontends do not use it. An app's author
-  never needs to know the platform is written in Effect.
-- **Written fresh.** bb box (sign-in, grants, signed identity, apps on their own origins) and
-  agent-server (a pi-durable harness per workspace, kinds, an operation catalog) are open beside
-  us as references. A piece is copied only when it is needed by this slice and is simpler than
-  writing it again.
-- **One command.** `npx <name>` starts the platform, which starts the two bundled apps, makes its
-  data directory, and prints one address. The first person to open it signs up as the owner. So:
-  SQLite through Node's own `node:sqlite`, no native modules, no Docker, one port.
+- **TypeScript on Node 24, with Effect inside the platform and inside the Agents backend.**
+  Effect's scopes fit what the platform does all day: streams that must close when a member is
+  removed, and backends that must be stopped and started again.
+- **Effect stops at three edges.** The protocol and the manifest are plain JSON over HTTP, and
+  a catalog is JSON Schema. `app-kit` shows plain TypeScript to an app's author, and frontends
+  do not use Effect. An app's author never needs to know the platform is written in Effect.
+- **Written fresh.** bb box and agent-server were open beside us as references; a piece was
+  copied only when it was needed and simpler than writing it again.
+- **One command.** `npx bb-next` starts the platform, which starts the bundled apps' backends,
+  makes its data folder, and prints one address. The first person to open the setup link is the
+  owner. So: SQLite through Node's own `node:sqlite`, no native modules, no Docker, one port.
+  Ctrl-C, or closing the terminal, stops every process it started.
 - **One origin.** Every app's frontend is served from the platform's own address and isolated by
   a sandbox header, not by a hostname of its own, so the address works the same on localhost,
-  over Tailscale and through a tunnel. `spikes/sandboxed-frame` has the test. An app's frontend
-  keeps nothing in the browser and gets its token from the shell.
+  over Tailscale and through a tunnel. An app's frontend keeps nothing in the browser and gets
+  its token from the shell.
 - **No address is built into a frontend.** When a frame loads it tells the shell it is ready, and
-  the shell answers with a short-lived token and the list of workspaces this person has here,
-  each with the APIs it serves. Every call then goes to the server the frame was loaded from,
-  with the workspace in the path (`/api/w/<workspace>/<api>/<operation>`); that server forwards
-  to another workspace when the call is not for its own. So a frontend knows one address, which
-  it never has to be told, and only the server knows where other workspaces live. The slice has
-  one workspace, and uses the same path shape so a second is an addition, not a change.
+  the shell answers with a short-lived token and the workspaces this person has here, each with
+  the APIs it serves. Every call goes to the server the frame was loaded from, with the
+  workspace in the path (`/api/w/<workspace>/<api>/<operation>`). The slice has one workspace;
+  the path shape is there so that a second is an addition, not a change.
 
-## Order of work
-
-Seven steps. Each ends with something that runs and a test that proves it, and is one commit on
-the `bb-next` branch.
-
-| # | Step | What exists at the end | How we know |
-|---|---|---|---|
-| 0 | **Scaffold** | `bb-next/` as a pnpm workspace of its own (its own lockfile, outside bb's), Node 24, one `pnpm check`: oxfmt, oxlint, tsc, tests | `pnpm check` passes on an empty project |
-| 1 | **The protocol, on paper** | Four short pages in `docs/protocol/`: the manifest and API catalog; a call from platform to backend and the signed identity it carries; events and raw routes; the messages between a frame and the shell | The pages exist and every later step is built to them. No code yet. |
-| 2 | **Platform: sign-in** | Sign-up (the first person is the owner), sign-in, an invitation link, the member list, removing a member, and a shell page that says who you are | Browser test: sign up, invite, join, remove |
-| 3 | **Platform: one app, end to end** | The platform reads a manifest, starts the backend, serves the frontend sandboxed, gives the frame a token, and routes a call: who is calling, may they, is the input valid, then forward with a signed identity. A `hello` app whose one query answers with your name. The same backend again in a second language. | The three refusals pass. `hello` works in Chromium, Firefox and Safari. |
-| 4 | **Platform: events and raw routes** | Publish and subscribe: a backend publishes with one request; a frame holds one connection for all its subscriptions and can resume from a position. A raw route passes server-sent events or a WebSocket straight through. Removing a member closes everything they have open. `hello` gets a counter topic and a raw echo socket. | Browser test: two people watch the counter; one is removed and stops receiving. The socket works from a sandboxed frame. |
-| 5 | **Agents backend** | One pi-durable harness for the workspace, one chat kind (echo model unless a key is set), and the operations above. Every message records who sent it. | Tests against the API with no UI: two members, one thread, a send that is retried lands once, and a thread of 5,000 messages opens by its last page |
-| 6 | **Agents UI** | A second app with no backend that uses the Agents API: thread list, thread view, composer, built on a client generated from the catalog | The "done when" list above, by hand |
-| 7 | **The proof** | The two-browser test in Playwright. Then the same test against the packed package: installed in an empty directory and started with one command. | Both pass |
-
-Steps 5 and 6 can be built at the same time once step 4 is done, because the Agents API is
-written down first.
-
-### How a thread stays live
+## How a thread stays live
 
 The platform runs publish and subscribe, so no app writes its own fan-out. A thread can hold
-thousands of messages, so nothing ever re-reads a transcript.
+thousands of messages, so nothing ever reads a whole transcript.
 
 - **The thread view subscribes, then reads.** It subscribes to the thread's topic, asks for the
   last page of messages, then applies the events that arrived, skipping any the page already
@@ -121,33 +115,55 @@ thousands of messages, so nothing ever re-reads a transcript.
 - **The thread list** subscribes to a topic that says which threads changed, and asks again for
   the page it is showing.
 - **After a reconnect** it subscribes again from the last position it saw. If that is too old,
-  it reads the page again.
+  app-kit subscribes from now and the view reads the page again.
 
-### What is new, and what is known
+## The steps, and how we know
 
-Most of this has been built once already in box or agent-server. Four things have not, or not
-in this arrangement, and are where the slice can go wrong:
+| # | Step | How we know |
+|---|---|---|
+| 0 | A pnpm workspace of its own, Node 24, one `pnpm check` | `pnpm check`: oxfmt, oxlint, typecheck, build, every test |
+| 1 | The protocol on paper: four pages in `docs/protocol/` | Everything after was built to them; where code had to differ, the page changed with it |
+| 2 | Platform sign-in: the owner, invitations, members, removal | `platform/test/signin.test.ts`, and the browser test |
+| 3 | One app end to end: manifests, backends, sandboxed frames, the router | `platform/test/router.test.ts` (the seven checks and the three refusals on `hello`, and the same backend in Python); `hello` in three browsers |
+| 4 | Events and raw routes; removal closes everything | `platform/test/live.test.ts`, `front.test.ts`, `hub.test.ts`, `publish.test.ts`; the counter and the echo socket in three browsers |
+| 5 | The Agents backend | `apps/agents/test/`: two members in one thread, a retried send lands once, two sending at once, a thread of 5,000 messages opens by its last page, a restart mid-reply |
+| 6 | The Agents UI | `apps/agents-ui/test/browser.test.ts` in three browsers |
+| 7 | The package, started with one command | `pnpm check:package`: the package's own tests (`package/test/`) and the two-person test against the installed package, in three browsers |
 
-1. **Events and sockets from a sandboxed frame.** The spike proved a streamed `fetch`. One
-   connection has to carry every subscription a frame has, because a browser allows only about
-   six connections to a host. A WebSocket cannot carry a header, so its token travels another
-   way. Step 4 tests both before Agents depends on them.
-2. **Sandboxed frames outside Chromium.** Checked in step 3, before anything is built on them. If
-   Safari or Firefox fails, the fallback is a port per app.
-3. **Several people in one pi-durable conversation.** pi takes a message with its own entry data
-   and a request id, which is where the author and the retry safety go. Step 5 tests two people
-   sending at once.
-4. **Packaging.** Bundled apps inside one npm package, started as child processes, with no native
-   modules. Step 7 tests it; the dependencies are all on public npm under MIT (pi-durable 1.7.0,
-   Effect 4.1.7, Better Auth 1.7.29, checked 2026-12-02).
+## What was new, and what we learned
+
+1. **Events and sockets from a sandboxed frame.** One connection carries every subscription a
+   frame has. A WebSocket cannot carry a header, so its token travels as a subprotocol
+   (page 3). Both work in the three browsers.
+2. **Sandboxed frames outside Chromium.** Firefox and Playwright's WebKit are tested on every
+   check. WebKit refuses `history.pushState` in a sandboxed document, so a frame keeps its route
+   in memory and tells the shell (page 4).
+3. **Several people in one pi-durable conversation.** A member's message is a pi input whose data
+   names its author, with a request id for retries. Two people sending at once both land, once
+   each, answered in order.
+4. **Packaging.** Node does not strip types under `node_modules`, so the package holds
+   JavaScript. Bundled with rolldown, the tarball is about 1.2 MB and installs in well under a
+   second; with its dependencies installed by npm instead, it took 22 seconds and 250 MB. What
+   is inside is from public npm, under MIT but for one file in the public domain;
+   `third-party-licenses.txt` in the package lists it.
+
+## Not checked yet
+
+- **A real model.** Every test uses the echo model. Agents with `ANTHROPIC_API_KEY` has not been
+  run in a test.
+- **Safari itself.** WebKit is Playwright's build on Linux, not Safari on a Mac or an iPhone.
+- **More than one workspace.** The path shape allows it; nothing forwards between servers.
+- **Windows.** Backends run in a process group of their own, which is POSIX; the package has
+  been run on Linux only.
 
 ## Decisions
 
-Settled (2026-12-02): Node; Effect inside, plain at the edges; written fresh; one command; one
-origin with sandboxed app frames; our own API format, with the lessons from Lexicon listed in
-`design.md`; publish and subscribe run by the platform.
+Settled: Node; Effect inside, plain at the edges; written fresh; one command; one origin with
+sandboxed app frames; our own API format, with the lessons from Lexicon listed in `design.md`;
+publish and subscribe run by the platform; the package is bundled JavaScript with no
+dependencies.
 
 Open:
 
-1. **The name** of this folder, of the command, and of the two apps.
-2. **Sandboxed frames in Firefox and Safari.** The spike ran in Chromium only.
+1. **The name** of this folder, of the package and its command (one field in
+   `package/package.json`), and of the two apps.

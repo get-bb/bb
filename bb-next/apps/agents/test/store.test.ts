@@ -3,11 +3,12 @@
  * is. Checked two ways: SQLite's plan for every statement the store runs, and the time of a
  * page in a thread of 50 messages and one of 50,000.
  */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterAll, expect, test } from "vitest";
-import { Store } from "../src/store.ts";
+import { isOtherLayout, Store } from "../src/store.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "bb-next-agents-store-"));
 const store = new Store(join(dir, "agents.sqlite"));
@@ -217,4 +218,27 @@ test("threads.list pages by most recently updated, with an opaque cursor", () =>
   const second = store.threads(first.next, 2);
   expect(second.threads.map((t) => t.title)).toEqual(["p3", "p2"]);
   expect(store.threads("not a cursor", 2)).toEqual({ threads: [] });
+});
+
+test("a store written by another layout is refused with a sentence and left as it was", () => {
+  const file = join(dir, "old.sqlite");
+  expect(isOtherLayout(file)).toBe(false);
+  // The first layout's requests table, without `input`.
+  const old = new DatabaseSync(file);
+  old.exec(
+    `create table requests (member text not null, op text not null, request_id text not null,
+       result text not null, primary key (member, op, request_id))`,
+  );
+  old.close();
+  const before = readFileSync(file);
+  expect(isOtherLayout(file)).toBe(true);
+  expect(() => new Store(file)).toThrow(
+    `${file} was written by another version of Agents, which this one cannot read. ` +
+      `Delete the folder it is in to start Agents again with no threads.`,
+  );
+  expect(readFileSync(file).equals(before)).toBe(true);
+  // This layout's own file, and an empty one, are not.
+  expect(isOtherLayout(join(dir, "agents.sqlite"))).toBe(false);
+  new DatabaseSync(join(dir, "empty.sqlite")).close();
+  expect(isOtherLayout(join(dir, "empty.sqlite"))).toBe(false);
 });

@@ -18,7 +18,9 @@ pnpm start --port 20950    # another port
 ```
 
 On a start with no owner it prints a setup address (`/setup/<token>`): open it to make the
-owner's account. After that, people join with an invitation link the owner makes.
+owner's account. After that, people join with an invitation link the owner makes. A bad setting
+or a port in use is one sentence and exit code 1. The same code, built, is in the npm package
+(`../package/`).
 
 ## Settings
 
@@ -28,7 +30,7 @@ owner's account. After that, people join with an invitation link the owner makes
 | Port | `--port <n>`, else `PORT` | `4500`, on `127.0.0.1` only |
 | Public address | `BB_NEXT_URL` | `http://127.0.0.1:<port>` |
 | More host names | `BB_NEXT_HOSTS`, comma-separated | none |
-| Apps | `BB_NEXT_APPS`, a folder of app folders | `bb-next/apps/` |
+| Apps | `BB_NEXT_APPS`, a folder of app folders | `bb-next/apps/`; in the package, its bundled apps |
 
 - The public address is the `iss` of every token, and its scheme decides whether the session
   cookie is `Secure`. Backends always reach the platform at `http://127.0.0.1:<port>`.
@@ -73,7 +75,8 @@ owner's account. After that, people join with an invitation link the owner makes
   invitations; `src/access.ts` the one place that ends everything a member has open.
 - `src/keys.ts`, `src/jwt.ts` the signing key and tokens.
 - `src/apps.ts`, `src/schema.ts` loading and checking apps (page 1); `src/backends.ts`,
-  `src/supervise.ts` running backends so that none outlives the platform, even after `kill -9`.
+  `src/supervise.ts` running backends so that none outlives the platform, even after `kill -9`
+  or a closed terminal.
 - `src/callers.ts` the checks of page 2 that calls, subscriptions and raw routes share.
 - `src/live/hub.ts` publish and subscribe, positions and the window of recent events;
   `src/live/front.ts` the routes that hold a connection open or pass bytes through (publish, the

@@ -1,14 +1,46 @@
 /**
  * Starts the platform: `node src/main.ts [--port <n>]`. Settings are in settings.ts.
  * SIGINT or SIGTERM stops it cleanly, backends included.
+ *
+ * A bad setting or a port that is taken is one sentence and exit code 1, before anything starts.
  */
 import { NodeRuntime } from "@effect/platform-node";
 import { Cause, Context, Effect, Exit, Layer } from "effect";
+import { createServer } from "node:net";
 import { Auth } from "./auth.ts";
 import { Platform } from "./server.ts";
-import { readSettings, Settings } from "./settings.ts";
+import { readSettings, Settings, type SettingsShape } from "./settings.ts";
 
-const settings = readSettings(process.argv.slice(2), process.env);
+const refuse = (sentence: string): never => {
+  process.stderr.write(`${sentence}\n`);
+  process.exit(1);
+};
+
+const settings: SettingsShape = (() => {
+  try {
+    return readSettings(process.argv.slice(2), process.env);
+  } catch (error) {
+    return refuse((error as Error).message);
+  }
+})();
+
+/** Whether the platform could listen there now: the error's code if not. */
+const tryListen = (host: string, port: number) =>
+  new Promise<string | undefined>((resolve) => {
+    const server = createServer();
+    server.once("error", (error: NodeJS.ErrnoException) => resolve(error.code ?? error.message));
+    server.listen(port, host, () => server.close(() => resolve(undefined)));
+  });
+
+const taken = await tryListen(settings.host, settings.port);
+if (taken === "EADDRINUSE") {
+  refuse(
+    `Port ${settings.port} is in use by another program. ` +
+      `Start with --port <n> (or PORT=<n>) to use another.`,
+  );
+} else if (taken !== undefined) {
+  refuse(`Port ${settings.port} on ${settings.host} cannot be used (${taken}).`);
+}
 
 const program = Effect.gen(function* () {
   const context = yield* Layer.build(Platform);

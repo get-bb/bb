@@ -2,15 +2,34 @@
  * Runs the real platform (`node src/main.ts`) on a temporary data directory and a free port in
  * the sixty from `portBase` (its backends take the ports just above), and talks to it the way the shell and
  * frames do. Every temporary directory is removed by `cleanUp()`.
+ *
+ * With `BB_NEXT_PACKAGE_DIR` set (by `pnpm check:package`), the platform is the packed package
+ * installed in that folder, started with its one command, `npx <name>`. Given no apps, or
+ * exactly the bundled ones (Agents and its UI), it runs the package's own; any other apps folder
+ * is passed as `BB_NEXT_APPS`, as a person would.
  */
 import { type ChildProcess, spawn } from "node:child_process";
 import { request as httpRequest } from "node:http";
-import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const main = fileURLToPath(new URL("../src/main.ts", import.meta.url));
+/** The folder the packed package was installed in, when the tests run against it. */
+export const packageDir = process.env["BB_NEXT_PACKAGE_DIR"] || undefined;
+/** The package's name, which is also its command. */
+export const packageName: string = JSON.parse(
+  readFileSync(new URL("../../package/package.json", import.meta.url), "utf8"),
+).name;
+const bundledApps = ["agents", "agents-ui"].map((name) =>
+  realpathSync(fileURLToPath(new URL(`../../apps/${name}`, import.meta.url))),
+);
+/** Whether this apps folder holds exactly the apps the package bundles. */
+const isBundled = (apps: string) => {
+  const held = readdirSync(apps).map((name) => realpathSync(join(apps, name)));
+  return held.length === bundledApps.length && bundledApps.every((app) => held.includes(app));
+};
 export const fixture = (...parts: string[]) =>
   fileURLToPath(new URL(["fixtures", ...parts].join("/"), import.meta.url));
 export const helloApp = fileURLToPath(new URL("../../apps/hello", import.meta.url));
@@ -64,7 +83,7 @@ export interface StartOptions {
   readonly dataDir?: string;
   readonly apps?: string;
   readonly env?: Record<string, string>;
-  /** How many ports to try (default 20). */
+  /** How many taken ports to try (default 40, about 30 seconds). */
   readonly attempts?: number;
   /** Start on this port (again and again, until it is free), not on one picked at random. */
   readonly port?: number;
@@ -73,28 +92,58 @@ export interface StartOptions {
 /** Starts the platform; tries other ports while the one it picked is taken. */
 export async function startPlatform(options: StartOptions = {}): Promise<Running> {
   const dataDir = options.dataDir ?? tempDir("data");
-  const apps = options.apps ?? appsDir();
+  // The package runs its own apps unless it is given others.
+  const apps =
+    packageDir !== undefined && (options.apps === undefined || isBundled(options.apps))
+      ? undefined
+      : (options.apps ?? appsDir());
   let lastOutput = "";
-  for (let attempt = 0; attempt < (options.attempts ?? 20); attempt++) {
+  for (let attempt = 0; attempt < (options.attempts ?? 40); attempt++) {
     // Ports come in blocks of six (base, base + 6, ... base + 42): the platform takes the first and
     // its backends the ones above, so two platforms running at once do not take each other's.
     // base + 48 is kept for a platform that must come back on its own port (`restartPort`), and
     // base + 54 to base + 59 for the tests' own listeners.
-    const port = options.port ?? portBase + 6 * Math.floor(Math.random() * 8);
+    // The packed package's check has thirty ports (`portBase` 20960): four blocks of six.
+    const blocks = packageDir === undefined ? 8 : 4;
+    const port = options.port ?? portBase + 6 * Math.floor(Math.random() * blocks);
     if (options.port !== undefined && attempt > 0) {
       await new Promise((resolve) => setTimeout(resolve, 250));
     }
-    const child = spawn(process.execPath, [main, "--port", String(port)], {
-      env: { ...process.env, BB_NEXT_DATA: dataDir, BB_NEXT_APPS: apps, ...options.env },
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+    const env: Record<string, string | undefined> = {
+      ...process.env,
+      BB_NEXT_DATA: dataDir,
+      BB_NEXT_APPS: apps,
+      ...options.env,
+    };
+    // npx and the shell it starts the command with do not pass a signal on: the package's
+    // processes get a process group of their own, and are signalled as one, like Ctrl-C does.
+    const child =
+      packageDir === undefined
+        ? spawn(process.execPath, [main, "--port", String(port)], {
+            env,
+            stdio: ["ignore", "pipe", "pipe"],
+          })
+        : spawn("npx", [packageName, "--port", String(port)], {
+            cwd: packageDir,
+            env,
+            stdio: ["ignore", "pipe", "pipe"],
+            detached: true,
+          });
+    const signal = (name: NodeJS.Signals) =>
+      packageDir === undefined ? child.kill(name) : groupKill(child.pid!, name);
+    const ended = () =>
+      packageDir === undefined
+        ? new Promise<void>((resolve) => {
+            if (child.exitCode !== null || child.signalCode !== null) return resolve();
+            child.once("exit", () => resolve());
+          })
+        : waitUntil(() => !groupKill(child.pid!, 0), 20_000);
     // Stopped by cleanUp whatever happens next, even if this start is given up on.
-    const stopChild = () =>
-      new Promise<void>((resolve) => {
-        if (child.exitCode !== null || child.signalCode !== null) return resolve();
-        child.once("exit", () => resolve());
-        child.kill("SIGTERM");
-      });
+    const stopChild = async () => {
+      const done = ended();
+      signal("SIGTERM");
+      await done;
+    };
     spawned.push(stopChild);
     let output = "";
     const listeners = new Set<() => void>();
@@ -127,6 +176,10 @@ export async function startPlatform(options: StartOptions = {}): Promise<Running
     ]).catch(() => false);
     if (!started) {
       await stopChild();
+      // Only a taken port is worth another try; any other failure is the answer. Other tests'
+      // platforms hold the blocks while they run, so the next try waits a little for one to end.
+      if (!/is in use by another program|EADDRINUSE/.test(output)) break;
+      await new Promise((resolve) => setTimeout(resolve, 250 + Math.random() * 500));
       continue;
     }
     const platform: Running = {
@@ -137,12 +190,11 @@ export async function startPlatform(options: StartOptions = {}): Promise<Running
       setupToken: /\/setup\/(\S+) /.exec(output)?.[1],
       output: () => output,
       waitFor,
-      stop: (signal = "SIGTERM") =>
-        new Promise<void>((resolve) => {
-          if (child.exitCode !== null || child.signalCode !== null) return resolve();
-          child.once("exit", () => resolve());
-          child.kill(signal);
-        }),
+      stop: async (name = "SIGTERM") => {
+        const done = ended();
+        signal(name);
+        await done;
+      },
     };
     running.push(platform);
     return platform;
@@ -268,6 +320,16 @@ export const frameCall = async (
     parsed = { text };
   }
   return { status: response.status, body: parsed, response };
+};
+
+/** Sends a signal to a whole process group; false when no process is left in it. */
+export const groupKill = (group: number, signal: NodeJS.Signals | 0) => {
+  try {
+    process.kill(-group, signal);
+    return true;
+  } catch {
+    return false;
+  }
 };
 
 export const alive = (pid: number) => {

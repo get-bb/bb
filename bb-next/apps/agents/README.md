@@ -55,7 +55,9 @@ Subscribe first, then read the page, then apply the events: nothing is missed or
 ## How it works
 
 - `src/store.ts`: `agents.sqlite` under `BB_DATA_DIR`, the index every call reads. A page is a
-  range of the `(thread, seq)` index, so its cost does not grow with the thread.
+  range of the `(thread, seq)` index, so its cost does not grow with the thread. There are no
+  migrations: a file whose tables or columns are not this layout's is refused at start, with a
+  sentence saying to delete its folder.
 - `src/agent.ts`: one pi-durable harness (`pi.sqlite`), one pi conversation per thread. A member's
   message is a pi input of kind `bb.message` whose data names the author, with the message id as
   pi's `requestId`; the model is given it as `{"from": name, "text": text}` in JSON, so no text
