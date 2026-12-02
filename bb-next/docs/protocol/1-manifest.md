@@ -1,0 +1,112 @@
+# Protocol 1: the manifest and the API catalog
+
+An app is a folder with an `app.json`. Everything the platform knows about an app comes from that
+file and from the catalog it points to. Both are plain JSON, so an app can be written in any
+language. `app-kit` writes the catalog for apps in TypeScript.
+
+## `app.json`
+
+```json
+{
+  "id": "hello",
+  "name": "Hello",
+  "backend": { "start": "node src/main.ts" },
+  "frontend": { "dir": "dist" },
+  "api": "api.json",
+  "uses": ["app.bb.hello"]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | Unique in a workspace. Lowercase letters, digits and `-`. |
+| `name` | Shown in the shell. |
+| `backend.start` | Optional. A command, run in the app's folder. The process must listen on `PORT` (see page 2). |
+| `frontend.dir` | Optional. A folder of static files with an `index.html`. |
+| `api` | Optional, needs a backend. The path of the catalog of the one API this backend serves. |
+| `uses` | The names of the APIs this app's frontend and backend may call. An app that serves an API may always call it; it is listed here for clarity. |
+
+An app needs a backend, a frontend, or both.
+
+## The catalog
+
+```json
+{
+  "name": "app.bb.hello",
+  "permissions": {
+    "read": { "title": "Read greetings", "grantedTo": "member" },
+    "admin": { "title": "Change the greeting", "grantedTo": "owner" }
+  },
+  "operations": {
+    "whoami": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "read",
+      "input": { "type": "object", "properties": {} },
+      "output": {
+        "type": "object",
+        "properties": { "name": { "type": "string" } },
+        "required": ["name"]
+      },
+      "errors": []
+    },
+    "ticks": {
+      "kind": "stream",
+      "visibility": "public",
+      "permission": "read",
+      "input": { "type": "object", "properties": {} },
+      "event": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": { "type": { "const": "tick" }, "count": { "type": "integer" } },
+            "required": ["type", "count"]
+          }
+        ]
+      },
+      "errors": []
+    }
+  },
+  "raw": [{ "prefix": "/echo", "visibility": "private", "permission": "read" }]
+}
+```
+
+- **`name`** is the API's own name, written owner first (`app.bb.hello`): at least three parts,
+  lowercase letters and digits, separated by dots. Frontends depend on an
+  API by this name, not on the app that serves it. In a workspace, one app serves a given API.
+- **`permissions`** are the named bundles a grant refers to. `grantedTo` says who has the bundle
+  without being given it: `member` (everyone in the workspace) or `owner`. In this slice that is
+  the whole permission model.
+- **`operations`** are keyed by name. Names use letters, digits and `.` (`threads.list`).
+  - `kind`: `query` (reads, no side effects), `mutation` (writes) or `stream` (ordered events).
+  - `visibility`: `public` (any app that lists this API in `uses`) or `private` (only the app that
+    serves it).
+  - `permission`: one of the bundles above.
+  - `input`: a schema for the request body. `output` for a query or mutation; `event` for a
+    stream, a `oneOf` of objects that each have a constant `type`.
+  - `errors`: the names of the errors this operation can answer with, beside the platform's own.
+- **`raw`** routes are path prefixes passed straight through, untyped (page 3).
+
+## The schema language
+
+A fixed subset of JSON Schema 2020-12: `type` (`object`, `array`, `string`, `number`, `integer`,
+`boolean`, `null`, or a list of those), `properties`, `required`, `items`, `enum`, `const`,
+`oneOf`, `minimum`, `maximum`, `minLength`, `maxLength`, and `$ref` to `#/$defs/...` with `$defs`
+at the catalog's top level. Anything else in a schema is refused when the app is loaded.
+
+Unknown properties are always allowed and ignored: the platform does not reject an input for
+carrying a field the schema does not name, and a reader skips fields and event types it does not
+know.
+
+## An API only grows
+
+New operations, new optional input fields, new output fields, new event types and new errors may
+be added. Removing or renaming an operation or a field, changing a type, or making an optional
+field required is a different API and needs a new name. There are no version numbers; a caller
+learns what a workspace has from the list of APIs and operations the shell gives it (page 4).
+
+## What the platform does with it
+
+At start it reads every app folder, refuses a manifest or catalog that does not follow this page
+(with the reason, naming the file), and serves each loaded catalog at
+`GET /api/w/<workspace>/catalog/<api-name>`.
