@@ -357,7 +357,9 @@ export interface AgentRuntime {
 
   clearThreadGoal(args: ClearThreadGoalArgs): Promise<{ cleared: boolean }>;
 
-  stopBackgroundTask(args: StopBackgroundTaskArgs): Promise<{ stopped: boolean }>;
+  stopBackgroundTask(
+    args: StopBackgroundTaskArgs,
+  ): Promise<{ stopped: boolean }>;
 
   renameThread(args: RenameThreadArgs): Promise<void>;
 
@@ -396,6 +398,8 @@ export interface AgentRuntime {
   ): Promise<string | null>;
 
   getProviderSession(threadId: string): AgentRuntimeProviderSession | null;
+
+  getEarliestIdleProviderSessionSinceMs(): number | null;
 
   reapIdleProviderSessions(
     args: ReapIdleProviderSessionsArgs,

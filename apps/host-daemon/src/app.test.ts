@@ -334,6 +334,9 @@ function createFakeRuntime(): AgentRuntime {
     getProviderSession() {
       return null;
     },
+    getEarliestIdleProviderSessionSinceMs() {
+      return null;
+    },
     async reapIdleProviderSessions() {
       return { reapedSessions: [] };
     },
@@ -417,8 +420,10 @@ async function createAppFixture(
   args: CreateFetchRecorderArgs = {},
   options: {
     closeMachineAuthProxy?: () => Promise<void>;
+    createRuntime?: Parameters<typeof createHostDaemonApp>[0]["createRuntime"];
     createWebSocket?: CreateReconnectingWebSocket;
     exitProcess?: (code: number) => void;
+    nowMs?: () => number;
   } = {},
 ): Promise<HostDaemonAppFixture> {
   const dataDir = await makeTempDir("bb-host-daemon-app-test-");
@@ -435,12 +440,15 @@ async function createAppFixture(
     logger,
     releaseLock: async () => undefined,
     localApiConfig: null,
-    createRuntime: (options) => {
-      runtimeOptions.current = options;
-      return createFakeRuntime();
+    createRuntime: (runtimeCreateOptions) => {
+      runtimeOptions.current = runtimeCreateOptions;
+      return options.createRuntime
+        ? options.createRuntime(runtimeCreateOptions)
+        : createFakeRuntime();
     },
     fetchFn: fetchRecorder.fetchFn,
     createWebSocket: options.createWebSocket ?? createOpeningWebSocket(),
+    ...(options.nowMs ? { nowMs: options.nowMs } : {}),
     ...(options.exitProcess ? { exitProcess: options.exitProcess } : {}),
     ...(options.closeMachineAuthProxy
       ? { closeMachineAuthProxy: options.closeMachineAuthProxy }
@@ -975,7 +983,7 @@ describe("createHostDaemonApp", () => {
     }
   });
 
-  it("uses the latest idle timeout without overlapping sweeps", async () => {
+  it("schedules exact idle session deadlines, updates on timeout changes, and avoids overlapping sweeps", async () => {
     const logger = createLogger();
     const firstReap =
       createDeferredPromise<RuntimeManagerReapIdleProviderSessionsResult>();
@@ -988,6 +996,7 @@ describe("createHostDaemonApp", () => {
         throw failure;
       },
     ];
+    let earliestIdleSinceMs: number | null = 1_000;
     const reapIdleProviderSessions = vi.fn(
       (
         _args: RuntimeManagerReapIdleProviderSessionsArgs,
@@ -1000,63 +1009,87 @@ describe("createHostDaemonApp", () => {
             });
       },
     );
-    let nowMs = 1_000;
-    let intervalCallback: (() => void) | null = null;
-    let cleared = false;
-    const timer: ReturnType<
-      StartIdleProviderSessionReaperArgsForTest["setIntervalFn"]
-    > = {
-      clear: vi.fn(() => {
-        cleared = true;
-      }),
-      unref: vi.fn(),
-    };
-    const setIntervalFn = vi.fn<
-      StartIdleProviderSessionReaperArgsForTest["setIntervalFn"]
-    >((callback, _intervalMs) => {
-      intervalCallback = callback;
-      return timer;
+    let nowMs = 61_000;
+    const scheduledTimers: Array<{
+      callback: () => void;
+      cleared: boolean;
+      delayMs: number;
+      timer: ReturnType<
+        StartIdleProviderSessionReaperArgsForTest["setTimeoutFn"]
+      >;
+    }> = [];
+    const setTimeoutFn = vi.fn<
+      StartIdleProviderSessionReaperArgsForTest["setTimeoutFn"]
+    >((callback, delayMs) => {
+      const entry = {
+        callback,
+        cleared: false,
+        delayMs,
+        timer: {
+          clear: vi.fn(() => {
+            entry.cleared = true;
+          }),
+          unref: vi.fn(),
+        },
+      };
+      scheduledTimers.push(entry);
+      return entry.timer;
     });
-    const triggerTick = (): void => {
-      if (!intervalCallback || cleared) {
+    const fireLatestTimer = (): void => {
+      const latest = scheduledTimers.at(-1);
+      if (!latest || latest.cleared) {
         return;
       }
-      intervalCallback();
+      latest.callback();
     };
 
     const reaper = startIdleProviderSessionReaper({
       logger,
       nowMs: () => nowMs,
       runtimeManager: {
+        getEarliestIdleProviderSessionSinceMs: () => earliestIdleSinceMs,
         reapIdleProviderSessions,
       },
-      setIntervalFn,
+      setTimeoutFn,
     });
 
-    expect(setIntervalFn).toHaveBeenCalledWith(expect.any(Function), 300_000);
-    expect(timer.unref).toHaveBeenCalledTimes(1);
+    reaper.schedule();
+    expect(setTimeoutFn).not.toHaveBeenCalled();
 
-    triggerTick();
-    expect(reapIdleProviderSessions).not.toHaveBeenCalled();
     reaper.setTimeoutMinutes(5);
-    triggerTick();
-    await settleReaperPromiseChain();
+    expect(setTimeoutFn).toHaveBeenCalledTimes(1);
+    expect(scheduledTimers.at(-1)?.delayMs).toBe(240_000);
+    expect(scheduledTimers.at(-1)?.timer.unref).toHaveBeenCalledTimes(1);
+
+    reaper.setTimeoutMinutes(60);
+    expect(scheduledTimers[0]?.timer.clear).toHaveBeenCalledTimes(1);
+    expect(setTimeoutFn).toHaveBeenCalledTimes(2);
+    expect(scheduledTimers.at(-1)?.delayMs).toBe(3_540_000);
+
+    reaper.setTimeoutMinutes(5);
+    expect(scheduledTimers[1]?.timer.clear).toHaveBeenCalledTimes(1);
+    expect(setTimeoutFn).toHaveBeenCalledTimes(3);
+    expect(scheduledTimers.at(-1)?.delayMs).toBe(240_000);
+
+    nowMs = 301_000;
+    fireLatestTimer();
     expect(reapIdleProviderSessions).toHaveBeenCalledTimes(1);
     expect(reapIdleProviderSessions).toHaveBeenNthCalledWith(1, {
       idleForMs: 300_000,
-      nowMs: 1_000,
+      nowMs: 301_000,
     });
 
-    nowMs = 2_000;
+    nowMs = 302_000;
     reaper.setTimeoutMinutes(60);
-    triggerTick();
+    reaper.schedule();
     expect(reapIdleProviderSessions).toHaveBeenCalledTimes(1);
 
+    earliestIdleSinceMs = 302_000;
     firstReap.resolve({
       reapedSessions: [
         {
           environmentId: "env-reaped",
-          idleForMs: 1_900_000,
+          idleForMs: 300_000,
           providerId: "codex",
           providerThreadId: "provider-thread-reaped",
           threadId: "thread-reaped",
@@ -1070,7 +1103,7 @@ describe("createHostDaemonApp", () => {
         sessions: [
           {
             environmentId: "env-reaped",
-            idleForMs: 1_900_000,
+            idleForMs: 300_000,
             providerId: "codex",
             threadId: "thread-reaped",
           },
@@ -1078,13 +1111,16 @@ describe("createHostDaemonApp", () => {
       },
       "Reaped idle provider sessions",
     );
+    expect(setTimeoutFn).toHaveBeenCalledTimes(4);
+    expect(scheduledTimers.at(-1)?.delayMs).toBe(3_600_000);
 
-    triggerTick();
+    nowMs = 3_902_000;
+    fireLatestTimer();
     await settleReaperPromiseChain();
     expect(reapIdleProviderSessions).toHaveBeenCalledTimes(2);
     expect(reapIdleProviderSessions).toHaveBeenNthCalledWith(2, {
       idleForMs: 3_600_000,
-      nowMs: 2_000,
+      nowMs: 3_902_000,
     });
     expect(logger.warn).toHaveBeenCalledWith(
       {
@@ -1092,19 +1128,159 @@ describe("createHostDaemonApp", () => {
       },
       "Idle provider session reaper failed",
     );
+    expect(setTimeoutFn).toHaveBeenCalledTimes(5);
+    expect(scheduledTimers.at(-1)?.delayMs).toBe(60_000);
 
     reaper.setTimeoutMinutes(0);
-    triggerTick();
+    expect(scheduledTimers[4]?.timer.clear).toHaveBeenCalledTimes(1);
+    expect(setTimeoutFn).toHaveBeenCalledTimes(6);
+    expect(scheduledTimers.at(-1)?.delayMs).toBe(0);
+
+    fireLatestTimer();
     await settleReaperPromiseChain();
     expect(reapIdleProviderSessions).toHaveBeenNthCalledWith(3, {
       idleForMs: 0,
-      nowMs: 2_000,
+      nowMs: 3_902_000,
     });
+    expect(setTimeoutFn).toHaveBeenCalledTimes(7);
+    expect(scheduledTimers.at(-1)?.delayMs).toBe(60_000);
+
+    earliestIdleSinceMs = null;
+    reaper.schedule();
+    expect(scheduledTimers[6]?.timer.clear).toHaveBeenCalledTimes(1);
+    expect(setTimeoutFn).toHaveBeenCalledTimes(7);
+
+    nowMs = 4_000_000;
+    earliestIdleSinceMs = 4_000_000;
+    reaper.schedule();
+    expect(setTimeoutFn).toHaveBeenCalledTimes(8);
+    expect(scheduledTimers.at(-1)?.delayMs).toBe(0);
 
     reaper.stop();
-    expect(timer.clear).toHaveBeenCalledTimes(1);
-    triggerTick();
+    expect(scheduledTimers[7]?.timer.clear).toHaveBeenCalledTimes(1);
+    fireLatestTimer();
     expect(reapIdleProviderSessions).toHaveBeenCalledTimes(3);
+  });
+
+  it("releases idle sessions at the configured deadline in createHostDaemonApp", async () => {
+    let app: Awaited<ReturnType<typeof createAppFixture>>["app"] | null = null;
+    try {
+      let nowMs = 1_000_000;
+      let earliestIdleSinceMs: number | null = null;
+      const reapIdleProviderSessions = vi.fn(async () => {
+        earliestIdleSinceMs = null;
+        return {
+          reapedSessions: [
+            {
+              providerId: "codex",
+              providerThreadId: "provider-thread-1",
+              threadId: "thr_idle_deadline",
+              idleForMs: 0,
+            },
+          ],
+        };
+      });
+      const capturedRuntimeOptions: RuntimeOptionsRef = { current: null };
+      let socket: ReconnectingWebSocketLike | undefined;
+
+      const fixture = await createAppFixture(
+        {},
+        {
+          nowMs: () => nowMs,
+          createWebSocket: createOpeningWebSocket((created) => {
+            socket = created;
+          }),
+          createRuntime: (options) => {
+            capturedRuntimeOptions.current = options;
+            return {
+              ...createFakeRuntime(),
+              getEarliestIdleProviderSessionSinceMs: () => earliestIdleSinceMs,
+              reapIdleProviderSessions,
+            };
+          },
+        },
+      );
+      app = fixture.app;
+      await app.connection.start();
+      if (!socket) {
+        throw new Error("Expected daemon socket");
+      }
+
+      await app.runtimeManager.ensureEnvironment({
+        environmentId: "env-idle-deadline",
+        workspacePath: fixture.dataDir,
+      });
+
+      vi.useFakeTimers();
+
+      socket.onmessage?.({
+        data: JSON.stringify({
+          seq: 1,
+          ack: 0,
+          message: {
+            type: "provider-session-policy.replace",
+            idleProviderSessionTimeoutMinutes: 0,
+          },
+        }),
+      });
+
+      earliestIdleSinceMs = nowMs;
+      capturedRuntimeOptions.current?.onEvent({
+        type: "turn/completed",
+        threadId: "thr_idle_deadline",
+        providerThreadId: "provider-thread-1",
+        scope: { kind: "turn", turnId: "turn-1" },
+        status: "completed",
+      });
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(reapIdleProviderSessions).toHaveBeenCalledTimes(1);
+      expect(reapIdleProviderSessions).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          idleForMs: 0,
+          nowMs,
+        }),
+      );
+
+      socket.onmessage?.({
+        data: JSON.stringify({
+          seq: 2,
+          ack: 0,
+          message: {
+            type: "provider-session-policy.replace",
+            idleProviderSessionTimeoutMinutes: 5,
+          },
+        }),
+      });
+      earliestIdleSinceMs = nowMs;
+      capturedRuntimeOptions.current?.onEvent({
+        type: "turn/completed",
+        threadId: "thr_idle_deadline",
+        providerThreadId: "provider-thread-1",
+        scope: { kind: "turn", turnId: "turn-2" },
+        status: "completed",
+      });
+
+      await vi.advanceTimersByTimeAsync(299_999);
+      expect(reapIdleProviderSessions).toHaveBeenCalledTimes(1);
+
+      nowMs += 300_000;
+      await vi.advanceTimersByTimeAsync(1);
+      expect(reapIdleProviderSessions).toHaveBeenCalledTimes(2);
+      expect(reapIdleProviderSessions).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          idleForMs: 300_000,
+          nowMs,
+        }),
+      );
+    } finally {
+      vi.useRealTimers();
+      if (app) {
+        await app.daemon.shutdown("test", 0);
+      }
+    }
   });
 
   it("reconnects through the server connection when event posting sees an inactive session", async () => {

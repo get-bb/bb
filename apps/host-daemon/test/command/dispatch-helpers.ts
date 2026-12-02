@@ -325,6 +325,9 @@ export function createFakeRuntime() {
     getProviderSession(threadId) {
       return providerSessionsByThreadId.get(threadId) ?? null;
     },
+    getEarliestIdleProviderSessionSinceMs() {
+      return null;
+    },
     async reapIdleProviderSessions() {
       return { reapedSessions: [] };
     },

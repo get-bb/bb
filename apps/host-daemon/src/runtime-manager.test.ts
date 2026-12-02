@@ -216,6 +216,9 @@ function createFakeRuntime() {
     waitForActiveTurn: async (threadId) =>
       activeTurnsByThreadId.get(threadId) ?? null,
     getProviderSession: () => null,
+    getEarliestIdleProviderSessionSinceMs: vi.fn<
+      AgentRuntime["getEarliestIdleProviderSessionSinceMs"]
+    >(() => null),
     reapIdleProviderSessions: vi.fn<AgentRuntime["reapIdleProviderSessions"]>(
       async () => ({ reapedSessions: [] }),
     ),
@@ -404,6 +407,71 @@ describe("RuntimeManager", () => {
     expect(result.reapedSessions).toEqual([]);
     expect(releaseWork).not.toHaveBeenCalled();
     finishCommand();
+  });
+
+  it("aggregates earliest idle session timestamps and notifies on idle state changes", async () => {
+    const firstRuntime = createFakeRuntime();
+    const secondRuntime = createFakeRuntime();
+    firstRuntime.getEarliestIdleProviderSessionSinceMs = vi.fn(() => 20_000);
+    secondRuntime.getEarliestIdleProviderSessionSinceMs = vi.fn(() => 10_000);
+    const secondRuntimeOptions: RuntimeOptionsRef = { current: null };
+    const onIdleProviderSessionStateChanged = vi.fn();
+
+    const manager = new RuntimeManager({
+      provisionWorkspace: vi.fn(async ({ path }) =>
+        createFakeWorkspace(path ?? "/tmp/env"),
+      ),
+      onIdleProviderSessionStateChanged,
+      createRuntime: (options) => {
+        if (options.workspacePath.endsWith("env-1")) {
+          return firstRuntime;
+        }
+        secondRuntimeOptions.current = options;
+        return secondRuntime;
+      },
+    });
+
+    await manager.ensureEnvironment({
+      environmentId: "env-1",
+      workspacePath: "/tmp/env-1",
+    });
+    await manager.ensureEnvironment({
+      environmentId: "env-2",
+      workspacePath: "/tmp/env-2",
+    });
+
+    expect(manager.getEarliestIdleProviderSessionSinceMs()).toBe(10_000);
+
+    const release = await manager.retainEnvironmentForThreadCommand(
+      "env-2",
+      "thread-1",
+    );
+    expect(onIdleProviderSessionStateChanged).not.toHaveBeenCalled();
+    release();
+    expect(onIdleProviderSessionStateChanged).toHaveBeenCalledTimes(1);
+
+    secondRuntimeOptions.current?.onEvent({
+      type: "turn/completed",
+      threadId: "thread-1",
+      providerThreadId: "provider-1",
+      scope: { kind: "turn", turnId: "turn-1" },
+      status: "completed",
+    });
+    expect(onIdleProviderSessionStateChanged).toHaveBeenCalledTimes(2);
+
+    secondRuntimeOptions.current?.onEvent({
+      type: "item/agentMessage/delta",
+      threadId: "thread-1",
+      providerThreadId: "provider-1",
+      scope: { kind: "turn", turnId: "turn-1" },
+      itemId: "item-1",
+      delta: "ignored",
+    });
+    expect(onIdleProviderSessionStateChanged).toHaveBeenCalledTimes(2);
+
+    await manager.forgetEnvironment("env-2");
+    expect(onIdleProviderSessionStateChanged).toHaveBeenCalledTimes(3);
+    expect(manager.getEarliestIdleProviderSessionSinceMs()).toBe(20_000);
   });
 
   it("passes staged injected skill roots to created runtimes", async () => {

@@ -189,6 +189,7 @@ export interface RuntimeManagerOptions {
   onToolCall?: AgentRuntimeOptions["onToolCall"];
   onStderr?: AgentRuntimeOptions["onStderr"];
   onProcessExit?: AgentRuntimeOptions["onProcessExit"];
+  onIdleProviderSessionStateChanged?: () => void;
 }
 
 export interface RuntimeManagerReapIdleProviderSessionsArgs {
@@ -263,6 +264,20 @@ function providerProcessEnvFromShellEnv(
     env.BB_PROVIDER_BRIDGE_RECORD_DIR = recordDir;
   }
   return Object.keys(env).length > 0 ? env : null;
+}
+
+function isIdleProviderSessionStateEvent(event: ThreadEvent): boolean {
+  return (
+    event.type === "turn/started" ||
+    event.type === "turn/completed" ||
+    event.type === "provider/error" ||
+    event.type === "item/started" ||
+    event.type === "item/completed" ||
+    event.type === "item/backgroundTask/progress" ||
+    event.type === "item/backgroundTask/completed" ||
+    event.type === "item/delegation/progress" ||
+    event.type === "item/delegation/completed"
+  );
 }
 
 export class RuntimeManager {
@@ -547,6 +562,7 @@ export class RuntimeManager {
           );
         }
         resolveCompletion();
+        this.options.onIdleProviderSessionStateChanged?.();
       };
     });
   }
@@ -573,6 +589,17 @@ export class RuntimeManager {
     return [...this.entries.keys()].map((environmentId) => ({
       environmentId,
     }));
+  }
+
+  getEarliestIdleProviderSessionSinceMs(): number | null {
+    let earliest: number | null = null;
+    for (const entry of this.entries.values()) {
+      const candidate = entry.runtime.getEarliestIdleProviderSessionSinceMs();
+      if (candidate !== null && (earliest === null || candidate < earliest)) {
+        earliest = candidate;
+      }
+    }
+    return earliest;
   }
 
   async reapIdleProviderSessions(
@@ -1159,6 +1186,7 @@ export class RuntimeManager {
       return;
     }
     await this.cleanupUnusedInjectedSkillStagingDirs([]);
+    this.options.onIdleProviderSessionStateChanged?.();
   }
 
   async shutdownAll(): Promise<void> {
@@ -1277,6 +1305,7 @@ export class RuntimeManager {
           this.providerMaintenanceSlot = null;
         }
         this.options.onProcessExit?.(info);
+        this.options.onIdleProviderSessionStateChanged?.();
       },
     });
     return runtime;
@@ -1315,6 +1344,9 @@ export class RuntimeManager {
           environmentId: args.environmentId,
           event,
         });
+        if (isIdleProviderSessionStateEvent(event)) {
+          this.options.onIdleProviderSessionStateChanged?.();
+        }
       },
       onToolCall:
         this.options.onToolCall ??
@@ -1355,6 +1387,7 @@ export class RuntimeManager {
           this.entries.delete(args.environmentId);
         }
         this.options.onProcessExit?.(info);
+        this.options.onIdleProviderSessionStateChanged?.();
       },
     });
 
