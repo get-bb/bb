@@ -21,9 +21,12 @@ export interface ModelChoice {
   readonly echo: boolean;
 }
 
-/** What the model is given for one member's message: who wrote it, on a line of its own, then it. */
+/**
+ * What the model is given for one member's message: a JSON object of who wrote it and what they
+ * wrote, so nothing in the text can pass for another writer.
+ */
 export const forModel = (name: string, text: string) =>
-  `${name.replace(/\s+/g, " ").trim() || "Someone"}:\n${text}`;
+  JSON.stringify({ from: name.replace(/\s+/g, " ").trim() || "Someone", text });
 
 const textOf = (message: Message): string => {
   const content = (message as { content: unknown }).content;
@@ -34,14 +37,17 @@ const textOf = (message: Message): string => {
     .join("");
 };
 
-/** "You said: " and the newest member message, without the line naming its writer. */
+/** "You said: " and the text of the newest member message. */
 const echoAnswer: FauxResponseFactory = (context) => {
   const last = [...context.messages].reverse().find((message) => message.role === "user");
   const said = last === undefined ? "" : textOf(last);
-  const newline = said.indexOf("\n");
-  return fauxAssistantMessage(
-    fauxText(`You said: ${newline < 0 ? said : said.slice(newline + 1)}`),
-  );
+  let text = said;
+  try {
+    text = (JSON.parse(said) as { text: string }).text;
+  } catch {
+    // Not one of ours: echo it as it is.
+  }
+  return fauxAssistantMessage(fauxText(`You said: ${text}`));
 };
 
 const echoProvider = () => {

@@ -1,6 +1,6 @@
 /**
  * The store alone: what a page, a send and a reply cost does not depend on how long the thread
- * is. Checked two ways: SQLite's plan for each statement on the path of a call, and the time of a
+ * is. Checked two ways: SQLite's plan for every statement the store runs, and the time of a
  * page in a thread of 50 messages and one of 50,000.
  */
 import { mkdtempSync, rmSync } from "node:fs";
@@ -36,36 +36,108 @@ const plan = (sql: string) =>
     .map((row) => row.detail)
     .join("; ");
 
-test("every statement on the path of a call finds its rows by an index, never by reading a thread", () => {
-  const pages = plan(
-    "select * from messages where thread = 't' and seq < 10 order by seq desc limit 50",
-  );
-  expect(pages).toMatch(/SEARCH messages USING INDEX \S+ \(thread=\? AND seq<\?\)/);
-  expect(pages).not.toMatch(/TEMP B-TREE/);
-  expect(
-    plan("select * from messages where thread = 't' and answered = 0 order by seq limit 1"),
-  ).toMatch(/USING INDEX messages_unanswered/);
-  expect(plan("select * from messages where reply_to = 'm'")).toMatch(/USING INDEX messages_reply/);
-  const threads = plan(
-    "select * from threads where (updated_at, id) < (1, 't') order by updated_at desc, id desc limit 51",
-  );
-  expect(threads).toMatch(/threads_by_update/);
-  expect(threads).not.toMatch(/TEMP B-TREE/);
+test("every statement the store runs finds its rows by an index, never by reading a table", () => {
+  // Every statement the store prepares while it does all it does, recorded.
+  const statements = new Set<string>();
+  const prepare = store.db.prepare.bind(store.db);
+  store.db.prepare = (sql: string) => {
+    statements.add(sql);
+    return prepare(sql);
+  };
+  try {
+    const thread = store.createThread({ title: undefined, by: ada, request: request(), now: 1 });
+    store.setConversation(thread.id, 1);
+    store.conversationOf(thread.id);
+    store.request(ada.id, "messages.send", "r-none");
+    const sent = store.addMemberMessage({
+      thread: thread.id,
+      by: ada,
+      text: "hi",
+      request: request(),
+      now: 2,
+    });
+    const second = store.addMemberMessage({
+      thread: thread.id,
+      by: ada,
+      text: "again",
+      request: request(),
+      now: 2,
+    });
+    store.threadsWaiting("", 10);
+    store.firstUnanswered(thread.id);
+    const reply = store.startReply(thread.id, sent.message.id, 3).message;
+    store.appendText(reply.id, "You");
+    store.replaceText(reply.id, "You said");
+    store.replyTo(sent.message.id);
+    store.finishReply({
+      thread: thread.id,
+      replyTo: sent.message.id,
+      state: "done",
+      text: "You said: hi",
+      now: 4,
+    });
+    store.finishReply({
+      thread: thread.id,
+      replyTo: second.message.id,
+      state: "failed",
+      text: "",
+      now: 5,
+    });
+    store.message(reply.id);
+    store.thread(thread.id);
+    store.messages(thread.id, undefined, 50);
+    store.messages(thread.id, 3, 50);
+    const first = store.threads(undefined, 1);
+    store.threads(first.next, 1);
+    store.unpublishedMessages("", 10);
+    store.unpublishedThreads("", 10);
+    store.messagePublished(reply.id);
+    store.threadPublished(thread.id);
+  } finally {
+    store.db.prepare = prepare;
+  }
+  expect(statements.size).toBeGreaterThan(20);
+  for (const sql of statements) {
+    const detail = plan(sql);
+    // A scan only in an index's order, and only up to a limit: the first page of threads.
+    if (/SCAN (threads|messages|requests)\b/.test(detail)) {
+      expect(detail, sql).toMatch(/SCAN \w+ USING (COVERING )?INDEX/);
+      expect(sql, sql).toMatch(/\blimit \?$/);
+    }
+    expect(detail, sql).not.toMatch(/TEMP B-TREE/);
+  }
+});
+
+let requests = 0;
+const request = () => ({ id: `r-plan-${++requests}`, input: "" });
+
+test("a first message with nothing in it leaves the thread untitled; the next one titles it", () => {
+  const thread = store.createThread({ title: undefined, by: ada, request: request(), now: 1 });
+  store.addMemberMessage({ thread: thread.id, by: ada, text: " \n ", request: request(), now: 2 });
+  expect(store.thread(thread.id)!.title).toBe("");
+  store.addMemberMessage({
+    thread: thread.id,
+    by: ada,
+    text: "A real start",
+    request: request(),
+    now: 3,
+  });
+  expect(store.thread(thread.id)!.title).toBe("A real start");
+  store.addMemberMessage({ thread: thread.id, by: ada, text: "Later", request: request(), now: 4 });
+  expect(store.thread(thread.id)!.title).toBe("A real start");
 });
 
 test("a page of a 50,000-message thread costs what a page of a 50-message thread costs", () => {
   const short = store.createThread({
-    conversation: 1,
     title: "short",
     by: ada,
-    requestId: "r-short-1",
+    request: { id: "r-short-1", input: "" },
     now: 1,
   });
   const long = store.createThread({
-    conversation: 2,
     title: "long",
     by: ada,
-    requestId: "r-long-1",
+    request: { id: "r-long-1", input: "" },
     now: 1,
   });
   seed(short.id, 50);
@@ -99,7 +171,7 @@ test("a page of a 50,000-message thread costs what a page of a 50-message thread
     thread: long.id,
     by: ada,
     text: "hi",
-    requestId: "r-long-2",
+    request: { id: "r-long-2", input: "" },
     now: 2,
   });
   expect(sent.message.seq).toBe(50_001);
@@ -107,7 +179,7 @@ test("a page of a 50,000-message thread costs what a page of a 50-message thread
   expect(store.firstUnanswered(long.id)?.id).toBe(sent.message.id);
   const started = store.startReply(long.id, sent.message.id, 3);
   expect(started.message).toMatchObject({ seq: 50_002, state: "writing", text: "", rev: 1 });
-  expect(store.appendText(started.message.id, "You ")).toBe(2);
+  expect(store.appendText(started.message.id, "You ")).toEqual({ seq: 50_002, rev: 2 });
   const finished = store.finishReply({
     thread: long.id,
     replyTo: sent.message.id,
@@ -125,10 +197,9 @@ test("threads.list pages by most recently updated, with an opaque cursor", () =>
   for (let i = 0; i < 5; i++) {
     ids.push(
       store.createThread({
-        conversation: 10 + i,
         title: `p${i}`,
         by: ada,
-        requestId: `r-page-${i}`,
+        request: { id: `r-page-${i}`, input: "" },
         now: 1000 + i,
       }).id,
     );
@@ -138,7 +209,7 @@ test("threads.list pages by most recently updated, with an opaque cursor", () =>
     thread: ids[0]!,
     by: ada,
     text: "up",
-    requestId: "r-page-up",
+    request: { id: "r-page-up", input: "" },
     now: 2000,
   });
   const first = store.threads(undefined, 2);

@@ -252,6 +252,11 @@
                     "failed"
                   ]
                 },
+                "requestId": {
+                  "type": "string",
+                  "minLength": 8,
+                  "maxLength": 100
+                },
                 "rev": {
                   "type": "integer",
                   "minimum": 1
@@ -353,7 +358,9 @@
           "state"
         ]
       },
-      "errors": []
+      "errors": [
+        "RequestIdReused"
+      ]
     },
     "messages.send": {
       "kind": "mutation",
@@ -442,6 +449,11 @@
                   "failed"
                 ]
               },
+              "requestId": {
+                "type": "string",
+                "minLength": 8,
+                "maxLength": 100
+              },
               "rev": {
                 "type": "integer",
                 "minimum": 1
@@ -467,7 +479,8 @@
         ]
       },
       "errors": [
-        "UnknownThread"
+        "UnknownThread",
+        "RequestIdReused"
       ]
     }
   },
@@ -541,6 +554,11 @@
                       "failed"
                     ]
                   },
+                  "requestId": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 100
+                  },
                   "rev": {
                     "type": "integer",
                     "minimum": 1
@@ -578,6 +596,10 @@
               "id": {
                 "type": "string"
               },
+              "seq": {
+                "type": "integer",
+                "minimum": 1
+              },
               "rev": {
                 "type": "integer",
                 "minimum": 1
@@ -589,6 +611,7 @@
             "required": [
               "type",
               "id",
+              "seq",
               "rev",
               "text"
             ]

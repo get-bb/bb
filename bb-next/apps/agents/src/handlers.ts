@@ -2,37 +2,43 @@
  * The operations of the Agents API. The caller is the one app-kit verified from the caller
  * token; nothing in the input says who is calling.
  *
- * A mutation with a `requestId` lands once per member: the store keeps what each request made,
- * written in the same transaction as the thing itself, and a retry that arrives while the first
- * is still being handled waits for it here.
+ * A mutation with a `requestId` lands once per member: the store remembers each request, with a
+ * hash of its input, in the same transaction as the thing it made. The same id with the same input
+ * is a retry, answered with that thing as it is now; with other input it is `RequestIdReused`.
+ * node:sqlite is synchronous and nothing here waits, so two arriving together cannot both make.
+ *
+ * Storing a member's message is accepting it: the call answers from then on, and the thread's
+ * worker hands it to pi.
  */
 import { AppError, type Caller, type Handlers } from "@bb-next/app-kit";
+import { createHash } from "node:crypto";
 import type { Agent } from "./agent.ts";
 import type { AgentsApi } from "./api.ts";
 import type { Live } from "./live.ts";
-import type { Store } from "./store.ts";
+import type { Request, Store } from "./store.ts";
 
 const unknownThread = () => new AppError("UnknownThread", "There is no such thread.");
+const reused = () =>
+  new AppError("RequestIdReused", "This requestId was used before, for something else.");
 
 export const handlers = (store: Store, agent: Agent, live: Live): Handlers<AgentsApi> => {
-  const inFlight = new Map<string, Promise<unknown>>();
-  /** `make` runs once per member, operation and request id; a retry gets what it made. */
+  /** `make` runs once per member, operation and request id; a retry gets what it made, as it is now. */
   const once = <T>(
     caller: Caller,
     op: string,
-    requestId: string,
+    request: Request,
     found: (id: string) => T,
-    make: () => Promise<T>,
-  ): Promise<T> => {
-    const key = JSON.stringify([caller.id, op, requestId]);
-    const running = inFlight.get(key);
-    if (running !== undefined) return running as Promise<T>;
-    const made = store.request(caller.id, op, requestId);
-    if (made !== undefined) return Promise.resolve(found(made));
-    const result = make().finally(() => inFlight.delete(key));
-    inFlight.set(key, result);
-    return result;
+    make: () => T,
+  ): T => {
+    const earlier = store.request(caller.id, op, request.id);
+    if (earlier === undefined) return make();
+    if (earlier.input !== request.input) throw reused();
+    return found(earlier.result);
   };
+  const requestOf = (id: string, ...input: unknown[]): Request => ({
+    id,
+    input: createHash("sha256").update(JSON.stringify(input)).digest("base64url"),
+  });
 
   return {
     "threads.list": ({ before, limit }) => store.threads(before, limit ?? 50),
@@ -48,46 +54,48 @@ export const handlers = (store: Store, agent: Agent, live: Live): Handlers<Agent
       return { messages: store.messages(thread, before, limit ?? 50) };
     },
 
-    "threads.create": ({ title, requestId }, caller) =>
-      once(
+    "threads.create": ({ title, requestId }, caller) => {
+      const request = requestOf(requestId, title ?? null);
+      return once(
         caller,
         "threads.create",
-        requestId,
+        request,
         (id) => store.thread(id)!,
-        async () => {
-          const conversation = await agent.newConversation();
+        () => {
           const thread = store.createThread({
-            conversation,
             title,
             by: { id: caller.id, name: caller.name },
-            requestId,
+            request,
             now: Date.now(),
           });
           live.changed(thread.id);
           return thread;
         },
-      ),
+      );
+    },
 
-    "messages.send": ({ thread, text, requestId }, caller) =>
-      once(
+    "messages.send": ({ thread, text, requestId }, caller) => {
+      const request = requestOf(requestId, thread, text);
+      return once(
         caller,
         "messages.send",
-        requestId,
+        request,
         (id) => ({ message: store.message(id)! }),
-        async () => {
+        () => {
           if (store.thread(thread) === undefined) throw unknownThread();
           const added = store.addMemberMessage({
             thread,
             by: { id: caller.id, name: caller.name },
             text,
-            requestId,
+            request,
             now: Date.now(),
           });
-          live.message(added.message);
+          live.message(thread, added.message.id);
           live.changed(thread);
-          await agent.submit(added.message);
+          agent.wake(thread);
           return { message: added.message };
         },
-      ),
+      );
+    },
   };
 };

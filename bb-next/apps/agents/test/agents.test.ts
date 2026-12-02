@@ -2,12 +2,19 @@
  * The Agents backend against a real platform, with no UI: two members, Ada (the owner) and Bea,
  * call `app.bb.agents` from the frame of a frontend-only fixture app that uses it.
  */
-import { DatabaseSync } from "node:sqlite";
-import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { cleanUp, frameCall, raw, type Running, withTwo } from "../../../platform/test/platform.ts";
 import type { Message } from "../src/store.ts";
-import { agentsApps, apply, Client, echoEnv, eventsOn, requestId } from "./helpers.ts";
+import {
+  agentsApps,
+  apply,
+  Client,
+  echoEnv,
+  eventsOn,
+  readAgain,
+  requestId,
+  seedThread,
+} from "./helpers.ts";
 
 let platform: Running;
 let ada: Client;
@@ -74,7 +81,11 @@ describe("a shared thread", () => {
     const page = await bea.messages(thread.id);
     expect(page).toHaveLength(2);
     const text = "Bea watches this reply being written, a few characters at a time.";
-    await ada.send(thread.id, text);
+    const id = requestId();
+    const mine = (await ada.ok("messages.send", { thread: thread.id, text, requestId: id }))
+      .message;
+    // A member's message carries the requestId it was sent with; Ada can match it on the topic.
+    expect(mine.requestId).toBe(id);
     await ada.idle(thread.id);
     const final = await bea.messages(thread.id);
     await events.waitFor(() =>
@@ -88,7 +99,7 @@ describe("a shared thread", () => {
     // Ada's message, then the reply appearing empty, its pieces, and its end.
     expect(seen[0]).toMatchObject({
       type: "message",
-      message: { seq: 3, author: { name: "Ada" }, text },
+      message: { seq: 3, author: { name: "Ada" }, text, requestId: id },
     });
     const reply = final[3]!;
     expect(seen[1]).toMatchObject({
@@ -105,6 +116,9 @@ describe("a shared thread", () => {
     const pieces = seen.filter((e) => e["type"] === "text");
     expect(pieces.length).toBeGreaterThan(2);
     expect(pieces.map((e) => e["rev"])).toEqual(pieces.map((_, i) => i + 2));
+    // Each piece says where its message is, so a reader without it can fetch exactly it.
+    expect(pieces.every((e) => e["id"] === reply.id && e["seq"] === 4)).toBe(true);
+    expect(reply.requestId).toBeUndefined();
     // The pieces are the reply as pi committed it while writing; the end carries the whole text.
     expect(`You said: ${text}`.startsWith(pieces.map((e) => e["text"]).join(""))).toBe(true);
     expect(seen[seen.length - 1]).toMatchObject({
@@ -114,7 +128,7 @@ describe("a shared thread", () => {
     expect(reply.rev).toBe(pieces.length + 2);
 
     // The page read after subscribing, with the events applied, is what the API now answers.
-    expect(apply(page, seen)).toEqual(final);
+    expect(await apply(page, seen, readAgain(bea))).toEqual(final);
   });
 
   test("the threads topic says when a thread is made and when it gets a message", async () => {
@@ -170,6 +184,41 @@ describe("retries", () => {
     expect(messages[1]!.text).toBe("You said: only once");
   });
 
+  test("a requestId used again for something else is RequestIdReused, and nothing is sent", async () => {
+    const first = await ada.createThread("First");
+    const second = await ada.createThread("Second");
+    const id = requestId();
+    const sent = await ada.ok("messages.send", { thread: first.id, text: "hello", requestId: id });
+    for (const input of [
+      { thread: second.id, text: "hello", requestId: id },
+      { thread: first.id, text: "hello again", requestId: id },
+    ]) {
+      const { status, body } = await ada.call("messages.send", input);
+      expect(status).toBe(422);
+      expect(body.error).toMatchObject({ name: "RequestIdReused", from: "app" });
+    }
+    expect(await ada.ok("threads.get", { thread: second.id })).toMatchObject({ messages: 0 });
+    // The same input again is a retry: the message, as it is now.
+    const again = await ada.ok("messages.send", { thread: first.id, text: "hello", requestId: id });
+    expect(again.message).toEqual(sent.message);
+
+    const made = requestId();
+    const thread = await ada.ok("threads.create", { title: "Mine", requestId: made });
+    for (const input of [{ title: "Other", requestId: made }, { requestId: made }]) {
+      const { status, body } = await ada.call("threads.create", input);
+      expect(status).toBe(422);
+      expect(body.error).toMatchObject({ name: "RequestIdReused", from: "app" });
+    }
+    await ada.send(thread.id, "now it has messages");
+    await ada.idle(thread.id);
+    // A retry answers with the thread as it is now.
+    expect(await ada.ok("threads.create", { title: "Mine", requestId: made })).toMatchObject({
+      id: thread.id,
+      title: "Mine",
+      messages: 2,
+    });
+  });
+
   test("two members sending at the same moment: both land once, with their own seq, and two replies in order", async () => {
     const thread = await ada.createThread();
     const [fromAda, fromBea] = await Promise.all([
@@ -189,39 +238,6 @@ describe("retries", () => {
 });
 
 describe("a long thread", () => {
-  /** Seeds a thread straight into the store: `count` messages, every one answered. */
-  const seed = (thread: string, count: number) => {
-    const db = new DatabaseSync(join(platform.dataDir, "apps", "agents", "agents.sqlite"), {
-      timeout: 5000,
-    });
-    try {
-      db.exec("begin immediate");
-      const insert = db.prepare(
-        `insert into messages (id, thread, seq, author_kind, author_id, author_name, text, state,
-           rev, created_at, reply_to, answered) values (?, ?, ?, ?, ?, ?, ?, 'done', 1, ?, ?, 1)`,
-      );
-      const now = Date.now() - count * 1000;
-      for (let seq = 1; seq <= count; seq++) {
-        const member = seq % 2 === 1;
-        insert.run(
-          `m-seed-${thread}-${seq}`,
-          thread,
-          seq,
-          member ? "member" : "agent",
-          member ? "seed" : null,
-          member ? "Seed" : null,
-          member ? `Message ${seq}` : `You said: Message ${seq - 1}`,
-          now + seq * 1000,
-          member ? null : `m-seed-${thread}-${seq - 1}`,
-        );
-      }
-      db.prepare("update threads set messages = ? where id = ?").run(count, thread);
-      db.exec("commit");
-    } finally {
-      db.close();
-    }
-  };
-
   /** Reads the whole thread a page at a time, newest first; answers each page's time in ms. */
   const pageThrough = async (thread: string) => {
     const times: number[] = [];
@@ -243,8 +259,8 @@ describe("a long thread", () => {
   test("a thread of 5,000 messages opens by its last page, and pages backwards, in a time that does not grow with it", async () => {
     const long = await ada.createThread("Five thousand");
     const short = await ada.createThread("Fifty");
-    seed(long.id, 5000);
-    seed(short.id, 50);
+    seedThread(platform, long.id, 5000);
+    seedThread(platform, short.id, 50);
     // Warm up the connection and the backend.
     for (let i = 0; i < 20; i++) await ada.messages(short.id);
 
@@ -280,15 +296,30 @@ describe("a long thread", () => {
     expect(median(lastPageTimes)).toBeLessThan(median(shortTimes) * 3 + 10);
     expect(median(times.slice(90, 100))).toBeLessThan(median(times.slice(0, 10)) * 3 + 10);
 
-    // Sending to the long thread is as quick as ever, and gets seq 5001.
-    const sent = await ada.send(long.id, "after five thousand");
-    expect(sent.seq).toBe(5001);
+    // A send to the long thread takes what a send to the short one takes, and gets seq 5001.
+    const timeSends = async (thread: string) => {
+      const times: number[] = [];
+      for (let i = 0; i < 9; i++) {
+        const started = performance.now();
+        await ada.send(thread, `send ${i}`);
+        times.push(performance.now() - started);
+      }
+      return median(times);
+    };
+    const shortSend = await timeSends(short.id);
+    const longSend = await timeSends(long.id);
+    console.log("Send times (median of 9, ms):", JSON.stringify({ shortSend, longSend }));
+    expect(longSend).toBeLessThan(shortSend * 3 + 5);
     await ada.idle(long.id);
-    const last = await ada.messages(long.id, undefined, 2);
-    expect(last.map((m) => [m.seq, m.text])).toEqual([
-      [5001, "after five thousand"],
-      [5002, "You said: after five thousand"],
-    ]);
+    await ada.idle(short.id);
+    const after = await ada.messages(long.id, undefined, 18);
+    expect(after[0]).toMatchObject({ seq: 5001, text: "send 0" });
+    expect(after.filter((m) => m.author.kind === "member").map((m) => m.text)).toEqual(
+      Array.from({ length: 9 }, (_, i) => `send ${i}`),
+    );
+    expect(after.filter((m) => m.author.kind === "agent").map((m) => m.text)).toEqual(
+      Array.from({ length: 9 }, (_, i) => `You said: send ${i}`),
+    );
   });
 });
 
@@ -347,5 +378,80 @@ describe("refusals", () => {
       {},
     );
     expect(through.status).toBe(200);
+  });
+});
+
+describe("text as it is written", () => {
+  test("a page read while a reply is being written says what the events say at the same rev, also between the halves of an emoji", async () => {
+    const thread = await ada.createThread("Emoji");
+    const events = await bea.subscribe(`thread/${thread.id}`);
+    // The echo model writes four UTF-16 units at a time, so every third piece ends in half an emoji.
+    const text = "a🙂".repeat(40);
+    await ada.send(thread.id, text);
+    const pages: Message[] = [];
+    for (;;) {
+      const [last] = await bea.messages(thread.id, undefined, 1);
+      if (last?.author.kind === "agent") {
+        pages.push(last);
+        if (last.state === "done") break;
+      }
+    }
+    const reply = pages[pages.length - 1]!;
+    expect(reply.text).toBe(`You said: ${text}`);
+    await events.waitFor(() =>
+      eventsOn(events, `thread/${thread.id}`).some(
+        (e) => e["message"]?.id === reply.id && e["message"].state === "done",
+      ),
+    );
+    events.close();
+
+    // The reply's text at each rev, as a reader who applies the events has it.
+    const atRev = new Map<number, string>();
+    let sofar = "";
+    for (const event of eventsOn(events, `thread/${thread.id}`)) {
+      if (event["type"] === "message" && event["message"].id === reply.id) {
+        sofar = event["message"].text;
+        atRev.set(event["message"].rev, sofar);
+      } else if (event["type"] === "text" && event["id"] === reply.id) {
+        sofar += event["text"];
+        atRev.set(event["rev"], sofar);
+      }
+    }
+    expect(pages.filter((page) => page.state === "writing" && page.rev > 1).length).toBeGreaterThan(
+      5,
+    );
+    for (const page of pages) expect(page.text, `rev ${page.rev}`).toBe(atRev.get(page.rev));
+    for (const shown of atRev.values()) expect(shown.isWellFormed()).toBe(true);
+  });
+
+  test("a message too long for one event arrives cut; the reader reads it again and takes its text, though its rev is the same", async () => {
+    const thread = await ada.createThread("Long");
+    const events = await bea.subscribe(`thread/${thread.id}`);
+    const page = await bea.messages(thread.id);
+    // 20,000 characters of three bytes: 60 KB, which fits in a call but not in one event.
+    const text = "中".repeat(20_000);
+    const sent = await ada.send(thread.id, text);
+    await events.waitFor(() =>
+      eventsOn(events, `thread/${thread.id}`).some((e) => e["message"]?.id === sent.id),
+    );
+    events.close();
+    const seen = eventsOn(events, `thread/${thread.id}`).filter(
+      (e) => e["message"]?.id === sent.id,
+    );
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ type: "message", cut: true, message: { rev: sent.rev } });
+    expect(seen[0]!["message"].text.length).toBeLessThan(text.length);
+    const read = await apply(page, seen, readAgain(bea));
+    expect(read).toEqual([sent]);
+    expect(read[0]!.text).toBe(text);
+  });
+
+  // The platform refuses a call over 64 KB before it looks at the schema, and 20,000 emoji are
+  // 80 KB, though the schema allows them. Its limit for calls is being raised to 256 KB.
+  test.skip("20,000 emoji, the longest message, are taken (skipped until the platform takes calls up to 256 KB)", async () => {
+    const thread = await ada.createThread("Emoji, the most");
+    const text = "🙂".repeat(20_000);
+    const sent = await ada.send(thread.id, text);
+    expect(sent.text).toBe(text);
   });
 });

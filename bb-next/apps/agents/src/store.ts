@@ -9,6 +9,11 @@
  *   transaction as the message that changes it, so nothing ever counts a thread's messages.
  * - `pending` counts member messages the agent has not answered yet; a member message has
  *   `answered = 0` until its reply ends.
+ * - `unpublished` marks what has changed since its last event went out: a message in a final
+ *   state, and a thread's header. live.ts clears the mark once the event is published, so what
+ *   was stored but not published when the backend stopped is published at the next start.
+ * - A request remembers what it was for (`input`, a hash of the input), so an id used again for
+ *   something else is told apart from a retry.
  *
  * node:sqlite is synchronous: a method runs to the end without anything else interleaving.
  */
@@ -23,11 +28,16 @@ export interface Member {
   readonly id: string;
   readonly name: string;
 }
+/** A client's `requestId`, and a hash of the input it came with. */
+export interface Request {
+  readonly id: string;
+  readonly input: string;
+}
 
 export const schema = `
   create table if not exists threads (
     id text primary key,
-    conversation integer not null,
+    conversation integer,
     title text not null,
     titled integer not null,
     created_by_id text not null,
@@ -35,10 +45,12 @@ export const schema = `
     created_at integer not null,
     updated_at integer not null,
     messages integer not null default 0,
-    pending integer not null default 0
+    pending integer not null default 0,
+    unpublished integer not null default 1
   );
   create index if not exists threads_by_update on threads (updated_at desc, id desc);
   create index if not exists threads_pending on threads (id) where pending > 0;
+  create index if not exists threads_unpublished on threads (id) where unpublished = 1;
   create table if not exists messages (
     id text primary key,
     thread text not null references threads (id),
@@ -51,15 +63,19 @@ export const schema = `
     rev integer not null,
     created_at integer not null,
     reply_to text,
+    request_id text,
     answered integer not null default 1,
+    unpublished integer not null default 0,
     unique (thread, seq)
   );
   create index if not exists messages_unanswered on messages (thread, seq) where answered = 0;
   create index if not exists messages_reply on messages (reply_to) where reply_to is not null;
+  create index if not exists messages_unpublished on messages (id) where unpublished = 1;
   create table if not exists requests (
     member text not null,
     op text not null,
     request_id text not null,
+    input text not null,
     result text not null,
     primary key (member, op, request_id)
   );
@@ -67,7 +83,7 @@ export const schema = `
 
 interface ThreadRow {
   id: string;
-  conversation: number;
+  conversation: number | null;
   title: string;
   titled: number;
   created_by_id: string;
@@ -90,6 +106,7 @@ interface MessageRow {
   rev: number;
   created_at: number;
   reply_to: string | null;
+  request_id: string | null;
   answered: number;
 }
 
@@ -117,6 +134,7 @@ const messageOf = (row: MessageRow): Message => ({
   state: row.state as Message["state"],
   rev: row.rev,
   createdAt: iso(row.created_at),
+  ...(row.request_id === null ? {} : { requestId: row.request_id }),
 });
 
 /** An opaque id. Letters, digits and `-` only, so it is also a topic key. */
@@ -181,9 +199,13 @@ export class Store {
     return row === undefined ? undefined : threadOf(row);
   }
 
-  /** The pi conversation that holds a thread's transcript. */
+  /** The pi conversation that holds a thread's transcript, once it has one. */
   conversationOf(id: string): number | undefined {
-    return this.threadRow(id)?.conversation;
+    return this.threadRow(id)?.conversation ?? undefined;
+  }
+
+  setConversation(id: string, conversation: number) {
+    this.run("update threads set conversation = ? where id = ?", conversation, id);
   }
 
   /** Most recently updated first. */
@@ -229,31 +251,44 @@ export class Store {
     return row === undefined ? undefined : messageOf(row);
   }
 
-  /** What an earlier request from this member answered with, by id. */
-  request(member: string, op: string, requestId: string): string | undefined {
-    return this.get<{ result: string }>(
-      "select result from requests where member = ? and op = ? and request_id = ?",
+  /** An earlier request from this member: what it was for, and the id of what it made. */
+  request(
+    member: string,
+    op: string,
+    requestId: string,
+  ): { input: string; result: string } | undefined {
+    return this.get<{ input: string; result: string }>(
+      "select input, result from requests where member = ? and op = ? and request_id = ?",
       member,
       op,
       requestId,
-    )?.result;
+    );
+  }
+
+  private addRequest(member: string, op: string, request: Request, result: string) {
+    this.run(
+      "insert into requests (member, op, request_id, input, result) values (?, ?, ?, ?, ?)",
+      member,
+      op,
+      request.id,
+      request.input,
+      result,
+    );
   }
 
   createThread(input: {
-    conversation: number;
     title: string | undefined;
     by: Member;
-    requestId: string;
+    request: Request;
     now: number;
   }): Thread {
     const id = newId("t");
     const title = input.title?.trim() ?? "";
     return this.transaction(() => {
       this.run(
-        `insert into threads (id, conversation, title, titled, created_by_id, created_by_name,
-           created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `insert into threads (id, title, titled, created_by_id, created_by_name, created_at,
+           updated_at) values (?, ?, ?, ?, ?, ?, ?)`,
         id,
-        input.conversation,
         title,
         title === "" ? 0 : 1,
         input.by.id,
@@ -261,12 +296,7 @@ export class Store {
         input.now,
         input.now,
       );
-      this.run(
-        "insert into requests (member, op, request_id, result) values (?, 'threads.create', ?, ?)",
-        input.by.id,
-        input.requestId,
-        id,
-      );
+      this.addRequest(input.by.id, "threads.create", input.request, id);
       return threadOf(this.threadRow(id)!);
     });
   }
@@ -276,7 +306,7 @@ export class Store {
     thread: string;
     by: Member;
     text: string;
-    requestId: string;
+    request: Request;
     now: number;
   }): { message: Message; thread: Thread } {
     const id = newId("m");
@@ -285,7 +315,8 @@ export class Store {
       const seq = row.messages + 1;
       this.run(
         `insert into messages (id, thread, seq, author_kind, author_id, author_name, text, state,
-           rev, created_at, answered) values (?, ?, ?, 'member', ?, ?, ?, 'done', 1, ?, 0)`,
+           rev, created_at, request_id, answered, unpublished)
+           values (?, ?, ?, 'member', ?, ?, ?, 'done', 1, ?, ?, 0, 1)`,
         id,
         input.thread,
         seq,
@@ -293,21 +324,19 @@ export class Store {
         input.by.name,
         input.text,
         input.now,
+        input.request.id,
       );
       this.run(
-        `update threads set messages = ?, pending = pending + 1, updated_at = ?,
-           title = case when titled = 1 then title else ? end, titled = 1 where id = ?`,
+        // The first message with something in it titles an untitled thread.
+        `update threads set messages = ?1, pending = pending + 1, updated_at = ?2, unpublished = 1,
+           title = case when titled = 1 or ?3 = '' then title else ?3 end,
+           titled = case when ?3 = '' then titled else 1 end where id = ?4`,
         seq,
         input.now,
         titleFrom(input.text),
         input.thread,
       );
-      this.run(
-        "insert into requests (member, op, request_id, result) values (?, 'messages.send', ?, ?)",
-        input.by.id,
-        input.requestId,
-        id,
-      );
+      this.addRequest(input.by.id, "messages.send", input.request, id);
       return {
         message: messageOf(this.messageRow(id)!),
         thread: threadOf(this.threadRow(input.thread)!),
@@ -324,11 +353,41 @@ export class Store {
     return row === undefined ? undefined : messageOf(row);
   }
 
-  /** Threads with member messages not answered yet. */
-  threadsWaiting(): string[] {
-    return this.all<{ id: string }>("select id from threads where pending > 0").map(
-      (row) => row.id,
+  /** Threads with member messages not answered yet, a page at a time, by id. */
+  threadsWaiting(after: string, limit: number): string[] {
+    return this.all<{ id: string }>(
+      "select id from threads where pending > 0 and id > ? order by id limit ?",
+      after,
+      limit,
+    ).map((row) => row.id);
+  }
+
+  /** Messages in a final state whose event has not been published yet, a page at a time. */
+  unpublishedMessages(after: string, limit: number): Array<{ id: string; thread: string }> {
+    return this.all<{ id: string; thread: string }>(
+      "select id, thread from messages where unpublished = 1 and id > ? order by id limit ?",
+      after,
+      limit,
     );
+  }
+
+  /** Threads whose header changed since their last `changed` event, a page at a time. */
+  unpublishedThreads(after: string, limit: number): string[] {
+    return this.all<{ id: string }>(
+      "select id from threads where unpublished = 1 and id > ? order by id limit ?",
+      after,
+      limit,
+    ).map((row) => row.id);
+  }
+
+  /** The event for this message's final state went out. */
+  messagePublished(id: string) {
+    this.run("update messages set unpublished = 0 where id = ? and unpublished = 1", id);
+  }
+
+  /** A `changed` for this thread went out after its last change. */
+  threadPublished(id: string) {
+    this.run("update threads set unpublished = 0 where id = ? and unpublished = 1", id);
   }
 
   /** The agent's reply to a member message, once it has one. */
@@ -342,8 +401,8 @@ export class Store {
     const row = this.threadRow(thread)!;
     const seq = row.messages + 1;
     this.run(
-      `insert into messages (id, thread, seq, author_kind, text, state, rev, created_at, reply_to)
-         values (?, ?, ?, 'agent', ?, ?, 1, ?, ?)`,
+      `insert into messages (id, thread, seq, author_kind, text, state, rev, created_at, reply_to,
+         unpublished) values (?, ?, ?, 'agent', ?, ?, 1, ?, ?, ?)`,
       id,
       thread,
       seq,
@@ -351,8 +410,14 @@ export class Store {
       state,
       now,
       replyTo,
+      state === "writing" ? 0 : 1,
     );
-    this.run("update threads set messages = ?, updated_at = ? where id = ?", seq, now, thread);
+    this.run(
+      "update threads set messages = ?, updated_at = ?, unpublished = 1 where id = ?",
+      seq,
+      now,
+      thread,
+    );
     return id;
   }
 
@@ -367,14 +432,13 @@ export class Store {
     });
   }
 
-  /** Adds to the end of a reply; answers its new `rev`. */
-  appendText(id: string, piece: string): number {
-    const row = this.get<{ rev: number }>(
-      "update messages set text = text || ?, rev = rev + 1 where id = ? returning rev",
+  /** Adds to the end of a reply; answers its `seq` and new `rev`. */
+  appendText(id: string, piece: string): { seq: number; rev: number } {
+    return this.get<{ seq: number; rev: number }>(
+      "update messages set text = text || ?, rev = rev + 1 where id = ? returning seq, rev",
       piece,
       id,
-    );
-    return row!.rev;
+    )!;
   }
 
   /** Replaces a reply's text, as when the model starts its answer again. */
@@ -405,7 +469,7 @@ export class Store {
       } else {
         id = existing.id;
         this.run(
-          "update messages set text = ?, state = ?, rev = rev + 1 where id = ?",
+          "update messages set text = ?, state = ?, rev = rev + 1, unpublished = 1 where id = ?",
           input.text,
           input.state,
           id,
@@ -415,7 +479,7 @@ export class Store {
         .prepare("update messages set answered = 1 where id = ? and answered = 0")
         .run(input.replyTo).changes;
       this.run(
-        "update threads set pending = pending - ?, updated_at = ? where id = ?",
+        "update threads set pending = pending - ?, updated_at = ?, unpublished = 1 where id = ?",
         Number(answered),
         input.now,
         input.thread,
