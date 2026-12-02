@@ -6,6 +6,7 @@ import {
   type RefObject,
   useCallback,
   useContext,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -79,6 +80,7 @@ import {
 } from "@/components/ui/sidebar.js";
 import { IframeDragGuardOverlay } from "@/lib/iframe-drag-guard";
 import { useRememberSurfaceProvider } from "@/lib/plugin-surface-providers";
+import { getActiveComposer } from "@/lib/active-composer";
 import type {
   FixedPanelViewTab,
   SecondaryFixedPanelTab,
@@ -167,6 +169,131 @@ export function resolveCollapsedPanelTrafficLightReserveClassName({
 }
 
 const HIDE_PANEL_LABEL = "Hide right panel";
+const PANEL_FOCUSABLE_SELECTOR = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  '[contenteditable="true"]',
+  '[tabindex]:not([tabindex="-1"])',
+].join(",");
+
+function isFocusableRestoreTarget(
+  element: HTMLElement | null,
+  excludedSubtree?: HTMLElement | null,
+): element is HTMLElement {
+  if (element === null || !element.isConnected) return false;
+  if (excludedSubtree?.contains(element)) return false;
+  return element.closest('[aria-hidden="true"], [inert]') === null;
+}
+
+function tryFocusElement(element: HTMLElement | null): boolean {
+  if (element === null) return false;
+  element.focus({ preventScroll: true });
+  return element.ownerDocument.activeElement === element;
+}
+
+function focusFirstFocusableDescendant(
+  container: HTMLElement | null,
+  excludedSubtree?: HTMLElement | null,
+): HTMLElement | null {
+  if (container === null) return null;
+  for (const candidate of container.querySelectorAll<HTMLElement>(
+    PANEL_FOCUSABLE_SELECTOR,
+  )) {
+    if (!isFocusableRestoreTarget(candidate, excludedSubtree)) continue;
+    if (tryFocusElement(candidate)) return candidate;
+  }
+  return null;
+}
+
+function restoreFocusOutsidePanel(
+  panel: HTMLElement,
+  lastOutsideFocus: HTMLElement | null,
+): HTMLElement | null {
+  const ownerDocument = panel.ownerDocument;
+  if (
+    isFocusableRestoreTarget(lastOutsideFocus, panel) &&
+    tryFocusElement(lastOutsideFocus)
+  ) {
+    return lastOutsideFocus;
+  }
+
+  const activeComposer = getActiveComposer();
+  const composerShell = activeComposer?.shell() ?? null;
+  if (
+    composerShell instanceof HTMLElement &&
+    isFocusableRestoreTarget(composerShell, panel)
+  ) {
+    activeComposer?.handle(CORE_PLUGIN_ID)?.focus();
+    const activeAfterComposerFocus = ownerDocument.activeElement;
+    if (
+      activeAfterComposerFocus instanceof HTMLElement &&
+      isFocusableRestoreTarget(activeAfterComposerFocus, panel) &&
+      activeAfterComposerFocus !== ownerDocument.body &&
+      activeAfterComposerFocus !== ownerDocument.documentElement
+    ) {
+      return activeAfterComposerFocus;
+    }
+    const composerFocusable = focusFirstFocusableDescendant(
+      composerShell,
+      panel,
+    );
+    if (composerFocusable !== null) {
+      return composerFocusable;
+    }
+  }
+
+  const gridRoot = panel.closest(
+    '[data-split-resize-grid-root], [data-panel-group], [data-testid="panel-group"]',
+  );
+  if (gridRoot !== null) {
+    for (const candidatePanel of gridRoot.querySelectorAll<HTMLElement>(
+      '[data-panel], [data-testid="panel"]',
+    )) {
+      if (candidatePanel.contains(panel) || panel.contains(candidatePanel)) {
+        continue;
+      }
+      if (!isFocusableRestoreTarget(candidatePanel, panel)) continue;
+      const mainFocusable = focusFirstFocusableDescendant(
+        candidatePanel,
+        panel,
+      );
+      if (mainFocusable !== null) {
+        return mainFocusable;
+      }
+    }
+  }
+
+  const active = ownerDocument.activeElement;
+  if (active instanceof HTMLElement && panel.contains(active)) {
+    active.blur();
+  }
+  return null;
+}
+
+function restoreFocusInsidePanel(
+  panel: HTMLElement,
+  lastInsideFocus: HTMLElement | null,
+): HTMLElement | null {
+  if (
+    lastInsideFocus !== null &&
+    panel.contains(lastInsideFocus) &&
+    isFocusableRestoreTarget(lastInsideFocus) &&
+    tryFocusElement(lastInsideFocus)
+  ) {
+    return lastInsideFocus;
+  }
+  const firstFocusable = focusFirstFocusableDescendant(panel);
+  if (firstFocusable !== null) {
+    return firstFocusable;
+  }
+  if (isFocusableRestoreTarget(panel) && tryFocusElement(panel)) {
+    return panel;
+  }
+  return null;
+}
 
 export interface SecondaryPanelFixedTab {
   ariaLabel: string;
@@ -378,6 +505,154 @@ export function ThreadSecondaryPanel({
     }
     onPanelFocus();
   };
+
+  const lastInsideFocusRef = useRef<HTMLElement | null>(null);
+  const lastOutsideFocusRef = useRef<HTMLElement | null>(null);
+  const wasFocusInsidePanelRef = useRef(false);
+  const shouldRestorePanelFocusRef = useRef(false);
+  const restoredOutsideFocusRef = useRef<HTMLElement | null>(null);
+  const prevIsOpenRef = useRef(isOpen);
+  const prevSplitPanelStateIdRef = useRef(splitPanelStateId);
+
+  useEffect(() => {
+    if (renderAsDrawer) {
+      wasFocusInsidePanelRef.current = false;
+      shouldRestorePanelFocusRef.current = false;
+      restoredOutsideFocusRef.current = null;
+      return;
+    }
+    const panel = panelRef.current;
+    if (panel === null) return;
+    const ownerDocument = panel.ownerDocument;
+    const active = ownerDocument.activeElement;
+    if (active instanceof HTMLElement) {
+      if (panel.contains(active)) {
+        wasFocusInsidePanelRef.current = true;
+        lastInsideFocusRef.current = active;
+      } else if (
+        active !== ownerDocument.body &&
+        active !== ownerDocument.documentElement
+      ) {
+        lastOutsideFocusRef.current = active;
+      }
+    }
+
+    const handleFocusIn = (event: globalThis.FocusEvent) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement)) return;
+      const currentPanel = panelRef.current;
+      if (currentPanel === null) return;
+      if (currentPanel.contains(target)) {
+        wasFocusInsidePanelRef.current = true;
+        lastInsideFocusRef.current = target;
+        shouldRestorePanelFocusRef.current = false;
+        restoredOutsideFocusRef.current = null;
+        if (
+          event.relatedTarget instanceof HTMLElement &&
+          !currentPanel.contains(event.relatedTarget) &&
+          event.relatedTarget !== ownerDocument.body &&
+          event.relatedTarget !== ownerDocument.documentElement
+        ) {
+          lastOutsideFocusRef.current = event.relatedTarget;
+        }
+        return;
+      }
+      wasFocusInsidePanelRef.current = false;
+      if (
+        target !== ownerDocument.body &&
+        target !== ownerDocument.documentElement
+      ) {
+        lastOutsideFocusRef.current = target;
+      }
+      if (
+        restoredOutsideFocusRef.current !== null &&
+        target !== restoredOutsideFocusRef.current
+      ) {
+        shouldRestorePanelFocusRef.current = false;
+        restoredOutsideFocusRef.current = null;
+      }
+    };
+
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      const currentPanel = panelRef.current;
+      if (currentPanel === null || currentPanel.contains(target)) return;
+      wasFocusInsidePanelRef.current = false;
+      if (
+        restoredOutsideFocusRef.current !== null &&
+        !restoredOutsideFocusRef.current.contains(target)
+      ) {
+        shouldRestorePanelFocusRef.current = false;
+        restoredOutsideFocusRef.current = null;
+      }
+    };
+
+    ownerDocument.addEventListener("focusin", handleFocusIn, true);
+    ownerDocument.addEventListener("pointerdown", handlePointerDown, true);
+    return () => {
+      ownerDocument.removeEventListener("focusin", handleFocusIn, true);
+      ownerDocument.removeEventListener("pointerdown", handlePointerDown, true);
+    };
+  }, [panelRef, renderAsDrawer]);
+
+  useLayoutEffect(() => {
+    if (prevSplitPanelStateIdRef.current !== splitPanelStateId) {
+      prevSplitPanelStateIdRef.current = splitPanelStateId;
+      prevIsOpenRef.current = isOpen;
+      shouldRestorePanelFocusRef.current = false;
+      restoredOutsideFocusRef.current = null;
+      lastInsideFocusRef.current = null;
+      return;
+    }
+
+    const wasOpen = prevIsOpenRef.current;
+    prevIsOpenRef.current = isOpen;
+    if (renderAsDrawer || wasOpen === isOpen) {
+      return;
+    }
+
+    const panel = panelRef.current;
+    if (panel === null) {
+      return;
+    }
+    const ownerDocument = panel.ownerDocument;
+
+    if (wasOpen && !isOpen) {
+      const activeElement = ownerDocument.activeElement;
+      const focusWasInside =
+        panel.contains(activeElement) ||
+        (wasFocusInsidePanelRef.current &&
+          (activeElement === null ||
+            activeElement === ownerDocument.body ||
+            activeElement === ownerDocument.documentElement));
+      if (!focusWasInside) {
+        shouldRestorePanelFocusRef.current = false;
+        restoredOutsideFocusRef.current = null;
+        return;
+      }
+      wasFocusInsidePanelRef.current = false;
+      shouldRestorePanelFocusRef.current = true;
+      restoredOutsideFocusRef.current = restoreFocusOutsidePanel(
+        panel,
+        lastOutsideFocusRef.current,
+      );
+      return;
+    }
+
+    if (!wasOpen && isOpen && shouldRestorePanelFocusRef.current) {
+      shouldRestorePanelFocusRef.current = false;
+      restoredOutsideFocusRef.current = null;
+      const restored = restoreFocusInsidePanel(
+        panel,
+        lastInsideFocusRef.current,
+      );
+      if (restored !== null) {
+        wasFocusInsidePanelRef.current = true;
+        lastInsideFocusRef.current = restored;
+      }
+    }
+  }, [isOpen, panelRef, renderAsDrawer, splitPanelStateId]);
 
   interface PanelSurfaceArgs {
     activeSurfaceFixedTab: SecondaryPanelFixedTab | undefined;
@@ -949,6 +1224,7 @@ export function ThreadSecondaryPanel({
   const asideMarkup = (
     <aside
       ref={panelRef}
+      tabIndex={-1}
       aria-hidden={!isOpen}
       inert={!isOpen}
       onFocusCapture={handlePanelFocusCapture}
@@ -963,7 +1239,7 @@ export function ThreadSecondaryPanel({
           : undefined
       }
       className={cn(
-        "flex h-full min-h-0 flex-col overflow-hidden bg-sidebar",
+        "flex h-full min-h-0 flex-col overflow-hidden bg-sidebar outline-none",
         renderAsDrawer && "min-w-0 flex-1",
         isPanelInFrame && FRAMED_PANEL_SURFACE_CLASS,
         !renderAsDrawer && [
