@@ -20,7 +20,6 @@ import { TimelineStatusIndicator } from "./TimelineStatusIndicator.js";
 import type { TimelineTitleActionResolver } from "./TimelineTitleView.js";
 import { TimelineReasoningExpansionProvider } from "./TimelineReasoningExpansion.js";
 import { TimelineWorkingIndicator } from "./TimelineWorkingIndicator.js";
-import { LazyMarkdownHtml } from "@/components/ui/lazy-markdown-html";
 import type {
   ThreadTimelineEditMessageHandler,
   ThreadTimelineInlineMessageEditor,
@@ -58,7 +57,6 @@ export interface ThreadTimelineSurfaceProps {
   threadId: string;
   threadRuntimeDisplayStatus: ThreadRuntimeDisplayStatus;
   unreadDividerAutoScroll?: boolean;
-  unreadDividerPendingCutoffAt?: number | null;
   unreadDividerPlacement?: ThreadTimelineUnreadDividerPlacement | null;
 }
 
@@ -150,12 +148,8 @@ export function ThreadTimelineSurface({
   threadId,
   threadRuntimeDisplayStatus,
   unreadDividerAutoScroll,
-  unreadDividerPendingCutoffAt,
   unreadDividerPlacement,
 }: ThreadTimelineSurfaceProps) {
-  useEffect(() => {
-    void LazyMarkdownHtml.preload();
-  }, []);
   const showCatchUpIndicator =
     isCatchingUpTimeline &&
     !isThreadTimelinePending &&
@@ -227,7 +221,6 @@ export function ThreadTimelineSurface({
             threadId={threadId}
             threadRuntimeDisplayStatus={threadRuntimeDisplayStatus}
             unreadDividerAutoScroll={unreadDividerAutoScroll}
-            unreadDividerPendingCutoffAt={unreadDividerPendingCutoffAt}
             unreadDividerPlacement={unreadDividerPlacement}
           />
         ) : null}

@@ -1381,7 +1381,6 @@ function ThreadDetailViewInternal(
         messageActionSurface: "thread-view",
         onTitleAction: handleTimelineTitleAction,
         unreadDividerAutoScroll: unreadDividerState.autoScroll,
-        unreadDividerPendingCutoffAt: unreadDividerState.pendingCutoffAt,
         unreadDividerPlacement: unreadDividerState.placement,
       }}
     />

@@ -110,7 +110,6 @@ export interface ThreadScreenTimelineHost {
   messageActionSurface: ExperimentalMessageActionSurface;
   onTitleAction: TimelineTitleActionResolver | null;
   unreadDividerAutoScroll: boolean;
-  unreadDividerPendingCutoffAt: number | null;
   unreadDividerPlacement: ThreadTimelineUnreadDividerPlacement | null;
 }
 
@@ -629,9 +628,6 @@ export function ThreadScreen({
           threadId={thread.id}
           threadRuntimeDisplayStatus={thread.runtime.displayStatus}
           unreadDividerAutoScroll={timelineHost.unreadDividerAutoScroll}
-          unreadDividerPendingCutoffAt={
-            timelineHost.unreadDividerPendingCutoffAt
-          }
           unreadDividerPlacement={timelineHost.unreadDividerPlacement}
         />
       </MessageActionSurfaceProvider>

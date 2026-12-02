@@ -182,7 +182,6 @@ export interface ThreadTimelineRowsProps {
   threadId?: string;
   threadRuntimeDisplayStatus: ThreadRuntimeDisplayStatus;
   unreadDividerAutoScroll?: boolean;
-  unreadDividerPendingCutoffAt?: number | null;
   unreadDividerPlacement?: ThreadTimelineUnreadDividerPlacement | null;
 }
 
@@ -225,7 +224,6 @@ interface TimelineRowsListProps {
   showAssistantMessageActions: boolean;
   spacing: TimelineRowsListSpacing;
   className?: string;
-  newerRowsWithheld?: boolean;
   unreadDividerAutoScroll: boolean;
   unreadDividerPlacement: ThreadTimelineUnreadDividerPlacement | null;
 }
@@ -1918,25 +1916,6 @@ function isNewRowAfterCutoff(
   return row.startedAt > cutoffAt && !isUserAuthoredConversationRow(row);
 }
 
-function withholdRowsAfterUnreadCutoff(
-  rows: ThreadTimelineViewRow[],
-  cutoffAt: number | null,
-): ThreadTimelineViewRow[] {
-  if (cutoffAt === null) {
-    return rows;
-  }
-  const firstNewIndex = rows.findIndex((row) =>
-    isNewRowAfterCutoff(row, cutoffAt),
-  );
-  if (
-    firstNewIndex === -1 ||
-    rows.slice(firstNewIndex).some((row) => isOptimisticTimelineRowId(row.id))
-  ) {
-    return rows;
-  }
-  return rows.slice(0, firstNewIndex);
-}
-
 interface TimelineRowKeys {
   keyByRowId: ReadonlyMap<string, string>;
   rows: readonly ThreadTimelineViewRow[];
@@ -2089,12 +2068,14 @@ export function buildTimelineRowsListItems({
 interface TimelineRowItemProps extends TimelineRowViewProps {
   itemRef: TimelineWindowedItemRenderState["itemRef"];
   live: boolean;
+  windowKey: string;
   windowingEnabled: boolean;
 }
 
 function TimelineRowItem({
   itemRef,
   live,
+  windowKey,
   windowingEnabled,
   ...rowViewProps
 }: TimelineRowItemProps) {
@@ -2110,7 +2091,7 @@ function TimelineRowItem({
     <div
       ref={composedRef}
       data-timeline-row-id={row.id}
-      data-timeline-window-key={row.id}
+      data-timeline-window-key={windowKey}
       className={
         isTopLevel && !windowingEnabled
           ? topLevelTimelineRowClassName(live)
@@ -2132,6 +2113,7 @@ const MemoizedTimelineRowItem = memo(
   (previous, next) =>
     previous.itemRef === next.itemRef &&
     previous.live === next.live &&
+    previous.windowKey === next.windowKey &&
     previous.windowingEnabled === next.windowingEnabled &&
     areTimelineRowViewPropsEqual(previous, next),
 );
@@ -2164,7 +2146,6 @@ function TimelineRowsList({
   showAssistantMessageActions,
   spacing,
   className,
-  newerRowsWithheld = false,
   unreadDividerAutoScroll,
   unreadDividerPlacement,
 }: TimelineRowsListProps) {
@@ -2183,14 +2164,14 @@ function TimelineRowsList({
   const stableSearchExpandedRowIds = useStableReadonlySet(searchExpandedRowIds);
   const isInitialRevealPending = useScrollToSearchedMessage(rows, threadId, {
     hasOlderRows: hasOlderTimelineRows,
-    isCatchingUpRows: isCatchingUpTimeline === true || newerRowsWithheld,
+    isCatchingUpRows: isCatchingUpTimeline,
     isLoadingOlderRows: isLoadingOlderTimelineRows,
     onLoadOlderRows,
     reportsMissingTarget: spacing === "top-level",
   });
   const activeLatestBundleId = useMemo(
-    () => (newerRowsWithheld ? null : findActiveLatestBundleId(rows)),
-    [newerRowsWithheld, rows],
+    () => findActiveLatestBundleId(rows),
+    [rows],
   );
   const loadedUnreadDividerPlacement = useLoadedUnreadDividerPlacement({
     hasOlderRows: hasOlderTimelineRows ?? false,
@@ -2215,15 +2196,17 @@ function TimelineRowsList({
   const itemKeys = useMemo(
     () =>
       items.map((item) =>
-        item.kind === "row" ? item.row.id : `divider:${item.id}`,
+        item.kind === "row"
+          ? (rowKeyAliases.get(item.row.id) ?? item.row.id)
+          : `divider:${item.id}`,
       ),
-    [items],
+    [items, rowKeyAliases],
   );
   const alwaysMountedKeys = useMemo(() => {
     const keys = new Set<string>();
     const lastRow = rows.at(-1);
     if (lastRow !== undefined) {
-      keys.add(lastRow.id);
+      keys.add(rowKeyAliases.get(lastRow.id) ?? lastRow.id);
     }
     for (const item of items) {
       if (item.kind === "unread-divider") {
@@ -2231,10 +2214,10 @@ function TimelineRowsList({
       }
     }
     for (const rowId of stableSearchExpandedRowIds) {
-      keys.add(rowId);
+      keys.add(rowKeyAliases.get(rowId) ?? rowId);
     }
     return keys;
-  }, [items, rows, stableSearchExpandedRowIds]);
+  }, [items, rowKeyAliases, rows, stableSearchExpandedRowIds]);
   const isTopLevelList = spacing === "top-level";
   return (
     <TimelineSearchExpansionContext.Provider value={stableSearchExpandedRowIds}>
@@ -2291,7 +2274,8 @@ function TimelineRowsList({
             }
             return (
               <MemoizedTimelineRowItem
-                key={rowKeyAliases.get(item.row.id) ?? item.row.id}
+                key={itemKeys[index]}
+                windowKey={itemKeys[index] ?? item.row.id}
                 itemRef={windowedState.itemRef}
                 live={index === items.length - 1}
                 windowingEnabled={windowedState.windowingEnabled}
@@ -2323,19 +2307,13 @@ function ThreadTimelineRowsComponent(props: ThreadTimelineRowsProps) {
 function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
   const getViewRows = useTimelineViewRowsCache();
   const [windowingMeasurements] = useState(() => new Map<string, number>());
-  const pendingCutoffAt = props.unreadDividerPendingCutoffAt ?? null;
-  const allRows = useMemo(
+  const rows = useMemo(
     () => getViewRows(props.timelineRows),
     [getViewRows, props.timelineRows],
   );
-  const rows = useMemo(
-    () => withholdRowsAfterUnreadCutoff(allRows, pendingCutoffAt),
-    [allRows, pendingCutoffAt],
-  );
-  const newerRowsWithheld = rows !== allRows;
   const latestActionableAssistantMessageId = useMemo(
-    () => findLastActionableAssistantMessageId(allRows),
-    [allRows],
+    () => findLastActionableAssistantMessageId(rows),
+    [rows],
   );
   const composerHost = usePluginComposerHost();
   const hasMessageComposer =
@@ -2345,21 +2323,21 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
   const latestActionableUserMessageId = useMemo(
     () =>
       findLastActionableUserMessageId(
-        allRows,
+        rows,
         hasMessageComposer || props.onEditMessage !== undefined,
       ),
-    [allRows, hasMessageComposer, props.onEditMessage],
+    [rows, hasMessageComposer, props.onEditMessage],
   );
   const scopeActive = isRunningThreadRuntimeDisplayStatus(
     props.threadRuntimeDisplayStatus,
   );
   const streamingAssistantMessageId = useMemo(
-    () => (scopeActive ? findStreamingAssistantMessageId(allRows) : null),
-    [allRows, scopeActive],
+    () => (scopeActive ? findStreamingAssistantMessageId(rows) : null),
+    [rows, scopeActive],
   );
   const computedAutoExpansionRowIds = useMemo(
-    () => collectTimelineAutoExpansionRowIds({ rows: allRows, scopeActive }),
-    [allRows, scopeActive],
+    () => collectTimelineAutoExpansionRowIds({ rows: rows, scopeActive }),
+    [rows, scopeActive],
   );
   const liveAutoExpandedRowIds = useStableReadonlySet(
     computedAutoExpansionRowIds.liveExpandedRowIds,
@@ -2577,7 +2555,6 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
                           scopeActive={scopeActive}
                           showAssistantMessageActions={true}
                           compactActivityIntents={false}
-                          newerRowsWithheld={newerRowsWithheld}
                           spacing="top-level"
                           unreadDividerAutoScroll={
                             props.unreadDividerAutoScroll ?? true
