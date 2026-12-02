@@ -24,4 +24,16 @@ e2e/               the two-browser test
 spikes/            throwaway experiments that answer one question each
 ```
 
-This folder is not part of the pnpm workspace yet.
+## Working here
+
+This folder is a pnpm workspace of its own, apart from the repository's root workspace, with its
+own lockfile. It needs Node 24 and pnpm 11. Run pnpm only from inside this folder.
+
+```
+pnpm install
+pnpm check    # oxfmt check, oxlint, typecheck, tests
+pnpm format   # oxfmt, in place
+```
+
+The repository's root `oxfmt` check skips this folder, which has its own `.oxfmtrc.json`.
+Markdown is left out of the format check.
