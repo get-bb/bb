@@ -75,6 +75,7 @@ export interface UpdateInventory {
   mobileApp: MobileAppInstall | null;
   machines: UpdateInventoryMachine[];
   plugins: UpdateInventoryPlugins | null;
+  pluginsLoading: boolean;
   pluginAttentionCount: number;
   actionableCount: number;
   hasAttention: boolean;
@@ -171,7 +172,8 @@ export function useUpdateInventory(
   const systemConfigQuery = useSystemConfig({ enabled });
   const hostsQuery = useHosts({ enabled });
   const { desktopInfo, isDesktop } = useDesktopUpdateInfo();
-  const installedPlugins = usePluginShellSummary({ enabled }).data;
+  const pluginListQuery = usePluginShellSummary({ enabled });
+  const installedPlugins = pluginListQuery.data;
   const pluginAttentionCount = pluginsNeedingAttention(
     installedPlugins ?? [],
   ).length;
@@ -317,6 +319,9 @@ export function useUpdateInventory(
     mobileApp,
     machines,
     plugins,
+    pluginsLoading:
+      systemConfigQuery.isPending ||
+      (pluginUpdatesEnabled && pluginListQuery.isPending),
     pluginAttentionCount,
     actionableCount,
     hasAttention: actionableCount > 0,
