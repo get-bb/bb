@@ -25,6 +25,7 @@ import {
   setPluginSlotRegistrations,
 } from "@/lib/plugin-slots";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
+import { fileOpenerPreferenceAtom } from "@/lib/file-opener-preference";
 import {
   MarkdownRendererChoicesSection,
   FileOpenerChoicesSection,
@@ -238,5 +239,60 @@ describe("plugin choice settings", () => {
     expect(
       screen.queryByRole("button", { name: "Plugin for .pdf files" }),
     ).toBeNull();
+  });
+
+  it("keeps a remembered opener's option disabled until its plugin registers it", async () => {
+    const registerPdf = () =>
+      setPluginSlotRegistrations(
+        "pdf-viewer",
+        makePluginRegistrationSet({
+          fileOpeners: [
+            {
+              id: "pdf",
+              title: "PDF viewer",
+              extensions: ["pdf"],
+              filenames: [],
+              component: () => null,
+            },
+          ],
+        }),
+      );
+    registerPdf();
+    markPluginFrontendBootStarted();
+    markPluginFrontendsSettled();
+    renderChoices();
+    cleanup();
+
+    resetPluginSlotStoreForTest();
+    resetPluginFrontendBootStateForTest();
+    setLoadingPluginFrontends(["pdf-viewer"]);
+    const store = renderChoices();
+    const trigger = screen.getByRole("button", {
+      name: "Plugin for .pdf files",
+    });
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
+    const pending = await screen.findByRole("menuitem", {
+      name: /^PDF viewer/u,
+    });
+    expect(pending.getAttribute("aria-disabled")).toBe("true");
+    act(() => {
+      fireEvent.click(pending);
+    });
+    expect(store.get(fileOpenerPreferenceAtom)).toEqual({});
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: "Escape",
+    });
+
+    act(() => {
+      registerPdf();
+      setLoadingPluginFrontends([]);
+    });
+    await choose(
+      screen.getByRole("button", { name: "Plugin for .pdf files" }),
+      /^PDF viewer/u,
+    );
+    expect(store.get(fileOpenerPreferenceAtom)).toEqual({
+      pdf: "pdf-viewer/pdf",
+    });
   });
 });

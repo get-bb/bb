@@ -31,7 +31,10 @@ import {
 } from "@/lib/plugin-replacement-preference";
 import { getPluginDisplayName } from "@/lib/plugin-logos";
 import { usePluginSlotKind } from "@/lib/plugin-slots";
-import { createRememberedPluginEntries } from "@/lib/remembered-plugin-entries";
+import {
+  createRememberedPluginEntries,
+  type MergedPluginEntries,
+} from "@/lib/remembered-plugin-entries";
 import {
   ReplacementProviderSetting,
   type BuiltInChoice,
@@ -42,6 +45,7 @@ interface ChoiceClaimant {
   id: string;
   title: string;
   description?: string;
+  pending: boolean;
 }
 
 type StringPickAtom = WritableAtom<string, [SetStateAction<string>], void>;
@@ -86,7 +90,7 @@ type ChoiceGroup =
   | "code-fences"
   | "directives";
 
-interface ClaimantEntry extends ChoiceClaimant {
+interface ClaimantEntry extends Omit<ChoiceClaimant, "pending"> {
   key: string;
   group: ChoiceGroup;
   member: string;
@@ -122,7 +126,7 @@ const rememberedChoiceClaimants = createRememberedPluginEntries(
 function claimantEntry(
   group: ChoiceGroup,
   member: string,
-  claimant: ChoiceClaimant,
+  claimant: Omit<ChoiceClaimant, "pending">,
 ): ClaimantEntry {
   return {
     key: [group, member, claimant.pluginId, claimant.id].join("\n"),
@@ -137,8 +141,12 @@ function claimantEntry(
   };
 }
 
-function claimantOf(entry: ClaimantEntry): ChoiceClaimant {
+function claimantOf(
+  entry: ClaimantEntry,
+  pendingKeys: ReadonlySet<string>,
+): ChoiceClaimant {
   return {
+    pending: pendingKeys.has(entry.key),
     pluginId: entry.pluginId,
     id: entry.id,
     title: entry.title,
@@ -149,27 +157,29 @@ function claimantOf(entry: ClaimantEntry): ChoiceClaimant {
 }
 
 function claimantsIn(
-  entries: readonly ClaimantEntry[],
+  { entries, pendingKeys }: MergedPluginEntries<ClaimantEntry>,
   group: ChoiceGroup,
 ): ChoiceClaimant[] {
-  return entries.filter((entry) => entry.group === group).map(claimantOf);
+  return entries
+    .filter((entry) => entry.group === group)
+    .map((entry) => claimantOf(entry, pendingKeys));
 }
 
 function claimantsByMember(
-  entries: readonly ClaimantEntry[],
+  { entries, pendingKeys }: MergedPluginEntries<ClaimantEntry>,
   group: ChoiceGroup,
 ): ReadonlyMap<string, readonly ChoiceClaimant[]> {
   const grouped = new Map<string, ChoiceClaimant[]>();
   for (const entry of entries) {
     if (entry.group !== group) continue;
     const claimants = grouped.get(entry.member) ?? [];
-    claimants.push(claimantOf(entry));
+    claimants.push(claimantOf(entry, pendingKeys));
     grouped.set(entry.member, claimants);
   }
   return grouped;
 }
 
-function useChoiceClaimantEntries(): readonly ClaimantEntry[] {
+function useChoiceClaimantEntries(): MergedPluginEntries<ClaimantEntry> {
   const navigations = usePluginSlotKind("experimentalSidebarNavigations");
   const threadLists = usePluginSlotKind("threadLists");
   const composers = usePluginSlotKind("composers");
