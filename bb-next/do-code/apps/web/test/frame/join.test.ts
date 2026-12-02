@@ -111,8 +111,23 @@ for (const engine of engines) {
     /** How many times Ada's first message shows on its thread's page (timeline and title). */
     let said = 0;
     const shot = async (one: Someone, name: string) => {
-      if (shots && engine === "chromium")
-        await one.page.screenshot({ path: `/tmp/bbn-join-${name}.png` });
+      if (!(shots && engine === "chromium")) return;
+      // Once what moves has come to rest (a list's rows slide into place as it is drawn).
+      await expect
+        .poll(() =>
+          appFrame(one).evaluate(
+            () =>
+              document
+                .getAnimations()
+                .filter(
+                  (motion) =>
+                    motion.playState === "running" &&
+                    motion.effect?.getComputedTiming().endTime !== Infinity,
+                ).length,
+          ),
+        )
+        .toBe(0);
+      await one.page.screenshot({ path: `/tmp/bbn-join-${name}.png` });
     };
     const someone = async (): Promise<Someone> => {
       const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -299,12 +314,11 @@ for (const engine of engines) {
           message.role === "assistant" && JSON.stringify(message.parts).includes("The end."),
       );
       expect(replies).toHaveLength(1);
-      // The backend may keep the reply cut short as well (as interrupted): a page shows no more
-      // than it holds.
+      // The reply cut short is the one finished, not a second: one in what the backend has, and
+      // one on each page.
+      expect(countSaid(read.body)).toBe(1);
       for (const one of [ada, bea]) {
-        expect(await shown(one, "You said: Please repeat this, slowly.")).toBeLessThanOrEqual(
-          countSaid(read.body),
-        );
+        expect(await shown(one, "You said: Please repeat this, slowly.")).toBe(1);
       }
     });
 
@@ -341,6 +355,26 @@ for (const engine of engines) {
       // at the foot of the timeline, which WebKit may leave scrolled above it.)
       await app(ada).getByRole("button", { name: "Resume thread" }).waitFor({ timeout: 30_000 });
       await idle(ada);
+    });
+
+    test("Ada, the workspace's owner, stops a run in Bea's thread, which she may only read", async () => {
+      await app(bea).getByTestId("sidebar-new-thread").click();
+      await app(bea).getByText("What should we work on?").waitFor();
+      await send(bea, `Bea asks. ${"Word after word comes back. ".repeat(400)}`);
+      await expect
+        .poll(() => new URL(bea.page.url()).pathname, { timeout: 30_000 })
+        .toMatch(/^\/a\/do-code\/[0-9a-f-]{36}$/);
+      await showsTimes(bea, "You said: Bea asks.", 1);
+      await quiet(ada);
+      await ada.page.goto(bea.page.url());
+      await app(ada).locator("[data-people-read-only]").waitFor({ timeout: 30_000 });
+      await app(ada).locator("[data-people-stop]").waitFor({ timeout: 30_000 });
+      await shot(ada, "8-owner-stop");
+      await app(ada).locator("[data-people-stop]").click();
+      // Stopped, with what was waiting held: Bea is offered to resume it.
+      await app(bea).getByRole("button", { name: "Resume thread" }).waitFor({ timeout: 30_000 });
+      await app(ada).locator("[data-people-stop]").waitFor({ state: "detached" });
+      await idle(bea);
     });
 
     test("the Inbox, and a settings page that is not served yet", async () => {
