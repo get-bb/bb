@@ -498,3 +498,24 @@ describe("theme.css shimmer paint scope", () => {
     expect(rule).toMatch(/-webkit-mask-image:\s*none;/);
   });
 });
+
+describe("Japanese font stack", () => {
+  it("keeps Inter and falls back to platform Japanese sans fonts for lang=ja", () => {
+    const at = css.indexOf('html[lang="ja"]');
+    expect(at).toBeGreaterThan(-1);
+    const block = css.slice(css.indexOf("{", at) + 1, css.indexOf("}", at));
+    const stack = variableValue(block, "font-sans");
+    expect(stack).toContain('"Inter Variable", Inter');
+    for (const font of [
+      '"Hiragino Sans"',
+      '"Hiragino Kaku Gothic ProN"',
+      '"Noto Sans JP"',
+      '"Noto Sans CJK JP"',
+      '"Yu Gothic UI"',
+      "Meiryo",
+      "sans-serif",
+    ]) {
+      expect(stack).toContain(font);
+    }
+  });
+});

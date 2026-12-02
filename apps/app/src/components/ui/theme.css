@@ -939,6 +939,14 @@
   --diffs-dark-deletion-color: var(--diff-removed);
 }
 
+/* Japanese UI text resolves to platform Japanese sans fonts; Latin glyphs keep
+ * using Inter first. <html lang="ja"> comes from the resolved app locale. */
+html[lang="ja"] {
+  --font-sans:
+    "Inter Variable", Inter, "Hiragino Sans", "Hiragino Kaku Gothic ProN",
+    "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic UI", Meiryo, sans-serif;
+}
+
 @layer base {
   * {
     @apply border-border;
