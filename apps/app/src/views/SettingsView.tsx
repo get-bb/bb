@@ -1182,6 +1182,11 @@ const EXPERIMENT_DEFINITIONS: Record<
     description:
       "Machines learn every route in Settings → Machines (such as bb connect, Tailscale, the local network or your own address) and connect over the highest one in your order that answers, moving to the next when it stops working. Lets you add a Local network route. Applies when each machine next connects.",
   },
+  inlineVisEmbedAssets: {
+    label: "Show images in remote inline visualizations",
+    description:
+      "Inline visualizations of HTML files carry the images, stylesheets, scripts and media they reference, so those load when you use bb through bb connect. A page with many or large files takes longer to appear.",
+  },
   serverMove: {
     label: "Server move",
     description:

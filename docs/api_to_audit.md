@@ -1690,8 +1690,9 @@ Docs: `backend-sdk.md`.
 `experimental_useExperiment(key)` returns whether the bb experiment `key` is
 on, from the same live system config core reads (Settings → Experiments,
 `bb settings experiment`). It is false while config loads and for unknown
-keys. No core caller reads it now that push notifications' focused-thread
-skip graduated; decide whether to keep it before stabilizing.
+keys. The first-party inline-vis plugin reads `inlineVisEmbedAssets` with it
+to decide whether HTML previews embed their sibling files; no core caller reads
+it now that push notifications' focused-thread skip graduated.
 
 **Audit before stabilizing.**
 

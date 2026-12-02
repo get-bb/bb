@@ -41,6 +41,7 @@ const unavailableSystemConfig: SystemConfigResponse = {
     performanceDiagnostics: false,
     pluginUpdates: false,
     serverRoutes: false,
+    inlineVisEmbedAssets: false,
   },
   appearance: defaultAppTheme,
   customThemes: [],
