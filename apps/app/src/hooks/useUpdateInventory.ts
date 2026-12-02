@@ -72,6 +72,7 @@ export interface UpdateInventory {
   desktopUpdateReady: boolean;
   machines: UpdateInventoryMachine[];
   plugins: UpdateInventoryPlugins | null;
+  pluginsLoading: boolean;
   pluginAttentionCount: number;
   actionableCount: number;
   hasAttention: boolean;
@@ -172,7 +173,8 @@ export function useUpdateInventory(
   const systemConfigQuery = useSystemConfig({ enabled });
   const hostsQuery = useHosts({ enabled });
   const { desktopInfo, isDesktop } = useDesktopUpdateInfo();
-  const installedPlugins = usePluginList({ enabled }).data?.plugins;
+  const pluginListQuery = usePluginList({ enabled });
+  const installedPlugins = pluginListQuery.data?.plugins;
   const pluginAttentionCount = pluginsNeedingAttention(
     installedPlugins ?? [],
   ).length;
@@ -312,6 +314,9 @@ export function useUpdateInventory(
     desktopUpdateReady,
     machines,
     plugins,
+    pluginsLoading:
+      systemConfigQuery.isPending ||
+      (pluginUpdatesEnabled && pluginListQuery.isPending),
     pluginAttentionCount,
     actionableCount,
     hasAttention: actionableCount > 0,
