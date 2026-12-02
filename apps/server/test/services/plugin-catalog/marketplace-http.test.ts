@@ -59,6 +59,7 @@ describe("marketplace HTTP policy", () => {
     "https://localhost/marketplace.json",
     "https://catalog.localhost/marketplace.json",
     "https://127.0.0.1/marketplace.json",
+    "https://198.18.0.1/marketplace.json",
     "https://[::1]/marketplace.json",
     "https://example.com:8443/marketplace.json",
     "https://user:secret@example.com/marketplace.json",
@@ -117,6 +118,32 @@ describe("marketplace HTTP policy", () => {
       );
     });
     await expect(result).rejects.toThrow(/non-public address 127\.0\.0\.1/u);
+  });
+
+  it("accepts a DNS answer in the Fake-IP range 198.18.0.0/15", async () => {
+    const lookup = createPublicMarketplaceLookup((_hostname, callback) => {
+      callback(null, [
+        { address: "198.18.0.1", family: 4 },
+        { address: "198.19.255.254", family: 4 },
+      ]);
+    });
+    const result = new Promise<LookupAddress[]>((resolve, reject) => {
+      lookup(
+        "getbb.app",
+        { all: true } as LookupOptions,
+        (error, addresses) => {
+          if (error !== null) {
+            reject(error);
+            return;
+          }
+          resolve(addresses as LookupAddress[]);
+        },
+      );
+    });
+    await expect(result).resolves.toEqual([
+      { address: "198.18.0.1", family: 4 },
+      { address: "198.19.255.254", family: 4 },
+    ]);
   });
 
   it("refuses registry JSON before an oversized body is read", async () => {

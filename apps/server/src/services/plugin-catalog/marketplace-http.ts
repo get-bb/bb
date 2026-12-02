@@ -43,6 +43,8 @@ for (const [network, prefix] of [
 ] as const) {
   deniedMarketplaceIpv4Addresses.addSubnet(network, prefix, "ipv4");
 }
+const fakeIpIpv4Addresses = new BlockList();
+fakeIpIpv4Addresses.addSubnet("198.18.0.0", 15, "ipv4");
 const deniedMarketplaceIpv6Addresses = new BlockList();
 for (const [network, prefix] of [
   ["::", 128],
@@ -130,6 +132,7 @@ export function createPublicMarketplaceLookup(
           throw new Error(`marketplace host ${hostname} has no addresses`);
         }
         for (const address of addresses) {
+          if (fakeIpIpv4Addresses.check(address.address, "ipv4")) continue;
           assertPublicMarketplaceAddress(address.address);
         }
         if (options.all) {
