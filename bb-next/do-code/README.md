@@ -1,20 +1,20 @@
 # Do Code's backend, carried into bb next
 
 Do Code is a coding agent that lives on a server. Its backend is being ported onto bb next as one
-app (the plan: `plan-backend.md` beside the port's briefs; the decisions: `docs/do-code-port.md`,
-on branch `bb-next` from `97993e4e31`). This folder is that backend, carried from Do Code's own repository at
+app (the plan: `plan-backend.md` beside the port's briefs; the decisions:
+`docs/do-code-port.md`). This folder is that backend, carried from Do Code's own repository at
 `f3861796` with `git archive`, and kept as workspace packages under their own `@do-code/*` names
-so that no import changed.
+so that no import changed. The bb next app that serves it is `apps/do-code`.
 
 | Folder | What |
 |---|---|
 | `packages/protocol` | Do Code's types, shared by the server and the daemon |
 | `packages/plugin` | The kernel the features are written against: contracts, realms, hooks, slots, documents |
 | `packages/runtime` | One actor (its own SQLite, an alarm, blobs, sockets) per thread, workspace and computer |
-| `packages/server` | The gateway, the thread's actor (pi-durable), the workspace's actor, the app database |
+| `packages/server` | The adapter the bb next app calls (`deployment.ts`), the thread's actor (pi-durable) and what it publishes, the workspace's actor, the app database |
 | `packages/sandbox`, `packages/computers` | Machines: the interface and its providers; the link to a daemon |
 | `apps/daemon` | The daemon: the machine's side of every connector |
-| `apps/server` | Do Code's own Node server, kept to prove the backend still runs until the bb next app does |
+| `apps/server` | Tests of machines through a real HTTP server their daemons dial: the routes that become the app's open and raw routes in later slices |
 | `plugins` | Every feature, each written against the kernel |
 
 ## Run it
@@ -23,14 +23,15 @@ From `bb-next/`:
 
 ```
 pnpm check:do-code                                  # build the daemon, type-check, test
-pnpm --filter @do-code/daemon build                 # the daemon, once, for the server below
-PORT=20390 DOCODE_DATA_DIR=/tmp/do-code-data pnpm --filter @do-code/app-server start
+pnpm build && pnpm --filter @bb-next/platform start   # bb next, Do Code among its apps
 ```
 
-`pnpm check` type-checks Do Code with the rest of bb next (`pnpm typecheck`, a few seconds) and
-lints and formats it, but does not run its tests: they take about two and a half minutes, and
-some run git with HOME set to a scratch folder. `pnpm check:do-code` runs them (`check.ts` says
-how).
+`pnpm check` type-checks Do Code with the rest of bb next (`pnpm typecheck`, a few seconds),
+lints and formats it, and runs `apps/do-code`'s tests, which go through a real platform. It
+does not run the tests in this folder: they take about two and a half minutes, and some run git
+with HOME set to a scratch folder. `pnpm check:do-code` runs them (`check.ts` says how). They call
+the backend as the platform's adapter is called (`@do-code/server/testing`), by a member the test
+names.
 
 ## Where it came from
 

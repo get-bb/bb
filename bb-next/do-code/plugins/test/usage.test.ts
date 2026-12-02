@@ -59,18 +59,9 @@ async function say(bb: Bb, user: string, threadId: string, text: string) {
   await bb.follow(user, threadId, (state) => settled(state) && state.messages.length >= before + 2);
 }
 
-async function team(bb: Bb, name: string, member: string): Promise<string> {
+async function team(bb: Bb, _name: string, member: string): Promise<string> {
   await bb.person(member);
-  const made = await bb.api<{ id: string }>("sawyer", "POST", "/api/v1/workspaces", { name });
-  const invited = await bb.api<{ invitations: { link: string }[] }>(
-    "sawyer",
-    "POST",
-    `/api/v1/workspaces/${made.id}/invitations`,
-    { who: [`${member}@example.com`] },
-  );
-  const key = invited.invitations[0]!.link.split("/").at(-1)!;
-  await bb.api(member, "POST", `/api/v1/workspaces/invitation/${key}/accept`);
-  return made.id;
+  return bb.workspaceId;
 }
 
 const tokens = (tally: { input: number; output: number }) => tally.input + tally.output;

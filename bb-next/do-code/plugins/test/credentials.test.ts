@@ -113,20 +113,7 @@ describe("stored credentials on a sandbox", () => {
   beforeAll(async () => {
     bb = await deployment({ DOCODE_SANDBOX: "local", DOCODE_CREDENTIALS_FRESH_MS: "0" });
     await bb.person("maya");
-    const made = await bb.api<{ id: string }>("sawyer", "POST", "/api/v1/workspaces", {
-      name: "Team",
-    });
-    const sent = await bb.api<{ invitations: { link: string }[] }>(
-      "sawyer",
-      "POST",
-      `/api/v1/workspaces/${made.id}/invitations`,
-      { who: ["maya@example.com"] },
-    );
-    await bb.api(
-      "maya",
-      "POST",
-      `/api/v1/workspaces/invitation/${sent.invitations[0]!.link.split("/").at(-1)!}/accept`,
-    );
+    const made = { id: bb.workspaceId };
     team = made.id;
   });
   afterAll(async () => {

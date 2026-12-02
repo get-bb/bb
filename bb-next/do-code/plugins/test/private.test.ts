@@ -39,20 +39,8 @@ describe("a private thread, across the plugins", () => {
   beforeAll(async () => {
     bb = await deployment();
     for (const id of ["maya", "jon"]) await bb.person(id);
-    teamId = (
-      await bb.api<{ id: string }>("sawyer", "POST", "/api/v1/workspaces", { name: "Tidewater" })
-    ).id;
-    const sent = await bb.api<{ invitations: { link: string }[] }>(
-      "sawyer",
-      "POST",
-      `/api/v1/workspaces/${teamId}/invitations`,
-      { who: ["maya@example.com", "jon@example.com"] },
-    );
-    for (const [index, who] of ["maya", "jon"].entries()) {
-      const key = sent.invitations[index]!.link.split("/").at(-1)!;
-      await bb.api(who, "POST", `/api/v1/workspaces/invitation/${key}/accept`);
-    }
-    await bb.api("sawyer", "PATCH", `/api/v1/workspaces/${teamId}/members/jon`, { role: "admin" });
+    teamId = bb.workspaceId;
+    await bb.person("jon", undefined, "owner");
 
     secret = await said("sawyer", {
       text: "The osprey acquisition closes in March.",

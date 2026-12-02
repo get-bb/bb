@@ -71,42 +71,20 @@ const shelfPlugin = definePlugin({
 let bb: TestDeployment;
 let thread: ThreadSummary;
 
-type Listed = { id: string }[];
-type Frame = {
-  type: string;
-  state?: { resources: Listed; panels: Listed };
-  resources?: Listed;
-  panels?: Listed;
-};
-/** Open the thread's stream and keep every list of one kind that it says, in order. */
+/**
+ * Follow the thread as a page does, from a new view of it (the actor is let go first, so the
+ * next one begins one): every list of one kind it shows, in order, the first being the read.
+ */
 async function open(kind: "resources" | "panels") {
-  const response = await bb.request("sawyer", "GET", `/api/v1/threads/${thread.id}/events`);
-  expect(response.status).toBe(200);
-  const said: string[][] = [];
-  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
-  void (async () => {
-    let pending = "";
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      pending += value;
-      const parts = pending.split("\n\n");
-      pending = parts.pop()!;
-      for (const part of parts) {
-        if (!part.startsWith("data: ")) continue;
-        const frame = JSON.parse(part.slice(6)) as Frame;
-        const list =
-          frame.type === "snapshot"
-            ? frame.state![kind]
-            : frame.type === kind
-              ? frame[kind]!
-              : undefined;
-        if (list !== undefined) said.push(list.map((one) => one.id));
-      }
-    }
-  })().catch(() => undefined);
-  await vi.waitFor(() => expect(said.length).toBeGreaterThan(0));
-  return { said, stop: () => void reader.cancel().catch(() => undefined) };
+  await vi.waitFor(async () => expect(await bb.evictThread(thread.id)).toBe(true));
+  const view = await bb.view("sawyer", thread.id);
+  const said = () => view.states().map((state) => state[kind].map((one) => one.id));
+  return {
+    get said() {
+      return said();
+    },
+    stop: () => {},
+  };
 }
 
 beforeAll(async () => {
@@ -138,7 +116,6 @@ describe.each(cases)("a thread's stream and its $kind", ({ kind, held, make }) =
       held.items = [make("a1")];
     };
     const stream = await open(kind);
-    expect(stream.said[0]).toEqual([]);
     await vi.waitFor(() => expect(stream.said.at(-1)).toEqual(["a1"]));
     stream.stop();
   });
@@ -150,7 +127,6 @@ describe.each(cases)("a thread's stream and its $kind", ({ kind, held, make }) =
       held.items = [];
     };
     const stream = await open(kind);
-    expect(stream.said[0]).toEqual(["a2"]);
     await vi.waitFor(() => expect(stream.said.at(-1)).toEqual([]));
     stream.stop();
   });

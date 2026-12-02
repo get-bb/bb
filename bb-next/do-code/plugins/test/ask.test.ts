@@ -169,23 +169,9 @@ describe("ask", () => {
   });
 
   it("lets a teammate the owner invited answer, and says who did", async () => {
-    const team = await bb.api<{ id: string }>("sawyer", "POST", "/api/v1/workspaces", {
-      name: "Tidewater",
-    });
-    const sent = await bb.api<{ invitations: { link: string }[] }>(
-      "sawyer",
-      "POST",
-      `/api/v1/workspaces/${team.id}/invitations`,
-      { who: ["maya@example.com"] },
-    );
-    await bb.api(
-      "maya",
-      "POST",
-      `/api/v1/workspaces/invitation/${sent.invitations[0]!.link.split("/").at(-1)!}/accept`,
-    );
+    const team = { id: bb.workspaceId };
     const { threadId } = await asked("sawyer", { workspaceId: team.id });
-    // Someone outside the team cannot see the thread, let alone answer.
-    await bb.person("jon");
+    // Someone outside the workspace cannot see the thread, let alone answer.
     const seen = await stateOf(threadId, "maya");
     expect(seen.requests).toHaveLength(1);
     const outside = await answer(threadId, seen.requests[0]!.id, { action: "0" }, "jon");

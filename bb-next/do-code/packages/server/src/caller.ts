@@ -9,8 +9,6 @@ export type WireCaller = Caller;
 
 /** Header in which the gateway tells an actor who a request is from. */
 export const CALLER_HEADER = "x-docode-caller";
-/** Header in which the gateway tells an actor the address the app was reached at. */
-export const APP_ORIGIN_HEADER = "x-docode-origin";
 
 /** Header values are ASCII, and a name is not. */
 export const encodeCaller = (caller: WireCaller): string =>

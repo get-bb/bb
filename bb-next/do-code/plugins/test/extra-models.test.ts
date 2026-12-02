@@ -169,7 +169,6 @@ describe("a deployment with a model added", () => {
   const ID = `anthropic/${ADDED}`;
   let bb: Bb;
   let team: string;
-  let alone: string;
 
   const offered = async (user: string, workspaceId?: string) =>
     (
@@ -207,18 +206,8 @@ describe("a deployment with a model added", () => {
         key: `sk-ant-api-${user}`,
       });
     }
-    const workspace = async (name: string) =>
-      (await bb.api<{ id: string }>("sawyer", "POST", "/api/v1/workspaces", { name })).id;
-    alone = await workspace("Alone");
-    team = await workspace("Team");
-    const invited = await bb.api<{ invitations: { link: string }[] }>(
-      "sawyer",
-      "POST",
-      `/api/v1/workspaces/${team}/invitations`,
-      { who: ["maya@example.com"] },
-    );
-    const key = invited.invitations[0]!.link.split("/").at(-1)!;
-    await bb.api("maya", "POST", `/api/v1/workspaces/invitation/${key}/accept`);
+    // The one workspace, with Maya in it.
+    team = bb.workspaceId;
   });
   afterAll(() => bb.close());
   afterEach(() => vi.unstubAllGlobals());
@@ -245,10 +234,9 @@ describe("a deployment with a model added", () => {
     expect(refused.status).toBe(400);
   });
 
-  it("is offered in a team of the people it is for alone", async () => {
-    // A team of one such person has it. With someone else in the team, nobody there does:
-    // a thread on it would be read by all of them.
-    expect((await offered("sawyer", alone)).some((option) => option.id === ID)).toBe(true);
+  it("is offered in a workspace of the people it is for alone", async () => {
+    // With someone else in the workspace, nobody there has it: a thread on it would be read by
+    // all of them.
     expect((await offered("sawyer", team)).some((option) => option.id === ID)).toBe(false);
     expect((await offered("maya", team)).some((option) => option.id === ID)).toBe(false);
     const refused = await bb.request("sawyer", "POST", "/api/v1/threads", {
@@ -256,41 +244,19 @@ describe("a deployment with a model added", () => {
       model: ID,
     });
     expect(refused.status).toBe(400);
-  });
-
-  it("counts an address only where it is known to be its account's own", async () => {
-    // Where anyone can sign up, an address nobody verified could be anybody's.
-    const open = await deployment(
-      {
-        DOCODE_SIGNUP: "open",
-        DOCODE_EXTRA_MODELS: ID,
-        DOCODE_EXTRA_MODELS_FOR: "sawyer@example.com",
-      },
-      [createModelAccessPlugin()],
-    );
+    // A workspace of one such person has it: once Maya is no longer in it, Sawyer's does.
+    await bb.remove("maya");
     try {
-      await open.api("sawyer", "PUT", "/api/v1/model-access/sign-ins/key", {
-        scope: "personal",
-        provider: "anthropic",
-        key: "sk-ant-api-sawyer",
-      });
-      const has = async () =>
-        (await open.api<{ models: ModelOption[] }>("sawyer", "GET", "/api/v1/models")).models.some(
-          (option) => option.id === ID,
-        );
-      expect(await has()).toBe(true);
-      await open.platform.db.run("UPDATE user SET emailVerified = 0 WHERE id = ?", "sawyer");
-      expect(await has()).toBe(false);
+      expect((await offered("sawyer", team)).some((option) => option.id === ID)).toBe(true);
     } finally {
-      await open.close();
+      await bb.person("maya");
     }
   });
 
-  it("is for everyone where the deployment names `*`, once their address is their own", async () => {
-    const everyone = await deployment(
-      { DOCODE_SIGNUP: "open", DOCODE_EXTRA_MODELS: ID, DOCODE_EXTRA_MODELS_FOR: "*" },
-      [createModelAccessPlugin()],
-    );
+  it("is for everyone where the deployment names `*`", async () => {
+    const everyone = await deployment({ DOCODE_EXTRA_MODELS: ID, DOCODE_EXTRA_MODELS_FOR: "*" }, [
+      createModelAccessPlugin(),
+    ]);
     try {
       await everyone.person("maya");
       const has = async (user: string) => {
@@ -305,8 +271,6 @@ describe("a deployment with a model added", () => {
       };
       expect(await has("sawyer")).toBe(true);
       expect(await has("maya")).toBe(true);
-      await everyone.platform.db.run("UPDATE user SET emailVerified = 0 WHERE id = ?", "maya");
-      expect(await has("maya")).toBe(false);
     } finally {
       await everyone.close();
     }

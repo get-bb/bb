@@ -1,13 +1,13 @@
 /**
- * Where threads live. Everyone has a `personal` workspace, which only they can see. A `team` is
- * shared: every member can read and write in every thread that is not private.
+ * Where threads live. Everyone has a `personal` workspace, which only they can see. The `team`
+ * is the one workspace a bb next server is: every member can read every thread there that is not
+ * private.
  */
 export type WorkspaceKind = "personal" | "team";
 
 /**
- * What a member of a team may do. Every member uses the team's agents and makes new ones. An
- * `admin` also invites and removes people and deletes agents. The `owner` can also delete the
- * team or hand it to someone else.
+ * What a member is in the workspace: bb next's `owner` or `member`. `admin` is what Do Code had
+ * between them; bb next has none, and what an admin could do the owner does.
  */
 export type WorkspaceRole = "owner" | "admin" | "member";
 
@@ -54,66 +54,7 @@ export type WorkspaceSummary = {
   createdAt: number;
 };
 
-/** Someone asked to join a team who has not answered yet. Addressed by email or GitHub username. */
-export type Invitation = {
-  id: string;
-  workspaceId: string;
-  email: string | null;
-  githubLogin: string | null;
-  role: Exclude<WorkspaceRole, "owner">;
-  note: string | null;
-  invitedBy: Person;
-  createdAt: number;
-  expiresAt: number;
-};
-
-/** An invitation as its sender gets it back: the link is shown this once, and is not kept. */
-export type SentInvitation = Invitation & {
-  link: string;
-  /** Whether an email went out. False for a GitHub username, and where no mail is set up. */
-  emailed: boolean;
-};
-
-export type InviteRequest = {
-  /** Email addresses and GitHub usernames. A username may start with `@`. */
-  who: string[];
-  role?: Exclude<WorkspaceRole, "owner">;
-  note?: string;
-};
-
-export type InviteResult = {
-  invitations: SentInvitation[];
-  /** The entries that could not be invited, each with why. */
-  problems: { who: string; error: string }[];
-};
-
-/** What someone holding an invitation sees before they answer it. */
-export type InvitationPreview = {
-  id: string;
-  workspace: { id: string; name: string; color: string };
-  invitedBy: Person;
-  note: string | null;
-  role: Exclude<WorkspaceRole, "owner">;
-  /** Who is in the team already. */
-  members: Person[];
-  /** How many threads they would share. */
-  threads: number;
-  expiresAt: number;
-};
-
-export type WorkspacesState = {
-  workspaces: WorkspaceSummary[];
-  /** Invitations addressed to the signed-in user that they have not answered. */
-  invitations: InvitationPreview[];
-};
-
-export type CreateWorkspaceRequest = {
-  name: string;
-  color?: string;
-  invite?: InviteRequest;
-};
-
-export type UpdateWorkspaceRequest = { name?: string; color?: string };
+export type WorkspacesState = { workspaces: WorkspaceSummary[] };
 
 /** Where someone is in a workspace right now, as the others see it. */
 export type Presence = {

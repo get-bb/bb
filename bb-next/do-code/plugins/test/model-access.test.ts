@@ -161,17 +161,7 @@ describe("model sign-ins", () => {
       createModelAccessPlugin({ providers: () => [one.provider, plan.provider] }),
     ]);
     await bb.person("maya");
-    const made = await bb.api<{ id: string }>("sawyer", "POST", "/api/v1/workspaces", {
-      name: "Team",
-    });
-    const invited = await bb.api<{ invitations: { link: string }[] }>(
-      "sawyer",
-      "POST",
-      `/api/v1/workspaces/${made.id}/invitations`,
-      { who: ["maya@example.com"] },
-    );
-    const key = invited.invitations[0]!.link.split("/").at(-1)!;
-    await bb.api("maya", "POST", `/api/v1/workspaces/invitation/${key}/accept`);
+    const made = { id: bb.workspaceId };
     team = made.id;
   });
   afterAll(() => bb.close());
@@ -486,17 +476,7 @@ describe("several accounts with one provider", () => {
       createModelAccessPlugin({ providers: () => [one.provider] }),
     ]);
     await bb.person("maya");
-    const made = await bb.api<{ id: string }>("sawyer", "POST", "/api/v1/workspaces", {
-      name: "Team",
-    });
-    const invited = await bb.api<{ invitations: { link: string }[] }>(
-      "sawyer",
-      "POST",
-      `/api/v1/workspaces/${made.id}/invitations`,
-      { who: ["maya@example.com"] },
-    );
-    const key = invited.invitations[0]!.link.split("/").at(-1)!;
-    await bb.api("maya", "POST", `/api/v1/workspaces/invitation/${key}/accept`);
+    const made = { id: bb.workspaceId };
     team = made.id;
     // Made while nothing is signed in, so on the echo model, which can start a sub-thread.
     echoParent = (await newThread(bb, "sawyer")).id;

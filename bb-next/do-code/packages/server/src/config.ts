@@ -4,7 +4,10 @@ import type { EchoReply } from "./models.ts";
 export type Config = {
   /** Public origin of the app, for example https://code.example.com. */
   readonly baseUrl: string | undefined;
-  /** Signs sessions. Required outside development. */
+  /**
+   * Signs links and seals what plugins keep secret. Made once in the data folder and kept there
+   * when it is not given.
+   */
   readonly authSecret: string | undefined;
   readonly openrouterApiKey: string | undefined;
   /** OpenRouter model id new threads use, unless whoever starts one chose their own. */
@@ -21,6 +24,12 @@ export type Config = {
    */
   readonly echoTokensPerSecond: number | undefined;
   /**
+   * A file that, while it is there, holds a reply of the built-in echo model to a message with a
+   * line `/stall` after its first words (`DOCODE_ECHO_STALL_WHILE`): for tests that stop the
+   * server in the middle of a reply.
+   */
+  readonly echoStallWhile: string | undefined;
+  /**
    * Written-out replies for the built-in echo model, from `DOCODE_ECHO_REPLIES` (JSON: a message
    * as sent, to what is answered to it), for pictures of the app with realistic threads.
    */
@@ -29,14 +38,6 @@ export type Config = {
   readonly echoModel:
     | { readonly provider: string; readonly id: string; readonly name: string }
     | undefined;
-  readonly googleClientId: string | undefined;
-  readonly googleClientSecret: string | undefined;
-  readonly githubClientId: string | undefined;
-  readonly githubClientSecret: string | undefined;
-  /** `open`, or `invite` to require an allowlisted email. Default `invite`. */
-  readonly signup: "open" | "invite";
-  /** Comma-separated emails allowed to sign up when `signup` is `invite`. */
-  readonly allowedEmails: readonly string[];
   /**
    * The connector a thread's own sandbox comes from when nobody has chosen, by id, or `none`.
    * Default `just-bash`. Connectors come from plugins, so any name is taken here.
@@ -53,11 +54,6 @@ export type Config = {
    * place of the days each workspace chose. For a deployment that is being tested.
    */
   readonly autoSettleMs: number | undefined;
-  /** For sending invitations by email, through Resend. Without both, invitations are links only. */
-  readonly email: {
-    readonly resendApiKey: string | undefined;
-    readonly from: string | undefined;
-  };
 };
 
 /**
@@ -99,17 +95,9 @@ export function readConfig(env: Record<string, string | undefined>): Config {
       Number(optional("DOCODE_ECHO_TOKENS_PER_SECOND")) > 0
         ? Number(env.DOCODE_ECHO_TOKENS_PER_SECOND)
         : undefined,
+    echoStallWhile: optional("DOCODE_ECHO_STALL_WHILE") || undefined,
     echoReplies: readEchoReplies(optional("DOCODE_ECHO_REPLIES")),
     echoModel: readEchoModel(optional("DOCODE_ECHO_MODEL")),
-    googleClientId: optional("GOOGLE_CLIENT_ID"),
-    googleClientSecret: optional("GOOGLE_CLIENT_SECRET"),
-    githubClientId: optional("GITHUB_CLIENT_ID"),
-    githubClientSecret: optional("GITHUB_CLIENT_SECRET"),
-    signup: env.DOCODE_SIGNUP === "open" ? "open" : "invite",
-    allowedEmails: (env.DOCODE_ALLOWED_EMAILS ?? "")
-      .split(",")
-      .map((email) => email.trim().toLowerCase())
-      .filter(Boolean),
     sandbox: optional("DOCODE_SANDBOX")?.trim() || "just-bash",
     sandboxKinds: sandboxKinds(optional("DOCODE_SANDBOX_KINDS")),
     sandboxNetwork: !["off", "0", "false", "none"].includes(
@@ -120,6 +108,5 @@ export function readConfig(env: Record<string, string | undefined>): Config {
       Number(optional("DOCODE_AUTO_SETTLE_MS")) > 0
         ? Number(optional("DOCODE_AUTO_SETTLE_MS"))
         : undefined,
-    email: { resendApiKey: optional("RESEND_API_KEY"), from: optional("DOCODE_EMAIL_FROM") },
   };
 }

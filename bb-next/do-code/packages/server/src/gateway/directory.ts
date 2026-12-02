@@ -136,20 +136,24 @@ function readFacts(stored: string): ThreadFacts | undefined {
 
 /**
  * Tell the open tabs of a thread's workspace what a list now shows of it. A private thread, and
- * one under a private thread, is told only to its owner and its collaborators.
+ * one under a private thread, is told only to its owner and its collaborators. A thread whose
+ * readers cannot be found (it is gone) is told to nobody: never to the whole workspace by default.
  */
 export async function announceThread(
   platform: Platform,
   row: ThreadRow,
   /** Who may be told, where the caller asked `readersOfThread` already. */
-  readers?: string[] | null,
+  known?: { readers: Awaited<ReturnType<typeof readersOfThread>> },
 ): Promise<void> {
-  const only =
-    readers !== undefined ? readers : ((await readersOfThread(platform.db, row.id))?.only ?? null);
+  const readers = known !== undefined ? known.readers : await readersOfThread(platform.db, row.id);
+  if (readers === undefined) {
+    platform.onReport?.(new Error(`Thread ${row.id} has no readers to be told of it; nobody is.`));
+    return;
+  }
   await tell(
     platform.workspaces.get(row.workspace_id),
     "/thread",
-    { thread: sharedSummary(row), ...(only === null ? {} : { only }) },
+    { thread: sharedSummary(row), only: readers.only },
     platform.onReport,
   );
 }
@@ -313,7 +317,7 @@ export function threadDirectory(platform: () => Platform): ThreadDirectory {
             threadRow(platform(), threadId),
             readersOfThread(db, threadId),
           ]);
-          if (row !== undefined) await announceThread(platform(), row, readers?.only ?? null);
+          if (row !== undefined) await announceThread(platform(), row, { readers });
         })(),
       ]);
       // After the open tabs: the devices of the people it concerns, if what changed is news.
@@ -323,7 +327,7 @@ export function threadDirectory(platform: () => Platform): ThreadDirectory {
     },
     async person(userId) {
       return platform().db.get<{ id: string; name: string; email: string }>(
-        "SELECT id, name, email FROM user WHERE id = ?",
+        "SELECT id, name, email FROM docode_people WHERE id = ?",
         userId,
       );
     },

@@ -528,19 +528,7 @@ describe("skills in a workspace other people are in", () => {
   beforeAll(async () => {
     bb = await deployment({}, [skillsPlugin, reachingPlugin]);
     await bb.person("maya");
-    team = (await bb.api<{ id: string }>("sawyer", "POST", "/api/v1/workspaces", { name: "Tide" }))
-      .id;
-    const sent = await bb.api<{ invitations: { link: string }[] }>(
-      "sawyer",
-      "POST",
-      `/api/v1/workspaces/${team}/invitations`,
-      { who: ["maya@example.com"] },
-    );
-    await bb.api(
-      "maya",
-      "POST",
-      `/api/v1/workspaces/invitation/${sent.invitations[0]!.link.split("/").at(-1)}/accept`,
-    );
+    team = bb.workspaceId;
   });
   afterAll(() => bb.close());
 

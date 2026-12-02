@@ -34,7 +34,7 @@ describe("stored credentials on a sandbox whose daemon dials in", () => {
       void (async () => {
         const chunks: Buffer[] = [];
         for await (const chunk of incoming) chunks.push(chunk as Buffer);
-        const response = await bb.fetch(
+        const response = await bb.handle(
           new Request(`http://${incoming.headers.host}${incoming.url}`, {
             method: incoming.method,
             headers: incoming.headers as Record<string, string>,
@@ -118,9 +118,7 @@ describe("stored credentials on a sandbox whose daemon dials in", () => {
 
     // In a thread of a team, on a sandbox that is the thread's own, the team's items are
     // there, and a person's own item of the same name takes the team's place.
-    const team = await bb.api<{ id: string }>("sawyer", "POST", "/api/v1/workspaces", {
-      name: "Team",
-    });
+    const team = { id: bb.workspaceId };
     await put({
       scope: "workspace",
       workspaceId: team.id,

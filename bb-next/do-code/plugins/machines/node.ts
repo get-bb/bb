@@ -46,7 +46,7 @@ export const nodeMachinesPlugin = definePlugin({
       id: "local",
       label: "This server",
       description:
-        "The computer the server itself runs on, with whatever is installed there. Threads that use it are not walled off from each other or from the server.",
+        "The computer the server itself runs on, with whatever is installed there. It runs as the server: can read everyone's data, every thread's and the server's own keys included.",
       traits: DIRECT_SANDBOX,
       realPrograms: true,
       // Offered only where its owner asks for it: it isolates nothing.

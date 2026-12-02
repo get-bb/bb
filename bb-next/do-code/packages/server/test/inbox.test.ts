@@ -49,19 +49,9 @@ const ids = (found: ThreadSummary[]) => found.map((thread) => thread.id);
 
 beforeAll(async () => {
   bb = await createTestDeployment({ plugins: [listener] });
-  for (const id of ["sawyer", "maya", "jon", "priya"]) await bb.person(id);
-  team = await bb.api<{ id: string }>("sawyer", "POST", "/api/v1/workspaces", { name: "Harbor" });
-  const sent = await bb.api<{ invitations: { link: string }[] }>(
-    "sawyer",
-    "POST",
-    `/api/v1/workspaces/${team.id}/invitations`,
-    { who: ["maya@example.com", "jon@example.com"] },
-  );
-  for (const [index, who] of ["maya", "jon"].entries()) {
-    const key = sent.invitations[index]!.link.split("/").at(-1)!;
-    await bb.api(who, "POST", `/api/v1/workspaces/invitation/${key}/accept`);
-  }
-  await bb.api("sawyer", "PATCH", `/api/v1/workspaces/${team.id}/members/jon`, { role: "admin" });
+  for (const id of ["sawyer", "maya", "jon"]) await bb.person(id);
+  team = { id: bb.workspaceId };
+  await bb.person("jon", undefined, "owner");
 });
 afterAll(async () => {
   await bb.close();
@@ -257,7 +247,8 @@ describe("who may do what in a thread", () => {
         expect(await status(who, "GET", `${at}${door}`)).toBe(200);
       }
     }
-    // Writing: refused for both of them, by the operation's kind, before it is reached.
+    // Writing: refused for both of them, by the operation's kind, before it is reached. Stopping
+    // a run is the one write an admin may make in any thread.
     const writes: [string, string, unknown][] = [
       ["POST", `${at}/messages`, { text: "may I", requestId: "no-1" }],
       ["POST", `${at}/stop`, {}],
@@ -270,11 +261,17 @@ describe("who may do what in a thread", () => {
     ];
     for (const [method, path, body] of writes) {
       expect([method, path, await status("maya", method, path, body)]).toEqual([method, path, 403]);
-      expect([method, path, await status("jon", method, path, body)]).toEqual([method, path, 403]);
+      // An admin may stop any run of the workspace, and write nothing else.
+      const admin = path.endsWith("/stop") ? 200 : 403;
+      expect([method, path, await status("jon", method, path, body)]).toEqual([
+        method,
+        path,
+        admin,
+      ]);
     }
-    // Someone outside the workspace is told there is no such thread, whatever they ask.
-    expect(await status("priya", "GET", at)).toBe(404);
-    expect(await status("priya", "POST", `${at}/watch`, { watching: true })).toBe(404);
+    // Someone outside the workspace is let through to nothing, whatever they ask.
+    expect(await status("priya", "GET", at)).toBe(401);
+    expect(await status("priya", "POST", `${at}/watch`, { watching: true })).toBe(401);
 
     // Invited, Maya writes, stops, renames and sets auto-settle. She still invites nobody.
     await bb.api("sawyer", "POST", `${at}/collaborators`, { userId: "maya" });
@@ -334,14 +331,14 @@ describe("who may do what in a thread", () => {
   });
 
   it("leaves a personal workspace as it was: its one person does everything", async () => {
-    const thread = await bb.api<ThreadSummary>("priya", "POST", "/api/v1/threads", {
+    const thread = await bb.api<ThreadSummary>("maya", "POST", "/api/v1/threads", {
       text: "alone",
     });
-    await bb.follow("priya", thread.id, rested);
+    await bb.follow("maya", thread.id, rested);
     const at = `/api/v1/threads/${thread.id}`;
-    expect(await status("priya", "PATCH", at, { title: "Mine" })).toBe(200);
-    expect(await status("priya", "POST", `${at}/archive`)).toBe(200);
-    expect(await status("priya", "DELETE", at)).toBe(200);
+    expect(await status("maya", "PATCH", at, { title: "Mine" })).toBe(200);
+    expect(await status("maya", "POST", `${at}/archive`)).toBe(200);
+    expect(await status("maya", "DELETE", at)).toBe(200);
   });
 });
 
@@ -409,8 +406,11 @@ describe("the inbox and the Team page", () => {
     const narrowed = ids(await list("maya", `scope=inbox&workspaceId=${team.id}`));
     expect(narrowed).toContain(watched.id);
     expect(narrowed).not.toContain(own.id);
-    expect(await status("priya", "GET", `/api/v1/threads?scope=inbox&workspaceId=${team.id}`)).toBe(
+    expect(await status("maya", "GET", "/api/v1/threads?scope=inbox&workspaceId=ws_other")).toBe(
       404,
+    );
+    expect(await status("priya", "GET", `/api/v1/threads?scope=inbox&workspaceId=${team.id}`)).toBe(
+      401,
     );
 
     // The Team page: every thread of the workspace she may read, with her row where she has one.

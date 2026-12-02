@@ -1,4 +1,5 @@
-import type { SessionUser } from "../platform.ts";
+/** Someone signed in, as the OAuth sign-in asks who they are. */
+type SessionUser = { id: string; name: string; email: string };
 
 /**
  * The OAuth authorization server that agents outside Do Code sign in to `/mcp` through:

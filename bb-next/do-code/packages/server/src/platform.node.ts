@@ -16,15 +16,19 @@ import { createDeployment, type Deployment } from "./deployment.ts";
 import { Drain, type DrainReport } from "./drain.ts";
 import { createDeploymentModels, type DeploymentModels } from "./models.ts";
 import { tellJobsEnded } from "./rpc.ts";
-import type { DaemonBundle, Platform, SessionUser } from "./platform.ts";
+import type { TheWorkspace } from "./app/teams.ts";
+import type { DaemonBundle, Live, Platform } from "./platform.ts";
 
 export type NodeDeploymentOptions = {
-  /** Where everything is kept: one SQLite file for accounts, and one per thread and workspace. */
+  /** Where everything is kept: one SQLite file for the workspace, and one per thread and workspace actor. */
   readonly dataDir: string;
   readonly env: Readonly<Record<string, string | undefined>>;
   /** The plugins compiled into the deployment. */
   readonly plugins: readonly PluginDefinition[];
-  readonly authenticate?: (request: Request) => Promise<SessionUser | undefined>;
+  /** The one workspace this server is. */
+  readonly workspace: TheWorkspace;
+  /** Where events go: bb next's topics. */
+  readonly live?: Live;
   readonly models?: DeploymentModels;
   readonly onReport?: (error: unknown) => void;
   /** What a page under its link is served as: see `Platform.decoratePage`. */
@@ -47,10 +51,6 @@ export type NodeDeploymentOptions = {
 const DEFAULT_IDLE_MS = 10 * 60_000;
 
 export type NodeDeployment = Deployment & {
-  /** Attach an accepted WebSocket to a workspace's actor. Only a long-lived process holds sockets. */
-  connectWorkspace(workspaceId: string, socket: SocketLike, request: Request): Promise<void>;
-  /** Attach an accepted WebSocket that follows a thread to its actor, after `admitToThread`. */
-  connectThread(threadId: string, socket: SocketLike, request: Request): Promise<void>;
   /** Attach a daemon's accepted WebSocket to its computer's link, after `admitDaemon`. */
   connectComputer(computerId: string, socket: SocketLike, request: Request): Promise<void>;
   /**
@@ -89,6 +89,16 @@ function authSecret(directory: string): string {
  * The deployment on Node: actors are objects in this process with a SQLite file each, the app
  * database is one more file, and alarms are timers that survive a restart.
  */
+/**
+ * Where an actor's files are kept: one folder a name, encoded as `FileBlobStore` encodes a key's
+ * segment, so that no name (`.`, `..`, one with a slash) is a folder above or beside its own.
+ */
+export function blobFolder(directory: string, kind: string, name?: string): string {
+  if (name === undefined) return join(directory, "blobs", kind);
+  const encoded = encodeURIComponent(name).replaceAll(".", "%2E");
+  return join(directory, "blobs", kind, encoded === "" ? "%00" : encoded);
+}
+
 export function createNodeDeployment(options: NodeDeploymentOptions): NodeDeployment {
   const directory = resolve(options.dataDir);
   mkdirSync(directory, { recursive: true });
@@ -96,12 +106,7 @@ export function createNodeDeployment(options: NodeDeploymentOptions): NodeDeploy
   const config = { ...fromEnv, authSecret: fromEnv.authSecret ?? authSecret(directory) };
   const report = options.onReport ?? ((error: unknown) => console.error(error));
   // Files (uploads, attachments) are kept under the data directory.
-  const blobsOf = (kind: string, name?: string) =>
-    fileBlobs(
-      name === undefined
-        ? join(directory, "blobs", kind)
-        : join(directory, "blobs", kind, encodeURIComponent(name)),
-    );
+  const blobsOf = (kind: string, name?: string) => fileBlobs(blobFolder(directory, kind, name));
   const { database, app } = openNodeAppDatabase(join(directory, "app.sqlite"));
   const fromEnv_ = Number(options.env.DOCODE_IDLE_MS);
   const idleMs =
@@ -150,7 +155,7 @@ export function createNodeDeployment(options: NodeDeploymentOptions): NodeDeploy
     // seals under the deployment's secret has to open again after a restart.
     env: { ...options.env, DOCODE_AUTH_SECRET: config.authSecret },
     db: app,
-    authDatabase: database,
+    workspace: options.workspace,
     threads,
     workspaces,
     computers,
@@ -159,7 +164,7 @@ export function createNodeDeployment(options: NodeDeploymentOptions): NodeDeploy
     models,
     plugins: options.plugins,
     drain,
-    ...(options.authenticate === undefined ? {} : { authenticate: options.authenticate }),
+    ...(options.live === undefined ? {} : { live: options.live }),
     ...(options.decoratePage === undefined ? {} : { decoratePage: options.decoratePage }),
     onReport: report,
   };
@@ -176,12 +181,6 @@ export function createNodeDeployment(options: NodeDeploymentOptions): NodeDeploy
     });
   return {
     ...deployment,
-    connectWorkspace: (workspaceId, socket, request) =>
-      workspaces.connect(workspaceId, socket, request),
-    connectThread: async (threadId, socket, request) => {
-      await threads.connect(threadId, socket, request);
-      if (!(await deployment.stillAdmitted(threadId, request))) socket.close(4403, "Unauthorized");
-    },
     connectComputer: (computerId, socket, request) =>
       computers.connect(computerId, socket, request),
     async evict() {

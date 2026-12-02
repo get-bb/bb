@@ -366,6 +366,28 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
       updated_at INTEGER NOT NULL
     )`,
   ],
+  [
+    // Who people are is the platform's now (bb next signs them in). What Do Code keeps of them
+    // is their name and address, as the platform last said them, for showing them to others. A
+    // team is the one workspace the server is, whose members the platform says; invitations are
+    // the platform's.
+    `CREATE TABLE docode_people (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL,
+      seen_at INTEGER NOT NULL
+    )`,
+    "DROP TABLE docode_invitations",
+  ],
+  [
+    // Everyone the platform removed from the workspace. Someone who comes back is given a new
+    // id by the platform, so an id here is never admitted again: not by a call of theirs that was
+    // already on its way when they were removed, nor by a member list read before it.
+    `CREATE TABLE docode_removed_people (
+      id TEXT PRIMARY KEY,
+      removed_at INTEGER NOT NULL
+    )`,
+  ],
 ];
 
 const VERSION_KEY = "schema_version";
@@ -373,14 +395,6 @@ const VERSION_KEY = "schema_version";
 export async function readMeta(db: AppDatabase, key: string): Promise<string | undefined> {
   return (await db.get<{ value: string }>("SELECT value FROM docode_meta WHERE key = ?", key))
     ?.value;
-}
-
-export async function writeMeta(db: AppDatabase, key: string, value: string): Promise<void> {
-  await db.run(
-    "INSERT INTO docode_meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-    key,
-    value,
-  );
 }
 
 /**

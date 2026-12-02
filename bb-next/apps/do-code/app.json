@@ -1,0 +1,12 @@
+{
+  "id": "do-code",
+  "name": "Do Code",
+  "backend": {
+    "start": "node --experimental-transform-types --disable-warning=ExperimentalWarning src/main.ts",
+    "env": ["DOCODE_*", "OPENROUTER_API_KEY", "DAYTONA_*", "MODAL_*"],
+    "stopSeconds": 10
+  },
+  "frontend": { "dir": "frontend" },
+  "api": "api.json",
+  "uses": ["app.bb.docode"]
+}

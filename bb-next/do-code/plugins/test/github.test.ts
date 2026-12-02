@@ -460,20 +460,7 @@ describe("a person's GitHub", () => {
       DOCODE_GITHUB_REFRESH_IDLE_MS: "150",
     });
     await bb.person("maya");
-    const made = await bb.api<{ id: string }>("sawyer", "POST", "/api/v1/workspaces", {
-      name: "Team",
-    });
-    const sent = await bb.api<{ invitations: { link: string }[] }>(
-      "sawyer",
-      "POST",
-      `/api/v1/workspaces/${made.id}/invitations`,
-      { who: ["maya@example.com"] },
-    );
-    await bb.api(
-      "maya",
-      "POST",
-      `/api/v1/workspaces/invitation/${sent.invitations[0]!.link.split("/").at(-1)!}/accept`,
-    );
+    const made = { id: bb.workspaceId };
     team = made.id;
   });
   afterAll(async () => {
@@ -1009,86 +996,4 @@ describe("a person's GitHub", () => {
       expect(JSON.stringify(state)).not.toContain(TOKEN);
     }
   });
-});
-
-describe("a quiet thread's pull requests", () => {
-  let bb: Bb;
-  let gh: Awaited<ReturnType<typeof fakeGithub>>;
-
-  beforeAll(async () => {
-    gh = await fakeGithub();
-    gh.user(TOKEN, "sawyerhood", 4242);
-    bb = await deployment({
-      DOCODE_SANDBOX: "local",
-      DOCODE_GITHUB_API_URL: gh.url,
-      DOCODE_GITHUB_WEB_URL: gh.url,
-      DOCODE_GITHUB_FRESH_MS: "1",
-      DOCODE_GITHUB_REFRESH_MS: "100",
-      DOCODE_GITHUB_REFRESH_IDLE_MS: "100",
-      // Quiet a moment after anything happens in it, and from then looked at once an hour
-      // while nobody has it open.
-      DOCODE_GITHUB_ACTIVE_FOR_MS: "1",
-      DOCODE_GITHUB_REFRESH_UNWATCHED: "1:3600000",
-    });
-    await bb.api("sawyer", "POST", "/api/v1/github/connection", { token: TOKEN });
-  });
-  afterAll(async () => {
-    await bb.close();
-    await gh.close();
-  });
-
-  it("are left alone while nobody has it open, and read at once when someone opens it", async () => {
-    gh.pulls.set("acme/tools#21", {
-      number: 21,
-      title: "Before",
-      state: "open",
-      draft: false,
-      merged: false,
-      merged_at: null,
-      closed_at: null,
-      updated_at: new Date().toISOString(),
-      mergeable: true,
-      html_url: `${gh.url}/acme/tools/pull/21`,
-      user: { login: "someone" },
-      head: { ref: "fix", sha: "sha-t21" },
-      base: { ref: "main" },
-      requested_reviewers: [],
-    });
-    const titles = (resources: readonly Resource[]) =>
-      resources.filter((one) => one.kind === "pull-request").map((one) => one.title);
-    const read = async () =>
-      titles(
-        (await bb.api<{ resources: Resource[] }>("sawyer", "GET", `/api/v1/resources/${thread.id}`))
-          .resources,
-      );
-    const thread = await newThread(bb);
-    await bb.api("sawyer", "POST", `/api/v1/github/${thread.id}/pull-requests/track`, {
-      url: `${gh.url}/acme/tools/pull/21`,
-    });
-    // The look that follows tracking it, and then nothing: the clock comes round every 100 ms
-    // for a thread someone is looking at, and this one waits its hour.
-    await wait(500);
-    gh.change("acme/tools#21", { title: "After" });
-    const asked = gh.seen.length;
-    await wait(700);
-    expect(gh.seen.length).toBe(asked);
-    expect(await read()).toEqual(["acme/tools#21: Before"]);
-
-    // Opened: read now, not at the end of the hour.
-    const opened = Date.now();
-    const state = await bb.follow(
-      "sawyer",
-      thread.id,
-      (next) => titles(next.resources)[0] === "acme/tools#21: After",
-      5_000,
-    );
-    expect(titles(state.resources)).toEqual(["acme/tools#21: After"]);
-    expect(Date.now() - opened).toBeLessThan(5_000);
-
-    // Left again: it goes back to waiting.
-    await wait(300);
-    const after = gh.seen.length;
-    await wait(700);
-    expect(gh.seen.length).toBe(after);
-  }, 30_000);
 });

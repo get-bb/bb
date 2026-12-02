@@ -29,4 +29,10 @@ describe("the machine kinds a deployment names", () => {
     expect(kinds.misnamed).toMatch(/^DOCODE_SANDBOX_KINDS names "nope"/);
     expect(kinds.kinds.map((kind) => kind.id)).toEqual(["just-bash"]);
   });
+
+  it("say of the machine on this server that it can read everyone's data", async () => {
+    const answer = await kindsWith({ DOCODE_SANDBOX: "local" });
+    const local = answer.kinds.find((kind) => kind.id === "local");
+    expect(local?.description).toContain("runs as the server: can read everyone's data");
+  });
 });

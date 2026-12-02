@@ -1,18 +1,10 @@
 import type { PluginDefinition } from "@do-code/plugin";
+import type { ThreadTopicItem, WorkspaceEvent } from "@do-code/protocol";
 import type { Drain } from "./drain.ts";
 import type { ActorNamespace, AppDatabase, BlobStore } from "@do-code/runtime";
 import type { Config } from "./config.ts";
+import type { TheWorkspace } from "./app/teams.ts";
 import type { DeploymentModels } from "./models.ts";
-
-/** The signed-in person of a request. */
-export type SessionUser = {
-  id: string;
-  email: string;
-  name: string;
-  image?: string | null | undefined;
-  /** Whether the address is known to be theirs: a social sign-in vouches for it. */
-  emailVerified?: boolean | undefined;
-};
 
 /** The daemon as `apps/daemon/build.mjs` built it. */
 export type DaemonBundle = {
@@ -23,16 +15,29 @@ export type DaemonBundle = {
   readonly bundle: string;
 };
 
+/** Where what changes is told to the people following it: bb next's topics. */
+export type Live = {
+  /** One item of a thread, on its `thread` topic; resolves once the platform has taken it. */
+  thread(threadId: string, item: ThreadTopicItem): Promise<unknown>;
+  /** One event for one member, on their `member` topic. */
+  member(userId: string, event: WorkspaceEvent): Promise<void>;
+  /**
+   * End a member's subscription to a thread's topic, or everyone's (`userId` null): they may no
+   * longer read it. Whether they may subscribe again is asked anew each time.
+   */
+  revoke(threadId: string, userId: string | null, message: string): Promise<void>;
+};
+
 /** Everything the server code needs from its runtime (`platform.node.ts`). */
 export type Platform = {
   readonly target: "node";
   readonly config: Config;
   /** The deployment's environment, as trusted plugins read their own settings from it. */
   readonly env: Readonly<Record<string, string | undefined>>;
-  /** Accounts, workspaces, members and the directory of threads. */
+  /** The workspace, its people and the directory of threads. */
   readonly db: AppDatabase;
-  /** The native handle Better Auth's database adapter takes: a `DatabaseSync`. */
-  readonly authDatabase: unknown;
+  /** The one workspace this server is (bb next's `BB_WORKSPACE`). */
+  readonly workspace: TheWorkspace;
   /** One actor per thread, named by the thread's id. */
   readonly threads: ActorNamespace;
   /** One actor per workspace, named by the workspace's id. */
@@ -58,14 +63,11 @@ export type Platform = {
   /** The plugins compiled into the deployment, in the order they are loaded. */
   readonly plugins: readonly PluginDefinition[];
   /**
-   * Who a request is from. Left out, sessions are Better Auth's. A test, or a deployment behind
-   * something that has already signed people in, supplies its own.
-   */
-  readonly authenticate?: (request: Request) => Promise<SessionUser | undefined>;
-  /**
    * What a page under its link (`pages.ts`) is served as: the page an agent or a plugin wrote,
    * with whatever the app that frames it puts in (its theme, its keys). Left out, as it is.
    */
   readonly decoratePage?: (html: string) => string;
   readonly onReport?: (error: unknown) => void;
+  /** Where events go. Left out, nobody outside the process hears them (Do Code's own tests). */
+  readonly live?: Live;
 };

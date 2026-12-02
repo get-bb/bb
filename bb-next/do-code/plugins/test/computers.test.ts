@@ -121,17 +121,7 @@ describe("a person's own computer", () => {
     ]);
     await bb.person("maya");
     // A team of sawyer's that maya has joined.
-    const made = await bb.api<{ id: string }>("sawyer", "POST", "/api/v1/workspaces", {
-      name: "Team",
-    });
-    const sent = await bb.api<{ invitations: { link: string }[] }>(
-      "sawyer",
-      "POST",
-      `/api/v1/workspaces/${made.id}/invitations`,
-      { who: ["maya@example.com"] },
-    );
-    const key = sent.invitations[0]!.link.split("/").at(-1)!;
-    await bb.api("maya", "POST", `/api/v1/workspaces/invitation/${key}/accept`);
+    const made = { id: bb.workspaceId };
     team = made.id;
   });
   /** The server's end of every daemon's connection, to hang up before the deployment closes. */
@@ -479,11 +469,14 @@ describe("a person's own computer", () => {
     const { home, polled } = await pair("hallway");
     /** What the daemon asks, without a socket, with the token it dials in with. */
     const held = (token?: string) =>
-      bb.fetch(
-        new Request("http://docode.test/api/computers/connect", {
-          headers: token === undefined ? {} : { authorization: `Bearer ${token}` },
-        }),
-      );
+      bb
+        .serve(
+          new Request("http://docode.test/api/computers/connect", {
+            headers: token === undefined ? {} : { authorization: `Bearer ${token}` },
+          }),
+          null,
+        )
+        .then((response) => response!);
     // Paired, and its daemon has not dialled yet.
     expect(await (await held(polled.token!)).json()).toEqual({ online: false });
     const first = await connect(polled.token!, home);
@@ -684,12 +677,9 @@ describe("a person's own computer", () => {
 
   it("moves a paired computer to another workspace of its owner's, unshared", async () => {
     await bb.person("maya");
-    const team = await bb.api<{ id: string }>("sawyer", "POST", "/api/v1/workspaces", {
-      name: "Movers",
-    });
-    const theirs = await bb.api<{ id: string }>("maya", "POST", "/api/v1/workspaces", {
-      name: "Not Sawyer's",
-    });
+    const team = { id: bb.workspaceId };
+    // A workspace that is not this server's.
+    const theirs = { id: "ws_elsewhere" };
     const made = await pair("rover", { shared: true });
     expect(made.machine.shared).toBe(true);
     const patch = (user: string, body: object) =>

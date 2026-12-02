@@ -260,6 +260,52 @@ export type ThreadEvent =
    */
   | { type: "closed"; reason: "access" };
 
+/**
+ * What a thread's `thread` topic carries (bb next): its events, and `reread` where an event was
+ * too large to publish, could not be, or a new view of the thread began. A page that hears
+ * `reread` reads `threads.state` again.
+ */
+export type ThreadTopicEvent = Exclude<ThreadEvent, { type: "closed" }> | { type: "reread" };
+
+/**
+ * Where an item of a thread's `thread` topic stands, numbered by the backend, not by the
+ * platform. `generation` names the publisher that said it: a new one each time the thread's
+ * actor is loaded. `seq` counts that publisher's items from 1, each one more than the one before,
+ * whether or not it reached the platform.
+ */
+export type ThreadMark = { generation: string; seq: number };
+
+/**
+ * What a thread's `thread` topic carries: each event with where it stands, in the event itself
+ * (bb next wants every item of a topic to be an object with its own `type`). `reduceThread`
+ * applies an item as the event it is: it does not look at `at`.
+ */
+export type ThreadTopicItem = ThreadTopicEvent & { at: ThreadMark };
+
+/**
+ * What `threads.state` answers: the thread as of the topic's item `at` (everything up to it
+ * included, nothing after it). A person's page is always given `at`, or the error `Unavailable`
+ * while the thread's publisher is starting (read again in a moment). `at` is null only for a
+ * thread's own code, which reads the thread as it is now.
+ */
+export type ThreadStateAt = ThreadState & { at: ThreadMark | null };
+
+/**
+ * What a page does with an item of a thread's topic, given where the state it holds stands:
+ * `skip` it (the state has it already), `apply` it with `reduceThread` (it is the next one), or
+ * `reread` the state, for a `reread` item, an item of another generation (the thread's actor was
+ * loaded again) or one after a gap (an item that never reached the page).
+ */
+export function placeThreadItem(
+  held: ThreadMark,
+  item: ThreadTopicItem,
+): "skip" | "apply" | "reread" {
+  if (item.at.generation !== held.generation) return "reread";
+  if (item.at.seq <= held.seq) return "skip";
+  if (item.at.seq !== held.seq + 1 || item.type === "reread") return "reread";
+  return "apply";
+}
+
 /** What a workspace's socket tells every open tab. */
 export type WorkspaceEvent =
   /** Everyone who is here, one entry for each thread a person has open. */
@@ -280,10 +326,15 @@ export type WorkspaceEvent =
   /** A live value, pushed. */
   | { type: "live"; name: string; value: Json }
   /** An event a plugin emitted. */
-  | { type: "event"; name: string; payload: Json };
+  | { type: "event"; name: string; payload: Json }
+  /**
+   * Events were lost on the way (the platform was slow and too many waited): read every list
+   * again, as after a reconnect. Only on bb next's `member` topic.
+   */
+  | { type: "reread" };
 
 export type CreateThreadRequest = {
-  /** The thread's id, where the client mints it: 1 to 128 characters of `A-Z a-z 0-9 _ . : -`. */
+  /** The thread's id, where the client mints it: 1 to 128 characters of `A-Z a-z 0-9 _ . -`. */
   id?: string;
   /** The workspace to start it in. Absent: the person's own. */
   workspaceId?: string;

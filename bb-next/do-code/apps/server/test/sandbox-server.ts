@@ -67,7 +67,8 @@ export async function sandboxServer(
     void (async () => {
       const chunks: Buffer[] = [];
       for await (const chunk of incoming) chunks.push(chunk as Buffer);
-      const response = await bb.fetch(
+      // Who is asking, as the platform would say it: a test names its member in a header.
+      const response = await bb.handle(
         new Request(`http://${incoming.headers.host}${incoming.url}`, {
           method: incoming.method,
           headers: incoming.headers as Record<string, string>,

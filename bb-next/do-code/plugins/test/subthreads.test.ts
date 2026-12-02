@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { definePlugin, type ServerApi, threadHost } from "@do-code/plugin";
 import { defineTool, Type } from "@do-code/plugin/agent";
 import type { Resource, ThreadState, ThreadSummary } from "@do-code/protocol";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { machines } from "../machines/contract.ts";
 import type { SubThread } from "../subthreads/contract.ts";
 import {
@@ -463,7 +463,10 @@ describe("what a sub-thread asks a person, and stopping", () => {
     const child = await stateOf(bb, started.id);
     expect(child.requests.map((one) => one.id)).toEqual([request.id]);
     expect(JSON.stringify(child.messages)).not.toContain("from-the-child\\n");
-    expect((await subsOf(bb, parent.id))[0]).toMatchObject({ status: "waiting", reports: 0 });
+    // The sub-thread's own row says so a moment after its request is listed.
+    await vi.waitFor(async () =>
+      expect((await subsOf(bb, parent.id))[0]).toMatchObject({ status: "waiting", reports: 0 }),
+    );
     expect(rowsOf(waiting)).toEqual([]);
 
     // Someone who may not write in the parent may not answer for its sub-thread.

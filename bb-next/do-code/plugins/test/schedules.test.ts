@@ -317,20 +317,7 @@ describe("schedules", () => {
 
   it("lets a second person of a team see and pause a schedule made in a team thread", async () => {
     await bb.person("maya");
-    const team = await bb.api<{ id: string }>("sawyer", "POST", "/api/v1/workspaces", {
-      name: "Tidewater",
-    });
-    const sent = await bb.api<{ invitations: { link: string }[] }>(
-      "sawyer",
-      "POST",
-      `/api/v1/workspaces/${team.id}/invitations`,
-      { who: ["maya@example.com"] },
-    );
-    await bb.api(
-      "maya",
-      "POST",
-      `/api/v1/workspaces/invitation/${sent.invitations[0]!.link.split("/").at(-1)!}/accept`,
-    );
+    const team = { id: bb.workspaceId };
     const thread = await newThread(bb, "sawyer", { workspaceId: team.id });
     await make(thread.id, { schedule: "0 9 * * 1-5", prompt: "Morning summary" });
 
@@ -353,8 +340,7 @@ describe("schedules", () => {
     );
     expect(paused.enabled).toBe(false);
     expect((await listOf("sawyer", `?workspaceId=${team.id}`))[0]!.enabled).toBe(false);
-    // Someone outside the team sees nothing of it.
-    await bb.person("jon");
+    // Someone outside the workspace sees nothing of it.
     const outside = await bb.request("jon", "GET", `/api/v1/schedules?workspaceId=${team.id}`);
     expect(outside.ok).toBe(false);
   });

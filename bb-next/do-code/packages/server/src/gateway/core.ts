@@ -1,4 +1,4 @@
-import { endStreams, threadAndBelow } from "./streams.ts";
+import { endStreams, revokeFollowing, threadAndBelow } from "./streams.ts";
 import {
   type CallContext,
   type Caller,
@@ -6,6 +6,7 @@ import {
   type NewThreadHome,
   fail,
   type In,
+  MAX_APP_SETTINGS_BYTES,
   models,
   OpError,
   push,
@@ -23,42 +24,18 @@ import {
   type ThinkingLevel,
   type ThreadSummary,
 } from "@do-code/protocol";
-import { sendEmail } from "../app/email.ts";
 import { attendFor, forgetDevice, registerDevice, sendTestPush } from "../app/push.ts";
 import { readSubscription, vapidKeys } from "../app/web-push.ts";
-import { findGithubUser } from "../app/github.ts";
 import {
-  choosePicture,
-  linkedGithubPicture,
-  looksLike,
-  MAX_PICTURE_BYTES,
-  setOwnPicture,
-} from "../app/pictures.ts";
-import {
-  acceptInvitation,
-  createWorkspace,
-  declineInvitation,
-  deleteWorkspace,
-  type InviteDeps,
-  invitationsFor,
-  invite,
-  listInvitations,
   listWorkspaces,
   mayManageThread,
   mayRemoveThread,
-  previewInvitation,
-  Refusal,
   MAX_PARENTS,
-  removeMember,
-  renewInvitation,
   roleIn,
-  setRole,
   readersOfThread,
   type ThreadAccess,
   threadAccess,
-  updateWorkspace,
   type Who,
-  withdrawInvitation,
   workspaceIdsOf,
 } from "../app/teams.ts";
 import type { Platform } from "../platform.ts";
@@ -92,22 +69,6 @@ const SETTLE_HELD_MS = 10 * 60_000;
 
 const OK = { ok: true as const };
 
-/** The most the web app's settings for one person may come to, encoded. */
-const MAX_APP_SETTINGS_CHARS = 256 * 1024;
-
-/** What teams refuse, as the kernel says it. */
-async function refusing<T>(work: Promise<T>): Promise<T> {
-  try {
-    return await work;
-  } catch (error) {
-    if (!(error instanceof Refusal)) throw error;
-    if (error.status === 404) fail("not_found", error.message);
-    if (error.status === 409) fail("conflict", error.message);
-    if (error.status === 403) throw new OpError("forbidden", error.message);
-    return fail("invalid", error.message);
-  }
-}
-
 function randomId(prefix: string): string {
   const bytes = crypto.getRandomValues(new Uint8Array(12));
   let text = "";
@@ -140,7 +101,7 @@ const hostSummary = (row: ThreadRow): ThreadSummary => ({
 
 const MINE = `SELECT ${THREAD_COLUMNS}, ${VIEWER_COLUMNS}, o.name AS owner_name FROM docode_threads t
   LEFT JOIN docode_thread_users u ON u.thread_id = t.id AND u.user_id = ?
-  LEFT JOIN user o ON o.id = t.owner_id`;
+  LEFT JOIN docode_people o ON o.id = t.owner_id`;
 
 /**
  * For each thread a list may show (`scope`, over `docode_threads t`), what the threads above it
@@ -181,117 +142,26 @@ const READABLE = `(t.workspace_id = ? OR r.writes = 1 OR r.hidden = 0)`;
  * What core implements in the gateway, beside the app database: workspaces and their people, and
  * the directory of threads. Written with the verbs any plugin has.
  */
-export function implementCore(realm: RealmHost, platform: Platform, origin: () => string): void {
+export function implementCore(realm: RealmHost, platform: Platform): void {
   const { db } = platform;
   const core = realm.core;
   const now = () => Date.now();
 
   const who = async (caller: Caller): Promise<Who> => {
     if (caller.user === null) throw new OpError("forbidden", "Sign in first");
-    const row = await db.get<{
-      id: string;
-      name: string;
-      email: string;
-      image: string | null;
-      emailVerified: number | boolean | null;
-    }>("SELECT id, name, email, image, emailVerified FROM user WHERE id = ?", caller.user);
-    if (row === undefined) throw new OpError("forbidden", "Sign in first");
-    return { ...row, emailVerified: row.emailVerified === true || row.emailVerified === 1 };
-  };
-
-  const inviteDeps = (): InviteDeps => ({
-    origin: origin(),
-    github: (login) => findGithubUser(platform.config, login),
-    email: (message) => sendEmail(platform.config, message),
-  });
-
-  /** Tell a workspace's open tabs that its people or its name changed. */
-  const changed = (workspaceId: string) => {
-    core.emit(workspaces.changed, { workspaceId });
-    return tell(
-      platform.workspaces.get(workspaceId),
-      "/changed",
-      { name: workspaces.list.name },
-      platform.onReport,
+    const row = await db.get<{ id: string; name: string; email: string }>(
+      "SELECT id, name, email FROM docode_people WHERE id = ?",
+      caller.user,
     );
+    if (row === undefined) throw new OpError("forbidden", "Sign in first");
+    return row;
   };
 
-  core.implement(workspaces.list, async (_input, { caller }) => {
-    const person = await who(caller);
-    // An API token is for one workspace: it is shown that one, and no invitations.
-    const token = caller.token;
-    if (token !== undefined) {
-      const all = await listWorkspaces(db, person);
-      return {
-        workspaces: all.filter((workspace) => workspace.id === token.workspaceId),
-        invitations: [],
-      };
-    }
-    return {
-      workspaces: await listWorkspaces(db, person),
-      invitations: await invitationsFor(db, person),
-    };
-  });
-  core.implement(workspaces.create, async (input, { caller }) => {
-    const person = await who(caller);
-    const id = await refusing(createWorkspace(db, person, input));
-    return (await listWorkspaces(db, person)).find((workspace) => workspace.id === id)!;
-  });
-  core.implement(workspaces.update, async ({ workspaceId, ...input }, { caller }) => {
-    const person = await who(caller);
-    await refusing(updateWorkspace(db, person, workspaceId, input));
-    await changed(workspaceId);
-    return (await listWorkspaces(db, person)).find((workspace) => workspace.id === workspaceId)!;
-  });
-  core.implement(workspaces.delete, async ({ workspaceId }, { caller }) => {
-    await refusing(deleteWorkspace(db, await who(caller), workspaceId));
-    await changed(workspaceId);
-    return OK;
-  });
-  core.implement(workspaces.setRole, async ({ workspaceId, userId, role }, { caller }) => {
-    await refusing(setRole(db, await who(caller), workspaceId, userId, role));
-    await changed(workspaceId);
-    return OK;
-  });
-  core.implement(workspaces.removeMember, async ({ workspaceId, userId }, { caller }) => {
-    await refusing(removeMember(db, await who(caller), workspaceId, userId));
-    // Their open tabs are let go at once: who is in a workspace is not left to a page to notice.
-    await tell(platform.workspaces.get(workspaceId), "/remove", { userId }, platform.onReport);
-    // And so is what they had open of its threads: a stream of one, a terminal of one.
-    await endStreams(platform, { workspaceId, userId });
-    await changed(workspaceId);
-    return OK;
-  });
-  core.implement(workspaces.invitations, async ({ workspaceId }, { caller }) => ({
-    invitations: await refusing(listInvitations(db, await who(caller), workspaceId)),
+  // The one workspace, and everyone in it. Who is in it, and joining and leaving it, are the
+  // platform's.
+  core.implement(workspaces.list, async (_input, { caller }) => ({
+    workspaces: await listWorkspaces(db, await who(caller)),
   }));
-  core.implement(workspaces.invite, async ({ workspaceId, ...input }, { caller }) =>
-    refusing(invite(db, await who(caller), workspaceId, input, inviteDeps())),
-  );
-  core.implement(workspaces.renewInvitation, async ({ workspaceId, invitationId }, { caller }) =>
-    refusing(renewInvitation(db, await who(caller), workspaceId, invitationId, inviteDeps())),
-  );
-  core.implement(
-    workspaces.withdrawInvitation,
-    async ({ workspaceId, invitationId }, { caller }) => {
-      await refusing(withdrawInvitation(db, await who(caller), workspaceId, invitationId));
-      return OK;
-    },
-  );
-  core.implement(workspaces.invitation, async ({ key }, { caller }) => {
-    const preview = await previewInvitation(db, key, await who(caller));
-    if (preview === undefined) fail("not_found", "That invitation is no longer good.");
-    return preview!;
-  });
-  core.implement(workspaces.acceptInvitation, async ({ key }, { caller }) => {
-    const joined = await refusing(acceptInvitation(db, await who(caller), key));
-    await changed(joined.workspaceId);
-    return joined;
-  });
-  core.implement(workspaces.declineInvitation, async ({ key }, { caller }) => {
-    await refusing(declineInvitation(db, await who(caller), key));
-    return OK;
-  });
 
   // The deployment's own. A plugin that keeps sign-ins adds theirs ahead of these. Asked for
   // what a thread's owner can run, only by someone who may write in it.
@@ -330,37 +200,12 @@ export function implementCore(realm: RealmHost, platform: Platform, origin: () =
       id: person.id,
       name: person.name,
       email: person.email,
-      image: person.image ?? null,
-      githubImage: await linkedGithubPicture(db, person.id),
+      image: null,
+      githubImage: null,
       defaults: await defaultsOf(person.id, (await offeredTo(caller)).models),
     };
   };
   core.implement(users.current, (_input, { caller }) => current(caller));
-  core.implement(users.setPicture, async (input, { caller }) => {
-    const person = await who(caller);
-    if (input.picture === "own") {
-      if (input.mimeType === undefined || input.data === undefined) {
-        fail("invalid", "A picture of your own needs its image");
-      }
-      let bytes: Uint8Array;
-      try {
-        bytes = Uint8Array.from(atob(input.data), (char) => char.charCodeAt(0));
-      } catch {
-        fail("invalid", "That picture could not be read");
-      }
-      if (bytes.length > MAX_PICTURE_BYTES) fail("invalid", "That picture is too large");
-      if (!looksLike(input.mimeType, bytes))
-        fail("invalid", "That picture is not the image it says");
-      await setOwnPicture(db, person.id, { type: input.mimeType, bytes });
-    } else {
-      await choosePicture(db, person.id, input.picture);
-    }
-    // Their teams' open tabs read their people again, picture and all.
-    for (const workspaceId of await workspaceIdsOf(db, person.id)) {
-      if (workspaceId !== personalWorkspaceId(person.id)) await changed(workspaceId);
-    }
-    return current(caller);
-  });
   core.implement(users.updateDefaults, async (input, { caller }) => {
     const person = await who(caller);
     const offered = (await offeredTo(caller)).models;
@@ -399,7 +244,7 @@ export function implementCore(realm: RealmHost, platform: Platform, origin: () =
   core.implement(users.saveAppSettings, async ({ settings }, { caller }) => {
     const person = await who(caller);
     const encoded = JSON.stringify(settings ?? null);
-    if (encoded.length > MAX_APP_SETTINGS_CHARS)
+    if (new TextEncoder().encode(encoded).length > MAX_APP_SETTINGS_BYTES)
       fail("invalid", "Those settings are too large to keep.");
     await db.run(
       `INSERT INTO docode_user_settings (user_id, app_settings) VALUES (?, ?)
@@ -943,7 +788,7 @@ export function implementCore(realm: RealmHost, platform: Platform, origin: () =
             )
             .catch(() => undefined),
     ]);
-    await announceThread(platform, row!, readers?.only ?? null);
+    await announceThread(platform, row!, { readers });
     core.emit(threads.created, { threadId: id, workspaceId });
     if (input.text !== undefined && input.text.trim() !== "") {
       // The first message is sent like any other, so a hook that rewrites or refuses sends sees it.
@@ -1018,7 +863,8 @@ export function implementCore(realm: RealmHost, platform: Platform, origin: () =
         await tell(
           platform.workspaces.get(access.workspaceId),
           "/thread-deleted",
-          { threadId },
+          // Everyone in the workspace, said so: an event with no audience is told to nobody.
+          { threadId, only: null },
           platform.onReport,
         );
         const row = await threadRow(platform, threadId);
@@ -1115,9 +961,11 @@ export function implementCore(realm: RealmHost, platform: Platform, origin: () =
       await tell(
         platform.workspaces.get(workspaceId),
         "/thread-deleted",
-        { threadId: id, ...(only === null ? {} : { only }) },
+        { threadId: id, only },
         platform.onReport,
       );
+      // Whoever follows it hears no more: it is gone.
+      await revokeFollowing(platform, id, null, "This thread is gone.");
       core.emit(threads.deleted, { threadId: id, workspaceId });
     }
   };
@@ -1260,7 +1108,7 @@ export function implementCore(realm: RealmHost, platform: Platform, origin: () =
       name: string | null;
     }>(
       `SELECT c.user_id, c.role, p.name FROM docode_thread_users c
-         LEFT JOIN user p ON p.id = c.user_id
+         LEFT JOIN docode_people p ON p.id = c.user_id
         WHERE c.thread_id = ? AND c.role IN ('owner', 'collaborator')
         ORDER BY c.role = 'owner' DESC, c.created_at, c.rowid`,
       threadId,

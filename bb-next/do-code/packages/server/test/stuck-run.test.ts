@@ -109,6 +109,7 @@ describe("a run held by a tool call that never ends and does not listen for a st
     await deployment({ DOCODE_STOP_WAIT_MS: "300" });
     const thread = await bb!.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {
       text: "/tool hang {}",
+      private: true,
     });
     await until(() => held.holding === 1);
     const flight = () =>

@@ -23,18 +23,26 @@ beforeAll(async () => {
   bb = await createTestDeployment();
   await bb.person("ada");
   await bb.person("eve");
-  thread = await bb.api<ThreadSummary>("ada", "POST", "/api/v1/threads", { text: "hello" });
+  // Hers alone, as a thread in what was her own workspace was.
+  thread = await bb.api<ThreadSummary>("ada", "POST", "/api/v1/threads", {
+    text: "hello",
+    private: true,
+  });
 });
 afterAll(() => bb.close());
 
 describe("who a page is signed in as", () => {
-  it("is the person, or nobody, and never refused", async () => {
-    expect(await bb.api("ada", "GET", "/api/v1/session")).toEqual({
-      user: { id: "ada", name: "Ada", email: "ada@example.com", image: null },
+  it("is the member the platform says, by the name and address it gives", async () => {
+    expect(await op("ada", "users.current", {})).toMatchObject({
+      id: "ada",
+      name: "Ada",
+      email: "ada@example.com",
+      image: null,
     });
-    const nobody = await bb.request(null, "GET", "/api/v1/session");
-    expect(nobody.status).toBe(200);
-    expect(await nobody.json()).toEqual({ user: null });
+    // What the platform says next is what is answered: a new name.
+    await bb.person("ada", "Ada L.");
+    expect(await op("ada", "users.current", {})).toMatchObject({ name: "Ada L." });
+    expect(await status(null, "users.current", {})).toBe(401);
   });
 });
 
@@ -274,13 +282,14 @@ describe("a person's uploads", () => {
       size: bytes.length,
     });
     expect(place.url.startsWith(`/api/v1/uploads/${place.id}?`)).toBe(true);
-    const posted = await bb.fetch(
+    const posted = (await bb.serve(
       new Request(`http://docode.test${place.url}`, {
         method: "POST",
         headers: { "content-type": "image/png" },
         body: bytes,
       }),
-    );
+      null,
+    ))!;
     expect(posted.status).toBe(204);
     expect(await op("ada", "uploads.about", { id: place.id })).toMatchObject({
       upload: { size: bytes.length, contentType: "image/png" },

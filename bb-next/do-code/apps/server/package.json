@@ -4,8 +4,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --watch --experimental-transform-types --disable-warning=ExperimentalWarning src/node.ts",
-    "start": "node --experimental-transform-types --disable-warning=ExperimentalWarning src/node.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json"
   },

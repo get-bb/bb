@@ -62,7 +62,7 @@ describe("a sandbox as the app's panels use it", () => {
       void (async () => {
         const chunks: Buffer[] = [];
         for await (const chunk of incoming) chunks.push(chunk as Buffer);
-        const response = await bb.fetch(
+        const response = await bb.handle(
           new Request(`http://${incoming.headers.host}${incoming.url}`, {
             method: incoming.method,
             headers: incoming.headers as Record<string, string>,
@@ -140,7 +140,7 @@ describe("a sandbox as the app's panels use it", () => {
     return JSON.parse(String(call.output)) as T;
   };
   const as = (user: string, path: string, init: RequestInit = {}) =>
-    bb.fetch(
+    bb.handle(
       new Request(`http://docode.test${path}`, {
         ...init,
         headers: { "x-test-user": user, ...(init.headers as Record<string, string>) },

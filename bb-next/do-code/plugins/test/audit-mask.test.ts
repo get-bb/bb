@@ -15,9 +15,7 @@ describe("a line of the audit log, for a call of any scope", () => {
 
   beforeAll(async () => {
     bb = await deployment({ DOCODE_SANDBOX: "local" });
-    teamId = (
-      await bb.api<{ id: string }>("sawyer", "POST", "/api/v1/workspaces", { name: "Tidewater" })
-    ).id;
+    teamId = bb.workspaceId;
   });
   afterAll(() => bb.close());
 

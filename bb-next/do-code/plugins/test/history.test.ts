@@ -179,18 +179,8 @@ describe("searching what was said in other threads", () => {
   });
 
   it("does not find a teammate's private thread", async () => {
-    const team = await bb.api<{ id: string }>("sawyer", "POST", "/api/v1/workspaces", {
-      name: "Tidewater",
-    });
-    const sent = await bb.api<{ invitations: { link: string }[] }>(
-      "sawyer",
-      "POST",
-      `/api/v1/workspaces/${team.id}/invitations`,
-      { who: ["maya@example.com"] },
-    );
-    const key = sent.invitations[0]!.link.split("/").at(-1)!;
+    const team = { id: bb.workspaceId };
     await bb.person("maya");
-    await bb.api("maya", "POST", `/api/v1/workspaces/invitation/${key}/accept`);
 
     const shared = await said("sawyer", {
       workspaceId: team.id,
@@ -222,8 +212,7 @@ describe("searching what was said in other threads", () => {
     expect(call.output).not.toContain(hidden.id);
     expect(call.output).not.toContain("not for the team");
 
-    // Somebody outside the team is not let in at all.
-    await bb.person("jon");
+    // Somebody outside the workspace is not let in at all.
     expect((await bb.request("jon", "GET", search)).status).not.toBe(200);
   });
 });
