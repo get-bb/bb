@@ -3,12 +3,14 @@ import { ORDERED_REVEAL_BOUND_MS, type RevealEntry } from "@/lib/lazy-parts";
 
 export function planTopDownReveal(
   sections: readonly RevealEntry[],
-  memory: { shown: ReadonlySet<string>; expired: boolean },
+  memory: { shown: ReadonlySet<string>; expired: ReadonlySet<string> },
 ): boolean[] {
   let open = true;
   return sections.map((section) => {
     const visible = open || memory.shown.has(section.key);
-    if (!section.ready && !memory.expired) open = false;
+    if (visible && !section.ready && !memory.expired.has(section.key)) {
+      open = false;
+    }
     return visible;
   });
 }
@@ -32,10 +34,7 @@ export function useTopDownReveal(
   sections: readonly RevealEntry[],
   boundMs: number = ORDERED_REVEAL_BOUND_MS,
 ): boolean[] {
-  const expired = useRevealDeadline(
-    sections.some((section) => !section.ready),
-    boundMs,
-  );
+  const [expired, setExpired] = useState<ReadonlySet<string>>(NO_KEYS);
   const [shown, setShown] = useState<ReadonlySet<string>>(NO_KEYS);
   const plan = planTopDownReveal(sections, { shown, expired });
   const newlyShown = sections.filter(
@@ -44,5 +43,18 @@ export function useTopDownReveal(
   if (newlyShown.length > 0) {
     setShown(new Set([...shown, ...newlyShown.map((section) => section.key)]));
   }
+  const holding =
+    sections.find(
+      (section, index) =>
+        plan[index] && !section.ready && !expired.has(section.key),
+    )?.key ?? null;
+  useEffect(() => {
+    if (holding === null) return;
+    const timer = setTimeout(
+      () => setExpired((previous) => new Set([...previous, holding])),
+      boundMs,
+    );
+    return () => clearTimeout(timer);
+  }, [holding, boundMs]);
   return plan;
 }

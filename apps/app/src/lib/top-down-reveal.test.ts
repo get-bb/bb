@@ -19,7 +19,7 @@ describe("planTopDownReveal", () => {
           { key: "c", ready: true },
           { key: "d", ready: true },
         ],
-        { shown: NONE, expired: false },
+        { shown: NONE, expired: NONE },
       ),
     ).toEqual([true, true, false, false]);
   });
@@ -31,7 +31,7 @@ describe("planTopDownReveal", () => {
           { key: "a", ready: false },
           { key: "b", ready: true },
         ],
-        { shown: NONE, expired: true },
+        { shown: NONE, expired: new Set(["a"]) },
       ),
     ).toEqual([true, true]);
   });
@@ -43,13 +43,42 @@ describe("planTopDownReveal", () => {
           { key: "a", ready: false },
           { key: "b", ready: true },
         ],
-        { shown: new Set(["b"]), expired: false },
+        { shown: new Set(["b"]), expired: NONE },
       ),
     ).toEqual([true, true]);
   });
 });
 
 describe("useTopDownReveal", () => {
+  it("starts a section's deadline when that section appears, not when the page mounts", () => {
+    vi.useFakeTimers();
+    const { result, rerender } = renderHook(
+      ({ firstReady }: { firstReady: boolean }) =>
+        useTopDownReveal(
+          [
+            { key: "first", ready: firstReady },
+            { key: "second", ready: false },
+            { key: "third", ready: true },
+          ],
+          1_000,
+        ),
+      { initialProps: { firstReady: false } },
+    );
+    act(() => {
+      vi.advanceTimersByTime(800);
+    });
+    rerender({ firstReady: true });
+    expect(result.current).toEqual([true, true, false]);
+    act(() => {
+      vi.advanceTimersByTime(800);
+    });
+    expect(result.current).toEqual([true, true, false]);
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(result.current).toEqual([true, true, true]);
+  });
+
   it("opens the sections below a slow section when its deadline passes", () => {
     vi.useFakeTimers();
     const { result } = renderHook(() =>
