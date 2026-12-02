@@ -7132,7 +7132,9 @@ describe("sequential pool recovery", () => {
     });
     expect(await send()).toBe(200);
     includedPercent = 10;
-    now += 30000;
+    await host.harness.behavior.callRpc("account.refreshUsage", {
+      accountId: second.id,
+    });
     expect(await send()).toBe(200);
     expect(calls).toEqual([
       "Bearer included",
@@ -7324,7 +7326,9 @@ describe("sequential pool recovery", () => {
       await send("pinned");
       await send("new-paid");
       secondPercent = 10;
-      now += 30_000;
+      await fixture.host.harness.behavior.callRpc("account.refreshUsage", {
+        accountId: second.id,
+      });
       await send("new-paid");
       await send("new-included");
       firstPercent = 0;
@@ -7407,7 +7411,7 @@ describe("sequential pool recovery", () => {
     expect(upstreamCalls).toBe(3);
   });
 
-  it("refreshes exhausted usage before refusing a request, at most every 30 seconds per account", async () => {
+  it("refreshes exhausted usage with unknown reset time before refusing a request, at most every 30 seconds per account", async () => {
     let now = Date.now();
     let usagePercent = 100;
     const calls: string[] = [];
@@ -7417,7 +7421,8 @@ describe("sequential pool recovery", () => {
       options: {
         now: () => now,
         usageUrl: "https://upstream.example/usage",
-        claudeLogin: async () => claudeCredentials(),
+        claudeLogin: async () =>
+          claudeCredentials({ expiresAt: now + 30 * 86_400_000 }),
         fetch: async (input) => {
           const url = new URL(String(input));
           calls.push(url.pathname);
@@ -7425,7 +7430,7 @@ describe("sequential pool recovery", () => {
             return Response.json({
               seven_day: {
                 utilization: usagePercent,
-                resets_at: String(Math.floor(now / 1_000) + 3 * 86_400),
+                resets_at: null,
               },
             });
           return Response.json({});
@@ -7453,6 +7458,53 @@ describe("sequential pool recovery", () => {
     expect(calls).toEqual(["/usage", "/usage", "/usage", "/v1/messages"]);
   });
 
+  it("skips 30-second exhausted-usage rechecks while a blocking reset time is in the future and recovers at reset", async () => {
+    let now = Date.now();
+    const resetAtSeconds = Math.floor(now / 1_000) + 3_600;
+    const calls: string[] = [];
+    const fixture = await createFixture({
+      upstreamUrl: "https://upstream.example",
+      source: "oauth",
+      options: {
+        now: () => now,
+        usageUrl: "https://upstream.example/usage",
+        claudeLogin: async () =>
+          claudeCredentials({ expiresAt: now + 30 * 86_400_000 }),
+        fetch: async (input) => {
+          const url = new URL(String(input));
+          calls.push(url.pathname);
+          if (url.pathname === "/usage")
+            return Response.json({
+              five_hour: {
+                utilization: 100,
+                resets_at: String(resetAtSeconds),
+              },
+            });
+          return Response.json({});
+        },
+      },
+    });
+    const send = async () => {
+      const response = await fixture.host.harness.behavior.fetchHttp(
+        "POST",
+        "/v1/messages",
+        { headers: authHeaders(fixture.key), body },
+      );
+      await response.text();
+      return response.status;
+    };
+    expect(calls).toEqual(["/usage"]);
+    expect(await send()).toBe(429);
+    now += 30_000;
+    expect(await send()).toBe(429);
+    now += 30_000;
+    expect(await send()).toBe(429);
+    expect(calls).toEqual(["/usage"]);
+    now = resetAtSeconds * 1_000;
+    expect(await send()).toBe(200);
+    expect(calls).toEqual(["/usage", "/v1/messages"]);
+  });
+
   it("lets concurrent requests share an exhausted-usage recheck", async () => {
     let now = Date.now();
     let usagePercent = 100;
@@ -7467,7 +7519,8 @@ describe("sequential pool recovery", () => {
       options: {
         now: () => now,
         usageUrl: "https://upstream.example/usage",
-        claudeLogin: async () => claudeCredentials(),
+        claudeLogin: async () =>
+          claudeCredentials({ expiresAt: now + 30 * 86_400_000 }),
         fetch: async (input) => {
           const url = new URL(String(input));
           calls.push(url.pathname);
@@ -7476,7 +7529,7 @@ describe("sequential pool recovery", () => {
             return Response.json({
               seven_day: {
                 utilization: usagePercent,
-                resets_at: String(Math.floor(now / 1_000) + 3 * 86_400),
+                resets_at: null,
               },
             });
           }
@@ -8380,4 +8433,177 @@ it("backs off usage checks the provider rate-limits and reports the failure unti
     windows: [expect.objectContaining({ usedPercent: 10 })],
   });
   expect(calls).toHaveLength(rateLimitedCalls + 1);
+});
+
+it("returns current cached usage on passive reads during a 429, but surfaces the error on forced refresh or after reset", async () => {
+  let now = Date.now();
+  const resetAtSeconds = Math.floor(now / 1_000) + 3_600;
+  let usage: Response | null = null;
+  const calls: string[] = [];
+  const fixture = await createFixture({
+    upstreamUrl: "https://upstream.example",
+    source: "oauth",
+    options: {
+      now: () => now,
+      usageUrl: "https://upstream.example/usage",
+      claudeLogin: async () =>
+        claudeCredentials({ expiresAt: now + 30 * 86_400_000 }),
+      fetch: async (input) => {
+        const url = new URL(String(input));
+        if (url.pathname !== "/usage") return Response.json({});
+        calls.push(url.pathname);
+        return (
+          usage ??
+          Response.json({
+            five_hour: {
+              utilization: 83,
+              resets_at: String(resetAtSeconds),
+            },
+          })
+        );
+      },
+    },
+  });
+  const fetchUsage = async (refresh: boolean) =>
+    usageMeasurementSchema.parse(
+      await fixture.host.harness.behavior.callRpc(usageFetchMethod, {
+        resourceId: fixture.account.id,
+        refresh,
+      }),
+    ).usage;
+  const rateLimited = {
+    status: "error",
+    message: "Anthropic is rate-limiting usage checks for this account.",
+  };
+  now += 5 * 60_000;
+  usage = Response.json(
+    { error: { type: "rate_limit_error" } },
+    { status: 429, headers: { "retry-after": "3000" } },
+  );
+  expect(await fetchUsage(false)).toMatchObject({
+    status: "ok",
+    windows: [expect.objectContaining({ usedPercent: 83 })],
+  });
+  const afterRateLimitCalls = calls.length;
+  expect(await fetchUsage(true)).toMatchObject(rateLimited);
+  expect(calls).toHaveLength(afterRateLimitCalls);
+  now = resetAtSeconds * 1_000;
+  expect(await fetchUsage(false)).toMatchObject(rateLimited);
+  expect(calls).toHaveLength(afterRateLimitCalls + 1);
+});
+
+it("backs off 429 usage checks exponentially without Retry-After and retries passively once backoff expires", async () => {
+  let now = Date.now();
+  let mode: "ok" | "429-no-header" | "500" = "ok";
+  const calls: string[] = [];
+  const fixture = await createFixture({
+    upstreamUrl: "https://upstream.example",
+    source: "oauth",
+    options: {
+      now: () => now,
+      usageUrl: "https://upstream.example/usage",
+      claudeLogin: async () =>
+        claudeCredentials({ expiresAt: now + 30 * 86_400_000 }),
+      fetch: async (input) => {
+        const url = new URL(String(input));
+        if (url.pathname !== "/usage") return Response.json({});
+        calls.push(url.pathname);
+        if (mode === "429-no-header")
+          return Response.json(
+            { error: { type: "rate_limit_error" } },
+            { status: 429 },
+          );
+        if (mode === "500") return Response.json({}, { status: 500 });
+        return Response.json({
+          seven_day: {
+            utilization: 50,
+            resets_at: String(Math.floor(now / 1_000) + 86_400),
+          },
+        });
+      },
+    },
+  });
+  const fetchUsage = async (refresh: boolean) =>
+    usageMeasurementSchema.parse(
+      await fixture.host.harness.behavior.callRpc(usageFetchMethod, {
+        resourceId: fixture.account.id,
+        refresh,
+      }),
+    ).usage;
+  mode = "429-no-header";
+  now += 5 * 60_000;
+  expect(await fetchUsage(false)).toMatchObject({ status: "ok" });
+  expect(calls).toHaveLength(2);
+  now += 29_000;
+  expect(await fetchUsage(true)).toMatchObject({ status: "error" });
+  expect(calls).toHaveLength(2);
+  now += 1_000;
+  expect(await fetchUsage(false)).toMatchObject({ status: "ok" });
+  expect(calls).toHaveLength(3);
+  now += 59_000;
+  expect(await fetchUsage(true)).toMatchObject({ status: "error" });
+  expect(calls).toHaveLength(3);
+  now += 1_000;
+  mode = "ok";
+  expect(await fetchUsage(false)).toMatchObject({ status: "ok" });
+  expect(calls).toHaveLength(4);
+  expect(await fetchUsage(true)).toMatchObject({ status: "ok" });
+  expect(calls).toHaveLength(5);
+  mode = "500";
+  now += 5 * 60_000;
+  expect(await fetchUsage(false)).toMatchObject({ status: "ok" });
+  expect(calls).toHaveLength(6);
+  now += 10_000;
+  expect(await fetchUsage(false)).toMatchObject({ status: "ok" });
+  expect(calls).toHaveLength(6);
+  mode = "ok";
+  expect(await fetchUsage(true)).toMatchObject({ status: "ok" });
+  expect(calls).toHaveLength(7);
+});
+
+it("serializes multi-account usage refreshes per provider on hub startup", async () => {
+  let signIns = 0;
+  let inFlight = 0;
+  let maxInFlight = 0;
+  let usageCalls = 0;
+  const options: FixtureOptions = {
+    usageUrl: "https://upstream.example/usage",
+    claudeLogin: async () =>
+      claudeCredentials({ accessToken: `tok-${++signIns}` }),
+    fetch: async (input) => {
+      if (new URL(String(input)).pathname !== "/usage")
+        return Response.json({});
+      usageCalls++;
+      inFlight++;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      inFlight--;
+      return Response.json({
+        seven_day: {
+          utilization: 10,
+          resets_at: String(Math.floor(Date.now() / 1_000) + 86_400),
+        },
+      });
+    },
+  };
+  const fixture = await createFixture({
+    upstreamUrl: "https://upstream.example",
+    source: "oauth",
+    options,
+  });
+  await addExistingAccount(fixture, "claude", { label: "second" });
+  await addExistingAccount(fixture, "claude", { label: "third" });
+  usageCalls = 0;
+  maxInFlight = 0;
+  const host = await fixture.host.harness.lifecycle.reload(
+    createAccountPoolPlugin(options),
+  );
+  const service = host.harness.behavior.runService("hub");
+  cleanups.push(async () => {
+    service.controller.abort();
+    await service.done;
+    await host.harness.lifecycle.dispose();
+  });
+  await vi.waitFor(() => expect(usageCalls).toBe(3));
+  expect(maxInFlight).toBe(1);
 });
