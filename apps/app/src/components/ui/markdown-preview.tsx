@@ -1679,6 +1679,60 @@ const markdownTableGeometryByColumn = new WeakMap<
   Element,
   MarkdownTableGeometryMeasurement
 >();
+interface MarkdownTableColumnState {
+  tables: number;
+  unobserveIdleColumn: (() => void) | null;
+}
+
+const markdownTableColumns = new WeakMap<Element, MarkdownTableColumnState>();
+
+function forgetMarkdownTableColumn(column: Element): void {
+  markdownTableGeometryByColumn.delete(column);
+  markdownTableColumns.delete(column);
+}
+
+function watchIdleMarkdownTableColumn(
+  column: Element,
+  state: MarkdownTableColumnState,
+): void {
+  if (state.tables > 0 || markdownTableColumns.get(column) !== state) return;
+  if (!column.isConnected || !markdownTableGeometryByColumn.has(column)) {
+    forgetMarkdownTableColumn(column);
+    return;
+  }
+  let idleWidth: number | null = null;
+  const unobserve = observeSharedResize(column, {
+    read: () => column.getBoundingClientRect().width,
+    write: (width) => {
+      if (idleWidth === null && width > 0) {
+        idleWidth = width;
+        return;
+      }
+      if (width === idleWidth) return;
+      unobserve();
+      state.unobserveIdleColumn = null;
+      forgetMarkdownTableColumn(column);
+    },
+  });
+  state.unobserveIdleColumn = unobserve;
+}
+
+function retainMarkdownTableColumn(column: Element): () => void {
+  let state = markdownTableColumns.get(column);
+  if (state === undefined) {
+    state = { tables: 0, unobserveIdleColumn: null };
+    markdownTableColumns.set(column, state);
+  }
+  const retained = state;
+  retained.tables += 1;
+  retained.unobserveIdleColumn?.();
+  retained.unobserveIdleColumn = null;
+  return () => {
+    retained.tables -= 1;
+    if (retained.tables > 0) return;
+    queueMicrotask(() => watchIdleMarkdownTableColumn(column, retained));
+  };
+}
 
 function markdownTableColumn(content: HTMLElement): Element | null {
   return content.closest('[data-message-column="assistant"]') === null
@@ -1715,6 +1769,8 @@ function observeMarkdownTableGeometry(
     }
   };
   const column = markdownTableColumn(registration.content);
+  const releaseColumn =
+    column === null ? null : retainMarkdownTableColumn(column);
   const remembered =
     column === null ? undefined : markdownTableGeometryByColumn.get(column);
   if (remembered === undefined) {
@@ -1742,6 +1798,7 @@ function observeMarkdownTableGeometry(
     },
   });
   return () => {
+    releaseColumn?.();
     unobserveContent();
     unobserveClip?.();
     if (clipFrame !== null) cancelAnimationFrame(clipFrame);

@@ -293,12 +293,12 @@ describe("MarkdownPreview", () => {
   });
 
   it("starts a table from the geometry its own column last measured, never from another column's", () => {
-    mockResizeObserverDeliveries();
+    const { notifyResize } = mockResizeObserverDeliveries();
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
       function (this: HTMLElement) {
-        const width = Number(
-          this.closest<HTMLElement>("[data-width]")?.dataset.width ?? 0,
-        );
+        const width = this.isConnected
+          ? Number(this.closest<HTMLElement>("[data-width]")?.dataset.width)
+          : 0;
         return {
           bottom: 10,
           height: 10,
@@ -319,18 +319,68 @@ describe("MarkdownPreview", () => {
         </div>
       </div>
     );
-    const { container } = render(
+    const view = render(
       <>
         {column(712, "| A |\n| - |\n| B |")}
         {column(265, "| C |\n| - |\n| D |")}
       </>,
     );
-    const widths = Array.from(container.querySelectorAll("table"), (table) =>
-      table.parentElement?.parentElement?.style.getPropertyValue(
-        "--md-content-w",
-      ),
+    const widths = Array.from(
+      view.container.querySelectorAll("table"),
+      (table) =>
+        table.parentElement?.parentElement?.style.getPropertyValue(
+          "--md-content-w",
+        ),
     );
     expect(widths).toEqual(["712px", "265px"]);
+    view.unmount();
+    notifyResize();
+  });
+
+  it("forgets a column's table geometry when the column resizes, even with no table mounted", async () => {
+    const { notifyResize } = mockResizeObserverDeliveries();
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        const width = this.isConnected
+          ? Number(this.closest<HTMLElement>("[data-width]")?.dataset.width)
+          : 0;
+        return {
+          bottom: 10,
+          height: 10,
+          left: 0,
+          right: width,
+          top: 0,
+          width,
+          x: 0,
+          y: 0,
+          toJSON: () => ({}),
+        };
+      },
+    );
+    const column = (width: number, content: string) => (
+      <div data-timeline-row-list="top-level" data-width={String(width)}>
+        <div data-message-column="assistant">
+          <MarkdownPreview content={content} />
+        </div>
+      </div>
+    );
+    const view = render(column(712, "| A |\n| - |\n| B |"));
+    notifyResize();
+    view.rerender(column(712, "No table."));
+    await act(async () => {});
+    notifyResize();
+    view.rerender(column(390, "No table."));
+    notifyResize();
+    view.rerender(column(390, "| C |\n| - |\n| D |"));
+    expect(
+      view.container
+        .querySelector("table")
+        ?.parentElement?.parentElement?.style.getPropertyValue(
+          "--md-content-w",
+        ),
+    ).toBe("390px");
+    view.unmount();
+    notifyResize();
   });
 
   it("skips height-only resize events for tables", () => {
