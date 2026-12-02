@@ -187,6 +187,12 @@ function SortableProjectRow({
                 <div className="truncate">{remoteLabel}</div>
               )}
               <div className="flex min-w-0 items-center gap-x-3">
+                <span
+                  data-project-thread-count=""
+                  className="shrink-0 tabular-nums"
+                >
+                  {pluralize(project.threads.length, "thread")}
+                </span>
                 {summary === null ? (
                   <span data-project-machine-summary-pending="">
                     <StaticPlaceholder className="inline-block h-2.5 w-20 rounded-sm align-middle" />
@@ -201,9 +207,6 @@ function SortableProjectRow({
                     {machineLabel(summary)}
                   </span>
                 )}
-                <span className="shrink-0 tabular-nums">
-                  {pluralize(project.threads.length, "thread")}
-                </span>
               </div>
             </div>
           </div>
