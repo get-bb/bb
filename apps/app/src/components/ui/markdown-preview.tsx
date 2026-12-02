@@ -43,7 +43,7 @@ import type {
   Options as ReactMarkdownOptions,
   UrlTransform,
 } from "react-markdown";
-import { LazyMarkdownHtml, markdownHtmlSupport } from "./lazy-markdown-html";
+import { LazyMarkdownHtml, useMarkdownHtmlSupport } from "./lazy-markdown-html";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -1972,13 +1972,12 @@ function MarkdownPreviewComponent({
     useState<ExpandedMarkdownImage | null>(null);
   const [markdownPieceCache] = useState(createMarkdownPieceCache);
   const mayRenderHtml = allowHtml && content.includes("<");
-  const htmlSupport = allowHtml ? markdownHtmlSupport() : null;
-  const [rendersWholeHtml, setRendersWholeHtml] = useState(false);
-  if (mayRenderHtml && htmlSupport === null && !rendersWholeHtml) {
-    setRendersWholeHtml(true);
-  }
+  const loadedHtmlSupport = useMarkdownHtmlSupport();
+  const htmlSupport = allowHtml ? loadedHtmlSupport : null;
   const usesIncrementalBlocks =
-    incrementalBlocks && promptMentions === undefined && !rendersWholeHtml;
+    incrementalBlocks &&
+    promptMentions === undefined &&
+    !(mayRenderHtml && htmlSupport === null);
   const localFileRouting = linkRouting?.localFile;
   const localImageRouting = linkRouting?.localImage;
   const normalizeLocalFileLinks =
