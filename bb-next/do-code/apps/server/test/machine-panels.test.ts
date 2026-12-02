@@ -11,7 +11,7 @@ import { type Bb, callTool, deployment, newThread } from "@do-code/builtin-plugi
 import { definePlugin, type ServerApi } from "@do-code/plugin"
 import { defineTool, Type } from "@do-code/plugin/agent"
 import type { Resource, ThreadState } from "@do-code/protocol"
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { WebSocketServer } from "ws"
 
 const daemonDir = fileURLToPath(new URL("../../daemon", import.meta.url))
@@ -264,12 +264,21 @@ describe("a sandbox as the app's panels use it", () => {
   }, 60_000)
 
   it("serves a port of the sandbox as a sandboxed page, and sends the machine no cookie", async () => {
-    const port = 20_000 + Math.floor(Math.random() * 20_000)
+    // One of the ports this checkout's tests may use (20390 to 20399 on the machine it was built
+    // on), not a random one that may be another program's.
+    const port = Number(process.env.DOCODE_PANEL_TEST_PORT ?? 20392)
     const program = `require("http").createServer((q,s)=>{let b="";q.on("data",c=>b+=c);q.on("end",()=>{if(q.url==="/go"){s.writeHead(302,{location:"/there"});return s.end()}s.setHeader("set-cookie","a=b");s.setHeader("content-type","text/html");s.end(JSON.stringify({url:q.url,method:q.method,headers:q.headers,body:b}))})}).listen(${port},"127.0.0.1")`
     const started = await callTool(bb, threadId, "bash", {
-      command: `nohup ${process.execPath} -e '${program}' >/dev/null 2>&1 &\nsleep 1`,
+      command: `nohup ${process.execPath} -e '${program}' >/dev/null 2>&1 &`,
     })
     expect(started.call.status).toBe("done")
+    // The server is on this computer: wait until it answers, rather than for a second.
+    await vi.waitFor(
+      async () => {
+        if (!(await fetch(`http://127.0.0.1:${port}/`)).ok) throw new Error("not yet")
+      },
+      { timeout: 15_000, interval: 100 },
+    )
     const path = `/api/v1/threads/${threadId}/ports/${port}`
 
     const page = await as("sawyer", `${path}/some/page?x=1`, {

@@ -72,13 +72,22 @@ describe("a preview of a sandbox's port, on an origin of its own", () => {
     await bb.person("mallory")
     threadId = (await newThread(bb)).id
     expect((await callTool(bb, threadId, "bash", { command: "true" })).call.status).toBe("done")
-    port = 20_000 + Math.floor(Math.random() * 20_000)
+    // One of the ports this checkout's tests may use (20390 to 20399 on the machine it was built
+    // on), not a random one that may be another program's.
+    port = Number(process.env.DOCODE_PREVIEW_TEST_PORT ?? 20391)
     const home = at.homes()[0]!
     writeFileSync(join(home, "site.cjs"), site(port, createRequire(import.meta.url).resolve("ws")))
     const started = await callTool(bb, threadId, "bash", {
-      command: `nohup ${process.execPath} site.cjs >/dev/null 2>&1 &\nsleep 1`,
+      command: `nohup ${process.execPath} site.cjs >/dev/null 2>&1 &`,
     })
     expect(started.call.status).toBe("done")
+    // The site is on this computer: wait until it answers, rather than for a second.
+    await vi.waitFor(
+      async () => {
+        if (!(await fetch(`http://127.0.0.1:${port}/`)).ok) throw new Error("not yet")
+      },
+      { timeout: 15_000, interval: 100 },
+    )
     opened = await open(threadId, { port })
   }, 120_000)
   afterAll(() => at.close())
