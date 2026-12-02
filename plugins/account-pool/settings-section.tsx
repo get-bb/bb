@@ -877,13 +877,10 @@ const ACCOUNT_SELECTION_TITLES: Record<AccountSelection, string> = {
   "earliest-reset": "Earliest reset first",
 };
 
-function accountSelectionDescription(
-  order: AccountSelection,
-  threshold: number,
-): string {
+function accountSelectionDescription(order: AccountSelection): string {
   return order === "earliest-reset"
     ? "Prefer the account whose weekly limit resets soonest, so quota that would reset unused gets spent first. Accounts with no known reset go last."
-    : `Work down the account list. New conversations stay on the current account until it reaches ${Math.round(threshold * 100)}% of a limit or fails, and don't move back when earlier accounts recover.`;
+    : "Work down the account list. New conversations stay on the current account until it nears a limit or fails, and don't move back when earlier accounts recover.";
 }
 
 function CardRow({
@@ -1332,7 +1329,7 @@ export function AccountPoolSettings() {
                           {ACCOUNT_SELECTION_TITLES[option]}
                         </span>
                         <span className="whitespace-normal break-words text-xs text-muted-foreground">
-                          {accountSelectionDescription(option, threshold)}
+                          {accountSelectionDescription(option)}
                         </span>
                       </span>
                       <Icon
@@ -1350,33 +1347,6 @@ export function AccountPoolSettings() {
             </SettingsWithControl>
           </CardRow>
           <CardRow dimmed={proxying}>
-            <ConfigFieldRow
-              label="Quota switch threshold"
-              description="Prefer accounts below this quota fraction. Accounts above it still serve while the provider accepts them."
-              error={configErrors.switchThreshold}
-            >
-              <Input
-                type="number"
-                min="0.01"
-                max="1"
-                step="0.01"
-                aria-label="Quota switch threshold"
-                aria-invalid={
-                  configErrors.switchThreshold === null ? undefined : true
-                }
-                disabled={config === null || configSaving}
-                value={drafts.switchThreshold}
-                onChange={(event) =>
-                  updateConfigDraft("switchThreshold", event.target.value)
-                }
-                onBlur={() => void saveConfigField("switchThreshold")}
-                onKeyDown={(event) => {
-                  if (isNonImeKey(event, "Enter")) event.currentTarget.blur();
-                }}
-              />
-            </ConfigFieldRow>
-          </CardRow>
-          <CardRow dimmed={proxying}>
             <Collapsible>
               <CollapsibleTrigger className="flex w-full items-center gap-2 text-sm text-foreground">
                 <Icon
@@ -1386,7 +1356,40 @@ export function AccountPoolSettings() {
                 Advanced
               </CollapsibleTrigger>
               <CollapsibleContent>
-                <div className="mt-3 divide-y divide-border border-t border-border">
+                <div className="mt-1 divide-y divide-border">
+                  <div className="py-3 last:pb-0">
+                    <ConfigFieldRow
+                      label="Quota switch threshold"
+                      description="Prefer accounts below this quota fraction. Accounts above it still serve while the provider accepts them."
+                      error={configErrors.switchThreshold}
+                    >
+                      <Input
+                        type="number"
+                        min="0.01"
+                        max="1"
+                        step="0.01"
+                        aria-label="Quota switch threshold"
+                        aria-invalid={
+                          configErrors.switchThreshold === null
+                            ? undefined
+                            : true
+                        }
+                        disabled={config === null || configSaving}
+                        value={drafts.switchThreshold}
+                        onChange={(event) =>
+                          updateConfigDraft(
+                            "switchThreshold",
+                            event.target.value,
+                          )
+                        }
+                        onBlur={() => void saveConfigField("switchThreshold")}
+                        onKeyDown={(event) => {
+                          if (isNonImeKey(event, "Enter"))
+                            event.currentTarget.blur();
+                        }}
+                      />
+                    </ConfigFieldRow>
+                  </div>
                   <div className="py-3 last:pb-0">
                     <ConfigFieldRow
                       label="Anthropic upstream base URL"
