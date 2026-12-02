@@ -10,6 +10,7 @@ import type { HostDaemonLogger } from "../logger.js";
 import { RuntimeManager } from "../runtime-manager.js";
 import {
   ensureNodePtySpawnHelpersExecutableInPackage,
+  resolveDefaultTerminalShell,
   resolveNodePtySpawnHelperPaths,
   TerminalManager,
   type ResolveTerminalShell,
@@ -1801,4 +1802,29 @@ describe("TerminalManager", () => {
     });
     await manager.shutdownAll();
   }, 10_000);
+
+  it.skipIf(process.platform === "win32")(
+    "falls back to the user's login shell when SHELL is unset",
+    async () => {
+      const previousShell = process.env.SHELL;
+      delete process.env.SHELL;
+      const userInfoSpy = vi.spyOn(os, "userInfo").mockReturnValue({
+        gid: 1000,
+        homedir: "/home/user",
+        shell: "/bin/bash",
+        uid: 1000,
+        username: "user",
+      });
+      try {
+        await expect(resolveDefaultTerminalShell()).resolves.toBe("/bin/bash");
+      } finally {
+        userInfoSpy.mockRestore();
+        if (previousShell === undefined) {
+          delete process.env.SHELL;
+        } else {
+          process.env.SHELL = previousShell;
+        }
+      }
+    },
+  );
 });

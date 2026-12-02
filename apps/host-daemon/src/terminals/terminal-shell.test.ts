@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import os from "node:os";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  resolvePosixTerminalShell,
   resolveWindowsTerminalShell,
   terminalShellArgs,
   terminalShellKind,
@@ -107,5 +109,93 @@ describe("terminal shell policy", () => {
     expect(
       await resolveWindowsTerminalShell({ env: {}, fileExists: existing([]) }),
     ).toBe("cmd.exe");
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("prefers SHELL, then userInfo login shell, then hardcoded POSIX fallbacks", async () => {
+    const existing = (paths: string[]) => async (filePath: string) =>
+      paths.includes(filePath);
+    const mockLoginShell = (shell: string | null) =>
+      vi.spyOn(os, "userInfo").mockReturnValue({
+        gid: 1000,
+        homedir: "/home/user",
+        shell,
+        uid: 1000,
+        username: "user",
+      });
+
+    const userInfoSpy = mockLoginShell("/opt/homebrew/bin/fish");
+    expect(
+      await resolvePosixTerminalShell({
+        env: { SHELL: "/usr/local/bin/zsh" },
+        fileExists: existing([
+          "/usr/local/bin/zsh",
+          "/opt/homebrew/bin/fish",
+          "/bin/zsh",
+        ]),
+      }),
+    ).toBe("/usr/local/bin/zsh");
+    expect(userInfoSpy).not.toHaveBeenCalled();
+
+    expect(
+      await resolvePosixTerminalShell({
+        env: {},
+        fileExists: existing([
+          "/opt/homebrew/bin/fish",
+          "/bin/zsh",
+          "/bin/bash",
+          "/bin/sh",
+        ]),
+      }),
+    ).toBe("/opt/homebrew/bin/fish");
+
+    expect(
+      await resolvePosixTerminalShell({
+        env: { SHELL: "" },
+        fileExists: existing(["/opt/homebrew/bin/fish", "/bin/zsh"]),
+      }),
+    ).toBe("/opt/homebrew/bin/fish");
+
+    expect(
+      await resolvePosixTerminalShell({
+        env: { SHELL: "/missing/shell" },
+        fileExists: existing(["/opt/homebrew/bin/fish", "/bin/zsh"]),
+      }),
+    ).toBe("/opt/homebrew/bin/fish");
+
+    expect(
+      await resolvePosixTerminalShell({
+        env: {},
+        fileExists: existing(["/bin/zsh", "/bin/bash", "/bin/sh"]),
+      }),
+    ).toBe("/bin/zsh");
+
+    mockLoginShell(null);
+    expect(
+      await resolvePosixTerminalShell({
+        env: {},
+        fileExists: existing(["/bin/bash", "/bin/sh"]),
+      }),
+    ).toBe("/bin/bash");
+
+    vi.spyOn(os, "userInfo").mockImplementation(() => {
+      throw new Error("ENOENT");
+    });
+    expect(
+      await resolvePosixTerminalShell({
+        env: {},
+        fileExists: existing(["/bin/zsh", "/bin/sh"]),
+      }),
+    ).toBe("/bin/zsh");
+
+    expect(
+      await resolvePosixTerminalShell({
+        env: {},
+        fileExists: existing([]),
+      }),
+    ).toBe("/bin/sh");
   });
 });

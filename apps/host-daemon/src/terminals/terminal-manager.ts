@@ -22,6 +22,7 @@ import { runtimeErrorLogFields } from "../error-utils.js";
 import { requireResolvedWorkspaceForCommand } from "../workspace-resolution.js";
 import { ExpectedCommandDispatchError } from "../command-dispatch-support.js";
 import {
+  resolvePosixTerminalShell,
   resolveWindowsTerminalShell,
   terminalShellArgs,
   terminalShellTitle,
@@ -387,31 +388,17 @@ async function pathIsExecutable(filePath: string): Promise<boolean> {
   }
 }
 
-function isNonEmptyString(value: string | undefined): value is string {
-  return value !== undefined && value.length > 0;
-}
-
-async function resolveDefaultTerminalShell(): Promise<string> {
+export async function resolveDefaultTerminalShell(): Promise<string> {
   if (process.platform === "win32") {
     return resolveWindowsTerminalShell({
       env: process.env,
       fileExists: pathIsExecutable,
     });
   }
-  const candidates = [
-    process.env.SHELL,
-    "/bin/zsh",
-    "/bin/bash",
-    "/bin/sh",
-  ].filter(isNonEmptyString);
-
-  for (const candidate of candidates) {
-    if (await pathIsExecutable(candidate)) {
-      return candidate;
-    }
-  }
-
-  return "/bin/sh";
+  return resolvePosixTerminalShell({
+    env: process.env,
+    fileExists: pathIsExecutable,
+  });
 }
 
 function buildTerminalEnv(args: BuildTerminalEnvArgs): NodeJS.ProcessEnv {

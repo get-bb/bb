@@ -1,3 +1,4 @@
+import os from "node:os";
 import path from "node:path";
 
 export type TerminalShellKind = "posix" | "powershell" | "cmd";
@@ -8,6 +9,11 @@ export type TerminalShellStart =
   | { mode: "argv"; argv: readonly string[] };
 
 interface ResolveWindowsTerminalShellArgs {
+  env: NodeJS.ProcessEnv;
+  fileExists: (filePath: string) => Promise<boolean>;
+}
+
+interface ResolvePosixTerminalShellArgs {
   env: NodeJS.ProcessEnv;
   fileExists: (filePath: string) => Promise<boolean>;
 }
@@ -129,4 +135,42 @@ export async function resolveWindowsTerminalShell(
   return commandInterpreter !== undefined && commandInterpreter.length > 0
     ? commandInterpreter
     : "cmd.exe";
+}
+
+function readPosixLoginShell(): string | null {
+  try {
+    return os.userInfo().shell;
+  } catch {
+    return null;
+  }
+}
+
+export async function resolvePosixTerminalShell(
+  args: ResolvePosixTerminalShellArgs,
+): Promise<string> {
+  const configuredShell = args.env.SHELL;
+  if (
+    configuredShell !== undefined &&
+    configuredShell.length > 0 &&
+    (await args.fileExists(configuredShell))
+  ) {
+    return configuredShell;
+  }
+
+  const loginShell = readPosixLoginShell();
+  if (
+    loginShell !== null &&
+    loginShell.length > 0 &&
+    (await args.fileExists(loginShell))
+  ) {
+    return loginShell;
+  }
+
+  for (const candidate of ["/bin/zsh", "/bin/bash", "/bin/sh"]) {
+    if (await args.fileExists(candidate)) {
+      return candidate;
+    }
+  }
+
+  return "/bin/sh";
 }
