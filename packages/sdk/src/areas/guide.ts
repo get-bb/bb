@@ -2,6 +2,7 @@ import { templateDefinitions, type TemplateId } from "@bb/templates/generated";
 
 export interface GuideRenderArgs {
   chapter?: string;
+  locale?: string;
 }
 
 export interface GuideRenderResult {
@@ -28,6 +29,23 @@ const guideChapters: Record<string, TemplateId> = {
   customization: "bbGuideCustomization",
   plugins: "bbGuidePlugins",
   json: "bbGuideJson",
+};
+
+const guideJaChapters: Record<string, TemplateId> = {
+  threads: "bbGuideJaThreads",
+  "thread-inspection": "bbGuideJaThreadInspection",
+  "thread-messaging": "bbGuideJaThreadMessaging",
+  "thread-lifecycle": "bbGuideJaThreadLifecycle",
+  environments: "bbGuideJaEnvironments",
+  "agent-configuration": "bbGuideJaAgentConfiguration",
+  providers: "bbGuideJaProviders",
+  projects: "bbGuideJaProjects",
+  machines: "bbGuideJaMachines",
+  terminals: "bbGuideJaTerminals",
+  browser: "bbGuideJaBrowser",
+  customization: "bbGuideJaCustomization",
+  plugins: "bbGuideJaPlugins",
+  json: "bbGuideJaJson",
 };
 
 const guideChapterAliases: Record<string, string> = {
@@ -99,15 +117,22 @@ function renderStaticTemplate(templateId: TemplateId): string {
 export function createGuideArea(): GuideArea {
   return {
     render(input = {}) {
+      const japanese = input.locale?.toLowerCase().startsWith("ja") ?? false;
       if (!input.chapter) {
-        return { content: renderStaticTemplate("bbGuideOverview") };
+        return {
+          content: renderStaticTemplate(
+            japanese ? "bbGuideJaOverview" : "bbGuideOverview",
+          ),
+        };
       }
       const chapter = resolveGuideChapter(input.chapter);
-      const templateId = guideChapters[chapter];
+      const templateId = (japanese ? guideJaChapters : guideChapters)[chapter];
       if (!templateId) {
         const available = Object.keys(guideChapters).join(", ");
         throw new Error(
-          `Unknown guide chapter '${input.chapter}'. Available: ${available}. Commands contributed by plugins document themselves: run \`bb <command> --help\`.`,
+          japanese
+            ? `不明なガイド章 '${input.chapter}'。利用可能: ${available}。プラグインが提供するコマンドは各コマンドが文書化しています: \`bb <command> --help\` を実行してください。`
+            : `Unknown guide chapter '${input.chapter}'. Available: ${available}. Commands contributed by plugins document themselves: run \`bb <command> --help\`.`,
         );
       }
       return {

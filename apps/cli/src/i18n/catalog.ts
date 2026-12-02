@@ -76,6 +76,12 @@ export const enMessages = {
   "status.serverUnreachable": "The bb server at {url} did not answer: {error}",
   "status.contextNotFound": "The context {context} was not found on the server",
   "status.checkContext": "Check BB_PROJECT_ID and BB_THREAD_ID.",
+  "json.shape": "JSON (--json): {shape}",
+  "json.errors":
+    'Errors with --json: {"ok": false, "error": {code, message, hint?}} on stdout. Run `bb guide json` for every shape.',
+  "guide.commandsHint":
+    "Run `bb guide commands <group>` (for example `bb guide commands thread`) to include every option. Commands contributed by plugins are listed by `bb plugin list`.",
+  "guide.unknownGroup": "Unknown command group '{group}'.",
 } as const;
 
 export type MessageKey = keyof typeof enMessages;
@@ -165,6 +171,12 @@ export const jaMessages: Record<MessageKey, string> = {
   "status.contextNotFound":
     "コンテキスト {context} がサーバー上で見つかりませんでした",
   "status.checkContext": "BB_PROJECT_ID と BB_THREAD_ID を確認してください。",
+  "json.shape": "JSON (--json): {shape}",
+  "json.errors":
+    '`--json` 指定時のエラー: {"ok": false, "error": {code, message, hint?}} を標準出力に出力します。すべての形式は `bb guide json` を参照してください。',
+  "guide.commandsHint":
+    "すべてのオプションを表示するには `bb guide commands <group>` (例: `bb guide commands thread`) を実行してください。プラグインが提供するコマンドは `bb plugin list` に一覧表示されます。",
+  "guide.unknownGroup": "不明なコマンドグループ '{group}' です。",
 };
 
 export const jaCommandDescriptions: Readonly<Record<string, string>> = {

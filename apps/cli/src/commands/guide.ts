@@ -3,7 +3,7 @@ import { Command } from "commander";
 import { createGuideArea } from "@bb/sdk/node";
 import { action, CliUsageError } from "../action.js";
 import { CORE_COMMAND_GROUPS } from "../command-groups.js";
-import { localizeProgram } from "../i18n/index.js";
+import { localizeProgram, getLocale, t } from "../i18n/index.js";
 
 interface GuideCommandOptions {
   json?: boolean;
@@ -71,7 +71,7 @@ export async function buildCommandIndex(
     throw new CliUsageError({
       code: "invalid_value",
       hint: `Command groups: ${CORE_COMMAND_GROUPS.map((entry) => entry.name).join(", ")}`,
-      message: `Unknown command group '${group}'.`,
+      message: t("guide.unknownGroup", { group }),
     });
   }
   return filtered;
@@ -114,13 +114,14 @@ export function registerGuideCommand(program: Command): void {
             );
             console.log(lines.join("\n"));
             if (group === undefined) {
-              console.log(
-                "\nRun `bb guide commands <group>` (for example `bb guide commands thread`) to include every option. Commands contributed by plugins are listed by `bb plugin list`.",
-              );
+              console.log(`\n${t("guide.commandsHint")}`);
             }
             return;
           }
-          const rendered = createGuideArea().render({ chapter });
+          const rendered = createGuideArea().render({
+            chapter,
+            locale: getLocale(),
+          });
           if (chapter) {
             if (outputJson(opts, rendered)) return;
             console.log(rendered.content);

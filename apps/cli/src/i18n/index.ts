@@ -5,6 +5,7 @@ import {
   jaMessages,
   type MessageKey,
 } from "./catalog.js";
+import { jaStrings } from "./ja-strings.js";
 import { getLocale } from "./locale.js";
 
 export {
@@ -31,7 +32,9 @@ export function t(
 
 export function translateDescription(description: string): string {
   if (getLocale() === "en") return description;
-  return jaCommandDescriptions[description] ?? description;
+  return (
+    jaCommandDescriptions[description] ?? jaStrings[description] ?? description
+  );
 }
 
 export function localizeProgram(program: Command): void {
@@ -39,6 +42,12 @@ export function localizeProgram(program: Command): void {
   program.description(translateDescription(program.description()));
   for (const command of program.commands) {
     command.description(translateDescription(command.description()));
+    for (const argument of command.registeredArguments) {
+      const description = argument.description;
+      if (description !== undefined && description.length > 0) {
+        argument.description = translateDescription(description);
+      }
+    }
     for (const option of command.options) {
       const description = option.description;
       if (description !== undefined && description.length > 0) {
