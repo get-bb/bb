@@ -17,6 +17,14 @@ export const NOT_AVAILABLE_YET = "This is not available here yet.";
 /** The platform's words for a call that never reached Do Code's backend. */
 const NOT_REACHED = new Set(["UnknownOperation", "Unavailable", "BackendUnavailable"]);
 
+/** The status Do Code's server answered each of its refusals with, by the refusal's name. */
+const APP_STATUS: Record<string, number> = {
+  NotFound: 404,
+  Denied: 403,
+  Conflict: 409,
+  Invalid: 400,
+};
+
 export function frameHost(bb: Session, api: string = DO_CODE_API): PageHost {
   const client = bb.api<Api>(api as Api["name"]);
   // What the platform said, as the frame loaded, of the operations and topics Do Code's API has
@@ -37,7 +45,10 @@ export function frameHost(bb: Session, api: string = DO_CODE_API): PageHost {
           : "Do Code's server cannot be reached.",
       );
     }
-    return new CallError(op, error.status, sentenceOf(error.status, error.message), error.name);
+    // The backend's refusals come through the platform as 422, by name; the page tells them
+    // apart by the statuses Do Code's server gave them (gone or not theirs, a conflict).
+    const status = (error.from === "app" ? APP_STATUS[error.name] : undefined) ?? error.status;
+    return new CallError(op, status, sentenceOf(status, error.message), error.name);
   };
   // Not installed here: nothing is asked of the platform, which said so in `init` (a frame
   // opened after the backend is installed sees it).

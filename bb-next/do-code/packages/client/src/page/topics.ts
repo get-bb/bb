@@ -3,10 +3,18 @@
 // thread's, keyed by its id, from a snapshot on. Subscribe first, then read: the snapshot is
 // read (`threads.state`) once the subscription is in place, so nothing falls between the two,
 // and read again whenever the platform says events were missed or the backend says to
-// (`reread`). The events are not handed the positions the platform gave them, so each carries a
-// `seq` from the backend, and the state read says the last `seq` it holds: only the events after
-// it are applied, whether they arrived before the read was answered or after.
-import type { ThreadEvent, ThreadStateAt, WorkspaceEvent } from "@do-code/protocol";
+// (`reread`). Each item of a thread's topic carries where it stands (`at`, numbered by the
+// backend), and the state read says the item it is as of: every item heard, before the read was
+// answered or after, is placed by `placeThreadItem` (skipped, applied, or the state read again).
+import {
+  placeThreadItem,
+  type ThreadEvent,
+  type ThreadMark,
+  type ThreadState,
+  type ThreadStateAt,
+  type ThreadTopicItem,
+  type WorkspaceEvent,
+} from "@do-code/protocol";
 import { CallError, Unreached } from "./calls.ts";
 import type { PageHost } from "./host.ts";
 import type { FollowWorkspace, ThreadEvents } from "./hub.ts";
@@ -20,15 +28,23 @@ export function followWorkspaceByTopic(host: PageHost): FollowWorkspace {
   return async (viewer, workspaceId, handlers) => {
     if (workspaceId !== host.workspace) return () => {};
     let open = true;
+    let stop: (() => void) | undefined;
     const ended = () => {
       if (!open) return;
       open = false;
       handlers.closed();
     };
-    const stop = await host
+    stop = await host
       .subscribe("member", viewer.user.id, {
         event: (event) => {
-          if (open) handlers.event(event as WorkspaceEvent);
+          if (!open) return;
+          // Events were dropped on the way (too many waited): let go, and what follows the
+          // workspace lists it again and follows it anew, as after a socket that closed.
+          if ((event as WorkspaceEvent).type === "reread") {
+            stop?.();
+            return ended();
+          }
+          handlers.event(event as WorkspaceEvent);
         },
         // Events were missed: what follows the workspace reads its list again, as after a
         // socket that closed.
@@ -44,8 +60,6 @@ export function followWorkspaceByTopic(host: PageHost): FollowWorkspace {
   };
 }
 
-/** An event as the thread's topic carries it: with the backend's `seq`. */
-type Stamped = (ThreadEvent | { type: "reread" } | { type: "alive" }) & { seq?: number };
 
 export type ThreadTopicOptions = {
   /**
@@ -62,6 +76,14 @@ export type ThreadTopicOptions = {
 
 /** How long a read that did not reach the backend waits to be made again. */
 const READ_AGAIN_MS = 1_500;
+/** How long a read the backend could not answer yet (`Unavailable`) waits to be made again. */
+const UNAVAILABLE_AGAIN_MS = 250;
+/** How many times a read answered `Unavailable` is made again before it is taken as a failure. */
+const UNAVAILABLE_TRIES = 40;
+
+/** The backend's thread is starting (its publisher is not ready): read again in a moment. */
+const isUnavailable = (error: unknown) =>
+  error instanceof CallError && error.code === "Unavailable";
 
 /**
  * Follow a thread on its topic. The thread's state is read once subscribed, and handed out as
@@ -81,10 +103,10 @@ export function threadEventsByTopic(
   return async (viewer, threadId, signal) => {
     /** What is ready to hand out, in order. */
     const out: ThreadEvent[] = [];
-    /** What arrived while the state was being read. */
-    const pending: Stamped[] = [];
-    /** The `seq` of the state last read; undefined where it did not say one. */
-    let at: number | undefined;
+    /** What arrived while the state was being read, placed once it is. */
+    const pending: ThreadTopicItem[] = [];
+    /** The item the state handed out last is as of. */
+    let held: ThreadMark = { generation: "", seq: 0 };
     let reading = true;
     let again = false;
     let over = false;
@@ -97,30 +119,41 @@ export function threadEventsByTopic(
       over = true;
       wake?.();
     };
-    const after = (event: Stamped) => at === undefined || event.seq === undefined || event.seq > at;
     const hand = (event: ThreadEvent) => {
       if (event.type === "snapshot") busy = event.state.busy;
       else if (event.type === "busy") busy = event.busy;
       out.push(event);
       wake?.();
     };
-    const take = (event: Stamped) => {
-      if (event.type === "alive") return;
-      if (event.type === "reread") {
-        if (after(event)) reread();
-      } else if (after(event)) hand(event as ThreadEvent);
+    const take = (item: ThreadTopicItem) => {
+      // Said only so that the page knows the backend is there; heard, it is done with.
+      if (item.type === "alive") return;
+      const place = placeThreadItem(held, item);
+      if (place === "reread") return reread();
+      if (place === "skip") return;
+      held = item.at;
+      const { at: _at, ...event } = item;
+      hand(event as ThreadEvent);
     };
+    /**
+     * Read the thread: the state, and the item it is as of. `Unavailable` (its publisher is
+     * starting) is asked again in a moment, a few times, and said to nobody.
+     */
     const read = async () => {
-      const {
-        position: _position,
-        seq,
-        ...state
-      } = (await viewer.call("threads.state", {
-        threadId,
-      })) as ThreadStateAt;
-      return { state, seq };
+      for (let tries = 1; ; tries++) {
+        try {
+          const { at, ...state } = (await viewer.call("threads.state", {
+            threadId,
+          })) as ThreadStateAt;
+          if (at === null) throw new CallError("threads.state", 422, "", "Unavailable");
+          return { state, at };
+        } catch (error) {
+          if (!isUnavailable(error) || tries >= UNAVAILABLE_TRIES || over) throw error;
+          await new Promise((resolve) => setTimeout(resolve, UNAVAILABLE_AGAIN_MS));
+        }
+      }
     };
-    /** Read the state again: what was held and is in it is dropped, the rest applied after it. */
+    /** Read the state again; what arrives meanwhile is placed after it. */
     const reread = () => {
       if (reading) {
         again = true;
@@ -129,30 +162,28 @@ export function threadEventsByTopic(
       reading = true;
       attempt();
     };
+    /** Take a read: its state replaces what was handed out, and what waited is placed after it. */
+    const took = ({ state, at }: { state: ThreadState; at: ThreadMark }) => {
+      held = at;
+      out.length = 0;
+      hand({ type: "snapshot", state });
+      reading = false;
+      for (const item of pending.splice(0)) take(item);
+      if (again) {
+        again = false;
+        reread();
+      }
+    };
     /** One read of a reread: what arrives meanwhile waits for it, even while it is tried again. */
     const attempt = () => {
-      void read().then(
-        ({ state, seq }) => {
-          at = seq;
-          const kept = [...out.filter((event) => after(event)), ...pending.splice(0)];
-          out.length = 0;
-          hand({ type: "snapshot", state });
-          reading = false;
-          for (const event of kept) take(event);
-          if (again) {
-            again = false;
-            reread();
-          }
-        },
-        (error: unknown) => {
-          if (!(error instanceof Unreached)) return end();
-          // The backend is starting again: read once more in a moment.
-          options.unreachable?.();
-          setTimeout(() => {
-            if (!over) attempt();
-          }, READ_AGAIN_MS);
-        },
-      );
+      void read().then(took, (error: unknown) => {
+        if (!(error instanceof Unreached) && !isUnavailable(error)) return end();
+        // The backend is starting again: read once more in a moment.
+        if (error instanceof Unreached) options.unreachable?.();
+        setTimeout(() => {
+          if (!over) attempt();
+        }, READ_AGAIN_MS);
+      });
     };
     let stop: (() => void) | undefined;
     try {
@@ -161,8 +192,8 @@ export function threadEventsByTopic(
           if (over) return;
           heardAt = Date.now();
           away = false;
-          if (reading) pending.push(event as Stamped);
-          else take(event as Stamped);
+          if (reading) pending.push(event as ThreadTopicItem);
+          else take(event as ThreadTopicItem);
         },
         gone: reread,
         refused: end,
@@ -171,18 +202,10 @@ export function threadEventsByTopic(
       return { status: statusOf(error) };
     }
     try {
-      const first = await read();
-      at = first.seq;
-      hand({ type: "snapshot", state: first.state });
+      took(await read());
     } catch (error) {
       stop();
       return { status: statusOf(error) };
-    }
-    reading = false;
-    for (const event of pending.splice(0)) take(event);
-    if (again) {
-      again = false;
-      reread();
     }
     // A thread at work that has said nothing for too long: its backend is away.
     const watch = setInterval(() => {
