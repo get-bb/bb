@@ -669,6 +669,20 @@ describe("ScrollPositionKeeper", () => {
     expect(remeasure).toHaveBeenCalledTimes(1);
   });
 
+  it("pins every height change of a burst inside its own mutation callback, because deferring any of them to a frame or a later task scored 0.13 to 0.30 on phone sends against 0.011", async () => {
+    vi.useFakeTimers({
+      toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"],
+    });
+    const timeline = createTimeline(rowsOf(10), { attached: true });
+    const rows = rowsOf(10);
+    for (let index = 0; index < 5; index += 1) {
+      rows.push({ id: `streamed-${index}`, height: 40 });
+      timeline.setRows([...rows]);
+      await Promise.resolve();
+      expect(timeline.layout.scrollTop).toBe(timeline.layout.maxScrollTop());
+    }
+  });
+
   it("holds a reader who scrolled up on their row in the same task as a row mounts above it", async () => {
     const timeline = createTimeline(rowsOf(10), { attached: true });
     timeline.userScrollTo(800);
