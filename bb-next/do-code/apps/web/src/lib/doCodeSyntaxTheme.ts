@@ -58,7 +58,11 @@ export function readableOn(color: string, scheme: "light" | "dark"): string {
     next =
       scheme === "light"
         ? [rgb[0] * (1 - step), rgb[1] * (1 - step), rgb[2] * (1 - step)]
-        : [rgb[0] + (255 - rgb[0]) * step, rgb[1] + (255 - rgb[1]) * step, rgb[2] + (255 - rgb[2]) * step];
+        : [
+            rgb[0] + (255 - rgb[0]) * step,
+            rgb[1] + (255 - rgb[1]) * step,
+            rgb[2] + (255 - rgb[2]) * step,
+          ];
   }
   return hex(next) + color.slice(7);
 }

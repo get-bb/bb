@@ -426,7 +426,9 @@ describe("MessagesTimeline work rows", () => {
     );
     // The line names the file; opened, the change shows its path from the workspace root.
     await click(screen.button("Edited session-logic.ts"));
-    await vi.waitFor(() => expect(screen.text()).toContain("widgets/apps/web/src/session-logic.ts"));
+    await vi.waitFor(() =>
+      expect(screen.text()).toContain("widgets/apps/web/src/session-logic.ts"),
+    );
     expect(screen.text()).not.toContain(
       "C:/Users/mike/dev-stuff/widgets/apps/web/src/session-logic.ts",
     );

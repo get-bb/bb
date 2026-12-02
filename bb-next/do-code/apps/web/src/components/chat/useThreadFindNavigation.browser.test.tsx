@@ -275,7 +275,9 @@ describe("find result navigation", () => {
     expect(scrollToOffset).toHaveBeenCalledExactlyOnceWith({ offset: 504, animated: false });
     expect(scrollToIndex).not.toHaveBeenCalled();
     expect(
-      Array.from(CSS.highlights.get("do-code-thread-find-active") ?? [], (range) => range.toString()),
+      Array.from(CSS.highlights.get("do-code-thread-find-active") ?? [], (range) =>
+        range.toString(),
+      ),
     ).toEqual(["COD4"]);
   });
 

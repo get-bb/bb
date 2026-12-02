@@ -2,4 +2,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ThreadBehaviourSettings } from "../components/docode/ThreadBehaviourSettings";
 
-export const Route = createFileRoute("/settings/thread-behaviour")({ component: ThreadBehaviourSettings });
+export const Route = createFileRoute("/settings/thread-behaviour")({
+  component: ThreadBehaviourSettings,
+});

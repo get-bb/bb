@@ -4,7 +4,6 @@ import * as Schema from "effect/Schema";
 import { AuthSessionState, sessionGrantsScope } from "./auth.ts";
 
 describe("authorization grants", () => {
-
   it("ignores unknown response permissions without falling back to broader scopes", () => {
     const session = Schema.decodeUnknownSync(AuthSessionState)({
       authenticated: true,

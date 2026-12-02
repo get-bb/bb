@@ -16,5 +16,4 @@ describe("Do Code's settings pages", () => {
     expect(isDoCodeSettingsPath("/settings/general")).toBe(false);
     expect(isDoCodeSettingsPath("/settings/toString")).toBe(false);
   });
-
 });

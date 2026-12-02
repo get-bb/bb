@@ -11,7 +11,12 @@ import type { ActivePlanState, LatestProposedPlanState } from "./session-logic";
 /** What a run is named by: the thread's own time, and the ids its messages are known by. */
 type Chat = { readonly createdAt: number; readonly idOf?: (messageId: string) => string };
 
-type Placed = { readonly plan: Plan; readonly runId: RunId | null; readonly ordinal: number; readonly time: number };
+type Placed = {
+  readonly plan: Plan;
+  readonly runId: RunId | null;
+  readonly ordinal: number;
+  readonly time: number;
+};
 
 /**
  * Where each plan was written: the run of the message whose `plan` or `todo` call wrote it, that

@@ -4,7 +4,6 @@ import * as Schema from "effect/Schema";
 
 import {
   BrowserProfileId,
-
   DEFAULT_BROWSER_PROFILE_ID,
   INCOGNITO_BROWSER_PROFILE_ID,
   resolveBrowserProfiles,

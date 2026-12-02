@@ -2,7 +2,10 @@ import { Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { PageServerState } from "./connection";
-import { createAllEnvironmentProjectSnapshotsReadyAtom, type EnvironmentShellStatus } from "./shell";
+import {
+  createAllEnvironmentProjectSnapshotsReadyAtom,
+  type EnvironmentShellStatus,
+} from "./shell";
 
 function serverState(present: boolean): PageServerState {
   return {

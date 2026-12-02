@@ -126,9 +126,7 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
   if (ready && state.status === "opening" && !started) {
     setStarted(true);
     const pullRequestThread =
-      link.kind === "pull-request"
-        ? threadOfPullRequest(threads, link.pullRequest)
-        : undefined;
+      link.kind === "pull-request" ? threadOfPullRequest(threads, link.pullRequest) : undefined;
     const repository = link.kind === "new" ? link.repository : link.pullRequest;
     // do-code: the server's one workspace is no repository's checkout, so a link that names a
     // repository finds none.

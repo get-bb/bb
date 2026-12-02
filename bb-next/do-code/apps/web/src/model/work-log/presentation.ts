@@ -81,10 +81,22 @@ export interface WorkLogPresentationEntry {
 }
 
 export type ToolGroupAction =
-  "read" | "edit" | "command" | "thread-create" | "code-search" | "search" | "other" | "update";
+  | "read"
+  | "edit"
+  | "command"
+  | "thread-create"
+  | "code-search"
+  | "search"
+  | "other"
+  | "update";
 
 export type ToolGroupSummaryKind =
-  ToolGroupAction | "dynamic-tool" | "reasoning" | "agent-tool" | "tone-tool" | "mixed";
+  | ToolGroupAction
+  | "dynamic-tool"
+  | "reasoning"
+  | "agent-tool"
+  | "tone-tool"
+  | "mixed";
 
 export function normalizeCompactToolLabel(value: string): string {
   return value.replace(/\s+(?:complete|completed)\s*$/i, "").trim();

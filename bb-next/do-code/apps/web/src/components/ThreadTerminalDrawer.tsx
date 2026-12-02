@@ -357,7 +357,11 @@ export function terminalSelectionLineRange(position: {
 }
 
 export type TerminalContextMenuAction =
-  "add-to-chat" | "copy" | "paste" | "select-all" | "scroll-to-bottom";
+  | "add-to-chat"
+  | "copy"
+  | "paste"
+  | "select-all"
+  | "scroll-to-bottom";
 
 export function terminalSelectionMenuItems(options?: {
   canAddToChat?: boolean;

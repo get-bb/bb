@@ -7,10 +7,6 @@
     "node_modules/",
     "dist/",
     "apps/*/api.json",
-    "do-code/apps/web/",
-    "do-code/packages/client/",
-    "do-code/packages/shared/",
-    "do-code/tsconfig.web.json",
-    "do-code/third-party-licenses.config.json"
+    "do-code/apps/web/src/routeTree.gen.ts"
   ]
 }

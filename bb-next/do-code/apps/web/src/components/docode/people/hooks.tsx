@@ -1,7 +1,18 @@
 /** do-code: what the app's components ask the people store, one small hook or mark each. */
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { thisPage } from "../../../page";
-import { accessOf, inSidebar, isWatching, peopleState, reportViewing, startPeople, teamsOf, usePeople, type PeopleRoster, type ThreadAccess } from "./store";
+import {
+  accessOf,
+  inSidebar,
+  isWatching,
+  peopleState,
+  reportViewing,
+  startPeople,
+  teamsOf,
+  usePeople,
+  type PeopleRoster,
+  type ThreadAccess,
+} from "./store";
 import { threadRowsStore } from "../../../state/threadRows";
 
 // Replaced, never changed in place: what a component reads is the snapshot it was given.
@@ -89,7 +100,11 @@ export function usePeopleThreadAccess(threadId: string | null): ThreadAccess {
 
 /** The writer's name above their message, in a thread that more than one person may write in. */
 export function MessageAuthor({ messageId }: { messageId: string }) {
-  const known = useSyncExternalStore(subscribeAuthors, () => authors, () => authors);
+  const known = useSyncExternalStore(
+    subscribeAuthors,
+    () => authors,
+    () => authors,
+  );
   const people = usePeople();
   const author = known.get(messageId);
   useEffect(() => {
@@ -107,7 +122,9 @@ export function MessageAuthor({ messageId }: { messageId: string }) {
 }
 
 /** The sidebar's threads: the shell rows, less what this person's inbox leaves out. */
-export function usePeopleSidebarThreads<T extends { id: string }>(threads: ReadonlyArray<T>): ReadonlyArray<T> {
+export function usePeopleSidebarThreads<T extends { id: string }>(
+  threads: ReadonlyArray<T>,
+): ReadonlyArray<T> {
   // Presence, and a draft's choice, move no row: read apart, the compiler keeps the list the
   // same one until what decides it changes.
   const { ready, me, workspaces, threads: known } = usePeople();
@@ -122,7 +139,9 @@ export function usePeopleSidebarThreads<T extends { id: string }>(threads: Reado
  * A teammate's thread they only read is left out (where a new thread would work is offered
  * from these, and a teammate's computer is not theirs to send an agent to).
  */
-export function usePeopleOwnThreads<T extends { id: string }>(threads: ReadonlyArray<T>): ReadonlyArray<T> {
+export function usePeopleOwnThreads<T extends { id: string }>(
+  threads: ReadonlyArray<T>,
+): ReadonlyArray<T> {
   const { ready, me, workspaces, threads: known } = usePeople();
   const roster: PeopleRoster = { ready, me, workspaces, threads: known };
   if (!ready || teamsOf(roster).length === 0) return threads;
@@ -140,12 +159,26 @@ export function usePeopleReads(threadId: string): boolean {
  * its deletion are its writers'), and "Stop watching" when it is in their inbox by watching.
  */
 export const PEOPLE_STOP_WATCHING = "do-code-stop-watching";
-const WRITERS_ONLY = new Set(["rename", "regenerate-title", "archive", "delete", "new-thread-on-branch", "auto-settle:enabled", "auto-settle:disabled"]);
-export function peopleRowMenu<T extends { id: string; label: string }>(threadId: string, items: ReadonlyArray<T>): ReadonlyArray<T | { id: string; label: string }> {
+const WRITERS_ONLY = new Set([
+  "rename",
+  "regenerate-title",
+  "archive",
+  "delete",
+  "new-thread-on-branch",
+  "auto-settle:enabled",
+  "auto-settle:disabled",
+]);
+export function peopleRowMenu<T extends { id: string; label: string }>(
+  threadId: string,
+  items: ReadonlyArray<T>,
+): ReadonlyArray<T | { id: string; label: string }> {
   const people = peopleState();
   if (accessOf(people, threadId) !== "read") return items;
-  const kept: (T | { id: string; label: string })[] = items.filter((item) => !WRITERS_ONLY.has(item.id));
-  if (isWatching(people.threads.get(threadId))) kept.push({ id: PEOPLE_STOP_WATCHING, label: "Stop watching" });
+  const kept: (T | { id: string; label: string })[] = items.filter(
+    (item) => !WRITERS_ONLY.has(item.id),
+  );
+  if (isWatching(people.threads.get(threadId)))
+    kept.push({ id: PEOPLE_STOP_WATCHING, label: "Stop watching" });
   return kept;
 }
 
@@ -154,12 +187,20 @@ export function peopleRowMenu<T extends { id: string; label: string }>(threadId:
  * thread is in one hidden project, titled "No project"). The thread's working folder if it has
  * one, else the workspace it lives in.
  */
-export function peoplePlaceName(threadId: string | null, folder: string | null | undefined): string {
+export function peoplePlaceName(
+  threadId: string | null,
+  folder: string | null | undefined,
+): string {
   const people = peopleState();
-  const name = folder?.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
+  const name = folder
+    ?.replace(/[\\/]+$/, "")
+    .split(/[\\/]/)
+    .pop();
   if (name !== undefined && name !== "") return name;
   const thread = threadId === null ? undefined : people.threads.get(threadId);
-  return people.workspaces.find((workspace) => workspace.id === thread?.workspaceId)?.name ?? "Personal";
+  return (
+    people.workspaces.find((workspace) => workspace.id === thread?.workspaceId)?.name ?? "Personal"
+  );
 }
 
 /**
@@ -167,7 +208,10 @@ export function peoplePlaceName(threadId: string | null, folder: string | null |
  * teammate's, which the page keeps among its rows while it is open (`ThreadRows.open`).
  * "none": not ours to answer (the route's own redirect applies).
  */
-export function useTeammateThread(threadId: string | null, missing: boolean): "none" | "asking" | "no-access" {
+export function useTeammateThread(
+  threadId: string | null,
+  missing: boolean,
+): "none" | "asking" | "no-access" {
   const people = usePeople();
   const [answers, setAnswers] = useState<Record<string, "asking" | "opened" | "no-access">>({});
   useEffect(() => void startPeople(), []);
@@ -182,7 +226,8 @@ export function useTeammateThread(threadId: string | null, missing: boolean): "n
     }
     if (!people.ready || !teams || answer !== undefined) return;
     setAnswers((known) => ({ ...known, [threadId]: "asking" }));
-    const settle = (found: boolean) => setAnswers((known) => ({ ...known, [threadId]: found ? "opened" : "no-access" }));
+    const settle = (found: boolean) =>
+      setAnswers((known) => ({ ...known, [threadId]: found ? "opened" : "no-access" }));
     void threadRowsStore()
       .then((rows) => rows?.open(threadId) ?? false)
       .then(settle, () => settle(false));
@@ -195,9 +240,15 @@ export function useTeammateThread(threadId: string | null, missing: boolean): "n
 
 export function ThreadNoAccess() {
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-2 p-8 text-center" data-people-no-access="true">
+    <div
+      className="flex h-full flex-col items-center justify-center gap-2 p-8 text-center"
+      data-people-no-access="true"
+    >
       <h1 className="font-medium text-base">This thread is not here</h1>
-      <p className="max-w-sm text-muted-foreground text-sm">It was deleted, or it is private and you have not been added to it. Its owner can add you from Share.</p>
+      <p className="max-w-sm text-muted-foreground text-sm">
+        It was deleted, or it is private and you have not been added to it. Its owner can add you
+        from Share.
+      </p>
     </div>
   );
 }

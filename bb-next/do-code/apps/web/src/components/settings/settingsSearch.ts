@@ -4,7 +4,10 @@ import { DEFAULT_KEYBINDINGS } from "@do-code/shared/keybindings";
 import { commandLabel } from "./KeybindingsSettings.logic";
 
 export type SettingsPath =
-  "/settings/general" | "/settings/appearance" | "/settings/keybindings" | "/settings/archived";
+  | "/settings/general"
+  | "/settings/appearance"
+  | "/settings/keybindings"
+  | "/settings/archived";
 
 export interface SettingsSearchItem {
   readonly id: string;

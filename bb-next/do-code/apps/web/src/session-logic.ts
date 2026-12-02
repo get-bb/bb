@@ -51,7 +51,12 @@ export {
 } from "~/model/work-log/presentation";
 
 export type WorkLogToolLifecycleStatus =
-  "idle" | "inProgress" | "completed" | "failed" | "declined" | "stopped";
+  | "idle"
+  | "inProgress"
+  | "completed"
+  | "failed"
+  | "declined"
+  | "stopped";
 
 export interface WorkLogEntry {
   readonly questionAnswer?: import("@do-code/shared/types").UserInputAttachmentAnswerPayload;

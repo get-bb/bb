@@ -96,7 +96,11 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
     const clip = clipFrames({ from: bottom, to: bottom + travel }, edge);
     const animation = clone.animate(
       [
-        { opacity: entryProgress, transform: "translateY(0px)", ...(clip && { clipPath: clip[0] }) },
+        {
+          opacity: entryProgress,
+          transform: "translateY(0px)",
+          ...(clip && { clipPath: clip[0] }),
+        },
         { opacity: 0, transform: `translateY(${travel}px)`, ...(clip && { clipPath: clip[1] }) },
       ],
       motionTiming,

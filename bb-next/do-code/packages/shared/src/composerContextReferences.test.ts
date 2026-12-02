@@ -1,7 +1,16 @@
 import { type ComposerContextId } from "./types/index.ts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { collectComposerContextReferences, formatComposerContextHref, formatComposerContextReference, parseComposerContextHref, replaceComposerContextReferences, sanitizeComposerContextLabel, toComposerContextId, toKindScopedComposerContextId } from "./composerContextReferences.ts";
+import {
+  collectComposerContextReferences,
+  formatComposerContextHref,
+  formatComposerContextReference,
+  parseComposerContextHref,
+  replaceComposerContextReferences,
+  sanitizeComposerContextLabel,
+  toComposerContextId,
+  toKindScopedComposerContextId,
+} from "./composerContextReferences.ts";
 
 const ctx = (value: string) => value as ComposerContextId;
 

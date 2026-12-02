@@ -97,7 +97,8 @@ export function createAtomCommandScheduler(): AtomCommandScheduler {
       const state = stateFor(registry);
       if (concurrency.mode === "singleFlight") {
         const existing = state.singleFlight.get(key) as
-          Promise<AtomCommandResult<A, E>> | undefined;
+          | Promise<AtomCommandResult<A, E>>
+          | undefined;
         if (existing !== undefined) {
           return existing;
         }

@@ -1,1 +1,88 @@
-{"numTotalTestSuites":2,"numPassedTestSuites":0,"numFailedTestSuites":2,"numPendingTestSuites":0,"numTotalTests":4,"numPassedTests":2,"numFailedTests":2,"numPendingTests":0,"numTodoTests":0,"snapshot":{"added":0,"failure":false,"filesAdded":0,"filesRemoved":0,"filesRemovedList":[],"filesUnmatched":0,"filesUpdated":0,"matched":0,"total":0,"unchecked":0,"uncheckedKeysByFile":[],"unmatched":0,"updated":0,"didUpdate":false},"startTime":1796238515272,"success":false,"testResults":[{"assertionResults":[{"ancestorTitles":["the backend's operations, by their old doors"],"fullName":"the backend's operations, by their old doors names an operation by its door, with the path's parameters, the query and the body","status":"passed","title":"names an operation by its door, with the path's parameters, the query and the body","duration":2.8606040000000235,"failureMessages":[],"meta":{},"tags":[],"benchmarks":[]},{"ancestorTitles":["the backend's operations, by their old doors"],"fullName":"the backend's operations, by their old doors calls the operation and gives back its answer","status":"passed","title":"calls the operation and gives back its answer","duration":0.7527749999999855,"failureMessages":[],"meta":{},"tags":[],"benchmarks":[]},{"ancestorTitles":["the backend's operations, by their old doors"],"fullName":"the backend's operations, by their old doors turns a refusal into an ApiError with the backend's message, code and status","status":"failed","title":"turns a refusal into an ApiError with the backend's message, code and status","duration":2.69118899999998,"failureMessages":["Error: Only an admin may do this\n    at /home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/do-code/apps/web/src/components/docode/api.test.ts:37:13\n    at Mock (file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/spy.BO0hTE3G.js:377:25)\n    at file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:3381:20\n    at new Promise (<anonymous>)\n    at runWithTimeout (file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:3339:10)\n    at file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:3909:35\n    at run (file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:1400:20)\n    at limiterFn (file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:1410:59)\n    at callCleanupHooks (file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:3909:9)\n    at file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:4006:67"],"meta":{},"tags":[],"benchmarks":[]},{"ancestorTitles":["the backend's operations, by their old doors"],"fullName":"the backend's operations, by their old doors says the server could not be reached when the backend was not","status":"failed","title":"says the server could not be reached when the backend was not","duration":1.1854079999999954,"failureMessages":["Error: Do Code's server cannot be reached.\n    at /home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/do-code/apps/web/src/components/docode/api.test.ts:46:13\n    at Mock (file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/spy.BO0hTE3G.js:377:25)\n    at file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:3381:20\n    at new Promise (<anonymous>)\n    at runWithTimeout (file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:3339:10)\n    at file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:3909:35\n    at run (file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:1400:20)\n    at limiterFn (file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:1410:59)\n    at callCleanupHooks (file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:3909:9)\n    at file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:4006:67"],"meta":{},"tags":[],"benchmarks":[]}],"startTime":1796238515512,"endTime":1796238515520.1853,"status":"failed","message":"","name":"/home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/do-code/apps/web/src/components/docode/api.test.ts"}]}
+{
+  "numTotalTestSuites": 2,
+  "numPassedTestSuites": 0,
+  "numFailedTestSuites": 2,
+  "numPendingTestSuites": 0,
+  "numTotalTests": 4,
+  "numPassedTests": 2,
+  "numFailedTests": 2,
+  "numPendingTests": 0,
+  "numTodoTests": 0,
+  "snapshot": {
+    "added": 0,
+    "failure": false,
+    "filesAdded": 0,
+    "filesRemoved": 0,
+    "filesRemovedList": [],
+    "filesUnmatched": 0,
+    "filesUpdated": 0,
+    "matched": 0,
+    "total": 0,
+    "unchecked": 0,
+    "uncheckedKeysByFile": [],
+    "unmatched": 0,
+    "updated": 0,
+    "didUpdate": false
+  },
+  "startTime": 1796238515272,
+  "success": false,
+  "testResults": [
+    {
+      "assertionResults": [
+        {
+          "ancestorTitles": ["the backend's operations, by their old doors"],
+          "fullName": "the backend's operations, by their old doors names an operation by its door, with the path's parameters, the query and the body",
+          "status": "passed",
+          "title": "names an operation by its door, with the path's parameters, the query and the body",
+          "duration": 2.8606040000000235,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": ["the backend's operations, by their old doors"],
+          "fullName": "the backend's operations, by their old doors calls the operation and gives back its answer",
+          "status": "passed",
+          "title": "calls the operation and gives back its answer",
+          "duration": 0.7527749999999855,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": ["the backend's operations, by their old doors"],
+          "fullName": "the backend's operations, by their old doors turns a refusal into an ApiError with the backend's message, code and status",
+          "status": "failed",
+          "title": "turns a refusal into an ApiError with the backend's message, code and status",
+          "duration": 2.69118899999998,
+          "failureMessages": [
+            "Error: Only an admin may do this\n    at /home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/do-code/apps/web/src/components/docode/api.test.ts:37:13\n    at Mock (file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/spy.BO0hTE3G.js:377:25)\n    at file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:3381:20\n    at new Promise (<anonymous>)\n    at runWithTimeout (file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:3339:10)\n    at file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:3909:35\n    at run (file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:1400:20)\n    at limiterFn (file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:1410:59)\n    at callCleanupHooks (file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:3909:9)\n    at file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:4006:67"
+          ],
+          "meta": {},
+          "tags": [],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": ["the backend's operations, by their old doors"],
+          "fullName": "the backend's operations, by their old doors says the server could not be reached when the backend was not",
+          "status": "failed",
+          "title": "says the server could not be reached when the backend was not",
+          "duration": 1.1854079999999954,
+          "failureMessages": [
+            "Error: Do Code's server cannot be reached.\n    at /home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/do-code/apps/web/src/components/docode/api.test.ts:46:13\n    at Mock (file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/spy.BO0hTE3G.js:377:25)\n    at file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:3381:20\n    at new Promise (<anonymous>)\n    at runWithTimeout (file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:3339:10)\n    at file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:3909:35\n    at run (file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:1400:20)\n    at limiterFn (file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:1410:59)\n    at callCleanupHooks (file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:3909:9)\n    at file:///home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/node_modules/.pnpm/vitest@5.1.1_@opentelemetry+api@1.10.0_@types+node@24.19.4_@vitest+browser-playwright@5_a619b8d347084dd39e162ac9eb5ca9ed/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:4006:67"
+          ],
+          "meta": {},
+          "tags": [],
+          "benchmarks": []
+        }
+      ],
+      "startTime": 1796238515512,
+      "endTime": 1796238515520.1853,
+      "status": "failed",
+      "message": "",
+      "name": "/home/sawyer/worktrees/bb/bb-next-do-code-web/bb-next/do-code/apps/web/src/components/docode/api.test.ts"
+    }
+  ]
+}

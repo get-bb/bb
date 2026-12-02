@@ -45,7 +45,9 @@ export async function needThreadPanels(): Promise<Panels> {
 }
 
 /** Work with the page's panels as an Effect, failing with the panels' own error. */
-export const withThreadPanels = <A>(work: (panels: Panels) => Promise<A>): Effect.Effect<A, Error> =>
+export const withThreadPanels = <A>(
+  work: (panels: Panels) => Promise<A>,
+): Effect.Effect<A, Error> =>
   Effect.tryPromise({
     try: async () => work(await needThreadPanels()),
     catch: (error) => (error instanceof Error ? error : new Error(String(error))),

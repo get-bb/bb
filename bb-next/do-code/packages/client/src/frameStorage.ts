@@ -13,29 +13,29 @@
 
 /** A `Storage` that keeps its items in a map, for as long as the page lives. */
 function memoryStorage(): Storage {
-  const items = new Map<string, string>()
+  const items = new Map<string, string>();
   return {
     get length() {
-      return items.size
+      return items.size;
     },
     clear: () => items.clear(),
     getItem: (key) => items.get(String(key)) ?? null,
     key: (index) => [...items.keys()][index] ?? null,
     removeItem: (key) => void items.delete(String(key)),
     setItem: (key, value) => void items.set(String(key), String(value)),
-  }
+  };
 }
 
-const kept = memoryStorage()
+const kept = memoryStorage();
 /** Where a test keeps the items instead (`keepFrameStorageInForTests`). */
-const TEST_BACKING = Symbol.for("do-code:frame-storage-for-tests")
+const TEST_BACKING = Symbol.for("do-code:frame-storage-for-tests");
 /**
  * Where the items are, each time one is asked for: the memory above, or a test's stand-in. The
  * stand-in is looked for on the global object, so that a test that loads the app's modules
  * afresh (`vi.resetModules`) still reaches it.
  */
 const backing = (): Storage =>
-  (globalThis as { [TEST_BACKING]?: () => Storage })[TEST_BACKING]?.() ?? kept
+  (globalThis as { [TEST_BACKING]?: () => Storage })[TEST_BACKING]?.() ?? kept;
 
 /**
  * What the page keeps, where it kept it in `localStorage` (and `sessionStorage`) before: a
@@ -43,19 +43,19 @@ const backing = (): Storage =>
  */
 export const frameStorage: Storage = {
   get length() {
-    return backing().length
+    return backing().length;
   },
   clear: () => backing().clear(),
   getItem: (key) => backing().getItem(key),
   key: (index) => backing().key(index),
   removeItem: (key) => backing().removeItem(key),
   setItem: (key, value) => backing().setItem(key, value),
-}
+};
 
 /**
  * For tests: keep items in the storage `resolve` answers, asked each time (a test that stands a
  * `localStorage` in for the window's drives the code that reads `frameStorage` with it).
  */
 export function keepFrameStorageInForTests(resolve: () => Storage): void {
-  ;(globalThis as { [TEST_BACKING]?: () => Storage })[TEST_BACKING] = resolve
+  (globalThis as { [TEST_BACKING]?: () => Storage })[TEST_BACKING] = resolve;
 }

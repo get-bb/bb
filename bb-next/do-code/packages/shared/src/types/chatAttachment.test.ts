@@ -7,7 +7,6 @@ import {
   ChatAttachment,
   isProviderSendTurnSupportedImageMimeType,
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
-
 } from "./chatAttachment.ts";
 
 const decodeAttachment = Schema.decodeUnknownEffect(ChatAttachment);

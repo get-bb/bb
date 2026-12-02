@@ -48,8 +48,7 @@ export function formatSubagentDisplayTitle(title: string): string {
 /** Where a sub-thread works, where that is not where its parent does. */
 export function resolveSubagentWorkspace(input: {
   readonly parentThread?: Pick<EnvironmentThreadShell, "worktreePath"> | null | undefined;
-  readonly childThread?:
-    Pick<EnvironmentThreadShell, "branch" | "worktreePath"> | null | undefined;
+  readonly childThread?: Pick<EnvironmentThreadShell, "branch" | "worktreePath"> | null | undefined;
   readonly parentProject?: Pick<OrchestrationProjectShell, "workspaceRoot"> | null | undefined;
   readonly childProject?: Pick<OrchestrationProjectShell, "workspaceRoot"> | null | undefined;
 }) {

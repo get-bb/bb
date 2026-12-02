@@ -2,4 +2,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { WorkspaceCredentialsSettings } from "../components/docode/WorkspaceCredentialsSettings";
 
-export const Route = createFileRoute("/settings/workspace-credentials")({ component: WorkspaceCredentialsSettings });
+export const Route = createFileRoute("/settings/workspace-credentials")({
+  component: WorkspaceCredentialsSettings,
+});

@@ -105,7 +105,6 @@ const browserTestProject = {
   },
 } satisfies TestProjectInlineConfiguration;
 
-
 // Brotli quality 5 keeps encode time in the hundreds of ms; the default
 // (quality 11) would trade the transfer stall for an equally long encode stall.
 function devCompressionPlugin(): Plugin {

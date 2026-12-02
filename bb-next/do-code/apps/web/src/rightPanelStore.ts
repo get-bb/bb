@@ -88,7 +88,8 @@ interface RightPanelStoreState {
   openProactive: (
     ref: ScopedThreadRef,
     request:
-      Extract<RightPanelSurface, { kind: "pull-requests" }> | { kind: "diff"; turnId: RunId },
+      | Extract<RightPanelSurface, { kind: "pull-requests" }>
+      | { kind: "diff"; turnId: RunId },
     expectedUserActionRevision: number,
     activateExisting?: boolean,
   ) => boolean;
@@ -943,9 +944,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
     {
       name: RIGHT_PANEL_STORAGE_KEY,
       version: RIGHT_PANEL_STORAGE_VERSION,
-      storage: createJSONStorage(() =>
-        resolveStorage(frameStorage),
-      ),
+      storage: createJSONStorage(() => resolveStorage(frameStorage)),
       partialize: (state) => ({
         byThreadKey: Object.fromEntries(
           Object.entries(state.byThreadKey).filter(

@@ -81,7 +81,8 @@ export type DraftId = typeof DraftId.Type;
 const COMPOSER_PERSIST_DEBOUNCE_MS = 300;
 
 type ComposerPersistState =
-  { capturedState: ComposerDraftStoreState } | PersistedComposerDraftStoreState;
+  | { capturedState: ComposerDraftStoreState }
+  | PersistedComposerDraftStoreState;
 
 const composerDebouncedStorage = createDeferredStorage<StorageValue<ComposerPersistState>>(
   frameStorage,
@@ -1363,9 +1364,9 @@ export function partializeComposerDraftStoreState(
         ? {
             previewAnnotations: draft.previewAnnotations.map(
               (annotation) =>
-                (({
-                  ...annotation
-                }) as DeepMutable<PreviewAnnotationPayload>),
+                ({
+                  ...annotation,
+                }) as DeepMutable<PreviewAnnotationPayload>,
             ),
           }
         : {}),

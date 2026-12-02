@@ -4,7 +4,8 @@ import type {
 } from "@do-code/shared/types";
 
 export type CheckpointDiffResult =
-  OrchestrationGetTurnDiffResult | OrchestrationGetFullThreadDiffResult;
+  | OrchestrationGetTurnDiffResult
+  | OrchestrationGetFullThreadDiffResult;
 
 export interface CheckpointDiffState {
   readonly data: CheckpointDiffResult | null;

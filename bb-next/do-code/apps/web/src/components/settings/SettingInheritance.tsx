@@ -59,7 +59,11 @@ export function settingInheritanceLayers(
 }
 
 export type SettingInheritanceState =
-  "default" | "environment" | "inherited" | "overridden" | "mixed";
+  | "default"
+  | "environment"
+  | "inherited"
+  | "overridden"
+  | "mixed";
 
 export function SettingInheritance({
   state,

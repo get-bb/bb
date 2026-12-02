@@ -4,9 +4,24 @@ const { addableKinds, chosenSandbox, sandboxChoices, startsForAThread } =
   await import("./MachinesModel");
 type MachineKind = import("./MachinesModel").MachineKind;
 
-const DIRECT = { provision: "api", lifecycle: "managed", state: "blank", transport: "direct" } as const;
-const LINKED = { provision: "api", lifecycle: "managed", state: "blank", transport: "link" } as const;
-const OWN = { provision: "enrolled", lifecycle: "external", state: "lived-in", transport: "link" } as const;
+const DIRECT = {
+  provision: "api",
+  lifecycle: "managed",
+  state: "blank",
+  transport: "direct",
+} as const;
+const LINKED = {
+  provision: "api",
+  lifecycle: "managed",
+  state: "blank",
+  transport: "link",
+} as const;
+const OWN = {
+  provision: "enrolled",
+  lifecycle: "external",
+  state: "lived-in",
+  transport: "link",
+} as const;
 
 const shell: MachineKind = {
   id: "just-bash",

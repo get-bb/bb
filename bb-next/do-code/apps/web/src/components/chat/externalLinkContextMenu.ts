@@ -1,7 +1,10 @@
 import type { ContextMenuItem } from "@do-code/shared/types";
 
 export type ExternalLinkContextMenuAction =
-  "open-external" | "copy-link" | "link-to-thread" | "unlink-from-thread";
+  | "open-external"
+  | "copy-link"
+  | "link-to-thread"
+  | "unlink-from-thread";
 
 export type ExternalLinkContextMenuFailureOperation =
   | "show-link-context-menu"

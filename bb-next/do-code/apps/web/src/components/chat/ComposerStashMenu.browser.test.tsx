@@ -32,7 +32,9 @@ function Composer({ dialog = false }: { dialog?: boolean }) {
         <button type="button" onClick={() => setAnswer("Continue")}>
           Continue
         </button>
-        <p role="status" aria-label="Answer">{answer ? `Selected: ${answer}` : "Choose an answer"}</p>
+        <p role="status" aria-label="Answer">
+          {answer ? `Selected: ${answer}` : "Choose an answer"}
+        </p>
       </form>
       <input aria-label="Search threads" />
       <button onClick={() => setOpen(true)}>Open stash</button>
@@ -100,7 +102,9 @@ it("leaves dialog, unrelated input and question button shortcuts alone while the
 
   await focus(page.getByRole("button", { name: "Continue", exact: true }).element());
   await press("{Enter}");
-  expect(page.getByRole("status", { name: "Answer" }).element().textContent).toBe("Selected: Continue");
+  expect(page.getByRole("status", { name: "Answer" }).element().textContent).toBe(
+    "Selected: Continue",
+  );
   expect(stash().element().textContent).toContain("first prompt");
   expect(stash().element().textContent).toContain("second prompt");
   await press("{Control>}{Backspace}{/Control}{Meta>}{Backspace}{/Meta}");

@@ -158,7 +158,9 @@ export function ThreadSourceControl(props: {
             data-thread-detail="changes"
           >
             <FileDiffIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} aria-hidden />
-            <span className={cn("min-w-0 flex-1 truncate text-left", THREAD_DETAILS_PANEL_LABEL_CLASS)}>
+            <span
+              className={cn("min-w-0 flex-1 truncate text-left", THREAD_DETAILS_PANEL_LABEL_CLASS)}
+            >
               Changes
             </span>
             <span

@@ -105,9 +105,7 @@ export const useClosedViewStore = create<ClosedViewStoreState>()(
     }),
     {
       name: "do-code:closed-views:v2",
-      storage: createJSONStorage(() =>
-        resolveStorage(frameStorage),
-      ),
+      storage: createJSONStorage(() => resolveStorage(frameStorage)),
       version: 2,
       migrate: (persisted) => {
         const entries = (persisted as Partial<Pick<ClosedViewStoreState, "entries">> | null)

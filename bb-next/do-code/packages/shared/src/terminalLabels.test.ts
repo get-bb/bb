@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
 
-
 import { getTerminalLabel, nextTerminalId, resolveTerminalSessionLabel } from "./terminalLabels.ts";
 
 const DEFAULT_TERMINAL_ID = "term-1";

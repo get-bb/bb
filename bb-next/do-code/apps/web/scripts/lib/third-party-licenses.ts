@@ -912,10 +912,7 @@ async function customEntries(
   allowMissingGeneratedNotices: boolean,
 ): Promise<ReadonlyArray<ThirdPartyLicenseEntry>> {
   const deviceToolVersions: unknown = JSON.parse(
-    await NodeFSP.readFile(
-      new URL("./deviceToolVersions.json", import.meta.url),
-      "utf8",
-    ),
+    await NodeFSP.readFile(new URL("./deviceToolVersions.json", import.meta.url), "utf8"),
   );
   if (!isRecord(deviceToolVersions)) throw new Error("Device tool versions must be an object.");
   const entries = await Promise.all(

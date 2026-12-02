@@ -1,9 +1,16 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { filePreviewKind, decodeFilePreviewText, FILE_TEXT_PREVIEW_MAX_BYTES, isWorkspaceAudioPreviewPath, isWorkspaceImagePreviewPath, isWorkspaceVideoPreviewPath, mediaKindFromPath } from "./filePreview.ts";
+import {
+  filePreviewKind,
+  decodeFilePreviewText,
+  FILE_TEXT_PREVIEW_MAX_BYTES,
+  isWorkspaceAudioPreviewPath,
+  isWorkspaceImagePreviewPath,
+  isWorkspaceVideoPreviewPath,
+  mediaKindFromPath,
+} from "./filePreview.ts";
 
 describe("workspace file previews", () => {
-
   it.each([
     "icon.png",
     "photo.JPEG",

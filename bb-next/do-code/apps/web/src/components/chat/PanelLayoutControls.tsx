@@ -48,10 +48,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
   onToggleRightPanel,
 }: PanelLayoutControlsProps) {
   return (
-    <div
-      className="flex h-full shrink-0 items-center gap-1"
-      data-panel-layout-controls
-    >
+    <div className="flex h-full shrink-0 items-center gap-1" data-panel-layout-controls>
       {showThreadPanelControl ? (
         <ToggleButton
           isIconOnly

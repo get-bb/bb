@@ -47,7 +47,9 @@ describe("injectHtmlRenderBootstrap", () => {
       const fragment = `<${tag}><head><meta name="viewport"></head></${tag}>`;
       const injected = injectHtmlRenderBootstrap(fragment);
       expect(injected.startsWith("<!doctype html><head>")).toBe(true);
-      expect(injected.indexOf('<style id="do-code-theme">')).toBeLessThan(injected.indexOf(`<${tag}>`));
+      expect(injected.indexOf('<style id="do-code-theme">')).toBeLessThan(
+        injected.indexOf(`<${tag}>`),
+      );
       expect(injected).toContain('<meta name="viewport" content="width=device-width');
       expect(injected.endsWith(fragment)).toBe(true);
     },
@@ -59,7 +61,9 @@ describe("injectHtmlRenderBootstrap", () => {
   ])("keeps the bootstrap outside inert template content: %s", (fragment) => {
     const injected = injectHtmlRenderBootstrap(fragment);
     expect(injected.startsWith("<!doctype html><head>")).toBe(true);
-    expect(injected.indexOf('<style id="do-code-theme">')).toBeLessThan(injected.indexOf("<template>"));
+    expect(injected.indexOf('<style id="do-code-theme">')).toBeLessThan(
+      injected.indexOf("<template>"),
+    );
     expect(injected).toContain('<meta name="viewport" content="width=device-width');
     expect(injected.endsWith(fragment)).toBe(true);
   });
@@ -215,18 +219,21 @@ describe("htmlRenderTheme status colors", () => {
   it.each([
     ["light", DEFAULT_LIGHT_THEME_COLORS],
     ["dark", DEFAULT_DARK_THEME_COLORS],
-  ] as const)("keeps success and info text readable on its backgrounds in %s", (appearance, colors) => {
-    const variables = htmlRenderTheme(colors, appearance).variables;
-    for (const status of ["success", "info"]) {
-      const foreground = variables[`--${status}-foreground`]!;
-      for (const background of [`--${status}-surface`, "--background", "--card"]) {
-        expect(
-          contrastRatio(foreground, variables[background]!),
-          `--${status}-foreground on ${background}`,
-        ).toBeGreaterThanOrEqual(4.5);
+  ] as const)(
+    "keeps success and info text readable on its backgrounds in %s",
+    (appearance, colors) => {
+      const variables = htmlRenderTheme(colors, appearance).variables;
+      for (const status of ["success", "info"]) {
+        const foreground = variables[`--${status}-foreground`]!;
+        for (const background of [`--${status}-surface`, "--background", "--card"]) {
+          expect(
+            contrastRatio(foreground, variables[background]!),
+            `--${status}-foreground on ${background}`,
+          ).toBeGreaterThanOrEqual(4.5);
+        }
       }
-    }
-  });
+    },
+  );
 });
 
 describe("readHtmlRenderReference", () => {

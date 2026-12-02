@@ -2,4 +2,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { WorkspaceModelsSettings } from "../components/docode/WorkspaceModelsSettings";
 
-export const Route = createFileRoute("/settings/workspace-models")({ component: WorkspaceModelsSettings });
+export const Route = createFileRoute("/settings/workspace-models")({
+  component: WorkspaceModelsSettings,
+});

@@ -8,7 +8,7 @@ import {
   type ChatMessage,
   type ThreadEvent,
   type ThreadState,
-} from "@do-code/protocol"
+} from "@do-code/protocol";
 
 /**
  * A thread's events from a snapshot on, as this person: a runtime gives this (in the page, the
@@ -19,7 +19,7 @@ import {
 export type ThreadEvents = (
   threadId: string,
   signal: AbortSignal,
-) => Promise<AsyncIterable<ThreadEvent> | { status: number }>
+) => Promise<AsyncIterable<ThreadEvent> | { status: number }>;
 
 /**
  * `empty`: nothing is known of the thread yet. `cached`: what was kept of it (from an earlier
@@ -27,7 +27,7 @@ export type ThreadEvents = (
  * `live`: its socket gave a snapshot, and the page hears every change. `gone`: it is not there,
  * or not this person's to read.
  */
-export type ThreadFollowStatus = "empty" | "cached" | "live" | "gone"
+export type ThreadFollowStatus = "empty" | "cached" | "live" | "gone";
 
 /**
  * What a thread said before its state begins: its context was compacted or started over, and
@@ -35,60 +35,60 @@ export type ThreadFollowStatus = "empty" | "cached" | "live" | "gone"
  * oldest first within it; `pages` is oldest page first.
  */
 export type ThreadPast = {
-  readonly pages: readonly (readonly ChatMessage[])[]
+  readonly pages: readonly (readonly ChatMessage[])[];
   /** There is more to read (or the state begins with its past and none was read yet). */
-  readonly more: boolean
-  readonly loading: boolean
-  readonly error: string | null
-}
+  readonly more: boolean;
+  readonly loading: boolean;
+  readonly error: string | null;
+};
 
 export type ThreadView = {
-  readonly state: ThreadState | undefined
-  readonly status: ThreadFollowStatus
+  readonly state: ThreadState | undefined;
+  readonly status: ThreadFollowStatus;
   /** Why the thread could not be read, while it could not; null otherwise. */
-  readonly error: string | null
-  readonly past: ThreadPast
-}
+  readonly error: string | null;
+  readonly past: ThreadPast;
+};
 
 /** Where the last state of a thread at rest is kept between visits. */
 export type ThreadStorage = {
-  load(threadId: string): Promise<ThreadState | undefined>
-  save(threadId: string, state: ThreadState): void
-  remove(threadId: string): void
-}
+  load(threadId: string): Promise<ThreadState | undefined>;
+  save(threadId: string, state: ThreadState): void;
+  remove(threadId: string): void;
+};
 
 export type ThreadsOptions = {
   /** Call an operation of the gateway as the person (`POST /api/v1/ops/<op>`). */
-  call(op: string, input: Record<string, unknown>): Promise<unknown>
+  call(op: string, input: Record<string, unknown>): Promise<unknown>;
   /** The status a refused call was answered with; undefined for one that got no answer at all. */
-  statusOf(error: unknown): number | undefined
-  events: ThreadEvents
-  storage?: ThreadStorage
+  statusOf(error: unknown): number | undefined;
+  events: ThreadEvents;
+  storage?: ThreadStorage;
   /** Told when a thread's stream ended because the person may no longer read it. */
-  closed?(threadId: string): void
+  closed?(threadId: string): void;
   /** How long a thread nobody follows is kept in memory, to be shown at once when it is opened again. */
-  keepMs?: number
-  retryMinMs?: number
-  retryMaxMs?: number
-}
+  keepMs?: number;
+  retryMinMs?: number;
+  retryMaxMs?: number;
+};
 
 /**
  * Told the thread's view whenever it changes, and the event that changed it where one did (a
  * view that changed by itself, a page of its past or a status, has none).
  */
-export type ThreadListener = (view: ThreadView, event: ThreadEvent | undefined) => void
+export type ThreadListener = (view: ThreadView, event: ThreadEvent | undefined) => void;
 
-export type LoadPastResult = "loaded" | "noop" | "busy" | { error: string }
+export type LoadPastResult = "loaded" | "noop" | "busy" | { error: string };
 
-const KEEP_MS = 5 * 60_000
-const RETRY_MIN_MS = 500
-const RETRY_MAX_MS = 15_000
+const KEEP_MS = 5 * 60_000;
+const RETRY_MIN_MS = 500;
+const RETRY_MAX_MS = 15_000;
 /** How long after a thread at rest last changed it is kept in storage. */
-const STORE_AFTER_MS = 1_000
+const STORE_AFTER_MS = 1_000;
 /** How many of the backend's pages one page of the past reads at most, to find one. */
-const PAST_READS = 10
+const PAST_READS = 10;
 
-const NO_PAST: ThreadPast = { pages: [], more: false, loading: false, error: null }
+const NO_PAST: ThreadPast = { pages: [], more: false, loading: false, error: null };
 
 /**
  * Whether the thread said more than its state holds: its context was compacted or started over,
@@ -96,20 +96,21 @@ const NO_PAST: ThreadPast = { pages: [], more: false, loading: false, error: nul
  * that says so.
  */
 export function hasPast(state: Pick<ThreadState, "messages">): boolean {
-  const first = state.messages[0]
+  const first = state.messages[0];
   return (
     first?.role === "notice" &&
     first.parts.some(
       (part) => part.type === "notice" && (part.kind === "compaction" || part.kind === "reset"),
     )
-  )
+  );
 }
 
 /** What names the past a state begins with: its first message, where it has one. */
 /** The longest a command's own text is shown as its name: past it the strip's Stop would be pushed under it. */
-const COMMAND_LABEL_CHARS = 48
-const DESCRIPTION_LABEL_CHARS = 80
-const cut = (text: string, chars: number) => (text.length > chars ? `${text.slice(0, chars - 1).trimEnd()}…` : text)
+const COMMAND_LABEL_CHARS = 48;
+const DESCRIPTION_LABEL_CHARS = 80;
+const cut = (text: string, chars: number) =>
+  text.length > chars ? `${text.slice(0, chars - 1).trimEnd()}…` : text;
 
 /**
  * The commands a thread left running in the background and that are still running. The
@@ -118,61 +119,67 @@ const cut = (text: string, chars: number) => (text.length > chars ? `${text.slic
  * agent said it does. `label` is what a person is shown: those few words, or without them the
  * start of the command.
  */
-export function runningCommandsOf(state: Pick<ThreadState, "resources">): { jobId: string; label: string }[] {
+export function runningCommandsOf(
+  state: Pick<ThreadState, "resources">,
+): { jobId: string; label: string }[] {
   return (state.resources ?? []).flatMap((one) => {
-    if (one.kind !== "command") return []
-    const data = one.data as { jobId?: unknown; description?: unknown } | null
-    const status = (one.state as { status?: unknown } | null | undefined)?.status
-    if (typeof data?.jobId !== "string" || status !== "running") return []
-    const described = typeof data.description === "string" ? data.description.replace(/\s+/g, " ").trim() : ""
-    const label = described === "" ? cut(one.title.replace(/\s+/g, " ").trim(), COMMAND_LABEL_CHARS) : cut(described, DESCRIPTION_LABEL_CHARS)
-    return [{ jobId: data.jobId, label }]
-  })
+    if (one.kind !== "command") return [];
+    const data = one.data as { jobId?: unknown; description?: unknown } | null;
+    const status = (one.state as { status?: unknown } | null | undefined)?.status;
+    if (typeof data?.jobId !== "string" || status !== "running") return [];
+    const described =
+      typeof data.description === "string" ? data.description.replace(/\s+/g, " ").trim() : "";
+    const label =
+      described === ""
+        ? cut(one.title.replace(/\s+/g, " ").trim(), COMMAND_LABEL_CHARS)
+        : cut(described, DESCRIPTION_LABEL_CHARS);
+    return [{ jobId: data.jobId, label }];
+  });
 }
 
 const pastKeyOf = (state: ThreadState | undefined): string =>
-  state !== undefined && hasPast(state) ? state.messages[0]!.id : ""
+  state !== undefined && hasPast(state) ? state.messages[0]!.id : "";
 
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
-    if (signal.aborted) return resolve()
-    const timer = setTimeout(done, ms)
+    if (signal.aborted) return resolve();
+    const timer = setTimeout(done, ms);
     function done() {
-      clearTimeout(timer)
-      signal.removeEventListener("abort", done)
-      resolve()
+      clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve();
     }
-    signal.addEventListener("abort", done, { once: true })
-  })
+    signal.addEventListener("abort", done, { once: true });
+  });
 
 const sentence = (error: unknown, fallback: string) =>
-  error instanceof Error && error.message.trim() !== "" ? error.message : fallback
+  error instanceof Error && error.message.trim() !== "" ? error.message : fallback;
 
 type Entry = {
-  view: ThreadView
-  listeners: Set<ThreadListener>
+  view: ThreadView;
+  listeners: Set<ThreadListener>;
   /** The socket being followed, while anyone follows the thread. */
-  abort: AbortController | undefined
-  keep: ReturnType<typeof setTimeout> | undefined
-  store: ReturnType<typeof setTimeout> | undefined
+  abort: AbortController | undefined;
+  keep: ReturnType<typeof setTimeout> | undefined;
+  store: ReturnType<typeof setTimeout> | undefined;
   /** Where the next page of the past begins (`threads.history`'s `before`); undefined: its newest. */
-  before: string | undefined
-  pastKey: string
+  before: string | undefined;
+  pastKey: string;
   /** Read from storage, once, for a thread first seen with nothing of it in memory. */
-  loading: Promise<void> | undefined
-}
+  loading: Promise<void> | undefined;
+};
 
-export type Threads = ReturnType<typeof createThreads>
+export type Threads = ReturnType<typeof createThreads>;
 
 export function createThreads(options: ThreadsOptions) {
-  const entries = new Map<string, Entry>()
-  const keepMs = options.keepMs ?? KEEP_MS
-  const retryMin = options.retryMinMs ?? RETRY_MIN_MS
-  const retryMax = options.retryMaxMs ?? RETRY_MAX_MS
-  let closed = false
+  const entries = new Map<string, Entry>();
+  const keepMs = options.keepMs ?? KEEP_MS;
+  const retryMin = options.retryMinMs ?? RETRY_MIN_MS;
+  const retryMax = options.retryMaxMs ?? RETRY_MAX_MS;
+  let closed = false;
 
   const entryOf = (threadId: string): Entry => {
-    let entry = entries.get(threadId)
+    let entry = entries.get(threadId);
     if (entry === undefined) {
       entry = {
         view: { state: undefined, status: "empty", error: null, past: NO_PAST },
@@ -183,139 +190,139 @@ export function createThreads(options: ThreadsOptions) {
         before: undefined,
         pastKey: "",
         loading: undefined,
-      }
-      entries.set(threadId, entry)
+      };
+      entries.set(threadId, entry);
     }
-    return entry
-  }
+    return entry;
+  };
 
   const tell = (entry: Entry, event: ThreadEvent | undefined) => {
-    for (const listener of [...entry.listeners]) listener(entry.view, event)
-  }
+    for (const listener of [...entry.listeners]) listener(entry.view, event);
+  };
 
   /** A new view, with its past started over where the state's past is another. */
   const setView = (entry: Entry, view: Partial<ThreadView>, event?: ThreadEvent) => {
-    let next: ThreadView = { ...entry.view, ...view }
-    const key = pastKeyOf(next.state)
+    let next: ThreadView = { ...entry.view, ...view };
+    const key = pastKeyOf(next.state);
     if (key !== entry.pastKey) {
-      entry.pastKey = key
-      entry.before = undefined
-      next = { ...next, past: key === "" ? NO_PAST : { ...NO_PAST, more: true } }
+      entry.pastKey = key;
+      entry.before = undefined;
+      next = { ...next, past: key === "" ? NO_PAST : { ...NO_PAST, more: true } };
     }
-    entry.view = next
-    tell(entry, event)
-  }
+    entry.view = next;
+    tell(entry, event);
+  };
 
   /** Keep the state of a thread at rest, a moment after it last changed. */
   const keepStored = (threadId: string, entry: Entry) => {
-    if (options.storage === undefined) return
-    clearTimeout(entry.store)
+    if (options.storage === undefined) return;
+    clearTimeout(entry.store);
     entry.store = setTimeout(() => {
-      entry.store = undefined
-      const { state, status } = entry.view
-      if (state === undefined || status !== "live" || state.busy) return
-      options.storage?.save(threadId, state)
-    }, STORE_AFTER_MS)
-  }
+      entry.store = undefined;
+      const { state, status } = entry.view;
+      if (state === undefined || status !== "live" || state.busy) return;
+      options.storage?.save(threadId, state);
+    }, STORE_AFTER_MS);
+  };
 
   /** Read what storage kept of a thread, where nothing of it is held yet. */
   const loadStored = (threadId: string, entry: Entry): Promise<void> => {
-    if (options.storage === undefined || entry.view.state !== undefined) return Promise.resolve()
+    if (options.storage === undefined || entry.view.state !== undefined) return Promise.resolve();
     entry.loading ??= options.storage
       .load(threadId)
       .then((state) => {
         if (state === undefined || entry.view.state !== undefined || entry.view.status === "gone")
-          return
-        setView(entry, { state, status: "cached" })
+          return;
+        setView(entry, { state, status: "cached" });
       })
-      .catch(() => {})
-    return entry.loading
-  }
+      .catch(() => {});
+    return entry.loading;
+  };
 
   /** The thread is gone, or not theirs: what is held of it goes, here and in storage. */
   const gone = (threadId: string, entry: Entry) => {
-    clearTimeout(entry.store)
-    options.storage?.remove(threadId)
-    setView(entry, { state: undefined, status: "gone", error: null })
-  }
+    clearTimeout(entry.store);
+    options.storage?.remove(threadId);
+    setView(entry, { state: undefined, status: "gone", error: null });
+  };
 
   /** Follow the thread's events until `signal` is aborted. */
   const pump = async (threadId: string, entry: Entry, signal: AbortSignal) => {
-    let delay = retryMin
-    let heard = false
+    let delay = retryMin;
+    let heard = false;
     while (!signal.aborted && !closed) {
-      let opened: AsyncIterable<ThreadEvent> | { status: number }
+      let opened: AsyncIterable<ThreadEvent> | { status: number };
       try {
-        opened = await options.events(threadId, signal)
+        opened = await options.events(threadId, signal);
       } catch {
-        opened = { status: 0 }
+        opened = { status: 0 };
       }
-      if (signal.aborted) return
+      if (signal.aborted) return;
       if ("status" in opened) {
-        const status = opened.status
+        const status = opened.status;
         if (status === 404 || status === 403 || status === 401) {
           // Gone, or no longer theirs. A thread heard on this follow rests as it was: its row
           // going is what says so. One never heard is not there.
-          if (!heard) gone(threadId, entry)
-          return
+          if (!heard) gone(threadId, entry);
+          return;
         }
       } else {
         try {
           for await (const event of opened) {
-            if (signal.aborted) return
+            if (signal.aborted) return;
             if (event.type === "closed") {
               // The person may no longer read the thread: the next attempt is refused.
-              options.closed?.(threadId)
-              break
+              options.closed?.(threadId);
+              break;
             }
-            const state = reduceThread(entry.view.state, event)
+            const state = reduceThread(entry.view.state, event);
             if (event.type === "snapshot") {
-              heard = true
-              delay = retryMin
-              setView(entry, { state, status: "live", error: null }, event)
+              heard = true;
+              delay = retryMin;
+              setView(entry, { state, status: "live", error: null }, event);
             } else if (state !== entry.view.state) {
-              setView(entry, { state }, event)
-            } else continue
-            if (state !== undefined && !state.busy) keepStored(threadId, entry)
+              setView(entry, { state }, event);
+            } else continue;
+            if (state !== undefined && !state.busy) keepStored(threadId, entry);
           }
         } catch {
           // The socket broke: opened again below.
         }
       }
-      if (signal.aborted) return
+      if (signal.aborted) return;
       // The thread's actor let go of the socket, or it could not be opened: the next one starts
       // from a fresh snapshot.
-      await sleep(delay, signal)
-      delay = Math.min(delay * 2, retryMax)
+      await sleep(delay, signal);
+      delay = Math.min(delay * 2, retryMax);
     }
-  }
+  };
 
   const release = (threadId: string, entry: Entry) => {
-    if (entry.listeners.size > 0) return
-    entry.abort?.abort()
-    entry.abort = undefined
-    clearTimeout(entry.keep)
+    if (entry.listeners.size > 0) return;
+    entry.abort?.abort();
+    entry.abort = undefined;
+    clearTimeout(entry.keep);
     // Kept a while, to be shown at once if opened again; heard again from a snapshot then.
     if (entry.view.status === "live") {
       if (entry.store !== undefined) {
-        clearTimeout(entry.store)
-        entry.store = undefined
-        const { state } = entry.view
-        if (state !== undefined && !state.busy) options.storage?.save(threadId, state)
+        clearTimeout(entry.store);
+        entry.store = undefined;
+        const { state } = entry.view;
+        if (state !== undefined && !state.busy) options.storage?.save(threadId, state);
       }
-      entry.view = { ...entry.view, status: "cached" }
+      entry.view = { ...entry.view, status: "cached" };
     }
     entry.keep = setTimeout(() => {
-      if (entry.listeners.size === 0 && entries.get(threadId) === entry) entries.delete(threadId)
-    }, keepMs)
-  }
+      if (entry.listeners.size === 0 && entries.get(threadId) === entry) entries.delete(threadId);
+    }, keepMs);
+  };
 
   /** The thread's state: the one followed here, else asked of the thread (`threads.state`). */
   const stateOf = async (threadId: string): Promise<ThreadState> => {
-    const held = entries.get(threadId)?.view
-    if (held?.status === "live" && held.state !== undefined) return held.state
-    return (await options.call("threads.state", { threadId })) as ThreadState
-  }
+    const held = entries.get(threadId)?.view;
+    if (held?.status === "live" && held.state !== undefined) return held.state;
+    return (await options.call("threads.state", { threadId })) as ThreadState;
+  };
 
   return {
     /**
@@ -323,30 +330,30 @@ export function createThreads(options: ThreadsOptions) {
      * returned function is called. Its socket is open while anyone follows it.
      */
     follow(threadId: string, listener: ThreadListener): () => void {
-      const entry = entryOf(threadId)
-      clearTimeout(entry.keep)
-      entry.keep = undefined
-      entry.listeners.add(listener)
+      const entry = entryOf(threadId);
+      clearTimeout(entry.keep);
+      entry.keep = undefined;
+      entry.listeners.add(listener);
       if (entry.abort === undefined && !closed) {
-        const abort = new AbortController()
-        entry.abort = abort
-        if (entry.view.status === "gone") entry.view = { ...entry.view, status: "empty" }
-        void loadStored(threadId, entry)
-        void pump(threadId, entry, abort.signal)
+        const abort = new AbortController();
+        entry.abort = abort;
+        if (entry.view.status === "gone") entry.view = { ...entry.view, status: "empty" };
+        void loadStored(threadId, entry);
+        void pump(threadId, entry, abort.signal);
       }
-      listener(entry.view, undefined)
-      let held = true
+      listener(entry.view, undefined);
+      let held = true;
       return () => {
-        if (!held) return
-        held = false
-        entry.listeners.delete(listener)
-        release(threadId, entry)
-      }
+        if (!held) return;
+        held = false;
+        entry.listeners.delete(listener);
+        release(threadId, entry);
+      };
     },
 
     /** What is held of a thread now. */
     view(threadId: string): ThreadView | undefined {
-      return entries.get(threadId)?.view
+      return entries.get(threadId)?.view;
     },
 
     state: stateOf,
@@ -356,21 +363,22 @@ export function createThreads(options: ThreadsOptions) {
      * shown at once. Nothing is read for a thread held already.
      */
     async prefetch(threadId: string): Promise<"kept" | "skipped" | "failed"> {
-      const entry = entryOf(threadId)
-      if (entry.view.state !== undefined || entry.abort !== undefined) return "skipped"
+      const entry = entryOf(threadId);
+      if (entry.view.state !== undefined || entry.abort !== undefined) return "skipped";
       if (entry.listeners.size === 0) {
-        clearTimeout(entry.keep)
+        clearTimeout(entry.keep);
         entry.keep = setTimeout(() => {
-          if (entry.listeners.size === 0 && entries.get(threadId) === entry) entries.delete(threadId)
-        }, keepMs)
+          if (entry.listeners.size === 0 && entries.get(threadId) === entry)
+            entries.delete(threadId);
+        }, keepMs);
       }
       try {
-        const state = (await options.call("threads.state", { threadId })) as ThreadState
-        if (entry.view.state !== undefined || entry.abort !== undefined) return "skipped"
-        setView(entry, { state, status: "cached" })
-        return "kept"
+        const state = (await options.call("threads.state", { threadId })) as ThreadState;
+        if (entry.view.state !== undefined || entry.abort !== undefined) return "skipped";
+        setView(entry, { state, status: "cached" });
+        return "kept";
       } catch {
-        return "failed"
+        return "failed";
       }
     },
 
@@ -380,42 +388,43 @@ export function createThreads(options: ThreadsOptions) {
      * earlier.
      */
     async loadPast(threadId: string): Promise<LoadPastResult> {
-      const entry = entries.get(threadId)
-      if (entry === undefined || entry.view.state === undefined) return "noop"
-      const { past } = entry.view
-      if (past.loading) return "busy"
-      if (!past.more) return "noop"
-      const key = entry.pastKey
-      setView(entry, { past: { ...past, loading: true, error: null } })
-      let before = entry.before
-      let more = true
-      let earlier: ChatMessage[] = []
+      const entry = entries.get(threadId);
+      if (entry === undefined || entry.view.state === undefined) return "noop";
+      const { past } = entry.view;
+      if (past.loading) return "busy";
+      if (!past.more) return "noop";
+      const key = entry.pastKey;
+      setView(entry, { past: { ...past, loading: true, error: null } });
+      let before = entry.before;
+      let more = true;
+      let earlier: ChatMessage[] = [];
       try {
         for (let read = 0; more && earlier.length === 0 && read < PAST_READS; read++) {
           const page = (await options.call("threads.history", {
             threadId,
             ...(before === undefined ? {} : { before }),
-          })) as { messages: ChatMessage[]; before: string | null }
+          })) as { messages: ChatMessage[]; before: string | null };
           const held = new Set([
             ...(entry.view.state?.messages ?? []).map((message) => message.id),
             ...entry.view.past.pages.flatMap((one) => one.map((message) => message.id)),
-          ])
-          earlier = page.messages.filter((message) => !held.has(message.id))
-          if (page.before === null) more = false
-          else before = page.before
+          ]);
+          earlier = page.messages.filter((message) => !held.has(message.id));
+          if (page.before === null) more = false;
+          else before = page.before;
         }
       } catch (error) {
-        if (entry.pastKey !== key) return "noop"
-        const message = sentence(error, "Could not load earlier activity.")
-        setView(entry, { past: { ...entry.view.past, loading: false, error: message } })
-        return { error: message }
+        if (entry.pastKey !== key) return "noop";
+        const message = sentence(error, "Could not load earlier activity.");
+        setView(entry, { past: { ...entry.view.past, loading: false, error: message } });
+        return { error: message };
       }
       // The thread's past changed meanwhile (compacted again): this page is of the one before.
-      if (entry.pastKey !== key) return "noop"
-      entry.before = before
-      const pages = earlier.length === 0 ? entry.view.past.pages : [earlier, ...entry.view.past.pages]
-      setView(entry, { past: { pages, more, loading: false, error: null } })
-      return "loaded"
+      if (entry.pastKey !== key) return "noop";
+      entry.before = before;
+      const pages =
+        earlier.length === 0 ? entry.view.past.pages : [earlier, ...entry.view.past.pages];
+      setView(entry, { past: { pages, more, loading: false, error: null } });
+      return "loaded";
     },
 
     /**
@@ -425,26 +434,26 @@ export function createThreads(options: ThreadsOptions) {
      * background. A thread at rest with nothing running is left as it is.
      */
     async stop(threadId: string): Promise<void> {
-      const state = await stateOf(threadId)
-      const stop = () => options.call("threads.stop", { threadId, holdQueue: true })
+      const state = await stateOf(threadId);
+      const stop = () => options.call("threads.stop", { threadId, holdQueue: true });
       if (state.busy || state.status === "working") {
-        await stop()
-        return
+        await stop();
+        return;
       }
-      const running = runningCommandsOf(state)
-      if (running.length === 0) return
-      for (const { jobId } of running) await options.call("commands.stop", { threadId, jobId })
-      await stop()
+      const running = runningCommandsOf(state);
+      if (running.length === 0) return;
+      for (const { jobId } of running) await options.call("commands.stop", { threadId, jobId });
+      await stop();
     },
 
     close() {
-      closed = true
+      closed = true;
       for (const entry of entries.values()) {
-        entry.abort?.abort()
-        clearTimeout(entry.keep)
-        clearTimeout(entry.store)
+        entry.abort?.abort();
+        clearTimeout(entry.keep);
+        clearTimeout(entry.store);
       }
-      entries.clear()
+      entries.clear();
     },
-  }
+  };
 }

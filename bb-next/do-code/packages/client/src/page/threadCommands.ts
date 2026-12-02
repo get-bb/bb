@@ -15,84 +15,98 @@ import {
   type Delivery,
   type ModelPick,
   type NewThread,
-} from "../threadCommands.ts"
-import type { ThreadSummary } from "@do-code/protocol"
-import type { PlaceFor } from "./home.ts"
-import type { RequestAnswers } from "./requestAnswers.ts"
-import type { SentAttachments } from "./uploads.ts"
+} from "../threadCommands.ts";
+import type { ThreadSummary } from "@do-code/protocol";
+import type { PlaceFor } from "./home.ts";
+import type { RequestAnswers } from "./requestAnswers.ts";
+import type { SentAttachments } from "./uploads.ts";
 
 /** An attachment of a message as the composer names it: an upload's id, or a picture held for it. */
-export type SentAttachment = { type: string; id?: string; name: string; mimeType: string; sizeBytes: number }
+export type SentAttachment = {
+  type: string;
+  id?: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+};
 
 export type SendInput = {
-  threadId: string
-  messageId: string
-  text: string
-  attachments: readonly SentAttachment[]
-  delivery: Delivery
-  model?: ModelPick
-  planId?: string
-}
+  threadId: string;
+  messageId: string;
+  text: string;
+  attachments: readonly SentAttachment[];
+  delivery: Delivery;
+  model?: ModelPick;
+  planId?: string;
+};
 
 /** A new thread under the page's own id; it names its request itself. */
-export type ThreadInput = Omit<NewThread, "requestId">
+export type ThreadInput = Omit<NewThread, "requestId">;
 
 export type LaunchInput = ThreadInput & {
-  messageId: string
-  text: string
-  attachments: readonly SentAttachment[]
-  where?: unknown
-}
+  messageId: string;
+  text: string;
+  attachments: readonly SentAttachment[];
+  where?: unknown;
+};
 
 /** The composer's commands, and the person's answers to what a thread waits on them for. */
-export type ThreadCommands = ComposerCommands & RequestAnswers
+export type ThreadCommands = ComposerCommands & RequestAnswers;
 
 export type ComposerCommands = {
   /** A message to a thread that is there: to steer its run, wait in its queue, or start one. */
-  send(input: SendInput): Promise<void>
+  send(input: SendInput): Promise<void>;
   /** A new thread under the page's id, with its first message. */
-  launch(input: LaunchInput): Promise<void>
+  launch(input: LaunchInput): Promise<void>;
   /** A new thread with no message yet ("Implement in a new thread" sends right after). */
-  create(input: ThreadInput): Promise<void>
+  create(input: ThreadInput): Promise<void>;
   /** The thread's model and thinking, or its mode, from its next request on. */
-  configure(input: { threadId: string; model?: ModelPick; interactionMode?: string }): Promise<void>
-  queueEdit(input: { threadId: string; queuedId: string; text: string }): Promise<void>
-  queueRemove(input: { threadId: string; queuedId: string }): Promise<void>
-  queueReorder(input: { threadId: string; queuedId: string; beforeId: string | null }): Promise<void>
-  queuePromote(input: { threadId: string; queuedId: string }): Promise<void>
-  queueResume(input: { threadId: string }): Promise<void>
+  configure(input: {
+    threadId: string;
+    model?: ModelPick;
+    interactionMode?: string;
+  }): Promise<void>;
+  queueEdit(input: { threadId: string; queuedId: string; text: string }): Promise<void>;
+  queueRemove(input: { threadId: string; queuedId: string }): Promise<void>;
+  queueReorder(input: {
+    threadId: string;
+    queuedId: string;
+    beforeId: string | null;
+  }): Promise<void>;
+  queuePromote(input: { threadId: string; queuedId: string }): Promise<void>;
+  queueResume(input: { threadId: string }): Promise<void>;
   /**
    * The page is going away: each message sent a moment ago that has not been answered, and has
    * no attachments, is sent now as its `threads.send` alone, `keepalive`, to land once by its id.
    */
-  flush(): void
-}
+  flush(): void;
+};
 
 /** What the commands need of the page. */
 export type ThreadCommandsDeps = {
   /** The person's rows are read. */
-  ready(): Promise<void>
+  ready(): Promise<void>;
   /** The thread's row as the page holds it, if it does. */
-  summary(threadId: string): ThreadSummary | undefined
+  summary(threadId: string): ThreadSummary | undefined;
   /** Put a row in place until the gateway says otherwise. */
-  put(summary: ThreadSummary): void
+  put(summary: ThreadSummary): void;
   /** Read the thread's row again. */
-  refresh(threadId: string): Promise<unknown>
+  refresh(threadId: string): Promise<unknown>;
   /** A launch's first message is on its way: its row's run is said from it until facts come. */
-  launching(threadId: string, messageId: string): void
+  launching(threadId: string, messageId: string): void;
   /** The pictures and files uploaded for a message, and what lets go of them once it is sent. */
-  attached(attachments: readonly SentAttachment[]): Promise<SentAttachments>
+  attached(attachments: readonly SentAttachment[]): Promise<SentAttachments>;
   /** The workspace and visibility said for a new thread, as `threads.create` takes them. */
-  place(threadId: string, what: PlaceFor): Promise<Record<string, unknown>>
+  place(threadId: string, what: PlaceFor): Promise<Record<string, unknown>>;
   /** Make one call on the gateway as the person; a command's calls are `keepalive`. */
-  call(call: Call, options?: { keepalive?: boolean }): Promise<unknown>
-}
+  call(call: Call, options?: { keepalive?: boolean }): Promise<unknown>;
+};
 
 const refused = (calls: Call[] | { reject: string }): Call[] => {
-  if ("reject" in calls) throw new Error(calls.reject)
-  return calls
-}
-const requestId = () => crypto.randomUUID()
+  if ("reject" in calls) throw new Error(calls.reject);
+  return calls;
+};
+const requestId = () => crypto.randomUUID();
 const NO_FACTS: Omit<NonNullable<ThreadSummary["facts"]>, "lastUserMessageAt"> = {
   latestRun: null,
   pending: null,
@@ -102,31 +116,33 @@ const NO_FACTS: Omit<NonNullable<ThreadSummary["facts"]>, "lastUserMessageAt"> =
   lastError: null,
   hasPlan: false,
   pullRequests: [],
-}
+};
 
 export function createThreadCommands(deps: ThreadCommandsDeps): ComposerCommands {
   /** Messages sent and not answered yet, by their request id, for `flush`. */
-  const unanswered = new Map<string, Call>()
+  const unanswered = new Map<string, Call>();
 
   const run = async (threadId: string, calls: Call[]) => {
-    for (const call of calls) await deps.call(call, { keepalive: true })
-    await deps.refresh(threadId)
-  }
+    for (const call of calls) await deps.call(call, { keepalive: true });
+    await deps.refresh(threadId);
+  };
   const one = async (threadId: string, call: Call | { reject: string }) => {
-    await deps.ready()
-    await run(threadId, refused("reject" in call ? call : [call]))
-  }
+    await deps.ready();
+    await run(threadId, refused("reject" in call ? call : [call]));
+  };
 
   return {
     async send(input) {
-      const id = requestId()
-      const { model: _model, ...message } = input
-      const plain = input.attachments.length === 0 ? sending({ ...message, requestId: id }) : undefined
-      const pending = plain === undefined || "reject" in plain ? undefined : plain.at(-1)
-      if (pending !== undefined) unanswered.set(id, pending)
+      const id = requestId();
+      const { model: _model, ...message } = input;
+      const plain =
+        input.attachments.length === 0 ? sending({ ...message, requestId: id }) : undefined;
+      const pending = plain === undefined || "reject" in plain ? undefined : plain.at(-1);
+      if (pending !== undefined) unanswered.set(id, pending);
       try {
-        await deps.ready()
-        const sent = input.attachments.length === 0 ? undefined : await deps.attached(input.attachments)
+        await deps.ready();
+        const sent =
+          input.attachments.length === 0 ? undefined : await deps.attached(input.attachments);
         const calls = refused(
           sending(
             {
@@ -138,19 +154,20 @@ export function createThreadCommands(deps: ThreadCommandsDeps): ComposerCommands
             // What the thread runs on now: a message for the same model asks no change.
             deps.summary(input.threadId),
           ),
-        )
-        for (const call of calls) await deps.call(call, { keepalive: true })
-        unanswered.delete(id)
-        await sent?.sent()
-        await deps.refresh(input.threadId)
+        );
+        for (const call of calls) await deps.call(call, { keepalive: true });
+        unanswered.delete(id);
+        await sent?.sent();
+        await deps.refresh(input.threadId);
       } finally {
-        unanswered.delete(id)
+        unanswered.delete(id);
       }
     },
 
     async launch(input) {
-      await deps.ready()
-      const sent = input.attachments.length === 0 ? undefined : await deps.attached(input.attachments)
+      await deps.ready();
+      const sent =
+        input.attachments.length === 0 ? undefined : await deps.attached(input.attachments);
       const calls = refused(
         launching({
           ...input,
@@ -163,26 +180,40 @@ export function createThreadCommands(deps: ThreadCommandsDeps): ComposerCommands
             ...(input.where === undefined ? {} : { where: input.where }),
           },
         }),
-      )
-      deps.launching(input.threadId, input.messageId)
+      );
+      deps.launching(input.threadId, input.messageId);
       // do-code people: the workspace and the visibility the sending tab said for this launch.
-      const create = { ...calls[0]!, input: { ...calls[0]!.input, ...(await deps.place(input.threadId, { messageId: input.messageId })) } }
-      for (const call of [create, ...calls.slice(1)]) await deps.call(call, { keepalive: true })
-      await sent?.sent()
-      await deps.refresh(input.threadId)
-      const summary = deps.summary(input.threadId)
-      if (summary === undefined) throw new Error("The thread could not be started.")
+      const create = {
+        ...calls[0]!,
+        input: {
+          ...calls[0]!.input,
+          ...(await deps.place(input.threadId, { messageId: input.messageId })),
+        },
+      };
+      for (const call of [create, ...calls.slice(1)]) await deps.call(call, { keepalive: true });
+      await sent?.sent();
+      await deps.refresh(input.threadId);
+      const summary = deps.summary(input.threadId);
+      if (summary === undefined) throw new Error("The thread could not be started.");
       // The route leaves the draft once the row says a person wrote. The backend writes that
       // fact a moment after the message, so it is said here first.
       if ((summary.facts?.lastUserMessageAt ?? null) === null) {
-        deps.put({ ...summary, facts: { ...(summary.facts ?? NO_FACTS), lastUserMessageAt: Date.now() } })
+        deps.put({
+          ...summary,
+          facts: { ...(summary.facts ?? NO_FACTS), lastUserMessageAt: Date.now() },
+        });
       }
     },
 
     async create(input) {
-      await deps.ready()
-      const call = creating({ ...input, requestId: requestId() })
-      await run(input.threadId, [{ ...call, input: { ...call.input, ...(await deps.place(input.threadId, { command: true })) } }])
+      await deps.ready();
+      const call = creating({ ...input, requestId: requestId() });
+      await run(input.threadId, [
+        {
+          ...call,
+          input: { ...call.input, ...(await deps.place(input.threadId, { command: true })) },
+        },
+      ]);
     },
 
     configure: ({ threadId, model, interactionMode }) =>
@@ -194,14 +225,17 @@ export function createThreadCommands(deps: ThreadCommandsDeps): ComposerCommands
             ? configuringMode(threadId, interactionMode)
             : { reject: "Nothing to change." },
       ),
-    queueEdit: ({ threadId, queuedId, text }) => one(threadId, queue.edit(threadId, queuedId, text)),
+    queueEdit: ({ threadId, queuedId, text }) =>
+      one(threadId, queue.edit(threadId, queuedId, text)),
     queueRemove: ({ threadId, queuedId }) => one(threadId, queue.remove(threadId, queuedId)),
-    queueReorder: ({ threadId, queuedId, beforeId }) => one(threadId, queue.reorder(threadId, queuedId, beforeId)),
+    queueReorder: ({ threadId, queuedId, beforeId }) =>
+      one(threadId, queue.reorder(threadId, queuedId, beforeId)),
     queuePromote: ({ threadId, queuedId }) => one(threadId, queue.promote(threadId, queuedId)),
     queueResume: ({ threadId }) => one(threadId, queue.resume(threadId)),
 
     flush() {
-      for (const call of unanswered.values()) void deps.call(call, { keepalive: true }).catch(() => {})
+      for (const call of unanswered.values())
+        void deps.call(call, { keepalive: true }).catch(() => {});
     },
-  }
+  };
 }

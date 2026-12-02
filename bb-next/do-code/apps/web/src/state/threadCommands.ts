@@ -7,12 +7,7 @@
 // "Messages, queue, steer, stop".
 import type { Decision, SecretAnswer } from "@do-code/client/requests";
 import type { Delivery } from "@do-code/client/threadCommands";
-import type {
-  LaunchInput,
-  SendInput,
-  ThreadCommands,
-  ThreadInput,
-} from "@do-code/client/page";
+import type { LaunchInput, SendInput, ThreadCommands, ThreadInput } from "@do-code/client/page";
 import {
   createAtomCommandScheduler,
   type AtomCommand,
@@ -76,20 +71,25 @@ function threadCommand<Input extends { readonly threadId: string }>(
   return {
     label: `do-code:composer:${name}`,
     run: (registry, input) =>
-      lane.schedule(registry, perThread, input, async (): Promise<AtomCommandResult<void, Error>> => {
-        try {
-          const commands = await threadCommandsOfPage();
-          if (commands === undefined) throw new Error("You are signed out. Sign in again.");
-          await run(commands, input);
-          tapCommand(name, tapped(input), "success");
-          return AsyncResult.success(undefined);
-        } catch (error) {
-          tapCommand(name, tapped(input), "failure");
-          return AsyncResult.failure(
-            Cause.fail(error instanceof Error ? error : new Error(String(error))),
-          );
-        }
-      }),
+      lane.schedule(
+        registry,
+        perThread,
+        input,
+        async (): Promise<AtomCommandResult<void, Error>> => {
+          try {
+            const commands = await threadCommandsOfPage();
+            if (commands === undefined) throw new Error("You are signed out. Sign in again.");
+            await run(commands, input);
+            tapCommand(name, tapped(input), "success");
+            return AsyncResult.success(undefined);
+          } catch (error) {
+            tapCommand(name, tapped(input), "failure");
+            return AsyncResult.failure(
+              Cause.fail(error instanceof Error ? error : new Error(String(error))),
+            );
+          }
+        },
+      ),
   };
 }
 
@@ -104,13 +104,8 @@ export const threadCommands = {
       await commands.send({ ...input, delivery });
     },
   ),
-  launch: threadCommand<LaunchInput>("launch", (commands, input) =>
-    commands.launch(input),
-  ),
-  create: threadCommand<ThreadInput>(
-    "create",
-    (commands, input) => commands.create(input),
-  ),
+  launch: threadCommand<LaunchInput>("launch", (commands, input) => commands.launch(input)),
+  create: threadCommand<ThreadInput>("create", (commands, input) => commands.create(input)),
   configure: threadCommand<Parameters<ThreadCommands["configure"]>[0]>(
     "configure",
     (commands, input) => commands.configure(input),

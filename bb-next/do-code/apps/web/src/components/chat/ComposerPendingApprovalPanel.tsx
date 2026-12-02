@@ -22,12 +22,12 @@ export const ComposerPendingApprovalPanel = memo(function ComposerPendingApprova
     approval.link !== undefined
       ? "Sign-in"
       : approval.requestKind === "command"
-      ? "Command approval"
-      : approval.requestKind === "file-read"
-        ? "File read approval"
-        : approval.requestKind === "permission"
-          ? "App permission approval"
-          : "File change approval";
+        ? "Command approval"
+        : approval.requestKind === "file-read"
+          ? "File read approval"
+          : approval.requestKind === "permission"
+            ? "App permission approval"
+            : "File change approval";
   const detailAriaLabel =
     approval.requestKind === "command"
       ? "Command"

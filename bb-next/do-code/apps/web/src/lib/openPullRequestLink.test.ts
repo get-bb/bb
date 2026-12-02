@@ -142,9 +142,7 @@ describe("pullRequestCandidateUrlFromReferenceAutolink", () => {
 
   it("does not reinterpret other issue hosts or malformed references", () => {
     expect(
-      pullRequestCandidateUrlFromReferenceAutolink(
-        "https://gitlab.com/acme/widgets/-/issues/8600",
-      ),
+      pullRequestCandidateUrlFromReferenceAutolink("https://gitlab.com/acme/widgets/-/issues/8600"),
     ).toBeNull();
     expect(
       pullRequestCandidateUrlFromReferenceAutolink(
@@ -412,7 +410,9 @@ describe("findProjectForChangeRequest", () => {
     // Azure alone addresses one repository under two names: `ssh.dev.azure.com` and `v3/...` over
     // SSH against `dev.azure.com` and `.../_git/...` everywhere a person sees it. The identity is
     // recorded in the spelling a link arrives in, so both halves of this comparison line up.
-    const canonicalKey = normalizeGitRemoteUrl("git@ssh.dev.azure.com:v3/AcmeCorp/Platform/Widgets");
+    const canonicalKey = normalizeGitRemoteUrl(
+      "git@ssh.dev.azure.com:v3/AcmeCorp/Platform/Widgets",
+    );
     const projects = [
       project({
         canonicalKey,

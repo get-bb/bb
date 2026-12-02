@@ -11,154 +11,166 @@ import {
   type ModelChoice,
   type ModelOption,
   type ThinkingLevel,
-} from "@do-code/protocol"
+} from "@do-code/protocol";
 
 /** The deployment's models, and what a new thread starts on where the person chose nothing. */
 export type ModelCatalog = {
-  readonly models: readonly ModelOption[]
+  readonly models: readonly ModelOption[];
   /** The person's default model (Account) where it is offered, else the deployment's. */
-  readonly defaultModel: string
+  readonly defaultModel: string;
   /** The person's default thinking (Account), if they chose one. */
-  readonly defaultThinking?: ThinkingLevel
-}
+  readonly defaultThinking?: ThinkingLevel;
+};
 
 /**
  * `empty`: nothing is known yet. `cached`: kept from an earlier visit, or the last read failed.
  * `live`: read from the server on this visit.
  */
-export type AppSettingsStatus = "empty" | "cached" | "live"
+export type AppSettingsStatus = "empty" | "cached" | "live";
 
 export type AppSettingsState = {
   /** The settings in effect: what was saved over the defaults, with changes on their way. */
-  readonly settings: AppSettings
+  readonly settings: AppSettings;
   /** Null until the models were read once (or kept from an earlier visit). */
-  readonly catalog: ModelCatalog | null
-  readonly status: AppSettingsStatus
-}
+  readonly catalog: ModelCatalog | null;
+  readonly status: AppSettingsStatus;
+};
 
 /** What a page keeps between visits, so a page that cannot reach the server has them. */
-export type AppSettingsKept = { readonly saved: Partial<AppSettings>; readonly catalog: ModelCatalog }
+export type AppSettingsKept = {
+  readonly saved: Partial<AppSettings>;
+  readonly catalog: ModelCatalog;
+};
 
 export type AppSettingsStorage = {
-  read(): AppSettingsKept | undefined
-  write(kept: AppSettingsKept): void
-}
+  read(): AppSettingsKept | undefined;
+  write(kept: AppSettingsKept): void;
+};
 
 export type AppSettingsOptions = {
   /** Call an operation of the gateway as the person (`POST /api/v1/ops/<op>`). */
-  call(op: string, input: Record<string, unknown>): Promise<unknown>
-  storage?: AppSettingsStorage
-}
+  call(op: string, input: Record<string, unknown>): Promise<unknown>;
+  storage?: AppSettingsStorage;
+};
 
-export type AppSettingsStore = ReturnType<typeof createAppSettings>
+export type AppSettingsStore = ReturnType<typeof createAppSettings>;
 
-const RETRY_MIN_MS = 500
-const RETRY_MAX_MS = 15_000
+const RETRY_MIN_MS = 500;
+const RETRY_MAX_MS = 15_000;
 
 /** The models and the person's defaults, as `models.list` and `users.current` answer them. */
 export function catalogOf(
   listed: { models?: readonly ModelOption[]; default?: string } | undefined,
   me: { defaults?: { model?: string | null; thinking?: string | null } } | undefined,
 ): ModelCatalog {
-  const models = listed?.models ?? []
-  const mine = me?.defaults
-  const chosen = models.some((model) => model.id === mine?.model) ? mine?.model : undefined
-  const thinking = mine?.thinking
+  const models = listed?.models ?? [];
+  const mine = me?.defaults;
+  const chosen = models.some((model) => model.id === mine?.model) ? mine?.model : undefined;
+  const thinking = mine?.thinking;
   return {
     models,
     defaultModel: chosen ?? listed?.default ?? models[0]?.id ?? "",
-    ...(typeof thinking === "string" && isThinkingLevel(thinking) ? { defaultThinking: thinking } : {}),
-  }
+    ...(typeof thinking === "string" && isThinkingLevel(thinking)
+      ? { defaultThinking: thinking }
+      : {}),
+  };
 }
 
 /**
  * The settings in effect: what was saved over the defaults. A new thread's model that was never
  * saved is the default model; one the deployment no longer offers gives way to it too.
  */
-export function resolveAppSettings(saved: Partial<AppSettings>, catalog: ModelCatalog | null): AppSettings {
-  const settings = { ...DEFAULT_APP_SETTINGS, ...saved }
+export function resolveAppSettings(
+  saved: Partial<AppSettings>,
+  catalog: ModelCatalog | null,
+): AppSettings {
+  const settings = { ...DEFAULT_APP_SETTINGS, ...saved };
   const fallback: ModelChoice | null =
-    catalog === null || catalog.defaultModel === "" ? null : { model: catalog.defaultModel }
-  if (!("newThreadModel" in saved)) return { ...settings, newThreadModel: fallback }
-  const chosen = settings.newThreadModel
-  if (chosen !== null && catalog !== null && !catalog.models.some((model) => model.id === chosen.model)) {
-    return { ...settings, newThreadModel: fallback }
+    catalog === null || catalog.defaultModel === "" ? null : { model: catalog.defaultModel };
+  if (!("newThreadModel" in saved)) return { ...settings, newThreadModel: fallback };
+  const chosen = settings.newThreadModel;
+  if (
+    chosen !== null &&
+    catalog !== null &&
+    !catalog.models.some((model) => model.id === chosen.model)
+  ) {
+    return { ...settings, newThreadModel: fallback };
   }
-  return settings
+  return settings;
 }
 
 export function createAppSettings(options: AppSettingsOptions) {
-  const kept = options.storage?.read()
-  let saved: Partial<AppSettings> = kept?.saved ?? {}
-  let catalog: ModelCatalog | null = kept?.catalog ?? null
-  let status: AppSettingsStatus = kept === undefined ? "empty" : "cached"
+  const kept = options.storage?.read();
+  let saved: Partial<AppSettings> = kept?.saved ?? {};
+  let catalog: ModelCatalog | null = kept?.catalog ?? null;
+  let status: AppSettingsStatus = kept === undefined ? "empty" : "cached";
   /** Changes on their way to the server, oldest first. */
-  let pending: Array<Partial<AppSettings>> = []
-  let current: AppSettingsState | undefined
-  const listeners = new Set<() => void>()
-  let closed = false
-  let retryMs = RETRY_MIN_MS
-  let retry: ReturnType<typeof setTimeout> | undefined
-  let reading: Promise<void> | undefined
+  let pending: Array<Partial<AppSettings>> = [];
+  let current: AppSettingsState | undefined;
+  const listeners = new Set<() => void>();
+  let closed = false;
+  let retryMs = RETRY_MIN_MS;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let reading: Promise<void> | undefined;
   /** Saves go one after another, each with everything changed before it. */
-  let saving: Promise<void> = Promise.resolve()
+  let saving: Promise<void> = Promise.resolve();
 
   const changed = () => {
-    current = undefined
-    for (const listener of [...listeners]) listener()
-  }
+    current = undefined;
+    for (const listener of [...listeners]) listener();
+  };
   const keep = () => {
-    if (catalog !== null) options.storage?.write({ saved, catalog })
-  }
-  const withPending = (): Partial<AppSettings> => Object.assign({}, saved, ...pending)
+    if (catalog !== null) options.storage?.write({ saved, catalog });
+  };
+  const withPending = (): Partial<AppSettings> => Object.assign({}, saved, ...pending);
 
   const read = async (): Promise<void> => {
     const [listed, me, mine] = await Promise.all([
       options.call("models.list", {}).catch(() => undefined),
       options.call("users.current", {}).catch(() => undefined),
       options.call("users.appSettings", {}),
-    ])
-    if (closed) return
-    catalog = catalogOf(listed as never, me as never)
-    saved = readAppSettings((mine as { settings?: unknown } | undefined)?.settings)
-    status = "live"
-    retryMs = RETRY_MIN_MS
-    keep()
-    changed()
-  }
+    ]);
+    if (closed) return;
+    catalog = catalogOf(listed as never, me as never);
+    saved = readAppSettings((mine as { settings?: unknown } | undefined)?.settings);
+    status = "live";
+    retryMs = RETRY_MIN_MS;
+    keep();
+    changed();
+  };
 
   const load = (): Promise<void> => {
-    if (reading !== undefined) return reading
+    if (reading !== undefined) return reading;
     reading = read()
       .catch(() => {
-        if (closed) return
-        if (status === "empty" && catalog !== null) status = "cached"
-        clearTimeout(retry)
-        retry = setTimeout(() => void load(), retryMs)
-        retryMs = Math.min(retryMs * 2, RETRY_MAX_MS)
+        if (closed) return;
+        if (status === "empty" && catalog !== null) status = "cached";
+        clearTimeout(retry);
+        retry = setTimeout(() => void load(), retryMs);
+        retryMs = Math.min(retryMs * 2, RETRY_MAX_MS);
       })
       .finally(() => {
-        reading = undefined
-      })
-    return reading
-  }
+        reading = undefined;
+      });
+    return reading;
+  };
 
-  void load()
+  void load();
 
   return {
     state(): AppSettingsState {
-      current ??= { settings: resolveAppSettings(withPending(), catalog), catalog, status }
-      return current
+      current ??= { settings: resolveAppSettings(withPending(), catalog), catalog, status };
+      return current;
     },
 
     subscribe(listener: () => void): () => void {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
+      listeners.add(listener);
+      return () => listeners.delete(listener);
     },
 
     /** Read the settings and the models again (the person's default model may have changed). */
     refresh(): Promise<void> {
-      return load()
+      return load();
     },
 
     /**
@@ -166,32 +178,32 @@ export function createAppSettings(options: AppSettingsOptions) {
      * change back, where the server refused it or was not reached.
      */
     save(patch: Partial<AppSettings>): Promise<void> {
-      pending = [...pending, patch]
-      changed()
+      pending = [...pending, patch];
+      changed();
       const done = saving.then(async () => {
-        const next = { ...saved, ...patch }
+        const next = { ...saved, ...patch };
         // Saved whole, as it is in effect. Before the models were read, a new thread's model that
         // was never chosen is not known yet: it is left unsaved.
-        const { newThreadModel, ...rest } = resolveAppSettings(next, catalog)
+        const { newThreadModel, ...rest } = resolveAppSettings(next, catalog);
         const whole: Partial<AppSettings> =
-          catalog === null && !("newThreadModel" in next) ? rest : { ...rest, newThreadModel }
+          catalog === null && !("newThreadModel" in next) ? rest : { ...rest, newThreadModel };
         try {
-          await options.call("users.saveAppSettings", { settings: whole })
-          saved = whole
-          keep()
+          await options.call("users.saveAppSettings", { settings: whole });
+          saved = whole;
+          keep();
         } finally {
-          pending = pending.filter((one) => one !== patch)
-          changed()
+          pending = pending.filter((one) => one !== patch);
+          changed();
         }
-      })
-      saving = done.catch(() => {})
-      return done
+      });
+      saving = done.catch(() => {});
+      return done;
     },
 
     close(): void {
-      closed = true
-      clearTimeout(retry)
-      listeners.clear()
+      closed = true;
+      clearTimeout(retry);
+      listeners.clear();
     },
-  }
+  };
 }

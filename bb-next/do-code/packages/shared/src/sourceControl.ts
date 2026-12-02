@@ -1,6 +1,12 @@
 export interface ChangeRequestPresentation {
   readonly icon:
-    "github" | "gitlab" | "forgejo" | "azure-devops" | "bitbucket" | "gitcafe" | "change-request";
+    | "github"
+    | "gitlab"
+    | "forgejo"
+    | "azure-devops"
+    | "bitbucket"
+    | "gitcafe"
+    | "change-request";
   readonly providerName: string;
   readonly shortName: string;
   readonly longName: string;

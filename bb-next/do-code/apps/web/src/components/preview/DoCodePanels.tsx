@@ -203,11 +203,7 @@ export function useDoCodePanelTabs(
   useEffect(() => {
     if (threadId === null || signalKey === null) return;
     const known = listed.get(threadId);
-    if (
-      askedAt.get(threadId) === signalKey &&
-      known !== undefined &&
-      linksLast(known.panels)
-    ) {
+    if (askedAt.get(threadId) === signalKey && known !== undefined && linksLast(known.panels)) {
       return;
     }
     askedAt.set(threadId, signalKey);

@@ -221,21 +221,21 @@ function AppShellFrame({ children }: { children: ReactNode }) {
       >
         <SidebarBrandWidthProbe onWidthChange={setBrandWidth} />
         <ProjectProjectionRetention />
-          <ShellSidebar
-            label={isOnSettings ? "Settings" : "Inbox"}
-            minWidth={sidebarMinimumWidth}
-            maxWidth={sidebarMaximumWidth}
-            animate={routePanelAnimationsActive}
-          >
-            {isOnSettings ? (
-              <>
-                <SidebarChromeHeader />
-                <SettingsSidebarNav pathname={pathname} />
-              </>
-            ) : (
-              <ThreadSidebar />
-            )}
-          </ShellSidebar>
+        <ShellSidebar
+          label={isOnSettings ? "Settings" : "Inbox"}
+          minWidth={sidebarMinimumWidth}
+          maxWidth={sidebarMaximumWidth}
+          animate={routePanelAnimationsActive}
+        >
+          {isOnSettings ? (
+            <>
+              <SidebarChromeHeader />
+              <SettingsSidebarNav pathname={pathname} />
+            </>
+          ) : (
+            <ThreadSidebar />
+          )}
+        </ShellSidebar>
         {children}
         <SidebarControl />
         <SwipeNavigation /> {/* do-code */}

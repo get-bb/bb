@@ -10,9 +10,7 @@ import { useLocation, useNavigate } from "@tanstack/react-router";
 import { createContext, type ComponentPropsWithoutRef, type ReactNode, useContext } from "react";
 
 import { Undo2Icon } from "~/lib/icons";
-import {
-  PRIMARY_SETTINGS_UNAVAILABLE_MESSAGE,
-} from "../../hooks/useSettings";
+import { PRIMARY_SETTINGS_UNAVAILABLE_MESSAGE } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import { useAppSettings } from "../../state/appSettings";
 import { usePrimaryEnvironment } from "../../state/environments";
@@ -268,8 +266,7 @@ export function SettingsRow({
     ? context.environment !== null && primaryCanWrite
     : primaryCanWrite;
   const unavailable =
-    serverScoped &&
-    (!canWriteSettings || (context !== null && context.environment === null));
+    serverScoped && (!canWriteSettings || (context !== null && context.environment === null));
   const appSettings = useAppSettings();
   const environmentSettings = context?.environment ? appSettings : undefined;
   const renderedReset = unavailable ? null : resetAction;

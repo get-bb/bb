@@ -29,7 +29,9 @@ function asShells(threads: ReadonlyArray<Record<string, unknown>>): never {
       ...(createdAt === undefined
         ? {}
         : { createdAt: DateTime.formatIso(createdAt as DateTime.Utc) }),
-      ...(updatedAt === undefined ? {} : { updatedAt: DateTime.formatIso(updatedAt as DateTime.Utc) }),
+      ...(updatedAt === undefined
+        ? {}
+        : { updatedAt: DateTime.formatIso(updatedAt as DateTime.Utc) }),
     };
   }) as never;
 }

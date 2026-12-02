@@ -2,16 +2,16 @@ import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { RepositoryIdentity, ThreadEnvMode } from "./environment.ts";
 import { ModelSelection } from "./modelSelection.ts";
-import { ForwardCompatibleUnion, isUnknownUnionMember, IsoDateTime, ProjectId, TrimmedNonEmptyString, type UnknownUnionMember } from "./baseSchemas.ts";
+import {
+  ForwardCompatibleUnion,
+  isUnknownUnionMember,
+  IsoDateTime,
+  ProjectId,
+  TrimmedNonEmptyString,
+  type UnknownUnionMember,
+} from "./baseSchemas.ts";
 
-const ProjectScriptIcon = Schema.Literals([
-  "play",
-  "test",
-  "lint",
-  "configure",
-  "build",
-  "debug",
-]);
+const ProjectScriptIcon = Schema.Literals(["play", "test", "lint", "configure", "build", "debug"]);
 type ProjectScriptIcon = typeof ProjectScriptIcon.Type;
 
 export const ProjectScript = Schema.Struct({

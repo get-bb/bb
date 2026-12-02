@@ -75,9 +75,7 @@ function readStoredThemeHalves(): ThemeHalves | null {
  */
 function readStoredThemeHalvesRaw(): { light?: string; dark?: string } {
   try {
-    const value: unknown = JSON.parse(
-      frameStorage.getItem(THEME_HALVES_STORAGE_KEY) ?? "null",
-    );
+    const value: unknown = JSON.parse(frameStorage.getItem(THEME_HALVES_STORAGE_KEY) ?? "null");
     if (value === null || typeof value !== "object") return {};
     const halves: { light?: string; dark?: string } = {};
     for (const appearance of ["light", "dark"] as const) {

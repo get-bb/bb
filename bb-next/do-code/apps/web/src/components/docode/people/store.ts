@@ -20,7 +20,13 @@ import { thisPage } from "../../../page";
 import { callDoor } from "../../../lib/doCodeCalls";
 import { toastManager } from "~/toasts";
 
-export type PeopleMember = { id: string; name: string; email: string; role: string; image?: string | null };
+export type PeopleMember = {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  image?: string | null;
+};
 export type PeopleWorkspace = {
   id: string;
   name: string;
@@ -108,7 +114,9 @@ export function usePictureOf(userId: string | null | undefined): string | null {
 /** Read the workspaces and their people again: after a picture or a name changed. */
 export async function refreshWorkspaces(): Promise<void> {
   if (!state.ready) return;
-  const listed = await api<{ workspaces?: PeopleWorkspace[] }>("/api/v1/workspaces").catch(() => undefined);
+  const listed = await api<{ workspaces?: PeopleWorkspace[] }>("/api/v1/workspaces").catch(
+    () => undefined,
+  );
   if (listed?.workspaces !== undefined) set({ workspaces: listed.workspaces });
 }
 /** What who sees what is decided by: the state less presence, homes and drafts, which move often. */
@@ -130,7 +138,12 @@ const threadPath = (threadId: string) => `/api/v1/threads/${encodeURIComponent(t
 const putThread = (thread: PeopleThread, keepViewer = false) => {
   const known = state.threads.get(thread.id);
   const threads = new Map(state.threads);
-  threads.set(thread.id, keepViewer && known?.viewer ? { ...known, ...thread, viewer: known.viewer } : { ...known, ...thread });
+  threads.set(
+    thread.id,
+    keepViewer && known?.viewer
+      ? { ...known, ...thread, viewer: known.viewer }
+      : { ...known, ...thread },
+  );
   set({ threads });
 };
 const dropThread = (threadId: string) => {
@@ -161,18 +174,25 @@ type WorkspaceEvent =
   | { type: "event"; name: string; payload?: unknown };
 
 const teamIds = new Set<string>();
-const sockets = new Map<string, { send(update: { threadId: string | null }): void; close(): void }>();
+const sockets = new Map<
+  string,
+  { send(update: { threadId: string | null }): void; close(): void }
+>();
 let viewing: string | null = null;
 
 const listTeam = async (workspaceId: string) => {
   const query = `scope=workspace&workspaceId=${encodeURIComponent(workspaceId)}`;
   const lists = await Promise.all(
     ["", "&archived=true"].map((archived) =>
-      api<{ threads: PeopleThread[] }>(`/api/v1/threads?${query}${archived}`).catch(() => ({ threads: [] })),
+      api<{ threads: PeopleThread[] }>(`/api/v1/threads?${query}${archived}`).catch(() => ({
+        threads: [],
+      })),
     ),
   );
   const listed = lists.flatMap((list) => list.threads);
-  const threads = new Map([...state.threads].filter(([, thread]) => thread.workspaceId !== workspaceId));
+  const threads = new Map(
+    [...state.threads].filter(([, thread]) => thread.workspaceId !== workspaceId),
+  );
   for (const thread of listed) threads.set(thread.id, thread);
   set({ threads });
 };
@@ -199,7 +219,8 @@ function join(workspaceId: string) {
     } else if (event.type === "thread") {
       putThread(event.thread, true);
       // The event is told to everyone, so it does not say what this person is in the thread.
-      if (state.threads.get(event.thread.id)?.viewer === undefined) void readThread(event.thread.id);
+      if (state.threads.get(event.thread.id)?.viewer === undefined)
+        void readThread(event.thread.id);
     } else if (event.type === "thread.viewer") {
       const known = state.threads.get(event.threadId);
       if (known === undefined) void readThread(event.threadId);
@@ -257,8 +278,13 @@ export function startPeople(): Promise<void> {
       for (const team of teams) teamIds.add(team.id);
       let home = state.home;
       if (teams.length > 0) {
-        const kept = await api<{ home: NewThreadHome }>("/api/v1/users/me/home").catch(() => undefined);
-        if (kept !== undefined && (kept.home.workspaceId === null || teamIds.has(kept.home.workspaceId))) {
+        const kept = await api<{ home: NewThreadHome }>("/api/v1/users/me/home").catch(
+          () => undefined,
+        );
+        if (
+          kept !== undefined &&
+          (kept.home.workspaceId === null || teamIds.has(kept.home.workspaceId))
+        ) {
           home = kept.home;
         }
         await Promise.all(teams.map((team) => listTeam(team.id)));
@@ -308,7 +334,11 @@ const SAY_PLACE_MS = 4_000;
  * place that could not be said does not stop the send. The thread is then the person's own,
  * they are told so, and the caller is told `false`.
  */
-async function sayPlace(threadId: string, home: NewThreadHome, what: { messageId: string } | { command: true }) {
+async function sayPlace(
+  threadId: string,
+  home: NewThreadHome,
+  what: { messageId: string } | { command: true },
+) {
   if (!state.ready || teamsOf(state).length === 0 || home.workspaceId === null) return true;
   const path = `${threadPath(threadId)}/destination`;
   for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -340,7 +370,10 @@ export const sayDraftPlace = (draftThreadId: string, messageId: string): Promise
  */
 export function sayPlaceOfSource(newThreadId: string, sourceThreadId: string): Promise<boolean> {
   const source = state.threads.get(sourceThreadId);
-  const home = source === undefined ? { workspaceId: null, private: false } : { workspaceId: source.workspaceId, private: source.private };
+  const home =
+    source === undefined
+      ? { workspaceId: null, private: false }
+      : { workspaceId: source.workspaceId, private: source.private };
   return sayPlace(newThreadId, home, { command: true });
 }
 
@@ -357,7 +390,12 @@ export function inSidebar(people: PeopleRoster, threadId: string): boolean {
     if (parent === undefined) break;
     thread = parent;
   }
-  if (thread !== undefined && thread.ownerId !== people.me.id && thread.parentId === null && (thread.viewer?.inboxAt ?? null) === null) {
+  if (
+    thread !== undefined &&
+    thread.ownerId !== people.me.id &&
+    thread.parentId === null &&
+    (thread.viewer?.inboxAt ?? null) === null
+  ) {
     return false;
   }
   return true;
@@ -381,7 +419,9 @@ export async function setThreadPrivate(threadId: string, hidden: boolean) {
 }
 export type Collaborator = { userId: string; name: string; role: "owner" | "collaborator" };
 export const listCollaborators = (threadId: string) =>
-  api<{ people: Collaborator[] }>(`${threadPath(threadId)}/collaborators`).then((answer) => answer.people);
+  api<{ people: Collaborator[] }>(`${threadPath(threadId)}/collaborators`).then(
+    (answer) => answer.people,
+  );
 export const addCollaborator = (threadId: string, userId: string) =>
   post(`${threadPath(threadId)}/collaborators`, { userId });
 export const removeCollaborator = (threadId: string, userId: string) =>
@@ -395,20 +435,24 @@ export function accessOf(people: PeopleRoster, threadId: string): ThreadAccess {
   // A thread no team of theirs lists is in their personal workspace: their own.
   if (thread === undefined) return "write";
   const role = thread.viewer?.role ?? null;
-  if (thread.ownerId === people.me?.id || role === "owner" || role === "collaborator") return "write";
+  if (thread.ownerId === people.me?.id || role === "owner" || role === "collaborator")
+    return "write";
   return "read";
 }
 export const isWatching = (thread: PeopleThread | undefined) =>
-  thread?.viewer?.role === "watcher" || (thread?.viewer?.role == null && (thread?.viewer?.inboxAt ?? null) !== null);
+  thread?.viewer?.role === "watcher" ||
+  (thread?.viewer?.role == null && (thread?.viewer?.inboxAt ?? null) !== null);
 
 /** Who has a thread open now, the signed-in person left out. */
 export function hereIn(people: PeopleState, thread: PeopleThread | undefined): PeopleMember[] {
   if (thread === undefined) return [];
-  const members = people.workspaces.find((workspace) => workspace.id === thread.workspaceId)?.members ?? [];
+  const members =
+    people.workspaces.find((workspace) => workspace.id === thread.workspaceId)?.members ?? [];
   const seen = new Set<string>();
   const here: PeopleMember[] = [];
   for (const entry of people.presence.get(thread.workspaceId) ?? []) {
-    if (entry.threadId !== thread.id || entry.userId === people.me?.id || seen.has(entry.userId)) continue;
+    if (entry.threadId !== thread.id || entry.userId === people.me?.id || seen.has(entry.userId))
+      continue;
     seen.add(entry.userId);
     const member = members.find((candidate) => candidate.id === entry.userId);
     if (member !== undefined) here.push(member);

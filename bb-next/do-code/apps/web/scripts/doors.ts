@@ -25,7 +25,8 @@ for (const path of modules) {
     if (typeof exported !== "object" || exported === null) continue;
     for (const member of Object.values(exported as Record<string, unknown>)) {
       const op = member as { type?: unknown; name?: unknown; doors?: { http?: Door } };
-      if (op?.type !== "op" || typeof op.name !== "string" || op.doors?.http === undefined) continue;
+      if (op?.type !== "op" || typeof op.name !== "string" || op.doors?.http === undefined)
+        continue;
       doors.set(op.name, { method: op.doors.http.method, path: op.doors.http.path });
     }
   }
@@ -33,7 +34,10 @@ for (const path of modules) {
 
 const rows = [...doors]
   .sort(([, a], [, b]) => a.path.localeCompare(b.path) || a.method.localeCompare(b.method))
-  .map(([name, door]) => `  [${JSON.stringify(door.method)}, ${JSON.stringify(door.path)}, ${JSON.stringify(name)}],`);
+  .map(
+    ([name, door]) =>
+      `  [${JSON.stringify(door.method)}, ${JSON.stringify(door.path)}, ${JSON.stringify(name)}],`,
+  );
 writeFileSync(
   new URL("../src/lib/doors.generated.ts", import.meta.url),
   `// Written by scripts/doors.ts from Do Code's contracts: [method, old REST path, operation].\n` +

@@ -48,14 +48,15 @@ export const TOOL_TITLES: Readonly<Record<string, string>> = {
   push: "Push",
   pull_request: "Pull request",
   web_search: "Web search",
-}
+};
 
-const own = (name: string): string | undefined => (Object.hasOwn(TOOL_TITLES, name) ? TOOL_TITLES[name] : undefined)
+const own = (name: string): string | undefined =>
+  Object.hasOwn(TOOL_TITLES, name) ? TOOL_TITLES[name] : undefined;
 
 /** `some_tool-name` as words: "Some tool name". Letters are left as they were written. */
 function words(name: string): string {
-  const text = name.replace(/[_\-.\s]+/g, " ").trim()
-  return text === "" ? "" : text[0]!.toUpperCase() + text.slice(1)
+  const text = name.replace(/[_\-.\s]+/g, " ").trim();
+  return text === "" ? "" : text[0]!.toUpperCase() + text.slice(1);
 }
 
 /**
@@ -63,15 +64,15 @@ function words(name: string): string {
  * is `<connector>__<tool>` (`connectorToolName`), read as "Connector: Tool name".
  */
 export function toolTitle(name: string): string | null {
-  const trimmed = name.trim()
-  if (trimmed === "") return null
-  const known = own(trimmed)
-  if (known !== undefined) return known
-  const at = trimmed.indexOf("__")
+  const trimmed = name.trim();
+  if (trimmed === "") return null;
+  const known = own(trimmed);
+  if (known !== undefined) return known;
+  const at = trimmed.indexOf("__");
   if (at > 0 && at + 2 < trimmed.length) {
-    const [from, tool] = [words(trimmed.slice(0, at)), words(trimmed.slice(at + 2))]
-    if (from !== "" && tool !== "") return `${from}: ${tool}`
+    const [from, tool] = [words(trimmed.slice(0, at)), words(trimmed.slice(at + 2))];
+    if (from !== "" && tool !== "") return `${from}: ${tool}`;
   }
-  const read = words(trimmed)
-  return read === "" ? null : read
+  const read = words(trimmed);
+  return read === "" ? null : read;
 }

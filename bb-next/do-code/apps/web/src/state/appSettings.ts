@@ -3,11 +3,7 @@
 // as atoms. The settings pages, the model picker and a new thread read these; a change is saved
 // with the gateway's `users.saveAppSettings`. The device's own settings (ClientSettings) are
 // apart, in hooks/useSettings.ts. See docs/backend-for-front.md, "Settings".
-import type {
-  AppSettingsState,
-  AppSettingsStore,
-  ModelCatalog,
-} from "@do-code/client/appSettings";
+import type { AppSettingsState, AppSettingsStore, ModelCatalog } from "@do-code/client/appSettings";
 import { DEFAULT_APP_SETTINGS, type AppSettings } from "@do-code/protocol";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";

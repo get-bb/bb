@@ -29,6 +29,10 @@ export function parseDoCodePlace(worktreePath: string | null | undefined): DoCod
   }
   const path = `/${rest.join("/")}`.replace(/(.)\/+$/u, "$1");
   if (path === HOME) return { machine: name, path: null, folder: null };
-  const folder = path.split("/").filter((part) => part.length > 0).at(-1) ?? null;
+  const folder =
+    path
+      .split("/")
+      .filter((part) => part.length > 0)
+      .at(-1) ?? null;
   return { machine: name, path, folder };
 }

@@ -1,4 +1,3 @@
-
 export const PROMPT_LINK_MAX_PROMPT_LENGTH = 8_000;
 
 export interface PromptLinkRepository {
@@ -30,7 +29,8 @@ export type NewThreadLink =
     };
 
 export type PromptLinkResult<T> =
-  { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: string };
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly error: string };
 
 // Zero-width and bidi controls, tag and variation-selector blocks, and other characters that
 // render as nothing. A model reads them; the person checking the draft cannot see them, which

@@ -170,19 +170,11 @@ function LinkRowImpl({
                 </>
               ) : null
             }
-            status={
-              <PullRequestDiffStat additions={0} deletions={0} className="font-mono" />
-            }
+            status={<PullRequestDiffStat additions={0} deletions={0} className="font-mono" />}
             meta={
               <>
                 {stack ? (
-                  <Tooltip
-                    content={
-                      <>
-                        {`${stack.size} pull requests chained by base branch.`}
-                      </>
-                    }
-                  >
+                  <Tooltip content={<>{`${stack.size} pull requests chained by base branch.`}</>}>
                     <span className="inline-flex shrink-0 items-center gap-0.5 text-muted-foreground">
                       <PullRequestGlyph.stack aria-hidden className="size-3" />
                       {stack.size}

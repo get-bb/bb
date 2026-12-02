@@ -67,7 +67,12 @@ const MAKERS: Readonly<Record<string, ModelMaker>> = {
 };
 
 /** Models reached through another provider: the maker is the slug's next segment. */
-const GATEWAYS = new Set(["openrouter", "openrouter-api", "vercel-ai-gateway", "cloudflare-ai-gateway"]);
+const GATEWAYS = new Set([
+  "openrouter",
+  "openrouter-api",
+  "vercel-ai-gateway",
+  "cloudflare-ai-gateway",
+]);
 
 /** "moonshotai" → "Moonshotai"; an id nobody listed still reads as a name. */
 function titled(id: string): string {

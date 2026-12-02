@@ -49,11 +49,10 @@ const PERMISSIONS: ReadonlyArray<AuthEnvironmentScope> = [
 const sessionStateAtom = Atom.make((get) => {
   const prepared = get(preparedConnectionAtom);
   if (prepared === null) return Effect.never;
-  return Effect.tryPromise(
-    async (): Promise<SessionGrantInput> =>
-      (await thisPage().signedIn()) === undefined
-        ? { authenticated: false }
-        : { authenticated: true, permissions: PERMISSIONS },
+  return Effect.tryPromise(async (): Promise<SessionGrantInput> =>
+    (await thisPage().signedIn()) === undefined
+      ? { authenticated: false }
+      : { authenticated: true, permissions: PERMISSIONS },
   );
 }).pipe(
   Atom.swr({ staleTime: 30_000, revalidateOnMount: true }),

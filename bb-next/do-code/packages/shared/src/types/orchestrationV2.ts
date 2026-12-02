@@ -5,13 +5,36 @@ import * as SchemaAST from "effect/SchemaAST";
 import * as SchemaGetter from "effect/SchemaGetter";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
-import { CheckpointId, CheckpointRef, CheckpointScopeId, CommandId, ContextHandoffId, ContextTransferId, IsoDateTime, MessageId, NodeId, ForwardCompatibleUnion, ForwardCompatibleUnionArray, isUnknownUnionMember, NonNegativeInt, PlanId, PositiveInt, ProviderSessionId, ProviderThreadId, ProviderTurnId, RunAttemptId, RunId, RuntimeRequestId, ScheduledTaskId, ThreadId, TrimmedNonEmptyString, TurnItemId } from "./baseSchemas.ts";
+import {
+  CheckpointId,
+  CheckpointRef,
+  CheckpointScopeId,
+  CommandId,
+  ContextHandoffId,
+  ContextTransferId,
+  IsoDateTime,
+  MessageId,
+  NodeId,
+  ForwardCompatibleUnion,
+  ForwardCompatibleUnionArray,
+  isUnknownUnionMember,
+  NonNegativeInt,
+  PlanId,
+  PositiveInt,
+  ProviderSessionId,
+  ProviderThreadId,
+  ProviderTurnId,
+  RunAttemptId,
+  RunId,
+  RuntimeRequestId,
+  ScheduledTaskId,
+  ThreadId,
+  TrimmedNonEmptyString,
+  TurnItemId,
+} from "./baseSchemas.ts";
 import { ChatAttachment } from "./chatAttachment.ts";
 import { ModelSelection } from "./modelSelection.ts";
-import {
-  ThreadLinkedPullRequest,
-  ThreadPullRequestLink,
-} from "./threadPullRequest.ts";
+import { ThreadLinkedPullRequest, ThreadPullRequestLink } from "./threadPullRequest.ts";
 import {
   ProviderApprovalDecision,
   ProviderApprovalOption,
@@ -132,8 +155,7 @@ const OrchestrationV2ProviderTurnTokenUsage = Schema.Struct({
   promptCacheExpiresAt: Schema.optional(Schema.String),
   updatedAt: Schema.String,
 });
-type OrchestrationV2ProviderTurnTokenUsage =
-  typeof OrchestrationV2ProviderTurnTokenUsage.Type;
+type OrchestrationV2ProviderTurnTokenUsage = typeof OrchestrationV2ProviderTurnTokenUsage.Type;
 
 const OrchestrationV2ContextTransfer = Schema.Struct({
   id: ContextTransferId,
@@ -264,8 +286,7 @@ const OrchestrationV2CheckpointCapabilities = Schema.Struct({
   providerRollbackReturnsSnapshot: Schema.Boolean,
   providerCanReadConversationSnapshot: Schema.Boolean,
 });
-type OrchestrationV2CheckpointCapabilities =
-  typeof OrchestrationV2CheckpointCapabilities.Type;
+type OrchestrationV2CheckpointCapabilities = typeof OrchestrationV2CheckpointCapabilities.Type;
 
 const OrchestrationV2RuntimePolicyCapabilities = Schema.Struct({
   enforcement: Schema.Literals(["native", "client-boundary"]),
@@ -1529,7 +1550,6 @@ export const OrchestrationV2ConversationMessageJson = OrchestrationV2Conversatio
 );
 export type OrchestrationV2ConversationMessageJson =
   typeof OrchestrationV2ConversationMessageJson.Type;
-
 
 export const OrchestrationV2Command = Schema.Union([
   Schema.Struct({

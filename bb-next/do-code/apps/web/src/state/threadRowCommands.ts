@@ -72,7 +72,9 @@ const withoutPending = (summary: ThreadSummary): Partial<ThreadSummary> =>
   summary.facts === undefined ? {} : { facts: { ...summary.facts, pending: null } };
 
 export const archive = rowCommand("do-code:thread:archive", () => ({ op: "threads.archive" }));
-export const unarchive = rowCommand("do-code:thread:unarchive", () => ({ op: "threads.unarchive" }));
+export const unarchive = rowCommand("do-code:thread:unarchive", () => ({
+  op: "threads.unarchive",
+}));
 export const deleteThread = rowCommand("do-code:thread:delete", () => ({ op: "threads.delete" }));
 
 export const settle = rowCommand("do-code:thread:settle", (_input, now) => ({
@@ -160,7 +162,8 @@ export const pin = rowCommand<ThreadInput & { readonly orderKey?: string }>(
         summary,
         {
           pinnedAt: pinnedAt ?? now,
-          pinOrderKey: pinnedAt === null ? (input.orderKey ?? null) : (summary.viewer?.pinOrderKey ?? null),
+          pinOrderKey:
+            pinnedAt === null ? (input.orderKey ?? null) : (summary.viewer?.pinOrderKey ?? null),
           ...(settled ? { settledAt: null, unsettledAt: now } : {}),
           snoozedUntil: null,
           snoozedAt: null,
@@ -174,7 +177,8 @@ export const pin = rowCommand<ThreadInput & { readonly orderKey?: string }>(
 export const unpin = rowCommand("do-code:thread:unpin", () => ({
   op: "threads.pin",
   input: { pinned: false },
-  change: (summary) => withViewer(summary, { pinnedAt: null, pinOrderKey: null }, { pinnedAt: null }),
+  change: (summary) =>
+    withViewer(summary, { pinnedAt: null, pinOrderKey: null }, { pinnedAt: null }),
 }));
 
 export const reorderPin = rowCommand<ThreadInput & { readonly orderKey: string }>(

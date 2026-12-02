@@ -88,11 +88,7 @@ export const PullRequestReaction = Schema.Struct({
 });
 export type PullRequestReaction = typeof PullRequestReaction.Type;
 
-const PullRequestCommentKind = Schema.Literals([
-  "issue-comment",
-  "review-comment",
-  "review",
-]);
+const PullRequestCommentKind = Schema.Literals(["issue-comment", "review-comment", "review"]);
 type PullRequestCommentKind = typeof PullRequestCommentKind.Type;
 
 export const PullRequestComment = Schema.Struct({

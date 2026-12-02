@@ -8,7 +8,14 @@
 import { cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Browser, BrowserContext, ConsoleMessage, Frame, FrameLocator, Page } from "playwright-core";
+import type {
+  Browser,
+  BrowserContext,
+  ConsoleMessage,
+  Frame,
+  FrameLocator,
+  Page,
+} from "playwright-core";
 import { afterAll, beforeAll, describe, expect, test } from "vite-plus/test";
 
 import { engines, launch } from "../../../../../platform/test/browsers.ts";
@@ -81,7 +88,9 @@ for (const engine of engines) {
 
     const app = (): FrameLocator => page.frameLocator("iframe.app-frame");
     const appFrame = (): Frame => {
-      const found = page.frames().find((one) => new URL(one.url()).pathname.startsWith("/apps/do-code/"));
+      const found = page
+        .frames()
+        .find((one) => new URL(one.url()).pathname.startsWith("/apps/do-code/"));
       if (found === undefined) throw new Error("The app's frame is not there.");
       return found;
     };
@@ -98,7 +107,8 @@ for (const engine of engines) {
       }
     };
     const shot = async (name: string) => {
-      if (shots && engine === "chromium") await page.screenshot({ path: `/tmp/bbn-web-${name}.png` });
+      if (shots && engine === "chromium")
+        await page.screenshot({ path: `/tmp/bbn-web-${name}.png` });
     };
 
     beforeAll(async () => {
@@ -108,7 +118,8 @@ for (const engine of engines) {
       await context.addInitScript(watchStorage);
       page = await context.newPage();
       const said = (message: ConsoleMessage) => {
-        if (message.type() === "error") errors.push(`console: ${message.text()} (${message.location().url})`);
+        if (message.type() === "error")
+          errors.push(`console: ${message.text()} (${message.location().url})`);
       };
       page.on("console", said);
       page.on("pageerror", (error) => errors.push(`uncaught: ${error.message}`));
@@ -148,7 +159,11 @@ for (const engine of engines) {
       expect(await settings.getAttribute("href")).toBe("/a/do-code/settings");
       await settings.click();
       await expect.poll(() => new URL(page.url()).pathname).toBe("/a/do-code/settings/general");
-      await app().getByRole("link", { name: "Back" }).or(app().getByRole("button", { name: "Back" })).first().waitFor();
+      await app()
+        .getByRole("link", { name: "Back" })
+        .or(app().getByRole("button", { name: "Back" }))
+        .first()
+        .waitFor();
       await shot("3-settings");
 
       await page.goBack();
@@ -156,7 +171,11 @@ for (const engine of engines) {
       await app().locator("[data-sidebar-person]").waitFor();
       await page.goForward();
       await expect.poll(() => new URL(page.url()).pathname).toBe("/a/do-code/settings/general");
-      await app().getByRole("link", { name: "Back" }).or(app().getByRole("button", { name: "Back" })).first().waitFor();
+      await app()
+        .getByRole("link", { name: "Back" })
+        .or(app().getByRole("button", { name: "Back" }))
+        .first()
+        .waitFor();
       // The same document all along: no reload of the frame.
       expect(await appFrame().evaluate(() => performance.timeOrigin)).toBe(frameDocument);
     });
@@ -164,7 +183,9 @@ for (const engine of engines) {
     test("comes back to a deep address with a query after a reload", async () => {
       await settled();
       await page.goto(`${platform.url}/a/do-code/settings/appearance?from=test#top`);
-      await expect.poll(() => page.url()).toBe(`${platform.url}/a/do-code/settings/appearance?from=test#top`);
+      await expect
+        .poll(() => page.url())
+        .toBe(`${platform.url}/a/do-code/settings/appearance?from=test#top`);
       await app().getByRole("heading", { name: "Appearance" }).first().waitFor({ timeout: 30_000 });
       await settled();
       await page.reload();

@@ -27,7 +27,9 @@ describe("the backend's operations, by their old doors", () => {
       input: { threadId: "t 1" },
     });
     expect(
-      operationOf("GET", "/threads?scope=workspace&archived=true", { query: { limit: 5, none: undefined } }),
+      operationOf("GET", "/threads?scope=workspace&archived=true", {
+        query: { limit: 5, none: undefined },
+      }),
     ).toEqual({ op: "threads.list", input: { scope: "workspace", archived: true, limit: 5 } });
     expect(operationOf("PATCH", "/threads/t1", { body: { private: true } })).toEqual({
       op: "threads.update",
@@ -48,7 +50,11 @@ describe("the backend's operations, by their old doors", () => {
     };
     const error = await api.patch("/workspaces/w1", { name: "x" }).catch((cause) => cause);
     expect(error).toBeInstanceOf(ApiError);
-    expect(error).toMatchObject({ message: "Only an admin may do this", code: "Forbidden", status: 403 });
+    expect(error).toMatchObject({
+      message: "Only an admin may do this",
+      code: "Forbidden",
+      status: 403,
+    });
   });
 
   it("says the server could not be reached when the backend was not", async () => {

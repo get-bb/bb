@@ -2163,7 +2163,8 @@ describe("composerDraftStore inline context references", () => {
     screenshot: null,
     createdAt: "2026-01-01T00:00:00.000Z",
   };
-  const annotationLink = "[Bigger](do-code-context://v1/preview-annotation/preview-annotation_ann-1)";
+  const annotationLink =
+    "[Bigger](do-code-context://v1/preview-annotation/preview-annotation_ann-1)";
 
   beforeEach(() => {
     resetComposerDraftStore();

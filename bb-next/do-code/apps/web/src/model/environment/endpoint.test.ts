@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { classifyHostedHttpsCompatibility, deriveWsBaseUrl, normalizeHttpBaseUrl } from "./endpoint.ts";
+import {
+  classifyHostedHttpsCompatibility,
+  deriveWsBaseUrl,
+  normalizeHttpBaseUrl,
+} from "./endpoint.ts";
 
 describe("advertised endpoint helpers", () => {
   it("normalizes HTTP and WebSocket base URLs", () => {

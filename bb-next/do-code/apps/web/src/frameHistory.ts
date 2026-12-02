@@ -12,7 +12,9 @@
 import { createMemoryHistory, type RouterHistory } from "@tanstack/react-router";
 import type { Session } from "@bb-next/app-kit/frontend";
 
-export function frameHistory(bb: Pick<Session, "app" | "path" | "navigate" | "onNavigate">): RouterHistory {
+export function frameHistory(
+  bb: Pick<Session, "app" | "path" | "navigate" | "onNavigate">,
+): RouterHistory {
   const history = createMemoryHistory({ initialEntries: [bb.path] });
   const base = `/a/${encodeURIComponent(bb.app.id)}`;
   const createHref = history.createHref;

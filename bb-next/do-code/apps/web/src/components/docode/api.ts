@@ -37,7 +37,8 @@ async function request<T>(
       ...(body === undefined ? {} : { body }),
     });
   } catch (cause) {
-    if (cause instanceof CallError) throw new ApiError(cause.message, cause.status, cause.code ?? null);
+    if (cause instanceof CallError)
+      throw new ApiError(cause.message, cause.status, cause.code ?? null);
     throw new ApiError("Could not reach the server. Check your connection and retry.", 0, null);
   }
 }
@@ -83,9 +84,11 @@ export function useApiQuery<T>(
   options: { readonly keepAcrossKeys?: boolean } = {},
 ): ApiQueryState<T> {
   const keepAcrossKeys = options.keepAcrossKeys === true;
-  const [state, setState] = useState<{ data: T | undefined; error: ApiError | null; loading: boolean }>(
-    { data: undefined, error: null, loading: key !== null },
-  );
+  const [state, setState] = useState<{
+    data: T | undefined;
+    error: ApiError | null;
+    loading: boolean;
+  }>({ data: undefined, error: null, loading: key !== null });
   const readRef = useRef(read);
   // Kept current after each render, before any effect below asks.
   useLayoutEffect(() => {
@@ -93,29 +96,32 @@ export function useApiQuery<T>(
   });
   const runRef = useRef(0);
 
-  const run = useCallback(async (reset: boolean) => {
-    const id = ++runRef.current;
-    if (key === null) {
-      setState({ data: undefined, error: null, loading: false });
-      return;
-    }
-    const controller = new AbortController();
-    setState((previous) => ({
-      data: reset ? undefined : previous.data,
-      error: null,
-      loading: true,
-    }));
-    try {
-      const data = await readRef.current(controller.signal);
-      if (runRef.current === id) setState({ data, error: null, loading: false });
-    } catch (cause) {
-      if (runRef.current !== id) return;
-      const error =
-        cause instanceof ApiError ? cause : new ApiError(errorMessage(cause), 0, null);
-      setState((previous) => ({ data: previous.data, error, loading: false }));
-    }
-    // `key` names what is read; the reader itself is taken from the ref.
-  }, [key]);
+  const run = useCallback(
+    async (reset: boolean) => {
+      const id = ++runRef.current;
+      if (key === null) {
+        setState({ data: undefined, error: null, loading: false });
+        return;
+      }
+      const controller = new AbortController();
+      setState((previous) => ({
+        data: reset ? undefined : previous.data,
+        error: null,
+        loading: true,
+      }));
+      try {
+        const data = await readRef.current(controller.signal);
+        if (runRef.current === id) setState({ data, error: null, loading: false });
+      } catch (cause) {
+        if (runRef.current !== id) return;
+        const error =
+          cause instanceof ApiError ? cause : new ApiError(errorMessage(cause), 0, null);
+        setState((previous) => ({ data: previous.data, error, loading: false }));
+      }
+      // `key` names what is read; the reader itself is taken from the ref.
+    },
+    [key],
+  );
 
   useEffect(() => {
     void run(!keepAcrossKeys);

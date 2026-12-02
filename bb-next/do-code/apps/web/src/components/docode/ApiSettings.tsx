@@ -627,9 +627,9 @@ export function ApiSettings() {
         state.workspace === null ? null : (
           <>
             <SettingsNote>
-              Programs outside a browser cannot reach Do Code here yet: the platform has no
-              callers but its members' pages. A token made here will act as the person who made
-              it, in this workspace only, once they can.{" "}
+              Programs outside a browser cannot reach Do Code here yet: the platform has no callers
+              but its members' pages. A token made here will act as the person who made it, in this
+              workspace only, once they can.{" "}
               {state.workspace.kind === "team" && state.isAdmin
                 ? "As an admin you see everyone's tokens here, and can revoke them."
                 : "The list shows your tokens here."}

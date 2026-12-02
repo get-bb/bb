@@ -1,12 +1,7 @@
 import { Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 
-import {
-  PreviewEvent,
-
-  PreviewSessionSnapshot,
-  PreviewViewportSetting,
-} from "./preview.ts";
+import { PreviewEvent, PreviewSessionSnapshot, PreviewViewportSetting } from "./preview.ts";
 import {
   PreviewAutomationHost,
   PreviewAutomationError,

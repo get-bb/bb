@@ -466,9 +466,9 @@ export function revokeBlobPreviewUrl(previewUrl: string | undefined): void {
 export async function resolveFileAttachmentUrl(input: {
   attachment: ChatFileAttachment;
   httpBaseUrl: string;
-  createAssetUrl: (
-    input: { readonly resource: AssetResource },
-  ) => Promise<AtomCommandResult<PageLink, unknown>>;
+  createAssetUrl: (input: {
+    readonly resource: AssetResource;
+  }) => Promise<AtomCommandResult<PageLink, unknown>>;
 }): Promise<string> {
   const { attachment } = input;
   const result = await input.createAssetUrl({

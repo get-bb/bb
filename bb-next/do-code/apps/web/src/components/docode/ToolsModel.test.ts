@@ -82,14 +82,18 @@ describe("the personal Tools page: the workspace is the ceiling", () => {
     expect(holdingRule(row({ workspaceRule: "ask", personalRule: "off" }))).toBe("off");
     expect(holdingRule(row({ workspaceRule: "deny", personalRule: "ask" }))).toBe("deny");
     expect(holdingRule(row({ workspaceRule: "ask" }))).toBe("ask");
-    expect(holdingRule(row({ workspaceRule: "ask", personalRule: "off", locked: true }))).toBe("ask");
+    expect(holdingRule(row({ workspaceRule: "ask", personalRule: "off", locked: true }))).toBe(
+      "ask",
+    );
   });
 
   it("saves only a rule that tightens: the workspace's own rule removes the person's", () => {
     expect(personalRuleToSave("ask", row())).toBe("ask");
     expect(personalRuleToSave("off", row({ workspaceRule: "deny" }))).toBe("off");
     expect(personalRuleToSave("allow", row({ personalRule: "ask" }))).toBe("allow");
-    expect(personalRuleToSave("ask", row({ workspaceRule: "ask", personalRule: "deny" }))).toBe("allow");
+    expect(personalRuleToSave("ask", row({ workspaceRule: "ask", personalRule: "deny" }))).toBe(
+      "allow",
+    );
   });
 
   it("says the workspace's rule beside the person's own", () => {
@@ -113,7 +117,9 @@ describe("the personal Tools page: the workspace is the ceiling", () => {
       "deny",
     ]);
     expect(
-      workspaceChoices({ ...machine, workspaceRule: "off", subjectRule: "off" }, null).choices.map((choice) => choice.rule),
+      workspaceChoices({ ...machine, workspaceRule: "off", subjectRule: "off" }, null).choices.map(
+        (choice) => choice.rule,
+      ),
     ).toEqual(["off", "allow", "ask", "deny"]);
   });
 });
@@ -131,7 +137,10 @@ describe("the workspace Tools page", () => {
   });
 
   it("is read-only for a member, with the reason", () => {
-    const choices = workspaceChoices(row(), "Only an owner or admin of this workspace can change this.");
+    const choices = workspaceChoices(
+      row(),
+      "Only an owner or admin of this workspace can change this.",
+    );
     expect(choices.closed).toBe("Only an owner or admin of this workspace can change this.");
     expect(choices.choices.every((choice) => choice.disabled)).toBe(true);
   });
@@ -149,7 +158,9 @@ describe("the workspace Tools page", () => {
     expect(followsSummary(bash, "workspace")).toBe(
       "Also answers to the rule for: Create and change files. That one is stricter, so Never holds. It is locked there.",
     );
-    expect(followsSummary(bash, "personal")).toBe("Also answers to the rule for: Create and change files.");
+    expect(followsSummary(bash, "personal")).toBe(
+      "Also answers to the rule for: Create and change files.",
+    );
     expect(followsSummary({ ...bash, workspaceRule: "ask", locked: false }, "workspace")).toBe(
       "Also answers to the rule for: Create and change files.",
     );
@@ -173,12 +184,18 @@ describe("the sections of a Tools page", () => {
       {
         source: { kind: "builtin", id: "core", name: "Do Code" },
         tools: [
-          tool("bash", "tool:bash", { abilities: ["tool:bash", "tool:files"], workspaceRule: "ask" }),
+          tool("bash", "tool:bash", {
+            abilities: ["tool:bash", "tool:files"],
+            workspaceRule: "ask",
+          }),
           tool("write", "tool:files"),
           tool("edit", "tool:files", { personalRule: "off", locked: true }),
         ],
       },
-      { source: { kind: "connector", id: "c1", name: "Linear" }, tools: [tool("linear_search", "tool:linear_search")] },
+      {
+        source: { kind: "connector", id: "c1", name: "Linear" },
+        tools: [tool("linear_search", "tool:linear_search")],
+      },
       { source: { kind: "plugin", id: "empty", name: "Empty" }, tools: [] },
     ],
   };
@@ -189,11 +206,22 @@ describe("the sections of a Tools page", () => {
     subjects: [
       { id: "tool:bash", label: "Run commands", kind: "tool", default: "allow" },
       { id: "tool:files", label: "Create and change files", kind: "tool", default: "allow" },
-      { id: "tool:spend", label: "Spend money", description: "Paid calls.", kind: "tool", default: "ask" },
+      {
+        id: "tool:spend",
+        label: "Spend money",
+        description: "Paid calls.",
+        kind: "tool",
+        default: "ask",
+      },
       { id: "machine:box", label: "box", kind: "machine", default: "allow" },
     ],
   };
-  const personal: RulesState = { scope: "personal", rules: { "tool:spend": "off" }, locked: [], subjects: [] };
+  const personal: RulesState = {
+    scope: "personal",
+    rules: { "tool:spend": "off" },
+    locked: [],
+    subjects: [],
+  };
 
   it("groups tools by where they come from, then abilities without a tool, then machines", () => {
     const sections = toolSections(list, workspace, personal, { machines: true });
@@ -209,10 +237,21 @@ describe("the sections of a Tools page", () => {
       ["write", "tool:files", ["edit"], []],
       ["edit", "tool:files", ["write"], []],
     ]);
-    expect(core!.rows[0]).toMatchObject({ workspaceRule: "ask", subjectRule: "ask", subjectLocked: false });
+    expect(core!.rows[0]).toMatchObject({
+      workspaceRule: "ask",
+      subjectRule: "ask",
+      subjectLocked: false,
+    });
     expect(core!.rows[2]).toMatchObject({ personalRule: "off", locked: true, subjectLocked: true });
     expect(more!.rows).toMatchObject([
-      { kind: "ability", name: "Spend money", workspaceRule: "ask", personalRule: "off", locked: true, default: "ask" },
+      {
+        kind: "ability",
+        name: "Spend money",
+        workspaceRule: "ask",
+        personalRule: "off",
+        locked: true,
+        default: "ask",
+      },
     ]);
     expect(machines!.rows).toMatchObject([{ kind: "machine", name: "box", workspaceRule: "deny" }]);
   });
@@ -221,16 +260,24 @@ describe("the sections of a Tools page", () => {
     const twice: ToolsList = {
       threadId: "t1",
       groups: [
-        { source: { kind: "builtin", id: "coding-tools", name: "Coding tools" }, tools: [tool("bash", "tool:bash")] },
+        {
+          source: { kind: "builtin", id: "coding-tools", name: "Coding tools" },
+          tools: [tool("bash", "tool:bash")],
+        },
         {
           source: { kind: "builtin", id: "commands", name: "Background commands" },
           tools: [tool("bash", "tool:bash"), tool("background", "tool:background")],
         },
-        { source: { kind: "builtin", id: "again", name: "Again" }, tools: [tool("bash", "tool:bash")] },
+        {
+          source: { kind: "builtin", id: "again", name: "Again" },
+          tools: [tool("bash", "tool:bash")],
+        },
       ],
     };
     const sections = toolSections(twice, { ...workspace, subjects: [] }, null, { machines: false });
-    expect(sections.map((section) => [section.title, section.rows.map((item) => item.name)])).toEqual([
+    expect(
+      sections.map((section) => [section.title, section.rows.map((item) => item.name)]),
+    ).toEqual([
       ["Coding tools", ["bash"]],
       ["Background commands", ["background"]],
     ]);
@@ -243,7 +290,10 @@ describe("the sections of a Tools page", () => {
       groups: [
         {
           source: { kind: "builtin", id: "core", name: "Do Code" },
-          tools: [tool("push", "tool:push", { description: "Spend money" }), tool("bash", "tool:bash", { description: "Run commands" })],
+          tools: [
+            tool("push", "tool:push", { description: "Spend money" }),
+            tool("bash", "tool:bash", { description: "Run commands" }),
+          ],
         },
       ],
     };
@@ -254,19 +304,25 @@ describe("the sections of a Tools page", () => {
     ]);
     expect(more!.rows.map((item) => item.name)).toEqual(["Create and change files", "Spend money"]);
     // With a thread the description is the tool's own, whatever it says.
-    const [threaded] = toolSections({ ...none, threadId: "t1" }, workspace, null, { machines: false });
+    const [threaded] = toolSections({ ...none, threadId: "t1" }, workspace, null, {
+      machines: false,
+    });
     expect(threaded!.rows[0]!.description).toBe("Spend money");
   });
 
   it("leaves the machines to the workspace's page", () => {
     const sections = toolSections(list, workspace, personal, { machines: false });
-    expect(sections.map((section) => section.key)).toEqual(["builtin:core", "connector:c1", "abilities"]);
+    expect(sections.map((section) => section.key)).toEqual([
+      "builtin:core",
+      "connector:c1",
+      "abilities",
+    ]);
   });
 
   it("shows a tool's description as one sentence", () => {
-    expect(shortDescription("Run a shell command on the machine. It returns the output.\n\nMore.")).toBe(
-      "Run a shell command on the machine.",
-    );
+    expect(
+      shortDescription("Run a shell command on the machine. It returns the output.\n\nMore."),
+    ).toBe("Run a shell command on the machine.");
     expect(shortDescription("Run commands")).toBe("Run commands");
     expect(shortDescription(`${"x".repeat(300)}`)).toHaveLength(180);
     const long = shortDescription(`Pin a page ${"word ".repeat(60)}`.trim());

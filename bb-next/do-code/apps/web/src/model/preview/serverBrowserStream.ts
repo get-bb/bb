@@ -455,7 +455,10 @@ const decodeHostSetup = (reason: string): PreviewStreamHostSetup => {
       return { need: value.need, command: value.command };
     }
   } catch {}
-  return { need: "sandbox", command: "sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0" };
+  return {
+    need: "sandbox",
+    command: "sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0",
+  };
 };
 
 export const previewStreamHostSetupMessage = (setup: PreviewStreamHostSetup) =>

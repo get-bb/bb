@@ -190,13 +190,12 @@ interface PreviewAnnotationScreenshot {
   cropRect: PreviewAnnotationRect;
 }
 
-const PreviewAnnotationScreenshotSchema: Schema.Codec<PreviewAnnotationScreenshot> =
-  Schema.Struct({
-    dataUrl: Schema.String,
-    width: Schema.Number,
-    height: Schema.Number,
-    cropRect: PreviewAnnotationRectSchema,
-  });
+const PreviewAnnotationScreenshotSchema: Schema.Codec<PreviewAnnotationScreenshot> = Schema.Struct({
+  dataUrl: Schema.String,
+  width: Schema.Number,
+  height: Schema.Number,
+  cropRect: PreviewAnnotationRectSchema,
+});
 
 export interface PreviewAnnotationPayload {
   id: string;

@@ -6,7 +6,8 @@ import { describe, expect, it } from "vite-plus/test";
 import type { Subthread } from "./threadSubthreads";
 import { workflowOpeningOf, workflowOpeningParentId } from "./threadWorkflowOpening";
 
-const SCRIPT = "// a workflow\n/* two agents */\nexport const meta = { name: 'repo-check' }\nagent('x')";
+const SCRIPT =
+  "// a workflow\n/* two agents */\nexport const meta = { name: 'repo-check' }\nagent('x')";
 
 const user = (id: string, text: string, extra: Partial<ChatMessage> = {}): ChatMessage => ({
   id: `entry_${id}`,
@@ -56,9 +57,10 @@ describe("workflowOpeningOf", () => {
       parentId: null,
       opening: null,
     });
-    expect(
-      openingOf(stateOf([user("u1", SCRIPT)]), { id: "thr_child", parentId: null }),
-    ).toEqual({ parentId: null, opening: null });
+    expect(openingOf(stateOf([user("u1", SCRIPT)]), { id: "thr_child", parentId: null })).toEqual({
+      parentId: null,
+      opening: null,
+    });
     expect(openingOf(stateOf([]))).toEqual({ parentId: null, opening: null });
   });
 

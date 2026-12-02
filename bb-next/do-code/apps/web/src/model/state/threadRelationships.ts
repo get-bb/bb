@@ -15,8 +15,7 @@ export const threadActivityStatusOf = (
 /** How the thread's work stands: its active run's status, else its latest run's, else idle. */
 const threadStatusOf = (
   thread: Pick<EnvironmentThreadShell, "runtime">,
-): ThreadRuntimeSummary["status"] =>
-  thread.runtime?.status ?? "idle";
+): ThreadRuntimeSummary["status"] => thread.runtime?.status ?? "idle";
 
 export type ThreadRelationshipKind = "parent" | "fork" | "subagent" | "transfer";
 

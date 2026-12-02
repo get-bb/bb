@@ -4,10 +4,7 @@ import * as Schema from "effect/Schema";
 
 import { OrchestrationProjectShell } from "./orchestrationProject.ts";
 
-import {
-  ReceivedProjectIcon,
-
-} from "./project.ts";
+import { ReceivedProjectIcon } from "./project.ts";
 const decodeReceivedIcon = Schema.decodeUnknownEffect(ReceivedProjectIcon);
 const encodeReceivedIcon = Schema.encodeEffect(ReceivedProjectIcon);
 const decodeProjectShell = Schema.decodeUnknownEffect(OrchestrationProjectShell);

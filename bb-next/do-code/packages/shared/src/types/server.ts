@@ -7,11 +7,7 @@ import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 const ServerProviderState = Schema.Literals(["ready", "warning", "error", "disabled"]);
 type ServerProviderState = typeof ServerProviderState.Type;
 
-const ServerProviderAuthStatus = Schema.Literals([
-  "authenticated",
-  "unauthenticated",
-  "unknown",
-]);
+const ServerProviderAuthStatus = Schema.Literals(["authenticated", "unauthenticated", "unknown"]);
 type ServerProviderAuthStatus = typeof ServerProviderAuthStatus.Type;
 
 const ServerProviderAuth = Schema.Struct({

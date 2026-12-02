@@ -75,9 +75,7 @@ export function useAssetUrlState(resource: AssetResource | null): AssetUrlState 
   const blocked = blockedAssetUrlState(resource, useFilesystemReadAccess());
   const preparedConnection = usePreparedConnection();
   const result = useAtomValue(
-    blocked !== null || resource === null
-      ? EMPTY_ASSET_URL_ATOM
-      : pageLink({ resource }),
+    blocked !== null || resource === null ? EMPTY_ASSET_URL_ATOM : pageLink({ resource }),
   );
   if (blocked !== null) return blocked;
   return {

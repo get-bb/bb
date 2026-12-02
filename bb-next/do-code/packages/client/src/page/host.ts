@@ -7,33 +7,35 @@
 // module (`test/portable.test.ts`).
 
 /** The signed-in person, as the page knows them: the member the platform opened the frame for. */
-export type SessionUser = { id: string; name: string; email: string; image?: string | null }
+export type SessionUser = { id: string; name: string; email: string; image?: string | null };
 
 /** What a subscription is told: an event, events missed (read again), or its end. */
 export type TopicHandlers = {
-  event(event: unknown): void
+  event(event: unknown): void;
   /** Events were missed (the platform restarted, the frame was away): read the state again. */
-  gone(): void
+  gone(): void;
   /** The subscription ended for good: access was taken away, or the topic is not there. */
-  refused(error: Error): void
-}
+  refused(error: Error): void;
+};
 
 export type PageHost = {
   /** Who is signed in: from the platform's `init`, so there is nothing to ask. */
-  me: SessionUser
+  me: SessionUser;
   /** The workspace the frame was opened in: the one workspace. */
-  workspace: string
+  workspace: string;
   /**
    * An operation of Do Code's API, by name, as the member: its answer, a `CallError` with the
    * backend's or the platform's refusal, or an `Unreached` when the backend could not be reached.
    */
-  call(op: string, input: unknown): Promise<unknown>
+  call(op: string, input: unknown): Promise<unknown>;
   /**
    * Subscribe to one of Do Code's topics with its key (`member` and the member's id, `thread`
    * and a thread's id). Resolves once subscribed, so a read made after it misses nothing, with
    * what ends it; rejects as `call` does.
    */
-  subscribe(topic: "member" | "thread", key: string, handlers: TopicHandlers): Promise<() => void>
+  subscribe(topic: "member" | "thread", key: string, handlers: TopicHandlers): Promise<() => void>;
   /** How the frame's link to the platform stands, told at once and on each change. */
-  onState?(listener: (state: "connecting" | "live" | "reconnecting" | "signed-out") => void): () => void
-}
+  onState?(
+    listener: (state: "connecting" | "live" | "reconnecting" | "signed-out") => void,
+  ): () => void;
+};

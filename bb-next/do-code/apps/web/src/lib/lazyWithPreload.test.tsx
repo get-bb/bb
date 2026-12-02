@@ -47,7 +47,10 @@ describe("lazyWithPreload", () => {
     let arrive!: () => void;
     const Loaded = panel(mounted);
     const Panel = lazyWithPreload(
-      () => new Promise<{ default: typeof Loaded }>((resolve) => (arrive = () => resolve({ default: Loaded }))),
+      () =>
+        new Promise<{ default: typeof Loaded }>(
+          (resolve) => (arrive = () => resolve({ default: Loaded })),
+        ),
     );
     act(() => {
       renderer = create(

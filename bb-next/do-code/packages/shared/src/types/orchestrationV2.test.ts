@@ -2,20 +2,23 @@ import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 
-import { CheckpointRef, ContextTransferId, MessageId, NodeId, ProjectId, ProviderInstanceId, ProviderThreadId, RunId, ThreadId, TurnItemId } from "./index.ts";
 import {
-
-
+  CheckpointRef,
+  ContextTransferId,
+  MessageId,
+  NodeId,
+  ProjectId,
+  ProviderInstanceId,
+  ProviderThreadId,
+  RunId,
+  ThreadId,
+  TurnItemId,
+} from "./index.ts";
+import {
   OrchestrationV2Command,
-
-
-
   OrchestrationV2Subagent,
-
   OrchestrationV2ThreadProjection,
-
   OrchestrationV2TurnItem,
-
 } from "./orchestrationV2.ts";
 
 const now = DateTime.makeUnsafe("2026-04-20T00:00:00.000Z");
@@ -26,7 +29,6 @@ const decodeOrchestrationV2Subagent = Schema.decodeUnknownSync(OrchestrationV2Su
 const decodeOrchestrationV2ThreadProjection = Schema.decodeUnknownSync(
   OrchestrationV2ThreadProjection,
 );
-
 
 describe("orchestration V2 contracts", () => {
   it("decodes thread projections with an ordered turn item rendering stream", () => {

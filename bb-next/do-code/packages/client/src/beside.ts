@@ -1,15 +1,15 @@
 // What is beside a thread, as marks that move when it does: the page that has the thread open
 // asks for its previews and its panels when a mark moves and at no other time.
-import type { ThreadState } from "@do-code/protocol"
+import type { ThreadState } from "@do-code/protocol";
 
 /** A short mark of a value: the same for the same value, another for another. */
 function markOf(value: unknown): string {
-  let hash = 0x811c9dc5
-  for (const char of JSON.stringify(value)) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193)
-  return (hash >>> 0).toString(36)
+  let hash = 0x811c9dc5;
+  for (const char of JSON.stringify(value)) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
+  return (hash >>> 0).toString(36);
 }
 
-export type Beside = { readonly previews: string | null; readonly panels: string }
+export type Beside = { readonly previews: string | null; readonly panels: string };
 
 /**
  * The marks of what is beside a thread. The page that has the thread open hears every change to
@@ -19,10 +19,14 @@ export type Beside = { readonly previews: string | null; readonly panels: string
  * mark moves.
  */
 export function besideOf(state: Pick<ThreadState, "resources" | "panels">): Beside {
-  const previews = (state.resources ?? []).filter((one) => one.kind === "preview")
+  const previews = (state.resources ?? []).filter((one) => one.kind === "preview");
   return {
-    previews: previews.length === 0 ? null : markOf(previews.map((one) => [one.id, one.title, one.data])),
+    previews:
+      previews.length === 0 ? null : markOf(previews.map((one) => [one.id, one.title, one.data])),
     // "" while there is none, so that a page opening the thread knows there is nothing to ask.
-    panels: (state.panels ?? []).length === 0 ? "" : markOf((state.panels ?? []).map((one) => [one.id, one.title, one.updatedAt])),
-  }
+    panels:
+      (state.panels ?? []).length === 0
+        ? ""
+        : markOf((state.panels ?? []).map((one) => [one.id, one.title, one.updatedAt])),
+  };
 }

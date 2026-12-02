@@ -83,7 +83,10 @@ describe("waiting on a code typed in at GitHub", () => {
     const recovered = harness([new Error("offline"), new Error("offline"), { status: "done" }]);
     expect(await recovered.outcome).toEqual({ kind: "done", connection: null });
 
-    const failures = Array.from({ length: DEVICE_POLL_FAILURES }, () => new Error("The server is restarting."));
+    const failures = Array.from(
+      { length: DEVICE_POLL_FAILURES },
+      () => new Error("The server is restarting."),
+    );
     const lost = harness([{ status: "pending" }, ...failures]);
     expect(await lost.outcome).toEqual({ kind: "failed", message: "The server is restarting." });
     expect(lost.asked()).toBe(1 + DEVICE_POLL_FAILURES);
@@ -162,7 +165,9 @@ describe("waiting on a code typed in at GitHub", () => {
 
 describe("a connected GitHub account", () => {
   it("is called by its name, else its login", () => {
-    expect(connectionTitle({ connected: true, login: "ada-dev", name: "Ada Lovelace" })).toBe("Ada Lovelace");
+    expect(connectionTitle({ connected: true, login: "ada-dev", name: "Ada Lovelace" })).toBe(
+      "Ada Lovelace",
+    );
     expect(connectionTitle({ connected: true, login: "ada-dev", name: " " })).toBe("ada-dev");
     expect(connectionTitle({ connected: true })).toBe("GitHub account");
     expect(avatarLetter({ connected: true, login: "ada-dev" })).toBe("A");

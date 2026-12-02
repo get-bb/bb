@@ -16,28 +16,28 @@
 // never the wrong audience, whichever request was lost, late, or answered out of order.
 //
 // Opening a teammate's thread is the page's own (`ThreadRows.open`, @do-code/client).
-import { runCall } from "./calls.ts"
-import type { Viewer } from "./viewer.ts"
+import { runCall } from "./calls.ts";
+import type { Viewer } from "./viewer.ts";
 
 /**
  * Where a new thread lives (`users.home`): `workspaceId` null is their personal workspace.
  * `private` only means something in a team.
  */
-export type NewThreadHome = { workspaceId: string | null; private: boolean }
+export type NewThreadHome = { workspaceId: string | null; private: boolean };
 
-const PERSONAL: NewThreadHome = { workspaceId: null, private: false }
+const PERSONAL: NewThreadHome = { workspaceId: null, private: false };
 /**
  * What a statement is for: the launch that carries this first message, or the `thread.create`
  * command for a thread id the tab has just made up (a plan carried out in a new thread), which
  * no other tab can hold.
  */
-export type PlaceFor = { messageId: string } | { command: true }
+export type PlaceFor = { messageId: string } | { command: true };
 
 export function parseHome(value: unknown): NewThreadHome {
-  if (typeof value !== "object" || value === null) return PERSONAL
-  const { workspaceId, private: hidden } = value as { workspaceId?: unknown; private?: unknown }
-  if (typeof workspaceId !== "string" || workspaceId === "") return PERSONAL
-  return { workspaceId, private: hidden === true }
+  if (typeof value !== "object" || value === null) return PERSONAL;
+  const { workspaceId, private: hidden } = value as { workspaceId?: unknown; private?: unknown };
+  if (typeof workspaceId !== "string" || workspaceId === "") return PERSONAL;
+  return { workspaceId, private: hidden === true };
 }
 
 /**
@@ -51,18 +51,23 @@ export async function newThreadPlace(
   threadId?: string,
   what?: PlaceFor,
 ): Promise<{ workspaceId?: string; private?: boolean }> {
-  if (threadId === undefined || what === undefined) return {}
+  if (threadId === undefined || what === undefined) return {};
   // A statement that cannot be read never stops a launch: the thread is then their own.
   const told = (await runCall(viewer, {
     op: "threads.destination",
-    input: { id: threadId, ...("command" in what ? { command: true } : { messageId: what.messageId }) },
-  }).catch(() => undefined)) as { home?: unknown } | undefined
-  const home = parseHome(told?.home)
-  if (home.workspaceId === null) return {}
-  const listed = (await runCall(viewer, { op: "workspaces.list", input: {} }).catch(() => ({}))) as {
-    workspaces?: { id: string; kind?: string }[]
-  }
-  const team = listed.workspaces?.find((workspace) => workspace.id === home.workspaceId)
-  if (team === undefined || team.kind === "personal") return {}
-  return { workspaceId: team.id, ...(home.private ? { private: true } : {}) }
+    input: {
+      id: threadId,
+      ...("command" in what ? { command: true } : { messageId: what.messageId }),
+    },
+  }).catch(() => undefined)) as { home?: unknown } | undefined;
+  const home = parseHome(told?.home);
+  if (home.workspaceId === null) return {};
+  const listed = (await runCall(viewer, { op: "workspaces.list", input: {} }).catch(
+    () => ({}),
+  )) as {
+    workspaces?: { id: string; kind?: string }[];
+  };
+  const team = listed.workspaces?.find((workspace) => workspace.id === home.workspaceId);
+  if (team === undefined || team.kind === "personal") return {};
+  return { workspaceId: team.id, ...(home.private ? { private: true } : {}) };
 }

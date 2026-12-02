@@ -935,7 +935,8 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
                     onActivate={onActivateTab}
                     onClose={onCloseTab}
                     onAuxClick={onTabAuxClick}
-                    onContextMenu={onTabContextMenu} />
+                    onContextMenu={onTabContextMenu}
+                  />
                 );
               })}
             </SortableTabList>

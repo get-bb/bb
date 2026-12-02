@@ -30,7 +30,10 @@ function renderPicker(input: { catalog: ModelCatalog | null; model: string }) {
 describe("ProviderModelPicker", () => {
   it("uses the first model's name for a model the list no longer has", async () => {
     const label = await renderPicker({
-      catalog: { models: [model("acme/fallback", "Fallback model")], defaultModel: "acme/fallback" },
+      catalog: {
+        models: [model("acme/fallback", "Fallback model")],
+        defaultModel: "acme/fallback",
+      },
       model: "acme/missing",
     });
 
@@ -41,7 +44,10 @@ describe("ProviderModelPicker", () => {
   it("prefers the matching model", async () => {
     const label = await renderPicker({
       catalog: {
-        models: [model("acme/fallback", "Fallback model"), model("acme/selected", "Selected model")],
+        models: [
+          model("acme/fallback", "Fallback model"),
+          model("acme/selected", "Selected model"),
+        ],
         defaultModel: "acme/fallback",
       },
       model: "acme/selected",

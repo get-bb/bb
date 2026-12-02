@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 
-import {
-  ClientSettingsSchema,
-  ClientSettingsPatch,
-
-} from "./settings.ts";
+import { ClientSettingsSchema, ClientSettingsPatch } from "./settings.ts";
 
 const decodeClientSettings = Schema.decodeUnknownSync(ClientSettingsSchema);
 const decodeClientSettingsPatch = Schema.decodeUnknownSync(ClientSettingsPatch);
@@ -464,7 +460,6 @@ describe("ClientSettings send shortcut", () => {
 });
 
 describe("ServerSettings follow-up behavior", () => {
-
   it("is no longer a client setting", () => {
     expect("followUpBehavior" in decodeClientSettings({ followUpBehavior: "queue" })).toBe(false);
   });

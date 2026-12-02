@@ -20,7 +20,14 @@ export function fileIconPathForMimeType(path: string, mimeType?: string): string
 }
 
 export type FilePreviewKind =
-  "image" | "video" | "audio" | "pdf" | "html" | "markdown" | "text" | "unsupported";
+  | "image"
+  | "video"
+  | "audio"
+  | "pdf"
+  | "html"
+  | "markdown"
+  | "text"
+  | "unsupported";
 
 export function filePreviewKind(file: {
   readonly name: string;

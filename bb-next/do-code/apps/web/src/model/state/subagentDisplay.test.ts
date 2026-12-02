@@ -82,9 +82,7 @@ describe("resolveSubagentWorkspace", () => {
         childProject: { workspaceRoot: "/repo" },
       }),
     ).toEqual([]);
-    expect(resolveSubagentWorkspace({ parentThread, parentProject })).toEqual(
-      [],
-    );
+    expect(resolveSubagentWorkspace({ parentThread, parentProject })).toEqual([]);
   });
 });
 

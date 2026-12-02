@@ -1,4 +1,3 @@
-
 import * as Schema from "effect/Schema";
 
 export class OrchestratorMcpFailure extends Schema.TaggedError<OrchestratorMcpFailure>()(

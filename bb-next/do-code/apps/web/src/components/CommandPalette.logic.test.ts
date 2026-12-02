@@ -579,49 +579,47 @@ describe("filterPinnedBrowseEntries", () => {
   });
 });
 
-it.each([
-  "#10839",
-  "10839",
-  "acme/widgets#10839",
-  "https://github.com/acme/widgets/pull/10839",
-])("finds linked threads from PR query %s", (query) => {
-  const items = buildThreadActionItems({
-    threads: [
-      makeThread({
-        title: "Implementation",
-        pullRequests: [
-          {
-            host: "github.com",
-            owner: "acme",
-            repo: "widgets",
-            number: 10839,
-            url: "https://github.com/acme/widgets/pull/10839",
-            title: "",
-            state: "open",
-            draft: false,
-            updatedAt: Date.parse("2026-09-08T00:00:00Z"),
-            trackedBy: "user",
-          },
-        ],
-      }),
-      makeThread({ id: ThreadId.make("unrelated"), title: "Other work" }),
-    ],
-    projectTitle: undefined,
-    sortOrder: "updated_at",
-    icon: null,
-    runThread: async () => undefined,
-  });
-  const groups = filterCommandPaletteGroups({
-    activeGroups: [],
-    query,
-    isInSubmenu: false,
-    projectSearchItems: [],
-    threadSearchItems: items,
-  });
-  expect(groups.flatMap((group) => group.items.map((item) => item.title))).toEqual([
-    "Implementation",
-  ]);
-});
+it.each(["#10839", "10839", "acme/widgets#10839", "https://github.com/acme/widgets/pull/10839"])(
+  "finds linked threads from PR query %s",
+  (query) => {
+    const items = buildThreadActionItems({
+      threads: [
+        makeThread({
+          title: "Implementation",
+          pullRequests: [
+            {
+              host: "github.com",
+              owner: "acme",
+              repo: "widgets",
+              number: 10839,
+              url: "https://github.com/acme/widgets/pull/10839",
+              title: "",
+              state: "open",
+              draft: false,
+              updatedAt: Date.parse("2026-09-08T00:00:00Z"),
+              trackedBy: "user",
+            },
+          ],
+        }),
+        makeThread({ id: ThreadId.make("unrelated"), title: "Other work" }),
+      ],
+      projectTitle: undefined,
+      sortOrder: "updated_at",
+      icon: null,
+      runThread: async () => undefined,
+    });
+    const groups = filterCommandPaletteGroups({
+      activeGroups: [],
+      query,
+      isInSubmenu: false,
+      projectSearchItems: [],
+      threadSearchItems: items,
+    });
+    expect(groups.flatMap((group) => group.items.map((item) => item.title))).toEqual([
+      "Implementation",
+    ]);
+  },
+);
 
 describe("filterCommandPaletteGroups", () => {
   it("sorts secondary settings results after other matches", () => {

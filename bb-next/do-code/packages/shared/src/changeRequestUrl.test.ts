@@ -92,11 +92,13 @@ describe("parseChangeRequestUrl", () => {
   });
 
   it("survives trailing segments, a trailing slash and a query string", () => {
-    expect(parseChangeRequestUrl("https://github.com/acmecorp/widgets/pull/123/files?w=1")).toEqual({
-      host: "github.com",
-      repository: "acmecorp/widgets",
-      number: 123,
-    });
+    expect(parseChangeRequestUrl("https://github.com/acmecorp/widgets/pull/123/files?w=1")).toEqual(
+      {
+        host: "github.com",
+        repository: "acmecorp/widgets",
+        number: 123,
+      },
+    );
     expect(parseChangeRequestUrl("https://github.com/acmecorp/widgets/pull/123/")).toEqual({
       host: "github.com",
       repository: "acmecorp/widgets",

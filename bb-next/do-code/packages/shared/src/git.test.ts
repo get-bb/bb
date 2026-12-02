@@ -54,9 +54,9 @@ describe("normalizeGitRemoteUrl", () => {
     expect(normalizeGitRemoteUrl("git@ssh.dev.azure.com:v3/AcmeCorp/Platform/Widgets")).toBe(
       "dev.azure.com/acmecorp/platform/_git/widgets",
     );
-    expect(normalizeGitRemoteUrl("ssh://git@ssh.dev.azure.com:22/v3/AcmeCorp/Platform/Widgets")).toBe(
-      "dev.azure.com/acmecorp/platform/_git/widgets",
-    );
+    expect(
+      normalizeGitRemoteUrl("ssh://git@ssh.dev.azure.com:22/v3/AcmeCorp/Platform/Widgets"),
+    ).toBe("dev.azure.com/acmecorp/platform/_git/widgets");
     expect(
       normalizeGitRemoteUrl("https://AcmeCorp@dev.azure.com/AcmeCorp/Platform/_git/Widgets"),
     ).toBe("dev.azure.com/acmecorp/platform/_git/widgets");

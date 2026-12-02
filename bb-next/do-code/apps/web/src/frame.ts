@@ -29,7 +29,8 @@ function quietFrameElement() {
 
 /** The frame's session with the platform: only after `connectFrame` has resolved. */
 export function frame(): Session {
-  if (session === undefined) throw new Error("Do Code asked for its frame before connecting to it.");
+  if (session === undefined)
+    throw new Error("Do Code asked for its frame before connecting to it.");
   return session;
 }
 

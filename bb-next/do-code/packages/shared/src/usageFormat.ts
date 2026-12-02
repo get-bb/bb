@@ -1,5 +1,3 @@
-
-
 const INTEGER = new Intl.NumberFormat("en-US");
 
 export function formatTokens(value: number): string {

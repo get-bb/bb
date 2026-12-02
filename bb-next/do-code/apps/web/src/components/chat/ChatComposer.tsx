@@ -1332,7 +1332,6 @@ export interface ChatComposerProps {
   activeThreadModel: ModelChoice | null | undefined;
   activeProjectId: ProjectId | null;
 
-
   resolvedTheme: "light" | "dark";
   settings: UnifiedSettings;
   keybindings: ResolvedKeybindingsConfig;

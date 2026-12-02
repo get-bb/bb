@@ -133,9 +133,7 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
           ),
         };
       },
-      storage: createJSONStorage(() =>
-        resolveStorage(frameStorage),
-      ),
+      storage: createJSONStorage(() => resolveStorage(frameStorage)),
       partialize: (state) => ({
         byThreadKey: state.byThreadKey,
         branchBaseRefByThreadKey: state.branchBaseRefByThreadKey,

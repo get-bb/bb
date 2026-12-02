@@ -1,10 +1,7 @@
 import { formatProviderSkillDisplayName } from "@do-code/shared/inlineSkills";
 import { describe, expect, it } from "vite-plus/test";
 
-import {
-  dedupeProviderSkillsByName,
-  resolveProviderSkillSourceKind,
-} from "./providerSkills.ts";
+import { dedupeProviderSkillsByName, resolveProviderSkillSourceKind } from "./providerSkills.ts";
 
 describe("formatProviderSkillDisplayName", () => {
   it("prefers the provider display name", () => {
@@ -101,4 +98,3 @@ describe("resolveProviderSkillSourceKind", () => {
     ).toBe("other");
   });
 });
-

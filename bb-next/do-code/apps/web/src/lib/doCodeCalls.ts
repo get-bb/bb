@@ -17,7 +17,13 @@ const doors: ReadonlyArray<Door> = DOORS.map(([method, path, op]) => ({
 
 /** A query's text as its value: `true`, `false` and numbers are what they say; the rest text. */
 const valueOf = (text: string): unknown =>
-  text === "true" ? true : text === "false" ? false : /^-?\d+(\.\d+)?$/.test(text) ? Number(text) : text;
+  text === "true"
+    ? true
+    : text === "false"
+      ? false
+      : /^-?\d+(\.\d+)?$/.test(text)
+        ? Number(text)
+        : text;
 
 /**
  * The operation a door names, and its input: undefined for a path no operation had. `path` may
@@ -44,7 +50,8 @@ export function operationOf(
       score++;
       return part === parts[index];
     });
-    if (matches && (found === undefined || score > found.score)) found = { op: door.op, params, score };
+    if (matches && (found === undefined || score > found.score))
+      found = { op: door.op, params, score };
   }
   if (found === undefined) return undefined;
   const input: Record<string, unknown> = {};

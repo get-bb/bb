@@ -57,7 +57,9 @@ interface WorkspacesStore {
 
 /** The workspace the person acts in, if they are in it; else their personal one, else the first. */
 function resolveSelected(workspaces: ReadonlyArray<WorkspaceSummary>): string | null {
-  return (workspaces.find((workspace) => workspace.kind === "personal") ?? workspaces[0])?.id ?? null;
+  return (
+    (workspaces.find((workspace) => workspace.kind === "personal") ?? workspaces[0])?.id ?? null
+  );
 }
 
 export const useWorkspacesStore = create<WorkspacesStore>((set, get) => ({

@@ -177,7 +177,11 @@ export const DOORS: ReadonlyArray<readonly [string, string, string]> = [
   ["GET", "/workspaces/:workspaceId/invitations", "workspaces.invitations"],
   ["POST", "/workspaces/:workspaceId/invitations", "workspaces.invite"],
   ["DELETE", "/workspaces/:workspaceId/invitations/:invitationId", "workspaces.withdrawInvitation"],
-  ["POST", "/workspaces/:workspaceId/invitations/:invitationId/renew", "workspaces.renewInvitation"],
+  [
+    "POST",
+    "/workspaces/:workspaceId/invitations/:invitationId/renew",
+    "workspaces.renewInvitation",
+  ],
   ["DELETE", "/workspaces/:workspaceId/members/:userId", "workspaces.removeMember"],
   ["PATCH", "/workspaces/:workspaceId/members/:userId", "workspaces.setRole"],
   ["GET", "/workspaces/:workspaceId/presence", "workspaces.presence"],

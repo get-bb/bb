@@ -26,7 +26,11 @@ export type ThreadActionMenuId =
   | "delete";
 
 export type DraftActionMenuId =
-  "copy" | "copy-path" | "copy-branch" | "project-settings" | "discard";
+  | "copy"
+  | "copy-path"
+  | "copy-branch"
+  | "project-settings"
+  | "discard";
 
 export function buildDraftActionMenuItems(options: {
   readonly hasBranch: boolean;
