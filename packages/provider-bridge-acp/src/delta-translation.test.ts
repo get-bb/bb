@@ -3796,3 +3796,293 @@ describe("acp dialect tool call event normalization", () => {
     expect(close).not.toHaveProperty("resultText");
   });
 });
+
+describe("antigravity quota notice translation", () => {
+  const WARNING_QUOTA_NOTICE =
+    "\n\u26a0 Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 3h6m59s.\n";
+
+  function createAntigravityHarness(
+    now: () => number = () => 1_700_000_000_000,
+  ) {
+    const translator = createAcpDeltaTranslator({
+      cwd: SESSION_CWD,
+      dialect: resolveAcpDialect({ dialectId: "antigravity", command: "agy" }),
+      now,
+    });
+    const assembler = createDeltaAssembler({
+      providerId: "acp",
+      entropyPrefix: ENTROPY,
+      textDeltaFlushMs: 0,
+    });
+    const translate = (event: ProviderRuntimeEvent): ThreadEvent[] =>
+      assembler.assemble({
+        threadId: THREAD_ID,
+        deltas: translator.translateAcpEvent(event, { threadId: THREAD_ID }),
+      });
+    return { translate };
+  }
+
+  it("fails the turn with rate-limit errorInfo and blocked rateLimits when Antigravity emits a warning-prefixed quota notice", () => {
+    let clockMs = 1_700_000_000_000;
+    const { translate } = createAntigravityHarness(() => clockMs);
+    translate({
+      jsonrpc: "2.0",
+      method: ACP_TURN_STARTED_METHOD,
+      params: { threadId: THREAD_ID },
+    });
+    translate(
+      updateEvent({
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: WARNING_QUOTA_NOTICE },
+      }),
+    );
+    clockMs += 15_000;
+    const endEvents = translate(turnCompletedEvent("end_turn"));
+
+    expect(endEvents).toContainEqual(
+      expect.objectContaining({
+        type: "provider/rateLimits/updated",
+        rateLimits: {
+          providerId: "antigravity",
+          status: "blocked",
+          kind: "subscription-window",
+          windows: [
+            {
+              providerKey: "individual_quota",
+              label: "Individual quota",
+              status: "blocked",
+              resetsAtMs: 1_700_000_000_000 + ((3 * 60 + 6) * 60 + 59) * 1_000,
+            },
+          ],
+          reachedReason: "rate_limit_reached",
+          overageStatus: null,
+          overageReason: null,
+        },
+      }),
+    );
+    expect(endEvents).toContainEqual(
+      expect.objectContaining({
+        type: "provider/error",
+        message: "Individual quota reached",
+        detail:
+          "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 3h6m59s.",
+        errorInfo: {
+          category: "rate-limit",
+          providerCode: "individual_quota_reached",
+          httpStatusCode: null,
+        },
+      }),
+    );
+    expect(endEvents).toContainEqual(
+      expect.objectContaining({
+        type: "turn/completed",
+        status: "failed",
+      }),
+    );
+  });
+
+  it("fails the turn when the warning-prefixed quota notice ends a reply after prior text or tool calls", () => {
+    const nowMs = 1_700_000_000_000;
+    const { translate } = createAntigravityHarness(() => nowMs);
+    translate({
+      jsonrpc: "2.0",
+      method: ACP_TURN_STARTED_METHOD,
+      params: { threadId: THREAD_ID },
+    });
+    translate(
+      updateEvent({
+        sessionUpdate: "tool_call",
+        toolCallId: "call-1",
+        title: "Read",
+        kind: "read",
+        status: "completed",
+      }),
+    );
+    translate(
+      updateEvent({
+        sessionUpdate: "agent_message_chunk",
+        content: {
+          type: "text",
+          text: "Re-running the failed job now.\n\u26a0 Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 3h4m54s.\n",
+        },
+      }),
+    );
+    const endEvents = translate(turnCompletedEvent("end_turn"));
+
+    expect(endEvents).toContainEqual(
+      expect.objectContaining({
+        type: "provider/rateLimits/updated",
+        rateLimits: expect.objectContaining({
+          status: "blocked",
+          windows: [
+            expect.objectContaining({
+              resetsAtMs: nowMs + ((3 * 60 + 4) * 60 + 54) * 1_000,
+            }),
+          ],
+        }),
+      }),
+    );
+    expect(endEvents).toContainEqual(
+      expect.objectContaining({
+        type: "provider/error",
+        errorInfo: expect.objectContaining({ category: "rate-limit" }),
+      }),
+    );
+    expect(endEvents).toContainEqual(
+      expect.objectContaining({
+        type: "turn/completed",
+        status: "failed",
+      }),
+    );
+  });
+
+  it("fails the turn with null resetsAtMs when Antigravity quota notice omits reset duration", () => {
+    const { translate } = createAntigravityHarness();
+    translate({
+      jsonrpc: "2.0",
+      method: ACP_TURN_STARTED_METHOD,
+      params: { threadId: THREAD_ID },
+    });
+    translate(
+      updateEvent({
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: "\u26a0 Individual quota reached." },
+      }),
+    );
+    const endEvents = translate(turnCompletedEvent("end_turn"));
+
+    expect(endEvents).toContainEqual(
+      expect.objectContaining({
+        type: "provider/rateLimits/updated",
+        rateLimits: expect.objectContaining({
+          status: "blocked",
+          kind: "subscription-window",
+          windows: [
+            expect.objectContaining({
+              status: "blocked",
+              resetsAtMs: null,
+            }),
+          ],
+        }),
+      }),
+    );
+    expect(endEvents).toContainEqual(
+      expect.objectContaining({
+        type: "turn/completed",
+        status: "failed",
+      }),
+    );
+  });
+
+  it("does not fail a tool-using Antigravity turn that quotes an unprefixed quota notice", () => {
+    const { translate } = createAntigravityHarness();
+    translate({
+      jsonrpc: "2.0",
+      method: ACP_TURN_STARTED_METHOD,
+      params: { threadId: THREAD_ID },
+    });
+    translate(
+      updateEvent({
+        sessionUpdate: "tool_call",
+        toolCallId: "call-1",
+        title: "Read",
+        kind: "read",
+        status: "completed",
+      }),
+    );
+    translate(
+      updateEvent({
+        sessionUpdate: "agent_message_chunk",
+        content: {
+          type: "text",
+          text: "Individual quota reached. Resets in 3h.",
+        },
+      }),
+    );
+    const endEvents = translate(turnCompletedEvent("end_turn"));
+
+    expect(endEvents).toContainEqual(
+      expect.objectContaining({
+        type: "turn/completed",
+        status: "completed",
+      }),
+    );
+    expect(endEvents.some((event) => event.type === "provider/error")).toBe(
+      false,
+    );
+  });
+
+  it("does not fail an Antigravity turn that discusses or quotes the quota notice in prose", () => {
+    const { translate } = createAntigravityHarness();
+    for (const reply of [
+      'The error says: "Individual quota reached. Resets in 3h."',
+      "Individual quota reached means your account hit its usage cap.",
+      "> \u26a0 Individual quota reached. Resets in 3h.",
+      `${WARNING_QUOTA_NOTICE}That was the notice agy printed yesterday.\n`,
+    ]) {
+      translate({
+        jsonrpc: "2.0",
+        method: ACP_TURN_STARTED_METHOD,
+        params: { threadId: THREAD_ID },
+      });
+      translate(
+        updateEvent({
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text: reply },
+        }),
+      );
+      const endEvents = translate(turnCompletedEvent("end_turn"));
+      expect(endEvents).toContainEqual(
+        expect.objectContaining({
+          type: "turn/completed",
+          status: "completed",
+        }),
+      );
+    }
+  });
+
+  it("does not fail a generic ACP turn with the same text", () => {
+    const translator = createAcpDeltaTranslator({ cwd: SESSION_CWD });
+    const assembler = createDeltaAssembler({
+      providerId: "acp",
+      entropyPrefix: ENTROPY,
+      textDeltaFlushMs: 0,
+    });
+    assembler.assemble({
+      threadId: THREAD_ID,
+      deltas: translator.translateAcpEvent(
+        {
+          jsonrpc: "2.0",
+          method: ACP_TURN_STARTED_METHOD,
+          params: { threadId: THREAD_ID },
+        },
+        { threadId: THREAD_ID },
+      ),
+    });
+    assembler.assemble({
+      threadId: THREAD_ID,
+      deltas: translator.translateAcpEvent(
+        updateEvent({
+          sessionUpdate: "agent_message_chunk",
+          content: {
+            type: "text",
+            text: WARNING_QUOTA_NOTICE,
+          },
+        }),
+        { threadId: THREAD_ID },
+      ),
+    });
+    const endEvents = assembler.assemble({
+      threadId: THREAD_ID,
+      deltas: translator.translateAcpEvent(turnCompletedEvent("end_turn"), {
+        threadId: THREAD_ID,
+      }),
+    });
+    expect(endEvents).toContainEqual(
+      expect.objectContaining({
+        type: "turn/completed",
+        status: "completed",
+      }),
+    );
+  });
+});

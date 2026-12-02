@@ -63,6 +63,18 @@
  * first prompt carries no `<system_instructions>` block; otherwise the
  * instructions are prepended to the first prompt.
  *
+ * `classifyReplyFailure` is for agents that report a failure as assistant
+ * reply text and then end the turn with `end_turn`. It receives `{ text,
+ * standalone }` (the trailing 2,000 characters of assistant text since the
+ * last non-assistant update, and whether the turn had only that untruncated
+ * assistant text) and the timestamp when the last assistant chunk arrived.
+ * Return `{ message, detail, errorInfo, rateLimits? }` to fail the turn with
+ * a `provider/error` and optional `provider/rateLimits/updated`, or
+ * `undefined` to let the turn complete. During `/compact`, a match fails
+ * compaction with `detail` as its error and without emitting
+ * `thread/compacted` or a retryable `provider/error`. `antigravity` uses it
+ * for `agy`'s quota notice.
+ *
  * The registration then names it: `acpDialect: "amp"`. A built-in id cannot
  * be replaced, and an id nothing registered falls back to the generic
  * dialect. The registry is one per host artifact, and a dialect's hooks are

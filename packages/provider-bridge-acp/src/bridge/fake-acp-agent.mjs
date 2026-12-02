@@ -1185,6 +1185,34 @@ async function handlePrompt(message) {
     notifyUpdate(
       messageChunk(`mcp-server-config:${JSON.stringify(currentMcpServers)}`),
     );
+  } else if (text.includes("tool-then-antigravity-warning-quota")) {
+    notifyUpdate({
+      sessionUpdate: "tool_call",
+      toolCallId: "call-quota-hit",
+      title: "Read",
+      kind: "read",
+      status: "completed",
+    });
+    notifyUpdate(
+      messageChunk(
+        "Re-running the failed job now.\n\u26a0 Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 3h4m54s.\n",
+      ),
+    );
+  } else if (text.includes("tool-then-antigravity-quota")) {
+    notifyUpdate({
+      sessionUpdate: "tool_call",
+      toolCallId: "call-quota-quote",
+      title: "Read",
+      kind: "read",
+      status: "completed",
+    });
+    notifyUpdate(messageChunk("Individual quota reached. Resets in 3h."));
+  } else if (text.includes("antigravity-quota-reply")) {
+    notifyUpdate(
+      messageChunk(
+        "\n\u26a0 Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 3h6m59s.\n",
+      ),
+    );
   } else {
     notifyUpdate(messageChunk(`echo:${text}`));
   }
