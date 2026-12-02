@@ -35,10 +35,14 @@ export function frameHost(bb: Session, api: string = DO_CODE_API): PageHost {
     }
     return new CallError(op, error.status, sentenceOf(error.status, error.message), error.name)
   }
+  // Not installed here: nothing is asked of the platform, which said so in `init` (a frame
+  // opened after the backend is installed sees it).
+  const notThere = (op: string) => new Unreached(op, "Do Code's server is not running here.")
   return {
     me: { id: bb.me.id, name: bb.me.name, email: bb.me.email, image: null },
     workspace: bb.home,
     async call(op, input) {
+      if (served === undefined) throw notThere(op)
       try {
         return await (client.call as (op: string, input: unknown) => Promise<unknown>)(op, input)
       } catch (error) {
@@ -46,6 +50,7 @@ export function frameHost(bb: Session, api: string = DO_CODE_API): PageHost {
       }
     },
     async subscribe(topic, key, handlers) {
+      if (served === undefined) throw notThere(topic)
       try {
         return await (
           client.subscribe as (

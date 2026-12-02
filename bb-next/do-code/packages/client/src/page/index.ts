@@ -269,7 +269,8 @@ export function createPage(
     },
     async hold() {
       if ((globalThis as { navigator?: { onLine?: boolean } }).navigator?.onLine === false) return undefined
-      const viewer = await session.viewer(true).catch(() => undefined)
+      // Not reached: the try is refused with the reason, which the page shows.
+      const viewer = await session.viewer(true)
       if (viewer === undefined) return undefined
       // The hub is kept while the connection is up, and lingers a while after it lets go.
       const release = session.hold(viewer)

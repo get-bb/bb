@@ -12,6 +12,8 @@ import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useAppSidebar } from "../shell/appSidebar";
 import { SidebarToggleButton } from "../shell/SidebarToggleButton";
 import { RouterAnchor } from "../shell/RouterAnchor";
+import { Initials } from "../docode/people/marks";
+import { frame } from "../../frame";
 import {
   resolveEnvironmentIdentificationPillLabel,
   useEnvironmentStageLabel,
@@ -107,8 +109,8 @@ function SidebarBrandMark() {
 }
 
 /**
- * do-code: the foot of the sidebar, on a wide screen and in the phone's drawer: Settings, which
- * the app's own rail had (the platform's rail holds only the apps and the platform's settings);
+ * do-code: the foot of the sidebar, on a wide screen and in the phone's drawer: who is signed in,
+ * and Settings, which the app's own rail had (the platform's rail holds only the apps and the platform's settings);
  * on a settings page, the way back to the threads. Search is the Inbox's own, in its head.
  */
 export const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
@@ -137,8 +139,14 @@ export const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
     );
   }
 
+  // Who is signed in, as the platform said when it opened the frame: the shell has their account.
+  const me = frame().me;
   return (
-    <div className="flex items-center">
+    <div className="flex min-w-0 flex-1 items-center gap-2">
+      <span className="flex min-w-0 flex-1 items-center gap-2 px-1" data-sidebar-person={me.id}>
+        <Initials name={me.name} userId={me.id} size="md" />
+        <span className="min-w-0 truncate text-sm text-foreground">{me.name}</span>
+      </span>
       <Button
         label="Settings"
         variant="ghost"

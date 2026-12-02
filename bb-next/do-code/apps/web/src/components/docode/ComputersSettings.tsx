@@ -11,7 +11,6 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
-import { resolvePrimaryEnvironmentHttpUrl } from "../../environments/primary";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { CheckIcon, CopyIcon } from "~/lib/icons";
 import { errorMessage, useApiQuery } from "./api";
@@ -300,16 +299,22 @@ function ComputersPage({ state }: { readonly state: DoCodeWorkspaces }) {
   );
 }
 
+/**
+ * Where a computer's daemon reaches Do Code: the backend's open route for computers, which the
+ * platform serves to callers that are not a member (bb-next/docs/protocol/3-live.md, "Open
+ * routes"), on the platform's own address. The daemon's install script and the daemon itself
+ * are under it.
+ */
+const COMPUTERS_DOOR = `${window.location.origin}/open/do-code/computers`;
+
 function ConnectSection() {
   const router = useRouter();
-  const command = `curl -fsSL ${resolvePrimaryEnvironmentHttpUrl("/install.sh")} | sh`;
+  const command = `curl -fsSL ${COMPUTERS_DOOR}/install.sh | sh`;
   const { copyToClipboard, isCopied } = useCopyToClipboard();
   // The command downloads the daemon from the server, which hands one out only if it was
   // built with it. A server that was not says so here, before the command fails over there.
   const daemon = useApiQuery("daemon-version", async (signal) => {
-    const response = await fetch(resolvePrimaryEnvironmentHttpUrl("/api/daemon-version"), {
-      signal,
-    });
+    const response = await fetch(`${COMPUTERS_DOOR}/daemon-version`, { signal });
     return { handedOut: response.status !== 404 };
   });
   const [code, setCode] = useState("");
@@ -325,7 +330,7 @@ function ConnectSection() {
     <SettingsSection title="Connect a computer">
       <SettingsRow
         title="Run this on the computer"
-        description="It needs Node.js 20 or newer. The command prints a link and a code: open the link while signed in and confirm. On a computer with the Do Code desktop app, connect it from the app instead."
+        description="It needs Node.js 20 or newer. The command prints a link and a code: open the link while signed in and confirm."
       >
         <div className="mt-3 mb-2 flex items-center gap-2">
           <code

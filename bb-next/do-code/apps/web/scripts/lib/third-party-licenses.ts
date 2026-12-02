@@ -131,7 +131,8 @@ const NOTICE_TEXT_EXTENSIONS = new Set([
   ".unlicense",
 ]);
 /** This repository's own packages: those the web app bundles. */
-const FIRST_PARTY_PACKAGE_PREFIXES = ["@do-code/"];
+// do-code: bb next's own packages (app-kit) are first party too: the same repository.
+const FIRST_PARTY_PACKAGE_PREFIXES = ["@do-code/", "@bb-next/"];
 const isFirstParty = (name: string) =>
   FIRST_PARTY_PACKAGE_PREFIXES.some((prefix) => name.startsWith(prefix));
 

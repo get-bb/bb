@@ -21,6 +21,15 @@ export class DiffWorkerError extends Schema.TaggedError<DiffWorkerError>()("Diff
 }
 
 const DIFF_WORKER_IDLE_TTL_MS = 30_000;
+
+/**
+ * do-code: whether this page can start Pierre's worker, which Vite loads by its address. A page
+ * with an opaque origin cannot (bb next's sandboxed frame: Chromium refuses a worker script from
+ * another origin, Firefox and WebKit fail to start it), and there the viewers highlight on the
+ * page's own thread, as they do where a pool could not start. With an origin of its own for the
+ * app, or a worker started from a Blob, the pool comes back (the port's report).
+ */
+const canStartWorkers = () => typeof window !== "undefined" && window.origin !== "null";
 function resolveDiffWorkerPoolSize() {
   const cores =
     typeof navigator === "undefined" ? 4 : Math.max(1, navigator.hardwareConcurrency || 4);
@@ -87,7 +96,7 @@ export function useWarmDiffWorkerPool(enabled = true) {
   const diffThemeName = resolveDiffThemeName(resolvedTheme);
   const [workerPoolSize] = useState(resolveDiffWorkerPoolSize);
   useEffect(() => {
-    if (!enabled || typeof window === "undefined") return;
+    if (!enabled || !canStartWorkers()) return;
     let entry: NonNullable<typeof sharedWorkerPool> | undefined;
     const cancel = whenIdle(() => {
       entry = acquireDiffWorkerPool(diffThemeName, workerPoolSize);
@@ -165,6 +174,10 @@ function DiffWorkerReady({ children }: { children?: ReactNode }) {
 }
 
 export function DiffWorkerPoolProvider({ children }: { children?: ReactNode }) {
+  return canStartWorkers() ? <PooledDiffWorkers>{children}</PooledDiffWorkers> : children;
+}
+
+function PooledDiffWorkers({ children }: { children?: ReactNode }) {
   const resolvedTheme = useRenderedAppearance();
   const diffThemeName = resolveDiffThemeName(resolvedTheme);
   const [workerPoolSize] = useState(resolveDiffWorkerPoolSize);

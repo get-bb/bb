@@ -143,10 +143,6 @@
       "types": "./src/chatList.ts",
       "import": "./src/chatList.ts"
     },
-    "./devProxy": {
-      "types": "./src/devProxy.ts",
-      "import": "./src/devProxy.ts"
-    },
     "./usageMerge": {
       "types": "./src/usageMerge.ts",
       "import": "./src/usageMerge.ts"

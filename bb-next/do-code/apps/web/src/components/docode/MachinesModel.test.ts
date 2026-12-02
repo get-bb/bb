@@ -1,10 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
-vi.mock("../../environments/primary", () => ({
-  resolvePrimaryEnvironmentHttpUrl: (pathname: string) =>
-    new URL(pathname, "http://server.test").toString(),
-}));
-
 const { addableKinds, chosenSandbox, sandboxChoices, startsForAThread } =
   await import("./MachinesModel");
 type MachineKind = import("./MachinesModel").MachineKind;

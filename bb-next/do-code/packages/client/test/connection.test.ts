@@ -82,12 +82,12 @@ describe("the page's connection", () => {
       phase: "backoff",
       attempt: 1,
       generation: 0,
-      lastFailure: { reason: "transport", message: "Do Code could not establish a WebSocket connection." },
+      lastFailure: { reason: "transport", message: "Do Code did not answer." },
       retryAt: 1_000,
     })
     expect(presentConnection(page.connection.state())).toEqual({
       phase: "reconnecting",
-      error: "Do Code could not establish a WebSocket connection.",
+      error: "Do Code did not answer.",
     })
     await vi.advanceTimersByTimeAsync(999)
     expect(page.tries).toHaveLength(1)
@@ -172,7 +172,7 @@ describe("the page's connection", () => {
     page.connection.wakeup()
     await page.settle()
     expect(page.connection.state()).toMatchObject({ phase: "connecting", attempt: 1 })
-    expect(page.connection.state().lastFailure?.message).toBe("Do Code could not establish a WebSocket connection.")
+    expect(page.connection.state().lastFailure?.message).toBe("Do Code did not answer.")
   })
 
   it("gives up on a try that does not answer, and lets go of what it brings later", async () => {

@@ -172,6 +172,7 @@ export function createConnection(options: ConnectionOptions): Connection {
   ): Promise<Outcome> => {
     set(stateOf("connecting", generation, attempt, lastFailure))
     let lease: ConnectionLease | undefined
+    let refusal: string | undefined
     const opened = await until<"open" | "refused" | "lost" | "interrupted" | "timeout">(
       (next, done) => {
         if (next.kind === "disconnect" || next.kind === "retry" || next.kind === "close") done("interrupted")
@@ -188,7 +189,11 @@ export function createConnection(options: ConnectionOptions): Connection {
             lease = held
             done(held === undefined ? "refused" : "open")
           },
-          () => done("refused"),
+          (error: unknown) => {
+            // A try refused with words of its own (the backend is not there) says them.
+            refusal = error instanceof Error && error.message !== "" ? error.message : undefined
+            done("refused")
+          },
         )
         return () => {
           over = true
@@ -215,7 +220,7 @@ export function createConnection(options: ConnectionOptions): Connection {
         kind: "failure",
         established: false,
         stable: false,
-        error: { reason: "transport", message: `${label} could not establish a WebSocket connection.` },
+        error: { reason: "transport", message: refusal ?? `${label} did not answer.` },
       }
     }
     if (!desired || network === "offline") {
