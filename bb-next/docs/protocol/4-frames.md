@@ -65,7 +65,8 @@ is the app's.
 The shell accepts `ready` only from the frame it made (`event.source`, never `event.origin`, which
 is `null`), and only once per frame. A second `ready`, or the frame loading a second document,
 means something else is in the frame (an app's page that navigated itself, say): the shell
-rebuilds the frame at the app's own address, `/apps/<app-id>/`, and starts over.
+rebuilds the frame at the app's own address, `/apps/<app-id>/`, and starts over. Until the new
+frame is in place, nothing the old one says or loads counts.
 
 | From | `type` | Other fields | When |
 |---|---|---|---|
@@ -108,6 +109,13 @@ rebuilds the frame at the app's own address, `/apps/<app-id>/`, and starts over.
   use there, the operations and topics that workspace has. That is how a frontend learns what is available
   without version numbers. In this slice the list has one entry.
 - `path` is where the app should start, taken from the shell's address.
+
+The shell asks for a frame's first token as it loads the frame, and gives it in `init` (a new one
+if that one has less than a minute left). If the platform cannot give one (it is down or
+restarting), the shell asks again after a second, then twice as long each time up to 30 seconds,
+until it can or the frame is replaced; then the frame gets `init`. If no `ready` came meanwhile,
+the frame's page could not load either, and the shell loads it again. So an app opened while the
+platform is down appears once it is back, without a reload. Signed out, it shows sign-in.
 
 The shell answers every `token` request, so a frame never waits for good: with a token, with
 `{ "bb": 1, "type": "signed-out" }` (and it shows sign-in), or with `token-unavailable`. app-kit

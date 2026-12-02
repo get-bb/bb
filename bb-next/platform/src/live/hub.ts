@@ -22,6 +22,8 @@ export const sweepMs = 60 * 1000;
 export const keepAliveMs = 10_000;
 /** A connection whose unsent bytes pass this is closed; the frame reconnects from its position. */
 export const maxUnsentBytes = 512 * 1024;
+/** A comment line follows the last event of a burst once nothing has been written for this long. */
+export const trailerMs = 10;
 /** Subscriptions one connection may hold. */
 export const maxSubscriptions = 100;
 /** A connection told it is closed that has not finished within this long is destroyed. */
@@ -56,6 +58,8 @@ export interface EventConnection {
 type Live = EventConnection & {
   readonly subscriptions: Set<string>;
   readonly send: (text: string) => void;
+  /** Bytes written and not yet taken by the reader. */
+  readonly unsent: () => number;
 };
 
 export type Subscribed =
@@ -164,11 +168,15 @@ export class Hub extends Context.Service<Hub, HubShape>()("bb-next/Hub") {
       ) => {
         const id = `c_${randomBytes(8).toString("hex")}`;
         let closed = false;
-        const keepAlive = setInterval(() => send(": ping\n\n"), keepAliveMs);
+        const keepAlive = setInterval(() => write(": ping\n\n"), keepAliveMs);
+        /** When the last event was written, and the timer that follows it with a trailer. */
+        let lastEventAt = 0;
+        let trailer: NodeJS.Timeout | undefined;
         const close = (reason?: { name: string; message: string }) => {
           if (closed) return;
           closed = true;
           clearInterval(keepAlive);
+          clearTimeout(trailer);
           connections.delete(id);
           for (const address of connection.subscriptions) {
             channels.get(address)?.subscribers.delete(connection);
@@ -181,11 +189,31 @@ export class Hub extends Context.Service<Hub, HubShape>()("bb-next/Hub") {
           grace.unref();
           response.once("close", () => clearTimeout(grace));
         };
-        const send = (text: string) => {
-          if (closed) return;
+        const write = (text: string) => {
+          if (closed) return false;
           response.write(text);
           // A reader that does not keep up is cut off rather than buffered without end.
           if (response.writableLength > maxUnsentBytes) close();
+          return !closed;
+        };
+        // Some readers (Playwright's WebKit) hand the page only the start of what arrives and
+        // hold the rest until more bytes arrive. So a short comment line follows the last event
+        // of a burst, once nothing more has been written for `trailerMs`: it must arrive on its
+        // own to push the rest through, and so must not go out with the event. One per burst,
+        // not one per event.
+        const trail = () => {
+          const quiet = Date.now() - lastEventAt;
+          if (quiet < trailerMs) {
+            trailer = setTimeout(trail, trailerMs - quiet);
+            return;
+          }
+          trailer = undefined;
+          write(":\n\n");
+        };
+        const send = (text: string) => {
+          if (!write(text)) return;
+          lastEventAt = Date.now();
+          trailer ??= setTimeout(trail, trailerMs);
         };
         const connection: Live = {
           id,
@@ -193,6 +221,7 @@ export class Hub extends Context.Service<Hub, HubShape>()("bb-next/Hub") {
           subscriptions: new Set<string>(),
           close,
           send,
+          unsent: () => response.writableLength,
         };
         connections.set(id, connection);
         response.writeHead(200, { ...headers, "content-type": "text/event-stream" });
@@ -229,6 +258,12 @@ export class Hub extends Context.Service<Hub, HubShape>()("bb-next/Hub") {
             return "PositionGone";
           }
           replay = channel.kept.filter((kept) => kept.n > n);
+          // The replay is written in one go, and a reader cannot take any of it meanwhile: one
+          // that would pass what a connection may hold unsent would only close the connection,
+          // and the frame would come back from the same position for ever. Gone instead, before
+          // anything is written, so that the frame reads again.
+          const bytes = replay.reduce((sum, kept) => sum + kept.bytes, 0);
+          if (live.unsent() + bytes > maxUnsentBytes) return "PositionGone";
         }
         const channel = channelOf(address);
         live.subscriptions.add(address);

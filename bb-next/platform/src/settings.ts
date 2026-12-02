@@ -38,8 +38,17 @@ export const readSettings = (
   argv: ReadonlyArray<string>,
   env: Record<string, string | undefined>,
 ): SettingsShape => {
-  const flag = argv.indexOf("--port");
-  const portText = flag >= 0 ? argv[flag + 1] : env["PORT"];
+  // `--port <n>` or `--port=<n>`; the last one given counts.
+  let portText = env["PORT"];
+  for (let i = 0; i < argv.length; i++) {
+    const given = argv[i]!;
+    if (given !== "--port" && !given.startsWith("--port=")) continue;
+    const value = given === "--port" ? argv[++i] : given.slice("--port=".length);
+    if (value === undefined || value === "") {
+      throw new Error("--port needs a number, as in --port 4500.");
+    }
+    portText = value;
+  }
   const port = portText === undefined || portText === "" ? 4500 : Number(portText);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error(`The port must be a number from 1 to 65535, not "${portText}".`);

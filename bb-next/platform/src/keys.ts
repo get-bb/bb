@@ -7,6 +7,7 @@ import { Context, Effect, Layer } from "effect";
 import { createPrivateKey, generateKeyPairSync, type KeyObject, randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { CannotStart } from "./errors.ts";
 import { privateFiles } from "./files.ts";
 import { publicJwk, signJwt, verifyJwt } from "./jwt.ts";
 import { Settings } from "./settings.ts";
@@ -42,7 +43,9 @@ const readOrMake = (file: string): { key: KeyObject; kid: string } => {
     stored = JSON.parse(readFileSync(file, "utf8"));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-      throw new Error(`${file} cannot be read as a signing key. Move it away to make a new one.`);
+      throw new CannotStart(
+        `${file} cannot be read as a signing key. Move it away to make a new one.`,
+      );
     }
     const { privateKey } = generateKeyPairSync("ed25519");
     stored = { kid: randomBytes(8).toString("hex"), jwk: privateKey.export({ format: "jwk" }) };

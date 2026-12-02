@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   api,
   CallFailed,
+  clearSignedOutNotice,
+  signedOutNotice,
   type AppInfo,
   type Link,
   type Me,
@@ -61,6 +63,8 @@ export function App() {
 
 function SignedOut({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
   const [link] = useState(linkInPath);
+  const [notice] = useState(signedOutNotice);
+  useEffect(clearSignedOutNotice, []);
   const [state, setState] = useState<SignUp | undefined>(undefined);
   const [error, setError] = useState<string | undefined>(undefined);
 
@@ -115,6 +119,7 @@ function SignedOut({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
   return (
     <main className="signed-out">
       <h1>{title}</h1>
+      {notice !== undefined && <p role="status">{notice}</p>}
       {state.signUp === "setup" && <p>You will own this workspace.</p>}
       {state.signUp === "closed" && link?.kind === "invitation" && (
         <p>This invitation link has been used or is not valid.</p>

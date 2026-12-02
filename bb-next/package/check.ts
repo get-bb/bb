@@ -7,7 +7,8 @@
  * 2. The Agents UI's browser test of the two-person scenario of docs/slice-1.md, in Chromium,
  *    Firefox and WebKit (only that test: the others use apps the package does not hold).
  *
- * Ports: 20960 to 20989 (`BB_NEXT_PACKAGE_PORT` moves them), apart from `pnpm check`'s.
+ * Ports: thirty, from 60 above `BB_NEXT_TEST_PORT` (so 20960 to 20989 by default), just past
+ * the sixty `pnpm check` takes from the same variable.
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
@@ -46,7 +47,7 @@ try {
   const env = {
     ...process.env,
     BB_NEXT_PACKAGE_DIR: install,
-    BB_NEXT_TEST_PORT: process.env["BB_NEXT_PACKAGE_PORT"] ?? "20960",
+    BB_NEXT_TEST_PORT: String(Number(process.env["BB_NEXT_TEST_PORT"] ?? 20900) + 60),
   };
   const vitest = (cwd: string, args: string[]) => {
     const from = Date.now();
@@ -59,7 +60,7 @@ try {
     if (result.status !== 0) failed = true;
   };
   vitest(here, []);
-  // The scenario must have run and passed once in each of the three browsers, not been
+  // The scenario must have run and passed once in each of the three engines, by name, not been
   // filtered away (by a renamed test, say).
   const report = join(work, "scenario.json");
   vitest(join(root, "apps/agents-ui"), [
@@ -74,8 +75,17 @@ try {
     readFileSync(report, "utf8"),
   ).testResults.flatMap((file: { assertionResults: unknown[] }) => file.assertionResults);
   const passed = results.filter((test) => test.status === "passed").map((test) => test.fullName);
-  console.log(`the scenario passed in: ${passed.map((name) => name.split(" ")[0]).join(", ")}`);
-  if (passed.length !== 3) failed = true;
+  const engines = ["chromium", "firefox", "webkit"];
+  const passedIn = engines.filter(
+    (engine) => passed.filter((name) => name.startsWith(`${engine} `)).length === 1,
+  );
+  console.log(`the scenario passed in: ${passedIn.join(", ") || "none"}`);
+  if (passedIn.length !== engines.length || passed.length !== engines.length) {
+    console.log(
+      `the scenario did not pass in: ${engines.filter((e) => !passedIn.includes(e)).join(", ")}`,
+    );
+    failed = true;
+  }
 } finally {
   rmSync(work, { recursive: true, force: true });
 }

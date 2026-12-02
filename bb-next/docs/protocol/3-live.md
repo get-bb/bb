@@ -45,8 +45,11 @@ Content-Type: application/json
   soon as it has arrived. When the body ends the answer is `200` with the last position and a
   `count`; a bad line ends the request with its error, and nothing after it is published (the
   rest of the body is read and dropped for five seconds, so the error arrives whole). A blank
-  line publishes nothing and keeps the request open: with no line at all for 30 seconds the
-  request ends with `408 TimedOut`. There is no limit on how long it stays open otherwise.
+  line publishes nothing and keeps the request open: with no whole line for 30 seconds (bytes
+  of a line that has not ended do not count) the request ends with `408 TimedOut`. There is no
+  limit on how long it stays open otherwise. A publish refused before its body is read (not a
+  `POST`, not on the loopback address, not a backend's token) is answered the same way: the
+  rest of the body is read and dropped for five seconds, then the connection is closed.
 - An event is a JSON object with a `type`. The platform does not check it against the topic's
   declared shape.
 
@@ -88,7 +91,7 @@ error. Beside page 2's errors it can answer:
 | Name | Status | When |
 |---|---|---|
 | `UnknownConnection` | 404 | No such connection, or one opened by another member, sign-in or app |
-| `PositionGone` | 410 | `from` is no longer kept (below) |
+| `PositionGone` | 410 | `from` is no longer kept, or its replay is too big (below) |
 | `TooManySubscriptions` | 400 | The connection already holds 100 subscriptions |
 
 Events then arrive on the connection:
@@ -99,7 +102,11 @@ data: {"topic":"app.bb.agents/thread/th_123","position":"e3:42","event":{"type":
 : ping
 ```
 
-- A line starting with `:` is a keep-alive, sent every 10 seconds.
+- A line starting with `:` is a comment, and a reader skips it. `: ping` is a keep-alive, sent
+  every 10 seconds. A bare `:` follows each burst of events, once nothing more has been written
+  for 10 milliseconds: some readers (Playwright's WebKit) hand the page only the start of what
+  arrives and hold the rest until more bytes come, so without it the last event of a burst
+  would wait for the next keep-alive. It must arrive on its own, after the event, to do that.
 - A connection whose unsent events pass 512 KB (a reader that does not keep up) is closed, with
   no `closed` event: the frame opens a new one and subscribes again from the last position it
   saw. The platform never holds more than that for one connection.
@@ -125,6 +132,10 @@ data: {"topic":"app.bb.agents/thread/th_123","position":"e3:42","event":{"type":
   platform last started to hold it, and every event after it is still kept. The event at the
   position itself need not be. So a position from another address, from before a restart, from
   before the address was forgotten, or older than what is kept is `PositionGone`.
+  So is a replay bigger than the connection may hold unsent (512 KB, less what is still
+  unsent on it): the replay is written in one go, so it would only close the connection, and
+  the frame would come back from the same position for ever. The platform answers
+  `PositionGone` before writing any of it, and the frame reads again.
 - **To show something that changes without a gap: subscribe first, then read.** Subscribe to the
   topic, then call the query for the current page, then apply the events that arrived, skipping
   any the page already contains (events carry the ids of what they are about). After a

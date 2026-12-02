@@ -14,7 +14,7 @@ import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/h
 import { randomBytes } from "node:crypto";
 import { type App, Apps } from "../apps.ts";
 import { Auth } from "../auth.ts";
-import { forbidden, notFound, type Refused, unauthenticated } from "../errors.ts";
+import { forbidden, notFound, type Refused, removed, unauthenticated } from "../errors.ts";
 import { Keys } from "../keys.ts";
 import { type Member, Members } from "../members.ts";
 import { Settings } from "../settings.ts";
@@ -41,8 +41,12 @@ export const ShellRoutes = HttpRouter.use((router) =>
     /** The signed-in member, and the refreshed session cookie to send back if there is one. */
     const signedIn = (request: HttpServerRequest.HttpServerRequest) =>
       Effect.gen(function* () {
-        const { signedIn, setCookies } = yield* auth.session(header(request, "cookie"));
-        if (signedIn === undefined) return yield* unauthenticated();
+        const cookie = header(request, "cookie");
+        const { signedIn, setCookies } = yield* auth.session(cookie);
+        if (signedIn === undefined) {
+          const from = members.removedFrom(cookie);
+          return yield* from === undefined ? unauthenticated() : removed(from);
+        }
         const member = members.byId(signedIn.userId);
         if (member === undefined) {
           return yield* unauthenticated("This account is no longer in the workspace.");

@@ -176,9 +176,16 @@ describe("invitations and members", () => {
 
     expect((await ada.call("DELETE", `/shell/members/${beaId}`)).status).toBe(200);
     for (const browser of [bea, second]) {
+      // Each of her sessions is told why, once; after that it is simply signed out.
       const next = await browser.call("GET", "/shell/members");
       expect(next.status).toBe(401);
-      expect(next.body.error.name).toBe("Unauthenticated");
+      expect(next.body.error).toMatchObject({
+        name: "Removed",
+        message: "You were removed from Ada's workspace.",
+      });
+      const after = await browser.call("GET", "/shell/members");
+      expect(after.status).toBe(401);
+      expect(after.body.error.name).toBe("Unauthenticated");
     }
     expect(sessionsOf(platform.dataDir, beaId)).toBe(0);
     expect((await new Person(platform.url).signIn("bea@example.com")).status).toBe(401);

@@ -40,15 +40,29 @@ export class CallFailed extends Error {
   }
 }
 
-async function call<T>(method: string, path: string, body?: unknown, headers?: HeadersInit) {
+/** Why this page was signed out, when the platform said: shown once on the sign-in page. */
+let notice: string | undefined;
+export const signedOutNotice = () => notice;
+export const clearSignedOutNotice = () => void (notice = undefined);
+
+async function call<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  headers?: HeadersInit,
+  signal?: AbortSignal,
+) {
   const response = await fetch(path, {
     method,
+    signal,
     headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...headers },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const message = data?.error?.message ?? data?.message ?? "Something went wrong.";
+    // A member removed from the workspace is told so once (the platform says it once).
+    if (response.status === 401 && data?.error?.name === "Removed") notice = message;
     throw new CallFailed(response.status, message);
   }
   return data as T;
@@ -75,5 +89,7 @@ export const api = {
   invite: () => call<{ token: string; path: string }>("POST", "/shell/invitations"),
   remove: (id: string) => call("DELETE", `/shell/members/${encodeURIComponent(id)}`),
   apps: () => call<{ apps: AppInfo[] }>("GET", "/shell/apps"),
-  frameToken: (app: string) => call<FrameToken>("POST", "/shell/token", { app }),
+  /** Given up on after ten seconds, as a platform that cannot be reached is. */
+  frameToken: (app: string) =>
+    call<FrameToken>("POST", "/shell/token", { app }, undefined, AbortSignal.timeout(10_000)),
 };

@@ -5,7 +5,18 @@
  * install.
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  symlinkSync,
+  truncateSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -13,6 +24,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterAll, describe, expect, test } from "vitest";
 import {
   alive,
+  appsDir,
   cleanUp,
   packageDir,
   packageName,
@@ -99,6 +111,9 @@ describe("the command", () => {
       readFileSync(join(installed, "node_modules", packageName, "package.json"), "utf8"),
     );
     expect(version.out).toBe(`${manifest.version}\n`);
+    const bare = run(["--port"]);
+    expect(bare.code).toBe(2);
+    expect(bare.err).toBe("--port needs a number, as in --port 4500.\n");
     const wrong = run(["--prot", "5"]);
     expect(wrong.code).toBe(2);
     expect(wrong.err).toBe(`${packageName} does not take "--prot". See ${packageName} --help.\n`);
@@ -129,7 +144,8 @@ describe("the command", () => {
     await new Promise<void>((resolve) => holder.listen(port, "127.0.0.1", resolve));
     try {
       const data = tempDir("taken");
-      const result = run(["--port", String(port)], { BB_NEXT_DATA: data });
+      // --port=<n> is --port <n>.
+      const result = run([`--port=${port}`], { BB_NEXT_DATA: data });
       expect(result.code).toBe(1);
       expect(result.err).toBe(
         `Port ${port} is in use by another program. ` +
@@ -162,6 +178,143 @@ describe("the command", () => {
     );
     expect(readFileSync(file).equals(before)).toBe(true);
     expect(readdirSync(data)).toEqual(["apps"]);
+
+    // The bundled Agents, put in another apps folder, is still the bundled Agents.
+    const linked = tempDir("linked");
+    symlinkSync(
+      join(installed, "node_modules", packageName, "apps", "agents"),
+      join(linked, "agents"),
+    );
+    expect(run(["--port", String(port)], { BB_NEXT_DATA: data, BB_NEXT_APPS: linked }).code).toBe(
+      1,
+    );
+  });
+
+  test("a data folder it cannot use is one sentence naming the file, and exit code 1", () => {
+    const refused = (data: string, sentence: string | RegExp) => {
+      const result = run(["--port", String(port)], { BB_NEXT_DATA: data });
+      expect(result.code).toBe(1);
+      expect(result.out).toBe("");
+      // One line: no stack.
+      expect(result.err.split("\n")).toHaveLength(2);
+      if (typeof sentence === "string") expect(result.err).toBe(`${sentence}\n`);
+      else expect(result.err).toMatch(sentence);
+    };
+    const garbage = "this is not a database, it is a line of text ".repeat(100);
+    const rest = "Move it away to start with no accounts, or set BB_NEXT_DATA to another folder.";
+
+    const notAFolder = join(tempDir("file"), "data");
+    writeFileSync(notAFolder, "x");
+    refused(
+      notAFolder,
+      `${notAFolder} is a file, not a folder. Move it away, or set BB_NEXT_DATA to another folder.`,
+    );
+
+    const readOnly = tempDir("read-only");
+    chmodSync(readOnly, 0o555);
+    try {
+      refused(
+        readOnly,
+        `${readOnly} cannot be written to (EACCES). Make it writable, or set BB_NEXT_DATA to ` +
+          `another folder.`,
+      );
+    } finally {
+      chmodSync(readOnly, 0o700);
+    }
+
+    const notADatabase = tempDir("garbage");
+    writeFileSync(join(notADatabase, "platform.sqlite"), garbage);
+    refused(
+      notADatabase,
+      `${join(notADatabase, "platform.sqlite")} cannot be used (file is not a database). ${rest}`,
+    );
+
+    // A real database cut short.
+    const damaged = tempDir("damaged");
+    const file = join(damaged, "platform.sqlite");
+    const db = new DatabaseSync(file);
+    db.exec("create table t (x text); create table u (y text);");
+    for (let i = 0; i < 200; i++) db.exec(`insert into t values ('${"y".repeat(200)}')`);
+    db.close();
+    truncateSync(file, 8192);
+    refused(
+      damaged,
+      new RegExp(`^${file} cannot be used \\(database disk image is malformed\\)\\. `),
+    );
+
+    const agents = tempDir("agents-garbage");
+    mkdirSync(join(agents, "apps", "agents"), { recursive: true });
+    writeFileSync(join(agents, "apps", "agents", "agents.sqlite"), garbage);
+    refused(
+      agents,
+      `${join(agents, "apps", "agents", "agents.sqlite")} cannot be used (file is not a ` +
+        `database). Move it away to start Agents again with no threads (accounts and members ` +
+        `are kept), or set BB_NEXT_DATA to another folder.`,
+    );
+
+    const key = tempDir("key");
+    writeFileSync(join(key, "signing-key.json"), "{");
+    refused(
+      key,
+      `${join(key, "signing-key.json")} cannot be read as a signing key. Move it away to make a new one.`,
+    );
+  });
+
+  test("with BB_NEXT_APPS holding other apps, the bundled Agents' data is not checked", async () => {
+    const data = tempDir("other-apps");
+    mkdirSync(join(data, "apps", "agents"), { recursive: true });
+    const db = new DatabaseSync(join(data, "apps", "agents", "agents.sqlite"));
+    db.exec(firstLayout);
+    db.close();
+    const platform = await startPlatform({ dataDir: data, apps: appsDir(), port, env: echo });
+    expect(platform.output()).toContain("bb next platform at");
+    await platform.stop("SIGINT");
+  });
+
+  test("one data folder, one platform: a second is refused while the first runs", async () => {
+    const data = tempDir("twice");
+    const first = await startPlatform({ dataDir: data, port, env: echo });
+    await first.waitFor(/\[agents\] ready/);
+    const lock = JSON.parse(readFileSync(join(data, "platform.lock"), "utf8"));
+    expect(tree(first.child.pid!)).toContain(lock.pid);
+    expect(lock.port).toBe(port);
+
+    const second = run(["--port", String(port + 5)], { BB_NEXT_DATA: data });
+    expect(second.code).toBe(1);
+    expect(second.err).toBe(
+      `Another bb next is already using ${data}, on port ${port} (process ${lock.pid}): ` +
+        `open that one, or set BB_NEXT_DATA to another folder.\n`,
+    );
+    expect(second.out).toBe("");
+    // The first carries on, and still holds the folder; its setup link still works (a second
+    // copy used to write a new setup token over it).
+    expect(
+      (await new Person(first.url).signUp("Ada", "ada@example.com", { setup: first.setupToken! }))
+        .status,
+    ).toBe(200);
+    expect(JSON.parse(readFileSync(join(data, "platform.lock"), "utf8")).pid).toBe(lock.pid);
+
+    // Freed when it stops; then the folder is anyone's.
+    await first.stop("SIGINT");
+    expect(existsSync(join(data, "platform.lock"))).toBe(false);
+    const again = await startPlatform({ dataDir: data, port, env: echo });
+    await again.stop("SIGINT");
+  });
+
+  test("a lock left by a platform that is gone is taken over", async () => {
+    const data = tempDir("stale");
+    const lock = join(data, "platform.lock");
+    // A process id nothing has, and then a live one that is not a platform (as after a restart
+    // of the computer): nothing answers on its port, and the lock is old.
+    for (const pid of [2 ** 22 + 1, process.pid]) {
+      writeFileSync(lock, JSON.stringify({ pid, port: port + 5 }));
+      const old = new Date(Date.now() - 10 * 60 * 1000);
+      utimesSync(lock, old, old);
+      const platform = await startPlatform({ dataDir: data, port, env: echo });
+      expect(JSON.parse(readFileSync(lock, "utf8")).pid).not.toBe(pid);
+      await platform.stop("SIGINT");
+      expect(existsSync(lock)).toBe(false);
+    }
   });
 });
 
@@ -188,6 +341,7 @@ describe("stopping", () => {
       await waitUntil(() => !processes.some(alive), 10_000);
       expect(await free(port)).toBe(true);
       expect(await free(backendPort)).toBe(true);
+      expect(existsSync(join(data, "platform.lock"))).toBe(false);
 
       const again = await startPlatform({ dataDir: data, port, env: echo });
       await again.waitFor(/\[agents\] ready/);

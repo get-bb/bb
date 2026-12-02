@@ -118,6 +118,19 @@ const refuse = (response: ServerResponse, error: Refused) =>
     error: { name: error.name, message: error.message, from: "platform" },
   });
 
+/**
+ * Refuses a request whose body may still be coming: the rest is read and dropped for a while,
+ * so that the refusal reaches the sender whole, and then the connection is closed.
+ */
+const refuseAndDrain = (request: IncomingMessage, response: ServerResponse, error: Refused) => {
+  refuse(response, error);
+  request.resume();
+  if (request.complete) return;
+  const stop = setTimeout(() => request.destroy(), drainMs);
+  stop.unref();
+  request.once("close", () => clearTimeout(stop));
+};
+
 /** Refuses an upgrade on the raw socket, with the status of page 2. */
 const refuseUpgrade = (socket: Duplex, error: Refused) => {
   const body = JSON.stringify({
@@ -307,13 +320,19 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
           request.headers["x-forwarded-for"] !== undefined ||
           request.headers["forwarded"] !== undefined
         ) {
-          request.resume();
-          return refuse(response, forbidden(`Publish only on http://${loopback}.`));
+          return refuseAndDrain(
+            request,
+            response,
+            forbidden(`Publish only on http://${loopback}.`),
+          );
         }
         const app = backends.appForToken(bearer(one(request.headers.authorization)) ?? "");
         if (app?.api === undefined) {
-          request.resume();
-          return refuse(response, unauthenticated("Publish with this backend's BB_APP_TOKEN."));
+          return refuseAndDrain(
+            request,
+            response,
+            unauthenticated("Publish with this backend's BB_APP_TOKEN."),
+          );
         }
         const api = app.api;
         /** The address of one published item, or a refusal. */
@@ -363,13 +382,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
           failed = true;
           clearTimeout(idle);
           pending = [];
-          refuse(response, error);
-          // The rest of the body is read and dropped for a while, so that the refusal reaches
-          // the backend whole before the connection is closed.
-          request.resume();
-          const stop = setTimeout(() => request.destroy(), drainMs);
-          stop.unref();
-          request.once("close", () => clearTimeout(stop));
+          refuseAndDrain(request, response, error);
         };
         const tooLarge = () => fail(invalidInput("An event is larger than 64 KB."));
         const take = (bytes: Buffer) => {
@@ -412,8 +425,8 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
             if (failed) return;
             let start = 0;
             if (ndjson) {
-              keepIdle();
-              // Each line is published as soon as it has arrived.
+              // Each line is published as soon as it has arrived. Only a whole line (a blank one
+              // counts) keeps the request open: bytes of a line that never ends do not.
               let end: number;
               while (!failed && (end = chunk.indexOf(0x0a, start)) >= 0) {
                 if (pendingBytes + end - start > maxEventBytes) return tooLarge();
@@ -421,6 +434,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
                 pending = [];
                 pendingBytes = 0;
                 start = end + 1;
+                keepIdle();
                 take(line);
               }
               if (failed) return;

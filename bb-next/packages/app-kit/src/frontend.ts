@@ -51,8 +51,23 @@ export class BbError extends Error {
   }
 }
 
+/** How long a call may wait for its answer, unless the call says otherwise. */
+export const callTimeoutMs = 30_000;
+
+export interface CallOptions {
+  /**
+   * How long to wait for the answer, in milliseconds (default 30 s; `Infinity` for no limit).
+   * Past it the call fails with `Unavailable`, as when the platform cannot be reached.
+   */
+  timeoutMs?: number;
+}
+
 export interface Client<A extends Api> {
-  call<K extends OperationName<A>>(operation: K, input: InputOf<A, K>): Promise<OutputOf<A, K>>;
+  call<K extends OperationName<A>>(
+    operation: K,
+    input: InputOf<A, K>,
+    options?: CallOptions,
+  ): Promise<OutputOf<A, K>>;
   /**
    * Subscribes to a topic (with its key, if it is keyed). Resolves once the platform has the
    * subscription, so reading the current state after it misses nothing. Resolves to a function
@@ -255,18 +270,46 @@ export const connect = (): Promise<Session> =>
         workspaces: init["workspaces"] as Workspace[],
         path: String(init["path"] ?? "/"),
         api: <A extends Api>(name: string, options: { workspace?: string } = {}): Client<A> => ({
-          call: async (operation, input) => {
+          call: async (operation, input, callOptions = {}) => {
             const workspace = options.workspace ?? home;
-            const response = await authorized(
-              `/api/w/${encodeURIComponent(workspace)}/${name}/${operation}`,
-              {
-                method: "POST",
-                headers: { "content-type": "application/json" },
-                body: JSON.stringify(input),
-              },
-            );
-            if (response.ok) return response.json();
-            throw await failure(response);
+            const limit = callOptions.timeoutMs ?? callTimeoutMs;
+            // A call that gets no answer (a connection left half open, say) does not wait for
+            // ever: past its limit it is Unavailable, and what it was waiting on is stopped.
+            const abort = new AbortController();
+            const late = new Promise<never>((_, reject) => {
+              abort.signal.addEventListener("abort", () =>
+                reject(
+                  new BbError(
+                    "Unavailable",
+                    `No answer came from the platform in ${limit / 1000} seconds.`,
+                    503,
+                    "platform",
+                  ),
+                ),
+              );
+            });
+            late.catch(() => undefined);
+            const timer = Number.isFinite(limit)
+              ? setTimeout(() => abort.abort(), limit)
+              : undefined;
+            const answer = async () => {
+              const response = await authorized(
+                `/api/w/${encodeURIComponent(workspace)}/${name}/${operation}`,
+                {
+                  method: "POST",
+                  headers: { "content-type": "application/json" },
+                  body: JSON.stringify(input),
+                  signal: abort.signal,
+                },
+              );
+              if (response.ok) return response.json();
+              throw await failure(response);
+            };
+            try {
+              return await Promise.race([answer(), late]);
+            } finally {
+              clearTimeout(timer);
+            }
           },
           subscribe: (topic, key, handler, options = {}) =>
             live.subscribe(
@@ -314,6 +357,12 @@ interface Subscription {
   position: string | undefined;
   /** Once the platform has had it: resumed on every new connection from then on. */
   established: boolean;
+  /**
+   * Set by `PositionGone`: what happened since the last position is lost, so the frontend must
+   * read again. Kept across failed attempts; cleared only once a subscribe has succeeded and
+   * `onGone` has been called.
+   */
+  mustRead: boolean;
   /** Events held back while subscribing again after `PositionGone`, delivered after `onGone`. */
   held: unknown[] | undefined;
 }
@@ -382,17 +431,26 @@ const events = (
    */
   const add = async (id: string, subscription: Subscription) => {
     const { address } = subscription;
-    let response = await post("subscribe", {
-      connection: id,
-      topic: address,
-      ...(subscription.position === undefined ? {} : { from: subscription.position }),
-    });
-    let gone = false;
-    if (response.status === 410) {
-      gone = true;
+    // After `PositionGone`, even one whose fresh subscribe then failed, only a fresh one will do.
+    let response = subscription.mustRead
+      ? undefined
+      : await post("subscribe", {
+          connection: id,
+          topic: address,
+          ...(subscription.position === undefined ? {} : { from: subscription.position }),
+        });
+    if (response?.status === 410) {
+      subscription.mustRead = true;
       subscription.position = undefined;
+    }
+    if (response === undefined || subscription.mustRead) {
       subscription.held = [];
-      response = await post("subscribe", { connection: id, topic: address });
+      response = await post("subscribe", { connection: id, topic: address }).catch(
+        (error: unknown) => {
+          subscription.held = undefined;
+          throw error;
+        },
+      );
     }
     if (!response.ok) {
       subscription.held = undefined;
@@ -401,9 +459,10 @@ const events = (
     const { position } = (await response.json()) as { position: string };
     subscription.position ??= position;
     subscription.established = true;
-    if (gone) {
+    if (subscription.mustRead) {
       const held = subscription.held ?? [];
       subscription.held = undefined;
+      subscription.mustRead = false;
       if (subscription.onGone !== undefined) run(subscription.onGone);
       for (const event of held) run(() => subscription.handler(event));
     }
@@ -568,6 +627,7 @@ const events = (
         onRefused: options.onRefused,
         position: undefined,
         established: false,
+        mustRead: false,
         held: undefined,
       };
       subscriptions.set(address, subscription);

@@ -1,12 +1,16 @@
 /**
- * The package's command, after bin.cjs has checked the Node version: `--help`, `--version`, a
- * check of the bundled Agents app's data, then the platform itself (platform/src/main.js, which
- * reads the same arguments and refuses a taken port).
+ * The package's command, after bin.cjs has checked the Node version: `--help`, `--version`, the
+ * claim on the data folder, a check of the bundled Agents app's data when it is what will run,
+ * then the platform itself (platform/src/main.js, which reads the same arguments and refuses a
+ * taken port).
  *
  * The name and the version come from package/package.json, at build time.
  */
+import { realpathSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { isOtherLayout } from "../../apps/agents/src/store.ts";
+import { claimDataDir, inUse } from "../../platform/src/lock.ts";
 import { readSettings } from "../../platform/src/settings.ts";
 import manifest from "../package.json" with { type: "json" };
 
@@ -20,7 +24,7 @@ from there you can invite others. Ctrl-C stops it.
 
 Usage: ${name} [--port <n>]
 
-  --port <n>    the port, on 127.0.0.1 (or PORT; default 4500)
+  --port <n>    the port, on 127.0.0.1 (or --port=<n>, or PORT; default 4500)
   --help        this text
   --version     the version
 
@@ -47,8 +51,9 @@ if (args.includes("--version") || args.includes("-v")) {
   process.exit(0);
 }
 for (let i = 0; i < args.length; i++) {
-  if (args[i] === "--port" && i + 1 < args.length) i++;
-  else refuse(`${name} does not take "${args[i]}". See ${name} --help.`, 2);
+  if (args[i] === "--port") i++;
+  else if (!args[i]!.startsWith("--port="))
+    refuse(`${name} does not take "${args[i]}". See ${name} --help.`, 2);
 }
 
 const settings = (() => {
@@ -59,9 +64,45 @@ const settings = (() => {
   }
 })();
 
-// The bundled Agents app keeps its data here (docs/protocol/2-calls.md, BB_DATA_DIR).
+// One platform per data folder, claimed before anything in it is opened (the platform claims it
+// again, as the same process).
+const holder = await claimDataDir(settings.dataDir, settings.host, settings.port).catch(
+  (error: Error) => refuse(error.message),
+);
+if (holder !== undefined) refuse(inUse(settings.dataDir, holder));
+
+/** The folder's real path, or undefined if there is none. */
+const real = (path: string) => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return undefined;
+  }
+};
+
+// The bundled Agents app keeps its data here (docs/protocol/2-calls.md, BB_DATA_DIR). Its layout
+// is checked only when it is what will run: BB_NEXT_APPS may hold other apps instead.
+const bundledApps = fileURLToPath(new URL("./apps", import.meta.url));
+const apps = process.env["BB_NEXT_APPS"] || bundledApps;
+const runsBundledAgents =
+  real(join(apps, "agents")) !== undefined &&
+  real(join(apps, "agents")) === real(join(bundledApps, "agents"));
 const agentsData = join(settings.dataDir, "apps", "agents");
-if (isOtherLayout(join(agentsData, "agents.sqlite"))) {
+const agentsFile = join(agentsData, "agents.sqlite");
+const otherLayout = (() => {
+  if (!runsBundledAgents) return false;
+  try {
+    return isOtherLayout(agentsFile);
+  } catch (error) {
+    // Not a database, damaged, or not writable.
+    return refuse(
+      `${agentsFile} cannot be used (${(error as Error).message}). Move it away to start ` +
+        `Agents again with no threads (accounts and members are kept), or set BB_NEXT_DATA to ` +
+        `another folder.`,
+    );
+  }
+})();
+if (otherLayout) {
   refuse(
     `The Agents data in ${agentsData} was written by another version of ${name}, which this one ` +
       `cannot read. Delete that folder to start Agents again with no threads (accounts and ` +

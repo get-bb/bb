@@ -15,6 +15,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Db, open, schema } from "./db.ts";
+import { CannotStart } from "./errors.ts";
 import { privateFiles } from "./files.ts";
 import {
   admit,
@@ -186,7 +187,7 @@ const readOrMakeSecret = (file: string): string => {
   }
   privateFiles(file);
   if (secret.length < 64) {
-    throw new Error(
+    throw new CannotStart(
       `${file} holds no usable secret (it is shorter than 64 characters). Delete it to make a new one; everyone will have to sign in again.`,
     );
   }

@@ -98,6 +98,63 @@ describe("body time limits", { timeout: 90_000 }, () => {
     expect(answer.at).toBeLessThan(33_000);
   });
 
+  test.concurrent("an ndjson publish that sends part of a line every 3 s, never ending it, is ended at 30 s", async () => {
+    let timer: NodeJS.Timeout | undefined;
+    const answer = await slow("/bb/publish", publishing(), (body) => {
+      body.write(line(-1));
+      body.write('{"topic":"counter","event":{"type":"count","value":1');
+      // Digits of a value that never ends, for 45 s (then nothing, still not ended).
+      let n = 0;
+      timer = setInterval(() => (++n < 15 ? body.write("1") : clearInterval(timer)), 3000);
+    });
+    clearInterval(timer);
+    expect(answer.status).toBe(408);
+    expect(answer.body.error.name).toBe("TimedOut");
+    expect(answer.at).toBeGreaterThan(29_000);
+    expect(answer.at).toBeLessThan(33_000);
+  });
+
+  test.concurrent("a publish refused before its body is read is closed after five seconds, though the body keeps coming", async () => {
+    const started = Date.now();
+    const closed = await new Promise<{ status: number; at: number }>((resolve) => {
+      let status = 0;
+      const request = httpRequest({
+        host: "127.0.0.1",
+        port: platform.port,
+        method: "POST",
+        path: "/bb/publish",
+        agent: false,
+        headers: {
+          host: `127.0.0.1:${platform.port}`,
+          connection: "keep-alive",
+          authorization: "Bearer not-a-backend",
+          "content-type": "application/x-ndjson",
+        },
+      });
+      request.on("response", (response) => {
+        status = response.statusCode!;
+        response.resume();
+      });
+      const timer = setInterval(() => request.write("\n"), 500);
+      request.on("error", () => undefined);
+      request.on("socket", (socket) =>
+        socket.on("close", () => {
+          clearInterval(timer);
+          resolve({ status, at: Date.now() - started });
+        }),
+      );
+      // Not closed after 20 s: stop sending (the test fails below).
+      setTimeout(() => {
+        clearInterval(timer);
+        request.destroy();
+      }, 20_000);
+      request.flushHeaders();
+    });
+    expect(closed.status).toBe(401);
+    expect(closed.at).toBeGreaterThan(4_000);
+    expect(closed.at).toBeLessThan(8_000);
+  });
+
   test.concurrent("a JSON publish whose body stops coming is cut off at 30 s", async () => {
     const answer = await slow(
       "/bb/publish",

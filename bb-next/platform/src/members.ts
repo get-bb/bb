@@ -40,7 +40,29 @@ export interface MembersShape {
   readonly invite: (by: Member) => { readonly token: string; readonly path: string };
   /** Ends everything the member has open and deletes their account, all or nothing. */
   readonly remove: (memberId: string) => Effect.Effect<void, Refused>;
+  /**
+   * The workspace this cookie's session was removed from, if it was, said once: the next
+   * request with it is an ordinary signed-out one.
+   */
+  readonly removedFrom: (cookie: string | undefined) => string | undefined;
 }
+
+/** How long a removed member's session is remembered, to tell them once. */
+const removedKeptMs = 30 * 24 * 60 * 60 * 1000;
+
+/** The session token in a Better Auth session cookie (`<token>.<signature>`), if there is one. */
+const sessionToken = (cookie: string | undefined) => {
+  for (const part of (cookie ?? "").split(";")) {
+    const [name, ...value] = part.trim().split("=");
+    if (name === undefined || !/^(__Secure-)?bb-next\.session_token$/.test(name)) continue;
+    try {
+      return decodeURIComponent(value.join("=")).split(".")[0] || undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+};
 
 const selectMember = `select id, name, email, role from "user" where role in ('owner', 'member')`;
 
@@ -98,6 +120,21 @@ export class Members extends Context.Service<Members, MembersShape>()("bb-next/M
           if (member === undefined) return Effect.fail(notFound("There is no such member."));
           if (member.role === "owner")
             return Effect.fail(invalidInput("The owner cannot be removed."));
+          // Their sessions are remembered first, so that each can be told why it ended.
+          const now = Date.now();
+          const from = workspace().name;
+          db.run("delete from removed_session where removed_at < ?", now - removedKeptMs);
+          for (const { token } of db.all<{ token: string }>(
+            "select token from session where userId = ?",
+            member.id,
+          )) {
+            db.run(
+              "insert or replace into removed_session (token_hash, workspace, removed_at) values (?, ?, ?)",
+              hash(token),
+              from,
+              now,
+            );
+          }
           // Uninterruptible: a client that goes away mid-request must not leave the account
           // standing with its sessions ended, or the other way round.
           return Effect.uninterruptible(
@@ -105,7 +142,19 @@ export class Members extends Context.Service<Members, MembersShape>()("bb-next/M
           );
         });
 
-      return Members.of({ workspace, signUp, byId, list, invite, remove });
+      const removedFrom = (cookie: string | undefined) => {
+        const token = sessionToken(cookie);
+        if (token === undefined) return undefined;
+        const row = db.get<{ workspace: string }>(
+          "select workspace from removed_session where token_hash = ?",
+          hash(token),
+        );
+        if (row !== undefined)
+          db.run("delete from removed_session where token_hash = ?", hash(token));
+        return row?.workspace;
+      };
+
+      return Members.of({ workspace, signUp, byId, list, invite, remove, removedFrom });
     }),
   );
 }

@@ -18,8 +18,10 @@ pnpm start --port 20950    # another port
 ```
 
 On a start with no owner it prints a setup address (`/setup/<token>`): open it to make the
-owner's account. After that, people join with an invitation link the owner makes. A bad setting
-or a port in use is one sentence and exit code 1. The same code, built, is in the npm package
+owner's account. After that, people join with an invitation link the owner makes. A bad setting,
+a data directory another platform is using or one it cannot use (a file, not writable, a damaged
+`platform.sqlite`, `signing-key.json` or `auth-secret`), or a port in use is one sentence and
+exit code 1. The same code, built, is in the npm package
 (`../package/`).
 
 ## Settings
@@ -69,7 +71,9 @@ or a port in use is one sentence and exit code 1. The same code, built, is in th
 
 ## Code
 
-- `src/main.ts` starts it; `src/server.ts` puts the layers together.
+- `src/main.ts` starts it; `src/server.ts` puts the layers together; `src/lock.ts` claims the
+  data directory (`platform.lock`: one platform per directory; a lock whose process is gone is
+  taken over).
 - `src/auth.ts` Better Auth, on a connection of its own; `src/gate.ts` who may make an account,
   decided inside Better Auth's user creation; `src/members.ts` the workspace, members and
   invitations; `src/access.ts` the one place that ends everything a member has open.

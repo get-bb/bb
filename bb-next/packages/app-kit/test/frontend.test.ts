@@ -32,8 +32,8 @@ let acks: number;
 let firstTokenSeconds: number;
 /** Whether calls and raw requests fail to connect, as fetch does when the platform is down. */
 let down: boolean;
-/** How a call or a raw request is answered when it connects. */
-let answerCall: () => Response;
+/** How a call or a raw request is answered when it connects; "never" is no answer at all. */
+let answerCall: () => Response | "never";
 
 /** Lets streams, ports and promises run, without moving the (fake) clock. */
 const settle = async () => {
@@ -116,7 +116,14 @@ beforeEach(() => {
       if (init.signal?.aborted) throw new DOMException("This operation was aborted", "AbortError");
       if (down) throw new TypeError("fetch failed");
       log.push(`call ${new Headers(init.headers).get("authorization")}`);
-      return answerCall();
+      const answer = answerCall();
+      if (answer !== "never") return answer;
+      // A connection left half open: nothing comes, until the caller stops waiting.
+      return new Promise<Response>((_, reject) =>
+        init.signal?.addEventListener("abort", () =>
+          reject(new DOMException("This operation was aborted", "AbortError")),
+        ),
+      );
     }
     const input = JSON.parse(String(init.body));
     log.push(`${path.split("/").at(-1)} ${input.connection} ${input.from ?? "-"}`);
@@ -187,6 +194,28 @@ test("after PositionGone it subscribes again first, then calls onGone, then what
   streams[1]!.end();
   await later(1000);
   expect(log.at(-1)).toBe("subscribe c3 y:5");
+});
+
+test("after PositionGone, a fresh subscribe that fails for now still ends in onGone on the next connection", async () => {
+  await subscribed({ onGone: () => log.push("onGone") });
+  const answers = [refusal(410, "PositionGone"), refusal(503, "BackendUnavailable")];
+  answerSubscribe = () => answers.shift() ?? json(200, { position: "y:4" });
+  streams[0]!.end();
+  await later(1000);
+  await later(1000);
+  expect(log.slice(2)).toEqual([
+    "open ok",
+    "subscribe c2 x:1",
+    "subscribe c2 -",
+    // The gap is not forgotten: no position, and onGone once the subscribe has succeeded.
+    "open ok",
+    "subscribe c3 -",
+    "onGone",
+  ]);
+  // Told once: the next connection resumes from the new position.
+  streams[2]!.end();
+  await later(1000);
+  expect(log.slice(8)).toEqual(["open ok", "subscribe c4 y:4"]);
 });
 
 test("a subscription the platform now refuses for good ends with onRefused, and nothing reopens", async () => {
@@ -313,4 +342,35 @@ test("a call or raw request that cannot reach the platform is Unavailable; an an
   expect((await bb.raw().fetch("/x")).status).toBe(502);
   // No token was asked for: the one it had was still good.
   expect(tokenRequests).toBe(0);
+});
+
+test("a call that gets no answer fails with Unavailable after 30 s, or its own limit", async () => {
+  const bb = await connect();
+  const kit = bb.api<any>("test.bb.kit");
+  answerCall = () => "never";
+  const outcome = (promise: Promise<unknown>) => {
+    const seen: { error?: unknown; settled: boolean } = { settled: false };
+    promise.then(
+      () => (seen.settled = true),
+      (error) => Object.assign(seen, { settled: true, error }),
+    );
+    return seen;
+  };
+  const byDefault = outcome(kit.call("a", {}));
+  const short = outcome(kit.call("b", {}, { timeoutMs: 5000 }));
+  const never = outcome(kit.call("c", {}, { timeoutMs: Infinity }));
+  await later(4999);
+  expect(short.settled).toBe(false);
+  await later(1);
+  expect(short.error).toMatchObject({ name: "Unavailable", status: 503, from: "platform" });
+  await later(24_999);
+  expect(byDefault.settled).toBe(false);
+  await later(1);
+  expect(byDefault.error).toMatchObject({ name: "Unavailable", status: 503, from: "platform" });
+  await later(10 * 60_000);
+  expect(never.settled).toBe(false);
+  // Raw requests have no limit of their own.
+  const raw = outcome(bb.raw().fetch("/x"));
+  await later(10 * 60_000);
+  expect(raw.settled).toBe(false);
 });

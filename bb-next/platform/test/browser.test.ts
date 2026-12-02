@@ -2,6 +2,7 @@
  * The shell and its apps in real browsers, against a real platform, in Chromium, Firefox and
  * WebKit (WebKit on Linux is Playwright's WebKit, Safari's engine, not Safari).
  */
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import type { Browser, Page } from "playwright-core";
@@ -11,7 +12,9 @@ import {
   appsDir,
   cleanUp,
   fixture,
+  frameCall,
   helloApp,
+  Person,
   portBase,
   restartPort,
   type Running,
@@ -132,6 +135,43 @@ for (const engine of engines) {
       await adaFrame.getByText(/Ticks: [2-9]/).waitFor();
     });
 
+    test("the last event of a burst reaches the page within a second, however long it is", async () => {
+      // The backend's own token, to publish as hello does, with an event long enough that a
+      // reader holding back the end of a write would show it only with the next keep-alive.
+      const person = new Person(platform.url);
+      await person.signIn("ada@example.com");
+      const stats = await frameCall(
+        platform.url,
+        await person.frameToken("hello"),
+        `/api/w/${(await person.call("GET", "/shell/me")).body.workspace.id}/app.bb.hello/internal.stats`,
+      );
+      const appToken = readFileSync(`/proc/${stats.body.pid}/environ`, "utf8")
+        .split("\0")
+        .find((entry) => entry.startsWith("BB_APP_TOKEN="))!
+        .slice("BB_APP_TOKEN=".length);
+      await rail(bea, "Hello").click();
+      const beaFrame = bea.frameLocator("iframe.app-frame");
+      await beaFrame.locator("#count").waitFor();
+      // Past the keep-alive just sent, if any, so that it cannot be what pushes the event out.
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      for (const value of [700_001, 700_002]) {
+        const published = Date.now();
+        const answer = await fetch(`${platform.url}/bb/publish`, {
+          method: "POST",
+          headers: { authorization: `Bearer ${appToken}`, "content-type": "application/json" },
+          body: JSON.stringify({
+            topic: "counter",
+            event: { type: "count", value, padding: "x".repeat(2000) },
+          }),
+        });
+        expect(answer.status).toBe(200);
+        await expect
+          .poll(() => beaFrame.locator("#count").textContent(), { timeout: 1000, interval: 20 })
+          .toBe(String(value));
+        expect(Date.now() - published).toBeLessThan(1000);
+      }
+    });
+
     test("after the platform restarts (stopped, then killed), open frames carry on without a reload", async () => {
       // A platform of its own, whose frame tokens live five seconds, so every call after the
       // restart is made with a token the frame had to get again.
@@ -188,6 +228,39 @@ for (const engine of engines) {
       await owner.context().close();
       await member.context().close();
     }, 120_000);
+
+    test("an app opened while the platform is down appears once it is back, without a reload", async () => {
+      const apps = appsDir(helloApp);
+      let own = await startPlatform({ apps, port: restartPort });
+      const { dataDir, port } = own;
+      await own.waitFor(/\[hello\] ready/);
+      const page = await (await browser.newContext()).newPage();
+      try {
+        await page.goto(`${own.url}/setup/${own.setupToken}`);
+        await fillAndSubmit(page, "Ada", "ada@example.com");
+        await page.getByText("Ada (owner)").waitFor();
+        await rail(page, "Hello").waitFor();
+        await page.evaluate(() => Object.assign(window, { notReloaded: true }));
+
+        await own.stop();
+        // Held by a listener that drops every connection, as in the restart test above.
+        const down = createNetServer((socket) => socket.destroy());
+        await new Promise<void>((resolve) => down.listen(port, "127.0.0.1", resolve));
+        await rail(page, "Hello").click();
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        await new Promise((resolve) => down.close(resolve));
+        own = await startPlatform({ apps, dataDir, port });
+        await own.waitFor(/\[hello\] ready/);
+
+        const frame = page.frameLocator("iframe.app-frame");
+        await frame.getByText("You are Ada (owner).").waitFor({ timeout: 30_000 });
+        expect(new URL(page.url()).pathname).toBe("/a/hello/");
+        expect(await page.evaluate(() => "notReloaded" in window)).toBe(true);
+      } finally {
+        await own.stop();
+        await page.context().close();
+      }
+    }, 90_000);
 
     test("back and forward follow the frame's own navigation, with no reload", async () => {
       const tab = await ada.context().newPage();
@@ -252,6 +325,13 @@ for (const engine of engines) {
       await ada.getByRole("button", { name: "Remove Bea" }).click();
       await bea.getByRole("heading", { name: "Sign in" }).waitFor({ timeout: 5000 });
       expect(said).toContain("hello: connection signed-out");
+      // Told why, once: a reload is an ordinary sign-in page.
+      expect(await bea.getByRole("status").textContent()).toBe(
+        "You were removed from Ada's workspace.",
+      );
+      await bea.reload();
+      await bea.getByRole("heading", { name: "Sign in" }).waitFor();
+      expect(await bea.getByRole("status").count()).toBe(0);
     });
 
     test("a frame cannot be taken to another site", async () => {

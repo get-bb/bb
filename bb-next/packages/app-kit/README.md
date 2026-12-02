@@ -116,8 +116,11 @@ subscribes again from now and only then runs `onGone`, where the frontend reads 
 again; events that arrive meanwhile are delivered after `onGone`. A subscription the platform
 refuses for good after a reconnect (a permission taken away, say) ends with `onRefused`. A call
 or raw request made while the platform cannot be reached fails with `Unavailable` (503) rather
-than waiting, whether the connection failed or no new token could be had. A call the platform
-answered fails with that answer's own error, and a raw request gets the answer.
+than waiting, whether the connection failed or no new token could be had. A call that gets no
+answer in 30 seconds (a connection left half open by a computer that slept, say) fails with
+`Unavailable` too; `call(op, input, { timeoutMs })` sets another limit, `Infinity` none. Raw
+requests and the event connection have no such limit. A call the platform answered fails with
+that answer's own error, and a raw request gets the answer.
 
 `bb.onState` follows the frame's link to the platform, so an app can say so:
 

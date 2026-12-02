@@ -102,7 +102,8 @@ test("one address keeps at most 4 MB; a position before what was dropped is gone
     const connection = open(hub);
     expect(hub.subscribe(connection, "api/topic", start)).toBe("PositionGone");
     expect(hub.subscribe(connection, "api/topic", positions[0])).toBe("PositionGone");
-    expect(hub.subscribe(connection, "api/topic", positions[90])).toEqual({
+    // Six events (360 KB) after it: kept, and small enough to replay on one connection.
+    expect(hub.subscribe(connection, "api/topic", positions[93])).toEqual({
       position: positions[99],
     });
   }));

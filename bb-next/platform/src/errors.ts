@@ -10,8 +10,17 @@ export class Refused extends Data.TaggedError("Refused")<{
   readonly message: string;
 }> {}
 
+/**
+ * Something in the data directory the platform cannot start with. Its message is one sentence
+ * naming the file and what to do; it is printed alone, without a stack, and the exit code is 1.
+ */
+export class CannotStart extends Error {}
+
 export const unauthenticated = (message = "Sign in first.") =>
   new Refused({ status: 401, name: "Unauthenticated", message });
+/** A request from a session that ended because its member was removed (asked once). */
+export const removed = (workspace: string) =>
+  new Refused({ status: 401, name: "Removed", message: `You were removed from ${workspace}.` });
 export const forbidden = (message: string) =>
   new Refused({ status: 403, name: "Forbidden", message });
 export const notFound = (message: string) =>

@@ -2,12 +2,15 @@
  * Starts the platform: `node src/main.ts [--port <n>]`. Settings are in settings.ts.
  * SIGINT or SIGTERM stops it cleanly, backends included.
  *
- * A bad setting or a port that is taken is one sentence and exit code 1, before anything starts.
+ * A bad setting, a data folder another platform is using, or a port that is taken is one sentence
+ * and exit code 1, before anything starts.
  */
 import { NodeRuntime } from "@effect/platform-node";
 import { Cause, Context, Effect, Exit, Layer } from "effect";
 import { createServer } from "node:net";
 import { Auth } from "./auth.ts";
+import { CannotStart } from "./errors.ts";
+import { claimDataDir, inUse } from "./lock.ts";
 import { Platform } from "./server.ts";
 import { readSettings, Settings, type SettingsShape } from "./settings.ts";
 
@@ -32,6 +35,12 @@ const tryListen = (host: string, port: number) =>
     server.listen(port, host, () => server.close(() => resolve(undefined)));
   });
 
+// One platform per data folder (lock.ts), claimed before anything is opened in it.
+const holder = await claimDataDir(settings.dataDir, settings.host, settings.port).catch(
+  (error: Error) => refuse(error.message),
+);
+if (holder !== undefined) refuse(inUse(settings.dataDir, holder));
+
 const taken = await tryListen(settings.host, settings.port);
 if (taken === "EADDRINUSE") {
   refuse(
@@ -53,9 +62,25 @@ const program = Effect.gen(function* () {
     ),
   );
   return yield* Effect.never;
-}).pipe(Effect.scoped, Effect.provide(Settings.layer(settings)));
+}).pipe(
+  Effect.scoped,
+  Effect.provide(Settings.layer(settings)),
+  // Something in the data directory it cannot start with: one sentence, no stack (errors.ts).
+  Effect.catchDefect((defect) =>
+    defect instanceof CannotStart
+      ? Effect.sync(() => {
+          process.stderr.write(`${defect.message}\n`);
+          cannotStart = true;
+        })
+      : Effect.die(defect),
+  ),
+);
+let cannotStart = false;
+
+// A closed terminal stops it as Ctrl-C does, so the lock and the backends are freed.
+process.on("SIGHUP", () => process.kill(process.pid, "SIGTERM"));
 
 NodeRuntime.runMain(program, {
   teardown: (exit, onExit) =>
-    onExit(Exit.isSuccess(exit) || Cause.hasInterruptsOnly(exit.cause) ? 0 : 1),
+    onExit(!cannotStart && (Exit.isSuccess(exit) || Cause.hasInterruptsOnly(exit.cause)) ? 0 : 1),
 });

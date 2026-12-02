@@ -10,9 +10,22 @@
  * is in the frame now: it is rebuilt at the app's own address and starts over.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, CallFailed, type AppInfo, type Me } from "./api.ts";
+import { api, CallFailed, type AppInfo, type FrameToken, type Me } from "./api.ts";
 
 const sandbox = "allow-scripts allow-forms allow-popups allow-downloads";
+
+/** The wait before asking again for a token the platform could not give: 1 s, doubling to 30 s. */
+const retryMs = (attempt: number) => Math.min(1000 * 2 ** attempt, 30_000);
+
+/** A token this close to expiring is not handed on in `init`: a new one is asked for. */
+const freshSeconds = 60;
+
+/** The first token of one build of the frame, asked for while the frame loads. */
+interface FirstToken {
+  readonly build: number;
+  /** The token; undefined once signed out, or when the platform said no for good. */
+  readonly token: Promise<FrameToken | undefined>;
+}
 
 /** How long the shell waits for a frame to say it has seen `signed-out` before replacing it. */
 const signedOutWaitMs = 1000;
@@ -46,6 +59,14 @@ export function AppFrame({
   const loads = useRef(0);
   /** Called when the frame says it has seen `signed-out`. */
   const seen = useRef<(() => void) | undefined>(undefined);
+  const first = useRef<FirstToken | undefined>(undefined);
+  /**
+   * The frame element a rebuild replaces, until React has put the new one in its place: what it
+   * says or loads meanwhile (another document that took the frame, say) counts for nothing.
+   */
+  const retired = useRef<HTMLIFrameElement | null>(null);
+  const signedOut = useRef(onSignedOut);
+  signedOut.current = onSignedOut;
 
   /** Tells the frame first, so the app knows before the shell replaces it. */
   const tellSignedOut = useCallback(async () => {
@@ -67,6 +88,7 @@ export function AppFrame({
   }, [tellSignedOut]);
 
   const rebuild = useCallback(() => {
+    retired.current = frame.current;
     port.current?.close();
     port.current = undefined;
     loads.current = 0;
@@ -75,21 +97,72 @@ export function AppFrame({
     setBuild((current) => ({ n: current.n + 1, path: "/" }));
   }, [app.id, onNavigate]);
 
-  useEffect(() => {
-    /** A token, or why there is none: signed out, or the platform could not be reached. */
-    const token = async () => {
-      try {
-        return await api.frameToken(app.id);
-      } catch (failure) {
-        if (failure instanceof CallFailed && failure.status === 401) {
-          await tellSignedOut();
-          onSignedOut();
-          return "signed-out" as const;
-        }
-        return "unavailable" as const;
+  /**
+   * A token, or why there is none: signed out, the platform could not be reached (it is down or
+   * restarting), or it said no for good.
+   */
+  const token = useCallback(async () => {
+    try {
+      return await api.frameToken(app.id);
+    } catch (failure) {
+      if (failure instanceof CallFailed && failure.status === 401) {
+        await tellSignedOut();
+        signedOut.current();
+        return "signed-out" as const;
       }
-    };
+      if (failure instanceof CallFailed && failure.status < 500) return "refused" as const;
+      return "unavailable" as const;
+    }
+  }, [app.id, tellSignedOut]);
 
+  /**
+   * A token, asked again with a growing delay while the platform cannot give one, until `wanted`
+   * says it is no longer needed. Undefined once signed out, refused, or not wanted.
+   */
+  const tokenWhile = useCallback(
+    async (wanted: () => boolean) => {
+      for (let attempt = 0; ; attempt++) {
+        const issued = await token();
+        if (!wanted() || issued === "signed-out" || issued === "refused") return undefined;
+        if (issued !== "unavailable") return { issued, attempts: attempt + 1 };
+        await new Promise((resolve) => setTimeout(resolve, retryMs(attempt)));
+        if (!wanted()) return undefined;
+      }
+    },
+    [token],
+  );
+
+  // The first token is asked for as the frame loads, not after `ready`. If the platform cannot
+  // give one, the frame's own page may not have loaded either (the platform is down): it is asked
+  // again with a growing delay, and once the platform answers, a frame that has not said `ready`
+  // is loaded again. A frame that has said `ready` gets `init` then.
+  useEffect(() => {
+    let wanted = true;
+    const n = build.n;
+    const asked = tokenWhile(() => wanted);
+    first.current = { build: n, token: asked.then((result) => result?.issued) };
+    void asked.then((result) => {
+      if (wanted && result !== undefined && result.attempts > 1 && port.current === undefined) {
+        retired.current = frame.current;
+        loads.current = 0;
+        setBuild((current) => (current.n === n ? { n: n + 1, path: current.path } : current));
+      }
+    });
+    return () => {
+      wanted = false;
+    };
+  }, [build.n, tokenWhile]);
+
+  // The frame is gone: nothing more is handed to its port.
+  useEffect(
+    () => () => {
+      port.current?.close();
+      port.current = undefined;
+    },
+    [],
+  );
+
+  useEffect(() => {
     const onPortMessage = async (event: MessageEvent) => {
       const message = event.data;
       const to = event.target as MessagePort;
@@ -102,7 +175,7 @@ export function AppFrame({
         const issued = await token();
         if (to !== port.current || issued === "signed-out") return;
         to.postMessage(
-          issued === "unavailable"
+          typeof issued === "string"
             ? { bb: 1, type: "token-unavailable" }
             : { bb: 1, type: "token", token: issued.token, expiresAt: issued.expiresAt },
         );
@@ -119,7 +192,9 @@ export function AppFrame({
     };
 
     const onMessage = async (event: MessageEvent) => {
-      if (frame.current === null || event.source !== frame.current.contentWindow) return;
+      const current = frame.current;
+      if (current === null || current === retired.current) return;
+      if (event.source !== current.contentWindow) return;
       const message = event.data;
       if (typeof message !== "object" || message === null || message.bb !== 1) return;
       if (message.type !== "ready") return;
@@ -127,8 +202,17 @@ export function AppFrame({
       if (port.current !== undefined || given === undefined) return rebuild();
       port.current = given;
       given.onmessage = onPortMessage;
-      const issued = await token();
-      if (typeof issued === "string" || port.current !== given) return;
+      // The token asked for as this build loaded, or (when that one is near its end, or was for
+      // an earlier build) a new one; either way asked again while the platform cannot give one.
+      // Only while this port and this frame element are still the frame's.
+      const wanted = () => port.current === given && frame.current === current;
+      const early = first.current?.build === build.n ? first.current.token : undefined;
+      let issued = early === undefined ? undefined : await early;
+      if (!wanted() || (early !== undefined && issued === undefined)) return;
+      if (issued === undefined || issued.expiresAt - Date.now() / 1000 <= freshSeconds) {
+        issued = (await tokenWhile(wanted))?.issued;
+      }
+      if (issued === undefined || !wanted()) return;
       given.postMessage({
         bb: 1,
         type: "init",
@@ -143,7 +227,7 @@ export function AppFrame({
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [app, me, onNavigate, onSignedOut, rebuild, build, tellSignedOut]);
+  }, [app, me, onNavigate, rebuild, build, token, tokenWhile]);
 
   // Back and forward within the app: tell the frame.
   useEffect(() => {
@@ -160,7 +244,8 @@ export function AppFrame({
       title={app.name}
       sandbox={sandbox}
       src={`/apps/${app.id}${build.path}`}
-      onLoad={() => {
+      onLoad={(event) => {
+        if (event.currentTarget === retired.current) return;
         loads.current++;
         if (loads.current > 1) rebuild();
       }}

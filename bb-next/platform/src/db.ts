@@ -12,6 +12,7 @@
 import { Context, Effect, Layer } from "effect";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { CannotStart } from "./errors.ts";
 import { privateDir, privateFiles } from "./files.ts";
 import { Settings } from "./settings.ts";
 
@@ -38,6 +39,12 @@ export const schema = `
     used_by text
   );
   create unique index if not exists user_one_owner on "user" (role) where role = 'owner';
+  -- The sessions of removed members, so that their next request can say why it is refused.
+  create table if not exists removed_session (
+    token_hash text primary key,
+    workspace text not null,
+    removed_at integer not null
+  );
 `;
 
 export const open = (file: string) => {
@@ -55,7 +62,20 @@ export class Db extends Context.Service<Db, DbShape>()("bb-next/Db") {
       const connection = yield* Effect.acquireRelease(
         Effect.sync(() => {
           privateDir(settings.dataDir);
-          const db = open(file);
+          let db: DatabaseSync | undefined;
+          try {
+            db = open(file);
+            // A file that is not a database, or a damaged one, fails here rather than later. The
+            // file is small (accounts, sessions, invitations), so the check is quick.
+            const check = db.prepare("pragma quick_check").get() as { quick_check: string };
+            if (check.quick_check !== "ok") throw new Error("database disk image is malformed");
+          } catch (error) {
+            db?.close();
+            throw new CannotStart(
+              `${file} cannot be used (${(error as Error).message}). Move it away to start ` +
+                `with no accounts, or set BB_NEXT_DATA to another folder.`,
+            );
+          }
           privateFiles(file, `${file}-wal`, `${file}-shm`);
           return db;
         }),
