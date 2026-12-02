@@ -3,7 +3,6 @@ import type {
   InteractionMode,
   ThinkingLevel,
   ThreadKind,
-  ThreadPause,
   ThreadStatus,
 } from "@do-code/protocol"
 import { defineDoc } from "@earendil-works/pi-durable"
@@ -44,17 +43,6 @@ export type ThreadRecord = {
   told: ThreadStatus
   /** The timezone of whoever wrote last, learned from their client. */
   timezone: string | null
-  /**
-   * For a session on a place's thread: the place, and the message whose replies the thread is.
-   * What the agent says is written there (`channels.postAsAgent`). Absent for a solo session.
-   */
-  channel?: { channelId: string; messageId: string }
-  /**
-   * A session on a place that waits for someone to pay for it: nothing it is sent runs (it is
-   * held in its queue) until someone takes it over (`threads.payerChanged`). Absent while it can
-   * run, and always for a solo session.
-   */
-  paused?: ThreadPause
 }
 
 export const ThreadDoc = defineDoc<ThreadRecord>({

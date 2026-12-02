@@ -362,29 +362,6 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
     "UPDATE docode_mcp_codes SET access = 'full-access' WHERE access <> 'read-only'",
   ],
   [
-    // A session on a thread of a place (a channel or a direct message): the place, its kind and
-    // name as a list shows them, and the message the thread hangs under. Who may reach such a
-    // session is the place's to say, not its collaborators'. See docs/proposals/channels.md.
-    "ALTER TABLE docode_threads ADD COLUMN channel_id TEXT",
-    "ALTER TABLE docode_threads ADD COLUMN channel_kind TEXT",
-    "ALTER TABLE docode_threads ADD COLUMN channel_name TEXT",
-    "ALTER TABLE docode_threads ADD COLUMN channel_message_id TEXT",
-    "CREATE INDEX docode_threads_by_channel ON docode_threads (channel_id) WHERE channel_id IS NOT NULL",
-    // The members of a private place that has sessions, as its workspace's actor last said them:
-    // the only people who may reach those sessions. A public channel's are its team's.
-    `CREATE TABLE docode_channel_people (
-      channel_id TEXT NOT NULL,
-      user_id TEXT NOT NULL,
-      PRIMARY KEY (channel_id, user_id)
-    )`,
-  ],
-  [
-    // A session on a place that waits for someone to pay for it (`ThreadPause`, as JSON), and
-    // whether people in a place may steer the sessions a person pays for (null: they may).
-    "ALTER TABLE docode_threads ADD COLUMN paused TEXT",
-    "ALTER TABLE docode_user_settings ADD COLUMN others_steer INTEGER",
-  ],
-  [
     // A person's picture (app/pictures.ts): which one they chose ('own', 'none', or null for
     // their GitHub account's), and one they uploaded, served at /api/v1/users/:id/picture.
     "ALTER TABLE docode_user_settings ADD COLUMN picture TEXT",
@@ -416,10 +393,23 @@ export async function writeMeta(db: AppDatabase, key: string, value: string): Pr
  * Bring the app tables up to date. Each migration and its version bump land in one batch.
  * `upTo` stops at an earlier version, for testing what a migration does to rows from before it.
  *
- * Several requests may be doing this at once, each on its own: the first requests after a start,
- * or two isolates. A migration that fails because another ran it meanwhile is passed over.
+ * Several requests may ask for this at once (the first requests after a start): they take turns,
+ * one after the other, on the one database. Run side by side, one that had read an older version
+ * could run a migration that does not fail twice (an UPDATE) and write that older version back,
+ * and the migrations after it then ran again and failed.
  */
-export async function migrateAppDatabase(db: AppDatabase, upTo = MIGRATIONS.length): Promise<void> {
+export function migrateAppDatabase(db: AppDatabase, upTo = MIGRATIONS.length): Promise<void> {
+  const next = (migrating.get(db) ?? Promise.resolve())
+    .catch(() => undefined)
+    .then(() => migrateNow(db, upTo))
+  migrating.set(db, next)
+  return next
+}
+
+/** The migration each database is having now, which the next one waits for. */
+const migrating = new WeakMap<AppDatabase, Promise<void>>()
+
+async function migrateNow(db: AppDatabase, upTo: number): Promise<void> {
   await db.run("CREATE TABLE IF NOT EXISTS docode_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
   const version = async () => Number((await readMeta(db, VERSION_KEY)) ?? "0")
   const target = Math.min(upTo, MIGRATIONS.length)

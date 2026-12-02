@@ -7,9 +7,6 @@ import {
   SYSTEM_CALLER,
   type ThreadApi,
   type ThreadFlight,
-  channels,
-  models as modelsContract,
-  type ModelPayer,
   OpError,
   threadHost,
   threads,
@@ -42,17 +39,13 @@ import {
   MESSAGE_IMAGE_TYPES,
   type ModelOption,
   type PendingRequest,
-  pauseKindOf,
-  pauseReason,
   personalWorkspaceId,
-  resetAtOf,
   type Resource,
   type ThreadEvent,
   threadFacts,
   type ThreadFacts,
   type ThreadInfo,
   type ThreadPanel,
-  type ThreadPause,
   type ThreadState,
   type ThreadStatus,
   type WhereHint,
@@ -91,14 +84,6 @@ import { maskedRecord } from "../audit.ts"
 import { createRealm, type RealmHost, realmLog } from "../realm.ts"
 import { callActor, pluginCaller, serveOp, tell } from "../rpc.ts"
 import { DEFAULT_THREAD_TITLE, ThreadDoc, type ThreadRecord } from "./docs.ts"
-import {
-  agentMessageId,
-  PAYER_ENTRY,
-  type PayerEntryData,
-  payerRow,
-  SPOKEN_NOTE,
-  unspoken,
-} from "./channel.ts"
 import { generateTitle, type TitleSource } from "./title.ts"
 import {
   MESSAGE_ENTRY,
@@ -241,20 +226,15 @@ export type ThreadDirectory = {
       factsWere?: ThreadFacts
       /** Someone who has seen the thread as of this change: whoever just wrote in it. */
       readBy?: string
-      /** A session on a place that waits for a payer, or null once it no longer does. */
-      paused?: ThreadPause | null
     },
   ): Promise<void>
   /** A person by id: their name, for what the model is told about who is speaking. */
   person(userId: string): Promise<{ id: string; name: string; email?: string } | undefined>
   /** The workspace a thread is in, for a call from one thread to another. */
   workspaceOf(threadId: string): Promise<string | undefined>
-  /** Whether a thread is a session on a place or is under one (`onPlace`). */
-  placed(threadId: string): Promise<boolean>
   /**
    * Why a call from a thread's agent may not reach another thread, or null when it may: what
-   * the person it answers cannot read, or for a session on a place what not everyone in the
-   * place can read (`agentRefusal`).
+   * the person it answers cannot read (`agentRefusal`).
    */
   agentRefusal(
     caller: Caller,
@@ -446,8 +426,6 @@ export class ThreadActor implements Actor {
   #factsTimer: ReturnType<typeof setInterval> | undefined
   /** The facts being told now, which the next telling waits for. Never rejects. */
   #factsTelling: Promise<void> = Promise.resolve()
-  /** The agent's words being written into a place's thread now (`#speak`). Never rejects. */
-  #speaking: Promise<void> = Promise.resolve()
   /** Stops the watch on what the thread tracks that tells the directory its facts. */
   #unwatchTracked: (() => void) | undefined
   /** What was noted of live work with nothing running, in the thread's own store. */
@@ -522,17 +500,6 @@ export class ThreadActor implements Actor {
       // eslint-disable-next-line prefer-const
       let harness: Harness
       const record = async () => (await (await ready.promise).snapshot(ThreadDoc, context))!
-      // Whether the thread above is on a place or under one: asked once, as a thread's parents
-      // and their places never change. Not kept when asking fails.
-      let above: Promise<boolean> | undefined
-      const placedAbove = (parentId: string | null): Promise<boolean> => {
-        if (parentId === null) return Promise.resolve(false)
-        const asked = (above ??= this.#options.directory.placed(parentId))
-        asked.catch(() => {
-          if (above === asked) above = undefined
-        })
-        return asked
-      }
       const workspaceStub = async () => this.#options.workspaces.get((await record()).workspaceId)
       // The workspace is known only once the thread is set up, so its handle finds it on each use.
       const self = this
@@ -567,8 +534,6 @@ export class ThreadActor implements Actor {
             parentId: doc.parentId,
             private: doc.private,
             interactionMode: doc.interactionMode ?? DEFAULT_INTERACTION_MODE,
-            ...(doc.channel === undefined ? {} : { channel: { ...doc.channel } }),
-            placed: doc.channel !== undefined || (await placedAbove(doc.parentId)),
             model: doc.model,
           }
         },
@@ -1112,7 +1077,6 @@ export class ThreadActor implements Actor {
         doc.model = model
         doc.thinking = input.thinking as ThreadRecord["thinking"]
         doc.interactionMode = input.interactionMode ?? DEFAULT_INTERACTION_MODE
-        if (input.channel !== undefined) doc.channel = { ...input.channel }
         doc.createdAt = this.#host.now()
       }, context)
       // Plugins loaded before the thread was set up learn here which workspace it is in.
@@ -1141,38 +1105,9 @@ export class ThreadActor implements Actor {
       const harness = await opened()
       const doc = await this.#record(harness)
       took("open")
-      // A thread that another thread started is written in by the host and by that thread. A
-      // scheduled run that reported at a place's top level is a session there: its people write.
-      if (
-        doc.kind !== "chat" &&
-        doc.channel === undefined &&
-        caller.door !== "system" &&
-        caller.thread !== doc.parentId
-      ) {
+      // A thread that another thread started is written in by the host and by that thread.
+      if (doc.kind !== "chat" && caller.door !== "system" && caller.thread !== doc.parentId) {
         fail("conflict", "Only the thread that started this one writes in it")
-      }
-      // A session on a place runs on its owner's sign-in. One who keeps the sessions they pay
-      // for to themselves (`othersSteer`) is not steered by anyone else, whichever way the
-      // message comes: a reply in the place is held back there, and this is the door beside it.
-      if (
-        doc.channel !== undefined &&
-        caller.user !== null &&
-        caller.user !== doc.createdBy &&
-        caller.door !== "system" &&
-        !(caller.door === "agent" && caller.thread === this.#id)
-      ) {
-        const { sends } = await realm.call(this.#hostCaller(), channels.steers, {
-          workspaceId: doc.workspaceId,
-          channelId: doc.channel.channelId,
-          threadId: this.#id,
-          userId: caller.user,
-        })
-        if (!sends) {
-          throw new OpError(
-            "forbidden",
-            "This session's payer keeps the sessions they pay for to themselves: reply in the thread instead.",
-          )
-        }
       }
       // What is switched off for this thread is not offered to the model for this message.
       await this.#withhold(harness, realm)
@@ -1213,13 +1148,8 @@ export class ThreadActor implements Actor {
         // It waits behind a run that is going. With no run going, only one that asked for the
         // queue waits, behind what is there already: held, or about to start.
         // A plan being carried out does not wait: it was asked for now, of a thread at rest.
-        // A session that waits for someone to pay for it runs nothing: what it is sent waits,
-        // held, until someone takes it over.
-        const paused = doc.paused !== undefined
         const queue =
-          paused ||
-          (plan === undefined &&
-            (going ? waits : delivery === "queue" && (await this.#queue.any())))
+          plan === undefined && (going ? waits : delivery === "queue" && (await this.#queue.any()))
         if (queue) {
           const id = input.messageId ?? `q_${crypto.randomUUID()}`
           const from = caller.user === null ? undefined : await this.#person(caller.user)
@@ -1233,7 +1163,6 @@ export class ThreadActor implements Actor {
             ...(from === undefined ? {} : { author: { id: from.id, name: from.name } }),
             timezone,
             createdAt: now,
-            ...(paused ? { held: true } : {}),
           })
           const result: SendResult = { submissionId: `queued:${id}`, messageId: id, queued: true }
           await this.#queue.accept(keys, result)
@@ -1343,7 +1272,6 @@ export class ThreadActor implements Actor {
 
     core.implement(threads.queuePromote, async (input) => {
       const harness = await opened()
-      await this.#notPaused(harness)
       const message = await queued(input.queuedId)
       // Asked for by name, so it goes whether or not the queue is held.
       await this.#deliver(harness, realm, {
@@ -1364,7 +1292,6 @@ export class ThreadActor implements Actor {
 
     core.implement(threads.queueResume, async () => {
       const harness = await opened()
-      await this.#notPaused(harness)
       await this.#queue.hold(false)
       await this.#queueChanged(harness, realm)
       await this.#drain(harness, realm)
@@ -1419,86 +1346,6 @@ export class ThreadActor implements Actor {
       })
       // Whether a plan is ready depends on the mode.
       if (input.interactionMode !== undefined) await this.#tellFacts(harness, realm)
-      return { ok: true as const }
-    })
-
-    // A session on a place that cannot be paid for waits, paused, for someone to take it over.
-    core.implement(threads.pause, async (input) => {
-      const harness = await opened()
-      const doc = await this.#record(harness)
-      if (doc.channel === undefined || doc.workspaceId === "") return { paused: false }
-      if (input.stop === true && (await this.#going(harness))) {
-        // The queue is held before the run is stopped, so that its coming to rest starts
-        // nothing more on the payer it is paused for.
-        await realm.call(this.#hostCaller(), threads.stop, { threadId: this.#id, holdQueue: true })
-      }
-      await this.#pause(harness, realm, input.pause)
-      return { paused: true }
-    })
-
-    // Someone took the session over: it is theirs, on their model, and no longer paused. What
-    // its plugins knew of the owner before (whose plugins, whose stored credentials) is read
-    // again before the next call, which is the gateway's `threads.carryOn`.
-    core.implement(threads.payerChanged, async (input) => {
-      const harness = await opened()
-      await this.#record(harness)
-      this.#requireModel(input.model)
-      await harness.commit(async (tx) => {
-        const doc = await tx.doc(ThreadDoc)
-        doc.createdBy = input.ownerId
-        doc.model = input.model
-        doc.thinking = input.thinking as ThreadRecord["thinking"]
-        delete doc.paused
-      }, context)
-      const root = await this.#root(harness)
-      await root.configure(
-        {
-          model: parseModel(input.model),
-          thinkingLevel: input.thinking as ThreadRecord["thinking"],
-        },
-        context,
-      )
-      await this.#options.directory.update(this.#id, {
-        paused: null,
-        model: input.model,
-        thinking: input.thinking,
-        updatedAt: this.#host.now(),
-      })
-      if (this.#running !== undefined) {
-        this.#running.signature = ""
-        this.#running.checkedAt = 0
-      }
-      return { ok: true as const }
-    })
-
-    // With its new payer's plugins: say who took it over, and carry on what was held or cut
-    // short. What waits in the queue goes first, and its first message starts the run; with
-    // nothing waiting, a run that failed or was stopped is told to carry on.
-    core.implement(threads.carryOn, async (input) => {
-      const harness = await opened()
-      const doc = await this.#record(harness)
-      const name = (await this.#person(input.by))?.name ?? "Someone"
-      const waiting = await this.#queue.any()
-      const chat = await this.#chat(harness, realm)
-      const run = threadFacts({ ...chat, requests: [] }).latestRun
-      const cut = run !== null && (run.status === "failed" || run.status === "interrupted")
-      const now = this.#host.now()
-      const data: PayerEntryData = { by: input.by, name, model: doc.model, at: now }
-      await this.#reportEntry({
-        kind: PAYER_ENTRY,
-        data,
-        key: `${input.by}:${now}`,
-        ...(waiting || !cut
-          ? {}
-          : {
-              note: `${name} took this session over: it runs on their own sign-in from now on, on ${doc.model}. Carry on from where you stopped.`,
-            }),
-      })
-      if (waiting) {
-        await this.#queue.hold(false)
-        await this.#queueChanged(harness, realm)
-        await this.#drain(harness, realm)
-      }
       return { ok: true as const }
     })
 
@@ -1908,11 +1755,7 @@ export class ThreadActor implements Actor {
     const wanted = this.#live > 0
     if (wanted && this.#factsTimer === undefined && this.#factsOf !== undefined) {
       const { harness, realm } = this.#factsOf
-      // A session on a place's thread says there, while it works, what it said before a call.
-      this.#factsTimer = setInterval(() => {
-        void this.#tellFacts(harness, realm)
-        void this.#speak(harness, realm)
-      }, FACTS_MS)
+      this.#factsTimer = setInterval(() => void this.#tellFacts(harness, realm), FACTS_MS)
     } else if (!wanted && this.#factsTimer !== undefined) {
       clearInterval(this.#factsTimer)
       this.#factsTimer = undefined
@@ -1924,70 +1767,14 @@ export class ThreadActor implements Actor {
   async #rest(harness: Harness, realm: RealmHost): Promise<void> {
     this.#resting++
     try {
-      // A session on a place's thread says there what it said first, so that its answer is in
-      // the thread before anyone is told it is at rest (a solo session has nothing to say).
-      await this.#speak(harness, realm)
-      // Then the status, and nothing else before it: plugins that wait for a run's end (the
+      // The status first, and nothing else before it: plugins that wait for a run's end (the
       // spend limit, for one) get their turn as soon as they did before there were facts to
       // tell. The facts follow in a write of their own, a moment after the status.
       await this.#refresh(harness, realm)
-      await this.#pauseIfUnpaid(harness, realm).catch(this.#report)
       await this.#drain(harness, realm)
       await this.#tellFacts(harness, realm)
     } finally {
       this.#resting--
-    }
-  }
-
-  /**
-   * Write what the agent said into the place's thread its session is on (`channel.ts`): each
-   * finished reply not written there yet, under an id made from its own, so that one written
-   * before the actor was unloaded is not written again. One at a time; never rejects. A solo
-   * session has nothing to do here.
-   */
-  #speak(harness: Harness, realm: RealmHost): Promise<void> {
-    const speaking = this.#speaking.then(() => this.#speakNow(harness, realm))
-    this.#speaking = speaking
-    return speaking
-  }
-
-  async #speakNow(harness: Harness, realm: RealmHost): Promise<void> {
-    try {
-      const doc = await harness.snapshot(ThreadDoc, context)
-      const channel = doc?.channel
-      if (doc === undefined || channel === undefined || doc.workspaceId === "") return
-      const chat = await this.#chat(harness, realm)
-      for (const { message, words } of unspoken(
-        chat.messages,
-        await this.#queue.note(SPOKEN_NOTE),
-      )) {
-        if (words !== "") {
-          try {
-            await realm.call(this.#hostCaller(), channels.postAsAgent, {
-              workspaceId: doc.workspaceId,
-              channelId: channel.channelId,
-              threadId: this.#id,
-              parentId: channel.messageId,
-              text: words,
-              id: await agentMessageId(this.#id, message.id),
-            })
-          } catch (error) {
-            // Refused for good (the message it hangs under was deleted, say): the words are
-            // passed over. Anything else is tried again at the next rest.
-            const refused =
-              error instanceof OpError &&
-              ["forbidden", "not_found", "invalid_input", "conflict"].includes(error.code)
-            if (!refused) throw error
-            // A scheduled run's message at a place's top level is not there until its report
-            // is: what it says before then is the report, which the schedule posts itself.
-            if (error.code !== "not_found") this.#report(error)
-          }
-        }
-        await this.#queue.setNote(SPOKEN_NOTE, message.id)
-      }
-    } catch (error) {
-      // Unloaded meanwhile: the next rest says it.
-      if (this.#opened !== undefined) this.#report(error)
     }
   }
 
@@ -2076,7 +1863,6 @@ export class ThreadActor implements Actor {
   #rows(realm: RealmHost): RowRenderer {
     return (kind, data) => {
       try {
-        if (kind === PAYER_ENTRY) return payerRow(data as PayerEntryData)
         return realm.kernel.find(timeline.row, kind)?.render(data)
       } catch (error) {
         this.#report(error)
@@ -2415,80 +2201,6 @@ export class ThreadActor implements Actor {
    * Report and nudge: write an entry of a plugin's own kind into the thread and, where it has a
    * note for the agent, give the agent a turn. Keyed, so that it happens once.
    */
-  /**
-   * Pause a session on a place: what it is sent from now on waits, held in its queue, with what
-   * waits there already, and a list says why.
-   */
-  async #pause(
-    harness: Harness,
-    realm: RealmHost,
-    pause: Omit<ThreadPause, "at" | "payerId">,
-  ): Promise<void> {
-    const at = this.#host.now()
-    let made: ThreadPause | undefined
-    await harness.commit(async (tx) => {
-      const doc = await tx.doc(ThreadDoc)
-      made = {
-        kind: pause.kind,
-        reason: pause.reason,
-        ...(pause.resetAt === undefined ? {} : { resetAt: pause.resetAt }),
-        payerId: doc.createdBy,
-        at,
-      }
-      doc.paused = made
-    }, context)
-    await this.#queue.hold(true)
-    await this.#options.directory.update(this.#id, { paused: made!, updatedAt: at })
-    await this.#queueChanged(harness, realm)
-  }
-
-  /**
-   * A session that waits for someone to pay for it runs nothing until someone takes it over
-   * (`threads.takeOver`): not what its queue holds, whoever asks for it.
-   */
-  async #notPaused(harness: Harness): Promise<void> {
-    if ((await this.#record(harness)).paused !== undefined) {
-      fail("conflict", "This session waits for someone to carry it on with their own sign-in")
-    }
-  }
-
-  /**
-   * A session on a place whose run just failed for want of payment (its payer's sign-in is
-   * gone, spent or refused) pauses, saying whose sign-in and which provider. Any other failure
-   * leaves it failed.
-   */
-  async #pauseIfUnpaid(harness: Harness, realm: RealmHost): Promise<void> {
-    const doc = await this.#record(harness)
-    if (doc.channel === undefined || doc.paused !== undefined || doc.workspaceId === "") return
-    const chat = await this.#chat(harness, realm)
-    if (chat.busy) return
-    const began = chat.messages.findLastIndex(
-      (message) => message.role === "user" && message.intent !== "steer",
-    )
-    const reply = chat.messages.slice(began + 1).findLast((message) => message.role === "assistant")
-    if (reply?.status !== "error") return
-    const kind = pauseKindOf(reply.error, reply.errorClass)
-    if (kind === undefined) return
-    const payer = (await realm.call(this.#hostCaller(), modelsContract.payer, {
-      threadId: this.#id,
-      model: doc.model,
-    })) as ModelPayer
-    const resetAt =
-      kind === "limit"
-        ? resetAtOf(reply.error, reply.endedAt ?? reply.createdAt ?? this.#host.now())
-        : undefined
-    await this.#pause(harness, realm, {
-      kind,
-      reason: pauseReason({
-        kind,
-        owner: payer.ownerName,
-        provider: payer.providerName,
-        source: payer.source,
-      }),
-      ...(resetAt === undefined ? {} : { resetAt }),
-    })
-  }
-
   async #reportEntry(input: {
     kind: string
     data: unknown

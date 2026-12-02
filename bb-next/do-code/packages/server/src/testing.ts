@@ -83,9 +83,6 @@ export async function createTestDeployment(
       DOCODE_BASE_URL: "http://docode.test",
       DOCODE_DATA_DIR: dataDir,
       DOCODE_ECHO_TOKENS_PER_SECOND: "6000",
-      // The echo model pays for a session on a place here, as it needs no sign-in: a test of
-      // who pays turns it off, and signs in to stand-in providers instead.
-      DOCODE_ECHO_PAYS: "1",
       ...options.env,
     },
     plugins: options.plugins ?? [],

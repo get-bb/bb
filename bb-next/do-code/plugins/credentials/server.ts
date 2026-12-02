@@ -409,18 +409,9 @@ export const credentialsPlugin = definePlugin({
           )
           if (kept.items.length === 0) continue
           const key = await keyFor(kept.salt)
-          for (const { nonce, ciphertext, ...stored } of kept.items) {
-            // In a session on a place its owner's teammates steer the thread, and through it
-            // what it starts, so what is the owner's own is never given by itself there: each
-            // item asks the owner first, whatever it says for their other threads (and a thread
-            // under the session, with nobody to ask, is not given it). A workspace's items are
-            // as they say.
-            const item =
-              scope === "personal" && info.placed === true
-                ? { ...stored, inject: "ask" as const }
-                : stored
+          for (const { nonce, ciphertext, ...item } of kept.items) {
             try {
-              const value = await open(key, { nonce, ciphertext }, boundTo(stored))
+              const value = await open(key, { nonce, ciphertext }, boundTo(item))
               opened.push({ scope, item, value })
             } catch {
               // Sealed under another secret, or altered. Its name is all that can be said.
@@ -671,24 +662,6 @@ export const credentialsPlugin = definePlugin({
         key: requestId,
       })
       return { ok: true as const }
-    })
-
-    // A session with a new payer: the one before's own items are no longer this thread's, so
-    // what was asked or answered of them goes. The new payer's are asked for afresh.
-    bb.on(threads.payerChanged, async (input, next) => {
-      const result = await next(input)
-      asked = undefined
-      read = undefined
-      await state.update((doc) => {
-        if (doc.request !== null) {
-          doc.closed = [...(doc.closed ?? []), doc.request.id].slice(-MAX_CLOSED)
-          doc.request = null
-        }
-        for (const key of Object.keys(doc.answers)) {
-          if (key.startsWith("personal:")) delete doc.answers[key]
-        }
-      })
-      return result
     })
 
     // A question nobody answered is taken back when the thread's work is stopped: the next

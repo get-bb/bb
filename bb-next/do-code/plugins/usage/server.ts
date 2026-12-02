@@ -445,13 +445,6 @@ export const usagePlugin = definePlugin({
       if (payer === null || model === undefined) return false
       return (await payer(model)).paidBy !== "deployment"
     }
-    /**
-     * Pause the thread for a spend limit, where it is a session on a place (a solo thread is
-     * refused instead, as before). Whether it was.
-     */
-    const pausedFor = async (reason: string) =>
-      (await bb.call(threads.pause, { threadId: thread.id, pause: { kind: "spend", reason } }))
-        .paused
 
     const round = thread.doc(RoundDoc)
     /**
@@ -488,8 +481,6 @@ export const usagePlugin = definePlugin({
       bb.background(async () => {
         await bb.call(threads.stop, { threadId: thread.id })
         await say()
-        // A session on a place that reached its own limit waits for someone to pay for it.
-        if (stopped.limit === "thread") await pausedFor("This session reached its spend limit")
       })
       // Held here until the stop has reached this run, so that the model is not asked once more
       // in the meantime. Not for ever: a stop that fails must not hang the run.
@@ -675,11 +666,6 @@ export const usagePlugin = definePlugin({
       // sign-in pays for is held to none of them.
       if (await paidBySignIn()) return next(input)
       if (budget.reached && budget.monthlyUsd !== null) {
-        // A session on a place waits, paused, for someone to pay for it on their own sign-in;
-        // what it was sent waits with it.
-        if (await pausedFor("This workspace reached its spend limit for the month")) {
-          return next(input)
-        }
         if (next.origin.door === "system") {
           // Nobody is there to read a refusal, so it is said in the thread: once a month, and
           // not for every report or sub-thread that tries.
@@ -700,7 +686,6 @@ export const usagePlugin = definePlugin({
         const work = await harness?.inspect(BACKGROUND_CONTEXT)
         const total = costOf(await spent())
         if (limits.perThreadUsd !== null && total >= limits.perThreadUsd) {
-          if (await pausedFor("This session reached its spend limit")) return next(input)
           if (next.origin.door === "system") {
             await thread
               .report({

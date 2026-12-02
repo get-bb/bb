@@ -1,9 +1,7 @@
 import type { ThinkingLevel } from "./agent.ts"
-import type { ChannelEvent, ChannelKind } from "./channels.ts"
 import { type ChatEvent, type ChatState, type Json, reduceChat } from "./chat.ts"
 import type { ThreadFacts } from "./facts.ts"
 import type { InteractionMode, Plan } from "./modes.ts"
-import type { ThreadPause } from "./pay.ts"
 import type { Presence } from "./workspace.ts"
 
 /**
@@ -115,17 +113,6 @@ export type ThreadSummary = {
   hiddenBy?: string
   /** The place it mainly works in, by name. Null until it has settled on one. */
   place: string | null
-  /**
-   * The channel or direct message whose thread this session is on, and the message there it
-   * hangs under, so that a list can say where it lives ("# storefront") and open it. Absent for
-   * a solo session. See docs/proposals/channels.md, "A session on a thread, as built".
-   */
-  channel?: ThreadChannel
-  /**
-   * A session on a place that waits for someone to pay for it: why, and since when. Absent while
-   * it can run. See docs/proposals/channels.md, "Who pays".
-   */
-  paused?: ThreadPause
   /** `provider/model` it runs on. */
   model: string
   thinking: ThinkingLevel
@@ -148,16 +135,6 @@ export type ThreadSummary = {
   lastReadAt?: number | null
   /** When this person pinned it, if they did. */
   pinnedAt: number | null
-}
-
-/** Where a session on a place lives: the place, and the message whose thread it is on. */
-export type ThreadChannel = {
-  id: string
-  kind: ChannelKind
-  /** The channel's name; empty for a direct message, which the page names by its people. */
-  name: string
-  /** The message in the place whose replies are the thread. */
-  messageId: string
 }
 
 /**
@@ -310,8 +287,6 @@ export type WorkspaceEvent =
   | { type: "live"; name: string; value: Json }
   /** An event a plugin emitted. */
   | { type: "event"; name: string; payload: Json }
-  /** A place, a message in one, or a read mark changed (`channels.ts`). */
-  | ChannelEvent
 
 export type CreateThreadRequest = {
   /** The thread's id, where the client mints it: 1 to 128 characters of `A-Z a-z 0-9 _ . : -`. */

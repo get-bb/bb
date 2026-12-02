@@ -1,5 +1,4 @@
 export * from "./client.ts"
-export * from "./channels.ts"
 export * from "./contract.ts"
 export * from "./core-contracts.ts"
 export * from "./http.ts"

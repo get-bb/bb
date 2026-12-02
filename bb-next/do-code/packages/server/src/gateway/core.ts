@@ -2,9 +2,7 @@ import { endStreams, threadAndBelow } from "./streams.ts"
 import {
   type CallContext,
   type Caller,
-  channels,
   type CurrentUser,
-  type ModelPayer,
   type NewThreadHome,
   fail,
   type In,
@@ -21,9 +19,6 @@ import {
   DEFAULT_INTERACTION_MODE,
   DEFAULT_THINKING,
   isThinkingLevel,
-  leftReason,
-  type ModelOption,
-  pauseReason,
   personalWorkspaceId,
   type ThinkingLevel,
   type ThreadSummary,
@@ -41,9 +36,6 @@ import {
 } from "../app/pictures.ts"
 import {
   acceptInvitation,
-  agentAudience,
-  audienceOf,
-  audienceRefusal,
   createWorkspace,
   declineInvitation,
   deleteWorkspace,
@@ -57,7 +49,6 @@ import {
   previewInvitation,
   Refusal,
   MAX_PARENTS,
-  peopleOfPlace,
   removeMember,
   renewInvitation,
   roleIn,
@@ -89,15 +80,6 @@ import {
   viewerOf,
   workspaceSettings,
 } from "./directory.ts"
-
-/** The place a session started by a mention is on: see `channels.startSession`. */
-type SessionPlace = {
-  channelId: string
-  kind: "channel" | "direct"
-  name: string
-  private: boolean
-  messageId: string
-}
 
 /** How many threads a list returns. Older ones are reached by searching. */
 const LIST_LIMIT = 500
@@ -166,7 +148,7 @@ const MINE = `SELECT ${THREAD_COLUMNS}, ${VIEWER_COLUMNS}, o.name AS owner_name 
  * thread above it is private, or the chain goes on further than it is followed (or turns back
  * on itself); `writes` when they own it or were invited to it, or to a thread above it, however
  * far up. `chain` has the thread itself at level 0 and a row for each thread above. Each thread
- * is gone through once. Takes the scope's values, then the person's id three times.
+ * is gone through once. Takes the scope's values, then the person's id twice.
  */
 const reachOf = (scope: string) => `chain (id, anc, level) AS (
     SELECT t.id, t.id, 0 FROM docode_threads t WHERE ${scope}
@@ -175,18 +157,14 @@ const reachOf = (scope: string) => `chain (id, anc, level) AS (
       JOIN docode_threads a ON a.id = chain.anc
      WHERE a.parent_id IS NOT NULL AND chain.level <= ${MAX_PARENTS}
   ),
-  reach (id, hidden, writes, placed, in_place) AS (
+  reach (id, hidden, writes) AS (
     SELECT c.id,
            MAX(CASE WHEN a.private = 1 OR c.level > ${MAX_PARENTS} THEN 1 ELSE 0 END),
            MAX(CASE WHEN c.level <= ${MAX_PARENTS}
-                     AND (a.owner_id = ? OR au.role IN ('owner', 'collaborator')) THEN 1 ELSE 0 END),
-           MAX(CASE WHEN a.channel_id IS NOT NULL THEN 1 ELSE 0 END),
-           MAX(CASE WHEN a.channel_id IS NOT NULL AND (a.private = 0 OR ap.user_id IS NOT NULL)
-                    THEN 1 ELSE 0 END)
+                     AND (a.owner_id = ? OR au.role IN ('owner', 'collaborator')) THEN 1 ELSE 0 END)
       FROM chain c
       LEFT JOIN docode_threads a ON a.id = c.anc
       LEFT JOIN docode_thread_users au ON au.thread_id = a.id AND au.user_id = ?
-      LEFT JOIN docode_channel_people ap ON ap.channel_id = a.channel_id AND ap.user_id = ?
      GROUP BY c.id
   )`
 
@@ -195,12 +173,9 @@ const REACH = "JOIN reach r ON r.id = t.id"
 
 /**
  * Whether the person reads the thread, over MINE and REACH: it is in their own workspace, or
- * they write in it, or nothing makes it private. A session on a place (or what it started) is
- * read by the place's people instead: everyone's in a public channel, a private place's members.
- * Takes the id of their personal workspace.
+ * they write in it, or nothing makes it private. Takes the id of their personal workspace.
  */
-const READABLE = `(t.workspace_id = ? OR CASE WHEN r.placed = 1 THEN r.in_place = 1
-  ELSE (r.writes = 1 OR r.hidden = 0) END)`
+const READABLE = `(t.workspace_id = ? OR r.writes = 1 OR r.hidden = 0)`
 
 /**
  * What core implements in the gateway, beside the app database: workspaces and their people, and
@@ -324,35 +299,6 @@ export function implementCore(realm: RealmHost, platform: Platform, origin: () =
     if (input.threadId !== undefined) await write(caller, input.threadId)
     return { models: [...platform.models.options], default: platform.models.defaultModel }
   })
-  // Who pays a thread's requests to a provider, as far as the deployment knows: its own key, or
-  // nobody. A plugin that keeps sign-ins says when a person's or a workspace's pays instead.
-  core.implement(models.payer, async (input): Promise<ModelPayer> => {
-    const ownerId =
-      input.threadId !== undefined
-        ? ((await threadRow(platform, input.threadId))?.owner_id ?? null)
-        : (input.ownerId ?? null)
-    const ownerName =
-      ownerId === null
-        ? null
-        : ((await db.get<{ name: string }>("SELECT name FROM user WHERE id = ?", ownerId))?.name ??
-          null)
-    const slash = input.model.indexOf("/")
-    const id = slash === -1 ? input.model : input.model.slice(0, slash)
-    const own = platform.models.models.getProvider(id)
-    return {
-      source: own === undefined ? null : "deployment",
-      providerName: own?.name ?? id,
-      ownerId,
-      ownerName,
-    }
-  })
-  /**
-   * Whether a model a person is offered pays for a session on a place: every one does but the
-   * echo model a deployment with no key of its own offers, which answers nothing and is nobody
-   * paying, unless the deployment says it pays (`DOCODE_ECHO_PAYS`).
-   */
-  const pays = (option: ModelOption) =>
-    platform.config.echoPays || platform.models.faux === undefined || option.source !== "deployment"
   /** What a caller may run a thread on: the deployment's models and those of their sign-ins. */
   const offeredTo = async (caller: Caller, workspaceId?: string) => {
     if (caller.user === null) {
@@ -387,28 +333,9 @@ export function implementCore(realm: RealmHost, platform: Platform, origin: () =
       image: person.image ?? null,
       githubImage: await linkedGithubPicture(db, person.id),
       defaults: await defaultsOf(person.id, (await offeredTo(caller)).models),
-      othersSteer: await othersSteer(person.id),
     }
   }
-  /** Whether people in a place may steer the sessions this person pays for. */
-  const othersSteer = async (userId: string) =>
-    (
-      await db.get<{ others_steer: number | null }>(
-        "SELECT others_steer FROM docode_user_settings WHERE user_id = ?",
-        userId,
-      )
-    )?.others_steer !== 0
   core.implement(users.current, (_input, { caller }) => current(caller))
-  core.implement(users.setOthersSteer, async (input, { caller }) => {
-    const person = await who(caller)
-    await db.run(
-      `INSERT INTO docode_user_settings (user_id, others_steer) VALUES (?, ?)
-       ON CONFLICT (user_id) DO UPDATE SET others_steer = excluded.others_steer`,
-      person.id,
-      input.othersSteer ? 1 : 0,
-    )
-    return current(caller)
-  })
   core.implement(users.setPicture, async (input, { caller }) => {
     const person = await who(caller)
     if (input.picture === "own") {
@@ -642,41 +569,8 @@ export function implementCore(realm: RealmHost, platform: Platform, origin: () =
     }
     const access = caller.user === null ? undefined : await threadAccess(db, caller.user, threadId)
     if (access === undefined) fail("not_found", "There is no such thread")
-    // The agent of a session on a place reads only what everyone in the place can read,
-    // whoever it is answering, and is told why not.
-    const audience = await agentAudience(db, caller)
-    if (audience !== null) {
-      const refused = await audienceRefusal(db, audience, threadId)
-      if (refused !== null) throw new OpError("forbidden", refused)
-    }
     return access!
   }
-
-  /**
-   * What of a list the caller is shown: all of it, except to the agent of a session on a place,
-   * which is shown only the threads everyone in the place can read. A thread nothing makes
-   * private is every member's; the rest are asked about one by one.
-   */
-  const shownTo = async <Row extends ThreadRow>(caller: Caller, rows: Row[]): Promise<Row[]> => {
-    const audience = await agentAudience(db, caller)
-    if (audience === null) return rows
-    const shown: Row[] = []
-    for (const row of rows) {
-      const open =
-        row.workspace_id === audience.workspaceId && row.private === 0 && row.parent_id === null
-      if (open || (await audienceRefusal(db, audience, row.id)) === null) shown.push(row)
-    }
-    return shown
-  }
-
-  // Whom a thread's agent reads for: asked by the thread itself (its plugins, as its agent) or
-  // by the host, and by the workspace's actor for what a place may show an agent.
-  core.implement(channels.audience, async ({ threadId }, { caller }) => {
-    if (caller.role !== "system" && caller.thread !== threadId) {
-      throw new OpError("forbidden", "Only a thread asks whom it reads for")
-    }
-    return (await audienceOf(db, threadId)) ?? null
-  })
 
   /** The thread, if the caller may write in it. The gateway asked already; this is for calls made within. */
   const write = async (caller: Caller, threadId: string) => {
@@ -835,12 +729,11 @@ export function implementCore(realm: RealmHost, platform: Platform, origin: () =
         caller.user,
         caller.user,
         caller.user,
-        caller.user,
         ...within,
         personalWorkspaceId(caller.user),
         LIST_LIMIT,
       )
-      return { threads: (await shownTo(caller, rows)).map(summary) }
+      return { threads: rows.map(summary) }
     }
     if (input.scope === "inbox") {
       // A token is for one workspace, and so is the inbox it is shown.
@@ -870,12 +763,11 @@ export function implementCore(realm: RealmHost, platform: Platform, origin: () =
         caller.user,
         caller.user,
         caller.user,
-        caller.user,
         ...within,
         personalWorkspaceId(caller.user),
         LIST_LIMIT,
       )
-      return { threads: (await shownTo(caller, rows)).map(summary) }
+      return { threads: rows.map(summary) }
     }
     const workspaceId = input.workspaceId ?? caller.workspace ?? personalWorkspaceId(caller.user)
     if ((await roleIn(db, caller.user, workspaceId)) === undefined) {
@@ -894,27 +786,19 @@ export function implementCore(realm: RealmHost, platform: Platform, origin: () =
       caller.user,
       caller.user,
       caller.user,
-      caller.user,
       workspaceId,
       personalWorkspaceId(caller.user),
       LIST_LIMIT,
     )
-    return { threads: (await shownTo(caller, rows)).map(summary) }
+    return { threads: rows.map(summary) }
   })
 
-  /**
-   * Start a thread, as `threads.create` does. `place` is for a session a mention in a place
-   * started (`channels.startSession`): it is on that place's thread, and the place says who may
-   * reach it, which no input from outside can say.
-   */
+  /** Start a thread, as `threads.create` does. */
   const createThread = async (
     input: In<typeof threads.create>,
     context: CallContext,
-    place?: SessionPlace,
   ): Promise<ThreadSummary> => {
     const { caller } = context
-    // A scheduled run that will report at a place's top level is on that place from the start.
-    place ??= caller.role === "system" ? input.place : undefined
     const userId = caller.user
     const workspaceId =
       input.workspaceId ?? caller.workspace ?? (userId === null ? "" : personalWorkspaceId(userId))
@@ -1003,18 +887,15 @@ export function implementCore(realm: RealmHost, platform: Platform, origin: () =
     const ownerId =
       (input.kind === "schedule" ? said : undefined) ?? parent?.owner_id ?? userId ?? said ?? null
     // What a private thread starts is private too, whatever was asked for.
-    // A session on a place is as private as the place.
-    const hidden =
-      place !== undefined ? place.private : input.private === true || parent?.private === 1
+    const hidden = input.private === true || parent?.private === 1
     // A plugin's thread out of sight: only the host starts one, and nobody has it in a list.
     const hiddenBy = caller.role === "system" ? (input.hiddenBy ?? null) : null
     const insert = db.batch([
       {
         sql: `INSERT INTO docode_threads (id, workspace_id, kind, title, status, private, created_by,
                 owner_id, answering, parent_id, model, thinking, request_id, created_at, updated_at,
-                interaction_mode, hidden_by, channel_id, channel_kind, channel_name,
-                channel_message_id)
-              VALUES (?, ?, ?, ?, 'idle', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                interaction_mode, hidden_by)
+              VALUES (?, ?, ?, ?, 'idle', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         params: [
           id,
           workspaceId,
@@ -1032,10 +913,6 @@ export function implementCore(realm: RealmHost, platform: Platform, origin: () =
           at,
           interactionMode,
           hiddenBy,
-          place?.channelId ?? null,
-          place?.kind ?? null,
-          place?.name ?? null,
-          place?.messageId ?? null,
         ],
       },
       // Its owner has it in their inbox, and has seen it if it was they who started it. One that
@@ -1071,9 +948,6 @@ export function implementCore(realm: RealmHost, platform: Platform, origin: () =
         model,
         thinking,
         interactionMode,
-        ...(place === undefined
-          ? {}
-          : { channel: { channelId: place.channelId, messageId: place.messageId } }),
       })
     } catch (error) {
       await db.batch([
@@ -1126,262 +1000,6 @@ export function implementCore(realm: RealmHost, platform: Platform, origin: () =
   }
   core.implement(threads.create, (input, context) => createThread(input, context))
 
-  /** Say who is in a private place that has sessions: the only people who may reach them. */
-  const keepPlacePeople = async (channelId: string, members: readonly string[]) => {
-    await db.batch([
-      { sql: "DELETE FROM docode_channel_people WHERE channel_id = ?", params: [channelId] },
-      ...[...new Set(members)].map((userId) => ({
-        sql: "INSERT INTO docode_channel_people (channel_id, user_id) VALUES (?, ?)",
-        params: [channelId, userId],
-      })),
-    ])
-  }
-
-  // A mention of @Agent in a place starts a session: a thread owned by whoever mentioned,
-  // which the place's people reach. The workspace's actor asks, having checked the place.
-  core.implement(channels.startSession, async (input, context) => {
-    const { caller } = context
-    if (caller.user === null) throw new OpError("forbidden", "Only a person starts a session")
-    // Who is in a private place is known before the thread is, so that it is told only to them.
-    if (input.private) await keepPlacePeople(input.channelId, input.members)
-    const made = await createThread(
-      {
-        workspaceId: input.workspaceId,
-        requestId: input.requestId,
-        ...(input.model === undefined ? {} : { model: input.model }),
-        ...(input.thinking === undefined ? {} : { thinking: input.thinking }),
-      },
-      context,
-      {
-        channelId: input.channelId,
-        kind: input.kind,
-        name: input.name,
-        private: input.private,
-        messageId: input.messageId,
-      },
-    )
-    // Whoever mentioned it with nothing to pay for it with (no sign-in of their own, none of the
-    // workspace's, no key of the deployment's) starts it all the same: it waits, paused, for a
-    // teammate to carry it on with theirs, and what it is first told waits with it.
-    const offered = await offeredTo(caller, input.workspaceId)
-    const option = offered.models.find((one) => one.id === made.model)
-    if (option === undefined || !pays(option)) {
-      const person = await who(caller)
-      await realm.call(
-        { ...SYSTEM_CALLER, workspace: input.workspaceId, thread: made.id },
-        threads.pause,
-        {
-          threadId: made.id,
-          pause: {
-            kind: "no_sign_in",
-            reason: pauseReason({
-              kind: "no_sign_in",
-              owner: person.name,
-              provider: "",
-              source: null,
-            }),
-          },
-        },
-      )
-    }
-    // Whoever wrote in the thread before it had a session has it in their inbox, as they would
-    // had they written after.
-    const at = now()
-    for (const userId of new Set(input.writers)) {
-      if (userId === made.ownerId) continue
-      if ((await roleIn(db, userId, input.workspaceId)) === undefined) continue
-      await setRow(
-        made.id,
-        userId,
-        { role: "collaborator", inbox_at: at },
-        {
-          role: "COALESCE(docode_thread_users.role, excluded.role)",
-          inbox_at: "COALESCE(docode_thread_users.inbox_at, excluded.inbox_at)",
-        },
-      )
-    }
-    return { threadId: made.id }
-  })
-
-  // A place that has sessions was renamed, or its people changed: its sessions say so in every
-  // list, and whoever may no longer reach them loses them, and what they had open of them.
-  core.implement(channels.placeChanged, async (input) => {
-    const rows = await db.all<{ id: string; owner_id: string | null }>(
-      "SELECT id, owner_id FROM docode_threads WHERE channel_id = ? AND workspace_id = ?",
-      input.channelId,
-      input.workspaceId,
-    )
-    if (rows.length === 0) return OK
-    const before = input.private ? await peopleOfPlace(db, input.channelId) : []
-    await db.run(
-      "UPDATE docode_threads SET channel_name = ?, channel_kind = ? WHERE channel_id = ?",
-      input.name,
-      input.kind,
-      input.channelId,
-    )
-    if (input.private) await keepPlacePeople(input.channelId, input.members)
-    else await db.run("DELETE FROM docode_channel_people WHERE channel_id = ?", input.channelId)
-    const after = new Set(input.members)
-    const lost = before.filter((userId) => !after.has(userId))
-    // A session whose payer left loses them: it runs on their sign-in, which they may no longer
-    // see the use of. It is stopped and waits, paused, for someone there to carry it on.
-    for (const row of rows) {
-      if (row.owner_id === null || !lost.includes(row.owner_id)) continue
-      const name =
-        (await db.get<{ name: string }>("SELECT name FROM user WHERE id = ?", row.owner_id))
-          ?.name ?? null
-      await realm
-        .call({ ...SYSTEM_CALLER, workspace: input.workspaceId, thread: row.id }, threads.pause, {
-          threadId: row.id,
-          stop: true,
-          pause: {
-            kind: "left",
-            reason: leftReason(
-              name,
-              input.kind === "direct" ? "the conversation" : `#${input.name}`,
-            ),
-          },
-        })
-        .catch((error: unknown) => platform.onReport?.(error))
-    }
-    const all: string[] = []
-    for (const row of rows) all.push(...(await threadAndBelow(platform, row.id)))
-    for (const userId of lost) {
-      for (const threadId of all) {
-        await tell(
-          platform.workspaces.get(input.workspaceId),
-          "/thread-deleted",
-          { threadId, only: [userId] },
-          platform.onReport,
-        )
-      }
-    }
-    // Everyone who reads them now is told of them as they are.
-    for (const threadId of all) {
-      const row = await threadRow(platform, threadId)
-      if (row !== undefined) await announceThread(platform, row)
-    }
-    await announceReaders(platform, input.workspaceId)
-    if (lost.length > 0) await endStreams(platform, { threadIds: all })
-    return OK
-  })
-
-  // Whether a person's reply reaches a session: unless its payer keeps the sessions they pay
-  // for to themselves and the person is someone else.
-  core.implement(channels.steers, async ({ threadId, userId }) => {
-    const ownerId = (await threadRow(platform, threadId))?.owner_id ?? null
-    if (ownerId === null || ownerId === userId) return { sends: true, ownerId }
-    return { sends: await othersSteer(ownerId), ownerId }
-  })
-
-  // "Continue on mine": someone who may write in a session's place becomes its payer.
-  /** Sessions being taken over now: one person at a time carries a session on. */
-  const takingOver = new Set<string>()
-  core.implement(threads.takeOver, async (input, context) => {
-    await write(context.caller, input.threadId)
-    // Two people who press "Continue on mine" at once: the first carries it on, and the other
-    // is told so, rather than both writing its payer and its model over each other.
-    if (takingOver.has(input.threadId)) {
-      fail("conflict", "Someone else is carrying this session on already")
-    }
-    takingOver.add(input.threadId)
-    try {
-      return await takeOver(input, context)
-    } finally {
-      takingOver.delete(input.threadId)
-    }
-  })
-  const takeOver = async (
-    input: In<typeof threads.takeOver>,
-    context: CallContext,
-  ): Promise<ThreadSummary> => {
-    const { caller } = context
-    const taker = caller.user!
-    const row = await threadRow(platform, input.threadId)
-    if (row === undefined) return fail("not_found", "There is no such thread")
-    if (row.channel_id == null || row.parent_id !== null) {
-      fail("invalid", "Only a session on a place's thread is taken over")
-    }
-    if (row.paused == null) fail("conflict", "This session is not waiting for someone to pay")
-    const workspaceId = row.workspace_id
-    const offered = await offeredTo(caller, workspaceId)
-    const payable = (model: string | null | undefined) =>
-      model != null && offered.models.some((option) => option.id === model && pays(option))
-    const defaults = defaultsFrom(await defaultsRowOf(taker), offered.models)
-    const model =
-      input.model ??
-      (payable(row.model)
-        ? row.model
-        : payable(defaults.model)
-          ? defaults.model!
-          : payable(offered.default)
-            ? offered.default
-            : offered.models.find(pays)?.id)
-    if (model === undefined) {
-      fail("invalid", "You have no sign-in to carry this on: sign in to a model provider first")
-    }
-    if (!payable(model)) fail("invalid", `You cannot run "${model}" on a sign-in of yours`)
-    const wanted =
-      input.thinking ?? (model === row.model ? row.thinking : (defaults.thinking ?? row.thinking))
-    const thinking: ThinkingLevel = isThinkingLevel(wanted) ? wanted : DEFAULT_THINKING
-    const previous = row.owner_id
-    const system = { ...SYSTEM_CALLER, workspace: workspaceId, thread: input.threadId }
-    // It is the taker's from now on, and so is what it started: they pay for all of it.
-    const all = await threadAndBelow(platform, input.threadId)
-    await db.batch([
-      {
-        sql: "UPDATE docode_threads SET owner_id = ?, created_by = ? WHERE id = ?",
-        params: [taker, taker, input.threadId],
-      },
-      ...all.slice(1).map((threadId) => ({
-        sql: "UPDATE docode_threads SET owner_id = ? WHERE id = ?",
-        params: [taker, threadId],
-      })),
-      // The one before stays in it as anyone in the place is: it is in their inbox still.
-      ...(previous === null || previous === taker
-        ? []
-        : [
-            {
-              sql: `UPDATE docode_thread_users SET role = 'collaborator'
-                    WHERE thread_id = ? AND user_id = ? AND role = 'owner'`,
-              params: [input.threadId, previous],
-            },
-          ]),
-    ])
-    await setRow(
-      input.threadId,
-      taker,
-      { role: "owner", inbox_at: now() },
-      {
-        role: "excluded.role",
-        inbox_at: "COALESCE(docode_thread_users.inbox_at, excluded.inbox_at)",
-      },
-    )
-    await realm.call(system, threads.payerChanged, {
-      threadId: input.threadId,
-      ownerId: taker,
-      previous,
-      model,
-      thinking,
-    })
-    core.emit(threads.owned, { threadId: input.threadId, workspaceId, ownerId: taker, previous })
-    // The place says who took it over, before the agent says anything more there.
-    await realm
-      .call({ ...caller, workspace: workspaceId }, channels.tookOver, {
-        workspaceId,
-        channelId: row.channel_id!,
-        threadId: input.threadId,
-        userId: taker,
-      })
-      .catch((error: unknown) => platform.onReport?.(error))
-    await realm.call(system, threads.carryOn, { threadId: input.threadId, by: taker })
-    const after = await threadRow(platform, input.threadId)
-    if (after !== undefined) await announceThread(platform, after)
-    if (previous !== null && previous !== taker)
-      await announceViewer(platform, input.threadId, previous)
-    return mine(input.threadId, taker)
-  }
-
   core.implement(threads.access, async ({ threadId }, { caller }) => ({
     writes: (await reach(caller, threadId)).writes,
   }))
@@ -1417,9 +1035,6 @@ export function implementCore(realm: RealmHost, platform: Platform, origin: () =
       await update(input.threadId, "place = ?", input.place === null ? null : input.place.trim())
     }
     if (input.private !== undefined) {
-      if ((await threadRow(platform, input.threadId))?.channel_id != null) {
-        fail("invalid", "A session in a place is seen by the place's people")
-      }
       // Only a thread's owner decides who else sees it.
       if (access.part !== "owner") {
         throw new OpError("forbidden", "Only a thread's owner can change who sees it")
@@ -1727,9 +1342,6 @@ export function implementCore(realm: RealmHost, platform: Platform, origin: () =
   }
   core.implement(threads.addCollaborator, async ({ threadId, userId }, { caller }) => {
     const access = await owning(caller, threadId)
-    if ((await threadRow(platform, threadId))?.channel_id != null) {
-      fail("invalid", "Everyone who may write in the place writes in a session there")
-    }
     if ((await roleIn(db, userId, access.workspaceId)) === undefined) {
       fail("invalid", "Only a member of the thread's workspace can be invited to it")
     }

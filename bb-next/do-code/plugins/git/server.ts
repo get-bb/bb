@@ -312,7 +312,7 @@ export const gitPlugin = definePlugin({
               await bb.call(memory.usePlace, { workspaceId: home, name: one.name })
             }
           } catch {
-            // No memory to ask here, or none to write: a session on a channel reads no one's own.
+            // No memory to ask here, or none to write.
           }
         }
       } catch {

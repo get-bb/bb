@@ -11,7 +11,6 @@ import type {
   SentInvitation,
   StoredPlan,
   ThreadPanel,
-  ThreadPause,
   ThreadPart,
   ThreadState,
   ThreadSummary,
@@ -371,20 +370,6 @@ export const threads = contract("threads", {
        */
       ownerId: Type.Optional(Type.String()),
       /**
-       * For the host alone: the place's message whose session it will be, for a scheduled run
-       * that reports at a place's top level. The place says who may reach it, as for a session
-       * a mention started; its words are written under that message once it is there.
-       */
-      place: Type.Optional(
-        Type.Object({
-          channelId: Type.String(),
-          kind: Type.Union([Type.Literal("channel"), Type.Literal("direct")]),
-          name: Type.String(),
-          private: Type.Boolean(),
-          messageId: Type.String(),
-        }),
-      ),
-      /**
        * For the host alone: the installed plugin starting it to work out of sight. No list
        * shows it and no tab is told of it; it is in nobody's inbox.
        */
@@ -448,26 +433,6 @@ export const threads = contract("threads", {
     output: Type.Object({ writes: Type.Boolean() }),
     description: "Whether the caller may write in a thread they can read",
     doors: { http: { method: "GET", path: "/threads/:threadId/access" } },
-  }),
-  /**
-   * Become the payer of a session on a place that is paused for want of one ("Continue on
-   * mine"): it is the caller's from then on, runs on their sign-in with a model and effort they
-   * can run (default: its model where they have it, else their own default), and carries on the
-   * run that was cut short. Anyone who may write in the place may. Refused for a solo session,
-   * one that is not paused, and a model the caller cannot pay for.
-   */
-  takeOver: op({
-    scope: "app",
-    kind: "write",
-    person: true,
-    input: Type.Object({
-      threadId: Type.String(),
-      model: Type.Optional(Type.String()),
-      thinking: Type.Optional(Thinking),
-    }),
-    output: shaped<ThreadSummary>(),
-    description: "Become the payer of a paused session on a place and carry it on",
-    doors: { http: { method: "POST", path: "/threads/:threadId/take-over" } },
   }),
   update: op({
     scope: "app",
@@ -864,55 +829,6 @@ export const threads = contract("threads", {
       "In the `plan` interaction mode the agent may call only the tools that read, and ends with a proposed plan.",
     doors: { http: { method: "PATCH", path: "/threads/:threadId/agent" } },
   }),
-  /**
-   * Pause a session on a place for want of a payer: nothing it is sent runs (it waits, held, in
-   * its queue) until someone takes it over. `stop`: stop the run that is going first. Answers
-   * whether it is paused: a solo session never is. Not callable from outside.
-   */
-  pause: op({
-    scope: "thread",
-    kind: "write",
-    internal: true,
-    audit: false,
-    input: Type.Object({
-      threadId: Type.String(),
-      pause: Type.Unsafe<Omit<ThreadPause, "at" | "payerId">>(Type.Any()),
-      stop: Type.Optional(Type.Boolean()),
-    }),
-    output: Type.Object({ paused: Type.Boolean() }),
-  }),
-  /**
-   * Told by the gateway once a session has a new payer (`threads.takeOver`): it is theirs from
-   * now on, on this model and effort; it is no longer paused, and the run that was cut short is
-   * carried on. Not callable from outside.
-   */
-  payerChanged: op({
-    scope: "thread",
-    kind: "write",
-    internal: true,
-    audit: false,
-    input: Type.Object({
-      threadId: Type.String(),
-      ownerId: Type.String(),
-      previous: Type.Union([Type.String(), Type.Null()]),
-      model: Type.String(),
-      thinking: Thinking,
-    }),
-    output: Ok,
-  }),
-  /**
-   * Told by the gateway after `payerChanged`, once the thread is loaded again with its new
-   * payer's plugins: a row says who took it over, and what was cut short or held is carried on.
-   * Not callable from outside.
-   */
-  carryOn: op({
-    scope: "thread",
-    kind: "write",
-    internal: true,
-    audit: false,
-    input: Type.Object({ threadId: Type.String(), by: Type.String() }),
-    output: Ok,
-  }),
   reset: op({
     scope: "thread",
     kind: "write",
@@ -1000,11 +916,6 @@ export const threads = contract("threads", {
       model: Type.String(),
       thinking: Thinking,
       interactionMode: Type.Optional(InteractionModeSchema),
-      /**
-       * The place's thread a session is on (`channels.startSession`): what the agent says is
-       * written there as replies under the message.
-       */
-      channel: Type.Optional(Type.Object({ channelId: Type.String(), messageId: Type.String() })),
     }),
     output: Ok,
   }),
@@ -1039,18 +950,6 @@ export const threads = contract("threads", {
     }),
   ),
   deleted: event(Type.Object({ threadId: Type.String(), workspaceId: Type.String() })),
-  /**
-   * A thread has a new owner, who pays for it (`threads.takeOver`), and so do the threads it
-   * started. What the one before had given it of theirs alone is theirs again.
-   */
-  owned: event(
-    Type.Object({
-      threadId: Type.String(),
-      workspaceId: Type.String(),
-      ownerId: Type.String(),
-      previous: Type.Union([Type.String(), Type.Null()]),
-    }),
-  ),
 })
 
 export const models = contract("models", {
@@ -1069,33 +968,7 @@ export const models = contract("models", {
     output: shaped<{ models: ModelOption[]; default: string }>(),
     doors: { http: { method: "GET", path: "/models" } },
   }),
-  /**
-   * Who pays for a thread's requests to a model's provider now: its owner's own sign-in, the
-   * workspace's, the deployment's key, or nobody; with the provider's and the owner's names, for
-   * saying so. `ownerId`/`workspaceId` instead of `threadId`: for a thread that is not there yet.
-   * Not callable from outside.
-   */
-  payer: op({
-    scope: "app",
-    internal: true,
-    audit: false,
-    input: Type.Object({
-      model: Type.String(),
-      threadId: Type.Optional(Type.String()),
-      ownerId: Type.Optional(Type.String()),
-      workspaceId: Type.Optional(Type.String()),
-    }),
-    output: shaped<ModelPayer>(),
-  }),
 })
-
-/** Who pays for requests to a provider, as `models.payer` says it. */
-export type ModelPayer = {
-  source: "personal" | "workspace" | "deployment" | null
-  providerName: string
-  ownerId: string | null
-  ownerName: string | null
-}
 
 export type CurrentUser = {
   id: string
@@ -1107,11 +980,6 @@ export type CurrentUser = {
   githubImage: string | null
   /** What this person chose for threads they start. */
   defaults: { model: string | null; thinking: string | null }
-  /**
-   * Whether replies by other people in a place's thread reach the sessions this person pays
-   * for ("People in a channel can steer sessions I pay for"). On unless they turned it off.
-   */
-  othersSteer: boolean
 }
 
 /**
@@ -1140,16 +1008,6 @@ export const users = contract("users", {
     }),
     output: shaped<CurrentUser>(),
     doors: { http: { method: "PATCH", path: "/users/me/defaults" } },
-  }),
-  /** Whether people in a place can steer the sessions the caller pays for (`othersSteer`). */
-  setOthersSteer: op({
-    scope: "app",
-    kind: "write",
-    person: true,
-    input: Type.Object({ othersSteer: Type.Boolean() }),
-    output: shaped<CurrentUser>(),
-    description: "Whether replies by others in a channel reach the sessions the caller pays for",
-    doors: { http: { method: "PUT", path: "/users/me/others-steer" } },
   }),
   /**
    * The caller's picture: `own` with an image of theirs (base64 `data` of `mimeType`, at most

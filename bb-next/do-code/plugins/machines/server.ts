@@ -397,25 +397,21 @@ export const machinesPlugin = definePlugin({
           workspace_id: string
           created_by: string | null
           parent_id: string | null
-          channel_id: string | null
         }>(
-          "SELECT workspace_id, created_by, parent_id, channel_id FROM docode_threads WHERE id = ?",
+          "SELECT workspace_id, created_by, parent_id FROM docode_threads WHERE id = ?",
           threadId,
         )
         if (thread === undefined) return undefined
         const lineage = [threadId]
-        // A session on a place, or a thread under one: everyone in the place steers it.
-        let placed = thread.channel_id !== null
         for (let parent = thread.parent_id; parent !== null && lineage.length < 10;) {
           lineage.push(parent)
-          const above = await db.get<{ parent_id: string | null; channel_id: string | null }>(
-            "SELECT parent_id, channel_id FROM docode_threads WHERE id = ?",
+          const above = await db.get<{ parent_id: string | null }>(
+            "SELECT parent_id FROM docode_threads WHERE id = ?",
             parent,
           )
-          if (above?.channel_id != null) placed = true
           parent = above?.parent_id ?? null
         }
-        return { ...thread, lineage, placed }
+        return { ...thread, lineage }
       }
 
       /**
@@ -1128,22 +1124,6 @@ export const machinesPlugin = definePlugin({
         )
       bb.on(threads.settled, letGo)
       bb.on(threads.archived, letGo)
-      // A thread with a new payer no longer works on a computer the one before offered it: what
-      // they granted it, and the threads it started, is taken back. Their own machines were its
-      // as its owner's, and are not any more.
-      bb.on(threads.owned, async ({ threadId, previous, ownerId }) => {
-        if (previous === null || previous === ownerId) return
-        await ready()
-        await db.run(
-          `WITH RECURSIVE below (id) AS (
-             SELECT ?
-             UNION SELECT t.id FROM docode_threads t JOIN below ON t.parent_id = below.id
-           )
-           DELETE FROM machines_grants WHERE granted_by = ? AND thread_id IN (SELECT id FROM below)`,
-          threadId,
-          previous,
-        )
-      })
       // A thread that is deleted takes its own sandboxes with it: nothing else could find them.
       bb.on(threads.deleted, async ({ threadId }) => {
         await previews.close(threadId)
@@ -1187,15 +1167,9 @@ export const machinesPlugin = definePlugin({
           } else if (machine.owner.startsWith("thread:")) {
             // A thread's own sandbox serves it and the threads it starts, and nobody else.
             if (thread.lineage.includes(machine.owner.slice("thread:".length))) usable.push(machine)
-          } else if (machine.ownerId === thread.created_by && !thread.placed) {
+          } else if (machine.ownerId === thread.created_by) {
             // A person's machines serve the threads they start, wherever those are.
             usable.push(machine)
-          } else if (machine.ownerId === thread.created_by) {
-            // Not a session on a place, which everyone there steers: there a computer of its
-            // owner's own, with their files and logins on it, is theirs to offer, as anyone's
-            // is. One they shared with the workspace is shared there too.
-            if ((here && machine.shared) || granted.has(machine.id)) usable.push(machine)
-            else askable.push(machine)
           } else if (here && machine.ownerId !== null) {
             // Sharing, and being asked, end when its owner leaves the workspace, whatever the
             // record still says.

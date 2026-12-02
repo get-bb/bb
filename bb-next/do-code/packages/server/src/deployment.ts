@@ -2,7 +2,6 @@ import { AsyncLocalStorage } from "node:async_hooks"
 import {
   API_PREFIX,
   audit,
-  channels as channelsContract,
   type AuditRecord,
   type Caller,
   createDoorTable,
@@ -40,7 +39,6 @@ import { migrateAppDatabase } from "./app/schema.ts"
 import { PICTURE_PATH, readPicture } from "./app/pictures.ts"
 import {
   agentRefusal,
-  peopleOfWorkspace,
   readersOfThread,
   roleIn,
   threadAccess,
@@ -91,7 +89,6 @@ const envFor = (platform: Platform): Readonly<Record<string, string | undefined>
 
 const CORE_CONTRACTS = [
   workspaces,
-  channelsContract,
   threads,
   models,
   users,
@@ -284,8 +281,7 @@ export function createDeployment(platform: Platform): Deployment {
           if (op.scope === "thread") {
             const threadId = (input as { threadId?: unknown } | null)?.threadId
             if (typeof threadId !== "string") fail("invalid", `${op.name} needs a threadId`)
-            // The agent of a session on a place reaches another thread only where everyone in
-            // the place could read it (`agentAudience`), whatever the person it answers may.
+            // A thread's agent reaches another thread only where the person it answers may.
             const refused = await agentRefusal(platform.db, call.caller, threadId as string)
             if (refused !== null) throw new OpError(refused.code, refused.message)
             return callActor(platform.threads.get(threadId as string), op, input, call)
@@ -1157,7 +1153,6 @@ exec node "$DIR/bin/daemon.cjs" "${origin}" "$@"
         env: pluginEnv,
         person: (userId) => directory.person(userId),
         readers: (threadId) => readersOfThread(platform.db, threadId),
-        people: (workspaceId) => peopleOfWorkspace(platform.db, workspaceId),
         onReport: (error) => platform.onReport?.(error),
       }),
   }

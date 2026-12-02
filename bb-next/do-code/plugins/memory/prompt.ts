@@ -1,16 +1,7 @@
 import { type KeptPlace, NOTES_LIMIT, type Place, PLACES_SHOWN } from "./contract.ts"
 
 export type MemoryView = { notes: string; places: readonly KeptPlace[] }
-export type Scope = "person" | "workspace" | "channel"
-
-/** The place a thread is a session on (or under one on), and its notes. */
-export type PlaceView = {
-  /** How it is named: `#storefront`, or `this direct message`. */
-  words: string
-  /** Only its people read it: a private channel or a direct message. */
-  private: boolean
-  notes: string
-}
+export type Scope = "person" | "workspace"
 
 export interface MemoryTextInput {
   /** The memory of the workspace the thread lives in. */
@@ -27,11 +18,6 @@ export interface MemoryTextInput {
    * it: see `PRIVATE`. It changes nothing where there is one memory.
    */
   private?: boolean
-  /**
-   * The place the thread is a session on. Its notes are read beside the workspace's, and the
-   * person's memory is neither shown nor written: everyone in the place reads what is said.
-   */
-  place?: PlaceView | null
 }
 
 const WHAT = `What to remember:
@@ -59,18 +45,6 @@ const NO_PERSON = `No person started this thread, so there is only the workspace
  * workspace, so what a private thread learns must not be written there.
  */
 export const PRIVATE = `This thread is private. You still read the workspace's memory, but nothing is written to it from here, because everyone in the workspace reads it. A note or a place you save with scope "workspace" is saved to the memory of the person who started this thread instead, and the tool says so. What is already in the workspace's memory cannot be changed or removed from a private thread.`
-
-/** What a session on a place is told: the place's notes, the workspace's, and nobody's own. */
-export function placeIntro(place: PlaceView): string {
-  const nobody =
-    "The memory of the person who started this session is not shown here, and nothing is written to it from here."
-  if (place.private) {
-    return `This thread is a session on ${place.words}, which only its people read. Its own notes ("channel") are the one memory you write from here. You read the workspace's memory, which everyone in the team reads, but nothing is written to it from here: what is said in a private place stays there. ${nobody}`
-  }
-  return `This thread is a session on ${place.words}, and everyone there reads what you write. There are two memories here. "channel" is ${place.words}'s own notes, which every session there is shown: what holds for the work done there. "workspace" is shared by everyone in the team, in every thread: only what holds everywhere, and when a note there is about one person, say who. ${nobody}`
-}
-
-const capital = (text: string) => `${text.slice(0, 1).toUpperCase()}${text.slice(1)}`
 
 const EMPTY = "(Nothing saved yet.)"
 
@@ -178,18 +152,6 @@ const notes = (title: string, memory: MemoryView) =>
  * cache hold.
  */
 export function memoryText(input: MemoryTextInput): string {
-  const place = input.place ?? null
-  if (place !== null) {
-    return [
-      INTRO,
-      placeIntro(place),
-      WHAT,
-      PLACES,
-      notes(`${capital(place.words)}'s notes`, { notes: place.notes, places: [] }),
-      notes("The workspace's notes", input.workspace),
-      placesBlock(input.workspace.places.map((one) => ({ place: one }))),
-    ].join("\n\n")
-  }
   const person = input.personal ? null : (input.person ?? null)
   const blocks = [
     INTRO,

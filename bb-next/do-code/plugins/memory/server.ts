@@ -1,14 +1,4 @@
-import {
-  type Caller,
-  channels,
-  definePlugin,
-  doc,
-  fail,
-  type FailureCode,
-  OpError,
-  type ServerApi,
-  type ThreadAudience,
-} from "@do-code/plugin"
+import { definePlugin, doc, fail, type FailureCode, type ServerApi } from "@do-code/plugin"
 import { defineTool, section, Type } from "@do-code/plugin/agent"
 import { personalWorkspaceId } from "@do-code/protocol"
 import {
@@ -19,8 +9,6 @@ import {
   NOTES_LIMIT,
   type Place,
   PLACE_FIELD_LIMITS,
-  type PlaceNotes,
-  type PlaceNotesDoc,
 } from "./contract.ts"
 import {
   byRecency,
@@ -36,14 +24,6 @@ import {
  * why there is one definition and no second store.
  */
 const NotesDoc = doc<MemoryDoc>("memory.notes", () => ({ notes: "", places: [] }))
-/** One per team: the notes of each of its places, by the place's id. */
-const PlaceNotesDoc = doc<PlaceNotesDoc>("memory.placeNotes", () => ({ notes: {} }))
-
-/** Whom a call from a thread's agent reads for (`channels.audience`); null for any other. */
-async function readsFor(bb: ServerApi, caller: Caller): Promise<ThreadAudience | null> {
-  if (caller.door !== "agent" || caller.thread === null || caller.role === "system") return null
-  return bb.call(channels.audience, { threadId: caller.thread })
-}
 
 /** How long a thread trusts what it read, so that a prompt is not a read of two documents. */
 const FRESH_MS = 5_000
@@ -155,10 +135,6 @@ function removePlace(state: MemoryDoc, name: string): Outcome {
   return saved(state)
 }
 
-/** A place's notes, or none. */
-const noteOf = (state: Readonly<PlaceNotesDoc>, channelId: string): string =>
-  Object.hasOwn(state.notes, channelId) ? (state.notes[channelId] ?? "") : ""
-
 /** Said by a private thread's tools whenever the workspace's memory was what they were asked to write. */
 export const NOT_SHARED =
   "This thread is private, so nothing is written from it to the workspace's memory, which everyone in the workspace reads."
@@ -169,21 +145,10 @@ const text = (value: string) => ({ output: [{ type: "text" as const, text: value
 const refused = (value: string) => ({ ...text(value), isError: true })
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
-const ScopeParam = Type.Union(
-  [Type.Literal("person"), Type.Literal("workspace"), Type.Literal("channel")],
-  {
-    description:
-      '"person": the memory of whoever started this thread, which goes with every thread they start; "workspace": shared by everyone in the workspace; "channel": in a session on a channel, its notes. Needed in a team workspace; leave it out where only one memory can be written (a personal workspace, a private thread, a thread no person started).',
-  },
-)
-
-/** Said where a session on a place is asked for the memory of the person who started it. */
-export const NOT_PERSON =
-  "This thread is a session on a channel, which everyone there reads, so it is not told, and writes nothing to, the memory of the person who started it."
-
-/** How a place is named in what the agent is told. */
-const wordsOf = (place: { kind: string; name: string }) =>
-  place.kind === "direct" ? "this direct message" : `#${place.name}`
+const ScopeParam = Type.Union([Type.Literal("person"), Type.Literal("workspace")], {
+  description:
+    '"person": the memory of whoever started this thread, which goes with every thread they start; "workspace": shared by everyone in the workspace. Needed in a team workspace; leave it out where only one memory can be written (a personal workspace, a private thread, a thread no person started).',
+})
 
 /**
  * The scope a write means when none was given, where only one memory can be meant: in a
@@ -237,102 +202,21 @@ export const memoryPlugin = definePlugin({
         return view(outcome.saved)
       }
 
-      /**
-       * A session on a place is not told, and writes nothing to, a person's memory: everyone in
-       * the place reads what it says. From a private place it writes nothing to the workspace's
-       * either, which the whole team reads. Its tools say so first; this holds for anything
-       * else its agent calls.
-       */
-      const personal = workspace.id.startsWith("personal:")
-      const heldBack = async (caller: Caller, writes: boolean): Promise<void> => {
-        const place = (await readsFor(bb, caller))?.place ?? null
-        if (place === null) return
-        if (personal) {
-          throw new OpError(
-            "forbidden",
-            "A session on a channel is not told, and writes nothing to, the memory of the person who started it.",
-          )
-        }
-        if (writes && place.private) {
-          throw new OpError(
-            "forbidden",
-            "Nothing is written to the workspace's memory from a private channel or a direct message.",
-          )
-        }
-      }
-
-      bb.implement(memory.read, async (_input, { caller }) => {
-        await heldBack(caller, false)
-        return view(await notes.get())
-      })
-      bb.implement(memory.setNotes, async (input, { caller }) => {
-        await heldBack(caller, true)
-        return change((state) => setNotes(state, input.notes))
-      })
-      bb.implement(memory.editNotes, async (input, { caller }) => {
-        await heldBack(caller, true)
-        return change((state) => editNotes(state, input))
-      })
-      bb.implement(memory.setPlace, async ({ workspaceId: _workspaceId, ...place }, { caller }) => {
-        await heldBack(caller, true)
+      bb.implement(memory.read, async () => view(await notes.get()))
+      bb.implement(memory.setNotes, (input) => change((state) => setNotes(state, input.notes)))
+      bb.implement(memory.editNotes, (input) => change((state) => editNotes(state, input)))
+      bb.implement(memory.setPlace, ({ workspaceId: _workspaceId, ...place }) => {
         const at = bb.now()
         return change((state) => setPlace(state, place, at))
       })
-      bb.implement(memory.usePlace, async (input, { caller }) => {
-        await heldBack(caller, true)
+      bb.implement(memory.usePlace, async (input) => {
         const at = bb.now()
         const outcome = await notes.update((state) => usePlace(state, input.name, at))
         if ("problem" in outcome) return { used: false }
         bb.emit(memory.changed, { workspaceId: workspace.id })
         return { used: true }
       })
-      bb.implement(memory.removePlace, async (input, { caller }) => {
-        await heldBack(caller, true)
-        return change((state) => removePlace(state, input.name))
-      })
-
-      // A place's notes. Whoever may read the place reads and writes them (`channels.get`
-      // decides, for a thread's agent by everyone who reads its thread); an agent writes only
-      // those of the place its session is on.
-      const placeNotes = workspace.doc(PlaceNotesDoc)
-      const placeView = (channelId: string, text: string): PlaceNotes => ({
-        workspaceId: workspace.id,
-        channelId,
-        notes: text,
-        limit: NOTES_LIMIT,
-      })
-      const reachPlace = (channelId: string) =>
-        bb.call(channels.get, { workspaceId: workspace.id, channelId })
-      const changePlace = async (
-        channelId: string,
-        caller: Caller,
-        edit: (state: MemoryDoc) => Outcome,
-      ): Promise<PlaceNotes> => {
-        await reachPlace(channelId)
-        const audience = await readsFor(bb, caller)
-        if (audience !== null && audience.place?.channelId !== channelId) {
-          throw new OpError("forbidden", "A session writes only the notes of the place it is on.")
-        }
-        const outcome = await placeNotes.update((state) => {
-          const draft: MemoryDoc = { notes: noteOf(state, channelId), places: [] }
-          const result = edit(draft)
-          if ("saved" in result) state.notes[channelId] = result.saved.notes
-          return result
-        })
-        if ("problem" in outcome) return fail(outcome.problem.code, outcome.problem.message)
-        bb.emit(memory.changed, { workspaceId: workspace.id, channelId })
-        return placeView(channelId, outcome.saved.notes)
-      }
-      bb.implement(memory.placeNotes, async ({ channelId }) => {
-        await reachPlace(channelId)
-        return placeView(channelId, noteOf(await placeNotes.get(), channelId))
-      })
-      bb.implement(memory.setPlaceNotes, ({ channelId, notes: text }, { caller }) =>
-        changePlace(channelId, caller, (state) => setNotes(state, text)),
-      )
-      bb.implement(memory.editPlaceNotes, ({ channelId, ...edit }, { caller }) =>
-        changePlace(channelId, caller, (state) => editNotes(state, edit)),
-      )
+      bb.implement(memory.removePlace, (input) => change((state) => removePlace(state, input.name)))
     }
 
     const thread = bb.thread
@@ -352,40 +236,6 @@ export const memoryPlugin = definePlugin({
       })
       const person = createdBy === null ? null : personalWorkspaceId(createdBy)
       return { home, createdBy, person, personal: person === home }
-    }
-
-    // The place this thread is a session on, or under one on (`channels.audience`): its notes
-    // stand in for the person's. Kept a few seconds, as what was read is: its name may change.
-    let placed:
-      { at: number; value: Promise<NonNullable<ThreadAudience["place"]> | null> } | undefined
-    const placeOf = () => {
-      if (placed === undefined || bb.now() - placed.at >= FRESH_MS) {
-        const value = bb
-          .call(channels.audience, { threadId: thread.id })
-          .then((audience) => audience?.place ?? null)
-        placed = { at: bb.now(), value }
-        value.catch(() => {
-          placed = undefined
-        })
-      }
-      return placed.value
-    }
-    const placeRead = new Map<string, { at: number; value: string }>()
-    const loadPlace = async (workspaceId: string, channelId: string): Promise<string> => {
-      const had = placeRead.get(channelId)
-      if (had !== undefined && bb.now() - had.at < FRESH_MS) return had.value
-      try {
-        const value = (await bb.call(memory.placeNotes, { workspaceId, channelId })).notes
-        placeRead.set(channelId, { at: bb.now(), value })
-        return value
-      } catch (error) {
-        bb.log.warn("A channel's notes could not be read", { channelId, reason: reason(error) })
-        return had?.value ?? ""
-      }
-    }
-    const keepPlace = (value: PlaceNotes) => {
-      placeRead.set(value.channelId, { at: bb.now(), value: value.notes })
-      return value
     }
 
     // Sections are rendered before every model request: what was read is kept a few seconds.
@@ -430,38 +280,8 @@ export const memoryPlugin = definePlugin({
       given: Scope | undefined,
       adds: boolean,
       action: string,
-    ): Promise<
-      { workspaceId: string; label: string; moved: string; channelId?: string } | { error: string }
-    > => {
+    ): Promise<{ workspaceId: string; label: string; moved: string } | { error: string }> => {
       const { home, createdBy, person, personal } = await where()
-      // A session on a place writes the place's notes, or (from a public channel) the
-      // workspace's; never a person's, which everyone in the place would then read about.
-      const place = await placeOf()
-      if (place !== null) {
-        const words = wordsOf(place)
-        const scope = given ?? "channel"
-        if (scope === "person") return { error: NOT_PERSON }
-        if (scope === "channel") {
-          return {
-            workspaceId: home,
-            channelId: place.channelId,
-            label: `${words}'s notes`,
-            moved: "",
-          }
-        }
-        if (place.private) {
-          return {
-            error: `This thread is a session on ${words}, which only its people read, so nothing is written from it to the workspace's memory, which everyone in the team reads. Use scope "channel".`,
-          }
-        }
-        return { workspaceId: home, label: "the workspace's memory", moved: "" }
-      }
-      if (given === "channel") {
-        return {
-          error:
-            'This thread is not a session on a channel, so there are no channel notes here. Use scope "workspace" or "person".',
-        }
-      }
       const info = await thread.info()
       const scope = given ?? implied({ personal, private: info.private, person })
       if (scope === undefined) {
@@ -509,26 +329,6 @@ export const memoryPlugin = definePlugin({
       sections: [
         section("memory", async () => {
           const { home, person, personal } = await where()
-          // Where it cannot be said whether this is a session on a place, nobody's memory is
-          // shown rather than perhaps the wrong one.
-          let place: Awaited<ReturnType<typeof placeOf>>
-          try {
-            place = await placeOf()
-          } catch (error) {
-            bb.log.warn("Where this thread is could not be read", { reason: reason(error) })
-            return "Memory could not be read just now."
-          }
-          if (place !== null) {
-            return memoryText({
-              workspace: await load(home),
-              personal: false,
-              place: {
-                words: wordsOf(place),
-                private: place.private,
-                notes: await loadPlace(home, place.channelId),
-              },
-            })
-          }
           const shared = await load(home)
           return memoryText({
             workspace: shared,
@@ -564,34 +364,7 @@ export const memoryPlugin = definePlugin({
           execute: async (args) => {
             const to = await target(args.scope, args.action === "add", args.action)
             if ("error" in to) return refused(to.error)
-            const { workspaceId, channelId } = to
-            if (channelId !== undefined) {
-              try {
-                const now = keepPlace(
-                  args.action === "rewrite"
-                    ? await bb.call(memory.setPlaceNotes, {
-                        workspaceId,
-                        channelId,
-                        notes: args.content ?? fail("invalid", '"rewrite" needs content.'),
-                      })
-                    : await bb.call(memory.editPlaceNotes, {
-                        workspaceId,
-                        channelId,
-                        action: args.action,
-                        ...(args.content === undefined ? {} : { content: args.content }),
-                        ...(args.match === undefined ? {} : { match: args.match }),
-                      }),
-                )
-                const size = `${now.notes.length}/${now.limit} characters`
-                return text(
-                  args.action === "rewrite"
-                    ? `Saved. All of ${to.label} was replaced: ${size}.`
-                    : `Saved to ${to.label}: ${size}.`,
-                )
-              } catch (error) {
-                return refused(reason(error))
-              }
-            }
+            const { workspaceId } = to
             try {
               if (args.action === "rewrite") {
                 if (args.content === undefined) return refused('"rewrite" needs content.')
@@ -676,14 +449,12 @@ export const memoryPlugin = definePlugin({
           }),
           replay: "safe",
           execute: async (args) => {
-            const place = await placeOf()
             if (args.action === "list" || args.action === "search") {
               const { home, person, personal } = await where()
               // Asked for, so read now: another thread may have saved one a moment ago.
               read.clear()
               const shared = await load(home)
-              // A session on a place reads the workspace's places only.
-              const own = place !== null || person === null || personal ? null : await load(person)
+              const own = person === null || personal ? null : await load(person)
               const known: ScopedPlace[] = [
                 ...shared.places.map((one): ScopedPlace =>
                   own === null ? { place: one } : { place: one, scope: "workspace" },
@@ -705,23 +476,7 @@ export const memoryPlugin = definePlugin({
               )
             }
             if (args.name === undefined) return refused(`"${args.action}" needs a name.`)
-            // A place keeps notes, not places: where work lives is the team's to know.
-            if (args.scope === "channel") {
-              return refused(
-                place === null
-                  ? 'This thread is not a session on a channel. Use scope "workspace" or "person".'
-                  : `A channel keeps notes and no places of its own. ${
-                      place.private
-                        ? "From a private place nothing is written to the workspace's places either."
-                        : 'Save it with scope "workspace", which the whole team reads.'
-                    }`,
-              )
-            }
-            const to = await target(
-              args.scope ?? (place === null ? undefined : "workspace"),
-              args.action === "save",
-              args.action,
-            )
+            const to = await target(args.scope, args.action === "save", args.action)
             if ("error" in to) return refused(to.error)
             const { workspaceId } = to
             try {

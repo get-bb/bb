@@ -76,32 +76,6 @@ export type Memory = Static<typeof MemoryShape>
 // Absent, it is the workspace the call is made in: a thread's own, or the caller's personal one.
 const workspaceId = Type.Optional(Type.String())
 
-/**
- * A place's notes: a channel's or a direct message's, kept in its team's actor beside the
- * workspace's memory. As a workspace's notes are, and with the same limit; a place keeps no
- * places of its own (where work lives is the team's to know). Read and written by anyone in the
- * place, and by the agent of a session on it (docs/proposals/channels.md, section 8).
- */
-export const PlaceNotesShape = Type.Object({
-  workspaceId: Type.String(),
-  channelId: Type.String(),
-  notes: Type.String(),
-  limit: Type.Number(),
-})
-export type PlaceNotes = Static<typeof PlaceNotesShape>
-
-/** One per team: every place's notes, by the place's id. */
-export type PlaceNotesDoc = { notes: Record<string, string> }
-
-const Edit = {
-  action: Type.Union([Type.Literal("add"), Type.Literal("replace"), Type.Literal("remove")]),
-  /** The line, for add and replace. */
-  content: Type.Optional(Type.String()),
-  /** Text found in exactly one line, which says which line to replace or remove. */
-  match: Type.Optional(Type.String()),
-}
-const Place = { workspaceId: Type.String(), channelId: Type.String() }
-
 export const memory = contract("memory", {
   read: op({
     scope: "workspace",
@@ -173,32 +147,6 @@ export const memory = contract("memory", {
     output: Type.Object({ used: Type.Boolean() }),
     description: "Mark a place as just used to start work",
   }),
-  placeNotes: op({
-    scope: "workspace",
-    audit: false,
-    input: Type.Object(Place),
-    output: PlaceNotesShape,
-    description: "A channel's or a direct message's notes",
-    doors: { http: { method: "GET", path: "/memory/channels/:channelId" } },
-  }),
-  setPlaceNotes: op({
-    scope: "workspace",
-    kind: "write",
-    input: Type.Object({ ...Place, notes: Type.String() }),
-    output: PlaceNotesShape,
-    description: "Replace a channel's or a direct message's notes with new text",
-    doors: { http: { method: "PUT", path: "/memory/channels/:channelId" } },
-  }),
-  editPlaceNotes: op({
-    scope: "workspace",
-    kind: "write",
-    input: Type.Object({ ...Place, ...Edit }),
-    output: PlaceNotesShape,
-    description: "Add, replace or remove one line of a channel's or a direct message's notes",
-    doors: { http: { method: "POST", path: "/memory/channels/:channelId/edit" } },
-  }),
-  /** A workspace's notes or places changed, or a place's notes, so whatever shows them can read them again. */
-  changed: event(
-    Type.Object({ workspaceId: Type.String(), channelId: Type.Optional(Type.String()) }),
-  ),
+  /** A workspace's notes or places changed, so whatever shows them can read them again. */
+  changed: event(Type.Object({ workspaceId: Type.String() })),
 })

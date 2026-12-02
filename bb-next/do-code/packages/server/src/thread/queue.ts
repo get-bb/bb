@@ -146,15 +146,12 @@ export class ThreadQueue {
     )
   }
 
-  /**
-   * Put a message last. In a queue that is held it is held too: the hold is the queue's. `held`:
-   * held whatever the queue is, as everything sent to a session that waits for a payer is.
-   */
-  async add(message: Omit<QueuedMessage, "held"> & { held?: boolean }): Promise<void> {
+  /** Put a message last. In a queue that is held it is held too: the hold is the queue's. */
+  async add(message: Omit<QueuedMessage, "held">): Promise<void> {
     await this.#sql.run(
       `INSERT INTO docode_queue (id, position, text, images, files, user_id, author, timezone, created_at, held)
        VALUES (?, (SELECT COALESCE(MAX(position), -1) + 1 FROM docode_queue), ?, ?, ?, ?, ?, ?, ?,
-               MAX(?, (SELECT COALESCE(MAX(held), 0) FROM docode_queue)))`,
+               (SELECT COALESCE(MAX(held), 0) FROM docode_queue))`,
       message.id,
       message.text,
       JSON.stringify(message.images),
@@ -163,7 +160,6 @@ export class ThreadQueue {
       message.author === undefined ? null : JSON.stringify(message.author),
       message.timezone,
       message.createdAt,
-      message.held === true ? 1 : 0,
     )
   }
 

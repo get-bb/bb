@@ -9,7 +9,7 @@ import {
   type StoredAuditRecord,
   workspaces,
 } from "@do-code/plugin"
-import type { Json, Mentionable, Presence, PresenceUpdate, WorkspaceEvent } from "@do-code/protocol"
+import type { Json, Presence, PresenceUpdate, WorkspaceEvent } from "@do-code/protocol"
 import type { Actor, ActorHost, ActorNamespace, ActorSocket } from "@do-code/runtime"
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context"
 import { createModels } from "@earendil-works/pi-ai/models"
@@ -24,7 +24,6 @@ import { callActor, serveOp } from "../rpc.ts"
 import { afterTick } from "../overdue-wake.ts"
 import { HARNESS_CACHE } from "../harness-cache.ts"
 import type { AppCalls } from "../thread/actor.ts"
-import { CHANNEL_TABLES, Channels, missingColumns } from "./channels.ts"
 
 const context = BACKGROUND_CONTEXT
 const MAX_ID_CHARS = 100
@@ -46,8 +45,6 @@ const id = (value: unknown): string | null =>
 const MAX_READERS_KEPT = 500
 /** How long what the app database said of a thread's readers is used before it is asked again. */
 const READERS_KEPT_MS = 30_000
-/** How long the team's people, as the app database said them, are used before they are asked again. */
-const PEOPLE_KEPT_MS = 10_000
 
 type AudienceOf = { userId?: string | readonly string[] | undefined }
 
@@ -85,8 +82,6 @@ export type WorkspaceActorOptions = {
   readonly env?: Readonly<Record<string, string | undefined>>
   /** Looks a person up by id, for a plugin that names who did something. */
   readonly person?: (userId: string) => Promise<{ id: string; name: string } | undefined>
-  /** Everyone in the workspace, as the app database has it: whom a place may hold and mention. */
-  readonly people?: (workspaceId: string) => Promise<readonly Mentionable[]>
   readonly onReport?: (error: unknown) => void
 }
 
@@ -118,35 +113,9 @@ export class WorkspaceActor implements Actor {
     { at: number; found: Promise<readonly string[] | null | undefined> }
   >()
 
-  /** The team's places to talk (`channels.ts`). */
-  readonly #channels: Channels
-  #people: { at: number; found: Promise<readonly Mentionable[]> } | undefined
-
   constructor(host: ActorHost, options: WorkspaceActorOptions) {
     this.#host = host
     this.#options = options
-    this.#channels = new Channels({
-      sql: host.sql,
-      workspaceId: host.name,
-      now: () => host.now(),
-      people: (fresh) => this.#teamPeople(fresh),
-      send: (event, to) => this.#send(event, { userId: to }),
-      call: async (caller, op, input) => (await this.#open()).realm.call(caller, op, input),
-      report: (error) => this.#report(error),
-    })
-  }
-
-  /** The team's people, kept a short while. */
-  #teamPeople(fresh = false): Promise<readonly Mentionable[]> {
-    const now = this.#host.now()
-    if (fresh || this.#people === undefined || now - this.#people.at > PEOPLE_KEPT_MS) {
-      const found = this.#options.people?.(this.#host.name) ?? Promise.resolve([])
-      found.catch(() => {
-        if (this.#people?.found === found) this.#people = undefined
-      })
-      this.#people = { at: now, found }
-    }
-    return this.#people.found
   }
 
   #report = (error: unknown) => this.#options.onReport?.(error)
@@ -191,10 +160,6 @@ export class WorkspaceActor implements Actor {
       await this.#host.sql.exec(
         "CREATE INDEX IF NOT EXISTS docode_audit_by_at ON docode_audit (at)",
       )
-      for (const statement of CHANNEL_TABLES) await this.#host.sql.exec(statement)
-      for (const statement of await missingColumns(this.#host.sql)) {
-        await this.#host.sql.exec(statement)
-      }
     })()
     return this.#tables
   }
@@ -414,7 +379,6 @@ export class WorkspaceActor implements Actor {
       return { plugins: describePlugins(this.#options.plugins, (await enabled.get()).plugins) }
     })
     core.implement(pluginsContract.inspect, () => realm.kernel.inspect())
-    this.#channels.implement(core)
   }
 
   /** Keep a line of the audit log, and let go of the ones that are too old to keep. */
@@ -655,11 +619,6 @@ export class WorkspaceActor implements Actor {
           only?: string | string[]
         }>()
         this.#send({ type: "thread", thread }, { userId: only })
-        // A session on a place's thread: the message it is on says how it stands.
-        if (thread.channel !== undefined) {
-          await this.#prepare()
-          await this.#channels.sessionChanged(thread).catch(this.#report)
-        }
         return Response.json({ ok: true })
       }
       // One person's own row for a thread changed. Their tabs alone hear of it.
@@ -723,9 +682,6 @@ export class WorkspaceActor implements Actor {
         }
         await this.#host.sql.run("DELETE FROM docode_here WHERE user_id = ?", String(userId))
         await this.#announcePresence()
-        // The places they were in are told they are not in them any longer.
-        this.#people = undefined
-        await this.#channels.forget(String(userId))
         return Response.json({ ok: true })
       }
       default:

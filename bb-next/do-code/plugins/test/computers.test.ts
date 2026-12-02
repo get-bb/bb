@@ -469,53 +469,6 @@ describe("a person's own computer", () => {
     expect(refused.call.status).toBe("error")
   })
 
-  it("is not its owner's sessions' on a place until they let one on: everyone there steers it", async () => {
-    const { home, polled } = await pair("loft", { workspaceId: team })
-    await connect(polled.token!, home)
-    writeFileSync(join(home, "secret.txt"), "sawyer's own\n")
-    const op = <T>(name: string, input: object) =>
-      bb.api<T>("sawyer", "POST", `/api/v1/ops/channels.${name}`, { workspaceId: team, ...input })
-    const place = await op<{ id: string }>("create", { name: "loft-talk" })
-    const asked = await op<{ id: string; session: { id: string } | null }>("post", {
-      channelId: place.id,
-      text: "@Agent hello",
-    })
-    const session = asked.session!.id
-    await bb.follow("sawyer", session, (next) => settled(next) && next.messages.length >= 2)
-    // Maya writes in the session, as everyone in the channel may, and it runs on Sawyer's
-    // sign-in: his own computer is not hers to reach through it.
-    const read = await callTool(
-      bb,
-      session,
-      "bash",
-      { command: "cat secret.txt; echo maya > maya.txt", machine: "loft" },
-      "maya",
-    )
-    expect(read.call.status).toBe("error")
-    expect(read.call.output).not.toContain("sawyer's own")
-    expect(existsSync(join(home, "maya.txt"))).toBe(false)
-    // It is asked for, as anyone else's computer is, and only Sawyer lets the session on.
-    const asking = await callTool(
-      bb,
-      session,
-      "machines",
-      { action: "request", name: "loft", reason: "The repository is there." },
-      "maya",
-    )
-    const [request] = asking.state.requests
-    expect(request).toMatchObject({ plugin: "machines", title: "Let this thread work on loft?" })
-    const answer = (user: string) =>
-      bb.request(user, "POST", `/api/v1/machines/${session}/requests/${request!.id}`, {
-        action: "allow",
-      })
-    expect((await answer("maya")).status).toBe(403)
-    expect((await answer("sawyer")).status).toBe(200)
-    await bb.follow("maya", session, (next) => settled(next) && next.requests.length === 0)
-    const ran = await callTool(bb, session, "bash", { command: "pwd", machine: "loft" }, "maya")
-    expect(ran.call.status).toBe("done")
-    expect(ran.call.output).toContain(home)
-  })
-
   it("says at the front door whether it has a computer's connection, to that computer only", async () => {
     const { home, polled } = await pair("hallway")
     /** What the daemon asks, without a socket, with the token it dials in with. */

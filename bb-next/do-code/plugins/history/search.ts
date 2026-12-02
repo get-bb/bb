@@ -43,12 +43,6 @@ export function matchedTerms(text: string, terms: readonly string[]): readonly s
   return terms.filter((term) => !FILLER.has(term) && term.length > 1 && lower.includes(term))
 }
 
-/** The words of a query worth looking for on their own: all of them, when none is telling. */
-export function tellingTerms(terms: readonly string[]): string[] {
-  const telling = terms.filter((term) => !FILLER.has(term) && term.length > 1)
-  return telling.length === 0 ? [...terms] : telling
-}
-
 export const hitLimit = (limit: number | undefined) =>
   Math.max(1, Math.min(Math.trunc(limit ?? DEFAULT_HITS), MAX_HITS))
 
@@ -58,11 +52,11 @@ export const hitLimit = (limit: number | undefined) =>
  * gives the same answer as ranking them all at once: whatever one thread drops here, the whole
  * would have dropped too.
  */
-export function rank<H extends Pick<Hit, "matched" | "at">>(
-  hits: readonly H[],
+export function rank(
+  hits: readonly Hit[],
   words: number,
   limit: number,
-): { hits: H[]; complete: boolean; partial: boolean } {
+): { hits: Hit[]; complete: boolean; partial: boolean } {
   const best = Math.max(0, ...hits.map((hit) => hit.matched))
   const partial = hits.length > 0 && best < words
   // With every word found somewhere, only those messages count. Otherwise the closest ones do:

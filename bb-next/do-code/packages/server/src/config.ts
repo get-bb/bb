@@ -28,14 +28,6 @@ export type Config = {
   /** The echo model shown as another, from `DOCODE_ECHO_MODEL` (`provider/id|Name`). */
   readonly echoModel:
     { readonly provider: string; readonly id: string; readonly name: string } | undefined
-  /**
-   * Whether the built-in echo model, which a deployment with no key of its own offers to whoever
-   * has no sign-in, pays for a session on a place, from `DOCODE_ECHO_PAYS=1`. Off, it does not:
-   * it answers nothing, so a person with nothing else who mentions the agent starts a session
-   * that waits, paused, for a teammate with a sign-in. On for tests, pictures, and trying
-   * Channels where nobody has signed in to anything. See docs/proposals/channels.md.
-   */
-  readonly echoPays: boolean
   readonly googleClientId: string | undefined
   readonly googleClientSecret: string | undefined
   readonly githubClientId: string | undefined
@@ -108,7 +100,6 @@ export function readConfig(env: Record<string, string | undefined>): Config {
         : undefined,
     echoReplies: readEchoReplies(optional("DOCODE_ECHO_REPLIES")),
     echoModel: readEchoModel(optional("DOCODE_ECHO_MODEL")),
-    echoPays: env.DOCODE_ECHO_PAYS === "1",
     googleClientId: optional("GOOGLE_CLIENT_ID"),
     googleClientSecret: optional("GOOGLE_CLIENT_SECRET"),
     githubClientId: optional("GITHUB_CLIENT_ID"),

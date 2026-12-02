@@ -1,10 +1,8 @@
 import {
   type Caller,
-  channels,
   definePlugin,
   doc,
   fail,
-  OpError,
   type ServerApi,
   threads,
   timeline,
@@ -25,7 +23,6 @@ import {
 import {
   type ScheduleCheck,
   type ScheduleOutcome,
-  type SchedulePlace,
   type ScheduleSummary,
   schedules,
 } from "./contract.ts"
@@ -83,17 +80,7 @@ type ScheduleRecord = {
   seen?: Seen
   checkFailures?: number
   skipCount?: number
-  /** The place it reports into, where the thread that asked is a session on one. */
-  place?: SchedulePlace
 }
-
-/** How a place is named to the model. */
-export const placeWords = (place: Pick<SchedulePlace, "kind" | "name">) =>
-  place.kind === "direct" ? "this direct message" : `#${place.name}`
-
-/** The id of the message a run's report is at a place's top level: one a run, whatever happens. */
-export const reportMessageId = (scheduleId: string, firedAt: number) =>
-  `sched_${scheduleId}_${firedAt}`
 
 /**
  * The workspace's schedules, and which threads are runs of one (by thread id, the schedule's
@@ -124,7 +111,6 @@ function summarize(id: string, record: ScheduleRecord): ScheduleSummary {
     createdAt: record.createdAt,
     threadId: record.threadId,
     createdBy: record.createdBy,
-    place: record.place === undefined ? null : { ...record.place },
     running: record.pending !== null,
     lastRun: record.lastRun && { ...record.lastRun },
     runCount: record.runCount,
@@ -229,11 +215,7 @@ function scheduler(bb: ServerApi) {
     if (caller.role === "system" || caller.thread === record.threadId) return true
     const thread = await bb.call(threads.get, { threadId: record.threadId }).catch(() => null)
     if (caller.door === "agent" && caller.thread !== null) {
-      if (thread === null) return false
-      // A session on a place is held by the gateway to what everyone in it may read: what it
-      // may read of a thread, it may list the schedules of.
-      const place = (await bb.call(channels.audience, { threadId: caller.thread }))?.place
-      return (place !== null && place !== undefined) || !thread.private
+      return thread !== null && !thread.private
     }
     return thread !== null || (caller.user !== null && record.createdBy === caller.user)
   }
@@ -242,26 +224,6 @@ function scheduler(bb: ServerApi) {
     const record = await find(id)
     if (!(await shownTo(record, caller))) fail("not_found", `There is no schedule "${id}".`)
     return record
-  }
-  /**
-   * Whether a caller may say what a schedule runs, where and when: its runs are on its maker's
-   * sign-in, and its check runs a command on the asking thread's computer (which may be its
-   * owner's own) and says what it printed to whoever tries it. So it is its maker's to say, the
-   * host's, or the asking thread's own agent's. Anyone who sees a schedule may hold it or remove
-   * it; an admin may also have it run now, as its maker set it.
-   */
-  const mayChange = (record: ScheduleRecord, caller: Caller, run = false) => {
-    const may =
-      caller.role === "system" ||
-      caller.thread === record.threadId ||
-      (caller.user !== null && caller.user === record.createdBy) ||
-      (run && (caller.role === "admin" || caller.role === "owner"))
-    if (!may) {
-      throw new OpError(
-        "forbidden",
-        "Only the person who made this schedule, whose sign-in it runs on, can change what it does or start it. Anyone who sees it can pause or remove it.",
-      )
-    }
   }
   /** Change one schedule, if it is still there. */
   const change = (id: string, edit: (record: ScheduleRecord) => void) =>
@@ -408,21 +370,8 @@ function scheduler(bb: ServerApi) {
           text,
           kind: "schedule",
           ...parent,
-          // Its run is the person's who made the schedule, and runs on their sign-in.
+          // Its run is the person's who made the schedule, where no thread is left to say whose.
           ...(record.createdBy === null ? {} : { ownerId: record.createdBy }),
-          // One that reports at a place's top level is on the place from the start: its people
-          // reach it, and once its report is there, what they reply under it reaches the run.
-          ...(record.place?.topLevel === true
-            ? {
-                place: {
-                  channelId: record.place.channelId,
-                  kind: record.place.kind,
-                  name: record.place.name,
-                  private: record.place.private,
-                  messageId: reportMessageId(id, pending.firedAt),
-                },
-              }
-            : {}),
         })
       ).id
     } catch (error) {
@@ -478,20 +427,7 @@ function scheduler(bb: ServerApi) {
     } catch (error) {
       reason = `The run's thread could not be read: ${messageOf(error)}`
     }
-    if (outcome === "delivered" && record.place?.topLevel === true) {
-      try {
-        // The agent's own message in the place, with the run on it: replies reach the run.
-        await bb.call(channels.postAsAgent, {
-          workspaceId,
-          channelId: record.place.channelId,
-          threadId: runThreadId,
-          text: clip(text, 40_000),
-          id: reportMessageId(id, pending.firedAt),
-        })
-      } catch (error) {
-        reason = `It could not be posted in ${placeWords(record.place)}: ${messageOf(error)}`
-      }
-    } else if (outcome === "delivered") {
+    if (outcome === "delivered") {
       try {
         await bb.call(schedules.report, {
           threadId: record.threadId,
@@ -500,7 +436,6 @@ function scheduler(bb: ServerApi) {
           text,
           runThreadId,
           firedAt: pending.firedAt,
-          ...(record.place === undefined ? {} : { place: placeWords(record.place) }),
         })
       } catch (error) {
         // The thread that asked is gone. What was reported stays on the schedule.
@@ -595,28 +530,6 @@ function scheduler(bb: ServerApi) {
       fail("invalid", messageOf(error))
     }
     const check = checkOf(input, undefined)
-    // Made in a session on a place, it reports into that place: in the session's thread, or as
-    // the agent's own message at the place's top level.
-    const on = await bb
-      .call(channels.bySession, { workspaceId, threadId: input.threadId })
-      .catch(() => null)
-    if (input.reportTo === "channel" && on === null) {
-      fail(
-        "invalid",
-        "Only a session on a channel can report at its top level: leave out report_to, and reports come to this thread.",
-      )
-    }
-    const place: SchedulePlace | undefined =
-      on === null
-        ? undefined
-        : {
-            channelId: on.channel.id,
-            kind: on.channel.kind === "direct" ? "direct" : "channel",
-            name: on.channel.name,
-            private: on.channel.private,
-            messageId: on.message.id,
-            topLevel: input.reportTo === "channel",
-          }
     const id = crypto.randomUUID().slice(0, 8)
     const record: ScheduleRecord = {
       title: (input.title?.trim() || titleOf(prompt)).slice(0, MAX_TITLE_CHARS),
@@ -632,7 +545,6 @@ function scheduler(bb: ServerApi) {
       lastRun: null,
       runCount: 0,
       ...(check == null ? {} : { check }),
-      ...(place === undefined ? {} : { place }),
     }
     await list.update((state) => {
       if (enabledCount(state) >= MAX_ENABLED_SCHEDULES) {
@@ -649,16 +561,7 @@ function scheduler(bb: ServerApi) {
 
   bb.implement(schedules.update, async ({ id, ...input }, { caller }) => {
     const now = bb.now()
-    const found = await reach(id, caller)
-    const holdsOnly = Object.entries(input).every(
-      ([key, value]) =>
-        value === undefined ||
-        key === "workspaceId" ||
-        key === "title" ||
-        (key === "enabled" && value === false),
-    )
-    if (!holdsOnly) mayChange(found, caller)
-    const check = checkOf(input, found.check)
+    const check = checkOf(input, (await reach(id, caller)).check)
     await list.update((state) => {
       const record = own(state.schedules, id)
       if (record === undefined) fail("not_found", `There is no schedule "${id}".`)
@@ -719,9 +622,8 @@ function scheduler(bb: ServerApi) {
   })
 
   bb.implement(schedules.run, async ({ id }, { caller }) => {
-    const found = await reach(id, caller)
-    mayChange(found, caller, true)
-    if (found.pending !== null) fail("conflict", "That schedule is already running.")
+    if ((await reach(id, caller)).pending !== null)
+      fail("conflict", "That schedule is already running.")
     await fire(id, false)
     // Its check is waited for, so that whoever asked hears at once of a time that was skipped.
     // The run itself is not: it happens in its own thread, which is made by the plugin.
@@ -818,23 +720,16 @@ function scheduler(bb: ServerApi) {
 function threadPart(bb: ServerApi) {
   const thread = bb.thread!
 
-  bb.implement(
-    schedules.report,
-    async ({ scheduleId, title, text, runThreadId, firedAt, place }) => {
-      await thread.report({
-        kind: REPORTED,
-        data: { scheduleId, title, text, runThreadId },
-        // In a session on a place, what it replies is what the place reads of the report.
-        note:
-          place === undefined
-            ? `[Your scheduled task "${title}" ran and reported the following to the user.]\n\n${text}`
-            : `[Your scheduled task "${title}" ran and reported the following. Your reply is written into this thread in ${place}, for everyone there: pass the report on.]\n\n${text}`,
-        // A report sent again after a crash lands once.
-        key: `schedules:${scheduleId}:${firedAt}`,
-      })
-      return { ok: true }
-    },
-  )
+  bb.implement(schedules.report, async ({ scheduleId, title, text, runThreadId, firedAt }) => {
+    await thread.report({
+      kind: REPORTED,
+      data: { scheduleId, title, text, runThreadId },
+      note: `[Your scheduled task "${title}" ran and reported the following to the user.]\n\n${text}`,
+      // A report sent again after a crash lands once.
+      key: `schedules:${scheduleId}:${firedAt}`,
+    })
+    return { ok: true }
+  })
 
   const describe = (schedule: ScheduleSummary) =>
     `${schedule.id}: "${schedule.title}" — ${schedule.schedule}` +
@@ -842,11 +737,6 @@ function threadPart(bb: ServerApi) {
       ? `, next run ${formatTime(schedule.nextRunAt, schedule.timezone)}`
       : ", paused") +
     (schedule.running ? " (running now)" : "") +
-    (schedule.place === null
-      ? ""
-      : schedule.place.topLevel
-        ? `, reporting in ${placeWords(schedule.place)} as a message of its own`
-        : `, reporting in a thread in ${placeWords(schedule.place)}`) +
     (schedule.check === null
       ? ""
       : `. Checked first on ${placeOf(schedule.check)}, and you are started ${
@@ -900,12 +790,6 @@ function threadPart(bb: ServerApi) {
             "The computer the check runs on, if there is more than one machine. It starts in your folder there",
         }),
       ),
-      report_to: Type.Optional(
-        Type.Union([Type.Literal("thread"), Type.Literal("channel")], {
-          description:
-            'For "create" in a session on a channel: "thread" (the default) reports in this thread; "channel" posts each report as a new message of yours in the channel, which people can reply under.',
-        }),
-      ),
     }),
     execute: async (args) => {
       const reply = (text: string, isError = false) => ({
@@ -927,21 +811,6 @@ function threadPart(bb: ServerApi) {
         switch (args.action) {
           case "list": {
             const all = (await bb.call(schedules.list, {})).schedules
-            // In a session on a place, what is scheduled there.
-            const here = (await bb.call(channels.audience, { threadId: thread.id }))?.place
-            if (here !== null && here !== undefined) {
-              const theirs = all.filter((one) => one.place?.channelId === here.channelId)
-              const words = placeWords(here)
-              return reply(
-                theirs.length === 0
-                  ? `Nothing is scheduled in ${words}.`
-                  : [
-                      `Scheduled in ${words}:`,
-                      ...theirs.map(describe),
-                      'Stop one with action "remove" and its id, or hold it with "pause".',
-                    ].join("\n"),
-              )
-            }
             return reply(all.length === 0 ? "No schedules." : all.map(describe).join("\n"))
           }
           case "create": {
@@ -954,7 +823,6 @@ function threadPart(bb: ServerApi) {
               prompt: args.prompt,
               title: args.title,
               timezone: args.timezone,
-              ...(args.report_to === undefined ? {} : { reportTo: args.report_to }),
               ...check,
             })
             return reply(`Scheduled. ${describe(created)}`)

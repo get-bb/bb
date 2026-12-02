@@ -142,25 +142,19 @@ export async function threadAccess(
     parent_id: string | null
     part: ThreadPart | null
     member_role: WorkspaceRole | null
-    channel_id: string | null
-    /** Whether the person is a member of the private place this thread is on, where it is. */
-    in_place: number
   }
   // The thread and the threads above it, with the person's row for each and what they are in
   // the thread's workspace, in one query: this is asked before every call on a thread.
   const rows = await db.all<Row>(
     `${chainOf("?")}
      SELECT c.level, t.id, t.workspace_id, t.created_by, t.owner_id, t.private, t.parent_id,
-            u.role AS part, m.role AS member_role, t.channel_id,
-            (p.user_id IS NOT NULL) AS in_place
+            u.role AS part, m.role AS member_role
        FROM chain c
        JOIN docode_threads t ON t.id = c.id
        LEFT JOIN docode_thread_users u ON u.thread_id = t.id AND u.user_id = ?
        LEFT JOIN docode_members m ON c.level = 0 AND m.workspace_id = t.workspace_id AND m.user_id = ?
-       LEFT JOIN docode_channel_people p ON p.channel_id = t.channel_id AND p.user_id = ?
       ORDER BY c.level`,
     threadId,
-    userId,
     userId,
     userId,
   )
@@ -193,23 +187,6 @@ export async function threadAccess(
     parentId = parent.parent_id
   }
   if (parentId !== null) hidden = true
-  // A session on a place, or a thread under one, is the place's: a public channel's is every
-  // member's of the team to read and write in, a private place's its members' alone, whatever
-  // anyone is in the thread itself. The owner who left a private place has lost it too.
-  const placed = rows.find((one) => one.channel_id !== null)
-  if (placed !== undefined) {
-    if (placed.private === 1 && placed.in_place !== 1) return undefined
-    return {
-      id: row.id,
-      workspaceId: row.workspace_id,
-      createdBy: row.created_by,
-      ownerId: row.owner_id,
-      private: placed.private === 1,
-      role,
-      part,
-      writes: true,
-    }
-  }
   const writes = writer(part)
   if (hidden && !writes) return undefined
   return {
@@ -267,30 +244,6 @@ export async function workspaceIdsOf(db: AppDatabase, userId: string): Promise<s
 }
 
 /**
- * Everyone in a workspace, by name: whom its places may hold and its messages mention. A
- * personal workspace has only its owner.
- */
-export async function peopleOfWorkspace(
-  db: AppDatabase,
-  workspaceId: string,
-): Promise<{ id: string; name: string; email: string | null }[]> {
-  if (isPersonalWorkspace(workspaceId)) {
-    const id = workspaceId.slice("personal:".length)
-    const row = await db.get<{ name: string | null; email: string | null }>(
-      "SELECT name, email FROM user WHERE id = ?",
-      id,
-    )
-    return [{ id, name: row?.name ?? "Someone", email: row?.email ?? null }]
-  }
-  const rows = await db.all<{ user_id: string; name: string | null; email: string | null }>(
-    `SELECT m.user_id, u.name, u.email FROM docode_members m LEFT JOIN user u ON u.id = m.user_id
-      WHERE m.workspace_id = ? ORDER BY m.created_at, m.rowid`,
-    workspaceId,
-  )
-  return rows.map((row) => ({ id: row.user_id, name: row.name ?? "Someone", email: row.email }))
-}
-
-/**
  * Everyone who should hear from a thread: its workspace's people, or for a private one its owner
  * and its collaborators.
  */
@@ -330,26 +283,18 @@ export async function readersOfThread(
     parent_id: string | null
     /** One of the thread's collaborators or owners, a row each; null where it has none. */
     writer: string | null
-    channel_id: string | null
   }
   // The chain and its writers in one query, as `threadAccess` reads it: this is asked whenever a
   // thread changes.
   const rows = await db.all<Row>(
     `${chainOf("?")}
-     SELECT c.level, t.id, t.workspace_id, t.owner_id, t.private, t.parent_id, w.user_id AS writer,
-            t.channel_id
+     SELECT c.level, t.id, t.workspace_id, t.owner_id, t.private, t.parent_id, w.user_id AS writer
        FROM chain c
        JOIN docode_threads t ON t.id = c.id
        LEFT JOIN docode_thread_users w ON w.thread_id = t.id AND w.role IN ('owner', 'collaborator')
       ORDER BY c.level, w.user_id`,
     threadId,
   )
-  // A session on a place, and what it started, is read by the place's people (`threadAccess`).
-  const placed = rows.find((one) => one.channel_id !== null)
-  if (placed !== undefined && rows[0]?.level === 0) {
-    if (placed.private !== 1) return { workspaceId: rows[0].workspace_id, only: null }
-    return { workspaceId: rows[0].workspace_id, only: await peopleOfPlace(db, placed.channel_id!) }
-  }
   // The rows of each level, in order: the thread, then the threads above it.
   const levels: { row: Row; writers: string[] }[] = []
   for (const one of rows) {
@@ -408,122 +353,10 @@ export async function readableFrom(
   return from.only.every((userId) => may.has(userId))
 }
 
-/** The place a session is on, or a thread is under a session on, as the thread's row keeps it. */
-export type AudiencePlace = {
-  channelId: string
-  kind: "channel" | "direct"
-  name: string
-  private: boolean
-  /** The message of the place whose thread the session is on. */
-  messageId: string | null
-}
-
-/**
- * Whom a thread's agent reads for: everyone who reads the thread (`readersOfThread`), and the
- * place it is a session on, where it is one or is under one. What the agent says is read by all
- * of them, so it may show them only what every one of them could read.
- */
-export type Audience = {
-  workspaceId: string
-  /** Null when every member of the workspace reads the thread; else who does. */
-  only: string[] | null
-  /** The place, for a session on one (or what it started). Null for a solo session. */
-  place: AudiencePlace | null
-}
-
-/** A thread's audience. Undefined when there is no such thread. */
-export async function audienceOf(db: AppDatabase, threadId: string): Promise<Audience | undefined> {
-  const [readers, placed] = await Promise.all([
-    readersOfThread(db, threadId),
-    db.get<{
-      channel_id: string
-      channel_kind: string | null
-      channel_name: string | null
-      channel_message_id: string | null
-      private: number
-    }>(
-      `${chainOf("?")}
-       SELECT t.channel_id, t.channel_kind, t.channel_name, t.channel_message_id, t.private
-         FROM chain c JOIN docode_threads t ON t.id = c.id
-        WHERE t.channel_id IS NOT NULL ORDER BY c.level LIMIT 1`,
-      threadId,
-    ),
-  ])
-  if (readers === undefined) return undefined
-  return {
-    workspaceId: readers.workspaceId,
-    only: readers.only,
-    place:
-      placed === undefined
-        ? null
-        : {
-            channelId: placed.channel_id,
-            kind: placed.channel_kind === "direct" ? "direct" : "channel",
-            name: placed.channel_name ?? "",
-            private: placed.private === 1,
-            messageId: placed.channel_message_id,
-          },
-  }
-}
-
-/** How a place is named to the model: `#storefront`, or a direct message. */
-export const placeWords = (place: Pick<AudiencePlace, "kind" | "name">): string =>
-  place.kind === "direct" ? "this direct message" : `#${place.name}`
-
-/**
- * What the agent of a session on a place is told when it reaches for something its audience
- * may not all read. It names neither the thread nor the place reached for, which may be private.
- */
-export function notForAudience(what: "thread" | "place", audience: Audience): string {
-  const whom =
-    audience.place === null
-      ? "everyone who reads this thread"
-      : `everyone in ${placeWords(audience.place)}`
-  return `That ${what} is not something ${whom} can read.`
-}
-
-/**
- * Why an agent reading for `audience` may not read a thread, or null when it may: only when
- * every one of its audience reads that thread too (the rule of `readableFrom`).
- */
-export async function audienceRefusal(
-  db: AppDatabase,
-  audience: Audience,
-  threadId: string,
-): Promise<string | null> {
-  const about = await readersOfThread(db, threadId)
-  if (about === undefined) return "There is no such thread"
-  if (about.workspaceId === audience.workspaceId) {
-    if (about.only === null) return null
-    if (audience.only !== null) {
-      const may = new Set(about.only)
-      if (audience.only.every((userId) => may.has(userId))) return null
-    }
-  }
-  return notForAudience("thread", audience)
-}
-
-/**
- * The audience a call reads for, where it is narrower than the person it is made for: a call
- * from the agent of a session on a place, or of a thread under one, reads only what everyone in
- * the place can read. Null for every other caller, a solo session's agent among them, which
- * reads as the person it answers. This is the one place a thread's reach is narrowed: the
- * gateway's checks on a thread (`reach`), its lists, and calls from one thread to another ask it.
- */
-export async function agentAudience(
-  db: AppDatabase,
-  caller: Pick<Caller, "door" | "thread" | "role">,
-): Promise<Audience | null> {
-  if (caller.door !== "agent" || caller.thread === null || caller.role === "system") return null
-  const audience = await audienceOf(db, caller.thread)
-  return audience?.place != null ? audience : null
-}
-
 /**
  * Why a call from a thread's agent may not reach another thread, or null when it may: what the
- * person it answers cannot read is not there, and a session on a place reaches only what
- * everyone in the place can read (`agentAudience`), and is told why. Asked of every call one
- * thread makes on another, wherever it is routed.
+ * person it answers cannot read is not there. Asked of every call one thread makes on another,
+ * wherever it is routed.
  */
 export async function agentRefusal(
   db: AppDatabase,
@@ -535,29 +368,7 @@ export async function agentRefusal(
   if (caller.user !== null && (await threadAccess(db, caller.user, threadId)) === undefined) {
     return { code: "not_found", message: "There is no such thread" }
   }
-  const audience = await agentAudience(db, caller)
-  const refused = audience === null ? null : await audienceRefusal(db, audience, threadId)
-  return refused === null ? null : { code: "forbidden", message: refused }
-}
-
-/** Whether a thread is a session on a place, or is under one: the place's people steer it. */
-export async function onPlace(db: AppDatabase, threadId: string): Promise<boolean> {
-  const found = await db.get<{ id: string }>(
-    `${chainOf("?")}
-     SELECT t.id FROM chain c JOIN docode_threads t ON t.id = c.id
-      WHERE t.channel_id IS NOT NULL LIMIT 1`,
-    threadId,
-  )
-  return found !== undefined
-}
-
-/** The members of a private place that has sessions, as its workspace's actor last said them. */
-export async function peopleOfPlace(db: AppDatabase, channelId: string): Promise<string[]> {
-  const rows = await db.all<{ user_id: string }>(
-    "SELECT user_id FROM docode_channel_people WHERE channel_id = ? ORDER BY user_id",
-    channelId,
-  )
-  return rows.map((row) => row.user_id)
+  return null
 }
 
 /** A thread's owner and its collaborators. */

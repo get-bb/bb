@@ -79,17 +79,6 @@ export interface ThreadInfo {
   readonly private: boolean
   /** The composer's mode: planning or doing. */
   readonly interactionMode: InteractionMode
-  /**
-   * The place's thread a session is on: its teammates steer it, so what is its owner's alone is
-   * asked for there and not given by itself. Absent for a solo session.
-   */
-  readonly channel?: { readonly channelId: string; readonly messageId: string }
-  /**
-   * A session on a place, or a thread under one (a sub-thread, a scheduled run): everyone in
-   * the place steers it, directly or through the session above it, so what is its owner's
-   * alone (their stored credentials, their sign-ins' tokens) is not given to it by itself.
-   */
-  readonly placed?: boolean
   /** `provider/model` it runs on now. */
   readonly model?: string
 }

@@ -20,22 +20,6 @@ export const HitShape = Type.Object({
 })
 export type Hit = Static<typeof HitShape>
 
-/** One message or reply in a place that matched, and where it is. */
-export const MessageHitShape = Type.Object({
-  channelId: Type.String(),
-  /** How the place is called: `#storefront`, or a direct message between two people. */
-  place: Type.String(),
-  messageId: Type.String(),
-  /** The message the thread it is in hangs from: its own id for a message in the place. */
-  rootId: Type.String(),
-  /** Who wrote it, by name; `Agent` for the agent. */
-  author: Type.String(),
-  at: Type.Number(),
-  snippet: Type.String(),
-  matched: Type.Number(),
-})
-export type MessageHit = Static<typeof MessageHitShape>
-
 const result = {
   hits: Type.Array(HitShape),
   /** False when there may be more: the search stopped early, or found more than it returned. */
@@ -53,8 +37,6 @@ export const SearchShape = Type.Object({
   searched: Type.Number(),
   /** How many threads the caller may see that were not asked: the less recently updated ones. */
   skipped: Type.Number(),
-  /** What was said in the places the caller may read: channels and direct messages. */
-  messages: Type.Array(MessageHitShape),
 })
 export type Search = Static<typeof SearchShape>
 
@@ -67,7 +49,7 @@ export const history = contract("history", {
     scope: "app",
     input: Type.Object({ workspaceId: Type.Optional(Type.String()), query, limit }),
     output: SearchShape,
-    description: `Search what was said in the threads of a workspace that the caller may see, and in its channels and direct messages. Only the ${THREADS_SEARCHED} most recently updated threads are searched`,
+    description: `Search what was said in the threads of a workspace that the caller may see. Only the ${THREADS_SEARCHED} most recently updated threads are searched`,
     doors: { http: { method: "GET", path: "/history/search" } },
   }),
   searchThread: op({

@@ -5,7 +5,6 @@ import {
   fail,
   models as modelsContract,
   threadHost,
-  threads,
 } from "@do-code/plugin"
 import type { TrustedServerApi } from "@do-code/plugin/trusted"
 import { withTimeout } from "@do-code/runtime"
@@ -689,31 +688,6 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
       const first = list.find((option) => option.id === deployment.default) ?? list[0]!
       return { models: list, default: first.id }
     }
-
-    // Who pays a thread's requests to a provider: the account it would use now, else what the
-    // deployment says (its own key, or nobody).
-    bb.on(modelsContract.payer, async (input, next) => {
-      const found = await next(input)
-      const slash = input.model.indexOf("/")
-      const from = providers().find((entry) => entry.id === input.model.slice(0, slash))
-      if (from === undefined) return found
-      const row: Row | null =
-        input.threadId !== undefined
-          ? await threadOf(input.threadId)
-          : input.ownerId !== undefined && input.workspaceId !== undefined
-            ? { owner_id: input.ownerId, workspace_id: input.workspaceId, parent_id: null }
-            : null
-      const chosen =
-        input.threadId === undefined
-          ? null
-          : (await choiceOf({ threadId: input.threadId, provider: from.id })).account
-      const picked = row === null ? null : await pick(row, from.id, chosen, true)
-      return {
-        ...found,
-        providerName: nameOf(from),
-        ...(picked === null ? {} : { source: picked.source }),
-      }
-    })
   }
 
   /** A holder: the actor of a person's own workspace, or of a team's. */
@@ -1307,13 +1281,6 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
       }
       // Asked by a sub-thread of this one, or for the composer: its own, else its parent's.
       return choiceFor(providerId)
-    })
-    // A new payer runs the thread on their own accounts: what the one before chose is theirs.
-    bb.on(threads.payerChanged, async (input, next) => {
-      await choices.update((state) => {
-        state.by = {}
-      })
-      return next(input)
     })
     bb.add(threadHost.modelAccess, {
       providers,

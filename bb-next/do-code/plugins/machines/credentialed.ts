@@ -93,8 +93,7 @@ export function withCredentials(sandbox: Sandbox, options: CredentialedOptions):
         }
         next[file.path] = now
       }
-      // A file that is no longer given (its item was removed, or the thread has a new payer
-      // whose items these are not) is taken off the machine again.
+      // A file that is no longer given (its item was removed) is taken off the machine again.
       for (const path of Object.keys(known)) {
         if (path in next) continue
         try {

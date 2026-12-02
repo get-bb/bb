@@ -378,29 +378,6 @@ describe("telling a person's devices of a thread", () => {
     expect(reached()).toEqual(["ada", "ben"])
   })
 
-  it("tells nobody of a session on a private place who is no longer in it", async () => {
-    const { db, platform } = await deployment()
-    for (const who of ["ada", "ben"]) {
-      await db.run(
-        "INSERT INTO docode_members (workspace_id, user_id, role, created_at) VALUES ('w1', ?, 'member', 1)",
-        who,
-      )
-    }
-    await thread(db, "t1")
-    await db.run(
-      "UPDATE docode_threads SET channel_id = 'ch_1', channel_kind = 'channel', private = 1 WHERE id = 't1'",
-    )
-    // Ben wrote in its thread, and was then taken out of the channel: Ada alone is in it.
-    await db.run(
-      "INSERT INTO docode_thread_users (thread_id, user_id, role, inbox_at) VALUES ('t1', 'ben', 'collaborator', 4)",
-    )
-    await db.run("INSERT INTO docode_channel_people (channel_id, user_id) VALUES ('ch_1', 'ada')")
-    for (const who of ["ada", "ben"]) await device(db, who, `https://push.example.net/send/${who}`)
-    const service = pushService()
-    expect(await notifyThread(platform, "t1", working, done, { fetcher: service.fetcher })).toBe(1)
-    expect(service.requests.map((request) => request.url.split("/").at(-1))).toEqual(["ada"])
-  })
-
   it("leaves alone someone who is looking at the app, until they are not", async () => {
     const { db, platform } = await deployment()
     await thread(db, "t1")

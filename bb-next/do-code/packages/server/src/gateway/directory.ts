@@ -9,14 +9,13 @@ import {
   type ThreadViewer,
   type WorkspaceSettings,
   type ThreadFacts,
-  type ThreadPause,
   type ThinkingLevel,
   type ThreadKind,
   type ThreadStatus,
   type ThreadSummary,
 } from "@do-code/protocol"
 import { notifyThread } from "../app/push.ts"
-import { agentRefusal, onPlace, readersOfThread } from "../app/teams.ts"
+import { agentRefusal, readersOfThread } from "../app/teams.ts"
 import type { Platform } from "../platform.ts"
 import { tell } from "../rpc.ts"
 import type { ThreadDirectory } from "../thread/actor.ts"
@@ -49,13 +48,6 @@ export type ThreadRow = {
   interaction_mode: string | null
   /** The installed plugin that started it out of sight, if one did. */
   hidden_by?: string | null
-  /** The place a session on a thread of a place is on, and the message it hangs under. */
-  channel_id?: string | null
-  channel_kind?: string | null
-  channel_name?: string | null
-  channel_message_id?: string | null
-  /** A session on a place waiting for a payer (`ThreadPause`), as JSON. */
-  paused?: string | null
 }
 
 /** One person's row for a thread, as it is read beside the thread. Null where they have none. */
@@ -101,15 +93,13 @@ export const viewerOf = (row: ViewerRow): ThreadViewer =>
 export const THREAD_COLUMNS = `t.id, t.workspace_id, t.kind, t.title, t.status, t.private, t.created_by,
   t.answering, t.parent_id, t.place, t.model, t.thinking, t.created_at, t.updated_at, t.archived_at, t.facts,
   t.owner_id, t.settled_at, t.settled_by, t.unsettled_at, t.auto_settle_disabled_at, t.last_person_message_at,
-  t.interaction_mode, t.hidden_by, t.channel_id, t.channel_kind, t.channel_name, t.channel_message_id,
-  t.paused`
+  t.interaction_mode, t.hidden_by`
 
 type SharedSummary = Omit<ThreadSummary, "unread" | "pinnedAt" | "lastReadAt" | "viewer">
 
 /** A row of the directory as a list shows it, without what is one person's own. */
 export const sharedSummary = (row: ThreadRow): SharedSummary => {
   const facts = row.facts === null || row.facts === undefined ? undefined : readFacts(row.facts)
-  const paused = row.paused == null ? undefined : readPause(row.paused)
   return {
     id: row.id,
     workspaceId: row.workspace_id,
@@ -135,26 +125,6 @@ export const sharedSummary = (row: ThreadRow): SharedSummary => {
     archivedAt: row.archived_at,
     ...(facts === undefined ? {} : { facts }),
     ...(row.hidden_by == null ? {} : { hiddenBy: row.hidden_by }),
-    ...(paused === undefined ? {} : { paused }),
-    ...(row.channel_id == null
-      ? {}
-      : {
-          channel: {
-            id: row.channel_id,
-            kind: row.channel_kind === "direct" ? "direct" : "channel",
-            name: row.channel_name ?? "",
-            messageId: row.channel_message_id ?? "",
-          },
-        }),
-  }
-}
-
-/** A pause as it was stored. One that cannot be read is no pause. */
-function readPause(stored: string): ThreadPause | undefined {
-  try {
-    return JSON.parse(stored) as ThreadPause
-  } catch {
-    return undefined
   }
 }
 
@@ -316,14 +286,6 @@ export function threadDirectory(platform: () => Platform): ThreadDirectory {
       set("interaction_mode", change.interactionMode)
       set("updated_at", change.updatedAt)
       set("facts", change.facts === undefined ? undefined : JSON.stringify(change.facts))
-      set(
-        "paused",
-        change.paused === undefined
-          ? undefined
-          : change.paused === null
-            ? null
-            : JSON.stringify(change.paused),
-      )
       if (sets.length === 0) return
       const { db } = platform()
       // Whoever just wrote in a thread has seen it as it now stands.
@@ -387,9 +349,6 @@ export function threadDirectory(platform: () => Platform): ThreadDirectory {
     },
     async agentRefusal(caller, threadId) {
       return agentRefusal(platform().db, caller, threadId)
-    },
-    async placed(threadId) {
-      return onPlace(platform().db, threadId)
     },
     async workspaceOf(threadId) {
       return (

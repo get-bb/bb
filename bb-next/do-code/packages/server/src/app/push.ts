@@ -1,7 +1,7 @@
 import type { ThreadFacts } from "@do-code/protocol"
 import { type AppDatabase, guardedFetch, withTimeout } from "@do-code/runtime"
 import type { Platform } from "../platform.ts"
-import { threadAccess, writersOfThread } from "./teams.ts"
+import { writersOfThread } from "./teams.ts"
 import {
   sendWebPush,
   vapidKeys,
@@ -220,7 +220,6 @@ type ThreadRow = {
   owner_id: string | null
   created_by: string | null
   hidden_by: string | null
-  channel_id?: string | null
 }
 
 /**
@@ -245,7 +244,7 @@ export async function notifyThread(
     if (event === null) return 0
     const { db } = platform
     const row = await db.get<ThreadRow>(
-      "SELECT title, parent_id, archived_at, owner_id, created_by, hidden_by, channel_id FROM docode_threads WHERE id = ?",
+      "SELECT title, parent_id, archived_at, owner_id, created_by, hidden_by FROM docode_threads WHERE id = ?",
       threadId,
     )
     // A plugin's thread out of sight tells nobody's devices anything.
@@ -273,13 +272,6 @@ export async function notifyThread(
         threadId,
       )
       for (const watcher of watching) people.add(watcher.user_id)
-    }
-    // A session on a place is the place's people's: someone who wrote in it and has left a
-    // private place since, or a payer it was taken over from there, hears nothing more of it.
-    if (row.channel_id != null) {
-      for (const userId of [...people]) {
-        if ((await threadAccess(db, userId, threadId)) === undefined) people.delete(userId)
-      }
     }
     if (people.size === 0) return 0
     const ids = [...people]

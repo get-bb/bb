@@ -18,8 +18,7 @@ import {
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node"
 import { definePlugin, type ServerApi } from "@do-code/plugin"
 import { defineTool, Type } from "@do-code/plugin/agent"
-import type { ChannelThread } from "@do-code/plugin"
-import type { Channel, ChannelMessage, ThreadState, ThreadSummary } from "@do-code/protocol"
+import type { ThreadState, ThreadSummary } from "@do-code/protocol"
 import { afterEach, describe, expect, it } from "vitest"
 import { Drain } from "../src/drain.ts"
 import { createTestDeployment, type TestDeployment } from "../src/testing.ts"
@@ -316,53 +315,6 @@ describe("a server's drain", () => {
     const drained = await bb!.drain(300)
     expect(drained).toMatchObject({ inFlight: 1, cut: 1, held: 0, threads: 1 })
     expect(drained.ms).toBeLessThan(2_000)
-  }, 60_000)
-
-  it("does the same for a session on a channel's thread, whose words reach the thread once", async () => {
-    asked.chat = 0
-    const dataDir = mkdtempSync(join(tmpdir(), "docode-drain-"))
-    await deployment(dataDir)
-    const workspaceId = (
-      await bb!.api<{ id: string }>("sawyer", "POST", "/api/v1/workspaces", { name: "Harbor" })
-    ).id
-    const call = <T>(op: string, input: Record<string, unknown>) =>
-      bb!.api<T>("sawyer", "POST", `/api/v1/ops/channels.${op}`, { workspaceId, ...input })
-    const place = await call<Channel>("create", { name: "general" })
-    const asking = await call<ChannelMessage>("post", {
-      channelId: place.id,
-      text: "@Agent do the slow thing",
-    })
-    await until(
-      () => asked.chat,
-      (count) => count === 1,
-    )
-    const threadId = (
-      await call<ChannelThread>("thread", { channelId: place.id, messageId: asking.id })
-    ).root.session!.id
-    await sleep(200)
-    const drained = await bb!.drain(10_000)
-    expect(drained).toMatchObject({ inFlight: 1, cut: 0, held: 1, threads: 1 })
-    expect(tool.started).toBe(0)
-    tool.release.resolve()
-
-    const found = await restartAndFinish(dataDir, threadId)
-    expect(asked.chat).toBe(2)
-    expect(toolParts(found)).toMatchObject([
-      { name: "slow", status: "done", output: "slow is done" },
-    ])
-    // What the agent said before its call and after it, in the thread, each once.
-    const said = await until(
-      async () =>
-        (await call<ChannelThread>("thread", { channelId: place.id, messageId: asking.id })).replies
-          .filter((one) => one.author.startsWith("agent:"))
-          .map((one) => one.text),
-      (texts) => texts.includes("Done."),
-    )
-    expect(said).toEqual([LONG.trim(), "Done."])
-    const root = (
-      await call<ChannelThread>("thread", { channelId: place.id, messageId: asking.id })
-    ).root
-    expect(root.session).toMatchObject({ id: threadId, status: "idle" })
   }, 60_000)
 
   it("does not wait when nothing is under way", async () => {

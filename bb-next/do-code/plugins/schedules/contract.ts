@@ -11,24 +11,6 @@ export type ScheduleCheck = {
 
 export type ScheduleOutcome = "delivered" | "silent" | "failed" | "skipped" | "check-failed"
 
-/**
- * The place a schedule reports into: the one its thread is a session on. Its reports arrive in
- * that thread, or with `topLevel` each is a new message of the agent's in the place, with the
- * run's session on it.
- */
-export type SchedulePlace = {
-  channelId: string
-  kind: "channel" | "direct"
-  name: string
-  private: boolean
-  /** The message of the place whose thread the schedule was made in. */
-  messageId: string
-  topLevel: boolean
-}
-
-/** Where reports go: the thread that asked, or a place's top level. */
-export type ReportTo = "thread" | "channel"
-
 export type ScheduleSummary = {
   id: string
   title: string
@@ -40,10 +22,8 @@ export type ScheduleSummary = {
   createdAt: number
   /** The thread that asked, which runs report to and checks run in. */
   threadId: string
-  /** The person it was asked for, whose sign-in its runs are on. */
+  /** The person it was asked for. */
   createdBy: string | null
-  /** The place it reports into, where it was made in a session on one. */
-  place: SchedulePlace | null
   running: boolean
   lastRun: {
     at: number
@@ -96,8 +76,6 @@ export const schedules = contract("schedules", {
       prompt: Type.String(),
       title: Type.Optional(Type.String()),
       timezone: Type.Optional(Type.String()),
-      /** For a session on a place: "channel" posts each report at the place's top level. */
-      reportTo: Type.Optional(Type.Union([Type.Literal("thread"), Type.Literal("channel")])),
       ...CheckFields,
     }),
     output: Summary,
@@ -157,8 +135,6 @@ export const schedules = contract("schedules", {
       text: Type.String(),
       runThreadId: Type.String(),
       firedAt: Type.Number(),
-      /** How the place is named, where the thread that asked is a session on one. */
-      place: Type.Optional(Type.String()),
     }),
     output: Type.Object({ ok: Type.Boolean() }),
   }),

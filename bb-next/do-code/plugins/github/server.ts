@@ -521,9 +521,8 @@ export const githubPlugin = definePlugin({
         // The token only on a machine that is this thread's alone. On one the workspace
         // shares, a teammate's thread could read it out of a command's environment: there
         // commits are still the owner's, and pushing and pull requests go through the tools,
-        // which keep the token here. Nor in a session on a place, or a thread under one:
-        // everyone in the place steers it, and could have a command read it out.
-        if (!machine.owner.startsWith("thread:") || (await thread!.info()).placed === true) {
+        // which keep the token here.
+        if (!machine.owner.startsWith("thread:")) {
           return { env: who, files: [] }
         }
         return {
