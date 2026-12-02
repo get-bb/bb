@@ -455,6 +455,7 @@ for (const engine of engines) {
       const page = await ada.context().newPage();
       await page.goto(`${platform.url}/`);
       await page.getByRole("heading", { name: "Members" }).waitFor();
+      await rail(page, appNames.at(-1)!).waitFor();
       const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
       const tabTo = async (name: string) => {
         for (let i = 0; i < 30 && (await focused()) !== name; i++) await page.keyboard.press("Tab");
@@ -505,6 +506,8 @@ for (const engine of engines) {
       await signIn(page, "ada@example.com");
       const bar = page.getByRole("navigation", { name: "Apps" });
       await bar.waitFor();
+      // (The apps are listed once the shell has asked for them.)
+      await rail(page, appNames.at(-1)!).waitFor();
       // The same entries, in a row across the foot of the screen, under the page.
       expect((await entries(page)).map((entry) => entry.name)).toEqual([
         ...appNames,
