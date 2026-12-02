@@ -157,6 +157,7 @@ function screenElement(presentation: ThreadScreenPresentation) {
         messageActionSurface: "thread-view",
         onTitleAction: null,
         unreadDividerAutoScroll: false,
+        unreadDividerPendingCutoffAt: null,
         unreadDividerPlacement: null,
       }}
     />

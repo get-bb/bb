@@ -57,6 +57,7 @@ export interface ThreadTimelineSurfaceProps {
   threadId: string;
   threadRuntimeDisplayStatus: ThreadRuntimeDisplayStatus;
   unreadDividerAutoScroll?: boolean;
+  unreadDividerPendingCutoffAt?: number | null;
   unreadDividerPlacement?: ThreadTimelineUnreadDividerPlacement | null;
 }
 
@@ -148,6 +149,7 @@ export function ThreadTimelineSurface({
   threadId,
   threadRuntimeDisplayStatus,
   unreadDividerAutoScroll,
+  unreadDividerPendingCutoffAt,
   unreadDividerPlacement,
 }: ThreadTimelineSurfaceProps) {
   const showCatchUpIndicator =
@@ -221,6 +223,7 @@ export function ThreadTimelineSurface({
             threadId={threadId}
             threadRuntimeDisplayStatus={threadRuntimeDisplayStatus}
             unreadDividerAutoScroll={unreadDividerAutoScroll}
+            unreadDividerPendingCutoffAt={unreadDividerPendingCutoffAt}
             unreadDividerPlacement={unreadDividerPlacement}
           />
         ) : null}

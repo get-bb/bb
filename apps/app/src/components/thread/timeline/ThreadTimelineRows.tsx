@@ -179,6 +179,7 @@ export interface ThreadTimelineRowsProps {
   threadId?: string;
   threadRuntimeDisplayStatus: ThreadRuntimeDisplayStatus;
   unreadDividerAutoScroll?: boolean;
+  unreadDividerPendingCutoffAt?: number | null;
   unreadDividerPlacement?: ThreadTimelineUnreadDividerPlacement | null;
 }
 
@@ -1913,6 +1914,17 @@ function isNewRowAfterCutoff(
   return row.startedAt > cutoffAt && !isUserAuthoredConversationRow(row);
 }
 
+function withholdRowsAfterUnreadCutoff(
+  rows: ThreadTimelineViewRow[],
+  cutoffAt: number | null,
+): ThreadTimelineViewRow[] {
+  if (cutoffAt === null) {
+    return rows;
+  }
+  const kept = rows.filter((row) => !isNewRowAfterCutoff(row, cutoffAt));
+  return kept.length === rows.length ? rows : kept;
+}
+
 function isTurnReplyRow(row: ThreadTimelineViewRow): boolean {
   if (row.kind === "conversation") {
     return row.role === "assistant";
@@ -2214,9 +2226,14 @@ function ThreadTimelineRowsComponent(props: ThreadTimelineRowsProps) {
 function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
   const getViewRows = useTimelineViewRowsCache();
   const [windowingMeasurements] = useState(() => new Map<string, number>());
+  const pendingCutoffAt = props.unreadDividerPendingCutoffAt ?? null;
   const rows = useMemo(
-    () => getViewRows(props.timelineRows),
-    [getViewRows, props.timelineRows],
+    () =>
+      withholdRowsAfterUnreadCutoff(
+        getViewRows(props.timelineRows),
+        pendingCutoffAt,
+      ),
+    [getViewRows, pendingCutoffAt, props.timelineRows],
   );
   const latestActionableAssistantMessageId = useMemo(
     () => findLastActionableAssistantMessageId(rows),

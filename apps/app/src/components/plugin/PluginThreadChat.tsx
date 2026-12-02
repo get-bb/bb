@@ -364,6 +364,7 @@ function PluginThreadChatBody({
               messageActionSurface: "embedded-chat",
               onTitleAction: handleTimelineTitleAction,
               unreadDividerAutoScroll: unreadDividerState.autoScroll,
+              unreadDividerPendingCutoffAt: unreadDividerState.pendingCutoffAt,
               unreadDividerPlacement: unreadDividerState.placement,
             }}
           />

@@ -63,6 +63,7 @@ describe("useThreadUnreadDividerState", () => {
       ready: true,
       autoScroll: true,
       placement: { cutoffAt: 100 },
+      pendingCutoffAt: null,
     });
   });
 
@@ -79,6 +80,7 @@ describe("useThreadUnreadDividerState", () => {
       ready: true,
       autoScroll: true,
       placement: { cutoffAt: 250 },
+      pendingCutoffAt: null,
     });
   });
 
@@ -92,6 +94,7 @@ describe("useThreadUnreadDividerState", () => {
       ready: true,
       autoScroll: false,
       placement: null,
+      pendingCutoffAt: null,
     });
 
     show({ id: "thr_b", lastReadAt: 300, latestAttentionAt: 200 });
@@ -100,6 +103,7 @@ describe("useThreadUnreadDividerState", () => {
       ready: true,
       autoScroll: false,
       placement: null,
+      pendingCutoffAt: null,
     });
   });
 
@@ -115,6 +119,7 @@ describe("useThreadUnreadDividerState", () => {
       ready: true,
       autoScroll: true,
       placement: { cutoffAt: 100 },
+      pendingCutoffAt: null,
     });
 
     show({ id: "thr_a", lastReadAt: 400, latestAttentionAt: 300 });
@@ -122,6 +127,7 @@ describe("useThreadUnreadDividerState", () => {
       ready: true,
       autoScroll: false,
       placement: null,
+      pendingCutoffAt: null,
     });
   });
 
@@ -136,6 +142,7 @@ describe("useThreadUnreadDividerState", () => {
       ready: true,
       autoScroll: false,
       placement: null,
+      pendingCutoffAt: null,
     });
   });
 
@@ -148,6 +155,7 @@ describe("useThreadUnreadDividerState", () => {
       ready: false,
       autoScroll: false,
       placement: null,
+      pendingCutoffAt: 300,
     });
 
     show({ id: "thr_a", lastReadAt: 300, latestAttentionAt: 400 });
@@ -155,6 +163,7 @@ describe("useThreadUnreadDividerState", () => {
       ready: true,
       autoScroll: true,
       placement: { cutoffAt: 300 },
+      pendingCutoffAt: null,
     });
   });
 
@@ -170,6 +179,32 @@ describe("useThreadUnreadDividerState", () => {
       ready: true,
       autoScroll: false,
       placement: { cutoffAt: 300 },
+      pendingCutoffAt: null,
     });
+  });
+
+  it("withholds rows after the cached read cutoff until the fresh thread confirms, then places the divider with them", () => {
+    const { result, show } = renderDividerState(
+      { id: "thr_a", lastReadAt: 100, latestAttentionAt: 100 },
+      false,
+    );
+    expect(result.current.pendingCutoffAt).toBe(100);
+    expect(result.current.placement).toBeNull();
+
+    show({ id: "thr_a", lastReadAt: 100, latestAttentionAt: 400 });
+    expect(result.current).toEqual({
+      ready: true,
+      autoScroll: true,
+      placement: { cutoffAt: 100 },
+      pendingCutoffAt: null,
+    });
+  });
+
+  it("withholds nothing while a never-read thread waits for its fresh fetch", () => {
+    const { result } = renderDividerState(
+      { id: "thr_a", lastReadAt: null, latestAttentionAt: 100 },
+      false,
+    );
+    expect(result.current.pendingCutoffAt).toBeNull();
   });
 });

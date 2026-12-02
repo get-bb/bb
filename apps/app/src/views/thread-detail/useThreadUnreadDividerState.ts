@@ -18,6 +18,7 @@ interface ThreadUnreadDividerState {
   ready: boolean;
   autoScroll: boolean;
   placement: ThreadTimelineUnreadDividerPlacement | null;
+  pendingCutoffAt: number | null;
 }
 
 interface ShouldTrackThreadUnreadDividerArgs {
@@ -35,6 +36,7 @@ const NO_UNREAD_DIVIDER_STATE: ThreadUnreadDividerState = {
   ready: false,
   autoScroll: false,
   placement: null,
+  pendingCutoffAt: null,
 };
 
 function shouldTrackThreadUnreadDivider({
@@ -120,12 +122,18 @@ export function useThreadUnreadDividerState({
   }
 
   if (currentSnapshot === null) {
-    return NO_UNREAD_DIVIDER_STATE;
+    return trackedThread?.lastReadAt == null
+      ? NO_UNREAD_DIVIDER_STATE
+      : {
+          ...NO_UNREAD_DIVIDER_STATE,
+          pendingCutoffAt: trackedThread.lastReadAt,
+        };
   }
 
   return {
     ready: true,
     autoScroll: currentSnapshot.autoScroll,
     placement: currentSnapshot.placement,
+    pendingCutoffAt: null,
   };
 }
