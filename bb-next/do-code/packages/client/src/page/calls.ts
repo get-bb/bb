@@ -1,52 +1,37 @@
-// A call the translator planned, made on the gateway as the signed-in person. Every operation
-// answers at `POST /api/v1/ops/<name>` (docs/plugin-api.md, "The REST API is operations"), so
-// one door serves them all.
-/** One operation of the gateway to call, by name, with its input. */
+// A call the translator planned, made on Do Code's backend as the signed-in person: an
+// operation by name, through the platform (host.ts).
+/** One operation to call, by name, with its input. */
 export type DoCodeCall = { op: string; input: Record<string, unknown> }
 import type { Viewer } from "./viewer.ts"
 
-/** A call the gateway refused, with a sentence a person can read. */
+/** A call the backend (or the platform for it) refused, with a sentence a person can read. */
 export class CallError extends Error {
   readonly status: number
   readonly op: string
-  constructor(op: string, status: number, message: string) {
+  /** The refusal's name, as the backend or the platform gave it (`NotFound`, `Forbidden`). */
+  readonly code: string | undefined
+  constructor(op: string, status: number, message: string, code?: string) {
     super(message)
     this.op = op
     this.status = status
+    this.code = code
   }
 }
 
 /**
- * The most a call sent `keepalive` may carry. A browser lets all of a page's such requests in
- * flight together carry 64 KB; a larger call (a message with pictures) goes the ordinary way.
+ * A call that never had an answer from Do Code's backend: the platform could not be reached,
+ * or the backend is not there or not running. Not a refusal: what made it may try again.
  */
-const KEEPALIVE_MAX_CHARS = 16_000
-
-export function requestOf(
-  call: DoCodeCall,
-  options: { keepalive?: boolean } = {},
-): { path: string; init: RequestInit } {
-  const body = JSON.stringify(call.input)
-  return {
-    path: `/api/v1/ops/${encodeURIComponent(call.op)}`,
-    init: {
-      method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json" },
-      body,
-      ...(options.keepalive === true && body.length <= KEEPALIVE_MAX_CHARS
-        ? ({ keepalive: true } as RequestInit)
-        : {}),
-    },
+export class Unreached extends Error {
+  readonly op: string
+  constructor(op: string, message: string) {
+    super(message)
+    this.op = op
   }
 }
 
-/** A sentence for a refusal: the gateway's own words when it gave some. */
-export function sentenceOf(status: number, body: unknown): string {
-  const said =
-    typeof body === "object" && body !== null
-      ? ((body as { error?: unknown; message?: unknown }).error ??
-        (body as { message?: unknown }).message)
-      : undefined
+/** A sentence for a refusal: the backend's own words when it gave some. */
+export function sentenceOf(status: number, said: string | undefined): string {
   if (typeof said === "string" && said.trim() !== "") return said
   if (status === 401) return "You are signed out. Sign in again."
   if (status === 403) return "You may not do that in this thread."
@@ -57,9 +42,8 @@ export function sentenceOf(status: number, body: unknown): string {
 
 /**
  * Calls that land once however often they are sent: the backend takes a thread or a message
- * once by the `requestId` it was sent with. Such a call that did not get an answer (the page's
- * network dropped it on the way there or back) is sent again, a few times; any other is not,
- * since it may have been done.
+ * once by the `requestId` it was sent with. Such a call that did not get an answer is sent
+ * again, a few times; any other is not, since it may have been done.
  */
 const LANDS_ONCE = new Set(["threads.create", "threads.send"])
 /** How long to wait before each sending again: long enough, all told, for a server to restart. */
@@ -69,29 +53,22 @@ const landsOnce = (call: DoCodeCall) =>
   LANDS_ONCE.has(call.op) && typeof (call.input as { requestId?: unknown }).requestId === "string"
 
 /**
- * Make a call on the gateway as the person. `keepalive`: a call the person's command made (a
- * message, a launch, a Stop), which goes on though the page is closed the moment after, as a
- * command written to the server's socket did.
+ * Make a call on Do Code's backend as the person. `keepalive` is accepted for the callers that
+ * pass it (a command the person made): a frame's calls go through the platform as they are.
  */
 export async function runCall(
   viewer: Viewer,
   call: DoCodeCall,
-  options: { keepalive?: boolean } = {},
+  _options: { keepalive?: boolean } = {},
 ): Promise<unknown> {
-  const { path, init } = requestOf(call, options)
-  let response: Response
   for (let attempt = 0; ; attempt++) {
     try {
-      response = await viewer.call(path, init)
-      break
+      return await viewer.call(call.op, call.input)
     } catch (error) {
-      // A fetch that rejects never had an answer: refused calls answer with a status.
+      // A call that was never answered may be sent again where it lands once by its id.
       const wait = RESEND_AFTER_MS[attempt]
-      if (!landsOnce(call) || wait === undefined) throw error
+      if (error instanceof CallError || !landsOnce(call) || wait === undefined) throw error
       await new Promise((resolve) => setTimeout(resolve, wait))
     }
   }
-  const body: unknown = await response.json().catch(() => undefined)
-  if (!response.ok) throw new CallError(call.op, response.status, sentenceOf(response.status, body))
-  return body
 }

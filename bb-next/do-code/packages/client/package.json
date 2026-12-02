@@ -20,7 +20,6 @@
     "./threadCommands": "./src/threadCommands.ts",
     "./pages": "./src/pages.ts",
     "./uploads": "./src/uploads.ts",
-    "./attention": "./src/attention.ts",
     "./connection": "./src/connection.ts",
     "./page": "./src/page/index.ts",
     "./page/*": "./src/page/*.ts"
@@ -30,6 +29,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@bb-next/app-kit": "workspace:*",
     "@do-code/protocol": "workspace:*"
   },
   "devDependencies": {

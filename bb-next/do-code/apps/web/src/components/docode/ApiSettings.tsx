@@ -16,7 +16,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
-import { api, apiUrl, errorMessage, useApiQuery } from "./api";
+import { api, errorMessage, useApiQuery } from "./api";
 import {
   DoCodeSettingsPage,
   SettingsEmptyRow,
@@ -627,15 +627,9 @@ export function ApiSettings() {
         state.workspace === null ? null : (
           <>
             <SettingsNote>
-              A program sends a token as{" "}
-              <code className="rounded-md bg-muted px-1 py-px font-mono text-xs">
-                Authorization: Bearer …
-              </code>{" "}
-              to{" "}
-              <code className="rounded-md bg-muted px-1 py-px font-mono text-xs">
-                {new URL(apiUrl(""), window.location.href).href}
-              </code>{" "}
-              and acts as the person who made it, in this workspace only.{" "}
+              Programs outside a browser cannot reach Do Code here yet: the platform has no
+              callers but its members' pages. A token made here will act as the person who made
+              it, in this workspace only, once they can.{" "}
               {state.workspace.kind === "team" && state.isAdmin
                 ? "As an admin you see everyone's tokens here, and can revoke them."
                 : "The list shows your tokens here."}

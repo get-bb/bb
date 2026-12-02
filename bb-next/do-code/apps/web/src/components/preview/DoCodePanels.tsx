@@ -1,5 +1,5 @@
 // do-code: the pages an agent pins beside a thread with its `panel` tool. The list is asked of the
-// server's API (`pages.panels`, `GET /api/v1/pages/panels/<threadId>`), again whenever the thread's
+// backend (`pages.panels`), again whenever the thread's
 // timeline moves or its stream says the panels changed (the thread's `doCodeBeside.panels`), and
 // never by the clock: a page left open on a thread where nothing happens asks nothing. Each panel
 // is a tab of the right panel: a `file` surface with an attachment whose id names the panel, which
@@ -9,6 +9,7 @@
 import { frameStorage } from "@do-code/client/frameStorage";
 import type { ScopedThreadRef } from "@do-code/shared/types";
 import { XIcon } from "~/lib/icons";
+import { CallError } from "@do-code/client/page";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { useTheme } from "~/hooks/useTheme";
@@ -19,6 +20,7 @@ import { PierreEntryIcon } from "../chat/PierreEntryIcon";
 import { HtmlRenderDocument } from "../files/BrowserDocumentFrame";
 import type { ExtraSurfaceAction } from "../RightPanelTabs";
 import { getDoCodeJson } from "./doCodeAsk";
+import { thisPage } from "../../page";
 import { closedTabsOf } from "./DoCodePanels.logic";
 
 export interface DoCodeThreadPanel {
@@ -123,7 +125,7 @@ async function askBeside(threadId: string, panelsMark?: string): Promise<void> {
     panelsMark === ""
       ? { panels: [] }
       : await getDoCodeJson<{ panels?: ReadonlyArray<DoCodeThreadPanel> }>(
-          `/api/v1/pages/panels/${encodeURIComponent(threadId)}`,
+          `/pages/panels/${encodeURIComponent(threadId)}`,
         );
   if (body === null || begun.get(threadId) !== turn) return;
   const known = listed.get(threadId);
@@ -319,24 +321,15 @@ function AgentPanelFrame(props: { threadRef: ScopedThreadRef; panelId: string })
       </div>
     );
   }
-  const path = `/api/v1/panels/${encodeURIComponent(threadId)}/${encodeURIComponent(panel.id)}`;
-  const act = async (request: Promise<Response>, failed: string) => {
-    setProblem(null);
-    const response = await request.catch(() => null);
-    if (response?.ok) return true;
-    const said = (await response?.json().catch(() => null)) as { error?: unknown } | null;
-    setProblem(typeof said?.error === "string" ? said.error : failed);
-    return false;
-  };
   const close = async () => {
-    if (
-      await act(
-        fetch(path, { method: "DELETE", credentials: "include" }),
-        "The panel could not be closed.",
-      )
-    ) {
-      await askBeside(threadId).catch(() => undefined);
+    setProblem(null);
+    try {
+      await thisPage().call("panels.close", { threadId, panelId: panel.id });
+    } catch (error) {
+      setProblem(error instanceof CallError ? error.message : "The panel could not be closed.");
+      return;
     }
+    await askBeside(threadId).catch(() => undefined);
   };
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-do-code-panel={panel.id}>

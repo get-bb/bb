@@ -6,9 +6,8 @@ import { createPanels, type RepositoryStatus } from "@do-code/client/panels"
 import { besideOf } from "@do-code/client/beside"
 import type { Resource, ThreadState } from "@do-code/protocol"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import type { Viewer } from "../../src/page/viewer.ts"
 import { createPersonHubs } from "../../src/page/hub.ts"
-import { emptyState, summaryOf } from "./harness.ts"
+import { emptyState, fromGateway, summaryOf } from "./harness.ts"
 
 const resource = (kind: string, data: object, addedAt: number): Resource => ({
   id: `${kind}-${addedAt}`,
@@ -52,7 +51,7 @@ function world() {
   const files = [{ path: "a.txt", status: "modified" as const, letter: "M", added: 1, removed: 0 }]
   let events!: ReadableStreamDefaultController<Uint8Array>
   const frame = (event: object) => new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`)
-  const viewer = {
+  const gateway = {
     user: { id: "u1" },
     call: async (path: string, init?: RequestInit) => {
       const op = decodeURIComponent(path.split("/").at(-1)!)
@@ -74,7 +73,8 @@ function world() {
       if (op === "threads.get") return Response.json(summary)
       return Response.json({ ok: true })
     },
-  } as unknown as Viewer
+  }
+  const { viewer, threadEvents } = fromGateway(gateway)
   const call = async (op: string, input: Record<string, unknown>): Promise<unknown> => {
     woken.set(String(input.threadId), (woken.get(String(input.threadId)) ?? 0) + 1)
     if (op === "threads.state") {
@@ -93,14 +93,14 @@ function world() {
   }
   const panels = createPanels({ call, statusOf: () => undefined })
   const send = (event: object) => events.enqueue(frame(event))
-  return { viewer, ops, asked, woken, files, panels, send }
+  return { viewer, threadEvents, ops, asked, woken, files, panels, send }
 }
 const counts = (seen: RepositoryStatus[]) => seen.map((status) => status.files.length)
 
 describe("the open thread's repository, heard by the front", () => {
   it("is looked at when a tool call ends on the thread's own stream: nothing else asks the thread what it works on", async () => {
-    const { viewer, ops, asked, files, panels, send } = world()
-    const threads = createPersonHubs({ pollMs: 600_000, lingerMs: 0, looks: panels.looks })
+    const { viewer, threadEvents, ops, asked, files, panels, send } = world()
+    const threads = createPersonHubs({ pollMs: 600_000, lingerMs: 0, looks: panels.looks, threadEvents })
     const said: unknown[] = []
     const reading = threads.views(viewer).follow("t1", (thread) => thread.state !== undefined && void said.push(thread))
     await vi.waitFor(() => expect(said.length).toBeGreaterThan(0))
@@ -123,8 +123,8 @@ describe("an open thread's page, left open", () => {
   afterEach(() => void vi.useRealTimers())
 
   it("asks the thread nothing in five minutes of nothing, and hears on the thread's own stream that a preview was tracked or a panel pinned", async () => {
-    const { viewer, ops, asked, woken, panels, send } = world()
-    const threads = createPersonHubs({ pollMs: 3_600_000, lingerMs: 0, looks: panels.looks })
+    const { viewer, threadEvents, ops, asked, woken, panels, send } = world()
+    const threads = createPersonHubs({ pollMs: 3_600_000, lingerMs: 0, looks: panels.looks, threadEvents })
     type Beside = { previews: string | null; panels: string }
     type Told = { state?: Pick<ThreadState, "resources" | "panels"> }
     const said: Told[] = []

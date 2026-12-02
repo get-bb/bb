@@ -4,13 +4,11 @@ import type { SessionUser } from "./host.ts"
 import type { ThreadViews } from "./threadViews.ts"
 import type { ThreadCommands } from "./threadCommands.ts"
 
-/** The signed-in person the page is for, and the gateway as them. */
+/** The signed-in person the page is for, and Do Code's backend as them. */
 export type Viewer = {
   readonly user: SessionUser
-  /** The deployment's origin, where the gateway answers. */
-  readonly origin: string
-  /** Calls the gateway as this person: `call("/api/v1/models")` carries their session. */
-  call(path: string, init?: RequestInit): Promise<Response>
+  /** An operation of Do Code's API as this person (`PageHost.call`). */
+  call(op: string, input: unknown): Promise<unknown>
 }
 
 export type PersonHubs = {

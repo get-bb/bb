@@ -299,6 +299,9 @@ importers:
       '@astryxdesign/theme-neutral':
         specifier: 0.7.17
         version: 0.7.17(@astryxdesign/core@0.7.17(@stylexjs/stylex@0.19.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react@19.3.1)
+      '@bb-next/app-kit':
+        specifier: workspace:*
+        version: link:../../../packages/app-kit
       '@dnd-kit/core':
         specifier: ^6.3.1
         version: 6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -522,6 +525,9 @@ importers:
 
   do-code/packages/client:
     dependencies:
+      '@bb-next/app-kit':
+        specifier: workspace:*
+        version: link:../../../packages/app-kit
       '@do-code/protocol':
         specifier: workspace:*
         version: link:../protocol

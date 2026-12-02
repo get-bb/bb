@@ -2,10 +2,9 @@
 // the person's own workspace when there is none. Two tabs of one browser can hold one draft,
 // under one thread id, and show different places for it.
 import { describe, expect, it } from "vitest"
-import type { Viewer } from "../../src/page/viewer.ts"
 import { createPersonHubs } from "../../src/page/hub.ts"
 import type { ThreadSummary } from "@do-code/protocol"
-import { emptyState, summaryOf } from "./harness.ts"
+import { emptyState, fromGateway, summaryOf } from "./harness.ts"
 
 const USER = "user_1"
 const TEAM = "ws_harbor"
@@ -35,7 +34,7 @@ const person = (teams: { id: string; kind: string }[] = [{ id: "ws_own", kind: "
     if (home.workspaceId === null) told.delete(keyOf(threadId, { messageId, command }))
     else told.set(keyOf(threadId, { messageId, command }), home)
   }
-  const viewer = {
+  const gateway = {
     user: { id: USER },
     call: async (path: string, init?: RequestInit) => {
       const op = decodeURIComponent(path.split("/").at(-1)!)
@@ -57,8 +56,9 @@ const person = (teams: { id: string; kind: string }[] = [{ id: "ws_own", kind: "
       if (op === "threads.state") return Response.json(emptyState())
       return Response.json({ ok: true })
     },
-  } as unknown as Viewer
-  const commands = createPersonHubs({ pollMs: 60_000, lingerMs: 0 }).commands(viewer)
+  }
+  const { viewer, threadEvents } = fromGateway(gateway)
+  const commands = createPersonHubs({ pollMs: 60_000, lingerMs: 0, threadEvents }).commands(viewer)
   const base = { model: { model: "anthropic/claude" }, interactionMode: "default" }
   /** A tab: it shows a place for a draft, says it for the message it sends, and launches. */
   const tab = (name: string, home: { workspaceId: string | null; private: boolean }) => {

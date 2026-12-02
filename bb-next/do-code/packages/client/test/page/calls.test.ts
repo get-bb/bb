@@ -1,23 +1,22 @@
-// A call on the gateway from the page: sent again when its network dropped it, only where the
+// A call on the backend from the page: sent again when it was never answered, only where the
 // backend takes it once by its id.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { runCall } from "../../src/page/calls.ts"
+import { runCall, Unreached } from "../../src/page/calls.ts"
 import type { Viewer } from "../../src/page/viewer.ts"
 
-/** A gateway whose first `drops` answers the page's network loses. */
+/** A backend whose first `drops` answers never came. */
 function gateway(drops: number) {
   const asked: string[] = []
   let left = drops
   const viewer = {
     user: { id: "ada", name: "Ada", email: "ada@example.com" },
-    origin: "http://do.code",
-    call: async (path: string) => {
-      asked.push(path)
+    call: async (op: string) => {
+      asked.push(op)
       if (left > 0) {
         left--
-        throw new TypeError("Failed to fetch")
+        throw new Unreached(op, "Failed to fetch")
       }
-      return Response.json({ ok: true })
+      return { ok: true }
     },
   } satisfies Viewer
   return { viewer, asked }
@@ -41,7 +40,7 @@ describe("a call whose answer never came", () => {
   it("is sent again where it lands once by its id, a message or a new thread", async () => {
     const { viewer, asked } = gateway(2)
     expect(await settle(runCall(viewer, { op: "threads.send", input: { threadId: "t", text: "hi", requestId: "cmd_1" } }))).toEqual({ ok: true })
-    expect(asked).toEqual(Array(3).fill("/api/v1/ops/threads.send"))
+    expect(asked).toEqual(Array(3).fill("threads.send"))
   })
 
   it("is not sent again where it may have been done, nor once the tries are spent", async () => {

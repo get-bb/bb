@@ -1,8 +1,8 @@
-// do-code: the page's one connection, to the server it was loaded from (`@do-code/client`'s
-// connection), as atoms. The server is known once the page knows someone is signed in (a
-// signed-out page connects to nothing); then the connection asks the gateway who is signed in
-// and holds what the page follows for them (`Page.hold`), and tries again, with the same
-// waits as before, whenever the page loses the gateway. What the page says of it ("reconnecting",
+// do-code: the page's one connection, to Do Code's backend through the platform
+// (`@do-code/client`'s connection), as atoms. The backend is known as soon as the page looks:
+// the frame is only ever opened for a signed-in member. Each try asks the backend to answer
+// and holds what the page follows for the person (`Page.hold`), and the connection tries
+// again, with the same waits as before, whenever the page loses the backend. What the page says of it ("reconnecting",
 // "offline", "Can't reach the server") is made from its state here. See
 // DESIGN.md, "The seam".
 import {
@@ -15,11 +15,9 @@ import {
 } from "@do-code/client/connection";
 import { Atom } from "effect/reactivity";
 
-import { readPrimaryEnvironmentTarget } from "../environments/primary/target";
-import { startBackgroundActivityReporter } from "../lib/backgroundActivityReporter";
 import { thisPage } from "../page";
 
-/** The server this page talks to: the one it was served from. */
+/** The server this page talks to: Do Code's backend, through the platform that served it. */
 export interface PageServer {
   readonly label: string;
   readonly httpBaseUrl: string;
@@ -106,20 +104,11 @@ function start() {
   if (started || typeof window === "undefined" || window.location === undefined) return;
   started = true;
   setServer({ isReady: true, server: null });
-  void (async () => {
-    const target = (() => {
-      try {
-        return readPrimaryEnvironmentTarget();
-      } catch {
-        return null;
-      }
-    })();
-    if (target === null) return;
-    const server = { label: LABEL, httpBaseUrl: target.target.httpBaseUrl };
-    setServer({ isReady: true, server });
-    startBackgroundActivityReporter((looking) => thisPage().attend(looking));
-    connect(server);
-  })();
+  // The platform's own address: links the backend gives are on it (the frame's own origin is
+  // opaque, but its address is the platform's).
+  const server = { label: LABEL, httpBaseUrl: window.location.origin };
+  setServer({ isReady: true, server });
+  connect(server);
 }
 
 /** The page's server: whether it is known yet, and where it is. */

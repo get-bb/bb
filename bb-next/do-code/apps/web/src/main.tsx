@@ -7,6 +7,11 @@ import "./index.css";
 
 import { getRouter } from "./router";
 import { AppRoot } from "./AppRoot";
+import { connectFrame } from "./frame";
+
+// do-code: the shell says who is signed in, the workspace and where the app starts (its `init`)
+// before anything of the app is made.
+await connectFrame();
 
 const router = getRouter(createBrowserHistory());
 

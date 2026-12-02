@@ -1,8 +1,8 @@
 /**
  * do-code: the people side of Do Code: the signed-in person's workspaces, every thread of their
  * teams that they may see (whose it is, what they are in it, whether it is private), and who has
- * which thread open. Read from the gateway's own API on this origin and kept current over each
- * team's workspace socket, which is also how this tab says which thread it is looking at.
+ * which thread open. Read from the backend's operations and kept current over the member's
+ * topic.
  *
  * Someone with only a personal workspace makes two requests at boot and nothing more: no
  * socket, no list, and every control this feeds stays undrawn.
@@ -16,6 +16,8 @@
  * per draft would be the other tab's as often as this one's.
  */
 import { useSyncExternalStore } from "react";
+import { thisPage } from "../../../page";
+import { callDoor } from "../../../lib/doCodeCalls";
 import { toastManager } from "~/toasts";
 
 export type PeopleMember = { id: string; name: string; email: string; role: string; image?: string | null };
@@ -115,17 +117,11 @@ export type PeopleRoster = Pick<PeopleState, "ready" | "me" | "workspaces" | "th
 export const teamsOf = (people: Pick<PeopleState, "workspaces">) =>
   people.workspaces.filter((workspace) => workspace.kind === "team");
 
-async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, {
-    credentials: "same-origin",
-    ...init,
-    headers: { accept: "application/json", ...(init?.body ? { "content-type": "application/json" } : {}) },
+/** An operation of the backend by its old door (lib/doCodeCalls.ts), as the person. */
+async function api<T>(path: string, init?: { method?: string; body?: string }): Promise<T> {
+  return callDoor<T>(init?.method ?? "GET", path, {
+    ...(init?.body === undefined ? {} : { body: JSON.parse(init.body) as unknown }),
   });
-  if (!response.ok) {
-    const body = (await response.json().catch(() => ({}))) as { error?: string; message?: string };
-    throw new Error(body.error ?? body.message ?? `Do Code could not do that (status ${response.status}).`);
-  }
-  return (await response.json().catch(() => ({}))) as T;
 }
 const post = <T>(path: string, body: unknown, method = "POST") =>
   api<T>(path, { method, body: JSON.stringify(body) });
@@ -186,68 +182,61 @@ const viewingIn = (workspaceId: string) => {
   return { threadId: thread?.workspaceId === workspaceId ? thread.id : null };
 };
 
+/**
+ * Hear a team's workspace: its events come on the member's topic (thisPage().followWorkspace).
+ * A tab no longer says which thread it has open: nothing carries a tab's word up to the backend
+ * but an operation, and presence is not one yet (the port's platform-needs, "Who is subscribed
+ * to a key").
+ */
 function join(workspaceId: string) {
   let closed = false;
-  let socket: WebSocket | undefined;
+  let stop: (() => void) | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
-  let ping: ReturnType<typeof setInterval> | undefined;
   let delay = 500;
+  const hear = (event: WorkspaceEvent) => {
+    if (event.type === "presence") {
+      set({ presence: new Map(state.presence).set(workspaceId, event.here) });
+    } else if (event.type === "thread") {
+      putThread(event.thread, true);
+      // The event is told to everyone, so it does not say what this person is in the thread.
+      if (state.threads.get(event.thread.id)?.viewer === undefined) void readThread(event.thread.id);
+    } else if (event.type === "thread.viewer") {
+      const known = state.threads.get(event.threadId);
+      if (known === undefined) void readThread(event.threadId);
+      else putThread({ ...known, viewer: event.viewer });
+    } else if (event.type === "thread.deleted") dropThread(event.threadId);
+    // Its people changed: who is in it, a name, a picture.
+    else if (event.type === "changed" && event.name === "workspaces.list") void refreshWorkspaces();
+  };
+  const again = () => {
+    stop = undefined;
+    if (closed) return;
+    retry = setTimeout(dial, delay);
+    delay = Math.min(delay * 2, 15_000);
+  };
   const dial = () => {
     if (closed) return;
-    const url = `${location.origin.replace(/^http/, "ws")}/api/v1/workspaces/${encodeURIComponent(workspaceId)}/socket`;
-    const current = new WebSocket(url);
-    socket = current;
-    current.addEventListener("open", () => {
-      delay = 500;
-      // Whatever was missed while it was closed is in a fresh list.
-      void listTeam(workspaceId).then(() => {
-        if (current.readyState === WebSocket.OPEN) current.send(JSON.stringify(viewingIn(workspaceId)));
+    void thisPage()
+      .followWorkspace(workspaceId, {
+        event: (event) => hear(event as unknown as WorkspaceEvent),
+        closed: again,
+      })
+      .then((stopping) => {
+        if (stopping === undefined) return again();
+        if (closed) return stopping();
+        stop = stopping;
+        delay = 500;
+        // Whatever was missed while it was not followed is in a fresh list.
+        void listTeam(workspaceId);
       });
-      ping = setInterval(() => current.readyState === WebSocket.OPEN && current.send('{"t":"ping"}'), 25_000);
-    });
-    current.addEventListener("message", (message) => {
-      if (typeof message.data !== "string") return;
-      let event: WorkspaceEvent;
-      try {
-        event = JSON.parse(message.data) as WorkspaceEvent;
-      } catch {
-        return;
-      }
-      if (event.type === "presence") {
-        set({ presence: new Map(state.presence).set(workspaceId, event.here) });
-      } else if (event.type === "thread") {
-        putThread(event.thread, true);
-        // The event is told to everyone, so it does not say what this person is in the thread.
-        if (state.threads.get(event.thread.id)?.viewer === undefined) void readThread(event.thread.id);
-      } else if (event.type === "thread.viewer") {
-        const known = state.threads.get(event.threadId);
-        if (known === undefined) void readThread(event.threadId);
-        else putThread({ ...known, viewer: event.viewer });
-      } else if (event.type === "thread.deleted") dropThread(event.threadId);
-      // Its people changed: who is in it, a name, a picture.
-      else if (event.type === "changed" && event.name === "workspaces.list") void refreshWorkspaces();
-    });
-    const ended = () => {
-      if (socket !== current) return;
-      socket = undefined;
-      clearInterval(ping);
-      if (closed) return;
-      retry = setTimeout(dial, delay);
-      delay = Math.min(delay * 2, 15_000);
-    };
-    current.addEventListener("close", ended);
-    current.addEventListener("error", ended);
   };
   dial();
   return {
-    send(update: { threadId: string | null }) {
-      if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(update));
-    },
+    send(_update: { threadId: string | null }) {},
     close() {
       closed = true;
       clearTimeout(retry);
-      clearInterval(ping);
-      socket?.close();
+      stop?.();
     },
   };
 }
@@ -257,11 +246,12 @@ let started: Promise<void> | undefined;
 export function startPeople(): Promise<void> {
   return (started ??= (async () => {
     try {
+      // Who this is, the platform said as it opened the frame.
       const [me, listed] = await Promise.all([
-        api<{ id?: string; name?: string; user?: { id: string; name: string } }>("/api/v1/users/me"),
+        thisPage().signedIn(),
         api<{ workspaces?: PeopleWorkspace[] }>("/api/v1/workspaces"),
       ]);
-      const user = me.user ?? (me.id === undefined ? null : { id: me.id, name: me.name ?? "" });
+      const user = me === undefined ? null : { id: me.id, name: me.name };
       const workspaces = listed.workspaces ?? [];
       const teams = workspaces.filter((workspace) => workspace.kind === "team");
       for (const team of teams) teamIds.add(team.id);
@@ -323,11 +313,10 @@ async function sayPlace(threadId: string, home: NewThreadHome, what: { messageId
   const path = `${threadPath(threadId)}/destination`;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      await api(path, {
-        method: "PUT",
-        body: JSON.stringify({ ...home, ...what }),
-        signal: AbortSignal.timeout(SAY_PLACE_MS),
-      });
+      await Promise.race([
+        api(path, { method: "PUT", body: JSON.stringify({ ...home, ...what }) }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("No answer")), SAY_PLACE_MS)),
+      ]);
       return true;
     } catch {
       // Tried once more; then the send goes on without it.

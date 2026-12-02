@@ -1,12 +1,11 @@
 // The pure parts of the real orchestration: sequences, how a planned call is made, the person's
 // row from the backend's, and commands done once.
-import { encodeSse } from "@do-code/protocol"
 import { describe, expect, it } from "vitest"
-import { CallError, requestOf, runCall, sentenceOf } from "../../src/page/calls.ts"
+import { CallError, runCall, sentenceOf } from "../../src/page/calls.ts"
 import { sequenceClock, type Viewer } from "../../src/page/viewer.ts"
 import { createThreadRows } from "@do-code/client/threadRows"
-import { createPersonHubs } from "../../src/page/hub.ts"
-import type { ThreadSummary } from "@do-code/protocol"
+import { createPersonHubs, type ThreadEvents } from "../../src/page/hub.ts"
+import type { ThreadEvent, ThreadSummary } from "@do-code/protocol"
 import { emptyState, summaryOf, T0, text, THREAD, userMessage } from "./harness.ts"
 
 describe("sequences", () => {
@@ -20,25 +19,61 @@ describe("sequences", () => {
   })
 })
 
+/**
+ * A thread's events as a test says them: `say` hands one to every stream open on the thread,
+ * `open` counts the streams open, and a stream ends when its follower lets go.
+ */
+function stream(first?: ThreadEvent) {
+  const listeners = new Set<(event: ThreadEvent) => void>()
+  const counts = { open: 0 }
+  const events: ThreadEvents = async (_viewer, _threadId, signal) => {
+    counts.open++
+    const held: ThreadEvent[] = first === undefined ? [] : [first]
+    let wake: (() => void) | undefined
+    const hear = (event: ThreadEvent) => {
+      held.push(event)
+      wake?.()
+    }
+    listeners.add(hear)
+    return (async function* () {
+      try {
+        while (!signal.aborted) {
+          while (held.length > 0) yield held.shift()!
+          await new Promise<void>((resolve) => {
+            wake = resolve
+            signal.addEventListener("abort", () => resolve(), { once: true })
+          })
+        }
+      } finally {
+        listeners.delete(hear)
+        counts.open--
+      }
+    })()
+  }
+  return { events, counts, say: (event: ThreadEvent) => void listeners.forEach((hear) => hear(event)), opened: () => listeners.size > 0 }
+}
+
 describe("making a planned call", () => {
-  it("posts an operation's input to its name", () => {
-    const { path, init } = requestOf({
-      op: "threads.queueEdit",
-      input: { threadId: "t", queuedId: "q", text: "x" },
-    })
-    expect(path).toBe("/api/v1/ops/threads.queueEdit")
-    expect(init.method).toBe("POST")
-    expect(JSON.parse(String(init.body))).toEqual({ threadId: "t", queuedId: "q", text: "x" })
+  it("calls the operation by its name with its input", async () => {
+    const made: unknown[] = []
+    const viewer = {
+      call: async (op: string, input: unknown) => {
+        made.push({ op, input })
+        return { ok: true }
+      },
+    } as unknown as Viewer
+    expect(await runCall(viewer, { op: "threads.queueEdit", input: { threadId: "t", queuedId: "q", text: "x" } })).toEqual({ ok: true })
+    expect(made).toEqual([{ op: "threads.queueEdit", input: { threadId: "t", queuedId: "q", text: "x" } }])
   })
 
-  it("turns a refusal into a sentence, the gateway's own when it gave one", async () => {
-    expect(sentenceOf(403, { error: "Only the owner may archive this." })).toBe(
-      "Only the owner may archive this.",
-    )
+  it("turns a refusal into a sentence, the backend's own when it gave one", async () => {
+    expect(sentenceOf(403, "Only the owner may archive this.")).toBe("Only the owner may archive this.")
     expect(sentenceOf(404, undefined)).toMatch(/no longer there/)
-    expect(sentenceOf(500, "<html>")).toMatch(/status 500/)
+    expect(sentenceOf(500, " ")).toMatch(/status 500/)
     const viewer = {
-      call: async () => Response.json({ error: "No such thread" }, { status: 404 }),
+      call: async (op: string) => {
+        throw new CallError(op, 404, "No such thread", "NotFound")
+      },
     } as unknown as Viewer
     const error = await runCall(viewer, { op: "threads.stop", input: {} }).catch(
       (caught: unknown) => caught,
@@ -46,7 +81,7 @@ describe("making a planned call", () => {
     expect(error).toBeInstanceOf(CallError)
     expect((error as CallError).message).toBe("No such thread")
     expect((error as CallError).status).toBe(404)
-    const ok = { call: async () => Response.json({ ok: true }) } as unknown as Viewer
+    const ok = { call: async () => ({ ok: true }) } as unknown as Viewer
     expect(await runCall(ok, { op: "threads.stop", input: {} })).toEqual({ ok: true })
   })
 })
@@ -76,12 +111,11 @@ describe("a thread's modes", () => {
     }
     const viewer = {
       user: { id: "user_1" },
-      call: async (path: string, init?: RequestInit) => {
-        const op = decodeURIComponent(path.split("/").at(-1)!)
-        const input = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>
+      call: async (op: string, input: Record<string, unknown>) => {
         calls.push({ op, input })
         const body = answer(op, input)
-        return body === undefined ? Response.json({ error: "No such thread" }, { status: 404 }) : Response.json(body)
+        if (body === undefined) throw new CallError(op, 404, "No such thread", "NotFound")
+        return body
       },
     } as unknown as Viewer
     // The page's rows, which the front reads its summaries from.
@@ -140,22 +174,19 @@ describe("answering a request", () => {
    */
   const gateway = () => {
     const calls: { op: string; input: Record<string, unknown> }[] = []
-    const frame = new TextEncoder().encode(`data: ${JSON.stringify({ type: "snapshot", state: emptyState() })}\n\n`)
+    const { events } = stream({ type: "snapshot", state: emptyState() })
     const viewer = {
       user: { id: "user_1" },
-      call: async (path: string, init?: RequestInit) => {
-        const op = decodeURIComponent(path.split("/").at(-1)!)
-        if (op === "events") return new Response(new ReadableStream({ start: (controller) => controller.enqueue(frame) }), { headers: { "content-type": "text/event-stream" } })
-        const input = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>
+      call: async (op: string, input: Record<string, unknown>) => {
         calls.push({ op, input })
-        if (op === "workspaces.list") return Response.json({ workspaces: [] })
-        if (op === "threads.list") return Response.json({ threads: input.archived === true ? [] : [summaryOf()] })
-        if (op === "threads.get") return Response.json(summaryOf())
-        if (op === "threads.state") return Response.json({ ...emptyState(), requests: [question] })
-        return Response.json({ ok: true })
+        if (op === "workspaces.list") return { workspaces: [] }
+        if (op === "threads.list") return { threads: input.archived === true ? [] : [summaryOf()] }
+        if (op === "threads.get") return summaryOf()
+        if (op === "threads.state") return { ...emptyState(), requests: [question] }
+        return { ok: true }
       },
     } as unknown as Viewer
-    const backend = createPersonHubs({ pollMs: 60_000, lingerMs: 0 })
+    const backend = createPersonHubs({ pollMs: 60_000, lingerMs: 0, threadEvents: events })
     return { commands: backend.commands(viewer), calls, views: backend.views(viewer) }
   }
 
@@ -182,32 +213,25 @@ describe("a thread nobody follows any more", () => {
   const atRest = () => {
     const mine = { role: "owner", inboxAt: T0, visitedAt: T0, pinnedAt: null, settledAt: null, snoozedUntil: null } as never
     const thread = summaryOf({ id: "thr_rest", viewer: mine })
-    const open = { events: 0, workspaces: 0 }
+    const { events, counts } = stream()
+    const open = {
+      get events() {
+        return counts.open
+      },
+      workspaces: 0,
+    }
     const viewer = {
       user: { id: "user_1" },
-      call: async (path: string, init?: RequestInit) => {
-        if (path.endsWith("/events")) {
-          open.events++
-          const body = new ReadableStream<Uint8Array>({
-            start(controller) {
-              init?.signal?.addEventListener("abort", () => {
-                open.events--
-                controller.error(new Error("aborted"))
-              })
-            },
-          })
-          return new Response(body, { headers: { "content-type": "text/event-stream" } })
-        }
-        const op = decodeURIComponent(path.split("/").at(-1)!)
-        const input = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>
-        if (op === "workspaces.list") return Response.json({ workspaces: [{ id: "ws_1" }] })
-        if (op === "threads.list") return Response.json({ threads: input.archived === true ? [] : [thread] })
-        if (op === "threads.get") return Response.json(thread)
-        return Response.json({ ok: true })
+      call: async (op: string, input: Record<string, unknown>) => {
+        if (op === "workspaces.list") return { workspaces: [{ id: "ws_1" }] }
+        if (op === "threads.list") return { threads: input.archived === true ? [] : [thread] }
+        if (op === "threads.get") return thread
+        return { ok: true }
       },
     } as unknown as Viewer
     const views = createPersonHubs({
       pollMs: 60_000, lingerMs: 0,
+      threadEvents: events,
       followWorkspace: async () => {
         open.workspaces++
         return () => void open.workspaces--
@@ -237,31 +261,20 @@ describe("a message that begins a run", () => {
   const told = async (runBeginsWithinMs?: number) => {
     const mine = { role: "owner", inboxAt: T0, visitedAt: T0, pinnedAt: null, settledAt: null, snoozedUntil: null } as never
     const thread = summaryOf({ id: "thr_send", viewer: mine })
-    let say: (event: unknown) => void = () => {}
-    let opened = false
+    const told = stream()
+    const say = (event: unknown) => told.say(event as ThreadEvent)
     const viewer = {
       user: { id: "user_1" },
-      call: async (path: string, init?: RequestInit) => {
-        if (path.endsWith("/events")) {
-          const body = new ReadableStream<Uint8Array>({
-            start(controller) {
-              say = (event) => controller.enqueue(encodeSse(event))
-              opened = true
-              init?.signal?.addEventListener("abort", () => controller.error(new Error("aborted")))
-            },
-          })
-          return new Response(body, { headers: { "content-type": "text/event-stream" } })
-        }
-        const op = decodeURIComponent(path.split("/").at(-1)!)
-        const input = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>
-        if (op === "workspaces.list") return Response.json({ workspaces: [{ id: "ws_1" }] })
-        if (op === "threads.list") return Response.json({ threads: input.archived === true ? [] : [thread] })
-        if (op === "threads.get") return Response.json(thread)
-        return Response.json({ ok: true })
+      call: async (op: string, input: Record<string, unknown>) => {
+        if (op === "workspaces.list") return { workspaces: [{ id: "ws_1" }] }
+        if (op === "threads.list") return { threads: input.archived === true ? [] : [thread] }
+        if (op === "threads.get") return thread
+        return { ok: true }
       },
     } as unknown as Viewer
     const views = createPersonHubs({
       pollMs: 60_000, lingerMs: 0,
+      threadEvents: told.events,
       followWorkspace: async () => () => {},
       ...(runBeginsWithinMs === undefined ? {} : { runBeginsWithinMs }),
     }).views(viewer)
@@ -278,7 +291,7 @@ describe("a message that begins a run", () => {
       }
       sent.push({ at: performance.now(), projection })
     })
-    await expect.poll(() => opened).toBe(true)
+    await expect.poll(() => told.opened()).toBe(true)
     // A thread at rest with one run that was answered.
     say({
       type: "snapshot",

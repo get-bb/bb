@@ -2,7 +2,7 @@
 // commands and the answers to requests as calls on the gateway. One hub per person reads their
 // threads' summaries from the page's rows (`createThreadRows`). See DESIGN.md, "Translating a
 // thread" and "The sidebar: the page's rows".
-import { readSse, type WorkspaceEvent } from "@do-code/protocol"
+import type { WorkspaceEvent } from "@do-code/protocol"
 import { createThreadRows, type ThreadRows } from "../threadRows.ts"
 import { createThreads, type Threads } from "../thread.ts"
 import type { SentAttachments, Uploads } from "./uploads.ts"
@@ -78,8 +78,8 @@ export type PersonHubsOptions = {
 }
 
 /**
- * A thread's events as this person: the runtime's way (`threadEvents`), else the gateway's
- * event stream over HTTP.
+ * A thread's events as this person, the host's way (`threadEvents`: its topic). Without one
+ * there is no way to follow it, which is said as a status to try again.
  */
 async function eventsOf(
   viewer: Viewer,
@@ -88,12 +88,7 @@ async function eventsOf(
   threadEvents: ThreadEvents | undefined,
 ): Promise<AsyncIterable<ThreadEvent> | { status: number }> {
   if (threadEvents !== undefined) return threadEvents(viewer, threadId, signal)
-  const response = await viewer.call(`/api/v1/threads/${encodeURIComponent(threadId)}/events`, {
-    headers: { accept: "text/event-stream" },
-    signal,
-  })
-  if (!response.ok || response.body === null) return { status: response.status }
-  return readSse<ThreadEvent>(response.body)
+  return { status: 502 }
 }
 
 function createHub(

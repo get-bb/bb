@@ -46,7 +46,7 @@ async function askPreviews(threadId: string): Promise<void> {
   begun.set(threadId, turn);
   askedAt.set(threadId, Date.now());
   const body = await getDoCodeJson<{ previews?: ReadonlyArray<DoCodePreview> }>(
-    `/api/v1/pages/previews/${encodeURIComponent(threadId)}`,
+    `/pages/previews/${encodeURIComponent(threadId)}`,
   );
   // An answer to a question asked before a later one says what was, not what is.
   if (begun.get(threadId) !== turn) return;

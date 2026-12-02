@@ -7,13 +7,30 @@ import { act } from "react";
 import { create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { CallError, Unreached } from "@do-code/client/page";
+
 import { getDoCodeJson } from "./doCodeAsk";
 import { useDoCodePanelTabs } from "./DoCodePanels";
 import { useDoCodePreviews, type DoCodePreview } from "./DoCodePreview";
 
 const FIVE_MINUTES = 5 * 60_000;
-const asked: string[] = [];
+// What the backend was asked, by the operation's old door, and what it answers there: a
+// refusal (a status below 500) is a CallError, anything else not answered an Unreached.
+const backend = vi.hoisted(() => ({
+  asked: [] as string[],
+  answers: {} as Record<string, () => Response>,
+}));
+const asked = backend.asked;
 let answers: Record<string, () => Response>;
+vi.mock("../../lib/doCodeCalls", () => ({
+  callDoor: async (_method: string, path: string) => {
+    backend.asked.push(path);
+    const response = backend.answers[path]?.() ?? Response.json({});
+    if (response.ok) return response.json();
+    if (response.status < 500) throw new CallError(path, response.status, "Refused");
+    throw new Unreached(path, "Not answered");
+  },
+}));
 const preview = (id: string): DoCodePreview => ({
   id,
   title: id,
@@ -35,11 +52,7 @@ const idle = (ms: number) => act(async () => void (await vi.advanceTimersByTimeA
 beforeEach(() => {
   vi.useFakeTimers({ now: 1_000_000 });
   asked.length = 0;
-  answers = {};
-  vi.stubGlobal("fetch", async (path: string) => {
-    asked.push(path);
-    return answers[path]?.() ?? Response.json({});
-  });
+  answers = backend.answers = {};
   // The hooks listen for the window being looked at again; nothing here looks away.
   const events = new EventTarget();
   vi.stubGlobal("document", Object.assign(events, { visibilityState: "visible" }));
@@ -67,7 +80,7 @@ describe("an open thread's previews", () => {
   });
 
   it("are asked for once as the page opens and not again in five minutes of nothing, then once when the thread says they changed", async () => {
-    const path = "/api/v1/pages/previews/t-some";
+    const path = "/pages/previews/t-some";
     answers[path] = () => Response.json({ previews: [preview("a")] });
     await render(<Probe threadId="t-some" mark="one" />);
     await settle();
@@ -94,7 +107,7 @@ describe("an open thread's previews", () => {
   it("are asked for once where the server does not say what the thread tracks", async () => {
     await render(<Probe threadId="t-old" mark={undefined} />);
     await idle(FIVE_MINUTES);
-    expect(asked).toEqual(["/api/v1/pages/previews/t-old"]);
+    expect(asked).toEqual(["/pages/previews/t-old"]);
   });
 });
 
@@ -105,7 +118,7 @@ describe("what is pinned beside an open thread", () => {
     tabs = useDoCodePanelTabs(ref, props.signal);
     return null;
   }
-  const panels = "/api/v1/pages/panels/t-panels";
+  const panels = "/pages/panels/t-panels";
   const panel = (id: string) => ({
     id,
     title: id,

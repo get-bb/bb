@@ -1,10 +1,10 @@
 // Who is signed in, as the page knows them, and their hub: the threads the page follows, the
 // composer's commands and the answers to requests (hub.ts), reached through the page's host
 // (host.ts). `hold` keeps the person's hub while the page's connection is up.
-import type { PageHost, SessionUser } from "./host.ts"
+import type { PageHost } from "./host.ts"
 import type { PersonHubs, Viewer } from "./viewer.ts"
 import { createLooks, type Looks } from "../panels/index.ts"
-import { followWorkspaceBySocket, threadEventsBySocket } from "./sockets.ts"
+import { followWorkspaceByTopic, threadEventsByTopic } from "./topics.ts"
 import { createPersonHubs, type FollowWorkspace, type ThreadEvents } from "./hub.ts"
 import type { ThreadViews } from "./threadViews.ts"
 import type { ThreadCommands } from "./threadCommands.ts"
@@ -15,23 +15,14 @@ import { createUploads } from "./uploads.ts"
 export type SessionOptions = {
   /** The people's hubs. Without them: the deployment's own threads. */
   hubs?: PersonHubs
-  /**
-   * How to hear a workspace's events; see `FollowWorkspace`. Without it: over the host's
-   * sockets, and where the host has none the list is read again every two seconds.
-   */
+  /** How to hear a workspace's events; see `FollowWorkspace`. Without it: the member's topic. */
   followWorkspace?: FollowWorkspace
-  /** How to follow a thread; see `ThreadEvents`. Without it: over the host's sockets. */
+  /** How to follow a thread; see `ThreadEvents`. Without it: the thread's topic. */
   threadEvents?: ThreadEvents
   /** How long the person's hub outlives the page's connection (a test's: none). Default a minute. */
   lingerMs?: number
-  /** Told when the gateway was not reached for the person's list; see `PersonHubsOptions`. */
+  /** Told when the backend was not reached for the person's list; see `PersonHubsOptions`. */
   unreachable?: () => void
-  /**
-   * Who was last signed in here, kept where the page keeps things (index.ts: local storage):
-   * a page loaded while the gateway cannot be reached is answered as that person, and draws
-   * what it kept of their threads, with the client saying the server is not reached.
-   */
-  remember?: { read(): SessionUser | undefined; write(user: SessionUser | undefined): void }
   /** The person's rows as the page keeps them for its sidebar; see `PersonHubsOptions.rows`. */
   rows?: (viewer: Viewer) => ThreadRows
   /** The threads the page follows for its timeline; see `PersonHubsOptions.threads`. */
@@ -40,8 +31,9 @@ export type SessionOptions = {
 
 export type Session = {
   /**
-   * Who is signed in, as the gateway says (`/api/v1/session`); undefined when nobody is. Asked
-   * once and kept, unless `fresh`: then the gateway is asked again, and must answer.
+   * Who is signed in: the member the platform opened the frame for, known from its `init`. With
+   * `fresh`, Do Code's backend must answer for them first (the page's connection asks that of
+   * each try): it rejects when the backend cannot be reached.
    */
   viewer(fresh?: boolean): Promise<Viewer | undefined>
   /**
@@ -60,83 +52,33 @@ export type Session = {
   commands(viewer: Viewer): ThreadCommands
 }
 
-/** Who a browser's session is, or nobody: `{ user: SessionUser | null }` (the gateway's). */
-const SESSION_USER_PATH = "/api/v1/session"
+/**
+ * What the page's connection asks of the backend on each try, to know it answers: the inbox, as
+ * the sidebar reads it. Cheap, and the first thing the page reads anyway.
+ */
+const ANSWERS = { op: "threads.list", input: { scope: "inbox", archived: false } } as const
 
 export function createSession(host: PageHost, options: SessionOptions = {}): Session {
   const looks = createLooks()
   const uploads = createUploads()
-  const followWorkspace =
-    options.followWorkspace ??
-    (host.openSocket === undefined
-      ? undefined
-      : followWorkspaceBySocket({ openSocket: host.openSocket }))
-  const threadEvents =
-    options.threadEvents ??
-    (host.openSocket === undefined ? undefined : threadEventsBySocket({ openSocket: host.openSocket }))
+  const followWorkspace = options.followWorkspace ?? followWorkspaceByTopic(host)
+  const threadEvents = options.threadEvents ?? threadEventsByTopic(host)
   const hubs =
     options.hubs ??
     createPersonHubs({
       looks,
       uploads,
-      ...(followWorkspace === undefined ? {} : { followWorkspace }),
-      ...(threadEvents === undefined ? {} : { threadEvents }),
+      followWorkspace,
+      threadEvents,
       ...(options.lingerMs === undefined ? {} : { lingerMs: options.lingerMs }),
       ...(options.unreachable === undefined ? {} : { unreachable: options.unreachable }),
       ...(options.rows === undefined ? {} : { rows: options.rows }),
       ...(options.threads === undefined ? {} : { threads: options.threads }),
     })
-  const viewerOf = (user: SessionUser): Viewer => ({
-    user,
-    origin: host.origin,
-    call: (path, init) => host.fetch(new Request(new URL(path, host.origin), init)),
-  })
-  /** The gateway as nobody in particular: what asks who is signed in. */
-  const anyone: Pick<Viewer, "origin" | "call"> = viewerOf({ id: "", name: "", email: "" })
-
-  /**
-   * Who is signed in. Signed out is undefined; a gateway that could not say throws. Someone
-   * found is kept for the life of the page: signing in and signing out both load it again.
-   */
-  let found: Viewer | undefined
-  /** The gateway was not reached: `cause` is what the call threw. */
-  class Unreached extends Error {}
-  /** The question in the air, which everyone who asks meanwhile waits for: one, not one each. */
-  let asking: Promise<Viewer | undefined> | undefined
-  const ask = async (): Promise<Viewer | undefined> => {
-    let response: Response
-    try {
-      response = await anyone.call(SESSION_USER_PATH, { headers: { accept: "application/json" } })
-    } catch (error) {
-      throw new Unreached("Do Code was not reached", { cause: error })
-    }
-    if (response.status === 401) return undefined
-    if (!response.ok) throw new Error(`Do Code could not say who is signed in (status ${response.status}).`)
-    const me = ((await response.json()) as { user?: SessionUser | null } | null)?.user
-    if (me === undefined || me === null || typeof me.id !== "string") {
-      options.remember?.write(undefined)
-      return (found = undefined)
-    }
-    const user = { id: me.id, name: me.name, email: me.email, image: me.image ?? null }
-    options.remember?.write(user)
-    if (found?.user.id !== me.id) found = viewerOf(user)
-    return found
-  }
+  const found: Viewer = { user: host.me, call: (op, input) => host.call(op, input) }
   const viewer = async (fresh = false): Promise<Viewer | undefined> => {
-    if (found !== undefined && !fresh) return found
-    asking ??= ask().finally(() => {
-      asking = undefined
-    })
-    try {
-      return await asking
-    } catch (error) {
-      if (!(error instanceof Unreached)) throw error
-      // Not reached. Asked fresh (the page's connection), that is the answer; otherwise whoever was
-      // last signed in here is, so the page draws what it kept.
-      const remembered = fresh ? undefined : options.remember?.read()
-      if (remembered === undefined) throw error.cause
-      return (found = viewerOf(remembered))
-    }
+    if (fresh) await found.call(ANSWERS.op, ANSWERS.input)
+    return found
   }
 
   return {

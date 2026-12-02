@@ -1,0 +1,67 @@
+// The page's host in bb next's frame (bb-next/docs/protocol/4-frames.md): who is signed in and
+// the workspace from the platform's `init`, Do Code's operations by name through app-kit's
+// client, its two topics as app-kit subscriptions (subscribe first, then read; read again on
+// `gone`), and the frame's link to the platform from `onState`. Reconnecting the event
+// connection and renewing the frame's token are app-kit's.
+import { BbError, type Session } from "@bb-next/app-kit/frontend"
+import type { Api } from "@bb-next/app-kit"
+import { CallError, Unreached, sentenceOf } from "./calls.ts"
+import type { PageHost } from "./host.ts"
+
+/** The name of Do Code's API, as its backend declares it in its catalog. */
+export const DO_CODE_API = "app.bb.docode"
+
+/** The platform's words for a call that never reached Do Code's backend. */
+const NOT_REACHED = new Set(["UnknownOperation", "Unavailable", "BackendUnavailable"])
+
+export function frameHost(bb: Session, api: string = DO_CODE_API): PageHost {
+  const client = bb.api<Api>(api as Api["name"])
+  // What the platform said, as the frame loaded, of the operations and topics Do Code's API has
+  // here. Not there at all: the backend is not installed (or not yet), and nothing is reached.
+  const served = bb.workspaces.find((workspace) => workspace.id === bb.home)?.apis[api]
+  const failure = (op: string, error: unknown): Error => {
+    if (!(error instanceof BbError)) return new Unreached(op, "Do Code's server cannot be reached.")
+    if (error.from === "platform" && NOT_REACHED.has(error.name)) {
+      if (served !== undefined && error.name === "UnknownOperation") {
+        // The backend is there, and does not do this (yet).
+        return new CallError(op, 404, "Do Code's server does not do this yet.", error.name)
+      }
+      return new Unreached(
+        op,
+        served === undefined
+          ? "Do Code's server is not running here."
+          : "Do Code's server cannot be reached.",
+      )
+    }
+    return new CallError(op, error.status, sentenceOf(error.status, error.message), error.name)
+  }
+  return {
+    me: { id: bb.me.id, name: bb.me.name, email: bb.me.email, image: null },
+    workspace: bb.home,
+    async call(op, input) {
+      try {
+        return await (client.call as (op: string, input: unknown) => Promise<unknown>)(op, input)
+      } catch (error) {
+        throw failure(op, error)
+      }
+    },
+    async subscribe(topic, key, handlers) {
+      try {
+        return await (
+          client.subscribe as (
+            topic: string,
+            key: string,
+            handler: (event: unknown) => void,
+            options: { onGone: () => void; onRefused: (error: BbError) => void },
+          ) => Promise<() => void>
+        )(topic, key, (event) => handlers.event(event), {
+          onGone: () => handlers.gone(),
+          onRefused: (error) => handlers.refused(failure(topic, error)),
+        })
+      } catch (error) {
+        throw failure(topic, error)
+      }
+    },
+    onState: (listener) => bb.onState(listener),
+  }
+}

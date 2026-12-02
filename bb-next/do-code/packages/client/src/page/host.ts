@@ -1,34 +1,39 @@
-// Where the page runs, reaching the server as the signed-in person does from any page of theirs.
-// Everything the page needs of the server is a gateway operation (`POST /api/v1/ops/<op>`,
-// calls.ts) or one of the gateway's sockets (a workspace's events, a thread's), so its host is
-// those two doors and nothing more. A browser's is `browserHost` (index.ts); a test gives its
-// own. The client imports nothing that runs from @do-code/server and no Node module
-// (`test/portable.test.ts`).
+// Where the page runs: in bb next's frame, reaching Do Code's backend as the signed-in member
+// through the platform. Everything the page needs of the backend is one of its operations, by
+// name, or one of its two topics: the member's (what a workspace's socket said: rows, presence,
+// "ask again") and a thread's (what a thread's socket said, after a snapshot). So the host is
+// those two doors and who is signed in, and nothing more. A frame's is `frameHost` (frame.ts);
+// a test gives its own. The client imports nothing that runs from @do-code/server and no Node
+// module (`test/portable.test.ts`).
 
-/** A WebSocket to the gateway, once it is open: the part of one the page uses. */
-export type GatewaySocket = {
-  send(data: string): void
-  close(code?: number, reason?: string): void
-  addEventListener(type: "message", listener: (event: { data: unknown }) => void): void
-  addEventListener(type: "close" | "error", listener: () => void): void
+/** The signed-in person, as the page knows them: the member the platform opened the frame for. */
+export type SessionUser = { id: string; name: string; email: string; image?: string | null }
+
+/** What a subscription is told: an event, events missed (read again), or its end. */
+export type TopicHandlers = {
+  event(event: unknown): void
+  /** Events were missed (the platform restarted, the frame was away): read the state again. */
+  gone(): void
+  /** The subscription ended for good: access was taken away, or the topic is not there. */
+  refused(error: Error): void
 }
 
 export type PageHost = {
-  /** The deployment's origin: the page's own, where the gateway answers. */
-  origin: string
+  /** Who is signed in: from the platform's `init`, so there is nothing to ask. */
+  me: SessionUser
+  /** The workspace the frame was opened in: the one workspace. */
+  workspace: string
   /**
-   * The gateway, as the signed-in person: a request to `origin` sent with their session (the
-   * page's cookie). Every operation (`/api/v1/ops/<op>`) and every other door under `/api/v1`.
+   * An operation of Do Code's API, by name, as the member: its answer, a `CallError` with the
+   * backend's or the platform's refusal, or an `Unreached` when the backend could not be reached.
    */
-  fetch(request: Request): Promise<Response>
+  call(op: string, input: unknown): Promise<unknown>
   /**
-   * Open a socket to the gateway as the person (`/api/v1/workspaces/:id/socket`,
-   * `/api/v1/threads/:id/socket`): resolves once it is open, or with undefined when it could not
-   * be opened, whatever the reason. Without it the page reads the list again every two seconds
-   * and follows a thread over its event stream (`GET /api/v1/threads/:id/events`).
+   * Subscribe to one of Do Code's topics with its key (`member` and the member's id, `thread`
+   * and a thread's id). Resolves once subscribed, so a read made after it misses nothing, with
+   * what ends it; rejects as `call` does.
    */
-  openSocket?(url: URL): Promise<GatewaySocket | undefined>
+  subscribe(topic: "member" | "thread", key: string, handlers: TopicHandlers): Promise<() => void>
+  /** How the frame's link to the platform stands, told at once and on each change. */
+  onState?(listener: (state: "connecting" | "live" | "reconnecting" | "signed-out") => void): () => void
 }
-
-/** The signed-in person, as the page knows them: who the session is (`GET /api/v1/session`). */
-export type SessionUser = { id: string; name: string; email: string; image?: string | null }

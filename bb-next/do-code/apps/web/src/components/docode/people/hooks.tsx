@@ -1,5 +1,6 @@
 /** do-code: what the app's components ask the people store, one small hook or mark each. */
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { thisPage } from "../../../page";
 import { accessOf, inSidebar, isWatching, peopleState, reportViewing, startPeople, teamsOf, usePeople, type PeopleRoster, type ThreadAccess } from "./store";
 import { threadRowsStore } from "../../../state/threadRows";
 
@@ -22,11 +23,12 @@ let reading: Promise<void> | undefined;
 let wanted = false;
 const asked = new Map<string, number>();
 async function readAuthors(threadId: string) {
-  const response = await fetch(`/api/v1/threads/${encodeURIComponent(threadId)}/state`, { credentials: "same-origin" });
-  if (!response.ok) return;
-  const state = (await response.json()) as {
-    messages?: { id: string; clientId?: string; author?: { id: string; name: string } }[];
-  };
+  const state = (await thisPage()
+    .call("threads.state", { threadId })
+    .catch(() => undefined)) as
+    | { messages?: { id: string; clientId?: string; author?: { id: string; name: string } }[] }
+    | undefined;
+  if (state === undefined) return;
   const next = new Map(authors);
   for (const message of state.messages ?? []) {
     // The web app knows a message it sent by the id it gave it.

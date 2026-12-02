@@ -1,10 +1,10 @@
-// A person's gateway with threads the test keeps, and the page's view of one of them
+// A person's backend with threads the test keeps, and the page's view of one of them
 // (threadViews.ts): what the timeline is drawn from, each time it changes, with when.
-import { encodeSse } from "@do-code/protocol"
+import { CallError } from "../../src/page/calls.ts"
 import type { Viewer } from "../../src/page/viewer.ts"
-import { createPersonHubs, type PersonHubsOptions } from "../../src/page/hub.ts"
+import { createPersonHubs, type PersonHubsOptions, type ThreadEvents } from "../../src/page/hub.ts"
 import type { FollowedThread } from "../../src/page/threadViews.ts"
-import type { ThreadState, ThreadSummary } from "@do-code/protocol"
+import type { ThreadEvent, ThreadState, ThreadSummary } from "@do-code/protocol"
 import { summaryOf, T0 } from "./harness.ts"
 
 export type Gateway = {
@@ -24,24 +24,7 @@ export function openThread(threadId: string, gateway: Gateway = {}) {
   let say: (event: unknown) => void = () => {}
   const viewer = {
     user: { id: "user_1" },
-    origin: "http://do-code.test",
-    call: async (path: string, init?: RequestInit) => {
-      if (path.endsWith("/events")) {
-        open.events++
-        const body = new ReadableStream<Uint8Array>({
-          start(controller) {
-            say = (event) => controller.enqueue(encodeSse(event))
-            if (gateway.state !== undefined) say({ type: "snapshot", state: gateway.state })
-            init?.signal?.addEventListener("abort", () => {
-              open.events--
-              controller.error(new Error("aborted"))
-            })
-          },
-        })
-        return new Response(body, { headers: { "content-type": "text/event-stream" } })
-      }
-      const op = decodeURIComponent(path.split("/").at(-1)!)
-      const input = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>
+    call: async (op: string, input: Record<string, unknown>) => {
       asked.push({ op, input })
       const own = gateway.answer?.(op, input)
       const body =
@@ -56,10 +39,40 @@ export function openThread(threadId: string, gateway: Gateway = {}) {
                 : op === "threads.state"
                   ? gateway.state
                   : { ok: true }
-      return body === undefined ? Response.json({ error: "No such thread" }, { status: 404 }) : Response.json(body)
+      if (body === undefined) throw new CallError(op, 404, "No such thread", "NotFound")
+      return body
     },
   } as unknown as Viewer
-  const backend = createPersonHubs({ pollMs: 60_000, lingerMs: 0, followWorkspace: async () => () => {}, ...gateway.options })
+  // The thread's topic, as the test says it: its state first, then what `say` is given.
+  const threadEvents: ThreadEvents = async (_viewer, _threadId, signal) => {
+    open.events++
+    const held: ThreadEvent[] = gateway.state === undefined ? [] : [{ type: "snapshot", state: gateway.state }]
+    let wake: (() => void) | undefined
+    say = (event) => {
+      held.push(event as ThreadEvent)
+      wake?.()
+    }
+    return (async function* () {
+      try {
+        while (!signal.aborted) {
+          while (held.length > 0) yield held.shift()!
+          await new Promise<void>((resolve) => {
+            wake = resolve
+            signal.addEventListener("abort", () => resolve(), { once: true })
+          })
+        }
+      } finally {
+        open.events--
+      }
+    })()
+  }
+  const backend = createPersonHubs({
+    pollMs: 60_000,
+    lingerMs: 0,
+    followWorkspace: async () => () => {},
+    threadEvents,
+    ...gateway.options,
+  })
   const views = backend.views(viewer)
   const seen: { at: number; thread: FollowedThread }[] = []
   const stop = views.follow(threadId, (thread) => void seen.push({ at: performance.now(), thread }))

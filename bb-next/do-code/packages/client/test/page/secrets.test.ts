@@ -3,9 +3,8 @@
 // carries a value.
 import type { PendingRequest } from "@do-code/protocol"
 import { describe, expect, it } from "vitest"
-import type { Viewer } from "../../src/page/viewer.ts"
 import { createPersonHubs } from "../../src/page/hub.ts"
-import { emptyState, summaryOf, THREAD } from "./harness.ts"
+import { emptyState, fromGateway, summaryOf, THREAD } from "./harness.ts"
 
 const VALUE = "sk-live-8b1e55d0-typed-by-a-person"
 const OTHER = "pw-41c9-second-value"
@@ -26,7 +25,7 @@ function gateway(names: string[], refuse?: { status: number; error: string }) {
   let requests = [pending(names)]
   // What a stream of the thread says: a snapshot from before the request was raised, and no more.
   const behind = new TextEncoder().encode(`data: ${JSON.stringify({ type: "snapshot", state: emptyState() })}\n\n`)
-  const viewer = {
+  const gateway = {
     user: { id: "user_1" },
     call: async (path: string, init?: RequestInit) => {
       const op = decodeURIComponent(path.split("/").at(-1)!)
@@ -43,8 +42,9 @@ function gateway(names: string[], refuse?: { status: number; error: string }) {
       }
       return Response.json({ ok: true })
     },
-  } as unknown as Viewer
-  const backend = createPersonHubs({ pollMs: 60_000, lingerMs: 0 })
+  }
+  const { viewer, threadEvents } = fromGateway(gateway)
+  const backend = createPersonHubs({ pollMs: 60_000, lingerMs: 0, threadEvents })
   const commands = backend.commands(viewer)
   const follow = (listener: (status: string) => void) => backend.views(viewer).follow(THREAD, (thread) => listener(thread.status))
   const run = async (input: unknown): Promise<Outcome> => {

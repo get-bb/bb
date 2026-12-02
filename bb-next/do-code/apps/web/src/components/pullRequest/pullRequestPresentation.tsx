@@ -1,5 +1,4 @@
 import type {
-  PullRequestActor,
   PullRequestCheckStatus,
   PullRequestChecksState,
   PullRequestMergeability,
@@ -18,7 +17,6 @@ import {
   UserRoundIcon,
   UserRoundXIcon,
 } from "~/lib/icons";
-import { useState } from "react";
 
 import { cn } from "~/lib/utils";
 
@@ -199,38 +197,6 @@ const CHECKS_STATE_PRESENTATION = {
 
 export function pullRequestChecksStatePresentation(state: PullRequestChecksState) {
   return CHECKS_STATE_PRESENTATION[state];
-}
-
-export function PullRequestActorAvatar({
-  actor,
-  className,
-}: {
-  actor: PullRequestActor | null;
-  className?: string;
-}) {
-  const login = actor?.login ?? "ghost";
-  const avatarUrl = actor?.avatarUrl ?? null;
-  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
-  return avatarUrl === null || failedAvatarUrl === avatarUrl ? (
-    <span
-      aria-hidden
-      className={cn(
-        "flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-3xs font-medium text-muted-foreground",
-        className,
-      )}
-    >
-      {login.slice(0, 1).toUpperCase()}
-    </span>
-  ) : (
-    <img
-      aria-hidden
-      alt=""
-      src={avatarUrl}
-      loading="lazy"
-      className={cn("size-4 shrink-0 rounded-full bg-muted object-cover", className)}
-      onError={() => setFailedAvatarUrl(avatarUrl)}
-    />
-  );
 }
 
 export function PullRequestDiffStat({
