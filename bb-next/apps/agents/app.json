@@ -1,0 +1,7 @@
+{
+  "id": "agents",
+  "name": "Agents",
+  "backend": { "start": "node src/main.ts" },
+  "api": "api.json",
+  "uses": ["app.bb.agents"]
+}
