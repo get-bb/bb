@@ -41,7 +41,6 @@ export const PROVIDER_MODEL_CATALOG_PUSH_COALESCE_MS = 250;
 export const PROVIDER_MODEL_CATALOG_MEMORY_ENTRY_LIMIT = 256;
 const FRESH_MS = 60_000;
 const FAILURE_TTL_MS = 30_000;
-const UNKNOWN_REASONING_RECHECK_MS = FRESH_MS;
 const FAILURE_DETAIL_MAX_LENGTH = 300;
 const PREWARM_MIN_AGE_MS = 4 * 60 * 60_000;
 const WORKSPACE_ROW_RETENTION_MS = 7 * 24 * 60 * 60_000;
@@ -661,7 +660,6 @@ export function createProviderModelCatalogStore(options: {
     entry.selectedModels.set(selectedModel, refresh);
     refresh.promise = (async () => {
       let answered = false;
-      let discoveredKnown = false;
       try {
         const result = await callHostOnlineRpc(deps, {
           hostId: entry.key.hostId,
@@ -692,7 +690,6 @@ export function createProviderModelCatalogStore(options: {
             candidate.model === selectedModel &&
             candidate.reasoningDiscovery === "known",
         );
-        discoveredKnown = discovered.length > 0;
         const current = [
           ...entry.good.models,
           ...entry.good.selectedOnlyModels,
@@ -726,10 +723,9 @@ export function createProviderModelCatalogStore(options: {
           "Selected model reasoning discovery failed",
         );
       } finally {
-        refresh.expiresAt = discoveredKnown
+        refresh.expiresAt = answered
           ? Infinity
-          : options.now() +
-            (answered ? UNKNOWN_REASONING_RECHECK_MS : FAILURE_TTL_MS);
+          : options.now() + FAILURE_TTL_MS;
       }
     })();
     return refresh.promise;

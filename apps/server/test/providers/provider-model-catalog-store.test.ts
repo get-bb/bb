@@ -403,43 +403,34 @@ describe("provider model catalog store", () => {
     });
   });
 
-  it("re-probes a model that remained unknown after a probe once the recheck interval passes", async () => {
+  it("probes a model again after its reasoning probe failed", async () => {
     await withTestHarness(async (harness) => {
-      const host = setupCatalogHost(harness, {
-        id: "host-answered-unknown-recheck",
-      });
+      const host = setupCatalogHost(harness, { id: "host-probe-failed" });
       const unknown = modelList("a").map((model) => ({
         ...model,
         reasoningDiscovery: "unknown" as const,
         supportedReasoningEfforts: [],
       }));
-      host.setAnswer(() => catalogAnswer(unknown));
+      let probeFails = true;
+      host.setAnswer((command) =>
+        command.selectedModel === undefined
+          ? catalogAnswer(unknown)
+          : probeFails
+            ? errorAnswer("command_failed")
+            : catalogAnswer(modelList("a")),
+      );
+      const probes = () =>
+        host.listRequests().filter((command) => command.selectedModel === "a");
       await host.read("codex");
       await host.read("codex", undefined, "a");
-      expect(host.listRequests()).toHaveLength(2);
-      host.clock.now += 31 * SECOND;
+      probeFails = false;
+      host.clock.now += 10 * SECOND;
       await host.read("codex", undefined, "a");
-      expect(host.listRequests()).toHaveLength(2);
-      host.clock.now += MINUTE;
-      host.setAnswer((command) =>
-        catalogAnswer(command.selectedModel ? modelList("a") : unknown),
-      );
+      expect(probes()).toHaveLength(1);
+      host.clock.now += 21 * SECOND;
       const recovered = await host.read("codex", undefined, "a");
       expect(recovered.models[0]?.reasoningDiscovery).toBe("known");
-      expect(
-        recovered.models[0]?.supportedReasoningEfforts.length,
-      ).toBeGreaterThan(0);
-      await settleTimers();
-      host.clock.now += 2 * MINUTE;
-      const requestCountAfterRecovery = host.listRequests().length;
-      await host.read("codex", undefined, "a");
-      await settleTimers();
-      expect(
-        host
-          .listRequests()
-          .slice(requestCountAfterRecovery)
-          .filter((command) => command.selectedModel === "a"),
-      ).toEqual([]);
+      expect(probes()).toHaveLength(2);
     });
   });
 
