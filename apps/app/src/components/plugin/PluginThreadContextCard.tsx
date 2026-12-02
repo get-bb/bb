@@ -29,7 +29,6 @@ import {
 import { withLocalStorage } from "@/lib/browser-storage";
 import {
   createSyncedPreferenceAtom,
-  syncedPreferenceKnownAtom,
   type LastKnownPreferenceStore,
 } from "@/lib/ui-preferences/synced-preference-atom";
 import { InfoSectionHeading } from "@/components/secondary-panel/info/info-list";
@@ -81,7 +80,6 @@ export const threadContextCardPinnedAtom = createSyncedPreferenceAtom(
   "threadContextCard.pinned",
   pinnedLastKnown,
 );
-const pinnedKnownAtom = syncedPreferenceKnownAtom("threadContextCard.pinned");
 
 interface ThreadCardChoice {
   threadId: string;
@@ -234,9 +232,8 @@ export function WithoutThreadContextCard({
 
 function useCardShown(state: ThreadContextCardPaneState | null): boolean {
   const pinned = useAtomValue(threadContextCardPinnedAtom);
-  const pinnedKnown = useAtomValue(pinnedKnownAtom);
   if (state === null) return false;
-  return state.threadChoice ?? (pinnedKnown && pinned);
+  return state.threadChoice ?? pinned;
 }
 
 export function useThreadContextCardTranscriptCenteredMinWidth():
@@ -408,7 +405,7 @@ export function ThreadContextCard() {
           data-thread-context-card=""
           hidden={!shown}
           className={cn(
-            "pointer-events-auto max-h-[min(36rem,calc(100cqh-1.5rem))] w-72 shrink-0",
+            "pointer-events-auto max-h-[min(36rem,calc(100%-0.75rem))] w-72 shrink-0",
             CARD_CLASS,
           )}
         >

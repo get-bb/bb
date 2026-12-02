@@ -702,11 +702,11 @@ export function ThreadScreen({
               scrollOverlay={
                 <div
                   data-thread-scroll-overlay=""
-                  className="@container-size flex min-h-0 w-full flex-1 flex-col items-end"
+                  className="flex min-h-0 w-full flex-1 flex-col items-end"
                 >
                   <div
                     data-thread-context-card-slot=""
-                    className="flex w-full flex-1 basis-0 flex-col items-end"
+                    className="flex min-h-0 w-full flex-1 basis-0 flex-col items-end"
                   >
                     <ThreadContextCard />
                   </div>

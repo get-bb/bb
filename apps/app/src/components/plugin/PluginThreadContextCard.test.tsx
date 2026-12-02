@@ -26,7 +26,6 @@ import {
 import { CORE_PLUGIN_ID, defaultUiPreferences } from "@bb/domain";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import { registerLazyPart } from "@/lib/lazy-parts";
-import { syncedPreferenceKnownAtom } from "@/lib/ui-preferences/synced-preference-atom";
 import {
   reconcileUiPreferences,
   resetUiPreferencesSyncForTest,
@@ -134,10 +133,8 @@ function renderPane({
   paneWidth = 1600,
   threadIds = ["thr_1"],
   core = CORE,
-  pinKnown = true,
 }: {
   store?: ReturnType<typeof createStore>;
-  pinKnown?: boolean;
   enabled?: boolean;
   paneWidth?: number;
   threadIds?: readonly string[];
@@ -146,7 +143,6 @@ function renderPane({
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(
     paneWidth,
   );
-  if (pinKnown) store.set(PIN_KNOWN, true);
   return render(
     <JotaiProvider store={store}>
       <TooltipProvider>
@@ -174,8 +170,6 @@ function renderPane({
     </JotaiProvider>,
   );
 }
-
-const PIN_KNOWN = syncedPreferenceKnownAtom("threadContextCard.pinned");
 
 function prefsWithPinned(pinned: boolean): UiPreferencesResponse {
   const preferences = Object.fromEntries(
@@ -419,19 +413,41 @@ describe("thread context card", () => {
     expect(shownCards()).toBe(0);
   });
 
-  it("reserves nothing until the saved pin is known, so a late unpinned preference moves nothing", () => {
+  it("lays out for the shipped default with no saved pin, so a late default moves nothing and a late unpin is cached", () => {
     const store = createStore();
-    const queryClient = new QueryClient();
-    startUiPreferencesSync({ queryClient, store });
-    renderPane({ store, paneWidth: 1200, pinKnown: false });
-    expect(centeredMinWidths()).toEqual(["none"]);
-    expect(shownCards()).toBe(0);
+    startUiPreferencesSync({ queryClient: new QueryClient(), store });
+    renderPane({ store, paneWidth: 1200, core: coreItems(Empty, Empty) });
+    expect(centeredMinWidths()).toEqual(["1384"]);
+
+    act(() => reconcileUiPreferences(prefsWithPinned(true)));
+    expect(centeredMinWidths()).toEqual(["1384"]);
+    expect(window.localStorage.getItem("bb.threadContextCard.pinned")).toBe(
+      "true",
+    );
 
     act(() => reconcileUiPreferences(prefsWithPinned(false)));
     expect(centeredMinWidths()).toEqual(["none"]);
-    expect(shownCards()).toBe(0);
     expect(window.localStorage.getItem("bb.threadContextCard.pinned")).toBe(
       "false",
+    );
+  });
+
+  it("shows a pinned card at once when the user pins before the server answers", () => {
+    window.localStorage.setItem("bb.threadContextCard.pinned", "false");
+    const store = createStore();
+    renderPane({ store, paneWidth: 1200 });
+    expect(shownCards()).toBe(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Pin thread context" }));
+    expect(shownCards()).toBe(1);
+    expect(centeredMinWidths()).toEqual(["1384"]);
+    expect(
+      screen
+        .getByRole("button", { name: "Unpin thread context" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(window.localStorage.getItem("bb.threadContextCard.pinned")).toBe(
+      "true",
     );
   });
 
@@ -440,7 +456,7 @@ describe("thread context card", () => {
     const store = createStore();
     const queryClient = new QueryClient();
     startUiPreferencesSync({ queryClient, store });
-    renderPane({ store, paneWidth: 1200, pinKnown: false });
+    renderPane({ store, paneWidth: 1200 });
     expect(centeredMinWidths()).toEqual(["1384"]);
 
     act(() => reconcileUiPreferences(prefsWithPinned(true)));
@@ -451,7 +467,7 @@ describe("thread context card", () => {
     window.localStorage.setItem("bb.threadContextCard.pinned", "false");
     const reloaded = createStore();
     startUiPreferencesSync({ queryClient: new QueryClient(), store: reloaded });
-    renderPane({ store: reloaded, paneWidth: 1200, pinKnown: false });
+    renderPane({ store: reloaded, paneWidth: 1200 });
     expect(centeredMinWidths()).toEqual(["none"]);
     act(() => reconcileUiPreferences(prefsWithPinned(false)));
     expect(centeredMinWidths()).toEqual(["none"]);
@@ -460,7 +476,7 @@ describe("thread context card", () => {
   it("remembers a default pin answered by the server for the next load", () => {
     const store = createStore();
     startUiPreferencesSync({ queryClient: new QueryClient(), store });
-    renderPane({ store, paneWidth: 1200, pinKnown: false });
+    renderPane({ store, paneWidth: 1200 });
     const defaults = prefsWithPinned(true);
     act(() =>
       reconcileUiPreferences({
@@ -474,7 +490,7 @@ describe("thread context card", () => {
     cleanup();
     resetUiPreferencesSyncForTest();
 
-    renderPane({ store: createStore(), paneWidth: 1200, pinKnown: false });
+    renderPane({ store: createStore(), paneWidth: 1200 });
     expect(centeredMinWidths()).toEqual(["1384"]);
   });
 
