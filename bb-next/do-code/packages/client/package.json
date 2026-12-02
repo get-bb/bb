@@ -27,7 +27,7 @@
     "./page/*": "./src/page/*.ts"
   },
   "scripts": {
-    "check": "tsrs --noEmit",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {

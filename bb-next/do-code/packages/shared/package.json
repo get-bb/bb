@@ -241,29 +241,30 @@
     }
   },
   "scripts": {
-    "typecheck": "tsrs --noEmit",
-    "test": "vp test run --config ../../vite.shared.config.ts --dir ."
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vp test run"
   },
   "dependencies": {
-    "effect": "catalog:",
-    "mdast-util-directive": "catalog:",
+    "effect": "catalog:web",
+    "mdast-util-directive": "catalog:web",
     "mdast-util-to-hast": "^13.2.2",
-    "micromark-extension-directive": "catalog:",
-    "micromark-util-character": "catalog:",
-    "rehype-raw": "catalog:",
-    "rehype-sanitize": "catalog:",
-    "remark-breaks": "catalog:",
-    "remark-gfm": "catalog:",
+    "micromark-extension-directive": "catalog:web",
+    "micromark-util-character": "catalog:web",
+    "rehype-raw": "catalog:web",
+    "rehype-sanitize": "catalog:web",
+    "remark-breaks": "catalog:web",
+    "remark-gfm": "catalog:web",
     "remark-math": "6.0.0",
-    "remark-parse": "catalog:",
-    "remark-rehype": "catalog:",
-    "unified": "catalog:"
+    "remark-parse": "catalog:web",
+    "remark-rehype": "catalog:web",
+    "unified": "catalog:web"
   },
   "devDependencies": {
-    "@effect/vitest": "catalog:",
+    "@effect/vitest": "catalog:web",
     "@types/mdast": "^4.0.4",
-    "@types/node": "catalog:",
-    "micromark-util-types": "catalog:",
-    "vite-plus": "catalog:"
+    "@types/node": "catalog:web",
+    "micromark-util-types": "catalog:web",
+    "typescript": "catalog:backend",
+    "vite-plus": "catalog:web"
   }
 }

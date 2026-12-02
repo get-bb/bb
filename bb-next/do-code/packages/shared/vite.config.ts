@@ -5,7 +5,7 @@ import * as NodeURL from "node:url";
 export default defineConfig({
   resolve: {
     alias: {
-      "~": NodeURL.fileURLToPath(new URL("./apps/web/src", import.meta.url)),
+      "~": NodeURL.fileURLToPath(new URL("../../apps/web/src", import.meta.url)),
     },
   },
   test: {
@@ -21,7 +21,7 @@ export default defineConfig({
     testTimeout: 60_000,
     setupFiles: [
       NodeURL.fileURLToPath(
-        new URL("./packages/shared/src/testing/longTempDir.ts", import.meta.url),
+        new URL("./src/testing/longTempDir.ts", import.meta.url),
       ),
     ],
   },

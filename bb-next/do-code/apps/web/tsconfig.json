@@ -18,7 +18,7 @@
     "vite.config.ts",
     "test",
     "scripts/warm-dep-cache.ts",
-    "../../scripts/lib/repo-env.ts",
-    "../../scripts/lib/third-party-licenses.ts"
+    "scripts/lib/repo-env.ts",
+    "scripts/lib/third-party-licenses.ts"
   ]
 }

@@ -17,8 +17,8 @@ import {
   DEV_PROXIED_PATH_PREFIXES,
 } from "@do-code/shared/devProxy";
 
-import { loadRepoEnv } from "../../scripts/lib/repo-env";
-import { thirdPartyLicensesPlugin } from "../../scripts/lib/third-party-licenses";
+import { loadRepoEnv } from "./scripts/lib/repo-env";
+import { thirdPartyLicensesPlugin } from "./scripts/lib/third-party-licenses";
 import { tailwindPlugins } from "./vite/tailwind";
 import { warmBundledDevPlugin } from "./vite/warmBundledDev";
 

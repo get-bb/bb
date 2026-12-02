@@ -6,9 +6,8 @@ import * as NodeUtil from "node:util";
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
-const REPO_ROOT = NodePath.dirname(
-  NodePath.dirname(NodePath.dirname(NodeURL.fileURLToPath(import.meta.url))),
-);
+// do-code/, five folders up from apps/web/scripts/lib/repo-env.ts.
+const REPO_ROOT = NodePath.resolve(NodeURL.fileURLToPath(import.meta.url), "../../../../..");
 
 /** The process env over the repository's `.env.local` over its `.env`. */
 export function loadRepoEnv({

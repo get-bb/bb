@@ -5,9 +5,7 @@
     "dist/",
     "do-code/apps/web/",
     "do-code/packages/client/",
-    "do-code/packages/shared/",
-    "do-code/scripts/",
-    "do-code/vite.shared.config.ts"
+    "do-code/packages/shared/"
   ],
   "overrides": [
     {

@@ -5,7 +5,6 @@
 import { readdirSync, readFileSync } from "node:fs"
 import { builtinModules } from "node:module"
 import { join, relative, resolve } from "node:path"
-import ts from "typescript"
 import { describe, expect, it } from "vitest"
 
 const SRC = resolve(import.meta.dirname, "../src")
@@ -19,44 +18,31 @@ const files = (dir: string): string[] =>
         : [],
   )
 
-/** What a file imports: every module it names, and whether it is for types alone. */
+/**
+ * What a file imports: every module it names, and whether it is for types alone. Read from the
+ * text (TypeScript 7, bb next's, has no parser in JavaScript): static imports and re-exports at
+ * the start of a line, and `import("...")`.
+ */
 function imports(path: string): { name: string; typeOnly: boolean }[] {
-  const source = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true)
+  const text = readFileSync(path, "utf8")
   const found: { name: string; typeOnly: boolean }[] = []
-  const visit = (node: ts.Node) => {
-    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
-      const clause = node.importClause
-      const typeOnly =
-        clause !== undefined &&
-        (clause.isTypeOnly ||
-          (clause.name === undefined &&
-            clause.namedBindings !== undefined &&
-            ts.isNamedImports(clause.namedBindings) &&
-            clause.namedBindings.elements.length > 0 &&
-            clause.namedBindings.elements.every((element) => element.isTypeOnly)))
-      found.push({ name: node.moduleSpecifier.text, typeOnly })
-    } else if (
-      ts.isExportDeclaration(node) &&
-      node.moduleSpecifier !== undefined &&
-      ts.isStringLiteral(node.moduleSpecifier)
-    ) {
-      const typeOnly =
-        node.isTypeOnly ||
-        (node.exportClause !== undefined &&
-          ts.isNamedExports(node.exportClause) &&
-          node.exportClause.elements.every((element) => element.isTypeOnly))
-      found.push({ name: node.moduleSpecifier.text, typeOnly })
-    } else if (
-      ts.isCallExpression(node) &&
-      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
-      node.arguments[0] !== undefined &&
-      ts.isStringLiteral(node.arguments[0])
-    ) {
-      found.push({ name: node.arguments[0].text, typeOnly: false })
-    }
-    ts.forEachChild(node, visit)
+  const statement = /^(?:import|export)\s+(type\s+)?([^;]*?)\s*from\s*["']([^"']+)["']/gm
+  for (const [, type, clause = "", name = ""] of text.matchAll(statement)) {
+    const named = /^\{([^}]*)\}$/.exec(clause.trim())?.[1]
+    const elements = (named ?? "").split(",").map((element) => element.trim()).filter(Boolean)
+    const typeOnly =
+      type !== undefined ||
+      (named !== undefined &&
+        elements.length > 0 &&
+        elements.every((element) => element.startsWith("type ")))
+    found.push({ name, typeOnly })
   }
-  visit(source)
+  for (const [, name = ""] of text.matchAll(/^import\s*["']([^"']+)["']/gm)) {
+    found.push({ name, typeOnly: false })
+  }
+  for (const [, name = ""] of text.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g)) {
+    found.push({ name, typeOnly: false })
+  }
   return found
 }
 
