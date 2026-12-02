@@ -7,7 +7,10 @@ import { defineApi, mutation, query, s, topic } from "@bb-next/app-kit";
 const id = s.string();
 /** ISO 8601. */
 const time = s.string();
-/** Made by the client, so that a retry lands once. */
+/**
+ * Made by the client, so that a retry lands once. Used again with other input, it is
+ * `RequestIdReused`.
+ */
 const requestId = s.string({ minLength: 8, maxLength: 100 });
 
 const person = s.object({ id, name: s.string() });
@@ -35,6 +38,8 @@ export const message = s.object({
   ),
   text: s.string(),
   state: s.enum(["writing", "done", "failed"]),
+  /** A member's message: the `requestId` it was sent with, so its sender can match it. */
+  requestId: s.optional(requestId),
   /** Goes up by one every time the message changes. */
   rev: s.integer({ minimum: 1 }),
   createdAt: time,
@@ -77,6 +82,7 @@ export const agentsApi = defineApi({
       permission: "write",
       input: s.object({ title: s.optional(s.string({ maxLength: 200 })), requestId }),
       output: thread,
+      errors: ["RequestIdReused"],
     }),
     "messages.send": mutation({
       permission: "write",
@@ -86,7 +92,7 @@ export const agentsApi = defineApi({
         requestId,
       }),
       output: s.object({ message }),
-      errors: ["UnknownThread"],
+      errors: ["UnknownThread", "RequestIdReused"],
     }),
   },
   topics: {
@@ -96,11 +102,17 @@ export const agentsApi = defineApi({
       events: {
         /**
          * A message is new, or changed as a whole. `cut` is set when its text was too long for one
-         * event and has been shortened: read the message again.
+         * event and has been shortened: read the message again, and take its text even if its
+         * `rev` is the same.
          */
         message: s.object({ message, cut: s.optional(s.boolean()) }),
-        /** `text` was added to the end of message `id`, which is now at `rev`. */
-        text: s.object({ id, rev: s.integer({ minimum: 1 }), text: s.string() }),
+        /** `text` was added to the end of message `id` (at `seq`), which is now at `rev`. */
+        text: s.object({
+          id,
+          seq: s.integer({ minimum: 1 }),
+          rev: s.integer({ minimum: 1 }),
+          text: s.string(),
+        }),
       },
     }),
     threads: topic({
