@@ -3,8 +3,10 @@
  * environment on a free port, waits for `GET /bb/health`, starts it again when it exits (waiting
  * longer after each quick failure), and prefixes its output with the app's id.
  *
- * Each backend runs under supervise.ts, which ends the backend's whole process group when the
- * platform stops it or when the platform dies, however it dies.
+ * Each backend runs under supervise.ts, which ends the backend and all it started when the
+ * platform stops it or when the platform dies, however it dies. The supervisor leads the process
+ * group they all run in, so the platform knows the group from the start and kills it itself
+ * whenever the supervisor stops answering or is gone.
  */
 import { Context, Effect, Layer } from "effect";
 import { type ChildProcess, spawn } from "node:child_process";
@@ -51,6 +53,7 @@ export class Backends extends Context.Service<Backends, BackendsShape>()("bb-nex
       const db = yield* Db;
       const workspace = db.get<{ id: string }>("select id from workspace")!.id;
       const taken = new Set<number>();
+      const installed = apps.all.map((app) => app.id);
       const backends = yield* Effect.acquireRelease(
         Effect.sync(() =>
           apps.all
@@ -59,7 +62,7 @@ export class Backends extends Context.Service<Backends, BackendsShape>()("bb-nex
               const dataDir = join(settings.dataDir, "apps", app.id);
               privateDir(join(settings.dataDir, "apps"));
               mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-              const backend = new Backend(app, taken, settings.port, {
+              const backend = new Backend(app, taken, settings.port, installed, {
                 BB_APP: app.id,
                 BB_WORKSPACE: workspace,
                 BB_PLATFORM_URL: settings.loopbackUrl,
@@ -128,12 +131,21 @@ class Backend {
   readonly app: App;
   private readonly taken: Set<number>;
   private readonly platformPort: number;
+  /** Every installed app's id: another app's own variables are not this one's. */
+  private readonly installed: ReadonlyArray<string>;
   private readonly env: Record<string, string>;
 
-  constructor(app: App, taken: Set<number>, platformPort: number, env: Record<string, string>) {
+  constructor(
+    app: App,
+    taken: Set<number>,
+    platformPort: number,
+    installed: ReadonlyArray<string>,
+    env: Record<string, string>,
+  ) {
     this.app = app;
     this.taken = taken;
     this.platformPort = platformPort;
+    this.installed = installed;
     this.env = env;
   }
 
@@ -158,12 +170,17 @@ class Backend {
       {
         cwd: this.app.dir,
         // Only what page 2 allows of the platform's own environment.
-        env: backendEnvironment(process.env, this.app.id, this.app.backend!.env, {
-          ...this.env,
-          PORT: String(port),
-          BB_APP_TOKEN: appToken,
-        }),
+        env: backendEnvironment(
+          process.env,
+          this.app.id,
+          this.app.backend!.env,
+          { ...this.env, PORT: String(port), BB_APP_TOKEN: appToken },
+          this.installed,
+        ),
         stdio: ["pipe", "pipe", "pipe"],
+        // The supervisor leads a process group of its own, which the backend joins: its id is
+        // the supervisor's, known now, before the backend runs.
+        detached: true,
       },
     );
     this.child = child;
@@ -173,6 +190,9 @@ class Backend {
     const gone = (code: number | null) => {
       if (exited) return;
       exited = true;
+      // The supervisor is gone, however it went: nothing it ran outlives it, and the backend is
+      // never started again beside an earlier one.
+      killGroup(child);
       this.readyPort = undefined;
       if (this.appToken === appToken) this.appToken = undefined;
       this.taken.delete(port);
@@ -233,7 +253,8 @@ class Backend {
     await new Promise<void>((resolve) => {
       const grace = this.app.backend!.stopSeconds * 1000 + 2000;
       const now = setTimeout(() => child.stdin?.write("now\n"), grace);
-      const force = setTimeout(() => child.kill("SIGKILL"), grace + 1000);
+      // The supervisor did not end the group in time (it is wedged, say): the group itself.
+      const force = setTimeout(() => killGroup(child), grace + 1000);
       child.once("exit", () => {
         clearTimeout(now);
         clearTimeout(force);
@@ -243,6 +264,19 @@ class Backend {
     });
   }
 }
+
+/**
+ * The last resort: the supervisor's whole group, the supervisor too, at once. Its id stays the
+ * group's while anything is in it, even once the supervisor has exited.
+ */
+const killGroup = (child: ChildProcess) => {
+  if (child.pid === undefined) return;
+  try {
+    process.kill(-child.pid, "SIGKILL");
+  } catch {
+    // Nothing is left in it.
+  }
+};
 
 const log = (id: string, line: string) => process.stdout.write(`[${id}] ${line}\n`);
 

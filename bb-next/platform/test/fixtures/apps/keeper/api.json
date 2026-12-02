@@ -129,19 +129,39 @@
       "input": {
         "type": "object",
         "properties": {
-          "delayMs": {
-            "type": "integer"
-          },
           "fail": {
+            "type": "boolean"
+          },
+          "hold": {
             "type": "boolean"
           }
         },
-        "required": ["delayMs", "fail"]
+        "required": ["fail", "hold"]
       },
       "output": {
         "type": "object",
         "properties": {},
         "required": []
+      },
+      "errors": []
+    },
+    "release": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "released": {
+            "type": "integer"
+          }
+        },
+        "required": ["released"]
       },
       "errors": []
     }

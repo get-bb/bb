@@ -25,10 +25,36 @@ import {
 import { Keys } from "../keys.ts";
 import { Hub } from "../live/hub.ts";
 import { validate } from "../schema.ts";
-import { answer, header, isObject, maxCallBytes, readJson } from "./common.ts";
+import { answer, header, isObject, maxCallBytes, readJson, readJsonBytes } from "./common.ts";
 
 /** How long a backend has to say whether a member may subscribe to a key. */
 export const askMs = 5000;
+/** How much of a backend's answer to that is read: enough for a refusal's message. */
+const refusalBytes = 16 * 1024;
+
+/**
+ * The start of a response's body, at most `limit` bytes kept; the rest is not read. Reading
+ * stops when the response's own signal does (the ask's time is up): what came is what there is.
+ */
+const readSome = async (response: Response, limit: number) => {
+  if (response.body === null) return "";
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (size < limit) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value.subarray(0, limit - size));
+      size += Math.min(value.length, limit - size);
+    }
+  } catch {
+    // Stopped: what came is what there is.
+  } finally {
+    void reader.cancel().catch(() => undefined);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
+};
 
 const cors = {
   "access-control-allow-origin": "*",
@@ -74,7 +100,10 @@ export const ApiRoutes = HttpRouter.use((router) =>
         // 4 and 5: the calling app may use it, and the member has its permission.
         yield* check(callers.mayUse(caller, server, op, `${apiName}/${operation}`));
         // 6: the body is JSON, no larger than the operation allows, and fits the input schema.
-        const input = yield* readJson(request, op.maxInputBytes ?? maxCallBytes);
+        const { value: input, bytes } = yield* readJsonBytes(
+          request,
+          op.maxInputBytes ?? maxCallBytes,
+        );
         const problem = validate(op.input, input, server.api.$defs);
         if (problem !== undefined) return yield* invalidInput(problem);
         // Access again, now that the body has arrived: a slow body must not outlive a removal.
@@ -86,7 +115,8 @@ export const ApiRoutes = HttpRouter.use((router) =>
         if (port === undefined) {
           return yield* backendUnavailable(`${server.name} is not running right now.`);
         }
-        return yield* forward(port, server, op.errors, operation, input, {
+        // The bytes that were checked, as they came: written again, they could be larger.
+        return yield* forward(port, server, op.errors, operation, bytes, {
           token: callers.callerToken(server, caller, `${apiName}/${operation}`),
         });
       });
@@ -97,7 +127,7 @@ export const ApiRoutes = HttpRouter.use((router) =>
       server: App,
       declared: ReadonlyArray<string>,
       operation: string,
-      input: unknown,
+      input: Uint8Array<ArrayBuffer>,
       { token }: { token: string },
     ): Effect.Effect<HttpServerResponse.HttpServerResponse, Refused> =>
       Effect.gen(function* () {
@@ -106,7 +136,7 @@ export const ApiRoutes = HttpRouter.use((router) =>
             const response = await fetch(`http://127.0.0.1:${port}/bb/op/${operation}`, {
               method: "POST",
               headers: { "bb-caller": token, "content-type": "application/json" },
-              body: JSON.stringify(input),
+              body: input,
               signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]),
               // A redirect is not followed (it would carry BB-Caller elsewhere); it is a failure.
               redirect: "manual",
@@ -148,6 +178,7 @@ export const ApiRoutes = HttpRouter.use((router) =>
       apiName: string,
       topicName: string,
       key: string,
+      cancelled: AbortSignal,
     ): Effect.Effect<void, Refused> =>
       Effect.gen(function* () {
         const port = backends.port(server.id);
@@ -161,10 +192,15 @@ export const ApiRoutes = HttpRouter.use((router) =>
               method: "POST",
               headers: { "bb-caller": token, "content-type": "application/json" },
               body: JSON.stringify({ key }),
-              signal: AbortSignal.any([signal, AbortSignal.timeout(askMs)]),
+              signal: AbortSignal.any([signal, cancelled, AbortSignal.timeout(askMs)]),
               redirect: "manual",
             });
-            return { status: response.status, text: await response.text() };
+            // Only a refusal's message is read, and only so much of it; any other body is not.
+            if (response.status !== 403) {
+              void response.body?.cancel().catch(() => undefined);
+              return { status: response.status, text: "" };
+            }
+            return { status: response.status, text: await readSome(response, refusalBytes) };
           },
           catch: () => backendUnavailable(`${server.name} did not say in time whether you may.`),
         });
@@ -255,22 +291,45 @@ export const ApiRoutes = HttpRouter.use((router) =>
             `${apiName}/${topicName} takes only your own member id as its key.`,
           );
         }
-        // A topic whose keys are asked about: the backend is asked first. An end it sends
-        // meanwhile counts, so the check and the subscribe are one step, after the answer.
-        const asking = topic.keys === "ask" ? hub.asking(caller.member.id, address) : undefined;
+        // A topic whose keys are asked about: the backend is asked first, and the subscribe
+        // holds its place on the connection meanwhile. An end the backend sends meanwhile, an
+        // unsubscribe, a closed connection and an ended sign-in all count, so the checks and
+        // the subscribe are one step, after the answer. So they are for any other topic too.
+        const asking = topic.keys === "ask" ? hub.asking(connection, address) : undefined;
         const from = typeof input["from"] === "string" ? input["from"] : undefined;
-        const result = yield* Effect.ensuring(
-          Effect.gen(function* () {
-            if (asking !== undefined) yield* askBackend(server, caller, apiName, topicName, key!);
-            return yield* Effect.sync(() =>
-              asking?.ended === true
-                ? ("Ended" as const)
-                : hub.subscribe(connection, address, from),
-            );
-          }),
-          Effect.sync(() => asking?.done()),
-        );
+        const alive = () => callers.sessionAlive(caller.sessionId, caller.member.id);
+        const result =
+          asking === "TooMany" || asking === "UnknownConnection"
+            ? asking
+            : yield* Effect.ensuring(
+                Effect.gen(function* () {
+                  if (asking === undefined) {
+                    return yield* Effect.sync(() =>
+                      alive() ? hub.subscribe(connection, address, from) : "Unauthenticated",
+                    );
+                  }
+                  yield* askBackend(server, caller, apiName, topicName, key!, asking.signal).pipe(
+                    // Taken back or closed meanwhile: `finish` says which.
+                    Effect.catchIf(
+                      () => asking.signal.aborted,
+                      () => Effect.void,
+                    ),
+                  );
+                  return yield* Effect.sync(() => asking.finish(alive, from));
+                }),
+                Effect.sync(() => (asking === undefined ? undefined : asking.done())),
+              );
         if (result === "Ended") return yield* forbidden("Your access to this has ended.");
+        if (result === "Unauthenticated") {
+          return yield* unauthenticated("The sign-in this token came from has ended.");
+        }
+        if (result === "Unsubscribed") {
+          return yield* new Refused({
+            status: 409,
+            name: "Unsubscribed",
+            message: "This subscription was taken back before the app said yes.",
+          });
+        }
         if (result === "PositionGone") {
           return yield* new Refused({
             status: 410,

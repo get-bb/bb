@@ -9,7 +9,9 @@ packages:
   - do-code/apps/*
   - do-code/plugins
 # pi-ai brings @google/genai, which brings protobufjs; its install script only prints a notice.
+# Astryx's core (the shell's components) only prints a nudge to run its setup tool.
 allowBuilds:
+  "@astryxdesign/core": false
   protobufjs: false
   # Do Code's daemon is bundled with esbuild.
   esbuild: true
@@ -22,8 +24,6 @@ allowBuilds:
   cbor-extract: false
   # The web app's packages
   msw: false
-  # Astryx: its postinstall script only prints a nudge to run `astryx init`.
-  "@astryxdesign/core": false
 
 # The versions Do Code's backend packages name as `catalog:backend`: bb next's, where bb next has
 # the package too.

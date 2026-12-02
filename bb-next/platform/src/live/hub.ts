@@ -57,6 +57,8 @@ export interface EventConnection {
 
 type Live = EventConnection & {
   readonly subscriptions: Set<string>;
+  /** Subscribes still waiting on the backend's answer: each holds a place, as a subscription does. */
+  readonly asking: Set<Pending>;
   readonly send: (text: string) => void;
   /** Bytes written and not yet taken by the reader. */
   readonly unsent: () => number;
@@ -68,12 +70,32 @@ export type Subscribed =
   | "TooMany"
   | "UnknownConnection";
 
-/** A subscribe waiting on the backend's answer (a topic whose keys are asked about). */
+/**
+ * A subscribe waiting on the backend's answer (a topic whose keys are asked about). It holds a
+ * place on its connection from before the backend is asked until `done`.
+ */
 export interface Asking {
-  /** Set when the backend ended this member's subscriptions to the address meanwhile. */
-  readonly ended: boolean;
-  /** The answer is in, whatever it was. */
+  /** Aborted when the wait no longer matters: the frame unsubscribed, or the connection closed. */
+  readonly signal: AbortSignal;
+  /**
+   * The backend said yes: subscribes, in one step, unless the backend ended the member's
+   * subscriptions to the address meanwhile, the frame unsubscribed, the connection closed, or
+   * `stillMay` (the sign-in is still alive) is false.
+   */
+  readonly finish: (
+    stillMay: () => boolean,
+    from?: string,
+  ) => Subscribed | "Ended" | "Unsubscribed" | "Unauthenticated";
+  /** The wait is over, whatever the answer: the place is given back. Safe to call twice. */
   readonly done: () => void;
+}
+
+interface Pending {
+  readonly memberId: string;
+  readonly address: string;
+  readonly live: Live;
+  readonly abort: AbortController;
+  state: "asking" | "Ended" | "Unsubscribed" | "UnknownConnection";
 }
 
 export interface HubShape {
@@ -88,8 +110,14 @@ export interface HubShape {
     memberId: string | undefined,
     reason: { name: string; message: string },
   ) => number;
-  /** Registers a subscribe about to ask the backend, so that an `end` meanwhile is not missed. */
-  readonly asking: (memberId: string, address: string) => Asking;
+  /**
+   * Registers a subscribe about to ask the backend, taking its place on the connection, so that
+   * an `end`, an unsubscribe or a close meanwhile is not missed.
+   */
+  readonly asking: (
+    connection: EventConnection,
+    address: string,
+  ) => Asking | "TooMany" | "UnknownConnection";
   /** Opens an event connection on a response whose headers are not sent yet. */
   readonly open: (
     response: ServerResponse,
@@ -115,7 +143,21 @@ export class Hub extends Context.Service<Hub, HubShape>()("bb-next/Hub") {
       let made = 0;
       const channels = new Map<string, Channel>();
       const connections = new Map<string, Live>();
-      const pending = new Set<{ memberId: string; address: string; ended: boolean }>();
+      /** Subscribes waiting on a backend, by address. */
+      const pending = new Map<string, Set<Pending>>();
+      /** Ends the waits that match, each with `state`. */
+      const settle = (
+        address: string,
+        match: (item: Pending) => boolean,
+        state: Pending["state"],
+      ) => {
+        for (const item of pending.get(address) ?? []) {
+          if (item.state !== "asking" || !match(item)) continue;
+          item.state = state;
+          // The backend's answer no longer counts, whatever it would be: it is not waited for.
+          item.abort.abort();
+        }
+      };
 
       const channelOf = (address: string) => {
         let channel = channels.get(address);
@@ -203,6 +245,9 @@ export class Hub extends Context.Service<Hub, HubShape>()("bb-next/Hub") {
             channels.get(address)?.subscribers.delete(connection);
           }
           connection.subscriptions.clear();
+          for (const item of connection.asking) {
+            settle(item.address, (other) => other === item, "UnknownConnection");
+          }
           if (reason === undefined || response.destroyed) return void response.destroy();
           response.end(sse({ type: "closed", error: reason }));
           // A reader that does not take the last event does not keep the connection.
@@ -240,6 +285,7 @@ export class Hub extends Context.Service<Hub, HubShape>()("bb-next/Hub") {
           id,
           ...owner,
           subscriptions: new Set<string>(),
+          asking: new Set<Pending>(),
           close,
           send,
           unsent: () => response.writableLength,
@@ -260,7 +306,10 @@ export class Hub extends Context.Service<Hub, HubShape>()("bb-next/Hub") {
       ): Subscribed => {
         const live = connections.get(connection.id);
         if (live === undefined) return "UnknownConnection";
-        if (!live.subscriptions.has(address) && live.subscriptions.size >= maxSubscriptions) {
+        if (
+          !live.subscriptions.has(address) &&
+          live.subscriptions.size + live.asking.size >= maxSubscriptions
+        ) {
           return "TooMany";
         }
         let replay: Kept[] = [];
@@ -298,11 +347,7 @@ export class Hub extends Context.Service<Hub, HubShape>()("bb-next/Hub") {
         memberId: string | undefined,
         reason: { name: string; message: string },
       ) => {
-        for (const item of pending) {
-          if (item.address === address && (memberId === undefined || item.memberId === memberId)) {
-            item.ended = true;
-          }
-        }
+        settle(address, (item) => memberId === undefined || item.memberId === memberId, "Ended");
         const channel = channels.get(address);
         if (channel === undefined) return 0;
         let ended = 0;
@@ -316,14 +361,39 @@ export class Hub extends Context.Service<Hub, HubShape>()("bb-next/Hub") {
         return ended;
       };
 
-      const asking = (memberId: string, address: string): Asking => {
-        const item = { memberId, address, ended: false };
-        pending.add(item);
+      const asking = (
+        connection: EventConnection,
+        address: string,
+      ): Asking | "TooMany" | "UnknownConnection" => {
+        const live = connections.get(connection.id);
+        if (live === undefined) return "UnknownConnection";
+        if (live.subscriptions.size + live.asking.size >= maxSubscriptions) return "TooMany";
+        const item: Pending = {
+          memberId: live.memberId,
+          address,
+          live,
+          abort: new AbortController(),
+          state: "asking",
+        };
+        live.asking.add(item);
+        let waiting = pending.get(address);
+        if (waiting === undefined) pending.set(address, (waiting = new Set()));
+        waiting.add(item);
+        const done = () => {
+          live.asking.delete(item);
+          waiting.delete(item);
+          if (waiting.size === 0 && pending.get(address) === waiting) pending.delete(address);
+        };
         return {
-          get ended() {
-            return item.ended;
+          signal: item.abort.signal,
+          finish: (stillMay, from) => {
+            const state = item.state;
+            done();
+            if (state !== "asking") return state;
+            if (!stillMay()) return "Unauthenticated";
+            return subscribe(live, address, from);
           },
-          done: () => void pending.delete(item),
+          done,
         };
       };
 
@@ -337,6 +407,7 @@ export class Hub extends Context.Service<Hub, HubShape>()("bb-next/Hub") {
         unsubscribe: (connection, address) => {
           const live = connections.get(connection.id);
           if (live === undefined) return;
+          settle(address, (item) => item.live === live, "Unsubscribed");
           live.subscriptions.delete(address);
           channels.get(address)?.subscribers.delete(live);
         },

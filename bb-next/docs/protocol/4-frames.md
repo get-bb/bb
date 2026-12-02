@@ -11,6 +11,7 @@ the shell by messages.
 | `/` | The shell. Sign-in if nobody is signed in. |
 | `/a/<app-id>/<path>` | The shell, showing that app at that path. This is the address people see and share. |
 | `/apps/<app-id>/<path>` | The app's own files, loaded only inside the shell's frame. |
+| `/icons/<app-id>` | The app's icon (page 1), a file of the app's served as the others are, drawn by the shell as an image. |
 | `/api/...` | Calls (pages 2 and 3). |
 
 ## How an app's files are served
@@ -53,7 +54,7 @@ The sandbox flags, each against the rule:
 | `allow-modals` | yes | `alert`, `confirm`, `prompt`, `print`: they show a dialog, and read nothing. |
 | `allow-pointer-lock` | yes | A terminal or a remote screen; the person leaves it with Escape. |
 | `allow-popups` | yes | Links that open a new tab. |
-| `allow-popups-to-escape-sandbox` | yes | A tab the frame opens is an ordinary tab: another site works there as it does anywhere (its own sign-in, its cookies). On the platform's own address it can only show what the platform serves: the shell (the person's own, signed in), or an app's file or an open route's answer, which are sandboxed by their own header whatever opened them. Because the shell's page has `Cross-Origin-Opener-Policy: same-origin` and the frame is not of its origin, the browser opens every such tab without an `opener`: `window.open` gives the frame `null`, and the page in the tab cannot reach back to navigate the shell's tab. Without that header, a page the frame opened could do `opener.top.location = ...`, outside the sandbox. |
+| `allow-popups-to-escape-sandbox` | yes | A tab the frame opens is an ordinary tab: another site works there as it does anywhere (its own sign-in, its cookies). On the platform's own address it can only show what the platform serves: the shell (the person's own, signed in), or an app's file or an open route's answer, which are sandboxed by their own header whatever opened them. Because the shell's page has `Cross-Origin-Opener-Policy: same-origin` and the frame is not of its origin, the browser opens every such tab without an `opener`: `window.open` gives the frame `null`, and the page in the tab cannot reach back to navigate the shell's tab. Without that header, a page the frame opened could do `opener.top.location = ...`, outside the sandbox. A browser heeds that header only in a secure context (https, or http on a loopback name such as `127.0.0.1` or `localhost`): elsewhere (plain http on a tailnet or LAN name) Firefox let such a page move the shell's tab. So where the shell's page is not a secure context, its `<iframe>` leaves this flag out, and a tab the frame opens stays in the sandbox (an opaque origin, no sign-in of its own); the platform says so in a line at start when `BB_NEXT_URL` is such an address. |
 | `allow-orientation-lock`, `allow-presentation` | no | Inside the rule, and nothing has needed them. |
 | `allow-top-navigation-to-custom-protocols` | no | Inside the rule (it opens another program, not another page), but not needed: a `vscode:` or `mailto:` link opened in a new tab works. Firefox does not know it. |
 | `allow-storage-access-by-user-activation` | no | Storage access is for a document of its own origin; an opaque one has nothing to get. |
@@ -61,12 +62,12 @@ The sandbox flags, each against the rule:
 | `allow-top-navigation` | never | The app could send the shell's tab anywhere: away from the platform, or to a page that looks like it. A link with `target="_top"` does nothing in Chromium and Firefox; WebKit opens it in a new tab instead, which leaves the shell's tab where it is. |
 | `allow-top-navigation-by-user-activation` | never | The same, after any click in the app, which an app can always get; a link that needs a whole tab opens a new one instead. |
 
-The permissions the frame is granted (`allow`), each for the frame only and used on a click
-where the browser asks for one:
+The permissions the frame is granted (`allow`), each for the frame only:
 
 | Permission | Given | Why |
 |---|---|---|
-| `clipboard-write`, `clipboard-read` | yes | Copy, and paste through the clipboard API. The person's clipboard is not the platform's data. Chromium needs this grant; Firefox and WebKit let a click copy without it. |
+| `clipboard-write` | yes | Copy, on a click. The person's clipboard is not the platform's data. Chromium needs this grant; Firefox and WebKit let a click copy without it. |
+| `clipboard-read` | no | A browser keeps the person's "Allow" for the platform's address, not for the app: once given to one app's frame, Chromium lets every app's frame read the clipboard, at any time and with no click. A paste reaches the frame through the `paste` event, which needs no permission. |
 | `fullscreen` | yes | A video, a terminal or a document full screen; Escape leaves it. |
 | `camera`, `microphone`, `display-capture`, `geolocation`, `midi`, `usb`, `serial`, `hid`, `bluetooth`, `screen-wake-lock`, `idle-detection`, `local-fonts`, `window-management` and the sensors | no | A browser asks the person once for the platform's address, not for the app: granted to one app's frame, the person's yes would hold for every app. They wait for the shell to ask for each app itself. |
 | `publickey-credentials-get`, `publickey-credentials-create`, `identity-credentials-get`, `otp-credentials`, `payment`, `storage-access` | no | They act for an origin; a frame's opaque origin has none, and the platform's must not be lent. |
@@ -159,7 +160,10 @@ An app's address, in `init`, in `navigate` either way, is `/<path>`, with a `?qu
 history Back and Forward walk (a change of the fragment alone is a step too), and on a reload.
 The shell takes a `navigate` from the frame only if its `path` starts with one `/`, has no `\`
 or control character, and is at most 2,048 characters; it keeps it in plain form, as the browser
-reads it, so `/../x` is `/x` and the address always stays under `/a/<app-id>`.
+reads it, so `/../x` is `/x` and the address always stays under `/a/<app-id>`. The path must
+then follow the rule every request's does (page 2: no `;`, no `//`, no escape of a character
+that needs none), or the `navigate` is ignored, so that every address the shell shows loads
+again as it is. A bare `?` or `#` is kept.
 
 The shell asks for a frame's first token as it loads the frame, and gives it in `init` (a new one
 if that one has less than a minute left). If the platform cannot give one (it is down or

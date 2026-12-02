@@ -6,6 +6,9 @@
  * - public address: `BB_NEXT_URL`, default `http://127.0.0.1:<port>`; the `iss` of every token
  * - more host names it answers to: `BB_NEXT_HOSTS`, comma-separated (a tailnet name, say)
  * - apps directory: `BB_NEXT_APPS`, default the `apps/` folder of this workspace
+ * - a proxy in front: `BB_NEXT_TRUST_PROXY=1` when every request comes through a proxy on this
+ *   machine that puts the caller's address last in `X-Forwarded-For` (`tailscale serve` does);
+ *   open routes then count requests by that address, not the proxy's
  * - for tests only: `BB_NEXT_FRAME_TOKEN_SECONDS`, how long a frame token lives (default 300)
  */
 import { Context, Layer } from "effect";
@@ -24,6 +27,8 @@ export interface SettingsShape {
   /** Extra `Host` values the platform answers to, beside the loopback names and `publicUrl`'s. */
   readonly extraHosts: ReadonlyArray<string>;
   readonly appsDir: string;
+  /** Whether the last `X-Forwarded-For` entry of a request from this machine is the caller's. */
+  readonly trustProxy: boolean;
   /** The shell's built files (`shell/dist`). */
   readonly shellDir: string;
   /** How long a frame token lives: five minutes, shorter only in tests. */
@@ -57,6 +62,12 @@ export const readSettings = (
   if (tokenText && !(Number.isInteger(Number(tokenText)) && Number(tokenText) > 0)) {
     throw new Error(`BB_NEXT_FRAME_TOKEN_SECONDS must be a whole number of seconds.`);
   }
+  const trust = env["BB_NEXT_TRUST_PROXY"] ?? "";
+  if (!["", "0", "1"].includes(trust)) {
+    throw new Error(
+      `BB_NEXT_TRUST_PROXY must be 1 (a proxy on this machine is in front, and puts the caller's address last in X-Forwarded-For) or 0, not "${trust}".`,
+    );
+  }
   const loopbackUrl = `http://127.0.0.1:${port}`;
   const publicUrl = parseUrl(env["BB_NEXT_URL"] || loopbackUrl);
   return {
@@ -70,6 +81,7 @@ export const readSettings = (
       .map((name) => name.trim().toLowerCase())
       .filter((name) => name !== ""),
     appsDir: env["BB_NEXT_APPS"] || fileURLToPath(new URL("../../apps", import.meta.url)),
+    trustProxy: trust === "1",
     shellDir: fileURLToPath(new URL("../shell/dist", import.meta.url)),
     frameTokenSeconds: Number(env["BB_NEXT_FRAME_TOKEN_SECONDS"] || 300),
   };
@@ -124,4 +136,22 @@ export const shellOrigins = (settings: SettingsShape) => {
       `${scheme}//${name}:${settings.port}`,
     ]),
   ];
+};
+
+/**
+ * A line to print at start when the public address is plain http on a name that is not
+ * loopback: browsers treat such a page as not a secure context, so some of what a frame may do
+ * is held back there (docs/protocol/4-frames.md), and sign-in travels unencrypted.
+ */
+export const insecureAddressWarning = (settings: SettingsShape) => {
+  const url = new URL(settings.publicUrl);
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  const loopback =
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host === "::1" ||
+    /^127\.\d+\.\d+\.\d+$/.test(host);
+  return url.protocol === "http:" && !loopback
+    ? `Warning: ${settings.publicUrl} is plain http on a name that is not this computer's, so browsers do not treat it as secure: passwords travel unencrypted, and a tab an app opens stays in the app's sandbox. Put https in front (tailscale serve does) and set BB_NEXT_URL to that address.\n`
+    : "";
 };

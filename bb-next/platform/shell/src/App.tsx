@@ -1,4 +1,21 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Avatar } from "@astryxdesign/core/Avatar";
+import { Badge } from "@astryxdesign/core/Badge";
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { Card } from "@astryxdesign/core/Card";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Heading } from "@astryxdesign/core/Heading";
+import { List, ListItem } from "@astryxdesign/core/List";
+import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type FormEvent,
+  type InputHTMLAttributes,
+  type ReactNode,
+} from "react";
 import {
   api,
   CallFailed,
@@ -11,6 +28,14 @@ import {
   type SignUp,
 } from "./api.ts";
 import { AppFrame, tellFramesSignedOut } from "./AppFrame.tsx";
+import { CheckIcon, CopyIcon } from "./icons.tsx";
+import { PhoneBar, Rail, usePhone } from "./Rail.tsx";
+
+/**
+ * The browser's own checks on a field (required, a least length), which Astryx's TextInput does
+ * not name but hands to its input with any other attribute.
+ */
+const checks = (attributes: InputHTMLAttributes<HTMLInputElement>) => attributes as object;
 
 const messageOf = (failure: unknown) =>
   failure instanceof Error ? failure.message : "Something went wrong.";
@@ -29,18 +54,21 @@ const linkInPath = (): Link | undefined => {
 
 /**
  * The app and its own address an address shows (`/a/<app-id>/<path>?<query>#<fragment>`: the
- * app's is `/<path>?<query>#<fragment>`), or undefined for the members page.
+ * app's is `/<path>?<query>#<fragment>`), or undefined for the shell's own pages.
  */
 export const appInPath = (address: string) => {
   const url = new URL(address, "http://shell");
   const match = /^\/a\/([a-z0-9-]+)(\/.*)?$/.exec(url.pathname);
-  return match === null
-    ? undefined
-    : { id: match[1]!, path: `${match[2] ?? "/"}${url.search}${url.hash}` };
+  // The query and fragment as written: a bare `?` or `#` included.
+  const rest = url.href.slice(url.origin.length + url.pathname.length);
+  return match === null ? undefined : { id: match[1]!, path: `${match[2] ?? "/"}${rest}` };
 };
 
-/** Where the shell is: its path, query and fragment. */
-const here = () => location.pathname + location.search + location.hash;
+/** Where the shell is: its path, query and fragment (a bare `?` or `#` included). */
+const here = () => location.href.slice(location.origin.length);
+
+/** bb next's own settings, at their own address. */
+const settingsPath = "/settings";
 
 export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
@@ -64,10 +92,31 @@ export function App() {
     await load();
   }, [load]);
 
-  if (failure !== undefined) return <p className="page-error">{failure}</p>;
+  if (failure !== undefined) return <PageError message={failure} />;
   if (me === undefined) return null;
   if (me === null) return <SignedOut onSignedIn={signedIn} />;
   return <Workspace me={me} onSignedOut={() => setMe(null)} />;
+}
+
+/** A page before the workspace: one small card on the body wash, as Do Code's sign-in. */
+function CardPage({ children }: { children: ReactNode }) {
+  return (
+    <main className="card-page">
+      <div className="card-page-inner">
+        <Card width="100%" maxWidth={400} padding={6} elevation="low">
+          {children}
+        </Card>
+      </div>
+    </main>
+  );
+}
+
+function PageError({ message }: { message: string }) {
+  return (
+    <CardPage>
+      <Banner status="error" role="alert" title={message} collapsible={false} />
+    </CardPage>
+  );
 }
 
 function SignedOut({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
@@ -76,13 +125,16 @@ function SignedOut({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
   useEffect(clearSignedOutNotice, []);
   const [state, setState] = useState<SignUp | undefined>(undefined);
   const [error, setError] = useState<string | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const [values, setValues] = useState({ name: "", email: "", password: "" });
+  const set = (field: keyof typeof values) => (value: string) =>
+    setValues((current) => ({ ...current, [field]: value }));
 
   useEffect(() => {
     api.signUpState(link).then(setState, (failure) => setError(messageOf(failure)));
   }, [link]);
 
-  if (state === undefined)
-    return error === undefined ? null : <p className="page-error">{error}</p>;
+  if (state === undefined) return error === undefined ? null : <PageError message={error} />;
 
   const signingUp = state.signUp === "setup" || state.signUp === "invitation";
 
@@ -91,6 +143,7 @@ function SignedOut({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
     const form = new FormData(event.currentTarget);
     const field = (name: string) => String(form.get(name) ?? "");
     setError(undefined);
+    setBusy(true);
     try {
       if (signingUp) {
         await api.signUp(
@@ -103,18 +156,29 @@ function SignedOut({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
       await onSignedIn();
     } catch (failure) {
       setError(messageOf(failure));
+    } finally {
+      setBusy(false);
     }
   };
 
   if (state.signUp === "needs-setup") {
     return (
-      <main className="signed-out">
-        <h1>Set up this workspace</h1>
-        <p>
+      <CardPage>
+        <Heading level={1} justify="center">
+          Set up this workspace
+        </Heading>
+        <Text
+          as="p"
+          type="body"
+          color="secondary"
+          display="block"
+          justify="center"
+          className="lead"
+        >
           Open the setup address printed where the platform was started. It makes the owner's
           account.
-        </p>
-      </main>
+        </Text>
+      </CardPage>
     );
   }
 
@@ -126,44 +190,102 @@ function SignedOut({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
         : "Sign in";
 
   return (
-    <main className="signed-out">
-      <h1>{title}</h1>
-      {notice !== undefined && <p role="status">{notice}</p>}
-      {state.signUp === "setup" && <p>You will own this workspace.</p>}
+    <CardPage>
+      <Heading level={1} justify="center">
+        {title}
+      </Heading>
+      {state.signUp === "setup" && (
+        <Text
+          as="p"
+          type="body"
+          color="secondary"
+          display="block"
+          justify="center"
+          className="lead"
+        >
+          You will own this workspace.
+        </Text>
+      )}
+      {notice !== undefined && (
+        <div role="status" className="notice">
+          <Banner status="info" title={notice} collapsible={false} />
+        </div>
+      )}
       {state.signUp === "closed" && link?.kind === "invitation" && (
-        <p>This invitation link has been used or is not valid.</p>
+        <div className="notice">
+          <Banner
+            status="warning"
+            title="This invitation link has been used or is not valid."
+            collapsible={false}
+          />
+        </div>
       )}
       <form onSubmit={submit}>
         {signingUp && (
-          <label>
-            Name
-            <input name="name" autoComplete="name" required />
-          </label>
-        )}
-        <label>
-          Email
-          <input name="email" type="email" autoComplete="email" required />
-        </label>
-        <label>
-          Password
-          <input
-            name="password"
-            type="password"
-            autoComplete={signingUp ? "new-password" : "current-password"}
-            minLength={8}
-            required
+          <TextInput
+            label="Name"
+            isLabelHidden
+            placeholder="Name"
+            htmlName="name"
+            autoComplete="name"
+            {...checks({ required: true })}
+            value={values.name}
+            onChange={set("name")}
           />
-        </label>
-        {error && <p className="error">{error}</p>}
-        <button type="submit">{signingUp ? "Create account" : "Sign in"}</button>
+        )}
+        <TextInput
+          label="Email"
+          isLabelHidden
+          placeholder="Email"
+          htmlName="email"
+          type="email"
+          autoComplete="email"
+          autoCapitalize="none"
+          hasAutoCorrect={false}
+          hasSpellCheck={false}
+          {...checks({ required: true })}
+          value={values.email}
+          onChange={set("email")}
+        />
+        <TextInput
+          label="Password"
+          isLabelHidden
+          placeholder="Password"
+          htmlName="password"
+          type="password"
+          autoComplete={signingUp ? "new-password" : "current-password"}
+          {...checks({ required: true, minLength: 8 })}
+          value={values.password}
+          onChange={set("password")}
+        />
+        {error && <Banner status="error" role="alert" title={error} collapsible={false} />}
+        <Button
+          label={signingUp ? "Create account" : "Sign in"}
+          type="submit"
+          variant="primary"
+          width="100%"
+          isLoading={busy}
+        />
       </form>
-    </main>
+    </CardPage>
   );
 }
 
 function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   const [apps, setApps] = useState<AppInfo[]>([]);
-  const [location_, setLocation] = useState(here);
+  const [location_, setLocation] = useState(() => {
+    // The workspace's first page, and Members' old address, is Settings.
+    if (location.pathname === "/") {
+      // Its query and fragment as written, a bare `?` or `#` included, as `here()` reads them.
+      history.replaceState(
+        null,
+        "",
+        settingsPath + location.href.slice(location.origin.length + location.pathname.length),
+      );
+    }
+    return here();
+  });
+  const phone = usePhone();
 
   useEffect(() => {
     api.apps().then(
@@ -186,52 +308,30 @@ function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
 
   const shown = appInPath(location_);
   const app = shown === undefined ? undefined : apps.find((candidate) => candidate.id === shown.id);
+  const rail = {
+    me,
+    apps,
+    open: shown?.id,
+    go,
+    signOut: () => void api.signOut().finally(() => tellFramesSignedOut().then(onSignedOut)),
+  };
 
   return (
-    <div className="shell">
-      <header>
-        <strong>{me.workspace.name}</strong>
-        <span className="who">
-          {me.me.name} ({me.me.role})
-        </span>
-        <button
-          type="button"
-          className="quiet"
-          onClick={() => void api.signOut().finally(() => tellFramesSignedOut().then(onSignedOut))}
-        >
-          Sign out
-        </button>
-      </header>
-      <nav className="rail" aria-label="Apps">
-        {apps.map((candidate) => (
-          <a
-            key={candidate.id}
-            href={`/a/${candidate.id}/`}
-            aria-current={shown?.id === candidate.id ? "page" : undefined}
-            onClick={(event) => {
-              event.preventDefault();
-              go(`/a/${candidate.id}/`);
-            }}
-          >
-            {candidate.name}
-          </a>
-        ))}
-        <a
-          href="/"
-          aria-current={shown === undefined ? "page" : undefined}
-          onClick={(event) => {
-            event.preventDefault();
-            go("/");
-          }}
-        >
-          Members
-        </a>
-      </nav>
-      <main>
+    <div className="shell" data-phone={phone ? "" : undefined}>
+      {!phone && <Rail {...rail} />}
+      <main className="sheet" data-app={app === undefined ? undefined : ""}>
         {shown === undefined ? (
-          <MembersPage me={me} onSignedOut={onSignedOut} />
+          <SettingsPage me={me} onSignedOut={onSignedOut} />
         ) : app === undefined ? (
-          apps.length > 0 && <p>There is no app called {shown.id} here.</p>
+          apps.length > 0 && (
+            <div className="page page-centered">
+              <EmptyState
+                title={`There is no app called ${shown.id} here.`}
+                description="Pick an app from the rail."
+                headingLevel={1}
+              />
+            </div>
+          )
         ) : (
           <AppFrame
             key={app.id}
@@ -243,13 +343,35 @@ function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
           />
         )}
       </main>
+      {phone && <PhoneBar {...rail} />}
     </div>
   );
 }
 
-function MembersPage({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
+/**
+ * bb next's own settings: one page of sections, each a component of its own with its heading.
+ * Members is the only one today; another is one more line here.
+ */
+function SettingsPage({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
+  return (
+    <div className="page">
+      <div className="page-inner">
+        <div className="page-head">
+          <Heading level={1}>Settings</Heading>
+          <Text as="p" type="body" color="secondary">
+            {me.workspace.name}
+          </Text>
+        </div>
+        <MembersSection me={me} onSignedOut={onSignedOut} />
+      </div>
+    </div>
+  );
+}
+
+function MembersSection({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   const [members, setMembers] = useState<Person[]>([]);
   const [link, setLink] = useState<string | undefined>(undefined);
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
   const isOwner = me.me.role === "owner";
 
@@ -276,52 +398,107 @@ function MembersPage({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   }, [refresh]);
 
   return (
-    <section className="members-page">
-      <h2>Members</h2>
-      <ul className="members">
-        {members.map((person) => (
-          <li key={person.id}>
-            <span>
-              {person.name} <span className="muted">{person.email}</span>
-            </span>
-            <span className="muted">{person.role}</span>
-            {isOwner && person.role !== "owner" && (
-              <button
-                type="button"
-                className="quiet"
-                aria-label={`Remove ${person.name}`}
-                onClick={() => act(async () => (await api.remove(person.id), await refresh()))}
-              >
-                Remove
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
-      {isOwner && (
-        <div className="invite">
-          <button
-            type="button"
-            onClick={() => act(async () => setLink(location.origin + (await api.invite()).path))}
-          >
-            Create an invitation link
-          </button>
-          {link && (
-            <p>
-              <input aria-label="Invitation link" readOnly value={link} />
-              <button
-                type="button"
-                className="quiet"
-                onClick={() => void navigator.clipboard?.writeText(link)}
-              >
-                Copy
-              </button>
-              <span className="muted">Works once.</span>
-            </p>
-          )}
+    <section className="settings-section" aria-labelledby="settings-members">
+      <div className="section-head">
+        <Heading level={2} id="settings-members">
+          Members
+        </Heading>
+        <Text as="p" type="body" color="secondary">
+          Everyone in this workspace.
+        </Text>
+      </div>
+      {error && <Banner status="error" role="alert" title={error} collapsible={false} />}
+      <section className="section" aria-labelledby="members-people">
+        <h3 className="section-title" id="members-people">
+          People
+        </h3>
+        <div className="group group-list">
+          <List hasDividers aria-labelledby="members-people">
+            {members.map((person) => (
+              <ListItem
+                key={person.id}
+                startContent={<Avatar name={person.name} size="sm" tooltip={false} />}
+                label={person.name}
+                description={person.email}
+                endContent={
+                  <span className="row-end">
+                    <Badge label={person.role === "owner" ? "Owner" : "Member"} />
+                    {isOwner && person.role === "owner" && <span className="remove-gap" />}
+                    {isOwner && person.role !== "owner" && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        width={84}
+                        label={`Remove ${person.name}`}
+                        onClick={() =>
+                          act(async () => (await api.remove(person.id), await refresh()))
+                        }
+                      >
+                        Remove
+                      </Button>
+                    )}
+                  </span>
+                }
+              />
+            ))}
+          </List>
         </div>
+      </section>
+      {isOwner && (
+        <section className="section" aria-labelledby="members-invite">
+          <h3 className="section-title" id="members-invite">
+            Invite
+          </h3>
+          <div className="group">
+            <div className="row">
+              <div className="row-text">
+                <Text type="body" weight="medium">
+                  Invitation link
+                </Text>
+                <Text type="supporting" color="secondary">
+                  Whoever opens it can make an account here. It works once.
+                </Text>
+              </div>
+              <div className="row-end">
+                <Button
+                  size="sm"
+                  label="Create an invitation link"
+                  // Not a clickAction: a busy button is named by an aria-label, which a
+                  // search for the invitation link's field by its label would also find.
+                  onClick={() =>
+                    act(async () => {
+                      setLink(location.origin + (await api.invite()).path);
+                      setCopied(false);
+                    })
+                  }
+                />
+              </div>
+            </div>
+            {link && (
+              <div className="row invitation">
+                <TextInput
+                  label="Invitation link"
+                  isLabelHidden
+                  isReadOnly
+                  size="sm"
+                  value={link}
+                  onFocus={(event) => (event.currentTarget as HTMLInputElement).select()}
+                />
+                <Button
+                  size="sm"
+                  label="Copy"
+                  icon={copied ? <CheckIcon /> : <CopyIcon />}
+                  onClick={() =>
+                    void navigator.clipboard?.writeText(link).then(() => setCopied(true))
+                  }
+                >
+                  {copied ? "Copied" : "Copy"}
+                </Button>
+              </div>
+            )}
+          </div>
+        </section>
       )}
-      {error && <p className="error">{error}</p>}
     </section>
   );
 }

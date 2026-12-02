@@ -19,6 +19,8 @@ export type SignUp =
 export interface AppInfo {
   id: string;
   name: string;
+  /** Where to fetch the app's icon, an SVG file of the app's, when it has one. */
+  icon?: string;
 }
 export interface FrameToken {
   token: string;

@@ -15,7 +15,7 @@ the backend and of the web app; their numbers are the ones below.
 | Comes over | The durable agents (the thread actor on pi-durable, its queue, tools and history), the 28 built-in features (machines, approvals, git, GitHub, credentials, model sign-ins, skills, memory, schedules, sub-threads and the rest), and the web app |
 | Removed | The plugin system as a way to extend Do Code: the sandboxed runner, installed and repository plugins, extensions, on/off choices (about 8,700 lines). Channels (people and the agent talking in channels and direct messages). Cloudflare support, Litestream and cold eviction. The desktop app and the command line |
 | Replaced by the platform | Accounts, sign-in, sessions, workspaces, teams and invitations. One bb next server is one workspace |
-| Moves to the shell | Do Code's outer rail. The shell's rail is modelled on it, built with Astryx like the app; an app may put a few entries of its own in it. No counts on entries for now |
+| Moves to the shell | Do Code's outer rail. The shell's rail is modelled on it, built with Astryx like the app, and holds the apps and bb next's settings; an app reaches its own places (Do Code's Search and Settings) from inside its own frame. No counts |
 
 ## Decisions
 

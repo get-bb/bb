@@ -94,8 +94,13 @@ export interface Client<A extends Api> {
 
 /** An app's raw routes, called with the frame token (docs/protocol/3-live.md). */
 export interface Raw {
+  /**
+   * A request to `/<prefix>/<rest>` of the app's raw routes, with the token. A path the browser
+   * would read as somewhere else is refused (`InvalidInput`), and a redirect is not followed:
+   * the answer is the redirect itself (in a browser, a response of type `opaqueredirect`).
+   */
   fetch(path: string, init?: RequestInit): Promise<Response>;
-  /** A WebSocket to the route, with the token as a subprotocol. */
+  /** A WebSocket to the route, with the token as a subprotocol; its path is checked as `fetch`'s. */
   socket(path: string): Promise<WebSocket>;
 }
 
@@ -326,11 +331,37 @@ export const connect = (): Promise<Session> =>
         }),
         raw: (appId = (init["app"] as Session["app"]).id) => {
           const base = `/api/w/${encodeURIComponent(home)}/raw/${appId}`;
+          /**
+           * The address of `path` under this app's raw routes, as the browser will read it. The
+           * token goes only there: a path that the browser would read as somewhere else (`..`,
+           * `%2e%2e`, `\`, `//`, no leading `/`) is refused before anything is sent.
+           */
+          const address = (path: string) => {
+            const given = base + path;
+            const url = new URL(given, location.href);
+            if (
+              !path.startsWith("/") ||
+              /\/\/|\\/.test(path.split(/[?#]/)[0]!) ||
+              url.origin !== new URL(location.href).origin ||
+              url.pathname !== given.split(/[?#]/)[0] ||
+              !url.pathname.startsWith(`${base}/`)
+            ) {
+              throw new BbError(
+                "InvalidInput",
+                `${JSON.stringify(path)} is not a path under the raw routes of ${appId}.`,
+                400,
+                "platform",
+              );
+            }
+            return url;
+          };
           return {
-            fetch: (path, request) => authorized(base + path, request),
+            // A redirect is handed back, not followed: it would carry the token with it.
+            fetch: async (path, request = {}) =>
+              authorized(address(path).href, { ...request, redirect: "manual" }),
             socket: async (path) => {
+              const url = address(path);
               const bearer = await currentToken();
-              const url = new URL(base + path, location.href);
               url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
               return new WebSocket(url, ["bb.v1", `bb.token.${bearer}`]);
             },
@@ -371,7 +402,14 @@ interface Subscription {
   mustRead: boolean;
   /** Events held back while subscribing again after `PositionGone`, delivered after `onGone`. */
   held: unknown[] | undefined;
+  /** Failed attempts to make it again in a row, for its own wait before the next. */
+  failures: number;
+  /** The next attempt on the same connection, while one is waiting. */
+  retry: ReturnType<typeof setTimeout> | undefined;
 }
+
+/** What an attempt to subscribe gives when there is nothing more for it to do. */
+const done = Symbol("done");
 
 /** The wait before the next attempt to open the event connection: 1 s, doubling to 30 s. */
 const retryMs = (attempt: number) => Math.min(1000 * 2 ** attempt, 30_000);
@@ -430,50 +468,101 @@ const events = (
   const signedOutError = () =>
     new BbError("Unauthenticated", "You are signed out.", 401, "platform");
 
+  /** Stops a subscription's wait to be tried again, if it is waiting. */
+  const stopRetry = (subscription: Subscription) => {
+    clearTimeout(subscription.retry);
+    subscription.retry = undefined;
+  };
+
   /**
    * Subscribes on connection `id`. On `PositionGone` it subscribes again from now first, and
    * only then calls `onGone`, so that what the frontend reads there misses nothing; events that
    * arrive in between are delivered after `onGone`.
+   *
+   * An answer that comes once connection `id` is no longer the open one changes nothing: the
+   * subscription is the next connection's to make (`open` resumes one the platform has had; a
+   * first one is made here, on the next connection).
    */
-  const add = async (id: string, subscription: Subscription) => {
+  const add = async (id: string, subscription: Subscription): Promise<void> => {
     const { address } = subscription;
-    // After `PositionGone`, even one whose fresh subscribe then failed, only a fresh one will do.
-    let response = subscription.mustRead
-      ? undefined
-      : await post("subscribe", {
+    /**
+     * Whether it is still the frontend's subscription to the address: not ended by the backend,
+     * taken back or replaced while the platform was being asked. If not, nothing more of it
+     * happens here, and what the platform made after all is taken back.
+     */
+    const wanted = () => subscriptions.get(address) === subscription;
+    /** Events held back by this attempt, while it subscribes again after `PositionGone`. */
+    let held: unknown[] | undefined;
+    const letGo = () => {
+      if (subscription.held === held) subscription.held = undefined;
+    };
+    const retire = (response: Response | undefined) => {
+      letGo();
+      if (response?.ok === true && !subscriptions.has(address)) {
+        void post("unsubscribe", { connection: id, topic: address }).catch(() => undefined);
+      }
+    };
+    /** Connection `id` ended before the answer came. */
+    const handOff = async (): Promise<void> => {
+      letGo();
+      if (subscription.established) return;
+      return add(await connection(), subscription);
+    };
+    /**
+     * Asks the platform. When no answer comes at all, it is over here (`done`) if the
+     * subscription is no longer wanted or its connection has ended; otherwise the error is thrown.
+     */
+    const ask = async (from: string | undefined): Promise<Response | typeof done> => {
+      try {
+        return await post("subscribe", {
           connection: id,
           topic: address,
-          ...(subscription.position === undefined ? {} : { from: subscription.position }),
+          ...(from === undefined ? {} : { from }),
         });
+      } catch (error) {
+        letGo();
+        if (!wanted()) return done;
+        if (current !== id) {
+          await handOff();
+          return done;
+        }
+        throw error;
+      }
+    };
+    // After `PositionGone`, even one whose fresh subscribe then failed, only a fresh one will do.
+    let response = subscription.mustRead ? undefined : await ask(subscription.position);
+    if (response === done) return;
+    if (!wanted()) return retire(response);
+    if (current !== id) return handOff();
     if (response?.status === 410) {
       subscription.mustRead = true;
       subscription.position = undefined;
     }
     if (response === undefined || subscription.mustRead) {
-      subscription.held = [];
-      response = await post("subscribe", { connection: id, topic: address }).catch(
-        (error: unknown) => {
-          subscription.held = undefined;
-          throw error;
-        },
-      );
+      held = [];
+      subscription.held = held;
+      response = await ask(undefined);
+      if (response === done) return;
     }
+    if (!wanted()) return retire(response);
+    if (current !== id) return handOff();
     if (!response.ok) {
-      subscription.held = undefined;
+      letGo();
       throw await failure(response);
     }
     const { position } = (await response.json()) as { position: string };
+    if (!wanted()) return retire(response);
+    if (current !== id) return handOff();
+    subscription.failures = 0;
     subscription.position ??= position;
     subscription.established = true;
     if (subscription.mustRead) {
-      const held = subscription.held ?? [];
-      subscription.held = undefined;
+      const arrived = held ?? [];
+      letGo();
       subscription.mustRead = false;
       if (subscription.onGone !== undefined) run(subscription.onGone);
-      for (const event of held) run(() => subscription.handler(event));
+      for (const event of arrived) run(() => subscription.handler(event));
     }
-    // The connection it was made on ended meanwhile: the next one resumes it, or this one does.
-    if (current !== undefined && current !== id) void resume(current, subscription);
   };
 
   /** Subscribes again on a new connection, from the last position seen. */
@@ -486,9 +575,26 @@ const events = (
         subscriptions.delete(subscription.address);
         const onRefused = subscription.onRefused;
         if (onRefused !== undefined) run(() => onRefused(error));
+      } else if (
+        error instanceof BbError &&
+        (error.name === "UnknownConnection" || error.status === 401)
+      ) {
+        // The connection itself is gone, or the sign-in is (refused even with a new token): a
+        // new connection resumes everything, or finds out the person is signed out.
+        if (current === id) cut?.();
       } else if (current === id) {
-        // Try again on a new connection, after the usual wait.
-        cut?.();
+        // Refused for now (its backend is down, say): this one alone is tried again on the
+        // same connection, waiting longer each time; the others carry on as they are.
+        stopRetry(subscription);
+        subscription.retry = setTimeout(
+          () => {
+            subscription.retry = undefined;
+            if (subscriptions.get(subscription.address) === subscription && current === id) {
+              void resume(id, subscription);
+            }
+          },
+          retryMs(subscription.failures++),
+        );
       }
     }
   };
@@ -531,6 +637,7 @@ const events = (
             waiting = [];
             for (const waiter of waiters) waiter.resolve(current);
             for (const subscription of subscriptions.values()) {
+              stopRetry(subscription);
               if (subscription.established) void resume(current, subscription);
             }
           } else if (message.type === "closed") {
@@ -542,6 +649,7 @@ const events = (
             const subscription = subscriptions.get(message.topic);
             if (subscription === undefined) continue;
             subscriptions.delete(message.topic);
+            stopRetry(subscription);
             const error = new BbError(
               String(message.error?.name ?? "Forbidden"),
               String(message.error?.message ?? "Your access to this has ended."),
@@ -570,6 +678,8 @@ const events = (
     } finally {
       current = undefined;
       cut = undefined;
+      // What waited to be tried again on this connection is the next one's to resume.
+      for (const subscription of subscriptions.values()) stopRetry(subscription);
       abort.abort();
       void reader?.cancel().catch(() => undefined);
     }
@@ -631,6 +741,7 @@ const events = (
     /** The person is signed out: no more attempts. */
     end: () => {
       signedOut = true;
+      for (const subscription of subscriptions.values()) stopRetry(subscription);
       cut?.();
       wake?.();
     },
@@ -648,6 +759,8 @@ const events = (
         established: false,
         mustRead: false,
         held: undefined,
+        failures: 0,
+        retry: undefined,
       };
       subscriptions.set(address, subscription);
       try {
@@ -659,6 +772,7 @@ const events = (
       return () => {
         if (subscriptions.get(address) !== subscription) return;
         subscriptions.delete(address);
+        stopRetry(subscription);
         if (current !== undefined) {
           void post("unsubscribe", { connection: current, topic: address }).catch(() => undefined);
         }

@@ -3,17 +3,30 @@
  * is not a member, what comes back, and the limits; against a real platform running the door
  * fixture, whose backend uses one each way.
  */
+import { createPrivateKey } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
+import { connect } from "node:net";
+import { join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import WebSocket from "ws";
-import { openBurst, openSandbox } from "../src/live/front.ts";
+import {
+  maxOpenPerAddress,
+  openBurst,
+  openRefillPerSecond,
+  openSandbox,
+} from "../src/live/front.ts";
+import { signJwt } from "../src/jwt.ts";
 import {
   appsDir,
   cleanUp,
   fixture,
   frameCall,
   type Person,
+  raw,
   type Running,
+  startPlatform,
+  waitUntil,
   withTwo,
 } from "./platform.ts";
 
@@ -23,8 +36,17 @@ let ws: string;
 let links: Record<string, string>;
 
 beforeAll(async () => {
-  ({ platform, ada, workspace: ws } = await withTwo({ apps: appsDir(fixture("apps", "door")) }));
+  // As behind `tailscale serve`: the caller's address is the last of X-Forwarded-For.
+  ({
+    platform,
+    ada,
+    workspace: ws,
+  } = await withTwo({
+    apps: appsDir(fixture("apps", "door"), fixture("apps", "plain")),
+    env: { BB_NEXT_TRUST_PROXY: "1" },
+  }));
   await platform.waitFor(/\[door\] ready/);
+  await platform.waitFor(/\[plain\] ready/);
   links = (
     await frameCall(platform.url, await ada.frameToken("door"), `/api/w/${ws}/test.bb.door/links`)
   ).body;
@@ -69,10 +91,14 @@ test("an answer is sandboxed, not sniffed, not cached, and keeps no header that 
     "link",
     "refresh",
     "x-accel-redirect",
+    "x-accel-expires",
+    "x-accel-buffering",
+    "x-kept",
+    "x-request-id",
   ]) {
     expect(headerList(response), name).not.toContain(name);
   }
-  expect(response.headers.get("x-kept")).toBe("kept");
+  expect(response.headers.get("x-robots-tag")).toBe("noindex");
   expect(response.headers.get("etag")).toBe('"e1"');
   expect(response.headers.get("x-content-type-options")).toBe("nosniff");
   expect(response.headers.get("cache-control")).toBe("no-store");
@@ -150,26 +176,43 @@ test("a body over 1 MB is refused, whether it says so or not", async () => {
 });
 
 test("a remote address has a burst of requests, then waits; another address does not", async () => {
+  // The burst refills as time passes (limits.test.ts runs that on a clock of its own): here what
+  // is let through is bounded by how long the requests took, however long that was.
   const from = (address: string) => ({ headers: { "x-forwarded-for": `10.0.0.9, ${address}` } });
   const statuses: number[] = [];
-  for (let batch = 0; batch < (openBurst + 60) / 20; batch++) {
+  const began = performance.now();
+  for (let batch = 0; batch < (openBurst + 100) / 20; batch++) {
     const answers = await Promise.all(
       Array.from({ length: 20 }, () => fetch(links["picture"]!, from("203.0.113.7"))),
     );
     for (const answer of answers) {
       statuses.push(answer.status);
-      await answer.body?.cancel();
+      if (answer.status === 429) {
+        expect(answer.headers.get("retry-after")).toBe("1");
+        expect((await answer.json()).error.name).toBe("TooManyRequests");
+      } else await answer.body?.cancel();
     }
   }
-  expect(statuses.filter((status) => status === 200).length).toBeGreaterThanOrEqual(openBurst);
-  const refused = statuses.filter((status) => status === 429).length;
-  expect(refused).toBeGreaterThan(0);
-  const more = await fetch(links["picture"]!, from("203.0.113.7"));
-  expect(more.status).toBe(429);
-  expect(more.headers.get("retry-after")).toBe("1");
-  expect((await more.json()).error.name).toBe("TooManyRequests");
+  const seconds = (performance.now() - began) / 1000;
+  // A new address has its whole burst...
+  expect(statuses.slice(0, openBurst)).toEqual(Array(openBurst).fill(200));
+  // ...and no more than that and what came back meanwhile.
+  expect(statuses.filter((status) => status === 200).length).toBeLessThanOrEqual(
+    openBurst + Math.ceil(openRefillPerSecond * seconds) + 1,
+  );
+  expect(statuses.every((status) => status === 200 || status === 429)).toBe(true);
   expect((await fetch(links["picture"]!, from("203.0.113.8"))).status).toBe(200);
 });
+
+/** A request the app answers and holds open: its status, and a way to close it. */
+const holdOpen = (url: string, forwardedFor: string) =>
+  new Promise<{ status: number; close: () => void }>((resolve, reject) => {
+    const request = httpRequest(url, { headers: { "x-forwarded-for": forwardedFor } }, (response) =>
+      resolve({ status: response.statusCode!, close: () => request.destroy() }),
+    );
+    request.on("error", reject);
+    request.end();
+  });
 
 const daemon = (
   headers: Record<string, string>,
@@ -194,7 +237,13 @@ test("a daemon's WebSocket: its own bearer token in, no cookie, any subprotocol"
     ["daemon.v1"],
   );
   const hello = JSON.parse(await opened(socket));
-  expect(hello).toEqual({ caller: null, path: "/connect", cookie: null, hello: true });
+  expect(hello).toEqual({
+    caller: null,
+    path: "/connect",
+    cookie: null,
+    protocols: "daemon.v1",
+    hello: true,
+  });
   expect(socket.protocol).toBe("daemon.v1");
   socket.send("ping");
   expect(String(await new Promise((resolve) => socket.once("message", resolve)))).toBe("ping");
@@ -213,10 +262,333 @@ test("a remote address may hold 50 open at once", async () => {
   await expect(
     opened(daemon({ authorization: "Bearer computer-secret" }, [], "198.51.100.2")),
   ).rejects.toThrow("refused 429");
+  // Refused as every open answer is: sandboxed, and told when to come back.
+  const refusal = await new Promise<Record<string, unknown>>((resolve) =>
+    daemon({ authorization: "Bearer computer-secret" }, [], "198.51.100.2").once(
+      "unexpected-response",
+      (_request, response) => resolve(response.headers),
+    ),
+  );
+  expect(refusal["retry-after"]).toBe("1");
+  expect(refusal["content-security-policy"]).toBe(openSandbox);
+  expect(refusal["x-content-type-options"]).toBe("nosniff");
+  expect(maxOpenPerAddress).toBe(50);
   sockets[0]!.close();
-  await new Promise((resolve) => sockets[0]!.once("close", resolve));
-  await new Promise((resolve) => setTimeout(resolve, 100));
-  const again = daemon({ authorization: "Bearer computer-secret" }, [], "198.51.100.2");
-  await opened(again);
-  for (const socket of [...sockets, again]) socket.close();
+  // Its place comes back once the platform has seen it close.
+  let again: WebSocket | undefined;
+  await waitUntil(async () => {
+    const tried = daemon({ authorization: "Bearer computer-secret" }, [], "198.51.100.2");
+    if (
+      await opened(tried).then(
+        () => true,
+        () => false,
+      )
+    )
+      again = tried;
+    return again !== undefined;
+  });
+  for (const socket of [...sockets, again!]) socket.close();
+});
+
+test("a refused upgrade gives its place back, though the caller never closes its side", async () => {
+  const address = "198.51.100.77";
+  const left: Array<ReturnType<typeof connect>> = [];
+  /** An upgrade the app refuses (a wrong token), on a socket that never ends or closes. */
+  const refusedOnce = () =>
+    new Promise<string>((resolve, reject) => {
+      const socket = connect({ port: platform.port, host: "127.0.0.1", allowHalfOpen: true });
+      left.push(socket);
+      let got = "";
+      socket.on("data", (chunk) => {
+        got += chunk;
+        if (got.includes("\r\n\r\n")) resolve(got.split(" ")[1]!);
+      });
+      socket.on("error", reject);
+      socket.write(
+        "GET /open/door/computers/connect HTTP/1.1\r\n" +
+          `Host: 127.0.0.1:${platform.port}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n` +
+          "Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n" +
+          `Authorization: Bearer wrong\r\nX-Forwarded-For: ${address}\r\n\r\n`,
+      );
+    });
+  try {
+    const statuses = await Promise.all(Array.from({ length: maxOpenPerAddress }, refusedOnce));
+    expect(statuses).toEqual(Array(maxOpenPerAddress).fill("401"));
+    // Each refused socket is closed by the platform, so the address has its places back.
+    let accepted: WebSocket | undefined;
+    await waitUntil(async () => {
+      const tried = daemon({ authorization: "Bearer computer-secret" }, [], address);
+      if (
+        await opened(tried).then(
+          () => true,
+          () => false,
+        )
+      )
+        accepted = tried;
+      return accepted !== undefined;
+    }, 20_000);
+    accepted!.close();
+  } finally {
+    for (const socket of left) socket.destroy();
+  }
+});
+
+/** The platform's tokens: a frame's, the same expired, and the door backend's own. */
+const platformTokens = async () => {
+  const frameToken = await ada.frameToken("door");
+  const stored = JSON.parse(readFileSync(join(platform.dataDir, "signing-key.json"), "utf8"));
+  const [, claims] = frameToken.split(".");
+  const expired = signJwt(
+    { ...JSON.parse(Buffer.from(claims!, "base64url").toString()), exp: 1 },
+    createPrivateKey({ key: stored.jwk, format: "jwk" }),
+    stored.kid,
+  );
+  const own = await (await fetch(`${links["openUrl"]}/computers/own-token`)).text();
+  return { frameToken, expired, own };
+};
+
+test("a platform token is never passed on, however Authorization writes it", async () => {
+  const seen = async (authorization: string) =>
+    (await (await fetch(links["echo"]!, { headers: { authorization } })).json()).headers
+      .authorization;
+  for (const [what, token] of Object.entries(await platformTokens())) {
+    for (const written of [
+      `Bearer ${token}`,
+      `bearer ${token}`,
+      `BEARER ${token}`,
+      `Bearer  ${token}`,
+      `Bearer\t${token}`,
+      `Bearer ${token}, more`,
+      `Token token="${token}"`,
+    ]) {
+      expect(await seen(written), `${what}: ${JSON.stringify(written)}`).toBeUndefined();
+    }
+  }
+  // An app's own token passes, however it is written.
+  expect(await seen("bearer the-app's-own")).toBe("bearer the-app's-own");
+});
+
+test("a platform token is never passed on as a subprotocol, prefixed or bare", async () => {
+  const { frameToken, expired, own } = await platformTokens();
+  const socket = daemon({ authorization: "Bearer computer-secret" }, [
+    "daemon.v1",
+    `bb.token.${frameToken}`,
+    frameToken,
+    expired,
+    own,
+    "bb.token.anything",
+  ]);
+  expect(JSON.parse(await opened(socket)).protocols).toBe("daemon.v1");
+  socket.close();
+  // On a request that is not an upgrade, no WebSocket header goes on at all.
+  const response = await fetch(links["echo"]!, {
+    headers: { "sec-websocket-protocol": `bb.token.${frameToken}`, "sec-websocket-key": "x" },
+  });
+  const { headers } = await response.json();
+  expect(headers["sec-websocket-protocol"]).toBeUndefined();
+  expect(headers["sec-websocket-key"]).toBeUndefined();
+});
+
+test("a path with an escaped / or \\ is refused before any backend sees it", async () => {
+  for (const path of ["/pictures/a%2Fb", "/pictures/a%2fb", "/pictures/a%5Cb", "/pictures/a%00b"]) {
+    const response = await fetch(`${links["openUrl"]}${path}`);
+    expect(response.status, path).toBe(400);
+    expect((await response.json()).error.name, path).toBe("InvalidInput");
+    expect(response.headers.get("content-security-policy"), path).toBe(openSandbox);
+  }
+});
+
+test("an answer that ends before the upload has stops the upload", async () => {
+  const closed = await new Promise<string>((resolve) => {
+    const request = httpRequest(`${links["openUrl"]}/computers/early`, {
+      method: "POST",
+      headers: { "x-forwarded-for": "198.51.100.40" },
+    });
+    let answer = "";
+    request.on("response", (response) => {
+      response.on("data", (chunk) => (answer += chunk));
+      response.on("end", () => {
+        // The answer is whole; the body is still coming.
+        const more = setInterval(() => request.write(Buffer.alloc(1024)), 50);
+        request.on("close", () => {
+          clearInterval(more);
+          resolve(`closed after ${answer}`);
+        });
+        // Not cut in 20 s means never: the next thing to end it is the 30 s for a body.
+        setTimeout(() => {
+          clearInterval(more);
+          resolve("still uploading");
+          request.destroy();
+        }, 20_000);
+      });
+    });
+    request.on("error", () => undefined);
+    request.write(Buffer.alloc(1024));
+  });
+  expect(closed).toBe("closed after early");
+});
+
+test.concurrent("a body that stops coming is cut off at 30 s, dressed as every open answer", async () => {
+  const answer = await new Promise<{ status: number; headers: Record<string, unknown> }>(
+    (resolve, reject) => {
+      // The echo reads the whole body before it answers.
+      const request = httpRequest(links["echo"]!, {
+        method: "POST",
+        headers: { "x-forwarded-for": "198.51.100.41", "content-length": "10" },
+      });
+      request.on("response", (response) => {
+        response.resume();
+        resolve({ status: response.statusCode!, headers: response.headers });
+      });
+      request.on("error", reject);
+      request.write("12345");
+    },
+  );
+  expect(answer.status).toBe(408);
+  expect(answer.headers["content-security-policy"]).toBe(openSandbox);
+  expect(answer.headers["x-content-type-options"]).toBe("nosniff");
+  expect(answer.headers["access-control-allow-origin"]).toBeUndefined();
+});
+
+test.concurrent("an answer already started when the body stops coming is cut off, not written over", async () => {
+  // Every byte that arrives, as the socket has them: a second status line would be among them.
+  const bytes = await new Promise<string>((resolve) => {
+    const socket = connect(platform.port, "127.0.0.1");
+    let text = "";
+    socket.setEncoding("latin1");
+    socket.on("data", (chunk) => (text += chunk));
+    socket.on("close", () => resolve(text));
+    socket.on("error", () => undefined);
+    socket.write(
+      `POST /open/door/computers/hold HTTP/1.1\r\nHost: 127.0.0.1:${platform.port}\r\n` +
+        "X-Forwarded-For: 198.51.100.42\r\nContent-Length: 10\r\n\r\n12345",
+    );
+  });
+  expect(bytes).toMatch(/^HTTP\/1\.1 200 /);
+  expect(bytes).toContain("started");
+  expect(bytes).not.toContain("408");
+  expect(bytes).not.toContain("ended");
+});
+
+test("without BB_NEXT_TRUST_PROXY, X-Forwarded-For chooses nothing: the connection's address counts", async () => {
+  const direct = await startPlatform({ apps: appsDir(fixture("apps", "door")) });
+  try {
+    await direct.waitFor(/\[door\] ready/);
+    // Each says it comes from somewhere else, and is held open by the app.
+    const held = await Promise.all(
+      Array.from({ length: maxOpenPerAddress }, (_, i) =>
+        holdOpen(`${direct.url}/open/door/computers/hold`, `203.0.113.${i}`),
+      ),
+    );
+    try {
+      expect(held.map(({ status }) => status)).toEqual(Array(maxOpenPerAddress).fill(200));
+      // Every request came from this machine, whatever it said: one allowance for all of them.
+      const more = await holdOpen(`${direct.url}/open/door/computers/hold`, "203.0.113.99");
+      more.close();
+      expect(more.status).toBe(429);
+    } finally {
+      for (const one of held) one.close();
+    }
+  } finally {
+    await direct.stop();
+  }
+});
+
+test("an app's sign-in challenge passes only as Bearer: never one a browser answers with its own dialog", async () => {
+  const challenge = async (path: string) =>
+    (await fetch(`${links["openUrl"]}/computers${path}`)).headers.get("www-authenticate");
+  expect(await challenge("/bearer")).toBe(
+    'Bearer realm="door", error="invalid_token", error_description="a, b"',
+  );
+  expect(await challenge("/basic")).toBeNull();
+  expect(await challenge("/mixed")).toBeNull();
+  expect(await challenge("/twice")).toBeNull();
+  // Anything that is not a well-formed list of Bearer challenges is dropped too.
+  expect(await challenge("/schemeless")).toBeNull();
+  expect(await challenge("/trailing")).toBeNull();
+});
+
+/**
+ * An upgrade sent as written, on a socket of its own: the answer's head, and with `message` the
+ * first message after it if the WebSocket is taken (a text frame, unmasked, from the server).
+ */
+const rawUpgrade = (path: string, lines: string[], message = false) =>
+  new Promise<{ head: string; message: string | undefined }>((resolve, reject) => {
+    const socket = connect(platform.port, "127.0.0.1");
+    let got = Buffer.alloc(0);
+    const done = (result: { head: string; message: string | undefined }) => {
+      socket.destroy();
+      resolve(result);
+    };
+    socket.on("data", (chunk) => {
+      got = Buffer.concat([got, chunk]);
+      const end = got.indexOf("\r\n\r\n");
+      if (end < 0) return;
+      const head = got.subarray(0, end).toString();
+      if (!message || !head.startsWith("HTTP/1.1 101")) return done({ head, message: undefined });
+      const frame = got.subarray(end + 4);
+      if (frame.length < 2) return;
+      const short = frame[1]! & 127;
+      const [length, start] = short === 126 ? [frame.readUInt16BE(2), 4] : [short, 2];
+      if (frame.length < start + length) return;
+      done({ head, message: frame.subarray(start, start + length).toString() });
+    });
+    socket.on("error", reject);
+    socket.write(
+      [
+        `GET ${path} HTTP/1.1`,
+        `Host: 127.0.0.1:${platform.port}`,
+        "Upgrade: websocket",
+        "Sec-WebSocket-Version: 13",
+        "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==",
+        ...lines,
+        "",
+        "",
+      ].join("\r\n"),
+    );
+  });
+
+test("what a Connection header names is for one hop: not passed on, either way", async () => {
+  // The backend's policy, named as hop-by-hop: only the platform's own is sent.
+  const policy = await fetch(`${platform.url}/open/plain/raw/csp`);
+  expect(await policy.text()).toBe("csp");
+  expect(policy.headers.get("content-security-policy")).toBe(openSandbox);
+  // The backend's 101: an extension it names as hop-by-hop does not reach the caller.
+  const accepted = await rawUpgrade("/open/plain/raw/ws", ["Connection: Upgrade"]);
+  expect(accepted.head).toMatch(/^HTTP\/1\.1 101 /);
+  expect(accepted.head.toLowerCase()).not.toContain("sec-websocket-extensions");
+  // The caller's offer, named as hop-by-hop: not offered to the backend.
+  const offered = await rawUpgrade(
+    "/open/door/computers/connect",
+    [
+      "Connection: Upgrade, Sec-WebSocket-Protocol",
+      "Sec-WebSocket-Protocol: daemon.v1",
+      "Authorization: Bearer computer-secret",
+      "X-Forwarded-For: 198.51.100.60",
+    ],
+    true,
+  );
+  expect(offered.head).toMatch(/^HTTP\/1\.1 101 /);
+  expect(JSON.parse(offered.message!).protocols).toBeNull();
+});
+
+test("an expectation the platform cannot meet is refused as every open answer is", async () => {
+  const answer = await raw(platform.port, "GET", "/open/door/pictures/dot.svg", {
+    expect: "something-else",
+  });
+  expect(answer.status).toBe(417);
+  expect(answer.headers["content-security-policy"]).toBe(openSandbox);
+  expect(answer.body.error.name).toBe("ExpectationFailed");
+});
+
+test("what tailscale serve says about the person is not passed on", async () => {
+  const response = await fetch(`${links["openUrl"]}/computers/headers`, {
+    headers: {
+      "tailscale-user-login": "ada@example.com",
+      "tailscale-user-name": "Ada",
+      "tailscale-user-profile-pic": "https://example.com/ada.png",
+    },
+  });
+  const seen = await response.json();
+  expect(Object.keys(seen).filter((name) => name.startsWith("tailscale-"))).toEqual([]);
 });

@@ -1,7 +1,9 @@
 /**
  * Time to stop (docs/protocol/1-manifest.md, `backend.stopSeconds`): a backend that asks for
  * longer is given it, one that does not gets three seconds, and a second Ctrl-C stops them all
- * at once.
+ * at once. Drainer asks for sixty seconds and takes four; Stubborn asks for nothing and never
+ * stops on its own. What is checked is which of those happened, never how fast the machine is:
+ * where a time is compared, the other outcome is a minute away.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -31,32 +33,99 @@ const fileOf = (platform: Running, app: string, name: string) =>
 const pidOf = (platform: Running, app: string) =>
   Number(readFileSync(fileOf(platform, app, "pid"), "utf8"));
 
+/** When the process ended, in ms after `from`, watched every 25 ms. */
+const ended = (pid: number, from: number) =>
+  new Promise<number>((resolve) => {
+    const watch = setInterval(() => {
+      if (alive(pid)) return;
+      clearInterval(watch);
+      resolve(Date.now() - from);
+    }, 25);
+  });
+
 test("each backend is given the time its app asks for, and the person is told who is awaited", async () => {
   const platform = await start();
   const started = Date.now();
+  const stubbornEnded = ended(pidOf(platform, "stubborn"), started);
   await platform.stop("SIGTERM");
   const took = Date.now() - started;
-  // Drainer took its four seconds and finished; stubborn was killed after its three.
+  // Drainer took its four seconds and finished; stubborn was killed after its three, not before.
   expect(existsSync(fileOf(platform, "drainer", "drained"))).toBe(true);
   expect(took).toBeGreaterThanOrEqual(4000);
-  expect(took).toBeLessThan(8000);
+  // Neither waited for the longest time an app asks for, Drainer's minute.
+  expect(took).toBeLessThan(30_000);
   expect(alive(pidOf(platform, "stubborn"))).toBe(false);
+  expect(await stubbornEnded).toBeGreaterThanOrEqual(2900);
+  expect(await stubbornEnded).toBeLessThan(30_000);
   expect(platform.output()).toMatch(
-    /Waiting up to 8 s for Drainer, Stubborn to stop\. Press Ctrl-C again to stop now\./,
+    /Waiting up to 60 s for Drainer, Stubborn to stop\. Press Ctrl-C again to stop now\./,
   );
-}, 20_000);
+});
 
 test("a second Ctrl-C stops every backend at once", async () => {
   const platform = await start();
-  const started = Date.now();
   const stopped = platform.stop("SIGINT");
   await platform.waitFor(/\[drainer\] draining/);
-  await new Promise((resolve) => setTimeout(resolve, 500));
   platform.child.kill("SIGINT");
   await stopped;
-  expect(Date.now() - started).toBeLessThan(2500);
+  // Drainer did not get to finish its four seconds, and nothing waited for Stubborn's three.
   expect(platform.output()).toContain("Stopping now.");
   expect(existsSync(fileOf(platform, "drainer", "drained"))).toBe(false);
-  await waitUntil(() => !alive(pidOf(platform, "drainer")), 2000);
-  expect(alive(pidOf(platform, "stubborn"))).toBe(false);
-}, 20_000);
+  expect(running(pidOf(platform, "drainer"))).toBe(false);
+  expect(running(pidOf(platform, "stubborn"))).toBe(false);
+});
+
+/** The process's state and parent, from /proc. */
+const statOf = (pid: number) => {
+  try {
+    const [state, parent] = readFileSync(`/proc/${pid}/stat`, "utf8")
+      .split(") ")
+      .at(-1)!
+      .split(" ");
+    return { state: state!, parent: Number(parent) };
+  } catch {
+    return undefined;
+  }
+};
+const parentOf = (pid: number) => statOf(pid)?.parent ?? 0;
+/** Whether the process runs: a zombie waiting for its parent to notice has ended. */
+const running = (pid: number) => !["Z", "X", undefined].includes(statOf(pid)?.state);
+/** The supervisor of a backend: the child of the platform that it runs under. */
+const supervisorOf = (platform: Running, pid: number) => {
+  let supervisor = pid;
+  while (parentOf(supervisor) !== platform.child.pid) supervisor = parentOf(supervisor);
+  return supervisor;
+};
+
+test("a supervisor that does not answer is not the last word: the backend's group is killed too", async () => {
+  const platform = await start();
+  const stubborn = pidOf(platform, "stubborn");
+  const supervisor = supervisorOf(platform, stubborn);
+  // Wedged: it reads nothing and signals nothing until it is killed.
+  process.kill(supervisor, "SIGSTOP");
+  try {
+    await platform.stop("SIGTERM");
+    // Killed before the platform exits: the wait is for the kernel to finish it, no more.
+    await waitUntil(() => !running(stubborn), 20_000);
+  } finally {
+    if (alive(stubborn)) process.kill(stubborn, "SIGKILL");
+    if (alive(supervisor)) process.kill(supervisor, "SIGKILL");
+  }
+});
+
+test("a supervisor that dies takes its backend with it: one runs after the start again, not two", async () => {
+  const platform = await start();
+  const first = pidOf(platform, "stubborn");
+  process.kill(supervisorOf(platform, first), "SIGKILL");
+  try {
+    // Started again: its new process id is in the file.
+    await waitUntil(() => pidOf(platform, "stubborn") !== first, 60_000);
+    // Killed before the new start: the wait is for the kernel to finish it, no more.
+    await waitUntil(() => !running(first), 20_000);
+    await platform.waitFor(/\[stubborn\] ready[\s\S]*\[stubborn\] ready/);
+    expect(running(pidOf(platform, "stubborn"))).toBe(true);
+  } finally {
+    if (alive(first)) process.kill(first, "SIGKILL");
+  }
+  await platform.stop();
+});

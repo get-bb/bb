@@ -47,15 +47,23 @@ export interface MembersShape {
   readonly removedFrom: (cookie: string | undefined) => string | undefined;
   /**
    * The members removed after `after` (a cursor this gave earlier; "0" for the start), oldest
-   * first, and the cursor to ask from next time.
+   * first, at most `removalsPage` of them, and the cursor to ask from next time. A cursor of
+   * another database (one from before its data folder was started again, say), a bare number
+   * from before cursors named their database, or one past the last removal reads from the
+   * start; anything that is not a cursor at all is undefined.
    */
-  readonly removedSince: (after: number) => {
-    readonly removed: ReadonlyArray<{ readonly id: string; readonly at: number }>;
-    readonly cursor: number;
-  };
+  readonly removedSince: (after: string) =>
+    | {
+        readonly removed: ReadonlyArray<{ readonly id: string; readonly at: number }>;
+        readonly cursor: string;
+      }
+    | undefined;
   /** Runs `listener` after each removal; the function it returns stops it. */
   readonly onRemoved: (listener: () => void) => () => void;
 }
+
+/** How many removals one answer holds at most. */
+export const removalsPage = 100;
 
 /** How long a removed member's session is remembered, to tell them once. */
 const removedKeptMs = 30 * 24 * 60 * 60 * 1000;
@@ -146,23 +154,10 @@ export class Members extends Context.Service<Members, MembersShape>()("bb-next/M
             );
           }
           // Uninterruptible: a client that goes away mid-request must not leave the account
-          // standing with its sessions ended, or the other way round.
+          // standing with its sessions ended, or the other way round. The record backends read
+          // is written by the deletion itself (db.ts), and they are woken once it is done.
           return Effect.uninterruptible(
-            access.endEverything(
-              member.id,
-              auth.deleteUser(member.id).pipe(
-                // Kept for backends, with the account: both or neither.
-                Effect.andThen(
-                  Effect.sync(() =>
-                    db.run(
-                      "insert into member_removed (member_id, removed_at) values (?, ?)",
-                      member.id,
-                      Date.now(),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+            access.endEverything(member.id, auth.deleteUser(member.id)),
           ).pipe(Effect.ensuring(Effect.sync(() => listeners.forEach((listener) => listener()))));
         });
 
@@ -179,18 +174,31 @@ export class Members extends Context.Service<Members, MembersShape>()("bb-next/M
       };
 
       const listeners = new Set<() => void>();
-      const removedSince = (after: number) => {
-        const last =
-          db.get<{ seq: number | null }>("select max(seq) as seq from member_removed")?.seq ?? 0;
-        // A cursor this platform never gave (its data was started over) reads from the start.
-        const from = after > last ? 0 : after;
-        const removed = db
-          .all<{ seq: number; member_id: string; removed_at: number }>(
-            "select seq, member_id, removed_at from member_removed where seq > ? order by seq",
-            from,
-          )
-          .map((row) => ({ id: row.member_id, at: row.removed_at }));
-        return { removed, cursor: last };
+      /** What names this database in a cursor: `<database>.<seq>`. */
+      const database = db.get<{ value: string }>(
+        "select value from platform_meta where name = 'database'",
+      )!.value;
+      // Sequence numbers are SQLite's 64-bit integers, read as text and compared as BigInt:
+      // past 2^53 a double would round them.
+      const removedSince = (after: string) => {
+        const cursor = /^(?:(\d{1,19})|([0-9a-f]{16})\.(\d{1,19}))$/.exec(after);
+        if (cursor === null) return undefined;
+        const last = BigInt(
+          db.get<{ seq: string | null }>("select cast(max(seq) as text) as seq from member_removed")
+            ?.seq ?? "0",
+        );
+        // Only a cursor this database gave goes on from where it was.
+        const given = cursor[2] === database ? BigInt(cursor[3]!) : 0n;
+        const from = given > last ? 0n : given;
+        const rows = db.all<{ number: string; member_id: string; removed_at: number }>(
+          "select cast(seq as text) as number, member_id, removed_at from member_removed where seq > ? order by seq limit ?",
+          from,
+          removalsPage,
+        );
+        return {
+          removed: rows.map((row) => ({ id: row.member_id, at: row.removed_at })),
+          cursor: `${database}.${rows.at(-1)?.number ?? from}`,
+        };
       };
 
       return Members.of({

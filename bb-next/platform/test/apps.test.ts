@@ -107,7 +107,8 @@ describe("loading", () => {
       [["*"], "must be a list of variable names"],
       [["A-B"], "must be a list of variable names"],
       [["BB_APP_TOKEN"], "names BB_APP_TOKEN, but the platform sets BB_APP_TOKEN itself."],
-      [["BB_*"], "names BB_*, but the platform sets BB_APP itself."],
+      [["BB_A*"], "names BB_A*, but the platform sets BB_APP itself."],
+      [["BB_*"], "names BB_*, which could take the platform's own BB_NEXT_... variables."],
       [["PORT"], "names PORT, but the platform sets PORT itself."],
     ] as const) {
       expect(withEnv(env).refused[0], JSON.stringify(env)).toContain(problem);
@@ -262,6 +263,52 @@ describe("loading", () => {
     await ada.signUp("Ada", "ada@example.com", { setup: platform.setupToken! });
     expect((await ada.call("GET", "/shell/apps")).body.apps).toEqual([
       { id: "fine", name: "Fine" },
+    ]);
+  });
+
+  test("an app's icon is an SVG file in its folder; anything else is refused", () => {
+    const backend = { id: "x", name: "X", backend: { start: "true" } };
+    const drawn = oneApp({ "app.json": { ...backend, icon: "icon.svg" }, "icon.svg": "<svg/>" });
+    expect(drawn.refused).toEqual([]);
+    expect(drawn.apps[0]!.icon).toMatch(/\/x\/icon\.svg$/);
+    expect(oneApp({ "app.json": backend }).apps[0]!.icon).toBeUndefined();
+    const refusal =
+      'apps/x/app.json: "icon" must be the path of an SVG file inside the app\'s folder.';
+    for (const [icon, files] of [
+      ["icon.png", { "icon.png": "png" }],
+      ["missing.svg", {}],
+      ["../x.svg", {}],
+      [3, {}],
+    ] as const) {
+      expect(oneApp({ "app.json": { ...backend, icon }, ...files }).refused, String(icon)).toEqual([
+        refusal,
+      ]);
+    }
+    // A link out of the app's folder is not an icon either.
+    const dir = join(tempDir("icon-link"), "apps");
+    mkdirSync(join(dir, "x"), { recursive: true });
+    writeFileSync(join(dir, "x", "app.json"), JSON.stringify({ ...backend, icon: "icon.svg" }));
+    symlinkSync(join(fixture("apps", "drawn"), "icon.svg"), join(dir, "x", "icon.svg"));
+    expect(loadApps(dir).refused).toEqual([refusal]);
+  });
+
+  test("an app's icon is served at /icons/<app-id> as its files are, and listed for the shell", async () => {
+    const platform = await startPlatform({ apps: appsDir(fixture("apps", "drawn")) });
+    const icon = await raw(platform.port, "GET", "/icons/drawn", { "sec-fetch-dest": "image" });
+    expect(icon.status).toBe(200);
+    expect(icon.body.text).toBe(readFileSync(fixture("apps", "drawn", "icon.svg"), "utf8"));
+    expect(icon.headers["content-type"]).toBe("image/svg+xml");
+    // The headers of every file of the app's: its frontend's page has the same.
+    const page = await raw(platform.port, "GET", "/apps/drawn/", { "sec-fetch-dest": "iframe" });
+    expect(icon.headers["content-security-policy"]).toBe(page.headers["content-security-policy"]);
+    expect(icon.headers["content-security-policy"]).toMatch(/^sandbox allow-scripts/);
+    expect(icon.headers["x-content-type-options"]).toBe("nosniff");
+    expect(icon.headers["access-control-allow-origin"]).toBe("*");
+    expect((await raw(platform.port, "GET", "/icons/nope", {})).status).toBe(404);
+    const ada = new Person(platform.url);
+    await ada.signUp("Ada", "ada@example.com", { setup: platform.setupToken! });
+    expect((await ada.call("GET", "/shell/apps")).body.apps).toEqual([
+      { id: "drawn", name: "Drawn", icon: "/icons/drawn" },
     ]);
   });
 

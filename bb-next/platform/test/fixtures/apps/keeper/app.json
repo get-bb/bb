@@ -3,5 +3,6 @@
   "name": "Keeper",
   "backend": { "start": "node main.ts" },
   "frontend": { "dir": "public" },
-  "api": "api.json"
+  "api": "api.json",
+  "uses": ["test.bb.asker"]
 }

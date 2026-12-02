@@ -408,7 +408,7 @@ describe("subscribing", () => {
     const live = await events(tokens["ada:peer"]!);
     await waitUntil(() => live.pings() > 0, 15_000);
     live.close();
-  }, 20_000);
+  });
 
   test("after a restart, every position is gone", async () => {
     const { platform: other, ada: owner } = await withTwo({ apps: apps() });

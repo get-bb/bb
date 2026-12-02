@@ -26,7 +26,7 @@
 import { Context, Effect, Layer } from "effect";
 import type { IncomingHttpHeaders, IncomingMessage, Server, ServerResponse } from "node:http";
 import { request as httpRequest } from "node:http";
-import { connect, type Socket } from "node:net";
+import { connect, isIP, type Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import { Access } from "../access.ts";
 import { Apps, type RawRoute } from "../apps.ts";
@@ -43,9 +43,11 @@ import {
 } from "../errors.ts";
 import { sandboxPolicy } from "../frame.ts";
 import { isPlainPath } from "../http/guard.ts";
+import { Keys } from "../keys.ts";
 import { originFor, Settings } from "../settings.ts";
 import { Members } from "../members.ts";
 import { type EventConnection, Hub } from "./hub.ts";
+import { openLimits } from "./limits.ts";
 
 export interface FrontDoorShape {
   /** Serves these routes on `server`, and closes what they hold when the server closes. */
@@ -66,10 +68,16 @@ const backendHandshakeMs = 10_000;
 /** A refused request body is read and dropped for this long, so the refusal arrives whole. */
 const drainMs = 5000;
 
-/** Open routes (docs/protocol/3-live.md, "Open routes"): what one remote address may do. */
+/** Open routes (docs/protocol/3-live.md, "Open routes"): what one remote address may do... */
 export const maxOpenPerAddress = 50;
 export const openBurst = 200;
 export const openRefillPerSecond = 20;
+/**
+ * ...and every address together: so many open at once (each takes two of the platform's file
+ * descriptors, and members must always have theirs), and so many addresses remembered.
+ */
+export const maxOpenTotal = 256;
+export const maxOpenAddresses = 10_000;
 /** An open route's request body may be at most this many bytes. */
 export const maxOpenBodyBytes = 1024 * 1024;
 /** Every answer on an open route carries the frame's sandbox, beside any the backend's policy. */
@@ -108,7 +116,11 @@ const originWide = new Set([
   "x-sendfile",
   "x-lighttpd-send-file",
 ]);
-/** The backend's answer headers an open route passes, beside any `x-...`. */
+/**
+ * The backend's answer headers an open route passes: what media, caching, a redirect and an
+ * app's own sign-in need. Nothing else, so that a header a browser or a proxy acts on for the
+ * whole address never passes because nobody thought of it (page 3; the list may grow).
+ */
 const openKept = new Set([
   "content-type",
   "content-length",
@@ -125,22 +137,56 @@ const openKept = new Set([
   "location",
   "retry-after",
   "www-authenticate",
+  "x-robots-tag",
+  "x-frame-options",
+  "x-request-id",
 ]);
+
+/**
+ * Whether a `WWW-Authenticate` is a well-formed list of `Bearer` challenges and nothing else.
+ * Any other scheme (`Basic`, `Digest`, `Negotiate`) makes the browser ask for a password in a
+ * dialog of its own, on the platform's name; anything that is not a list of challenges at all
+ * might be read as one by some browser, so it is dropped too. A challenge is its scheme, then a
+ * token68 or `name=value` parameters (quoted values may hold commas), each after a comma.
+ */
+const onlyBearer = (value: string | string[]) =>
+  (Array.isArray(value) ? value : [value]).every((one) => {
+    const token = "[!#$%&'*+.^_`|~0-9A-Za-z-]+";
+    const param = `${token}\\s*=\\s*(?:${token}|"")`;
+    const parts = one
+      .replace(/"(?:[^"\\]|\\.)*"/g, '""')
+      .split(",")
+      .map((part) => part.trim());
+    let inChallenge = false;
+    for (const part of parts) {
+      // An empty element of the list is allowed, and says nothing.
+      if (part === "") continue;
+      const challenge = new RegExp(`^(${token})(?:\\s+(?:[A-Za-z0-9._~+/-]+=*|${param}))?$`).exec(
+        part,
+      );
+      if (challenge !== null) {
+        if (challenge[1]!.toLowerCase() !== "bearer") return false;
+        inChallenge = true;
+      } else if (!inChallenge || !new RegExp(`^${param}$`).test(part)) return false;
+    }
+    return inChallenge;
+  });
 
 /** The headers of an answer on an open route: the backend's that may pass, and the platform's. */
 const openAnswerHeaders = (headers: IncomingHttpHeaders, status: number) => {
   const result: Record<string, string | string[]> = {};
+  // What the backend's `Connection` names is for the hop to the platform only.
+  const hop = hopHeaders(headers.connection);
   for (const [name, value] of Object.entries(headers)) {
-    if (value === undefined) continue;
-    if (
-      openKept.has(name) ||
-      (name.startsWith("x-") && name !== "x-content-type-options" && !originWide.has(name))
-    ) {
-      result[name] = value;
-    }
+    if (value === undefined || hop.has(name)) continue;
+    if (name === "www-authenticate" && !onlyBearer(value)) continue;
+    if (openKept.has(name)) result[name] = value;
   }
-  // A browser applies every policy it is given: the backend's can only make it stricter.
-  const policy = headers["content-security-policy"];
+  // A browser applies every policy it is given: the backend's can only make it stricter. (One
+  // its `Connection` names was for the platform only.)
+  const policy = hop.has("content-security-policy")
+    ? undefined
+    : headers["content-security-policy"];
   result["content-security-policy"] = [
     ...(policy === undefined ? [] : Array.isArray(policy) ? policy : [policy]),
     openSandbox,
@@ -238,15 +284,52 @@ const refuseAndDrain = (
   request.once("close", () => clearTimeout(stop));
 };
 
-/** Refuses an upgrade on the raw socket, with the status of page 2. */
-const refuseUpgrade = (socket: Duplex, error: Refused, from: "platform" | "app" = "platform") => {
+/** How long a refused upgrade's socket is given to take the refusal before it is cut. */
+const refusedCloseMs = 1000;
+
+/**
+ * Refuses an upgrade on the raw socket, with the status of page 2, and closes it whole: what
+ * the caller still sends is read and dropped, and the socket is cut if the caller does not close
+ * its side in time. Anything held for the socket is given back on its `close`, which a caller
+ * that never closes would otherwise put off for good.
+ */
+const refuseUpgrade = (
+  socket: Duplex,
+  error: Refused,
+  from: "platform" | "app" = "platform",
+  headers: Record<string, string> = {},
+) => {
   const body = JSON.stringify({ error: { name: error.name, message: error.message, from } });
   if (!socket.writable) return void socket.destroy();
+  const lines = Object.entries(headers).map(([name, value]) => `${name}: ${value}\r\n`);
+  socket.resume();
+  const cut = setTimeout(() => socket.destroy(), refusedCloseMs);
+  cut.unref();
+  socket.once("close", () => clearTimeout(cut));
   socket.end(
-    `HTTP/1.1 ${error.status} ${error.name}\r\nContent-Type: application/json\r\n` +
+    `HTTP/1.1 ${error.status} ${error.name}\r\nContent-Type: application/json\r\n${lines.join("")}` +
       `Content-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`,
   );
 };
+
+/** Refuses an upgrade on an open route, dressed as every answer there is (page 3). */
+const refuseOpenUpgrade = (socket: Duplex, error: Refused, from: "platform" | "app" = "platform") =>
+  refuseUpgrade(socket, error, from, {
+    "Content-Security-Policy": openSandbox,
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-store",
+    ...(error.status === 429 ? { "Retry-After": "1" } : {}),
+  });
+
+/**
+ * The words of a header's value, any of which a lenient server might take for a token: split at
+ * spaces, commas, semicolons, `=` and quotes. For finding the platform's tokens to strip, never
+ * for signing anyone in (that is `bearer`, in callers.ts, which takes only `Bearer <token>`).
+ */
+const wordsOf = (value: string) => value.split(/[\s,;="']+/).filter((word) => word !== "");
+
+/** Whether a request is for an open route: `/open/...`. */
+const isOpenPath = (request: IncomingMessage) => /^\/open(\/|\?|$)/.test(request.url ?? "");
 
 const tooManyConnections = (what: string) =>
   new Refused({
@@ -275,11 +358,23 @@ export const shield =
     }
   };
 
-/** Ends a request that failed inside the platform: a 500 if nothing was sent, else cut off. */
+/**
+ * Ends a request that failed inside the platform: a 500 if nothing was sent (an open route's
+ * own, on an open route), else cut off.
+ */
 const failRequest = (request: IncomingMessage, response: ServerResponse) => {
   if (response.headersSent) {
     response.destroy();
     request.destroy();
+    return;
+  }
+  if (isOpenPath(request)) {
+    refuseOpen(
+      response,
+      new Refused({ status: 500, name: "Failed", message: "Something went wrong here." }),
+      { connection: "close" },
+    );
+    request.resume();
     return;
   }
   send(
@@ -314,7 +409,22 @@ export type Handlers = {
  */
 export const takeEvents = (server: Server, handlers: Handlers) => {
   const emit = server.emit.bind(server) as (event: string, ...args: unknown[]) => boolean;
+  // Node answers an `Expect` it cannot meet itself unless someone listens: answered below.
+  server.on("checkExpectation", noop);
   server.emit = ((event: string, ...args: unknown[]) => {
+    if (event === "checkExpectation") {
+      const request = args[0] as IncomingMessage;
+      const response = args[1] as ServerResponse;
+      request.on("error", noop);
+      response.on("error", noop);
+      const failed = new Refused({
+        status: 417,
+        name: "ExpectationFailed",
+        message: "The platform does not meet the expectation this request has.",
+      });
+      refuseAndDrain(request, response, failed, isOpenPath(request) ? refuseOpen : refuse);
+      return true;
+    }
     if (event === "request" || event === "checkContinue") {
       const request = args[0] as IncomingMessage;
       const response = args[1] as ServerResponse;
@@ -351,6 +461,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
       const hub = yield* Hub;
       const access = yield* Access;
       const members = yield* Members;
+      const keys = yield* Keys;
       /** Backends waiting for a removal (`/bb/members/removed` with `wait`). */
       const waiting = new Set<() => void>();
       const publishing = new Set<IncomingMessage>();
@@ -399,12 +510,38 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         return unauthenticated("The sign-in this token came from has ended.");
       };
 
-      /** The body deadline: a request whose body has not all arrived in time is cut off. */
-      const deadline = (request: IncomingMessage, safe: ReturnType<typeof shield>) => {
+      /**
+       * The body deadline: a request whose body has not all arrived in time is cut off, with a
+       * 408 if nothing of its answer has gone yet (an open route's own, on an open route), and
+       * without one if it has: never a second status on an answer already started.
+       */
+      const deadline = (
+        request: IncomingMessage,
+        response: ServerResponse,
+        safe: ReturnType<typeof shield>,
+      ) => {
         if (request.complete) return;
         const timer = setTimeout(
           safe(() => {
             if (request.complete || request.socket.destroyed) return;
+            if (response.headersSent) {
+              response.destroy();
+              request.destroy();
+              return;
+            }
+            if (isOpenPath(request)) {
+              refuseOpen(
+                response,
+                new Refused({
+                  status: 408,
+                  name: "TimedOut",
+                  message: "The body did not arrive in time.",
+                }),
+                { connection: "close" },
+              );
+              request.socket.destroySoon();
+              return;
+            }
             request.socket.end(
               "HTTP/1.1 408 Request Timeout\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
             );
@@ -496,19 +633,16 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         const query = new URL(request.url ?? "/", "http://platform").searchParams;
         const after = query.get("after") ?? "0";
         const wait = query.get("wait") ?? "0";
-        if (!/^\d{1,15}$/.test(after) || !/^\d{1,3}$/.test(wait)) {
+        // Read once: a page now, or, if there is none and the backend will wait, after the next.
+        const now = members.removedSince(after);
+        if (now === undefined || !/^\d{1,3}$/.test(wait)) {
           return refuse(
             response,
             invalidInput("`after` must be a cursor the platform gave, and `wait` seconds."),
           );
         }
-        const answer = () => {
-          const { removed, cursor } = members.removedSince(Number(after));
-          send(response, 200, { removed, cursor: String(cursor) });
-        };
-        if (members.removedSince(Number(after)).removed.length > 0 || wait === "0") {
-          return answer();
-        }
+        const answer = (page = members.removedSince(after)) => send(response, 200, page);
+        if (now.removed.length > 0 || wait === "0") return answer(now);
         let done = false;
         const finish = (answered: boolean) => {
           if (done) return;
@@ -803,6 +937,9 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         const result: Record<string, string | string[]> = {};
         for (const [name, value] of Object.entries(headers)) {
           if (value === undefined || drop.has(name) || hop.has(name)) continue;
+          // Who `tailscale serve` says the person is: forgeable from this machine, and never
+          // how a backend learns who is calling.
+          if (name.startsWith("tailscale-")) continue;
           result[name] = value;
         }
         return result;
@@ -949,6 +1086,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         port: number,
         lines: ReadonlyArray<string>,
         accept: (answer: string) => string[] | { refused: Refused; from: "app" } | undefined,
+        refuseWith: typeof refuseUpgrade = refuseUpgrade,
       ) => {
         // Nothing from the caller goes on until the backend has accepted.
         socket.pause();
@@ -964,7 +1102,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
           settled = true;
           clearTimeout(timer);
           opened.destroy();
-          refuseUpgrade(socket, error, from);
+          refuseWith(socket, error, from);
         };
         const timer = setTimeout(
           safe(() => refused()),
@@ -1015,55 +1153,73 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
 
       // ---- Open routes -----------------------------------------------------------------------
 
-      /** Per remote address: what it has open, and its allowance of requests. */
-      const openLimits = new Map<string, { open: number; tokens: number; at: number }>();
+      /** Per remote address and in all: what is open, and each address's allowance. */
+      const limits = openLimits({
+        perAddress: maxOpenPerAddress,
+        burst: openBurst,
+        refillPerSecond: openRefillPerSecond,
+        total: maxOpenTotal,
+        addresses: maxOpenAddresses,
+      });
       /** Everything open routes hold open, ended when the platform stops. */
       const openHeld = new Set<{ destroy: () => void }>();
-      const forgetQuiet = setInterval(() => {
-        const full = Date.now() - (openBurst / openRefillPerSecond) * 1000;
-        for (const [address, entry] of openLimits) {
-          if (entry.open === 0 && entry.at < full) openLimits.delete(address);
-        }
-      }, 60_000);
+      const forgetQuiet = setInterval(limits.sweep, 60_000);
       forgetQuiet.unref();
 
       /**
-       * The address a request comes from: the connection's, or, for one from this machine (a
-       * proxy in front of the platform), the last address of `X-Forwarded-For`.
+       * The address a request comes from: the connection's; or, when a proxy on this machine is
+       * in front and says so (`BB_NEXT_TRUST_PROXY`), the last address of `X-Forwarded-For` on
+       * a request from this machine, which is the one that proxy saw.
        */
       const remoteOf = (request: IncomingMessage) => {
         const peer = request.socket.remoteAddress ?? "unknown";
         const forwarded = one(request.headers["x-forwarded-for"]);
-        if (!["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(peer) || forwarded === undefined) {
+        if (
+          !settings.trustProxy ||
+          !["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(peer) ||
+          forwarded === undefined
+        ) {
           return peer;
         }
-        return forwarded.split(",").at(-1)!.trim() || peer;
+        const last = forwarded.split(",").at(-1)!.trim();
+        return isIP(last) === 0 ? peer : last;
       };
 
       /** Takes one request from the address's allowance; the function it returns gives back its place. */
-      const admitOpen = (address: string): Refused | (() => void) => {
-        const now = Date.now();
-        let entry = openLimits.get(address);
-        if (entry === undefined) {
-          entry = { open: 0, tokens: openBurst, at: now };
-          openLimits.set(address, entry);
+      const admitOpen = (address: string): Refused | (() => void) =>
+        limits.admit(address) ?? tooManyRequests();
+
+      /**
+       * Whether a token is the platform's, never an app's own: one this platform signed (a
+       * frame's or a call's, expired or not) or a backend's `BB_APP_TOKEN`.
+       */
+      const platformToken = (token: string) =>
+        keys.signedHere(token) || backends.appForToken(token) !== undefined;
+
+      /**
+       * What of a request's headers an open route passes on: as any route's, less the cookie,
+       * an `Authorization` that holds a platform token however it is written, and on a request
+       * that is not an upgrade any WebSocket header. (An upgrade's offer is filtered in
+       * `openUpgrade`.)
+       */
+      const openRequestHeaders = (request: IncomingMessage, upgrade: boolean) => {
+        const headers = passHeaders(request.headers, notPassedOpen);
+        if (wordsOf(one(headers["authorization"]) ?? "").some(platformToken)) {
+          delete headers["authorization"];
         }
-        entry.tokens = Math.min(
-          openBurst,
-          entry.tokens + ((now - entry.at) / 1000) * openRefillPerSecond,
-        );
-        entry.at = now;
-        if (entry.open >= maxOpenPerAddress || entry.tokens < 1) return tooManyRequests();
-        entry.tokens -= 1;
-        entry.open += 1;
-        const held = entry;
-        let released = false;
-        return () => {
-          if (released) return;
-          released = true;
-          held.open -= 1;
-        };
+        if (!upgrade) {
+          for (const name of Object.keys(headers)) {
+            if (name.startsWith("sec-websocket-")) delete headers[name];
+          }
+        }
+        return headers;
       };
+
+      /** A path an open route refuses: an escaped `/`, `\\` or NUL, which a backend could decode. */
+      const ambiguousPath = (request: IncomingMessage) =>
+        /%(2f|5c|00)/i.test((request.url ?? "").split("?")[0]!)
+          ? invalidInput("An open route's path may not hold an escaped /, \\ or NUL.")
+          : undefined;
 
       /** The backend and its path for `/open/<app-id>/<prefix>/<rest>`: no caller, no checks. */
       const openTarget = (rest: string) => {
@@ -1088,7 +1244,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         proceed: () => void,
         safe: ReturnType<typeof shield>,
       ) => {
-        const target = openTarget(rest);
+        const target = ambiguousPath(request) ?? openTarget(rest);
         if (target instanceof Refused) return refuseAndDrain(request, response, target, refuseOpen);
         if (Number(request.headers["content-length"] ?? "0") > maxOpenBodyBytes) {
           return refuseAndDrain(
@@ -1112,10 +1268,26 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
           },
         };
         openHeld.add(held);
-        response.on("close", () => {
+        // The place is held until both ways are done: the answer, and the upload, which is done
+        // once it is all written to the backend (not merely read from the caller) or cut.
+        let uploadDone = false;
+        let responseDone = false;
+        const settle = () => {
+          if (!uploadDone || !responseDone) return;
           openHeld.delete(held);
           release();
+        };
+        const uploaded = () => {
+          uploadDone = true;
+          settle();
+        };
+        response.on("close", () => {
+          responseDone = true;
           if (!response.writableFinished) upstream?.destroy();
+          // The answer is over with an upload still coming or still being written: it is stopped.
+          if (!request.complete) request.destroy();
+          if (!request.complete || upstream?.writableFinished !== true) upstream?.destroy();
+          settle();
         });
         proceed();
         upstream = httpRequest({
@@ -1124,11 +1296,10 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
           method: request.method,
           path: target.path + queryOf(request),
           // No cookie, nothing that says who is signed in; `Authorization` is the app's own.
-          headers: {
-            ...passHeaders(request.headers, notPassedOpen),
-            host: `127.0.0.1:${target.port}`,
-          },
+          headers: { ...openRequestHeaders(request, false), host: `127.0.0.1:${target.port}` },
         });
+        upstream.once("finish", uploaded);
+        upstream.once("close", uploaded);
         upstream.on(
           "response",
           safe((answer: IncomingMessage) => {
@@ -1167,16 +1338,20 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         safe: ReturnType<typeof shield>,
       ) => {
         if (handshakeProblem(request)) {
-          return refuseUpgrade(socket, invalidInput("Open a WebSocket (GET, version 13)."));
+          return refuseOpenUpgrade(socket, invalidInput("Open a WebSocket (GET, version 13)."));
         }
-        const target = openTarget(rest);
-        if (target instanceof Refused) return refuseUpgrade(socket, target);
+        const target = ambiguousPath(request) ?? openTarget(rest);
+        if (target instanceof Refused) return refuseOpenUpgrade(socket, target);
         const release = admitOpen(remoteOf(request));
-        if (release instanceof Refused) return refuseUpgrade(socket, release);
-        const offered = (one(request.headers["sec-websocket-protocol"]) ?? "")
+        if (release instanceof Refused) return refuseOpenUpgrade(socket, release);
+        const passed = openRequestHeaders(request, true);
+        // The platform's credential subprotocols (`bb.token.` is reserved) and any offer that is
+        // a platform token itself are never offered on.
+        const offered = (one(passed["sec-websocket-protocol"]) ?? "")
           .split(",")
           .map((p) => p.trim())
-          .filter((p) => p !== "");
+          .filter((p) => p !== "" && !p.startsWith("bb.token.") && !platformToken(p));
+        delete passed["sec-websocket-protocol"];
         let backend: Socket | undefined;
         const held = { destroy: () => socket.destroy() };
         openHeld.add(held);
@@ -1191,26 +1366,35 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
           "Connection: Upgrade",
           "Upgrade: websocket",
         ];
-        for (const [name, value] of Object.entries(passHeaders(request.headers, notPassedOpen))) {
+        if (offered.length > 0) lines.push(`Sec-WebSocket-Protocol: ${offered.join(", ")}`);
+        for (const [name, value] of Object.entries(passed)) {
           for (const one of Array.isArray(value) ? value : [value]) lines.push(`${name}: ${one}`);
         }
-        backend = bridge(socket, head, safe, target.port, lines, (answer) => {
-          // A 4xx is the app refusing the caller (a wrong token, say): it is told so.
-          const status = /^HTTP\/1\.1 (4\d\d)(?: |$)/.exec(answer)?.[1];
-          if (status !== undefined) {
-            return {
-              refused: new Refused({
-                status: Number(status),
-                name: "Refused",
-                message: "The app refused this connection.",
-              }),
-              from: "app",
-            };
-          }
-          return acceptedHandshake(answer, (protocol) =>
-            protocol === undefined ? true : offered.includes(protocol),
-          );
-        });
+        backend = bridge(
+          socket,
+          head,
+          safe,
+          target.port,
+          lines,
+          (answer) => {
+            // A 4xx is the app refusing the caller (a wrong token, say): it is told so.
+            const status = /^HTTP\/1\.1 (4\d\d)(?: |$)/.exec(answer)?.[1];
+            if (status !== undefined) {
+              return {
+                refused: new Refused({
+                  status: Number(status),
+                  name: "Refused",
+                  message: "The app refused this connection.",
+                }),
+                from: "app",
+              };
+            }
+            return acceptedHandshake(answer, (protocol) =>
+              protocol === undefined ? true : offered.includes(protocol),
+            );
+          },
+          refuseOpenUpgrade,
+        );
       };
 
       const install = (server: Server) => {
@@ -1222,7 +1406,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
             const ndjsonPublish =
               target?.kind === "publish" &&
               (request.headers["content-type"] ?? "").startsWith("application/x-ndjson");
-            if (!ndjsonPublish) deadline(request, safe);
+            if (!ndjsonPublish) deadline(request, response, safe);
             // Preflights under /api/ are answered by the router (http/api.ts); an open route's go
             // to its backend like any request.
             if (target === undefined || (request.method === "OPTIONS" && target.kind !== "open")) {
@@ -1263,7 +1447,11 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
           upgrade: (request, socket, head, safe) => {
             const target = route(request);
             const refused = guard(request);
-            if (refused !== undefined) return refuseUpgrade(socket, refused);
+            if (refused !== undefined) {
+              return target?.kind === "open"
+                ? refuseOpenUpgrade(socket, refused)
+                : refuseUpgrade(socket, refused);
+            }
             if (target?.kind === "open")
               return openUpgrade(request, socket, head, target.rest, safe);
             // Nothing else here takes an upgrade, so Effect's router never sees one.
@@ -1321,10 +1509,12 @@ const acceptedHandshake = (head: string, protocolOk: (protocol: string | undefin
   ) {
     return undefined;
   }
-  // Only what the handshake needs goes on: no cookie, nothing else of the backend's.
+  // Only what the handshake needs goes on: no cookie, nothing else of the backend's, and nothing
+  // its `Connection` names, which was for the platform only.
+  const hop = hopHeaders(headers.get("connection"));
   const lines: string[] = [];
   for (const [name, values] of headers) {
-    if (!name.startsWith("sec-websocket-")) continue;
+    if (!name.startsWith("sec-websocket-") || hop.has(name)) continue;
     for (const value of values) lines.push(`${name}: ${value}`);
   }
   return lines;

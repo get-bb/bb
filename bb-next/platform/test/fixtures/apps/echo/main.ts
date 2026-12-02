@@ -69,8 +69,9 @@ const server = serve(
             }),
           );
         },
-        websocket: (socket) =>
-          socket.on("message", (data, binary) => socket.send(data, { binary })),
+        websocket: (socket) => {
+          socket.on("message", (data, binary) => socket.send(data, { binary }));
+        },
       },
     },
   },

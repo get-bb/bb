@@ -1,6 +1,6 @@
 /**
  * Files: each app's frontend under `/apps/<app-id>/`, served as docs/protocol/4-frames.md says,
- * and the shell's own page for every other path.
+ * each app's icon at `/icons/<app-id>`, and the shell's own page for every other path.
  *
  * Every answer carries the sandbox header, so the browser gives anything it renders an opaque
  * origin, whatever its type (an SVG with a script, say); every file
@@ -83,21 +83,34 @@ export const AppFiles = HttpRouter.use((router) =>
           realFileInside(app.realDir, join(app.frontend, ...segments)) ??
           realFileInside(app.realDir, join(app.frontend, "index.html"));
         if (file === undefined) return noFile();
-        return HttpServerResponse.uint8Array(readFileSync(file), {
-          contentType: types[extname(file)] ?? "application/octet-stream",
-          headers: {
-            "access-control-allow-origin": "*",
-            "cache-control": "no-cache",
-            "x-content-type-options": "nosniff",
-            // On every answer, whatever its type: an SVG or any other document the browser
-            // renders must get an opaque origin too, not the platform's.
-            "content-security-policy": sandbox,
-          },
-        });
+        return appFile(file);
+      }),
+    );
+    // An app's icon (docs/protocol/1-manifest.md), drawn by the shell's rail as an image: a file
+    // of the app's like any other, with the same headers.
+    yield* router.add("GET", "/icons/:id", (request) =>
+      Effect.sync(() => {
+        const app = apps.byId(request.url.split("?")[0]!.slice("/icons/".length));
+        const file = app?.icon === undefined ? undefined : realFileInside(app.realDir, app.icon);
+        return file === undefined ? refusal(notFound("This app has no icon.")) : appFile(file);
       }),
     );
   }),
 );
+
+/** One of an app's files, as every app file is answered. */
+const appFile = (file: string) =>
+  HttpServerResponse.uint8Array(readFileSync(file), {
+    contentType: types[extname(file)] ?? "application/octet-stream",
+    headers: {
+      "access-control-allow-origin": "*",
+      "cache-control": "no-cache",
+      "x-content-type-options": "nosniff",
+      // On every answer, whatever its type: an SVG or any other document the browser
+      // renders must get an opaque origin too, not the platform's.
+      "content-security-policy": sandbox,
+    },
+  });
 
 /**
  * The shell's built page and its assets, with index.html for any other page. The shell's HTML

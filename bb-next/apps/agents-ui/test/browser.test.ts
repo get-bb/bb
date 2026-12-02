@@ -252,7 +252,7 @@ for (const engine of engines) {
                 }
               }).observe(body, { childList: true, subtree: true });
             });
-          await rail(ada, "Members").click();
+          await rail(ada, "Settings").click();
           await ada.getByRole("button", { name: "Remove Bea" }).click();
           await bea.getByRole("heading", { name: "Sign in" }).waitFor();
           await signedOut;
@@ -352,6 +352,9 @@ for (const engine of engines) {
       try {
         await page.addInitScript(() => {
           const fetchReal = window.fetch.bind(window);
+          // One controller, held by the listener, and the page's own signal forwarded to it.
+          // Not AbortSignal.any: WebKit can collect that combined signal while the fetch
+          // runs, and then the cut never reaches the stream.
           const firstStream = new AbortController();
           let opened = false;
           window.addEventListener("test-cut-events", () => firstStream.abort(), { once: true });
@@ -359,10 +362,11 @@ for (const engine of engines) {
             if (opened || typeof url !== "string" || !url.endsWith("/events"))
               return fetchReal(url, init);
             opened = true;
-            const signal = init?.signal
-              ? AbortSignal.any([init.signal, firstStream.signal])
-              : firstStream.signal;
-            return fetchReal(url, { ...init, signal });
+            const own = init?.signal;
+            if (own?.aborted) firstStream.abort(own.reason);
+            else
+              own?.addEventListener("abort", () => firstStream.abort(own.reason), { once: true });
+            return fetchReal(url, { ...init, signal: firstStream.signal });
           };
         });
         await page.route("**/subscribe", async (route) => {
@@ -797,7 +801,7 @@ for (const engine of engines) {
       }
     });
 
-    test("a phone shows the top rail and keeps the composer reachable in light and dark", async () => {
+    test("a phone shows the rail's row and keeps the composer reachable in light and dark", async () => {
       const title = "On the phone";
       const created = await call("threads.create", { title, requestId: requestId() });
       expect(created.status).toBe(200);
@@ -832,11 +836,12 @@ for (const engine of engines) {
           const nav = (await phone.getByRole("navigation", { name: "Apps" }).boundingBox())!;
           const frame = (await phone.locator("iframe[title=Agents]").boundingBox())!;
           expect(nav.width).toBeGreaterThan(370);
-          expect(nav.y + nav.height).toBeLessThanOrEqual(frame.y + 1);
+          // The shell's entries are a row at the foot of the screen, under the app.
+          expect(frame.y + frame.height).toBeLessThanOrEqual(nav.y + 1);
           expect(
             Math.abs(
               (await rail(phone, "Agents").boundingBox())!.y -
-                (await rail(phone, "Members").boundingBox())!.y,
+                (await rail(phone, "Settings").boundingBox())!.y,
             ),
           ).toBeLessThan(2);
           for (const control of [input, send]) {
@@ -844,7 +849,7 @@ for (const engine of engines) {
             expect(box.x).toBeGreaterThanOrEqual(0);
             expect(box.x + box.width).toBeLessThanOrEqual(390);
             expect(box.y).toBeGreaterThan(frame.y);
-            expect(box.y + box.height).toBeLessThanOrEqual(844);
+            expect(box.y + box.height).toBeLessThanOrEqual(nav.y);
           }
           expect(
             await phone.locator("html").evaluate((root) => root.scrollWidth <= root.clientWidth),

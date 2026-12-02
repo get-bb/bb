@@ -1,0 +1,6 @@
+{
+  "id": "drawn",
+  "name": "Drawn",
+  "frontend": { "dir": "public" },
+  "icon": "icon.svg"
+}

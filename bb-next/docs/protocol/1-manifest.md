@@ -19,17 +19,32 @@ language. `app-kit` writes the catalog for apps in TypeScript.
 
 | Field | Meaning |
 |---|---|
-| `id` | Unique in a workspace. Lowercase letters, digits and `-`. |
+| `id` | Unique in a workspace. Lowercase letters, digits and `-`. Not `next`, nor one starting `next-`: its own variables would be the platform's (page 2). |
 | `name` | Shown in the shell. |
 | `backend.start` | Optional. A command, run by the shell in the app's folder, with the platform's own Node first on `PATH`, so `node` is the Node the platform runs on. The process must listen on `PORT` (see page 2). |
-| `backend.env` | Optional. The names of the variables of the platform's environment this backend is given, beside the few every program needs and its own `BB_<APP>_...` (page 2): a name (`ANTHROPIC_API_KEY`), or a prefix ending in `*` (`DOCODE_*`). Not one the platform sets itself. |
+| `backend.env` | Optional. The names of the variables of the platform's environment this backend is given, beside the few every program needs and its own `BB_<APP>_...` (page 2): a name (`ANTHROPIC_API_KEY`), or a prefix ending in `*` (`DOCODE_*`). Not one the platform sets itself, nor one that could match the platform's own settings (`BB_NEXT_...`: so not `BB_N*` or `BB_*` either). |
 | `backend.open` | Optional. Path prefixes (like a raw route's, page 1's `raw`) of the backend's open routes: served at `/open/<app-id>/<prefix>/...` to callers that are not a member, with no check (page 3, "Open routes"). |
-| `backend.stopSeconds` | Optional. How long the backend is given to finish when it is stopped, between `SIGTERM` and `SIGKILL`: a whole number of seconds from 1 to 60, 3 if not given. The signal goes to the backend's whole process group. The platform has stopped answering by then (calls, publishing): what a backend finishes in that time, it finishes on its own. While the platform waits it says for whom, and a second Ctrl-C (or `SIGTERM`) stops every backend at once. |
+| `backend.stopSeconds` | Optional. How long the backend is given to finish when it is stopped, between `SIGTERM` and `SIGKILL`: a whole number of seconds from 1 to 60, 3 if not given. The signal goes to the backend's whole process group, which the platform kills itself should the backend's supervisor stop answering or die. The platform has stopped answering by then (calls, publishing): what a backend finishes in that time, it finishes on its own. While the platform waits it says for whom, and a second Ctrl-C (or `SIGTERM`) stops every backend at once. |
 | `frontend.dir` | Optional. A folder of static files with an `index.html`. |
 | `api` | Optional, needs a backend. The path of the catalog of the one API this backend serves. |
 | `uses` | The names of the APIs this app's frontend and backend may call. An app that serves an API may always call it; it is listed here for clarity. |
+| `icon` | Optional. The path of an SVG file inside the app's folder: the app's entry in the shell's rail. |
 
 An app needs a backend, a frontend, or both.
+
+### The rail: `icon`
+
+The shell's rail, at the left of a wide screen and in a row at the foot of a phone's, has an entry
+for each app with a frontend, and one for bb next's own Settings. An app's icon is its `icon`,
+drawn at 16 pixels; with none, the first letter of the app's name on a neutral tile. The entry's
+name, shown as its tooltip, is the app's `name`. An app puts nothing else in the rail: it reaches
+its own places from inside its frame.
+
+The icon is the app's file, never the platform's: the platform serves it at `/icons/<app-id>`,
+with the headers every file of the app gets (page 4), and the shell draws it as an image
+(`<img>`), never placed in its own page. So it cannot take the colour of the text around it: draw
+it in a colour that reads on both light and dark, or style it for each with `@media
+(prefers-color-scheme: dark)` inside the SVG, as `platform/test/fixtures/apps/drawn` does.
 
 ## The catalog
 
@@ -107,7 +122,8 @@ An app needs a backend, a frontend, or both.
   `visibility` and `permission` mean what they mean for an operation. `keyed` says whether the
   topic takes a key (`thread` with the key `th_123`). A keyed topic's `keys` says which keys a
   member may subscribe to (page 3, "Who may subscribe"): `any` (the default), `own` (only their
-  own member id) or `ask` (the backend is asked each time). `event` is a `oneOf` of objects that each
+  own member id) or `ask` (the backend is asked each time); left out, it is `any`, and it is given
+  only on a keyed topic (`null` is not a value). `event` is a `oneOf` of objects that each
   have a required constant `type`. Topic names follow the rule for operation names.
 - **`raw`** routes are path prefixes passed straight through, untyped (page 3). A prefix is one
   or more `/<part>`, each part of letters, digits and `._~-`, never `.` or `..`, with no trailing

@@ -29,6 +29,8 @@ const explain = (failure: unknown) =>
 
 /** Whatever the current page holds open, closed when the page changes. */
 let leave: Array<() => void> = [];
+/** Counts the pages shown: a page still loading when another is shown paints nothing. */
+let shown = 0;
 
 const sandboxReport = () => {
   let storage: string;
@@ -41,7 +43,7 @@ const sandboxReport = () => {
   return [`Origin: ${self.origin}`, `localStorage: ${storage}`];
 };
 
-const showGreeting = async () => {
+const showGreeting = async (current: () => boolean) => {
   const count = element("strong", "", { id: "count" });
   // Subscribe first, then read: no change between the two is missed.
   let latest = -1;
@@ -50,19 +52,25 @@ const showGreeting = async () => {
     latest = value;
     count.textContent = String(value);
   };
-  leave.push(
-    await hello.subscribe("counter", undefined, (event) => showCount(event.value), {
+  const unsubscribe = await hello.subscribe(
+    "counter",
+    undefined,
+    (event) => showCount(event.value),
+    {
       // Events were missed (the platform restarted, or this frame was away too long): read the
       // count again. The subscription is already back, so nothing after this read is missed.
-      onGone: () => void hello.call("count", {}).then((current) => showCount(current.value)),
-    }),
+      onGone: () => void hello.call("count", {}).then((now) => showCount(now.value)),
+    },
   );
-  const [{ greeting }, me, current] = await Promise.all([
+  if (!current()) return unsubscribe();
+  leave.push(unsubscribe);
+  const [{ greeting }, me, now] = await Promise.all([
     hello.call("greeting", {}),
     hello.call("whoami", {}),
     hello.call("count", {}),
   ]);
-  showCount(current.value);
+  if (!current()) return;
+  showCount(now.value);
   const heading = element("h1", greeting, { id: "greeting" });
   const who = element("p", `You are ${me.name} (${me.role}).`);
   const form = element("form");
@@ -88,7 +96,7 @@ const showGreeting = async () => {
   page.replaceChildren(heading, who, form, counter, error);
 };
 
-const showLive = async () => {
+const showLive = async (current: () => boolean) => {
   const ticks = element("p", "Ticks: none yet", { id: "ticks" });
   const replies = element("ul", "", { id: "replies" });
   const error = element("p", "", { class: "error", role: "alert" });
@@ -122,8 +130,14 @@ const showLive = async () => {
     }
   })();
 
-  // The echo socket.
+  // The echo socket. The page is loaded once it has opened (or failed to): one that opens
+  // once the person has gone elsewhere is closed at once.
   const socket = await bb.raw().socket("/echo");
+  await new Promise((settled) => {
+    socket.addEventListener("open", settled, { once: true });
+    socket.addEventListener("close", settled, { once: true });
+  });
+  if (!current()) return socket.close();
   leave.push(() => socket.close());
   socket.addEventListener("message", (event) =>
     replies.append(element("li", `Echo: ${event.data}`)),
@@ -135,22 +149,36 @@ const showLive = async () => {
   });
 };
 
+/**
+ * Shows the page at `path`. A page whose loading ends once another has been shown changes
+ * nothing, its title included; either way it is logged (for the tests): `hello: shown <path>`,
+ * or `hello: dropped <path>`.
+ */
 const show = async (path: string) => {
   for (const done of leave) done();
   leave = [];
-  if (path === "/sandbox") {
-    page.replaceChildren(
-      element("h1", "Sandbox"),
-      ...sandboxReport().map((line) => element("p", line)),
-    );
-    bb.setTitle("Hello: sandbox");
-  } else if (path === "/live") {
-    await showLive();
-    bb.setTitle("Hello: live");
-  } else {
-    await showGreeting();
-    bb.setTitle("Hello");
+  const mine = ++shown;
+  const current = () => mine === shown;
+  let title = "Hello";
+  try {
+    if (path === "/sandbox") {
+      page.replaceChildren(
+        element("h1", "Sandbox"),
+        ...sandboxReport().map((line) => element("p", line)),
+      );
+      title = "Hello: sandbox";
+    } else if (path === "/live") {
+      await showLive(current);
+      title = "Hello: live";
+    } else {
+      await showGreeting(current);
+    }
+  } finally {
+    if (!current()) console.log(`hello: dropped ${path}`);
   }
+  if (!current()) return;
+  bb.setTitle(title);
+  console.log(`hello: shown ${path}`);
 };
 
 for (const link of document.querySelectorAll<HTMLAnchorElement>("[data-route]")) {
@@ -166,14 +194,23 @@ bb.onNavigate((path) => void show(path));
 /**
  * The first page, read again while its backend cannot answer yet: when the platform comes back
  * after a restart it answers at once, and the frame can load before Hello's backend is ready.
+ * Once the person has gone to another page, it is not read again.
  */
 const first = ["/sandbox", "/live"].includes(bb.path) ? bb.path : "/";
 for (let attempt = 1; ; attempt++) {
+  const before = shown;
+  /** No other page has been shown since this attempt began. */
+  const stayed = () => shown === before + 1;
   try {
     await show(first);
     break;
   } catch (failure) {
+    if (!stayed()) break;
     if (!(failure instanceof BbError) || failure.status < 500 || attempt === 10) throw failure;
     await new Promise((resolve) => setTimeout(resolve, 1000));
+    if (!stayed()) {
+      console.log(`hello: dropped ${first}`);
+      break;
+    }
   }
 }

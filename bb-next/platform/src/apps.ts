@@ -6,7 +6,7 @@
 import { Context, Effect, Layer } from "effect";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import { envProblem } from "./environment.ts";
+import { appIdProblem, envProblem } from "./environment.ts";
 import { checkSchema, type JsonSchema, refCycle } from "./schema.ts";
 import { Settings } from "./settings.ts";
 
@@ -62,6 +62,8 @@ export interface App {
   readonly backend: Backend | undefined;
   /** The absolute folder of the frontend's files. */
   readonly frontend: string | undefined;
+  /** The absolute path of the app's icon, an SVG file in its folder, drawn in the shell's rail. */
+  readonly icon: string | undefined;
   readonly api: Catalog | undefined;
   readonly uses: ReadonlyArray<string>;
 }
@@ -223,6 +225,8 @@ const checkManifest = (
   if (typeof m["id"] !== "string" || !appId.test(m["id"])) {
     throw bad(`"id" must be lowercase letters, digits and "-".`);
   }
+  const idRefused = appIdProblem(m["id"]);
+  if (idRefused !== undefined) throw bad(idRefused);
   if (typeof m["name"] !== "string" || m["name"].trim() === "")
     throw bad(`"name" must be a name to show.`);
   let backend: Backend | undefined;
@@ -268,6 +272,24 @@ const checkManifest = (
   }
   if (backend === undefined && frontend === undefined)
     throw bad("an app needs a backend, a frontend, or both.");
+  /** The absolute path of an SVG file inside the app's folder, links resolved, or undefined. */
+  const svgFile = (path: unknown) => {
+    const file = typeof path === "string" ? resolve(dir, path) : undefined;
+    if (file === undefined || !file.toLowerCase().endsWith(".svg")) return undefined;
+    try {
+      const real = realpathSync(file);
+      return isInside(realDir, real) && statSync(real).isFile() ? file : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  let icon: string | undefined;
+  if (m["icon"] !== undefined) {
+    icon = svgFile(m["icon"]);
+    if (icon === undefined) {
+      throw bad(`"icon" must be the path of an SVG file inside the app's folder.`);
+    }
+  }
   if (m["api"] !== undefined && (typeof m["api"] !== "string" || backend === undefined)) {
     throw bad(`"api" must be the path of a catalog, and needs a backend.`);
   }
@@ -275,7 +297,16 @@ const checkManifest = (
   if (!Array.isArray(uses) || !uses.every((u) => typeof u === "string" && apiName.test(u))) {
     throw bad(`"uses" must be a list of API names like "app.bb.hello".`);
   }
-  return { id: m["id"], name: m["name"], dir, realDir, backend, frontend, uses: uses as string[] };
+  return {
+    id: m["id"],
+    name: m["name"],
+    dir,
+    realDir,
+    backend,
+    frontend,
+    icon,
+    uses: uses as string[],
+  };
 };
 
 const checkCatalog = (c: Record<string, unknown>, bad: (p: string) => Bad): Catalog => {
@@ -346,11 +377,14 @@ const checkCatalog = (c: Record<string, unknown>, bad: (p: string) => Bad): Cata
     if (!isObject(topic)) throw bad(`${at} must be an object.`);
     checkAccess(topic, at, permissions, bad);
     if (typeof topic["keyed"] !== "boolean") throw bad(`${at}.keyed must be true or false.`);
-    const keys = topic["keys"] ?? "any";
+    // Left out, it is "any"; given, it must be one of the three, and only on a keyed topic.
+    const keys = topic["keys"] === undefined ? "any" : topic["keys"];
     if (keys !== "any" && keys !== "own" && keys !== "ask") {
       throw bad(`${at}.keys must be "any", "own" or "ask".`);
     }
-    if (keys !== "any" && !topic["keyed"]) throw bad(`${at}.keys is only for a keyed topic.`);
+    if (topic["keys"] !== undefined && !topic["keyed"]) {
+      throw bad(`${at}.keys is only for a keyed topic.`);
+    }
     const problem = checkSchema(topic["event"], `${at}.event`, defs);
     if (problem !== undefined) throw bad(problem);
     const shapes = (topic["event"] as Record<string, unknown>)["oneOf"];

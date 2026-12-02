@@ -32,6 +32,7 @@ exit code 1. The same code, built, is in the npm package
 | Port | `--port <n>`, else `PORT` | `4500`, on `127.0.0.1` only |
 | Public address | `BB_NEXT_URL` | `http://127.0.0.1:<port>` |
 | More host names | `BB_NEXT_HOSTS`, comma-separated | none |
+| A proxy in front | `BB_NEXT_TRUST_PROXY=1`: every request comes through a proxy on this machine that puts the caller's address last in `X-Forwarded-For` (`tailscale serve`, Caddy, nginx with `$proxy_add_x_forwarded_for`) | `0`: the connection's address counts |
 | Apps | `BB_NEXT_APPS`, a folder of app folders | `bb-next/apps/`; in the package, its bundled apps |
 
 - The public address is the `iss` of every token, and its scheme decides whether the session
@@ -39,12 +40,17 @@ exit code 1. The same code, built, is in the npm package
 - The platform answers only to the loopback names on its port, the public address's host and
   the names in `BB_NEXT_HOSTS` (say, a tailnet name behind `tailscale serve`). Anything else is
   refused, so a page on another name that resolves here gets nothing.
+- A public address on plain http with a name that is not loopback is warned about at start:
+  browsers do not treat it as a secure context, so passwords travel unencrypted and a tab an app
+  opens stays in its sandbox (docs/protocol/4-frames.md).
 - Bounds: 1,000 events, 4 MB or five minutes kept per topic address, quiet addresses forgotten
   each minute; a keep-alive every 10 seconds; a connection with more than 512 KB unsent is closed;
   100 subscriptions per connection; 20 event connections and 100 raw connections per sign-in; an
   event at most 64 KB; an operation call's body at most 256 KB (or its own `maxInputBytes`, up to
   2 MB), any other 64 KB; an open route's body at most 1 MB, 50 open-route requests and WebSockets
-  open at once per remote address and 200 in a burst (20 a second after); every body in within 30
+  open at once per remote address (an IPv6 address counts as its /64) and 200 in a burst (20 a
+  second after), 256 open at once from every address together and 10,000 addresses
+  remembered; every body in within 30
   seconds (an ndjson publish: a line every 30 seconds); input checked in at most 500,000 steps; 10
   sign-in attempts a minute per address and email.
 - Nothing a request contains may stop the platform: the front door's handlers, and every
@@ -60,6 +66,10 @@ exit code 1. The same code, built, is in the npm package
   after each quick failure. When the platform stops, each backend gets `SIGTERM` and the time its
   manifest asks for (`backend.stopSeconds`, 3 seconds unless it asks, at most 60) before
   `SIGKILL`; the platform says whom it is waiting for, and a second Ctrl-C stops them at once.
+  The supervisor leads the process group its backend runs in, so the platform knows the group
+  before the backend starts: a supervisor that stops answering cannot leave it running (two
+  seconds past its time, the platform kills the group itself), and one that dies takes it along
+  before the backend is started again.
 
 ## Addresses
 
@@ -67,6 +77,7 @@ exit code 1. The same code, built, is in the npm package
 |---|---|
 | `/`, `/a/<app-id>/<path>`, `/setup/<token>`, `/join/<token>` | The shell |
 | `/apps/<app-id>/<path>` | An app's frontend files, sandboxed (page 4) |
+| `/icons/<app-id>` | An app's icon, served as its files are (page 1) |
 | `/shell/...` | The shell's own calls, with the session cookie, from the shell's origin only |
 | `/api/w/<workspace>/<api>/<operation>` | The router (page 2), with a frame token |
 | `/api/w/<workspace>/catalog/<api>` | An API's catalog |
@@ -96,8 +107,11 @@ exit code 1. The same code, built, is in the npm package
   event connection, raw HTTP and WebSockets), served on Node's own events.
 - `src/http/` every other route: `guard.ts` (host, plain paths, body size) runs first; the
   shell's routes carry their own origin check (`shellRoute` in `common.ts`).
-- `shell/` the shell's page (React, Vite): the rail of apps, the members page, an app's frame and
-  its messages.
+- `shell/` the shell's page (React, Vite, and Astryx with its neutral theme, set up as Do Code's
+  web app has it): the rail after Do Code's (`Rail.tsx`: the apps and Settings; a row at the
+  foot on a phone), sign-in, the Settings page (Members, at `/settings`), an app's frame and its
+  messages (`AppFrame.tsx`). `test/screenshots.ts` takes pictures of it
+  (`node test/screenshots.ts`, after `pnpm build`).
 - `test/` tests against the real process: sign-in and the guard, the router and backends, app
   loading, and the browser test in Chromium, Firefox and WebKit. `test/fixtures/` holds the
   fixture apps, the Python `whoami` backend among them.
