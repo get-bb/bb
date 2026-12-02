@@ -522,7 +522,7 @@ function AssistantConversationMessage({
         "group/message w-full text-sm font-normal leading-relaxed",
         PROSE_COLUMN_INSET_CLASS,
       )}
-      data-message-column=""
+      data-message-column="assistant"
     >
       <SelectableMessageProse onSelect={onSelectProse}>
         <MessageCodeFences message={slotMessage} streaming={streaming}>

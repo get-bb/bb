@@ -1675,7 +1675,16 @@ function readMarkdownTableGeometry(
   };
 }
 
-let lastMarkdownTableGeometry: MarkdownTableGeometryMeasurement | null = null;
+const markdownTableGeometryByColumn = new WeakMap<
+  Element,
+  MarkdownTableGeometryMeasurement
+>();
+
+function markdownTableColumn(content: HTMLElement): Element | null {
+  return content.closest('[data-message-column="assistant"]') === null
+    ? null
+    : content.closest("[data-timeline-row-list]");
+}
 
 function observeMarkdownTableGeometry(
   registration: MarkdownTableGeometryRegistration,
@@ -1705,11 +1714,19 @@ function observeMarkdownTableGeometry(
       });
     }
   };
-  if (lastMarkdownTableGeometry === null) {
-    lastMarkdownTableGeometry = phases.read();
+  const column = markdownTableColumn(registration.content);
+  const remembered =
+    column === null ? undefined : markdownTableGeometryByColumn.get(column);
+  if (remembered === undefined) {
+    const measured = phases.read();
     observeClip();
+    phases.write(measured);
+    if (column !== null && measured !== null) {
+      markdownTableGeometryByColumn.set(column, measured);
+    }
+  } else {
+    phases.write(remembered);
   }
-  phases.write(lastMarkdownTableGeometry);
   const unobserveContent = observeSharedResize(registration.content, {
     read: () => {
       const firstRead = registration.clip === undefined;
@@ -1718,7 +1735,9 @@ function observeMarkdownTableGeometry(
       return measurement;
     },
     write: (measurement) => {
-      if (measurement !== null) lastMarkdownTableGeometry = measurement;
+      if (measurement !== null && column !== null) {
+        markdownTableGeometryByColumn.set(column, measurement);
+      }
       phases.write(measurement);
     },
   });

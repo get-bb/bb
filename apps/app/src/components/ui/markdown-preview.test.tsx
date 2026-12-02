@@ -292,6 +292,47 @@ describe("MarkdownPreview", () => {
     expect(breakout.style.getPropertyValue("--md-content-w")).not.toBe("");
   });
 
+  it("starts a table from the geometry its own column last measured, never from another column's", () => {
+    mockResizeObserverDeliveries();
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        const width = Number(
+          this.closest<HTMLElement>("[data-width]")?.dataset.width ?? 0,
+        );
+        return {
+          bottom: 10,
+          height: 10,
+          left: 0,
+          right: width,
+          top: 0,
+          width,
+          x: 0,
+          y: 0,
+          toJSON: () => ({}),
+        };
+      },
+    );
+    const column = (width: number, content: string) => (
+      <div data-timeline-row-list="top-level" data-width={String(width)}>
+        <div data-message-column="assistant">
+          <MarkdownPreview content={content} />
+        </div>
+      </div>
+    );
+    const { container } = render(
+      <>
+        {column(712, "| A |\n| - |\n| B |")}
+        {column(265, "| C |\n| - |\n| D |")}
+      </>,
+    );
+    const widths = Array.from(container.querySelectorAll("table"), (table) =>
+      table.parentElement?.parentElement?.style.getPropertyValue(
+        "--md-content-w",
+      ),
+    );
+    expect(widths).toEqual(["712px", "265px"]);
+  });
+
   it("skips height-only resize events for tables", () => {
     const { notifyResize } = mockResizeObserverDeliveries();
     let width = 320;
