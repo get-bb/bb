@@ -101,7 +101,9 @@ An app needs a backend, a frontend, or both.
   - `errors`: the names of the errors this operation can answer with, beside the platform's own.
 - **`topics`** are what the backend publishes and others subscribe to (page 3), keyed by name.
   `visibility` and `permission` mean what they mean for an operation. `keyed` says whether the
-  topic takes a key (`thread` with the key `th_123`). `event` is a `oneOf` of objects that each
+  topic takes a key (`thread` with the key `th_123`). A keyed topic's `keys` says which keys a
+  member may subscribe to (page 3, "Who may subscribe"): `any` (the default), `own` (only their
+  own member id) or `ask` (the backend is asked each time). `event` is a `oneOf` of objects that each
   have a required constant `type`. Topic names follow the rule for operation names.
 - **`raw`** routes are path prefixes passed straight through, untyped (page 3). A prefix is one
   or more `/<part>`, each part of letters, digits and `._~-`, never `.` or `..`, with no trailing

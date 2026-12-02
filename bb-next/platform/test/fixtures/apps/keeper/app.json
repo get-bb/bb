@@ -1,0 +1,7 @@
+{
+  "id": "keeper",
+  "name": "Keeper",
+  "backend": { "start": "node main.ts" },
+  "frontend": { "dir": "public" },
+  "api": "api.json"
+}

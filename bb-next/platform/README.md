@@ -71,6 +71,7 @@ exit code 1. The same code, built, is in the npm package
 | `/api/w/<workspace>/raw/<app-id>/<prefix>/...` | A raw route: HTTP or a WebSocket, passed through (page 3) |
 | `/open/<app-id>/<prefix>/...` | An open route: anyone, passed to the backend with no caller, sandboxed (page 3) |
 | `/bb/publish` | A backend publishes, on `127.0.0.1:<port>` only, with its `BB_APP_TOKEN` |
+| `/bb/revoke` | A backend ends members' subscriptions to a key, the same way |
 | `/.well-known/jwks.json` | The public key backends verify caller tokens with |
 
 ## Code

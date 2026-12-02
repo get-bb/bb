@@ -103,6 +103,22 @@ serve(api, handlers, {
 
 The backend's public base for them is `BB_OPEN_URL` (`<BB_PUBLIC_URL>/open/<app-id>`).
 
+A keyed topic may say who may subscribe to which key: `keys: "own"` (only the member's own id,
+checked by the platform) or `keys: "ask"` (the backend is asked each time). `serve` answers the
+asking, and `revoke` ends a member's subscription to a key at once:
+
+```ts
+topics: { thread: topic({ permission: "read", keyed: true, keys: "ask", events }) },
+
+serve(api, handlers, {
+  maySubscribe: { thread: (key, caller) => mayRead(caller.id, key) },
+});
+await revoke(api, "thread", "th_123", { member: "mem_9", message: "This thread is private now." });
+await publish(api, "thread", "th_123", event); // mem_9 does not hear it
+```
+
+The frame hears an ended subscription as `onRefused`, and the rest carry on.
+
 ## Call it (frontend in a frame)
 
 ```ts

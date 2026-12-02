@@ -24,7 +24,6 @@ real history cannot be had by a flag, because on one origin the flag that gives 
 
 | Addition | What needed it |
 |---|---|
-| A check per key on subscribing, and a way for a backend to end one member's subscription | Private threads: today anyone with a topic's permission may subscribe to any key |
 | The members list for a backend, and word when a member is removed | Names of people who are not the caller; ending a removed person's machines, credentials and threads |
 | A stop grace an app can ask for | Do Code drains for up to 25 seconds so a reply or a tool call is not cut; the platform gives 3 |
 | A larger input limit one operation can declare | A message of up to 200,000 characters, against 256 KB for every call |

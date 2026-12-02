@@ -30,6 +30,11 @@ export interface Topic<Ev = unknown> {
   readonly visibility: Visibility;
   readonly permission: string;
   readonly keyed: boolean;
+  /**
+   * Which keys a member may subscribe to: any (the default), only their own member id (`own`),
+   * or whichever the backend says when asked (`ask`, answered by `serve`'s `maySubscribe`).
+   */
+  readonly keys?: "any" | "own" | "ask";
   /** The event shapes, by their `type`. */
   readonly events: Record<string, Schema<object>>;
   /** Only carries the type of an event. */
@@ -100,6 +105,7 @@ export const mutation = operation("mutation");
 export const topic = <const Events extends Record<string, Schema<object>>>(options: {
   readonly permission: string;
   readonly keyed: boolean;
+  readonly keys?: "any" | "own" | "ask";
   readonly events: Events;
   readonly visibility?: Visibility;
 }): Topic<
@@ -108,6 +114,7 @@ export const topic = <const Events extends Record<string, Schema<object>>>(optio
   visibility: options.visibility ?? "public",
   permission: options.permission,
   keyed: options.keyed,
+  ...(options.keys === undefined ? {} : { keys: options.keys }),
   events: options.events,
 });
 
@@ -162,6 +169,7 @@ export const catalogOf = (api: Api) => ({
         visibility: t.visibility,
         permission: t.permission,
         keyed: t.keyed,
+        ...(t.keys === undefined ? {} : { keys: t.keys }),
         event: {
           oneOf: Object.entries(t.events).map(([type, schema]) => eventShape(type, schema)),
         },

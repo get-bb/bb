@@ -26,6 +26,9 @@ const api = defineApi({
   name: "test.bb.kit",
   permissions: { read: { title: "Read", grantedTo: "member" } },
   raw: { "/private": { permission: "read" } },
+  topics: {
+    thread: topic({ permission: "read", keyed: true, keys: "ask", events: { n: s.object({}) } }),
+  },
   operations: {
     whoami: query({
       permission: "read",
@@ -93,6 +96,7 @@ beforeAll(async () => {
       port: portBase + 56,
       app: "kit",
       raw: { "/private": { http: (_request, response) => void response.end("private") } },
+      maySubscribe: { thread: (key, caller) => key === `th_${caller.name}` },
       open: {
         "/public": {
           http: (_request, response, caller, path) =>
@@ -187,4 +191,22 @@ test("an open route is not verified, and its handler is told there is no caller"
   expect((await fetch(`${base}/bb/raw/private`)).status).toBe(401);
   expect((await fetch(`${base}/bb/open/private`)).status).toBe(404);
   expect((await fetch(`${base}/bb/raw/public`)).status).toBe(404);
+});
+
+test("may a caller subscribe to a key: verified like a call, answered 200 or 403", async () => {
+  const ask = (caller: string | undefined, key: string) =>
+    fetch(`${base}/bb/subscribe/thread`, {
+      method: "POST",
+      headers: caller === undefined ? {} : { "bb-caller": caller },
+      body: JSON.stringify({ key }),
+    });
+  const asThread = token({ op: "subscribe:test.bb.kit/thread" });
+  expect((await ask(asThread, "th_Ada")).status).toBe(200);
+  expect((await ask(asThread, "th_Bea")).status).toBe(403);
+  expect((await ask(undefined, "th_Ada")).status).toBe(401);
+  expect((await ask(token({}), "th_Ada")).status).toBe(401);
+  // A topic that asks needs an answer in serve.
+  expect(() =>
+    serve(api, {} as never, { port: portBase + 57, app: "kit", jwksUrl: "http://127.0.0.1:1/" }),
+  ).toThrow("topic thread asks about keys, so serve needs maySubscribe.thread");
 });

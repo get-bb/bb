@@ -4,6 +4,7 @@
  * (docs/protocol/3-live.md):
  *
  *   POST /bb/publish                                 a backend publishes (loopback only)
+ *   POST /bb/revoke                                  a backend ends subscriptions (loopback only)
  *   POST /api/w/<ws>/events                          a frame's one event connection
  *   ANY  /api/w/<ws>/raw/<app-id>/<prefix>/<rest>    a raw route: HTTP, or a WebSocket upgrade
  *   ANY  /open/<app-id>/<prefix>/<rest>             an open route: no caller, HTTP or WebSocket
@@ -352,6 +353,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
       const route = (request: IncomingMessage) => {
         const path = (request.url ?? "").split("?")[0]!;
         if (path === "/bb/publish") return { kind: "publish" as const };
+        if (path === "/bb/revoke") return { kind: "revoke" as const };
         const open = /^\/open(\/.*)$/.exec(path);
         if (open !== null) return { kind: "open" as const, rest: open[1]! };
         const match = /^\/api\/w\/([^/]+)\/(events|raw)(\/.*)?$/.exec(path);
@@ -409,32 +411,129 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
 
       // ---- Publishing -------------------------------------------------------------------
 
+      /**
+       * The app whose backend is calling the platform (`/bb/...`): only on the address backends
+       * are given, never through a proxy or another name, and with its `BB_APP_TOKEN`.
+       */
+      const backendCaller = (request: IncomingMessage, method: string, what: string) => {
+        const loopback = `127.0.0.1:${settings.port}`;
+        if (
+          request.method !== method ||
+          request.headers.host !== loopback ||
+          request.headers["x-forwarded-for"] !== undefined ||
+          request.headers["forwarded"] !== undefined
+        ) {
+          return forbidden(`${what} only with ${method} on http://${loopback}.`);
+        }
+        const app = backends.appForToken(bearer(one(request.headers.authorization)) ?? "");
+        if (app === undefined) return unauthenticated(`${what} with this backend's BB_APP_TOKEN.`);
+        return app;
+      };
+
+      /** A backend's small JSON body (64 KB at most), or the refusal that answers it. */
+      const smallJson = (
+        request: IncomingMessage,
+        safe: ReturnType<typeof shield>,
+        then: (body: Record<string, unknown> | Refused) => void,
+      ) => {
+        const chunks: Buffer[] = [];
+        let size = 0;
+        let over = false;
+        request.on(
+          "data",
+          safe((chunk: Buffer) => {
+            size += chunk.length;
+            if (size > maxEventBytes) over = true;
+            else chunks.push(chunk);
+          }),
+        );
+        request.on(
+          "end",
+          safe(() => {
+            if (over) return then(invalidInput("The body is larger than 64 KB."));
+            let body: unknown;
+            try {
+              body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+            } catch {
+              return then(invalidInput("The body must be JSON."));
+            }
+            if (typeof body !== "object" || body === null || Array.isArray(body)) {
+              return then(invalidInput("The body must be a JSON object."));
+            }
+            then(body as Record<string, unknown>);
+          }),
+        );
+      };
+
+      // ---- Ending subscriptions ------------------------------------------------------------
+
+      const revoke = (
+        request: IncomingMessage,
+        response: ServerResponse,
+        proceed: () => void,
+        safe: ReturnType<typeof shield>,
+      ) => {
+        const app = backendCaller(request, "POST", "End subscriptions");
+        if (app instanceof Refused) return refuseAndDrain(request, response, app);
+        proceed();
+        smallJson(request, safe, (body) => {
+          if (body instanceof Refused) return refuse(response, body);
+          const { topic, key, member, message } = body;
+          const api = app.api;
+          const declared =
+            api !== undefined && typeof topic === "string" && Object.hasOwn(api.topics, topic)
+              ? api.topics[topic]!
+              : undefined;
+          if (api === undefined || declared === undefined) {
+            return refuse(
+              response,
+              unknownOperation(`${app.name}'s API has no topic named ${JSON.stringify(topic)}.`),
+            );
+          }
+          if (
+            declared.keyed ? typeof key !== "string" || !keyPattern.test(key) : key !== undefined
+          ) {
+            return refuse(
+              response,
+              invalidInput(
+                declared.keyed
+                  ? `${topic} needs a key of letters, digits and ._~-.`
+                  : `${topic} takes no key.`,
+              ),
+            );
+          }
+          if (member !== undefined && (typeof member !== "string" || member === "")) {
+            return refuse(response, invalidInput("`member` must be a member's id, if given."));
+          }
+          if (message !== undefined && (typeof message !== "string" || message.length > 200)) {
+            return refuse(
+              response,
+              invalidInput("`message` must be a sentence of at most 200 characters."),
+            );
+          }
+          const ended = hub.end(`${api.name}/${topic}${declared.keyed ? `/${key}` : ""}`, member, {
+            name: "Forbidden",
+            message: (message as string | undefined) || "Your access to this has ended.",
+          });
+          send(response, 200, { ended });
+        });
+      };
+
+      // ---- Publishing -------------------------------------------------------------------
+
       const publish = (
         request: IncomingMessage,
         response: ServerResponse,
         proceed: () => void,
         safe: ReturnType<typeof shield>,
       ) => {
-        // Only on the address backends are given, never through a proxy or another name.
-        const loopback = `127.0.0.1:${settings.port}`;
-        if (
-          request.method !== "POST" ||
-          request.headers.host !== loopback ||
-          request.headers["x-forwarded-for"] !== undefined ||
-          request.headers["forwarded"] !== undefined
-        ) {
+        const app = backendCaller(request, "POST", "Publish");
+        if (app instanceof Refused) return refuseAndDrain(request, response, app);
+        if (app.api === undefined) {
           return refuseAndDrain(
             request,
             response,
-            forbidden(`Publish only on http://${loopback}.`),
-          );
-        }
-        const app = backends.appForToken(bearer(one(request.headers.authorization)) ?? "");
-        if (app?.api === undefined) {
-          return refuseAndDrain(
-            request,
-            response,
-            unauthenticated("Publish with this backend's BB_APP_TOKEN."),
+            unknownOperation(`${app.name} serves no API, so it has no topics.`),
           );
         }
         const api = app.api;
@@ -1069,6 +1168,10 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
               event === "checkContinue" ? () => response.writeContinue() : () => undefined;
             if (target.kind === "publish") {
               publish(request, response, proceed, safe);
+              return true;
+            }
+            if (target.kind === "revoke") {
+              revoke(request, response, proceed, safe);
               return true;
             }
             const refused = guard(request);

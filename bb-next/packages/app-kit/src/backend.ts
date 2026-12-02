@@ -87,6 +87,14 @@ export interface ServeOptions<A extends Api = Api> {
   readonly jwksUrl?: string;
   /** Handlers for the raw routes the API declares, by prefix. */
   readonly raw?: { [P in keyof NonNullable<A["raw"]>]?: RawHandlers };
+  /**
+   * For each topic whose keys are asked about (`keys: "ask"`): whether this caller may subscribe
+   * to this key. The platform asks on every subscribe and waits at most 5 seconds; answer from
+   * what is at hand.
+   */
+  readonly maySubscribe?: {
+    [T in TopicName<A>]?: (key: string, caller: Caller) => boolean | Promise<boolean>;
+  };
   /** Handlers for the open routes the manifest declares (`backend.open`), by prefix. */
   readonly open?: Record<string, OpenHandlers>;
 }
@@ -169,6 +177,49 @@ export const publish = async <A extends Api, T extends TopicName<A>>(
   return body.position;
 };
 
+/**
+ * Ends the subscriptions to one key of a topic (`key` undefined for an unkeyed one): of one
+ * member, or of everyone subscribed (docs/protocol/3-live.md, "Ending a subscription"). Each
+ * frame hears it as that subscription ending (`onRefused`), not as being signed out. Answers how
+ * many were ended, once they are: publish after it, and the member hears nothing more.
+ */
+export const revoke = async <A extends Api, T extends TopicName<A>>(
+  api: A,
+  topic: T,
+  key: string | undefined,
+  options: {
+    readonly member?: string;
+    readonly message?: string;
+    readonly timeoutMs?: number;
+  } = {},
+): Promise<number> => {
+  const timeoutMs = options.timeoutMs ?? publishTimeoutMs;
+  const failed = (why: string | number) =>
+    new Error(`Ending subscriptions to ${api.name}/${topic} failed: ${why}`);
+  let response: Response;
+  let body: { ended?: number; error?: { message?: string } };
+  try {
+    response = await fetch(`${env("BB_PLATFORM_URL")}/bb/revoke`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${appToken()}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        topic,
+        ...(key === undefined ? {} : { key }),
+        ...(options.member === undefined ? {} : { member: options.member }),
+        ...(options.message === undefined ? {} : { message: options.message }),
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    body = (await response.json().catch(() => ({}))) as typeof body;
+  } catch (error) {
+    throw failed((error as Error).message);
+  }
+  if (!response.ok || typeof body.ended !== "number") {
+    throw failed(body.error?.message ?? response.status);
+  }
+  return body.ended;
+};
+
 export const serve = <A extends Api>(
   api: A,
   handlers: Handlers<A>,
@@ -179,6 +230,18 @@ export const serve = <A extends Api>(
   const port = options.port ?? Number(env("PORT"));
   const rawHandlers = (options.raw ?? {}) as Record<string, RawHandlers | undefined>;
   const openHandlers = options.open ?? {};
+  const maySubscribe = (options.maySubscribe ?? {}) as Record<
+    string,
+    ((key: string, caller: Caller) => boolean | Promise<boolean>) | undefined
+  >;
+  // A topic that asks its backend about keys needs an answer here, or nobody could subscribe.
+  for (const [name, declared] of Object.entries(api.topics ?? {})) {
+    if (declared.keys === "ask" && maySubscribe[name] === undefined) {
+      throw new Error(
+        `${api.name}: topic ${name} asks about keys, so serve needs maySubscribe.${name}.`,
+      );
+    }
+  }
   const sockets = new WebSocketServer({
     noServer: true,
     handleProtocols: (offered) => (offered.has("bb.v1") ? "bb.v1" : false),
@@ -234,6 +297,35 @@ export const serve = <A extends Api>(
         const handle = rawHandlers[raw.prefix]?.http;
         if (handle === undefined) return send(response, 404, error("NotFound", "Nothing here."));
         return await handle(request, response, callerOf(claims), raw.rest);
+      }
+      // May the caller subscribe to this key? Verified like a call, with `op` naming the topic.
+      const asked = /^\/bb\/subscribe\/([A-Za-z0-9.]+)$/.exec(url.pathname)?.[1];
+      if (asked !== undefined && request.method === "POST") {
+        const answer = Object.hasOwn(maySubscribe, asked) ? maySubscribe[asked] : undefined;
+        if (answer === undefined) return send(response, 404, error("NotFound", "No such topic."));
+        const claims = await verified(
+          request.headers["bb-caller"],
+          `subscribe:${api.name}/${asked}`,
+        );
+        if (claims === undefined) {
+          return send(
+            response,
+            401,
+            error("Unauthenticated", "The caller token is missing or not for this topic."),
+          );
+        }
+        let key: unknown;
+        try {
+          key = (JSON.parse(await readBody(request)) as { key?: unknown }).key;
+        } catch {
+          return send(response, 400, error("InvalidInput", "The body must be JSON."));
+        }
+        if (typeof key !== "string") {
+          return send(response, 400, error("InvalidInput", "The body must have a key."));
+        }
+        return (await answer(key, callerOf(claims)))
+          ? send(response, 200, {})
+          : send(response, 403, error("Forbidden", "You may not follow this."));
       }
       const match = /^\/bb\/op\/([A-Za-z0-9.]+)$/.exec(url.pathname);
       const name = match?.[1];

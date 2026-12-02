@@ -23,6 +23,11 @@ export interface Topic {
   readonly visibility: "public" | "private";
   readonly permission: string;
   readonly keyed: boolean;
+  /**
+   * Which keys a member may subscribe to (docs/protocol/3-live.md, "Who may subscribe"): any
+   * (absent), only their own member id, or whichever the backend says when asked.
+   */
+  readonly keys?: "any" | "own" | "ask";
   readonly event: JsonSchema;
 }
 
@@ -312,6 +317,11 @@ const checkCatalog = (c: Record<string, unknown>, bad: (p: string) => Bad): Cata
     if (!isObject(topic)) throw bad(`${at} must be an object.`);
     checkAccess(topic, at, permissions, bad);
     if (typeof topic["keyed"] !== "boolean") throw bad(`${at}.keyed must be true or false.`);
+    const keys = topic["keys"] ?? "any";
+    if (keys !== "any" && keys !== "own" && keys !== "ask") {
+      throw bad(`${at}.keys must be "any", "own" or "ask".`);
+    }
+    if (keys !== "any" && !topic["keyed"]) throw bad(`${at}.keys is only for a keyed topic.`);
     const problem = checkSchema(topic["event"], `${at}.event`, defs);
     if (problem !== undefined) throw bad(problem);
     const shapes = (topic["event"] as Record<string, unknown>)["oneOf"];

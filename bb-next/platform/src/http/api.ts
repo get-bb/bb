@@ -12,10 +12,11 @@ import { Effect } from "effect";
 import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/http";
 import { type App, Apps } from "../apps.ts";
 import { Backends } from "../backends.ts";
-import { bearer, Callers } from "../callers.ts";
+import { bearer, type Caller, Callers } from "../callers.ts";
 import {
   backendFailed,
   backendUnavailable,
+  forbidden,
   invalidInput,
   Refused,
   unauthenticated,
@@ -25,6 +26,9 @@ import { Keys } from "../keys.ts";
 import { Hub } from "../live/hub.ts";
 import { validate } from "../schema.ts";
 import { answer, header, isObject, maxCallBodyKb, readJson } from "./common.ts";
+
+/** How long a backend has to say whether a member may subscribe to a key. */
+export const askMs = 5000;
 
 const cors = {
   "access-control-allow-origin": "*",
@@ -134,6 +138,51 @@ export const ApiRoutes = HttpRouter.use((router) =>
         return yield* backendFailed(`${server.name} could not do this.`);
       });
 
+    /**
+     * Asks the serving backend whether the caller may subscribe to `key` of a topic whose keys
+     * are asked about: `200` admits, `403` refuses, anything else (or nothing in time) fails.
+     */
+    const askBackend = (
+      server: App,
+      caller: Caller,
+      apiName: string,
+      topicName: string,
+      key: string,
+    ): Effect.Effect<void, Refused> =>
+      Effect.gen(function* () {
+        const port = backends.port(server.id);
+        if (port === undefined) {
+          return yield* backendUnavailable(`${server.name} is not running right now.`);
+        }
+        const token = callers.callerToken(server, caller, `subscribe:${apiName}/${topicName}`);
+        const result = yield* Effect.tryPromise({
+          try: async (signal) => {
+            const response = await fetch(`http://127.0.0.1:${port}/bb/subscribe/${topicName}`, {
+              method: "POST",
+              headers: { "bb-caller": token, "content-type": "application/json" },
+              body: JSON.stringify({ key }),
+              signal: AbortSignal.any([signal, AbortSignal.timeout(askMs)]),
+              redirect: "manual",
+            });
+            return { status: response.status, text: await response.text() };
+          },
+          catch: () => backendUnavailable(`${server.name} did not say in time whether you may.`),
+        });
+        if (result.status === 200) return;
+        if (result.status === 403) {
+          let message = "You may not follow this.";
+          try {
+            const body = JSON.parse(result.text);
+            const said = isObject(body) && isObject(body["error"]) ? body["error"]["message"] : "";
+            if (typeof said === "string" && said !== "") message = said.slice(0, 500);
+          } catch {
+            // No message of its own: the platform's.
+          }
+          return yield* forbidden(message);
+        }
+        return yield* backendFailed(`${server.name} could not say whether you may.`);
+      });
+
     const catalog = (
       request: HttpServerRequest.HttpServerRequest,
       workspace: string,
@@ -199,8 +248,29 @@ export const ApiRoutes = HttpRouter.use((router) =>
           hub.unsubscribe(connection, address);
           return HttpServerResponse.jsonUnsafe({});
         }
+        // Which keys this member may have (docs/protocol/3-live.md, "Who may subscribe"),
+        // decided before anything is subscribed or replayed.
+        if (topic.keys === "own" && key !== caller.member.id) {
+          return yield* forbidden(
+            `${apiName}/${topicName} takes only your own member id as its key.`,
+          );
+        }
+        // A topic whose keys are asked about: the backend is asked first. An end it sends
+        // meanwhile counts, so the check and the subscribe are one step, after the answer.
+        const asking = topic.keys === "ask" ? hub.asking(caller.member.id, address) : undefined;
         const from = typeof input["from"] === "string" ? input["from"] : undefined;
-        const result = hub.subscribe(connection, address, from);
+        const result = yield* Effect.ensuring(
+          Effect.gen(function* () {
+            if (asking !== undefined) yield* askBackend(server, caller, apiName, topicName, key!);
+            return yield* Effect.sync(() =>
+              asking?.ended === true
+                ? ("Ended" as const)
+                : hub.subscribe(connection, address, from),
+            );
+          }),
+          Effect.sync(() => asking?.done()),
+        );
+        if (result === "Ended") return yield* forbidden("Your access to this has ended.");
         if (result === "PositionGone") {
           return yield* new Refused({
             status: 410,

@@ -68,8 +68,28 @@ export type Subscribed =
   | "TooMany"
   | "UnknownConnection";
 
+/** A subscribe waiting on the backend's answer (a topic whose keys are asked about). */
+export interface Asking {
+  /** Set when the backend ended this member's subscriptions to the address meanwhile. */
+  readonly ended: boolean;
+  /** The answer is in, whatever it was. */
+  readonly done: () => void;
+}
+
 export interface HubShape {
   readonly publish: (address: string, event: Record<string, unknown>) => string;
+  /**
+   * Ends the subscriptions to `address` of one member (or of everyone), each with an `ended`
+   * event carrying `reason`, and marks any of theirs still being asked about. Answers how many
+   * subscriptions it ended.
+   */
+  readonly end: (
+    address: string,
+    memberId: string | undefined,
+    reason: { name: string; message: string },
+  ) => number;
+  /** Registers a subscribe about to ask the backend, so that an `end` meanwhile is not missed. */
+  readonly asking: (memberId: string, address: string) => Asking;
   /** Opens an event connection on a response whose headers are not sent yet. */
   readonly open: (
     response: ServerResponse,
@@ -95,6 +115,7 @@ export class Hub extends Context.Service<Hub, HubShape>()("bb-next/Hub") {
       let made = 0;
       const channels = new Map<string, Channel>();
       const connections = new Map<string, Live>();
+      const pending = new Set<{ memberId: string; address: string; ended: boolean }>();
 
       const channelOf = (address: string) => {
         let channel = channels.get(address);
@@ -272,8 +293,44 @@ export class Hub extends Context.Service<Hub, HubShape>()("bb-next/Hub") {
         return { position: `${channel.id}:${channel.n}` };
       };
 
+      const end = (
+        address: string,
+        memberId: string | undefined,
+        reason: { name: string; message: string },
+      ) => {
+        for (const item of pending) {
+          if (item.address === address && (memberId === undefined || item.memberId === memberId)) {
+            item.ended = true;
+          }
+        }
+        const channel = channels.get(address);
+        if (channel === undefined) return 0;
+        let ended = 0;
+        for (const live of channel.subscribers) {
+          if (memberId !== undefined && live.memberId !== memberId) continue;
+          channel.subscribers.delete(live);
+          live.subscriptions.delete(address);
+          live.send(sse({ type: "ended", topic: address, error: reason }));
+          ended++;
+        }
+        return ended;
+      };
+
+      const asking = (memberId: string, address: string): Asking => {
+        const item = { memberId, address, ended: false };
+        pending.add(item);
+        return {
+          get ended() {
+            return item.ended;
+          },
+          done: () => void pending.delete(item),
+        };
+      };
+
       return Hub.of({
         publish,
+        end,
+        asking,
         open,
         connection: (id) => connections.get(id),
         subscribe,

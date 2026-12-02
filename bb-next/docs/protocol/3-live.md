@@ -95,6 +95,7 @@ error. Beside page 2's errors it can answer:
 |---|---|---|
 | `UnknownConnection` | 404 | No such connection, or one opened by another member, sign-in or app |
 | `PositionGone` | 410 | `from` is no longer kept, or its replay is too big (below) |
+| `Forbidden` | 403 | Beside page 2's reasons: a key the member may not have ("Who may subscribe") |
 | `TooManySubscriptions` | 400 | The connection already holds 100 subscriptions |
 
 Events then arrive on the connection:
@@ -148,9 +149,63 @@ data: {"topic":"app.bb.agents/thread/th_123","position":"e3:42","event":{"type":
 
 ## Who may subscribe
 
-In this slice, anyone who has the topic's permission bundle may subscribe to any key of it. A
-later version lets the platform ask the backend about a particular key (may this person see
-thread `th_123`?).
+`subscribe` is checked like an operation (above). Then a keyed topic's `keys` (page 1) says which
+of its keys a member may have, before anything is subscribed or replayed:
+
+- **`any`** (or no `keys`): any key, for anyone with the topic's permission.
+- **`own`**: only the member's own id (`member/mem_9` for `mem_9`). The platform checks it;
+  nothing is asked. For what belongs to one member: their notices, their view of a list.
+- **`ask`**: the platform asks the backend that serves the topic, on every `subscribe` (one
+  after a reconnect too, and one with `from`):
+
+  ```
+  POST /bb/subscribe/<topic>
+  BB-Caller: <caller token, with op "subscribe:<api-name>/<topic>">
+  Content-Type: application/json
+
+  { "key": "th_123" }
+  ```
+
+  `200` lets the member subscribe; `403` refuses, as `Forbidden`, with the backend's
+  `error.message` if it gave one. Anything else, a backend that is not running, or no answer
+  within 5 seconds, is `BackendFailed` or `BackendUnavailable` (`502`): refused for now, not for
+  good, and app-kit tries again on a new connection. Every subscribe waits on this answer, so a
+  backend answers from what it holds. The caller token's `app` is the frame's app, which need
+  not be the one serving the topic.
+
+A subscribe that is refused gets nothing: no position, and none of the kept events, whatever
+`from` it gives.
+
+## Ending a subscription (backend to platform)
+
+A backend that takes away a member's access to a key ends their subscription to it at once:
+
+```
+POST <BB_PLATFORM_URL>/bb/revoke
+Authorization: Bearer <BB_APP_TOKEN>
+Content-Type: application/json
+
+{ "topic": "thread", "key": "th_123", "member": "mem_9", "message": "This thread is private now." }
+```
+
+- Answered only as `/bb/publish` is: on the loopback address, with the backend's own token,
+  for a topic of the API it serves, with a key if and only if the topic takes one.
+- `member` is optional: without it, everyone's subscriptions to that address end (a thread was
+  deleted, say). `message` is optional, at most 200 characters.
+- Every matching subscription, on every connection, ends at once with this event, and nothing
+  more of that address reaches it:
+
+  ```
+  data: {"type":"ended","topic":"app.bb.agents/thread/th_123","error":{"name":"Forbidden","message":"This thread is private now."}}
+  ```
+
+  The connection and the member's other subscriptions carry on: this is not being signed out.
+  A subscribe of theirs to that address still waiting for the backend's answer is refused, even
+  if the answer is yes.
+- The answer, `200` with `{ "ended": <how many> }`, comes once they have ended. So to keep
+  someone from hearing what comes next: end their subscription, then publish.
+- It ends what is open; whether they may subscribe again is the topic's `keys`. On an `ask`
+  topic the backend now says no; on an `any` topic they may subscribe again at once.
 
 ## A raw route
 
