@@ -89,8 +89,6 @@ export interface ChatMessage {
   readonly inputIntent?: OrchestrationV2UserMessageInputIntent | undefined;
   /** do-code: where its sender would have the thread work, as the model was told with it. */
   readonly doCodeWhere?: DoCodeWhereHint | undefined;
-  /** do-code: the installed plugin its person sent it through, with one click on its page. */
-  readonly doCodeVia?: { readonly id: string; readonly name: string } | undefined;
 }
 
 export interface ProposedPlan {

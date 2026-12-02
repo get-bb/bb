@@ -168,7 +168,6 @@ const CASES: Record<string, () => { state: ThreadState; aliases?: IdAliases }> =
         ],
         thread: { id: "thr_parent", name: "Parent" },
         where: { machine: "bee", path: "/home/x" },
-        via: { id: "sch_1", name: "Door check" },
       } as Partial<ChatMessage>),
       reply("a1", 2, [text("seen")]),
     ]),
@@ -676,11 +675,9 @@ describe("createMessageItems", () => {
     const sent = own("pictures, files, a sender and where").get("u1") as never as {
       attachments: { type: string }[];
       senderThreadId: string;
-      doCodeVia: unknown;
     };
     expect(sent.attachments.map((one) => one.type)).toEqual(["image", "image", "file"]);
     expect(sent.senderThreadId).toBe("thr_parent");
-    expect(sent.doCodeVia).toEqual({ id: "sch_1", name: "Door check" });
     expect(own("a reply known by its live id").get("live:7:0")?.type).toBe("assistant_message");
     expect(own("a thread with a past").get("u5")!.ordinal).toBeGreaterThan(PAST_ORDINALS);
     expect(own("a reply being written").get("a1:1")!.status).toBe("running");

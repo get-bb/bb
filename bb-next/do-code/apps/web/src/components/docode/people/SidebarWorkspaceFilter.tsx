@@ -1,23 +1,19 @@
 /**
  * do-code: the sidebar's filter by workspace (All, Personal, each team), for someone in a team, who
- * has more than one workspace; and for everyone, the threads installed plugins set going out of
- * sight, which no list shows otherwise.
+ * has more than one workspace.
  */
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { ListFilterIcon } from "~/lib/icons";
 import { ChoiceMenu } from "../../common/ChoiceMenu";
-import { showHiddenThreads, useHiddenThreads } from "../hiddenThreads";
 import { setSidebarFilter, sidebarFilterOf, teamsOf, usePeople } from "./store";
 
 export function SidebarWorkspaceFilter() {
   const people = usePeople();
-  const hidden = useHiddenThreads();
   const teams = teamsOf(people);
-  if (!people.ready) return null;
+  if (!people.ready || teams.length === 0) return null;
   const filter = sidebarFilterOf(people);
-  const name = hidden.showing
-    ? "Plugin threads"
-    : filter === "all" || teams.length === 0
+  const name =
+    filter === "all"
       ? null
       : filter === "personal"
         ? "Personal"
@@ -43,32 +39,17 @@ export function SidebarWorkspaceFilter() {
         />
       )}
       groups={[
-        ...(teams.length === 0
-          ? []
-          : [
-              {
-                kind: "choice" as const,
-                id: "workspace",
-                label: "Show threads of",
-                value: hidden.showing ? "" : filter,
-                onChange: (value: string) => {
-                  showHiddenThreads(false);
-                  setSidebarFilter(value);
-                },
-                options: [
-                  { value: "all", label: "All workspaces" },
-                  { value: "personal", label: "Personal" },
-                  ...teams.map((team) => ({ value: team.id, label: team.name })),
-                ],
-              },
-            ]),
         {
-          kind: "check" as const,
-          id: "plugin-threads",
-          label: "Plugin threads",
-          checked: hidden.showing,
-          onChange: (checked: boolean) => showHiddenThreads(checked),
-          attributes: { "data-hidden-threads-filter": "" },
+          kind: "choice" as const,
+          id: "workspace",
+          label: "Show threads of",
+          value: filter,
+          onChange: (value: string) => setSidebarFilter(value),
+          options: [
+            { value: "all", label: "All workspaces" },
+            { value: "personal", label: "Personal" },
+            ...teams.map((team) => ({ value: team.id, label: team.name })),
+          ],
         },
       ]}
     />

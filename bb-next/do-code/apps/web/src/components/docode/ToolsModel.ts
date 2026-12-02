@@ -30,7 +30,7 @@ export const stricterOf = (one: ToolRule, other: ToolRule): ToolRule =>
 
 /** `ToolSource` in `plugins/approvals/contract.ts`. */
 export interface ToolSource {
-  readonly kind: "builtin" | "plugin" | "installed" | "connector";
+  readonly kind: "builtin" | "plugin" | "connector";
   readonly id: string;
   readonly name: string;
 }
@@ -111,7 +111,6 @@ export interface ToolSection {
 const ORIGINS: Readonly<Record<ToolSource["kind"], string>> = {
   builtin: "Built in",
   plugin: "Plugin",
-  installed: "Installed plugin",
   connector: "Connector",
 };
 

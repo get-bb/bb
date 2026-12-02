@@ -106,7 +106,6 @@ describe("what is pinned beside an open thread", () => {
     return null;
   }
   const panels = "/api/v1/pages/panels/t-panels";
-  const pages = "/api/v1/pages/plugins?threadId=t-panels";
   const panel = (id: string) => ({
     id,
     title: id,
@@ -117,32 +116,30 @@ describe("what is pinned beside an open thread", () => {
 
   it("is asked for once as the page opens and not again in five minutes of nothing, then once when the thread says its panels changed", async () => {
     answers[panels] = () => Response.json({ panels: [] });
-    answers[pages] = () => Response.json({ pages: [] });
     await render(<Probe signal={{ run: "completed", panels: "none" }} />);
     await settle();
-    expect(asked.toSorted()).toEqual([panels, pages]);
+    expect(asked).toEqual([panels]);
     expect(tabs).toEqual([]);
 
     await idle(FIVE_MINUTES);
-    expect(asked).toHaveLength(2);
+    expect(asked).toHaveLength(1);
 
     // The agent pins a page: the thread's stream moves the mark the signal carries.
     answers[panels] = () => Response.json({ panels: [panel("chart")] });
     await render(<Probe signal={{ run: "completed", panels: "pinned" }} />);
     await settle();
-    expect(asked.toSorted()).toEqual([panels, panels, pages, pages]);
+    expect(asked).toEqual([panels, panels]);
     expect(tabs).toEqual(["do-code-panel-chart"]);
 
     await idle(FIVE_MINUTES);
-    expect(asked).toHaveLength(4);
+    expect(asked).toHaveLength(2);
 
-    // Its last run moving on (a plugin's tab may follow the status) asks again; drawn again
-    // with nothing moved, it asks nothing.
+    // Its last run moving on asks again; drawn again with nothing moved, it asks nothing.
     await render(<Probe signal={{ run: "running", panels: "pinned" }} />);
     await settle();
     await render(<Probe signal={{ run: "running", panels: "pinned" }} />);
     await settle();
-    expect(asked).toHaveLength(6);
+    expect(asked).toHaveLength(3);
   });
 
   it("is not asked for before the thread is read, and asks nothing of panels a thread says it has none of", async () => {
@@ -151,13 +148,12 @@ describe("what is pinned beside an open thread", () => {
       tabs = useDoCodePanelTabs(other, props.signal);
       return null;
     }
-    answers["/api/v1/pages/plugins?threadId=t-empty"] = () => Response.json({ pages: [] });
     await render(<Empty signal={null} />);
     await settle();
     expect(asked).toEqual([]);
     await render(<Empty signal={{ run: "completed", panels: "" }} />);
     await settle();
-    expect(asked).toEqual(["/api/v1/pages/plugins?threadId=t-empty"]);
+    expect(asked).toEqual([]);
     expect(tabs).toEqual([]);
   });
 });

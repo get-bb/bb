@@ -3,9 +3,8 @@
 // on a machine that a reply names. The page knows each by an attachment id (or a thread and a
 // path); the link is signed by the gateway for the person asking (`pages.link`) and served by it
 // at `/api/v1/pages/...` (packages/server/src/pages.ts), which reads what it names as that person
-// again each time. The panels beside a thread and the pages of installed plugins come with their
-// links from the gateway itself (`pages.panels`, `pages.plugins`). See
-// docs/backend-for-front.md, "Pages: visuals, panels, plugin pages, signed links".
+// again each time. The panels beside a thread come with their links from the gateway itself
+// (`pages.panels`). See docs/backend-for-front.md, "Pages: visuals, panels, signed links".
 import {
   fileOfAttachmentId,
   imageOfAttachmentId,

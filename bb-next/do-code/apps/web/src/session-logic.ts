@@ -562,7 +562,6 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
         ...(item.type === "user_message" && item.doCodeWhere
           ? { doCodeWhere: item.doCodeWhere }
           : {}),
-        ...(item.type === "user_message" && item.doCodeVia ? { doCodeVia: item.doCodeVia } : {}),
       };
       committedMessageIds.add(message.id);
       entries.push({

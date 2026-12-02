@@ -16,7 +16,6 @@
  * can hold one draft under one thread id and show different places for it, and a place told
  * per draft would be the other tab's as often as this one's.
  */
-import { tellPluginEvent } from "../pluginSignals";
 import { useSyncExternalStore } from "react";
 import { toastManager } from "~/toasts";
 import { followActiveWorkspace } from "../workspaces";
@@ -239,7 +238,6 @@ function join(workspaceId: string) {
         if (known === undefined) void readThread(event.threadId);
         else putThread({ ...known, viewer: event.viewer });
       } else if (event.type === "thread.deleted") dropThread(event.threadId);
-      else if (event.type === "event") tellPluginEvent(workspaceId, event);
       // Its people changed: who is in it, a name, a picture.
       else if (event.type === "changed" && event.name === "workspaces.list") void refreshWorkspaces();
     });

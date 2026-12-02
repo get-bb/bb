@@ -2361,15 +2361,6 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
           />
         </div>
       </div>
-      {/* do-code: sent with one click on an installed plugin's page, in words the plugin wrote. */}
-      {row.message.doCodeVia ? (
-        <p
-          className="me-1 text-2xs text-muted-foreground"
-          data-user-message-via={row.message.doCodeVia.id}
-        >
-          Sent from {row.message.doCodeVia.name}
-        </p>
-      ) : null}
       {/* do-code: where its sender would have the thread work, as the model was told with it. */}
       {row.message.doCodeWhere ? (
         <div

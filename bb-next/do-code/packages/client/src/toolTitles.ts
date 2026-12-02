@@ -1,7 +1,7 @@
 // What a tool is called in the work log and in the banner over the composer. The web app
 // titled a `dynamic_tool` row with the item's `title` and, without one, with the tool's raw name
-// ("Ask_user"). The built-in plugins' tools are named here; any other (an installed plugin's, a
-// connector's) is its name made readable.
+// ("Ask_user"). The built-in plugins' tools are named here; any other (a connector's) is its
+// name made readable.
 
 /**
  * The tools of the built-in plugins that reach the timeline as a `dynamic_tool` row or a
@@ -32,7 +32,6 @@ export const TOOL_TITLES: Readonly<Record<string, string>> = {
   search_history: "Search what was said",
   resources: "Resources",
   skill: "Skill",
-  extension: "Plugin",
   request_secret: "Secret request",
   connectors: "Connectors",
   // pages

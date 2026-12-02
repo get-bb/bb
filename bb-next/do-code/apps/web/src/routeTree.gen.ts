@@ -34,8 +34,8 @@ import { Route as SettingsMemoryRouteImport } from './routes/settings.memory'
 import { Route as SettingsModelsRouteImport } from './routes/settings.models'
 import { Route as SettingsOpenSourceLicensesRouteImport } from './routes/settings.open-source-licenses'
 import { Route as SettingsPeopleRouteImport } from './routes/settings.people'
-import { Route as SettingsPluginsRouteImport } from './routes/settings.plugins'
 import { Route as SettingsSchedulesRouteImport } from './routes/settings.schedules'
+import { Route as SettingsSkillsRouteImport } from './routes/settings.skills'
 import { Route as SettingsThreadBehaviourRouteImport } from './routes/settings.thread-behaviour'
 import { Route as SettingsToolsRouteImport } from './routes/settings.tools'
 import { Route as SettingsUsageRouteImport } from './routes/settings.usage'
@@ -45,7 +45,6 @@ import { Route as SettingsWorkspaceToolsRouteImport } from './routes/settings.wo
 import { Route as SettingsWorktreesRouteImport } from './routes/settings.worktrees'
 import { Route as ChatEnvironmentIdThreadIdRouteImport } from './routes/_chat.$environmentId.$threadId'
 import { Route as ChatDraftDraftIdRouteImport } from './routes/_chat.draft.$draftId'
-import { Route as ChatPluginsWorkspaceIdPluginIdPageIdRouteImport } from './routes/_chat.plugins.$workspaceId.$pluginId.$pageId'
 
 const ChatRoute = ChatRouteImport.update({
   id: '/_chat',
@@ -172,14 +171,14 @@ const SettingsPeopleRoute = SettingsPeopleRouteImport.update({
   path: '/people',
   getParentRoute: () => SettingsRoute,
 } as any)
-const SettingsPluginsRoute = SettingsPluginsRouteImport.update({
-  id: '/plugins',
-  path: '/plugins',
-  getParentRoute: () => SettingsRoute,
-} as any)
 const SettingsSchedulesRoute = SettingsSchedulesRouteImport.update({
   id: '/schedules',
   path: '/schedules',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsSkillsRoute = SettingsSkillsRouteImport.update({
+  id: '/skills',
+  path: '/skills',
   getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsThreadBehaviourRoute = SettingsThreadBehaviourRouteImport.update({
@@ -229,12 +228,6 @@ const ChatDraftDraftIdRoute = ChatDraftDraftIdRouteImport.update({
   path: '/draft/$draftId',
   getParentRoute: () => ChatRoute,
 } as any)
-const ChatPluginsWorkspaceIdPluginIdPageIdRoute =
-  ChatPluginsWorkspaceIdPluginIdPageIdRouteImport.update({
-    id: '/plugins/$workspaceId/$pluginId/$pageId',
-    path: '/plugins/$workspaceId/$pluginId/$pageId',
-    getParentRoute: () => ChatRoute,
-  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof ChatIndexRoute
@@ -261,8 +254,8 @@ export interface FileRoutesByFullPath {
   '/settings/models': typeof SettingsModelsRoute
   '/settings/open-source-licenses': typeof SettingsOpenSourceLicensesRoute
   '/settings/people': typeof SettingsPeopleRoute
-  '/settings/plugins': typeof SettingsPluginsRoute
   '/settings/schedules': typeof SettingsSchedulesRoute
+  '/settings/skills': typeof SettingsSkillsRoute
   '/settings/thread-behaviour': typeof SettingsThreadBehaviourRoute
   '/settings/tools': typeof SettingsToolsRoute
   '/settings/usage': typeof SettingsUsageRoute
@@ -272,7 +265,6 @@ export interface FileRoutesByFullPath {
   '/settings/worktrees': typeof SettingsWorktreesRoute
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
-  '/plugins/$workspaceId/$pluginId/$pageId': typeof ChatPluginsWorkspaceIdPluginIdPageIdRoute
 }
 export interface FileRoutesByTo {
   '/connect-agent': typeof ConnectAgentRoute
@@ -298,8 +290,8 @@ export interface FileRoutesByTo {
   '/settings/models': typeof SettingsModelsRoute
   '/settings/open-source-licenses': typeof SettingsOpenSourceLicensesRoute
   '/settings/people': typeof SettingsPeopleRoute
-  '/settings/plugins': typeof SettingsPluginsRoute
   '/settings/schedules': typeof SettingsSchedulesRoute
+  '/settings/skills': typeof SettingsSkillsRoute
   '/settings/thread-behaviour': typeof SettingsThreadBehaviourRoute
   '/settings/tools': typeof SettingsToolsRoute
   '/settings/usage': typeof SettingsUsageRoute
@@ -310,7 +302,6 @@ export interface FileRoutesByTo {
   '/': typeof ChatIndexRoute
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
-  '/plugins/$workspaceId/$pluginId/$pageId': typeof ChatPluginsWorkspaceIdPluginIdPageIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -338,8 +329,8 @@ export interface FileRoutesById {
   '/settings/models': typeof SettingsModelsRoute
   '/settings/open-source-licenses': typeof SettingsOpenSourceLicensesRoute
   '/settings/people': typeof SettingsPeopleRoute
-  '/settings/plugins': typeof SettingsPluginsRoute
   '/settings/schedules': typeof SettingsSchedulesRoute
+  '/settings/skills': typeof SettingsSkillsRoute
   '/settings/thread-behaviour': typeof SettingsThreadBehaviourRoute
   '/settings/tools': typeof SettingsToolsRoute
   '/settings/usage': typeof SettingsUsageRoute
@@ -350,7 +341,6 @@ export interface FileRoutesById {
   '/_chat/': typeof ChatIndexRoute
   '/_chat/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/_chat/draft/$draftId': typeof ChatDraftDraftIdRoute
-  '/_chat/plugins/$workspaceId/$pluginId/$pageId': typeof ChatPluginsWorkspaceIdPluginIdPageIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -379,8 +369,8 @@ export interface FileRouteTypes {
     | '/settings/models'
     | '/settings/open-source-licenses'
     | '/settings/people'
-    | '/settings/plugins'
     | '/settings/schedules'
+    | '/settings/skills'
     | '/settings/thread-behaviour'
     | '/settings/tools'
     | '/settings/usage'
@@ -390,7 +380,6 @@ export interface FileRouteTypes {
     | '/settings/worktrees'
     | '/$environmentId/$threadId'
     | '/draft/$draftId'
-    | '/plugins/$workspaceId/$pluginId/$pageId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/connect-agent'
@@ -416,8 +405,8 @@ export interface FileRouteTypes {
     | '/settings/models'
     | '/settings/open-source-licenses'
     | '/settings/people'
-    | '/settings/plugins'
     | '/settings/schedules'
+    | '/settings/skills'
     | '/settings/thread-behaviour'
     | '/settings/tools'
     | '/settings/usage'
@@ -428,7 +417,6 @@ export interface FileRouteTypes {
     | '/'
     | '/$environmentId/$threadId'
     | '/draft/$draftId'
-    | '/plugins/$workspaceId/$pluginId/$pageId'
   id:
     | '__root__'
     | '/_chat'
@@ -455,8 +443,8 @@ export interface FileRouteTypes {
     | '/settings/models'
     | '/settings/open-source-licenses'
     | '/settings/people'
-    | '/settings/plugins'
     | '/settings/schedules'
+    | '/settings/skills'
     | '/settings/thread-behaviour'
     | '/settings/tools'
     | '/settings/usage'
@@ -467,7 +455,6 @@ export interface FileRouteTypes {
     | '/_chat/'
     | '/_chat/$environmentId/$threadId'
     | '/_chat/draft/$draftId'
-    | '/_chat/plugins/$workspaceId/$pluginId/$pageId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -657,18 +644,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsPeopleRouteImport
       parentRoute: typeof SettingsRoute
     }
-    '/settings/plugins': {
-      id: '/settings/plugins'
-      path: '/plugins'
-      fullPath: '/settings/plugins'
-      preLoaderRoute: typeof SettingsPluginsRouteImport
-      parentRoute: typeof SettingsRoute
-    }
     '/settings/schedules': {
       id: '/settings/schedules'
       path: '/schedules'
       fullPath: '/settings/schedules'
       preLoaderRoute: typeof SettingsSchedulesRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/skills': {
+      id: '/settings/skills'
+      path: '/skills'
+      fullPath: '/settings/skills'
+      preLoaderRoute: typeof SettingsSkillsRouteImport
       parentRoute: typeof SettingsRoute
     }
     '/settings/thread-behaviour': {
@@ -734,13 +721,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatDraftDraftIdRouteImport
       parentRoute: typeof ChatRoute
     }
-    '/_chat/plugins/$workspaceId/$pluginId/$pageId': {
-      id: '/_chat/plugins/$workspaceId/$pluginId/$pageId'
-      path: '/plugins/$workspaceId/$pluginId/$pageId'
-      fullPath: '/plugins/$workspaceId/$pluginId/$pageId'
-      preLoaderRoute: typeof ChatPluginsWorkspaceIdPluginIdPageIdRouteImport
-      parentRoute: typeof ChatRoute
-    }
   }
 }
 
@@ -751,7 +731,6 @@ interface ChatRouteChildren {
   ChatIndexRoute: typeof ChatIndexRoute
   ChatEnvironmentIdThreadIdRoute: typeof ChatEnvironmentIdThreadIdRoute
   ChatDraftDraftIdRoute: typeof ChatDraftDraftIdRoute
-  ChatPluginsWorkspaceIdPluginIdPageIdRoute: typeof ChatPluginsWorkspaceIdPluginIdPageIdRoute
 }
 
 const ChatRouteChildren: ChatRouteChildren = {
@@ -761,8 +740,6 @@ const ChatRouteChildren: ChatRouteChildren = {
   ChatIndexRoute: ChatIndexRoute,
   ChatEnvironmentIdThreadIdRoute: ChatEnvironmentIdThreadIdRoute,
   ChatDraftDraftIdRoute: ChatDraftDraftIdRoute,
-  ChatPluginsWorkspaceIdPluginIdPageIdRoute:
-    ChatPluginsWorkspaceIdPluginIdPageIdRoute,
 }
 
 const ChatRouteWithChildren = ChatRoute._addFileChildren(ChatRouteChildren)
@@ -782,8 +759,8 @@ interface SettingsRouteChildren {
   SettingsModelsRoute: typeof SettingsModelsRoute
   SettingsOpenSourceLicensesRoute: typeof SettingsOpenSourceLicensesRoute
   SettingsPeopleRoute: typeof SettingsPeopleRoute
-  SettingsPluginsRoute: typeof SettingsPluginsRoute
   SettingsSchedulesRoute: typeof SettingsSchedulesRoute
+  SettingsSkillsRoute: typeof SettingsSkillsRoute
   SettingsThreadBehaviourRoute: typeof SettingsThreadBehaviourRoute
   SettingsToolsRoute: typeof SettingsToolsRoute
   SettingsUsageRoute: typeof SettingsUsageRoute
@@ -808,8 +785,8 @@ const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsModelsRoute: SettingsModelsRoute,
   SettingsOpenSourceLicensesRoute: SettingsOpenSourceLicensesRoute,
   SettingsPeopleRoute: SettingsPeopleRoute,
-  SettingsPluginsRoute: SettingsPluginsRoute,
   SettingsSchedulesRoute: SettingsSchedulesRoute,
+  SettingsSkillsRoute: SettingsSkillsRoute,
   SettingsThreadBehaviourRoute: SettingsThreadBehaviourRoute,
   SettingsToolsRoute: SettingsToolsRoute,
   SettingsUsageRoute: SettingsUsageRoute,

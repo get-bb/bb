@@ -9,7 +9,6 @@ import {
   usePeopleSidebarThreads,
 } from "./docode/people/hooks"; // do-code
 import { SidebarWorkspaceFilter } from "./docode/people/SidebarWorkspaceFilter"; // do-code
-import { DoCodeHiddenThreadsList, useHiddenThreads } from "./docode/hiddenThreads"; // do-code
 import { watchThread } from "./docode/people/store"; // do-code
 import { SidebarRowPeople } from "./docode/people/marks"; // do-code
 import { ThreadHoverCard } from "./ThreadHoverCard";
@@ -3973,7 +3972,6 @@ export default function Sidebar() {
     });
   };
 
-  const showingHiddenThreads = useHiddenThreads().showing; // do-code
   const newThreadShortcutLabel =
     shortcutLabelForCommand(keybindings, "chat.new") ??
     shortcutLabelForCommand(keybindings, "chat.newLocal");
@@ -4029,10 +4027,6 @@ export default function Sidebar() {
         className="sidebar-scroll -mt-1 min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [overflow-anchor:none] focus:outline-none"
       >
         <div role="presentation" className="flex min-h-full w-full min-w-0 flex-col px-2 pb-2">
-          {/* do-code: the threads plugins set going out of sight, in place of the person's own. */}
-          {showingHiddenThreads && !isSearchingThreads ? (
-            <DoCodeHiddenThreadsList activeThreadId={routeThreadRef?.threadId ?? null} />
-          ) : null}
           {isSearchingThreads ? (
             threadSearchResults.length > 0 ? (
               <>
@@ -4075,7 +4069,7 @@ export default function Sidebar() {
               </p>
             )
           ) : null}
-          {!isSearchingThreads && !showingHiddenThreads ? (
+          {!isSearchingThreads ? (
             <>
               <DndContext
                 sensors={dndSensors}

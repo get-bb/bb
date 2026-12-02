@@ -203,15 +203,11 @@ function AppShellFrame({ children }: { children: ReactNode }) {
   const panelAnimationsSuppressed = usePanelNavigationSuppression(pathname);
   const routePanelAnimationsActive = panelAnimationsActive && !panelAnimationsSuppressed;
   const isOnSettings = pathname === "/settings" || pathname.startsWith("/settings/");
-  // do-code: a plugin's page from the rail takes the threads list's place as well; the rail
-  // stays. A phone has no rail, and its drawer is the way back, so it keeps the sidebar.
-  const isOnPluginPage = pathname.startsWith("/plugins/") && !isMobile;
   // Subscribed rather than read once: the sidebar's widest must track the window's size.
   const viewportWidth = useSyncExternalStore(subscribeToViewportWidth, readViewportWidth);
   const [brandWidth, setBrandWidth] = useState(0);
   const sidebarMinimumWidth = resolveThreadSidebarMinimumWidth(brandWidth);
   const sidebarMaximumWidth = resolveThreadSidebarMaximumWidth(viewportWidth, sidebarMinimumWidth);
-  const leftSidebar = isOnPluginPage ? "none" : state;
 
   return (
     <PanelAnimationSuppressionProvider value={panelAnimationsSuppressed}>
@@ -219,7 +215,7 @@ function AppShellFrame({ children }: { children: ReactNode }) {
         className="app-shell flex h-dvh min-h-0 w-full bg-sidebar text-foreground"
         data-slot="sidebar-wrapper"
         data-sidebar-state={state}
-        data-left-sidebar={leftSidebar}
+        data-left-sidebar={state}
         data-mobile-sheet={isMobile && openMobile ? "" : undefined}
         data-panel-animations={routePanelAnimationsActive ? "true" : "false"}
         style={{ "--panel-animation-duration": `${panelAnimationDurationMs}ms` } as CSSProperties}
@@ -227,7 +223,6 @@ function AppShellFrame({ children }: { children: ReactNode }) {
         <AppRail /> {/* do-code */}
         <SidebarBrandWidthProbe onWidthChange={setBrandWidth} />
         <ProjectProjectionRetention />
-        {isOnPluginPage ? null : (
           <ShellSidebar
             label={isOnSettings ? "Settings" : "Inbox"}
             minWidth={sidebarMinimumWidth}
@@ -243,9 +238,8 @@ function AppShellFrame({ children }: { children: ReactNode }) {
               <ThreadSidebar />
             )}
           </ShellSidebar>
-        )}
         {children}
-        {isOnPluginPage ? null : <SidebarControl />}
+        <SidebarControl />
         <SwipeNavigation /> {/* do-code */}
         <NavigationHistoryShortcuts />
         <MainAppLocationTracker />

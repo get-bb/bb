@@ -3251,10 +3251,6 @@ exports[`createMessageItems > makes the projection's message rows: pictures, fil
     "completedAt": "2026-11-10T00:00:01.000Z",
     "createdBy": "user",
     "creationSource": "web",
-    "doCodeVia": {
-      "id": "sch_1",
-      "name": "Door check",
-    },
     "doCodeWhere": {
       "machine": "bee",
       "path": "/home/x",
@@ -3333,10 +3329,6 @@ exports[`createMessageItems > makes the projection's message rows: pictures, fil
       "completedAt": "2026-11-10T00:00:01.000Z",
       "createdBy": "user",
       "creationSource": "web",
-      "doCodeVia": {
-        "id": "sch_1",
-        "name": "Door check",
-      },
       "doCodeWhere": {
         "machine": "bee",
         "path": "/home/x",

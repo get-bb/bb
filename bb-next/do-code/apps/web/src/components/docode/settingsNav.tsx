@@ -38,7 +38,7 @@ export type DoCodeSettingsPath =
   | "/settings/workspace-credentials"
   | "/settings/thread-behaviour"
   | "/settings/workspace-tools"
-  | "/settings/plugins"
+  | "/settings/skills"
   | "/settings/schedules"
   | "/settings/memory"
   | "/settings/usage"
@@ -77,7 +77,7 @@ export const DO_CODE_SETTINGS_NAV: ReadonlyArray<{
       { to: "/settings/workspace-credentials", label: "Credentials", icon: KeyRoundIcon },
       { to: "/settings/thread-behaviour", label: "Thread behaviour", icon: TimerIcon },
       { to: "/settings/workspace-tools", label: "Tools", icon: WrenchIcon },
-      { to: "/settings/plugins", label: "Plugins and skills", icon: BlocksIcon },
+      { to: "/settings/skills", label: "Skills and connectors", icon: BlocksIcon },
       { to: "/settings/schedules", label: "Schedules", icon: CalendarClockIcon },
       { to: "/settings/memory", label: "Memory", icon: BrainIcon },
       { to: "/settings/usage", label: "Usage", icon: ChartColumnIcon },
@@ -101,7 +101,7 @@ export const DO_CODE_SETTINGS_LABELS: Readonly<Record<DoCodeSettingsPath, string
   "/settings/workspace-credentials": "Workspace credentials",
   "/settings/thread-behaviour": "Thread behaviour",
   "/settings/workspace-tools": "Workspace tools",
-  "/settings/plugins": "Plugins and skills",
+  "/settings/skills": "Skills and connectors",
   "/settings/schedules": "Schedules",
   "/settings/memory": "Memory",
   "/settings/usage": "Usage",

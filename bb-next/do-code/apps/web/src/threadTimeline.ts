@@ -618,7 +618,6 @@ function messageItems(message: ChatMessage, placed: Placed): Item[] {
         attachments,
         // Where its sender would have the thread work, as the model was told it.
         ...(message.where === undefined ? {} : { doCodeWhere: message.where }),
-        ...(message.via === undefined ? {} : { doCodeVia: message.via }),
       } as unknown as Item,
     ];
   }
