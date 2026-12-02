@@ -18,6 +18,7 @@ import { MAX_PANES, type SplitLayout } from "@/lib/split-layout";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   defaultAppSettings,
+  defaultExperiments,
   type AppCommandId,
   type AppDefaultKeybinding,
   type AppKeybinding,
@@ -187,6 +188,7 @@ vi.mock("@/hooks/queries/system-queries", () => ({
         ...defaultAppSettings,
         showKeyboardHints: testState.showKeyboardHints,
       },
+      experiments: defaultExperiments,
       keybindingOverrides: testState.overrides,
       keybindings: [PALETTE_BINDING, THREAD_SEARCH_BINDING, THREAD_NEW_BINDING],
       defaultKeybindings: [
