@@ -229,6 +229,50 @@ describe("pi delta translation equivalence", () => {
     },
   );
 
+  it.each([false, true])(
+    "drops custom extension entries with an active turn: %s",
+    (activeTurn) => {
+      const harness = createHarness();
+      if (activeTurn) {
+        harness.translate(sdkMessage(loadFixture("agent-start.json")));
+      }
+
+      const events = harness.translate(
+        sdkMessage({
+          type: "entry_appended",
+          entry: {
+            type: "custom",
+            id: "entry-2",
+            parentId: "entry-1",
+            timestamp: "2026-08-24T19:05:11.123Z",
+            customType: "agent-session-bridge-state",
+            data: { mirrorSessionId: "session-1" },
+          },
+        }),
+      );
+
+      expect(events).toEqual([]);
+    },
+  );
+
+  it.each([
+    { type: "custom_message", customType: "notice", content: "shown" },
+    { type: "compaction", summary: "compacted" },
+    { type: "unrecognized-entry" },
+    null,
+  ])("preserves diagnostics for the appended entry %j", (entry) => {
+    const harness = createHarness();
+    const envelope = sdkMessage({ type: "entry_appended", entry });
+
+    expect(harness.translate(envelope)).toEqual([
+      expect.objectContaining({
+        type: "provider/unhandled",
+        rawType: "sdk/unknown",
+        rawEvent: envelope,
+      }),
+    ]);
+  });
+
   it("keeps turn_start as internal noise while agent_start owns the bb turn", () => {
     const harness = createHarness();
     harness.translate(loadFixture("agent-start.json"));

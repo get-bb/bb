@@ -37,6 +37,7 @@ type PiSdkEventType =
   | "auto_retry_start"
   | "compaction_end"
   | "compaction_start"
+  | "entry_appended"
   | "message_end"
   | "message_start"
   | "message_update"
@@ -121,6 +122,7 @@ function toPiSdkEventType(type: string | undefined): PiSdkEventType {
     case "auto_retry_start":
     case "compaction_end":
     case "compaction_start":
+    case "entry_appended":
     case "message_end":
     case "message_start":
     case "message_update":
@@ -255,6 +257,13 @@ function parsePiRawEvent(event: JsonRpcMessage): PiRawEvent {
     case "tool_execution_start":
       return { kind: "sdk/tool_execution_start" };
 
+    case "entry_appended": {
+      const entry = getRecordProperty(message, "entry");
+      return entry && getStringProperty(entry, "type") === "custom"
+        ? { kind: "sdk/simple", sdkType }
+        : { kind: "sdk/unknown" };
+    }
+
     case "agent_end":
     case "agent_start":
     case "auto_retry_end":
@@ -311,6 +320,7 @@ function describeParsedPiRawEvent(
           return { kind: `sdk/${event.sdkType}`, coverage: "normalized" };
         case "auto_retry_end":
         case "auto_retry_start":
+        case "entry_appended":
         case "turn_end":
         case "turn_start":
           return { kind: `sdk/${event.sdkType}`, coverage: "noise" };
