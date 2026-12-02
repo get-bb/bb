@@ -1,10 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { z } from "zod";
 import { createLastKnownCache } from "@/lib/last-known-cache";
-import {
-  usePluginFrontendBootComplete,
-  usePluginFrontendsSettled,
-} from "@/lib/plugin-frontend-boot-state";
+import { usePluginFrontendsSettled } from "@/lib/plugin-frontend-boot-state";
 import { useIsPluginFrontendSettled } from "@/lib/plugin-slots";
 
 export interface RememberedPluginEntry {
@@ -77,16 +74,16 @@ export function createRememberedPluginEntries<
     write,
     useEntries(live) {
       const settled = usePluginFrontendsSettled();
-      const bootComplete = usePluginFrontendBootComplete();
       const isPluginSettled = useIsPluginFrontendSettled();
       const remembered = useMemo(() => (settled ? [] : read()), [settled]);
-      useEffect(() => {
-        if (bootComplete) write(live);
-      }, [bootComplete, live]);
-      return useMemo(
+      const merged = useMemo(
         () => mergeRememberedPluginEntries(remembered, live, isPluginSettled),
         [isPluginSettled, live, remembered],
       );
+      useEffect(() => {
+        write(merged.entries);
+      }, [merged]);
+      return merged;
     },
   };
 }
