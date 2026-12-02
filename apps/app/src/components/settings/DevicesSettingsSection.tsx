@@ -111,50 +111,67 @@ function PairingPanel({
   const link =
     linkOrigin === null ? null : pairingLink(linkOrigin, pairing.code);
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-      {link !== null && (
-        <div
-          className={cn(
-            "shrink-0 self-center",
-            expired && "opacity-40 saturate-0",
-          )}
-        >
-          <QrCodeImage value={link} alt="QR code to sign another device in" />
-        </div>
-      )}
-      <div className="min-w-0 flex-1 space-y-2">
-        <div className="flex max-w-xs items-center gap-1 rounded-lg border border-border py-1 pl-3.5 pr-1">
-          <span
-            aria-label="Pairing code"
+    <div className="@container/device-pairing min-w-0">
+      <div className="flex flex-col gap-3 rounded-md border border-border bg-surface-recessed/50 px-3 py-3 @min-[32rem]/device-pairing:flex-row @min-[32rem]/device-pairing:items-start">
+        {link !== null && (
+          <div
             className={cn(
-              "min-w-0 flex-1 truncate font-mono text-base font-medium tracking-widest",
-              expired && "text-muted-foreground line-through",
+              "shrink-0 self-center @min-[32rem]/device-pairing:self-start",
+              expired && "opacity-40 saturate-0",
             )}
           >
-            {pairing.code}
-          </span>
-          {!expired && (
-            <CopyButton text={pairing.code} label="Copy pairing code" />
-          )}
-        </div>
-        {expired ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={minting}
-            onClick={onRenew}
-          >
-            {minting ? "Making a code…" : "New code"}
-          </Button>
-        ) : (
-          <p role="timer" className="text-xs text-subtle-foreground">
-            {link === null
-              ? "Enter it on the other device"
-              : "Scan it or enter it on the other device"}{" "}
-            · expires in {formatRemaining(remainingMs)}
-          </p>
+            <QrCodeImage value={link} alt="QR code to sign another device in" />
+          </div>
         )}
+        <div className="min-w-0 flex-1 space-y-2">
+          <p className="text-sm">
+            {expired
+              ? "Get a new code, then scan it or enter it on the other device."
+              : link === null
+                ? "Enter this code on the other device's sign-in screen."
+                : "Scan this on the other device, or enter the code on its sign-in screen."}
+          </p>
+          <div className="flex w-full items-center gap-1 rounded-lg border border-border bg-surface-recessed py-1 pl-3.5 pr-1 @min-[32rem]/device-pairing:max-w-xs">
+            <span
+              aria-label="Pairing code"
+              className={cn(
+                "min-w-0 flex-1 truncate font-mono text-sm font-medium tracking-widest",
+                expired
+                  ? "text-muted-foreground line-through"
+                  : "text-foreground",
+              )}
+            >
+              {pairing.code}
+            </span>
+            {!expired && (
+              <CopyButton text={pairing.code} label="Copy pairing code" />
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-subtle-foreground">
+            {expired ? (
+              <>
+                <span>Code expired</span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="text-muted-foreground"
+                  disabled={minting}
+                  onClick={onRenew}
+                >
+                  {minting ? "Making a code…" : "Get a new code"}
+                </Button>
+              </>
+            ) : (
+              <span role="timer" className="tabular-nums">
+                Code expires in {formatRemaining(remainingMs)}
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-subtle-foreground/75">
+            This code works once. Revoke a device below to sign it out.
+          </p>
+        </div>
       </div>
     </div>
   );
@@ -303,24 +320,33 @@ export function DevicesSettingsSection() {
             <SettingsWithControl
               label="Sign in another device"
               description="A one-time code, valid for 10 minutes."
+              controlPlacement="trailing"
             >
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={mint.isPending}
-                onClick={() => mint.mutate()}
-              >
-                {mint.isPending
-                  ? "Making a code…"
-                  : pairing === null
-                    ? "Get a code"
-                    : "New code"}
-              </Button>
+              {pairing === null ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={mint.isPending}
+                  onClick={() => mint.mutate()}
+                >
+                  {mint.isPending ? "Making a code…" : "Get a code"}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setPairing(null)}
+                >
+                  Done
+                </Button>
+              )}
             </SettingsWithControl>
             {pairing !== null && (
               <div className="mt-3">
                 <PairingPanel
+                  key={pairing.code}
                   pairing={pairing}
                   minting={mint.isPending}
                   onRenew={() => mint.mutate()}
