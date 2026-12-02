@@ -283,12 +283,17 @@ export function HashNavigationScroll() {
   return null;
 }
 
+function preloadMarkdownHtml() {
+  void import("./components/ui/markdown-html");
+}
+
 export function AppRoutes() {
   const { isThreadView } = useRouteState();
   const isRootComposeView = useLocation().pathname === APP_ROOT_ROUTE_PATH;
   useEffect(() => {
     if (!isThreadView) return;
     void trackCriticalLoad(LazyThreadDetailView.preload());
+    preloadMarkdownHtml();
     preloadCoreContributionParts();
   }, [isThreadView]);
   useEffect(() => {
