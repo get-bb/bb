@@ -18,7 +18,16 @@ import { forbidden, notFound, type Refused, unauthenticated } from "../errors.ts
 import { Keys } from "../keys.ts";
 import { type Member, Members } from "../members.ts";
 import { Settings } from "../settings.ts";
-import { answer, header, isObject, readJson, refusal, urlOf, withCookies } from "./common.ts";
+import {
+  answer,
+  header,
+  isObject,
+  readJson,
+  refusal,
+  shellRoute,
+  urlOf,
+  withCookies,
+} from "./common.ts";
 
 /** A frame token lives five minutes (docs/protocol/2-calls.md). */
 const frameTokenSeconds = 300;
@@ -30,6 +39,7 @@ export const ShellRoutes = HttpRouter.use((router) =>
     const apps = yield* Apps;
     const keys = yield* Keys;
     const settings = yield* Settings;
+    const shell = shellRoute(settings);
 
     /** The signed-in member, and the refreshed session cookie to send back if there is one. */
     const signedIn = (request: HttpServerRequest.HttpServerRequest) =>
@@ -54,16 +64,20 @@ export const ShellRoutes = HttpRouter.use((router) =>
       ) => Effect.Effect<unknown, Refused, HttpRouter.RouteContext>,
       ownerOnly = false,
     ) =>
-      router.add(method, path, (request) =>
-        answer(
-          Effect.gen(function* () {
-            const { member, sessionId, setCookies } = yield* signedIn(request);
-            if (ownerOnly && member.role !== "owner") {
-              return withCookies(refusal(forbidden("Only the owner can do this.")), setCookies);
-            }
-            const body = yield* handle(member, request, sessionId);
-            return withCookies(HttpServerResponse.jsonUnsafe(body), setCookies);
-          }),
+      router.add(
+        method,
+        path,
+        shell((request) =>
+          answer(
+            Effect.gen(function* () {
+              const { member, sessionId, setCookies } = yield* signedIn(request);
+              if (ownerOnly && member.role !== "owner") {
+                return withCookies(refusal(forbidden("Only the owner can do this.")), setCookies);
+              }
+              const body = yield* handle(member, request, sessionId);
+              return withCookies(HttpServerResponse.jsonUnsafe(body), setCookies);
+            }),
+          ),
         ),
       );
 
@@ -74,16 +88,20 @@ export const ShellRoutes = HttpRouter.use((router) =>
       role: member.role,
     });
 
-    yield* router.add("GET", "/shell/sign-up", (request) =>
-      Effect.sync(() => {
-        const query = urlOf(request).searchParams;
-        return HttpServerResponse.jsonUnsafe(
-          members.signUp({
-            ...(query.get("setup") ? { setup: query.get("setup")! } : {}),
-            ...(query.get("invitation") ? { invitation: query.get("invitation")! } : {}),
-          }),
-        );
-      }),
+    yield* router.add(
+      "GET",
+      "/shell/sign-up",
+      shell((request) =>
+        Effect.sync(() => {
+          const query = urlOf(request).searchParams;
+          return HttpServerResponse.jsonUnsafe(
+            members.signUp({
+              ...(query.get("setup") ? { setup: query.get("setup")! } : {}),
+              ...(query.get("invitation") ? { invitation: query.get("invitation")! } : {}),
+            }),
+          );
+        }),
+      ),
     );
 
     yield* route("GET", "/shell/me", (member) =>
@@ -172,8 +190,10 @@ export const ShellRoutes = HttpRouter.use((router) =>
     };
 
     // Anything else under /shell is a JSON 404, never the shell's page.
-    yield* router.add("*", "/shell/*", () =>
-      Effect.succeed(refusal(notFound("There is nothing here."))),
+    yield* router.add(
+      "*",
+      "/shell/*",
+      shell(() => Effect.succeed(refusal(notFound("There is nothing here.")))),
     );
   }),
 );

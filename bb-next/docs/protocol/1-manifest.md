@@ -89,7 +89,8 @@ An app needs a backend, a frontend, or both.
 - **`permissions`** are the named bundles a grant refers to. `grantedTo` says who has the bundle
   without being given it: `member` (everyone in the workspace) or `owner`. In this slice that is
   the whole permission model.
-- **`operations`** are keyed by name. Names use letters, digits and `.` (`threads.list`).
+- **`operations`** are keyed by name: parts of letters and digits, each starting with a letter,
+  separated by `.` (`threads.list`). No empty part, and never `.` or `..`.
   - `kind`: `query` (reads, no side effects) or `mutation` (writes).
   - `visibility`: `public` (any app that lists this API in `uses`) or `private` (only the app that
     serves it).
@@ -99,8 +100,14 @@ An app needs a backend, a frontend, or both.
 - **`topics`** are what the backend publishes and others subscribe to (page 3), keyed by name.
   `visibility` and `permission` mean what they mean for an operation. `keyed` says whether the
   topic takes a key (`thread` with the key `th_123`). `event` is a `oneOf` of objects that each
-  have a constant `type`.
-- **`raw`** routes are path prefixes passed straight through, untyped (page 3).
+  have a required constant `type`. Topic names follow the rule for operation names.
+- **`raw`** routes are path prefixes passed straight through, untyped (page 3). A prefix is one
+  or more `/<part>`, each part of letters, digits and `._~-`, never `.` or `..`, with no trailing
+  `/` (`/echo`).
+
+A name from a catalog is only ever looked up among the catalog's own entries: `constructor` or
+`toString` is not a permission bundle or a `$defs` entry because some language's objects have
+one.
 
 ## The schema language
 
@@ -112,6 +119,16 @@ at the catalog's top level. Anything else in a schema is refused when the app is
 Unknown properties are always allowed and ignored: the platform does not reject an input for
 carrying a field the schema does not name, and a reader skips fields and event types it does not
 know.
+
+Limits, so neither a schema nor an input can make the platform work without end:
+
+- A schema nests at most 32 deep, and a `$ref` may not lead back to itself without passing
+  through `properties` or `items` (a recursive tree is fine; `a` is `oneOf [b]`, `b` is `a` is
+  not). A catalog over either limit is refused when the app is loaded.
+- An input is checked at most 64 deep; deeper is `InvalidInput`. Every number in it must be
+  finite (`1e999` is `InvalidInput`), an `integer` must be a safe integer (at most 2^53 - 1 in
+  size), and `minLength` and `maxLength` count characters (code points). `const` and `enum`
+  compare values by structure, whatever the order of an object's keys.
 
 ## An API only grows
 

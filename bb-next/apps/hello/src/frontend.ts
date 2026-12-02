@@ -1,6 +1,7 @@
 /**
- * Hello's frontend: the greeting and who you are, a form to change the greeting, and what the
- * sandbox did. Two routes, `/` and `/sandbox`, kept in memory and told to the shell.
+ * Hello's frontend: the greeting and who you are, a form to change the greeting, a counter that
+ * changes live, a page with the echo socket and the ticks of the raw route `/echo`, and what the
+ * sandbox did. Routes `/`, `/live` and `/sandbox`, kept in memory and told to the shell.
  */
 import { BbError, connect } from "@bb-next/app-kit/frontend";
 import type { HelloApi } from "./api.ts";
@@ -16,6 +17,12 @@ const element = (tag: string, text = "", attributes: Record<string, string> = {}
   return node;
 };
 
+const explain = (failure: unknown) =>
+  failure instanceof BbError ? `${failure.name}: ${failure.message}` : String(failure);
+
+/** Whatever the current page holds open, closed when the page changes. */
+let leave: Array<() => void> = [];
+
 const sandboxReport = () => {
   let storage: string;
   try {
@@ -28,10 +35,21 @@ const sandboxReport = () => {
 };
 
 const showGreeting = async () => {
-  const [{ greeting }, me] = await Promise.all([
+  const count = element("strong", "", { id: "count" });
+  // Subscribe first, then read: no change between the two is missed.
+  let latest = -1;
+  const showCount = (value: number) => {
+    if (value < latest) return;
+    latest = value;
+    count.textContent = String(value);
+  };
+  leave.push(await hello.subscribe("counter", undefined, (event) => showCount(event.value)));
+  const [{ greeting }, me, current] = await Promise.all([
     hello.call("greeting", {}),
     hello.call("whoami", {}),
+    hello.call("count", {}),
   ]);
+  showCount(current.value);
   const heading = element("h1", greeting, { id: "greeting" });
   const who = element("p", `You are ${me.name} (${me.role}).`);
   const form = element("form");
@@ -45,20 +63,77 @@ const showGreeting = async () => {
       const result = await hello.call("greet", { greeting: (input as HTMLInputElement).value });
       heading.textContent = result.greeting;
     } catch (failure) {
-      error.textContent =
-        failure instanceof BbError ? `${failure.name}: ${failure.message}` : String(failure);
+      error.textContent = explain(failure);
     }
   });
-  page.replaceChildren(heading, who, form, error);
+  const add = element("button", "Add one", { type: "button" });
+  add.addEventListener("click", () => {
+    hello.call("increment", {}).catch((failure) => (error.textContent = explain(failure)));
+  });
+  const counter = element("p", "Count: ");
+  counter.append(count, " ", add);
+  page.replaceChildren(heading, who, form, counter, error);
+};
+
+const showLive = async () => {
+  const ticks = element("p", "Ticks: none yet", { id: "ticks" });
+  const replies = element("ul", "", { id: "replies" });
+  const error = element("p", "", { class: "error", role: "alert" });
+  const form = element("form");
+  const input = element("input", "", { name: "message", "aria-label": "Message" });
+  form.append(input, " ", element("button", "Send", { type: "submit" }));
+  page.replaceChildren(element("h1", "Live"), ticks, form, replies, error);
+
+  // The ticks: a stream of server-sent events, read from the raw route as it arrives.
+  const stop = new AbortController();
+  leave.push(() => stop.abort());
+  void (async () => {
+    try {
+      const response = await bb.raw().fetch("/echo/ticks", { signal: stop.signal });
+      if (!response.ok) throw new Error(`The ticks answered ${response.status}.`);
+      const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+      let buffered = "";
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffered += value;
+        const frames = buffered.split("\n\n");
+        buffered = frames.pop()!;
+        const last = frames.at(-1);
+        if (last !== undefined) {
+          ticks.textContent = `Ticks: ${JSON.parse(last.slice("data: ".length)).tick}`;
+        }
+      }
+    } catch (failure) {
+      if (!stop.signal.aborted) error.textContent = explain(failure);
+    }
+  })();
+
+  // The echo socket.
+  const socket = await bb.raw().socket("/echo");
+  leave.push(() => socket.close());
+  socket.addEventListener("message", (event) =>
+    replies.append(element("li", `Echo: ${event.data}`)),
+  );
+  socket.addEventListener("close", () => replies.append(element("li", "The socket closed.")));
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    socket.send((input as HTMLInputElement).value);
+  });
 };
 
 const show = async (path: string) => {
+  for (const done of leave) done();
+  leave = [];
   if (path === "/sandbox") {
     page.replaceChildren(
       element("h1", "Sandbox"),
       ...sandboxReport().map((line) => element("p", line)),
     );
     bb.setTitle("Hello: sandbox");
+  } else if (path === "/live") {
+    await showLive();
+    bb.setTitle("Hello: live");
   } else {
     await showGreeting();
     bb.setTitle("Hello");
@@ -74,4 +149,4 @@ for (const link of document.querySelectorAll<HTMLAnchorElement>("[data-route]"))
   });
 }
 bb.onNavigate((path) => void show(path));
-await show(bb.path === "/sandbox" ? "/sandbox" : "/");
+await show(["/sandbox", "/live"].includes(bb.path) ? bb.path : "/");

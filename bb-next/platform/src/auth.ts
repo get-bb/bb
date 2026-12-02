@@ -77,7 +77,8 @@ export class Auth extends Context.Service<Auth, AuthShape>()("bb-next/Auth") {
           window: 60,
           max: 100,
           customRules: {
-            "/sign-in/email": { window: 60, max: 10 },
+            // Sign-in is limited per address and email by the platform (http/auth.ts).
+            "/sign-in/email": false,
             "/sign-up/email": { window: 60, max: 10 },
           },
         },

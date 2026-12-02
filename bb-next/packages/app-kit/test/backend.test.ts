@@ -36,6 +36,14 @@ const token = (claims: Record<string, unknown>, key: KeyObject = privateKey) => 
   return `${head}.${sign(null, Buffer.from(head), key).toString("base64url")}`;
 };
 
+const part = (value: unknown) =>
+  Buffer.from(typeof value === "string" ? value : JSON.stringify(value)).toString("base64url");
+/** A token signed with the right key over a payload written by hand. */
+const signedRaw = (payload: string) => {
+  const head = `${part({ alg: "EdDSA", kid: "k1" })}.${part(payload)}`;
+  return `${head}.${sign(null, Buffer.from(head), privateKey).toString("base64url")}`;
+};
+
 const call = (op: string, caller: string | undefined, body: unknown = {}) =>
   fetch(`${base}/bb/op/${op}`, {
     method: "POST",
@@ -47,7 +55,7 @@ beforeAll(async () => {
   jwks = createServer((_, response) => {
     response.end(JSON.stringify({ keys: [{ ...publicKey.export({ format: "jwk" }), kid: "k1" }] }));
   });
-  await new Promise<void>((resolve) => jwks.listen(20998, "127.0.0.1", resolve));
+  await new Promise<void>((resolve) => jwks.listen(20955, "127.0.0.1", resolve));
   backend = serve(
     api,
     {
@@ -60,13 +68,13 @@ beforeAll(async () => {
       },
     },
     {
-      port: 20997,
+      port: 20956,
       app: "kit",
       jwksUrl: `http://127.0.0.1:${(jwks.address() as AddressInfo).port}/`,
     },
   );
   await new Promise((resolve) => backend.once("listening", resolve));
-  base = "http://127.0.0.1:20997";
+  base = "http://127.0.0.1:20956";
 });
 afterAll(() => {
   backend.close();
@@ -89,6 +97,10 @@ test("a call without a good caller token is refused before the handler runs", as
     token({ aud: "other" }),
     token({ op: "test.bb.kit/fail" }),
     token({ exp: Math.floor(Date.now() / 1000) - 1 }),
+    // An expiry that never comes, a header and claims that are not objects.
+    signedRaw(`{"aud":"kit","op":"test.bb.kit/whoami","exp":1e999}`),
+    `${part("null")}.${part({ aud: "kit", op: "test.bb.kit/whoami", exp: 9e9 })}.x`,
+    signedRaw("null"),
   ]) {
     const answer = await call("whoami", caller);
     expect(answer.status).toBe(401);

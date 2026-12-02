@@ -11,10 +11,21 @@
  */
 import { Effect } from "effect";
 import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/http";
+import { Access } from "../access.ts";
 import { Auth, authBasePath, clientIpHeader } from "../auth.ts";
 import { Refused } from "../errors.ts";
+import { refusalFor } from "../gate.ts";
+import { Members } from "../members.ts";
 import { Settings } from "../settings.ts";
-import { answer, clientAddress, header, isObject, readBody, withCookies } from "./common.ts";
+import {
+  answer,
+  clientAddress,
+  header,
+  isObject,
+  readBody,
+  shellRoute,
+  withCookies,
+} from "./common.ts";
 
 const passHeaders = ["content-type", "cookie", "origin", "user-agent", "bb-setup", "bb-invitation"];
 
@@ -26,14 +37,75 @@ const names: Record<number, string> = {
   429: "TooManyRequests",
 };
 
+/**
+ * Sign-in attempts allowed per socket address and email in a minute. Keyed on both, so behind a
+ * proxy (where every client is 127.0.0.1) one person's wrong guesses do not lock out another.
+ */
+export const signInAttempts = 10;
+const signInWindowMs = 60_000;
+
 export const AuthRoutes = HttpRouter.use((router) =>
   Effect.gen(function* () {
     const auth = yield* Auth;
+    const access = yield* Access;
+    const members = yield* Members;
     const settings = yield* Settings;
+    const attempts = new Map<string, number[]>();
+
+    const tooMany = (key: string) => {
+      const now = Date.now();
+      if (attempts.size > 10_000) attempts.clear();
+      const recent = (attempts.get(key) ?? []).filter((at) => at > now - signInWindowMs);
+      recent.push(now);
+      attempts.set(key, recent);
+      return recent.length > signInAttempts;
+    };
+
+    const json = (body: ArrayBuffer) => {
+      try {
+        const value = JSON.parse(new TextDecoder().decode(body));
+        return isObject(value) ? value : {};
+      } catch {
+        return {};
+      }
+    };
 
     const forward = (request: HttpServerRequest.HttpServerRequest, path: string) =>
       Effect.gen(function* () {
         const body = yield* readBody(request);
+        if (path === "/sign-in/email") {
+          const email = String(json(body)["email"] ?? "").toLowerCase();
+          if (tooMany(`${clientAddress(request)}|${email}`)) {
+            return yield* new Refused({
+              status: 429,
+              name: "TooManyRequests",
+              message: "Too many sign-in attempts. Wait a minute and try again.",
+            });
+          }
+        }
+        if (path === "/sign-up/email") {
+          // Refuse before Better Auth looks the email up, so a refusal says nothing about which
+          // emails have accounts. The real gate, which spends the link, is inside Better Auth's
+          // user creation (gate.ts).
+          const setup = header(request, "bb-setup");
+          const invitation = header(request, "bb-invitation");
+          const state = members.signUp({
+            ...(setup === undefined ? {} : { setup }),
+            ...(invitation === undefined ? {} : { invitation }),
+          });
+          if (state.signUp !== "setup" && state.signUp !== "invitation") {
+            return yield* new Refused({
+              status: 403,
+              name: "Forbidden",
+              message: refusalFor(state.signUp !== "needs-setup", invitation),
+            });
+          }
+        }
+        // Signing out also closes what this sign-in has open (docs/protocol/3-live.md).
+        const ending =
+          path === "/sign-out"
+            ? (yield* auth.session(header(request, "cookie"))).signedIn
+            : undefined;
         const headers = new Headers();
         for (const name of passHeaders) {
           const value = header(request, name);
@@ -49,12 +121,16 @@ export const AuthRoutes = HttpRouter.use((router) =>
             }),
           ),
         );
-        return yield* fromAuth(response);
+        const answer = yield* fromAuth(response);
+        if (ending !== undefined) yield* access.endSession(ending.sessionId);
+        return answer;
       });
 
     for (const path of ["/sign-up/email", "/sign-in/email", "/sign-out"]) {
-      yield* router.add("POST", `${authBasePath}${path}`, (request) =>
-        answer(Effect.uninterruptible(forward(request, path))),
+      yield* router.add(
+        "POST",
+        `${authBasePath}${path}`,
+        shellRoute(settings)((request) => answer(Effect.uninterruptible(forward(request, path)))),
       );
     }
   }),

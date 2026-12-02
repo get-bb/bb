@@ -20,7 +20,7 @@ afterEach(cleanUp);
 
 const settingsLayer = () =>
   Settings.layer(
-    readSettings(["--port", "20999"], { BB_NEXT_DATA: tempDir("access"), BB_NEXT_APPS: appsDir() }),
+    readSettings(["--port", "20959"], { BB_NEXT_DATA: tempDir("access"), BB_NEXT_APPS: appsDir() }),
   );
 
 const base = (settings: Layer.Layer<Settings>) =>
@@ -37,7 +37,7 @@ const signUp = (
 ) =>
   Effect.promise(async () => {
     const response = await auth.handler(
-      new Request("http://127.0.0.1:20999/shell/auth/sign-up/email", {
+      new Request("http://127.0.0.1:20959/shell/auth/sign-up/email", {
         method: "POST",
         headers: { "content-type": "application/json", ...headers },
         body: JSON.stringify({ name: email.split("@")[0], email, password: "correct horse" }),
@@ -77,6 +77,9 @@ test("removing a member goes through endEverything", async () => {
   const ended: string[] = [];
   const recording = Layer.succeed(Access)({
     endEverything: (userId) => Effect.sync(() => void ended.push(userId)),
+    track: () => () => undefined,
+    endSession: () => Effect.void,
+    closeAll: () => undefined,
   });
   await Effect.runPromise(
     Effect.gen(function* () {

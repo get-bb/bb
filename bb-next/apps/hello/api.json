@@ -94,6 +94,50 @@
         "TooRude"
       ]
     },
+    "count": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "errors": []
+    },
+    "increment": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "errors": []
+    },
     "internal.stats": {
       "kind": "query",
       "visibility": "private",
@@ -121,6 +165,12 @@
               "greet": {
                 "type": "integer"
               },
+              "count": {
+                "type": "integer"
+              },
+              "increment": {
+                "type": "integer"
+              },
               "internal.stats": {
                 "type": "integer"
               }
@@ -129,16 +179,67 @@
               "whoami",
               "greeting",
               "greet",
+              "count",
+              "increment",
               "internal.stats"
+            ]
+          },
+          "raw": {
+            "type": "object",
+            "properties": {
+              "open": {
+                "type": "integer"
+              },
+              "closed": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "open",
+              "closed"
             ]
           }
         },
         "required": [
           "pid",
-          "calls"
+          "calls",
+          "raw"
         ]
       },
       "errors": []
     }
-  }
+  },
+  "topics": {
+    "counter": {
+      "visibility": "public",
+      "permission": "read",
+      "keyed": false,
+      "event": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "count"
+              },
+              "value": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "type",
+              "value"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "raw": [
+    {
+      "prefix": "/echo",
+      "visibility": "private",
+      "permission": "read"
+    }
+  ]
 }

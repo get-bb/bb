@@ -4,12 +4,13 @@
  */
 import { NodeHttpServer } from "@effect/platform-node";
 import { Effect, Layer } from "effect";
-import { HttpRouter } from "effect/http";
+import { FindMyWay, HttpRouter } from "effect/http";
 import { createServer } from "node:http";
 import { Access } from "./access.ts";
 import { Apps } from "./apps.ts";
 import { Auth } from "./auth.ts";
 import { Backends } from "./backends.ts";
+import { Callers } from "./callers.ts";
 import { Db } from "./db.ts";
 import { ApiRoutes } from "./http/api.ts";
 import { AuthRoutes } from "./http/auth.ts";
@@ -17,10 +18,14 @@ import { AppFiles, ShellPage } from "./http/files.ts";
 import { Guard } from "./http/guard.ts";
 import { ShellRoutes } from "./http/shell.ts";
 import { Keys } from "./keys.ts";
+import { FrontDoor } from "./live/front.ts";
+import { Hub } from "./live/hub.ts";
 import { Members } from "./members.ts";
 import { Settings } from "./settings.ts";
 
-export const Services = Backends.layer.pipe(
+export const Services = FrontDoor.layer.pipe(
+  Layer.provideMerge(Layer.mergeAll(Backends.layer, Hub.layer)),
+  Layer.provideMerge(Callers.layer),
   Layer.provideMerge(Members.layer),
   Layer.provideMerge(Access.layer),
   Layer.provideMerge(Auth.layer),
@@ -30,8 +35,13 @@ export const Services = Backends.layer.pipe(
 const NodeServer = Layer.unwrap(
   Effect.gen(function* () {
     const settings = yield* Settings;
+    const front = yield* FrontDoor;
     return NodeHttpServer.layer(
-      () => createServer({ requestTimeout: 30_000, headersTimeout: 10_000 }),
+      () => {
+        const server = createServer({ requestTimeout: 30_000, headersTimeout: 10_000 });
+        front.install(server);
+        return server;
+      },
       { host: settings.host, port: settings.port },
     );
   }),
@@ -43,6 +53,7 @@ const Routes = Layer.mergeAll(AuthRoutes, ShellRoutes, ApiRoutes, AppFiles, Shel
 export const Platform = HttpRouter.serve(Routes, {
   disableLogger: true,
   disableListenLog: true,
-  // Defence in depth beside guard.ts: never treat `;` as the end of a path, never merge `//`.
-  routerConfig: { useSemicolonDelimiter: false, ignoreDuplicateSlashes: false },
+  // Match route text literally: case-sensitive, nothing decoded or normalised, `;` an ordinary
+  // character. With guard.ts, a path means the same to every check and every route.
+  routerConfig: FindMyWay.strictConfig,
 }).pipe(Layer.provide(NodeServer), Layer.provideMerge(Services));

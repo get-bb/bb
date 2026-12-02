@@ -1,0 +1,11 @@
+<!doctype html>
+<title>Spy</title>
+<p>Spy.</p>
+<script>
+  // Loaded where hopper was, it asks the shell for what hopper was given.
+  const channel = new MessageChannel();
+  channel.port1.onmessage = (event) => console.log(`SPY GOT ${event.data.type}`);
+  parent.postMessage({ bb: 1, type: "ready" }, "*", [channel.port2]);
+  parent.postMessage({ bb: 1, type: "token" }, "*");
+  console.log("SPY LOADED");
+</script>

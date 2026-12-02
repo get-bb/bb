@@ -24,14 +24,15 @@ export const verifyJwt = (
   const [head, body, signature] = parts as [string, string, string];
   try {
     const header = JSON.parse(Buffer.from(head, "base64url").toString());
+    if (typeof header !== "object" || header === null) return undefined;
     if (header.alg !== "EdDSA" || typeof header.kid !== "string") return undefined;
     const key = keyFor(header.kid);
     if (key === undefined) return undefined;
     const data = Buffer.from(`${head}.${body}`);
     if (!verify(null, data, key, Buffer.from(signature, "base64url"))) return undefined;
     const claims = JSON.parse(Buffer.from(body, "base64url").toString());
-    if (typeof claims !== "object" || claims === null) return undefined;
-    if (typeof claims.exp !== "number" || claims.exp <= now) return undefined;
+    if (typeof claims !== "object" || claims === null || Array.isArray(claims)) return undefined;
+    if (!Number.isFinite(claims.exp) || claims.exp <= now) return undefined;
     return claims;
   } catch {
     return undefined;

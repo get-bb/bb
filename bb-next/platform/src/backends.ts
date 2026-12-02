@@ -8,6 +8,7 @@
  */
 import { Context, Effect, Layer } from "effect";
 import { type ChildProcess, spawn } from "node:child_process";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
@@ -23,6 +24,8 @@ const supervisor = fileURLToPath(new URL("./supervise.ts", import.meta.url));
 export interface BackendsShape {
   /** The port of the app's backend while it is running and healthy. */
   readonly port: (appId: string) => number | undefined;
+  /** The app whose running backend was given this `BB_APP_TOKEN`. */
+  readonly appForToken: (token: string) => App | undefined;
 }
 
 export class Backends extends Context.Service<Backends, BackendsShape>()("bb-next/Backends") {
@@ -62,6 +65,14 @@ export class Backends extends Context.Service<Backends, BackendsShape>()("bb-nex
       yield* Effect.addFinalizer(() => Effect.sync(() => process.off("exit", onExit)));
       return Backends.of({
         port: (id) => backends.find((backend) => backend.app.id === id)?.readyPort,
+        appForToken: (token) => {
+          const given = createHash("sha256").update(token).digest();
+          return backends.find((backend) => {
+            if (backend.appToken === undefined) return false;
+            const held = createHash("sha256").update(backend.appToken).digest();
+            return timingSafeEqual(given, held);
+          })?.app;
+        },
       });
     }),
   );
@@ -69,6 +80,8 @@ export class Backends extends Context.Service<Backends, BackendsShape>()("bb-nex
 
 class Backend {
   readyPort: number | undefined;
+  /** `BB_APP_TOKEN` for the current start: new on every start (docs/protocol/3-live.md). */
+  appToken: string | undefined;
   private child: ChildProcess | undefined;
   private stopped = false;
   private delay = 500;
@@ -97,35 +110,47 @@ class Backend {
     }
     if (this.stopped) return this.taken.delete(port) && undefined;
     const startedAt = Date.now();
+    const appToken = randomBytes(32).toString("base64url");
+    this.appToken = appToken;
     const child = spawn(process.execPath, [supervisor, "--", this.app.backend!.start], {
       cwd: this.app.dir,
-      env: { ...process.env, ...this.env, PORT: String(port) },
+      env: { ...process.env, ...this.env, PORT: String(port), BB_APP_TOKEN: appToken },
       stdio: ["pipe", "pipe", "pipe"],
     });
     this.child = child;
     prefix(child.stdout!, process.stdout, this.app.id);
     prefix(child.stderr!, process.stderr, this.app.id);
     let exited = false;
-    child.on("exit", (code) => {
+    const gone = (code: number | null) => {
+      if (exited) return;
       exited = true;
       this.readyPort = undefined;
+      if (this.appToken === appToken) this.appToken = undefined;
       this.taken.delete(port);
       this.child = undefined;
       if (this.stopped) return;
       this.delay = Date.now() - startedAt > 30_000 ? 500 : Math.min(this.delay * 2, 30_000);
       log(this.app.id, `exited (code ${code}); starting it again in ${this.delay / 1000}s`);
       this.timer = setTimeout(() => void this.start(), this.delay);
+    };
+    child.on("exit", gone);
+    child.on("error", (error) => {
+      // The supervisor could not be started at all: this app only, and it is tried again.
+      log(this.app.id, `could not be started: ${error.message}`);
+      if (child.pid === undefined) gone(null);
     });
+    // A health answer counts only for the child that is running now.
+    const current = () => !exited && !this.stopped && this.child === child;
     const deadline = Date.now() + 30_000;
-    while (!exited && !this.stopped && Date.now() < deadline) {
-      if (await healthy(port)) {
+    while (current() && Date.now() < deadline) {
+      if ((await healthy(port)) && current()) {
         this.readyPort = port;
         log(this.app.id, `ready on 127.0.0.1:${port}`);
         return;
       }
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
-    if (!exited && !this.stopped) {
+    if (current()) {
       log(this.app.id, "did not answer /bb/health within 30s; stopping it");
       child.kill("SIGTERM");
     }
@@ -160,6 +185,7 @@ const healthy = async (port: number) => {
   try {
     const response = await fetch(`http://127.0.0.1:${port}/bb/health`, {
       signal: AbortSignal.timeout(1000),
+      redirect: "manual",
     });
     await response.body?.cancel();
     return response.status === 200;

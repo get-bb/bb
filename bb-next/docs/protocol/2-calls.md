@@ -125,7 +125,20 @@ asked for. A backend listens on loopback, but that is not what protects it: anot
 the machine can reach the port, and only this check stops it.
 
 The backend answers `200` with the output, or `422` with
-`{ "error": { "name": "<a declared error>", "message": "..." } }`.
+`{ "error": { "name": "<a declared error>", "message": "..." } }`. A redirect is not followed
+(it would carry `BB-Caller` elsewhere); it is answered as `BackendFailed`. Nor is a redirect
+from `/bb/health` taken as healthy.
+
+### What a backend is trusted with
+
+A backend is trusted local code, like any program you run. It runs as the platform's user with
+the platform's environment, so it can read the platform's signing key, its database and every
+other file the platform can, and it sees every environment variable the platform has. The
+caller-token check protects a backend only from processes that cannot do that; a backend that
+reads the key can forge any caller token. A process a backend starts in a session of its own
+(`setsid`) is not ended with it, and outlives the platform. Installing an app means trusting its
+backend; only frontends are sandboxed. Separating backends (another user, or a sandbox) is later
+work.
 
 ## Retries
 

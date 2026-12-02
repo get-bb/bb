@@ -3,31 +3,29 @@
  *
  * - The `Host` must be one the platform answers to (settings.ts `originFor`), so a page on
  *   another name that resolves here (DNS rebinding) gets nothing.
- * - The path must be in plain form: no `;`, `\`, `//`, or `.`/`..` segments, plain or encoded.
- *   A route acts only on the path it matched, never on a raw URL parsed again later, and this
- *   makes sure the two cannot differ.
- * - Any request under `/shell/` that could change something must carry the exact origin of the
- *   shell on that host. App frames run on this host with an opaque origin (`Origin: null`), so
- *   they cannot act as the shell. `/api/` is not checked here: it trusts no cookie, only tokens.
- * - Bodies are limited to 64 KB, and `/shell/` and `/api/` answers are never cached.
+ * - The path must be in plain form: no `;`, `\`, `#`, `//`, no `.`/`..` segments, and no
+ *   percent-escape of a character that needs none (`%73hell` for `shell`). With the router
+ *   matching case-sensitively and without decoding (server.ts), a path that passes here means
+ *   one thing to every check and every route.
+ * - Bodies are limited to 64 KB.
+ *
+ * Checks that belong to a group of routes (the Origin check of the shell's routes, the
+ * loopback-only `/bb/publish`) are attached to those routes, never decided here from a prefix.
  */
 import { ByteSize, Effect } from "effect";
-import {
-  HttpIncomingMessage,
-  HttpRouter,
-  HttpServerRequest,
-  HttpServerResponse,
-} from "effect/http";
+import { HttpIncomingMessage, HttpRouter, HttpServerRequest } from "effect/http";
 import { forbidden, invalidInput } from "../errors.ts";
 import { originFor, Settings } from "../settings.ts";
 import { header, refusal } from "./common.ts";
 
-const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
+/** A percent-escape of a letter, digit, `-`, `.`, `_` or `~`, which never need one. */
+const needlessEscape = /%(2[DdEe]|3[0-9]|4[1-9A-Fa-f]|5[0-9Aa]|5[Ff]|6[1-9A-Fa-f]|7[0-9Aa]|7[Ee])/;
 
 export const isPlainPath = (raw: string) => {
   const end = raw.indexOf("?");
   const path = end < 0 ? raw : raw.slice(0, end);
   if (!path.startsWith("/") || /[;\\#]/.test(path) || path.includes("//")) return false;
+  if (needlessEscape.test(path)) return false;
   try {
     return new URL(path, "http://platform").pathname === path;
   } catch {
@@ -41,26 +39,17 @@ export const Guard = HttpRouter.middleware(
     return (httpEffect) =>
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
-        const origin = originFor(settings, header(request, "host"));
-        if (origin === undefined) {
+        if (originFor(settings, header(request, "host")) === undefined) {
           return refusal(forbidden("The platform does not answer to this address."));
         }
         if (!isPlainPath(request.url)) {
           return refusal(invalidInput("This address is not in plain form."));
         }
-        const path = request.url.split("?")[0]!;
-        const shell = path.startsWith("/shell/");
-        if (shell && !safeMethods.has(request.method) && header(request, "origin") !== origin) {
-          return refusal(forbidden("Requests from other origins are refused."));
-        }
-        const response = yield* Effect.provideService(
+        return yield* Effect.provideService(
           httpEffect,
           HttpIncomingMessage.MaxBodySize,
           ByteSize.kibibytes(64),
         );
-        return shell || path.startsWith("/api/")
-          ? HttpServerResponse.setHeader(response, "Cache-Control", "no-store")
-          : response;
       });
   }),
   { global: true },

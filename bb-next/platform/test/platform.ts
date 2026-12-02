@@ -17,6 +17,7 @@ export const helloApp = fileURLToPath(new URL("../../apps/hello", import.meta.ur
 
 const temporary: string[] = [];
 const running: Running[] = [];
+const spawned: Array<() => Promise<void>> = [];
 export const tempDir = (label: string) => {
   const dir = mkdtempSync(join(tmpdir(), `bb-next-test-${label}-`));
   temporary.push(dir);
@@ -26,6 +27,7 @@ export const tempDir = (label: string) => {
 /** Stops every platform a test started and removes every temporary directory. */
 export const cleanUp = async () => {
   await Promise.all(running.splice(0).map((platform) => platform.stop()));
+  await Promise.all(spawned.splice(0).map((stop) => stop()));
   for (const dir of temporary.splice(0)) rmSync(dir, { recursive: true, force: true });
 };
 
@@ -64,11 +66,22 @@ export async function startPlatform(options: StartOptions = {}): Promise<Running
   const apps = options.apps ?? appsDir();
   let lastOutput = "";
   for (let attempt = 0; attempt < (options.attempts ?? 20); attempt++) {
-    const port = 20900 + Math.floor(Math.random() * 60);
+    // Ports come in blocks of six (20900, 20906, ... 20948): the platform takes the first and its
+    // backends the ones above, so two platforms running at once do not take each other's.
+    // 20954 to 20959 are left for the tests' own listeners.
+    const port = 20900 + 6 * Math.floor(Math.random() * 9);
     const child = spawn(process.execPath, [main, "--port", String(port)], {
       env: { ...process.env, BB_NEXT_DATA: dataDir, BB_NEXT_APPS: apps, ...options.env },
       stdio: ["ignore", "pipe", "pipe"],
     });
+    // Stopped by cleanUp whatever happens next, even if this start is given up on.
+    const stopChild = () =>
+      new Promise<void>((resolve) => {
+        if (child.exitCode !== null || child.signalCode !== null) return resolve();
+        child.once("exit", () => resolve());
+        child.kill("SIGTERM");
+      });
+    spawned.push(stopChild);
     let output = "";
     const listeners = new Set<() => void>();
     const onData = (chunk: Buffer) => {
@@ -98,7 +111,10 @@ export async function startPlatform(options: StartOptions = {}): Promise<Running
       waitFor(/bb next platform at .*\n/).then(() => true),
       new Promise<boolean>((resolve) => child.once("exit", () => resolve(false))),
     ]).catch(() => false);
-    if (!started) continue;
+    if (!started) {
+      await stopChild();
+      continue;
+    }
     const platform: Running = {
       url: `http://127.0.0.1:${port}`,
       port,

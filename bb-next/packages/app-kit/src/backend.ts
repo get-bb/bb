@@ -8,11 +8,14 @@
  * listens on `PORT` (127.0.0.1), answers `GET /bb/health`, and for `POST /bb/op/<operation>`
  * verifies the caller token before the handler runs: signed by a key from `BB_JWKS_URL`, not
  * expired, `aud` equal to `BB_APP`, `op` equal to the operation asked for. Anything else is
- * answered `401` and the handler never runs.
+ * answered `401` and the handler never runs. Raw routes (docs/protocol/3-live.md) are served
+ * under `/bb/raw/<prefix>/...`, HTTP or WebSocket, verified the same way with `op` `raw:<prefix>`.
  */
 import { createPublicKey, type KeyObject, verify } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import type { Api, ErrorOf, InputOf, OperationName, OutputOf } from "./api.ts";
+import type { Duplex } from "node:stream";
+import { type WebSocket, WebSocketServer } from "ws";
+import type { Api, ErrorOf, EventOf, InputOf, OperationName, OutputOf, TopicName } from "./api.ts";
 
 export interface Caller {
   /** The member's id. */
@@ -43,10 +46,23 @@ export type Handlers<A extends Api> = {
 };
 export type { ErrorOf };
 
-export interface ServeOptions {
+/** Handlers for one raw route. `path` is what follows the prefix (`""` or `/ticks`). */
+export interface RawHandlers {
+  readonly http?: (
+    request: IncomingMessage,
+    response: ServerResponse,
+    caller: Caller,
+    path: string,
+  ) => void | Promise<void>;
+  readonly websocket?: (socket: WebSocket, caller: Caller, path: string) => void;
+}
+
+export interface ServeOptions<A extends Api = Api> {
   readonly port?: number;
   readonly app?: string;
   readonly jwksUrl?: string;
+  /** Handlers for the raw routes the API declares, by prefix. */
+  readonly raw?: { [P in keyof NonNullable<A["raw"]>]?: RawHandlers };
 }
 
 const env = (name: string) => {
@@ -56,24 +72,102 @@ const env = (name: string) => {
   return value;
 };
 
-export const serve = <A extends Api>(api: A, handlers: Handlers<A>, options: ServeOptions = {}) => {
+const callerOf = (claims: Record<string, unknown>): Caller => ({
+  id: String(claims["sub"]),
+  name: String(claims["name"]),
+  email: String(claims["email"]),
+  role: claims["role"] === "owner" ? "owner" : "member",
+  workspace: String(claims["ws"]),
+  app: String(claims["app"]),
+  via: String(claims["via"]),
+});
+
+/**
+ * Publishes an event on one of the API's topics, through the platform
+ * (`POST <BB_PLATFORM_URL>/bb/publish` with `BB_APP_TOKEN`). `key` is for a keyed topic only.
+ * Answers the event's position.
+ */
+export const publish = async <A extends Api, T extends TopicName<A>>(
+  api: A,
+  topic: T,
+  key: string | undefined,
+  event: EventOf<A, T>,
+): Promise<string> => {
+  const response = await fetch(`${env("BB_PLATFORM_URL")}/bb/publish`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${env("BB_APP_TOKEN")}`, "content-type": "application/json" },
+    body: JSON.stringify({ topic, ...(key === undefined ? {} : { key }), event }),
+  });
+  const body = (await response.json().catch(() => ({}))) as {
+    position?: string;
+    error?: { message?: string };
+  };
+  if (!response.ok || body.position === undefined) {
+    throw new Error(
+      `Publishing on ${api.name}/${topic} failed: ${body.error?.message ?? response.status}`,
+    );
+  }
+  return body.position;
+};
+
+export const serve = <A extends Api>(
+  api: A,
+  handlers: Handlers<A>,
+  options: ServeOptions<A> = {},
+) => {
   const app = options.app ?? env("BB_APP");
   const keys = jwks(options.jwksUrl ?? env("BB_JWKS_URL"));
   const port = options.port ?? Number(env("PORT"));
+  const rawHandlers = (options.raw ?? {}) as Record<string, RawHandlers | undefined>;
+  const sockets = new WebSocketServer({
+    noServer: true,
+    handleProtocols: (offered) => (offered.has("bb.v1") ? "bb.v1" : false),
+  });
+
+  /** The claims of the caller token, if it may make the call `op`. */
+  const verified = async (header: string | string[] | undefined, op: string) => {
+    const claims = typeof header === "string" ? await keys.verify(header) : undefined;
+    return claims !== undefined && claims["aud"] === app && claims["op"] === op
+      ? claims
+      : undefined;
+  };
+
+  /** The raw route a path under `/bb/raw` is for, and what follows its prefix. */
+  const rawRoute = (pathname: string) => {
+    if (!pathname.startsWith("/bb/raw/")) return undefined;
+    const path = pathname.slice("/bb/raw".length);
+    const prefix = Object.keys(api.raw ?? {})
+      .filter((p) => path === p || path.startsWith(`${p}/`))
+      .sort((a, b) => b.length - a.length)[0];
+    return prefix === undefined ? undefined : { prefix, rest: path.slice(prefix.length) };
+  };
 
   const server: Server = createServer(async (request, response) => {
     try {
       const url = new URL(request.url ?? "/", "http://backend");
       if (request.method === "GET" && url.pathname === "/bb/health")
         return send(response, 200, { ok: true });
+      const raw = rawRoute(url.pathname);
+      if (raw !== undefined) {
+        const claims = await verified(request.headers["bb-caller"], `raw:${raw.prefix}`);
+        if (claims === undefined) {
+          return send(
+            response,
+            401,
+            error("Unauthenticated", "The caller token is missing or not for this route."),
+          );
+        }
+        const handle = rawHandlers[raw.prefix]?.http;
+        if (handle === undefined) return send(response, 404, error("NotFound", "Nothing here."));
+        return await handle(request, response, callerOf(claims), raw.rest);
+      }
       const match = /^\/bb\/op\/([A-Za-z0-9.]+)$/.exec(url.pathname);
       const name = match?.[1];
       if (request.method !== "POST" || name === undefined || !Object.hasOwn(api.operations, name)) {
         return send(response, 404, error("NotFound", "There is no such operation."));
       }
-      const header = request.headers["bb-caller"];
-      const claims = typeof header === "string" ? await keys.verify(header) : undefined;
-      if (claims === undefined || claims["aud"] !== app || claims["op"] !== `${api.name}/${name}`) {
+      const claims = await verified(request.headers["bb-caller"], `${api.name}/${name}`);
+      if (claims === undefined) {
         return send(
           response,
           401,
@@ -86,21 +180,12 @@ export const serve = <A extends Api>(api: A, handlers: Handlers<A>, options: Ser
       } catch {
         return send(response, 400, error("InvalidInput", "The body must be JSON."));
       }
-      const caller: Caller = {
-        id: String(claims["sub"]),
-        name: String(claims["name"]),
-        email: String(claims["email"]),
-        role: claims["role"] === "owner" ? "owner" : "member",
-        workspace: String(claims["ws"]),
-        app: String(claims["app"]),
-        via: String(claims["via"]),
-      };
       const handler = handlers[name as OperationName<A>] as (
         input: unknown,
         caller: Caller,
       ) => unknown;
       try {
-        return send(response, 200, await handler(input, caller));
+        return send(response, 200, await handler(input, callerOf(claims)));
       } catch (failure) {
         const declared = api.operations[name]!.errors;
         if (failure instanceof AppError && declared.includes(failure.name)) {
@@ -113,6 +198,18 @@ export const serve = <A extends Api>(api: A, handlers: Handlers<A>, options: Ser
       if (!response.headersSent) send(response, 500, error("Failed", "Something went wrong."));
     }
   });
+
+  server.on("upgrade", async (request: IncomingMessage, socket: Duplex, head: Buffer) => {
+    const refuse = (status: string) =>
+      socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
+    const raw = rawRoute(new URL(request.url ?? "/", "http://backend").pathname);
+    const handle = raw === undefined ? undefined : rawHandlers[raw.prefix]?.websocket;
+    if (raw === undefined || handle === undefined) return refuse("404 Not Found");
+    const claims = await verified(request.headers["bb-caller"], `raw:${raw.prefix}`);
+    if (claims === undefined) return refuse("401 Unauthorized");
+    sockets.handleUpgrade(request, socket, head, (ws) => handle(ws, callerOf(claims), raw.rest));
+  });
+
   server.listen(port, "127.0.0.1");
   return server;
 };
@@ -175,6 +272,7 @@ const jwks = (url: string) => {
       const [head, body, signature] = parts as [string, string, string];
       try {
         const header = JSON.parse(Buffer.from(head, "base64url").toString());
+        if (typeof header !== "object" || header === null) return undefined;
         if (header.alg !== "EdDSA" || typeof header.kid !== "string") return undefined;
         if (!keys.has(header.kid)) await refresh();
         const key = keys.get(header.kid);
@@ -185,8 +283,10 @@ const jwks = (url: string) => {
           return undefined;
         }
         const claims = JSON.parse(Buffer.from(body, "base64url").toString());
-        if (typeof claims?.exp !== "number" || claims.exp <= Date.now() / 1000) return undefined;
-        return claims;
+        if (typeof claims !== "object" || claims === null || Array.isArray(claims))
+          return undefined;
+        if (!Number.isFinite(claims.exp) || claims.exp <= Date.now() / 1000) return undefined;
+        return claims as Record<string, unknown>;
       } catch {
         return undefined;
       }

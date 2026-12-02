@@ -4,9 +4,9 @@
  * sentence naming the file and the problem, and the others load.
  */
 import { Context, Effect, Layer } from "effect";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import { checkSchema, type JsonSchema } from "./schema.ts";
+import { checkSchema, type JsonSchema, refCycle } from "./schema.ts";
 import { Settings } from "./settings.ts";
 
 export interface Operation {
@@ -18,6 +18,19 @@ export interface Operation {
   readonly errors: ReadonlyArray<string>;
 }
 
+export interface Topic {
+  readonly visibility: "public" | "private";
+  readonly permission: string;
+  readonly keyed: boolean;
+  readonly event: JsonSchema;
+}
+
+export interface RawRoute {
+  readonly prefix: string;
+  readonly visibility: "public" | "private";
+  readonly permission: string;
+}
+
 export interface Catalog {
   readonly name: string;
   readonly permissions: Record<
@@ -25,7 +38,8 @@ export interface Catalog {
     { readonly title: string; readonly grantedTo: "member" | "owner" }
   >;
   readonly operations: Record<string, Operation>;
-  readonly topics: Record<string, { readonly visibility: string }>;
+  readonly topics: Record<string, Topic>;
+  readonly raw: ReadonlyArray<RawRoute>;
   readonly $defs: Record<string, unknown>;
   /** The catalog file as written, served at /api/w/<ws>/catalog/<name>. */
   readonly json: unknown;
@@ -35,6 +49,8 @@ export interface App {
   readonly id: string;
   readonly name: string;
   readonly dir: string;
+  /** `dir` with links resolved: no file outside it is ever read or served. */
+  readonly realDir: string;
   readonly backend: { readonly start: string } | undefined;
   /** The absolute folder of the frontend's files. */
   readonly frontend: string | undefined;
@@ -71,24 +87,36 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 const appId = /^[a-z0-9-]+$/;
 export const apiName = /^[a-z0-9]+(\.[a-z0-9]+){2,}$/;
-const operationName = /^[A-Za-z0-9.]+$/;
+/** An operation's or topic's name: parts of letters and digits, each starting with a letter. */
+const operationName = /^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)*$/;
+const topicName = operationName;
 
 /** Every app under `appsDir`, and a sentence for each folder that was refused. */
 export const loadApps = (appsDir: string) => {
   const apps: App[] = [];
   const refused: string[] = [];
   const shown = (file: string) => relative(resolve(appsDir, ".."), file);
-  const folders = existsSync(appsDir)
-    ? readdirSync(appsDir)
-        .sort()
-        .map((name) => join(appsDir, name))
-        .filter((dir) => statSync(dir).isDirectory() && existsSync(join(dir, "app.json")))
-    : [];
-  for (const dir of folders) {
+  const entries = existsSync(appsDir) ? readdirSync(appsDir).sort() : [];
+  for (const name of entries) {
+    const dir = join(appsDir, name);
     let file = join(dir, "app.json");
     try {
-      const manifest = readJson(file, shown);
-      const app = checkManifest(manifest, dir, (problem) => new Bad(`${shown(file)}: ${problem}`));
+      // A broken link or an unreadable folder refuses this app only.
+      let realDir: string;
+      try {
+        if (!statSync(dir).isDirectory()) continue;
+        realDir = realpathSync(dir);
+      } catch {
+        throw new Bad(`${shown(dir)}: the folder cannot be read (a broken link?).`);
+      }
+      if (!existsSync(file)) continue;
+      const manifest = readJson(realDir, file, shown);
+      const app = checkManifest(
+        manifest,
+        dir,
+        realDir,
+        (problem) => new Bad(`${shown(file)}: ${problem}`),
+      );
       let api: Catalog | undefined;
       if (typeof manifest["api"] === "string") {
         file = resolve(dir, manifest["api"]);
@@ -97,7 +125,7 @@ export const loadApps = (appsDir: string) => {
             `${shown(join(dir, "app.json"))}: api must be a file inside the app's folder.`,
           );
         api = checkCatalog(
-          readJson(file, shown),
+          readJson(realDir, file, shown),
           (problem) => new Bad(`${shown(file)}: ${problem}`),
         );
       }
@@ -125,10 +153,22 @@ const isInside = (dir: string, file: string) => {
   return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
 };
 
-const readJson = (file: string, shown: (file: string) => string): Record<string, unknown> => {
+const readJson = (
+  realDir: string,
+  file: string,
+  shown: (file: string) => string,
+): Record<string, unknown> => {
   let text: string;
+  let real: string;
   try {
-    text = readFileSync(file, "utf8");
+    real = realpathSync(file);
+  } catch {
+    throw new Bad(`${shown(file)}: the file cannot be read.`);
+  }
+  // Links are followed only within the app's own folder.
+  if (!isInside(realDir, real)) throw new Bad(`${shown(file)}: it leads outside the app's folder.`);
+  try {
+    text = readFileSync(real, "utf8");
   } catch {
     throw new Bad(`${shown(file)}: the file cannot be read.`);
   }
@@ -142,7 +182,12 @@ const readJson = (file: string, shown: (file: string) => string): Record<string,
   }
 };
 
-const checkManifest = (m: Record<string, unknown>, dir: string, bad: (p: string) => Bad) => {
+const checkManifest = (
+  m: Record<string, unknown>,
+  dir: string,
+  realDir: string,
+  bad: (p: string) => Bad,
+) => {
   if (typeof m["id"] !== "string" || !appId.test(m["id"])) {
     throw bad(`"id" must be lowercase letters, digits and "-".`);
   }
@@ -167,7 +212,8 @@ const checkManifest = (m: Record<string, unknown>, dir: string, bad: (p: string)
     frontend = resolve(dir, m["frontend"]["dir"]);
     if (!isInside(dir, frontend))
       throw bad(`"frontend.dir" must be a folder inside the app's folder.`);
-    if (!existsSync(join(frontend, "index.html"))) {
+    const index = join(frontend, "index.html");
+    if (!existsSync(index) || !isInside(realDir, realpathSync(index))) {
       throw bad(
         `"frontend.dir" (${m["frontend"]["dir"]}) has no index.html. Build the frontend first.`,
       );
@@ -182,7 +228,7 @@ const checkManifest = (m: Record<string, unknown>, dir: string, bad: (p: string)
   if (!Array.isArray(uses) || !uses.every((u) => typeof u === "string" && apiName.test(u))) {
     throw bad(`"uses" must be a list of API names like "app.bb.hello".`);
   }
-  return { id: m["id"], name: m["name"], dir, backend, frontend, uses: uses as string[] };
+  return { id: m["id"], name: m["name"], dir, realDir, backend, frontend, uses: uses as string[] };
 };
 
 const checkCatalog = (c: Record<string, unknown>, bad: (p: string) => Bad): Catalog => {
@@ -196,6 +242,10 @@ const checkCatalog = (c: Record<string, unknown>, bad: (p: string) => Bad): Cata
   for (const [key, schema] of Object.entries(defs)) {
     const problem = checkSchema(schema, `$defs.${key}`, defs);
     if (problem !== undefined) throw bad(problem);
+  }
+  const cycle = refCycle(defs);
+  if (cycle !== undefined) {
+    throw bad(`$defs.${cycle} leads back to itself without a property or an item between.`);
   }
   const permissions = c["permissions"];
   if (!isObject(permissions)) throw bad(`"permissions" must be an object of permission bundles.`);
@@ -213,7 +263,9 @@ const checkCatalog = (c: Record<string, unknown>, bad: (p: string) => Bad): Cata
   for (const [key, op] of Object.entries(operations)) {
     const at = `operations.${key}`;
     if (!operationName.test(key))
-      throw bad(`${at}: an operation's name uses letters, digits and ".".`);
+      throw bad(
+        `${at}: an operation's name is parts of letters and digits, each starting with a letter, separated by ".".`,
+      );
     if (!isObject(op)) throw bad(`${at} must be an object.`);
     if (op["kind"] !== "query" && op["kind"] !== "mutation")
       throw bad(`${at}.kind must be "query" or "mutation".`);
@@ -233,33 +285,57 @@ const checkCatalog = (c: Record<string, unknown>, bad: (p: string) => Bad): Cata
   if (!isObject(topics)) throw bad(`"topics" must be an object.`);
   for (const [key, topic] of Object.entries(topics)) {
     const at = `topics.${key}`;
+    if (!topicName.test(key))
+      throw bad(
+        `${at}: a topic's name is parts of letters and digits, each starting with a letter, separated by ".".`,
+      );
     if (!isObject(topic)) throw bad(`${at} must be an object.`);
     checkAccess(topic, at, permissions, bad);
     if (typeof topic["keyed"] !== "boolean") throw bad(`${at}.keyed must be true or false.`);
     const problem = checkSchema(topic["event"], `${at}.event`, defs);
     if (problem !== undefined) throw bad(problem);
-    if (!Array.isArray((topic["event"] as Record<string, unknown>)["oneOf"])) {
-      throw bad(`${at}.event must be a "oneOf" of event shapes.`);
+    const shapes = (topic["event"] as Record<string, unknown>)["oneOf"];
+    const typed = (shape: unknown) => {
+      if (!isObject(shape) || shape["type"] !== "object" || !isObject(shape["properties"]))
+        return false;
+      const type = shape["properties"]["type"];
+      return (
+        isObject(type) &&
+        typeof type["const"] === "string" &&
+        Array.isArray(shape["required"]) &&
+        shape["required"].includes("type")
+      );
+    };
+    if (!Array.isArray(shapes) || !shapes.every(typed)) {
+      throw bad(
+        `${at}.event must be a "oneOf" of objects that each have a required constant "type".`,
+      );
     }
   }
   const raw = c["raw"] ?? [];
   if (!Array.isArray(raw)) throw bad(`"raw" must be a list of routes.`);
+  const prefixes = new Set<string>();
   for (const [i, route] of raw.entries()) {
     const at = `raw[${i}]`;
     if (
       !isObject(route) ||
       typeof route["prefix"] !== "string" ||
-      !/^\/[A-Za-z0-9._~\-/]*$/.test(route["prefix"])
+      !/^(\/[A-Za-z0-9._~-]+)+$/.test(route["prefix"]) ||
+      route["prefix"].split("/").some((part) => part === "." || part === "..")
     ) {
-      throw bad(`${at}.prefix must be a path starting with "/".`);
+      throw bad(`${at}.prefix must be a path like "/echo", with no trailing "/".`);
     }
+    if (prefixes.has(route["prefix"]))
+      throw bad(`${at}.prefix "${route["prefix"]}" is declared twice.`);
+    prefixes.add(route["prefix"]);
     checkAccess(route, at, permissions, bad);
   }
   return {
     name: c["name"],
     permissions: permissions as Catalog["permissions"],
     operations: operations as unknown as Catalog["operations"],
-    topics: topics as Catalog["topics"],
+    topics: topics as unknown as Catalog["topics"],
+    raw: raw as RawRoute[],
     $defs: defs,
     json: c,
   };
@@ -274,7 +350,7 @@ const checkAccess = (
   if (item["visibility"] !== "public" && item["visibility"] !== "private") {
     throw bad(`${at}.visibility must be "public" or "private".`);
   }
-  if (typeof item["permission"] !== "string" || !(item["permission"] in permissions)) {
+  if (typeof item["permission"] !== "string" || !Object.hasOwn(permissions, item["permission"])) {
     throw bad(`${at}.permission must name one of the catalog's permissions.`);
   }
 };

@@ -245,6 +245,65 @@ describe("the guard", () => {
     expect(viaLocalhost.status).toBe(200);
   });
 
+  test("another spelling of a shell route is not a way around the origin check", async () => {
+    const { platform, ada } = await withTwo();
+    const evil = { origin: "http://evil.example", cookie: ada.cookieHeader() };
+    expect((await raw(platform.port, "POST", "/shell/invitations", evil)).status).toBe(403);
+    for (const path of ["/SHELL/invitations", "/Shell/invitations"]) {
+      // The router matches case-sensitively: these are no route at all.
+      expect((await raw(platform.port, "POST", path, evil)).status, path).toBe(404);
+    }
+    // Under /shell/, an unknown route is still a shell route, origin check and all.
+    expect((await raw(platform.port, "POST", "/shell/Invitations", evil)).status).toBe(403);
+    for (const path of ["/%73hell/invitations", "/shell/%69nvitations", "/shell/auth/sign%2Dout"]) {
+      // An escape of a character that needs none is refused before any route.
+      expect((await raw(platform.port, "POST", path, evil)).status, path).toBe(400);
+    }
+    // The shell's own answers are never cached, on the route itself.
+    expect(
+      (await raw(platform.port, "GET", "/shell/me", { cookie: ada.cookieHeader() })).headers[
+        "cache-control"
+      ],
+    ).toBe("no-store");
+    const { body } = await ada.call("GET", "/shell/members");
+    expect(body.members).toHaveLength(2);
+  });
+
+  test("every address of an app in the shell is the shell's page", async () => {
+    const { platform } = await withTwo();
+    for (const path of ["/a/hello/report", "/a/hello/report.v2", "/a/hello/x.svg"]) {
+      const page = await raw(platform.port, "GET", path, { accept: "text/html" });
+      expect(page.status, path).toBe(200);
+      expect(page.body.text).toContain('<div id="root">');
+      expect(page.headers["content-security-policy"]).toBe(
+        "frame-src 'self'; frame-ancestors 'none'",
+      );
+    }
+  });
+
+  test("a refused sign-up says nothing about which emails have accounts", async () => {
+    const { platform } = await withTwo();
+    const known = await new Person(platform.url).signUp("X", "bea@example.com");
+    const unknown = await new Person(platform.url).signUp("X", "nobody@example.com");
+    expect(known.status).toBe(403);
+    expect(known.body).toEqual(unknown.body);
+    const badLink = await new Person(platform.url).signUp("X", "bea@example.com", {
+      invitation: "made-up",
+    });
+    const badLink2 = await new Person(platform.url).signUp("X", "nobody@example.com", {
+      invitation: "made-up",
+    });
+    expect(badLink.body).toEqual(badLink2.body);
+  });
+
+  test("one person's wrong passwords do not lock another out", async () => {
+    const { platform } = await withTwo();
+    for (let i = 0; i < 11; i++)
+      await new Person(platform.url).signIn("ada@example.com", `wrong ${i}`);
+    expect((await new Person(platform.url).signIn("ada@example.com")).status).toBe(429);
+    expect((await new Person(platform.url).signIn("bea@example.com")).status).toBe(200);
+  });
+
   test("only the loopback names, BB_NEXT_URL's host and BB_NEXT_HOSTS are answered", async () => {
     const platform = await startPlatform({
       env: { BB_NEXT_URL: "https://bb.example", BB_NEXT_HOSTS: "bee.tailnet.example" },

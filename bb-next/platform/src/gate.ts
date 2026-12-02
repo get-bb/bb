@@ -43,6 +43,14 @@ export const isSetupToken = (dataDir: string, token: string | null | undefined) 
   }
 };
 
+/** The sentence for a sign-up that is not let in, the same wherever it is decided. */
+export const refusalFor = (ownerExists: boolean, invitation: string | null | undefined) =>
+  !ownerExists
+    ? "The first account needs the setup address printed where the platform was started."
+    : invitation
+      ? "This invitation link has been used or is not valid."
+      : "Sign-up needs an invitation link from the owner.";
+
 /**
  * Decides the role of the account about to be made with id `userId`, and spends the invitation
  * it came with. Throws a `Refusal` with a sentence for the person otherwise.
@@ -56,16 +64,14 @@ export const admit = (
 ): Role => {
   if (!hasOwner(db)) {
     if (isSetupToken(dataDir, setup)) return "owner";
-    throw new Refusal(
-      "The first account needs the setup address printed where the platform was started.",
-    );
+    throw new Refusal(refusalFor(false, invitation));
   }
-  if (!invitation) throw new Refusal("Sign-up needs an invitation link from the owner.");
+  if (!invitation) throw new Refusal(refusalFor(true, invitation));
   const spent = db
     .prepare(
       "update invitation set used_at = ?, used_by = ? where token_hash = ? and used_at is null",
     )
     .run(Date.now(), userId, hash(invitation)).changes;
-  if (Number(spent) !== 1) throw new Refusal("This invitation link has been used or is not valid.");
+  if (Number(spent) !== 1) throw new Refusal(refusalFor(true, invitation));
   return "member";
 };

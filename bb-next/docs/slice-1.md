@@ -54,6 +54,7 @@ case.
 | Asking a backend whether one person may subscribe to one key | Anyone with the topic's permission may subscribe to any key. |
 | A backend subscribing to another app's topic | None. Only frames subscribe. |
 | Hooks from outside, secrets per app | None. |
+| Separating backends from the platform and each other | None. A backend is trusted local code: it runs as the platform's user, with its environment, and can read the platform's key and data (page 2). Installing an app means trusting its backend; only frontends are sandboxed. |
 | Git hosting (pushing an app to install it; a thread's changes kept where any runner can fetch them) | None. Both uses arrive with what they serve: app installs, and runners. |
 | MCP and CLI made from the catalog | None. The catalog is served as JSON. |
 | Kinds beyond one, standing agents, sub-agents | None. |

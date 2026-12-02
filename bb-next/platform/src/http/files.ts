@@ -2,21 +2,28 @@
  * Files: each app's frontend under `/apps/<app-id>/`, served as docs/protocol/4-frames.md says,
  * and the shell's own page for every other path.
  *
- * An app's HTML carries the sandbox header, so the browser gives it an opaque origin; every file
+ * Every answer carries the sandbox header, so the browser gives anything it renders an opaque
+ * origin, whatever its type (an SVG with a script, say); every file
  * allows any origin, which module scripts need when the page's origin is opaque; a path that is
  * not a file is the app's `index.html`; and a request for an app's page that is not from a frame
  * is sent to `/a/<app-id>/<path>`, where the shell can hand the app a token.
  */
 import { Effect, Layer } from "effect";
-import { HttpRouter, HttpServerResponse, HttpStaticServer } from "effect/http";
-import { readFileSync, statSync } from "node:fs";
-import { extname, join, relative, sep } from "node:path";
+import {
+  HttpRouter,
+  HttpServerRespondable,
+  HttpServerResponse,
+  HttpStaticServer,
+} from "effect/http";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { extname, isAbsolute, join, relative } from "node:path";
 import { Apps } from "../apps.ts";
 import { notFound } from "../errors.ts";
 import { Settings } from "../settings.ts";
 import { header, refusal } from "./common.ts";
 
-export const sandbox = "sandbox allow-scripts allow-forms allow-popups allow-downloads";
+export const sandbox =
+  "sandbox allow-scripts allow-forms allow-popups allow-downloads; frame-ancestors 'self'";
 
 const types: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -33,13 +40,19 @@ const types: Record<string, string> = {
   ".map": "application/json",
 };
 
-const isFile = (file: string) => {
+/** The real path of `file` if it is a file inside `root` (a real path), links resolved. */
+export const realFileInside = (root: string, file: string) => {
   try {
-    return statSync(file).isFile();
+    const real = realpathSync(file);
+    const rel = relative(root, real);
+    if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) return undefined;
+    return statSync(real).isFile() ? real : undefined;
   } catch {
-    return false;
+    return undefined;
   }
 };
+
+const noFile = () => refusal(notFound("There is no such file."));
 
 export const AppFiles = HttpRouter.use((router) =>
   Effect.gen(function* () {
@@ -59,22 +72,25 @@ export const AppFiles = HttpRouter.use((router) =>
         try {
           segments = rest.map((segment) => decodeURIComponent(segment));
         } catch {
-          return refusal(notFound("There is no such file."));
+          return noFile();
         }
-        let file = join(app.frontend, ...segments);
-        const rel = relative(app.frontend, file);
-        if (rel.startsWith("..") || segments.some((s) => s.includes(sep) || s === "..")) {
-          return refusal(notFound("There is no such file."));
+        if (segments.some((s) => s.includes("/") || s.includes("\\") || s === "..")) {
+          return noFile();
         }
-        if (!isFile(file)) file = join(app.frontend, "index.html");
-        const type = types[extname(file)] ?? "application/octet-stream";
+        // Links are followed only within the app's own folder.
+        const file =
+          realFileInside(app.realDir, join(app.frontend, ...segments)) ??
+          realFileInside(app.realDir, join(app.frontend, "index.html"));
+        if (file === undefined) return noFile();
         return HttpServerResponse.uint8Array(readFileSync(file), {
-          contentType: type,
+          contentType: types[extname(file)] ?? "application/octet-stream",
           headers: {
             "access-control-allow-origin": "*",
             "cache-control": "no-cache",
             "x-content-type-options": "nosniff",
-            ...(type.startsWith("text/html") ? { "content-security-policy": sandbox } : {}),
+            // On every answer, whatever its type: an SVG or any other document the browser
+            // renders must get an opaque origin too, not the platform's.
+            "content-security-policy": sandbox,
           },
         });
       }),
@@ -82,10 +98,47 @@ export const AppFiles = HttpRouter.use((router) =>
   }),
 );
 
-/** The shell's built page and its assets, with index.html for any other page. */
+/**
+ * The shell's built page and its assets, with index.html for any other page. The shell's HTML
+ * allows frames from this server only: a frame cannot be taken to another site (by a link in an
+ * app's page, say), where it could pose as the app and ask the shell for a token.
+ */
+export const shellPolicy = "frame-src 'self'; frame-ancestors 'none'";
+
 export const ShellPage = Layer.unwrap(
   Effect.gen(function* () {
     const settings = yield* Settings;
-    return HttpStaticServer.layer({ root: settings.shellDir, spa: true });
+    return HttpRouter.use((router) =>
+      Effect.gen(function* () {
+        const serve = (yield* HttpStaticServer.make({ root: settings.shellDir, spa: true })).pipe(
+          Effect.catch(HttpServerRespondable.toResponse),
+        );
+        const withPolicy = (response: HttpServerResponse.HttpServerResponse) =>
+          String(response.headers["content-type"] ?? "").startsWith("text/html")
+            ? HttpServerResponse.setHeader(response, "content-security-policy", shellPolicy)
+            : response;
+        // Every address of an app in the shell is the shell's page, whatever it looks like.
+        const index = join(settings.shellDir, "index.html");
+        yield* router.add("GET", "/a/*", () =>
+          Effect.sync(() =>
+            existsSync(index)
+              ? withPolicy(
+                  HttpServerResponse.uint8Array(readFileSync(index), {
+                    contentType: "text/html; charset=utf-8",
+                    headers: { "cache-control": "no-cache" },
+                  }),
+                )
+              : refusal(notFound("The shell is not built.")),
+          ),
+        );
+        yield* router.add("GET", "/*", () =>
+          Effect.map(serve, (response) =>
+            String(response.headers["content-type"] ?? "").startsWith("text/html")
+              ? HttpServerResponse.setHeader(response, "content-security-policy", shellPolicy)
+              : response,
+          ),
+        );
+      }),
+    );
   }),
 );

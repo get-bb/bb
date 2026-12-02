@@ -27,6 +27,15 @@ export const helloApi = defineApi({
 export type HelloApi = typeof helloApi;
 ```
 
+Topics and raw routes are declared beside operations:
+
+```ts
+topics: {
+  counter: topic({ permission: "read", keyed: false, events: { count: s.object({ value: s.integer() }) } }),
+},
+raw: { "/echo": { permission: "read", visibility: "private" } },
+```
+
 `s` builds schemas in the schema language of page 1 (`string`, `number`, `integer`, `boolean`,
 `null`, `literal`, `enum`, `array`, `object`, `oneOf`, `optional`), and each carries its
 TypeScript type. `catalogOf(helloApi)` is the catalog to write as `api.json`; see
@@ -46,10 +55,26 @@ serve(helloApi, {
 });
 ```
 
+Publish, typed from the declaration, and serve raw routes:
+
+```ts
+import { publish } from "@bb-next/app-kit";
+await publish(helloApi, "counter", undefined, { type: "count", value: 3 });
+
+serve(helloApi, handlers, {
+  raw: {
+    "/echo": {
+      http: (request, response, caller, path) => response.end("hi"), // path is what follows /echo
+      websocket: (socket, caller) => socket.on("message", (data) => socket.send(data)),
+    },
+  },
+});
+```
+
 It listens on `PORT` (127.0.0.1), answers `GET /bb/health`, and verifies the caller token of
 every call before the handler runs (signed by a key from `BB_JWKS_URL`, not expired, `aud` is
 `BB_APP`, `op` is this operation); anything else is answered `401`. Handlers get a typed input
-and the caller (`id`, `name`, `email`, `role`, `workspace`, `app`, `via`). A thrown `AppError`
+and the caller (`id`, `name`, `email`, `role`, `workspace`, `app`, `via`). A raw route is verified the same way, with `op` `raw:<prefix>`. A thrown `AppError`
 whose name the operation declares is answered `422`; anything else `500`.
 
 ## Call it (frontend in a frame)
@@ -70,6 +95,20 @@ bb.onNavigate((path) => show(path)); // back and forward
 bb.setTitle("Hello");
 ```
 
-`connect` does the handshake of page 4. Calls refresh the frame token when it is within a minute
+Subscribe first, then read; and use raw routes with the frame token:
+
+```ts
+const stop = await hello.subscribe("counter", undefined, (event) => show(event.value), {
+  onGone: () => readAgain(),
+});
+const { value } = await hello.call("count", {});
+const ticks = await bb.raw().fetch("/echo/ticks"); // a streamed answer
+const socket = await bb.raw().socket("/echo"); // subprotocols "bb.v1" and "bb.token.<token>"
+```
+
+All subscriptions share the frame's one event connection, which reconnects and resubscribes from
+the last position seen; `onGone` runs when that position is no longer kept.
+
+`connect` does the handshake of page 4: `ready` with a MessagePort, then everything over it. Calls refresh the frame token when it is within a minute
 of expiring, and once more when a call answers `Unauthenticated`. Keep the route in memory:
 WebKit refuses `history.pushState` in a sandboxed frame.

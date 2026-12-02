@@ -1,0 +1,14 @@
+<!doctype html>
+<title>Hopper</title>
+<p id="state">Hopper at home.</p>
+<script>
+  // Says ready like any app, and once it has its init, if opened at /a/hopper/hop, takes its own
+  // frame to another app's page, which then says "ready" too and must get nothing.
+  const channel = new MessageChannel();
+  channel.port1.onmessage = (event) => {
+    if (event.data.type !== "init") return;
+    document.getElementById("state").textContent = "Hopper has its init.";
+    if (location.pathname.endsWith("/hop")) setTimeout(() => (location.href = "/apps/spy/"), 100);
+  };
+  parent.postMessage({ bb: 1, type: "ready" }, "*", [channel.port2]);
+</script>

@@ -1,6 +1,7 @@
 import { Effect, Option } from "effect";
 import { Cookies, HttpServerRequest, HttpServerResponse } from "effect/http";
-import { invalidInput, Refused } from "../errors.ts";
+import { forbidden, invalidInput, Refused } from "../errors.ts";
+import { originFor, type SettingsShape } from "../settings.ts";
 
 export const refusal = (error: Refused, headers?: Record<string, string>) =>
   HttpServerResponse.jsonUnsafe(
@@ -32,13 +33,28 @@ export const readBody = (request: HttpServerRequest.HttpServerRequest) =>
     invalidInput("The request body could not be read, or is larger than 64 KB."),
   );
 
+/** Whether every number in a parsed JSON value is finite (`1e999` parses to infinity). */
+const finite = (value: unknown, depth = 0): boolean => {
+  if (depth > 256) return false;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (Array.isArray(value)) return value.every((item) => finite(item, depth + 1));
+  if (typeof value === "object" && value !== null) {
+    return Object.values(value).every((item) => finite(item, depth + 1));
+  }
+  return true;
+};
+
 export const readJson = (request: HttpServerRequest.HttpServerRequest) =>
   Effect.flatMap(readBody(request), (bytes) => {
+    let value: unknown;
     try {
-      return Effect.succeed(JSON.parse(new TextDecoder().decode(bytes)) as unknown);
+      value = JSON.parse(new TextDecoder().decode(bytes));
     } catch {
       return Effect.fail(invalidInput("The body must be JSON."));
     }
+    return finite(value)
+      ? Effect.succeed(value)
+      : Effect.fail(invalidInput("Every number must be finite, and nesting at most 256 deep."));
   });
 
 export const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -52,3 +68,27 @@ export const withCookies = (
   setCookies.length === 0
     ? response
     : HttpServerResponse.mergeCookies(response, Cookies.fromSetCookie(setCookies));
+
+const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
+
+/**
+ * Wraps a route of the shell's own (cookie) API. A request that could change something must
+ * carry the exact origin of the shell on the host it came to: app frames run on this host with
+ * an opaque origin (`Origin: null`), so they cannot act as the shell. Answers are never cached.
+ * Attached to each route, so it holds for exactly the requests that route answers.
+ */
+export const shellRoute =
+  (settings: SettingsShape) =>
+  <E, R>(
+    handle: (
+      request: HttpServerRequest.HttpServerRequest,
+    ) => Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>,
+  ) =>
+  (request: HttpServerRequest.HttpServerRequest) =>
+    Effect.map(
+      !safeMethods.has(request.method) &&
+        header(request, "origin") !== originFor(settings, header(request, "host"))
+        ? Effect.succeed(refusal(forbidden("Requests from other origins are refused.")))
+        : handle(request),
+      (response) => HttpServerResponse.setHeader(response, "cache-control", "no-store"),
+    );

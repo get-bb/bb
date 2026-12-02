@@ -15,15 +15,23 @@ the shell by messages.
 
 ## How an app's files are served
 
-- Every HTML answer under `/apps/<app-id>/` carries
-  `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups allow-downloads`.
-  The browser then gives the document an opaque origin: it cannot read the shell, the platform's
-  cookie, browser storage, or another app. `spikes/sandboxed-frame` has the test.
+- Every answer under `/apps/<app-id>/`, whatever its type, carries
+  `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups allow-downloads;
+  frame-ancestors 'self'`. The browser then gives anything it renders (an HTML page, an SVG with
+  a script) an opaque origin: it cannot read the shell, the platform's cookie, browser storage,
+  or another app. `spikes/sandboxed-frame` has the test.
+- The shell's `<iframe>` carries `sandbox="allow-scripts allow-forms allow-popups
+  allow-downloads"` too (never `allow-same-origin`), so even a document the frame navigates to
+  itself has an opaque origin.
+- The shell's own page carries `Content-Security-Policy: frame-src 'self'; frame-ancestors
+  'none'`: a frame cannot be taken to another site, and the shell is not framed.
+- A file is served only if it is inside the app's folder once links are resolved.
 - Every file under `/apps/` is answered with `Access-Control-Allow-Origin: *`, which module
   scripts and fonts need when the page's origin is opaque. So are answers under `/api/`, which
   also allow the `Authorization` and `Content-Type` headers. Nothing under `/api/` trusts a
   cookie, so this opens nothing.
 - A path that is not a file answers with the app's `index.html`, so client-side routes work.
+  Every `/a/<app-id>/<path>` answers with the shell's page, whatever the path looks like.
   An app is built to load its files from `/apps/<app-id>/`.
 - A request for an app's HTML that is not coming from a frame (`Sec-Fetch-Dest: document`) is
   redirected to `/a/<app-id>/<path>`, because outside the shell nobody can hand the app a token.
@@ -40,14 +48,21 @@ with `navigate`, and follows the shell's `navigate` for back and forward.
 
 ## Messages
 
-All messages are `postMessage` with a plain object that has `bb: 1` and a `type`. The shell
-accepts a message only if `event.source` is the frame it made; the frame accepts one only if
-`event.source` is `window.parent`. Neither checks `event.origin`: the frame's is always `null`.
+All messages are plain objects with `bb: 1` and a `type`. Only `ready` goes through
+`window.postMessage`: the frame posts it to `window.parent` with a `MessagePort` it made, and
+every later message, `init` included, travels over that port, both ways. The port belongs to the
+document that sent `ready` and dies with it, so a token never reaches another document, and
+nothing is ever posted to `"*"` with a token in it.
+
+The shell accepts `ready` only from the frame it made (`event.source`, never `event.origin`, which
+is `null`), and only once per frame. A second `ready`, or the frame loading a second document,
+means something else is in the frame (an app's page that navigated itself, say): the shell
+rebuilds the frame at the app's own address, `/apps/<app-id>/`, and starts over.
 
 | From | `type` | Other fields | When |
 |---|---|---|---|
-| frame | `ready` | | Once, when the app's code has loaded |
-| shell | `init` | see below | In answer to `ready` |
+| frame | `ready` | a `MessagePort` (transferred) | Once, when the app's code has loaded |
+| shell | `init` | see below | In answer to `ready`, on the port |
 | frame | `token` | | When its token is within a minute of expiring, or a call answered `Unauthenticated` |
 | shell | `token` | `token`, `expiresAt` | In answer |
 | frame | `navigate` | `path`, `replace` (boolean) | When the app's own route changes, so the shell can put `/a/<app-id><path>` in the address bar |

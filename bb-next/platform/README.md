@@ -35,6 +35,9 @@ owner's account. After that, people join with an invitation link the owner makes
 - The platform answers only to the loopback names on its port, the public address's host and
   the names in `BB_NEXT_HOSTS` (say, a tailnet name behind `tailscale serve`). Anything else is
   refused, so a page on another name that resolves here gets nothing.
+- Bounds: 1,000 events or five minutes kept per topic address; a keep-alive every 10 seconds; a
+  connection with more than 512 KB unsent is closed; 100 subscriptions per connection; an event
+  at most 64 KB; 10 sign-in attempts a minute per address and email.
 - The data directory (0700) holds `platform.sqlite` (people, sessions, invitations),
   `auth-secret`, `signing-key.json` (the Ed25519 key that signs tokens), the setup token's hash
   while there is no owner, and `apps/<app-id>/` for each backend's own data.
@@ -51,6 +54,9 @@ owner's account. After that, people join with an invitation link the owner makes
 | `/shell/...` | The shell's own calls, with the session cookie, from the shell's origin only |
 | `/api/w/<workspace>/<api>/<operation>` | The router (page 2), with a frame token |
 | `/api/w/<workspace>/catalog/<api>` | An API's catalog |
+| `/api/w/<workspace>/events`, `.../subscribe`, `.../unsubscribe` | A frame's one event connection and its subscriptions (page 3) |
+| `/api/w/<workspace>/raw/<app-id>/<prefix>/...` | A raw route: HTTP or a WebSocket, passed through (page 3) |
+| `/bb/publish` | A backend publishes, on `127.0.0.1:<port>` only, with its `BB_APP_TOKEN` |
 | `/.well-known/jwks.json` | The public key backends verify caller tokens with |
 
 ## Code
@@ -62,7 +68,12 @@ owner's account. After that, people join with an invitation link the owner makes
 - `src/keys.ts`, `src/jwt.ts` the signing key and tokens.
 - `src/apps.ts`, `src/schema.ts` loading and checking apps (page 1); `src/backends.ts`,
   `src/supervise.ts` running backends so that none outlives the platform, even after `kill -9`.
-- `src/http/` every route: `guard.ts` (host, plain paths, origin, body size, caching) runs first.
+- `src/callers.ts` the checks of page 2 that calls, subscriptions and raw routes share.
+- `src/live/hub.ts` publish and subscribe, positions and the window of recent events;
+  `src/live/front.ts` the routes that hold a connection open or pass bytes through (publish, the
+  event connection, raw HTTP and WebSockets), served on Node's own events.
+- `src/http/` every other route: `guard.ts` (host, plain paths, body size) runs first; the
+  shell's routes carry their own origin check (`shellRoute` in `common.ts`).
 - `shell/` the shell's page (React, Vite): the rail of apps, the members page, an app's frame and
   its messages.
 - `test/` tests against the real process: sign-in and the guard, the router and backends, app

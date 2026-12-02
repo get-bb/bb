@@ -1,12 +1,21 @@
 /** Loading apps and the schema language (docs/protocol/1-manifest.md). */
 import { catalogOf } from "@bb-next/app-kit";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { helloApi } from "../../apps/hello/src/api.ts";
 import { loadApps } from "../src/apps.ts";
 import { checkSchema, validate } from "../src/schema.ts";
-import { appsDir, cleanUp, fixture, helloApp, Person, startPlatform, tempDir } from "./platform.ts";
+import {
+  appsDir,
+  cleanUp,
+  fixture,
+  helloApp,
+  Person,
+  raw,
+  startPlatform,
+  tempDir,
+} from "./platform.ts";
 
 afterEach(cleanUp);
 
@@ -86,6 +95,108 @@ describe("loading", () => {
     ).toEqual([]);
   });
 
+  test("names inherited from Object are not permissions, defs or names", () => {
+    const refusedFor = (files: Record<string, unknown>) => oneApp(files).refused[0];
+    expect(refusedFor(catalog({ permission: "constructor" }))).toBe(
+      "apps/x/api.json: operations.go.permission must name one of the catalog's permissions.",
+    );
+    expect(refusedFor(catalog({ input: { $ref: "#/$defs/toString" } }))).toMatch(
+      /which \$defs does not have/,
+    );
+  });
+
+  test("operation and topic names have parts that start with a letter; raw prefixes no dots", () => {
+    for (const name of [".", "..", "a..b", "1a", "a.", ".a"]) {
+      const files = catalog({});
+      const api = files["api.json"] as Record<string, any>;
+      api["operations"] = { [name]: api["operations"]["go"] };
+      expect(oneApp(files).refused[0], name).toMatch(/an operation's name/);
+    }
+    for (const prefix of ["/a/../b", "/.", "/a/", "//a", "a"]) {
+      expect(
+        oneApp(catalog({}, { raw: [{ prefix, visibility: "public", permission: "read" }] }))
+          .refused[0],
+        prefix,
+      ).toMatch(/prefix must be a path/);
+    }
+  });
+
+  test("schemas are bounded: nesting, and $ref cycles that consume nothing", () => {
+    let deep: Record<string, unknown> = { type: "string" };
+    for (let i = 0; i < 40; i++) deep = { type: "array", items: deep };
+    expect(oneApp(catalog({ input: deep })).refused[0]).toMatch(/nests deeper than 32/);
+    const cycle = catalog(
+      { input: { $ref: "#/$defs/a" } },
+      { $defs: { a: { oneOf: [{ $ref: "#/$defs/b" }] }, b: { $ref: "#/$defs/a" } } },
+    );
+    expect(oneApp(cycle).refused[0]).toMatch(/leads back to itself/);
+    const tree = catalog(
+      { input: { $ref: "#/$defs/n" } },
+      { $defs: { n: { type: "object", properties: { child: { $ref: "#/$defs/n" } } } } },
+    );
+    expect(oneApp(tree).refused).toEqual([]);
+  });
+
+  test("links are followed only within the app's folder", () => {
+    const dir = join(tempDir("links"), "apps");
+    const make = (name: string, files: Record<string, string>, links: Record<string, string>) => {
+      mkdirSync(join(dir, name, "public"), { recursive: true });
+      for (const [file, content] of Object.entries(files))
+        writeFileSync(join(dir, name, file), content);
+      for (const [file, target] of Object.entries(links))
+        symlinkSync(target, join(dir, name, file));
+    };
+    make(
+      "leaky",
+      {
+        "app.json": JSON.stringify({ id: "leaky", name: "L", frontend: { dir: "public" } }),
+        "public/index.html": "<p>ok</p>",
+      },
+      { "public/link.txt": "/etc/hostname" },
+    );
+    make(
+      "outside",
+      { "app.json": JSON.stringify({ id: "outside", name: "O", frontend: { dir: "public" } }) },
+      { "public/index.html": "/etc/hostname" },
+    );
+    make(
+      "catalog",
+      {
+        "app.json": JSON.stringify({
+          id: "catalog",
+          name: "C",
+          backend: { start: "true" },
+          api: "api.json",
+        }),
+      },
+      { "api.json": join(helloApp, "api.json") },
+    );
+    symlinkSync(join(dir, "nowhere"), join(dir, "broken"));
+    const { apps, refused } = loadApps(dir);
+    expect(apps.map((app) => app.id)).toEqual(["leaky"]);
+    expect(refused).toEqual([
+      "apps/broken: the folder cannot be read (a broken link?).",
+      "apps/catalog/api.json: it leads outside the app's folder.",
+      'apps/outside/app.json: "frontend.dir" (public) has no index.html. Build the frontend first.',
+    ]);
+  });
+
+  test("a link out of the app's folder is not served", async () => {
+    const dir = join(tempDir("served"), "apps");
+    mkdirSync(join(dir, "leaky", "public"), { recursive: true });
+    writeFileSync(
+      join(dir, "leaky", "app.json"),
+      JSON.stringify({ id: "leaky", name: "L", frontend: { dir: "public" } }),
+    );
+    writeFileSync(join(dir, "leaky", "public", "index.html"), "<p>the app</p>");
+    symlinkSync("/etc/hostname", join(dir, "leaky", "public", "link.txt"));
+    const platform = await startPlatform({ apps: dir });
+    const answer = await raw(platform.port, "GET", "/apps/leaky/link.txt", {
+      "sec-fetch-dest": "iframe",
+    });
+    expect(answer.body.text).toBe("<p>the app</p>");
+  });
+
   test("the platform logs refused apps and serves the rest", async () => {
     const platform = await startPlatform({ apps: fixture("bad-apps") });
     expect(platform.output()).toContain(
@@ -114,6 +225,7 @@ describe("the schema language", () => {
       tags: { type: "array", items: { enum: ["a", "b"] } },
       kind: { const: "person" },
       note: { type: ["string", "null"] },
+      where: { const: { a: 1, b: 2 } },
     },
     required: ["name"],
   };
@@ -129,6 +241,12 @@ describe("the schema language", () => {
     [{ name: "Ada", tags: ["a", "c"] }, '`tags[1]` must be one of "a", "b".'],
     [{ name: "Ada", kind: "robot" }, '`kind` must be "person".'],
     [{ name: "Ada", note: 3 }, "`note` must be a string or a null."],
+    [{ name: "😀😀😀😀😀" }, undefined],
+    [{ name: "😀😀😀😀😀😀" }, "`name` must be at most 5 characters."],
+    [{ name: "Ada", age: 2 ** 60 }, "`age` is too large a whole number."],
+    [{ name: "Ada", age: Infinity }, "`age` must be a whole number."],
+    [{ name: "Ada", where: { b: 2, a: 1 } }, undefined],
+    [{ name: "Ada", where: { a: 1 } }, '`where` must be {"a":1,"b":2}.'],
     ["Ada", "The input must be an object."],
   ];
   for (const [value, message] of cases) {

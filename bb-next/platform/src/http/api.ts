@@ -10,93 +10,46 @@
  */
 import { Effect } from "effect";
 import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/http";
-import { randomBytes } from "node:crypto";
 import { type App, Apps } from "../apps.ts";
 import { Backends } from "../backends.ts";
-import { Db } from "../db.ts";
+import { bearer, Callers } from "../callers.ts";
 import {
   backendFailed,
   backendUnavailable,
-  forbidden,
   invalidInput,
-  type Refused,
+  Refused,
   unauthenticated,
   unknownOperation,
-  unknownWorkspace,
 } from "../errors.ts";
 import { Keys } from "../keys.ts";
-import { type Member, Members } from "../members.ts";
+import { Hub } from "../live/hub.ts";
 import { validate } from "../schema.ts";
-import { Settings } from "../settings.ts";
 import { answer, header, isObject, readJson } from "./common.ts";
 
 const cors = {
   "access-control-allow-origin": "*",
   "access-control-allow-headers": "authorization, content-type",
-  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-methods": "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS",
   "access-control-max-age": "600",
+  "cache-control": "no-store",
 };
 
-/** A caller token lives 60 seconds and is made for one call. */
-const callerTokenSeconds = 60;
-
-interface Caller {
-  readonly member: Member;
-  readonly app: App;
-}
+const check = <A>(result: A | Refused): Effect.Effect<A, Refused> =>
+  result instanceof Refused ? Effect.fail(result) : Effect.succeed(result);
 
 export const ApiRoutes = HttpRouter.use((router) =>
   Effect.gen(function* () {
     const keys = yield* Keys;
-    const members = yield* Members;
     const apps = yield* Apps;
     const backends = yield* Backends;
-    const settings = yield* Settings;
-    const db = yield* Db;
-
-    /** Check 1: a frame token this platform signed, unexpired, whose session and member exist. */
-    const caller = (request: HttpServerRequest.HttpServerRequest) =>
-      Effect.gen(function* () {
-        const match = /^Bearer ([A-Za-z0-9._-]+)$/.exec(header(request, "authorization") ?? "");
-        const claims = match === null ? undefined : keys.verify(match[1]!);
-        if (
-          claims === undefined ||
-          claims["aud"] !== "bb-platform" ||
-          claims["iss"] !== settings.publicUrl ||
-          typeof claims["sub"] !== "string" ||
-          typeof claims["sid"] !== "string" ||
-          typeof claims["app"] !== "string" ||
-          claims["ws"] !== members.workspace().id
-        ) {
-          return yield* unauthenticated("The frame token is missing, expired or not from here.");
-        }
-        const session = db.get<{ userId: string; expiresAt: number | string }>(
-          `select userId, expiresAt from session where id = ?`,
-          claims["sid"],
-        );
-        const member = members.byId(claims["sub"]);
-        if (
-          session === undefined ||
-          session.userId !== claims["sub"] ||
-          new Date(session.expiresAt).getTime() <= Date.now() ||
-          member === undefined
-        ) {
-          return yield* unauthenticated("The sign-in this token came from has ended.");
-        }
-        return { member, appId: claims["app"] };
-      });
-
-    /** Check 2: the workspace in the path is one this server reaches for this member. */
-    const checkWorkspace = (workspace: string) =>
-      workspace === members.workspace().id
-        ? Effect.void
-        : Effect.fail(unknownWorkspace("This server has no workspace by that id."));
+    const callers = yield* Callers;
+    const hub = yield* Hub;
 
     const call = (request: HttpServerRequest.HttpServerRequest, parts: ReadonlyArray<string>) =>
       Effect.gen(function* () {
         const [workspace, apiName, operation] = parts as [string, string, string];
-        const { member, appId } = yield* caller(request);
-        yield* checkWorkspace(workspace);
+        const caller = yield* check(callers.fromToken(bearer(header(request, "authorization"))));
+        yield* check(callers.workspace(workspace));
         // 3: an installed app serves the API, and it has the operation.
         const server = apps.serving(apiName);
         const op = server?.api?.operations[operation];
@@ -107,43 +60,24 @@ export const ApiRoutes = HttpRouter.use((router) =>
         ) {
           return yield* unknownOperation(`No app here serves ${apiName}/${operation}.`);
         }
-        // 4: the calling app may use it.
-        const app = apps.byId(appId);
-        if (app === undefined)
-          return yield* forbidden("The app holding this token is not installed.");
-        const serves = server.id === app.id;
-        if (!serves && !app.uses.includes(apiName)) {
-          return yield* forbidden(`${app.name} does not list ${apiName} among the APIs it uses.`);
-        }
-        if (op.visibility === "private" && !serves) {
-          return yield* forbidden(`${apiName}/${operation} is private to ${server.name}.`);
-        }
-        // 5: the member has the operation's permission bundle.
-        const bundle = server.api.permissions[op.permission]!;
-        if (bundle.grantedTo === "owner" && member.role !== "owner") {
-          return yield* forbidden(`You need "${bundle.title}" for this.`);
-        }
+        // 4 and 5: the calling app may use it, and the member has its permission.
+        yield* check(callers.mayUse(caller, server, op, `${apiName}/${operation}`));
         // 6: the body is JSON and fits the input schema.
         const input = yield* readJson(request);
         const problem = validate(op.input, input, server.api.$defs);
         if (problem !== undefined) return yield* invalidInput(problem);
+        // Access again, now that the body has arrived: a slow body must not outlive a removal.
+        if (!callers.sessionAlive(caller.sessionId, caller.member.id)) {
+          return yield* unauthenticated("The sign-in this token came from has ended.");
+        }
         // 7: the backend is running.
         const port = backends.port(server.id);
         if (port === undefined) {
           return yield* backendUnavailable(`${server.name} is not running right now.`);
         }
-        return yield* forward(
-          port,
-          server,
-          op.errors,
-          `${apiName}/${operation}`,
-          operation,
-          input,
-          {
-            member,
-            app,
-          },
-        );
+        return yield* forward(port, server, op.errors, operation, input, {
+          token: callers.callerToken(server, caller, `${apiName}/${operation}`),
+        });
       });
 
     /** Hop 2: the call to the backend, with a caller token made for it. */
@@ -151,28 +85,11 @@ export const ApiRoutes = HttpRouter.use((router) =>
       port: number,
       server: App,
       declared: ReadonlyArray<string>,
-      fullName: string,
       operation: string,
       input: unknown,
-      { member, app }: Caller,
+      { token }: { token: string },
     ): Effect.Effect<HttpServerResponse.HttpServerResponse, Refused> =>
       Effect.gen(function* () {
-        const now = Math.floor(Date.now() / 1000);
-        const token = keys.sign({
-          iss: settings.publicUrl,
-          aud: server.id,
-          sub: member.id,
-          name: member.name,
-          email: member.email,
-          role: member.role,
-          ws: members.workspace().id,
-          app: app.id,
-          via: "browser",
-          op: fullName,
-          jti: randomBytes(12).toString("hex"),
-          iat: now,
-          exp: now + callerTokenSeconds,
-        });
         const result = yield* Effect.tryPromise({
           try: async (signal) => {
             const response = await fetch(`http://127.0.0.1:${port}/bb/op/${operation}`, {
@@ -180,6 +97,8 @@ export const ApiRoutes = HttpRouter.use((router) =>
               headers: { "bb-caller": token, "content-type": "application/json" },
               body: JSON.stringify(input),
               signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]),
+              // A redirect is not followed (it would carry BB-Caller elsewhere); it is a failure.
+              redirect: "manual",
             });
             return { status: response.status, text: await response.text() };
           },
@@ -214,19 +133,117 @@ export const ApiRoutes = HttpRouter.use((router) =>
       name: string,
     ) =>
       Effect.gen(function* () {
-        yield* caller(request);
-        yield* checkWorkspace(workspace);
+        yield* check(callers.fromToken(bearer(header(request, "authorization"))));
+        yield* check(callers.workspace(workspace));
         const server = apps.serving(name);
         if (server?.api === undefined)
           return yield* unknownOperation(`No app here serves ${name}.`);
         return HttpServerResponse.jsonUnsafe(server.api.json);
       });
 
+    /**
+     * `subscribe` and `unsubscribe` (docs/protocol/3-live.md): checked like an operation, with
+     * the topic's visibility and permission, on a connection this frame opened.
+     */
+    const subscription = (
+      request: HttpServerRequest.HttpServerRequest,
+      workspace: string,
+      action: "subscribe" | "unsubscribe",
+    ) =>
+      Effect.gen(function* () {
+        const caller = yield* check(callers.fromToken(bearer(header(request, "authorization"))));
+        yield* check(callers.workspace(workspace));
+        const body = yield* readJson(request);
+        const input = isObject(body) ? body : {};
+        if (!callers.sessionAlive(caller.sessionId, caller.member.id)) {
+          return yield* unauthenticated("The sign-in this token came from has ended.");
+        }
+        const connection =
+          typeof input["connection"] === "string" ? hub.connection(input["connection"]) : undefined;
+        if (
+          connection === undefined ||
+          connection.memberId !== caller.member.id ||
+          connection.sessionId !== caller.sessionId ||
+          connection.appId !== caller.appId
+        ) {
+          return yield* new Refused({
+            status: 404,
+            name: "UnknownConnection",
+            message: "There is no such event connection for this frame.",
+          });
+        }
+        // 3: the topic is declared by the API, with a key if and only if it is keyed.
+        const address = typeof input["topic"] === "string" ? input["topic"] : "";
+        const [apiName = "", topicName = "", key, ...extra] = address.split("/");
+        const server = apps.serving(apiName);
+        const topic =
+          server?.api !== undefined && Object.hasOwn(server.api.topics, topicName)
+            ? server.api.topics[topicName]
+            : undefined;
+        if (
+          server === undefined ||
+          topic === undefined ||
+          extra.length > 0 ||
+          (topic.keyed
+            ? key === undefined || !/^[A-Za-z0-9._~-]{1,200}$/.test(key)
+            : key !== undefined)
+        ) {
+          return yield* unknownOperation(`No app here publishes ${address}.`);
+        }
+        // 4 and 5.
+        yield* check(callers.mayUse(caller, server, topic, `${apiName}/${topicName}`));
+        if (action === "unsubscribe") {
+          hub.unsubscribe(connection, address);
+          return HttpServerResponse.jsonUnsafe({});
+        }
+        const from = typeof input["from"] === "string" ? input["from"] : undefined;
+        const result = hub.subscribe(connection, address, from);
+        if (result === "PositionGone") {
+          return yield* new Refused({
+            status: 410,
+            name: "PositionGone",
+            message: "Events after that position are no longer kept. Read the current state again.",
+          });
+        }
+        if (result === "TooMany") {
+          return yield* new Refused({
+            status: 400,
+            name: "TooManySubscriptions",
+            message: "This connection holds as many subscriptions as it may.",
+          });
+        }
+        return HttpServerResponse.jsonUnsafe(result);
+      });
+
     yield* router.add("*", "/api/*", (request) => {
-      if (request.method === "OPTIONS")
-        return Effect.succeed(HttpServerResponse.empty({ status: 204, headers: cors }));
-      // The path was checked to be in plain form (guard.ts); each segment is decoded once.
-      const segments = request.url.split("?")[0]!.split("/").slice(1).map(decode);
+      if (request.method === "OPTIONS") {
+        // A preflight: frames have an opaque origin. Raw routes may use any method and header.
+        const asked = header(request, "access-control-request-headers");
+        return Effect.succeed(
+          HttpServerResponse.empty({
+            status: 204,
+            headers: {
+              ...cors,
+              ...(asked === undefined ? {} : { "access-control-allow-headers": asked }),
+            },
+          }),
+        );
+      }
+      // The path was checked to be in plain form (guard.ts). Segments are compared as they
+      // came, not decoded: every name here is letters, digits and `._-`, which need no escape.
+      const segments = request.url.split("?")[0]!.split("/").slice(1);
+      if (
+        segments.length === 4 &&
+        segments[0] === "api" &&
+        segments[1] === "w" &&
+        request.method === "POST" &&
+        (segments[3] === "subscribe" || segments[3] === "unsubscribe")
+      ) {
+        return Effect.map(
+          answer(subscription(request, segments[2]!, segments[3]), cors),
+          (response) => HttpServerResponse.setHeaders(response, cors),
+        );
+      }
       const handled =
         segments.length === 5 && segments[0] === "api" && segments[1] === "w"
           ? request.method === "POST" && segments[3] !== "catalog"
@@ -245,11 +262,3 @@ export const ApiRoutes = HttpRouter.use((router) =>
     );
   }),
 );
-
-const decode = (segment: string) => {
-  try {
-    return decodeURIComponent(segment);
-  } catch {
-    return "";
-  }
-};
