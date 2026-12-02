@@ -124,6 +124,7 @@ function UsageDisclosure({ dismiss }: { dismiss(): void }) {
 
 afterEach(() => {
   cleanup();
+  window.localStorage.clear();
   resetPluginSlotStoreForTest();
   resetPluginLogoStoreForTest();
   vi.restoreAllMocks();

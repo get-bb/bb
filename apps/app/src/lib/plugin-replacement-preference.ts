@@ -1,10 +1,6 @@
 import { useEffect, useState } from "react";
 import { z } from "zod";
-import {
-  parseUiPreferenceValue,
-  type UiPreferenceKey,
-  type UiPreferenceValue,
-} from "@bb/domain";
+import type { UiPreferenceValue } from "@bb/domain";
 import { createLastKnownCache } from "@/lib/last-known-cache";
 import { usePluginFrontendsSettledOnce } from "@/lib/plugin-frontend-boot-state";
 import { useBbPluginIds } from "@/lib/plugin-slots";
@@ -13,6 +9,7 @@ import {
   type LegacyPreferenceStore,
   type SyncedPreferenceAtom,
 } from "@/lib/ui-preferences/synced-preference-atom";
+import { createLastKnownPreferenceStore } from "@/lib/ui-preferences/last-known-preference-store";
 
 export const AUTOMATIC_REPLACEMENT_PROVIDER = "__automatic__";
 
@@ -236,24 +233,6 @@ export type ExclusivePickMapKey =
   | "codeFence.byLanguage"
   | "messageDirective.byName";
 
-function pickCacheStore<Key extends UiPreferenceKey>(
-  preferenceKey: Key,
-  prefix: string,
-) {
-  const cache = createLastKnownCache({
-    prefix,
-    version: "1",
-    schema: z.custom<UiPreferenceValue<Key>>(
-      (value) => parseUiPreferenceValue(preferenceKey, value).success,
-    ),
-  });
-  const key = cache.key();
-  return {
-    read: () => cache.read(key),
-    write: (value: UiPreferenceValue<Key>) => cache.write(key, value),
-  };
-}
-
 export function createPickPreferenceAtom<Key extends ExclusivePickKey>(
   key: Key,
   options: {
@@ -263,7 +242,10 @@ export function createPickPreferenceAtom<Key extends ExclusivePickKey>(
 ): SyncedPreferenceAtom<Key> {
   return createSyncedPreferenceAtom(
     key,
-    pickCacheStore(key, options.cachePrefix ?? `bb.ui-pick.${key}`),
+    createLastKnownPreferenceStore(
+      key,
+      options.cachePrefix ?? `bb.ui-pick.${key}`,
+    ),
     options.legacy,
   );
 }
@@ -274,7 +256,7 @@ export function createPickMapPreferenceAtom<Key extends ExclusivePickMapKey>(
 ): SyncedPreferenceAtom<Key> {
   return createSyncedPreferenceAtom(
     key,
-    pickCacheStore(key, `bb.ui-pick.${key}`),
+    createLastKnownPreferenceStore(key, `bb.ui-pick.${key}`),
     options.legacy,
   );
 }
