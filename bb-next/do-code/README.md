@@ -40,8 +40,9 @@ names.
 
 `pnpm check:do-code-web` (`check-web.ts`) type-checks the web app, packages/client and
 packages/shared, runs their unit and component tests, then opens the built app from a real
-platform's shell in Chromium, Firefox and WebKit (`apps/web/test/frame`, port 20290). About a
-minute and a half.
+platform's shell in Chromium, Firefox and WebKit (`apps/web/test/frame`): alone, with no backend
+(port 20290), and on its real backend, `apps/do-code` with the echo model, where two members work
+in one thread and the backend is killed in the middle of a reply (port 20292).
 
 ## Where it came from
 

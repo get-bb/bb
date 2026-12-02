@@ -1,9 +1,11 @@
 /**
  * The web app's own check, run from bb-next/ as `pnpm check:do-code-web`: type-checks
  * packages/client, packages/shared and apps/web, runs their unit and component tests (the web
- * app's in Node and in headless Chromium), and then the frame test (apps/web/test/frame): the
+ * app's in Node and in headless Chromium), and then the frame tests (apps/web/test/frame): the
  * app built for `/apps/do-code/` and opened from a real platform's shell in Chromium, Firefox and
- * WebKit. The frame test's platform listens on 20290 unless `DO_CODE_FRAME_PORT` says otherwise.
+ * WebKit, alone (inbox.test.ts, its platform on 20290 unless `DO_CODE_FRAME_PORT` says otherwise)
+ * and on its real backend, `apps/do-code` with the echo model (join.test.ts, on 20292 unless
+ * `DO_CODE_JOIN_PORT` does).
  */
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
