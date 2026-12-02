@@ -15,6 +15,7 @@ import {
 } from "@/lib/plugin-choice-picks";
 import {
   markPluginFrontendBootStarted,
+  markPluginFrontendSettleFloorReached,
   markPluginFrontendsSettled,
   resetPluginFrontendBootStateForTest,
 } from "@/lib/plugin-frontend-boot-state";
@@ -294,6 +295,46 @@ describe("plugin choice settings", () => {
     expect(store.get(fileOpenerPreferenceAtom)).toEqual({
       pdf: "pdf-viewer/pdf",
     });
+  });
+
+  it("keeps remembered rows and their stored snapshot when the idle floor passes before plugin boot starts", () => {
+    setPluginSlotRegistrations(
+      "pdf-viewer",
+      makePluginRegistrationSet({
+        fileOpeners: [
+          {
+            id: "pdf",
+            title: "PDF viewer",
+            extensions: ["pdf"],
+            filenames: [],
+            component: () => null,
+          },
+        ],
+      }),
+    );
+    markPluginFrontendBootStarted();
+    markPluginFrontendsSettled();
+    renderChoices();
+    cleanup();
+    const snapshot = () =>
+      Object.keys(window.localStorage)
+        .filter((key) => key.startsWith("bb.remembered-plugin-entries."))
+        .map((key) => window.localStorage.getItem(key))
+        .sort();
+    const stored = snapshot();
+    expect(stored.some((value) => value?.includes("pdf-viewer"))).toBe(true);
+
+    resetPluginSlotStoreForTest();
+    resetPluginFrontendBootStateForTest();
+    renderChoices();
+    act(() => {
+      markPluginFrontendSettleFloorReached();
+    });
+
+    expect(
+      screen.getByRole("button", { name: "Plugin for .pdf files" }),
+    ).toBeDefined();
+    expect(snapshot()).toEqual(stored);
   });
 
   it("remembers rows that registered even when the visit ends before every plugin loads", () => {

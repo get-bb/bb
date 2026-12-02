@@ -1,8 +1,8 @@
 import { useEffect, useMemo } from "react";
 import { z } from "zod";
 import { createLastKnownCache } from "@/lib/last-known-cache";
-import { usePluginFrontendsSettled } from "@/lib/plugin-frontend-boot-state";
-import { useIsPluginFrontendSettled } from "@/lib/plugin-slots";
+import { usePluginFrontendBootComplete } from "@/lib/plugin-frontend-boot-state";
+import { useIsPluginFrontendBooted } from "@/lib/plugin-slots";
 
 export interface RememberedPluginEntry {
   pluginId: string;
@@ -73,16 +73,24 @@ export function createRememberedPluginEntries<
     read,
     write,
     useEntries(live) {
-      const settled = usePluginFrontendsSettled();
-      const isPluginSettled = useIsPluginFrontendSettled();
-      const remembered = useMemo(() => (settled ? [] : read()), [settled]);
+      const bootComplete = usePluginFrontendBootComplete();
+      const isPluginBooted = useIsPluginFrontendBooted();
+      const remembered = useMemo(
+        () => (bootComplete ? [] : read()),
+        [bootComplete],
+      );
       const merged = useMemo(
-        () => mergeRememberedPluginEntries(remembered, live, isPluginSettled),
-        [isPluginSettled, live, remembered],
+        () => mergeRememberedPluginEntries(remembered, live, isPluginBooted),
+        [isPluginBooted, live, remembered],
       );
       useEffect(() => {
-        write(merged.entries);
-      }, [merged]);
+        write(
+          bootComplete
+            ? merged.entries
+            : mergeRememberedPluginEntries(read(), merged.entries, () => false)
+                .entries,
+        );
+      }, [bootComplete, merged]);
       return merged;
     },
   };
