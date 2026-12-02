@@ -3,7 +3,6 @@ import {
   cloneElement,
   createElement,
   isValidElement,
-  type ComponentType,
   type ReactElement,
   type ReactNode,
 } from "react";
@@ -23,6 +22,7 @@ import {
   type MessageDirectiveRegistry,
   type MountedMessageDirective,
 } from "./markdown-message-directives.js";
+import type { MarkdownHtmlSupport } from "./markdown-html";
 import {
   remarkCodeFenceRenderers,
   type CodeFenceRendererRegistry,
@@ -47,7 +47,7 @@ type MarkdownPluginList = NonNullable<ReactMarkdownOptions["remarkPlugins"]>;
 export interface MarkdownPieceRenderConfig {
   codeFenceRendererRegistry: CodeFenceRendererRegistry | null;
   components: Components;
-  htmlRenderer: ComponentType<ReactMarkdownOptions> | null;
+  html: MarkdownHtmlSupport | null;
   messageDirectiveRegistry: MessageDirectiveRegistry | null;
   rehypePlugins: MarkdownPluginList;
   remarkPlugins: MarkdownPluginList;
@@ -84,6 +84,7 @@ export interface MarkdownPieceCache {
 }
 
 interface MarkdownPieceSummaryTarget {
+  html: MarkdownHtmlSupport | null;
   source: string;
   summary: MarkdownPieceSummary;
 }
@@ -116,24 +117,6 @@ const MARKDOWN_HTML_RAW_CLOSE_PATTERN = /<\/(?:pre|script|style|textarea)>/iu;
 const MARKDOWN_HTML_DECLARATION_OPEN_PATTERN = /^<![A-Za-z]/u;
 const MARKDOWN_HTML_INDENT_PATTERN = /^ {0,3}/u;
 const MARKDOWN_ROOT_KEY_PATTERN = /^(.+)-(\d+)$/u;
-const MARKDOWN_HTML_COMMENT_PATTERN = /<!--[\s\S]*?(?:-->|$)/gu;
-const MARKDOWN_HTML_TAG_PATTERN =
-  /<(\/?)([A-Za-z][A-Za-z0-9-]*)(?:\s[^<>]*)?>/gu;
-const MARKDOWN_HTML_VOID_TAG_NAMES = new Set([
-  "area",
-  "base",
-  "br",
-  "col",
-  "embed",
-  "hr",
-  "img",
-  "input",
-  "link",
-  "meta",
-  "source",
-  "track",
-  "wbr",
-]);
 const MARKDOWN_HTML_PIECE_KEY = "markdown-html-0";
 const MARKDOWN_LIST_CONTINUATION_TYPES = new Set([
   "footnoteDefinition",
@@ -316,41 +299,25 @@ function markdownTreeHtmlValues(tree: Root): readonly string[] {
   return values;
 }
 
-function openMarkdownHtmlTagNames(values: readonly string[]): string[] {
-  const openCounts = new Map<string, number>();
-  for (const value of values) {
-    const html = value.replace(MARKDOWN_HTML_COMMENT_PATTERN, "");
-    for (const match of html.matchAll(MARKDOWN_HTML_TAG_PATTERN)) {
-      const name = match[2]!.toLowerCase();
-      if (MARKDOWN_HTML_VOID_TAG_NAMES.has(name) || match[0].endsWith("/>")) {
-        continue;
-      }
-      const count = openCounts.get(name) ?? 0;
-      openCounts.set(
-        name,
-        match[1] === "/" ? Math.max(0, count - 1) : count + 1,
-      );
-    }
-  }
-  return [...openCounts].filter(([, count]) => count > 0).map(([name]) => name);
-}
-
 function markdownHtmlCloseOffset(
-  names: readonly string[],
+  openElements: readonly string[],
   body: string,
   from: number,
 ): number {
-  let offset = from;
-  for (const name of names) {
-    const close = new RegExp(`</${name}[\\s>]`, "giu");
-    close.lastIndex = from;
-    const match = close.exec(body);
-    if (match === null) {
-      return body.length;
+  const outermost = openElements[0]!;
+  for (
+    let index = body.indexOf("</", from);
+    index !== -1;
+    index = body.indexOf("</", index + 2)
+  ) {
+    if (
+      body.slice(index + 2, index + 2 + outermost.length).toLowerCase() ===
+      outermost
+    ) {
+      return index;
     }
-    offset = Math.max(offset, match.index);
   }
-  return offset;
+  return body.length;
 }
 
 function endsWithIndentedMarkdownCode(tree: Root, source: string): boolean {
@@ -364,8 +331,9 @@ function endsWithIndentedMarkdownCode(tree: Root, source: string): boolean {
 
 function remarkMarkdownPieceSummary(target: MarkdownPieceSummaryTarget) {
   return (tree: Root): void => {
-    const { source } = target;
-    const htmlValues = source.includes("<") ? markdownTreeHtmlValues(tree) : [];
+    const { html, source } = target;
+    const htmlValues =
+      html !== null && source.includes("<") ? markdownTreeHtmlValues(tree) : [];
     target.summary = {
       endsOpen: markdownLastDescendantChainIsOpen(tree, source),
       endsWithIndentedCode: endsWithIndentedMarkdownCode(tree, source),
@@ -374,7 +342,10 @@ function remarkMarkdownPieceSummary(target: MarkdownPieceSummaryTarget) {
         markdownTreeHasGlobalConstructs(tree),
       hasHtml: htmlValues.length > 0,
       lastTopLevelType: tree.children[tree.children.length - 1]?.type ?? null,
-      openHtmlTagNames: openMarkdownHtmlTagNames(htmlValues),
+      openHtmlTagNames:
+        html === null || htmlValues.length === 0
+          ? []
+          : html.openElements(htmlValues.join("")),
     };
   };
 }
@@ -484,6 +455,7 @@ function parseMarkdownPiece({
   sourceOffset,
 }: ParseMarkdownPieceArgs): MarkdownPieceEntry {
   const summaryTarget: MarkdownPieceSummaryTarget = {
+    html: config.html,
     source,
     summary: EMPTY_MARKDOWN_PIECE_SUMMARY,
   };
@@ -519,7 +491,7 @@ function parseMarkdownPiece({
       };
     });
   });
-  const mayRenderHtml = config.htmlRenderer !== null && source.includes("<");
+  const mayRenderHtml = config.html !== null && source.includes("<");
   if (reusesParsedTree || mayRenderHtml) {
     remarkPlugins.push([remarkReuseParsedTree, config]);
   }
@@ -532,9 +504,9 @@ function parseMarkdownPiece({
   };
   const element = ReactMarkdown(options);
   const { children, tagCounts } = rekeyMarkdownRootChildren(
-    config.htmlRenderer !== null && summaryTarget.summary.hasHtml
+    config.html !== null && summaryTarget.summary.hasHtml
       ? [
-          createElement(config.htmlRenderer, {
+          createElement(config.html.renderer, {
             ...options,
             key: MARKDOWN_HTML_PIECE_KEY,
             rehypePlugins: [
@@ -735,7 +707,12 @@ export function resolveMarkdownPieces(
       source: body,
       sourceOffset: 0,
     });
-    entries = [entry];
+    entries =
+      previousEntries.length === 0 &&
+      entry.summary.hasHtml &&
+      !entry.summary.hasGlobalConstructs
+        ? (resolveIncrementalMarkdownPieceEntries(config, body, []) ?? [entry])
+        : [entry];
     cache.latchedWholeDocumentPrefix = keepsLatchedPrefix
       ? latchedPrefix
       : attemptsPieces || entry.summary.hasGlobalConstructs

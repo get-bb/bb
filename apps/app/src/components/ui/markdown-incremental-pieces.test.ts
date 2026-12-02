@@ -30,7 +30,7 @@ import {
   resolveMarkdownPieces,
   type MarkdownPieceRenderConfig,
 } from "./markdown-incremental-pieces";
-import { MarkdownHtml } from "./markdown-html";
+import { MARKDOWN_HTML_SUPPORT, MarkdownHtml } from "./markdown-html";
 import { normalizeMathFences } from "./markdown-math-fences";
 
 function remarkRecordParsedSource(recorded: string[]) {
@@ -444,7 +444,7 @@ describe("resolveMarkdownPieces", () => {
 describe("resolveMarkdownPieces html", () => {
   const htmlConfig: MarkdownPieceRenderConfig = {
     ...config,
-    htmlRenderer: MarkdownHtml,
+    html: MARKDOWN_HTML_SUPPORT,
   };
   const HTML_TEXT = `${STREAMING_MARKDOWN_FIXTURES[0]?.text ?? ""}\n\nPress <kbd>Ctrl</kbd> to copy.\n\n<details>\n<summary>More</summary>\n\nHidden **bold**.\n\n- one\n- two\n\n</details>\n\nAfter <sub>note</sub>.\n\n${STREAMING_MARKDOWN_FIXTURES[1]?.text ?? ""}`;
 
@@ -549,7 +549,7 @@ describe("resolveMarkdownPieces html", () => {
     const pieces: string[] = [];
     const piecesConfig = {
       ...createRecordingConfig(pieces),
-      htmlRenderer: MarkdownHtml,
+      html: MARKDOWN_HTML_SUPPORT,
     };
     const piecesCache = createMarkdownPieceCache();
     const renderedElements = new Set<ReactNode>();
@@ -618,11 +618,50 @@ describe("resolveMarkdownPieces html", () => {
     );
   });
 
+  it("finds open html elements with the html parser, whatever the attributes, case or tag names", () => {
+    const bodies = [
+      'Intro.\n\n<div title="x < y">\n\nInside **div**.\n\n</div>\n\nOutro.',
+      "Intro.\n\n<DETAILS>\n\nInside.\n\n</DETAILS>\n\nOutro.",
+      "Intro.\n\n<ul>\n<li>one\n\nstill one\n\n<li>two\n</ul>\n\nOutro.",
+      "Intro.\n\n<a(b> and <x.y*z>\n\nAfter.\n\n</x.y*z>\n\nOutro.",
+    ];
+    for (const body of bodies) {
+      const cache = createMarkdownPieceCache();
+      resolveMarkdownPieces(cache, htmlConfig, "Intro.\n\n");
+      expect(renderHtmlPieces(cache, htmlConfig, body), body).toBe(
+        renderHtmlWholeDocument(body),
+      );
+    }
+    const cache = createMarkdownPieceCache();
+    resolveMarkdownPieces(cache, htmlConfig, "Intro.\n\n");
+    expect(
+      htmlRendererSources(
+        resolveMarkdownPieces(cache, htmlConfig, bodies[0]!).children,
+      ),
+    ).toEqual(['<div title="x < y">\n\nInside **div**.\n\n</div>\n\n']);
+  });
+
+  it("splits a cold message with html into the pieces its next update keeps", () => {
+    const cache = createMarkdownPieceCache();
+    const body =
+      "Intro.\n\n<details>\n<summary>More</summary>\n\nHidden.\n\n</details>\n\nStreaming";
+    const cold = resolveMarkdownPieces(cache, htmlConfig, body);
+    const next = resolveMarkdownPieces(cache, htmlConfig, `${body} tail`);
+    expect(htmlRendererSources(cold.children)).toEqual([
+      "<details>\n<summary>More</summary>\n\nHidden.\n\n</details>\n\n",
+    ]);
+    const settled = cold.children.slice(0, -1);
+    expect(next.children.slice(0, settled.length)).toEqual(settled);
+    settled.forEach((child, index) => {
+      expect(next.children[index]).toBe(child);
+    });
+  });
+
   it("merges a piece that leaves an html element open with the pieces that close it", () => {
     const recorded: string[] = [];
     const recordingConfig = {
       ...createRecordingConfig(recorded),
-      htmlRenderer: MarkdownHtml,
+      html: MARKDOWN_HTML_SUPPORT,
     };
     const cache = createMarkdownPieceCache();
     resolveMarkdownPieces(cache, recordingConfig, "Intro.\n\n");

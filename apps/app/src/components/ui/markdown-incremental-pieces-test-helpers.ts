@@ -48,7 +48,7 @@ const registry = buildMessageDirectiveRegistry(
 export const config: MarkdownPieceRenderConfig = {
   codeFenceRendererRegistry: null,
   components: {},
-  htmlRenderer: null,
+  html: null,
   messageDirectiveRegistry: registry,
   rehypePlugins: [rehypeKatex],
   remarkPlugins: [

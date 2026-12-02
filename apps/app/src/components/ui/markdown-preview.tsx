@@ -43,7 +43,7 @@ import type {
   Options as ReactMarkdownOptions,
   UrlTransform,
 } from "react-markdown";
-import { LazyMarkdownHtml } from "./lazy-markdown-html";
+import { LazyMarkdownHtml, markdownHtmlSupport } from "./lazy-markdown-html";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -1915,8 +1915,13 @@ function MarkdownPreviewComponent({
     useState<ExpandedMarkdownImage | null>(null);
   const [markdownPieceCache] = useState(createMarkdownPieceCache);
   const mayRenderHtml = allowHtml && content.includes("<");
+  const htmlSupport = allowHtml ? markdownHtmlSupport() : null;
+  const [rendersWholeHtml, setRendersWholeHtml] = useState(false);
+  if (mayRenderHtml && htmlSupport === null && !rendersWholeHtml) {
+    setRendersWholeHtml(true);
+  }
   const usesIncrementalBlocks =
-    incrementalBlocks && promptMentions === undefined;
+    incrementalBlocks && promptMentions === undefined && !rendersWholeHtml;
   const localFileRouting = linkRouting?.localFile;
   const localImageRouting = linkRouting?.localImage;
   const normalizeLocalFileLinks =
@@ -2061,14 +2066,14 @@ function MarkdownPreviewComponent({
     (): MarkdownPieceRenderConfig => ({
       codeFenceRendererRegistry: codeFenceRegistry,
       components: markdownComponents,
-      htmlRenderer: allowHtml ? LazyMarkdownHtml : null,
+      html: htmlSupport,
       messageDirectiveRegistry: messageDirectiveMounts?.registry ?? null,
       rehypePlugins,
       remarkPlugins: baseRemarkPlugins,
       urlTransform: resolvedUrlTransform,
     }),
     [
-      allowHtml,
+      htmlSupport,
       codeFenceRegistry,
       markdownComponents,
       messageDirectiveMounts,
