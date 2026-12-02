@@ -32,10 +32,8 @@ import {
   markPluginFrontendsSettled,
   resetPluginFrontendBootStateForTest,
 } from "@/lib/plugin-frontend-boot-state";
-import {
-  TimelineViewportProvider,
-  TimelineViewportScrollSource,
-} from "@/lib/timeline-viewport";
+import { TimelineViewportProvider } from "@/lib/timeline-viewport";
+import { TimelineViewportScrollSource } from "@/lib/timeline-viewport-scroll-source";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import {
   makeThreadResponse,
@@ -102,7 +100,6 @@ class ResizeObserverMock implements ResizeObserver {
   unobserve: ResizeObserver["unobserve"] = vi.fn();
   disconnect: ResizeObserver["disconnect"] = vi.fn();
 }
-
 
 for (const { component } of collectCoreContributionSlots(
   coreThreadOutline,

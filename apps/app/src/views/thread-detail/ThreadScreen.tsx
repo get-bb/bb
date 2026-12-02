@@ -39,10 +39,8 @@ import type { HostConnectionNotice } from "@/components/thread/timeline/ThreadTi
 import { ThreadTimelinePanelLoadingSkeleton } from "@/components/thread/timeline/ThreadChatLoading";
 import { PluginThreadRail } from "@/components/plugin/PluginThreadRail";
 import { collectConversationRows } from "@/lib/conversation-outline";
-import {
-  TimelineViewportProvider,
-  TimelineViewportScrollSource,
-} from "@/lib/timeline-viewport";
+import { TimelineViewportProvider } from "@/lib/timeline-viewport";
+import { TimelineViewportScrollSource } from "@/lib/timeline-viewport-scroll-source";
 import {
   ThreadContextCard,
   useThreadContextCardTranscriptCenteredMinWidth,

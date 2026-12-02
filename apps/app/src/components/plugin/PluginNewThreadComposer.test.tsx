@@ -86,7 +86,7 @@ import { useFixedPanelTabsState } from "@/lib/fixed-panel-tabs";
 import { openPluginDetailsInWorkspace } from "./plugin-detail-opener";
 import { PluginNewThreadComposer } from "./PluginNewThreadComposer";
 import { PluginContext } from "./plugin-context";
-import { initialPromptSeedFromComposer } from "@/lib/plugin-composer-handle";
+import { initialPromptSeedFromComposer } from "@/lib/initial-prompt-seed";
 import { buildPluginEditThreadPrompt } from "@/lib/resource-edit-prompt";
 
 function PanedRootComposeView() {

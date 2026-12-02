@@ -21,6 +21,7 @@ import {
   isActiveComposerShell,
   registerActiveComposerCandidate,
 } from "@/lib/active-composer";
+import { activeComposerHandle } from "@/lib/active-composer-handle";
 import { useAppNavigationSurfaceId } from "@/lib/app-navigation-host";
 import type { PluginComposerHost } from "@/components/plugin/plugin-composer-host";
 import { observeSharedResize } from "@bb/shared-ui/lib/shared-resize-observer";
@@ -189,6 +190,7 @@ export function ComposerRoot({
         shell: () => rootRef.current?.closest(APP_COMPOSER_SELECTOR) ?? null,
         surface,
         host: composerHost,
+        handle: (pluginId) => activeComposerHandle(pluginId, composerHost),
       }),
     [composerHost, rootRef, surface],
   );
