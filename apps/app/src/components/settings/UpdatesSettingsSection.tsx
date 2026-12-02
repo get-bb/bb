@@ -1697,6 +1697,7 @@ export function ProviderCliUpdatesSection({
     () => new Set(),
   );
   const [showAll, setShowAll] = useState(false);
+  const [footerShown, setFooterShown] = useState(false);
   const jobs = { runningJobKey, queuedJobKeys, failuresByJobKey };
 
   const remainingJobs = (runningJobKey === null ? 0 : 1) + queuedJobKeys.size;
@@ -1749,14 +1750,17 @@ export function ProviderCliUpdatesSection({
       <div
         role="toolbar"
         aria-label="Bulk update actions"
-        className="flex flex-wrap items-center justify-end gap-2"
+        className="flex min-h-7 flex-wrap items-center justify-end gap-2"
       >
         <BulkUpdateProgress remainingJobs={remainingJobs} />
         {retryAllButton}
         {updateAllButton}
       </div>
+    ) : machines.length > 0 ? (
+      <div aria-hidden data-updates-actions-slot="" className="min-h-7" />
     ) : null;
 
+  if (quiet.length > 0 && !footerShown) setFooterShown(true);
   const summary = quietFleetSummary(quiet);
   return (
     <div data-updates-domain="provider-clis" className="space-y-2">
@@ -1824,7 +1828,17 @@ export function ProviderCliUpdatesSection({
           </div>
         )}
       </SettingsSection>
-      {quiet.length === 0 ? null : (
+      {quiet.length === 0 ? (
+        footerShown ? (
+          <p
+            aria-hidden
+            data-updates-footer-slot=""
+            className="px-1 text-xs text-subtle-foreground"
+          >
+            {"\u00a0"}
+          </p>
+        ) : null
+      ) : (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-xs text-subtle-foreground">
           {attention.length === 0 ? null : (
             <span>
