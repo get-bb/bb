@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
+  accept,
   audit,
   type AuditRecord,
   type Caller,
@@ -30,6 +31,7 @@ import type { Actor, ActorHost } from "@do-code/runtime";
 import { migrateAppDatabase } from "./app/schema.ts";
 import {
   admitMember,
+  removeFromWorkspace,
   agentRefusal,
   ensureWorkspace,
   type Member,
@@ -61,6 +63,12 @@ import { callActor, tell } from "./rpc.ts";
 import { type AppCalls, createThreadActor } from "./thread/actor.ts";
 import { idleTokensOf } from "./thread/idle-compaction.ts";
 import { createWorkspaceActor } from "./workspace/actor.ts";
+
+/** Whether an operation's input declares a field: an object schema that names it. */
+function declaresField(op: Op, field: string): boolean {
+  const properties = (op.input as { properties?: Record<string, unknown> }).properties;
+  return properties !== undefined && Object.hasOwn(properties, field);
+}
 
 export type { Member } from "./app/teams.ts";
 
@@ -124,9 +132,10 @@ export type Deployment = {
   mayRead(member: Member, threadId: string): Promise<boolean>;
   /**
    * Write down a member as the platform says they are, before any call of theirs: everyone the
-   * platform's member list has, at start (a collaborator is picked from them).
+   * platform's member list has, at start (a collaborator is picked from them). False, and nothing
+   * written, for a member the platform removed (`removeMember`): they never come back.
    */
-  admit(member: Member): Promise<void>;
+  admit(member: Member): Promise<boolean>;
   /**
    * A member the platform removed: they are no longer in the workspace, and what they had open
    * of its threads here (a terminal they followed) ends. The platform has ended their sign-ins
@@ -311,32 +320,52 @@ export function createDeployment(platform: Platform): Deployment {
    * their first call, and again when their name, address or role is no longer what was written.
    */
   let workspaceReady: Promise<void> | undefined;
-  const admitted = new Map<string, string>();
-  const admit = async (member: Member): Promise<void> => {
-    workspaceReady ??= migrateAppDatabase(platform.db)
+  const ready = () =>
+    (workspaceReady ??= migrateAppDatabase(platform.db)
       .then(() => ensureWorkspace(platform.db, platform.workspace))
       .catch((error: unknown) => {
         workspaceReady = undefined;
         throw error;
-      });
-    await workspaceReady;
+      }));
+  const admitted = new Map<string, string>();
+  /** Removed in this process: a call admitted before its removal is not taken as admitted after. */
+  const removed = new Set<string>();
+  const admit = async (member: Member): Promise<boolean> => {
+    if (removed.has(member.id)) return false;
+    await ready();
     const said = JSON.stringify([member.name, member.email, member.role]);
-    if (admitted.get(member.id) === said) return;
-    await admitMember(platform.db, platform.workspace.id, member);
+    if (admitted.get(member.id) === said) return true;
+    if (!(await admitMember(platform.db, platform.workspace.id, member))) {
+      removed.add(member.id);
+      return false;
+    }
+    if (removed.has(member.id)) return false;
     admitted.set(member.id, said);
+    return true;
+  };
+  const admitOrRefuse = async (member: Member): Promise<void> => {
+    if (!(await admit(member))) {
+      throw new OpError("forbidden", "You are no longer in this workspace.");
+    }
   };
 
   /**
    * Who is calling, decided here from the member the platform vouched for and the app database,
    * never from what the input says: which workspace the call is for, what the person is there,
-   * and whether they may reach the thread it names.
+   * and whether they may reach the thread it names. The thread and the workspace are read only
+   * from fields the operation declares, in input its contract has already accepted: the platform
+   * lets other fields through, and a stray one must not choose where a call runs.
    */
   const callerFor = async (
     member: Member,
     op: Op,
     input: Record<string, unknown>,
   ): Promise<Caller> => {
-    const threadId = typeof input.threadId === "string" ? input.threadId : null;
+    const declared = (field: string) => {
+      const value = input[field];
+      return typeof value === "string" && declaresField(op, field) ? value : null;
+    };
+    const threadId = declared("threadId");
     if (threadId !== null) {
       const access = await threadAccess(platform.db, member.id, threadId);
       if (access === undefined) fail("not_found", "There is no such thread");
@@ -358,8 +387,7 @@ export function createDeployment(platform: Platform): Deployment {
     // own store (`personal:<id>`): their memory, credentials, sign-ins, GitHub connection. Where
     // a thread is started and listed is the one workspace, whatever the call names
     // (`threads.create`, `threads.list`).
-    const workspaceId =
-      typeof input.workspaceId === "string" ? input.workspaceId : personalWorkspaceId(member.id);
+    const workspaceId = declared("workspaceId") ?? personalWorkspaceId(member.id);
     const role = await roleIn(platform.db, member.id, workspaceId);
     if (role === undefined) fail("not_found", "There is no such workspace");
     return {
@@ -381,7 +409,10 @@ export function createDeployment(platform: Platform): Deployment {
       typeof input === "object" && input !== null && !Array.isArray(input)
         ? { ...(input as Record<string, unknown>) }
         : {};
-    await admit(member);
+    // Checked as the contract will check it, before anything in it is read.
+    const accepted = accept(op!.input, given);
+    if (!accepted.ok) throw new OpError("invalid_input", `${name}: ${accepted.message}`);
+    await admitOrRefuse(member);
     const caller = await callerFor(member, op!, given);
     const pending: Promise<unknown>[] = [];
     return notes.run(pending, async () => {
@@ -393,14 +424,42 @@ export function createDeployment(platform: Platform): Deployment {
     });
   };
 
+  /**
+   * Stop every run that goes on in a removed member's name: in the threads they own or started
+   * in the workspace, the ones that answer them, and their own workspace's. Each queue is held,
+   * so nothing waiting in it starts as them; the workspace's owner can resume one they take on.
+   */
+  const stopWorkOf = async (memberId: string) => {
+    const going = await platform.db.all<{ id: string; workspace_id: string }>(
+      `SELECT id, workspace_id FROM docode_threads
+        WHERE status <> 'idle'
+          AND ((workspace_id = ? AND (owner_id = ? OR created_by = ? OR answering = ?))
+               OR workspace_id = ?)`,
+      platform.workspace.id,
+      memberId,
+      memberId,
+      memberId,
+      personalWorkspaceId(memberId),
+    );
+    await Promise.all(
+      going.map(({ id, workspace_id }) =>
+        app
+          .call({ ...SYSTEM_CALLER, workspace: workspace_id, thread: id }, threads.stop, {
+            threadId: id,
+            holdQueue: true,
+          })
+          .catch((error: unknown) => platform.onReport?.(error)),
+      ),
+    );
+  };
+
   const removeMember: Deployment["removeMember"] = async (memberId) => {
     const workspaceId = platform.workspace.id;
-    await platform.db.run(
-      "DELETE FROM docode_members WHERE workspace_id = ? AND user_id = ?",
-      workspaceId,
-      memberId,
-    );
+    removed.add(memberId);
     admitted.delete(memberId);
+    await ready();
+    await removeFromWorkspace(platform.db, workspaceId, memberId);
+    await stopWorkOf(memberId);
     await tell(
       platform.workspaces.get(workspaceId),
       "/remove",
@@ -412,7 +471,7 @@ export function createDeployment(platform: Platform): Deployment {
   };
 
   const mayRead: Deployment["mayRead"] = async (member, threadId) => {
-    await admit(member);
+    if (!(await admit(member))) return false;
     return (await threadAccess(platform.db, member.id, threadId)) !== undefined;
   };
 
@@ -538,7 +597,8 @@ exec node "$DIR/bin/daemon.cjs" "${origin}" "$@"
   /** A member as a caller of a door that reads one thread: following a terminal, a port. */
   const reader = async (member: Member | null, threadId: string): Promise<Caller | Response> => {
     if (member === null) return refuse(401, "Sign in first", "unauthenticated");
-    await admit(member);
+    if (!(await admit(member)))
+      return refuse(403, "You are no longer in this workspace", "forbidden");
     const access = await threadAccess(platform.db, member.id, threadId);
     if (access === undefined) return refuse(404, "There is no such thread", "not_found");
     return {

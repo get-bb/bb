@@ -91,8 +91,7 @@ export async function endStreams(platform: Platform, scope: StreamScope): Promis
  * everyone's. (A member who leaves the workspace has every connection ended by the platform.)
  */
 async function endFollowing(platform: Platform, threadIds: readonly string[]): Promise<void> {
-  const live = platform.live;
-  if (live === undefined) return;
+  if (platform.live === undefined) return;
   const { db } = platform;
   for (const threadId of threadIds) {
     try {
@@ -102,15 +101,51 @@ async function endFollowing(platform: Platform, threadIds: readonly string[]): P
         threadId,
       );
       if (people.length === 0) {
-        await live.revoke(threadId, null, "This thread is gone.");
+        await revokeFollowing(platform, threadId, null, "This thread is gone.");
         continue;
       }
       for (const { user_id: userId } of people) {
+        // Each on its own: one the platform did not take holds up nobody after it.
         if ((await threadAccess(db, userId, threadId)) !== undefined) continue;
-        await live.revoke(threadId, userId, "This thread is no longer yours to read.");
+        await revokeFollowing(
+          platform,
+          threadId,
+          userId,
+          "This thread is no longer yours to read.",
+        );
       }
     } catch (error) {
       platform.onReport?.(error);
+    }
+  }
+}
+
+/** How long to wait before each further try of a revoke the platform did not take. */
+export const REVOKE_RETRY_MS = [250, 1000, 4000];
+
+/**
+ * End a subscription (`Live.revoke`), tried again a few times if the platform does not take it.
+ * Never throws: a revoke that never went through is reported, and the rest go on.
+ */
+export async function revokeFollowing(
+  platform: Platform,
+  threadId: string,
+  userId: string | null,
+  message: string,
+): Promise<boolean> {
+  const live = platform.live;
+  if (live === undefined) return true;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await live.revoke(threadId, userId, message);
+      return true;
+    } catch (error) {
+      const wait = REVOKE_RETRY_MS[attempt];
+      if (wait === undefined) {
+        platform.onReport?.(error);
+        return false;
+      }
+      await new Promise((resolve) => setTimeout(resolve, wait));
     }
   }
 }

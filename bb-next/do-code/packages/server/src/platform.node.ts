@@ -89,6 +89,16 @@ function authSecret(directory: string): string {
  * The deployment on Node: actors are objects in this process with a SQLite file each, the app
  * database is one more file, and alarms are timers that survive a restart.
  */
+/**
+ * Where an actor's files are kept: one folder a name, encoded as `FileBlobStore` encodes a key's
+ * segment, so that no name (`.`, `..`, one with a slash) is a folder above or beside its own.
+ */
+export function blobFolder(directory: string, kind: string, name?: string): string {
+  if (name === undefined) return join(directory, "blobs", kind);
+  const encoded = encodeURIComponent(name).replaceAll(".", "%2E");
+  return join(directory, "blobs", kind, encoded === "" ? "%00" : encoded);
+}
+
 export function createNodeDeployment(options: NodeDeploymentOptions): NodeDeployment {
   const directory = resolve(options.dataDir);
   mkdirSync(directory, { recursive: true });
@@ -96,12 +106,7 @@ export function createNodeDeployment(options: NodeDeploymentOptions): NodeDeploy
   const config = { ...fromEnv, authSecret: fromEnv.authSecret ?? authSecret(directory) };
   const report = options.onReport ?? ((error: unknown) => console.error(error));
   // Files (uploads, attachments) are kept under the data directory.
-  const blobsOf = (kind: string, name?: string) =>
-    fileBlobs(
-      name === undefined
-        ? join(directory, "blobs", kind)
-        : join(directory, "blobs", kind, encodeURIComponent(name)),
-    );
+  const blobsOf = (kind: string, name?: string) => fileBlobs(blobFolder(directory, kind, name));
   const { database, app } = openNodeAppDatabase(join(directory, "app.sqlite"));
   const fromEnv_ = Number(options.env.DOCODE_IDLE_MS);
   const idleMs =

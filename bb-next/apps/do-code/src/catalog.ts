@@ -17,7 +17,7 @@
  *   must match exactly once;
  * - an intersection of objects is one object with all their properties; any other is anything.
  */
-import { type Op } from "@do-code/plugin";
+import { MAX_APP_SETTINGS_BYTES, type Op } from "@do-code/plugin";
 
 type Json = Record<string, unknown>;
 
@@ -50,6 +50,8 @@ const LARGE_INPUTS: Readonly<Record<string, number>> = {
   // by upload (bb next's slice 2). The platform takes at most 2 MB.
   "threads.send": 2 * 1024 * 1024,
   "threads.create": 2 * 1024 * 1024,
+  // The settings the handler keeps, in bytes of JSON, and `{"settings":}` around them.
+  "users.saveAppSettings": MAX_APP_SETTINGS_BYTES + 1024,
 };
 
 const isObject = (value: unknown): value is Json =>
@@ -173,11 +175,16 @@ export const lower = (schema: unknown): Json => {
 /** The parts of an operation the catalog needs. */
 export type CatalogOp = Pick<Op, "name" | "kind" | "allow" | "input" | "output">;
 
-/** The topics a page follows, and the types of their events. */
+/**
+ * The topics a page follows, and the types of their events. A thread's are numbered by the
+ * backend (`marked`): each carries `at: { generation, seq }` beside its `type`
+ * (`ThreadTopicItem`).
+ */
 export const TOPICS = {
   /** A thread's events, keyed by the thread's id. Who may follow one is Do Code's to say. */
   thread: {
     keys: "ask" as const,
+    marked: true,
     events: [
       "reread",
       "snapshot",
@@ -199,9 +206,35 @@ export const TOPICS = {
   /** What one member's open pages are told about the workspace, keyed by their own id. */
   member: {
     keys: "own" as const,
-    events: ["presence", "thread", "thread.viewer", "thread.deleted", "changed", "live", "event"],
+    marked: false,
+    events: [
+      "presence",
+      "thread",
+      "thread.viewer",
+      "thread.deleted",
+      "changed",
+      "live",
+      "event",
+      "reread",
+    ],
   },
 };
+
+/** Where a thread's event stands (`ThreadMark`). */
+const MARK = {
+  type: "object",
+  properties: { generation: { type: "string" }, seq: { type: "integer" } },
+  required: ["generation", "seq"],
+};
+
+/** Any of these events: an object whose `type` is one of them, and where it stands if `marked`. */
+const eventOf = (events: readonly string[], marked: boolean) => ({
+  oneOf: events.map((type) => ({
+    type: "object",
+    properties: { type: { const: type }, ...(marked ? { at: MARK } : {}) },
+    required: marked ? ["type", "at"] : ["type"],
+  })),
+});
 
 /** The catalog of `name`, from these operations. */
 export const catalogOf = (name: string, ops: readonly CatalogOp[]) => ({
@@ -231,20 +264,14 @@ export const catalogOf = (name: string, ops: readonly CatalogOp[]) => ({
       ]),
   ),
   topics: Object.fromEntries(
-    Object.entries(TOPICS).map(([topic, { keys, events }]) => [
+    Object.entries(TOPICS).map(([topic, { keys, marked, events }]) => [
       topic,
       {
         visibility: "private",
         permission: "read",
         keyed: true,
         keys,
-        event: {
-          oneOf: events.map((type) => ({
-            type: "object",
-            properties: { type: { const: type } },
-            required: ["type"],
-          })),
-        },
+        event: eventOf(events, marked),
       },
     ]),
   ),

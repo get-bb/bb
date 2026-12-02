@@ -1,4 +1,4 @@
-import { endStreams, threadAndBelow } from "./streams.ts";
+import { endStreams, revokeFollowing, threadAndBelow } from "./streams.ts";
 import {
   type CallContext,
   type Caller,
@@ -6,6 +6,7 @@ import {
   type NewThreadHome,
   fail,
   type In,
+  MAX_APP_SETTINGS_BYTES,
   models,
   OpError,
   push,
@@ -67,9 +68,6 @@ const DAY_MS = 24 * HOUR_MS;
 const SETTLE_HELD_MS = 10 * 60_000;
 
 const OK = { ok: true as const };
-
-/** The most the web app's settings for one person may come to, encoded. */
-const MAX_APP_SETTINGS_CHARS = 256 * 1024;
 
 function randomId(prefix: string): string {
   const bytes = crypto.getRandomValues(new Uint8Array(12));
@@ -246,7 +244,7 @@ export function implementCore(realm: RealmHost, platform: Platform): void {
   core.implement(users.saveAppSettings, async ({ settings }, { caller }) => {
     const person = await who(caller);
     const encoded = JSON.stringify(settings ?? null);
-    if (encoded.length > MAX_APP_SETTINGS_CHARS)
+    if (new TextEncoder().encode(encoded).length > MAX_APP_SETTINGS_BYTES)
       fail("invalid", "Those settings are too large to keep.");
     await db.run(
       `INSERT INTO docode_user_settings (user_id, app_settings) VALUES (?, ?)
@@ -790,7 +788,7 @@ export function implementCore(realm: RealmHost, platform: Platform): void {
             )
             .catch(() => undefined),
     ]);
-    await announceThread(platform, row!, readers?.only ?? null);
+    await announceThread(platform, row!, { readers });
     core.emit(threads.created, { threadId: id, workspaceId });
     if (input.text !== undefined && input.text.trim() !== "") {
       // The first message is sent like any other, so a hook that rewrites or refuses sends sees it.
@@ -865,7 +863,8 @@ export function implementCore(realm: RealmHost, platform: Platform): void {
         await tell(
           platform.workspaces.get(access.workspaceId),
           "/thread-deleted",
-          { threadId },
+          // Everyone in the workspace, said so: an event with no audience is told to nobody.
+          { threadId, only: null },
           platform.onReport,
         );
         const row = await threadRow(platform, threadId);
@@ -962,13 +961,11 @@ export function implementCore(realm: RealmHost, platform: Platform): void {
       await tell(
         platform.workspaces.get(workspaceId),
         "/thread-deleted",
-        { threadId: id, ...(only === null ? {} : { only }) },
+        { threadId: id, only },
         platform.onReport,
       );
       // Whoever follows it hears no more: it is gone.
-      await platform.live
-        ?.revoke(id, null, "This thread is gone.")
-        .catch((error: unknown) => platform.onReport?.(error));
+      await revokeFollowing(platform, id, null, "This thread is gone.");
       core.emit(threads.deleted, { threadId: id, workspaceId });
     }
   };

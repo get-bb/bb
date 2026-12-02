@@ -1,47 +1,82 @@
+import { randomBytes } from "node:crypto";
 import {
   reduceThread,
   type ThreadEvent,
+  type ThreadMark,
   type ThreadState,
   type ThreadTopicEvent,
+  type ThreadTopicItem,
 } from "@do-code/protocol";
 
 /**
  * The largest event published as it is, in bytes of JSON. The platform takes at most 64 KB a
- * published item (bb next's protocol page 3), and the item also carries its topic and key.
+ * published item (bb next's protocol page 3), and the item also carries its topic, its key and
+ * where it stands.
  */
 export const MAX_EVENT_BYTES = 60 * 1024;
 
-/** Publish one event of a thread on its topic; resolves with the position the platform gave it. */
-export type PublishThreadEvent = (event: ThreadTopicEvent) => Promise<string>;
+/**
+ * The most events held for publishing while one is on its way. More than that (the platform is
+ * slow to answer, or does not) are folded into the state and said as one `reread`.
+ */
+export const MAX_PENDING_EVENTS = 256;
 
-/** What a page that reads the thread is answered: the state, and where on the topic it stands. */
-export type PublishedState = { state: ThreadState; position: string | null };
+/** How long the publisher waits before it tries again after a publish failed, by attempt. */
+export const RETRY_MS = [250, 1000, 5000, 15_000];
+
+/** Publish one item of a thread on its topic; resolves once the platform has taken it. */
+export type PublishThreadItem = (item: ThreadTopicItem) => Promise<unknown>;
+
+/** What a page that reads the thread is answered: the state, and the topic's item it is as of. */
+export type PublishedState = { state: ThreadState; at: ThreadMark };
+
+/** The publisher was stopped (its actor is going): ask the one that takes over. */
+export class PublisherStopped extends Error {
+  constructor() {
+    super("The thread's publisher stopped.");
+  }
+}
 
 /**
  * One thread's events, published on its `thread` topic as they happen, from the one view of the
- * thread its followers share (`ThreadActor.#following`): a page subscribes to the topic and reads
- * `threads.state`, then applies only what came after the position the state was read at.
+ * thread (`ThreadActor.#following`): a page subscribes to the topic and reads `threads.state`,
+ * then applies only the items after the one the state is as of (`placeThreadItem`).
  *
- * Every event is published in order, one at a time. An event too large for the platform, and the
- * first event after one that could not be published, go out as `{ type: "reread" }`: a page that
- * hears it reads the state again. So does the start of each publisher, because what it publishes
- * next follows the thread as this actor sees it, and a page may hold what an earlier one said.
+ * Each item is numbered here (`ThreadMark`): a generation of this publisher's own, and a sequence
+ * that goes up by one for each item, given before the item is sent. The state a page is answered
+ * is the state with every item numbered so far, whether or not the platform has answered for
+ * them yet: an item the page then hears is one it skips, an item that never reaches it shows as
+ * a gap, and an item that reached it though its publish failed (the answer was late) is one it
+ * skips too. So a page never applies an event twice and never misses one without reading again.
  *
- * `state` is what a page is answered, always the state as of `position`: it changes only once an
- * event is published (or could not be), together with its position.
+ * One loop sends the items, one at a time, in order. An event too large for the platform goes
+ * out as `{ type: "reread" }`. A publish that fails is followed by a `reread`, tried again on its
+ * own until the platform takes it, whatever else happens: a page that missed the last event of a
+ * thread at rest is told too. Events that pile up while the platform is slow are folded into the
+ * state and said as one `reread`. The first item of each publisher is a `reread`: a page may
+ * hold what an earlier one said, of another generation.
  */
 export class ThreadPublisher {
-  #publish: PublishThreadEvent;
+  readonly generation = randomBytes(8).toString("hex");
+  #publish: PublishThreadItem;
   #report: (error: unknown) => void;
-  #queue: Promise<void> = Promise.resolve();
-  /** What has been published, and where. Undefined until the snapshot came. */
-  #published: PublishedState | undefined;
-  /** The next event goes out as `reread`: one before it did not reach the platform. */
-  #behind = false;
+  /** The thread with every item numbered so far. Undefined until the snapshot came. */
+  #state: ThreadState | undefined;
+  #seq = 0;
+  /** The last item the platform answered for, for tests and logs. */
+  acked = 0;
+  /** Events given, not yet numbered. */
+  #pending: ThreadEvent[] = [];
+  /** The next item is a `reread`: one before may not have reached the platform. */
+  #owed = false;
+  #failures = 0;
+  #running = false;
   #stopped = false;
   #first: { promise: Promise<void>; resolve: () => void };
+  /** Ends a wait before trying again, when the publisher stops. */
+  #wake: (() => void) | undefined;
 
-  constructor(publish: PublishThreadEvent, report: (error: unknown) => void) {
+  constructor(publish: PublishThreadItem, report: (error: unknown) => void) {
     this.#publish = publish;
     this.#report = report;
     let resolve!: () => void;
@@ -51,53 +86,105 @@ export class ThreadPublisher {
 
   /** Give it the next value of the thread's follow: its snapshot first, then each event. */
   emit = (value: unknown): Promise<void> => {
-    const event = value as ThreadEvent;
-    const told = this.#queue.then(() => this.#one(event));
-    this.#queue = told.catch(this.#report);
-    return this.#queue;
+    if (this.#stopped) return Promise.resolve();
+    this.#pending.push(value as ThreadEvent);
+    if (this.#pending.length > MAX_PENDING_EVENTS && this.#state !== undefined) {
+      // Too many wait: they are in the state a page reads from now on, and the next item says to
+      // read it. Nothing waits for the platform but that one item.
+      for (const one of this.#pending.splice(0)) this.#state = this.#reduce(one);
+      this.#owed = true;
+    }
+    void this.#run();
+    return Promise.resolve();
   };
 
-  /** The state a page is answered, once the snapshot has been taken in. */
+  /**
+   * The state a page is answered, once the snapshot has been taken in. `PublisherStopped` if the
+   * publisher stopped first.
+   */
   async state(): Promise<PublishedState> {
     await this.#first.promise;
-    return this.#published!;
+    if (this.#stopped || this.#state === undefined) throw new PublisherStopped();
+    return { state: this.#state, at: { generation: this.generation, seq: this.#seq } };
+  }
+
+  /** How many events wait to be numbered, for tests. */
+  get pending(): number {
+    return this.#pending.length;
   }
 
   stop(): void {
     this.#stopped = true;
-    // Whoever waits for a state is answered by the actor that takes over.
+    this.#pending = [];
+    this.#wake?.();
     this.#first.resolve();
   }
 
-  async #one(event: ThreadEvent): Promise<void> {
-    if (this.#stopped) return;
-    const before = this.#published;
-    if (before === undefined) {
-      if (event.type !== "snapshot" || !("info" in event.state)) return;
-      // A new view of the thread: whatever a page holds may be older than it.
-      this.#published = { state: event.state, position: null };
-      await this.#say({ type: "reread" }, event.state);
-      this.#first.resolve();
-      return;
+  async #run(): Promise<void> {
+    if (this.#running) return;
+    this.#running = true;
+    try {
+      while (!this.#stopped) {
+        if (this.#state === undefined) {
+          const at = this.#pending.findIndex(
+            (event) => event.type === "snapshot" && "info" in event.state,
+          );
+          if (at === -1) {
+            this.#pending = [];
+            return;
+          }
+          this.#state = (this.#pending[at] as Extract<ThreadEvent, { type: "snapshot" }>)
+            .state as ThreadState;
+          this.#pending.splice(0, at + 1);
+          // A new view of the thread: whatever a page holds may be older than it.
+          this.#owed = true;
+        }
+        let event: ThreadTopicEvent;
+        if (this.#owed) {
+          // Everything waiting is in the state a page reads again.
+          for (const one of this.#pending.splice(0)) this.#state = this.#reduce(one);
+          event = { type: "reread" };
+          this.#owed = false;
+        } else {
+          const next = this.#pending.shift();
+          if (next === undefined) return;
+          this.#state = this.#reduce(next);
+          const fits = new TextEncoder().encode(JSON.stringify(next)).length <= MAX_EVENT_BYTES;
+          event = fits ? (next as ThreadTopicEvent) : { type: "reread" };
+        }
+        const at = { generation: this.generation, seq: ++this.#seq };
+        this.#first.resolve();
+        try {
+          await this.#publish({ ...event, at } as ThreadTopicItem);
+          this.acked = at.seq;
+          this.#failures = 0;
+        } catch (error) {
+          if (this.#stopped) return;
+          // It may have reached the platform all the same (the answer was late): a page that has
+          // it skips it, and one that has not hears the gap. Either way the next item says to read
+          // again, and is sent after a wait even if nothing else happens.
+          if (this.#failures === 0) this.#report(error);
+          this.#owed = true;
+          const wait = RETRY_MS[Math.min(this.#failures, RETRY_MS.length - 1)]!;
+          this.#failures++;
+          await new Promise<void>((resume) => {
+            const timer = setTimeout(resume, wait);
+            this.#wake = () => {
+              clearTimeout(timer);
+              resume();
+            };
+          });
+          this.#wake = undefined;
+        }
+      }
+    } finally {
+      this.#running = false;
+      // An event given in the moment the loop ended is taken up.
+      if (!this.#stopped && this.#pending.length > 0) void this.#run();
     }
-    const next = reduceThread(before.state, event) ?? before.state;
-    const fits = new TextEncoder().encode(JSON.stringify(event)).length <= MAX_EVENT_BYTES;
-    await this.#say(this.#behind || !fits ? { type: "reread" } : (event as ThreadTopicEvent), next);
   }
 
-  /** Publish one event; then the state is what was published, at its position. */
-  async #say(event: ThreadTopicEvent, state: ThreadState): Promise<void> {
-    try {
-      const position = await this.#publish(event);
-      if (this.#stopped) return;
-      this.#published = { state, position };
-      this.#behind = false;
-    } catch (error) {
-      // Nobody following heard it. The state has it all the same, and the next event that
-      // goes out tells them to read it.
-      this.#published = { state, position: this.#published?.position ?? null };
-      if (!this.#behind) this.#report(error);
-      this.#behind = true;
-    }
+  #reduce(event: ThreadEvent): ThreadState {
+    return reduceThread(this.#state, event) ?? this.#state!;
   }
 }

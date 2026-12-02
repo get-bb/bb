@@ -8,8 +8,8 @@
  * On SIGTERM it drains (`drain.ts`): it stops starting model requests and tool calls, waits a
  * little for the ones under way, then closes. What was cut short is taken up at the next start.
  *
- * Settings: `DOCODE_*` and the model keys the manifest lets through (`backend.env`), and
- * `BB_DO_CODE_WORKSPACE_NAME` for what the workspace is called.
+ * Settings: what the manifest lets through (`backend.env`: `DOCODE_*`, `OPENROUTER_API_KEY`, the
+ * machine providers'), and `BB_DO_CODE_WORKSPACE_NAME` for what the workspace is called.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -87,15 +87,31 @@ const deployment = createNodeDeployment({
     name: process.env["BB_DO_CODE_WORKSPACE_NAME"] || "Do Code",
   },
   // Links the app hands out (a page, a file, the daemon's installer) are on its open routes.
-  env: { DOCODE_BASE_URL: process.env["BB_OPEN_URL"], ...process.env },
+  // What Do Code keeps in folders of its own (the opt-in machines on this computer) is kept in
+  // the app's data folder, as its databases are: not under the folder it was started in.
+  env: {
+    DOCODE_BASE_URL: process.env["BB_OPEN_URL"],
+    ...process.env,
+    DOCODE_DATA_DIR: env("BB_DATA_DIR"),
+  },
   plugins: nodeBuiltinPlugins,
   daemon,
   live: {
     // A thread's events, in order: the publisher waits for each one's position.
-    thread: (threadId, event) =>
-      publish(api, "thread", threadId, event as never, { timeoutMs: 5000 }),
+    // One item at a time, numbered by the backend (`ThreadMark`): one whose answer is late is
+    // followed by a `reread`.
+    thread: (threadId, item) =>
+      publish(api, "thread", threadId, item as never, { timeoutMs: 5000 }).catch(
+        (error: unknown) => {
+          throw oneLine(error);
+        },
+      ),
     member: async (userId, event) => {
-      await publish(api, "member", userId, event as never, { timeoutMs: 5000 });
+      await publish(api, "member", userId, event as never, { timeoutMs: 5000 }).catch(
+        (error: unknown) => {
+          throw oneLine(error);
+        },
+      );
     },
     revoke: async (threadId, userId, message) => {
       await revoke(api, "thread", threadId, {
@@ -135,18 +151,41 @@ const handlers = Object.fromEntries(
  * so that a removal made while this backend was down still reaches it.
  */
 const removalsAt = join(env("BB_DATA_DIR"), "removals-cursor");
-let unfollow = () => {};
-const following = (async () => {
-  for (const member of await members()) await deployment.admit(member);
-  unfollow = followRemovals({
-    after: existsSync(removalsAt) ? readFileSync(removalsAt, "utf8").trim() : "0",
-    onRemoved: async (removed, cursor) => {
-      for (const { id } of removed) await deployment.removeMember(id);
-      writeFileSync(removalsAt, cursor);
-    },
-  });
+// Removals are followed from the start, whatever becomes of reading the member list: a member
+// removed is never admitted again (`Deployment.admit`), so the two may meet in either order.
+const unfollow = followRemovals({
+  after: existsSync(removalsAt) ? readFileSync(removalsAt, "utf8").trim() : "0",
+  onRemoved: async (removed, cursor) => {
+    for (const { id } of removed) await deployment.removeMember(id);
+    writeFileSync(removalsAt, cursor);
+  },
+});
+/** How long to wait before reading the member list again, by attempt, after it failed. */
+const ROSTER_RETRY_MS = [1000, 2000, 5000, 15_000, 30_000];
+let stopping = false;
+void (async () => {
+  for (let attempt = 0; !stopping; attempt++) {
+    try {
+      for (const member of await members()) await deployment.admit(member);
+      return;
+    } catch (error) {
+      const wait = ROSTER_RETRY_MS[Math.min(attempt, ROSTER_RETRY_MS.length - 1)]!;
+      console.error(`Reading the members failed; again in ${wait} ms:`, error);
+      await new Promise((resolve) => setTimeout(resolve, wait).unref());
+    }
+  }
 })();
-following.catch((error: unknown) => console.error("Reading the members failed:", error));
+
+/**
+ * A failed publish as one line: once the platform stops answering (as it does while it stops),
+ * every publish fails the same way, and a stack for each says nothing more.
+ */
+function oneLine(error: unknown): Error {
+  const message = error instanceof Error ? error.message : String(error);
+  const line = new Error(message);
+  line.stack = `Error: ${message}`;
+  return line;
+}
 
 const server = serve(api, handlers as never, {
   maySubscribe: {
@@ -154,19 +193,37 @@ const server = serve(api, handlers as never, {
   },
 });
 
-/** How long the drain waits for what is under way: within the manifest's `stopSeconds`. */
+/** How long the drain waits for what is under way: within the manifest's `stopSeconds` (10). */
 const DRAIN_MS = 6000;
-let stopping = false;
+/** How long closing (actors, computers) may take after the drain, before the process exits. */
+const CLOSE_MS = 2500;
 const stop = () => {
   if (stopping) return;
   stopping = true;
   unfollow();
   server.close();
   server.closeAllConnections();
-  void deployment
+  const bounded = (work: Promise<unknown>, ms: number, what: string) =>
+    Promise.race([
+      work.catch((error: unknown) => console.error(`${what} failed:`, error)),
+      new Promise((resolve) =>
+        setTimeout(() => {
+          console.error(`${what} took more than ${ms} ms; going on.`);
+          resolve(undefined);
+        }, ms),
+      ),
+    ]);
+  const drained = deployment
     .drain(DRAIN_MS)
-    .catch((error: unknown) => console.error("Draining failed:", error))
-    .then(() => deployment.close())
+    .then((report) =>
+      console.log(
+        `Stopping: drained for ${report.ms} ms. Model requests and tool calls under way: ` +
+          `${report.inFlight}, in threads: ${report.threads}; cut: ${report.cut}; held for the ` +
+          `next start: ${report.held}.`,
+      ),
+    );
+  void bounded(drained, DRAIN_MS + 500, "Draining")
+    .then(() => bounded(deployment.close(), CLOSE_MS, "Closing"))
     .finally(() => process.exit(0));
 };
 process.on("SIGTERM", stop);

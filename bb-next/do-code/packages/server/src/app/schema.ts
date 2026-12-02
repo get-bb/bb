@@ -379,6 +379,15 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
     )`,
     "DROP TABLE docode_invitations",
   ],
+  [
+    // Everyone the platform removed from the workspace. Someone who comes back is given a new
+    // id by the platform, so an id here is never admitted again: not by a call of theirs that was
+    // already on its way when they were removed, nor by a member list read before it.
+    `CREATE TABLE docode_removed_people (
+      id TEXT PRIMARY KEY,
+      removed_at INTEGER NOT NULL
+    )`,
+  ],
 ];
 
 const VERSION_KEY = "schema_version";

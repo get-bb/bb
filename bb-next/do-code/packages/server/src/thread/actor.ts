@@ -100,7 +100,7 @@ import {
 import { type QueuedMessage, queuedInputs, ThreadQueue } from "./queue.ts";
 import { SharedWatch } from "./shared-watch.ts";
 import { eventStream } from "./stream.ts";
-import { type PublishThreadEvent, ThreadPublisher } from "./publish.ts";
+import { type PublishThreadItem, PublisherStopped, ThreadPublisher } from "./publish.ts";
 import { checkpointStoredDocuments } from "../document-checkpoints.ts";
 import { transcriptEntry } from "./transcript.ts";
 import { formatTime, isValidTimezone } from "./time.ts";
@@ -294,10 +294,7 @@ export type ThreadActorOptions = {
    * Where the thread's events go for the people following it (bb next's `thread` topic, keyed
    * by the thread's id). Left out, they go nowhere and `threads.state` says no position.
    */
-  readonly publish?: (
-    threadId: string,
-    event: Parameters<PublishThreadEvent>[0],
-  ) => Promise<string>;
+  readonly publish?: (threadId: string, item: Parameters<PublishThreadItem>[0]) => Promise<unknown>;
 };
 
 class HttpError extends Error {
@@ -1040,13 +1037,22 @@ export class ThreadActor implements Actor {
       // report, a schedule's run) read what is so now, a moment ahead of what went out.
       const page = caller.door === "app" && caller.person && caller.via.length === 0;
       if (page && this.#options.publish !== undefined) {
-        if (this.#publisher === undefined) await this.#publishFrom({ harness: at, realm });
-        const published = await this.#publisher?.state();
-        if (published !== undefined && this.#publisher !== undefined) {
-          return { ...published.state, position: published.position };
+        // Never the state of now with no position: a page could not tell which events it holds.
+        // A publisher that stops while it is asked (its actor going) is asked of the next.
+        for (let tries = 0; tries < 2; tries++) {
+          if (this.#publisher === undefined) await this.#publishFrom({ harness: at, realm });
+          const publisher = this.#publisher;
+          if (publisher === undefined) break;
+          try {
+            const published = await publisher.state();
+            return { ...published.state, at: published.at };
+          } catch (error) {
+            if (!(error instanceof PublisherStopped)) throw error;
+          }
         }
+        throw new OpError("unavailable", "The thread is not ready to be read yet; read it again.");
       }
-      return { ...(await this.#state(at, realm)), position: null };
+      return { ...(await this.#state(at, realm)), at: null };
     });
     core.implement(threads.flight, async () => this.#flight(await opened()));
 
@@ -2126,7 +2132,11 @@ export class ThreadActor implements Actor {
       if (status === before) return;
       this.#settleAt = undefined;
       await this.#tell(harness, status, { updatedAt: this.#host.now() });
-      if (status !== "working") realm.core.emit(threads.idle, { threadId: this.#id });
+      // The directory is told before the thread says it is at rest, and a run that began while
+      // it was (`#tell` again) is newer: its own end says so then.
+      if (status !== "working" && this.#tells === said + 1) {
+        realm.core.emit(threads.idle, { threadId: this.#id });
+      }
       return;
     }
   }
@@ -2313,181 +2323,203 @@ export class ThreadActor implements Actor {
 
   /**
    * What a follower of the thread is told: a snapshot, then every change as an event, until
-   * what this resolves with is called. The same for a stream and for a socket.
+   * what this resolves with is called.
+   *
+   * Every source of change (the transcript, the queue, the status, the thread's document, each
+   * plugin's list) is watched before anything is read, and a change only marks what it changed.
+   * One loop reads what is marked and says the difference, a pass at a time, each pass's events
+   * in order: so a change made while the snapshot was being read is said after it, two changes
+   * can never be said in the order opposite to the one they were read in, and a burst of them
+   * comes to one pass, not one queued read each.
    */
   #following(harness: Harness, realm: RealmHost): Follow {
     return async (emit, close) => {
+      type Part =
+        | "chat"
+        | "queue"
+        | "info"
+        | "status"
+        | "resources"
+        | "requests"
+        | "plans"
+        | "panels";
+      const dirty = new Set<Part>();
+      let ended = false;
+      // Until the first pass is done, a change only marks: the pass reads it, or the next does.
+      let running = true;
       // What it made of the transcript is used again while only the documents change.
       const project = chatProjector(this.#rows(realm));
       // One window over the active transcript for all of the thread's followers, not one each.
       const watch = await this.#activeWatch(harness).join();
-      // The chat is the harness's view and the thread's own queue, either of which may change.
-      let view = project(watch.value, await this.#started(harness, watch.value));
-      let queue = await this.#queue.list();
-      let chat = this.#withQueue(view, queue);
-      let planned = await this.#plans(realm, chat);
-      /** Say the plans again, if they are not what was last said. */
-      const tellPlans = async () => {
-        const now = await this.#plans(realm, chat);
-        if (JSON.stringify(now) === JSON.stringify(planned)) return false;
-        planned = now;
-        await emit({ type: "plans", plans: now } satisfies ThreadEvent);
-        return true;
-      };
-      const changed = async () => {
-        const next = this.#withQueue(view, queue);
-        const events = diffChat(chat, next);
-        chat = next;
-        for (const event of events) await emit(event);
-        // A plan is written while its call runs, before the message it is in has its own id.
-        if (planned.some((plan) => plan.messageId === "" || plan.messageId.startsWith("live:"))) {
-          await tellPlans();
-        }
-      };
-      let asked = await this.#requests(realm);
-      let asking: Promise<unknown> = Promise.resolve();
-      /**
-       * Say the pending requests again, if they are not what was last said. One reading at a
-       * time, each begun after the one before it was said: two changes close together are read
-       * side by side otherwise, and the older list, read first and finished last, would be the
-       * stream's last word, of a request that has been answered or of none where one waits.
-       */
-      const tellRequests = (): Promise<void> => {
-        const told = asking.then(async () => {
-          const now = await this.#requests(realm);
-          if (JSON.stringify(now) === JSON.stringify(asked)) return;
-          asked = now;
-          await emit({ type: "requests", requests: now } satisfies ThreadEvent);
-        });
-        asking = told.catch(() => undefined);
-        return told;
-      };
-      /**
-       * The same for a list that one plugin holds: said again if it is not what was last said,
-       * one reading at a time, so that the stream's last word of it is the newest reading.
-       */
-      const inTurn = <List>(
-        first: List,
-        read: () => Promise<List>,
-        event: (now: List) => ThreadEvent,
-      ): (() => Promise<void>) => {
-        let said = first;
-        let saying: Promise<unknown> = Promise.resolve();
-        return () => {
-          const told = saying.then(async () => {
-            const now = await read();
-            if (JSON.stringify(now) === JSON.stringify(said)) return;
-            said = now;
-            await emit(event(now));
-          });
-          saying = told.catch(() => undefined);
-          return told;
-        };
-      };
-      const listed = await this.#resources(realm);
-      const tellResources = inTurn(
-        listed,
-        () => this.#resources(realm),
-        (now) => ({ type: "resources", resources: now }),
-      );
-      const pinned = await this.#panels(realm);
-      const tellPanels = inTurn(
-        pinned,
-        () => this.#panels(realm),
-        (now) => ({ type: "panels", panels: now }),
-      );
-      // The thread's document holds more than its info (what was last told, the timezone):
-      // most of its changes leave the info as it was, and that is not said again.
-      const shown = await this.#info(harness, realm);
-      const tellInfo = inTurn(
-        shown,
-        () => this.#info(harness, realm),
-        (now) => ({ type: "info", info: now }),
-      );
-      const snapshot: ThreadEvent = {
-        type: "snapshot",
-        state: {
-          ...chat,
-          info: shown,
-          status: await this.#status(harness, realm, chat),
-          resources: listed,
-          requests: asked,
-          plans: planned,
-          panels: pinned,
-        },
-      };
-      await emit(snapshot);
-      watch.listen(async (value) => {
-        view = project(value, await this.#started(harness, value));
-        await changed();
-      });
-      const queueChanged = () =>
-        void this.#queue
-          .list()
-          .then((list) => {
-            queue = list;
-            return changed();
-          })
-          .catch(this.#report);
-      this.#queueListeners.add(queueChanged);
-      const info = await harness.watchDoc(ThreadDoc, context);
-      info?.start(() => tellInfo());
-      const status = (next: ThreadStatus) =>
-        void emit({ type: "status", status: next } satisfies ThreadEvent);
-      this.#statusListeners.add(status);
+      let transcript = watch.value;
+      /** The newest status the thread said of itself (`#tell`). */
+      let toldStatus: ThreadStatus | undefined;
       const stops: (() => void)[] = [];
-      const resources = realm.kernel.pick(threadHost.resources);
-      if (resources !== null) {
-        stops.push(
-          // What a list shows of where the thread works is told by the thread's own watch
-          // (`#unwatchTracked`), once, however many are following.
-          await resources.watch(() => void tellResources().catch(this.#report)),
-        );
-        // One that came or went between the snapshot and the watch being set is said here.
-        await tellResources();
-      }
-      const plans = realm.kernel.pick(threadHost.plans);
-      if (plans !== null) {
-        stops.push(
-          await plans.watch(
-            () =>
-              void tellPlans()
-                // A plan that was made or carried out changes what a list says of the thread.
-                .then((told) => (told ? this.#tellFacts(harness, realm) : undefined))
-                .catch(this.#report),
-          ),
-        );
-        // One that changed between the snapshot and the watch being set is said here.
-        await tellPlans();
-      }
-      const panels = realm.kernel.pick(threadHost.panels);
-      if (panels !== null) {
-        stops.push(await panels.watch(() => void tellPanels().catch(this.#report)));
-        // One that was pinned or closed between the snapshot and the watch being set is said here.
-        await tellPanels();
-      }
-      for (const source of realm.kernel.read(threadHost.requests)) {
-        stops.push(
-          await source.watch(
-            () =>
-              void tellRequests()
-                // A request that came or went changes what the thread is doing.
-                .then(() => this.#refresh(harness, realm))
-                .then(() => this.#tellFacts(harness, realm))
-                .catch(this.#report),
-          ),
-        );
-      }
-      // One that came or went between the snapshot and the watches being set is said here.
-      await tellRequests();
-      void watch.closed.then(close);
-      return () => {
-        this.#statusListeners.delete(status);
+      const teardown = () => {
+        ended = true;
+        this.#statusListeners.delete(statusChanged);
         this.#queueListeners.delete(queueChanged);
         watch.release();
-        void info?.stop();
         for (const stop of stops) stop();
       };
+      const mark = (part: Part) => {
+        dirty.add(part);
+        if (running || ended) return;
+        running = true;
+        void passes().then((failed) => {
+          running = false;
+          // A pass that failed is tried again in a moment, with what it had marked.
+          if (failed) setTimeout(() => dirty.size > 0 && mark([...dirty][0]!), 1000).unref?.();
+        });
+      };
+      const queueChanged = () => mark("queue");
+      const statusChanged = (next: ThreadStatus) => {
+        toldStatus = next;
+        mark("status");
+      };
+      try {
+        watch.listen(async (value) => {
+          transcript = value;
+          mark("chat");
+        });
+        this.#queueListeners.add(queueChanged);
+        this.#statusListeners.add(statusChanged);
+        const info = await harness.watchDoc(ThreadDoc, context);
+        if (info !== undefined) {
+          info.start(async () => mark("info"));
+          stops.push(() => void info.stop());
+        }
+        const resources = realm.kernel.pick(threadHost.resources);
+        if (resources !== null) {
+          // What a list shows of where the thread works is told by the thread's own watch
+          // (`#unwatchTracked`), once, however many are following.
+          stops.push(await resources.watch(() => mark("resources")));
+        }
+        const plans = realm.kernel.pick(threadHost.plans);
+        if (plans !== null) stops.push(await plans.watch(() => mark("plans")));
+        const panels = realm.kernel.pick(threadHost.panels);
+        if (panels !== null) stops.push(await panels.watch(() => mark("panels")));
+        for (const source of realm.kernel.read(threadHost.requests)) {
+          stops.push(
+            await source.watch(() => {
+              mark("requests");
+              // A request that came or went changes what the thread is doing.
+              void this.#refresh(harness, realm)
+                .then(() => this.#tellFacts(harness, realm))
+                .catch(this.#report);
+            }),
+          );
+        }
+      } catch (error) {
+        teardown();
+        throw error;
+      }
+
+      // The first pass: the snapshot, read once everything is watched.
+      dirty.clear();
+      let view: ChatState;
+      let queue: QueuedMessage[];
+      let chat: ChatState;
+      let said: Omit<ThreadState, keyof ChatState>;
+      try {
+        view = project(transcript, await this.#started(harness, transcript));
+        queue = await this.#queue.list();
+        chat = this.#withQueue(view, queue);
+        said = {
+          info: await this.#info(harness, realm),
+          status: await this.#status(harness, realm, chat),
+          resources: await this.#resources(realm),
+          requests: await this.#requests(realm),
+          plans: await this.#plans(realm, chat),
+          panels: await this.#panels(realm),
+        };
+      } catch (error) {
+        teardown();
+        throw error;
+      }
+      const snapshot: ThreadEvent = { type: "snapshot", state: { ...chat, ...said } };
+      await emit(snapshot);
+
+      /**
+       * Read what is marked, and say what differs from what was said, until nothing is marked.
+       * True if a read failed.
+       */
+      const passes = async (): Promise<boolean> => {
+        while (dirty.size > 0 && !ended) {
+          const now = new Set(dirty);
+          dirty.clear();
+          try {
+            const events: ThreadEvent[] = [];
+            const differs = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
+            if (now.has("chat"))
+              view = project(transcript, await this.#started(harness, transcript));
+            if (now.has("queue")) queue = await this.#queue.list();
+            if (now.has("chat") || now.has("queue")) {
+              const next = this.#withQueue(view, queue);
+              events.push(...diffChat(chat, next));
+              chat = next;
+              // A plan is written while its call runs, before the message it is in has its own id.
+              if (
+                said.plans.some(
+                  (plan) => plan.messageId === "" || plan.messageId.startsWith("live:"),
+                )
+              ) {
+                now.add("plans");
+              }
+            }
+            if (now.has("info")) {
+              // The thread's document holds more than its info (what was last told, the
+              // timezone): most of its changes leave the info as it was, and that is not said.
+              const info = await this.#info(harness, realm);
+              if (differs(info, said.info)) events.push({ type: "info", info: (said.info = info) });
+            }
+            if (now.has("status") && toldStatus !== undefined && toldStatus !== said.status) {
+              events.push({ type: "status", status: (said.status = toldStatus) });
+            }
+            if (now.has("resources")) {
+              const resources = await this.#resources(realm);
+              if (differs(resources, said.resources)) {
+                events.push({ type: "resources", resources: (said.resources = resources) });
+              }
+            }
+            if (now.has("requests")) {
+              const requests = await this.#requests(realm);
+              if (differs(requests, said.requests)) {
+                events.push({ type: "requests", requests: (said.requests = requests) });
+              }
+            }
+            let planned = false;
+            if (now.has("plans")) {
+              const plans = await this.#plans(realm, chat);
+              if (differs(plans, said.plans)) {
+                events.push({ type: "plans", plans: (said.plans = plans) });
+                planned = true;
+              }
+            }
+            if (now.has("panels")) {
+              const panels = await this.#panels(realm);
+              if (differs(panels, said.panels)) {
+                events.push({ type: "panels", panels: (said.panels = panels) });
+              }
+            }
+            if (ended) return false;
+            for (const event of events) await emit(event);
+            // A plan that was made or carried out changes what a list says of the thread.
+            if (planned) void this.#tellFacts(harness, realm).catch(this.#report);
+          } catch (error) {
+            // Read again at the next change; what this pass did not say is still marked.
+            for (const part of now) dirty.add(part);
+            if (!ended) this.#report(error);
+            return true;
+          }
+        }
+        return false;
+      };
+      // What changed while the snapshot was read.
+      running = false;
+      if (dirty.size > 0) mark([...dirty][0]!);
+      void watch.closed.then(close);
+      return teardown;
     };
   }
 

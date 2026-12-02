@@ -50,6 +50,20 @@ const ThreadId = Type.Object({ threadId: Type.String() });
  * say) has them kept as they are, so it is held to what is safe in a path and a file name.
  */
 const ClientId = Type.String({ minLength: 1, maxLength: 128, pattern: "^[A-Za-z0-9_.:-]+$" });
+/**
+ * A new thread's id, where the caller chooses it: letters, digits and `_.-`, with at least one
+ * that is not a dot, 1 to 128 of them. The one rule for it: it is the key of the thread's topic
+ * on bb next (letters, digits and `._~-`, so no colon), and a file or folder name of the thread's
+ * (so not `.` or `..`).
+ */
+const ChosenThreadId = Type.String({
+  minLength: 1,
+  maxLength: 128,
+  pattern: "^[A-Za-z0-9_.-]*[A-Za-z0-9_-][A-Za-z0-9_.-]*$",
+});
+
+/** The most one person's web app settings may come to, in bytes of JSON (UTF-8). */
+export const MAX_APP_SETTINGS_BYTES = 256 * 1024;
 
 export const workspaces = contract("workspaces", {
   list: op({
@@ -226,7 +240,7 @@ export const threads = contract("threads", {
        * The thread's id, where the caller chooses it. Refused with `conflict` if a thread has
        * it already, unless this is the request that made that thread, sent again.
        */
-      id: Type.Optional(ClientId),
+      id: Type.Optional(ChosenThreadId),
       workspaceId: Type.Optional(Type.String()),
       text: Type.Optional(Type.String()),
       /** The id of the first message, where the caller chooses it: see `threads.send`. */
@@ -583,6 +597,8 @@ export const threads = contract("threads", {
   stop: op({
     scope: "thread",
     kind: "write",
+    // Who writes in it, or an admin of its workspace: the workspace's owner can end any run.
+    thread: "manage",
     input: Type.Object({
       threadId: Type.String(),
       /** Hold what waits in the queue, so that stopping does not start the next message. */
@@ -882,6 +898,7 @@ export const users = contract("users", {
     description: "The web app's settings for the caller",
     doors: { http: { method: "GET", path: "/users/me/app-settings" } },
   }),
+  /** Settings of at most `MAX_APP_SETTINGS_BYTES` bytes of JSON; more is refused as `invalid`. */
   saveAppSettings: op({
     scope: "app",
     kind: "write",

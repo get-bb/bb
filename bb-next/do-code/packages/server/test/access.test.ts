@@ -196,6 +196,21 @@ describe("a stream that is open when its reader loses the thread", () => {
     await vi.waitFor(async () => expect(await streaming(thread.id)).toEqual([]));
   });
 
+  it("ends every reader's, when the platform did not take the first revoke the first time", async () => {
+    const thread = await start("The quarterly figures");
+    const theirs = [await events("jon", thread.id), await events("ada", thread.id)];
+    for (const stream of theirs) expect(stream.status).toBe(200);
+    let refused = 0;
+    bb.faults.revoke = (_threadId, userId) => userId !== null && refused++ === 0;
+    try {
+      await bb.api("sawyer", "PATCH", `/api/v1/threads/${thread.id}`, { private: true });
+      for (const stream of theirs) await cut(stream);
+      expect(refused).toBeGreaterThan(2);
+    } finally {
+      bb.faults.revoke = undefined;
+    }
+  });
+
   it("ends when a collaborator on a private thread is taken out of it; the owner's goes on", async () => {
     const thread = await start("The tender", { private: true });
     await bb.api("sawyer", "POST", `/api/v1/threads/${thread.id}/collaborators`, {

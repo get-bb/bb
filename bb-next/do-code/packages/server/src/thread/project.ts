@@ -452,7 +452,41 @@ type Fold = {
   woken: boolean;
   /** Messages with no time of their own and none before them: they take the next one's. */
   untimed: ChatMessage[];
+  /**
+   * The latest reply a close cut (`cutByClose`), and the generation it was: the generation is
+   * taken up again when the thread runs next, and its new reply takes this one's place.
+   */
+  cut: { task: number; id: string } | undefined;
 };
+
+/**
+ * Whether a reply was cut by the server's close rather than ended: a close leaves the generation
+ * it stopped pending (pi-durable: "a close is not a crash") and records the reply so far
+ * `aborted`, so the same generation answers again after the restart. A person's stop writes its
+ * own entry first, and ends the generation.
+ */
+function cutByClose(entry: EntryRecord, fold: Fold): boolean {
+  const said = entry.model?.[0] as AssistantMessage | undefined;
+  return (
+    entry.kind === "pi.assistant" &&
+    said?.stopReason === "aborted" &&
+    entry.byTaskId !== undefined &&
+    fold.stop === undefined
+  );
+}
+
+/** Take a message out of a fold, and its calls, keeping the places read in the run right. */
+function dropMessage(fold: Fold, id: string): void {
+  const index = fold.messages.findIndex((message) => message.id === id);
+  if (index < 0) return;
+  const [message] = fold.messages.splice(index, 1);
+  for (const part of message!.parts) if (part.type === "tool") fold.tools.delete(part.toolCallId);
+  if (fold.runFrom > index) fold.runFrom--;
+  if (fold.stop !== undefined) {
+    if (fold.stop.from > index) fold.stop = { ...fold.stop, from: fold.stop.from - 1 };
+    if (fold.stop.to > index) fold.stop = { ...fold.stop, to: fold.stop.to - 1 };
+  }
+}
 
 const newFold = (): Fold => ({
   messages: [],
@@ -462,6 +496,7 @@ const newFold = (): Fold => ({
   stop: undefined,
   woken: false,
   untimed: [],
+  cut: undefined,
 });
 
 /**
@@ -541,6 +576,12 @@ function foldEntries(
       }
       continue;
     }
+    // The generation a close cut, answering again: its reply replaces the cut one, as after a
+    // crash, where the reply so far was never recorded.
+    if (entry.kind === "pi.assistant" && fold.cut !== undefined) {
+      if (entry.byTaskId === fold.cut.task) dropMessage(fold, fold.cut.id);
+      fold.cut = undefined;
+    }
     const message = entryMessage(entry, rows);
     if (message === undefined) continue;
     if (beginsRun(message)) {
@@ -548,7 +589,9 @@ function foldEntries(
       if (fold.stop !== undefined) markStopped(messages, fold.stop, ownMessage);
       fold.stop = undefined;
       fold.runFrom = messages.length;
+      fold.cut = undefined;
     }
+    if (cutByClose(entry, fold)) fold.cut = { task: entry.byTaskId!, id: message.id };
     if (fold.woken && message.role === "assistant") {
       message.wake = true;
       fold.woken = false;
@@ -779,6 +822,16 @@ function finishChat(
   if (stopping) markStopped(messages, stop!);
 
   const partial = live?.generation?.message;
+  // The generation a close cut is answering again: what it writes now takes the cut reply's place.
+  const cut = projected.cut;
+  if (partial !== undefined && cut !== undefined && live?.run?.taskId === cut.task) {
+    const index = messages.findIndex((message) => message.id === cut.id);
+    if (index >= 0) {
+      for (const part of messages[index]!.parts)
+        if (part.type === "tool") tools.delete(part.toolCallId);
+      messages.splice(index, 1);
+    }
+  }
   if (partial !== undefined) {
     const message = assistantMessage(`live:${lastEntryId}`, partial as AssistantMessage, true);
     if (message.parts.length > 0) {

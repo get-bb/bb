@@ -64,7 +64,7 @@ describe("a thread, through the platform", () => {
     // And each reads it back the same.
     for (const client of [ada, bea]) {
       const read = await client.ok("threads.state", { threadId: thread.id });
-      expect(read.position).toEqual(expect.any(String));
+      expect(read.at).toEqual({ generation: expect.any(String), seq: expect.any(Number) });
       const tool = toolsOf(read)[0]!;
       expect(tool).toMatchObject({ name: "bash", status: "done" });
       expect(tool.output?.trim()).toBe("hi");
@@ -90,40 +90,81 @@ describe("a thread, through the platform", () => {
   });
 
   test("each member hears of a new thread of the workspace on their own topic, and of no one else's", async () => {
-    const me = await bea.ok("users.current", {});
-    const events = await bea.events();
-    expect((await bea.subscribe(events, `member/${me.id}`)).status).toBe(200);
-    const theirs = await ada.ok("users.current", {});
-    const refused = await bea.subscribe(events, `member/${theirs.id}`);
-    expect(refused.status).toBe(403);
+    const [herself, him] = [await bea.ok("users.current", {}), await ada.ok("users.current", {})];
+    const hers = await bea.events();
+    expect((await bea.subscribe(hers, `member/${herself.id}`)).status).toBe(200);
+    expect((await bea.subscribe(hers, `member/${him.id}`)).status).toBe(403);
+    const his = await ada.events();
+    expect((await ada.subscribe(his, `member/${him.id}`)).status).toBe(200);
+    // A thread of Ada's own, then one of the workspace's.
+    const own = await ada.ok("threads.create", { requestId: requestId() });
+    await ada.ok("threads.send", { threadId: own.id, text: "mine", requestId: requestId() });
     const thread = await ada.ok("threads.create", { workspaceId: ws, requestId: requestId() });
     await ada.ok("threads.send", { threadId: thread.id, text: "hello", requestId: requestId() });
-    await events.waitFor((messages) =>
-      messages.some(
+    const told = (events: typeof hers, id: string, threadId: string) =>
+      events.messages.some(
         (message) =>
-          message["topic"] === `app.bb.docode/member/${me.id}` &&
+          message["topic"] === `app.bb.docode/member/${id}` &&
           message["event"]?.type === "thread" &&
-          message["event"].thread.id === thread.id,
-      ),
+          message["event"].thread.id === threadId,
+      );
+    // Both hear of the workspace's thread, each on their own topic.
+    await hers.waitFor(() => told(hers, herself.id, thread.id));
+    await his.waitFor(() => told(his, him.id, thread.id));
+    // Ada heard of her own thread; nothing of it reached Bea's topic.
+    expect(told(his, him.id, own.id)).toBe(true);
+    expect(JSON.stringify(hers.messages)).not.toContain(own.id);
+  });
+
+  test("a page that reconnects and is sent again what it had shows each piece once", async () => {
+    const thread = await ada.ok("threads.create", { workspaceId: ws, requestId: requestId() });
+    const view = await bea.follow(thread.id);
+    await ada.ok("threads.send", { threadId: thread.id, text: "first", requestId: requestId() });
+    await view.until((state) => settled(state) && state.messages.length === 2);
+    // Its connection drops. It connects again and subscribes from the start of what it heard,
+    // as a page that kept an older position does: everything since is sent to it again.
+    const first = eventsOn(view.events, `thread/${thread.id}`)[0]!.position;
+    view.events.close();
+    const again = await bea.events();
+    expect((await bea.subscribe(again, `thread/${thread.id}`, first)).status).toBe(200);
+    view.moveTo(again);
+    await ada.ok("threads.send", { threadId: thread.id, text: "second", requestId: requestId() });
+    const state = await view.until((now) => settled(now) && now.messages.length === 4);
+    expect(eventsOn(again, `thread/${thread.id}`).length).toBeGreaterThan(4);
+    const texts = state.messages.map((message) =>
+      message.parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join(""),
     );
+    expect(texts[0]).toBe("first");
+    expect(texts[1]).toMatch(/^You said: first\n/);
+    expect(texts[2]).toBe("second");
+    expect(texts[3]).toMatch(/^You said: second\n/);
+    expect(texts[3]!.split("You said").length).toBe(2);
+    expect(view.rereads).toBe(0);
   });
 
   test("a message too large for one event arrives as `reread`, and reading again has it", async () => {
     const thread = await ada.ok("threads.create", { workspaceId: ws, requestId: requestId() });
     const view = await bea.follow(thread.id);
+    const start = view.held!;
     // About 80 KB: past the platform's 64 KB a published event, inside what threads.send takes.
     const text = `A long message. ${"Every word of it is repeated back. ".repeat(2300)}`.trim();
     await ada.ok("threads.send", { threadId: thread.id, text, requestId: requestId() });
     const state = await view.until(
       (now) => settled(now) && now.messages.some((m) => m.role === "user"),
     );
-    expect(view.rereads).toBeGreaterThan(0);
     const said = state.messages.find((message) => message.role === "user")!;
     expect(said.parts).toContainEqual({ type: "text", text });
-    const heard = eventsOn(view.events, `thread/${thread.id}`).map(({ event }) => event);
-    expect(heard.some((event) => event.type === "reread")).toBe(true);
-    // Nothing that went out is over the platform's limit: it would have been refused.
-    for (const event of heard) expect(JSON.stringify(event).length).toBeLessThan(64 * 1024);
+    // Said as a reread after the state the page first read, by the publisher that read it.
+    const heard = eventsOn(view.events, `thread/${thread.id}`);
+    const after = heard.filter(
+      ({ at }) => at!.generation === start.generation && at!.seq > start.seq,
+    );
+    expect(after.some(({ event }) => event.type === "reread")).toBe(true);
+    expect(view.rereads).toBeGreaterThan(0);
+    // Nothing that went out is over the platform's limit, in bytes: it would have been refused.
+    for (const { item } of heard) {
+      expect(new TextEncoder().encode(JSON.stringify(item)).length).toBeLessThan(64 * 1024);
+    }
   });
 });
 

@@ -4,7 +4,7 @@ import type { ThreadState } from "@do-code/protocol";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ApprovalRule, RulesState } from "../approvals/contract.ts";
-import { approvalsPlugin } from "../approvals/server.ts";
+import { approvalsPlugin, MAX_RULES } from "../approvals/server.ts";
 import type { Machine } from "../machines/contract.ts";
 import { type Bb, callTool, deployment, newThread, settled, toolsOf } from "./helpers.ts";
 
@@ -268,6 +268,30 @@ describe("approvals", () => {
     expect(sub.status).toBe("waiting");
     expect(sub.requests).toHaveLength(1);
     expect(sub.requests[0]).toMatchObject({ plugin: "approvals", kind: "approval" });
+  });
+
+  it("keeps a bounded number of rules, a person's own and a workspace's", async () => {
+    const made = (from: number, count: number) =>
+      Object.fromEntries(
+        Array.from({ length: count }, (_, index) => [`tool:made-up ${from + index}`, "ask"]),
+      );
+    const personal = (rules: Record<string, string>) =>
+      bb.request("maya", "PUT", "/api/v1/approvals/rules", { scope: "personal", rules });
+    expect((await personal(made(0, MAX_RULES))).status).toBe(200);
+    // One more is refused, and what was kept is as it was.
+    const refused = await personal(made(MAX_RULES, 1));
+    expect(refused.status).toBe(400);
+    const kept = await bb.api<RulesState>("maya", "GET", "/api/v1/approvals/rules?scope=personal");
+    expect(Object.keys(kept.rules)).toHaveLength(MAX_RULES);
+    // Taking one away makes room.
+    expect((await personal({ "tool:made-up 0": "allow", ...made(MAX_RULES, 1) })).status).toBe(200);
+    await personal(
+      Object.fromEntries(Object.keys(made(0, MAX_RULES + 1)).map((subject) => [subject, "allow"])),
+    );
+    const workspace = await bb.request("sawyer", "PUT", "/api/v1/approvals/rules", {
+      rules: made(0, MAX_RULES + 1),
+    });
+    expect(workspace.status).toBe(400);
   });
 
   it("lets whoever the owner invited answer, and says who did", async () => {

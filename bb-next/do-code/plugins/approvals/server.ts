@@ -56,7 +56,7 @@ type StoredRequest = {
   createdAt: number;
   resolvedAt: number | null;
   decision: ApprovalDecision | null;
-  /** Who answered: anyone who can see the thread may, and the others see who did. */
+  /** Who answered: anyone who writes in the thread may, and whoever can see it sees who did. */
   by: string | null;
 };
 
@@ -126,6 +126,11 @@ const MACHINE_TOOLS = new Set(["bash", "read", "write", "edit"]);
  */
 const RULES: readonly ApprovalRule[] = ["allow", "ask", "deny", "off"];
 const SUBJECT = /^(tool|machine):[\w. -]{1,80}$/;
+/**
+ * The most rules one set of them keeps: a workspace's, or one person's own. Far more than there
+ * are tools and machines, and a bound on what is kept for names nothing has.
+ */
+export const MAX_RULES = 256;
 const strictest = (rules: readonly ApprovalRule[]): ApprovalRule =>
   rules.reduce<ApprovalRule>(
     (worst, rule) => (RULES.indexOf(rule) > RULES.indexOf(worst) ? rule : worst),
@@ -370,26 +375,33 @@ export const approvalsPlugin = definePlugin({
         const defaults = Object.fromEntries(
           Object.keys(change).map((subject) => [subject, defaultRule(subject)]),
         );
+        const tooMany = () =>
+          fail("invalid", `At most ${MAX_RULES} rules are kept; take some away to set others.`);
         await rulesDoc.update((doc) => {
           if (whose === "personal") {
-            doc.personal ??= {};
+            const personal = { ...doc.personal };
             for (const [subject, rule] of Object.entries(change)) {
               // "Allow" is no opinion of one's own: the workspace's rule is the ceiling anyway.
-              if (rule === "allow") delete doc.personal[subject];
-              else doc.personal[subject] = rule;
+              if (rule === "allow") delete personal[subject];
+              else personal[subject] = rule;
             }
+            if (Object.keys(personal).length > MAX_RULES) tooMany();
+            doc.personal = personal;
             return;
           }
+          const rules = { ...doc.rules };
           for (const [subject, rule] of Object.entries(change)) {
             // A rule that is the subject's default is not kept.
-            if (rule === defaults[subject]) delete doc.rules[subject];
-            else doc.rules[subject] = rule;
+            if (rule === defaults[subject]) delete rules[subject];
+            else rules[subject] = rule;
           }
           const held = new Set(doc.locked ?? []);
           for (const [subject, lock] of Object.entries(locked ?? {})) {
             if (lock) held.add(subject);
             else held.delete(subject);
           }
+          if (Object.keys(rules).length > MAX_RULES || held.size > MAX_RULES) tooMany();
+          doc.rules = rules;
           doc.locked = [...held].sort();
         });
         bb.emit(approvals.changed, { workspaceId: workspace.id });

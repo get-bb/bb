@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import type { ModelOption } from "@do-code/protocol";
 import { DeadlineError, isTransientError } from "@do-code/runtime";
 import {
@@ -82,6 +83,8 @@ export type ModelsConfig = {
   readonly echoContextWindow?: number | undefined;
   /** How fast the echo model writes, in tokens a second (`DOCODE_ECHO_TOKENS_PER_SECOND`). Default 60. */
   readonly echoTokensPerSecond?: number | undefined;
+  /** While this file is there, a reply to a message with a line `/stall` stops after its first words. */
+  readonly echoStallWhile?: string | undefined;
   /**
    * The echo model under another provider, id and name (`DOCODE_ECHO_MODEL`,
    * `provider/id|Name`), for pictures of the app that show a real model's name and mark.
@@ -417,8 +420,19 @@ function hanging(model: Model<Api>, signal: AbortSignal | undefined): AssistantM
   return stream;
 }
 
-/** The echo model's provider, with each answer's usage counted as `echoUsage` says. */
-function countingOnce(provider: Provider): Provider {
+/** Whether the newest thing a person said to the echo model has a line `/stall`. */
+function stalls(context: EchoContext): boolean {
+  const said = context.messages.findLast(
+    (message) => message.role === "user" && blockText(message.content) !== "",
+  );
+  return /(^|\n)\/stall\s*(\n|$)/.test(blockText(said?.content));
+}
+
+/**
+ * The echo model's provider, with each answer's usage counted as `echoUsage` says. A reply that
+ * is to stall (`stallWhile`, `/stall`) holds after its first words for as long as the file is there.
+ */
+function countingOnce(provider: Provider, stallWhile?: string): Provider {
   const once = <M extends { usage?: Counted }>(message: M): M =>
     message.usage === undefined ? message : { ...message, usage: echoUsage(message.usage) };
   const hung = new Map<string, number>();
@@ -432,8 +446,16 @@ function countingOnce(provider: Provider): Provider {
         provider[name] as unknown as (...asked: unknown[]) => AssistantMessageEventStream
       )(...asked);
       const outer = new AssistantMessageEventStream();
+      const stalling = stallWhile !== undefined && stalls(asked[1] as EchoContext);
+      const signal = (asked[2] as StreamOptions | undefined)?.signal;
       void (async () => {
+        let stalled = false;
         for await (const event of inner) {
+          if (stalling && stalled) {
+            while (existsSync(stallWhile!) && signal?.aborted !== true) {
+              await new Promise((resolve) => setTimeout(resolve, 20));
+            }
+          }
           // An answer is carried whole in each event, under one of these names.
           const told = { ...event } as Record<string, unknown>;
           for (const key of ["partial", "message", "error"]) {
@@ -442,6 +464,7 @@ function countingOnce(provider: Provider): Provider {
             }
           }
           outer.push(told as never);
+          if (event.type === "text_delta") stalled = true;
         }
         outer.end(once(await inner.result()));
       })();
@@ -482,7 +505,7 @@ export function createDeploymentModels(config: ModelsConfig): DeploymentModels {
       tokensPerSecond: config.echoTokensPerSecond ?? 60,
     });
     const models = createModels();
-    models.setProvider(countingOnce(faux.provider));
+    models.setProvider(countingOnce(faux.provider, config.echoStallWhile));
     // An endless script: each request is answered from the conversation it carries.
     const refill = () => {
       if (faux.getPendingResponseCount() < 8) {

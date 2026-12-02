@@ -24,6 +24,12 @@ export type Config = {
    */
   readonly echoTokensPerSecond: number | undefined;
   /**
+   * A file that, while it is there, holds a reply of the built-in echo model to a message with a
+   * line `/stall` after its first words (`DOCODE_ECHO_STALL_WHILE`): for tests that stop the
+   * server in the middle of a reply.
+   */
+  readonly echoStallWhile: string | undefined;
+  /**
    * Written-out replies for the built-in echo model, from `DOCODE_ECHO_REPLIES` (JSON: a message
    * as sent, to what is answered to it), for pictures of the app with realistic threads.
    */
@@ -89,6 +95,7 @@ export function readConfig(env: Record<string, string | undefined>): Config {
       Number(optional("DOCODE_ECHO_TOKENS_PER_SECOND")) > 0
         ? Number(env.DOCODE_ECHO_TOKENS_PER_SECOND)
         : undefined,
+    echoStallWhile: optional("DOCODE_ECHO_STALL_WHILE") || undefined,
     echoReplies: readEchoReplies(optional("DOCODE_ECHO_REPLIES")),
     echoModel: readEchoModel(optional("DOCODE_ECHO_MODEL")),
     sandbox: optional("DOCODE_SANDBOX")?.trim() || "just-bash",

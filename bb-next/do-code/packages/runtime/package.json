@@ -14,7 +14,8 @@
   },
   "dependencies": {
     "@earendil-works/chord": "catalog:backend",
-    "@earendil-works/pi-durable": "catalog:backend"
+    "@earendil-works/pi-durable": "catalog:backend",
+    "undici": "7.29.0"
   },
   "devDependencies": {
     "@types/node": "catalog:backend",
