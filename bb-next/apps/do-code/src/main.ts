@@ -80,6 +80,17 @@ const daemon = async () => {
   }
 };
 
+/**
+ * The platform sends calls to this backend only once it has answered `GET /bb/health`. Anything
+ * published before then (a thread's `reread`, as a run cut short by a restart is taken up)
+ * sends pages to read from a backend the platform does not call yet, which they are refused
+ * (502). So nothing is published until the platform has asked, and a moment more for it to note
+ * the answer.
+ */
+let markServing = () => {};
+const serving = new Promise<void>((resolve) => (markServing = resolve));
+const SERVING_AFTER_MS = 100;
+
 const deployment = createNodeDeployment({
   dataDir: env("BB_DATA_DIR"),
   workspace: {
@@ -92,9 +103,12 @@ const deployment = createNodeDeployment({
   daemon,
   live: {
     // A thread's events, in order: the publisher waits for each one's position.
-    thread: (threadId, event) =>
-      publish(api, "thread", threadId, event as never, { timeoutMs: 5000 }),
+    thread: async (threadId, event) => {
+      await serving;
+      return publish(api, "thread", threadId, event as never, { timeoutMs: 5000 });
+    },
     member: async (userId, event) => {
+      await serving;
       await publish(api, "member", userId, event as never, { timeoutMs: 5000 });
     },
     revoke: async (threadId, userId, message) => {
@@ -152,6 +166,9 @@ const server = serve(api, handlers as never, {
   maySubscribe: {
     thread: (key, caller) => deployment.mayRead(memberOf(caller), key),
   },
+});
+server.on("request", (request) => {
+  if (request.url === "/bb/health") setTimeout(markServing, SERVING_AFTER_MS);
 });
 
 /** How long the drain waits for what is under way: within the manifest's `stopSeconds`. */

@@ -180,6 +180,7 @@ export const TOPICS = {
     keys: "ask" as const,
     events: [
       "reread",
+      "alive",
       "snapshot",
       "message",
       "delta",

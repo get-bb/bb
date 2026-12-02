@@ -14,7 +14,7 @@
     ],
     "stopSeconds": 10
   },
-  "frontend": { "dir": "frontend" },
+  "frontend": { "dir": "dist" },
   "api": "api.json",
   "uses": ["app.bb.docode"]
 }
