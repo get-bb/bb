@@ -66,7 +66,6 @@ import { Switch } from "@/components/ui/switch";
 import type {
   AccountSummary,
   AccountPoolConfig,
-  AccountPoolConfigSetInput,
   FamilyQuota,
   LimitWindow,
   LimitWindowSlot,
@@ -102,17 +101,6 @@ type DialogState =
   | null;
 
 const NEW_LOGIN: LoginTarget = { kind: "add", label: null, priority: 100 };
-
-type ConfigField = Exclude<
-  keyof AccountPoolConfig,
-  "parentMode" | "accountSelection"
->;
-
-const CONFIG_FIELDS: readonly ConfigField[] = [
-  "anthropicUpstreamBaseUrl",
-  "codexUpstreamBaseUrl",
-  "switchThreshold",
-];
 
 const ACCOUNT_ACTIONS = [
   "toggle",
@@ -151,23 +139,8 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function httpUrlError(value: string): string | null {
-  try {
-    const protocol = new URL(value).protocol;
-    return protocol === "http:" || protocol === "https:"
-      ? null
-      : "Must be an HTTP or HTTPS URL.";
-  } catch {
-    return "Must be a valid URL.";
-  }
-}
-
-function configDrafts(config: AccountPoolConfig): Record<ConfigField, string> {
-  return {
-    anthropicUpstreamBaseUrl: config.anthropicUpstreamBaseUrl,
-    codexUpstreamBaseUrl: config.codexUpstreamBaseUrl,
-    switchThreshold: String(Number((config.switchThreshold * 100).toFixed(2))),
-  };
+function thresholdPercent(threshold: number): string {
+  return String(Number((threshold * 100).toFixed(2)));
 }
 function parentHost(baseUrl: string): string {
   try {
@@ -934,26 +907,14 @@ export function AccountPoolSettings() {
   const [status, setStatus] = useState<PoolStatus | null>(readCachedStatus);
   const [statusIsCached, setStatusIsCached] = useState(status !== null);
   const [config, setConfig] = useState<AccountPoolConfig | null>(null);
-  const [drafts, setDrafts] = useState<Record<ConfigField, string>>({
-    anthropicUpstreamBaseUrl: "",
-    codexUpstreamBaseUrl: "",
-    switchThreshold: "",
-  });
-  const [configErrors, setConfigErrors] = useState<
-    Record<ConfigField, string | null>
-  >({
-    anthropicUpstreamBaseUrl: null,
-    codexUpstreamBaseUrl: null,
-    switchThreshold: null,
-  });
+  const [thresholdDraft, setThresholdDraft] = useState("");
+  const [thresholdError, setThresholdError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DialogState>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<ReadonlyMap<string, boolean | null>>(
     () => new Map(),
   );
-  const configSaving = CONFIG_FIELDS.some((field) =>
-    pending.has(`config-${field}`),
-  );
+  const thresholdSaving = pending.has("config-switchThreshold");
   const [optimisticOrder, setOptimisticOrder] = useState<{
     provider: PoolProvider;
     ids: string[];
@@ -980,7 +941,7 @@ export function AccountPoolSettings() {
     config?.accountSelection ?? DEFAULT_ACCOUNT_POOL_CONFIG.accountSelection;
   const applyConfig = useCallback((next: AccountPoolConfig) => {
     setConfig(next);
-    setDrafts(configDrafts(next));
+    setThresholdDraft(thresholdPercent(next.switchThreshold));
   }, []);
   const refresh = useCallback(async () => {
     try {
@@ -1103,58 +1064,29 @@ export function AccountPoolSettings() {
       pending.has(`${action}-${accountId}`),
     );
   }
-  function updateConfigDraft(field: ConfigField, value: string): void {
-    setDrafts((current) => ({ ...current, [field]: value }));
-    setConfigErrors((current) => ({ ...current, [field]: null }));
-  }
-  async function saveConfigField(field: ConfigField): Promise<void> {
-    if (config === null || configSaving) return;
-    let update: AccountPoolConfigSetInput;
-    if (field === "switchThreshold") {
-      const raw = drafts.switchThreshold.trim();
-      const percent = Number(raw);
-      if (
-        raw.length === 0 ||
-        !Number.isFinite(percent) ||
-        percent <= 0 ||
-        percent > 100
-      ) {
-        setConfigErrors((current) => ({
-          ...current,
-          switchThreshold: "Must be above 0% and at most 100%.",
-        }));
-        return;
-      }
-      const value = percent / 100;
-      if (value === config.switchThreshold) return;
-      update = { switchThreshold: value };
-    } else {
-      const value = drafts[field].trim();
-      const validationError = httpUrlError(value);
-      if (validationError !== null) {
-        setConfigErrors((current) => ({
-          ...current,
-          [field]: validationError,
-        }));
-        return;
-      }
-      if (value === config[field]) return;
-      update =
-        field === "anthropicUpstreamBaseUrl"
-          ? { anthropicUpstreamBaseUrl: value }
-          : { codexUpstreamBaseUrl: value };
+  async function saveThreshold(): Promise<void> {
+    if (config === null || thresholdSaving) return;
+    const raw = thresholdDraft.trim();
+    const percent = Number(raw);
+    if (
+      raw.length === 0 ||
+      !Number.isFinite(percent) ||
+      percent <= 0 ||
+      percent > 100
+    ) {
+      setThresholdError("Must be above 0% and at most 100%.");
+      return;
     }
-    markPending(`config-${field}`, null);
-    setConfigErrors((current) => ({ ...current, [field]: null }));
+    const value = percent / 100;
+    if (value === config.switchThreshold) return;
+    markPending("config-switchThreshold", null);
+    setThresholdError(null);
     try {
-      applyConfig(await rpc.call("config.set", update));
+      applyConfig(await rpc.call("config.set", { switchThreshold: value }));
     } catch (saveError) {
-      setConfigErrors((current) => ({
-        ...current,
-        [field]: errorText(saveError),
-      }));
+      setThresholdError(errorText(saveError));
     } finally {
-      clearPending(`config-${field}`);
+      clearPending("config-switchThreshold");
     }
   }
   async function saveAccountSelection(next: AccountSelection): Promise<void> {
@@ -1370,7 +1302,7 @@ export function AccountPoolSettings() {
                     <ConfigFieldRow
                       label="Quota switch threshold"
                       description="How much of any usage limit an account can use before new conversations prefer other accounts. Past it, the account keeps serving its conversations until the provider refuses it."
-                      error={configErrors.switchThreshold}
+                      error={thresholdError}
                     >
                       <div className="relative w-24 @min-[36rem]/settings:ml-auto">
                         <Input
@@ -1381,19 +1313,15 @@ export function AccountPoolSettings() {
                           className="pr-7"
                           aria-label="Quota switch threshold"
                           aria-invalid={
-                            configErrors.switchThreshold === null
-                              ? undefined
-                              : true
+                            thresholdError === null ? undefined : true
                           }
-                          disabled={config === null || configSaving}
-                          value={drafts.switchThreshold}
-                          onChange={(event) =>
-                            updateConfigDraft(
-                              "switchThreshold",
-                              event.target.value,
-                            )
-                          }
-                          onBlur={() => void saveConfigField("switchThreshold")}
+                          disabled={config === null || thresholdSaving}
+                          value={thresholdDraft}
+                          onChange={(event) => {
+                            setThresholdDraft(event.target.value);
+                            setThresholdError(null);
+                          }}
+                          onBlur={() => void saveThreshold()}
                           onKeyDown={(event) => {
                             if (isNonImeKey(event, "Enter"))
                               event.currentTarget.blur();
@@ -1406,68 +1334,6 @@ export function AccountPoolSettings() {
                           %
                         </span>
                       </div>
-                    </ConfigFieldRow>
-                  </div>
-                  <div className="py-3 last:pb-0">
-                    <ConfigFieldRow
-                      label="Anthropic upstream base URL"
-                      description="QA override for Anthropic traffic."
-                      error={configErrors.anthropicUpstreamBaseUrl}
-                    >
-                      <Input
-                        aria-label="Anthropic upstream base URL"
-                        aria-invalid={
-                          configErrors.anthropicUpstreamBaseUrl === null
-                            ? undefined
-                            : true
-                        }
-                        disabled={config === null || configSaving}
-                        value={drafts.anthropicUpstreamBaseUrl}
-                        onChange={(event) =>
-                          updateConfigDraft(
-                            "anthropicUpstreamBaseUrl",
-                            event.target.value,
-                          )
-                        }
-                        onBlur={() =>
-                          void saveConfigField("anthropicUpstreamBaseUrl")
-                        }
-                        onKeyDown={(event) => {
-                          if (isNonImeKey(event, "Enter"))
-                            event.currentTarget.blur();
-                        }}
-                      />
-                    </ConfigFieldRow>
-                  </div>
-                  <div className="py-3 last:pb-0">
-                    <ConfigFieldRow
-                      label="Codex upstream base URL"
-                      description="QA override for ChatGPT Codex traffic."
-                      error={configErrors.codexUpstreamBaseUrl}
-                    >
-                      <Input
-                        aria-label="Codex upstream base URL"
-                        aria-invalid={
-                          configErrors.codexUpstreamBaseUrl === null
-                            ? undefined
-                            : true
-                        }
-                        disabled={config === null || configSaving}
-                        value={drafts.codexUpstreamBaseUrl}
-                        onChange={(event) =>
-                          updateConfigDraft(
-                            "codexUpstreamBaseUrl",
-                            event.target.value,
-                          )
-                        }
-                        onBlur={() =>
-                          void saveConfigField("codexUpstreamBaseUrl")
-                        }
-                        onKeyDown={(event) => {
-                          if (isNonImeKey(event, "Enter"))
-                            event.currentTarget.blur();
-                        }}
-                      />
                     </ConfigFieldRow>
                   </div>
                   <div className="py-3 last:pb-0">

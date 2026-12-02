@@ -537,51 +537,26 @@ describe("Account Pool settings", () => {
     );
   });
 
-  it("edits Advanced config fields and shows URL validation inline", async () => {
-    const nextConfig = config({
-      anthropicUpstreamBaseUrl: "https://proxy.example.com",
-    });
+  it("edits the switch threshold as a percentage and saves it as a fraction", async () => {
     const slot = render([account()], {
-      "config.set": () => nextConfig,
+      "config.set": () => config({ switchThreshold: 0.9 }),
     });
     fireEvent.click(await slot.findByRole("button", { name: "Advanced" }));
-    const anthropic = await slot.findByLabelText("Anthropic upstream base URL");
-    if (!(anthropic instanceof HTMLInputElement)) {
-      throw new Error("Expected the Anthropic config field to be an input.");
-    }
-    await waitFor(() =>
-      expect(anthropic.value).toBe("https://api.anthropic.com"),
-    );
-    expect(slot.getByLabelText("Codex upstream base URL")).toBeTruthy();
-
-    fireEvent.change(anthropic, { target: { value: "ftp://invalid.example" } });
-    fireEvent.blur(anthropic);
-    expect(await slot.findByText("Must be an HTTP or HTTPS URL.")).toBeTruthy();
-    expect(slot.rpcCalls.some((call) => call.method === "config.set")).toBe(
-      false,
-    );
-
-    fireEvent.change(anthropic, {
-      target: { value: "https://proxy.example.com" },
-    });
-    fireEvent.blur(anthropic);
-    await waitFor(() =>
-      expect(slot.rpcCalls).toContainEqual({
-        method: "config.set",
-        input: { anthropicUpstreamBaseUrl: "https://proxy.example.com" },
-      }),
-    );
-
-    const threshold = slot.getByLabelText("Quota switch threshold");
+    const threshold = await slot.findByLabelText("Quota switch threshold");
     if (!(threshold instanceof HTMLInputElement)) {
       throw new Error("Expected the threshold config field to be an input.");
     }
-    expect(threshold.value).toBe("98");
+    await waitFor(() => expect(threshold.value).toBe("98"));
+
     fireEvent.change(threshold, { target: { value: "150" } });
     fireEvent.blur(threshold);
     expect(
       await slot.findByText("Must be above 0% and at most 100%."),
     ).toBeTruthy();
+    expect(slot.rpcCalls.some((call) => call.method === "config.set")).toBe(
+      false,
+    );
+
     fireEvent.change(threshold, { target: { value: "90" } });
     fireEvent.blur(threshold);
     await waitFor(() =>
@@ -590,6 +565,7 @@ describe("Account Pool settings", () => {
         input: { switchThreshold: 0.9 },
       }),
     );
+    await waitFor(() => expect(threshold.value).toBe("90"));
   });
 
   it("rotates the token of the machine whose row was clicked", async () => {
