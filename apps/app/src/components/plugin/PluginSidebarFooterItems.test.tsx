@@ -794,4 +794,44 @@ describe("PluginSidebarFooterItems", () => {
     resetPluginFrontendBootStateForTest();
     window.localStorage.clear();
   });
+
+  it("applies footer capacity to a remembered row, so its switch does not flip when the plugin loads", () => {
+    const registerRemote = () =>
+      setPluginSlotRegistrations(
+        "remote",
+        registrationSet({
+          sidebarFooterActions: [
+            {
+              id: "open",
+              title: "Remote",
+              icon: "Smartphone",
+              run: () => {},
+            },
+          ],
+        }),
+      );
+    registerRemote();
+    markPluginFrontendBootStarted();
+    markPluginFrontendsSettled();
+    renderWithProviders(<SidebarFooterSettings />);
+    cleanup();
+
+    resetPluginSlotStoreForTest();
+    resetPluginFrontendBootStateForTest();
+    setLoadingPluginFrontends(["remote"]);
+    const store = createStore();
+    store.set(sidebarFooterCapacityAtom, 1);
+    renderWithProviders(<SidebarFooterSettings />, store);
+    const remoteSwitch = () =>
+      screen.getByRole("switch", { name: "Show Remote in footer" });
+    expect(remoteSwitch().getAttribute("aria-checked")).toBe("false");
+
+    act(() => {
+      registerRemote();
+      setLoadingPluginFrontends([]);
+    });
+    expect(remoteSwitch().getAttribute("aria-checked")).toBe("false");
+    resetPluginFrontendBootStateForTest();
+    window.localStorage.clear();
+  });
 });

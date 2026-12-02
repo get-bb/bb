@@ -63,7 +63,7 @@ function useFooterSettingsRows(): readonly FooterSettingsRowItem[] {
       })),
     [sidebarFooterItems],
   );
-  const entries = rememberedFooterPluginItems.useEntries(live);
+  const { entries } = rememberedFooterPluginItems.useEntries(live);
   const liveItems = new Map(
     sidebarFooterItems.map((slot) => [
       footerPreferenceKey(slot),
@@ -88,6 +88,14 @@ function useFooterSettingsRows(): readonly FooterSettingsRowItem[] {
 export function SidebarFooterSettings() {
   const preferences = useSidebarFooterPreferences();
   const rows = useFooterSettingsRows();
+  const shownKeys = new Set(
+    rows
+      .filter((item) => !preferences.hidden.includes(item.key))
+      .slice(0, preferences.capacity ?? undefined)
+      .map((item) => item.key),
+  );
+  const footerFull =
+    preferences.capacity !== null && shownKeys.size >= preferences.capacity;
   const { dndContextProps, onClickCapture } = useReorderDnd({
     onDragEnd(event) {
       if (
@@ -117,7 +125,7 @@ export function SidebarFooterSettings() {
                 <FooterSettingsRow
                   key={item.key}
                   item={item}
-                  visible={!preferences.hidden.includes(item.key)}
+                  visible={shownKeys.has(item.key)}
                   disabled
                   onVisibleChange={() => undefined}
                 />
@@ -125,15 +133,8 @@ export function SidebarFooterSettings() {
                 <FooterSettingsRow
                   key={item.key}
                   item={item}
-                  visible={preferences.footer.some(
-                    (footerItem) => footerItem.key === item.key,
-                  )}
-                  disabled={
-                    preferences.isFull &&
-                    !preferences.footer.some(
-                      (footerItem) => footerItem.key === item.key,
-                    )
-                  }
+                  visible={shownKeys.has(item.key)}
+                  disabled={footerFull && !shownKeys.has(item.key)}
                   onVisibleChange={(visible) =>
                     visible
                       ? preferences.addToFooter(item.key)

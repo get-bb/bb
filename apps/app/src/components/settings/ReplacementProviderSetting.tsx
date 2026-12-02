@@ -17,6 +17,7 @@ interface ReplacementProviderSlot {
   id: string;
   title: string;
   description?: string;
+  pending: boolean;
 }
 
 export interface BuiltInChoice {
@@ -91,6 +92,7 @@ export function ReplacementProviderSetting({
           key: replacementProviderKey(slot),
           title: `${titleOf(slot)} (from bb)`,
           description: slot.description ?? `From the ${slot.pluginId} plugin.`,
+          disabled: slot.pending,
         }
       : {
           key: replacementProviderKey(slot),
@@ -99,6 +101,7 @@ export function ReplacementProviderSetting({
             slot.description === undefined
               ? `From the ${slot.pluginId} plugin.`
               : `${slot.pluginId} plugin. ${slot.description}`,
+          disabled: slot.pending,
         };
   const options = [
     automaticOption,
