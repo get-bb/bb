@@ -20,7 +20,7 @@ bb pool account refresh <id>
 bb pool status [--json]
 bb pool routing <claude|codex> [--off]
 bb pool config
-bb pool config set <anthropicUpstreamBaseUrl|codexUpstreamBaseUrl|switchThreshold|parentMode> <value>
+bb pool config set <anthropicUpstreamBaseUrl|codexUpstreamBaseUrl|switchThreshold|selectionOrder|parentMode> <value>
 bb pool parent [proxy|isolate]
 bb pool token rotate --machine <id-or-name>
 bb pool bypass <thread-id> [--off]
@@ -124,6 +124,18 @@ conversation that inherits its parent's pin follows the same rule. Short tempora
 account once; longer holds return Retry-After for pinned conversations while new
 conversations can advance. A model-family limit detours only requests for that
 family without moving the session's main pin or the provider cursor.
+
+`selectionOrder: earliest-reset` (default `manual`; settings: **Selection
+order**) replaces that rotation for new conversations and
+failovers: the pool picks the eligible account whose longest limit window (the
+weekly window for Claude and Codex) resets soonest, so quota about to expire is
+spent first. Accounts with no known or an already passed reset sort last, and
+ties keep the priority order. The switch threshold, pins, family detours and
+retries work as above.
+The current account per provider is `active: true` in `bb pool status --json`
+and `bb pool account list --json`, the Active column of `bb pool account list`,
+and an Active badge in settings. No account is active until the provider's
+first routed request succeeds.
 
 An HTTP 408, 500, 502, 503, 504 or 529 response, or a connection failure,
 before the response starts, retries a pinned conversation on its own account

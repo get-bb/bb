@@ -212,6 +212,23 @@ export function blockingResetAt(
   return latest;
 }
 
+export function longestWindowResetAt(
+  quota: AccountQuota,
+  now: number,
+): number | null {
+  const longest = quota.limitWindows.reduce<LimitWindow | null>(
+    (current, window) =>
+      current === null ||
+      (window.windowMinutes ?? 0) > (current.windowMinutes ?? 0)
+        ? window
+        : current,
+    null,
+  );
+  if (longest === null || longest.resetAt === null || longest.resetAt <= now)
+    return null;
+  return longest.resetAt;
+}
+
 export function isQuotaExhausted(
   quota: AccountQuota | AccountSummary,
   family: ModelFamily | null,

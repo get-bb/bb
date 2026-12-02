@@ -31,6 +31,7 @@ import {
   isPastThreshold,
   isQuotaExhausted,
   isUsageRestricted,
+  longestWindowResetAt,
   retryAfterMilliseconds,
 } from "./quota.js";
 import type {
@@ -461,6 +462,8 @@ export class AccountPoolHub {
           lastUsedHostName: null,
           ...quotaFields,
           inFlight: this.inFlightByAccount.get(account.id) ?? 0,
+          active:
+            this.activeAccounts.get(account.provider)?.accountId === account.id,
           status: accountStatus(account, quota, now),
         };
       }),
@@ -949,7 +952,9 @@ export class AccountPoolHub {
     );
     signal.throwIfAborted();
     const now = this.options.now();
-    const threshold = this.options.getSettings().switchThreshold;
+    const { switchThreshold: threshold, selectionOrder } =
+      this.options.getSettings();
+    const byReset = selectionOrder === "earliest-reset";
     const available = accounts
       .filter((account) => account.provider === provider && account.enabled)
       .map((account) => ({
@@ -1021,10 +1026,20 @@ export class AccountPoolHub {
     const anchorIndex = accounts.findIndex(
       (account) => account.id === anchorId,
     );
-    const ordered = [
-      ...accounts.slice(anchorIndex + 1),
-      ...accounts.slice(0, anchorIndex + 1),
-    ];
+    const resetKey = (account: Account) =>
+      longestWindowResetAt(this.options.quotas.get(account.id), now) ??
+      Number.POSITIVE_INFINITY;
+    const ordered = byReset
+      ? [...accounts].sort((left, right) => {
+          const leftReset = resetKey(left);
+          const rightReset = resetKey(right);
+          if (leftReset === rightReset) return 0;
+          return leftReset < rightReset ? -1 : 1;
+        })
+      : [
+          ...accounts.slice(anchorIndex + 1),
+          ...accounts.slice(0, anchorIndex + 1),
+        ];
     const next = ordered
       .map((account) =>
         candidates.find((candidate) => candidate.account.id === account.id),
@@ -1034,7 +1049,8 @@ export class AccountPoolHub {
       bound !== undefined && isUnattempted(bound)
         ? bound
         : (inherited ??
-          (boundAccountId === null &&
+          (!byReset &&
+          boundAccountId === null &&
           previousAccountId === null &&
           activeAccount !== undefined &&
           unattempted.includes(activeAccount)
@@ -1083,9 +1099,11 @@ export class AccountPoolHub {
         (binding === routing.binding && attempted.has(bound.account.id)));
     const advance =
       !familyDetour(active.accountId) &&
-      (activeAccount === undefined ||
-        active.accountId === selected.account.id ||
-        (active === routing.active && attempted.has(active.accountId)));
+      (byReset
+        ? selected === next
+        : activeAccount === undefined ||
+          active.accountId === selected.account.id ||
+          (active === routing.active && attempted.has(active.accountId)));
     return {
       ...selected,
       keepAffinity: selected.account.id === routing.pinnedAccountId,

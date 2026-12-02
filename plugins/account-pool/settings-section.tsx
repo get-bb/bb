@@ -54,6 +54,13 @@ import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { ResourceRowDetailChevron } from "@/components/ui/resource-list";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import type {
   AccountSummary,
@@ -67,14 +74,17 @@ import type {
   PoolAvailability,
   PoolProvider,
   PoolStatus,
+  SelectionOrder,
 } from "./src/contracts.js";
 import type { accountPoolRpcContract } from "./src/rpc.js";
 import type { OAuthLoginStart } from "./src/oauth-login.js";
 import type { CodexDeviceLoginStart } from "./src/codex-device-login.js";
 import {
+  accountPlan,
   DEFAULT_ACCOUNT_POOL_CONFIG,
   limitWindowSlotSchema,
   modelFamilySchema,
+  selectionOrderSchema,
   statusSchema,
 } from "./src/contracts.js";
 import { blockingResetAt } from "./src/quota.js";
@@ -92,7 +102,10 @@ type DialogState =
 
 const NEW_LOGIN: LoginTarget = { kind: "add", label: null, priority: 100 };
 
-type ConfigField = Exclude<keyof AccountPoolConfig, "parentMode">;
+type ConfigField = Exclude<
+  keyof AccountPoolConfig,
+  "parentMode" | "selectionOrder"
+>;
 
 const CONFIG_FIELDS: readonly ConfigField[] = [
   "anthropicUpstreamBaseUrl",
@@ -262,7 +275,7 @@ function statusPresentation(account: AccountSummary): {
 }
 function tier(account: AccountSummary): string {
   return (
-    account.subscriptionType ??
+    accountPlan(account)?.label ??
     (account.kind === "api-key" ? "API key" : "OAuth")
   );
 }
@@ -490,6 +503,7 @@ function AccountRow({
                 </span>
               )}
               <SettingsBadge>{tier(account)}</SettingsBadge>
+              {account.active ? <SettingsBadge>Active</SettingsBadge> : null}
               {account.extraUsage?.status === "allowed" ? (
                 <SettingsBadge>Extra usage available</SettingsBadge>
               ) : null}
@@ -852,6 +866,28 @@ function DialogFrame({
   );
 }
 
+function SettingRow({
+  label,
+  description,
+  children,
+}: {
+  label: string;
+  description: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-4 px-4 py-3">
+      <div className="min-w-0">
+        <div className="text-sm text-foreground">{label}</div>
+        <div className="mt-0.5 text-xs leading-snug text-muted-foreground">
+          {description}
+        </div>
+      </div>
+      <div className="shrink-0">{children}</div>
+    </div>
+  );
+}
+
 function ConfigFieldRow({
   label,
   description,
@@ -931,6 +967,8 @@ export function AccountPoolSettings() {
   const mounted = useRef(true);
   const threshold =
     config?.switchThreshold ?? DEFAULT_ACCOUNT_POOL_CONFIG.switchThreshold;
+  const selectionOrder =
+    config?.selectionOrder ?? DEFAULT_ACCOUNT_POOL_CONFIG.selectionOrder;
   const applyConfig = useCallback((next: AccountPoolConfig) => {
     setConfig(next);
     setDrafts(configDrafts(next));
@@ -1109,6 +1147,18 @@ export function AccountPoolSettings() {
       clearPending(`config-${field}`);
     }
   }
+  async function saveSelectionOrder(next: SelectionOrder): Promise<void> {
+    if (config === null || next === config.selectionOrder) return;
+    const previous = config;
+    setConfig({ ...config, selectionOrder: next });
+    setError(null);
+    try {
+      applyConfig(await rpc.call("config.set", { selectionOrder: next }));
+    } catch (saveError) {
+      setConfig(previous);
+      setError(errorText(saveError));
+    }
+  }
   async function startClaude(target: LoginTarget): Promise<void> {
     setDialog({ kind: "claude-login", target });
     setLoginDone(null);
@@ -1208,46 +1258,84 @@ export function AccountPoolSettings() {
   const proxying = parent !== null && parent.mode === "proxy";
   return (
     <div className="w-full space-y-6">
-      {parent === null ? null : (
-        <div className="rounded-lg border border-border px-4 py-3">
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <h2 className="text-sm font-semibold text-foreground">
-                {proxying
+      <div className="space-y-2">
+        <div className="divide-y divide-border rounded-lg border border-border">
+          {parent === null ? null : (
+            <SettingRow
+              label={
+                proxying
                   ? "Using the parent Account Pooler"
-                  : "Parent Account Pooler available"}
-              </h2>
-              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                {parentBannerBody(parent)}
-              </p>
-            </div>
-            <Switch
-              checked={switchValue("parent-mode", proxying)}
-              aria-label="Use the parent Account Pooler"
-              onCheckedChange={(enabled) =>
-                void run(
-                  "parent-mode",
-                  async () => {
-                    await rpc.call("config.set", {
-                      parentMode: enabled ? "proxy" : "isolate",
-                    });
-                  },
-                  enabled,
-                )
+                  : "Parent Account Pooler available"
               }
-            />
+              description={parentBannerBody(parent)}
+            >
+              <Switch
+                checked={switchValue("parent-mode", proxying)}
+                aria-label="Use the parent Account Pooler"
+                onCheckedChange={(enabled) =>
+                  void run(
+                    "parent-mode",
+                    async () => {
+                      await rpc.call("config.set", {
+                        parentMode: enabled ? "proxy" : "isolate",
+                      });
+                    },
+                    enabled,
+                  )
+                }
+              />
+            </SettingRow>
+          )}
+          <div
+            className={proxying ? "opacity-50" : undefined}
+            inert={proxying ? true : undefined}
+          >
+            <SettingRow
+              label="Selection order"
+              description={
+                selectionOrder === "earliest-reset"
+                  ? `New conversations go to the account whose weekly limit resets soonest, so quota about to expire is spent first. Accounts with no known reset come last. Ongoing conversations keep their account until the provider refuses it.`
+                  : `New conversations use the Active account until it passes ${Math.round(threshold * 100)}% or fails, then the next account in the list takes over, even after earlier ones recover. Ongoing conversations keep their account until the provider refuses it.`
+              }
+            >
+              <Select
+                disabled={config === null}
+                value={selectionOrder}
+                onValueChange={(next) =>
+                  void saveSelectionOrder(selectionOrderSchema.parse(next))
+                }
+              >
+                <SelectTrigger
+                  aria-label="Selection order"
+                  className="h-8 w-44"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="end">
+                  <SelectItem value="manual">Manual order</SelectItem>
+                  <SelectItem value="earliest-reset">
+                    Earliest reset first
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </SettingRow>
           </div>
         </div>
-      )}
-      <div
-        className={proxying ? "space-y-6 opacity-50" : "space-y-6"}
-        inert={proxying ? true : undefined}
-      >
-        <p className="text-xs text-subtle-foreground/75">
+        <p
+          className={cn(
+            "px-1 text-xs text-subtle-foreground/75",
+            proxying && "opacity-50",
+          )}
+        >
           Hub {status?.accepting ? "accepting" : "not accepting"} ·{" "}
           {status?.inFlight ?? 0} in flight · used by {hubHosts}
           {statusIsCached ? " · refreshing…" : null}
         </p>
+      </div>
+      <div
+        className={proxying ? "space-y-6 opacity-50" : "space-y-6"}
+        inert={proxying ? true : undefined}
+      >
         {error === null ? null : (
           <div
             role="alert"
@@ -1727,6 +1815,7 @@ function AccountDialog({
     >
       <div className="flex items-center gap-2">
         <SettingsBadge>{tier(account)}</SettingsBadge>
+        {account.active ? <SettingsBadge>Active</SettingsBadge> : null}
         <SettingsBadge>{statusPresentation(account).label}</SettingsBadge>
       </div>
       <div className="space-y-4">

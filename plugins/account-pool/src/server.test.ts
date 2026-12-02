@@ -471,6 +471,7 @@ describe("Account Pool config schema", () => {
       anthropicUpstreamBaseUrl: "https://api.anthropic.com",
       codexUpstreamBaseUrl: "https://chatgpt.com/backend-api/codex",
       switchThreshold: 0.98,
+      selectionOrder: "manual",
       parentMode: "proxy",
     });
     expect(
@@ -571,6 +572,7 @@ describe("Account Pool plugin", () => {
       anthropicUpstreamBaseUrl: "http://127.0.0.1:9000",
       codexUpstreamBaseUrl: "https://chatgpt.com/backend-api/codex",
       switchThreshold: 0.75,
+      selectionOrder: "manual",
       parentMode: "proxy",
     });
     expect(
@@ -2627,6 +2629,101 @@ describe("Account Pool plugin", () => {
     expect(rotated.status).toBe(200);
     expect(await rotated.text()).toBe('{"rotated":true}');
     expect(keys).toEqual(["sk-one", "sk-two", "sk-three"]);
+  });
+
+  it("reports the account new conversations start on as active after a failover", async () => {
+    const upstream = await startUpstream((request, response) => {
+      if (request.headers["x-api-key"] === "sk-one") {
+        response.writeHead(429, {
+          "content-type": "application/json",
+          "anthropic-ratelimit-unified-5h-status": "rejected",
+          "anthropic-ratelimit-unified-5h-reset": "4102444800",
+        });
+        response.end('{"rejected":true}');
+        return;
+      }
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end('{"ok":true}');
+    });
+    cleanups.push(upstream.close);
+    const fixture = await createFixture({
+      upstreamUrl: upstream.url,
+      apiKey: "sk-one",
+    });
+    const second = await addApiAccount(fixture, "sk-two");
+    await addApiAccount(fixture, "sk-three");
+    const activeIds = async () =>
+      statusSchema
+        .parse(await fixture.host.harness.behavior.callRpc("status.get", null))
+        .accounts.filter((account) => account.active)
+        .map((account) => account.id);
+    expect(await activeIds()).toEqual([]);
+    const response = await fixture.host.harness.behavior.fetchHttp(
+      "POST",
+      "/v1/messages",
+      { headers: authHeaders(fixture.key), body: "{}" },
+    );
+    expect(response.status).toBe(200);
+    await response.text();
+    expect(await activeIds()).toEqual([second.id]);
+  });
+
+  it("sends new conversations to the account whose weekly window resets soonest with earliest-reset order", async () => {
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const resetDays: Record<string, number> = {
+      "sk-one": 3,
+      "sk-two": 1,
+      "sk-three": 2,
+    };
+    const utilization: Record<string, number> = {
+      "sk-one": 0.99,
+      "sk-two": 0.99,
+      "sk-three": 0.99,
+    };
+    const keys: string[] = [];
+    const upstream = await startUpstream((request, response) => {
+      const key = request.headers["x-api-key"]?.toString() ?? "";
+      keys.push(key);
+      response.writeHead(200, {
+        "content-type": "application/json",
+        "anthropic-ratelimit-unified-7d-status": "allowed",
+        "anthropic-ratelimit-unified-7d-utilization": String(utilization[key]),
+        "anthropic-ratelimit-unified-7d-reset": String(
+          nowSeconds + resetDays[key] * 86_400,
+        ),
+      });
+      response.end("{}");
+    });
+    cleanups.push(upstream.close);
+    const fixture = await createFixture({
+      upstreamUrl: upstream.url,
+      apiKey: "sk-one",
+    });
+    await addApiAccount(fixture, "sk-two");
+    await addApiAccount(fixture, "sk-three");
+    const send = async () => {
+      const response = await fixture.host.harness.behavior.fetchHttp(
+        "POST",
+        "/v1/messages",
+        { headers: authHeaders(fixture.key), body: "{}" },
+      );
+      expect(response.status).toBe(200);
+      await response.text();
+    };
+    for (let index = 0; index < 4; index += 1) await send();
+    expect(keys).toEqual(["sk-one", "sk-two", "sk-three", "sk-three"]);
+    utilization["sk-two"] = 0.4;
+    await fixture.host.harness.behavior.callRpc("config.set", {
+      selectionOrder: "earliest-reset",
+    });
+    await send();
+    await send();
+    expect(keys.slice(4)).toEqual(["sk-two", "sk-two"]);
+    const active = statusSchema
+      .parse(await fixture.host.harness.behavior.callRpc("status.get", null))
+      .accounts.filter((account) => account.active)
+      .map((account) => account.label);
+    expect(active).toEqual(["sk-two"]);
   });
 
   it("routes around a Fable-spent account while retaining it for Opus", async () => {

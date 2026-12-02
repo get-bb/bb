@@ -19,6 +19,7 @@ import {
   parentModeSchema,
   tokenRotateInputSchema,
   routingSetInputSchema,
+  accountPlan,
   type AccountPoolConfig,
   type AccountPoolConfigController,
   type AccountPoolConfigSetInput,
@@ -36,7 +37,7 @@ import type { ClaudeOAuthLogin } from "./oauth-login.js";
 import type { CodexDeviceLogin } from "./codex-device-login.js";
 
 const DESCRIPTION = [
-  "Accounts run sequentially by priority, then order added. The current fallback stays active until unavailable.",
+  "With selectionOrder manual (the default), accounts run sequentially by priority, then order added, and the current fallback stays active until unavailable. With earliest-reset, new conversations and failovers go to the eligible account whose longest limit window resets soonest; unknown resets sort last and ties keep the manual order.",
   "switchThreshold is a preference, not a cutoff: new conversations go to accounts below it first, existing conversations keep their account past it, and accounts at or above it keep serving until the provider refuses them. Status shows exhausted only for an account the provider refused.",
   "When this bb server runs inside another bb server's thread, parent proxy routes its pooled traffic through that parent; isolate neutralises the inherited routing.",
   "Reorder includes every account for the provider and changes the next failover sequence; existing conversations stay pinned.",
@@ -122,6 +123,8 @@ function formatAccounts(accounts: readonly AccountSummary[]): string {
       "Email",
       "Provider",
       "Kind",
+      "Plan",
+      "Active",
       "Enabled",
       "Priority",
       "Windows",
@@ -136,6 +139,8 @@ function formatAccounts(accounts: readonly AccountSummary[]): string {
         account.email ?? "-",
         account.provider,
         account.kind,
+        accountPlan(account)?.label ?? "-",
+        account.active ? "yes" : "-",
         String(account.enabled),
         String(account.priority),
         formatLimitWindows(account.limitWindows),
@@ -181,6 +186,7 @@ function formatConfig(config: AccountPoolConfig): string {
     `anthropicUpstreamBaseUrl: ${config.anthropicUpstreamBaseUrl}`,
     `codexUpstreamBaseUrl: ${config.codexUpstreamBaseUrl}`,
     `switchThreshold: ${config.switchThreshold}`,
+    `selectionOrder: ${config.selectionOrder}`,
     `parentMode: ${config.parentMode}`,
   ].join("\n");
 }
@@ -216,11 +222,14 @@ function parseConfigUpdate(
       switchThreshold: Number(value),
     });
   }
+  if (key === "selectionOrder") {
+    return accountPoolConfigSetInputSchema.parse({ selectionOrder: value });
+  }
   if (key === "parentMode") {
     return accountPoolConfigSetInputSchema.parse({ parentMode: value });
   }
   throw new PluginCliError(
-    "Config key must be anthropicUpstreamBaseUrl, codexUpstreamBaseUrl, switchThreshold, or parentMode.",
+    "Config key must be anthropicUpstreamBaseUrl, codexUpstreamBaseUrl, switchThreshold, selectionOrder, or parentMode.",
     { code: "invalid_value" },
   );
 }
@@ -726,13 +735,13 @@ export function registerPoolCli(
             {
               name: "key",
               description:
-                "anthropicUpstreamBaseUrl, codexUpstreamBaseUrl, switchThreshold, or parentMode",
+                "anthropicUpstreamBaseUrl, codexUpstreamBaseUrl, switchThreshold, selectionOrder, or parentMode",
               required: true,
             },
             {
               name: "value",
               description:
-                "HTTP(S) URL for the upstream keys, a number above 0 and at most 1 for switchThreshold (the quota fraction from which other accounts are preferred), proxy or isolate for parentMode",
+                "HTTP(S) URL for the upstream keys, a number above 0 and at most 1 for switchThreshold (the quota fraction from which other accounts are preferred), manual or earliest-reset for selectionOrder, proxy or isolate for parentMode",
               required: true,
             },
           ],
