@@ -9,7 +9,7 @@ import { PluginItemIcon } from "./PluginIcon";
 import { PluginContext } from "./plugin-context";
 import { useOptionalPaneContext } from "@/views/thread-detail/PaneContext";
 import { getPluginPagePanelStateId } from "./plugin-page-panel-state";
-import { Skeleton } from "@bb/shared-ui/skeleton";
+import { StaticPlaceholder } from "@/components/ui/static-placeholder";
 import { getPluginDisplayName } from "@/lib/plugin-logos";
 import { usePluginFrontendSettled } from "@/lib/plugin-slots";
 
@@ -120,8 +120,8 @@ export function PluginPanelPendingHeaderCenter({
       data-plugin-panel-header-pending=""
       className="flex min-w-0 flex-1 items-center gap-2"
     >
-      <Skeleton aria-hidden className="size-4 shrink-0 rounded-sm" />
-      <Skeleton aria-hidden className="h-3 w-24 rounded-sm" />
+      <StaticPlaceholder className="size-4 shrink-0 rounded-sm" />
+      <StaticPlaceholder className="h-3 w-24 rounded-sm" />
     </div>
   );
 }
