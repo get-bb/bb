@@ -876,31 +876,6 @@ function CardRow({
   );
 }
 
-function ConfigFieldRow({
-  label,
-  description,
-  error,
-  children,
-}: {
-  label: string;
-  description: string;
-  error: string | null;
-  children: ReactNode;
-}) {
-  return (
-    <SettingsWithControl label={label} description={description}>
-      <div className="w-full @min-[36rem]/settings:w-64">
-        {children}
-        {error === null ? null : (
-          <p className="mt-1 text-xs text-destructive-text" role="alert">
-            {error}
-          </p>
-        )}
-      </div>
-    </SettingsWithControl>
-  );
-}
-
 export function AccountPoolSettings() {
   const rpc = useRpc<typeof accountPoolRpcContract>();
   const navigate = useBbNavigate();
@@ -1299,18 +1274,29 @@ export function AccountPoolSettings() {
               <CollapsibleContent>
                 <div className="mt-1 divide-y divide-border">
                   <div className="py-3 last:pb-0">
-                    <ConfigFieldRow
+                    <SettingsWithControl
                       label="Quota switch threshold"
-                      description="How much of any usage limit an account can use before new conversations prefer other accounts. Past it, the account keeps serving its conversations until the provider refuses it."
-                      error={thresholdError}
+                      description={
+                        <>
+                          How much of any usage limit an account can use before
+                          new conversations prefer other accounts. Past it, the
+                          account keeps serving its conversations until the
+                          provider refuses it.
+                          {thresholdError === null ? null : (
+                            <span
+                              className="mt-1 block text-destructive-text"
+                              role="alert"
+                            >
+                              {thresholdError}
+                            </span>
+                          )}
+                        </>
+                      }
                     >
-                      <div className="relative w-24 @min-[36rem]/settings:ml-auto">
+                      <div className="relative w-24">
                         <Input
-                          type="number"
-                          min="1"
-                          max="100"
-                          step="any"
-                          className="pr-7"
+                          inputMode="decimal"
+                          className="pr-7 text-right"
                           aria-label="Quota switch threshold"
                           aria-invalid={
                             thresholdError === null ? undefined : true
@@ -1334,7 +1320,7 @@ export function AccountPoolSettings() {
                           %
                         </span>
                       </div>
-                    </ConfigFieldRow>
+                    </SettingsWithControl>
                   </div>
                   <div className="py-3 last:pb-0">
                     <SettingsListRows label="Machine tokens" dividers={false}>
