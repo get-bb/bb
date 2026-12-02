@@ -1,6 +1,7 @@
 import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
@@ -16,7 +17,7 @@ import {
   tempDir,
   type Running,
 } from "../../../platform/test/platform.ts";
-import type { Message } from "../src/api.ts";
+import type { Message, Thread } from "../src/api.ts";
 
 const uiApp = fileURLToPath(new URL("..", import.meta.url));
 const rail = (page: Page, name: string) =>
@@ -80,47 +81,55 @@ const hangingAgentsApp = () => {
   return dir;
 };
 
-const cutAfterChanged = (page: Page) =>
-  page.addInitScript(() => {
-    const fetchReal = window.fetch.bind(window);
-    let opened = false;
-    window.fetch = async (url, init) => {
-      const response = await fetchReal(url, init);
-      if (
-        opened ||
-        typeof url !== "string" ||
-        !url.endsWith("/events") ||
-        !response.ok ||
-        !response.body
-      )
-        return response;
-      opened = true;
-      let buffer = "";
-      const stream = response.body
-        .pipeThrough(new TextDecoderStream())
-        .pipeThrough(
-          new TransformStream<string, string>({
-            transform(chunk, out) {
-              buffer += chunk;
-              const frames = buffer.split("\n\n");
-              buffer = frames.pop()!;
-              for (const frame of frames) {
-                if (
-                  frame.startsWith("data: ") &&
-                  JSON.parse(frame.slice(6)).event?.type === "changed"
-                ) {
-                  out.terminate();
-                  break;
-                }
-                out.enqueue(frame + "\n\n");
-              }
-            },
-          }),
+const cutAfterChanged = (page: Page, cutAt = 1, quietAfterCut = false) =>
+  page.addInitScript(
+    ({ cutAt, quietAfterCut }) => {
+      const fetchReal = window.fetch.bind(window);
+      let opened = false;
+      let changes = 0;
+      window.fetch = async (url, init) => {
+        const response = await fetchReal(url, init);
+        if (
+          (opened && !quietAfterCut) ||
+          typeof url !== "string" ||
+          !url.endsWith("/events") ||
+          !response.ok ||
+          !response.body
         )
-        .pipeThrough(new TextEncoderStream());
-      return new Response(stream, { status: response.status, headers: response.headers });
-    };
-  });
+          return response;
+        const first = !opened;
+        opened = true;
+        let buffer = "";
+        const stream = response.body
+          .pipeThrough(new TextDecoderStream())
+          .pipeThrough(
+            new TransformStream<string, string>({
+              transform(chunk, out) {
+                buffer += chunk;
+                const frames = buffer.split("\n\n");
+                buffer = frames.pop()!;
+                for (const frame of frames) {
+                  if (
+                    frame.startsWith("data: ") &&
+                    JSON.parse(frame.slice(6)).event?.type === "changed"
+                  ) {
+                    if (!first) continue;
+                    if (++changes === cutAt) {
+                      out.terminate();
+                      break;
+                    }
+                  }
+                  out.enqueue(frame + "\n\n");
+                }
+              },
+            }),
+          )
+          .pipeThrough(new TextEncoderStream());
+        return new Response(stream, { status: response.status, headers: response.headers });
+      };
+    },
+    { cutAt, quietAfterCut },
+  );
 
 afterAll(cleanUp);
 
@@ -142,6 +151,12 @@ for (const engine of engines) {
     const platformShot = async (page: Page, name: string) => {
       if (engine === "chromium" && process.env["BB_NEXT_UI_PLATFORM_SHOTS"] === "1") {
         await page.screenshot({ path: `/tmp/bbn6c-${name}.png` });
+      }
+    };
+
+    const finalShot = async (page: Page, name: string) => {
+      if (engine === "chromium" && process.env["BB_NEXT_UI_FINAL_SHOTS"] === "1") {
+        await page.screenshot({ path: `/tmp/bbn6d-${name}.png` });
       }
     };
 
@@ -322,7 +337,99 @@ for (const engine of engines) {
       }
     });
 
-    test("refuses the first send, shows the pending message, and retries exactly once with the same ID", async () => {
+    test("a reset keeps the reader’s place and loads a missed span only when reached", async () => {
+      const created = await call("threads.create", {
+        title: "Keep my place",
+        requestId: requestId(),
+      });
+      expect(created.status).toBe(200);
+      const id = created.body.id;
+      seedThread(platform, id, 5000);
+      const page = await ada.context().newPage();
+      const missed = 100;
+      let expired = false;
+      const reads: Array<{ before?: number; limit: number }> = [];
+      try {
+        await page.addInitScript(() => {
+          const fetchReal = window.fetch.bind(window);
+          const firstStream = new AbortController();
+          let opened = false;
+          window.addEventListener("test-cut-events", () => firstStream.abort(), { once: true });
+          window.fetch = (url, init) => {
+            if (opened || typeof url !== "string" || !url.endsWith("/events"))
+              return fetchReal(url, init);
+            opened = true;
+            const signal = init?.signal
+              ? AbortSignal.any([init.signal, firstStream.signal])
+              : firstStream.signal;
+            return fetchReal(url, { ...init, signal });
+          };
+        });
+        await page.route("**/subscribe", async (route) => {
+          const { topic, from } = route.request().postDataJSON();
+          if (!expired && from && topic === `app.bb.agents/thread/${id}`) {
+            expired = true;
+            await route.fulfill(platformError(410, "PositionGone", "The old position is gone."));
+          } else await route.continue();
+        });
+        await page.route("**/messages.list", (route) => {
+          reads.push(route.request().postDataJSON());
+          return route.continue();
+        });
+        await page.goto(`${platform.url}${listPath}t/${id}`);
+        const older = ui(page).getByRole("button", { name: "Older messages" });
+        await older.evaluate((button: HTMLButtonElement) => button.click());
+        await expect.poll(() => rows(page).count()).toBe(100);
+        const pane = ui(page).getByLabel("Transcript", { exact: true });
+        const scrollTo = (seq: number) =>
+          pane.evaluate((node, seq) => {
+            const row = node.querySelector(`[data-seq="${seq}"]`)!;
+            node.scrollTop +=
+              row.getBoundingClientRect().top - node.getBoundingClientRect().top - 40;
+            node.dispatchEvent(new Event("scroll"));
+          }, seq);
+        await scrollTo(4925);
+        const reading = ui(page).locator('[data-seq="4925"]');
+        const offset = async () => (await reading.boundingBox())!.y - (await pane.boundingBox())!.y;
+        const y = await offset();
+        // Advance the real store without delivering any transcript events to this view.
+        const db = new DatabaseSync(join(platform.dataDir, "apps", "agents", "agents.sqlite"), {
+          timeout: 5000,
+        });
+        try {
+          db.exec("begin immediate");
+          db.prepare(`insert into messages (id, thread, seq, author_kind, author_id, author_name, text, state, rev, created_at, answered)
+            select id || '-missed', thread, seq + 5000, author_kind, author_id, author_name, text, state, rev, created_at, 1
+            from messages where thread = ? and seq <= ?`).run(id, missed);
+          db.prepare("update threads set messages = messages + ? where id = ?").run(missed, id);
+          db.exec("commit");
+        } finally {
+          db.close();
+        }
+        await ui(page)
+          .locator("html")
+          .evaluate(() => window.dispatchEvent(new Event("test-cut-events")));
+        await ui(page).locator('[data-seq="5100"]').waitFor({ state: "attached" });
+        expect(expired).toBe(true);
+        expect(await rows(page).count()).toBe(150);
+        expect(Math.abs((await offset()) - y)).toBeLessThan(2);
+        expect(reads.map(({ before }) => before)).toEqual([undefined, 4951, undefined]);
+        // Older paging still works from the retained floor, not from the new tail.
+        await older.evaluate((button: HTMLButtonElement) => button.click());
+        await ui(page).locator('[data-seq="4851"]').waitFor({ state: "attached" });
+        expect(reads.at(-1)?.before).toBe(4901);
+        // Scrolling into the gap fills it with one page, without a full reset.
+        await scrollTo(5000);
+        await ui(page).locator('[data-seq="5001"]').waitFor({ state: "attached" });
+        expect(reads.at(-1)?.before).toBe(5051);
+        expect(reads.every(({ limit }) => limit === 50)).toBe(true);
+        expect(await rows(page).count()).toBe(250);
+      } finally {
+        await page.close();
+      }
+    });
+
+    test("temporarily refuses the first send, shows the pending message, and retries exactly once with the same ID", async () => {
       await ada.goto(`${platform.url}${listPath}`);
       await ui(ada).getByRole("button", { name: "New thread" }).click();
       const sends: { requestId: string; thread: string }[] = [];
@@ -334,13 +441,7 @@ for (const engine of engines) {
         sends.push(route.request().postDataJSON());
         if (sends.length === 1) {
           await gate;
-          await route.fulfill({
-            status: 403,
-            headers: { "access-control-allow-origin": "*" },
-            json: {
-              error: { name: "Forbidden", from: "platform", message: "This send was refused." },
-            },
-          });
+          await route.fulfill(platformError(503, "Unavailable", "This send was refused."));
         } else await route.continue();
       });
       try {
@@ -352,7 +453,10 @@ for (const engine of engines) {
           .getByText(text, { exact: true })
           .waitFor();
         release();
-        await ui(ada).getByRole("alert").getByText("This send was refused.").waitFor();
+        await ui(ada)
+          .getByRole("alert")
+          .getByText("Couldn’t reach the platform. Try again when it reconnects.")
+          .waitFor();
         await ui(ada).getByRole("button", { name: "Retry send" }).click();
         await rows(ada).getByText(text, { exact: true }).waitFor();
         await ui(ada).getByRole("button", { name: "Send", exact: true }).waitFor();
@@ -369,6 +473,109 @@ for (const engine of engines) {
       } finally {
         release();
         await ada.unroute("**/messages.send");
+      }
+    });
+
+    test("a terminal refusal preserves removable drafts without blocking another send", async () => {
+      const created = await call("threads.create", {
+        title: "A message that wasn’t sent",
+        requestId: requestId(),
+      });
+      const page = await ada.context().newPage();
+      try {
+        let sends = 0;
+        await page.route("**/messages.send", (route) =>
+          ++sends <= 2
+            ? route.fulfill(
+                platformError(
+                  400,
+                  "InvalidInput",
+                  "The input does not match the operation’s schema.",
+                ),
+              )
+            : route.continue(),
+        );
+        await page.goto(`${platform.url}${listPath}t/${created.body.id}`);
+        const input = ui(page).getByRole("textbox", { name: "Message" });
+        const send = ui(page).getByRole("button", { name: "Send", exact: true });
+        const terminal = ui(page).locator('article.member[data-state="failed"]');
+        const text = "Could we meet after lunch tomorrow?";
+        await input.fill(text);
+        await input.press("Enter");
+        const refused = terminal.filter({ hasText: text });
+        await refused.waitFor();
+        expect(await refused.getByRole("alert").innerText()).toBe(
+          "This message wasn’t sent. Write a new message to try again.",
+        );
+        expect(
+          await ui(page)
+            .getByText(/operation’s schema/)
+            .count(),
+        ).toBe(0);
+        expect(await ui(page).getByRole("button", { name: "Retry send" }).count()).toBe(0);
+        const next = "Would a morning meeting work instead?";
+        await input.fill(next);
+        expect(await send.isEnabled()).toBe(true);
+        await finalShot(page, "1-not-sent");
+        await input.press("Enter");
+        const second = terminal.filter({ hasText: next });
+        await second.waitFor();
+        await terminal.filter({ hasText: text }).getByRole("button", { name: "Remove" }).click();
+        expect(await input.inputValue()).toBe(text);
+        await input.fill("Thursday works for me.");
+        await second.getByRole("button", { name: "Remove" }).click();
+        expect(await input.inputValue()).toBe("Thursday works for me.");
+        await input.press("Enter");
+        await rows(page).getByText("Thursday works for me.", { exact: true }).waitFor();
+        expect(await terminal.count()).toBe(0);
+        expect(sends).toBe(3);
+      } finally {
+        await page.close();
+      }
+    });
+
+    test("the first send moves keyboard focus into the new thread’s composer", async () => {
+      const page = await ada.context().newPage();
+      try {
+        await page.goto(`${platform.url}${listPath}`);
+        await ui(page).getByRole("button", { name: "New thread" }).press("Enter");
+        const input = ui(page).getByRole("textbox", { name: "Message" });
+        const focused = () => input.evaluate((node) => node === node.ownerDocument.activeElement);
+        await expect.poll(focused).toBe(true);
+        await input.fill("Keep typing from here.");
+        await input.press("Enter");
+        await rows(page).getByText("Keep typing from here.", { exact: true }).waitFor();
+        await expect.poll(focused).toBe(true);
+      } finally {
+        await page.close();
+      }
+    });
+
+    test("thread titles, messages and the composer follow mixed text direction", async () => {
+      const page = await ada.context().newPage();
+      try {
+        await page.goto(`${platform.url}${listPath}`);
+        await ui(page).getByRole("button", { name: "New thread" }).click();
+        const input = ui(page).getByRole("textbox", { name: "Message" });
+        const direction = (item: import("playwright-core").Locator) =>
+          item.evaluate((node) => getComputedStyle(node).direction);
+        const text = "שלום, bb — איך נתחיל?";
+        await input.fill(text);
+        expect(await direction(input)).toBe("rtl");
+        await input.press("Enter");
+        const msg = rows(page).getByText(text, { exact: true });
+        await msg.waitFor();
+        const title = heading(page).getByText(text, { exact: true });
+        await title.waitFor();
+        expect(await direction(title)).toBe("rtl");
+        const listTitle = ui(page).locator(".thread-title").filter({ hasText: text });
+        expect(await direction(listTitle)).toBe("rtl");
+        expect(await direction(msg)).toBe("rtl");
+        await input.fill("مرحبا, bb — كيف نبدأ؟");
+        expect(await direction(input)).toBe("rtl");
+        await finalShot(page, "2-rtl");
+      } finally {
+        await page.close();
       }
     });
 
@@ -828,6 +1035,96 @@ for (const engine of engines) {
       }
     });
 
+    test("a late header read cannot undo a newer list after a lost live position", async () => {
+      // Keep unrelated changed events out of this precisely ordered stream.
+      const context = await browser.newContext();
+      const own = await startPlatform({ apps: appsDir(agentsApp, uiApp), env: echoEnv });
+      const page = await context.newPage();
+      const held = Promise.withResolvers<Thread>();
+      const releaseOld = Promise.withResolvers<void>();
+      const releaseSubscribe = Promise.withResolvers<void>();
+      const releaseRefetch = Promise.withResolvers<void>();
+      let lost = false;
+      let headerReads = 0;
+      try {
+        await own.waitFor(/\[agents\] ready/);
+        await signUp(page, `${own.url}/setup/${own.setupToken}`, "Ada");
+        const { ws, token } = await credentials(page);
+        const call = (op: string, input: unknown) =>
+          frameCall(own.url, token, `/api/w/${ws}/app.bb.agents/${op}`, input);
+        // Deliver the creation event, then cut the stream on the next change. Drop
+        // subsequent changed events to model a quiet reconnect with no later repair.
+        await cutAfterChanged(page, 2, true);
+        await page.route("**/subscribe", async (route) => {
+          if (!lost && route.request().postDataJSON()?.from) {
+            lost = true;
+            await route.fulfill(platformError(410, "PositionGone", "The old position is gone."));
+          } else {
+            if (lost) await releaseSubscribe.promise;
+            await route.continue();
+          }
+        });
+        await page.route("**/threads.get", async (route) => {
+          const first = ++headerReads === 1;
+          const response = await route.fetch();
+          if (first) held.resolve(await response.json());
+          await (first ? releaseOld.promise : releaseRefetch.promise);
+          await route.fulfill({ response });
+        });
+        await page.goto(`${own.url}${listPath}`);
+        await ui(page).getByText("No threads yet.").waitFor();
+        const created = await call("threads.create", { requestId: requestId() });
+        expect(created.status).toBe(200);
+        const id = created.body.id;
+        const row = ui(page).locator(`a[href="${listPath}t/${id}"]`);
+        const link = (title: string) => row.getByText(title, { exact: true });
+        const old = await held.promise;
+        expect(old).toMatchObject({ id, title: "" });
+
+        const title = "The list has the newer title";
+        expect(
+          (await call("messages.send", { thread: id, text: title, requestId: requestId() })).status,
+        ).toBe(200);
+        // The list will read the real backend state after the reply has finished.
+        await expect
+          .poll(async () => (await call("threads.get", { thread: id })).body.state)
+          .toBe("idle");
+        releaseSubscribe.resolve();
+        await link(title).waitFor();
+        expect(lost).toBe(true);
+
+        const outcome = Promise.race([
+          page
+            .waitForRequest(
+              (request) =>
+                request.url().endsWith("/threads.get") && request.postDataJSON()?.thread === id,
+            )
+            .then(() => "refetched"),
+          link("Untitled thread")
+            .waitFor()
+            .then(() => "stale title"),
+        ]);
+        releaseOld.resolve();
+        expect(await outcome).toBe("refetched");
+        // Keep the fresh header answer held too: the new list must remain visible
+        // without needing a second answer to restore it.
+        expect(await link(title).count()).toBe(1);
+        expect(await link("Untitled thread").count()).toBe(0);
+        const fresh = page.waitForResponse(
+          (response) => response.url().endsWith("/threads.get") && response.ok(),
+        );
+        releaseRefetch.resolve();
+        expect(await (await fresh).json()).toMatchObject({ id, title, state: "idle" });
+        expect(headerReads).toBe(2);
+      } finally {
+        releaseOld.resolve();
+        releaseSubscribe.resolve();
+        releaseRefetch.resolve();
+        await context.close();
+        await own.stop();
+      }
+    });
+
     test("a refused resubscription shows reload controls for the list and thread", async () => {
       const title = "A thread to reload";
       const created = await call("threads.create", { title, requestId: requestId() });
@@ -898,10 +1195,42 @@ for (const engine of engines) {
       }
     });
 
-    test("unknown threads show a readable error", async () => {
+    test("Back and Forward restore the New thread pane by its address", async () => {
+      const page = await ada.context().newPage();
+      try {
+        await page.goto(`${platform.url}${listPath}`);
+        const before = await documents(page);
+        await ui(page).getByRole("button", { name: "New thread" }).click();
+        await expect.poll(() => pathOf(page)).toBe(`${listPath}new`);
+        const input = ui(page).getByRole("textbox", { name: "Message" });
+        await input.fill("Return to this draft route.");
+        await input.press("Enter");
+        await rows(page).getByText("Return to this draft route.", { exact: true }).waitFor();
+        const threadPath = pathOf(page);
+        await page.goBack();
+        await ui(page).getByRole("heading", { name: "New thread", exact: true }).waitFor();
+        await expect.poll(() => pathOf(page)).toBe(`${listPath}new`);
+        await page.goBack();
+        await ui(page).getByText("Pick a thread or start a conversation.").waitFor();
+        await page.goForward();
+        await input.waitFor();
+        await page.goForward();
+        await expect.poll(() => pathOf(page)).toBe(threadPath);
+        await rows(page).getByText("Return to this draft route.", { exact: true }).waitFor();
+        expect(await documents(page)).toEqual(before);
+      } finally {
+        await page.close();
+      }
+    });
+
+    test("an unknown thread offers a link back instead of retrying", async () => {
       await ada.goto(`${platform.url}${listPath}t/not-a-thread`);
       await ui(ada).getByRole("alert").getByText("This thread couldn’t be found.").waitFor();
       expect(await ui(ada).getByRole("textbox", { name: "Message" }).count()).toBe(0);
+      expect(await ui(ada).getByRole("button", { name: "Try again" }).count()).toBe(0);
+      await finalShot(ada, "3-thread-not-found");
+      await ui(ada).getByRole("link", { name: "Back to threads" }).click();
+      await expect.poll(() => pathOf(ada)).toBe(listPath);
     });
   });
 }

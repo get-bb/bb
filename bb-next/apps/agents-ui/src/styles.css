@@ -289,6 +289,7 @@ h1 {
 .message-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  text-align: start;
   margin: 5px 0 0 32px;
   line-height: 1.6;
 }
@@ -305,9 +306,12 @@ h1 {
 }
 .error-box,
 .send-error,
-.older p,
+.page-error,
 .composer p {
   color: var(--error);
+}
+.error-box a {
+  color: var(--ink);
 }
 .composer {
   padding-block: 11px;
