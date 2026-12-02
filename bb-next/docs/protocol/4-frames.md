@@ -144,14 +144,22 @@ frame is in place, nothing the old one says or loads counts.
       }
     }
   ],
-  "path": "/thread/th_123"
+  "path": "/thread/th_123?tab=files#m_9"
 }
 ```
 
 - `workspaces` is every workspace this person has on this server, with, for each API the app may
   use there, the operations and topics that workspace has. That is how a frontend learns what is available
   without version numbers. In this slice the list has one entry.
-- `path` is where the app should start, taken from the shell's address.
+- `path` is where the app should start, taken from the shell's address: everything after
+  `/a/<app-id>`, its query and fragment included (`/thread/th_123?tab=files#m_9`).
+
+An app's address, in `init`, in `navigate` either way, is `/<path>`, with a `?query` and a
+`#fragment` if it has them, which the shell keeps as they are: in the address bar, in the
+history Back and Forward walk (a change of the fragment alone is a step too), and on a reload.
+The shell takes a `navigate` from the frame only if its `path` starts with one `/`, has no `\`
+or control character, and is at most 2,048 characters; it keeps it in plain form, as the browser
+reads it, so `/../x` is `/x` and the address always stays under `/a/<app-id>`.
 
 The shell asks for a frame's first token as it loads the frame, and gives it in `init` (a new one
 if that one has less than a minute left). If the platform cannot give one (it is down or

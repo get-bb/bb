@@ -151,6 +151,7 @@ try {
   if (error instanceof BbError) console.log(error.name, error.message); // "Forbidden", ...
 }
 bb.navigate("/sandbox"); // the shell's address follows
+bb.navigate("/thread/th_1?tab=files#m_9"); // a query and a fragment are kept too
 bb.onNavigate((path) => show(path)); // back and forward
 bb.setTitle("Hello");
 ```

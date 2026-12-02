@@ -105,13 +105,16 @@ export interface Session {
   /** The workspace this app was opened in. */
   readonly home: string;
   readonly workspaces: ReadonlyArray<Workspace>;
-  /** Where the app should start, from the shell's address. */
+  /** Where the app should start, from the shell's address: path, query and fragment. */
   readonly path: string;
   /** A client for one API, in the home workspace unless another is named. */
   api<A extends Api>(name: A["name"], options?: { workspace?: string }): Client<A>;
   /** Raw routes of an app (this one unless another is named), in the home workspace. */
   raw(appId?: string): Raw;
-  /** Tells the shell the app's route changed, so the address bar shows it. */
+  /**
+   * Tells the shell the app's route changed (`/path`, with a `?query` and `#fragment` if it has
+   * them), so the address bar shows it.
+   */
   navigate(path: string, options?: { replace?: boolean }): void;
   /** Runs `listener` when the person goes back or forward. Returns a function that stops it. */
   onNavigate(listener: (path: string) => void): () => void;

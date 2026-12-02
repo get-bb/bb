@@ -47,7 +47,7 @@ for (const engine of engines) {
       platform = await startPlatform({
         apps: appsDir(
           helloApp,
-          ...["leaver", "pictures", "hopper", "spy", "door", "loose"].map((name) =>
+          ...["leaver", "pictures", "hopper", "spy", "door", "loose", "router"].map((name) =>
             fixture("apps", name),
           ),
         ),
@@ -551,6 +551,51 @@ for (const engine of engines) {
       } finally {
         elsewhere.close();
       }
+      await page.close();
+    });
+
+    test("an app's address keeps its query and fragment: on load, as the app moves, and on Back", async () => {
+      const page = await ada.context().newPage();
+      const start = "/thread/th_1?tab=files#m_9";
+      await page.goto(`${platform.url}/a/router${start}`);
+      const frame = page.frameLocator("iframe.app-frame");
+      await expect.poll(() => frame.locator("#path").textContent()).toBe(start);
+      const address = () => {
+        const url = new URL(page.url());
+        return url.pathname + url.search + url.hash;
+      };
+      expect(address()).toBe(`/a/router${start}`);
+      const go = async (to: string) => {
+        await frame.getByLabel("Address").fill(to);
+        await frame.getByRole("button", { name: "Go" }).click();
+      };
+      await go("/p?q=2#h");
+      await expect.poll(address).toBe("/a/router/p?q=2#h");
+      // Only the fragment changes: still a step of its own.
+      await go("/p?q=2#other");
+      await expect.poll(address).toBe("/a/router/p?q=2#other");
+      await page.goBack();
+      await expect.poll(address).toBe("/a/router/p?q=2#h");
+      await expect.poll(() => frame.locator("#heard").textContent()).toBe("/p?q=2#h");
+      await page.goBack();
+      await expect.poll(address).toBe(`/a/router${start}`);
+      await expect.poll(() => frame.locator("#heard").textContent()).toBe(start);
+      await page.goForward();
+      await expect.poll(() => frame.locator("#heard").textContent()).toBe("/p?q=2#h");
+      // Checked as the path always was: not one, or one that would leave the app, changes
+      // nothing outside it.
+      for (const [to, expected] of [
+        ["nope?x=1", "/a/router/p?q=2#h"],
+        ["//elsewhere.example/x?y", "/a/router/p?q=2#h"],
+        ["/../../shell/me?x#y", "/a/router/shell/me?x#y"],
+      ] as const) {
+        await go(to);
+        await page.waitForTimeout(200);
+        expect(address(), to).toBe(expected);
+      }
+      // A reload keeps all of it.
+      await page.reload();
+      await expect.poll(() => frame.locator("#path").textContent()).toBe("/shell/me?x#y");
       await page.close();
     });
 

@@ -27,11 +27,20 @@ const linkInPath = (): Link | undefined => {
   }
 };
 
-/** The app and path an address shows (`/a/<app-id>/<path>`), or undefined for the members page. */
-export const appInPath = (pathname: string) => {
-  const match = /^\/a\/([a-z0-9-]+)(\/.*)?$/.exec(pathname);
-  return match === null ? undefined : { id: match[1]!, path: match[2] ?? "/" };
+/**
+ * The app and its own address an address shows (`/a/<app-id>/<path>?<query>#<fragment>`: the
+ * app's is `/<path>?<query>#<fragment>`), or undefined for the members page.
+ */
+export const appInPath = (address: string) => {
+  const url = new URL(address, "http://shell");
+  const match = /^\/a\/([a-z0-9-]+)(\/.*)?$/.exec(url.pathname);
+  return match === null
+    ? undefined
+    : { id: match[1]!, path: `${match[2] ?? "/"}${url.search}${url.hash}` };
 };
+
+/** Where the shell is: its path, query and fragment. */
+const here = () => location.pathname + location.search + location.hash;
 
 export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
@@ -154,14 +163,14 @@ function SignedOut({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
 
 function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   const [apps, setApps] = useState<AppInfo[]>([]);
-  const [location_, setLocation] = useState(() => location.pathname);
+  const [location_, setLocation] = useState(here);
 
   useEffect(() => {
     api.apps().then(
       ({ apps }) => setApps(apps),
       () => setApps([]),
     );
-    const onPop = () => setLocation(location.pathname);
+    const onPop = () => setLocation(here());
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
