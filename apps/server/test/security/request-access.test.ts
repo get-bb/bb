@@ -37,7 +37,7 @@ async function createHarness(appUrl?: string): Promise<Harness> {
   const harness = await createTestAppHarness(
     appUrl === undefined ? {} : { appUrl },
   );
-  setExperiments(harness.deps.db, { deviceSignIn: true });
+  setExperiments(harness.deps.db, { serverRoutes: true });
   setRequireSignIn(harness.deps.db, true);
   const staticDir = await mkdtemp(join(tmpdir(), "bb-access-shell-"));
   await writeFile(
@@ -400,7 +400,7 @@ describe("revoking", () => {
 
   it("cuts a signed-in browser off, including its open realtime socket", async () => {
     server = await startTestServer();
-    setExperiments(server.db, { deviceSignIn: true });
+    setExperiments(server.db, { serverRoutes: true });
     setRequireSignIn(server.db, true);
     const port = new URL(server.baseUrl).port;
     const mint = await fetch(`${server.baseUrl}/api/v1/access/pairings`, {
@@ -452,7 +452,7 @@ describe("revoking", () => {
 
   it("refuses an unauthenticated realtime socket from off the machine", async () => {
     server = await startTestServer();
-    setExperiments(server.db, { deviceSignIn: true });
+    setExperiments(server.db, { serverRoutes: true });
     setRequireSignIn(server.db, true);
     const port = new URL(server.baseUrl).port;
     const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`, {

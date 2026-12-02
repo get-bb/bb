@@ -82,7 +82,7 @@ async function deviceGet(
 describe("device-bound tokens", () => {
   it("refuses a device sign-in without a proof and binds the token to the proving key", async () => {
     server = await startTestServer();
-    setExperiments(server.db, { deviceSignIn: true });
+    setExperiments(server.db, { serverRoutes: true });
     setRequireSignIn(server.db, true);
     const url = `${server.baseUrl}/api/v1/access/pairings/redeem`;
     const unproven = await fetch(url, {
@@ -111,7 +111,7 @@ describe("device-bound tokens", () => {
 
   it("accepts a proof for a path with percent-encoded characters", async () => {
     server = await startTestServer();
-    setExperiments(server.db, { deviceSignIn: true });
+    setExperiments(server.db, { serverRoutes: true });
     setRequireSignIn(server.db, true);
     const signer = createNodeDpopSigner(generateDpopPrivateJwk());
     const { accessToken } = await pairDevice(server, signer);
@@ -125,7 +125,7 @@ describe("device-bound tokens", () => {
 
   it("makes a captured token useless without the device's key", async () => {
     server = await startTestServer();
-    setExperiments(server.db, { deviceSignIn: true });
+    setExperiments(server.db, { serverRoutes: true });
     setRequireSignIn(server.db, true);
     const signer = createNodeDpopSigner(generateDpopPrivateJwk());
     const attacker = createNodeDpopSigner(generateDpopPrivateJwk());
@@ -151,7 +151,7 @@ describe("device-bound tokens", () => {
 
   it("refuses a replayed proof", async () => {
     server = await startTestServer();
-    setExperiments(server.db, { deviceSignIn: true });
+    setExperiments(server.db, { serverRoutes: true });
     setRequireSignIn(server.db, true);
     const signer = createNodeDpopSigner(generateDpopPrivateJwk());
     const { accessToken } = await pairDevice(server, signer);
@@ -177,7 +177,7 @@ describe("device-bound tokens", () => {
 
   it("renews only with a proof from the same key", async () => {
     server = await startTestServer();
-    setExperiments(server.db, { deviceSignIn: true });
+    setExperiments(server.db, { serverRoutes: true });
     setRequireSignIn(server.db, true);
     const signer = createNodeDpopSigner(generateDpopPrivateJwk());
     const attacker = createNodeDpopSigner(generateDpopPrivateJwk());
@@ -214,7 +214,7 @@ describe("device-bound tokens", () => {
 
   it("opens /ws with a short ticket and a fresh proof, never with the ticket alone", async () => {
     server = await startTestServer();
-    setExperiments(server.db, { deviceSignIn: true });
+    setExperiments(server.db, { serverRoutes: true });
     setRequireSignIn(server.db, true);
     const signer = createNodeDpopSigner(generateDpopPrivateJwk());
     const { accessToken } = await pairDevice(server, signer);
@@ -262,7 +262,7 @@ describe("device-bound tokens", () => {
 
   it("gives the device's WebView a short cookie that dies with the device", async () => {
     server = await startTestServer();
-    setExperiments(server.db, { deviceSignIn: true });
+    setExperiments(server.db, { serverRoutes: true });
     setRequireSignIn(server.db, true);
     const signer = createNodeDpopSigner(generateDpopPrivateJwk());
     const { accessToken, credentialId } = await pairDevice(server, signer);

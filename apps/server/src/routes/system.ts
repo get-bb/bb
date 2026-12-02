@@ -16,13 +16,12 @@ import {
 } from "../request-access.js";
 import { serverAccessOverview } from "../services/machines/server-access.js";
 import { isSignInRequired } from "../services/access/require-sign-in.js";
-import { changeRequireSignIn } from "./access.js";
+import { turnSignInOffIfServerRoutesFlips } from "./access.js";
 import {
   getAppSettings,
   listRunningThreads,
   getAppKeybindingOverrides,
   getExperiments,
-  getRequireSignIn,
   getStoredFaviconColor,
   getStoredThemeId,
   hasActiveThreadAttention,
@@ -360,7 +359,9 @@ export function registerSystemRoutes(
           ? showUnhandledProviderEvents
           : diagnosticValue,
     });
-    setAppSettings(deps.db, updatedSettings);
+    turnSignInOffIfServerRoutesFlips(context, deps, () =>
+      setAppSettings(deps.db, updatedSettings),
+    );
     if (current.telemetryEnabled && !updatedSettings.telemetryEnabled) {
       deps.telemetry.capture({ name: "telemetry_disabled" });
     }
@@ -393,14 +394,9 @@ export function registerSystemRoutes(
   });
 
   put(routes.experiments, (context, payload) => {
-    if (
-      payload.deviceSignIn !== undefined &&
-      payload.deviceSignIn !== getExperiments(deps.db).deviceSignIn &&
-      getRequireSignIn(deps.db)
-    ) {
-      changeRequireSignIn(context, deps, false);
-    }
-    setExperiments(deps.db, payload);
+    turnSignInOffIfServerRoutesFlips(context, deps, () =>
+      setExperiments(deps.db, payload),
+    );
     deps.hub.notifySystem(["config-changed"]);
     return context.json(getExperiments(deps.db));
   });

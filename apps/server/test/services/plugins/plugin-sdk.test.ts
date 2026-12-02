@@ -1018,7 +1018,7 @@ describe("plugin bb.sdk against a running server", () => {
 
   it("tells rpc handlers which plugin called them and treats every other caller as a client", async () => {
     const server = await startTestServer();
-    setExperiments(server.db, { deviceSignIn: true });
+    setExperiments(server.db, { serverRoutes: true });
     setRequireSignIn(server.db, true);
     const workDir = await mkdtemp(join(tmpdir(), "bb-plugin-rpc-caller-"));
     try {

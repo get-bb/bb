@@ -1,7 +1,7 @@
-import { getExperiments, setRequireSignIn } from "@bb/db";
+import { getExperiments, getRequireSignIn, setRequireSignIn } from "@bb/db";
 import {
   ACCESS_CREDENTIAL_LABEL_MAX_LENGTH,
-  ACCESS_DEVICE_SIGN_IN_EXPERIMENT_DISABLED_ERROR_CODE,
+  ACCESS_SERVER_ROUTES_EXPERIMENT_DISABLED_ERROR_CODE,
   ACCESS_SIGN_IN_THIS_DEVICE_FIRST_ERROR_CODE,
   publicApiRoutes,
   typedRoutes,
@@ -150,8 +150,8 @@ function setAccessCookie(
   );
 }
 
-export const DEVICE_SIGN_IN_EXPERIMENT_DISABLED_MESSAGE =
-  'Device sign-in is off. Turn on the "Device sign-in" experiment in Settings → Experiments, or run bb settings experiment deviceSignIn true, then try again.';
+export const SERVER_ROUTES_EXPERIMENT_DISABLED_MESSAGE =
+  'Require sign-in needs the "Reach bb from other machines and devices" experiment. Turn it on in Settings → Experiments, or run bb settings experiment serverRoutes true, then try again.';
 
 export function changeRequireSignIn(
   context: RequestAccessReader,
@@ -169,11 +169,11 @@ export function changeRequireSignIn(
   if (access.kind !== "owner") {
     throw new ApiError(401, "unauthenticated", "Sign in to this bb first");
   }
-  if (enabled && !getExperiments(deps.db).deviceSignIn) {
+  if (enabled && !getExperiments(deps.db).serverRoutes) {
     throw new ApiError(
       409,
-      ACCESS_DEVICE_SIGN_IN_EXPERIMENT_DISABLED_ERROR_CODE,
-      DEVICE_SIGN_IN_EXPERIMENT_DISABLED_MESSAGE,
+      ACCESS_SERVER_ROUTES_EXPERIMENT_DISABLED_ERROR_CODE,
+      SERVER_ROUTES_EXPERIMENT_DISABLED_MESSAGE,
     );
   }
   if (enabled && access.via === "open") {
@@ -186,6 +186,23 @@ export function changeRequireSignIn(
   setRequireSignIn(deps.db, enabled);
   deps.hub.notifySystem(["config-changed"]);
   return { requireSignIn: isSignInRequired(deps.db) };
+}
+
+export function turnSignInOffIfServerRoutesFlips(
+  context: RequestAccessReader,
+  deps: AccessRouteDeps,
+  write: () => void,
+): void {
+  const before = getExperiments(deps.db).serverRoutes;
+  deps.db.transaction(() => {
+    write();
+    if (
+      getExperiments(deps.db).serverRoutes !== before &&
+      getRequireSignIn(deps.db)
+    ) {
+      changeRequireSignIn(context, deps, false);
+    }
+  });
 }
 
 function browserLabel(userAgent: string | undefined): string {

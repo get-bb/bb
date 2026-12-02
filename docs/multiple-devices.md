@@ -54,8 +54,8 @@ Settings → Machines → How devices reach this server (or run
 
 ### Local network
 
-With the **Reach machines over several routes** experiment (`serverRoutes`,
-on for early adopters), add **Local network** from **Add a route** in
+With the **Reach bb from other machines and devices** experiment
+(`serverRoutes`, on for early adopters), add **Local network** from **Add a route** in
 Settings → Machines → How devices reach this server (or run
 `bb server access add local-network`) and bb also listens on this
 computer's private LAN addresses, without a restart. Devices and machines on
@@ -90,14 +90,17 @@ access.
 
 ### Sign in
 
-Device sign-in is an experiment. Turn on **Device sign-in** in Settings →
-Experiments (or `bb settings experiment deviceSignIn true`) to add Settings →
-Devices. There, **Require sign-in** (or `bb access require-sign-in on|off`)
-decides whether other devices must sign in. Sign-in is enforced only while both
-are on. Both are off by default, and then bb works as it always has: anyone who
-can reach the server can use it, and a stale or foreign sign-in is ignored
-rather than refused. Turning the experiment off, or on again, also turns
-Require sign-in off, so the experiment alone never starts enforcing sign-in.
+Device sign-in is part of the **Reach bb from other machines and devices**
+experiment (`serverRoutes`), which is on for early adopters. Turn it on in
+Settings → Experiments (or `bb settings experiment serverRoutes true`) to add
+Settings → Devices. There, **Require sign-in** (or
+`bb access require-sign-in on|off`) decides whether other devices must sign in.
+Sign-in is enforced only while both are on. Require sign-in is off by default,
+and then bb works as it always has: anyone who can reach the server can use it,
+and a stale or foreign sign-in is ignored rather than refused. Turning the
+experiment off, or on again, also turns Require sign-in off, including when
+leaving early adopter changes it, so the experiment alone never starts
+enforcing sign-in.
 
 Turn it on before you open bb to a network. While it is on, every request needs
 a credential, including requests from the server machine itself. bb never

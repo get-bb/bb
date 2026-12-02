@@ -69,7 +69,6 @@ describe("experiments settings", () => {
         serverMove: true,
         performanceDiagnostics: false,
         pluginUpdates: false,
-        deviceSignIn: false,
         serverRoutes: true,
         inlineVisEmbedAssets: false,
       });

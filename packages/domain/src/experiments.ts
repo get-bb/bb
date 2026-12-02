@@ -5,7 +5,6 @@ export const experimentKeys = [
   "serverMove",
   "performanceDiagnostics",
   "pluginUpdates",
-  "deviceSignIn",
   "serverRoutes",
   "inlineVisEmbedAssets",
 ] as const;
@@ -26,7 +25,6 @@ export const defaultExperiments: Experiments = {
   serverMove: false,
   performanceDiagnostics: false,
   pluginUpdates: false,
-  deviceSignIn: false,
   serverRoutes: false,
   inlineVisEmbedAssets: false,
 };
@@ -36,7 +34,6 @@ export const earlyAdopterExperiments: Experiments = {
   serverMove: false,
   performanceDiagnostics: false,
   pluginUpdates: true,
-  deviceSignIn: false,
   serverRoutes: true,
   inlineVisEmbedAssets: true,
 };

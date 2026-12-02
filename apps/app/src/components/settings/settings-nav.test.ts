@@ -31,20 +31,20 @@ describe("resolveSettingsRoute", () => {
 describe("filterSettingsNavSections", () => {
   it.each([
     {
-      name: "hides Files without a daemon, helper access or file opener, and Devices without the Device sign-in experiment",
+      name: "hides Files without a daemon, helper access or file opener, and Devices without the serverRoutes experiment",
       hasDaemon: false,
       accessState: "unavailable",
       fileOpenerCount: 0,
-      deviceSignIn: false,
+      serverRoutes: false,
       showsFiles: false,
       showsDevices: false,
     },
     {
-      name: "shows Files when local helper access can be enabled, and Devices with the Device sign-in experiment",
+      name: "shows Files when local helper access can be enabled, and Devices with the serverRoutes experiment",
       hasDaemon: false,
       accessState: "permission-required",
       fileOpenerCount: 0,
-      deviceSignIn: true,
+      serverRoutes: true,
       showsFiles: true,
       showsDevices: true,
     },

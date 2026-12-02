@@ -225,13 +225,12 @@ gate a feature are documented with it: `serverMove` in `bb guide machines`,
 `compactExpiredCache` offers a Compact chip in the composer when an idle
 thread's prompt cache has expired and its context holds at least 100k tokens;
 see `bb guide thread-messaging` for `--compact-first`.
-`deviceSignIn` adds Settings → Devices and lets `bb access require-sign-in on`
-make every device other than the server machine sign in with a pairing code;
-see Sign in other devices in `bb guide machines`. It is not part of the early
-adopter set. Turning it off, or on again, also turns Require sign-in off.
 `serverRoutes` lets machines learn every available server access route and
-connect over the first one that answers; see Server access in
-`bb guide machines`. It defaults on for early adopters.
+connect over the first one that answers, and adds Settings → Devices, where
+`bb access require-sign-in on` makes every device other than the server machine
+sign in with a pairing code; see Server access and Sign in other devices in
+`bb guide machines`. It defaults on for early adopters. Turning it off, or on
+again, also turns Require sign-in off.
 `pluginUpdates` lists plugin updates on Settings → Updates with Update and
 Update all, and counts them in the sidebar updates badge; see `bb guide plugins`.
 `inlineVisEmbedAssets` embeds the images, media, scripts and stylesheets an

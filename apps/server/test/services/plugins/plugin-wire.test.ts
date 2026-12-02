@@ -254,7 +254,7 @@ describe("plugin wire surfaces (http/rpc dispatcher + realtime)", () => {
 
   beforeEach(async () => {
     harness = await createTestAppHarness({ devAppPort: 5173 });
-    setExperiments(harness.deps.db, { deviceSignIn: true });
+    setExperiments(harness.deps.db, { serverRoutes: true });
     setRequireSignIn(harness.deps.db, true);
     rootDir = await installWireFixture(harness);
     const entry = await harness.pluginService.installPath(rootDir);
@@ -1044,7 +1044,7 @@ describe("plugin WebSocket routes", () => {
 
   beforeEach(async () => {
     server = await startTestServer({ devAppPort: 5173 });
-    setExperiments(server.db, { deviceSignIn: true });
+    setExperiments(server.db, { serverRoutes: true });
     setRequireSignIn(server.db, true);
     rootDir = await installWireFixture(server);
     const entry = await server.pluginService.installPath(rootDir);

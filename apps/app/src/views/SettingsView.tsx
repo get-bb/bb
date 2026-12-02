@@ -1178,15 +1178,10 @@ const EXPERIMENT_DEFINITIONS: Record<
     description:
       "List plugins with updates on the Updates page, update them one by one or all at once, and count them in the sidebar updates badge.",
   },
-  deviceSignIn: {
-    label: "Device sign-in",
-    description:
-      "Adds Settings → Devices, where you can sign in other browsers, phones and computers and require them to sign in. Turning this off also turns off Require sign-in.",
-  },
   serverRoutes: {
-    label: "Reach machines over several routes",
+    label: "Reach bb from other machines and devices",
     description:
-      "Machines learn every route in Settings → Machines (such as bb connect, Tailscale, the local network or your own address) and connect over the highest one in your order that answers, moving to the next when it stops working. Lets you add a Local network route. Applies when each machine next connects.",
+      "Machines learn every route in Settings → Machines (such as bb connect, Tailscale, the local network or your own address) and connect over the highest one in your order that answers. Adds Settings → Devices, where you sign in other browsers, phones and computers and can require sign-in, which the Local network route needs. Turning this off also turns off Require sign-in.",
   },
   inlineVisEmbedAssets: {
     label: "Show images in remote inline visualizations",
@@ -1327,7 +1322,7 @@ export function SettingsView() {
   }
   if (
     activeSection === "devices" &&
-    systemConfigQuery.data?.experiments.deviceSignIn === false
+    systemConfigQuery.data?.experiments.serverRoutes === false
   ) {
     return <Navigate to={SETTINGS_ROUTE_PATH} replace />;
   }

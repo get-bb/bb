@@ -37,12 +37,12 @@ export function filterSettingsNavSections({
   hasDaemon,
   accessState,
   fileOpenerCount,
-  deviceSignIn,
+  serverRoutes,
 }: {
   hasDaemon: boolean;
   accessState: LocalHostDaemonAccessState;
   fileOpenerCount: number;
-  deviceSignIn: boolean;
+  serverRoutes: boolean;
 }): readonly SettingsNavSection[] {
   return SETTINGS_NAV_SECTIONS.filter((section) => {
     switch (section.id) {
@@ -51,7 +51,7 @@ export function filterSettingsNavSections({
           hasDaemon || accessState !== "unavailable" || fileOpenerCount > 0
         );
       case "devices":
-        return deviceSignIn;
+        return serverRoutes;
       default:
         return true;
     }
@@ -102,8 +102,8 @@ export function useSettingsNavSections(
 ): readonly SettingsNavSection[] {
   const { hasDaemon } = useHostDaemon();
   const { accessState } = useLocalHostDaemonAccess();
-  const deviceSignIn =
-    useSystemConfig().data?.experiments.deviceSignIn ?? false;
+  const serverRoutes =
+    useSystemConfig().data?.experiments.serverRoutes ?? false;
 
   return useMemo(
     () =>
@@ -111,9 +111,9 @@ export function useSettingsNavSections(
         hasDaemon,
         accessState,
         fileOpenerCount: fileOpeners.length,
-        deviceSignIn,
+        serverRoutes,
       }),
-    [accessState, deviceSignIn, fileOpeners.length, hasDaemon],
+    [accessState, serverRoutes, fileOpeners.length, hasDaemon],
   );
 }
 

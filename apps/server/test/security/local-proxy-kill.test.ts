@@ -86,7 +86,7 @@ function get(
 
 async function startSignInRequiredServer(): Promise<RunningTestServer> {
   const started = await startTestServer();
-  setExperiments(started.db, { deviceSignIn: true });
+  setExperiments(started.db, { serverRoutes: true });
   setRequireSignIn(started.db, true);
   return started;
 }

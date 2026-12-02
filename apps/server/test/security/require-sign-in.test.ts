@@ -82,12 +82,12 @@ function cookieFrom(response: Response): string {
   return header.split(";", 1)[0]!;
 }
 
-function enableDeviceSignIn(target: Harness): void {
-  setExperiments(target.harness.deps.db, { deviceSignIn: true });
+function enableServerRoutes(target: Harness): void {
+  setExperiments(target.harness.deps.db, { serverRoutes: true });
 }
 
 function requireSignIn(target: Harness): void {
-  enableDeviceSignIn(target);
+  enableServerRoutes(target);
   setRequireSignIn(target.harness.deps.db, true);
 }
 
@@ -98,7 +98,7 @@ function staleCookie(target: Harness): string {
 describe("sign-in optional (the default)", () => {
   it("lets every client in as before: LAN browsers, old mobile builds and plugins' raw loopback calls", async () => {
     const target = await createHarness();
-    expect(getExperiments(target.harness.deps.db).deviceSignIn).toBe(false);
+    expect(getExperiments(target.harness.deps.db).serverRoutes).toBe(false);
     expect(getRequireSignIn(target.harness.deps.db)).toBe(false);
 
     const oldMobileProbe = await send(target, "/api/v1/system/config");
@@ -140,14 +140,14 @@ describe("sign-in optional (the default)", () => {
     setExperiments(db, { serverRoutes: true });
     setAppSettings(db, { ...getAppSettings(db), localNetworkEnabled: true });
     expect(isLocalNetworkOn({ db })).toBe(false);
-    enableDeviceSignIn(target);
+    enableServerRoutes(target);
     expect(isLocalNetworkOn({ db })).toBe(false);
     setRequireSignIn(db, true);
     expect(isLocalNetworkOn({ db })).toBe(true);
   });
 
   it.each([
-    ["the Device sign-in experiment alone", enableDeviceSignIn],
+    ["the serverRoutes experiment alone", enableServerRoutes],
     [
       "a stored Require sign-in without the experiment",
       (target: Harness) => setRequireSignIn(target.harness.deps.db, true),
@@ -189,7 +189,7 @@ describe("sign-in required", () => {
 describe("turning sign-in on", () => {
   it("lets a browser that signed in with a pairing code turn it on and keep working", async () => {
     const target = await createHarness();
-    enableDeviceSignIn(target);
+    enableServerRoutes(target);
     const origin = `http://${LAN_HOST}`;
     const pairing = await send(target, "/api/v1/access/pairings", {
       method: "POST",
@@ -216,7 +216,7 @@ describe("turning sign-in on", () => {
     expect((await send(target, "/api/v1/projects")).status).toBe(401);
   });
 
-  it("refuses while the Device sign-in experiment is off, without signing the browser in", async () => {
+  it("refuses while the serverRoutes experiment is off, without signing the browser in", async () => {
     const target = await createHarness();
     const response = await send(target, "/api/v1/access/require-sign-in", {
       method: "PUT",
@@ -225,7 +225,7 @@ describe("turning sign-in on", () => {
     });
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({
-      code: "device_sign_in_experiment_disabled",
+      code: "server_routes_experiment_disabled",
     });
     expect(response.headers.get("set-cookie")).toBeNull();
     expect(getRequireSignIn(target.harness.deps.db)).toBe(false);
@@ -238,7 +238,7 @@ describe("turning sign-in on", () => {
     "refuses %s that isn't signed in, without signing it in or turning sign-in on",
     async (_label, headers: Record<string, string>) => {
       const target = await createHarness();
-      enableDeviceSignIn(target);
+      enableServerRoutes(target);
       const response = await send(target, "/api/v1/access/require-sign-in", {
         method: "PUT",
         headers,
@@ -256,7 +256,7 @@ describe("turning sign-in on", () => {
 
   it("lets the server machine's local token switch it either way without a cookie", async () => {
     const target = await createHarness();
-    enableDeviceSignIn(target);
+    enableServerRoutes(target);
     const authorization = await localAuthorization(
       target.harness.config.dataDir,
     );
@@ -275,7 +275,7 @@ describe("turning sign-in on", () => {
 
   it("keeps machines from changing it", async () => {
     const target = await createHarness();
-    enableDeviceSignIn(target);
+    enableServerRoutes(target);
     const response = await send(target, "/api/v1/access/require-sign-in", {
       method: "PUT",
       headers: {
@@ -288,7 +288,7 @@ describe("turning sign-in on", () => {
   });
 });
 
-describe("turning the Device sign-in experiment off", () => {
+describe("turning the serverRoutes experiment off", () => {
   it("turns sign-in off too, so turning the experiment back on enforces nothing", async () => {
     const target = await createHarness();
     requireSignIn(target);
@@ -296,15 +296,38 @@ describe("turning the Device sign-in experiment off", () => {
       target.harness.config.dataDir,
     );
     expect((await send(target, "/api/v1/projects")).status).toBe(401);
-    for (const deviceSignIn of [false, true]) {
+    for (const serverRoutes of [false, true]) {
       const response = await send(target, "/api/v1/settings/experiments", {
         peer: "127.0.0.1",
         method: "PUT",
         headers: { authorization },
-        body: { deviceSignIn },
+        body: { serverRoutes },
       });
       expect(response.status).toBe(200);
       expect(getRequireSignIn(target.harness.deps.db)).toBe(false);
+      expect((await send(target, "/api/v1/projects")).status).toBe(200);
+    }
+  });
+
+  it("turns sign-in off when leaving early adopter turns the experiment off", async () => {
+    const target = await createHarness();
+    const { db } = target.harness.deps;
+    setAppSettings(db, { ...getAppSettings(db), earlyAdopter: true });
+    setRequireSignIn(db, true);
+    const authorization = await localAuthorization(
+      target.harness.config.dataDir,
+    );
+    expect((await send(target, "/api/v1/projects")).status).toBe(401);
+    for (const earlyAdopter of [false, true]) {
+      const response = await send(target, "/api/v1/settings/general", {
+        peer: "127.0.0.1",
+        method: "PUT",
+        headers: { authorization },
+        body: { ...getAppSettings(db), earlyAdopter },
+      });
+      expect(response.status).toBe(200);
+      expect(getExperiments(db).serverRoutes).toBe(earlyAdopter);
+      expect(getRequireSignIn(db)).toBe(false);
       expect((await send(target, "/api/v1/projects")).status).toBe(200);
     }
   });
@@ -317,10 +340,10 @@ describe("turning the Device sign-in experiment off", () => {
       headers: {
         authorization: `Bearer ${createTestDaemonHostKey({ hostId: "host-1" })}`,
       },
-      body: { deviceSignIn: false },
+      body: { serverRoutes: false },
     });
     expect(response.status).toBe(403);
-    expect(getExperiments(target.harness.deps.db).deviceSignIn).toBe(true);
+    expect(getExperiments(target.harness.deps.db).serverRoutes).toBe(true);
     expect((await send(target, "/api/v1/projects")).status).toBe(401);
   });
 });

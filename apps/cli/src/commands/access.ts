@@ -200,7 +200,7 @@ export function registerAccessCommands(
   access
     .command("require-sign-in [state]")
     .description(
-      "Show, or turn on or off, whether every device other than the server machine must sign in (on|off). Turning it on needs the Device sign-in experiment (bb settings experiment deviceSignIn true), and signs a CLI that isn't signed in in first",
+      "Show, or turn on or off, whether every device other than the server machine must sign in (on|off). Turning it on needs the serverRoutes experiment (bb settings experiment serverRoutes true), and signs a CLI that isn't signed in in first",
     )
     .option("--json", "Print machine-readable JSON output")
     .action(
