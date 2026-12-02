@@ -14,8 +14,6 @@
 
 @custom-variant dark (&:is(.dark, .dark *));
 @custom-variant light (&:not(.dark, .dark *));
-/* Window Controls Overlay: active when Electron exposes native titlebar control geometry. */
-@custom-variant wco (&:is(.wco, .wco *));
 
 /* Secondary hovering pointers reveal sidebar actions on touch-primary devices. */
 @custom-variant any-hover {
@@ -120,7 +118,6 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(do-code-
   --workspace-controls-top: 0px;
   --workspace-controls-left: calc(env(safe-area-inset-left) + 0.75rem);
   --workspace-controls-right: calc(env(safe-area-inset-right) + 0.75rem);
-  --workspace-native-controls-inset: 0px;
   --workspace-titlebar-control-size: 1.75rem;
   --workspace-titlebar-control-gap: 0.75rem;
   --workspace-titlebar-scroll-fade-height: 2rem;
@@ -143,19 +140,6 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(do-code-
     --app-scrollbar-thumb: rgb(255 255 255 / 8%);
     --app-scrollbar-thumb-hover: rgb(255 255 255 / 12%);
   }
-}
-
-.wco {
-  --native-titlebar-height: env(titlebar-area-height, 0px);
-  --workspace-topbar-height: max(40px, env(titlebar-area-height, 52px));
-  --workspace-controls-top: env(titlebar-area-y, 0px);
-  --workspace-controls-left: calc(env(titlebar-area-x, 0px) + 0.75rem);
-  --workspace-controls-right: calc(
-    100vw - env(titlebar-area-width, 100vw) - env(titlebar-area-x, 0px) + 0.75rem
-  );
-  --workspace-native-controls-inset: calc(
-    100vw - env(titlebar-area-width, 100vw) - env(titlebar-area-x, 0px) + 0.75rem
-  );
 }
 
 /* The font tokens are declared outside the inline theme so utilities reference
@@ -1600,29 +1584,6 @@ code {
 :root {
   --diffs-font-family: var(--font-mono);
   --diffs-header-font-family: var(--font-sans);
-}
-
-/* Window drag region (frameless titlebar) */
-.drag-region {
-  -webkit-app-region: drag;
-}
-
-/* Electron 44 inherits app-region. Reset children to the initial value so they
-   do not add drag rectangles over fixed controls. Explicit `none` is treated
-   as `no-drag` and breaks titlebar dragging; `initial` emits no rectangle.
-   The base layer lets explicit drag/no-drag utilities take precedence. */
-@layer base {
-  .drag-region > * {
-    -webkit-app-region: initial;
-  }
-}
-
-.drag-region button,
-.drag-region input,
-.drag-region textarea,
-.drag-region select,
-.drag-region a {
-  -webkit-app-region: no-drag;
 }
 
 /* Scrollbar styling */

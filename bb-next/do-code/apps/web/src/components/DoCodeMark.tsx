@@ -1,7 +1,7 @@
 import type { SVGProps } from "react";
 
 // Do Code's mark: "DC" in a rounded square, in the colour of the text around it. `public/`
-// holds the same mark as the favicons.
+// holds the same mark (mark.svg).
 export function DoCodeMark(props: SVGProps<SVGSVGElement>) {
   return (
     <svg

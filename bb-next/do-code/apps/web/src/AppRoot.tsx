@@ -11,11 +11,7 @@ import { appAtomRegistry, AppAtomRegistryProvider } from "./rpc/atomRegistry";
 import type { AppRouter } from "./router";
 import { useRenderedAppearance } from "./hooks/useTheme";
 
-/**
- * The Electron browser host intentionally sits outside the router so its
- * webviews survive route transitions, but it must share the same atom registry
- * as routed UI.
- */
+/** The app: the router, inside Astryx's theme and the one atom registry. */
 export function AppRoot({ router }: { readonly router: AppRouter }) {
   useEffect(
     () =>

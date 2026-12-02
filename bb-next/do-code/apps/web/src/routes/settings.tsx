@@ -59,7 +59,7 @@ function SettingsContentLayout() {
   return (
     <ShellMain className="isolate">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <WorkspacePageHeader electron={false}>
+        <WorkspacePageHeader>
           <div className="flex w-full items-center gap-3">
             <SettingsBreadcrumb pathname={location.pathname} />
             {location.pathname === "/settings/general" ? (

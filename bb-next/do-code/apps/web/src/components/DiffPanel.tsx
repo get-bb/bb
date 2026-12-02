@@ -534,7 +534,7 @@ export default function DiffPanel({
     <Toolbar
       label="Diff"
       size="sm"
-      className="w-full min-w-0 [-webkit-app-region:no-drag]"
+      className="w-full min-w-0"
       startContent={
         <div className={cn("flex min-w-0 items-center gap-2", mode === "embedded" && "-ms-2")}>
           <DropdownMenu

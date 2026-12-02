@@ -18,7 +18,6 @@ import { ConfirmDialogHost } from "../components/ConfirmDialogHost";
 import { FirstRunGate } from "../components/onboarding/FirstRunGate";
 import { HiddenPause } from "../components/docode/HiddenPause"; // do-code
 import { ThreadNotificationCoordinator } from "../components/ThreadNotificationCoordinator";
-import { PushNotificationCoordinator } from "../components/docode/PushNotifications"; // do-code
 import { ReopenClosedViewShortcut } from "../components/ReopenClosedViewShortcut";
 import { ThemeEditorHost } from "../components/settings/ThemeEditorHost";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
@@ -84,8 +83,6 @@ function RootRouteView() {
         {/* do-code: a mention, or a direct message, while not looking at its place. */}
         {/* do-code: a page hidden for a while lets go of its connection (HiddenPause.tsx). */}
         <HiddenPause />
-        {/* do-code: this browser's push subscription, and a tap on a notification. */}
-        <PushNotificationCoordinator />
         <ReopenClosedViewShortcut />
         <ConfirmDialogHost />
         <CustomSnoozeDialogHost />

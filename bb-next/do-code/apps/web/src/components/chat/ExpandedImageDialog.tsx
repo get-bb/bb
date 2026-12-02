@@ -169,7 +169,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
       maxHeight="92vh"
       padding={0}
       aria-label={`Expanded ${mediaLabel} preview`}
-      className="expanded-media-dialog h-[92vh] overflow-visible border-0 bg-transparent shadow-none [--media-width:92vw] [--media-height:min(calc((100vh-var(--native-titlebar-height,0px))*0.86),calc(100vh-var(--native-titlebar-height,0px)-160px))] sm:[--media-width:calc(92vw-96px)]"
+      className="expanded-media-dialog h-[92vh] overflow-visible border-0 bg-transparent shadow-none [--media-width:92vw] [--media-height:min(calc(100vh*0.86),calc(100vh-160px))] sm:[--media-width:calc(92vw-96px)]"
       onKeyDown={onKeyDown}
     >
       <div

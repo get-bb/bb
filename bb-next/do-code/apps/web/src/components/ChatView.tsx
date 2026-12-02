@@ -5024,7 +5024,7 @@ export default function ChatView(props: ChatViewProps) {
       // do-code: inside the header, so from its top: --workspace-controls-top is the window's
       // offset for the fixed controls, and here it dropped the button a shell gap below the
       // title and the other header icons.
-      className="absolute top-0 right-[calc(env(safe-area-inset-right)+0.75rem)] z-50 flex h-[var(--workspace-topbar-height)] items-center [-webkit-app-region:no-drag]"
+      className="absolute top-0 right-[calc(env(safe-area-inset-right)+0.75rem)] z-50 flex h-[var(--workspace-topbar-height)] items-center"
       data-workspace-titlebar-controls
     >
       <PanelLayoutControls
@@ -5038,7 +5038,7 @@ export default function ChatView(props: ChatViewProps) {
   const panelLayoutControls = (
     <div
       className={cn(
-        "pointer-events-none fixed top-[var(--workspace-controls-top)] right-[var(--workspace-controls-right)] z-50 mr-px flex h-[var(--workspace-topbar-height)] items-center gap-1 [-webkit-app-region:no-drag]",
+        "pointer-events-none fixed top-[var(--workspace-controls-top)] right-[var(--workspace-controls-right)] z-50 mr-px flex h-[var(--workspace-topbar-height)] items-center gap-1",
       )}
       data-workspace-titlebar-controls
     >

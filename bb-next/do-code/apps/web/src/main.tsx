@@ -8,11 +8,8 @@ import "./index.css";
 import { getRouter } from "./router";
 import { AppRoot } from "./AppRoot";
 import { clearChunkReloadGuard, reloadOnceForChunkLoadError } from "./lib/chunkReloadGuard";
-import { healIosStandaloneViewport } from "./lib/iosStandaloneViewport";
 
 const router = getRouter(createBrowserHistory());
-
-healIosStandaloneViewport();
 
 // A failed split-chunk fetch usually means the hashed assets went stale under
 // a deploy; one guarded reload picks up the fresh index.html.

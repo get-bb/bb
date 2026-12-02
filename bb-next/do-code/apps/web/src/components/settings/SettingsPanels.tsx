@@ -9,7 +9,6 @@ import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { NotificationSettings } from "./NotificationSettings";
-import { PushNotificationSettings } from "../docode/PushNotifications"; // do-code
 import { ArchiveIcon, ArchiveX } from "~/lib/icons";
 import { useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -1163,8 +1162,6 @@ export function GeneralSettingsPanel() {
 
       <SettingsSection id="behavior" title="Behavior">
         <NotificationSettings />
-        {/* do-code: notifications with the app closed. */}
-        <PushNotificationSettings />
         <SettingsRow
           {...searchableSetting("in-app-notifications")}
           description="Show a toast when another thread finishes, fails, or needs input or approval, while this app has focus."

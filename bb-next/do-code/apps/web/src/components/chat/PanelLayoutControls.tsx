@@ -49,7 +49,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
 }: PanelLayoutControlsProps) {
   return (
     <div
-      className="flex h-full shrink-0 items-center gap-1 [-webkit-app-region:no-drag]"
+      className="flex h-full shrink-0 items-center gap-1"
       data-panel-layout-controls
     >
       {showThreadPanelControl ? (
@@ -64,7 +64,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
           onPressedChange={onToggleThreadPanel}
           // The floating card's popover keeps itself open when this toggle is pressed.
           data-thread-panel-toggle
-          className="shrink-0 [-webkit-app-region:no-drag]"
+          className="shrink-0"
         />
       ) : null}
       {/* do-code: the terminal drawer and the right panel (diff, files, preview) are a
@@ -80,7 +80,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
           onPressedChange={onToggleTerminal}
           onPointerEnter={preloadThreadTerminal}
           onFocus={preloadThreadTerminal}
-          className="shrink-0 [-webkit-app-region:no-drag]"
+          className="shrink-0"
         />
       ) : null}
       {showRightPanelControl && rightPanelAvailable ? (
@@ -97,7 +97,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
           isPressed={rightPanelOpen}
           onPressedChange={onToggleRightPanel}
           data-right-panel-toggle
-          className="shrink-0 [-webkit-app-region:no-drag]"
+          className="shrink-0"
         />
       ) : null}
     </div>
@@ -121,7 +121,7 @@ export const RightPanelMaximizeControl = memo(function RightPanelMaximizeControl
       size="sm"
       isPressed={maximized}
       onPressedChange={onToggle}
-      className="shrink-0 [-webkit-app-region:no-drag]"
+      className="shrink-0"
     />
   );
 });

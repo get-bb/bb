@@ -165,15 +165,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/general",
     searchTerms: ["notification sound alert completion input approval desktop"],
   },
-  // do-code: notifications with the app closed (doCodePush.ts).
-  {
-    id: "push-notifications",
-    title: "Push notifications",
-    to: "/settings/general",
-    searchTerms: [
-      "notification push phone mobile home screen install closed completion input approval",
-    ],
-  },
   {
     id: "in-app-notifications",
     title: "In-app notifications",

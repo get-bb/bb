@@ -156,7 +156,6 @@ vi.mock(import("../state/environments"), async (original) => ({
 vi.mock(import("../threadNotifications"), async (original) => ({
   ...(await original()),
   playNotificationSound: state.sound,
-  setNotificationBadge: vi.fn(),
 }));
 vi.mock(import("~/toasts"), async (original) => {
   const actual = await original();
@@ -341,19 +340,6 @@ describe("thread notifications", () => {
     expect(state.sound).toHaveBeenCalledWith("completion", expect.any(Function));
     expect(state.add).toHaveBeenCalledTimes(1);
     expect(state.notification).not.toHaveBeenCalled();
-  });
-
-  // do-code: the server's push is on its way for the same thing.
-  it("leaves the system alert to the server's push where push notifications are on in this browser", async () => {
-    await using app = setup();
-    state.mode = "notifications-and-sound";
-    state.focused = false;
-    localStorage.setItem("do-code:push", "on");
-    using _push = { [Symbol.dispose]: () => localStorage.removeItem("do-code:push") };
-    await app.render();
-    await app.complete();
-    expect(state.notification).not.toHaveBeenCalled();
-    expect(state.sound).toHaveBeenCalledTimes(1);
   });
 
   it("keeps system alerts when the app is in the background", async () => {

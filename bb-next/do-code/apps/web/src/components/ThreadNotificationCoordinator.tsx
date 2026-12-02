@@ -1,6 +1,5 @@
 import type { EnvironmentThreadShell } from "~/model/state/models";
 import { notifiesOf, peopleState } from "./docode/people/store"; // do-code
-import { pushRemembered } from "../doCodePushFlag"; // do-code
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import type { ThreadId } from "@do-code/shared/types";
@@ -19,7 +18,6 @@ import {
   hasDesktopNotifications,
   hasNotificationSound,
   playNotificationSound,
-  setNotificationBadge,
   threadNotificationTag,
   unlockNotificationAudio,
 } from "../threadNotifications";
@@ -35,14 +33,12 @@ export function ThreadNotificationCoordinator() {
   const onNotification = (notification: Notification) => {
     pending.current.get(notification.tag)?.notification.close();
     pending.current.set(notification.tag, { notification });
-    setNotificationBadge(pending.current.size);
   };
 
   useEffect(() => {
     const clear = () => {
       for (const { notification } of pending.current.values()) notification.close();
       pending.current.clear();
-      setNotificationBadge(0);
     };
     clear();
     if (!hasDesktopNotifications(mode)) return;
@@ -185,10 +181,7 @@ function ThreadNotifications({
         !hasDesktopNotifications(mode) ||
         (document.visibilityState === "visible" && document.hasFocus()) ||
         typeof Notification === "undefined" ||
-        Notification.permission !== "granted" ||
-        // do-code: with push notifications on in this browser the server's is on its way
-        // for the same thing; this one would be a second.
-        pushRemembered()
+        Notification.permission !== "granted"
       )
         continue;
       try {

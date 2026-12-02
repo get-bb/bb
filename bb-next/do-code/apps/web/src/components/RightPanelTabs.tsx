@@ -581,7 +581,6 @@ function RightPanelTab(
     previewUrl: string | null;
     previewCapturedUrl: string | null;
     theme: "light" | "dark";
-    ownsDesktopTitleBar: boolean;
   },
 ) {
   const { surface, title, onActivate, onClose, onAuxClick, onContextMenu } = props;
@@ -630,7 +629,6 @@ function RightPanelTab(
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn(
         "cursor-pointer group/tab flex h-6 max-w-36 shrink-0 items-center gap-0.5 rounded-md pr-2 pl-1.5 text-xs",
-        props.ownsDesktopTitleBar && "[-webkit-app-region:no-drag]",
         props.active
           ? "bg-accent text-foreground"
           : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
@@ -934,12 +932,10 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
                     previewUrl={favicon.url}
                     previewCapturedUrl={favicon.capturedUrl}
                     theme={resolvedTheme}
-                    ownsDesktopTitleBar={false}
                     onActivate={onActivateTab}
                     onClose={onCloseTab}
                     onAuxClick={onTabAuxClick}
-                    onContextMenu={onTabContextMenu}
-                  />
+                    onContextMenu={onTabContextMenu} />
                 );
               })}
             </SortableTabList>
@@ -1009,7 +1005,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
         ) : null}
         {tabScrollState.hasOverflow ? (
           <div
-            className="flex shrink-0 items-center gap-0.5 [-webkit-app-region:no-drag]"
+            className="flex shrink-0 items-center gap-0.5"
             role="group"
             aria-label="Scroll panel tabs"
           >
