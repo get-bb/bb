@@ -156,7 +156,6 @@ interface MarkdownPreviewProps {
   allowHtml?: boolean;
   className?: string;
   content: string;
-  sourcePrefix?: string;
   imagePolicy?: MarkdownImagePolicy;
   incrementalBlocks?: boolean;
   tableLayout?: "breakout" | "contained";
@@ -194,7 +193,6 @@ interface BuildMarkdownComponentsArgs {
 
 interface MarkdownRenderOptions {
   imagePolicy: MarkdownImagePolicy;
-  imageSourceOffset: number;
   linkRouting: MarkdownLinkRouting | undefined;
   localImageSources: ReadonlySet<string>;
   preferredTheme: Theme;
@@ -299,7 +297,6 @@ interface MarkdownInlineCodeFileLinkProps {
 }
 
 interface MarkdownCodeRendererProps extends MarkdownCodeProps {
-  codeFenceSourceOffset: number;
   imagePolicy: MarkdownImagePolicy;
   linkRouting?: MarkdownLinkRouting;
   preferredTheme: Theme;
@@ -526,7 +523,6 @@ const areMarkdownPreviewPropsEqual: MarkdownPreviewPropsEqual = (
   (previous.allowHtml ?? false) === (next.allowHtml ?? false) &&
   previous.className === next.className &&
   previous.content === next.content &&
-  (previous.sourcePrefix ?? "") === (next.sourcePrefix ?? "") &&
   (previous.imagePolicy ?? "render") === (next.imagePolicy ?? "render") &&
   (previous.incrementalBlocks ?? false) === (next.incrementalBlocks ?? false) &&
   previous.urlTransform === next.urlTransform &&
@@ -895,7 +891,6 @@ function MarkdownCodeBlock({
 function MarkdownCode({
   className: codeClassName,
   children,
-  codeFenceSourceOffset,
   imagePolicy,
   linkRouting,
   node: _node,
@@ -926,7 +921,7 @@ function MarkdownCode({
         closed={codeFenceClosed === "true"}
         code={codeText}
         language={language}
-        offset={codeFenceSourceOffset + Number(codeFenceOffset)}
+        offset={Number(codeFenceOffset)}
         original={original}
       />
     );
@@ -1492,17 +1487,11 @@ function MarkdownLink(props: MarkdownAnchorProps) {
 }
 
 function MarkdownCodeRenderer(props: MarkdownCodeProps) {
-  const {
-    imagePolicy,
-    imageSourceOffset,
-    linkRouting,
-    preferredTheme,
-    rewriteLocalhostLinks,
-  } = useMarkdownRenderOptions();
+  const { imagePolicy, linkRouting, preferredTheme, rewriteLocalhostLinks } =
+    useMarkdownRenderOptions();
   return (
     <MarkdownCode
       {...props}
-      codeFenceSourceOffset={imageSourceOffset}
       imagePolicy={imagePolicy}
       linkRouting={linkRouting}
       preferredTheme={preferredTheme}
@@ -1519,12 +1508,8 @@ function MarkdownImage({
   "data-markdown-image-offset": pieceOffset,
   ...imageAttributes
 }: MarkdownImageProps) {
-  const {
-    imagePolicy,
-    imageSourceOffset,
-    localImageSources,
-    setExpandedImage,
-  } = useMarkdownRenderOptions();
+  const { imagePolicy, localImageSources, setExpandedImage } =
+    useMarkdownRenderOptions();
   if (imagePolicy === "alt-text") {
     return (
       <span data-markdown-image-fallback="">
@@ -1537,11 +1522,7 @@ function MarkdownImage({
     <MarkdownRenderedImage
       alt={alt}
       isLocalImage={typeof src === "string" && localImageSources.has(src)}
-      sourceOffset={
-        sourceOffset === undefined
-          ? undefined
-          : imageSourceOffset + sourceOffset
-      }
+      sourceOffset={sourceOffset}
       imageAttributes={imageAttributes}
       setExpandedImage={setExpandedImage}
       src={src}
@@ -1888,7 +1869,6 @@ function MarkdownPreviewComponent({
   allowHtml = false,
   className,
   content,
-  sourcePrefix = "",
   imagePolicy = "render",
   incrementalBlocks = false,
   tableLayout = "breakout",
@@ -1910,12 +1890,6 @@ function MarkdownPreviewComponent({
   const localImageRouting = linkRouting?.localImage;
   const normalizeLocalFileLinks =
     localFileRouting !== undefined || localImageRouting !== undefined;
-  const imageSourceOffset = useMemo(() => {
-    const prefix = normalizeLocalFileLinks
-      ? normalizeLocalFileMarkdownLinks(sourcePrefix)
-      : sourcePrefix;
-    return normalizeMathFences(splitMarkdownFrontmatter(prefix).body).length;
-  }, [sourcePrefix, normalizeLocalFileLinks]);
   const promptMentionSubstitution = useMemo(
     () =>
       promptMentions
@@ -1998,7 +1972,6 @@ function MarkdownPreviewComponent({
   const markdownRenderOptions = useMemo<MarkdownRenderOptions>(
     () => ({
       imagePolicy,
-      imageSourceOffset,
       linkRouting,
       localImageSources,
       preferredTheme,
@@ -2008,7 +1981,6 @@ function MarkdownPreviewComponent({
     }),
     [
       imagePolicy,
-      imageSourceOffset,
       linkRouting,
       localImageSources,
       preferredTheme,
