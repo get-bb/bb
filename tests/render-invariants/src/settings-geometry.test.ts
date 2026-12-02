@@ -297,6 +297,27 @@ describe("settings geometry while data loads", () => {
         expect(await boxOf(page, domain)).toEqual(pending);
       });
     });
+
+    it(`shows provider CLIs as checking, not empty, while machines load at ${width}`, async () => {
+      await inContext(options, async (page) => {
+        const hold = await holdResponses(page, /\/api\/v1\/hosts\?/u);
+        await page.goto(`${harness.serverUrl}/settings/updates`);
+        await page.waitForSelector("[data-updates-summary]", {
+          timeout: SETTLE_TIMEOUT_MS,
+        });
+        expect(await page.getByText("No machines available.").count()).toBe(0);
+        const domain = '[data-updates-domain="provider-clis"]';
+        const pending = await boxOf(page, domain);
+
+        hold.release();
+        await expect
+          .poll(() => page.locator(domain).textContent(), {
+            timeout: SETTLE_TIMEOUT_MS,
+          })
+          .not.toContain("Checking");
+        expect(await boxOf(page, domain)).toEqual(pending);
+      });
+    });
   }
 
   it("keeps the pending plugin header static and in place while the plugin loads", async () => {
