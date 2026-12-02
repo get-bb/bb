@@ -6,7 +6,14 @@
 // no request to an old address, no read of browser storage. `pnpm --filter @do-code/web
 // test:frame` (it builds the app first); screenshots with BB_NEXT_WEB_SHOTS=1 (Chromium) to
 // /tmp/bbn-join-*.png.
-import type { Browser, BrowserContext, ConsoleMessage, Frame, Locator, Page } from "playwright-core";
+import type {
+  Browser,
+  BrowserContext,
+  ConsoleMessage,
+  Frame,
+  Locator,
+  Page,
+} from "playwright-core";
 import { afterAll, describe, expect, test } from "vite-plus/test";
 
 import { backendPid, doCodeApp } from "../../../../../apps/do-code/test/backend.ts";
@@ -84,7 +91,13 @@ const pressUntil = async (button: Locator, done: Locator) => {
   for (let tries = 0; tries < 10; tries++) {
     if (await done.isVisible()) return;
     await button.click({ timeout: 10_000 }).catch(() => {});
-    if (await done.waitFor({ timeout: 10_000 }).then(() => true, () => false)) return;
+    if (
+      await done.waitFor({ timeout: 10_000 }).then(
+        () => true,
+        () => false,
+      )
+    )
+      return;
   }
   await done.waitFor();
 };
@@ -310,7 +323,8 @@ for (const engine of engines) {
         await app(bea).getByText("Do Code is reconnecting").waitFor({ timeout: 20_000 });
         // The platform is there: the shell's own words over the frame ("Opening", "Cannot reach
         // the workspace") are not shown with the app's.
-        for (const one of [ada, bea]) expect(await one.page.locator(".frame-state").count()).toBe(0);
+        for (const one of [ada, bea])
+          expect(await one.page.locator(".frame-state").count()).toBe(0);
         await shot(ada, "6-reconnecting");
       } finally {
         process.kill(pid, "SIGKILL");
