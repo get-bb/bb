@@ -364,10 +364,11 @@ directory. Without a credential the API then answers 401 `unauthenticated`.
 - `bb access require-sign-in [on|off] [--json]` shows or changes the setting
   (also Settings → Devices → Require sign-in). Turning it on while the
   `deviceSignIn` experiment is off is refused with 409
-  `device_sign_in_experiment_disabled`. Turning it on never locks out the
-  caller: the server machine's
-  CLI uses the local token, a browser is signed in by the same request, and a
-  CLI on another computer that isn't signed in pairs itself first. Machine
+  `device_sign_in_experiment_disabled`, and a caller that isn't signed in is
+  refused with 409 `sign_in_this_device_first`, so turning it on never locks
+  out the caller: the server machine's CLI uses the local token, Settings →
+  Devices signs its browser in with a pairing code first, and a CLI on another
+  computer that isn't signed in pairs itself first. Machine
   credentials cannot change it. The Local network server route only opens
   while it is on.
 

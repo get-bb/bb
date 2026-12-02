@@ -103,10 +103,11 @@ Turn it on before you open bb to a network. While it is on, every request needs
 a credential, including requests from the server machine itself. bb never
 trusts a request for its address: Tailscale Serve, nginx, socat or an SSH
 forward all reach the server from loopback, and some of them hide the real
-client. Turning it on never locks you out: a browser that turns it on is signed
-in by the same request, the server machine's CLI uses the local token, and
-`bb access require-sign-in on` from a CLI on another computer signs that CLI in
-first. What stops working while it is on:
+client. Turning it on never locks you out: the server refuses a caller that
+isn't signed in with 409 `sign_in_this_device_first`, so Settings → Devices
+signs its browser in with a pairing code before turning it on, the server
+machine's CLI uses the local token, and `bb access require-sign-in on` from a
+CLI on another computer signs that CLI in first. What stops working while it is on:
 
 - bb mobile app versions without device sign-in cannot add this server, and on
   iPhone their notifications stop re-registering until the app is updated;

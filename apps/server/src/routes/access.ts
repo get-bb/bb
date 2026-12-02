@@ -22,10 +22,7 @@ import {
   type RequestAccess,
   type RequestAccessReader,
 } from "../request-access.js";
-import {
-  getTrustedRemoteAddress,
-  type TrustedRemoteAddressReader,
-} from "../request-context.js";
+import { getTrustedRemoteAddress } from "../request-context.js";
 import type { AccessCredential } from "../services/access/access-service.js";
 import { isSignInRequired } from "../services/access/require-sign-in.js";
 import type { ServerAppDeps } from "../types.js";
@@ -153,15 +150,11 @@ function setAccessCookie(
   );
 }
 
-type ChangeRequireSignInContext = Pick<Context, "req" | "header"> &
-  RequestAccessReader &
-  TrustedRemoteAddressReader;
-
 export const DEVICE_SIGN_IN_EXPERIMENT_DISABLED_MESSAGE =
   'Device sign-in is off. Turn on the "Device sign-in" experiment in Settings → Experiments, or run bb settings experiment deviceSignIn true, then try again.';
 
 export function changeRequireSignIn(
-  context: ChangeRequireSignInContext,
+  context: RequestAccessReader,
   deps: AccessRouteDeps,
   enabled: boolean,
 ): SetRequireSignInResponse {
@@ -183,39 +176,16 @@ export function changeRequireSignIn(
       DEVICE_SIGN_IN_EXPERIMENT_DISABLED_MESSAGE,
     );
   }
-  let signedInThisBrowser: AccessCredentialResponse | null = null;
   if (enabled && access.via === "open") {
-    if (context.req.header("origin") === undefined) {
-      throw new ApiError(
-        409,
-        ACCESS_SIGN_IN_THIS_DEVICE_FIRST_ERROR_CODE,
-        "This device isn't signed in, so requiring sign-in would lock it out. Run `bb access require-sign-in on`, which signs this CLI in first, or sign in with `bb access login --code <code>` and try again.",
-      );
-    }
-    const remoteAddress = getTrustedRemoteAddress(context);
-    const secureOnly = isHttpsRequest(context, remoteAddress);
-    const issued = deps.access.createBrowserSession({
-      label: browserLabel(context.req.header("user-agent")),
-      origin: requestOrigin(context, remoteAddress),
-      secureOnly,
-    });
-    setAccessCookie(
-      context,
-      accessCookieName(deps.config.serverPort),
-      issued.token,
-      secureOnly,
-    );
-    signedInThisBrowser = credentialResponse(
-      issued.credential,
-      issued.credential.id,
+    throw new ApiError(
+      409,
+      ACCESS_SIGN_IN_THIS_DEVICE_FIRST_ERROR_CODE,
+      "This device isn't signed in, so requiring sign-in would lock it out. Turn it on from Settings → Devices, which signs this browser in first, or run `bb access require-sign-in on`, which signs this CLI in first.",
     );
   }
   setRequireSignIn(deps.db, enabled);
   deps.hub.notifySystem(["config-changed"]);
-  return {
-    requireSignIn: isSignInRequired(deps.db),
-    signedInThisBrowser,
-  };
+  return { requireSignIn: isSignInRequired(deps.db) };
 }
 
 function browserLabel(userAgent: string | undefined): string {

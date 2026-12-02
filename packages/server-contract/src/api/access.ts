@@ -164,10 +164,7 @@ export type SetRequireSignInRequest = z.infer<
 >;
 
 export const setRequireSignInResponseSchema = z
-  .object({
-    requireSignIn: z.boolean(),
-    signedInThisBrowser: accessCredentialSchema.nullable(),
-  })
+  .object({ requireSignIn: z.boolean() })
   .strict();
 export type SetRequireSignInResponse = z.infer<
   typeof setRequireSignInResponseSchema

@@ -187,20 +187,29 @@ describe("sign-in required", () => {
 });
 
 describe("turning sign-in on", () => {
-  it("signs the browser that turns it on in, in the same request", async () => {
+  it("lets a browser that signed in with a pairing code turn it on and keep working", async () => {
     const target = await createHarness();
     enableDeviceSignIn(target);
+    const origin = `http://${LAN_HOST}`;
+    const pairing = await send(target, "/api/v1/access/pairings", {
+      method: "POST",
+      headers: { origin },
+    });
+    const { code } = (await pairing.json()) as { code: string };
+    const redeemed = await send(target, "/api/v1/access/pairings/redeem", {
+      method: "POST",
+      headers: { origin },
+      body: { kind: "browser", code },
+    });
+    expect(redeemed.status).toBe(200);
+    const cookie = cookieFrom(redeemed);
     const response = await send(target, "/api/v1/access/require-sign-in", {
       method: "PUT",
-      headers: { origin: `http://${LAN_HOST}` },
+      headers: { origin, cookie },
       body: { enabled: true },
     });
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({
-      requireSignIn: true,
-      signedInThisBrowser: { kind: "browser", current: true },
-    });
-    const cookie = cookieFrom(response);
+    expect(await response.json()).toEqual({ requireSignIn: true });
     expect(
       (await send(target, "/api/v1/projects", { headers: { cookie } })).status,
     ).toBe(200);
@@ -222,20 +231,28 @@ describe("turning sign-in on", () => {
     expect(getRequireSignIn(target.harness.deps.db)).toBe(false);
   });
 
-  it("refuses a caller that isn't signed in and can't take a cookie, leaving sign-in off", async () => {
-    const target = await createHarness();
-    enableDeviceSignIn(target);
-    const response = await send(target, "/api/v1/access/require-sign-in", {
-      method: "PUT",
-      body: { enabled: true },
-    });
-    expect(response.status).toBe(409);
-    expect(await response.json()).toMatchObject({
-      code: "sign_in_this_device_first",
-    });
-    expect(getRequireSignIn(target.harness.deps.db)).toBe(false);
-    expect((await send(target, "/api/v1/projects")).status).toBe(200);
-  });
+  it.each([
+    ["a browser", { origin: `http://${LAN_HOST}` }],
+    ["a CLI", {}],
+  ])(
+    "refuses %s that isn't signed in, without signing it in or turning sign-in on",
+    async (_label, headers: Record<string, string>) => {
+      const target = await createHarness();
+      enableDeviceSignIn(target);
+      const response = await send(target, "/api/v1/access/require-sign-in", {
+        method: "PUT",
+        headers,
+        body: { enabled: true },
+      });
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({
+        code: "sign_in_this_device_first",
+      });
+      expect(response.headers.get("set-cookie")).toBeNull();
+      expect(getRequireSignIn(target.harness.deps.db)).toBe(false);
+      expect((await send(target, "/api/v1/projects")).status).toBe(200);
+    },
+  );
 
   it("lets the server machine's local token switch it either way without a cookie", async () => {
     const target = await createHarness();
@@ -252,10 +269,7 @@ describe("turning sign-in on", () => {
       });
       expect(response.status).toBe(200);
       expect(response.headers.get("set-cookie")).toBeNull();
-      expect(await response.json()).toEqual({
-        requireSignIn: enabled,
-        signedInThisBrowser: null,
-      });
+      expect(await response.json()).toEqual({ requireSignIn: enabled });
     }
   });
 

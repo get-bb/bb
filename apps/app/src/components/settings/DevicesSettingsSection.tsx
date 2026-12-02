@@ -1,4 +1,5 @@
 import type { AccessCredential, AccessPairing } from "@bb/sdk/browser";
+import { ACCESS_SIGN_IN_THIS_DEVICE_FIRST_ERROR_CODE } from "@bb/server-contract";
 import { Button } from "@bb/shared-ui/button";
 import { Icon } from "@bb/shared-ui/icon";
 import { Pill } from "@bb/shared-ui/pill";
@@ -7,6 +8,7 @@ import { cn } from "@bb/shared-ui/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { pairingLink } from "@/components/access/pairing-code";
+import { redeemPairingCode } from "@/components/access/redeem-pairing";
 import { CopyButton } from "@/components/ui/copy-button";
 import {
   SettingsRow,
@@ -22,6 +24,7 @@ import {
 } from "@/hooks/cache-owners/access-credentials-cache-owner";
 import { invalidateSystemConfig } from "@/hooks/cache-owners/system-cache-effects";
 import { useSystemConfig } from "@/hooks/queries/system-queries";
+import { getBbDesktopInfo } from "@/lib/bb-desktop";
 import { sdk } from "@/lib/sdk";
 
 function errorText(error: unknown): string {
@@ -30,6 +33,22 @@ function errorText(error: unknown): string {
     (httpError === null ? null : getHttpErrorMessage(httpError)) ??
     "Request failed."
   );
+}
+
+async function changeRequireSignIn(enabled: boolean): Promise<void> {
+  try {
+    await sdk.experimental_access.setRequireSignIn({ enabled });
+    return;
+  } catch (error) {
+    if (
+      asHttpError(error)?.code !== ACCESS_SIGN_IN_THIS_DEVICE_FIRST_ERROR_CODE
+    ) {
+      throw error;
+    }
+  }
+  const pairing = await sdk.experimental_access.createPairing();
+  await redeemPairingCode(pairing.code, getBbDesktopInfo());
+  await sdk.experimental_access.setRequireSignIn({ enabled });
 }
 
 function useNow(intervalMs: number): number {
@@ -245,8 +264,7 @@ export function DevicesSettingsSection() {
   const now = useNow(60_000);
   const requireSignIn = useSystemConfig().data?.requireSignIn ?? false;
   const change = useMutation({
-    mutationFn: (enabled: boolean) =>
-      sdk.experimental_access.setRequireSignIn({ enabled }),
+    mutationFn: changeRequireSignIn,
     meta: { errorMessage: "Could not change whether bb requires sign-in." },
     onSuccess: () => {
       invalidateSystemConfig({ queryClient });
