@@ -97,8 +97,7 @@ export function threadEventsByTopic(
       over = true;
       wake?.();
     };
-    const after = (event: Stamped) =>
-      at === undefined || event.seq === undefined || event.seq > at;
+    const after = (event: Stamped) => at === undefined || event.seq === undefined || event.seq > at;
     const hand = (event: ThreadEvent) => {
       if (event.type === "snapshot") busy = event.state.busy;
       else if (event.type === "busy") busy = event.busy;
@@ -112,7 +111,11 @@ export function threadEventsByTopic(
       } else if (after(event)) hand(event as ThreadEvent);
     };
     const read = async () => {
-      const { position: _position, seq, ...state } = (await viewer.call("threads.state", {
+      const {
+        position: _position,
+        seq,
+        ...state
+      } = (await viewer.call("threads.state", {
         threadId,
       })) as ThreadStateAt;
       return { state, seq };

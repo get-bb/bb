@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import {
-  accessOf,
-  notifiesOf,
-  pictureOf,
-  type PeopleState,
-  type PeopleThread,
-} from "./store";
+import { accessOf, notifiesOf, pictureOf, type PeopleState, type PeopleThread } from "./store";
 
 const thread = (id: string, patch: Partial<PeopleThread>): PeopleThread => ({
   id,

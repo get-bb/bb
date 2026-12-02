@@ -2,11 +2,7 @@ import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { HoverCard } from "@astryxdesign/core/HoverCard";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
-import {
-  PEOPLE_STOP_WATCHING,
-  peopleRowMenu,
-  usePeopleReads,
-} from "./docode/people/hooks"; // do-code
+import { PEOPLE_STOP_WATCHING, peopleRowMenu, usePeopleReads } from "./docode/people/hooks"; // do-code
 import { watchThread } from "./docode/people/store"; // do-code
 import { SidebarRowPeople } from "./docode/people/marks"; // do-code
 import { ThreadHoverCard } from "./ThreadHoverCard";

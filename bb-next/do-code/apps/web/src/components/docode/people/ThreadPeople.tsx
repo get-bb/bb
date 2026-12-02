@@ -135,7 +135,8 @@ export function ThreadPeople({ threadId }: { threadId: string }) {
   const reload = () => {
     if (threadKey === undefined) return;
     void listCollaborators(threadKey).then(
-      (next) => setPeople((shown) => (JSON.stringify(shown) === JSON.stringify(next) ? shown : next)),
+      (next) =>
+        setPeople((shown) => (JSON.stringify(shown) === JSON.stringify(next) ? shown : next)),
       () => {},
     );
   };
@@ -146,7 +147,8 @@ export function ThreadPeople({ threadId }: { threadId: string }) {
     let current = true;
     void listCollaborators(threadKey).then(
       (next) => {
-        if (current) setPeople((shown) => (JSON.stringify(shown) === JSON.stringify(next) ? shown : next));
+        if (current)
+          setPeople((shown) => (JSON.stringify(shown) === JSON.stringify(next) ? shown : next));
       },
       () => {},
     );

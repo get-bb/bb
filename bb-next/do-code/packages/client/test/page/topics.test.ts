@@ -167,7 +167,10 @@ describe("a thread followed on its topic", () => {
     expect(kinds(await drain(events, 2))).toEqual(["snapshot busy=false", "busy true"]);
     // At work, and saying it is alive: nothing is said.
     for (let beat = 0; beat < 6; beat++) {
-      thread.say({ type: "alive", seq: thread.happen({ type: "status", status: "working" }, false) });
+      thread.say({
+        type: "alive",
+        seq: thread.happen({ type: "status", status: "working" }, false),
+      });
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
     expect(unreached).toBe(0);

@@ -45,8 +45,7 @@ export function frameHost(bb: Session, api: string = DO_CODE_API): PageHost {
   // An operation the backend does not serve yet is not asked for: it is refused here, as the
   // platform would refuse it, without a request the browser would log as failed.
   const offered = new Set(served?.operations ?? []);
-  const notYet = (op: string) =>
-    new CallError(op, 404, NOT_AVAILABLE_YET, "UnknownOperation");
+  const notYet = (op: string) => new CallError(op, 404, NOT_AVAILABLE_YET, "UnknownOperation");
   return {
     me: { id: bb.me.id, name: bb.me.name, email: bb.me.email, image: null },
     workspace: bb.home,

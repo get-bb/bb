@@ -116,9 +116,7 @@ export function SettingsNote({
 export function SettingsError({ children }: { readonly children: ReactNode }) {
   if (children === null || children === undefined || children === "") return null;
   if (children === NOT_AVAILABLE_YET) {
-    return (
-      <SettingsNote className="py-3">{children}</SettingsNote>
-    );
+    return <SettingsNote className="py-3">{children}</SettingsNote>;
   }
   return <Banner status="error" role="alert" title={children} collapsible={false} />;
 }

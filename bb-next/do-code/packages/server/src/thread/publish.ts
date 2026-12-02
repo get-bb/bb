@@ -112,7 +112,9 @@ export class ThreadPublisher {
   #beat = () => {
     const state = this.#published?.state;
     if (this.#stopped || state?.busy !== true || Date.now() - this.#saidAt < ALIVE_MS) return;
-    const told = this.#queue.then(() => this.#say({ type: this.#behind ? "reread" : "alive" }, state));
+    const told = this.#queue.then(() =>
+      this.#say({ type: this.#behind ? "reread" : "alive" }, state),
+    );
     this.#queue = told.catch(this.#report);
   };
 
