@@ -56,6 +56,9 @@ import { cn } from "@/lib/utils";
 import { ResourceRowDetailChevron } from "@/components/ui/resource-list";
 import {
   SETTINGS_CARD_CLASS,
+  SettingsListItem,
+  SettingsListMessage,
+  SettingsListRows,
   SettingsWithControl,
 } from "@/components/ui/settings-section";
 import { COARSE_POINTER_ICON_SIZE_CLASS } from "@/components/ui/coarse-pointer-sizing";
@@ -1468,61 +1471,53 @@ export function AccountPoolSettings() {
                     </ConfigFieldRow>
                   </div>
                   <div className="py-3 last:pb-0">
-                    <div className="text-sm text-foreground">
-                      Machine tokens
-                    </div>
-                    <p className="mt-0.5 text-xs leading-snug text-subtle-foreground/75">
-                      Each machine reaches the pool with its own token. Rotate
-                      one if it may have leaked; the old token keeps working for
-                      ten minutes.
-                    </p>
-                    {status === null || status.hosts.length === 0 ? (
-                      <p className="mt-2 text-xs text-subtle-foreground">
-                        No machine has a token yet.
-                      </p>
-                    ) : (
-                      <ul className="mt-2 divide-y divide-border rounded-md border border-border">
-                        {status.hosts.map((host) => {
-                          const name = host.hostName ?? host.hostId;
-                          return (
-                            <li
-                              key={host.hostId}
-                              className="flex items-center justify-between gap-3 px-3 py-2"
-                            >
-                              <div className="min-w-0">
-                                <div className="truncate text-sm text-foreground">
-                                  {name}
-                                </div>
-                                <div className="text-xs text-subtle-foreground">
-                                  Issued {relative(host.mintedAt)} ·{" "}
-                                  {host.lastUsedAt === null
+                    <SettingsListRows label="Machine tokens" dividers={false}>
+                      <SettingsListItem
+                        title="Machine tokens"
+                        description="Each machine reaches the pool with its own token. Rotate one if it may have leaked; the old token keeps working for ten minutes."
+                      >
+                        {status === null || status.hosts.length === 0 ? (
+                          <SettingsListMessage>
+                            No machine has a token yet.
+                          </SettingsListMessage>
+                        ) : (
+                          status.hosts.map((host) => {
+                            const name = host.hostName ?? host.hostId;
+                            return (
+                              <SettingsListItem
+                                key={host.hostId}
+                                title={name}
+                                meta={[
+                                  `issued ${relative(host.mintedAt)}`,
+                                  host.lastUsedAt === null
                                     ? "never used"
-                                    : `used ${relative(host.lastUsedAt)}`}
-                                </div>
-                              </div>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="shrink-0"
-                                aria-label={`Rotate the token for ${name}`}
-                                onClick={() =>
-                                  void run(
-                                    `rotate-${host.hostId}`,
-                                    async () => {
-                                      await rpc.call("token.rotate", {
-                                        machine: host.hostId,
-                                      });
-                                    },
-                                  )
+                                    : `used ${relative(host.lastUsedAt)}`,
+                                ]}
+                                control={
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    aria-label={`Rotate the token for ${name}`}
+                                    onClick={() =>
+                                      void run(
+                                        `rotate-${host.hostId}`,
+                                        async () => {
+                                          await rpc.call("token.rotate", {
+                                            machine: host.hostId,
+                                          });
+                                        },
+                                      )
+                                    }
+                                  >
+                                    Rotate
+                                  </Button>
                                 }
-                              >
-                                Rotate
-                              </Button>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
+                              />
+                            );
+                          })
+                        )}
+                      </SettingsListItem>
+                    </SettingsListRows>
                   </div>
                 </div>
               </CollapsibleContent>
