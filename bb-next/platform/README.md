@@ -40,12 +40,13 @@ exit code 1. The same code, built, is in the npm package
   the names in `BB_NEXT_HOSTS` (say, a tailnet name behind `tailscale serve`). Anything else is
   refused, so a page on another name that resolves here gets nothing.
 - Bounds: 1,000 events, 4 MB or five minutes kept per topic address, quiet addresses forgotten
-  each minute; a keep-alive every 10 seconds; a connection with more than 512 KB unsent is
-  closed; 100 subscriptions per connection; 20 event connections and 100 raw connections per
-  sign-in; an event at most 64 KB; an operation call's body at most 256 KB, any other 64 KB;
-  an open route's body at most 1 MB, 50 open-route requests and WebSockets open at once per
-  remote address and 200 in a burst (20 a second after); every body in within 30 seconds (an
-  ndjson publish: a line every 30 seconds); input checked in at most 500,000 steps; 10 sign-in attempts a minute per address and email.
+  each minute; a keep-alive every 10 seconds; a connection with more than 512 KB unsent is closed;
+  100 subscriptions per connection; 20 event connections and 100 raw connections per sign-in; an
+  event at most 64 KB; an operation call's body at most 256 KB (or its own `maxInputBytes`, up to
+  2 MB), any other 64 KB; an open route's body at most 1 MB, 50 open-route requests and WebSockets
+  open at once per remote address and 200 in a burst (20 a second after); every body in within 30
+  seconds (an ndjson publish: a line every 30 seconds); input checked in at most 500,000 steps; 10
+  sign-in attempts a minute per address and email.
 - Nothing a request contains may stop the platform: the front door's handlers, and every
   callback they leave, run inside one boundary (`shield` in `src/live/front.ts`) that logs and
   ends that request.

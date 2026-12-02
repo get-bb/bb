@@ -25,7 +25,7 @@ import {
 import { Keys } from "../keys.ts";
 import { Hub } from "../live/hub.ts";
 import { validate } from "../schema.ts";
-import { answer, header, isObject, maxCallBodyKb, readJson } from "./common.ts";
+import { answer, header, isObject, maxCallBytes, readJson } from "./common.ts";
 
 /** How long a backend has to say whether a member may subscribe to a key. */
 export const askMs = 5000;
@@ -73,8 +73,8 @@ export const ApiRoutes = HttpRouter.use((router) =>
         }
         // 4 and 5: the calling app may use it, and the member has its permission.
         yield* check(callers.mayUse(caller, server, op, `${apiName}/${operation}`));
-        // 6: the body is JSON and fits the input schema.
-        const input = yield* readJson(request, maxCallBodyKb);
+        // 6: the body is JSON, no larger than the operation allows, and fits the input schema.
+        const input = yield* readJson(request, op.maxInputBytes ?? maxCallBytes);
         const problem = validate(op.input, input, server.api.$defs);
         if (problem !== undefined) return yield* invalidInput(problem);
         // Access again, now that the body has arrived: a slow body must not outlive a removal.

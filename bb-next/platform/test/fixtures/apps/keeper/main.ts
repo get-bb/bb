@@ -37,6 +37,7 @@ serve(
     end: async ({ topic, key, member }) => ({
       ended: await revoke(keeperApi, topicOf(topic), key, member === undefined ? {} : { member }),
     }),
+    long: ({ text }) => ({ length: text.length }),
     behave: (input) => {
       behaviour = input;
       return {};

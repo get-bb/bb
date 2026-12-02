@@ -50,8 +50,9 @@ The platform does these checks in order and stops at the first that fails:
 5. The member has the operation's permission bundle. Otherwise `Forbidden`.
 6. The body is JSON and fits the operation's `input` schema. Otherwise `InvalidInput`, with a
    message that names the first field that does not fit. The body of an operation call may be
-   up to 256 KB; every other body the platform reads (the shell's routes, `subscribe`) up to
-   64 KB. Larger is `InvalidInput`.
+   up to 256 KB, or up to the operation's own `maxInputBytes` (page 1, at most 2 MB); every
+   other body the platform reads (the shell's routes, `subscribe`) up to 64 KB. Larger is
+   `InvalidInput`, naming the limit.
 7. The backend is running. Otherwise `BackendUnavailable`.
 
 Then it forwards (hop 2) and passes the answer back unchanged.

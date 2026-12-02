@@ -24,7 +24,6 @@ real history cannot be had by a flag, because on one origin the flag that gives 
 
 | Addition | What needed it |
 |---|---|
-| A larger input limit one operation can declare | A message of up to 200,000 characters, against 256 KB for every call |
 | Addresses keep their query and fragment | Links into an app that carry `?…` or `#…` lose them on load and on Back |
 | An icon and a few rail entries in an app's manifest | The shell's rail takes over from Do Code's own, which has Search and Settings in it |
 

@@ -140,6 +140,17 @@ describe("loading", () => {
     }
   });
 
+  test("an operation may declare its own input limit, up to 2 MB", () => {
+    const refusedFor = (files: Record<string, unknown>) => oneApp(files).refused[0];
+    expect(refusedFor(catalog({ maxInputBytes: 2 * 1024 * 1024 }))).toBeUndefined();
+    expect(refusedFor(catalog({ maxInputBytes: 1000 }))).toBeUndefined();
+    for (const limit of [0, 2 * 1024 * 1024 + 1, 1.5, "1MB"]) {
+      expect(refusedFor(catalog({ maxInputBytes: limit })), String(limit)).toBe(
+        "apps/x/api.json: operations.go.maxInputBytes must be a whole number of bytes from 1 to 2097152.",
+      );
+    }
+  });
+
   test("names inherited from Object are not permissions, defs or names", () => {
     const refusedFor = (files: Record<string, unknown>) => oneApp(files).refused[0];
     expect(refusedFor(catalog({ permission: "constructor" }))).toBe(

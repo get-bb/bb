@@ -24,6 +24,13 @@ export const keeperApi = defineApi({
       input: s.object({ topic: s.string(), key: s.string(), member: s.optional(s.string()) }),
       output: s.object({ ended: s.integer() }),
     }),
+    /** Long text: an input past the platform's 256 KB, which this operation allows. */
+    long: mutation({
+      permission: "read",
+      maxInputBytes: 1536 * 1024,
+      input: s.object({ text: s.string() }),
+      output: s.object({ length: s.integer() }),
+    }),
     /** How the backend answers when asked: after a delay, and yes as usual, or by failing. */
     behave: mutation({
       permission: "read",

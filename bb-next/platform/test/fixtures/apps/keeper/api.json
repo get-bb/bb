@@ -97,6 +97,31 @@
       },
       "errors": []
     },
+    "long": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": ["text"]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "length": {
+            "type": "integer"
+          }
+        },
+        "required": ["length"]
+      },
+      "errors": [],
+      "maxInputBytes": 1572864
+    },
     "behave": {
       "kind": "mutation",
       "visibility": "public",

@@ -27,6 +27,9 @@ export const helloApi = defineApi({
 export type HelloApi = typeof helloApi;
 ```
 
+An operation that takes long text may declare a larger input than the 256 KB every call has, up
+to 2 MB: `mutation({ ..., maxInputBytes: 1024 * 1024 })`. `serve` reads that much too.
+
 Topics and raw routes are declared beside operations:
 
 ```ts

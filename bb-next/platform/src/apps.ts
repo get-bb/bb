@@ -17,6 +17,8 @@ export interface Operation {
   readonly input: JsonSchema;
   readonly output: JsonSchema;
   readonly errors: ReadonlyArray<string>;
+  /** A larger (or smaller) input than the platform's 256 KB, up to `maxInputCap`. */
+  readonly maxInputBytes?: number;
 }
 
 export interface Topic {
@@ -99,6 +101,9 @@ export class Apps extends Context.Service<Apps, AppsShape>()("bb-next/Apps") {
 }
 
 class Bad extends Error {}
+
+/** The largest input an operation may declare (`maxInputBytes`). */
+export const maxInputCap = 2 * 1024 * 1024;
 
 /** A backend's time between SIGTERM and SIGKILL, unless its manifest asks for more, up to the cap. */
 export const defaultStopSeconds = 3;
@@ -315,6 +320,13 @@ const checkCatalog = (c: Record<string, unknown>, bad: (p: string) => Bad): Cata
     for (const part of ["input", "output"] as const) {
       const problem = checkSchema(op[part], `${at}.${part}`, defs);
       if (problem !== undefined) throw bad(problem);
+    }
+    const limit = op["maxInputBytes"];
+    if (
+      limit !== undefined &&
+      (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > maxInputCap)
+    ) {
+      throw bad(`${at}.maxInputBytes must be a whole number of bytes from 1 to ${maxInputCap}.`);
     }
     if (
       !Array.isArray(op["errors"]) ||

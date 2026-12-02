@@ -100,6 +100,9 @@ An app needs a backend, a frontend, or both.
   - `permission`: one of the bundles above.
   - `input`: a schema for the request body. `output`: a schema for the answer.
   - `errors`: the names of the errors this operation can answer with, beside the platform's own.
+  - `maxInputBytes`: optional, the largest body this operation takes, in bytes, in place of the
+    256 KB every call has (page 2, check 6): from 1 to 2 MB (2,097,152). For long text, such as
+    a message; files and pictures go by a raw route, not in an input.
 - **`topics`** are what the backend publishes and others subscribe to (page 3), keyed by name.
   `visibility` and `permission` mean what they mean for an operation. `keyed` says whether the
   topic takes a key (`thread` with the key `th_123`). A keyed topic's `keys` says which keys a

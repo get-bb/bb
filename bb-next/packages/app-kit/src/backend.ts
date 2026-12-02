@@ -414,7 +414,10 @@ export const serve = <A extends Api>(
       }
       let input: unknown;
       try {
-        input = JSON.parse(await readBody(request));
+        // At least what the platform lets through for this operation.
+        input = JSON.parse(
+          await readBody(request, Math.max(api.operations[name]!.maxInputBytes ?? 0, 1024 * 1024)),
+        );
       } catch {
         return send(response, 400, error("InvalidInput", "The body must be JSON."));
       }
@@ -471,13 +474,13 @@ const send = (response: ServerResponse, status: number, body: unknown) => {
   response.end(JSON.stringify(body ?? null));
 };
 
-const readBody = (request: IncomingMessage) =>
+const readBody = (request: IncomingMessage, limit = 1024 * 1024) =>
   new Promise<string>((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
     request.on("data", (chunk: Buffer) => {
       size += chunk.length;
-      if (size > 1024 * 1024) request.destroy(new Error("The body is too large."));
+      if (size > limit) request.destroy(new Error("The body is too large."));
       else chunks.push(chunk);
     });
     request.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));

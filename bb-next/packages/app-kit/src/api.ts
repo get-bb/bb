@@ -24,6 +24,8 @@ export interface Operation<I = unknown, O = unknown, E extends string = string> 
   readonly input: Schema<I>;
   readonly output: Schema<O>;
   readonly errors: ReadonlyArray<E>;
+  /** The largest input it takes, in bytes, if not the platform's 256 KB (at most 2 MB). */
+  readonly maxInputBytes?: number;
 }
 
 export interface Topic<Ev = unknown> {
@@ -78,6 +80,7 @@ interface OperationOptions<I, O, E extends string> {
   readonly output: Schema<O>;
   readonly visibility?: Visibility;
   readonly errors?: ReadonlyArray<E>;
+  readonly maxInputBytes?: number;
 }
 
 const operation =
@@ -91,6 +94,7 @@ const operation =
     input: options.input,
     output: options.output,
     errors: options.errors ?? [],
+    ...(options.maxInputBytes === undefined ? {} : { maxInputBytes: options.maxInputBytes }),
   });
 
 /** Reads. No side effects. */
@@ -159,6 +163,7 @@ export const catalogOf = (api: Api) => ({
         input: op.input.json as JsonSchema,
         output: op.output.json as JsonSchema,
         errors: op.errors,
+        ...(op.maxInputBytes === undefined ? {} : { maxInputBytes: op.maxInputBytes }),
       },
     ]),
   ),
