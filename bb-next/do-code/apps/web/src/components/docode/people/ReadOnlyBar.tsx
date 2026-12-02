@@ -1,11 +1,22 @@
-/** do-code: what a teammate who may not write sees where the composer would be. */
+/**
+ * do-code: what a teammate who may not write sees where the composer would be. The workspace's
+ * owner (or an admin) may stop a run in any thread they can see (`threads.stop`), so while one
+ * runs they are offered Stop here (`onStop`).
+ */
 import { useState } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { isWatching, usePeople, watchThread } from "./store";
 
-export function ThreadReadOnlyBar({ threadId }: { threadId: string }) {
+export function ThreadReadOnlyBar({
+  threadId,
+  onStop,
+}: {
+  threadId: string;
+  onStop?: (() => Promise<void>) | undefined;
+}) {
   const people = usePeople();
   const [busy, setBusy] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const thread = people.threads.get(threadId);
   const owner = thread?.ownerName ?? "A teammate";
   const watching = isWatching(thread);
@@ -17,6 +28,11 @@ export function ThreadReadOnlyBar({ threadId }: { threadId: string }) {
       // The row says what is true once the next event arrives.
     }
     setBusy(false);
+  };
+  const stop = async () => {
+    setStopping(true);
+    await onStop?.();
+    setStopping(false);
   };
   return (
     <div
@@ -30,6 +46,15 @@ export function ThreadReadOnlyBar({ threadId }: { threadId: string }) {
           {owner} can add you as a collaborator to write here.
         </span>
       </p>
+      {onStop === undefined ? null : (
+        <Button
+          size="sm"
+          label="Stop"
+          isLoading={stopping}
+          onClick={() => void stop()}
+          data-people-stop="true"
+        />
+      )}
       {thread === undefined ? null : (
         <Button
           size="sm"

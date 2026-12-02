@@ -408,6 +408,16 @@ export function accessOf(people: PeopleRoster, threadId: string): ThreadAccess {
     return "write";
   return "read";
 }
+/**
+ * Whether the signed-in person may stop a run in this thread though they may not write in it:
+ * an owner or admin of its workspace may stop any thread they can see (`threads.stop`).
+ */
+export function mayStopAsAdmin(people: PeopleRoster, threadId: string): boolean {
+  const thread = people.threads.get(threadId);
+  if (thread === undefined) return false;
+  const role = people.workspaces.find((one) => one.id === thread.workspaceId)?.role;
+  return role === "owner" || role === "admin";
+}
 export const isWatching = (thread: PeopleThread | undefined) =>
   thread?.viewer?.role === "watcher" ||
   (thread?.viewer?.role == null && (thread?.viewer?.inboxAt ?? null) !== null);

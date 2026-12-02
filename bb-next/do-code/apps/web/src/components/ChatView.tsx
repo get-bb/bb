@@ -1,6 +1,6 @@
 import { readWhereHint } from "../doCodeWhere"; // do-code
 import { WhereHintChin } from "./docode/WhereHintControl"; // do-code
-import { peoplePlaceName, usePeopleThreadAccess } from "./docode/people/hooks"; // do-code
+import { peoplePlaceName, usePeopleMayStop, usePeopleThreadAccess } from "./docode/people/hooks"; // do-code
 import { ThreadReadOnlyBar } from "./docode/people/ReadOnlyBar"; // do-code
 import { sayDraftPlace, sayPlaceOfSource } from "./docode/people/store"; // do-code
 import { useDoCodePreviews } from "./preview/DoCodePreview";
@@ -644,6 +644,8 @@ export default function ChatView(props: ChatViewProps) {
   const { threadId, routeKind, onDiffPanelOpen, forceExpandedMobileComposer = false } = props;
   // do-code: a teammate who was not invited reads; nothing that writes is offered to them.
   const doCodeAccess = usePeopleThreadAccess(routeKind === "server" ? threadId : null);
+  // do-code: but the workspace's owner or an admin may stop a run in any thread they can see.
+  const doCodeMayStop = usePeopleMayStop(routeKind === "server" ? threadId : null);
   const canOperateThread =
     useEnvironmentScope(AuthOrchestrationOperateScope) && doCodeAccess !== "read";
   // do-code: nor a terminal on the thread's machine, to type in or to read.
@@ -2020,6 +2022,11 @@ export default function ChatView(props: ChatViewProps) {
     }
   };
   const onInterruptStable = useStableCallback(onInterrupt);
+  // do-code: Stop for an owner or admin who reads a thread they may not write in.
+  const canStopAsAdmin =
+    doCodeAccess === "read" &&
+    doCodeMayStop &&
+    deriveCanInterruptRunningThread(activeThread !== undefined, activeRuntime);
   useEffect(() => subscribeSnapShotComposerFocus(focusComposerStable), [focusComposerStable]);
   const scheduleComposerFocus = () => {
     window.requestAnimationFrame(() => {
@@ -5338,7 +5345,10 @@ export default function ChatView(props: ChatViewProps) {
                           ) : null}
                           {/* do-code: in place of the composer for someone who reads. */}
                           {doCodeAccess === "read" && !showProviderSubagentBar ? (
-                            <ThreadReadOnlyBar threadId={threadId} />
+                            <ThreadReadOnlyBar
+                              threadId={threadId}
+                              onStop={canStopAsAdmin ? onInterruptStable : undefined}
+                            />
                           ) : null}
                           {!composerMounted ? null : (
                             <ChatComposer

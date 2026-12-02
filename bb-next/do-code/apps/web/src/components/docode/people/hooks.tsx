@@ -4,6 +4,7 @@ import { thisPage } from "../../../page";
 import {
   accessOf,
   isWatching,
+  mayStopAsAdmin,
   peopleState,
   reportViewing,
   startPeople,
@@ -98,6 +99,12 @@ export function usePeopleThreadAccess(threadId: string | null): ThreadAccess {
 }
 
 /** The writer's name above their message, in a thread that more than one person may write in. */
+/** For the open thread: whether this person may stop its run as its workspace's owner or admin. */
+export function usePeopleMayStop(threadId: string | null): boolean {
+  const people = usePeople();
+  return threadId !== null && mayStopAsAdmin(people, threadId);
+}
+
 export function MessageAuthor({ messageId }: { messageId: string }) {
   const known = useSyncExternalStore(
     subscribeAuthors,
@@ -136,6 +143,21 @@ export function usePeopleOwnThreads<T extends { id: string }>(
 }
 
 /** A reader of a thread: someone in its team who is neither its owner nor a collaborator. */
+/**
+ * Who a thread with no repository is open to, for its row: "Private" for one only its owner and
+ * whom they invite see, "Shared" for one everyone in its workspace sees (when anyone else is in
+ * it), and nothing where it is only the person's.
+ */
+export function usePeopleRowReach(threadId: string): "Private" | "Shared" | null {
+  const people = usePeople();
+  const thread = people.threads.get(threadId);
+  if (thread === undefined) return null;
+  if (thread.private) return "Private";
+  const members =
+    people.workspaces.find((workspace) => workspace.id === thread.workspaceId)?.members ?? [];
+  return members.length > 1 ? "Shared" : null;
+}
+
 export function usePeopleReads(threadId: string): boolean {
   return accessOf(usePeople(), threadId) === "read";
 }

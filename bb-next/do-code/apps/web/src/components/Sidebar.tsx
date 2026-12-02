@@ -2,7 +2,12 @@ import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { HoverCard } from "@astryxdesign/core/HoverCard";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
-import { PEOPLE_STOP_WATCHING, peopleRowMenu, usePeopleReads } from "./docode/people/hooks"; // do-code
+import {
+  PEOPLE_STOP_WATCHING,
+  peopleRowMenu,
+  usePeopleReads,
+  usePeopleRowReach,
+} from "./docode/people/hooks"; // do-code
 import { watchThread } from "./docode/people/store"; // do-code
 import { SidebarRowPeople } from "./docode/people/marks"; // do-code
 import { ThreadHoverCard } from "./ThreadHoverCard";
@@ -1383,6 +1388,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
   const canOperateThread = useEnvironmentScope(AuthOrchestrationOperateScope);
   // do-code: a teammate's thread this person watches: its name is its writers' to change.
   const doCodeReads = usePeopleReads(thread.id);
+  const doCodeReach = usePeopleRowReach(thread.id); // do-code
   useEffect(() => {
     if ((!canOperateThread || doCodeReads) && isRenaming) onCancelRename();
   }, [canOperateThread, doCodeReads, isRenaming, onCancelRename]);
@@ -2193,8 +2199,8 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
               {props.sweepAction !== null ? dragDestination : null}
             </div>
             <div className="mt-px flex h-4 min-w-0 items-center gap-1.5 text-secondary-label text-xs">
-              {/* do-code: under the title, where it lives: the repository it works in, or
-                  "Solo" for one with none. */}
+              {/* do-code: under the title, where it lives: the repository it works in, or for
+                  one with none, who it is open to (Private, Shared). */}
               {repository ? (
                 <span
                   className="min-w-0 flex-1 truncate font-normal text-secondary-label text-xs"
@@ -2207,7 +2213,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                   className="min-w-0 flex-1 truncate font-normal text-secondary-label text-xs"
                   data-thread-no-project
                 >
-                  Solo
+                  {doCodeReach}
                 </span>
               )}
               {terminalStatusIcon}
