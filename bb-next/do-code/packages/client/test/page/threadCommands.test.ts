@@ -31,10 +31,12 @@ const page = (
       said.push(`attached ${attachments.length}`);
       return { images: [image], sent: async () => void said.push("sent") };
     },
-    place: async (threadId, what) => {
+    place: (threadId, what) => {
       said.push(`place ${threadId} ${JSON.stringify(what)}`);
       return { workspaceId: "ws_team" };
     },
+    say: (threadId, what, hidden) =>
+      void said.push(`say ${threadId} ${JSON.stringify(what)} ${hidden}`),
     call: async (call, options) => {
       calls.push({ ...call, keepalive: options?.keepalive === true });
       said.push(call.op);

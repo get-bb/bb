@@ -75,7 +75,11 @@ export function createSession(host: PageHost, options: SessionOptions = {}): Ses
       ...(options.rows === undefined ? {} : { rows: options.rows }),
       ...(options.threads === undefined ? {} : { threads: options.threads }),
     });
-  const found: Viewer = { user: host.me, call: (op, input) => host.call(op, input) };
+  const found: Viewer = {
+    user: host.me,
+    workspace: host.workspace,
+    call: (op, input) => host.call(op, input),
+  };
   const viewer = async (fresh = false): Promise<Viewer | undefined> => {
     if (fresh) await found.call(ANSWERS.op, ANSWERS.input);
     return found;

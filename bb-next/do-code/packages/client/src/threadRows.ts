@@ -1,5 +1,6 @@
 // The person's threads as the page keeps them: Do Code's own `ThreadSummary` rows, read with
-// `workspaces.list` and `threads.list { scope: "inbox" }` and kept current by each workspace's
+// `workspaces.list` and `threads.list` (the person's inbox, or in bb next every thread of the one
+// workspace they may read: `workspace`) and kept current by each workspace's
 // events (`thread`, `thread.viewer`, `thread.deleted`). The sidebar draws these rows, and a
 // command on a thread (pin, settle, snooze, archive, ...) is an operation called from here, with
 // what it will change shown at once (`act`). See DESIGN.md, "The sidebar: the page's rows".
@@ -53,6 +54,12 @@ export type ThreadRowsOptions = {
   unreachable?(): void;
   /** Where the rows are kept between visits, so a page that cannot reach the server shows them. */
   storage?: ThreadRowsStorage;
+  /**
+   * The workspace whose every thread the person may read is their Inbox (bb next: threads are
+   * for all members unless private). Without it the Inbox is Do Code's own: the threads they
+   * own, watch or wrote in.
+   */
+  workspace?: string | undefined;
 };
 
 /** What a command will change of a row, until the row read after it says so itself. */
@@ -71,6 +78,16 @@ export type ThreadRows = ReturnType<typeof createThreadRows>;
 
 export function createThreadRows(options: ThreadRowsOptions) {
   const { me } = options;
+  /** Whether a thread with no parent is a row of the Inbox. */
+  const ofInbox = (summary: ThreadSummary) =>
+    options.workspace === undefined
+      ? inInbox(summary, me)
+      : summary.parentId === null && summary.workspaceId === options.workspace;
+  /** What the Inbox is listed with. */
+  const inboxList = (archived: boolean) =>
+    options.workspace === undefined
+      ? { scope: "inbox", archived }
+      : { scope: "workspace", workspaceId: options.workspace, archived };
   /** Every summary heard of, shown or not: a thread's projection needs its summary. */
   const summaries = new Map<string, ThreadSummary>();
   /** The ids of the summaries that are rows. */
@@ -172,7 +189,7 @@ export function createThreadRows(options: ThreadRowsOptions) {
     // a thread from its row; the sidebar leaves the latter out. A child follows its parent.
     const isShown =
       summary.parentId === null
-        ? inInbox(summary, me) || isOpen(summary.id)
+        ? ofInbox(summary) || isOpen(summary.id)
         : summary.ownerId === me || shown.has(summary.parentId);
     if (isShown) shown.add(summary.id);
     else shown.delete(summary.id);
@@ -213,7 +230,7 @@ export function createThreadRows(options: ThreadRowsOptions) {
   const arrive = async (threadId: string) => {
     const summary = await ask<ThreadSummary>("threads.get", { threadId }).catch(() => undefined);
     if (summary === undefined) return;
-    if (inInbox(summary, me) || (summary.parentId !== null && summaries.has(summary.parentId)))
+    if (ofInbox(summary) || (summary.parentId !== null && summaries.has(summary.parentId)))
       put(summary);
   };
 
@@ -291,7 +308,7 @@ export function createThreadRows(options: ThreadRowsOptions) {
     // The inbox: every thread this person has a row in, whichever workspace it is in.
     const lists = await Promise.all(
       [false, true].map((archived) =>
-        ask<{ threads: ThreadSummary[] }>("threads.list", { scope: "inbox", archived }),
+        ask<{ threads: ThreadSummary[] }>("threads.list", inboxList(archived)),
       ),
     );
     const listed = lists.flatMap((list) => list.threads);
@@ -350,6 +367,8 @@ export function createThreadRows(options: ThreadRowsOptions) {
   return {
     /** The signed-in person's id. */
     me,
+    /** Whether a thread with no parent is a row of the Inbox (not only open here). */
+    ofInbox,
     /** The rows now: a new object whenever anything in them changed. */
     state: stateNow,
     /** Told (once per turn of the event loop at most) when `state()` has changed. */

@@ -58,6 +58,11 @@ export type ComposerCommands = {
   send(input: SendInput): Promise<void>;
   /** A new thread under the page's id, with its first message. */
   launch(input: LaunchInput): Promise<void>;
+  /**
+   * What a draft about to be launched shows (home.ts): a private thread, or one everyone in the
+   * workspace sees. Said by the tab that sends it, for that one launch or command.
+   */
+  sayPlace(threadId: string, what: PlaceFor, hidden: boolean): void;
   /** A new thread with no message yet ("Implement in a new thread" sends right after). */
   create(input: ThreadInput): Promise<void>;
   /** The thread's model and thinking, or its mode, from its next request on. */
@@ -97,7 +102,9 @@ export type ThreadCommandsDeps = {
   /** The pictures and files uploaded for a message, and what lets go of them once it is sent. */
   attached(attachments: readonly SentAttachment[]): Promise<SentAttachments>;
   /** The workspace and visibility said for a new thread, as `threads.create` takes them. */
-  place(threadId: string, what: PlaceFor): Promise<Record<string, unknown>>;
+  place(threadId: string, what: PlaceFor): Record<string, unknown>;
+  /** Keep what was said of a new thread for its launch (home.ts). */
+  say(threadId: string, what: PlaceFor, hidden: boolean): void;
   /** Make one call on the gateway as the person; a command's calls are `keepalive`. */
   call(call: Call, options?: { keepalive?: boolean }): Promise<unknown>;
 };
@@ -164,6 +171,8 @@ export function createThreadCommands(deps: ThreadCommandsDeps): ComposerCommands
       }
     },
 
+    sayPlace: (threadId, what, hidden) => deps.say(threadId, what, hidden),
+
     async launch(input) {
       await deps.ready();
       const sent =
@@ -187,7 +196,7 @@ export function createThreadCommands(deps: ThreadCommandsDeps): ComposerCommands
         ...calls[0]!,
         input: {
           ...calls[0]!.input,
-          ...(await deps.place(input.threadId, { messageId: input.messageId })),
+          ...deps.place(input.threadId, { messageId: input.messageId }),
         },
       };
       for (const call of [create, ...calls.slice(1)]) await deps.call(call, { keepalive: true });
@@ -211,7 +220,7 @@ export function createThreadCommands(deps: ThreadCommandsDeps): ComposerCommands
       await run(input.threadId, [
         {
           ...call,
-          input: { ...call.input, ...(await deps.place(input.threadId, { command: true })) },
+          input: { ...call.input, ...deps.place(input.threadId, { command: true }) },
         },
       ]);
     },

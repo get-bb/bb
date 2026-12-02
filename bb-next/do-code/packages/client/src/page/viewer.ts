@@ -7,6 +7,8 @@ import type { ThreadCommands } from "./threadCommands.ts";
 /** The signed-in person the page is for, and Do Code's backend as them. */
 export type Viewer = {
   readonly user: SessionUser;
+  /** The workspace the page acts in, where every thread it starts lives (home.ts). */
+  readonly workspace?: string;
   /** An operation of Do Code's API as this person (`PageHost.call`). */
   call(op: string, input: unknown): Promise<unknown>;
 };

@@ -23,6 +23,8 @@ export type PageHost = {
   me: SessionUser;
   /** The workspace the frame was opened in: the one workspace. */
   workspace: string;
+  /** What the platform calls that workspace, where it said. */
+  workspaceName?: string | undefined;
   /**
    * An operation of Do Code's API, by name, as the member: its answer, a `CallError` with the
    * backend's or the platform's refusal, or an `Unreached` when the backend could not be reached.

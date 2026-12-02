@@ -11,6 +11,9 @@ import type { PageHost } from "./host.ts";
 /** The name of Do Code's API, as its backend declares it in its catalog. */
 export const DO_CODE_API = "app.bb.docode";
 
+/** What the page says of an operation the backend does not serve here yet. */
+export const NOT_AVAILABLE_YET = "This is not available here yet.";
+
 /** The platform's words for a call that never reached Do Code's backend. */
 const NOT_REACHED = new Set(["UnknownOperation", "Unavailable", "BackendUnavailable"]);
 
@@ -25,7 +28,7 @@ export function frameHost(bb: Session, api: string = DO_CODE_API): PageHost {
     if (error.from === "platform" && NOT_REACHED.has(error.name)) {
       if (served !== undefined && error.name === "UnknownOperation") {
         // The backend is there, and does not do this (yet).
-        return new CallError(op, 404, "Do Code's server does not do this yet.", error.name);
+        return notYet(op);
       }
       return new Unreached(
         op,
@@ -39,11 +42,18 @@ export function frameHost(bb: Session, api: string = DO_CODE_API): PageHost {
   // Not installed here: nothing is asked of the platform, which said so in `init` (a frame
   // opened after the backend is installed sees it).
   const notThere = (op: string) => new Unreached(op, "Do Code's server is not running here.");
+  // An operation the backend does not serve yet is not asked for: it is refused here, as the
+  // platform would refuse it, without a request the browser would log as failed.
+  const offered = new Set(served?.operations ?? []);
+  const notYet = (op: string) =>
+    new CallError(op, 404, NOT_AVAILABLE_YET, "UnknownOperation");
   return {
     me: { id: bb.me.id, name: bb.me.name, email: bb.me.email, image: null },
     workspace: bb.home,
+    workspaceName: bb.workspaces.find((workspace) => workspace.id === bb.home)?.name,
     async call(op, input) {
       if (served === undefined) throw notThere(op);
+      if (!offered.has(op)) throw notYet(op);
       try {
         return await (client.call as (op: string, input: unknown) => Promise<unknown>)(op, input);
       } catch (error) {

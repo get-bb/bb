@@ -11,7 +11,7 @@ import { sequenceClock, type PersonHubs, type Viewer } from "./viewer.ts";
 import type { Looks } from "../panels/index.ts";
 import { createThreadCommands, type ThreadCommands } from "./threadCommands.ts";
 import { createRequestAnswers } from "./requestAnswers.ts";
-import { newThreadPlace } from "./home.ts";
+import { createPlaces, type Places } from "./home.ts";
 import type { ThreadEvent, ThreadState, ThreadSummary } from "@do-code/protocol";
 import { noteRequestResponse } from "./aliases.ts";
 import { createThreadViews, RUN_BEGINS_WITHIN_MS, type ThreadViews } from "./threadViews.ts";
@@ -107,6 +107,7 @@ function createHub(
         : { follow: (workspaceId, handlers) => follow(viewer, workspaceId, handlers) }),
       ...(options.pollMs === undefined ? {} : { pollMs: options.pollMs }),
       ...(options.unreachable === undefined ? {} : { unreachable: options.unreachable }),
+      workspace: first.workspace,
     });
   const ownsRows = options.rows === undefined;
   /** The threads the person follows: the page's own (`options.threads`), or this hub's. */
@@ -219,6 +220,13 @@ type Hub = ReturnType<typeof createHub>;
 export function createPersonHubs(options: PersonHubsOptions): PersonHubs {
   const next = sequenceClock();
   const hubs = new Map<string, Hub>();
+  /** What each person's page said of the threads it is about to make (home.ts). */
+  const places = new Map<string, Places>();
+  const placesOf = (viewer: Viewer): Places => {
+    let made = places.get(viewer.user.id);
+    if (made === undefined) places.set(viewer.user.id, (made = createPlaces(viewer)));
+    return made;
+  };
   const hubOf = (viewer: Viewer): Hub => {
     let hub = hubs.get(viewer.user.id);
     if (hub === undefined || hub.closed) {
@@ -312,7 +320,8 @@ export function createPersonHubs(options: PersonHubsOptions): PersonHubs {
         refresh: (threadId) => hubOf(viewer).refresh(threadId),
         launching: (threadId, messageId) => hubOf(viewer).launching(threadId, messageId),
         attached: (attachments) => pictures(viewer, attachments),
-        place: (threadId, what) => newThreadPlace(viewer, threadId, what),
+        place: (threadId, what) => placesOf(viewer).place(threadId, what),
+        say: (threadId, what, hidden) => placesOf(viewer).say(threadId, what, hidden),
         call: (call, options) => runCall(viewer, call, options),
       }),
       ...createRequestAnswers({

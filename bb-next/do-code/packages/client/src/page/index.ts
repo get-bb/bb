@@ -12,7 +12,7 @@ import { createThreadSearch, type ThreadSearch } from "../search.ts";
 import { createPullRequestLinks, type PullRequestLinks } from "../pullRequestLinks.ts";
 import { createPages, type Pages } from "../pages.ts";
 import { createUploads, type Uploads } from "../uploads.ts";
-import { CallError, runCall } from "./calls.ts";
+import { CallError, runCall, Unreached } from "./calls.ts";
 import { createSession, type Session, type SessionOptions } from "./session.ts";
 import type { Viewer } from "./viewer.ts";
 import { followWorkspaceByTopic, threadEventsByTopic } from "./topics.ts";
@@ -30,7 +30,7 @@ export type {
 } from "./threadCommands.ts";
 import type { PageHost, SessionUser } from "./host.ts";
 export type { PageHost, SessionUser, TopicHandlers } from "./host.ts";
-export { DO_CODE_API, frameHost } from "./frame.ts";
+export { DO_CODE_API, frameHost, NOT_AVAILABLE_YET } from "./frame.ts";
 export { CallError, Unreached } from "./calls.ts";
 export type { Viewer } from "./viewer.ts";
 
@@ -50,6 +50,11 @@ const connectionTapOf = (): ConnectionTap | undefined => {
 export type Page = {
   /** Who is signed in: the member the platform opened the frame for. */
   signedIn(): Promise<SessionUser | undefined>;
+  /**
+   * The workspace the frame was opened in, where every thread the page starts lives (home.ts),
+   * and what the platform calls it.
+   */
+  readonly workspace: { id: string; name: string | undefined };
   /**
    * An operation of Do Code's API, by name, as the person: for the parts of the web app that
    * call one by themselves (settings pages, panels). Rejects as `PageHost.call` does.
@@ -127,15 +132,71 @@ export type Page = {
   threadCommands(): Promise<ThreadCommands | undefined>;
 };
 
+/**
+ * How long the page's connection waits to hear from a backend that is away before it asks it
+ * anyway: within the connection's fifteen seconds for one try.
+ */
+const AWAY_ASK_AFTER_MS = 12_000;
+
 /** Make the page. */
 export function createPage(
-  host: PageHost,
+  given: PageHost,
   options: SessionOptions = {},
 ): Page & { session: Session } {
   const dropped = new Set<() => void>();
   /** The page lost the backend: its connection says so, and tries again. */
   const drop = () => {
     for (const listener of [...dropped]) listener();
+  };
+  /**
+   * The backend is away: a call did not reach it, or a thread at work went quiet. Asking a
+   * backend that is away is a failed request in the browser's console, and the platform does not
+   * tell a frame when it is back, so the page's connection asks nothing until the backend is
+   * heard from again (anything it publishes on a topic: a thread's `reread` first, when it
+   * starts again), or `AWAY_ASK_AFTER_MS` have gone by.
+   */
+  let away: { heard: Promise<void>; back: () => void } | undefined;
+  const markAway = () => {
+    if (away !== undefined) return;
+    let back = () => {};
+    const heard = new Promise<void>((resolve) => (back = resolve));
+    away = { heard, back };
+  };
+  const goneAway = () => {
+    markAway();
+    drop();
+  };
+  const heardFrom = () => {
+    const was = away;
+    away = undefined;
+    was?.back();
+  };
+  /** While away, wait to hear from the backend first, for at most `AWAY_ASK_AFTER_MS`. */
+  const whenBack = async () => {
+    if (away === undefined) return;
+    const waited = away.heard;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      waited,
+      new Promise<void>((resolve) => (timer = setTimeout(resolve, AWAY_ASK_AFTER_MS))),
+    ]);
+    clearTimeout(timer);
+  };
+  // Every event on a topic is the backend heard from; a call made while it is away waits for it.
+  const host: PageHost = {
+    ...given,
+    call: async (op, input) => {
+      await whenBack();
+      return given.call(op, input);
+    },
+    subscribe: (topic, key, handlers) =>
+      given.subscribe(topic, key, {
+        ...handlers,
+        event: (event) => {
+          heardFrom();
+          handlers.event(event);
+        },
+      }),
   };
   // The frame's link to the platform: lost while it reconnects (its subscriptions resume from
   // where they were by themselves, and the page's connection takes hold again).
@@ -155,12 +216,13 @@ export function createPage(
       call: (op, input, callOptions) => runCall(viewer, { op, input }, callOptions),
       statusOf: (error) => (error instanceof CallError ? error.status : undefined),
       follow: (workspaceId, handlers) => follow(viewer, workspaceId, handlers),
-      unreachable: drop,
+      unreachable: goneAway,
+      workspace: viewer.workspace,
     });
     kept = { userId: viewer.user.id, rows };
     return rows;
   };
-  const threadEvents = threadEventsByTopic(host);
+  const threadEvents = threadEventsByTopic(host, { unreachable: goneAway });
   /** The threads the person signed in has open: one store for the life of the page, as the rows. */
   let threadsKept: { userId: string; threads: Threads } | undefined;
   const threadsFor = (viewer: Viewer): Threads => {
@@ -209,7 +271,7 @@ export function createPage(
     return commands;
   };
   const session = createSession(host, {
-    unreachable: drop,
+    unreachable: goneAway,
     rows: rowsFor,
     threads: threadsFor,
     ...options,
@@ -231,7 +293,12 @@ export function createPage(
   return {
     session,
     signedIn: async () => (await session.viewer())?.user,
-    call: (op, input) => host.call(op, input),
+    workspace: { id: host.workspace, name: host.workspaceName },
+    call: (op, input) =>
+      host.call(op, input).catch((error: unknown) => {
+        if (error instanceof Unreached) goneAway();
+        throw error;
+      }),
     async followWorkspace(workspaceId, handlers) {
       const viewer = await session.viewer();
       return viewer === undefined ? undefined : follow(viewer, workspaceId, handlers);
@@ -285,8 +352,13 @@ export function createPage(
     async hold() {
       if ((globalThis as { navigator?: { onLine?: boolean } }).navigator?.onLine === false)
         return undefined;
+      // Away: the call below waits to hear from it first, within the connection's time for one
+      // try (the host's `call`).
       // Not reached: the try is refused with the reason, which the page shows.
-      const viewer = await session.viewer(true);
+      const viewer = await session.viewer(true).catch((error: unknown) => {
+        if (error instanceof Unreached) markAway();
+        throw error;
+      });
       if (viewer === undefined) return undefined;
       // The hub is kept while the connection is up, and lingers a while after it lets go.
       const release = session.hold(viewer);

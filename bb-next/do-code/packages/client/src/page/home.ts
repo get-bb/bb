@@ -1,22 +1,17 @@
-// Where a person's new thread lives: which of their workspaces, and whether teammates see it.
-// The web app says it to the gateway in two parts:
+// Where a person's new thread lives. Every thread starts in the workspace the frame was opened
+// in, the one its members share: threads are for all of them unless private. The backend keeps a
+// personal workspace for each person beside it, which the page does not offer (`threads.create`
+// with no workspace would put the thread there, so the page always names one).
 //
-// - `users.home` (`/api/v1/users/me/home`): the workspace the person is acting in. The default
-//   a new draft is drawn with, remembered across tabs, restarts and isolates. No launch reads it.
-// - `threads.setDestination` (`/api/v1/threads/<id>/destination`): the tab that sends a draft
-//   says, just before its launch, where that draft shows it lives, naming the first message the
-//   launch will carry. A launch reads the statement made for its own thread and message
-//   (`threads.destination`, here), and no other. Two tabs of one browser can hold the same
-//   draft, under one thread id, and show different places for it: each states its own message,
-//   so neither can move the other's launch. A thread made by a `thread.create` command (a plan
-//   carried out in a new thread) has no first message and an id no other tab knows: its tab
-//   says where the thread it came from lives.
-//
-// A thread nobody made a statement for is the person's own, in their personal workspace:
-// never the wrong audience, whichever request was lost, late, or answered out of order.
+// Whether a thread is private is the person's choice in the composer ("Who sees this thread").
+// The tab that sends a draft says, just before its launch, what that draft shows, naming the
+// first message the launch will carry (`ThreadCommands.sayPlace`), and the launch reads what
+// was said for its own thread and message, and no other. A thread made by a `thread.create`
+// command (a plan carried out in a new thread) has no first message and an id no other draft
+// has: its tab says what the thread it came from is. The page is the tab: what is said is kept
+// here, for the launch a moment later, and nowhere else.
 //
 // Opening a teammate's thread is the page's own (`ThreadRows.open`, @do-code/client).
-import { runCall } from "./calls.ts";
 import type { Viewer } from "./viewer.ts";
 
 /**
@@ -28,8 +23,7 @@ export type NewThreadHome = { workspaceId: string | null; private: boolean };
 const PERSONAL: NewThreadHome = { workspaceId: null, private: false };
 /**
  * What a statement is for: the launch that carries this first message, or the `thread.create`
- * command for a thread id the tab has just made up (a plan carried out in a new thread), which
- * no other tab can hold.
+ * command for a thread id the tab has just made up (a plan carried out in a new thread).
  */
 export type PlaceFor = { messageId: string } | { command: true };
 
@@ -40,34 +34,33 @@ export function parseHome(value: unknown): NewThreadHome {
   return { workspaceId, private: hidden === true };
 }
 
-/**
- * What `threads.create` is given for a thread this person launches with this first message:
- * what was said for that very launch. Nothing when nothing was said, for their personal
- * workspace, and when the team is no longer one of theirs: the thread is then their own, which
- * is never the wrong audience.
- */
-export async function newThreadPlace(
-  viewer: Viewer,
-  threadId?: string,
-  what?: PlaceFor,
-): Promise<{ workspaceId?: string; private?: boolean }> {
-  if (threadId === undefined || what === undefined) return {};
-  // A statement that cannot be read never stops a launch: the thread is then their own.
-  const told = (await runCall(viewer, {
-    op: "threads.destination",
-    input: {
-      id: threadId,
-      ...("command" in what ? { command: true } : { messageId: what.messageId }),
+const keyOf = (threadId: string, what: PlaceFor) =>
+  `${threadId}\u0000${"command" in what ? "command" : what.messageId}`;
+
+/** What one person's page said of the threads it is about to make. */
+export type Places = {
+  /** This draft (or command) makes a private thread, or one everyone in the workspace sees. */
+  say(threadId: string, what: PlaceFor, hidden: boolean): void;
+  /**
+   * What `threads.create` is given for this thread: the person's workspace, and private where
+   * that was said for this very launch. Nothing at all where the page has no workspace of its
+   * own (the backend then makes it the person's own).
+   */
+  place(threadId: string, what: PlaceFor): Record<string, unknown>;
+};
+
+export function createPlaces(viewer: Viewer): Places {
+  const said = new Map<string, boolean>();
+  return {
+    say(threadId, what, hidden) {
+      said.set(keyOf(threadId, what), hidden);
     },
-  }).catch(() => undefined)) as { home?: unknown } | undefined;
-  const home = parseHome(told?.home);
-  if (home.workspaceId === null) return {};
-  const listed = (await runCall(viewer, { op: "workspaces.list", input: {} }).catch(
-    () => ({}),
-  )) as {
-    workspaces?: { id: string; kind?: string }[];
+    place(threadId, what) {
+      if (viewer.workspace === undefined) return {};
+      const key = keyOf(threadId, what);
+      const hidden = said.get(key) === true;
+      said.delete(key);
+      return { workspaceId: viewer.workspace, ...(hidden ? { private: true } : {}) };
+    },
   };
-  const team = listed.workspaces?.find((workspace) => workspace.id === home.workspaceId);
-  if (team === undefined || team.kind === "personal") return {};
-  return { workspaceId: team.id, ...(home.private ? { private: true } : {}) };
 }
