@@ -886,6 +886,23 @@ function accountSelectionDescription(
     : `Work down the account list. New conversations stay on the current account until it reaches ${Math.round(threshold * 100)}% of a limit or fails, and don't move back when earlier accounts recover.`;
 }
 
+function CardRow({
+  dimmed,
+  children,
+}: {
+  dimmed: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className={cn("py-3 first:pt-0 last:pb-0", dimmed && "opacity-50")}
+      inert={dimmed ? true : undefined}
+    >
+      {children}
+    </div>
+  );
+}
+
 function ConfigFieldRow({
   label,
   description,
@@ -898,14 +915,8 @@ function ConfigFieldRow({
   children: ReactNode;
 }) {
   return (
-    <div className="flex items-start justify-between gap-4 py-2.5">
-      <div className="min-w-0">
-        <div className="text-sm text-foreground">{label}</div>
-        <div className="mt-0.5 text-xs text-muted-foreground">
-          {description}
-        </div>
-      </div>
-      <div className="w-80 max-w-[50%] shrink-0">
+    <SettingsWithControl label={label} description={description}>
+      <div className="w-full @min-[36rem]/settings:w-64">
         {children}
         {error === null ? null : (
           <p className="mt-1 text-xs text-destructive-text" role="alert">
@@ -913,7 +924,7 @@ function ConfigFieldRow({
           </p>
         )}
       </div>
-    </div>
+    </SettingsWithControl>
   );
 }
 
@@ -1259,7 +1270,7 @@ export function AccountPoolSettings() {
       <div className="space-y-2">
         <div className={cn(SETTINGS_CARD_CLASS, "divide-y divide-border")}>
           {parent === null ? null : (
-            <div className="py-3 first:pt-0 last:pb-0">
+            <CardRow dimmed={false}>
               <SettingsWithControl
                 label={
                   proxying
@@ -1284,15 +1295,9 @@ export function AccountPoolSettings() {
                   }
                 />
               </SettingsWithControl>
-            </div>
+            </CardRow>
           )}
-          <div
-            className={cn(
-              "py-3 first:pt-0 last:pb-0",
-              proxying && "opacity-50",
-            )}
-            inert={proxying ? true : undefined}
-          >
+          <CardRow dimmed={proxying}>
             <SettingsWithControl
               label="Account selection"
               description="Which account new conversations start on. Ongoing conversations keep their account until the provider refuses it."
@@ -1343,7 +1348,136 @@ export function AccountPoolSettings() {
                 </DropdownMenuContent>
               </DropdownMenu>
             </SettingsWithControl>
-          </div>
+          </CardRow>
+          <CardRow dimmed={proxying}>
+            <ConfigFieldRow
+              label="Quota switch threshold"
+              description="Prefer accounts below this quota fraction. Accounts above it still serve while the provider accepts them."
+              error={configErrors.switchThreshold}
+            >
+              <Input
+                type="number"
+                min="0.01"
+                max="1"
+                step="0.01"
+                aria-label="Quota switch threshold"
+                aria-invalid={
+                  configErrors.switchThreshold === null ? undefined : true
+                }
+                disabled={config === null || configSaving}
+                value={drafts.switchThreshold}
+                onChange={(event) =>
+                  updateConfigDraft("switchThreshold", event.target.value)
+                }
+                onBlur={() => void saveConfigField("switchThreshold")}
+                onKeyDown={(event) => {
+                  if (isNonImeKey(event, "Enter")) event.currentTarget.blur();
+                }}
+              />
+            </ConfigFieldRow>
+          </CardRow>
+          <CardRow dimmed={proxying}>
+            <Collapsible>
+              <CollapsibleTrigger className="flex w-full items-center gap-2 text-sm text-foreground">
+                <Icon
+                  name="ChevronRight"
+                  className="size-4 text-muted-foreground transition-transform [[data-state=open]>&]:rotate-90"
+                />
+                Advanced
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+                <div className="mt-3 divide-y divide-border border-t border-border">
+                  <div className="py-3 last:pb-0">
+                    <ConfigFieldRow
+                      label="Anthropic upstream base URL"
+                      description="QA override for Anthropic traffic."
+                      error={configErrors.anthropicUpstreamBaseUrl}
+                    >
+                      <Input
+                        aria-label="Anthropic upstream base URL"
+                        aria-invalid={
+                          configErrors.anthropicUpstreamBaseUrl === null
+                            ? undefined
+                            : true
+                        }
+                        disabled={config === null || configSaving}
+                        value={drafts.anthropicUpstreamBaseUrl}
+                        onChange={(event) =>
+                          updateConfigDraft(
+                            "anthropicUpstreamBaseUrl",
+                            event.target.value,
+                          )
+                        }
+                        onBlur={() =>
+                          void saveConfigField("anthropicUpstreamBaseUrl")
+                        }
+                        onKeyDown={(event) => {
+                          if (isNonImeKey(event, "Enter"))
+                            event.currentTarget.blur();
+                        }}
+                      />
+                    </ConfigFieldRow>
+                  </div>
+                  <div className="py-3 last:pb-0">
+                    <ConfigFieldRow
+                      label="Codex upstream base URL"
+                      description="QA override for ChatGPT Codex traffic."
+                      error={configErrors.codexUpstreamBaseUrl}
+                    >
+                      <Input
+                        aria-label="Codex upstream base URL"
+                        aria-invalid={
+                          configErrors.codexUpstreamBaseUrl === null
+                            ? undefined
+                            : true
+                        }
+                        disabled={config === null || configSaving}
+                        value={drafts.codexUpstreamBaseUrl}
+                        onChange={(event) =>
+                          updateConfigDraft(
+                            "codexUpstreamBaseUrl",
+                            event.target.value,
+                          )
+                        }
+                        onBlur={() =>
+                          void saveConfigField("codexUpstreamBaseUrl")
+                        }
+                        onKeyDown={(event) => {
+                          if (isNonImeKey(event, "Enter"))
+                            event.currentTarget.blur();
+                        }}
+                      />
+                    </ConfigFieldRow>
+                  </div>
+                  <div className="py-3 last:pb-0">
+                    <SettingsWithControl
+                      label="Machine tokens"
+                      description={hubHosts}
+                    >
+                      <div className="flex flex-wrap justify-start gap-2 @min-[36rem]/settings:justify-end">
+                        {status?.hosts.map((host) => (
+                          <Button
+                            key={host.hostId}
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              void run(`rotate-${host.hostId}`, async () => {
+                                await rpc.call("token.rotate", {
+                                  machine: host.hostId,
+                                });
+                              })
+                            }
+                          >
+                            Rotate {host.hostName ?? host.hostId}
+                          </Button>
+                        ))}
+                      </div>
+                    </SettingsWithControl>
+                  </div>
+                </div>
+              </CollapsibleContent>
+            </Collapsible>
+          </CardRow>
         </div>
         <p
           className={cn(
@@ -1489,124 +1623,6 @@ export function AccountPoolSettings() {
             </SettingsSection>
           );
         })}
-        <Collapsible className="rounded-lg border border-border px-4">
-          <CollapsibleTrigger className="flex w-full items-center gap-2 py-2.5 text-sm font-medium text-foreground">
-            <Icon
-              name="ChevronRight"
-              className="size-4 transition-transform [[data-state=open]>&]:rotate-90"
-            />
-            Advanced
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <div className="divide-y divide-border border-t border-border">
-              <ConfigFieldRow
-                label="Anthropic upstream base URL"
-                description="QA override for Anthropic traffic."
-                error={configErrors.anthropicUpstreamBaseUrl}
-              >
-                <Input
-                  aria-label="Anthropic upstream base URL"
-                  aria-invalid={
-                    configErrors.anthropicUpstreamBaseUrl === null
-                      ? undefined
-                      : true
-                  }
-                  disabled={config === null || configSaving}
-                  value={drafts.anthropicUpstreamBaseUrl}
-                  onChange={(event) =>
-                    updateConfigDraft(
-                      "anthropicUpstreamBaseUrl",
-                      event.target.value,
-                    )
-                  }
-                  onBlur={() =>
-                    void saveConfigField("anthropicUpstreamBaseUrl")
-                  }
-                  onKeyDown={(event) => {
-                    if (isNonImeKey(event, "Enter")) event.currentTarget.blur();
-                  }}
-                />
-              </ConfigFieldRow>
-              <ConfigFieldRow
-                label="Codex upstream base URL"
-                description="QA override for ChatGPT Codex traffic."
-                error={configErrors.codexUpstreamBaseUrl}
-              >
-                <Input
-                  aria-label="Codex upstream base URL"
-                  aria-invalid={
-                    configErrors.codexUpstreamBaseUrl === null
-                      ? undefined
-                      : true
-                  }
-                  disabled={config === null || configSaving}
-                  value={drafts.codexUpstreamBaseUrl}
-                  onChange={(event) =>
-                    updateConfigDraft(
-                      "codexUpstreamBaseUrl",
-                      event.target.value,
-                    )
-                  }
-                  onBlur={() => void saveConfigField("codexUpstreamBaseUrl")}
-                  onKeyDown={(event) => {
-                    if (isNonImeKey(event, "Enter")) event.currentTarget.blur();
-                  }}
-                />
-              </ConfigFieldRow>
-              <ConfigFieldRow
-                label="Quota switch threshold"
-                description="Prefer accounts below this quota fraction. Accounts above it still serve while the provider accepts them."
-                error={configErrors.switchThreshold}
-              >
-                <Input
-                  type="number"
-                  min="0.01"
-                  max="1"
-                  step="0.01"
-                  aria-label="Quota switch threshold"
-                  aria-invalid={
-                    configErrors.switchThreshold === null ? undefined : true
-                  }
-                  disabled={config === null || configSaving}
-                  value={drafts.switchThreshold}
-                  onChange={(event) =>
-                    updateConfigDraft("switchThreshold", event.target.value)
-                  }
-                  onBlur={() => void saveConfigField("switchThreshold")}
-                  onKeyDown={(event) => {
-                    if (isNonImeKey(event, "Enter")) event.currentTarget.blur();
-                  }}
-                />
-              </ConfigFieldRow>
-              <div className="flex items-start justify-between gap-4">
-                <div className="py-2.5">
-                  <div className="text-sm text-foreground">Machine tokens</div>
-                  <div className="mt-0.5 text-xs text-muted-foreground">
-                    {hubHosts}
-                  </div>
-                </div>
-                <div className="flex flex-wrap justify-end gap-2 py-2.5">
-                  {status?.hosts.map((host) => (
-                    <Button
-                      key={host.hostId}
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        void run(`rotate-${host.hostId}`, async () => {
-                          await rpc.call("token.rotate", {
-                            machine: host.hostId,
-                          });
-                        })
-                      }
-                    >
-                      Rotate {host.hostName ?? host.hostId}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </CollapsibleContent>
-        </Collapsible>
       </div>
       <Dialog
         open={dialog !== null}
