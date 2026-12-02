@@ -178,6 +178,7 @@ describe("thread command dispatch", () => {
     const fetchProjectAttachment = vi.fn<FetchProjectAttachment>(
       async (args) => ({
         content: attachmentContent(`content:${args.path}`),
+        sizeBytes: null,
       }),
     );
 
@@ -347,6 +348,7 @@ describe("thread command dispatch", () => {
     const fetchProjectAttachment = vi.fn<FetchProjectAttachment>(
       async (args) => ({
         content: attachmentContent(`content:${args.path}`),
+        sizeBytes: null,
       }),
     );
 
@@ -713,6 +715,7 @@ describe("thread command dispatch", () => {
         harness.threadControls.clearProviderSession(threadId);
         return {
           content: attachmentContent("content:follow-up-uploaded.txt"),
+          sizeBytes: null,
         };
       },
     );
@@ -852,6 +855,7 @@ describe("thread command dispatch", () => {
       const fetchProjectAttachment = vi.fn<FetchProjectAttachment>(
         async () => ({
           content: attachmentContent("fresh"),
+          sizeBytes: null,
         }),
       );
 
@@ -922,6 +926,7 @@ describe("thread command dispatch", () => {
     await fs.writeFile(earlierPath, "same");
     const fetchProjectAttachment = vi.fn<FetchProjectAttachment>(async () => ({
       content: attachmentContent("same"),
+      sizeBytes: null,
     }));
 
     await expect(
@@ -976,6 +981,7 @@ describe("thread command dispatch", () => {
     const fetchProjectAttachment = vi.fn<FetchProjectAttachment>(
       async (args) => ({
         content: attachmentContent(`content:${args.path}`),
+        sizeBytes: null,
       }),
     );
 
@@ -1057,6 +1063,7 @@ describe("thread command dispatch", () => {
         }
         return {
           content: attachmentContent(`content:${args.path}`),
+          sizeBytes: null,
         };
       },
     );
@@ -1130,6 +1137,7 @@ describe("thread command dispatch", () => {
     const requestId = nextClientRequestId();
     const fetchProjectAttachment = vi.fn<FetchProjectAttachment>(async () => ({
       content: attachmentContent("too-large"),
+      sizeBytes: null,
     }));
 
     await expect(
@@ -1197,6 +1205,7 @@ describe("thread command dispatch", () => {
         yield Buffer.from("partial");
         throw new Error("connection reset");
       })(),
+      sizeBytes: null,
     }));
 
     await expect(
@@ -1261,6 +1270,7 @@ describe("thread command dispatch", () => {
     };
     const fetchProjectAttachment = vi.fn<FetchProjectAttachment>(async () => ({
       content: attachmentContent("content"),
+      sizeBytes: null,
     }));
 
     await expect(
@@ -1323,6 +1333,7 @@ describe("thread command dispatch", () => {
     };
     const fetchProjectAttachment = vi.fn<FetchProjectAttachment>(async () => ({
       content: attachmentContent("content"),
+      sizeBytes: null,
     }));
 
     await expect(
@@ -1387,6 +1398,7 @@ describe("thread command dispatch", () => {
     harness.runtime.runTurn = async () => ({ status: "unconfirmed" });
     const fetchProjectAttachment = vi.fn<FetchProjectAttachment>(async () => ({
       content: attachmentContent("content"),
+      sizeBytes: null,
     }));
 
     await expect(
