@@ -1152,6 +1152,47 @@ async function handlePrompt(message) {
     notifyUpdate(
       messageChunk(`mcp-server-config:${JSON.stringify(currentMcpServers)}`),
     );
+  } else if (text.includes("subagent-isolation")) {
+    notifyUpdate({
+      sessionUpdate: "tool_call",
+      toolCallId: "agent-1",
+      title: "Agent",
+      kind: "other",
+      status: "in_progress",
+    });
+    notifyUpdate(messageChunk("Main start. "));
+    notifyUpdate({
+      sessionUpdate: "agent_thought_chunk",
+      content: { type: "text", text: "Child thought" },
+      _meta: { claudeCode: { parentToolUseId: "agent-1" } },
+    });
+    notifyUpdate({
+      sessionUpdate: "agent_message_chunk",
+      content: { type: "text", text: "Child text" },
+      _meta: { claudeCode: { parentToolUseId: "agent-1" } },
+    });
+    notifyUpdate({
+      sessionUpdate: "tool_call",
+      toolCallId: "child-tool-1",
+      title: "Read",
+      kind: "read",
+      status: "in_progress",
+      locations: [{ path: `${process.cwd()}/README.md` }],
+      _meta: { claudeCode: { parentToolUseId: "agent-1" } },
+    });
+    notifyUpdate({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "child-tool-1",
+      status: "completed",
+      _meta: { claudeCode: { parentToolUseId: "agent-1" } },
+    });
+    notifyUpdate(messageChunk("Main end."));
+    notifyUpdate({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "agent-1",
+      status: "completed",
+      rawOutput: "Done",
+    });
   } else {
     notifyUpdate(messageChunk(`echo:${text}`));
   }

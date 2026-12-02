@@ -3546,3 +3546,215 @@ describe("acp dialect tool call event normalization", () => {
     expect(close).not.toHaveProperty("resultText");
   });
 });
+
+describe("acp delta translation (claudeCode parentToolUseId subagent isolation)", () => {
+  it("keeps the main assistant message unsplit and scopes subagent text, reasoning, and tool calls to parentToolCallId", () => {
+    const harness = createHarness();
+    const events = [
+      turnStartedEvent(),
+      updateEvent({
+        sessionUpdate: "tool_call",
+        toolCallId: "agent-parent-1",
+        title: "Agent",
+        kind: "other",
+        status: "in_progress",
+      }),
+      updateEvent({
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: "Main part 1. " },
+      }),
+      updateEvent({
+        sessionUpdate: "agent_thought_chunk",
+        content: { type: "text", text: "Subagent thinking." },
+        _meta: { claudeCode: { parentToolUseId: "agent-parent-1" } },
+      }),
+      updateEvent({
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: "Subagent part 1. " },
+        _meta: { claudeCode: { parentToolUseId: "agent-parent-1" } },
+      }),
+      updateEvent({
+        sessionUpdate: "tool_call",
+        toolCallId: "child-read-1",
+        title: "Read",
+        kind: "read",
+        status: "in_progress",
+        locations: [{ path: `${SESSION_CWD}/src/a.ts` }],
+        _meta: { claudeCode: { parentToolUseId: "agent-parent-1" } },
+      }),
+      updateEvent({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "child-read-1",
+        status: "completed",
+        _meta: { claudeCode: { parentToolUseId: "agent-parent-1" } },
+      }),
+      updateEvent({
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: "Subagent part 2." },
+        _meta: { claudeCode: { parentToolUseId: "agent-parent-1" } },
+      }),
+      updateEvent({
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: "Main part 2." },
+      }),
+      updateEvent({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "agent-parent-1",
+        status: "completed",
+        rawOutput: "Agent result",
+      }),
+      turnCompletedEvent("end_turn"),
+    ].flatMap((event) => harness.translate(event));
+
+    const parentId = harness.assembler.getBbItemId(THREAD_ID, "agent-parent-1");
+    expect(parentId).toBeDefined();
+
+    const completed = completedItems(events);
+    const mainMessages = completed.filter(
+      (item) =>
+        item.type === "agentMessage" && item.parentToolCallId === undefined,
+    );
+    expect(mainMessages).toHaveLength(1);
+    expect(mainMessages[0]).toMatchObject({
+      type: "agentMessage",
+      text: "Main part 1. Main part 2.",
+    });
+
+    const subagentReasoning = completed.filter(
+      (item) => item.type === "reasoning" && item.parentToolCallId === parentId,
+    );
+    expect(subagentReasoning).toHaveLength(1);
+    expect(subagentReasoning[0]).toMatchObject({
+      type: "reasoning",
+      content: ["Subagent thinking."],
+      parentToolCallId: parentId,
+    });
+
+    const subagentMessages = completed.filter(
+      (
+        item,
+      ): item is Extract<
+        (typeof completed)[number],
+        { type: "agentMessage" }
+      > => item.type === "agentMessage" && item.parentToolCallId === parentId,
+    );
+    expect(subagentMessages.map((item) => item.text)).toEqual([
+      "Subagent part 1. ",
+      "Subagent part 2.",
+    ]);
+
+    const subagentRead = completed.find(
+      (item) => item.type === "fileRead" && item.parentToolCallId === parentId,
+    );
+    expect(subagentRead).toMatchObject({
+      type: "fileRead",
+      path: `${SESSION_CWD}/src/a.ts`,
+      status: "completed",
+      parentToolCallId: parentId,
+    });
+
+    const startedChildRead = events.find(
+      (event) =>
+        event.type === "item/started" &&
+        event.item.type === "fileRead" &&
+        event.item.parentToolCallId === parentId,
+    );
+    expect(startedChildRead).toBeDefined();
+  });
+
+  it("isolates concurrent subagents, closes open subagent streams on turn end, and ignores subagent usage updates", () => {
+    const harness = createHarness();
+    const events = [
+      turnStartedEvent(),
+      updateEvent({
+        sessionUpdate: "usage_update",
+        used: 1200,
+        size: 200_000,
+      }),
+      updateEvent({
+        sessionUpdate: "tool_call",
+        toolCallId: "agent-1",
+        title: "Agent",
+        kind: "other",
+        status: "in_progress",
+      }),
+      updateEvent({
+        sessionUpdate: "tool_call",
+        toolCallId: "agent-2",
+        title: "Agent",
+        kind: "other",
+        status: "in_progress",
+      }),
+      updateEvent({
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: "One" },
+        _meta: { claudeCode: { parentToolUseId: "agent-1" } },
+      }),
+      updateEvent({
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: "Two" },
+        _meta: { claudeCode: { parentToolUseId: "agent-2" } },
+      }),
+      updateEvent({
+        sessionUpdate: "usage_update",
+        used: 99_999,
+        size: 100_000,
+        _meta: { claudeCode: { parentToolUseId: "agent-1" } },
+      }),
+      updateEvent({
+        sessionUpdate: "tool_call",
+        toolCallId: "cmd-1",
+        title: "Bash",
+        kind: "execute",
+        status: "in_progress",
+        rawInput: { command: "echo hi" },
+        _meta: { claudeCode: { parentToolUseId: "agent-1" } },
+      }),
+      updateEvent({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "cmd-1",
+        status: "in_progress",
+        content: [{ type: "content", content: { type: "text", text: "hi\n" } }],
+        _meta: { claudeCode: { parentToolUseId: "agent-1" } },
+      }),
+      turnCompletedEvent("end_turn"),
+    ].flatMap((event) => harness.translate(event));
+
+    const parent1 = harness.assembler.getBbItemId(THREAD_ID, "agent-1");
+    const parent2 = harness.assembler.getBbItemId(THREAD_ID, "agent-2");
+    expect(parent1).toBeDefined();
+    expect(parent2).toBeDefined();
+
+    const completed = completedItems(events);
+    expect(
+      completed.filter(
+        (item) =>
+          item.type === "agentMessage" && item.parentToolCallId === parent1,
+      ),
+    ).toMatchObject([{ text: "One", parentToolCallId: parent1 }]);
+    expect(
+      completed.filter(
+        (item) =>
+          item.type === "agentMessage" && item.parentToolCallId === parent2,
+      ),
+    ).toMatchObject([{ text: "Two", parentToolCallId: parent2 }]);
+    expect(
+      completed.find(
+        (item) =>
+          item.type === "commandExecution" && item.parentToolCallId === parent1,
+      ),
+    ).toMatchObject({
+      type: "commandExecution",
+      status: "completed",
+      parentToolCallId: parent1,
+    });
+
+    const contextUsages = events.filter(
+      (event) => event.type === "thread/contextWindowUsage/updated",
+    );
+    expect(contextUsages).toHaveLength(1);
+    expect(contextUsages[0]).toMatchObject({
+      contextWindowUsage: { usedTokens: 1200, modelContextWindow: 200_000 },
+    });
+  });
+});

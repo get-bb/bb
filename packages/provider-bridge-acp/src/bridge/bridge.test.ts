@@ -7016,4 +7016,63 @@ describe("acp bridge: live session state", () => {
     await completeTurnWith(providerThreadId, "hello", executionOptions({}));
     expect(threadEventsOfType("thread/extensionState/updated")).toEqual([]);
   });
+
+  it("isolates subagent session updates tagged with _meta.claudeCode.parentToolUseId from the main assistant message", async () => {
+    const { providerThreadId } = await startThread();
+    await completeTurnWith(
+      providerThreadId,
+      "subagent-isolation",
+      executionOptions({}),
+    );
+
+    const completed = threadEventsOfType("item/completed").flatMap((event) =>
+      typeof event.item === "object" && event.item !== null
+        ? [event.item as Record<string, unknown>]
+        : [],
+    );
+    const parentAgent = completed.find((item) => item.type === "toolCall");
+    expect(parentAgent).toBeDefined();
+    const parentId = parentAgent?.id;
+
+    const mainMessages = completed.filter(
+      (item) =>
+        item.type === "agentMessage" && item.parentToolCallId === undefined,
+    );
+    expect(mainMessages).toHaveLength(1);
+    expect(mainMessages[0]).toMatchObject({
+      type: "agentMessage",
+      text: "Main start. Main end.",
+    });
+
+    expect(
+      completed.find(
+        (item) =>
+          item.type === "reasoning" && item.parentToolCallId === parentId,
+      ),
+    ).toMatchObject({
+      type: "reasoning",
+      content: ["Child thought"],
+      parentToolCallId: parentId,
+    });
+    expect(
+      completed.find(
+        (item) =>
+          item.type === "agentMessage" && item.parentToolCallId === parentId,
+      ),
+    ).toMatchObject({
+      type: "agentMessage",
+      text: "Child text",
+      parentToolCallId: parentId,
+    });
+    expect(
+      completed.find(
+        (item) =>
+          item.type === "fileRead" && item.parentToolCallId === parentId,
+      ),
+    ).toMatchObject({
+      type: "fileRead",
+      status: "completed",
+      parentToolCallId: parentId,
+    });
+  });
 });
