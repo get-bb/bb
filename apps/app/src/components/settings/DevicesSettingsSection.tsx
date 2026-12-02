@@ -1,4 +1,8 @@
-import type { AccessCredential, AccessPairing } from "@bb/sdk/browser";
+import type {
+  AccessCredential,
+  AccessPairing,
+  SetRequireSignInResponse,
+} from "@bb/sdk/browser";
 import { ACCESS_SIGN_IN_THIS_DEVICE_FIRST_ERROR_CODE } from "@bb/server-contract";
 import { Button } from "@bb/shared-ui/button";
 import { Icon } from "@bb/shared-ui/icon";
@@ -22,7 +26,7 @@ import {
   accessCredentialsQueryKey,
   invalidateAccessCredentials,
 } from "@/hooks/cache-owners/access-credentials-cache-owner";
-import { invalidateSystemConfig } from "@/hooks/cache-owners/system-cache-effects";
+import { writeCachedRequireSignIn } from "@/hooks/cache-owners/system-config-cache-owner";
 import { useSystemConfig } from "@/hooks/queries/system-queries";
 import { getBbDesktopInfo } from "@/lib/bb-desktop";
 import { sdk } from "@/lib/sdk";
@@ -35,10 +39,11 @@ function errorText(error: unknown): string {
   );
 }
 
-async function changeRequireSignIn(enabled: boolean): Promise<void> {
+async function changeRequireSignIn(
+  enabled: boolean,
+): Promise<SetRequireSignInResponse> {
   try {
-    await sdk.experimental_access.setRequireSignIn({ enabled });
-    return;
+    return await sdk.experimental_access.setRequireSignIn({ enabled });
   } catch (error) {
     if (
       asHttpError(error)?.code !== ACCESS_SIGN_IN_THIS_DEVICE_FIRST_ERROR_CODE
@@ -48,7 +53,7 @@ async function changeRequireSignIn(enabled: boolean): Promise<void> {
   }
   const pairing = await sdk.experimental_access.createPairing();
   await redeemPairingCode(pairing.code, getBbDesktopInfo());
-  await sdk.experimental_access.setRequireSignIn({ enabled });
+  return sdk.experimental_access.setRequireSignIn({ enabled });
 }
 
 function useNow(intervalMs: number): number {
@@ -266,8 +271,8 @@ export function DevicesSettingsSection() {
   const change = useMutation({
     mutationFn: changeRequireSignIn,
     meta: { errorMessage: "Could not change whether bb requires sign-in." },
-    onSuccess: () => {
-      invalidateSystemConfig({ queryClient });
+    onSuccess: (result) => {
+      writeCachedRequireSignIn(queryClient, result.requireSignIn);
       invalidateAccessCredentials(queryClient);
     },
   });

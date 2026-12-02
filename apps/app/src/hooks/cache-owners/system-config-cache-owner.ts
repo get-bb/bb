@@ -184,3 +184,15 @@ export function writeCachedAiServices(
     view,
   );
 }
+
+export function writeCachedRequireSignIn(
+  queryClient: QueryClient,
+  requireSignIn: boolean,
+): void {
+  setQueryDataOverInFlightFetch<SystemConfigResponse>(
+    queryClient,
+    systemConfigQueryKey(),
+    (current) =>
+      current === undefined ? current : { ...current, requireSignIn },
+  );
+}
