@@ -1,7 +1,6 @@
 /**
- * Do Code's own: the signed-in person, their workspaces, and which workspace the "Workspace"
- * settings pages apply to. One store for the whole app, read on first use, so a page that
- * creates or leaves a team has only to call `reload()` for every picker to follow.
+ * Do Code's own: the signed-in person, and the workspace the "Workspace" settings pages apply
+ * to: the one the platform opened the app in. One store for the whole app, read on first use.
  *
  * The shapes are the server's (`packages/protocol/src/workspace.ts`, `core-contracts.ts`).
  */
@@ -36,11 +35,6 @@ export interface WorkspaceSummary {
   readonly createdAt: number;
 }
 
-/** An invitation as the invited person sees it; see `InvitationPreview` in the protocol. */
-export interface InvitationPreview {
-  readonly [field: string]: unknown;
-}
-
 export interface CurrentUser {
   readonly id: string;
   readonly name: string;
@@ -57,53 +51,12 @@ interface WorkspacesStore {
   readonly error: string | null;
   readonly me: CurrentUser | null;
   readonly workspaces: ReadonlyArray<WorkspaceSummary>;
-  readonly invitations: ReadonlyArray<InvitationPreview>;
   readonly selectedId: string | null;
   readonly reload: () => Promise<void>;
-  readonly select: (workspaceId: string) => void;
 }
 
-const SELECTED_KEY = "docode:settings-workspace";
-
-/**
- * The workspace the person is acting in: where their next thread lives and which team the Team
- * page shows (`people/store.ts` writes it; "personal" for their own). The settings pages start
- * from it, and keep a pick of their own only until it next changes.
- */
-const ACTIVE_KEY = "docode:active-workspace";
-
-const read = (key: string): string | null => {
-  try {
-    return window.localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-};
-const readSelected = (): string | null => read(SELECTED_KEY) ?? read(ACTIVE_KEY);
-
-/** The person now acts in this workspace (`null`: their personal one): the pickers follow. */
-export function followActiveWorkspace(workspaceId: string | null, remembered = false): void {
-  const wanted = workspaceId ?? "personal";
-  if (read(ACTIVE_KEY) === wanted) return;
-  try {
-    window.localStorage.setItem(ACTIVE_KEY, wanted);
-    // Read back at boot, it is no new choice: a pick made on a settings page stands.
-    if (remembered) return;
-    window.localStorage.removeItem(SELECTED_KEY);
-  } catch {
-    // Private mode: the pickers follow for the page.
-  }
-  const { status, workspaces } = useWorkspacesStore.getState();
-  if (status !== "ready") return;
-  useWorkspacesStore.setState({ selectedId: resolveSelected(workspaces, workspaceId) });
-}
-
-/** The chosen workspace if the person is still in it, else their personal one, else the first. */
-function resolveSelected(
-  workspaces: ReadonlyArray<WorkspaceSummary>,
-  wanted: string | null,
-): string | null {
-  if (wanted !== null && workspaces.some((workspace) => workspace.id === wanted)) return wanted;
+/** The workspace the person acts in, if they are in it; else their personal one, else the first. */
+function resolveSelected(workspaces: ReadonlyArray<WorkspaceSummary>): string | null {
   return (workspaces.find((workspace) => workspace.kind === "personal") ?? workspaces[0])?.id ?? null;
 }
 
@@ -112,15 +65,12 @@ export const useWorkspacesStore = create<WorkspacesStore>((set, get) => ({
   error: null,
   me: null,
   workspaces: [],
-  invitations: [],
   selectedId: null,
   reload: async () => {
     if (get().status === "idle") set({ status: "loading" });
     try {
       const [state, me] = await Promise.all([
-        api.get<{ workspaces: WorkspaceSummary[]; invitations: InvitationPreview[] }>(
-          "/workspaces",
-        ),
+        api.get<{ workspaces: WorkspaceSummary[] }>("/workspaces"),
         api.get<CurrentUser>("/users/me"),
       ]);
       set({
@@ -128,20 +78,11 @@ export const useWorkspacesStore = create<WorkspacesStore>((set, get) => ({
         error: null,
         me,
         workspaces: state.workspaces,
-        invitations: state.invitations,
-        selectedId: resolveSelected(state.workspaces, get().selectedId ?? readSelected()),
+        selectedId: resolveSelected(state.workspaces),
       });
     } catch (cause) {
       set({ status: get().workspaces.length > 0 ? "ready" : "error", error: errorMessage(cause) });
     }
-  },
-  select: (workspaceId) => {
-    try {
-      window.localStorage.setItem(SELECTED_KEY, workspaceId);
-    } catch {
-      // Private mode: the choice lasts for the page.
-    }
-    set({ selectedId: workspaceId });
   },
 }));
 
@@ -150,7 +91,6 @@ export interface DoCodeWorkspaces {
   readonly error: string | null;
   readonly me: CurrentUser | null;
   readonly workspaces: ReadonlyArray<WorkspaceSummary>;
-  readonly invitations: ReadonlyArray<InvitationPreview>;
   /** The workspace the "Workspace" pages apply to; `null` until the list is in. */
   readonly workspace: WorkspaceSummary | null;
   /** The person's own workspace, which the "You" pages write to where a scope is needed. */
@@ -161,7 +101,6 @@ export interface DoCodeWorkspaces {
   /** Why an admin-only control is disabled, or `null` for an admin. */
   readonly adminOnlyReason: string | null;
   readonly reload: () => Promise<void>;
-  readonly select: (workspaceId: string) => void;
 }
 
 export const ADMIN_ONLY_REASON = "Only an owner or admin of this workspace can change this.";
@@ -182,14 +121,12 @@ export function useDoCodeWorkspaces(): DoCodeWorkspaces {
     error: store.error,
     me: store.me,
     workspaces: store.workspaces,
-    invitations: store.invitations,
     workspace,
     personal,
     isAdmin,
     isOwner,
     adminOnlyReason: isAdmin ? null : ADMIN_ONLY_REASON,
     reload: store.reload,
-    select: store.select,
   };
 }
 

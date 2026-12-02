@@ -1,19 +1,17 @@
+// do-code: the rail at the far left of a wide screen, on the window chrome left of the sheet.
+// The sidebar's toggle at the top, then its Inbox tab, with a count of what waits in it; at the
+// bottom Search and Settings. On a phone there is no rail: the mobile sidebar draws the same
+// entries (AppRailMobile).
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useLayoutEffect, type ReactNode } from "react";
 
-import { InboxIcon, SearchIcon, SettingsIcon, UsersIcon } from "~/lib/icons";
+import { InboxIcon, SearchIcon, SettingsIcon } from "~/lib/icons";
 import { railBadgeLabel } from "./AppRail.logic";
-import { DoCodeAccountMenu } from "./DoCodeAccountMenu";
-import { useHasTeams } from "./docode/people/hooks";
 import { useInboxWaitingCount } from "./Sidebar.inbox";
 import { openInboxSearch } from "./sidebar/inboxSearch";
-import {
-  isRailPage,
-  isSidebarUtilityPage,
-  useNavigateToThreads,
-} from "./sidebar/mainAppLocation";
+import { isSidebarUtilityPage, useNavigateToThreads } from "./sidebar/mainAppLocation";
 import { SidebarToggleButton } from "./shell/SidebarToggleButton";
 import { useAppSidebar } from "./shell/appSidebar";
 
@@ -80,18 +78,16 @@ function RailButton({
  * that moving between threads neither draws the rail again nor asks for its plugins.
  */
 const railPathOf = (pathname: string) =>
-  isSidebarUtilityPage(pathname) || isRailPage(pathname) ? pathname : "/";
+  isSidebarUtilityPage(pathname) ? pathname : "/";
 
 /** Which rail page is open, from the route. */
 function useRailLocation() {
   const pathname = useLocation({ select: (location) => railPathOf(location.pathname) });
   const onSettings = isSidebarUtilityPage(pathname);
-  const onTeam = pathname === "/team";
   return {
     pathname,
     onSettings,
-    onTeam,
-    onInbox: !onSettings && !isRailPage(pathname),
+    onInbox: !onSettings && true,
   };
 }
 
@@ -130,7 +126,6 @@ function WideRail() {
   const navigateToThreads = useNavigateToThreads();
   const { open, setOpen } = useAppSidebar();
   const where = useRailLocation();
-  const hasTeams = useHasTeams();
 
   return (
     <nav aria-label="App" className="app-rail" data-app-rail="">
@@ -140,14 +135,6 @@ function WideRail() {
         onClick={() => void (where.onInbox ? navigate({ to: "/" }) : navigateToThreads())}
       />
       <div className="flex-1" />
-      {hasTeams ? (
-        <RailButton
-          label="Team"
-          icon={<UsersIcon className="size-4" />}
-          active={where.onTeam}
-          onClick={() => void navigate({ to: "/team" })}
-        />
-      ) : null}
       <RailButton
         label="Search"
         icon={<SearchIcon className="size-4" />}
@@ -165,7 +152,6 @@ function WideRail() {
         active={where.onSettings}
         onClick={() => void navigate({ to: "/settings" })}
       />
-      <DoCodeAccountMenu rail />
     </nav>
   );
 }

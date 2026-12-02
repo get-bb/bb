@@ -15,7 +15,6 @@ import {
 } from "@do-code/client/connection";
 import { Atom } from "effect/reactivity";
 
-import { doCodeSignedIn } from "../doCodeSession";
 import { readPrimaryEnvironmentTarget } from "../environments/primary/target";
 import { startBackgroundActivityReporter } from "../lib/backgroundActivityReporter";
 import { thisPage } from "../page";
@@ -115,8 +114,7 @@ function start() {
         return null;
       }
     })();
-    // A signed-out page has no server to connect to, so the sign-in page asks nothing of it.
-    if (target === null || !(await doCodeSignedIn())) return;
+    if (target === null) return;
     const server = { label: LABEL, httpBaseUrl: target.target.httpBaseUrl };
     setServer({ isReady: true, server });
     startBackgroundActivityReporter((looking) => thisPage().attend(looking));

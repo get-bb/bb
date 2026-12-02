@@ -16,7 +16,7 @@ const thread = (id: string, patch: Partial<PeopleThread>): PeopleThread => ({
   ...patch,
 });
 const viewer = (role: "owner" | "collaborator" | "watcher" | null, inboxAt: number | null) => ({ role, inboxAt, pinnedAt: null, settledAt: null });
-const people = (filter = "all"): PeopleState => ({
+const people = (): PeopleState => ({
   ready: true,
   me: { id: "ben", name: "Ben" },
   workspaces: [
@@ -37,7 +37,6 @@ const people = (filter = "all"): PeopleState => ({
   presence: new Map(),
   home: { workspaceId: null, private: false },
   draftHomes: new Map(),
-  filter,
 });
 
 describe("what a person is told of a thread", () => {
@@ -57,12 +56,6 @@ describe("which threads of the shell the sidebar lists", () => {
     const state = people();
     const listed = ["personal-thread", "mine", "shared", "watched", "open", "open-child", "quay"].filter((id) => inSidebar(state, id));
     expect(listed).toEqual(["personal-thread", "mine", "shared", "watched", "quay"]);
-  });
-  it("filters by workspace: personal is what no team lists, a team is its own, and a team since left filters nothing", () => {
-    expect(["personal-thread", "mine", "watched", "quay"].filter((id) => inSidebar(people("personal"), id))).toEqual(["personal-thread"]);
-    expect(["personal-thread", "mine", "watched", "open", "quay"].filter((id) => inSidebar(people("team"), id))).toEqual(["mine", "watched"]);
-    expect(["personal-thread", "mine", "quay"].filter((id) => inSidebar(people("other"), id))).toEqual(["quay"]);
-    expect(["personal-thread", "mine", "quay"].filter((id) => inSidebar(people("gone"), id))).toEqual(["personal-thread", "mine", "quay"]);
   });
 });
 

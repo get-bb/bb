@@ -32,10 +32,8 @@ import { applyAppearanceFontVariables } from "~/appearanceFonts";
 import { applyAppearanceContrast } from "~/appearanceContrast";
 import { useClientSettings } from "../hooks/useSettings";
 import { syncBrowserChromeTheme } from "../hooks/useTheme";
-import { resolveInitialServerAuthGateState } from "../environments/primary";
 
 export const Route = createRootRoute({
-  beforeLoad: async () => ({ authGateState: await resolveInitialServerAuthGateState() }),
   component: RootRouteView,
   errorComponent: RootRouteErrorView,
   notFoundComponent: RootRouteNotFoundView,
@@ -61,19 +59,10 @@ function RootRouteNotFoundView() {
 
 function RootRouteView() {
   const pathname = useLocation({ select: (location) => location.pathname });
-  const { authGateState } = Route.useRouteContext();
 
-  // do-code: the sign-in page, the first run, a computer's pairing, an invitation and an
-  // agent's sign-in are drawn with no app shell, as is every page for a browser that is not
-  // signed in.
-  if (
-    pathname === "/login" ||
-    pathname === "/welcome" ||
-    pathname === "/pair" ||
-    pathname.startsWith("/invite/") ||
-    pathname === "/connect-agent" ||
-    authGateState.status !== "authenticated"
-  ) {
+  // do-code: a computer's pairing is drawn with no app shell. Who is signed in is the
+  // platform's to say: the app is only ever shown to a signed-in member.
+  if (pathname === "/pair") {
     return (
       <>
         <DocumentTitleSync />

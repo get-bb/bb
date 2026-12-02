@@ -1,5 +1,5 @@
 import { AuthPreviewOperateScope } from "@do-code/shared/types";
-import { Outlet, createFileRoute, redirect } from "@tanstack/react-router";
+import { Outlet, createFileRoute } from "@tanstack/react-router";
 import { useAtomValue } from "@effect/atom-react";
 import { useEffect } from "react";
 
@@ -188,11 +188,5 @@ function ChatRouteLayout() {
 }
 
 export const Route = createFileRoute("/_chat")({
-  beforeLoad: async ({ context }) => {
-    if (context.authGateState.status !== "authenticated") {
-      // do-code: a signed-out browser signs in with an account, not a pairing token.
-      throw redirect({ to: "/login", replace: true });
-    }
-  },
   component: ChatRouteLayout,
 });

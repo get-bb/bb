@@ -6,14 +6,11 @@ import {
   AlarmClockOffIcon as AlarmClockOffGlyph,
   ArchiveIcon as ArchiveGlyph,
   ArchiveXIcon as ArchiveXGlyph,
-  Activity01Icon as ActivityGlyph,
   ArrowLeft02Icon as ArrowLeftGlyph,
   ArrowRight02Icon as ArrowRightGlyph,
   ArrowUpLeftIcon as ArrowUpLeftGlyph,
   ArrowUpRightIcon as ArrowUpRightGlyph,
-  BellIcon as BellGlyph,
   BlocksIcon as BlocksGlyph,
-  BookOpenIcon as BookOpenGlyph,
   BookmarkIcon as BookmarkGlyph,
   BotIcon as BotGlyph,
   BrainIcon as BrainGlyph,
@@ -34,7 +31,6 @@ import {
   CircleDotIcon as CircleDotGlyph,
   CircleIcon as CircleGlyph,
   CircleSlashIcon as CircleSlashGlyph,
-  CircleUserRound as CircleUserRoundGlyph,
   CircleXIcon as CircleXGlyph,
   Clock3 as Clock3Glyph,
   ClockIcon as ClockGlyph,
@@ -83,15 +79,12 @@ import {
   LightbulbIcon as LightbulbGlyph,
   Link2 as Link2Glyph,
   LinkIcon as LinkGlyph,
-  ListFilterIcon as ListFilterGlyph,
-  ListIcon as ListGlyph,
   ListOrderedIcon as ListOrderedGlyph,
   ListTodoIcon as ListTodoGlyph,
   LoaderCircleIcon as LoaderCircleGlyph,
   Loading03Icon as Loading03Glyph,
   SquareLock02Icon as LockGlyph,
   SquareUnlock02Icon as LockOpenGlyph,
-  LogOutIcon as LogOutGlyph,
   MailIcon as MailGlyph,
   Location01Icon as MapPinGlyph,
   ArrowExpand01Icon as Maximize2Glyph,
@@ -125,12 +118,9 @@ import {
   PlusIcon as PlusGlyph,
   PlusSignCircleIcon as PlusSignCircleGlyph,
   PresentationIcon as PresentationGlyph,
-  PuzzleIcon as PuzzleGlyph,
   QuoteIcon as QuoteGlyph,
-  RadarIcon as RadarGlyph,
   Redo2 as Redo2Glyph,
   RefreshCwIcon as RefreshCwGlyph,
-  Rocket01Icon as RocketGlyph,
   UndoIcon as RotateCcwGlyph,
   Rotate01Icon as RotateCwGlyph,
   Rows3Icon as Rows3Glyph,
@@ -149,7 +139,6 @@ import {
   SquareSplitVerticalIcon as SquareSplitVerticalGlyph,
   StarIcon as StarGlyph,
   SunIcon as SunGlyph,
-  TargetIcon as TargetGlyph,
   TerminalIcon as TerminalGlyph,
   TextIcon as TextGlyph,
   TextWrapIcon as TextWrapGlyph,
@@ -161,7 +150,6 @@ import {
   UnplugIcon as UnplugGlyph,
   UploadIcon as UploadGlyph,
   UserCheckIcon as UserCheckGlyph,
-  UserIcon as UserGlyph,
   UserRoundIcon as UserRoundGlyph,
   UserRoundXIcon as UserRoundXGlyph,
   UsersIcon as UsersGlyph,
@@ -239,10 +227,6 @@ export const CircleDashedIcon = /* @__PURE__ */ icon(CircleDashedGlyph, "CircleD
 export const CircleDotIcon = /* @__PURE__ */ icon(CircleDotGlyph, "CircleDotIcon");
 export const CircleIcon = /* @__PURE__ */ icon(CircleGlyph, "CircleIcon");
 export const CircleSlashIcon = /* @__PURE__ */ icon(CircleSlashGlyph, "CircleSlashIcon");
-export const CircleUserRoundIcon = /* @__PURE__ */ icon(
-  CircleUserRoundGlyph,
-  "CircleUserRoundIcon",
-);
 export const CircleXIcon = /* @__PURE__ */ icon(CircleXGlyph, "CircleXIcon");
 export const Clock3Icon = /* @__PURE__ */ icon(Clock3Glyph, "Clock3Icon");
 export const ClockIcon = /* @__PURE__ */ icon(ClockGlyph, "ClockIcon");
@@ -305,7 +289,6 @@ export const LayoutListIcon = /* @__PURE__ */ icon(LayoutListGlyph, "LayoutListI
 export const LightbulbIcon = /* @__PURE__ */ icon(LightbulbGlyph, "LightbulbIcon");
 export const Link2Icon = /* @__PURE__ */ icon(Link2Glyph, "Link2Icon");
 export const LinkIcon = /* @__PURE__ */ icon(LinkGlyph, "LinkIcon");
-export const ListFilterIcon = /* @__PURE__ */ icon(ListFilterGlyph, "ListFilterIcon");
 export const ListOrderedIcon = /* @__PURE__ */ icon(ListOrderedGlyph, "ListOrderedIcon");
 export const ListTodoIcon = /* @__PURE__ */ icon(ListTodoGlyph, "ListTodoIcon");
 export const LoaderCircleIcon = /* @__PURE__ */ icon(LoaderCircleGlyph, "LoaderCircleIcon");
@@ -313,7 +296,6 @@ export const LoaderCircleIcon = /* @__PURE__ */ icon(LoaderCircleGlyph, "LoaderC
 export const LoadingIcon = /* @__PURE__ */ icon(Loading03Glyph, "LoadingIcon");
 export const LockIcon = /* @__PURE__ */ icon(LockGlyph, "LockIcon");
 export const LockOpenIcon = /* @__PURE__ */ icon(LockOpenGlyph, "LockOpenIcon");
-export const LogOutIcon = /* @__PURE__ */ icon(LogOutGlyph, "LogOutIcon");
 export const MailIcon = /* @__PURE__ */ icon(MailGlyph, "MailIcon");
 export const MapPinIcon = /* @__PURE__ */ icon(MapPinGlyph, "MapPinIcon");
 export const Maximize2Icon = /* @__PURE__ */ icon(Maximize2Glyph, "Maximize2Icon");
@@ -405,7 +387,6 @@ export const Unlink2Icon = /* @__PURE__ */ icon(Unlink2Glyph, "Unlink2Icon");
 export const UnplugIcon = /* @__PURE__ */ icon(UnplugGlyph, "UnplugIcon");
 export const UploadIcon = /* @__PURE__ */ icon(UploadGlyph, "UploadIcon");
 export const UserCheckIcon = /* @__PURE__ */ icon(UserCheckGlyph, "UserCheckIcon");
-export const UserIcon = /* @__PURE__ */ icon(UserGlyph, "UserIcon");
 export const UserRoundIcon = /* @__PURE__ */ icon(UserRoundGlyph, "UserRoundIcon");
 export const UserRoundXIcon = /* @__PURE__ */ icon(UserRoundXGlyph, "UserRoundXIcon");
 export const UsersIcon = /* @__PURE__ */ icon(UsersGlyph, "UsersIcon");

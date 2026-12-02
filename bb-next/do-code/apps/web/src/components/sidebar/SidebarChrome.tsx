@@ -5,14 +5,12 @@ import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { memo } from "react";
 
-import { ArrowLeftIcon, SearchIcon, SettingsIcon, UsersIcon } from "~/lib/icons";
+import { ArrowLeftIcon, SearchIcon, SettingsIcon } from "~/lib/icons";
 import { observeResize } from "~/lib/observeResize";
 // do-code: the brand is the text "Do Code", so DoCodeMark is not imported here.
 import { DO_CODE_APP_NAME } from "../../doCode";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { AppRailMobile } from "../AppRail"; // do-code
-import { DoCodeAccountMenu } from "../DoCodeAccountMenu";
-import { useHasTeams } from "../docode/people/hooks"; // do-code
 import { useAppSidebar } from "../shell/appSidebar";
 import { SidebarToggleButton } from "../shell/SidebarToggleButton";
 import {
@@ -20,12 +18,7 @@ import {
   useEnvironmentStageLabel,
 } from "../SidebarStageBackdrop";
 import { openInboxSearch } from "./inboxSearch";
-import {
-  isRailPage,
-  isSidebarUtilityPage,
-  useNavigateToMainApp,
-  useNavigateToThreads,
-} from "./mainAppLocation";
+import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
 import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
 import { useThreadUndoNotice } from "../../hooks/showThreadUndoNotice";
 
@@ -116,17 +109,15 @@ function SidebarBrandMark() {
 }
 
 /**
- * The foot of the sidebar on a phone (on a wide screen these are in the rail's foot): Team,
- * Search, Settings and the account; on a settings page, the way back.
+ * The foot of the sidebar on a phone (on a wide screen these are in the rail's foot): Search
+ * and Settings; on a settings page, the way back.
  */
 export const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const navigate = useNavigate();
   const navigateToMainApp = useNavigateToMainApp();
-  const navigateToThreads = useNavigateToThreads();
   const { isMobile, setOpenMobile } = useAppSidebar();
   const pathname = useLocation({ select: (location) => location.pathname });
   const isOnUtilityPage = isSidebarUtilityPage(pathname);
-  const doCodeHasTeams = useHasTeams();
   const closeMobileSidebar = () => {
     if (isMobile) setOpenMobile(false);
   };
@@ -149,21 +140,8 @@ export const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   }
 
   return (
-    // do-code: on a wide screen Team, Search, Settings and the account are in the rail (AppRail).
+    // do-code: on a wide screen Search and Settings are in the rail (AppRail).
     <div className="ml-auto flex items-center gap-3 md:hidden">
-      {doCodeHasTeams ? (
-        <IconButton
-          label="Team"
-          tooltip="Team"
-          variant="ghost"
-          size="sm"
-          icon={<UsersIcon className="size-4" />}
-          onClick={() => {
-            closeMobileSidebar();
-            void navigate({ to: "/team" });
-          }}
-        />
-      ) : null}
       <IconButton
         label="Search"
         tooltip="Search"
@@ -171,8 +149,6 @@ export const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
         size="sm"
         icon={<SearchIcon className="size-4" />}
         onClick={() => {
-          // The inbox's search, in the drawer: from anywhere else, the inbox's list first.
-          if (isRailPage(pathname)) void navigateToThreads();
           openInboxSearch();
         }}
       />
@@ -187,7 +163,6 @@ export const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
           void navigate({ to: "/settings" });
         }}
       />
-      <DoCodeAccountMenu />
     </div>
   );
 });

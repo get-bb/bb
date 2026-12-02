@@ -10,17 +10,11 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as ChatRouteImport } from './routes/_chat'
-import { Route as ConnectAgentRouteImport } from './routes/connect-agent'
-import { Route as LoginRouteImport } from './routes/login'
 import { Route as PairRouteImport } from './routes/pair'
 import { Route as SettingsRouteImport } from './routes/settings'
-import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as ChatIndexRouteImport } from './routes/_chat.index'
 import { Route as ChatThreadIdRouteImport } from './routes/_chat.$threadId'
 import { Route as ChatNewRouteImport } from './routes/_chat.new'
-import { Route as ChatTeamRouteImport } from './routes/_chat.team'
-import { Route as InviteKeyRouteImport } from './routes/invite.$key'
-import { Route as SettingsAccountRouteImport } from './routes/settings.account'
 import { Route as SettingsApiRouteImport } from './routes/settings.api'
 import { Route as SettingsAppearanceRouteImport } from './routes/settings.appearance'
 import { Route as SettingsArchivedRouteImport } from './routes/settings.archived'
@@ -33,7 +27,6 @@ import { Route as SettingsMachinesRouteImport } from './routes/settings.machines
 import { Route as SettingsMemoryRouteImport } from './routes/settings.memory'
 import { Route as SettingsModelsRouteImport } from './routes/settings.models'
 import { Route as SettingsOpenSourceLicensesRouteImport } from './routes/settings.open-source-licenses'
-import { Route as SettingsPeopleRouteImport } from './routes/settings.people'
 import { Route as SettingsSchedulesRouteImport } from './routes/settings.schedules'
 import { Route as SettingsSkillsRouteImport } from './routes/settings.skills'
 import { Route as SettingsThreadBehaviourRouteImport } from './routes/settings.thread-behaviour'
@@ -50,16 +43,6 @@ const ChatRoute = ChatRouteImport.update({
   id: '/_chat',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ConnectAgentRoute = ConnectAgentRouteImport.update({
-  id: '/connect-agent',
-  path: '/connect-agent',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LoginRoute = LoginRouteImport.update({
-  id: '/login',
-  path: '/login',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const PairRoute = PairRouteImport.update({
   id: '/pair',
   path: '/pair',
@@ -68,11 +51,6 @@ const PairRoute = PairRouteImport.update({
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const WelcomeRoute = WelcomeRouteImport.update({
-  id: '/welcome',
-  path: '/welcome',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ChatIndexRoute = ChatIndexRouteImport.update({
@@ -89,21 +67,6 @@ const ChatNewRoute = ChatNewRouteImport.update({
   id: '/new',
   path: '/new',
   getParentRoute: () => ChatRoute,
-} as any)
-const ChatTeamRoute = ChatTeamRouteImport.update({
-  id: '/team',
-  path: '/team',
-  getParentRoute: () => ChatRoute,
-} as any)
-const InviteKeyRoute = InviteKeyRouteImport.update({
-  id: '/invite/$key',
-  path: '/invite/$key',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SettingsAccountRoute = SettingsAccountRouteImport.update({
-  id: '/account',
-  path: '/account',
-  getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsApiRoute = SettingsApiRouteImport.update({
   id: '/api',
@@ -166,11 +129,6 @@ const SettingsOpenSourceLicensesRoute =
     path: '/open-source-licenses',
     getParentRoute: () => SettingsRoute,
   } as any)
-const SettingsPeopleRoute = SettingsPeopleRouteImport.update({
-  id: '/people',
-  path: '/people',
-  getParentRoute: () => SettingsRoute,
-} as any)
 const SettingsSchedulesRoute = SettingsSchedulesRouteImport.update({
   id: '/schedules',
   path: '/schedules',
@@ -231,16 +189,10 @@ const ChatDraftDraftIdRoute = ChatDraftDraftIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof ChatIndexRoute
-  '/connect-agent': typeof ConnectAgentRoute
-  '/login': typeof LoginRoute
   '/pair': typeof PairRoute
   '/settings': typeof SettingsRouteWithChildren
-  '/welcome': typeof WelcomeRoute
   '/$threadId': typeof ChatThreadIdRoute
   '/new': typeof ChatNewRoute
-  '/team': typeof ChatTeamRoute
-  '/invite/$key': typeof InviteKeyRoute
-  '/settings/account': typeof SettingsAccountRoute
   '/settings/api': typeof SettingsApiRoute
   '/settings/appearance': typeof SettingsAppearanceRoute
   '/settings/archived': typeof SettingsArchivedRoute
@@ -253,7 +205,6 @@ export interface FileRoutesByFullPath {
   '/settings/memory': typeof SettingsMemoryRoute
   '/settings/models': typeof SettingsModelsRoute
   '/settings/open-source-licenses': typeof SettingsOpenSourceLicensesRoute
-  '/settings/people': typeof SettingsPeopleRoute
   '/settings/schedules': typeof SettingsSchedulesRoute
   '/settings/skills': typeof SettingsSkillsRoute
   '/settings/thread-behaviour': typeof SettingsThreadBehaviourRoute
@@ -267,16 +218,10 @@ export interface FileRoutesByFullPath {
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
 }
 export interface FileRoutesByTo {
-  '/connect-agent': typeof ConnectAgentRoute
-  '/login': typeof LoginRoute
   '/pair': typeof PairRoute
   '/settings': typeof SettingsRouteWithChildren
-  '/welcome': typeof WelcomeRoute
   '/$threadId': typeof ChatThreadIdRoute
   '/new': typeof ChatNewRoute
-  '/team': typeof ChatTeamRoute
-  '/invite/$key': typeof InviteKeyRoute
-  '/settings/account': typeof SettingsAccountRoute
   '/settings/api': typeof SettingsApiRoute
   '/settings/appearance': typeof SettingsAppearanceRoute
   '/settings/archived': typeof SettingsArchivedRoute
@@ -289,7 +234,6 @@ export interface FileRoutesByTo {
   '/settings/memory': typeof SettingsMemoryRoute
   '/settings/models': typeof SettingsModelsRoute
   '/settings/open-source-licenses': typeof SettingsOpenSourceLicensesRoute
-  '/settings/people': typeof SettingsPeopleRoute
   '/settings/schedules': typeof SettingsSchedulesRoute
   '/settings/skills': typeof SettingsSkillsRoute
   '/settings/thread-behaviour': typeof SettingsThreadBehaviourRoute
@@ -306,16 +250,10 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_chat': typeof ChatRouteWithChildren
-  '/connect-agent': typeof ConnectAgentRoute
-  '/login': typeof LoginRoute
   '/pair': typeof PairRoute
   '/settings': typeof SettingsRouteWithChildren
-  '/welcome': typeof WelcomeRoute
   '/_chat/$threadId': typeof ChatThreadIdRoute
   '/_chat/new': typeof ChatNewRoute
-  '/_chat/team': typeof ChatTeamRoute
-  '/invite/$key': typeof InviteKeyRoute
-  '/settings/account': typeof SettingsAccountRoute
   '/settings/api': typeof SettingsApiRoute
   '/settings/appearance': typeof SettingsAppearanceRoute
   '/settings/archived': typeof SettingsArchivedRoute
@@ -328,7 +266,6 @@ export interface FileRoutesById {
   '/settings/memory': typeof SettingsMemoryRoute
   '/settings/models': typeof SettingsModelsRoute
   '/settings/open-source-licenses': typeof SettingsOpenSourceLicensesRoute
-  '/settings/people': typeof SettingsPeopleRoute
   '/settings/schedules': typeof SettingsSchedulesRoute
   '/settings/skills': typeof SettingsSkillsRoute
   '/settings/thread-behaviour': typeof SettingsThreadBehaviourRoute
@@ -346,16 +283,10 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/connect-agent'
-    | '/login'
     | '/pair'
     | '/settings'
-    | '/welcome'
     | '/$threadId'
     | '/new'
-    | '/team'
-    | '/invite/$key'
-    | '/settings/account'
     | '/settings/api'
     | '/settings/appearance'
     | '/settings/archived'
@@ -368,7 +299,6 @@ export interface FileRouteTypes {
     | '/settings/memory'
     | '/settings/models'
     | '/settings/open-source-licenses'
-    | '/settings/people'
     | '/settings/schedules'
     | '/settings/skills'
     | '/settings/thread-behaviour'
@@ -382,16 +312,10 @@ export interface FileRouteTypes {
     | '/draft/$draftId'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/connect-agent'
-    | '/login'
     | '/pair'
     | '/settings'
-    | '/welcome'
     | '/$threadId'
     | '/new'
-    | '/team'
-    | '/invite/$key'
-    | '/settings/account'
     | '/settings/api'
     | '/settings/appearance'
     | '/settings/archived'
@@ -404,7 +328,6 @@ export interface FileRouteTypes {
     | '/settings/memory'
     | '/settings/models'
     | '/settings/open-source-licenses'
-    | '/settings/people'
     | '/settings/schedules'
     | '/settings/skills'
     | '/settings/thread-behaviour'
@@ -420,16 +343,10 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/_chat'
-    | '/connect-agent'
-    | '/login'
     | '/pair'
     | '/settings'
-    | '/welcome'
     | '/_chat/$threadId'
     | '/_chat/new'
-    | '/_chat/team'
-    | '/invite/$key'
-    | '/settings/account'
     | '/settings/api'
     | '/settings/appearance'
     | '/settings/archived'
@@ -442,7 +359,6 @@ export interface FileRouteTypes {
     | '/settings/memory'
     | '/settings/models'
     | '/settings/open-source-licenses'
-    | '/settings/people'
     | '/settings/schedules'
     | '/settings/skills'
     | '/settings/thread-behaviour'
@@ -459,12 +375,8 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   ChatRoute: typeof ChatRouteWithChildren
-  ConnectAgentRoute: typeof ConnectAgentRoute
-  LoginRoute: typeof LoginRoute
   PairRoute: typeof PairRoute
   SettingsRoute: typeof SettingsRouteWithChildren
-  WelcomeRoute: typeof WelcomeRoute
-  InviteKeyRoute: typeof InviteKeyRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -474,20 +386,6 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof ChatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/connect-agent': {
-      id: '/connect-agent'
-      path: '/connect-agent'
-      fullPath: '/connect-agent'
-      preLoaderRoute: typeof ConnectAgentRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/login': {
-      id: '/login'
-      path: '/login'
-      fullPath: '/login'
-      preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/pair': {
@@ -502,13 +400,6 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/welcome': {
-      id: '/welcome'
-      path: '/welcome'
-      fullPath: '/welcome'
-      preLoaderRoute: typeof WelcomeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_chat/': {
@@ -531,27 +422,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/new'
       preLoaderRoute: typeof ChatNewRouteImport
       parentRoute: typeof ChatRoute
-    }
-    '/_chat/team': {
-      id: '/_chat/team'
-      path: '/team'
-      fullPath: '/team'
-      preLoaderRoute: typeof ChatTeamRouteImport
-      parentRoute: typeof ChatRoute
-    }
-    '/invite/$key': {
-      id: '/invite/$key'
-      path: '/invite/$key'
-      fullPath: '/invite/$key'
-      preLoaderRoute: typeof InviteKeyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/settings/account': {
-      id: '/settings/account'
-      path: '/account'
-      fullPath: '/settings/account'
-      preLoaderRoute: typeof SettingsAccountRouteImport
-      parentRoute: typeof SettingsRoute
     }
     '/settings/api': {
       id: '/settings/api'
@@ -637,13 +507,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsOpenSourceLicensesRouteImport
       parentRoute: typeof SettingsRoute
     }
-    '/settings/people': {
-      id: '/settings/people'
-      path: '/people'
-      fullPath: '/settings/people'
-      preLoaderRoute: typeof SettingsPeopleRouteImport
-      parentRoute: typeof SettingsRoute
-    }
     '/settings/schedules': {
       id: '/settings/schedules'
       path: '/schedules'
@@ -727,7 +590,6 @@ declare module '@tanstack/react-router' {
 interface ChatRouteChildren {
   ChatThreadIdRoute: typeof ChatThreadIdRoute
   ChatNewRoute: typeof ChatNewRoute
-  ChatTeamRoute: typeof ChatTeamRoute
   ChatIndexRoute: typeof ChatIndexRoute
   ChatEnvironmentIdThreadIdRoute: typeof ChatEnvironmentIdThreadIdRoute
   ChatDraftDraftIdRoute: typeof ChatDraftDraftIdRoute
@@ -736,7 +598,6 @@ interface ChatRouteChildren {
 const ChatRouteChildren: ChatRouteChildren = {
   ChatThreadIdRoute: ChatThreadIdRoute,
   ChatNewRoute: ChatNewRoute,
-  ChatTeamRoute: ChatTeamRoute,
   ChatIndexRoute: ChatIndexRoute,
   ChatEnvironmentIdThreadIdRoute: ChatEnvironmentIdThreadIdRoute,
   ChatDraftDraftIdRoute: ChatDraftDraftIdRoute,
@@ -745,7 +606,6 @@ const ChatRouteChildren: ChatRouteChildren = {
 const ChatRouteWithChildren = ChatRoute._addFileChildren(ChatRouteChildren)
 
 interface SettingsRouteChildren {
-  SettingsAccountRoute: typeof SettingsAccountRoute
   SettingsApiRoute: typeof SettingsApiRoute
   SettingsAppearanceRoute: typeof SettingsAppearanceRoute
   SettingsArchivedRoute: typeof SettingsArchivedRoute
@@ -758,7 +618,6 @@ interface SettingsRouteChildren {
   SettingsMemoryRoute: typeof SettingsMemoryRoute
   SettingsModelsRoute: typeof SettingsModelsRoute
   SettingsOpenSourceLicensesRoute: typeof SettingsOpenSourceLicensesRoute
-  SettingsPeopleRoute: typeof SettingsPeopleRoute
   SettingsSchedulesRoute: typeof SettingsSchedulesRoute
   SettingsSkillsRoute: typeof SettingsSkillsRoute
   SettingsThreadBehaviourRoute: typeof SettingsThreadBehaviourRoute
@@ -771,7 +630,6 @@ interface SettingsRouteChildren {
 }
 
 const SettingsRouteChildren: SettingsRouteChildren = {
-  SettingsAccountRoute: SettingsAccountRoute,
   SettingsApiRoute: SettingsApiRoute,
   SettingsAppearanceRoute: SettingsAppearanceRoute,
   SettingsArchivedRoute: SettingsArchivedRoute,
@@ -784,7 +642,6 @@ const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsMemoryRoute: SettingsMemoryRoute,
   SettingsModelsRoute: SettingsModelsRoute,
   SettingsOpenSourceLicensesRoute: SettingsOpenSourceLicensesRoute,
-  SettingsPeopleRoute: SettingsPeopleRoute,
   SettingsSchedulesRoute: SettingsSchedulesRoute,
   SettingsSkillsRoute: SettingsSkillsRoute,
   SettingsThreadBehaviourRoute: SettingsThreadBehaviourRoute,
@@ -802,12 +659,8 @@ const SettingsRouteWithChildren = SettingsRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   ChatRoute: ChatRouteWithChildren,
-  ConnectAgentRoute: ConnectAgentRoute,
-  LoginRoute: LoginRoute,
   PairRoute: PairRoute,
   SettingsRoute: SettingsRouteWithChildren,
-  WelcomeRoute: WelcomeRoute,
-  InviteKeyRoute: InviteKeyRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

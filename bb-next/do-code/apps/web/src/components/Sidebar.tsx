@@ -8,7 +8,6 @@ import {
   usePeopleReads,
   usePeopleSidebarThreads,
 } from "./docode/people/hooks"; // do-code
-import { SidebarWorkspaceFilter } from "./docode/people/SidebarWorkspaceFilter"; // do-code
 import { watchThread } from "./docode/people/store"; // do-code
 import { SidebarRowPeople } from "./docode/people/marks"; // do-code
 import { ThreadHoverCard } from "./ThreadHoverCard";
@@ -3982,9 +3981,8 @@ export default function Sidebar() {
         <SidebarThreadHeader
           searchFieldRef={headerSearchRef}
           controls={
-            // do-code: the workspace filter, and the switch between cards and single lines.
+            // do-code: the switch between cards and single lines.
             <>
-              <SidebarWorkspaceFilter />
               <IconButton
                 label={doCodeLines ? "Show threads as cards" : "Show threads as single lines"}
                 tooltip={doCodeLines ? "Show threads as cards" : "Show threads as single lines"}

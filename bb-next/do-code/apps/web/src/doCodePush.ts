@@ -161,22 +161,6 @@ export async function syncPush(): Promise<void> {
   }
 }
 
-/**
- * Before signing out: the server forgets this browser, so that a thread of the person who
- * left is not announced on a screen they are no longer signed in to. The browser's own
- * subscription is kept, and whoever signs in next turns notifications on for themselves.
- */
-export async function forgetPushOnSignOut(): Promise<void> {
-  if (!remembered()) return;
-  remember(false);
-  try {
-    const current = await subscription();
-    if (current !== null) await api.post("/push/devices/forget", { endpoint: current.endpoint });
-  } catch {
-    // Signing out goes on regardless.
-  }
-}
-
 /** The thread a tap on a notification asked this page to open, read from its address once. */
 export function threadFromHash(hash: string): string | null {
   if (!hash.startsWith(OPEN_THREAD_HASH)) return null;

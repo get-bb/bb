@@ -11,11 +11,8 @@ export function isSidebarUtilityPage(pathname: string) {
 }
 
 let mainAppHref: string | null = null;
-// do-code: where the inbox was last, for the rail's Inbox: not Team.
+// do-code: where the inbox was last, for the rail's Inbox.
 let threadsHref: string | null = null;
-
-/** do-code: a page of the rail's other than the inbox: Team. */
-export const isRailPage = (pathname: string) => pathname === "/team";
 
 export function MainAppLocationTracker() {
   const href = useLocation({
@@ -24,7 +21,7 @@ export function MainAppLocationTracker() {
   const pathname = useLocation({ select: (location) => location.pathname });
   useEffect(() => {
     if (href !== null) mainAppHref = href;
-    if (href !== null && !isRailPage(pathname)) threadsHref = href;
+    if (href !== null) threadsHref = href;
   }, [href, pathname]);
   return null;
 }

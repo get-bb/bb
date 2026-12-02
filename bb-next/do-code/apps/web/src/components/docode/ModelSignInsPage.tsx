@@ -13,7 +13,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { toastManager } from "~/toasts";
-import type { AccountModelOption } from "./AccountSettings";
+import { DefaultModelRow, type AccountModelOption } from "./DefaultModelRow";
 import { api, errorMessage, useApiQuery } from "./api";
 import {
   DisabledReason,
@@ -520,7 +520,14 @@ export function ModelSignInsPage({ scope }: { readonly scope: ModelSignInScope }
         scope === "workspace" && state.workspace?.kind === "personal" ? (
           <PersonalWorkspaceNote what="sign-ins" to="/settings/models" />
         ) : (
-          <SignIns key={`${scope}:${state.workspace?.id ?? ""}`} scope={scope} state={state} />
+          <>
+            {scope === "personal" && state.me !== null ? (
+              <SettingsSection title="New threads">
+                <DefaultModelRow me={state.me} reload={state.reload} />
+              </SettingsSection>
+            ) : null}
+            <SignIns key={`${scope}:${state.workspace?.id ?? ""}`} scope={scope} state={state} />
+          </>
         )
       }
     </DoCodeSettingsPage>

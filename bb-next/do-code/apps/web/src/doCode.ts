@@ -6,12 +6,6 @@ import type { EnvironmentMachineKind } from "@do-code/shared/types";
 export const DO_CODE_APP_NAME = "Do Code";
 
 /**
- * Where the server mounts Better Auth: the account routes (sign-in, sign-up, sign-out) live
- * under this prefix, not Better Auth's default `/api/auth`.
- */
-export const ACCOUNT_API_PREFIX = "/api/account";
-
-/**
  * How large a picture attached to a message may be, in bytes; a larger one is scaled down in
  * the browser before it is sent. A message carries up to four pictures as base64 inside one
  * socket message, which on Cloudflare may be 1 MiB; and the server keeps a message's pictures

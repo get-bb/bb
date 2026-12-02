@@ -11,7 +11,6 @@
  * What a row offers and why is worked out in `ToolsModel.ts`.
  */
 import { Selector } from "@astryxdesign/core/Selector";
-import { Text } from "@astryxdesign/core/Text";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { LockIcon, LockOpenIcon } from "~/lib/icons";
 import { useState } from "react";
@@ -41,7 +40,7 @@ import {
   type ToolRule,
   type ToolsList,
 } from "./ToolsModel";
-import { workspaceLabel, type DoCodeWorkspaces } from "./workspaces";
+import { type DoCodeWorkspaces } from "./workspaces";
 
 type Scope = "workspace" | "personal";
 
@@ -67,34 +66,10 @@ export function ToolsSettings() {
     <DoCodeSettingsPage>
       {(state) => (
         <>
-          <ComparedWorkspacePicker state={state} />
           <ToolsPage scope="personal" state={state} key={state.workspace?.id} />
         </>
       )}
     </DoCodeSettingsPage>
-  );
-}
-
-/** "Your own rules, beside those of [workspace]": which workspace's rules the page compares. */
-function ComparedWorkspacePicker({ state }: { readonly state: DoCodeWorkspaces }) {
-  const { workspaces, workspace, select } = state;
-  if (workspace === null) return null;
-  return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-3 sm:px-4">
-      <Text type="supporting" color="secondary" className="shrink-0">
-        Your own rules, beside those of
-      </Text>
-      <Selector
-        presentation="adaptive"
-        label="Workspace"
-        isLabelHidden
-        size="sm"
-        variant="secondary"
-        value={workspace.id}
-        options={workspaces.map((item) => ({ value: item.id, label: workspaceLabel(item) }))}
-        onChange={select}
-      />
-    </div>
   );
 }
 

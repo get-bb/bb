@@ -104,12 +104,12 @@ export function MessageAuthor({ messageId }: { messageId: string }) {
   );
 }
 
-/** The sidebar's threads: the shell rows, less what this person's inbox and filter leave out. */
+/** The sidebar's threads: the shell rows, less what this person's inbox leaves out. */
 export function usePeopleSidebarThreads<T extends { id: string }>(threads: ReadonlyArray<T>): ReadonlyArray<T> {
   // Presence, and a draft's choice, move no row: read apart, the compiler keeps the list the
   // same one until what decides it changes.
-  const { ready, me, workspaces, threads: known, filter } = usePeople();
-  const roster: PeopleRoster = { ready, me, workspaces, threads: known, filter };
+  const { ready, me, workspaces, threads: known } = usePeople();
+  const roster: PeopleRoster = { ready, me, workspaces, threads: known };
   if (!ready || teamsOf(roster).length === 0) return threads;
   const shown = threads.filter((thread) => inSidebar(roster, thread.id));
   return shown.length === threads.length ? threads : shown;
@@ -121,8 +121,8 @@ export function usePeopleSidebarThreads<T extends { id: string }>(threads: Reado
  * from these, and a teammate's computer is not theirs to send an agent to).
  */
 export function usePeopleOwnThreads<T extends { id: string }>(threads: ReadonlyArray<T>): ReadonlyArray<T> {
-  const { ready, me, workspaces, threads: known, filter } = usePeople();
-  const roster: PeopleRoster = { ready, me, workspaces, threads: known, filter };
+  const { ready, me, workspaces, threads: known } = usePeople();
+  const roster: PeopleRoster = { ready, me, workspaces, threads: known };
   if (!ready || teamsOf(roster).length === 0) return threads;
   const own = threads.filter((thread) => accessOf(roster, thread.id) !== "read");
   return own.length === threads.length ? threads : own;
@@ -158,12 +158,6 @@ export function peoplePlaceName(threadId: string | null, folder: string | null |
   if (name !== undefined && name !== "") return name;
   const thread = threadId === null ? undefined : people.threads.get(threadId);
   return people.workspaces.find((workspace) => workspace.id === thread?.workspaceId)?.name ?? "Personal";
-}
-
-export function useHasTeams(): boolean {
-  const people = usePeople();
-  useEffect(() => void startPeople(), []);
-  return teamsOf(people).length > 0;
 }
 
 /**

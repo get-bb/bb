@@ -7,9 +7,8 @@
  * Someone with only a personal workspace makes two requests at boot and nothing more: no
  * socket, no list, and every control this feeds stays undrawn.
  *
- * `home` is the workspace the person is acting in: where a new draft's thread will live, and
- * the team the Team page shows. It is remembered per person on the server, and told to the
- * settings pages' picker (`followActiveWorkspace`), which starts from it. A draft keeps its own
+ * `home` is the workspace the person is acting in: where a new draft's thread will live. It is
+ * remembered per person on the server. A draft keeps its own
  * choice from the moment it is drawn (`draftHomes`, this tab's alone), so a second tab changing
  * `home` moves no draft that is already on the screen. The server hears a draft's place once,
  * when this tab sends it (`sayDraftPlace`): the app keeps drafts in `localStorage`, so two tabs
@@ -18,7 +17,6 @@
  */
 import { useSyncExternalStore } from "react";
 import { toastManager } from "~/toasts";
-import { followActiveWorkspace } from "../workspaces";
 
 export type PeopleMember = { id: string; name: string; email: string; role: string; image?: string | null };
 export type PeopleWorkspace = {
@@ -68,17 +66,6 @@ export type PeopleState = {
   home: NewThreadHome;
   /** By the id a draft's thread will have: where that draft said it lives. */
   draftHomes: ReadonlyMap<string, NewThreadHome>;
-  /** The sidebar's filter: "all", "personal", or a team's id. */
-  filter: string;
-};
-
-const FILTER_KEY = "docode:sidebar-workspace";
-const readFilter = (): string => {
-  try {
-    return window.localStorage.getItem(FILTER_KEY) ?? "all";
-  } catch {
-    return "all";
-  }
 };
 
 let state: PeopleState = {
@@ -89,7 +76,6 @@ let state: PeopleState = {
   presence: new Map(),
   home: { workspaceId: null, private: false },
   draftHomes: new Map(),
-  filter: typeof window === "undefined" ? "all" : readFilter(),
 };
 const listeners = new Set<() => void>();
 const set = (patch: Partial<PeopleState>) => {
@@ -124,7 +110,7 @@ export async function refreshWorkspaces(): Promise<void> {
   if (listed?.workspaces !== undefined) set({ workspaces: listed.workspaces });
 }
 /** What who sees what is decided by: the state less presence, homes and drafts, which move often. */
-export type PeopleRoster = Pick<PeopleState, "ready" | "me" | "workspaces" | "threads" | "filter">;
+export type PeopleRoster = Pick<PeopleState, "ready" | "me" | "workspaces" | "threads">;
 
 export const teamsOf = (people: Pick<PeopleState, "workspaces">) =>
   people.workspaces.filter((workspace) => workspace.kind === "team");
@@ -285,7 +271,6 @@ export function startPeople(): Promise<void> {
         if (kept !== undefined && (kept.home.workspaceId === null || teamIds.has(kept.home.workspaceId))) {
           home = kept.home;
         }
-        followActiveWorkspace(home.workspaceId, true);
         await Promise.all(teams.map((team) => listTeam(team.id)));
         for (const team of teams) sockets.set(team.id, join(team.id));
       }
@@ -308,7 +293,6 @@ const putHome = (path: string, home: NewThreadHome) => post(path, home, "PUT").c
 /** The person now acts in this workspace: the default of drafts drawn from now on. */
 export async function setHome(home: NewThreadHome) {
   set({ home });
-  followActiveWorkspace(home.workspaceId);
   await putHome("/api/v1/users/me/home", home);
 }
 /** Where a draft's thread will live: its own choice once it has been drawn, else the default. */
@@ -371,22 +355,10 @@ export function sayPlaceOfSource(newThreadId: string, sourceThreadId: string): P
   return sayPlace(newThreadId, home, { command: true });
 }
 
-export function setSidebarFilter(filter: string) {
-  try {
-    window.localStorage.setItem(FILTER_KEY, filter);
-  } catch {
-    // Private mode: the filter lasts for the page.
-  }
-  set({ filter });
-}
-/** The filter as it applies now: a team the person has left filters nothing. */
-export const sidebarFilterOf = (people: Pick<PeopleState, "workspaces" | "filter">): string =>
-  people.filter === "personal" || teamsOf(people).some((team) => team.id === people.filter) ? people.filter : "all";
 /**
- * Whether the sidebar lists a thread of the shell. Not a teammate's thread that is in the
- * shell only because it is open here, and not one outside the workspace the filter names. A
- * thread no team lists is the person's own, in their personal workspace; a child thread is
- * wherever its parent is, as far as the teams' lists say.
+ * Whether the sidebar lists a thread of the shell: not a teammate's thread that is in the shell
+ * only because it is open here. A child thread is wherever its parent is, as far as the teams'
+ * lists say.
  */
 export function inSidebar(people: PeopleRoster, threadId: string): boolean {
   if (!people.ready || people.me === null) return true;
@@ -399,9 +371,7 @@ export function inSidebar(people: PeopleRoster, threadId: string): boolean {
   if (thread !== undefined && thread.ownerId !== people.me.id && thread.parentId === null && (thread.viewer?.inboxAt ?? null) === null) {
     return false;
   }
-  const filter = sidebarFilterOf(people);
-  if (filter === "all") return true;
-  return filter === "personal" ? thread === undefined : thread?.workspaceId === filter;
+  return true;
 }
 
 /**

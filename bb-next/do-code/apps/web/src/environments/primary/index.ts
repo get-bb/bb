@@ -1,5 +1,3 @@
-export { resolveInitialServerAuthGateState, __resetServerAuthBootstrapForTests } from "./auth";
-
 export {
   DesktopEnvironmentBootstrapIncompleteError,
   isPrimaryEnvironmentProtocolUnsupportedError,

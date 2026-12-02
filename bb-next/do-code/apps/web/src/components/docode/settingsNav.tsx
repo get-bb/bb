@@ -8,7 +8,6 @@ import {
   BrainIcon,
   CalendarClockIcon,
   ChartColumnIcon,
-  CircleUserRoundIcon,
   GitBranchIcon,
   GithubOutlineIcon,
   KeyRoundIcon,
@@ -16,7 +15,6 @@ import {
   ServerIcon,
   SparklesIcon,
   TimerIcon,
-  UsersIcon,
   WebhookIcon,
   WrenchIcon,
 } from "~/lib/icons";
@@ -25,13 +23,11 @@ import type { ComponentType } from "react";
 import { SideNavItem } from "@astryxdesign/core/SideNav";
 
 export type DoCodeSettingsPath =
-  | "/settings/account"
   | "/settings/models"
   | "/settings/credentials"
   | "/settings/github"
   | "/settings/computers"
   | "/settings/tools"
-  | "/settings/people"
   | "/settings/machines"
   | "/settings/worktrees"
   | "/settings/workspace-models"
@@ -57,7 +53,6 @@ export const DO_CODE_SETTINGS_NAV: ReadonlyArray<{
   {
     heading: "You",
     items: [
-      { to: "/settings/account", label: "Account", icon: CircleUserRoundIcon },
       { to: "/settings/models", label: "Models", icon: SparklesIcon },
       { to: "/settings/credentials", label: "Credentials", icon: KeyRoundIcon },
       { to: "/settings/github", label: "GitHub", icon: GithubOutlineIcon },
@@ -70,7 +65,6 @@ export const DO_CODE_SETTINGS_NAV: ReadonlyArray<{
     // Models, Credentials and Tools are here too, as the workspace's, under the same marks as
     // yours: one name, one icon, and the group's heading says whose they are.
     items: [
-      { to: "/settings/people", label: "People", icon: UsersIcon },
       { to: "/settings/machines", label: "Machines", icon: ServerIcon },
       { to: "/settings/worktrees", label: "Worktrees", icon: GitBranchIcon },
       { to: "/settings/workspace-models", label: "Models", icon: SparklesIcon },
@@ -88,13 +82,11 @@ export const DO_CODE_SETTINGS_NAV: ReadonlyArray<{
 
 /** What the breadcrumb calls each page; those that share a name say whose they are. */
 export const DO_CODE_SETTINGS_LABELS: Readonly<Record<DoCodeSettingsPath, string>> = {
-  "/settings/account": "Account",
   "/settings/models": "Your models",
   "/settings/credentials": "Your credentials",
   "/settings/github": "GitHub",
   "/settings/computers": "Your computers",
   "/settings/tools": "Your tools",
-  "/settings/people": "People",
   "/settings/machines": "Machines",
   "/settings/worktrees": "Worktrees",
   "/settings/workspace-models": "Workspace models",

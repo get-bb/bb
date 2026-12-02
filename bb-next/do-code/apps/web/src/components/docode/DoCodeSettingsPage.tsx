@@ -7,7 +7,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Heading } from "@astryxdesign/core/Heading";
 import { List } from "@astryxdesign/core/List";
-import { Selector } from "@astryxdesign/core/Selector";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
@@ -17,35 +16,17 @@ import type { ReactNode } from "react";
 import { cn } from "../../lib/utils";
 import { WorkspacePageContainer, type WorkspacePageWidth } from "../WorkspacePageContainer";
 import { DO_CODE_SETTINGS_LABELS, isDoCodeSettingsPath } from "./settingsNav";
-import { useDoCodeWorkspaces, workspaceLabel, type DoCodeWorkspaces } from "./workspaces";
+import { useDoCodeWorkspaces, type DoCodeWorkspaces } from "./workspaces";
 
 export { SettingsRow, SettingsSection } from "../settings/settingsLayout";
 
-/** "Applying settings for [workspace]": the picker of the "Workspace" pages. */
-export function WorkspacePicker({ state }: { readonly state: DoCodeWorkspaces }) {
-  const { workspaces, workspace, select } = state;
-  if (workspace === null) return null;
+/** On the "Workspace" pages, for a member: only the owner changes these. */
+function MemberNotice({ state }: { readonly state: DoCodeWorkspaces }) {
+  if (state.workspace === null || state.isAdmin) return null;
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-3 sm:px-4">
-      <Text type="supporting" color="secondary" className="shrink-0">
-        Applying settings for
-      </Text>
-      <Selector
-        presentation="adaptive"
-        label="Workspace"
-        isLabelHidden
-        size="sm"
-        variant="secondary"
-        value={workspace.id}
-        options={workspaces.map((item) => ({ value: item.id, label: workspaceLabel(item) }))}
-        onChange={select}
-      />
-      {state.isAdmin ? null : (
-        <Text type="supporting" color="secondary" data-docode-member-notice>
-          You are a member here: only an owner or admin can change these.
-        </Text>
-      )}
-    </div>
+    <Text type="supporting" color="secondary" className="px-3 sm:px-4" data-docode-member-notice>
+      You are a member here: only the owner can change these.
+    </Text>
   );
 }
 
@@ -61,8 +42,8 @@ function PageHeading() {
 }
 
 /**
- * The page frame. `scope="workspace"` draws the workspace picker and hands the chosen
- * workspace to `children`; the page is not drawn until the person's workspaces are known.
+ * The page frame. `scope="workspace"` says whether the person may change the workspace's
+ * settings and hands the workspace to `children`; the page is not drawn until the person's workspaces are known.
  */
 export function DoCodeSettingsPage({
   scope = "you",
@@ -86,7 +67,7 @@ export function DoCodeSettingsPage({
       <WorkspacePageContainer width={width} className={cn("gap-8", className)}>
         <div className="flex flex-col gap-3">
           <PageHeading />
-          {ready && scope === "workspace" ? <WorkspacePicker state={state} /> : null}
+          {ready && scope === "workspace" ? <MemberNotice state={state} /> : null}
         </div>
         {state.status === "error" ? (
           <SettingsError>{state.error}</SettingsError>

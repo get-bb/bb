@@ -5,7 +5,6 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { ACCOUNT_API_PREFIX } from "../../doCode";
 import { resolvePrimaryEnvironmentHttpUrl } from "../../environments/primary";
 
 export class ApiError extends Error {
@@ -29,9 +28,6 @@ export function apiUrl(path: string, query?: ApiQuery): string {
   }
   return resolvePrimaryEnvironmentHttpUrl(`/api/v1${path}`, search);
 }
-
-export const accountUrl = (path: string) =>
-  resolvePrimaryEnvironmentHttpUrl(`${ACCOUNT_API_PREFIX}${path}`);
 
 function readError(body: unknown): { message: string | null; code: string | null } {
   if (typeof body !== "object" || body === null) return { message: null, code: null };
@@ -96,12 +92,6 @@ export const api = {
     request<T>("PATCH", apiUrl(path, options?.query), body, options?.signal),
   delete: <T>(path: string, options?: CallOptions & { readonly body?: unknown }) =>
     request<T>("DELETE", apiUrl(path, options?.query), options?.body, options?.signal),
-};
-
-/** Better Auth's routes under `/api/account` (sign-out, update-user), with the same errors. */
-export const account = {
-  get: <T>(path: string) => request<T>("GET", accountUrl(path), undefined),
-  post: <T>(path: string, body: unknown = {}) => request<T>("POST", accountUrl(path), body),
 };
 
 export const errorMessage = (cause: unknown): string =>
