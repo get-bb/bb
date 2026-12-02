@@ -1981,11 +1981,13 @@ export function buildTimelineRowsListItems({
 
 interface TimelineRowItemProps extends TimelineRowViewProps {
   itemRef: TimelineWindowedItemRenderState["itemRef"];
+  live: boolean;
   windowingEnabled: boolean;
 }
 
 function TimelineRowItem({
   itemRef,
+  live,
   windowingEnabled,
   ...rowViewProps
 }: TimelineRowItemProps) {
@@ -1995,7 +1997,7 @@ function TimelineRowItem({
   const isTopLevel = spacing === "top-level";
   useArmTopLevelTimelineRowContainment(
     wrapperRef,
-    isTopLevel && !windowingEnabled,
+    isTopLevel && !windowingEnabled && !live,
   );
   return (
     <div
@@ -2004,7 +2006,7 @@ function TimelineRowItem({
       data-timeline-window-key={row.id}
       className={
         isTopLevel && !windowingEnabled
-          ? topLevelTimelineRowClassName()
+          ? topLevelTimelineRowClassName(live)
           : undefined
       }
       style={
@@ -2022,6 +2024,7 @@ const MemoizedTimelineRowItem = memo(
   TimelineRowItem,
   (previous, next) =>
     previous.itemRef === next.itemRef &&
+    previous.live === next.live &&
     previous.windowingEnabled === next.windowingEnabled &&
     areTimelineRowViewPropsEqual(previous, next),
 );
@@ -2181,6 +2184,7 @@ function TimelineRowsList({
               <MemoizedTimelineRowItem
                 key={item.row.id}
                 itemRef={windowedState.itemRef}
+                live={index === items.length - 1}
                 windowingEnabled={windowedState.windowingEnabled}
                 activeLatestBundleId={activeLatestBundleId}
                 row={item.row}

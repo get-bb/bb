@@ -49,7 +49,7 @@ function nextAnimationFrame(): Promise<void> {
 }
 
 describe("ThreadTimelineRows row containment", () => {
-  it("contains top-level row wrappers from their first render and arms content-visibility after their first layout", async () => {
+  it("contains top-level row wrappers from their first render and arms content-visibility after their first layout, except the live last row until a row follows it", async () => {
     const rows = [
       conversationRow({
         id: "user_1",
@@ -94,34 +94,50 @@ describe("ThreadTimelineRows row containment", () => {
       TOP_LEVEL_TIMELINE_ROW_INTRINSIC_SIZE_CLASS_NAME,
       TOP_LEVEL_TIMELINE_ROW_CONTAINMENT_CLASS_NAME,
     ];
-    for (const rowId of ["user_1", "turn_1", "assistant_1"]) {
+    const liveClassNames = [TOP_LEVEL_TIMELINE_ROW_INTRINSIC_SIZE_CLASS_NAME];
+    for (const rowId of ["user_1", "turn_1"]) {
       expect(
         Array.from(rowWrapper(view.container, rowId).classList).sort(),
       ).toEqual([...firstRenderClassNames].sort());
     }
+    expect(
+      Array.from(rowWrapper(view.container, "assistant_1").classList),
+    ).toEqual(liveClassNames);
 
     await act(nextAnimationFrame);
     expect(
-      Array.from(rowWrapper(view.container, "assistant_1").classList).sort(),
+      Array.from(rowWrapper(view.container, "turn_1").classList).sort(),
     ).toEqual([...firstRenderClassNames].sort());
     await act(nextAnimationFrame);
     const armedClassNames = [
       "max-md:[content-visibility:auto]",
       ...firstRenderClassNames,
     ];
-    for (const rowId of ["user_1", "turn_1", "assistant_1"]) {
+    for (const rowId of ["user_1", "turn_1"]) {
       expect(
         Array.from(rowWrapper(view.container, rowId).classList).sort(),
       ).toEqual([...armedClassNames].sort());
     }
+    expect(
+      Array.from(rowWrapper(view.container, "assistant_1").classList),
+    ).toEqual(liveClassNames);
 
-    rowWrapper(view.container, "assistant_1").classList.add("bb-search-flash");
+    rowWrapper(view.container, "turn_1").classList.add("bb-search-flash");
+    const followed = [
+      ...rows,
+      conversationRow({
+        id: "user_2",
+        role: "user",
+        text: "Thanks.",
+        seq: 5,
+      }),
+    ];
     view.rerender(
       <MemoryRouter>
         <QueryClientProvider client={new QueryClient()}>
           <ThreadTimelineRows
             threadId="thr_main"
-            timelineRows={rows}
+            timelineRows={followed}
             threadRuntimeDisplayStatus="active"
             initialExpanded={new Set(["turn_1"])}
           />
@@ -129,15 +145,26 @@ describe("ThreadTimelineRows row containment", () => {
       </MemoryRouter>,
     );
     expect(
-      rowWrapper(view.container, "assistant_1").classList.contains(
+      rowWrapper(view.container, "turn_1").classList.contains(
         "bb-search-flash",
       ),
     ).toBe(true);
     expect(
-      rowWrapper(view.container, "assistant_1").classList.contains(
+      rowWrapper(view.container, "turn_1").classList.contains(
         "max-md:[content-visibility:auto]",
       ),
     ).toBe(true);
+    expect(
+      Array.from(rowWrapper(view.container, "assistant_1").classList).sort(),
+    ).toEqual([...firstRenderClassNames].sort());
+    expect(Array.from(rowWrapper(view.container, "user_2").classList)).toEqual(
+      liveClassNames,
+    );
+    await act(nextAnimationFrame);
+    await act(nextAnimationFrame);
+    expect(
+      Array.from(rowWrapper(view.container, "assistant_1").classList).sort(),
+    ).toEqual([...armedClassNames].sort());
 
     expect(rowWrapper(view.container, "cmd_nested").className).toBe("");
     expect(rowWrapper(view.container, "assistant_nested").className).toBe("");

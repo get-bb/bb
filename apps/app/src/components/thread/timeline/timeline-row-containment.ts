@@ -9,8 +9,8 @@ export const TOP_LEVEL_TIMELINE_ROW_CONTAINMENT_CLASS_NAME =
 const ARMABLE_TOP_LEVEL_TIMELINE_ROW_CLASS_NAME = `${TOP_LEVEL_TIMELINE_ROW_INTRINSIC_SIZE_CLASS_NAME} ${TOP_LEVEL_TIMELINE_ROW_CONTAINMENT_CLASS_NAME}`;
 const CONTENT_VISIBILITY_CLASS_NAME = "max-md:[content-visibility:auto]";
 
-export function topLevelTimelineRowClassName(): string {
-  return supportsScrollAnchoring()
+export function topLevelTimelineRowClassName(live: boolean): string {
+  return supportsScrollAnchoring() && !live
     ? ARMABLE_TOP_LEVEL_TIMELINE_ROW_CLASS_NAME
     : TOP_LEVEL_TIMELINE_ROW_INTRINSIC_SIZE_CLASS_NAME;
 }
