@@ -398,6 +398,7 @@ export function ProfileWebViewScreen() {
         allowsInlineMediaPlayback
         mediaPlaybackRequiresUserAction={false}
         mediaCapturePermissionGrantType="grant"
+        keyboardDisplayRequiresUserAction={false}
         hideKeyboardAccessoryView
         allowsBackForwardNavigationGestures={false}
         bounces={false}
