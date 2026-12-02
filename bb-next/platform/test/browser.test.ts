@@ -47,7 +47,7 @@ for (const engine of engines) {
       platform = await startPlatform({
         apps: appsDir(
           helloApp,
-          ...["leaver", "pictures", "hopper", "spy"].map((name) => fixture("apps", name)),
+          ...["leaver", "pictures", "hopper", "spy", "door"].map((name) => fixture("apps", name)),
         ),
       });
       await platform.waitFor(/\[hello\] ready/);
@@ -386,6 +386,73 @@ for (const engine of engines) {
         expect(await page.evaluate(() => document.body.dataset["pwned"]), path).toBeUndefined();
         await page.close();
       }
+    });
+
+    test("open routes: a signed picture and page in the app's frame, an SVG's script opened alone, a return from another site", async () => {
+      const person = new Person(platform.url);
+      await person.signIn("ada@example.com");
+      const ws = (await person.call("GET", "/shell/me")).body.workspace.id;
+      const door = (operation: string, input: unknown = {}) =>
+        person
+          .frameToken("door")
+          .then((token) =>
+            frameCall(platform.url, token, `/api/w/${ws}/test.bb.door/${operation}`, input),
+          );
+      const links = (await door("links")).body as Record<string, string>;
+      const page = await ada.context().newPage();
+      await page.goto(`${platform.url}/a/door/`);
+      await page.frameLocator("iframe.app-frame").locator("p").waitFor();
+      const app = page.frames().find((frame) => frame.url().includes("/apps/door/"))!;
+      // In the app's frame: the picture by its signed link in an <img>, an unsigned one, and a
+      // page in a frame of its own.
+      await app.evaluate((links) => {
+        const add = (tag: string, id: string, src: string) => {
+          const element = document.createElement(tag);
+          element.id = id;
+          element.setAttribute("src", src);
+          document.body.append(element);
+        };
+        add("img", "picture", links["picture"]!);
+        add("img", "unsigned", links["unsigned"]!);
+        add("iframe", "nested", links["page"]!);
+      }, links);
+      const loaded = (id: string) =>
+        app.evaluate((id) => {
+          const image = document.getElementById(id) as HTMLImageElement;
+          return image.complete ? image.naturalWidth : -1;
+        }, id);
+      await expect.poll(() => loaded("picture")).toBe(20);
+      await expect.poll(() => loaded("unsigned")).toBe(0);
+      // The page runs, but with an opaque origin: no cookie, not the shell.
+      await expect
+        .poll(() => page.frames().find((frame) => frame.url().startsWith(links["page"]!)))
+        .toBeDefined();
+      const nested = page.frames().find((frame) => frame.url().startsWith(links["page"]!))!;
+      await expect.poll(() => nested.evaluate(() => document.body.dataset["origin"])).toBe("null");
+      // An SVG with a script, opened on its own at the platform's address: it runs sandboxed,
+      // and its request as the shell gets nothing.
+      const alone = await ada.context().newPage();
+      await alone.goto(links["script"]!);
+      await expect
+        .poll(() => alone.evaluate(() => document.documentElement.getAttribute("data-me")))
+        .not.toBeNull();
+      expect(await alone.evaluate(() => document.documentElement.getAttribute("data-origin"))).toBe(
+        "null",
+      );
+      expect(await alone.evaluate(() => document.documentElement.getAttribute("data-me"))).not.toBe(
+        "200",
+      );
+      await alone.close();
+      // Sign in at "another site" (the platform under another name, so another origin), which
+      // sends the browser back to the open route, which sends it on into the app.
+      const provider = `${platform.url.replace("127.0.0.1", "localhost")}/open/door`;
+      const { url } = (await door("oauth.start", { provider })).body as { url: string };
+      expect(new URL(url).host).not.toBe(new URL(platform.url).host);
+      await page.goto(url);
+      await expect.poll(() => new URL(page.url()).pathname).toBe("/a/door/connected");
+      await page.frameLocator("iframe.app-frame").locator("p").waitFor();
+      expect((await door("oauth.status")).body).toEqual({ connected: true, cookieSeen: false });
+      await page.close();
     });
 
     test("a frame that navigates itself to another app's page gets no token", async () => {

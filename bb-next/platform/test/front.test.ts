@@ -414,7 +414,15 @@ describe("raw routes at the edges", () => {
     expect(back.status).toBe(200);
     expect(back.headers["x-kept"]).toBe("kept");
     expect(back.headers["x-hop"]).toBeUndefined();
-    expect(back.headers["set-cookie"]).toBeUndefined();
+    for (const name of [
+      "set-cookie",
+      "clear-site-data",
+      "strict-transport-security",
+      "alt-svc",
+      "service-worker-allowed",
+    ]) {
+      expect(back.headers[name], name).toBeUndefined();
+    }
   });
 
   test("an upgrade that is not a WebSocket handshake never reaches the backend", async () => {

@@ -23,6 +23,7 @@ language. `app-kit` writes the catalog for apps in TypeScript.
 | `name` | Shown in the shell. |
 | `backend.start` | Optional. A command, run by the shell in the app's folder, with the platform's own Node first on `PATH`, so `node` is the Node the platform runs on. The process must listen on `PORT` (see page 2). |
 | `backend.env` | Optional. The names of the variables of the platform's environment this backend is given, beside the few every program needs and its own `BB_<APP>_...` (page 2): a name (`ANTHROPIC_API_KEY`), or a prefix ending in `*` (`DOCODE_*`). Not one the platform sets itself. |
+| `backend.open` | Optional. Path prefixes (like a raw route's, page 1's `raw`) of the backend's open routes: served at `/open/<app-id>/<prefix>/...` to callers that are not a member, with no check (page 3, "Open routes"). |
 | `frontend.dir` | Optional. A folder of static files with an `index.html`. |
 | `api` | Optional, needs a backend. The path of the catalog of the one API this backend serves. |
 | `uses` | The names of the APIs this app's frontend and backend may call. An app that serves an API may always call it; it is listed here for clarity. |

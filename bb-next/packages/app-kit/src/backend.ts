@@ -58,12 +58,37 @@ export interface RawHandlers {
   readonly websocket?: (socket: WebSocket, caller: Caller, path: string) => void;
 }
 
+/**
+ * Handlers for one open route (docs/protocol/3-live.md, "Open routes"): anyone who can reach the
+ * platform can call it, and nothing is verified. `caller` is always `null`: there is no member,
+ * and no cookie either; whatever the handler trusts, it checks itself (a signature in the link,
+ * the `Authorization` header's token of its own).
+ */
+export interface OpenHandlers {
+  readonly http?: (
+    request: IncomingMessage,
+    response: ServerResponse,
+    caller: null,
+    path: string,
+  ) => void | Promise<void>;
+  /** Whether to take this WebSocket (its `Authorization`, say); refused with `401` if not. */
+  readonly allow?: (request: IncomingMessage, path: string) => boolean | Promise<boolean>;
+  readonly websocket?: (
+    socket: WebSocket,
+    caller: null,
+    path: string,
+    request: IncomingMessage,
+  ) => void;
+}
+
 export interface ServeOptions<A extends Api = Api> {
   readonly port?: number;
   readonly app?: string;
   readonly jwksUrl?: string;
   /** Handlers for the raw routes the API declares, by prefix. */
   readonly raw?: { [P in keyof NonNullable<A["raw"]>]?: RawHandlers };
+  /** Handlers for the open routes the manifest declares (`backend.open`), by prefix. */
+  readonly open?: Record<string, OpenHandlers>;
 }
 
 /**
@@ -153,9 +178,15 @@ export const serve = <A extends Api>(
   const keys = jwks(options.jwksUrl ?? env("BB_JWKS_URL"));
   const port = options.port ?? Number(env("PORT"));
   const rawHandlers = (options.raw ?? {}) as Record<string, RawHandlers | undefined>;
+  const openHandlers = options.open ?? {};
   const sockets = new WebSocketServer({
     noServer: true,
     handleProtocols: (offered) => (offered.has("bb.v1") ? "bb.v1" : false),
+  });
+  // An open route's caller offers what it likes: the first is taken.
+  const openSockets = new WebSocketServer({
+    noServer: true,
+    handleProtocols: (offered) => [...offered][0] ?? false,
   });
 
   /** The claims of the caller token, if it may make the call `op`. */
@@ -166,21 +197,30 @@ export const serve = <A extends Api>(
       : undefined;
   };
 
-  /** The raw route a path under `/bb/raw` is for, and what follows its prefix. */
-  const rawRoute = (pathname: string) => {
-    if (!pathname.startsWith("/bb/raw/")) return undefined;
-    const path = pathname.slice("/bb/raw".length);
-    const prefix = Object.keys(api.raw ?? {})
+  /** The route a path under `base` (`/bb/raw`, `/bb/open`) is for, and what follows its prefix. */
+  const routeOf = (pathname: string, base: string, prefixes: ReadonlyArray<string>) => {
+    if (!pathname.startsWith(`${base}/`)) return undefined;
+    const path = pathname.slice(base.length);
+    const prefix = prefixes
       .filter((p) => path === p || path.startsWith(`${p}/`))
       .sort((a, b) => b.length - a.length)[0];
     return prefix === undefined ? undefined : { prefix, rest: path.slice(prefix.length) };
   };
+  const rawRoute = (pathname: string) => routeOf(pathname, "/bb/raw", Object.keys(api.raw ?? {}));
+  const openRoute = (pathname: string) => routeOf(pathname, "/bb/open", Object.keys(openHandlers));
 
   const server: Server = createServer(async (request, response) => {
     try {
       const url = new URL(request.url ?? "/", "http://backend");
       if (request.method === "GET" && url.pathname === "/bb/health")
         return send(response, 200, { ok: true });
+      // An open route: no caller to verify, and the handler is told there is none.
+      const open = openRoute(url.pathname);
+      if (open !== undefined) {
+        const handle = openHandlers[open.prefix]?.http;
+        if (handle === undefined) return send(response, 404, error("NotFound", "Nothing here."));
+        return await handle(request, response, null, open.rest);
+      }
       const raw = rawRoute(url.pathname);
       if (raw !== undefined) {
         const claims = await verified(request.headers["bb-caller"], `raw:${raw.prefix}`);
@@ -236,7 +276,19 @@ export const serve = <A extends Api>(
   server.on("upgrade", async (request: IncomingMessage, socket: Duplex, head: Buffer) => {
     const refuse = (status: string) =>
       socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
-    const raw = rawRoute(new URL(request.url ?? "/", "http://backend").pathname);
+    const pathname = new URL(request.url ?? "/", "http://backend").pathname;
+    const open = openRoute(pathname);
+    if (open !== undefined) {
+      const handlers = openHandlers[open.prefix];
+      if (handlers?.websocket === undefined) return refuse("404 Not Found");
+      if (handlers.allow !== undefined && !(await handlers.allow(request, open.rest))) {
+        return refuse("401 Unauthorized");
+      }
+      return openSockets.handleUpgrade(request, socket, head, (ws) =>
+        handlers.websocket!(ws, null, open.rest, request),
+      );
+    }
+    const raw = rawRoute(pathname);
     const handle = raw === undefined ? undefined : rawHandlers[raw.prefix]?.websocket;
     if (raw === undefined || handle === undefined) return refuse("404 Not Found");
     const claims = await verified(request.headers["bb-caller"], `raw:${raw.prefix}`);

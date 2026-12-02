@@ -25,6 +25,7 @@ vi.hoisted(() => {
 const api = defineApi({
   name: "test.bb.kit",
   permissions: { read: { title: "Read", grantedTo: "member" } },
+  raw: { "/private": { permission: "read" } },
   operations: {
     whoami: query({
       permission: "read",
@@ -91,6 +92,13 @@ beforeAll(async () => {
     {
       port: portBase + 56,
       app: "kit",
+      raw: { "/private": { http: (_request, response) => void response.end("private") } },
+      open: {
+        "/public": {
+          http: (_request, response, caller, path) =>
+            void response.end(JSON.stringify({ caller, path })),
+        },
+      },
       jwksUrl: `http://127.0.0.1:${(jwks.address() as AddressInfo).port}/`,
     },
   );
@@ -166,4 +174,17 @@ test("the app token is taken out of the environment as app-kit loads", () => {
     { encoding: "utf8" },
   );
   expect(seen).toBe("none");
+});
+
+test("an open route is not verified, and its handler is told there is no caller", async () => {
+  const open = await fetch(`${base}/bb/open/public/pictures/1`);
+  expect(open.status).toBe(200);
+  expect(await open.json()).toEqual({ caller: null, path: "/pictures/1" });
+  // A caller token sent along changes nothing: the handler still has no caller.
+  const withToken = await fetch(`${base}/bb/open/public`, { headers: { "bb-caller": token({}) } });
+  expect(await withToken.json()).toEqual({ caller: null, path: "" });
+  // A raw route is verified as before; an open prefix is not one of its paths.
+  expect((await fetch(`${base}/bb/raw/private`)).status).toBe(401);
+  expect((await fetch(`${base}/bb/open/private`)).status).toBe(404);
+  expect((await fetch(`${base}/bb/raw/public`)).status).toBe(404);
 });

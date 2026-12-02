@@ -83,6 +83,26 @@ every call before the handler runs (signed by a key from `BB_JWKS_URL`, not expi
 and the caller (`id`, `name`, `email`, `role`, `workspace`, `app`, `via`). A raw route is verified the same way, with `op` `raw:<prefix>`. A thrown `AppError`
 whose name the operation declares is answered `422`; anything else `500`.
 
+Open routes (page 3, "Open routes") are for callers that are not a member: a computer's daemon,
+a picture in an `<img>` by a link the app signed, the return from another site's sign-in. The
+manifest declares them (`"backend": { "open": ["/computers"] }`), and `serve` takes their
+handlers. Nothing is verified, and the handler's `caller` is always `null`: whatever it trusts, it
+checks itself.
+
+```ts
+serve(api, handlers, {
+  open: {
+    "/computers": {
+      http: (request, response, caller, path) => response.end("..."), // caller: null
+      allow: (request) => request.headers.authorization === `Bearer ${token}`, // else 401
+      websocket: (socket, caller, path, request) => socket.send("hello"),
+    },
+  },
+});
+```
+
+The backend's public base for them is `BB_OPEN_URL` (`<BB_PUBLIC_URL>/open/<app-id>`).
+
 ## Call it (frontend in a frame)
 
 ```ts

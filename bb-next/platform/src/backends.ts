@@ -53,6 +53,8 @@ export class Backends extends Context.Service<Backends, BackendsShape>()("bb-nex
                 BB_APP: app.id,
                 BB_WORKSPACE: workspace,
                 BB_PLATFORM_URL: settings.loopbackUrl,
+                BB_PUBLIC_URL: settings.publicUrl,
+                BB_OPEN_URL: `${settings.publicUrl}/open/${app.id}`,
                 BB_JWKS_URL: `${settings.loopbackUrl}/.well-known/jwks.json`,
                 BB_DATA_DIR: dataDir,
               });

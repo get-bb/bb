@@ -7,6 +7,9 @@ There are two ways for something to stay live, and an app can use either or both
   fan-out, reconnection or cleanup.
 - **Raw routes.** The platform checks the caller and passes the bytes through, for an app that
   has a live protocol of its own.
+- **Open routes.** The same, for callers that are not a member (a computer's daemon, a picture
+  in an `<img>`, the return from another site's sign-in): the platform checks nobody, and
+  bounds what passes instead.
 
 ## Topics
 
@@ -178,9 +181,15 @@ safety:
   is replaced by the platform's.
 - A request with `Expect: 100-continue` gets its `100 Continue` from the platform once the checks
   pass; the backend gets the body without the header.
-- The answer gets `Access-Control-Allow-Origin: *` (a frame's origin is opaque), and a
-  `Set-Cookie` from the backend is dropped: a backend cannot set cookies on the platform's
-  address.
+- The answer gets `Access-Control-Allow-Origin: *` (a frame's origin is opaque), and these
+  headers from the backend are dropped, because each would change how a browser treats the
+  platform's whole address: `Set-Cookie` (a backend cannot set cookies there),
+  `Clear-Site-Data` (nor end the member's sign-in), `Strict-Transport-Security`, `Alt-Svc`,
+  `NEL`, `Report-To`, `Reporting-Endpoints` and `Service-Worker-Allowed`; and those a proxy in
+  front of the platform would act on (`X-Accel-Redirect`, `X-Sendfile`,
+  `X-Lighttpd-Send-File`). A backend may pass on
+  what something else produced (a dev server on a machine, say), so this does not rely on the
+  backend being careful.
 
 ### WebSockets
 
@@ -202,6 +211,95 @@ within 10 seconds, is `502 BackendFailed` and both connections are closed, so no
 written on the browser's connection reaches the backend. After the `101` the platform passes the
 connection's bytes both ways without reading a frame. If a check fails, the upgrade is refused
 with the status of page 2 and the platform's error body.
+
+## Open routes
+
+An open route is a path prefix an app's backend serves to callers that are not a member: a
+computer's daemon pairing with the app, a picture or a page loaded by `<img>`, `<video>` or
+`<iframe>` with a link the app signed itself, a person's browser coming back from another site's
+sign-in. The platform checks nobody. It is the one place where something that is not a member
+reaches a backend, and where a backend's bytes are served on the platform's own address to a
+browser that holds a member's cookie, so what passes is narrow and fixed.
+
+An app declares them in its manifest (page 1), not in its catalog: they are not part of the API
+other apps call.
+
+```json
+"backend": { "start": "node src/main.ts", "open": ["/computers", "/pages", "/oauth"] }
+```
+
+```
+ANY <BB_PUBLIC_URL>/open/<app-id>/<prefix>/<rest>      anyone to platform
+ANY /bb/open/<prefix>/<rest>                           platform to backend, no BB-Caller
+```
+
+A backend is told its own base in `BB_OPEN_URL` (`<BB_PUBLIC_URL>/open/<app-id>`), and the
+platform's public address in `BB_PUBLIC_URL` (page 2), so that it can hand out a link or tell a
+daemon where to connect. The route is found as a raw route's is (app id, longest matching
+prefix). A prefix follows the rule for a raw route's.
+
+**What is checked.** The `Host` is one the platform answers to and the path is in plain form, as
+for every request. Nothing else of page 2 applies: no token, no member, no permission. Calls,
+subscriptions and raw routes keep all seven checks; nothing here changes them, and nothing an
+open route is sent counts as a frame token or a caller token.
+
+**What goes to the backend.** Method, the path after the prefix, the query, the body, and the
+request's headers except `Cookie`, `Host`, `BB-Caller`, `Expect` and the hop-by-hop ones
+(`OPTIONS` too: the platform answers no preflight here).
+`Authorization` does go through: the app checks its own tokens (a daemon's, say). The member's
+cookie never does, nor does anything that says who is signed in: the backend must treat every
+caller as a stranger. A body may be at most 1 MB (a larger `Content-Length` is `InvalidInput`;
+a chunked body that passes 1 MB is cut off), and must have arrived within 30 seconds, like any.
+
+**What comes back.** Only these of the backend's headers: `Content-Type`, `Content-Length`,
+`Content-Encoding`, `Content-Disposition`, `Content-Language`, `Content-Range`, `Accept-Ranges`,
+`Cache-Control`, `ETag`, `Last-Modified`, `Expires`, `Vary`, `Location`, `Retry-After`,
+`WWW-Authenticate`, `Content-Security-Policy`, and any `X-...` header but
+`X-Content-Type-Options` and those a proxy in front of the platform would act on
+(`X-Accel-Redirect`, `X-Sendfile`, `X-Lighttpd-Send-File`). Everything else is dropped: `Set-Cookie` and `Clear-Site-Data` (the
+member's sign-in is the platform's), `Strict-Transport-Security`, `Alt-Svc`, `NEL`, `Report-To`,
+`Reporting-Endpoints` (each would change how the browser treats the whole address), every
+`Access-Control-*` (nothing served here is readable by another site's page, even one that can
+reach a platform that only answers on a private network), `Service-Worker-Allowed`, `Link`,
+`Refresh`. Then the platform adds, to every answer, its own included:
+
+- `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups allow-downloads`, as a
+  header of its own beside any the backend sent (a browser applies every policy it is given, so
+  the backend can only make it stricter). Whatever renders from an open route, an HTML page, an
+  SVG with a script, a page opened in a tab of its own, runs with an opaque origin: it cannot
+  read the platform's cookie, act as the shell, or reach another app. No page served here can
+  register a service worker either: only a document of the platform's own origin could.
+- `X-Content-Type-Options: nosniff`, and `Content-Type: application/octet-stream` when the
+  backend gave none, so that nothing is read as a type the backend did not name.
+- `Cache-Control: no-store` when the backend gave none. A backend that serves something that
+  does not change (a picture behind a signed link) may say `private, max-age=...`.
+
+A redirect (`Location`) is passed as it is: an OAuth return sends the browser on into the app
+(`/a/<app-id>/...`), and a sign-in may start by sending it to another site. A backend must not
+redirect to an address it was given without checking it, or the platform's address becomes a
+way to send people anywhere. `Content-Disposition` is passed too: `attachment` is how a file is
+downloaded rather than shown.
+
+**Limits.** Per remote address: at most 50 open-route requests and WebSockets open at once, and
+at most 200 requests in a burst, refilled at 20 a second; past either, `429 TooManyRequests`
+with `Retry-After`. The remote address is the connection's, or, when the connection comes from
+the machine itself (the platform listens on loopback, so a proxy in front of it does), the last
+address of `X-Forwarded-For`. Nothing else is shared with the members' limits.
+
+**WebSockets.** A WebSocket handshake (as for a raw route: `GET`, a key, version 13, no body),
+with no token and any subprotocols, which go to the backend as offered, with `Authorization`.
+Only a `101` whose subprotocol, if any, is one that was offered goes on, and the browser or
+daemon gets a `101` of the platform's making with the backend's `Sec-WebSocket-*` headers and
+nothing else. A backend that answers the handshake with a `4xx` refuses it: the caller gets that
+status with the platform's error body (`Refused`, `from: "app"`); any other answer, or none in
+10 seconds, is `502 BackendFailed`. After the `101`, bytes pass both ways unread.
+
+The platform answers a route it does not know with `404 UnknownOperation`, a backend that is
+not running with `502 BackendUnavailable`, and these refusals carry the same headers as any
+answer here.
+
+What an open route is not: a way to serve the app's frontend (that is `/apps/<app-id>/`), or a
+place for a member's own calls (those carry a frame token and the seven checks).
 
 ## When access is taken away
 

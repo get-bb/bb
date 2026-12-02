@@ -64,6 +64,8 @@ export interface Backend {
   readonly start: string;
   /** The variables of the platform's environment it is given, beside the usual few. */
   readonly env: ReadonlyArray<string>;
+  /** Prefixes of its open routes, served to callers that are not a member. */
+  readonly open: ReadonlyArray<string>;
 }
 
 export interface AppsShape {
@@ -156,6 +158,12 @@ export const loadApps = (appsDir: string) => {
   return { apps, refused };
 };
 
+/** A path prefix of a raw or open route: `/<part>...`, no `.` or `..`, no trailing `/`. */
+const isPrefix = (value: unknown): value is string =>
+  typeof value === "string" &&
+  /^(\/[A-Za-z0-9._~-]+)+$/.test(value) &&
+  !value.split("/").some((part) => part === "." || part === "..");
+
 const isInside = (dir: string, file: string) => {
   const rel = relative(dir, file);
   return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
@@ -210,7 +218,11 @@ const checkManifest = (
     const env = b["env"] ?? [];
     const envRefused = envProblem(env);
     if (envRefused !== undefined) throw bad(envRefused);
-    backend = { start: b["start"], env: env as string[] };
+    const open = b["open"] ?? [];
+    if (!Array.isArray(open) || !open.every(isPrefix) || new Set(open).size !== open.length) {
+      throw bad(`"backend.open" must be a list of different path prefixes like "/computers".`);
+    }
+    backend = { start: b["start"], env: env as string[], open: open as string[] };
   }
   let frontend: string | undefined;
   if (m["frontend"] !== undefined) {
@@ -325,12 +337,7 @@ const checkCatalog = (c: Record<string, unknown>, bad: (p: string) => Bad): Cata
   const prefixes = new Set<string>();
   for (const [i, route] of raw.entries()) {
     const at = `raw[${i}]`;
-    if (
-      !isObject(route) ||
-      typeof route["prefix"] !== "string" ||
-      !/^(\/[A-Za-z0-9._~-]+)+$/.test(route["prefix"]) ||
-      route["prefix"].split("/").some((part) => part === "." || part === "..")
-    ) {
+    if (!isObject(route) || !isPrefix(route["prefix"])) {
       throw bad(`${at}.prefix must be a path like "/echo", with no trailing "/".`);
     }
     if (prefixes.has(route["prefix"]))

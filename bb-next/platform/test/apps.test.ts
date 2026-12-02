@@ -114,6 +114,20 @@ describe("loading", () => {
     }
   });
 
+  test("a backend's open routes are path prefixes, each once", () => {
+    const withOpen = (open: unknown) =>
+      oneApp({ "app.json": { id: "x", name: "X", backend: { start: "true", open } } });
+    expect(withOpen(["/computers", "/pages/files"]).apps[0]?.backend?.open).toEqual([
+      "/computers",
+      "/pages/files",
+    ]);
+    for (const open of ["/computers", ["computers"], ["/a/"], ["/a/.."], ["/a", "/a"], [""]]) {
+      expect(withOpen(open).refused[0], JSON.stringify(open)).toBe(
+        'apps/x/app.json: "backend.open" must be a list of different path prefixes like "/computers".',
+      );
+    }
+  });
+
   test("names inherited from Object are not permissions, defs or names", () => {
     const refusedFor = (files: Record<string, unknown>) => oneApp(files).refused[0];
     expect(refusedFor(catalog({ permission: "constructor" }))).toBe(

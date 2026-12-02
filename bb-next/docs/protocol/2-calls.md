@@ -92,6 +92,8 @@ The platform starts each backend with this environment, and nothing else:
 | `BB_APP` | The app's id |
 | `BB_WORKSPACE` | The workspace's id |
 | `BB_PLATFORM_URL` | The platform's address, as the backend should reach it |
+| `BB_PUBLIC_URL` | The platform's address as people and other machines reach it (`BB_NEXT_URL`), for links the backend hands out. Only the backend's open routes (page 3) are reached there without a member. |
+| `BB_OPEN_URL` | Where the backend's open routes are: `<BB_PUBLIC_URL>/open/<app-id>` |
 | `BB_JWKS_URL` | Where the platform's public keys are |
 | `BB_DATA_DIR` | A directory of the app's own that survives restarts |
 | `BB_APP_TOKEN` | A secret for this start of this backend. It proves which app is calling when the backend calls the platform (page 3). |

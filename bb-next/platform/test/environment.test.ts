@@ -38,6 +38,8 @@ test("a backend gets the platform's variables, the usual few and what its manife
   expect(own["BB_DATA_DIR"]).toBe(join(platform.dataDir, "apps", "environ"));
   expect(own["BB_PLATFORM_URL"]).toBe(`http://127.0.0.1:${platform.port}`);
   expect(own["PORT"]).toMatch(/^\d+$/);
+  expect(own["BB_PUBLIC_URL"]).toBe(platform.url);
+  expect(own["BB_OPEN_URL"]).toBe(`${platform.url}/open/environ`);
   expect(own["PATH"]!.split(":")[0]).toBe(dirname(process.execPath));
   expect(own["HOME"]).toBe(process.env["HOME"]);
   expect(own["LC_TIME"]).toBe("C");
@@ -56,7 +58,7 @@ test("a backend gets the platform's variables, the usual few and what its manife
     expect(own[name], name).toBeUndefined();
   }
   const allowed =
-    /^(PORT|BB_(APP|WORKSPACE|PLATFORM_URL|JWKS_URL|DATA_DIR)|PATH|HOME|USER|LOGNAME|SHELL|TMPDIR|TZ|LANG|LANGUAGE|LC_.*|XDG_.*|(HTTPS?|ALL|NO)_PROXY|(https?|all|no)_proxy|NODE_EXTRA_CA_CERTS|SSL_CERT_(FILE|DIR)|BB_TEST_WANTED|BB_TEST_GROUP_.*|BB_ENVIRON_.*)$/;
+    /^(PORT|BB_(APP|WORKSPACE|PLATFORM_URL|PUBLIC_URL|OPEN_URL|JWKS_URL|DATA_DIR)|PATH|HOME|USER|LOGNAME|SHELL|TMPDIR|TZ|LANG|LANGUAGE|LC_.*|XDG_.*|(HTTPS?|ALL|NO)_PROXY|(https?|all|no)_proxy|NODE_EXTRA_CA_CERTS|SSL_CERT_(FILE|DIR)|BB_TEST_WANTED|BB_TEST_GROUP_.*|BB_ENVIRON_.*)$/;
   // Node and the shell add a few of their own as a command starts.
   const added = /^(_|PWD|OLDPWD|SHLVL)$/;
   for (const name of Object.keys(own)) {

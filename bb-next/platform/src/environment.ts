@@ -11,6 +11,8 @@ export const platformSets = [
   "BB_APP",
   "BB_WORKSPACE",
   "BB_PLATFORM_URL",
+  "BB_PUBLIC_URL",
+  "BB_OPEN_URL",
   "BB_JWKS_URL",
   "BB_DATA_DIR",
   "BB_APP_TOKEN",

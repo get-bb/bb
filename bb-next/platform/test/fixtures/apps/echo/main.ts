@@ -30,6 +30,11 @@ const server = serve(
               "x-hop": "dropped",
               "x-kept": "kept",
               "set-cookie": "taken=1",
+              // Each would change how the browser treats the platform's whole address.
+              "clear-site-data": '"cookies"',
+              "strict-transport-security": "max-age=31536000",
+              "alt-svc": 'h3=":4433"',
+              "service-worker-allowed": "/",
               "content-type": "application/json",
             });
             return void response.end("{}");
