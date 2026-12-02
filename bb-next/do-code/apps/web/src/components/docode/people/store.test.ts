@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   accessOf,
-  inSidebar,
   notifiesOf,
   pictureOf,
   type PeopleState,
@@ -60,22 +59,6 @@ describe("what a person is told of a thread", () => {
     expect(notifiesOf(state, "watched")).toBe("completion");
     expect(notifiesOf(state, "open")).toBe("none");
     expect(accessOf(state, "watched")).toBe("read");
-  });
-});
-
-describe("which threads of the shell the sidebar lists", () => {
-  it("leaves out a teammate's thread that is only open here, and its children, from rows and counts", () => {
-    const state = people();
-    const listed = [
-      "personal-thread",
-      "mine",
-      "shared",
-      "watched",
-      "open",
-      "open-child",
-      "quay",
-    ].filter((id) => inSidebar(state, id));
-    expect(listed).toEqual(["personal-thread", "mine", "shared", "watched", "quay"]);
   });
 });
 

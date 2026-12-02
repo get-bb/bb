@@ -2365,9 +2365,9 @@ code {
 }
 
 /* The chat column's backdrop (ChatBackdrop): a shader of the person's choosing, in the top of
-   the column and fading out down it. Its colours are Do Code's own (a
-   little blue, violet and teal, and the canvas between them) or, under a theme, mixed from the
-   theme's canvas and accent. A still wash in CSS is painted first; the shader fades in over it
+   the column and fading out down it. Its colours are greys of the neutral palette, a little
+   apart, and the canvas between them, or, under a theme, mixed from the theme's canvas and
+   accent. A still wash in CSS is painted first; the shader fades in over it
    where there is a GPU. A thread in view has only a faint glow of it behind the title bar. */
 .chat-backdrop {
   position: absolute;
@@ -2375,12 +2375,12 @@ code {
   z-index: -1;
   overflow: hidden;
   pointer-events: none;
-  --chat-backdrop-1: light-dark(#bccbff, #2a3d96);
-  --chat-backdrop-2: light-dark(#dcc8f7, #47288a);
-  --chat-backdrop-3: light-dark(#bfe3ec, #12576e);
-  --chat-backdrop-line-1: light-dark(#5f74e0, #8497ff);
-  --chat-backdrop-line-2: light-dark(#9168dc, #b092ff);
-  --chat-backdrop-line-3: light-dark(#3a9fbc, #62c8e0);
+  --chat-backdrop-1: light-dark(#e2e2e2, #2c2c2c);
+  --chat-backdrop-2: light-dark(#ebebeb, #262626);
+  --chat-backdrop-3: light-dark(#e6e6e6, #303030);
+  --chat-backdrop-line-1: light-dark(#a3a3a3, #737373);
+  --chat-backdrop-line-2: light-dark(#b5b5b5, #636363);
+  --chat-backdrop-line-3: light-dark(#9a9a9a, #7a7a7a);
   transition: opacity 300ms ease-out;
 }
 

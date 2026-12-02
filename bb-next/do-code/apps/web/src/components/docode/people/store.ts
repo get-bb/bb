@@ -7,18 +7,17 @@
  * Someone with only a personal workspace makes two requests at boot and nothing more: no
  * socket, no list, and every control this feeds stays undrawn.
  *
- * `home` is the workspace the person is acting in: where a new draft's thread will live. It is
- * remembered per person on the server. A draft keeps its own
- * choice from the moment it is drawn (`draftHomes`, this tab's alone), so a second tab changing
- * `home` moves no draft that is already on the screen. The server hears a draft's place once,
- * when this tab sends it (`sayDraftPlace`): the app keeps drafts in `localStorage`, so two tabs
- * can hold one draft under one thread id and show different places for it, and a place told
- * per draft would be the other tab's as often as this one's.
+ * There is one workspace: the platform's, which the frame was opened in, and every thread starts
+ * there (the backend's personal workspace for each person is not offered). `home` says whether a
+ * new draft's thread is private, remembered per person on the server. A draft keeps its own
+ * choice from the moment it is drawn (`draftHomes`), so a choice made in another draft moves no
+ * draft already on the screen. The launch hears a draft's choice once, when this tab sends it
+ * (`sayDraftPlace`), from the page itself.
  */
 import { useSyncExternalStore } from "react";
 import { thisPage } from "../../../page";
 import { callDoor } from "../../../lib/doCodeCalls";
-import { toastManager } from "~/toasts";
+import { CallError } from "@do-code/client/page";
 
 export type PeopleMember = {
   id: string;
@@ -111,13 +110,24 @@ export function usePictureOf(userId: string | null | undefined): string | null {
   const read = () => (userId ? pictureOf(state, userId) : null);
   return useSyncExternalStore(subscribe, read, read);
 }
+/**
+ * Of the workspaces the backend lists, the one there is: the platform's, which the frame was
+ * opened in, by the platform's name. The person's own workspace the backend keeps beside it is
+ * not offered.
+ */
+function theWorkspace(listed: readonly PeopleWorkspace[]): PeopleWorkspace[] {
+  const here = thisPage().workspace;
+  return listed
+    .filter((workspace) => workspace.id === here.id && workspace.kind === "team")
+    .map((workspace) => ({ ...workspace, name: here.name ?? workspace.name }));
+}
 /** Read the workspaces and their people again: after a picture or a name changed. */
 export async function refreshWorkspaces(): Promise<void> {
   if (!state.ready) return;
   const listed = await api<{ workspaces?: PeopleWorkspace[] }>("/api/v1/workspaces").catch(
     () => undefined,
   );
-  if (listed?.workspaces !== undefined) set({ workspaces: listed.workspaces });
+  if (listed?.workspaces !== undefined) set({ workspaces: theWorkspace(listed.workspaces) });
 }
 /** What who sees what is decided by: the state less presence, homes and drafts, which move often. */
 export type PeopleRoster = Pick<PeopleState, "ready" | "me" | "workspaces" | "threads">;
@@ -159,8 +169,11 @@ export async function readThread(threadId: string): Promise<PeopleThread | undef
     const thread = await api<PeopleThread>(threadPath(threadId));
     if (teamIds.has(thread.workspaceId)) putThread(thread);
     return thread;
-  } catch {
-    dropThread(threadId);
+  } catch (error) {
+    // Gone, or no longer theirs: not a backend that was not reached, which keeps what it had.
+    if (error instanceof CallError && (error.status === 404 || error.status === 403)) {
+      dropThread(threadId);
+    }
     return undefined;
   }
 }
@@ -273,22 +286,21 @@ export function startPeople(): Promise<void> {
         api<{ workspaces?: PeopleWorkspace[] }>("/api/v1/workspaces"),
       ]);
       const user = me === undefined ? null : { id: me.id, name: me.name };
-      const workspaces = listed.workspaces ?? [];
-      const teams = workspaces.filter((workspace) => workspace.kind === "team");
-      for (const team of teams) teamIds.add(team.id);
-      let home = state.home;
-      if (teams.length > 0) {
+      const workspaces = theWorkspace(listed.workspaces ?? []);
+      for (const team of workspaces) teamIds.add(team.id);
+      let home: NewThreadHome = state.home;
+      const team = workspaces[0];
+      if (team !== undefined) {
+        // Private or not is the person's, kept by the backend; the workspace is always this one.
         const kept = await api<{ home: NewThreadHome }>("/api/v1/users/me/home").catch(
           () => undefined,
         );
-        if (
-          kept !== undefined &&
-          (kept.home.workspaceId === null || teamIds.has(kept.home.workspaceId))
-        ) {
-          home = kept.home;
-        }
-        await Promise.all(teams.map((team) => listTeam(team.id)));
-        for (const team of teams) sockets.set(team.id, join(team.id));
+        home = {
+          workspaceId: team.id,
+          private: kept?.home.workspaceId === team.id && kept.home.private,
+        };
+        await listTeam(team.id);
+        sockets.set(team.id, join(team.id));
       }
       set({ ready: true, me: user, workspaces, home });
     } catch {
@@ -325,40 +337,21 @@ export async function setDraftHome(draftThreadId: string, home: NewThreadHome) {
   await setHome(home);
 }
 
-/** How long a send waits to say where its thread lives, each of two tries. */
-const SAY_PLACE_MS = 4_000;
 /**
- * Say where a thread this tab is about to make lives, and wait for the answer, so the launch or
- * command that follows finds it. Nothing is asked for Personal, which is where a thread nobody
- * spoke for lives, nor of someone with no team. Never rejects, and returns within two tries: a
- * place that could not be said does not stop the send. The thread is then the person's own,
- * they are told so, and the caller is told `false`.
+ * Say what a thread this tab is about to make shows, private or for everyone in the workspace,
+ * for the launch or command that follows: kept by the page (`ThreadCommands.sayPlace`), so it
+ * cannot be lost or late. Every thread starts in the workspace the frame was opened in. Returns
+ * whether it was said (always, once the page can make commands).
  */
 async function sayPlace(
   threadId: string,
   home: NewThreadHome,
   what: { messageId: string } | { command: true },
 ) {
-  if (!state.ready || teamsOf(state).length === 0 || home.workspaceId === null) return true;
-  const path = `${threadPath(threadId)}/destination`;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      await Promise.race([
-        api(path, { method: "PUT", body: JSON.stringify({ ...home, ...what }) }),
-        new Promise((_, reject) => setTimeout(() => reject(new Error("No answer")), SAY_PLACE_MS)),
-      ]);
-      return true;
-    } catch {
-      // Tried once more; then the send goes on without it.
-    }
-  }
-  const team = state.workspaces.find((workspace) => workspace.id === home.workspaceId);
-  toastManager.add({
-    type: "warning",
-    title: "Started in your personal workspace",
-    description: `Do Code could not be told that this thread lives in ${team?.name ?? "your team"}.`,
-  });
-  return false;
+  const commands = await thisPage().threadCommands();
+  if (commands === undefined) return false;
+  commands.sayPlace(threadId, what, home.workspaceId !== null && home.private);
+  return true;
 }
 /** This tab is about to launch a draft with this first message: where the draft shows it lives. */
 export const sayDraftPlace = (draftThreadId: string, messageId: string): Promise<boolean> =>
@@ -375,30 +368,6 @@ export function sayPlaceOfSource(newThreadId: string, sourceThreadId: string): P
       ? { workspaceId: null, private: false }
       : { workspaceId: source.workspaceId, private: source.private };
   return sayPlace(newThreadId, home, { command: true });
-}
-
-/**
- * Whether the sidebar lists a thread of the shell: not a teammate's thread that is in the shell
- * only because it is open here. A child thread is wherever its parent is, as far as the teams'
- * lists say.
- */
-export function inSidebar(people: PeopleRoster, threadId: string): boolean {
-  if (!people.ready || people.me === null) return true;
-  let thread = people.threads.get(threadId);
-  for (let hops = 0; thread !== undefined && thread.parentId !== null && hops < 8; hops += 1) {
-    const parent = people.threads.get(thread.parentId);
-    if (parent === undefined) break;
-    thread = parent;
-  }
-  if (
-    thread !== undefined &&
-    thread.ownerId !== people.me.id &&
-    thread.parentId === null &&
-    (thread.viewer?.inboxAt ?? null) === null
-  ) {
-    return false;
-  }
-  return true;
 }
 
 /**

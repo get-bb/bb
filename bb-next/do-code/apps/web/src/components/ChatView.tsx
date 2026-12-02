@@ -5696,6 +5696,10 @@ function ThreadVisitWatermark(props: { readonly threadRef: ScopedThreadRef }) {
       const hasUnseenCompletion =
         !Number.isNaN(latestRunCompletedAtMs) &&
         (Number.isNaN(lastVisitedAt) || latestRunCompletedAtMs > lastVisitedAt);
+      // do-code: nothing is said while a run is at work (its every word moves `updatedAt`); its
+      // end is an unseen completion, said at once. A call in flight when the backend goes away
+      // is a failed request in the browser's console.
+      if (serverThread.latestRun?.status === "running" && !hasUnseenCompletion) return;
       const elapsed = Date.now() - lastVisitDispatchAtRef.current;
       if (hasUnseenCompletion || elapsed >= VISIT_DISPATCH_THROTTLE_MS) {
         dispatch();
@@ -5714,6 +5718,7 @@ function ThreadVisitWatermark(props: { readonly threadRef: ScopedThreadRef }) {
     serverThread?.id,
     serverThread?.lastVisitedAt,
     serverThread?.latestRun?.completedAt,
+    serverThread?.latestRun?.status,
     serverThread?.updatedAt,
     visitThreadMutation,
   ]);

@@ -7,6 +7,7 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 
+import { thisPage } from "../../page";
 import { api, errorMessage } from "./api";
 
 export type WorkspaceRole = "owner" | "admin" | "member";
@@ -55,11 +56,10 @@ interface WorkspacesStore {
   readonly reload: () => Promise<void>;
 }
 
-/** The workspace the person acts in, if they are in it; else their personal one, else the first. */
+/** The workspace the platform opened the app in, where the person acts; null until it is listed. */
 function resolveSelected(workspaces: ReadonlyArray<WorkspaceSummary>): string | null {
-  return (
-    (workspaces.find((workspace) => workspace.kind === "personal") ?? workspaces[0])?.id ?? null
-  );
+  const here = thisPage().workspace.id;
+  return workspaces.find((workspace) => workspace.id === here)?.id ?? null;
 }
 
 export const useWorkspacesStore = create<WorkspacesStore>((set, get) => ({
@@ -75,12 +75,17 @@ export const useWorkspacesStore = create<WorkspacesStore>((set, get) => ({
         api.get<{ workspaces: WorkspaceSummary[] }>("/workspaces"),
         api.get<CurrentUser>("/users/me"),
       ]);
+      // The platform's workspace by the platform's name.
+      const here = thisPage().workspace;
+      const workspaces = state.workspaces.map((workspace) =>
+        workspace.id === here.id ? { ...workspace, name: here.name ?? workspace.name } : workspace,
+      );
       set({
         status: "ready",
         error: null,
         me,
-        workspaces: state.workspaces,
-        selectedId: resolveSelected(state.workspaces),
+        workspaces,
+        selectedId: resolveSelected(workspaces),
       });
     } catch (cause) {
       set({ status: get().workspaces.length > 0 ? "ready" : "error", error: errorMessage(cause) });

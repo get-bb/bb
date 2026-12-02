@@ -131,13 +131,29 @@ export function ThreadPeople({ threadId }: { threadId: string }) {
   const role = thread?.viewer?.role ?? null;
   const threadKey = thread?.id;
   const hidden = thread?.private;
-  // The compiler keeps it the same function until the thread is another one.
+  // A list that could not be read leaves what was shown.
   const reload = () => {
     if (threadKey === undefined) return;
-    void listCollaborators(threadKey).then(setPeople, () => setPeople([]));
+    void listCollaborators(threadKey).then(
+      (next) => setPeople((shown) => (JSON.stringify(shown) === JSON.stringify(next) ? shown : next)),
+      () => {},
+    );
   };
-  // Read again when this person's part changes: being added or removed is heard as that.
-  useEffect(reload, [reload, role, hidden]);
+  // Read when the thread is another one, and again when this person's part in it changes or it
+  // is made private or not (being added or removed is heard as that): not on every drawing.
+  useEffect(() => {
+    if (threadKey === undefined) return;
+    let current = true;
+    void listCollaborators(threadKey).then(
+      (next) => {
+        if (current) setPeople((shown) => (JSON.stringify(shown) === JSON.stringify(next) ? shown : next));
+      },
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, [threadKey, role, hidden]);
   if (thread === undefined || workspace === undefined || state.me === null) return null;
   const mine = thread.ownerId === state.me.id;
   const here = hereIn(state, thread);

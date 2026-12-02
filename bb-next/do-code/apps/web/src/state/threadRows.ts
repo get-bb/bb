@@ -4,7 +4,7 @@
 // gateway's `threads.*` operations, called from `threadRowCommands.ts`. What of the app still
 // reads a thread's row (`EnvironmentThreadShell`) is given one made from these (threadShell.ts).
 // See DESIGN.md, "The sidebar: the page's rows".
-import { inInbox, type ThreadRows, type ThreadRowsState } from "@do-code/client/threadRows";
+import type { ThreadRows, ThreadRowsState } from "@do-code/client/threadRows";
 import type { ThreadSummary } from "@do-code/protocol";
 import type { EnvironmentThreadShell } from "~/model/state/shell";
 import { useAtomValue } from "@effect/atom-react";
@@ -77,19 +77,19 @@ export function useThreadRows(): ThreadRowsState {
 }
 
 /**
- * The sidebar's threads of these: those in the person's inbox (theirs, or ones they joined), and
- * sub-threads (which the sidebar hides by their lineage); not a teammate's thread that is a row
- * only because it is open here.
+ * The sidebar's threads of these: those in the person's Inbox (in bb next every thread of the
+ * workspace they may read), and sub-threads (which the sidebar hides by their lineage); not a
+ * thread that is a row only because it is open here.
  */
 export function useInboxThreads<T extends { readonly id: string }>(
   threads: ReadonlyArray<T>,
 ): ReadonlyArray<T> {
   const { rows } = useThreadRows();
-  const me = rowsNow?.me;
-  if (me === undefined) return threads;
+  const kept = rowsNow;
+  if (kept === undefined) return threads;
   const listed = threads.filter((thread) => {
     const summary = rows.get(thread.id);
-    return summary === undefined || summary.parentId !== null || inInbox(summary, me);
+    return summary === undefined || summary.parentId !== null || kept.ofInbox(summary);
   });
   return listed.length === threads.length ? threads : listed;
 }

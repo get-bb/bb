@@ -3,7 +3,6 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { thisPage } from "../../../page";
 import {
   accessOf,
-  inSidebar,
   isWatching,
   peopleState,
   reportViewing,
@@ -119,19 +118,6 @@ export function MessageAuthor({ messageId }: { messageId: string }) {
       {author.id === people.me?.id ? `${author.name} (you)` : author.name}
     </p>
   );
-}
-
-/** The sidebar's threads: the shell rows, less what this person's inbox leaves out. */
-export function usePeopleSidebarThreads<T extends { id: string }>(
-  threads: ReadonlyArray<T>,
-): ReadonlyArray<T> {
-  // Presence, and a draft's choice, move no row: read apart, the compiler keeps the list the
-  // same one until what decides it changes.
-  const { ready, me, workspaces, threads: known } = usePeople();
-  const roster: PeopleRoster = { ready, me, workspaces, threads: known };
-  if (!ready || teamsOf(roster).length === 0) return threads;
-  const shown = threads.filter((thread) => inSidebar(roster, thread.id));
-  return shown.length === threads.length ? threads : shown;
 }
 
 /**

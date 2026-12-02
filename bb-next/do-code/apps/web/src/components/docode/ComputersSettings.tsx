@@ -8,20 +8,18 @@ import { Button } from "@astryxdesign/core/Button";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
-import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
-import { CheckIcon, CopyIcon } from "~/lib/icons";
 import { errorMessage, useApiQuery } from "./api";
 import {
   DisabledReason,
   DoCodeSettingsPage,
   SettingsEmptyRow,
   SettingsError,
-  SettingsRow,
+  SettingsNote,
   SettingsSection,
 } from "./DoCodeSettingsPage";
+import { NOT_AVAILABLE_YET } from "@do-code/client/page";
 import {
   Mark,
   MachinesConfirm,
@@ -300,81 +298,13 @@ function ComputersPage({ state }: { readonly state: DoCodeWorkspaces }) {
 }
 
 /**
- * Where a computer's daemon reaches Do Code: the backend's open route for computers, which the
- * platform serves to callers that are not a member (bb-next/docs/protocol/3-live.md, "Open
- * routes"), on the platform's own address. The daemon's install script and the daemon itself
- * are under it.
+ * Connecting a computer: its daemon reaches Do Code on the backend's open routes, which bb next
+ * does not serve it yet (`apps/do-code`'s list of served operations). Said, not hidden.
  */
-const COMPUTERS_DOOR = `${window.location.origin}/open/do-code/computers`;
-
 function ConnectSection() {
-  const router = useRouter();
-  const command = `curl -fsSL ${COMPUTERS_DOOR}/install.sh | sh`;
-  const { copyToClipboard, isCopied } = useCopyToClipboard();
-  // The command downloads the daemon from the server, which hands one out only if it was
-  // built with it. A server that was not says so here, before the command fails over there.
-  const daemon = useApiQuery("daemon-version", async (signal) => {
-    const response = await fetch(`${COMPUTERS_DOOR}/daemon-version`, { signal });
-    return { handedOut: response.status !== 404 };
-  });
-  const [code, setCode] = useState("");
-  const typed = code.trim();
-
-  const open = (event: { preventDefault: () => void }) => {
-    event.preventDefault();
-    if (typed.length === 0) return;
-    router.history.push(`/pair?code=${encodeURIComponent(typed.toUpperCase())}`);
-  };
-
   return (
     <SettingsSection title="Connect a computer">
-      <SettingsRow
-        title="Run this on the computer"
-        description="It needs Node.js 20 or newer. The command prints a link and a code: open the link while signed in and confirm."
-      >
-        <div className="mt-3 mb-2 flex items-center gap-2">
-          <code
-            aria-label="Command to connect a computer"
-            className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded-lg border border-border bg-muted px-3 py-1.5 font-mono text-xs text-foreground"
-          >
-            {command}
-          </code>
-          <Button
-            size="sm"
-            label={isCopied ? "Copied" : "Copy"}
-            icon={isCopied ? <CheckIcon className="size-4" /> : <CopyIcon className="size-4" />}
-            onClick={() => copyToClipboard(command)}
-          />
-        </div>
-        {daemon.data?.handedOut === false ? (
-          <p role="status" className="mb-2 text-xs leading-relaxed text-warning-foreground">
-            This server was built without the daemon, so the command has nothing to download.
-            Whoever runs the server can build the daemon and restart it.
-          </p>
-        ) : null}
-      </SettingsRow>
-      <SettingsRow
-        title="Pairing code"
-        description="If the link cannot be opened on this device, type the code the computer printed."
-        control={
-          <form className="flex w-full items-center gap-2 sm:w-auto" onSubmit={open}>
-            <TextInput
-              size="sm"
-              label="Pairing code"
-              isLabelHidden
-              containerClassName="w-full sm:w-36"
-              controlClassName="font-mono"
-              placeholder="ABCD-EFGH"
-              autoCapitalize="characters"
-              autoComplete="off"
-              hasSpellCheck={false}
-              value={code}
-              onChange={setCode}
-            />
-            <Button size="sm" type="submit" label="Continue" isDisabled={typed.length === 0} />
-          </form>
-        }
-      />
+      <SettingsNote className="py-3">{NOT_AVAILABLE_YET}</SettingsNote>
     </SettingsSection>
   );
 }

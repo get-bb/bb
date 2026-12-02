@@ -9,7 +9,6 @@ export function TimelineSystemDivider(props: {
   readonly detail?: ReactNode | null;
   readonly tone?: "neutral" | "danger";
   readonly icon?: AppIcon;
-  readonly showDetailSeparator?: boolean;
   readonly actionLabel?: string;
   readonly onAction?: () => void;
 }) {
@@ -25,7 +24,6 @@ export function TimelineSystemDivider(props: {
             typeof props.detail === "string" && "max-w-80 truncate",
           )}
         >
-          {props.showDetailSeparator === false ? null : "·\u00a0"}
           {props.detail}
         </span>
       ) : null}

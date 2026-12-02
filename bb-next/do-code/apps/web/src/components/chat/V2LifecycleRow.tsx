@@ -72,9 +72,6 @@ export function V2LifecycleRow(props: {
             ■
           </span>
           <span className="font-medium">Interrupt requested</span>
-          <span aria-hidden="true" className="opacity-50">
-            ·
-          </span>
           <span className="font-medium">{item.message}</span>
           <span className="text-3xs text-muted-foreground">
             {formatShortTimestamp(props.createdAt, props.timestampFormat)}
@@ -87,7 +84,8 @@ export function V2LifecycleRow(props: {
     return (
       <TimelineSystemDivider
         label="Run interrupted"
-        detail={item.message}
+        // The default reason says only what the label does.
+        detail={item.message === "Run interrupted by user" ? null : item.message}
         tone="danger"
         icon={XIcon}
       />
@@ -149,7 +147,7 @@ export function V2LifecycleRow(props: {
       <WorkLogRow
         data-v2-item-type={item.type}
         icon={<DoCodeMark className="size-4 text-icon-muted" aria-hidden />}
-        label={<>Created thread{item.title ? ` · ${item.title}` : ""}</>}
+        label={<>Created thread{item.title ? `: ${item.title}` : ""}</>}
         trailing={
           <Link
             label={`Open ${item.title ?? "created thread"}`}

@@ -105,9 +105,10 @@ export function PluginsSkills({ workspace }: { readonly workspace: WorkspaceSumm
     <SettingsSection title="Skills">
       <SettingsError>{error ?? skills.error?.message}</SettingsError>
       {skills.data === undefined ? (
-        <SettingsEmptyRow>
-          {skills.error ? "Skills could not be read." : "Loading skills"}
-        </SettingsEmptyRow>
+        // A refusal is said above, once.
+        skills.error ? null : (
+          <SettingsEmptyRow>Loading skills</SettingsEmptyRow>
+        )
       ) : list.length === 0 ? (
         <SettingsEmptyRow>
           No skills. The agent writes one when you ask it to remember how to do something.

@@ -6,7 +6,6 @@ import {
   PEOPLE_STOP_WATCHING,
   peopleRowMenu,
   usePeopleReads,
-  usePeopleSidebarThreads,
 } from "./docode/people/hooks"; // do-code
 import { watchThread } from "./docode/people/store"; // do-code
 import { SidebarRowPeople } from "./docode/people/marks"; // do-code
@@ -348,7 +347,7 @@ function useSidebarThreads(input: {
   // do-code: the person's inbox, as their rows say it (state/threadRows.ts): a teammate's thread
   // that is a row only because it is open here is not in it. The workspace filter leaves out
   // the rest: rows and counts alike.
-  const threads = usePeopleSidebarThreads(useInboxThreads(useThreadShells()));
+  const threads = useInboxThreads(useThreadShells());
   const routeRowThreadKey =
     routeThreadRef === null
       ? null

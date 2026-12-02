@@ -1725,6 +1725,10 @@ function ComposerPromptEditorTiptapInner(
 
   const focusAt = (nextCursor: number, exactExpandedCursor?: number) => {
     if (!editor) return;
+    // do-code: bb next's frame may not take focus before the person has used it (its
+    // permissions policy refuses focus without user activation, and says so in the console):
+    // the composer is focused from the first click or key on.
+    if (navigator.userActivation?.hasBeenActive === false) return;
     // view.focus() writes the state selection to the DOM as it focuses. A
     // bare DOM focus leaves the native caret at the start until
     // ProseMirror resyncs it 20ms later, and dictation tools type fast

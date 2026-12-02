@@ -17,8 +17,8 @@ export function ThreadStatusLine(props: {
       className="mx-auto flex w-full min-w-0 max-w-(--chat-content-max-width) items-center gap-1.5 px-1 pb-2 text-muted-foreground text-xs [&_svg]:size-3.5 [&_svg]:shrink-0"
     >
       {props.icon}
-      <span className="min-w-0 truncate">{props.label}</span>
-      <span aria-hidden="true">·</span>
+      {/* do-code: the action stands apart by space alone, no dot between. */}
+      <span className="me-1 min-w-0 truncate">{props.label}</span>
       <Link
         color="secondary"
         size="sm"

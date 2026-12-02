@@ -14,8 +14,9 @@ const THREAD_COMMAND_SUBTITLE_VARIANT: ThreadCommandSubtitleVariant = "favicon-w
 
 export const COMMAND_PALETTE_META_ICON_CLASS = "size-3 shrink-0 text-muted-foreground";
 
+/** do-code: what stood between the parts of a subtitle as a dot is space alone. */
 export function CommandPaletteMetaDot() {
-  return <span className="shrink-0 text-faint">·</span>;
+  return <span aria-hidden className="w-1 shrink-0" />;
 }
 
 function WorkspaceIcon(props: { variant: ThreadCommandSubtitleVariant; isWorktree: boolean }) {

@@ -12,6 +12,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { useLocation } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { NOT_AVAILABLE_YET } from "@do-code/client/page";
 
 import { cn } from "../../lib/utils";
 import { WorkspacePageContainer, type WorkspacePageWidth } from "../WorkspacePageContainer";
@@ -108,9 +109,17 @@ export function SettingsNote({
   );
 }
 
-/** A refusal from the server, in the page where it happened. */
+/**
+ * A refusal from the server, in the page where it happened. What bb next does not serve yet is
+ * no failure: it is said in one plain line.
+ */
 export function SettingsError({ children }: { readonly children: ReactNode }) {
   if (children === null || children === undefined || children === "") return null;
+  if (children === NOT_AVAILABLE_YET) {
+    return (
+      <SettingsNote className="py-3">{children}</SettingsNote>
+    );
+  }
   return <Banner status="error" role="alert" title={children} collapsible={false} />;
 }
 
