@@ -115,7 +115,10 @@ import {
   useScrollToSearchedMessage,
   useSearchMessageLocation,
 } from "./useScrollToSearchedMessage.js";
-import { timelineRowRenderSignature } from "@bb/client-core";
+import {
+  isOptimisticTimelineRowId,
+  timelineRowRenderSignature,
+} from "@bb/client-core";
 import {
   timelineRowContainmentStyle,
   topLevelTimelineRowClassName,
@@ -222,6 +225,7 @@ interface TimelineRowsListProps {
   showAssistantMessageActions: boolean;
   spacing: TimelineRowsListSpacing;
   className?: string;
+  newerRowsWithheld?: boolean;
   unreadDividerAutoScroll: boolean;
   unreadDividerPlacement: ThreadTimelineUnreadDividerPlacement | null;
 }
@@ -1921,8 +1925,93 @@ function withholdRowsAfterUnreadCutoff(
   if (cutoffAt === null) {
     return rows;
   }
-  const kept = rows.filter((row) => !isNewRowAfterCutoff(row, cutoffAt));
-  return kept.length === rows.length ? rows : kept;
+  const firstNewIndex = rows.findIndex((row) =>
+    isNewRowAfterCutoff(row, cutoffAt),
+  );
+  return firstNewIndex === -1 ? rows : rows.slice(0, firstNewIndex);
+}
+
+interface TimelineRowKeys {
+  keyByRowId: ReadonlyMap<string, string>;
+  rows: readonly ThreadTimelineViewRow[];
+}
+
+const NO_TIMELINE_ROW_KEY_ALIASES: ReadonlyMap<string, string> = new Map();
+
+function timelineRowText(row: ThreadTimelineViewRow): string | null {
+  return row.kind === "conversation" ? row.text : null;
+}
+
+function carryOptimisticTimelineRowKeys(
+  previous: TimelineRowKeys,
+  rows: readonly ThreadTimelineViewRow[],
+): ReadonlyMap<string, string> {
+  const rowIds = new Set(rows.map((row) => row.id));
+  const previousRowIds = new Set(previous.rows.map((row) => row.id));
+  const vanishedOptimisticRows = previous.rows.filter(
+    (row) => isOptimisticTimelineRowId(row.id) && !rowIds.has(row.id),
+  );
+  const keyByRowId = new Map<string, string>();
+  const unmatchedRows: ThreadTimelineViewRow[] = [];
+  for (const row of rows) {
+    const carried = previous.keyByRowId.get(row.id);
+    if (carried !== undefined) {
+      keyByRowId.set(row.id, carried);
+    } else if (
+      !previousRowIds.has(row.id) &&
+      isUserAuthoredConversationRow(row)
+    ) {
+      unmatchedRows.push(row);
+    }
+  }
+  const takeKey = (row: ThreadTimelineViewRow, optimisticIndex: number) => {
+    const [optimistic] = vanishedOptimisticRows.splice(optimisticIndex, 1);
+    if (optimistic !== undefined) {
+      keyByRowId.set(
+        row.id,
+        previous.keyByRowId.get(optimistic.id) ?? optimistic.id,
+      );
+    }
+  };
+  const stillUnmatched = unmatchedRows.filter((row) => {
+    const index = vanishedOptimisticRows.findIndex(
+      (optimistic) => timelineRowText(optimistic) === timelineRowText(row),
+    );
+    if (index === -1) {
+      return true;
+    }
+    takeKey(row, index);
+    return false;
+  });
+  if (stillUnmatched.length === 1 && vanishedOptimisticRows.length === 1) {
+    takeKey(stillUnmatched[0]!, 0);
+  }
+  return keyByRowId.size === 0 ? NO_TIMELINE_ROW_KEY_ALIASES : keyByRowId;
+}
+
+function useTimelineRowKeys(
+  rows: readonly ThreadTimelineViewRow[],
+): ReadonlyMap<string, string> {
+  const [rowKeys, setRowKeys] = useState<TimelineRowKeys>(() => ({
+    keyByRowId: NO_TIMELINE_ROW_KEY_ALIASES,
+    rows,
+  }));
+  if (rowKeys.rows === rows) {
+    return rowKeys.keyByRowId;
+  }
+  if (
+    rowKeys.keyByRowId.size === 0 &&
+    !rowKeys.rows.some((row) => isOptimisticTimelineRowId(row.id)) &&
+    !rows.some((row) => isOptimisticTimelineRowId(row.id))
+  ) {
+    return NO_TIMELINE_ROW_KEY_ALIASES;
+  }
+  const next = {
+    keyByRowId: carryOptimisticTimelineRowKeys(rowKeys, rows),
+    rows,
+  };
+  setRowKeys(next);
+  return next.keyByRowId;
 }
 
 function isTurnReplyRow(row: ThreadTimelineViewRow): boolean {
@@ -2069,6 +2158,7 @@ function TimelineRowsList({
   showAssistantMessageActions,
   spacing,
   className,
+  newerRowsWithheld = false,
   unreadDividerAutoScroll,
   unreadDividerPlacement,
 }: TimelineRowsListProps) {
@@ -2082,18 +2172,19 @@ function TimelineRowsList({
   );
   const [standaloneMeasurements] = useState(() => new Map<string, number>());
   const measurements = inheritedMeasurements ?? standaloneMeasurements;
+  const rowKeyAliases = useTimelineRowKeys(rows);
   const searchExpandedRowIds = useTimelineSearchExpansionRowIds(rows);
   const stableSearchExpandedRowIds = useStableReadonlySet(searchExpandedRowIds);
   const isInitialRevealPending = useScrollToSearchedMessage(rows, threadId, {
     hasOlderRows: hasOlderTimelineRows,
-    isCatchingUpRows: isCatchingUpTimeline,
+    isCatchingUpRows: isCatchingUpTimeline === true || newerRowsWithheld,
     isLoadingOlderRows: isLoadingOlderTimelineRows,
     onLoadOlderRows,
     reportsMissingTarget: spacing === "top-level",
   });
   const activeLatestBundleId = useMemo(
-    () => findActiveLatestBundleId(rows),
-    [rows],
+    () => (newerRowsWithheld ? null : findActiveLatestBundleId(rows)),
+    [newerRowsWithheld, rows],
   );
   const loadedUnreadDividerPlacement = useLoadedUnreadDividerPlacement({
     hasOlderRows: hasOlderTimelineRows ?? false,
@@ -2194,7 +2285,7 @@ function TimelineRowsList({
             }
             return (
               <MemoizedTimelineRowItem
-                key={item.row.id}
+                key={rowKeyAliases.get(item.row.id) ?? item.row.id}
                 itemRef={windowedState.itemRef}
                 live={index === items.length - 1}
                 windowingEnabled={windowedState.windowingEnabled}
@@ -2227,17 +2318,18 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
   const getViewRows = useTimelineViewRowsCache();
   const [windowingMeasurements] = useState(() => new Map<string, number>());
   const pendingCutoffAt = props.unreadDividerPendingCutoffAt ?? null;
-  const rows = useMemo(
-    () =>
-      withholdRowsAfterUnreadCutoff(
-        getViewRows(props.timelineRows),
-        pendingCutoffAt,
-      ),
-    [getViewRows, pendingCutoffAt, props.timelineRows],
+  const allRows = useMemo(
+    () => getViewRows(props.timelineRows),
+    [getViewRows, props.timelineRows],
   );
+  const rows = useMemo(
+    () => withholdRowsAfterUnreadCutoff(allRows, pendingCutoffAt),
+    [allRows, pendingCutoffAt],
+  );
+  const newerRowsWithheld = rows !== allRows;
   const latestActionableAssistantMessageId = useMemo(
-    () => findLastActionableAssistantMessageId(rows),
-    [rows],
+    () => findLastActionableAssistantMessageId(allRows),
+    [allRows],
   );
   const composerHost = usePluginComposerHost();
   const hasMessageComposer =
@@ -2247,21 +2339,21 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
   const latestActionableUserMessageId = useMemo(
     () =>
       findLastActionableUserMessageId(
-        rows,
+        allRows,
         hasMessageComposer || props.onEditMessage !== undefined,
       ),
-    [hasMessageComposer, props.onEditMessage, rows],
+    [allRows, hasMessageComposer, props.onEditMessage],
   );
   const scopeActive = isRunningThreadRuntimeDisplayStatus(
     props.threadRuntimeDisplayStatus,
   );
   const streamingAssistantMessageId = useMemo(
-    () => (scopeActive ? findStreamingAssistantMessageId(rows) : null),
-    [rows, scopeActive],
+    () => (scopeActive ? findStreamingAssistantMessageId(allRows) : null),
+    [allRows, scopeActive],
   );
   const computedAutoExpansionRowIds = useMemo(
-    () => collectTimelineAutoExpansionRowIds({ rows, scopeActive }),
-    [rows, scopeActive],
+    () => collectTimelineAutoExpansionRowIds({ rows: allRows, scopeActive }),
+    [allRows, scopeActive],
   );
   const liveAutoExpandedRowIds = useStableReadonlySet(
     computedAutoExpansionRowIds.liveExpandedRowIds,
@@ -2479,6 +2571,7 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
                           scopeActive={scopeActive}
                           showAssistantMessageActions={true}
                           compactActivityIntents={false}
+                          newerRowsWithheld={newerRowsWithheld}
                           spacing="top-level"
                           unreadDividerAutoScroll={
                             props.unreadDividerAutoScroll ?? true
