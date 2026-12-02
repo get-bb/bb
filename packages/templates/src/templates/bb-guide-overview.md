@@ -39,6 +39,11 @@ All commands support --json for machine-readable output. With --json a failure
 prints `{"ok": false, "error": {code, message, hint}}` on stdout; `bb guide json`
 lists the output shape of each command.
 
+The CLI is available in English and Japanese. Pass `--lang ja` before the
+command (for example `bb --lang ja --help`) or set `BB_LANG=ja`; without an
+explicit choice the CLI follows `LC_ALL`, `LC_MESSAGES`, and `LANG`, then falls
+back to English.
+
 Pass long or multi-line text from a file, not inline: `bb thread tell <id>
 --message-file <path>` and `bb thread spawn --prompt-file <path>` (use `-` for
 stdin). Inside double quotes the shell runs `backticks` and `$(...)` before bb

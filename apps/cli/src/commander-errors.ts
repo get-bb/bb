@@ -9,6 +9,7 @@ import {
   suggestOption,
 } from "./command-resolution.js";
 import { isJsonInvocation, writeCliErrorEnvelope } from "./cli-error-output.js";
+import { t } from "./i18n/index.js";
 import {
   contextProjectId,
   contextThreadId,
@@ -83,10 +84,10 @@ async function missingOptionHint(
     case "--machine":
       return missingHostHint(flag, resolveHostId);
     case "--prompt":
-      return "Pass --prompt <text>, or --prompt-file <path> (use - to read stdin).";
+      return t("hint.passPrompt");
     case "--instance":
     case "--generation":
-      return "List desktop browser instances with `bb browser instances --host <id> --json`.";
+      return t("hint.listBrowserInstances");
     default:
       return null;
   }
@@ -100,20 +101,20 @@ function missingArgumentHint(
   if (argumentName === "id" && group === "project") {
     const projectId = contextProjectId();
     return projectId === null
-      ? "List project IDs with `bb project list`."
-      : `This thread's project is ${projectId}.`;
+      ? t("hint.listProjectIds")
+      : t("hint.thisThreadProject", { id: projectId });
   }
   if (argumentName === "id" && group === "thread") {
     const threadId = contextThreadId();
     return threadId === null
-      ? "List thread IDs with `bb thread list`."
-      : `The current thread is ${threadId}.`;
+      ? t("hint.listThreadIds")
+      : t("hint.currentThread", { id: threadId });
   }
   if (argumentName === "terminalId") {
     const threadId = contextThreadId();
     return threadId === null
-      ? "List terminal IDs with `bb terminal list --thread <id>`."
-      : `List this thread's terminal IDs with \`bb terminal list --thread ${threadId}\`.`;
+      ? t("hint.listTerminalIds")
+      : t("hint.listThisThreadTerminalIds", { id: threadId });
   }
   return null;
 }
@@ -131,12 +132,16 @@ export async function summarizeCommanderError(args: {
   switch (args.error.code) {
     case "commander.unknownCommand": {
       const suggestion = suggestCommand(invocation);
-      if (suggestion !== null) hintLines.push(`Did you mean: ${suggestion}?`);
-      hintLines.push(`Commands: ${formatCommandList(invocation.command)}`);
+      if (suggestion !== null) {
+        hintLines.push(t("hint.didYouMeanCommand", { suggestion }));
+      }
+      hintLines.push(
+        t("hint.commands", {
+          commands: formatCommandList(invocation.command),
+        }),
+      );
       if (invocation.path.length === 0 && token !== null) {
-        hintLines.push(
-          `Plugins add commands only while they are installed and enabled. If '${token}' is a plugin command, check \`bb plugin list\`.`,
-        );
+        hintLines.push(t("hint.pluginCommand", { name: token }));
       }
       break;
     }
@@ -155,10 +160,14 @@ export async function summarizeCommanderError(args: {
     case "commander.unknownOption": {
       const suggestion =
         token === null ? null : suggestOption(invocation.command, token);
-      if (suggestion !== null) hintLines.push(`Did you mean ${suggestion}?`);
+      if (suggestion !== null) {
+        hintLines.push(t("hint.didYouMeanOption", { suggestion }));
+      }
       hintLines.push(formatUsageLine(invocation));
       const options = formatOptionList(invocation.command);
-      if (options.length > 0) hintLines.push(`Options: ${options}`);
+      if (options.length > 0) {
+        hintLines.push(t("hint.options", { options }));
+      }
       break;
     }
     case "commander.optionMissingArgument":
@@ -167,7 +176,9 @@ export async function summarizeCommanderError(args: {
     case "commander.excessArguments": {
       hintLines.push(formatUsageLine(invocation));
       const options = formatOptionList(invocation.command);
-      if (options.length > 0) hintLines.push(`Options: ${options}`);
+      if (options.length > 0) {
+        hintLines.push(t("hint.options", { options }));
+      }
       break;
     }
     default:

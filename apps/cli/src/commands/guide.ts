@@ -3,6 +3,7 @@ import { Command } from "commander";
 import { createGuideArea } from "@bb/sdk/node";
 import { action, CliUsageError } from "../action.js";
 import { CORE_COMMAND_GROUPS } from "../command-groups.js";
+import { localizeProgram } from "../i18n/index.js";
 
 interface GuideCommandOptions {
   json?: boolean;
@@ -60,6 +61,7 @@ export async function buildCommandIndex(
     const register = await entry.load();
     register(program, deps);
   }
+  localizeProgram(program);
   const entries = collectCommandIndex(program, []);
   if (group === undefined) return entries;
   const filtered = entries.filter(

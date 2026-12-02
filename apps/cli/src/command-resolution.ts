@@ -1,4 +1,5 @@
 import type { Command, Option } from "commander";
+import { t } from "./i18n/index.js";
 
 export interface ResolvedInvocation {
   command: Command;
@@ -243,5 +244,6 @@ export function formatOptionList(command: Command): string {
 
 export function formatUsageLine(invocation: ResolvedInvocation): string {
   const prefix = ["bb", ...invocation.path].join(" ");
-  return `Usage: ${prefix} ${invocation.command.usage()}`.trimEnd();
+  const usage = `${prefix} ${invocation.command.usage()}`.trimEnd();
+  return t("hint.usage", { usage });
 }

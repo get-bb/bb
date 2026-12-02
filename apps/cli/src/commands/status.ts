@@ -14,6 +14,7 @@ import type { BbSdk } from "@bb/sdk";
 import { cliFetch, createCliBbSdk } from "../client.js";
 import { reportCommandResult } from "../command-result.js";
 import { getErrorMessage } from "./helpers.js";
+import { t } from "../i18n/index.js";
 import {
   type ThreadEnvironmentInfo,
   fetchEnvironmentInfo,
@@ -207,31 +208,42 @@ export function registerStatusCommand(
           text: () => {
             if (serverAvailable && payload.project) {
               console.log(
-                `Project: ${payload.project.name} (${payload.project.id})`,
+                t("status.project", {
+                  name: payload.project.name,
+                  id: payload.project.id,
+                }),
               );
             } else if (context.projectId) {
-              console.log(`Project: ${context.projectId}`);
+              console.log(t("status.projectId", { id: context.projectId }));
             } else {
-              console.log("Project: (not set)");
+              console.log(t("status.projectNotSet"));
             }
 
             console.log("");
 
             if (serverAvailable && payload.thread) {
-              console.log(`Thread: ${payload.thread.id}`);
-              console.log(`  Status: ${payload.thread.status}`);
+              console.log(t("status.thread", { id: payload.thread.id }));
+              console.log(
+                t("status.status", { status: payload.thread.status }),
+              );
               if (payload.thread.title) {
-                console.log(`  Title: ${payload.thread.title}`);
+                console.log(t("status.title", { title: payload.thread.title }));
               }
               if (payload.thread.pinnedAt !== null) {
                 console.log(
-                  `  Pinned: ${new Date(payload.thread.pinnedAt).toLocaleString()}`,
+                  t("status.pinned", {
+                    time: new Date(payload.thread.pinnedAt).toLocaleString(),
+                  }),
                 );
               }
               if (payload.thread.parentThreadId) {
-                console.log(`  Parent: ${payload.thread.parentThreadId}`);
                 console.log(
-                  `  Parent notifications: ${payload.thread.parentNotifications}`,
+                  t("status.parent", { id: payload.thread.parentThreadId }),
+                );
+                console.log(
+                  t("status.parentNotifications", {
+                    value: payload.thread.parentNotifications,
+                  }),
                 );
               }
               if (payload.thread.environment) {
@@ -240,7 +252,11 @@ export function registerStatusCommand(
 
               if (payload.childThreads && payload.childThreads.length > 0) {
                 console.log("");
-                console.log(`Child threads: ${payload.childThreads.length}`);
+                console.log(
+                  t("status.childThreads", {
+                    count: payload.childThreads.length,
+                  }),
+                );
                 for (const mt of payload.childThreads) {
                   const title = mt.title ? `"${mt.title}"` : "";
                   console.log(`  ${mt.id}  ${mt.status}  ${title}`);
@@ -249,18 +265,18 @@ export function registerStatusCommand(
 
               printPendingTodos(payload.pendingTodos);
             } else if (context.threadId) {
-              console.log(`Thread: ${context.threadId}`);
+              console.log(t("status.thread", { id: context.threadId }));
             } else {
-              console.log("Thread: (not set)");
+              console.log(t("status.threadNotSet"));
             }
 
             if (payload.dataDir) {
               console.log("");
-              console.log(`Data dir: ${payload.dataDir}`);
+              console.log(t("status.dataDir", { path: payload.dataDir }));
             }
 
             if (payload.routes.length > 0) {
-              console.log(`Reachable at:`);
+              console.log(t("status.reachableAt"));
               for (const route of payload.routes) {
                 console.log(`  ${route.url}  (${route.displayName})`);
               }
@@ -270,27 +286,43 @@ export function registerStatusCommand(
             if (attention.length > 0) {
               console.log("");
               console.log(
-                `${attention.length} plugin${attention.length === 1 ? "" : "s"} not running (${attention.map((p) => `${p.id}: ${p.status}`).join(", ")}). Run bb plugin list.`,
+                attention.length === 1
+                  ? t("status.pluginNotRunning", {
+                      list: attention
+                        .map((p) => `${p.id}: ${p.status}`)
+                        .join(", "),
+                    })
+                  : t("status.pluginsNotRunning", {
+                      count: attention.length,
+                      list: attention
+                        .map((p) => `${p.id}: ${p.status}`)
+                        .join(", "),
+                    }),
               );
             }
 
             if (!context.projectId && !context.threadId) {
               console.log("");
-              console.log("Tip: run bb guide for help getting started.");
+              console.log(t("status.tip"));
             }
           },
           failure:
             serverError !== null
               ? {
-                  message: `The bb server at ${getUrl()} did not answer: ${serverError}`,
+                  message: t("status.serverUnreachable", {
+                    url: getUrl(),
+                    error: serverError,
+                  }),
                   code: "server_unreachable",
                   hint: null,
                 }
               : missingContext.length > 0
                 ? {
-                    message: `The context ${missingContext.join(" and ")} was not found on the server`,
+                    message: t("status.contextNotFound", {
+                      context: missingContext.join(" and "),
+                    }),
                     code: "context_not_found",
-                    hint: "Check BB_PROJECT_ID and BB_THREAD_ID.",
+                    hint: t("status.checkContext"),
                   }
                 : null,
         });

@@ -1,3 +1,5 @@
+import { t } from "./i18n/index.js";
+
 const VALID_ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
 const HOST_LOOKUP_TIMEOUT_MS = 2500;
 
@@ -46,22 +48,22 @@ export function createContextHostIdResolver(
 export function missingProjectHint(): string {
   const projectId = contextProjectId();
   return projectId === null
-    ? "List project IDs with `bb project list`."
-    : `This thread's project is ${projectId}; add --project ${projectId}.`;
+    ? t("hint.listProjectIds")
+    : t("hint.addProject", { id: projectId });
 }
 
 export function missingThreadFlagHint(): string {
   const threadId = contextThreadId();
   return threadId === null
-    ? "List thread IDs with `bb thread list`."
-    : `The current thread is ${threadId}; add --thread ${threadId}.`;
+    ? t("hint.listThreadIds")
+    : t("hint.addThread", { id: threadId });
 }
 
 export function missingEnvironmentHint(): string {
   const environmentId = contextEnvironmentId();
   return environmentId === null
-    ? "List environment IDs with `bb environment list`."
-    : `The current environment is ${environmentId}; add --environment ${environmentId}.`;
+    ? t("hint.listEnvironmentIds")
+    : t("hint.addEnvironment", { id: environmentId });
 }
 
 export async function missingHostHint(
@@ -70,20 +72,20 @@ export async function missingHostHint(
 ): Promise<string> {
   const hostId = await resolveHostId();
   return hostId === null
-    ? "List machine IDs with `bb machine list`."
-    : `This thread runs on ${hostId}; add ${flag} ${hostId}.`;
+    ? t("hint.listMachineIds")
+    : t("hint.threadRunsOn", { id: hostId, flag });
 }
 
 export function missingThreadIdHint(): string {
   const threadId = contextThreadId();
   return threadId === null
-    ? "Pass a thread ID; --self is unavailable because BB_THREAD_ID is not set."
-    : `Add --self to target the current thread (${threadId}), or pass a thread ID.`;
+    ? t("hint.passThreadId")
+    : t("hint.useSelf", { id: threadId });
 }
 
 export function terminalScopeHint(): string {
   const threadId = contextThreadId();
   return threadId === null
-    ? "Add one of --thread <id>, --environment <id>, or --machine <id-or-name>."
-    : `For this thread's terminals add --thread ${threadId}.`;
+    ? t("hint.terminalScope")
+    : t("hint.terminalScopeForThread", { id: threadId });
 }

@@ -9,6 +9,14 @@ import {
 } from "./command-groups.js";
 import { resolveBbCliVersion } from "./version.js";
 import type { CliRuntimeContext } from "./context-env.js";
+import {
+  localizeCommanderErrorText,
+  localizeHelpText,
+  localizeProgram,
+  resolveLocale,
+  setLocale,
+  t,
+} from "./i18n/index.js";
 
 if (process.env.FORCE_COLOR !== undefined) {
   delete process.env.NO_COLOR;
@@ -16,15 +24,22 @@ if (process.env.FORCE_COLOR !== undefined) {
 
 maybeReexecViaBbCli();
 
+setLocale(resolveLocale({ argv: process.argv.slice(2), env: process.env }));
+
 const program = new Command();
 
 program
   .name("bb")
-  .description("BB CLI - manage your AI coding agents")
+  .description(t("cli.description"))
+  .option("--lang <locale>", t("cli.langOption"))
   .enablePositionalOptions()
   .exitOverride()
   .showSuggestionAfterError(false)
-  .version(resolveBbCliVersion());
+  .version(resolveBbCliVersion())
+  .configureOutput({
+    writeOut: (text) => process.stdout.write(localizeHelpText(text)),
+    writeErr: (text) => process.stderr.write(localizeCommanderErrorText(text)),
+  });
 
 const KNOWN_COMMAND_NAMES: ReadonlySet<string> = new Set([
   ...CORE_COMMAND_GROUPS.map((group) => group.name),
@@ -78,8 +93,7 @@ async function tryPluginCommandProxy(
     );
     if (disabledId !== null) {
       console.error(
-        `bb ${candidate} is provided by the "${disabledId}" plugin, which is disabled — ` +
-          `run \`bb plugin enable ${disabledId}\` or enable it in Plugins.`,
+        t("error.pluginDisabled", { command: candidate, plugin: disabledId }),
       );
       process.exit(1);
     }
@@ -178,7 +192,9 @@ async function rejectHelpForUnknownSubcommand(
   if (!resolution.hasHelpFlag(process.argv)) return;
   const invocation = resolution.resolveInvocation(program, process.argv);
   if (invocation.unknownSubcommand === null) return;
-  const message = `error: unknown command '${invocation.unknownSubcommand}'`;
+  const message = t("error.unknownCommand", {
+    name: invocation.unknownSubcommand,
+  });
   console.error(message);
   await exitForCommanderError(
     new CommanderError(1, "commander.unknownCommand", message),
@@ -231,17 +247,17 @@ async function main(): Promise<void> {
 
   program.addHelpText("after", () => {
     const context = deps.getContext();
-    const project = context.projectId ?? "<unset>";
-    const thread = context.threadId ?? "<unset>";
+    const project = context.projectId ?? t("help.unset");
+    const thread = context.threadId ?? t("help.unset");
 
     return `
 
-Current context:
-  BB_PROJECT_ID: ${project}
-  BB_THREAD_ID: ${thread}
-  BB_SERVER_URL: ${context.serverUrl}
+${t("help.currentContext")}
+  ${t("help.projectId")} ${project}
+  ${t("help.threadId")} ${thread}
+  ${t("help.serverUrl")} ${context.serverUrl}
 
-Quick start:
+${t("help.quickStart")}
   bb status
   bb project list
   bb thread show <id>
@@ -252,6 +268,7 @@ Quick start:
   for (const register of registrars) {
     register(program, deps);
   }
+  localizeProgram(program);
   await addJsonShapeHelp();
   await rejectHelpForUnknownSubcommand(deps.getUrl);
   await parseProgram(deps.getUrl);

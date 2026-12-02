@@ -5,6 +5,7 @@ import {
 } from "./context-env.js";
 import { getGlobalDispatcher, type Dispatcher } from "undici";
 import { cliFetch } from "./client.js";
+import { t } from "./i18n/index.js";
 
 export interface PluginCliContributionEntry {
   pluginId: string;
@@ -142,27 +143,22 @@ export function describeUnreachableServer(
     diagnoseUnreachableServer(cause);
 
   if (blockedCode !== undefined) {
-    return (
-      `Cannot reach bb at ${baseUrl}: ${blockedCode} — the connection was blocked. ` +
-      `bb may still be running; check sandbox or firewall rules for this shell.`
-    );
+    return t("error.connectionBlocked", { url: baseUrl, code: blockedCode });
   }
   if (refused) {
-    return `bb is not running at ${baseUrl} — open the bb app, then re-run this command.`;
+    return t("error.serverNotRunning", { url: baseUrl });
   }
   if (timedOut || retryable) {
     const tried =
       attempts > 1
-        ? ` after ${attempts} attempts (last window ${timeoutMs}ms)`
-        : ` within ${timeoutMs}ms`;
-    return (
-      `bb did not respond at ${baseUrl}${tried} — it may be busy or temporarily unreachable. ` +
-      `No server response was received and your command did not run; re-run it.`
-    );
+        ? t("error.triedAttempts", { attempts, timeoutMs })
+        : t("error.triedWithin", { timeoutMs });
+    return t("error.serverNoResponse", { url: baseUrl, tried });
   }
-  return `Cannot reach bb at ${baseUrl}: ${
-    messages.length > 0 ? messages.join(": ") : String(cause)
-  }`;
+  return t("error.serverUnreachable", {
+    url: baseUrl,
+    error: messages.length > 0 ? messages.join(": ") : String(cause),
+  });
 }
 
 interface FetchPluginCliContributionsOptions {
