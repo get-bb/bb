@@ -16,12 +16,14 @@ import { installAppQueryClientBrowserEvents } from "./lib/query-client";
 import { appQueryClient } from "./lib/app-query-client";
 import { seedPluginListFromAppShell } from "./lib/app-shell-plugin-list";
 import {
+  getAccessState,
   PAIR_ROUTE_PATH,
   readAccessStateFromAppShell,
   showPairingScreen,
   watchSessionOnSocketLoss,
 } from "./lib/access-state";
 import { sdk } from "./lib/sdk";
+import { startInitialThreadReads } from "./lib/initial-thread-reads";
 import { wsManager } from "./lib/ws";
 import { pairingCodeFromHash } from "./components/access/pairing-code";
 import { AccessGate } from "./components/access/AccessGate";
@@ -51,6 +53,10 @@ if (window.location.pathname === PAIR_ROUTE_PATH) {
     window.history.replaceState(window.history.state, "", "/");
   }
 }
+startInitialThreadReads(appQueryClient, {
+  pathname: window.location.pathname,
+  signedIn: getAccessState().signedIn,
+});
 watchSessionOnSocketLoss({
   onSocketLost: (listener) => wsManager.onSocketLost(listener),
   readSession: () => sdk.experimental_access.session(),
