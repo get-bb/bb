@@ -1,5 +1,6 @@
 import { SettingsPage } from "@/components/settings/SettingsPage";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { z } from "zod";
 import { Link, useNavigate } from "react-router-dom";
 import type { Host, PermissionMode } from "@bb/domain";
 import type { SystemMachineProvider } from "@bb/server-contract";
@@ -7,7 +8,8 @@ import type { HostPlatform } from "@bb/host-daemon-contract";
 import { Button } from "@bb/shared-ui/button";
 import { Icon } from "@bb/shared-ui/icon";
 import { cn } from "@bb/shared-ui/lib/utils";
-import { Skeleton } from "@bb/shared-ui/skeleton";
+import { StaticPlaceholder } from "@/components/ui/static-placeholder";
+import { createLastKnownCache } from "@/lib/last-known-cache";
 import {
   ResourceOverflowMenu,
   ResourceRowDetailChevron,
@@ -99,46 +101,49 @@ const MACHINE_ROW_DETAIL_LINE_CLASS =
   "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-subtle-foreground/75";
 const MACHINE_ROW_ACTIONS_CLASS = "flex shrink-0 items-center gap-1";
 
-function MachineRowSkeleton() {
+const machineRowCountCache = createLastKnownCache({
+  prefix: "bb.settings-machine-row-count",
+  version: "1",
+  schema: z.number().int().min(0),
+});
+const MACHINE_ROW_COUNT_KEY = machineRowCountCache.key("persistent");
+
+function MachineRowSkeleton({ count }: { count: number }) {
   return (
     <SettingsRowList>
-      <SettingsRow>
-        <div
-          role="status"
-          aria-label="Loading machines"
-          data-machine-row-skeleton=""
-          className="flex min-w-0 flex-1 flex-col gap-2"
-        >
-          <div className={MACHINE_ROW_CLASS}>
-            <div className={MACHINE_ROW_TEXT_CLASS}>
-              <div className={MACHINE_ROW_NAME_LINE_CLASS}>
-                <span className="min-w-0 truncate text-sm font-medium">
-                  <Skeleton
-                    aria-hidden
-                    className="inline-block h-3 w-24 rounded-sm align-middle"
-                  />
-                </span>
+      {Array.from({ length: count }, (_, index) => (
+        <SettingsRow key={index}>
+          <div
+            role="status"
+            aria-label="Loading machines"
+            data-machine-row-skeleton=""
+            className="flex min-w-0 flex-1 flex-col gap-2"
+          >
+            <div className={MACHINE_ROW_CLASS}>
+              <div className={MACHINE_ROW_TEXT_CLASS}>
+                <div className={MACHINE_ROW_NAME_LINE_CLASS}>
+                  <span className="min-w-0 truncate text-sm font-medium">
+                    <StaticPlaceholder className="inline-block h-3 w-24 rounded-sm align-middle" />
+                  </span>
+                </div>
+                <div className={MACHINE_ROW_DETAIL_LINE_CLASS}>
+                  <span className="min-w-0 truncate">
+                    <StaticPlaceholder className="inline-block h-2.5 w-48 rounded-sm align-middle" />
+                  </span>
+                </div>
               </div>
-              <div className={MACHINE_ROW_DETAIL_LINE_CLASS}>
-                <span className="min-w-0 truncate">
-                  <Skeleton
-                    aria-hidden
-                    className="inline-block h-2.5 w-48 rounded-sm align-middle"
-                  />
-                </span>
+              <div
+                aria-hidden
+                inert
+                className={cn(MACHINE_ROW_ACTIONS_CLASS, "invisible")}
+              >
+                <ResourceOverflowMenu label="Machine actions" items={[]} />
+                <ResourceRowDetailChevron />
               </div>
-            </div>
-            <div
-              aria-hidden
-              inert
-              className={cn(MACHINE_ROW_ACTIONS_CLASS, "invisible")}
-            >
-              <ResourceOverflowMenu label="Machine actions" items={[]} />
-              <ResourceRowDetailChevron />
             </div>
           </div>
-        </div>
-      </SettingsRow>
+        </SettingsRow>
+      ))}
     </SettingsRowList>
   );
 }
@@ -213,7 +218,7 @@ export function MachineRowContent({
                 {platformLabel === null ? null : (
                   <span className="truncate">{platformLabel}</span>
                 )}
-                <span className="shrink-0">{projectLabel}</span>
+                <span className="shrink-0 tabular-nums">{projectLabel}</span>
                 <span
                   className={cn(
                     "shrink-0",
@@ -262,6 +267,10 @@ export function MachinesSettingsSection({
   const systemConfig = useSystemConfig();
   const [openedAt] = useState(Date.now);
   const hostsQuery = useHosts({ includeCreating: true });
+  const listedHostsQuery = useHosts();
+  const [rememberedRowCount] = useState(
+    () => machineRowCountCache.read(MACHINE_ROW_COUNT_KEY) ?? 1,
+  );
   const { providers: machineProviders } = useSystemMachineProviders();
   const { localDaemonHostId, platform: localDaemonPlatform } = useHostDaemon();
   const sidebarNavigationQuery = useSidebarNavigation();
@@ -280,7 +289,7 @@ export function MachinesSettingsSection({
   );
   const [moveServerTarget, setMoveServerTarget] = useState<Host | null>(null);
 
-  const hosts = hostsQuery.data;
+  const hosts = hostsQuery.data ?? listedHostsQuery.data;
   const serverPrimaryHostId = systemConfig.data?.primaryHostId ?? null;
   const serverMoveEnabled = systemConfig.data?.experiments.serverMove ?? false;
   const serverMove = serverMoveStatus.data?.move ?? null;
@@ -314,6 +323,16 @@ export function MachinesSettingsSection({
     showAllMachines && sandboxHosts !== undefined
       ? [...(persistentHosts ?? []), ...sandboxHosts]
       : (persistentHosts ?? []);
+  const settledRowCount = hostsQuery.data?.filter(
+    (host) => host.type === "persistent",
+  ).length;
+  useEffect(() => {
+    if (settledRowCount === undefined) return;
+    if (machineRowCountCache.read(MACHINE_ROW_COUNT_KEY) === settledRowCount) {
+      return;
+    }
+    machineRowCountCache.write(MACHINE_ROW_COUNT_KEY, settledRowCount);
+  }, [settledRowCount]);
   const showThisMachineBadge = (persistentHosts?.length ?? 0) > 1;
   const hasMachineRows =
     persistentHosts !== undefined && persistentHosts.length > 0;
@@ -480,11 +499,13 @@ export function MachinesSettingsSection({
         <div
           className={cn(
             "rounded-lg border border-border bg-card px-4 py-3.5",
-            (hasMachineRows || hosts === undefined) && "py-2",
+            (hasMachineRows ||
+              (hosts === undefined && rememberedRowCount > 0)) &&
+              "py-2",
           )}
         >
-          {hosts === undefined ? (
-            <MachineRowSkeleton />
+          {hosts === undefined && rememberedRowCount > 0 ? (
+            <MachineRowSkeleton count={rememberedRowCount} />
           ) : visibleHosts.length === 0 ? (
             <p className="text-sm text-subtle-foreground">No machines yet.</p>
           ) : (
