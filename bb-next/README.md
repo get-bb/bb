@@ -4,7 +4,8 @@ A new architecture for bb, started beside the current one. A workspace is a serv
 apps; an app is a backend with a declared API and an optional frontend; apps use each other's
 public APIs, and agents are one more caller of them. Agents itself is the first app.
 
-Nothing is built yet. This folder holds the design and the plan for the first slice.
+This folder holds the design, the plan for the first slice, and what is built of it so far:
+the platform with sign-in ([platform/](platform/)).
 
 - [docs/design.md](docs/design.md): the rule, the API format, what each thing becomes, prior art
 - [docs/layers.md](docs/layers.md): the layers of one workspace, and two workspaces side by side

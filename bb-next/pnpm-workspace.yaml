@@ -1,2 +1,3 @@
 # bb-next is a pnpm workspace of its own, apart from the repository's root workspace.
-packages: []
+packages:
+  - platform

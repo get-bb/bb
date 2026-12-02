@@ -1,0 +1,90 @@
+:root {
+  font-family: system-ui, sans-serif;
+  font-size: 15px;
+  color: #1a1a1a;
+  background: #fff;
+}
+body {
+  margin: 0;
+}
+button {
+  font: inherit;
+  padding: 6px 12px;
+  border: 1px solid #1a1a1a;
+  border-radius: 6px;
+  background: #1a1a1a;
+  color: #fff;
+  cursor: pointer;
+}
+button.quiet {
+  background: none;
+  color: inherit;
+  border-color: #ccc;
+}
+input {
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+}
+.muted {
+  color: #777;
+}
+.error {
+  color: #b00020;
+}
+.signed-out {
+  max-width: 320px;
+  margin: 15vh auto 0;
+}
+.signed-out h1 {
+  font-size: 1.4rem;
+}
+.signed-out form {
+  display: grid;
+  gap: 12px;
+}
+.signed-out label {
+  display: grid;
+  gap: 4px;
+}
+/* The shell: a header, then the page. Later the apps sit beside the page and one is framed. */
+.shell {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 100vh;
+}
+.shell header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid #eee;
+}
+.shell header .who {
+  margin-left: auto;
+}
+.shell main {
+  padding: 16px;
+  max-width: 640px;
+}
+.members {
+  list-style: none;
+  padding: 0;
+}
+.members li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid #f0f0f0;
+}
+.invite p {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.invite input {
+  flex: 1;
+}
