@@ -263,16 +263,22 @@ export type ThreadEvent =
 /**
  * What a thread's `thread` topic carries (bb next): its events, and `reread` where an event was
  * too large to publish, could not be, or a new view of the thread began. A page that hears
- * `reread` reads `threads.state` again.
+ * `reread` reads `threads.state` again. `alive` changes nothing: a thread at work says it when it
+ * has been quiet a while, so a page knows its backend is still there.
  */
-export type ThreadTopicEvent = Exclude<ThreadEvent, { type: "closed" }> | { type: "reread" };
+export type ThreadTopicEvent =
+  | Exclude<ThreadEvent, { type: "closed" }>
+  | { type: "reread" }
+  | { type: "alive" };
 
 /**
  * What `threads.state` answers: the thread, and the position on its `thread` topic it is as of.
  * A page applies only the events that came after that position; with none (null), every event it
- * heard after subscribing.
+ * heard after subscribing. Each event on the topic also carries a `seq`, and `seq` here is the
+ * last one in the state (none where it was not read as published): a page that is not given the
+ * events' positions applies the ones with a larger `seq`.
  */
-export type ThreadStateAt = ThreadState & { position: string | null };
+export type ThreadStateAt = ThreadState & { position: string | null; seq?: number };
 
 /** What a workspace's socket tells every open tab. */
 export type WorkspaceEvent =

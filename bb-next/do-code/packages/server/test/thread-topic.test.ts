@@ -81,7 +81,7 @@ describe("a thread's topic", () => {
     );
     expect(state.messages).toHaveLength(4);
     // Nothing is said on what the new actor never held: it begins by saying to read again.
-    expect(bb!.published(threadId)[before]?.event).toEqual({ type: "reread" });
+    expect(bb!.published(threadId)[before]?.event).toMatchObject({ type: "reread" });
   });
 
   it("is not followed by someone who may not read the thread", async () => {
@@ -109,9 +109,11 @@ describe("a thread's publisher", () => {
 
   it("publishes in order, a reread for what is too large, and a reread after what did not go", async () => {
     const sent: { type: string }[] = [];
+    const seqs: number[] = [];
     let failing = false;
     const publisher = new ThreadPublisher(
-      async (event) => {
+      async ({ seq, ...event }) => {
+        seqs.push(seq);
         if (failing) throw new Error("The platform is away.");
         sent.push(event);
         return `p${sent.length}`;
@@ -120,7 +122,7 @@ describe("a thread's publisher", () => {
     );
     await publisher.emit({ type: "snapshot", state: snapshot });
     expect(sent).toEqual([{ type: "reread" }]);
-    expect(await publisher.state()).toEqual({ state: snapshot, position: "p1" });
+    expect(await publisher.state()).toEqual({ state: snapshot, position: "p1", seq: seqs[0] });
     await publisher.emit({ type: "busy", busy: true });
     expect(await publisher.state()).toMatchObject({ state: { busy: true }, position: "p2" });
     // Too large for one event: the state has it, the topic says to read it.
@@ -143,6 +145,11 @@ describe("a thread's publisher", () => {
     expect(await publisher.state()).toMatchObject({ state: { status: "working" }, position: "p4" });
     await publisher.emit({ type: "status", status: "idle" });
     expect(sent.at(-1)).toEqual({ type: "status", status: "idle" });
+    // Each event's seq is larger than the one before, the one that did not go too, and the
+    // state says the last.
+    expect(seqs).toEqual([...seqs].sort((a, b) => a - b));
+    expect(new Set(seqs).size).toBe(seqs.length);
+    expect((await publisher.state()).seq).toBe(seqs.at(-1));
   });
 });
 

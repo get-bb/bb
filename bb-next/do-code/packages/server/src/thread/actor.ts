@@ -1043,7 +1043,7 @@ export class ThreadActor implements Actor {
         if (this.#publisher === undefined) await this.#publishFrom({ harness: at, realm });
         const published = await this.#publisher?.state();
         if (published !== undefined && this.#publisher !== undefined) {
-          return { ...published.state, position: published.position };
+          return { ...published.state, position: published.position, seq: published.seq };
         }
       }
       return { ...(await this.#state(at, realm)), position: null };
