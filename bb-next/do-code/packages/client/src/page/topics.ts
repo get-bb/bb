@@ -60,7 +60,6 @@ export function followWorkspaceByTopic(host: PageHost): FollowWorkspace {
   };
 }
 
-
 export type ThreadTopicOptions = {
   /**
    * Told when the backend is away: a thread at work said nothing for `quietMs`, not even that it

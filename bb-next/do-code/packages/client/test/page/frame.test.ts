@@ -51,8 +51,8 @@ describe("the frame's host", () => {
       "Forbidden",
     ]);
     // Not reached at all: the backend is starting again.
-    expect(await refusal(new BbError("BackendUnavailable", "Away.", 503, "platform"))).toBeInstanceOf(
-      Unreached,
-    );
+    expect(
+      await refusal(new BbError("BackendUnavailable", "Away.", 503, "platform")),
+    ).toBeInstanceOf(Unreached);
   });
 });
