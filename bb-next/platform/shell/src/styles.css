@@ -230,6 +230,17 @@ body {
   flex-direction: column;
   gap: 0.25rem;
 }
+/* A section of the settings page: its heading over its groups. */
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+.section-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
 .section {
   display: flex;
   flex-direction: column;

@@ -1,7 +1,7 @@
 /**
  * Pictures of the shell, for a person to look at beside Do Code's: not a test. It starts the
  * platform from source with Agents and its UI, hello, and the `drawn` fixture (an app with an
- * icon and rail entries of its own), and writes /tmp/bbn-shell-<n>-<what>.png in Chromium.
+ * icon of its own), and writes /tmp/bbn-shell-<n>-<what>.png in Chromium.
  *
  *   BB_NEXT_TEST_PORT=20400 node test/screenshots.ts [folder]
  *
@@ -45,7 +45,7 @@ try {
     await page.getByLabel("Email").fill(email);
     await page.getByLabel("Password").fill("correct horse");
     await page.getByRole("button", { name: "Create account" }).click();
-    await rail(page, "Members").waitFor();
+    await rail(page, "Settings").waitFor();
   };
   /** Agents open, with one thread and the echo model's answer in it. */
   const agents = async (page: Page) => {
@@ -89,7 +89,7 @@ try {
   await dark.context().close();
 
   // Someone else in the workspace, by an invitation link.
-  await rail(ada, "Members").click();
+  await rail(ada, "Settings").click();
   await ada.getByRole("button", { name: "Create an invitation link" }).click();
   const link = await ada.getByLabel("Invitation link").inputValue();
   const bea = await context(wide);
@@ -128,14 +128,6 @@ try {
     await shot(page, scheme === "light" ? "7-phone-light" : "8-phone-dark");
     await page.context().close();
   }
-
-  // An app with an icon and places of its own in the rail, one of them open.
-  await rail(ada, "Drawn").click();
-  await rail(ada, "Settings").click();
-  await ada.frameLocator("iframe[title=Drawn]").getByText("Drawn at /settings").waitFor();
-  await ada.mouse.move(700, 450);
-  await ada.waitForTimeout(400);
-  await shot(ada, "10-app-entries");
 
   await rail(ada, "Agents").click();
   await ada.getByRole("button", { name: "Ada Lovelace (owner)" }).click();

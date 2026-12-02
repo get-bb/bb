@@ -11,7 +11,7 @@ the shell by messages.
 | `/` | The shell. Sign-in if nobody is signed in. |
 | `/a/<app-id>/<path>` | The shell, showing that app at that path. This is the address people see and share. |
 | `/apps/<app-id>/<path>` | The app's own files, loaded only inside the shell's frame. |
-| `/icons/<app-id>`, `/icons/<app-id>/<n>` | The app's icon and its rail entries' icons (page 1), files of the app's served as the others are, drawn by the shell as images. |
+| `/icons/<app-id>` | The app's icon (page 1), a file of the app's served as the others are, drawn by the shell as an image. |
 | `/api/...` | Calls (pages 2 and 3). |
 
 ## How an app's files are served
@@ -122,7 +122,7 @@ frame is in place, nothing the old one says or loads counts.
 | frame | `signed-out-seen` | | In answer to `signed-out`: the shell waits for it, a second at most, before replacing the frame |
 | shell | `token-unavailable` | | In answer, when the platform could not be reached (it is restarting, say): ask again later |
 | frame | `navigate` | `path`, `replace` (boolean) | When the app's own route changes, so the shell can put `/a/<app-id><path>` in the address bar (in its one navigation state, so back and forward reach the frame) |
-| shell | `navigate` | `path` | When the person goes back or forward, or chooses one of the app's own entries in the rail (page 1) |
+| shell | `navigate` | `path` | When the person goes back or forward |
 | frame | `title` | `title` | When the app wants the tab's title changed |
 
 `init` carries:

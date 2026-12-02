@@ -1,9 +1,10 @@
 /**
  * The rail, after Do Code's (apps/web/src/components/AppRail.tsx there): a narrow column of icon
  * buttons at the far left of a wide screen, each with its name as a tooltip, the open one filled.
- * At the top one entry per app; at the bottom the open app's own entries (places inside it, from
- * its manifest), then Members, then the person's account as a menu. No counts. On a phone there is no rail: the same entries are a row at the foot of the screen, in
- * the form of the row at the foot of Do Code's phone sidebar (AppRailMobile there).
+ * At the top one entry per app; at the bottom bb next's own Settings, then the person's account
+ * as a menu. No counts, and nothing of an app's own. On a phone there is no rail: the same
+ * entries are a row at the foot of the screen, in the form of the row at the foot of Do Code's
+ * phone sidebar (AppRailMobile there).
  */
 import { Avatar } from "@astryxdesign/core/Avatar";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
@@ -11,8 +12,8 @@ import { IconButton } from "@astryxdesign/core/IconButton";
 import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
-import type { AppInfo, Me, RailEntry as AppRailEntry } from "./api.ts";
-import { LogOutIcon, UsersIcon } from "./icons.tsx";
+import type { AppInfo, Me } from "./api.ts";
+import { LogOutIcon, SettingsIcon } from "./icons.tsx";
 
 type Placement = "end" | "above";
 
@@ -31,10 +32,8 @@ export const usePhone = () =>
 export interface RailProps {
   me: Me;
   apps: AppInfo[];
-  /** The open app's id, or undefined on Members. */
+  /** The open app's id, or undefined on Settings. */
   open: string | undefined;
-  /** The path inside the open app. */
-  openPath: string | undefined;
   go: (path: string) => void;
   signOut: () => void;
 }
@@ -47,8 +46,7 @@ export function Rail(props: RailProps) {
         <AppEntries {...props} placement="end" />
       </div>
       <div className="rail-foot">
-        <OpenAppEntries {...props} placement="end" />
-        <MembersEntry {...props} placement="end" />
+        <SettingsEntry {...props} placement="end" />
         <AccountMenu {...props} placement="end" />
       </div>
     </nav>
@@ -63,55 +61,20 @@ export function PhoneBar(props: RailProps) {
         <AppEntries {...props} placement="above" />
       </div>
       <div className="phone-bar-foot">
-        <OpenAppEntries {...props} placement="above" />
-        <MembersEntry {...props} placement="above" />
+        <SettingsEntry {...props} placement="above" />
         <AccountMenu {...props} placement="above" />
       </div>
     </nav>
   );
 }
 
-/**
- * How closely the app's address (path, query and fragment) is at this entry's place, or 0 when
- * it is not: the path is the entry's or under it (`/settings/account` for `/settings`), and each
- * part of the entry's query is in the address's (`/?search=1` while the address is
- * `/?search=1&q=hinges`). The fragment does not count. The more of the entry that matched, the
- * higher, so that `/?search=1` is chosen over `/` at `/?search=1`.
- */
-export const closeness = (entryPath: string, address: string | undefined) => {
-  if (address === undefined) return 0;
-  const entry = new URL(entryPath, "http://app");
-  const at = new URL(address, "http://app");
-  const under =
-    at.pathname === entry.pathname ||
-    (entry.pathname !== "/" &&
-      at.pathname.startsWith(entry.pathname.endsWith("/") ? entry.pathname : `${entry.pathname}/`));
-  if (!under) return 0;
-  const wanted = [...entry.searchParams];
-  if (!wanted.every(([key, value]) => at.searchParams.getAll(key).includes(value))) return 0;
-  return 1 + entry.pathname.length + 1000 * wanted.length;
-};
-
-/** The open app's entry of its own whose place is open, if one is: the closest. */
-const openEntryOf = (app: AppInfo | undefined, address: string | undefined) => {
-  let best: AppRailEntry | undefined;
-  let bestScore = 0;
-  for (const entry of app?.rail ?? []) {
-    const score = closeness(entry.path, address);
-    if (score > bestScore) [best, bestScore] = [entry, score];
-  }
-  return best;
-};
-
-function AppEntries({ apps, open, openPath, go, placement }: RailProps & { placement: Placement }) {
-  // An app is marked while it is open, unless one of its places in the rail is (as Do Code's
-  // Inbox is not marked on Settings).
+function AppEntries({ apps, open, go, placement }: RailProps & { placement: Placement }) {
   return apps.map((app) => (
     <RailEntry
       key={app.id}
       label={app.name}
       icon={<AppGlyph app={app} />}
-      active={open === app.id && openEntryOf(app, openPath) === undefined}
+      active={open === app.id}
       path={`/a/${app.id}/`}
       go={go}
       placement={placement}
@@ -119,41 +82,14 @@ function AppEntries({ apps, open, openPath, go, placement }: RailProps & { place
   ));
 }
 
-/**
- * The open app's places of its own, as Do Code's rail has Search and Settings: going to one is a
- * move inside the app, through the shell's one navigation state, so the frame is told as it is
- * for Back. Each icon is the app's file, as an image.
- */
-function OpenAppEntries({
-  apps,
-  open,
-  openPath,
-  go,
-  placement,
-}: RailProps & { placement: Placement }) {
-  const app = apps.find((candidate) => candidate.id === open);
-  if (app?.rail === undefined) return null;
-  const marked = openEntryOf(app, openPath);
-  return app.rail.map((entry) => (
-    <RailEntry
-      key={entry.icon}
-      label={entry.label}
-      icon={<img className="app-icon" src={entry.icon} alt="" draggable={false} />}
-      active={entry === marked}
-      path={`/a/${app.id}${entry.path}`}
-      go={go}
-      placement={placement}
-    />
-  ));
-}
-
-function MembersEntry({ open, go, placement }: RailProps & { placement: Placement }) {
+/** bb next's own settings (Members, for now), open whenever no app is. */
+function SettingsEntry({ open, go, placement }: RailProps & { placement: Placement }) {
   return (
     <RailEntry
-      label="Members"
-      icon={<UsersIcon />}
+      label="Settings"
+      icon={<SettingsIcon />}
       active={open === undefined}
-      path="/"
+      path="/settings"
       go={go}
       placement={placement}
     />

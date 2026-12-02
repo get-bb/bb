@@ -64,8 +64,6 @@ export interface App {
   readonly frontend: string | undefined;
   /** The absolute path of the app's icon, an SVG file in its folder, drawn in the shell's rail. */
   readonly icon: string | undefined;
-  /** Places inside the app the shell's rail offers while the app is open. */
-  readonly rail: ReadonlyArray<RailEntry>;
   readonly api: Catalog | undefined;
   readonly uses: ReadonlyArray<string>;
 }
@@ -80,29 +78,6 @@ export interface Backend {
   /** How long it is given between SIGTERM and SIGKILL when it is stopped. */
   readonly stopSeconds: number;
 }
-
-/** A place inside an app, in the shell's rail while the app is open. */
-export interface RailEntry {
-  readonly label: string;
-  /** The absolute path of its icon, an SVG file in the app's folder. */
-  readonly icon: string;
-  /** Where in the app it goes, as the frame's own paths: starts with `/`. */
-  readonly path: string;
-}
-
-/** How many entries of its own an app may put in the rail. */
-export const railLimit = 4;
-
-/**
- * Whether this is an address inside an app in plain form (`/<path>?<query>`), as the shell keeps
- * one (`appAddress` in shell/src/AppFrame.tsx): one `/` first, no fragment, nothing to normalise.
- */
-const isAppAddress = (path: unknown): path is string => {
-  if (typeof path !== "string" || !path.startsWith("/") || path.startsWith("//")) return false;
-  if (path.length > 2048 || [...path].some((c) => c === "\\" || c === "#" || c < " ")) return false;
-  const url = new URL(path, "http://app");
-  return url.origin === "http://app" && url.pathname + url.search === path;
-};
 
 export interface AppsShape {
   readonly all: ReadonlyArray<App>;
@@ -313,29 +288,6 @@ const checkManifest = (
       throw bad(`"icon" must be the path of an SVG file inside the app's folder.`);
     }
   }
-  const railEntries = m["rail"] ?? [];
-  if (!Array.isArray(railEntries) || (railEntries.length > 0 && frontend === undefined)) {
-    throw bad(`"rail" must be a list of entries, and needs a frontend.`);
-  }
-  if (railEntries.length > railLimit) {
-    throw bad(`"rail" may list at most ${railLimit} entries.`);
-  }
-  const rail = railEntries.map((entry, n): RailEntry => {
-    const file = isObject(entry) ? svgFile(entry["icon"]) : undefined;
-    if (
-      !isObject(entry) ||
-      typeof entry["label"] !== "string" ||
-      entry["label"].trim() === "" ||
-      entry["label"].length > 40 ||
-      !isAppAddress(entry["path"]) ||
-      file === undefined
-    ) {
-      throw bad(
-        `rail[${n}] must be { "label": "<a name, 40 characters at most>", "icon": "<an SVG file inside the app's folder>", "path": "/<a path in the app, and a query if it needs one>" }.`,
-      );
-    }
-    return { label: entry["label"], icon: file, path: entry["path"] as string };
-  });
   if (m["api"] !== undefined && (typeof m["api"] !== "string" || backend === undefined)) {
     throw bad(`"api" must be the path of a catalog, and needs a backend.`);
   }
@@ -351,7 +303,6 @@ const checkManifest = (
     backend,
     frontend,
     icon,
-    rail,
     uses: uses as string[],
   };
 };

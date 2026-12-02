@@ -252,7 +252,7 @@ for (const engine of engines) {
                 }
               }).observe(body, { childList: true, subtree: true });
             });
-          await rail(ada, "Members").click();
+          await rail(ada, "Settings").click();
           await ada.getByRole("button", { name: "Remove Bea" }).click();
           await bea.getByRole("heading", { name: "Sign in" }).waitFor();
           await signedOut;
@@ -840,7 +840,7 @@ for (const engine of engines) {
           expect(
             Math.abs(
               (await rail(phone, "Agents").boundingBox())!.y -
-                (await rail(phone, "Members").boundingBox())!.y,
+                (await rail(phone, "Settings").boundingBox())!.y,
             ),
           ).toBeLessThan(2);
           for (const control of [input, send]) {

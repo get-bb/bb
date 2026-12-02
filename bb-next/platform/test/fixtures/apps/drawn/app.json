@@ -2,9 +2,5 @@
   "id": "drawn",
   "name": "Drawn",
   "frontend": { "dir": "public" },
-  "icon": "icon.svg",
-  "rail": [
-    { "label": "Search", "icon": "rail/search.svg", "path": "/?search=1" },
-    { "label": "Settings", "icon": "rail/settings.svg", "path": "/settings" }
-  ]
+  "icon": "icon.svg"
 }

@@ -1,7 +1,6 @@
 /**
  * Files: each app's frontend under `/apps/<app-id>/`, served as docs/protocol/4-frames.md says,
- * each app's icons at `/icons/<app-id>` and `/icons/<app-id>/<n>`, and the shell's own page for
- * every other path.
+ * each app's icon at `/icons/<app-id>`, and the shell's own page for every other path.
  *
  * Every answer carries the sandbox header, so the browser gives anything it renders an opaque
  * origin, whatever its type (an SVG with a script, say); every file
@@ -87,28 +86,15 @@ export const AppFiles = HttpRouter.use((router) =>
         return appFile(file);
       }),
     );
-    // An app's icon and its rail entries' icons (docs/protocol/1-manifest.md), drawn by the
-    // shell's rail as images: files of the app's like any other, with the same headers. An
-    // entry's is at /icons/<app-id>/<n>, n counting from 0.
-    const icon = (id: string, entry: string | undefined) =>
+    // An app's icon (docs/protocol/1-manifest.md), drawn by the shell's rail as an image: a file
+    // of the app's like any other, with the same headers.
+    yield* router.add("GET", "/icons/:id", (request) =>
       Effect.sync(() => {
-        const app = apps.byId(id);
-        const path =
-          entry === undefined
-            ? app?.icon
-            : /^(0|[1-9][0-9]*)$/.test(entry)
-              ? app?.rail[Number(entry)]?.icon
-              : undefined;
-        const file =
-          app === undefined || path === undefined ? undefined : realFileInside(app.realDir, path);
-        return file === undefined ? refusal(notFound("There is no such icon.")) : appFile(file);
-      });
-    const parts = (url: string) => url.split("?")[0]!.split("/").slice(2);
-    yield* router.add("GET", "/icons/:id", (request) => icon(parts(request.url)[0]!, undefined));
-    yield* router.add("GET", "/icons/:id/:entry", (request) => {
-      const [id, entry] = parts(request.url);
-      return icon(id!, entry);
-    });
+        const app = apps.byId(request.url.split("?")[0]!.slice("/icons/".length));
+        const file = app?.icon === undefined ? undefined : realFileInside(app.realDir, app.icon);
+        return file === undefined ? refusal(notFound("This app has no icon.")) : appFile(file);
+      }),
+    );
   }),
 );
 

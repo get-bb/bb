@@ -291,57 +291,7 @@ describe("loading", () => {
     expect(loadApps(dir).refused).toEqual([refusal]);
   });
 
-  test("an app's rail entries: a few, each a label, an SVG icon in its folder and a path", () => {
-    const frontend = { id: "x", name: "X", frontend: { dir: "public" } };
-    const files = { "public/index.html": "<p>x</p>", "a.svg": "<svg/>" };
-    const app = (rail: unknown) => {
-      const dir = join(tempDir("rail"), "apps");
-      mkdirSync(join(dir, "x", "public"), { recursive: true });
-      writeFileSync(join(dir, "x", "app.json"), JSON.stringify({ ...frontend, rail }));
-      for (const [name, content] of Object.entries(files))
-        writeFileSync(join(dir, "x", name), content);
-      return loadApps(dir);
-    };
-    const entry = { label: "Settings", icon: "a.svg", path: "/settings" };
-    const fine = app([entry, { ...entry, label: "Search", path: "/?search=1" }]);
-    expect(fine.refused).toEqual([]);
-    expect(fine.apps[0]!.rail.map(({ label, path }) => [label, path])).toEqual([
-      ["Settings", "/settings"],
-      ["Search", "/?search=1"],
-    ]);
-    expect(app(undefined).apps[0]!.rail).toEqual([]);
-    expect(app(Array(5).fill(entry)).refused).toEqual([
-      'apps/x/app.json: "rail" may list at most 4 entries.',
-    ]);
-    expect(app({}).refused).toEqual([
-      'apps/x/app.json: "rail" must be a list of entries, and needs a frontend.',
-    ]);
-    const bad = (n: number) =>
-      `apps/x/app.json: rail[${n}] must be { "label": "<a name, 40 characters at most>", "icon": "<an SVG file inside the app's folder>", "path": "/<a path in the app, and a query if it needs one>" }.`;
-    for (const wrong of [
-      { ...entry, label: "" },
-      { ...entry, label: "x".repeat(41) },
-      { ...entry, path: "settings" },
-      { ...entry, path: "//elsewhere" },
-      { ...entry, path: "/settings#top" },
-      { ...entry, path: "/a/../settings" },
-      { ...entry, icon: "missing.svg" },
-      { ...entry, icon: "public/index.html" },
-      { label: "Settings", path: "/settings" },
-      "Settings",
-    ]) {
-      expect(app([entry, wrong]).refused, JSON.stringify(wrong)).toEqual([bad(1)]);
-    }
-    const backendOnly = oneApp({
-      "app.json": { id: "x", name: "X", backend: { start: "true" }, rail: [entry] },
-      "a.svg": "<svg/>",
-    });
-    expect(backendOnly.refused).toEqual([
-      'apps/x/app.json: "rail" must be a list of entries, and needs a frontend.',
-    ]);
-  });
-
-  test("an app's icons are served under /icons/<app-id> as its files are, and listed for the shell", async () => {
+  test("an app's icon is served at /icons/<app-id> as its files are, and listed for the shell", async () => {
     const platform = await startPlatform({ apps: appsDir(fixture("apps", "drawn")) });
     const icon = await raw(platform.port, "GET", "/icons/drawn", { "sec-fetch-dest": "image" });
     expect(icon.status).toBe(200);
@@ -354,30 +304,10 @@ describe("loading", () => {
     expect(icon.headers["x-content-type-options"]).toBe("nosniff");
     expect(icon.headers["access-control-allow-origin"]).toBe("*");
     expect((await raw(platform.port, "GET", "/icons/nope", {})).status).toBe(404);
-    // Its rail entries' icons, by their place in the list, with the same headers.
-    const settings = await raw(platform.port, "GET", "/icons/drawn/1", {});
-    expect(settings.body.text).toBe(
-      readFileSync(fixture("apps", "drawn", "rail", "settings.svg"), "utf8"),
-    );
-    expect(settings.headers["content-security-policy"]).toBe(
-      icon.headers["content-security-policy"],
-    );
-    expect(settings.headers["content-type"]).toBe("image/svg+xml");
-    for (const path of ["/icons/drawn/2", "/icons/drawn/01", "/icons/drawn/x"]) {
-      expect((await raw(platform.port, "GET", path, {})).status, path).toBe(404);
-    }
     const ada = new Person(platform.url);
     await ada.signUp("Ada", "ada@example.com", { setup: platform.setupToken! });
     expect((await ada.call("GET", "/shell/apps")).body.apps).toEqual([
-      {
-        id: "drawn",
-        name: "Drawn",
-        icon: "/icons/drawn",
-        rail: [
-          { label: "Search", icon: "/icons/drawn/0", path: "/?search=1" },
-          { label: "Settings", icon: "/icons/drawn/1", path: "/settings" },
-        ],
-      },
+      { id: "drawn", name: "Drawn", icon: "/icons/drawn" },
     ]);
   });
 

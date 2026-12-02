@@ -67,6 +67,9 @@ export const appInPath = (address: string) => {
 /** Where the shell is: its path, query and fragment. */
 const here = () => location.pathname + location.search + location.hash;
 
+/** bb next's own settings, at their own address. */
+const settingsPath = "/settings";
+
 export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [failure, setFailure] = useState<string | undefined>(undefined);
@@ -270,7 +273,13 @@ function SignedOut({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
 
 function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   const [apps, setApps] = useState<AppInfo[]>([]);
-  const [location_, setLocation] = useState(here);
+  const [location_, setLocation] = useState(() => {
+    // The workspace's first page, and Members' old address, is Settings.
+    if (location.pathname === "/") {
+      history.replaceState(null, "", settingsPath + location.search + location.hash);
+    }
+    return here();
+  });
   const phone = usePhone();
 
   useEffect(() => {
@@ -298,7 +307,6 @@ function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
     me,
     apps,
     open: shown?.id,
-    openPath: shown?.path,
     go,
     signOut: () => void api.signOut().finally(() => tellFramesSignedOut().then(onSignedOut)),
   };
@@ -308,7 +316,7 @@ function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
       {!phone && <Rail {...rail} />}
       <main className="sheet" data-app={app === undefined ? undefined : ""}>
         {shown === undefined ? (
-          <MembersPage me={me} onSignedOut={onSignedOut} />
+          <SettingsPage me={me} onSignedOut={onSignedOut} />
         ) : app === undefined ? (
           apps.length > 0 && (
             <div className="page page-centered">
@@ -335,7 +343,27 @@ function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   );
 }
 
-function MembersPage({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
+/**
+ * bb next's own settings: one page of sections, each a component of its own with its heading.
+ * Members is the only one today; another is one more line here.
+ */
+function SettingsPage({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
+  return (
+    <div className="page">
+      <div className="page-inner">
+        <div className="page-head">
+          <Heading level={1}>Settings</Heading>
+          <Text as="p" type="body" color="secondary">
+            {me.workspace.name}
+          </Text>
+        </div>
+        <MembersSection me={me} onSignedOut={onSignedOut} />
+      </div>
+    </div>
+  );
+}
+
+function MembersSection({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   const [members, setMembers] = useState<Person[]>([]);
   const [link, setLink] = useState<string | undefined>(undefined);
   const [copied, setCopied] = useState(false);
@@ -365,107 +393,107 @@ function MembersPage({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   }, [refresh]);
 
   return (
-    <div className="page">
-      <div className="page-inner">
-        <div className="page-head">
-          <Heading level={1}>Members</Heading>
-          <Text as="p" type="body" color="secondary">
-            Everyone in {me.workspace.name}.
-          </Text>
+    <section className="settings-section" aria-labelledby="settings-members">
+      <div className="section-head">
+        <Heading level={2} id="settings-members">
+          Members
+        </Heading>
+        <Text as="p" type="body" color="secondary">
+          Everyone in this workspace.
+        </Text>
+      </div>
+      {error && <Banner status="error" role="alert" title={error} collapsible={false} />}
+      <section className="section" aria-labelledby="members-people">
+        <h3 className="section-title" id="members-people">
+          People
+        </h3>
+        <div className="group group-list">
+          <List hasDividers aria-labelledby="members-people">
+            {members.map((person) => (
+              <ListItem
+                key={person.id}
+                startContent={<Avatar name={person.name} size="sm" tooltip={false} />}
+                label={person.name}
+                description={person.email}
+                endContent={
+                  <span className="row-end">
+                    <Badge label={person.role === "owner" ? "Owner" : "Member"} />
+                    {isOwner && person.role === "owner" && <span className="remove-gap" />}
+                    {isOwner && person.role !== "owner" && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        width={84}
+                        label={`Remove ${person.name}`}
+                        onClick={() =>
+                          act(async () => (await api.remove(person.id), await refresh()))
+                        }
+                      >
+                        Remove
+                      </Button>
+                    )}
+                  </span>
+                }
+              />
+            ))}
+          </List>
         </div>
-        {error && <Banner status="error" role="alert" title={error} collapsible={false} />}
-        <section className="section" aria-labelledby="members-people">
-          <h2 className="section-title" id="members-people">
-            People
-          </h2>
-          <div className="group group-list">
-            <List hasDividers aria-labelledby="members-people">
-              {members.map((person) => (
-                <ListItem
-                  key={person.id}
-                  startContent={<Avatar name={person.name} size="sm" tooltip={false} />}
-                  label={person.name}
-                  description={person.email}
-                  endContent={
-                    <span className="row-end">
-                      <Badge label={person.role === "owner" ? "Owner" : "Member"} />
-                      {isOwner && person.role === "owner" && <span className="remove-gap" />}
-                      {isOwner && person.role !== "owner" && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          width={84}
-                          label={`Remove ${person.name}`}
-                          onClick={() =>
-                            act(async () => (await api.remove(person.id), await refresh()))
-                          }
-                        >
-                          Remove
-                        </Button>
-                      )}
-                    </span>
+      </section>
+      {isOwner && (
+        <section className="section" aria-labelledby="members-invite">
+          <h3 className="section-title" id="members-invite">
+            Invite
+          </h3>
+          <div className="group">
+            <div className="row">
+              <div className="row-text">
+                <Text type="body" weight="medium">
+                  Invitation link
+                </Text>
+                <Text type="supporting" color="secondary">
+                  Whoever opens it can make an account here. It works once.
+                </Text>
+              </div>
+              <div className="row-end">
+                <Button
+                  size="sm"
+                  label="Create an invitation link"
+                  // Not a clickAction: a busy button is named by an aria-label, which a
+                  // search for the invitation link's field by its label would also find.
+                  onClick={() =>
+                    act(async () => {
+                      setLink(location.origin + (await api.invite()).path);
+                      setCopied(false);
+                    })
                   }
                 />
-              ))}
-            </List>
+              </div>
+            </div>
+            {link && (
+              <div className="row invitation">
+                <TextInput
+                  label="Invitation link"
+                  isLabelHidden
+                  isReadOnly
+                  size="sm"
+                  value={link}
+                  onFocus={(event) => (event.currentTarget as HTMLInputElement).select()}
+                />
+                <Button
+                  size="sm"
+                  label="Copy"
+                  icon={copied ? <CheckIcon /> : <CopyIcon />}
+                  onClick={() =>
+                    void navigator.clipboard?.writeText(link).then(() => setCopied(true))
+                  }
+                >
+                  {copied ? "Copied" : "Copy"}
+                </Button>
+              </div>
+            )}
           </div>
         </section>
-        {isOwner && (
-          <section className="section" aria-labelledby="members-invite">
-            <h2 className="section-title" id="members-invite">
-              Invite
-            </h2>
-            <div className="group">
-              <div className="row">
-                <div className="row-text">
-                  <Text type="body" weight="medium">
-                    Invitation link
-                  </Text>
-                  <Text type="supporting" color="secondary">
-                    Whoever opens it can make an account here. It works once.
-                  </Text>
-                </div>
-                <div className="row-end">
-                  <Button
-                    size="sm"
-                    label="Create an invitation link"
-                    // Not a clickAction: a busy button is named by an aria-label, which a
-                    // search for the invitation link's field by its label would also find.
-                    onClick={() =>
-                      act(async () => {
-                        setLink(location.origin + (await api.invite()).path);
-                        setCopied(false);
-                      })
-                    }
-                  />
-                </div>
-              </div>
-              {link && (
-                <div className="row invitation">
-                  <TextInput
-                    label="Invitation link"
-                    isLabelHidden
-                    isReadOnly
-                    size="sm"
-                    value={link}
-                    onFocus={(event) => (event.currentTarget as HTMLInputElement).select()}
-                  />
-                  <Button
-                    size="sm"
-                    label="Copy"
-                    icon={copied ? <CheckIcon /> : <CopyIcon />}
-                    onClick={() =>
-                      void navigator.clipboard?.writeText(link).then(() => setCopied(true))
-                    }
-                  >
-                    {copied ? "Copied" : "Copy"}
-                  </Button>
-                </div>
-              )}
-            </div>
-          </section>
-        )}
-      </div>
-    </div>
+      )}
+    </section>
   );
 }

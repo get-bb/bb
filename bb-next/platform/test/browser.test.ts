@@ -133,7 +133,7 @@ for (const engine of engines) {
       await tab.frameLocator("iframe.app-frame").getByText("Origin: null").waitFor();
       await tab.close();
 
-      await rail(ada, "Members").click();
+      await rail(ada, "Settings").click();
       await ada.getByRole("button", { name: "Create an invitation link" }).click();
       const link = await ada.getByLabel("Invitation link").inputValue();
       bea = await (await browser.newContext()).newPage();
@@ -219,7 +219,7 @@ for (const engine of engines) {
       await owner.goto(`${own.url}/setup/${own.setupToken}`);
       await fillAndSubmit(owner, "Ada", "ada@example.com");
       await signedInAs(owner, "Ada (owner)");
-      await rail(owner, "Members").click();
+      await rail(owner, "Settings").click();
       await owner.getByRole("button", { name: "Create an invitation link" }).click();
       const link = await owner.getByLabel("Invitation link").inputValue();
       const member = await (await browser.newContext()).newPage();
@@ -327,13 +327,13 @@ for (const engine of engines) {
       await tab.close();
     });
 
-    test("the rail: an entry per app, then Members and the account; the open one is marked; no counts", async () => {
+    test("the rail: an entry per app, then Settings and the account; the open one is marked; no counts", async () => {
       const page = await ada.context().newPage();
       await page.goto(`${platform.url}/a/hello/`);
       await page.frameLocator("iframe.app-frame").locator("#greeting").waitFor();
       expect(await entries(page)).toEqual([
         ...appNames.map((name) => ({ name, open: name === "Hello" })),
-        { name: "Members", open: false },
+        { name: "Settings", open: false },
         { name: "Ada (owner)", open: false },
       ]);
       // At the far left, narrow, with the app's sheet beside it.
@@ -345,12 +345,18 @@ for (const engine of engines) {
       // Each entry's name is its tooltip.
       await rail(page, "Pictures").hover();
       await page.getByRole("tooltip", { name: "Pictures" }).waitFor();
-      await rail(page, "Members").click();
-      await page.getByRole("heading", { name: "Members" }).waitFor();
-      expect(new URL(page.url()).pathname).toBe("/");
+      // Settings: bb next's own, with Members in it.
+      await rail(page, "Settings").click();
+      await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
+      await page.getByRole("heading", { name: "Members", level: 2 }).waitFor();
+      expect(new URL(page.url()).pathname).toBe("/settings");
       expect((await entries(page)).filter((entry) => entry.open)).toEqual([
-        { name: "Members", open: true },
+        { name: "Settings", open: true },
       ]);
+      // Members' old address lands there too.
+      await page.goto(`${platform.url}/`);
+      await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
+      expect(new URL(page.url()).pathname).toBe("/settings");
       // No counts and no badges: an entry is its icon and nothing else.
       const nav_ = page.getByRole("navigation", { name: "Apps" });
       expect(await nav_.innerText()).not.toMatch(/\d/);
@@ -372,66 +378,6 @@ for (const engine of engines) {
       expect(await page.locator("nav svg path[d^='M4 20']").count()).toBe(0);
       expect(await rail(page, "Hello").locator("img").count()).toBe(0);
       expect((await rail(page, "Hello").innerText()).trim()).toBe("H");
-      await page.close();
-    });
-
-    test("an open app's own entries: in the rail's foot while it is open, going to its places", async () => {
-      const page = await ada.context().newPage();
-      await page.goto(`${platform.url}/a/drawn/`);
-      const frame = page.frameLocator("iframe.app-frame");
-      await frame.getByText("Drawn at /", { exact: true }).waitFor();
-      expect(await entries(page)).toEqual([
-        ...appNames.map((name) => ({ name, open: name === "Drawn" })),
-        { name: "Search", open: false },
-        { name: "Settings", open: false },
-        { name: "Members", open: false },
-        { name: "Ada (owner)", open: false },
-      ]);
-      // Its icon is the app's file, as an image, like the app's own.
-      const icon = rail(page, "Settings").locator("img");
-      expect(await icon.getAttribute("src")).toBe("/icons/drawn/1");
-      await expect
-        .poll(() =>
-          icon.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth),
-        )
-        .toBeGreaterThan(0);
-      // Choosing one is a move inside the app: the address changes and the frame is told.
-      await rail(page, "Settings").click();
-      await expect.poll(() => new URL(page.url()).pathname).toBe("/a/drawn/settings");
-      await frame.getByText("Drawn at /settings", { exact: true }).waitFor();
-      expect((await entries(page)).filter((entry) => entry.open)).toEqual([
-        { name: "Settings", open: true },
-      ]);
-      await page.goBack();
-      await expect.poll(() => new URL(page.url()).pathname).toBe("/a/drawn/");
-      await frame.getByText("Drawn at /", { exact: true }).waitFor();
-      expect((await entries(page)).filter((entry) => entry.open)).toEqual([
-        { name: "Drawn", open: true },
-      ]);
-      // An entry's place may carry a query (as Do Code's Search would, `/?search=1`): it is
-      // marked while the address has that query, whatever else is in it, and the app is not.
-      await rail(page, "Search").click();
-      await expect
-        .poll(() => new URL(page.url()).pathname + new URL(page.url()).search)
-        .toBe("/a/drawn/?search=1");
-      await frame.getByText("Drawn at /?search=1", { exact: true }).waitFor();
-      expect((await entries(page)).filter((entry) => entry.open)).toEqual([
-        { name: "Search", open: true },
-      ]);
-      await page.goto(`${platform.url}/a/drawn/?q=hinges&search=1#top`);
-      await frame.getByText("Drawn at /?q=hinges&search=1#top", { exact: true }).waitFor();
-      expect((await entries(page)).filter((entry) => entry.open)).toEqual([
-        { name: "Search", open: true },
-      ]);
-      await page.goto(`${platform.url}/a/drawn/?search=2`);
-      await frame.getByText("Drawn at /?search=2", { exact: true }).waitFor();
-      expect((await entries(page)).filter((entry) => entry.open)).toEqual([
-        { name: "Drawn", open: true },
-      ]);
-      // Another app open: the entries are gone.
-      await rail(page, "Hello").click();
-      await page.frameLocator("iframe.app-frame").locator("#greeting").waitFor();
-      expect(await rail(page, "Settings").count()).toBe(0);
       await page.close();
     });
 
@@ -480,9 +426,9 @@ for (const engine of engines) {
       await page.keyboard.press("Enter");
       await expect.poll(() => new URL(page.url()).pathname).toBe("/a/hello/");
       expect(await rail(page, "Hello").getAttribute("aria-current")).toBe("page");
-      await tabTo("Members");
+      await tabTo("Settings");
       await page.keyboard.press("Enter");
-      await expect.poll(() => new URL(page.url()).pathname).toBe("/");
+      await expect.poll(() => new URL(page.url()).pathname).toBe("/settings");
       await tabTo("Ada (owner)");
       expect(await ringed()).toBe(true);
       await page.keyboard.press("Enter");
@@ -511,7 +457,7 @@ for (const engine of engines) {
       // The same entries, in a row across the foot of the screen, under the page.
       expect((await entries(page)).map((entry) => entry.name)).toEqual([
         ...appNames,
-        "Members",
+        "Settings",
         "Ada (owner)",
       ]);
       const box = (await bar.boundingBox())!;
@@ -532,7 +478,7 @@ for (const engine of engines) {
       const said: string[] = [];
       bea.on("console", (message) => said.push(message.text()));
       await bea.frameLocator("iframe.app-frame").locator("#count").waitFor();
-      await rail(ada, "Members").click();
+      await rail(ada, "Settings").click();
       await ada.getByRole("button", { name: "Remove Bea" }).click();
       await bea.getByRole("heading", { name: "Sign in" }).waitFor({ timeout: 5000 });
       expect(said).toContain("hello: connection signed-out");

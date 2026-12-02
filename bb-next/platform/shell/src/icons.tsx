@@ -4,7 +4,7 @@ import {
   CheckIcon as CheckGlyph,
   CopyIcon as CopyGlyph,
   LogOutIcon as LogOutGlyph,
-  UsersIcon as UsersGlyph,
+  SettingsIcon as SettingsGlyph,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 
@@ -16,4 +16,4 @@ const icon = (glyph: IconSvgElement) =>
 export const CheckIcon = icon(CheckGlyph);
 export const CopyIcon = icon(CopyGlyph);
 export const LogOutIcon = icon(LogOutGlyph);
-export const UsersIcon = icon(UsersGlyph);
+export const SettingsIcon = icon(SettingsGlyph);
