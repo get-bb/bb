@@ -58,7 +58,7 @@ The sandbox flags, each against the rule:
 | `allow-top-navigation-to-custom-protocols` | no | Inside the rule (it opens another program, not another page), but not needed: a `vscode:` or `mailto:` link opened in a new tab works. Firefox does not know it. |
 | `allow-storage-access-by-user-activation` | no | Storage access is for a document of its own origin; an opaque one has nothing to get. |
 | `allow-same-origin` | never | The frame would be the platform's origin: the shell's cookie, its storage, its pages and every route as the person. |
-| `allow-top-navigation` | never | The app could send the shell's tab anywhere: away from the platform, or to a page that looks like it. |
+| `allow-top-navigation` | never | The app could send the shell's tab anywhere: away from the platform, or to a page that looks like it. A link with `target="_top"` does nothing in Chromium and Firefox; WebKit opens it in a new tab instead, which leaves the shell's tab where it is. |
 | `allow-top-navigation-by-user-activation` | never | The same, after any click in the app, which an app can always get; a link that needs a whole tab opens a new one instead. |
 
 The permissions the frame is granted (`allow`), each for the frame only and used on a click

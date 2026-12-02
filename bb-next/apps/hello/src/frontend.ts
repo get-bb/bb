@@ -162,4 +162,18 @@ for (const link of document.querySelectorAll<HTMLAnchorElement>("[data-route]"))
   });
 }
 bb.onNavigate((path) => void show(path));
-await show(["/sandbox", "/live"].includes(bb.path) ? bb.path : "/");
+
+/**
+ * The first page, read again while its backend cannot answer yet: when the platform comes back
+ * after a restart it answers at once, and the frame can load before Hello's backend is ready.
+ */
+const first = ["/sandbox", "/live"].includes(bb.path) ? bb.path : "/";
+for (let attempt = 1; ; attempt++) {
+  try {
+    await show(first);
+    break;
+  } catch (failure) {
+    if (!(failure instanceof BbError) || failure.status < 500 || attempt === 10) throw failure;
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+}

@@ -517,8 +517,14 @@ for (const engine of engines) {
       // Its request to the shell's own route carries no cookie (or cannot be read).
       expect(await body.getAttribute("data-shell-me")).not.toBe("200");
       // Nor can a link that targets the whole tab take it.
+      // (WebKit opens it in a new tab instead, now an ordinary one: the shell's tab stays.)
+      const elsewhereTabs: Page[] = [];
+      const onPage = (opened: Page) => void elsewhereTabs.push(opened);
+      page.context().on("page", onPage);
       await frame.locator("#top").click();
-      await page.waitForTimeout(500);
+      await page.waitForTimeout(1000);
+      page.context().off("page", onPage);
+      for (const opened of elsewhereTabs) await opened.close();
       expect(new URL(page.url()).pathname).toBe("/a/loose/");
       // A page on another site the frame opens has no opener, so it cannot move the shell either.
       let reached = 0;
