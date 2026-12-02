@@ -1174,8 +1174,9 @@ opens the card over the transcript. Opening or closing a card that has
 nothing to show yet affects only that thread; with content, the button
 changes the pin. A pinned card keeps its place from the first frame, and
 says "Nothing to show yet" until a row has something to show, so the
-transcript never moves when rows load. Until this device has seen the
-saved pin, the card waits for it before taking space. Phones keep the context row above the
+transcript never moves when rows load. Before the saved pin arrives, the
+card lays out from the pin this device last saw, or pinned if it has seen
+none. Phones keep the context row above the
 composer and show no card. Plugins register thread context with
 `app.slots.experimental_threadContextItem` and bb places it in the context row,
 the card, or both.

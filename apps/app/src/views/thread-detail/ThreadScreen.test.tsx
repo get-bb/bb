@@ -249,7 +249,7 @@ describe("ThreadScreen", () => {
     expect(mocks.surfaceProps.at(-1)!.showOngoingIndicator).toBe(false);
   });
 
-  it("centres the thread rail on the pane between equal spacers, with the context card inside the top one", () => {
+  it("centres the thread rail on the pane between equal spacers and keeps the context card inside the top one", () => {
     renderScreen({ kind: "page" });
     const rail = document.querySelector<HTMLElement>("[data-thread-rail]")!;
     const column = rail.parentElement!;
@@ -258,10 +258,10 @@ describe("ThreadScreen", () => {
     )!;
     const trailing = column.lastElementChild as HTMLElement;
 
-    expect(column.classList).toContain("@container-size");
     expect(cardSlot.parentElement).toBe(column);
     expect(column.firstElementChild).toBe(cardSlot);
     expect(trailing).not.toBe(rail);
+    expect(cardSlot.classList).toContain("min-h-0");
     for (const spacer of [cardSlot, trailing]) {
       expect(spacer.classList).toContain("flex-1");
       expect(spacer.classList).toContain("basis-0");
