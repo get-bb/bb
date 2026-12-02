@@ -21,7 +21,7 @@ export type StreamScope =
 
 type StreamRow = { thread_id: string; user_id: string }
 
-/** How many ids one question names: D1 takes a hundred values at most. */
+/** How many ids one question names. */
 const CHUNK = 50
 
 export async function endStreams(platform: Platform, scope: StreamScope): Promise<void> {

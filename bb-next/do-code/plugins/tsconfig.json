@@ -2,5 +2,5 @@
   "extends": "../tsconfig.base.json",
   "compilerOptions": { "types": ["node"] },
   "include": ["**/*.ts"],
-  "exclude": ["node_modules", "cloudflare.ts", "**/cloudflare.ts"]
+  "exclude": ["node_modules"]
 }

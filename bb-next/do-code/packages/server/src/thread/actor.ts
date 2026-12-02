@@ -86,12 +86,6 @@ import { SqliteStorage } from "@earendil-works/pi-durable/storage/sqlite"
 import { readCaller, sentMeta } from "../caller.ts"
 import { DocStore, remoteDoc, serveDocs } from "../docs.ts"
 import { parseModel, threadModels } from "../models.ts"
-import {
-  CLAIM_WAIT_WAKE_MS,
-  type ModelOffload,
-  OffloadedRequests,
-  type OffloadedProgress,
-} from "../model-offload.ts"
 import { EnabledDoc, selectPlugins, signature } from "../plugins.ts"
 import { maskedRecord } from "../audit.ts"
 import { createRealm, type RealmHost, realmLog } from "../realm.ts"
@@ -150,9 +144,9 @@ import {
 const context = BACKGROUND_CONTEXT
 
 /**
- * While work is live the actor wakes itself this often. On Cloudflare the wake-up keeps the
- * Durable Object from being evicted mid-run, and if it was evicted or crashed anyway, the next
- * one reopens the store and resumes the run from its last checkpoint.
+ * While work is live the actor wakes itself this often. The wake-up keeps the actor from being
+ * unloaded mid-run, and if it was unloaded or crashed anyway, the next one reopens the store and
+ * resumes the run from its last checkpoint.
  */
 const KEEPALIVE_MS = 20_000
 /**
@@ -300,13 +294,6 @@ export type ThreadActorOptions = {
   readonly uploads?: BlobStore
   /** Receives failures that did not fail a request. */
   readonly onReport?: (error: unknown) => void
-  /**
-   * Store a reply that is being written, and a running call's output, about every second as
-   * they grow, as pi-durable does when left to itself. Without it they are stored when they are
-   * whole, which is what a platform that bills each row written wants (see `progress` below).
-   * With it a server that dies comes back with all but the last second of what it had shown.
-   */
-  readonly storeProgress?: boolean
   /** How often the actor wakes itself while work is live. */
   readonly keepAliveMs?: number
   /** How long a stop waits for the run to end before the actor is replaced to end it. */
@@ -315,11 +302,6 @@ export type ThreadActorOptions = {
   readonly requestTries?: number
   /** How long a request to the model may go with nothing coming of it (`MODEL_IDLE_MS`). */
   readonly modelIdleMs?: number
-  /**
-   * Where requests to a model are made instead of in the actor (`model-offload.ts`): a queue's
-   * consumer on Cloudflare, so that a thread is not held in memory while a model writes.
-   */
-  readonly modelOffload?: ModelOffload
   /** How long a plugin's part in a run between requests is waited for (`PREPARE_WAITS`). */
   readonly prepareWaits?: PrepareWaits
   /** The server's drain, which holds new requests and calls once it is stopping (`drain.ts`). */
@@ -416,17 +398,8 @@ export class ThreadActor implements Actor {
   #opened: Promise<Opened> | undefined
   /** The models this thread runs on, once its session is open. */
   #models: ReturnType<typeof threadModels> | undefined
-  /** The requests to a model this actor has being made elsewhere, with `modelOffload`. */
-  #offloaded: OffloadedRequests | undefined
   /** When the earliest task asleep wakes, as `#wakeTime` last saw it (`harness.wake().at`). */
   #sleepEnds: number | undefined
-  /**
-   * When the wake-up was set for requests to be sent (`OffloadedRequests.sendAt`): the one it was
-   * brought forward from, which is set again once they are. Undefined when it was not.
-   */
-  #afterSend: number | null | undefined
-  /** When the facts were last told for a run whose request is being made elsewhere. */
-  #factsTickAt = 0
   /** What the facts timer tells the facts of, while a run is waited for. */
   #factsOf: { harness: Harness; realm: RealmHost } | undefined
   /** When the actor next wakes itself to keep live work going, while that is still to come. */
@@ -632,24 +605,6 @@ export class ThreadActor implements Actor {
       // says about itself, and they may be installed into a registry that is already in use.
       const current: { realm?: RealmHost } = {}
       // The deployment's models and those of sign-ins, which the thread's plugins answer for.
-      this.#offloaded?.dispose()
-      const offload = this.#options.modelOffload
-      const offloaded = (this.#offloaded =
-        offload === undefined
-          ? undefined
-          : new OffloadedRequests({
-              offload,
-              threadId: () => this.#id,
-              now: () => this.#host.now(),
-              // A request that starts or ends changes when the actor is to wake: by the
-              // consumer's silence while it is made, by the keep-alive once the run goes on here.
-              changed: () => {
-                this.#syncFacts()
-                void this.#sendSoon().catch(this.#report)
-                void this.#rearm().catch(this.#report)
-              },
-              onReport: this.#report,
-            }))
       const reach = threadModels(
         {
           models: this.#options.models,
@@ -660,11 +615,6 @@ export class ThreadActor implements Actor {
         () => current.realm?.kernel.pick(threadHost.modelAccess) ?? null,
         {
           ...(this.#options.modelIdleMs === undefined ? {} : { idleMs: this.#options.modelIdleMs }),
-          // Made elsewhere, a reply comes in once a second, and every part of it is shown; one
-          // made here (a provider the consumer lacks) is thinned to the same.
-          ...(offloaded === undefined
-            ? {}
-            : { offload: offloaded, partialEveryMs: PROGRESS_INTERVAL_MS }),
         },
       )
       this.#models = reach
@@ -698,27 +648,12 @@ export class ThreadActor implements Actor {
             // from the same cache (`idle-compaction.ts`).
             stream: { cacheRetention: CACHE_RETENTION },
             // Once a second (pi-durable's default is ten times a second): see PROGRESS_INTERVAL_MS.
-            // With requests made elsewhere, what comes in is already once a second, and is shown
-            // as it comes: pi-durable's throttle would otherwise hold a timer for most of every
-            // second, and a timer keeps a Durable Object from hibernating.
+            // A reply that is being written, and a running call's output, are stored as
+            // pi-durable stores them, a second after each change: a server that dies comes back
+            // with all but the last second of what it had shown.
             progress: {
-              partialIntervalMs: offloaded === undefined ? PROGRESS_INTERVAL_MS : 0,
+              partialIntervalMs: PROGRESS_INTERVAL_MS,
               outputIntervalMs: PROGRESS_INTERVAL_MS,
-              // A reply that is being written, and a running call's output, are kept in memory,
-              // where a page is shown them from, and stored when they are whole: with the commit
-              // that ends the reply or the call. Left to itself pi-durable also stores them a
-              // second after each change, which was five rows or so of the thread's SQLite for
-              // every second of every reply, and a timer pending for all of it: a Durable Object
-              // with a timer pending is billed as awake, also between the messages of a request
-              // made elsewhere. `Infinity` is how pi-durable is told never to store on a timer.
-              // An actor that is replaced mid-reply comes back without the part it had been
-              // shown; the stream it was reading went with it too, so the request is made again
-              // either way (see model-offload.ts). Where rows cost nothing (`storeProgress`,
-              // which the Node deployment sets) they are stored as pi-durable stores them, a
-              // second after each change, and what comes back has all but the last second.
-              ...(this.#options.storeProgress === true
-                ? {}
-                : { persistWithinMs: Number.POSITIVE_INFINITY }),
             },
             ...HARNESS_CACHE,
           },
@@ -1968,13 +1903,9 @@ export class ThreadActor implements Actor {
     }
   }
 
-  /**
-   * The facts timer runs while a run is waited for, except while what the run waits for is a
-   * request made elsewhere: a timer would keep the object from hibernating, and what the
-   * consumer tells it each second tells the facts instead (`#offloadedProgress`).
-   */
+  /** The facts timer runs while a run is waited for. */
   #syncFacts(): void {
-    const wanted = this.#live > 0 && (this.#offloaded?.waiting ?? 0) === 0
+    const wanted = this.#live > 0
     if (wanted && this.#factsTimer === undefined && this.#factsOf !== undefined) {
       const { harness, realm } = this.#factsOf
       // A session on a place's thread says there, while it works, what it said before a call.
@@ -1987,42 +1918,6 @@ export class ThreadActor implements Actor {
       this.#factsTimer = undefined
     }
     if (this.#live <= 0) this.#factsOf = undefined
-  }
-
-  /** What a request's consumer asks of the thread: the request, or to say how it is going. */
-  async #offloadedRoute(
-    harness: Harness,
-    realm: RealmHost,
-    step: string | undefined,
-    request: Request,
-    steps: { quiet?: boolean },
-  ): Promise<Response> {
-    const offloaded = this.#offloaded
-    // When to wake is decided again as a request starts and ends (`changed`), not by these
-    // calls: one a second would read the store each time, and a consumer would wait for it.
-    steps.quiet = true
-    const body = (await request.json()) as { job?: unknown } & OffloadedProgress
-    const job = typeof body.job === "string" ? body.job : ""
-    if (step === "claim") {
-      const claimed = offloaded?.claim(job)
-      if (claimed === undefined) throw new HttpError(410, "There is no such request to make")
-      return json({ request: claimed })
-    }
-    if (step !== "progress") throw new HttpError(404, "Not found")
-    const answer = offloaded?.deliver(job, {
-      ...(body.partial === undefined ? {} : { partial: body.partial }),
-      ...(body.final === undefined ? {} : { final: body.final }),
-    })
-    if (answer === undefined) throw new HttpError(410, "There is no such request any more")
-    if (body.final === undefined) {
-      const now = this.#host.now()
-      if (this.#live > 0 && now - this.#factsTickAt >= FACTS_MS) {
-        this.#factsTickAt = now
-        void this.#tellFacts(harness, realm)
-        void this.#speak(harness, realm)
-      }
-    }
-    return json(answer)
   }
 
   /** What follows a run coming to rest: the list is told, and the queue's next message starts. */
@@ -3031,7 +2926,7 @@ export class ThreadActor implements Actor {
 
   /**
    * A socket that follows the thread, for a follower that would otherwise keep the actor in
-   * memory by holding a stream open: the person's front on Cloudflare. It is told what a
+   * memory by holding a stream open. It is told what a
    * stream is told, one event a frame. The gateway has decided the person may read.
    */
   async socketOpen(socket: ActorSocket, request: Request): Promise<void> {
@@ -3103,24 +2998,6 @@ export class ThreadActor implements Actor {
   }
 
   /**
-   * Have the alarm go off now when requests to a model are waiting to be sent: they are sent
-   * from it (`OffloadedRequests.sendAt`). Set here, and not only by `#rearm`, so that a request is
-   * not held up by whatever deciding the wake-up waits for (a plugin saying when it wants to be
-   * woken, the store); `#rearm` keeps it no later than now while they wait.
-   */
-  async #sendSoon(): Promise<void> {
-    if (this.#offloaded?.sendAt() == null) return
-    const pending = await this.#host.getAlarm()
-    if (pending !== null && pending <= this.#host.now()) return
-    // The time `#rearm` sets too: the same time, written once.
-    const at = this.#offloaded?.sendAt() ?? null
-    if (at === null) return
-    // What it was brought forward from is put back once they are sent, unless `#rearm` decides.
-    this.#afterSend ??= pending
-    await this.#host.setAlarm(at, { live: true })
-  }
-
-  /**
    * Set the one wake-up to the sooner of two needs: keeping live work going, and the next time
    * a plugin asked to be woken. Clear it when there is neither.
    */
@@ -3169,16 +3046,9 @@ export class ThreadActor implements Actor {
         const soon = now + (this.#options.keepAliveMs ?? KEEPALIVE_MS)
         if (wake === null || wake > soon) wake = soon
       }
-      // Work under way (a run, a request to a model to send) wakes the actor as soon as a server
-      // starts again, whenever its wake-up was due (`ActorHost.setAlarm`).
-      const live = stale || this.#wake !== undefined || this.#offloaded?.sendAt() != null
-      // Requests to a model waiting to be sent are sent from the alarm, at once (`#sendSoon`):
-      // whatever this decided, it is set to go off when they are sent.
-      const send = this.#offloaded?.sendAt() ?? null
-      if (send !== null && (wake === null || send < wake)) {
-        this.#afterSend = wake
-        wake = send
-      } else this.#afterSend = undefined
+      // Work under way (a run) wakes the actor as soon as a server starts again, whenever its
+      // wake-up was due (`ActorHost.setAlarm`).
+      const live = stale || this.#wake !== undefined
       // One that is due, and set for that time already, is left to go off: set again, its timer
       // starts over, and it would be put off for as long as requests kept coming (`#sleepEnds`).
       const pending = await this.#host.getAlarm()
@@ -3225,32 +3095,11 @@ export class ThreadActor implements Actor {
     const startable = (await this.#queue.first())?.held === false
     if (!live) live = startable
     let scheduled: number | null = harnessWake.at ?? null
-    // A run whose only work going is requests to a model made elsewhere (`model-offload.ts`) is
-    // live work elsewhere: the consumer's progress keeps the actor loaded, and it is woken when
-    // that progress is late, to give the request up, and not every few seconds meanwhile.
-    const waiting = this.#offloaded?.waiting ?? 0
-    if (live && waiting > 0 && !startable && !realm.busy()) {
-      const running = inspection.tasks.filter((task) => task.state.kind === "running").length
-      const unstarted = inspection.tasks.some(
-        (task) => task.state.kind === "pending" || task.state.kind === "blocked",
-      )
-      if (!unstarted && running <= waiting) {
-        live = false
-        const checkAt = this.#offloaded?.checkAt() ?? null
-        if (checkAt !== null && (scheduled === null || checkAt < scheduled)) scheduled = checkAt
-        // Until its consumer takes it, a request has nobody calling to keep the actor loaded,
-        // and the consumer may be queued for a minute: the actor wakes itself meanwhile.
-        if ((this.#offloaded?.unclaimed ?? 0) > 0) {
-          const soon = this.#host.now() + CLAIM_WAIT_WAKE_MS
-          if (scheduled === null || soon < scheduled) scheduled = soon
-        }
-      }
-    }
     // Work a plugin has in flight somewhere else (a command on a machine) is not running in
     // this actor: nothing here is lost by being unloaded meanwhile, so the actor is woken when
     // the plugin next wants to look, and not kept in memory until then. A plugin that says it
     // is at work and names no time is woken as live work is.
-    let elsewhere = waiting > 0 && !live
+    let elsewhere = false
     for (const wake of realm.wakes) {
       try {
         const working = (await wake.working?.()) === true
@@ -3344,8 +3193,8 @@ export class ThreadActor implements Actor {
   }
 
   /**
-   * Whether someone has the thread open: a stream of its events (the front on Node, a terminal's
-   * output) or a socket that follows it (the front on Cloudflare). A thread is not compacted
+   * Whether someone has the thread open: a stream of its events (a terminal's output) or a
+   * socket that follows it. A thread is not compacted
    * under anyone's eyes.
    */
   async #lookedAt(): Promise<boolean> {
@@ -3455,28 +3304,6 @@ export class ThreadActor implements Actor {
   }
 
   async alarm(): Promise<void> {
-    // First: a run is waiting on these, and what they start must begin here (`sendAt`).
-    const sending = this.#offloaded?.sendWaiting()
-    const after = this.#afterSend
-    if (
-      sending !== undefined &&
-      after !== undefined &&
-      (after === null || after > this.#host.now())
-    ) {
-      // Woken only to send them: nothing else is due, and nothing else is looked at. The
-      // wake-up this one was brought forward from is put back, unless one was decided meanwhile
-      // (one still pending from before, or no later than now, was not).
-      this.#afterSend = undefined
-      await sending
-      const next = this.#offloaded?.sendAt() ?? after
-      const pending = await this.#host.getAlarm()
-      if (next !== null && (pending === null || pending <= this.#host.now())) {
-        await this.#host.setAlarm(next, {
-          live: this.#wake !== undefined || this.#offloaded?.sendAt() != null,
-        })
-      }
-      return
-    }
     try {
       await this.#woken()
     } catch (error) {
@@ -3484,8 +3311,6 @@ export class ThreadActor implements Actor {
       // thread whose store could not be read is left with one of its own, to look again.
       this.#report(error)
       if ((await this.#host.getAlarm()) === null) await this.#armAfterFailure()
-    } finally {
-      await sending
     }
   }
 
@@ -3494,8 +3319,6 @@ export class ThreadActor implements Actor {
     // The tasks whose sleep is over are taken up again (`onWake`).
     harness.resume()
     this.#sleepEnds = undefined
-    // A request made elsewhere whose consumer has gone quiet is given up on.
-    this.#offloaded?.expire()
     for (const wake of realm.wakes) {
       try {
         await wake.tick()
@@ -3698,8 +3521,6 @@ export class ThreadActor implements Actor {
     this.#wake = undefined
     clearInterval(this.#factsTimer)
     this.#factsTimer = undefined
-    this.#offloaded?.dispose()
-    this.#offloaded = undefined
     await this.#host.reset()
     await this.#host.setAlarm(this.#host.now())
     // Its store is closed to it from here on, which is the point, and nothing to report.
@@ -3719,8 +3540,6 @@ export class ThreadActor implements Actor {
     this.#failed = false
     clearInterval(this.#factsTimer)
     this.#factsTimer = undefined
-    this.#offloaded?.dispose()
-    this.#offloaded = undefined
     this.#unwatchTracked?.()
     this.#unwatchTracked = undefined
     if (opened === undefined) return
@@ -3844,11 +3663,6 @@ export class ThreadActor implements Actor {
     if (segments[0] === "warm" && request.method === "POST") return json({ ok: true })
     if (segments[0] === "ops" && segments[1] !== undefined && request.method === "POST") {
       return serveOp(realm, request, decodeURIComponent(segments[1]))
-    }
-    // A request to a model being made elsewhere: its consumer, with the request's id. Only an
-    // actor of the deployment reaches this, as with every path here but a socket's.
-    if (segments[0] === "model" && request.method === "POST") {
-      return this.#offloadedRoute(harness, realm, segments[1], request, steps)
     }
     if (segments[0] === "events" && request.method === "GET") {
       await this.#record(harness)

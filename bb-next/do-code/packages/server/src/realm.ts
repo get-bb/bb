@@ -103,8 +103,6 @@ export type RealmHost = {
   loaded(): string[]
   /** Whether work that nobody is waiting for is still going: a listener's, or a plugin's own. */
   busy(): boolean
-  /** Resolves once the work that is going now is done. */
-  settled(): Promise<void>
   readonly wakes: readonly Wake[]
   /**
    * Load every plugin's server part, then run what each asked to run once all are loaded.
@@ -350,9 +348,6 @@ export function createRealm(options: RealmOptions): RealmHost {
     loaded: () => [...late],
     sources: () => [...sources.values()],
     busy: () => working.size > 0,
-    settled: async () => {
-      while (working.size > 0) await Promise.allSettled([...working])
-    },
     async dispose() {
       for (const { plugin, stop } of stops.reverse()) {
         try {

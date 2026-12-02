@@ -5,7 +5,6 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./cloudflare": "./src/cloudflare.ts",
     "./node": "./src/node.ts",
     "./sdk": "./src/sdk.ts",
     "./workerd": "./src/workerd.ts"
@@ -22,13 +21,10 @@
     "miniflare": "catalog:backend"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "^1.9.2",
-    "@cloudflare/workers-types": "^5.20261124.1",
     "@do-code/builtin-plugins": "workspace:*",
     "@do-code/server": "workspace:*",
     "@types/node": "catalog:backend",
     "typescript": "catalog:backend",
-    "vitest": "catalog:backend",
-    "wrangler": "^4.168.0"
+    "vitest": "catalog:backend"
   }
 }

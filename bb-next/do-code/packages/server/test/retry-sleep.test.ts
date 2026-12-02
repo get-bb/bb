@@ -28,7 +28,7 @@ afterEach(async () => {
  */
 function alarmOf(threadId: string): number | null {
   const threads = bb!.platform.threads as NodeActorNamespace
-  return threads.coldFacts().find((facts) => facts.name === threadId)?.alarmAt ?? null
+  return threads.alarmAt(threadId)
 }
 
 describe("a reply that failed and is tried again after a while", () => {

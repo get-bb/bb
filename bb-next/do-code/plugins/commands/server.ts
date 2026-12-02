@@ -100,8 +100,8 @@ const SETTLED_AFTER_MS = 10 * 60_000
 const SETTLED_EVERY_MS = 60_000
 /**
  * And this often once it has run an hour: a server left running, say. The thread's actor is
- * woken for each look and may be unloaded between two, which on Cloudflare takes a couple of
- * minutes with nothing asked of it; looked at every minute it never was.
+ * woken for each look and may be unloaded between two, which takes a while with nothing asked
+ * of it; looked at every minute it never was.
  */
 const LONG_AFTER_MS = 60 * 60_000
 const LONG_EVERY_MS = 5 * 60_000
@@ -391,9 +391,8 @@ export const commandsPlugin = definePlugin({
     const soon = (_age: number): void => {
       if (again !== undefined || closed) return
       // Only where a test asks to look more often than the wake-ups do. Otherwise the wake-up
-      // (`next` below) looks at the same pace, and a timer would only cost: a Durable Object
-      // with a timer pending can neither hibernate nor be unloaded, so a thread with a server
-      // left running in the background was billed for every second of it, doing nothing.
+      // (`next` below) looks at the same pace, and a timer would only keep the thread's actor
+      // loaded for as long as a server is left running in the background, doing nothing.
       if (lookMs <= 0) return
       const timer = setTimeout(() => {
         again = undefined

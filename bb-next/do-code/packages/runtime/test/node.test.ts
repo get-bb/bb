@@ -5,7 +5,7 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context"
 import { openNodeSqliteDatabase } from "@earendil-works/pi-durable/storage/sqlite/node"
 import { afterAll, describe, expect, it, vi } from "vitest"
 import { withTimeout } from "../src/deadline.ts"
-import { isTransientD1Error, isTransientError, onlyReads } from "../src/transient.ts"
+import { isTransientError } from "../src/transient.ts"
 import { fileBlobs, NodeActorNamespace, openNodeAppDatabase } from "../src/node/index.ts"
 import { type SocketLike } from "../src/node/index.ts"
 import {
@@ -274,44 +274,12 @@ describe("Node: unloading an idle actor", () => {
   })
 })
 
-describe("what kind of failure, and of statement, it was", () => {
-  it("tells D1's passing failures from those about the query", () => {
-    for (const passing of [
-      "D1_ERROR: internal error; reference = 0123456789abcdef",
-      "D1_ERROR: Network connection lost.",
-      "D1_ERROR: Internal error while starting up D1 DB storage caused object to be reset.",
-      "D1_ERROR: D1 DB is overloaded. Too many requests queued.",
-      "D1_ERROR: Durable Object reset because its code was updated.",
-    ]) {
-      expect(isTransientD1Error(new Error(passing))).toBe(true)
-      expect(isTransientError(new Error(passing))).toBe(true)
-    }
-    for (const lasting of [
-      "D1_ERROR: no such table: docode_threads: SQLITE_ERROR",
-      "D1_ERROR: UNIQUE constraint failed: user.email: SQLITE_CONSTRAINT",
-      "There is no such thread.",
-    ]) {
-      expect(isTransientD1Error(new Error(lasting))).toBe(false)
-      expect(isTransientError(new Error(lasting))).toBe(false)
-    }
-  })
-
-  it("counts a store or an actor that did not answer in time as passing, though not as D1's", () => {
+describe("what kind of failure it was", () => {
+  it("counts a store or an actor that did not answer in time as passing, and nothing else", () => {
     const late = "The database did not answer within 30 s."
     expect(isTransientError(new Error(late))).toBe(true)
-    expect(isTransientD1Error(new Error(late))).toBe(false)
     expect(isTransientError("The document docode.enabled was not answered within 30 s.")).toBe(true)
-  })
-
-  it("asks again only a statement that only reads", () => {
-    expect(onlyReads("SELECT 1")).toBe(true)
-    expect(onlyReads("  select role FROM docode_members WHERE id = ?")).toBe(true)
-    expect(onlyReads("WITH x AS (SELECT 1) SELECT * FROM x")).toBe(true)
-    expect(onlyReads("INSERT INTO t VALUES (1)")).toBe(false)
-    expect(onlyReads("UPDATE t SET n = 1")).toBe(false)
-    expect(onlyReads("DELETE FROM t")).toBe(false)
-    expect(onlyReads("WITH x AS (SELECT 1) INSERT INTO t SELECT * FROM x")).toBe(false)
-    expect(onlyReads("SELECT 1 RETURNING n")).toBe(false)
+    expect(isTransientError(new Error("no such table: docode_threads"))).toBe(false)
   })
 })
 
@@ -367,8 +335,8 @@ describe("a time limit that is cleared", () => {
     expect(await withTimeout(1_000, async (signal) => signal.aborted, caller.signal)).toBe(true)
   })
 
-  // `AbortSignal.timeout()` cannot be cleared: its timer keeps a Durable Object awake, and
-  // billed, until it runs out, however soon the answer came. See `withTimeout`.
+  // `AbortSignal.timeout()` cannot be cleared: its timer stays pending until it runs out,
+  // however soon the answer came. See `withTimeout`.
   it("is the only kind anything a server or an actor runs uses", () => {
     const root = resolve(import.meta.dirname, "../../..")
     const files = (dir: string): string[] =>

@@ -8,9 +8,8 @@ import { processConnector, stopProcessSandboxes } from "./process.ts"
 import { DIRECT_SANDBOX } from "./providers.ts"
 
 /**
- * The connectors only a Node deployment can provide: this computer itself, as it is or as a
- * directory with a daemon in it. Loaded after the machines plugin, by the Node entry alone, so
- * that nothing here is in the bundle a Worker runs.
+ * The connectors that run on the server's own computer: this computer itself, as it is or as a
+ * directory with a daemon in it. Loaded after the machines plugin, by the Node entry.
  */
 export const nodeMachinesPlugin = definePlugin({
   manifest: {

@@ -17,8 +17,7 @@ export type TestRunner = {
 const json = (value: unknown, status = 200) => Response.json(value, { status })
 
 /**
- * Actor that exposes its host over HTTP, so the same checks can drive a Durable Object through a
- * stub and a Node actor in process.
+ * Actor that exposes its host over HTTP, so the same checks can drive it through a stub.
  */
 export function conformanceActor(host: ActorHost): Actor {
   /** Kept in memory only, so it tells one actor of a name from the next. */

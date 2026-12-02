@@ -1,6 +1,6 @@
 /**
  * How a stored value is kept: AES-GCM under a key derived from the deployment's own secret and
- * the store's salt. Only WebCrypto is used, which Node and the Workers runtime both have.
+ * the store's salt. Only WebCrypto is used.
  *
  * What is kept for a value is its ciphertext and the nonce it was sealed with. A nonce is made
  * fresh for every write, so the same value sealed twice is two different ciphertexts, and

@@ -69,11 +69,6 @@ export async function createTestDeployment(
     evictBetweenCalls?: boolean
     /** What a thread's actor is given as its host, to watch its wake-ups or fail its store. */
     threadHost?: NodeDeploymentOptions["threadHost"]
-    /**
-     * Have threads' requests to a model made off their actors, as on Cloudflare. Default: on
-     * when `DOCODE_TEST_OFFLOAD` is `1`, so that any suite can be run that way.
-     */
-    offloadModels?: NodeDeploymentOptions["offloadModels"]
   } = {},
 ): Promise<TestDeployment> {
   const dataDir = options.dataDir ?? mkdtempSync(join(tmpdir(), "docode-test-"))
@@ -95,11 +90,6 @@ export async function createTestDeployment(
     },
     plugins: options.plugins ?? [],
     ...(options.threadHost === undefined ? {} : { threadHost: options.threadHost }),
-    ...(options.offloadModels !== undefined
-      ? { offloadModels: options.offloadModels }
-      : process.env.DOCODE_TEST_OFFLOAD === "1"
-        ? { offloadModels: {} }
-        : {}),
     authenticate: async (request) => {
       const id = request.headers.get(TEST_USER_HEADER)
       return id === null ? undefined : people.get(id)

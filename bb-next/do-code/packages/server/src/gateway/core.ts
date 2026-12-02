@@ -923,8 +923,8 @@ export function implementCore(realm: RealmHost, platform: Platform, origin: () =
       caller.door === "agent" || caller.role === "system" ? input.parentId : undefined
     const id = input.id ?? randomId("thr")
     // Everything this asks of the database before it writes is asked at once: a person waits
-    // for all of it before their first message is even sent, and on Workers each question is a
-    // round trip to D1. The answers are still looked at in the order the rules go, so whatever
+    // for all of it before their first message is even sent. The answers are still looked at in
+    // the order the rules go, so whatever
     // a caller may not know is never told them, and what is not looked at is let go unhandled.
     const ask = <T>(question: () => Promise<T>): Promise<T> => {
       const asked = question()
@@ -966,8 +966,8 @@ export function implementCore(realm: RealmHost, platform: Platform, origin: () =
     // An id the caller chose is theirs only if no thread has it. Whose thread that is, is not said.
     const taken = () => fail("conflict", "There is already a thread with that id")
     if ((await existing) !== undefined) taken()
-    // The thread's actor is loaded meanwhile (on Workers: its Durable Object started, its
-    // session and its plugins opened), which is most of what setting it up waits for. Only
+    // The thread's actor is loaded meanwhile (its session and its plugins opened), which is
+    // most of what setting it up waits for. Only
     // for a thread this caller may start, under an id nobody has.
     const warming = warmThread(id)
     // A person starts a thread on what they are offered in its workspace: their default if it

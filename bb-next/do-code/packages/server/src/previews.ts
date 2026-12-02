@@ -14,11 +14,6 @@ import type { ActorNamespace } from "@do-code/runtime"
  * same registrable domain can set cookies for all of it. What the app's own cookies and tokens
  * are is known here by name, and they are taken off whatever goes to a machine.
  *
- * On Workers, requests are served by the same code. A WebSocket is not yet: the Worker's entry
- * has to accept one with a `WebSocketPair`, adapt its server end to `PreviewClientSocket` and
- * hand it to `attach`, and the link's `/ws` has to be seen to stream both ways through a
- * Durable Object's stub. Until then one is answered 501.
- *
  * Ids are kept in the app's database, as they are: they are short-lived, and whoever can read
  * the database can read the threads.
  */

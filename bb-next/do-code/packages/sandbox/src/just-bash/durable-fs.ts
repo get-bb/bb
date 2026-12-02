@@ -1,7 +1,7 @@
 import type { SqliteDatabase, SqliteExecutor } from "@do-code/runtime"
 import { type IFileSystem, InMemoryFs } from "just-bash/browser"
 
-/** Durable Object SQLite caps a row at 2 MB, so file content is stored in pieces. */
+/** File content is stored in pieces, so that no row of the actor's SQLite grows large. */
 const CHUNK_BYTES = 512 * 1024
 
 type Row = {

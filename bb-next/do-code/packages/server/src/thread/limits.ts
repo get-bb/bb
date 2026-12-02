@@ -7,11 +7,10 @@ export type SentMessage = Parameters<GenerationHooks["beforeRequest"]>[0]["messa
 /**
  * How much of what a thread has seen as pictures one request to the model carries.
  *
- * A request is built in the thread's actor, which on Cloudflare shares an isolate of 128 MB with
- * whatever else runs there, and building one copies every picture in it a few times over (its
- * stored entry, the request's messages, the body as text and as bytes). A thread that had read 42
- * screenshots, some 31 MB as base64, could no longer make a request at all: its isolate was reset
- * each time, and the run was taken up again, and reset again. Providers refuse a request past a
+ * A request is built in the thread's actor, in the server's own memory, and building one copies
+ * every picture in it a few times over (its stored entry, the request's messages, the body as
+ * text and as bytes). A thread that had read 42 screenshots, some 31 MB as base64, once could no
+ * longer make a request at all: its memory ran out each time, and the run was taken up again. Providers refuse a request past a
  * size and a number of pictures of their own as well (Anthropic: 32 MB, 100 pictures).
  *
  * So past `highBytes` (or `highCount` pictures), the oldest pictures are left out until what is

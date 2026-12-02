@@ -6,8 +6,6 @@
   "exports": {
     ".": "./src/index.ts",
     "./testing": "./src/testing.ts",
-    "./cloudflare": "./src/cloudflare/index.ts",
-    "./cloudflare/object": "./src/cloudflare/object.ts",
     "./daytona": "./src/daytona/index.ts",
     "./modal": "./src/modal/index.ts",
     "./local": "./src/local.ts",
@@ -27,7 +25,6 @@
     "modal": "^0.11.2"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261124.1",
     "@types/node": "catalog:backend",
     "typescript": "catalog:backend",
     "vitest": "catalog:backend"

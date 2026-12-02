@@ -4,7 +4,6 @@ import { migrateAppDatabase, readMeta, writeMeta } from "./app/schema.ts"
 import { isInvited } from "./app/teams.ts"
 import { backfillGithubPictures, followGithub } from "./app/pictures.ts"
 import type { Platform, SessionUser } from "./platform.ts"
-import { NO_SHARED_SCHEMA_CHECK, seedAuthStores } from "./auth-guard.ts"
 
 /**
  * Names the auth tables this build expects. Bump it when the Better Auth version or its plugins
@@ -30,10 +29,8 @@ function authOptions(platform: Platform) {
     baseURL: config.baseUrl,
     basePath: ACCOUNT_PATH,
     secret: config.authSecret,
-    // A D1 binding on Cloudflare, a node:sqlite database on Node; both are SQLite dialects.
+    // A node:sqlite database.
     database: platform.authDatabase as never,
-    // No call waits on another's: see the constant.
-    advanced: NO_SHARED_SCHEMA_CHECK,
     emailAndPassword: { enabled: true, minPasswordLength: 8 },
     // A GitHub account is added to someone's sign-in by them, signed in, from Settings > Account
     // (`link-social`): having just signed in to GitHub is the proof, so its address need not be
@@ -142,9 +139,6 @@ async function migrateAuthTables(platform: Platform, options: ReturnType<typeof 
   }
 }
 
-// Before any call of Better Auth: see the function.
-seedAuthStores()
-
 const built = new WeakMap<Platform, Auth>()
 /** Platforms whose tables were brought up to date here: a finished fact, never a promise. */
 const migrated = new WeakSet<Platform>()
@@ -152,17 +146,8 @@ const migrated = new WeakSet<Platform>()
 /**
  * The auth instance, with the app and auth tables migrated.
  *
- * On Workers what a request starts belongs to that request: when it ends early, as when a
- * browser reloads a page, nothing it was waiting for arrives, and a promise it left behind
- * never settles. Every later request in that isolate that waits on it waits for good. So no
- * promise is kept here, only what is finished: a request that finds no instance builds its own.
- *
- * Where the platform says requests share nothing (`authPerRequest`, Cloudflare), no instance
- * is kept either, and each call gets one of its own. A Better Auth instance keeps promises
- * inside itself for its later calls to wait on, and its database layer does too; on the first
- * real deployment a request that was cancelled in the middle of a query left every later
- * check of who is signed in unanswered, before any query of its own. Building one is cheap
- * next to the query it is built for, and the tables are checked once per isolate.
+ * No promise is kept here, only what is finished: a request that finds no instance builds its
+ * own, and the first that is finished is kept.
  */
 export async function getAuth(platform: Platform): Promise<Auth> {
   const known = built.get(platform)
@@ -181,7 +166,6 @@ export async function getAuth(platform: Platform): Promise<Auth> {
   const auth = betterAuth(options)
   // It finishes setting itself up after it is returned, which is the same kind of promise.
   await auth.$context
-  if (platform.authPerRequest === true) return auth
   if (!built.has(platform)) built.set(platform, auth)
   return built.get(platform)!
 }

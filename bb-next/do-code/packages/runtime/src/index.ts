@@ -42,8 +42,8 @@ export interface BlobStore {
 }
 
 /**
- * What an actor gets from the runtime it lives in. Implemented once over a Durable Object and once
- * over a Node process; `registerHostConformance()` holds both to the same behavior.
+ * What an actor gets from the runtime it lives in: a Node process (`node/index.ts`), held to its
+ * behavior by `registerHostConformance()`.
  */
 export interface ActorHost {
   /** The name the actor is addressed by. Stable for the life of its storage. */
@@ -60,8 +60,7 @@ export interface ActorHost {
    * `live`: the wake-up keeps work going that is under way now (a run), and `at` is only how long
    * it may go unlooked-at. A runtime that starts again after stopping, or after a crash, wakes
    * such an actor at once rather than at `at`: whatever was under way was cut, and is waiting to
-   * be carried on. On Cloudflare, where nothing restarts a whole deployment's actors at once,
-   * it changes nothing.
+   * be carried on.
    */
   setAlarm(at: number | null, options?: { readonly live?: boolean }): Promise<void>
   /** The pending wake-up, or null. Null inside `alarm()` unless a new one was set. */
@@ -126,7 +125,7 @@ export interface ActorStub {
   fetch(request: Request): Promise<Response>
 }
 
-/** Addresses actors by name. A Durable Object namespace on Cloudflare, an in-process map on Node. */
+/** Addresses actors by name: an in-process map. */
 export interface ActorNamespace {
   get(name: string): ActorStub
 }
@@ -134,9 +133,8 @@ export interface ActorNamespace {
 export type SqlValue = null | number | string | Uint8Array
 
 /**
- * The deployment-wide database (accounts, agents, sessions): D1 on Cloudflare, one SQLite file on
- * Node. Kept to what both can do; `batch` is the only atomic unit because D1 has no interactive
- * transactions.
+ * The deployment-wide database (accounts, agents, sessions): one SQLite file. `batch` is its
+ * only atomic unit.
  */
 export interface AppDatabase {
   run(sql: string, ...params: SqlValue[]): Promise<void>
@@ -152,4 +150,4 @@ export const ACTOR_NAME_HEADER = "x-docode-actor-name"
 export type { SqliteDatabase as ActorDatabase }
 
 export { DeadlineError, within, withTimeout } from "./deadline.ts"
-export { isTransientD1Error, isTransientError, onlyReads } from "./transient.ts"
+export { isTransientError } from "./transient.ts"

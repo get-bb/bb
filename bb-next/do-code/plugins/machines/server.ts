@@ -1666,8 +1666,7 @@ export const machinesPlugin = definePlugin({
      * Work on a machine, from its first moment to its last: the machine counts as used for as
      * long as it goes on, so a command that runs longer than the idle time is not stopped
      * under itself, by the app or by its provider. What its use set going (the use written
-     * down, the provider told) is waited for before the call answers: on Workers nothing that
-     * is left unwaited is sure to happen.
+     * down, the provider told) is waited for before the call answers.
      */
     const whileUsed = async <T>(machineId: string, work: () => Promise<T>): Promise<T> => {
       const release = panels?.hold(machineId)

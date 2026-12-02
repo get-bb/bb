@@ -19,7 +19,6 @@ import {
   type StreamOptions,
 } from "@earendil-works/pi-ai"
 import { AssistantMessageEventStream } from "@earendil-works/pi-ai/utils/event-stream"
-import { normalizeContext } from "@earendil-works/pi-ai/utils/transcript"
 import {
   createModels,
   getSupportedThinkingLevels,
@@ -28,7 +27,6 @@ import {
 } from "@earendil-works/pi-ai/models"
 import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter"
 import type { ModelRef } from "@earendil-works/pi-durable"
-import type { OffloadedRequests, RequestContext } from "./model-offload.ts"
 
 /** What a feature that asks OpenRouter something on its own needs: the key and which model. */
 export type SideModel = { readonly apiKey: string; readonly model: string }
@@ -595,15 +593,6 @@ export type ModelWaits = {
   readonly idleMs?: number
   /** The pauses before each new look at a sign-in that failed for a passing reason. */
   readonly lookupRetryMs?: readonly number[]
-  /** Where requests are made instead of here, for the providers it has (`model-offload.ts`). */
-  readonly offload?: OffloadedRequests
-  /**
-   * The least time between two of a reply's partial events passed on from a request made here.
-   * For a harness that commits every partial it is given (pi-durable's `partialIntervalMs` of 0,
-   * with `offload`, whose consumer sends one a second): a request made here is thinned to the
-   * same. 0: every event is passed on.
-   */
-  readonly partialEveryMs?: number
 }
 
 /** What a request that was given up on for its silence says. Its words say it timed out. */
@@ -667,8 +656,7 @@ function failedMessage(
 
 /**
  * A request's stream, given up on when nothing has come of it for `idleMs` (see `threadModels`).
- * `begin` makes the request, and says whether its silence is to be timed here: a request made
- * elsewhere is timed there, and keeps no timer here once it is on its way.
+ * `begin` makes the request.
  */
 export function silenceGuard(
   model: Model<Api>,
@@ -677,7 +665,7 @@ export function silenceGuard(
   begin: (
     signal: AbortSignal,
     heard: () => void,
-  ) => Promise<{ stream: AssistantMessageEventStream; timed: boolean }>,
+  ) => Promise<AssistantMessageEventStream>,
 ): AssistantMessageEventStream {
   const outer = new AssistantMessageEventStream()
   const stop = new AbortController()
@@ -686,7 +674,6 @@ export function silenceGuard(
   else caller?.addEventListener("abort", forward, { once: true })
   let ended = false
   let looking = true
-  let timed = true
   let partial: AssistantMessage | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   const end = (message: AssistantMessage, event?: AssistantMessageEvent) => {
@@ -714,13 +701,13 @@ export function silenceGuard(
     fail(late)
   }
   const heard = () => {
-    if (ended || !timed) return
+    if (ended) return
     clearTimeout(timer)
     timer = setTimeout(silent, idleMs)
   }
   heard()
   void (async () => {
-    let made: { stream: AssistantMessageEventStream; timed: boolean }
+    let made: AssistantMessageEventStream
     try {
       made = await begin(stop.signal, heard)
     } catch (error) {
@@ -728,78 +715,16 @@ export function silenceGuard(
     }
     if (ended) return
     looking = false
-    timed = made.timed
-    if (timed) heard()
-    else {
-      clearTimeout(timer)
-      timer = undefined
-    }
-    for await (const event of made.stream) {
+    heard()
+    for await (const event of made) {
       if (ended) return
       heard()
       if ("partial" in event) partial = event.partial
       outer.push(event)
     }
-    if (!ended) end(await made.stream.result())
+    if (!ended) end(await made.result())
   })().catch(fail)
   return outer
-}
-
-/** Whether a reply so far has anything of it to show: text, thinking or a call to a tool. */
-export function saysAnything(partial: AssistantMessage): boolean {
-  return partial.content.some((part) =>
-    part.type === "text"
-      ? part.text !== ""
-      : part.type === "thinking"
-        ? part.thinking !== ""
-        : part.type === "toolCall",
-  )
-}
-
-/** A stream with at most one partial event passed on every `everyMs`; its end always is. */
-function thinned(inner: AssistantMessageEventStream, everyMs: number): AssistantMessageEventStream {
-  const outer = new AssistantMessageEventStream()
-  void (async () => {
-    let last = Number.NEGATIVE_INFINITY
-    try {
-      for await (const event of inner) {
-        if (event.type !== "done" && event.type !== "error") {
-          // One that says nothing yet (the opening `start`, an empty block) is not passed on and
-          // does not count: the first that says something goes at once.
-          if (!saysAnything(event.partial)) continue
-          const now = Date.now()
-          if (now - last < everyMs) continue
-          last = now
-        }
-        outer.push(event)
-      }
-      outer.end(await inner.result())
-    } catch (error) {
-      const message = failedMessage(
-        { api: "unknown", provider: "unknown", id: "unknown" } as Model<Api>,
-        error,
-      )
-      outer.push({ type: "error", reason: "error", error: message })
-      outer.end(message)
-    }
-  })()
-  return outer
-}
-
-/** Headers with `override`'s in place of `base`'s of the same name, whatever their case. */
-function mergeHeaders<H extends Record<string, string | null>>(
-  base: H | undefined,
-  override: H | undefined,
-): H | undefined {
-  if (base === undefined && override === undefined) return undefined
-  const merged: Record<string, string | null> = { ...base }
-  for (const [name, value] of Object.entries(override ?? {})) {
-    for (const existing of Object.keys(merged)) {
-      if (existing.toLowerCase() === name.toLowerCase()) delete merged[existing]
-    }
-    merged[name] = value
-  }
-  return merged as H
 }
 
 /**
@@ -879,85 +804,22 @@ export function threadModels(
    * connection is let go of, and it ends as a failed reply whose words say it timed out, which the
    * generation's retry policy tries again and, once its tries are spent, ends the run with. The
    * time counts from the start, so a sign-in that is never looked up is given up on too.
-   *
-   * With `offload` (Cloudflare with a model queue), the request is made by the queue's consumer,
-   * which watches the model's silence itself: here no timer is kept once it is on its way, and a
-   * consumer that stops telling is given up on when the thread next wakes (`model-offload.ts`).
-   * One it says to make here (`makesHere`: the start of a reply) is made here, timed as any, and
-   * only started from the actor's alarm.
    */
-  const offload = limits.offload
-  const partialEveryMs = limits.partialEveryMs ?? 0
   const guarded =
     (name: "stream" | "streamSimple") =>
     (model: Model<Api>, context: never, options?: StreamOptions) =>
       silenceGuard(model, options?.signal, idleMs, async (signal, heard) => {
         await lookUp(model, signal)
-        const asked = options as (StreamOptions & Record<string, unknown>) | undefined
-        const here = (signal: AbortSignal) => {
-          const made = inner_(name)(model, context, {
-            ...options,
-            signal,
-            onProviderStreamEvent: (data: unknown, asked: Model<Api>) => {
-              heard()
-              return options?.onProviderStreamEvent?.(data, asked)
-            },
-          })
-          return partialEveryMs > 0 ? thinned(made, partialEveryMs) : made
-        }
-        if (offload?.takes(model, asked) === true) {
-          // The start of a reply to a person: made here, from the actor's alarm all the same, so
-          // that it does not wait for a Workflow to start (`model-offload.ts`).
-          if (offload.makesHere(context as RequestContext)) {
-            return { stream: offload.startHere(model, here, signal), timed: true }
-          }
-          const { requestModel, requestOptions } = await withAuth(model, asked, signal)
-          return {
-            stream: offload.start(
-              name,
-              requestModel,
-              normalizeContext(context),
-              requestOptions,
-              signal,
-            ),
-            timed: false,
-          }
-        }
-        return { stream: here(signal), timed: true }
+        const stream = inner_(name)(model, context, {
+          ...options,
+          signal,
+          onProviderStreamEvent: (data: unknown, asked: Model<Api>) => {
+            heard()
+            return options?.onProviderStreamEvent?.(data, asked)
+          },
+        })
+        return stream
       })
-  /**
-   * The model with its sign-in applied, and the options with its key and headers: what `Models`
-   * hands a provider (pi-ai's `applyAuth`), for a request a provider elsewhere makes.
-   */
-  const withAuth = async (
-    model: Model<Api>,
-    options: (StreamOptions & Record<string, unknown>) | undefined,
-    signal: AbortSignal,
-  ) => {
-    const resolution = await inner.getAuth(model, {
-      ...(options?.apiKey === undefined ? {} : { apiKey: options.apiKey }),
-      ...(options?.env === undefined ? {} : { env: options.env }),
-      signal,
-    })
-    if (resolution === undefined) {
-      throw new Error(`Provider is not configured: ${model.provider}`)
-    }
-    const auth = resolution.auth
-    const apiKey = options?.apiKey ?? auth.apiKey
-    const headers = mergeHeaders(auth.headers, options?.headers)
-    const env =
-      resolution.env !== undefined || options?.env !== undefined
-        ? { ...(resolution.env ?? {}), ...(options?.env ?? {}) }
-        : undefined
-    const requestModel = auth.baseUrl ? { ...model, baseUrl: auth.baseUrl } : model
-    const requestOptions: StreamOptions & Record<string, unknown> = {
-      ...options,
-      ...(apiKey === undefined ? {} : { apiKey }),
-      ...(headers === undefined ? {} : { headers }),
-      ...(env === undefined ? {} : { env }),
-    }
-    return { requestModel, requestOptions }
-  }
   const inner_ = (name: "stream" | "streamSimple") =>
     inner[name].bind(inner) as unknown as (
       model: Model<Api>,

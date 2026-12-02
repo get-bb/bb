@@ -165,18 +165,12 @@ type ResolvedToken = {
 
 /**
  * One deployment: the gateway, and the factories of its actors. Built from a platform, which is
- * what a runtime provides; everything else is the same code on Node and on Cloudflare.
+ * what the runtime provides (`platform.node.ts`).
  */
 export type Deployment = {
   readonly platform: Platform
   /** The gateway: authenticates, decides access, and carries each call to where it runs. */
   fetch(request: Request): Promise<Response>
-  /**
-   * Resolves once the gateway's work that no call is waiting for is done: what listeners
-   * started on an event, as deleting a thread's sandboxes at their provider once the thread is
-   * gone. A Worker is stopped when it has answered unless it is told to wait for this.
-   */
-  settled(): Promise<void>
   threadActor(host: ActorHost): Actor
   workspaceActor(host: ActorHost): Actor
   /**
@@ -230,10 +224,8 @@ export function createDeployment(platform: Platform): Deployment {
       ? refuse(508, "A preview cannot load the app itself", "forbidden")
       : undefined
   /**
-   * What is kept is the realm and never the promise of one. On Workers what a request starts
-   * belongs to that request: when it ends early nothing it was waiting for arrives, and a promise
-   * it left behind never settles. So a request that finds no realm builds its own, and the first
-   * to finish is kept.
+   * What is kept is the realm and never the promise of one: a request that finds no realm builds
+   * its own, and the first to finish is kept.
    */
   let realm: RealmHost | undefined
   /**
@@ -327,8 +319,7 @@ export function createDeployment(platform: Platform): Deployment {
       implementPages(host, platform)
       implementUploads(host, platform)
       await host.start()
-      // On Workers every isolate does this once, an object that was woken included, and the
-      // call that needed the app's own part first waits for it: one line when it was slow.
+      // The call that needed the app's own part first waits for it: one line when it was slow.
       if (Date.now() - began >= SLOW_START_MS) {
         const fields = { ms: Date.now() - began, migrate: migrated - began }
         console.log(`[app] slow start ${JSON.stringify(fields)}`)
@@ -1101,9 +1092,6 @@ exec node "$DIR/bin/daemon.cjs" "${origin}" "$@"
     stillAdmitted,
     admitDaemon,
     previewSocket: async (request) => loop(request) ?? openPreviewSocket(request, previews),
-    settled: async () => {
-      await realm?.settled()
-    },
     async dispose() {
       const built = realm
       realm = undefined
@@ -1118,10 +1106,7 @@ exec node "$DIR/bin/daemon.cjs" "${origin}" "$@"
           : { modelsAuth: platform.models.authContext }),
         defaultModel: platform.models.defaultModel,
         modelOptions: platform.models.options,
-        ...(platform.modelOffload === undefined ? {} : { modelOffload: platform.modelOffload }),
         ...(platform.drain === undefined ? {} : { drain: platform.drain }),
-        // On Node a row written costs nothing, and what was stored is what survives a crash.
-        storeProgress: platform.target === "node",
         plugins: platform.plugins,
         directory,
         workspaces: platform.workspaces,

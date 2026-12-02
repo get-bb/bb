@@ -6,7 +6,7 @@ import { createTestDeployment, TEST_USER_HEADER, type TestDeployment } from "../
 /**
  * A thread followed over a socket is told what a stream of its events is told, and the socket
  * outlives the actor: unloaded under it, the thread tells it from a snapshot when it is next
- * loaded. That is what lets a thread someone has open be unloaded on Cloudflare.
+ * loaded. That is what lets a thread someone has open be unloaded.
  */
 let bb: TestDeployment | undefined
 afterEach(async () => {

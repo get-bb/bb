@@ -5,7 +5,7 @@ import { readMeta } from "./schema.ts"
  * Web Push: notifications to a browser, or to the app on a phone's home screen, through the push
  * service its browser names. The message is encrypted for that browser (RFC 8291) and the request
  * is signed with this deployment's own key pair (VAPID, RFC 8292), so there is no account to set
- * up with anyone. Everything is done with WebCrypto, which Node and Workers both have.
+ * up with anyone. Everything is done with WebCrypto.
  */
 
 /** Where a browser is reached, as it gave them: an address and the keys to encrypt for it. */
@@ -27,16 +27,12 @@ const MAX_PAYLOAD_BYTES = 3900
 const encoder = new TextEncoder()
 const ascii = (text: string): Uint8Array<ArrayBuffer> => new Uint8Array(encoder.encode(text))
 
-// WebCrypto's own types, by shape: this file is compiled for Node and for Workers, whose
-// type libraries name them differently or not at all.
+// WebCrypto's own types, by shape: the type libraries name them differently or not at all.
 type Key = Parameters<typeof crypto.subtle.exportKey>[1]
 export type KeyPair = { publicKey: Key; privateKey: Key }
 type Jwk = { kty: string; crv?: string; x?: string; y?: string; d?: string }
 
-/**
- * The parameters of a key agreement with someone's public key. Workers' types name the field
- * otherwise than the runtimes do, which all take `public`.
- */
+/** The parameters of a key agreement with someone's public key. */
 export const ecdhWith = (key: Key) =>
   ({ name: "ECDH", public: key }) as unknown as Parameters<typeof crypto.subtle.deriveBits>[0]
 

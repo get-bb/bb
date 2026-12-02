@@ -4,12 +4,12 @@
  *
  * The tests run with HOME set to an empty folder of their own: a machine that is "this computer"
  * looks for worktrees under `$HOME/worktrees/*` (plugins/git/shell.ts, `surveyScript`), and on a
- * person's own computer that is their work, which a test must not read or touch. Git is given a
- * name to commit with, since that HOME has no git config, and the Chromium the previews test uses
- * is looked up in the real HOME first.
+ * person's own computer that is their work, which a test must not read or touch. That HOME has a
+ * git config that only names who commits, and the Chromium the previews test uses is looked up
+ * in the real HOME first.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -46,16 +46,13 @@ const run = (what: string, command: string, args: string[], cwd: string, env = p
 };
 
 const home = mkdtempSync(join(tmpdir(), "do-code-check-home-"));
+writeFileSync(join(home, ".gitconfig"), "[user]\n\tname = Do Code test\n\temail = test@do-code.invalid\n");
 try {
   run("daemon build", "pnpm", ["run", "build"], join(here, "apps/daemon"));
   for (const dir of packages) run(`${dir} types`, "pnpm", ["run", "check"], join(here, dir));
   const env = {
     ...process.env,
     HOME: home,
-    GIT_AUTHOR_NAME: "Do Code test",
-    GIT_AUTHOR_EMAIL: "test@do-code.invalid",
-    GIT_COMMITTER_NAME: "Do Code test",
-    GIT_COMMITTER_EMAIL: "test@do-code.invalid",
     ...(chromium === undefined ? {} : { PLAYWRIGHT_CHROMIUM_PATH: chromium }),
   };
   for (const dir of packages) run(`${dir} tests`, "pnpm", ["run", "test"], join(here, dir), env);

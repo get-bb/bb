@@ -1,19 +1,16 @@
 // Serves the deployment on Node: the built web app's files where there is one, then the gateway,
 // with its sockets (a workspace's, a thread's, a daemon's, a preview's). Configuration comes from
 // the environment; see README.md.
-import { createHmac, timingSafeEqual } from "node:crypto"
 import { createReadStream, existsSync, statSync } from "node:fs"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
 import { extname, join, normalize, resolve } from "node:path"
 import { Readable } from "node:stream"
 import { fileURLToPath } from "node:url"
 import { nodeBuiltinPlugins } from "@do-code/builtin-plugins/node"
-import { DataDirectoryLocked, lockDataDirectory } from "@do-code/runtime/node/lock"
 import { CONNECT_PATH, previewAddress, previewIdOf, VIA_PREVIEW_HEADER } from "@do-code/server"
 import { createNodeDeployment } from "@do-code/server/node"
 import { WebSocketServer } from "ws"
 import { sayClientAddress, trustedProxies, unshared } from "./behind-proxy.ts"
-import { enterRehearsal, refused } from "./rehearsal.ts"
 
 const port = Number(process.env.PORT ?? 3000)
 const hostname = process.env.HOST ?? "127.0.0.1"
@@ -43,31 +40,6 @@ const daemon = async () => {
   } catch {
     return undefined
   }
-}
-
-// A rehearsal on a copy of another deployment's data reaches nothing outside itself
-// (`rehearsal.ts`). Before anything is opened, so that nothing opened can.
-const rehearsal = (process.env.DOCODE_REHEARSAL ?? "") !== ""
-if (rehearsal) enterRehearsal((process.env.DOCODE_REHEARSAL_ALLOW ?? "").split(","))
-/**
- * A server that is not ready (`DOCODE_NOT_READY`): its data is still being put in place. It
- * says so to everything, with a status that means "come back": 503, never 401, which a daemon
- * takes as its computer having been removed and forgets its pairing for.
- */
-const notReady = (process.env.DOCODE_NOT_READY ?? "") !== ""
-const NOT_READY = JSON.stringify({
-  error: "Do Code is being moved to this server. It will be here in a few minutes.",
-  code: "not_ready",
-})
-
-// One server to a data directory: a second one would run every thread a second time. Held for
-// as long as this process lives, and let go by the system when it ends, however it ends.
-try {
-  lockDataDirectory(dataDir)
-} catch (error) {
-  if (!(error instanceof DataDirectoryLocked)) throw error
-  console.error(error.message)
-  process.exit(1)
 }
 
 // Opened when the server starts, not on the first request: schedules have to fire on a server
@@ -193,51 +165,6 @@ const isPreview = (incoming: IncomingMessage) =>
 
 const server = createServer((incoming, outgoing) => {
   const url = new URL(incoming.url ?? "/", "http://localhost")
-  if (notReady) {
-    outgoing
-      .writeHead(503, {
-        "content-type": "application/json",
-        "retry-after": "30",
-        "cache-control": "no-store",
-      })
-      .end(NOT_READY)
-    return
-  }
-  // A rehearsal wakes no thread by the clock. Whoever holds the deployment's secret (the token
-  // is the export door's) can wake one, to see its unfinished run taken up: what it then
-  // reaches for is refused like everything else, and counted.
-  if (rehearsal && url.pathname.startsWith("/api/rehearsal/wake/") && incoming.method === "POST") {
-    const wanted = Buffer.from(
-      `Bearer ${createHmac("sha256", process.env.DOCODE_AUTH_SECRET ?? "")
-        .update("do-code export door v1")
-        .digest("hex")}`,
-    )
-    const given = Buffer.from(incoming.headers.authorization ?? "")
-    if (
-      (process.env.DOCODE_AUTH_SECRET ?? "") === "" ||
-      given.length !== wanted.length ||
-      !timingSafeEqual(given, wanted)
-    ) {
-      outgoing.writeHead(404, { "content-type": "text/plain" }).end("Not found")
-      return
-    }
-    const thread = decodeURIComponent(url.pathname.slice("/api/rehearsal/wake/".length))
-    deployment.wakeThread(thread).then(
-      () => outgoing.writeHead(200, { "content-type": "application/json" }).end('{"woken":true}'),
-      (error: unknown) =>
-        outgoing
-          .writeHead(500, { "content-type": "application/json" })
-          .end(JSON.stringify({ error: error instanceof Error ? error.message : String(error) })),
-    )
-    return
-  }
-  // What a rehearsal refused to reach, for whoever checks that it held: hosts and counts.
-  if (rehearsal && url.pathname === "/api/rehearsal") {
-    outgoing
-      .writeHead(200, { "content-type": "application/json", "cache-control": "no-store" })
-      .end(JSON.stringify({ rehearsal: true, refused: Object.fromEntries(refused) }))
-    return
-  }
   // The daemon and its installer are the gateway's to serve, though they sit beside the app's files.
   const gateway = url.pathname === "/daemon.js" || url.pathname === "/install.sh"
   if (isPreview(incoming)) {
@@ -306,7 +233,6 @@ server.on("upgrade", (incoming, socket, head) => {
     socket.write(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`)
     socket.destroy()
   }
-  if (notReady) return refuse("503 Service Unavailable")
   void (async () => {
     try {
       const request = toRequest(incoming)
@@ -333,7 +259,7 @@ server.on("upgrade", (incoming, socket, head) => {
         })
         return
       }
-      // A thread's events over a socket, as the Workers deployment gives them.
+      // A thread's events over a socket.
       const followed = await deployment.admitToThread(request)
       if (followed !== undefined) {
         sockets.handleUpgrade(incoming, socket, head, (accepted) => {
@@ -378,17 +304,6 @@ const CLOSE_WITHIN_MS = 10_000
 // sandboxes that are daemons of this process end with it. Then it exits, closed or not once the
 // wait is up, so that nothing which stops a server waits on it for long. Asked a second time,
 // it exits at once.
-// `do-code evict` asks a running server to sweep its cold threads now, rather than at the hour.
-process.on("SIGUSR2", () => {
-  if (stopping) return
-  void deployment.evictCold().then(
-    (report) => {
-      if (report === undefined) console.log("[evict] off: there is no replica, or DOCODE_EVICT=off")
-    },
-    (error: unknown) => console.error(error),
-  )
-})
-
 let stopping = false
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {

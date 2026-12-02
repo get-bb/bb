@@ -331,7 +331,7 @@ export function threadDirectory(platform: () => Platform): ThreadDirectory {
         change.readBy !== undefined && change.updatedAt !== undefined ? change.readBy : undefined
       // The thread's row and the reader's are written together, and what is told of them is
       // read together once both are written: a thread waits for this before it answers a
-      // message, and on Workers each of these is a round trip to D1.
+      // message.
       await Promise.all([
         db.run(`UPDATE docode_threads SET ${sets.join(", ")} WHERE id = ?`, ...params, threadId),
         readBy === undefined

@@ -2,7 +2,6 @@ import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { getAuth } from "../src/auth.ts"
 import { createNodeDeployment, type NodeDeployment } from "../src/platform.node.ts"
 
 const ORIGIN = "http://docode.test"
@@ -59,24 +58,6 @@ describe("accounts", () => {
     const list = () => new Request(`${ORIGIN}/api/v1/threads`, { headers: { cookie } })
     expect((await deployment.fetch(list())).status).toBe(200)
     expect((await deployment.fetch(new Request(`${ORIGIN}/api/v1/threads`))).status).toBe(401)
-  })
-
-  it("are checked by a Better Auth that keeps no comparison of the tables for calls to wait on", async () => {
-    // On Workers that one kept promise left every later check of who is signed in unanswered
-    // once the request that started it had gone away: see `auth-guard.ts`.
-    const auth = await getAuth(deployment.platform)
-    expect((await auth.$context).checkSchema).toBeUndefined()
-  })
-
-  it("are checked by an instance of each call's own where requests share nothing, as on Workers", async () => {
-    // There a request cancelled in the middle of a query left a kept instance unable to answer
-    // any later request. Kept, as on Node, the instance is one and the same.
-    expect(await getAuth(deployment.platform)).toBe(await getAuth(deployment.platform))
-    const apart = { ...deployment.platform, authPerRequest: true }
-    const first = await getAuth(apart)
-    expect(await getAuth(apart)).not.toBe(first)
-    expect(first).not.toBe(await getAuth(deployment.platform))
-    expect(await first.api.getSession({ headers: new Headers() })).toBeNull()
   })
 
   it("leaves /api/auth to the protocol front: here nothing answers under it", async () => {

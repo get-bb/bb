@@ -4,8 +4,7 @@
  * JSON text frames over one WebSocket the daemon dials out. Every request carries an `id`. The
  * daemon buffers results it could not send while the socket was down and flushes them on
  * reconnect; the host resolves the id if something is still waiting for it and drops the frame
- * otherwise. File bytes travel base64-encoded in chunks sized under the 1 MiB message limit of a
- * Durable Object WebSocket.
+ * otherwise. File bytes travel base64-encoded in chunks of a size every WebSocket takes.
  */
 
 import type { Person } from "./workspace.ts"

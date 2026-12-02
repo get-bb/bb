@@ -8,8 +8,8 @@ import { DIRECT_SANDBOX } from "../machines/providers.ts"
 import { type ModalConfig, readModalConfig } from "./config.ts"
 
 /**
- * Machines from Modal, driven through Modal's SDK. The SDK needs Node, so this is loaded by the
- * Node entry alone, after the machines plugin, and nothing here is in the bundle a Worker runs.
+ * Machines from Modal, driven through Modal's SDK. Loaded by the Node entry, after the machines
+ * plugin.
  */
 export const modalMachinesPlugin = definePlugin({
   manifest: {

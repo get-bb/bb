@@ -215,8 +215,7 @@ export function implementPanels(
   /**
    * A sandbox of the thread's own was used: it is not idle, and no longer waiting to be deleted.
    * The answer ends at once, unless this use is one the provider is told of: then it ends when
-   * the provider has been, for an operation to wait for before it answers (on Workers what
-   * nobody waits for is not sure to happen).
+   * the provider has been, for an operation to wait for before it answers.
    */
   const touch = (machineId: string): Promise<void> => {
     const now = bb.now()

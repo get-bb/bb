@@ -3,7 +3,6 @@ import type { Drain } from "./drain.ts"
 import type { ActorNamespace, AppDatabase, BlobStore } from "@do-code/runtime"
 import type { Config } from "./config.ts"
 import type { DeploymentModels } from "./models.ts"
-import type { ModelOffload } from "./model-offload.ts"
 
 /** The signed-in person of a request. */
 export type SessionUser = {
@@ -24,21 +23,16 @@ export type DaemonBundle = {
   readonly bundle: string
 }
 
-/** Everything the server code needs from its runtime. One implementation per target. */
+/** Everything the server code needs from its runtime (`platform.node.ts`). */
 export type Platform = {
-  readonly target: "node" | "cloudflare"
+  readonly target: "node"
   readonly config: Config
   /** The deployment's environment, as trusted plugins read their own settings from it. */
   readonly env: Readonly<Record<string, string | undefined>>
   /** Accounts, workspaces, members and the directory of threads. */
   readonly db: AppDatabase
-  /** The native handle Better Auth's database adapter takes: a D1 binding or a `DatabaseSync`. */
+  /** The native handle Better Auth's database adapter takes: a `DatabaseSync`. */
   readonly authDatabase: unknown
-  /**
-   * True where one request must not wait on what another started (Cloudflare Workers): each
-   * check of who is signed in then uses a Better Auth instance of its own. See `getAuth`.
-   */
-  readonly authPerRequest?: boolean
   /** One actor per thread, named by the thread's id. */
   readonly threads: ActorNamespace
   /** One actor per workspace, named by the workspace's id. */
@@ -59,12 +53,7 @@ export type Platform = {
    */
   readonly daemon?: () => Promise<DaemonBundle | undefined>
   readonly models: DeploymentModels
-  /**
-   * Where threads' requests to a model are made instead of in the thread's own actor
-   * (`model-offload.ts`). Left out, a thread makes them itself.
-   */
-  readonly modelOffload?: ModelOffload
-  /** Where a server drains before it stops (Node): threads hold new requests and calls there. */
+  /** Where a server drains before it stops: threads hold new requests and calls there. */
   readonly drain?: Drain
   /** The plugins compiled into the deployment, in the order they are loaded. */
   readonly plugins: readonly PluginDefinition[]

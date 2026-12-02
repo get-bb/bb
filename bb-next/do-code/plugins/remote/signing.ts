@@ -13,7 +13,7 @@ export function randomToken(bytes = 32): string {
     .replaceAll("=", "")
 }
 
-/** The hex HMAC-SHA256 of a message. Web Crypto, so it is the same on Node and on Workers. */
+/** The hex HMAC-SHA256 of a message, with Web Crypto. */
 export async function hmacHex(secret: string, message: string): Promise<string> {
   const encoder = new TextEncoder()
   const key = await crypto.subtle.importKey(

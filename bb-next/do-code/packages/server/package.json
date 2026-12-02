@@ -6,8 +6,6 @@
   "exports": {
     ".": "./src/index.ts",
     "./node": "./src/platform.node.ts",
-    "./cloudflare": "./src/platform.cloudflare.ts",
-    "./moving": "./src/moving.ts",
     "./testing": "./src/testing.ts",
     "./daemon-bundle": "./src/daemon-bundle.generated.ts"
   },
@@ -28,7 +26,6 @@
     "typebox": "catalog:backend"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261124.1",
     "@types/node": "catalog:backend",
     "typescript": "catalog:backend",
     "vitest": "catalog:backend"

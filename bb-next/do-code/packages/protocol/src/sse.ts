@@ -28,7 +28,7 @@ function tail(pieces: readonly string[], count: number): string {
 
 /**
  * Decode a `text/event-stream` body into the JSON values of its `data` events. Reads with a plain
- * stream reader, so it works with `fetch` in browsers, Node, Workers and Expo alike.
+ * stream reader, so it works with `fetch` in browsers and Node alike.
  */
 export async function* readSse<T>(body: ReadableStream<Uint8Array>): AsyncGenerator<T> {
   const reader = body.getReader()

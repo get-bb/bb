@@ -6,9 +6,7 @@
   "scripts": {
     "dev": "node --watch --experimental-transform-types --disable-warning=ExperimentalWarning src/node.ts",
     "start": "node --experimental-transform-types --disable-warning=ExperimentalWarning src/node.ts",
-    "dev:cloudflare": "pnpm --filter @do-code/daemon build && wrangler dev --port 3000",
-    "deploy": "pnpm --filter @do-code/daemon build && wrangler deploy",
-    "check": "tsrs --noEmit && tsrs --noEmit -p tsconfig.cloudflare.json",
+    "check": "tsrs --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
@@ -20,13 +18,10 @@
     "ws": "^8.23.0"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "^1.9.2",
-    "@cloudflare/workers-types": "^5.20261124.1",
     "@types/node": "catalog:backend",
     "@types/ws": "^8.18.2",
     "typescript": "catalog:backend",
     "vitest": "catalog:backend",
-    "wrangler": "^4.168.0",
     "@earendil-works/chord": "catalog:backend",
     "@earendil-works/pi-durable": "catalog:backend",
     "playwright-core": "1.65.1"

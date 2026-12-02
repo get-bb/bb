@@ -176,7 +176,7 @@ describe("the sign-in a request is made with", () => {
       stream.end(done)
     })
     const failures = [
-      "D1_ERROR: internal error; reference = 0123456789abcdef",
+      "The document docode.enabled was not answered within 30 s.",
       "The database did not answer within 30 s.",
     ]
     let asked = 0
@@ -226,31 +226,5 @@ describe("the sign-in a request is made with", () => {
     const { message } = await ask(thread.models, model)
     expect(asked).toBe(3)
     expect(message.errorMessage).toBe("The database did not answer within 30 s.")
-  })
-})
-
-describe("a reply thinned to one partial a second", () => {
-  it("passes on the first of it that says something at once", async () => {
-    const { models, model } = scripted((m, _options, stream) => {
-      stream.push({ type: "start", partial: answer(m, "") })
-      stream.push({ type: "text_start", contentIndex: 0, partial: answer(m, "") })
-      setTimeout(() => {
-        stream.push({ type: "text_delta", contentIndex: 0, delta: "a", partial: answer(m, "a") })
-        stream.push({ type: "text_delta", contentIndex: 0, delta: "b", partial: answer(m, "ab") })
-        const done = answer(m, "ab")
-        stream.push({ type: "done", reason: "stop", message: done })
-        stream.end(done)
-      }, 20)
-    })
-    const thread = threadModels({ models }, noAccess, { partialEveryMs: 1_000 })
-    const stream = thread.models.streamSimple(model, { messages: [] }, {})
-    const texts: string[] = []
-    for await (const event of stream) {
-      if ("partial" in event) texts.push(JSON.stringify(event.partial.content))
-      else texts.push(event.type)
-    }
-    // The opening and the empty block are not counted against the first text, which goes on;
-    // the next, inside the second, is thinned as before.
-    expect(texts).toEqual([JSON.stringify([{ type: "text", text: "a" }]), "done"])
   })
 })

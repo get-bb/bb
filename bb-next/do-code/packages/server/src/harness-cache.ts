@@ -2,12 +2,8 @@
  * How long pi-durable keeps what it read in memory once nothing uses it: a conversation's
  * context not at all, a document for a second.
  *
- * It holds each for ten minutes by default, with a timer that it unreferences where it can, and
- * assumes that where it cannot (Cloudflare) it keeps none. On Workers with `nodejs_compat` a
- * timer can be unreferenced, so it keeps one, and a Durable Object with a timer pending can
- * neither hibernate nor be unloaded: every request to a thread or a workspace kept it in memory,
- * and billed, for the next ten minutes. A workspace asked something every few minutes, by threads
- * looking in on background commands, was billed around the clock.
+ * It holds each for ten minutes by default. A server holds many threads and workspaces, each
+ * reading its own SQLite file, where reading again is cheap: memory is the scarcer of the two.
  *
  * Documents are kept for a second rather than not at all: with none kept, a sub-thread's status
  * as its parent lists it did not follow its approval request (plugins/test/subthreads.test.ts).

@@ -369,7 +369,7 @@ function fileBody(file: StoredFile, start: number, end: number): ReadableStream<
   )
 }
 
-/** Base64 as bytes, with nothing but the platform's own decoder (Workers have no Buffer). */
+/** Base64 as bytes, with nothing but the platform's own decoder. */
 function bytesOf(data: string): Uint8Array<ArrayBuffer> {
   const raw = atob(data)
   const bytes = new Uint8Array(new ArrayBuffer(raw.length))

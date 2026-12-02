@@ -6,11 +6,10 @@
   "exports": {
     ".": "./index.ts",
     "./node": "./node.ts",
-    "./*": "./*",
-    "./cloudflare": "./cloudflare.ts"
+    "./*": "./*"
   },
   "scripts": {
-    "check": "tsrs --noEmit && tsrs --noEmit -p tsconfig.cloudflare.json",
+    "check": "tsrs --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
@@ -28,7 +27,6 @@
     "croner": "^11.0.1"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261124.1",
     "@types/node": "catalog:backend",
     "typescript": "catalog:backend",
     "vitest": "catalog:backend"

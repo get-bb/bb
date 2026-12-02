@@ -147,8 +147,7 @@ export async function threadAccess(
     in_place: number
   }
   // The thread and the threads above it, with the person's row for each and what they are in
-  // the thread's workspace, in one query: on Workers each query is a round trip to D1, and this
-  // is asked before every call on a thread.
+  // the thread's workspace, in one query: this is asked before every call on a thread.
   const rows = await db.all<Row>(
     `${chainOf("?")}
      SELECT c.level, t.id, t.workspace_id, t.created_by, t.owner_id, t.private, t.parent_id,
@@ -334,7 +333,7 @@ export async function readersOfThread(
     channel_id: string | null
   }
   // The chain and its writers in one query, as `threadAccess` reads it: this is asked whenever a
-  // thread changes, and on Workers each query is a round trip to D1.
+  // thread changes.
   const rows = await db.all<Row>(
     `${chainOf("?")}
      SELECT c.level, t.id, t.workspace_id, t.owner_id, t.private, t.parent_id, w.user_id AS writer,
