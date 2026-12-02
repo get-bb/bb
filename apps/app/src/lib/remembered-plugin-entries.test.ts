@@ -54,4 +54,16 @@ describe("remembered plugin entries", () => {
     expect(merged.entries.map((entry) => entry.key)).toEqual(["a", "b", "d"]);
     expect([...merged.pendingKeys]).toEqual(["a"]);
   });
+
+  it("reserves nothing on a first visit in a fresh browser, because only each plugin's own app code registers its rows", () => {
+    const remembered = createRememberedPluginEntries("cold-visit", entrySchema);
+    expect(remembered.read()).toEqual([]);
+    const merged = mergeRememberedPluginEntries(
+      remembered.read(),
+      [],
+      () => false,
+    );
+    expect(merged.entries).toEqual([]);
+    expect(merged.pendingKeys.size).toBe(0);
+  });
 });
