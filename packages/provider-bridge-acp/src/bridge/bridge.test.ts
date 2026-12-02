@@ -509,11 +509,13 @@ async function advanceBusyQuietTimer(): Promise<void> {
   await vi.advanceTimersByTimeAsync(2_000);
 }
 
-async function waitForTurnCompleted(): Promise<Record<string, unknown>> {
-  return waitFor(
-    () => threadEventsOfType("turn/completed").at(-1),
-    "turn/completed thread event",
-  );
+async function waitForTurnCompleted(
+  afterCount = 0,
+): Promise<Record<string, unknown>> {
+  return waitFor(() => {
+    const completed = threadEventsOfType("turn/completed");
+    return completed.length > afterCount ? completed.at(-1) : undefined;
+  }, "turn/completed thread event");
 }
 
 async function completeTurnWith(
@@ -4104,6 +4106,7 @@ describe("acp bridge", () => {
       })}`,
     );
 
+    const completedBeforeNextTurn = threadEventsOfType("turn/completed").length;
     await waitForResponse(
       sendTurnRequest("turn/start", providerThreadId, {
         input: [
@@ -4121,7 +4124,9 @@ describe("acp bridge", () => {
         }),
       }),
     );
-    expect(await waitForTurnCompleted()).toMatchObject({ status: "completed" });
+    expect(await waitForTurnCompleted(completedBeforeNextTurn)).toMatchObject({
+      status: "completed",
+    });
     expect(notifications("session/replaced")).toHaveLength(1);
     expect(agentMessageTexts().at(-1)).toBe(
       `env:${JSON.stringify({
@@ -4232,6 +4237,7 @@ describe("acp bridge", () => {
       `${expectedActiveEnv}${expectedActiveEnv}`,
     );
 
+    const completedBeforeNextTurn = threadEventsOfType("turn/completed").length;
     await waitForResponse(
       sendTurnRequest("turn/start", providerThreadId, {
         input: [
@@ -4249,7 +4255,9 @@ describe("acp bridge", () => {
         }),
       }),
     );
-    expect(await waitForTurnCompleted()).toMatchObject({ status: "completed" });
+    expect(await waitForTurnCompleted(completedBeforeNextTurn)).toMatchObject({
+      status: "completed",
+    });
     expect(notifications("session/replaced")).toHaveLength(1);
     expect(agentMessageTexts().at(-1)).toBe(
       `env:${JSON.stringify({
@@ -4334,6 +4342,7 @@ describe("acp bridge", () => {
       })}`,
     );
 
+    const completedBeforeNextTurn = threadEventsOfType("turn/completed").length;
     await waitForResponse(
       sendTurnRequest("turn/start", providerThreadId, {
         input: [
@@ -4352,7 +4361,9 @@ describe("acp bridge", () => {
         }),
       }),
     );
-    expect(await waitForTurnCompleted()).toMatchObject({ status: "completed" });
+    expect(await waitForTurnCompleted(completedBeforeNextTurn)).toMatchObject({
+      status: "completed",
+    });
     expect(notifications("session/replaced")).toHaveLength(2);
     expect(agentMessageTexts().at(-1)).toBe(
       `env:${JSON.stringify({
