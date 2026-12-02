@@ -1,0 +1,508 @@
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
+import type { Browser, Page } from "playwright-core";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { agentsApp, echoEnv, requestId } from "../../agents/test/helpers.ts";
+import { engines, launch } from "../../../platform/test/browsers.ts";
+import { isOpen, openEvents } from "../../../platform/test/events.ts";
+import {
+  appsDir,
+  cleanUp,
+  frameCall,
+  startPlatform,
+  type Running,
+} from "../../../platform/test/platform.ts";
+import type { Message } from "../src/api.ts";
+
+const uiApp = fileURLToPath(new URL("..", import.meta.url));
+const rail = (page: Page, name: string) =>
+  page.getByRole("navigation", { name: "Apps" }).getByRole("link", { name, exact: true });
+const ui = (page: Page) => page.frameLocator("iframe[title=Agents]");
+const pathOf = (page: Page) => new URL(page.url()).pathname;
+const listPath = "/a/agents-ui/";
+const heading = (page: Page) =>
+  ui(page).getByRole("region", { name: "Thread", exact: true }).getByRole("heading");
+const rows = (page: Page) => ui(page).locator("article[data-seq]");
+
+const signUp = async (page: Page, url: string, name: string) => {
+  await page.goto(url);
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByLabel("Email").fill(`${name.toLowerCase()}@example.com`);
+  await page.getByLabel("Password").fill("correct horse");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await rail(page, "Agents").waitFor();
+};
+
+const credentials = (page: Page) =>
+  page.evaluate(async () => {
+    const me = await (await fetch("/shell/me")).json();
+    const token = await (
+      await fetch("/shell/token", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: '{"app":"agents-ui"}',
+      })
+    ).json();
+    return { ws: me.workspace.id as string, token: token.token as string };
+  });
+
+// There is no exported long-thread seed helper. Insert fixture rows using the store's schema,
+// without enqueuing model work, as the backend's own long-thread test does.
+const seed = (platform: Running, thread: string, count: number) => {
+  const db = new DatabaseSync(join(platform.dataDir, "apps", "agents", "agents.sqlite"), {
+    timeout: 5000,
+  });
+  try {
+    db.prepare(`
+      with recursive seqs(n) as (select 1 union all select n + 1 from seqs where n < ?)
+      insert into messages (id, thread, seq, author_kind, author_id, author_name, text, state, rev, created_at)
+      select 'seed-' || ? || '-' || n, ?, n, 'member', 'fixture', 'Ada', 'Message ' || n, 'done', 1, ? + n from seqs
+    `).run(count, thread, thread, Date.now());
+    db.prepare("update threads set messages = ? where id = ?").run(count, thread);
+  } finally {
+    db.close();
+  }
+};
+
+afterAll(cleanUp);
+
+for (const engine of engines) {
+  describe(engine, () => {
+    let browser: Browser;
+    let platform: Running;
+    let ada: Page;
+    let owner: Awaited<ReturnType<typeof credentials>>;
+    const call = (op: string, input: unknown) =>
+      frameCall(platform.url, owner.token, `/api/w/${owner.ws}/app.bb.agents/${op}`, input);
+    const shot = async (page: Page, name: string) => {
+      if (engine === "chromium" && process.env["BB_NEXT_UI_SHOTS"] === "1") {
+        await page.screenshot({ path: `/tmp/bbn6-${name}.png` });
+      }
+    };
+
+    beforeAll(async () => {
+      platform = await startPlatform({ apps: appsDir(agentsApp, uiApp), env: echoEnv });
+      await platform.waitFor(/\[agents\] ready/);
+      browser = await launch(engine);
+      ada = await (await browser.newContext({ viewport: { width: 1200, height: 800 } })).newPage();
+      await signUp(ada, `${platform.url}/setup/${platform.setupToken}`, "Ada");
+      owner = await credentials(ada);
+      expect(owner.token).toBeTruthy();
+    });
+    afterAll(async () => {
+      await browser?.close();
+      await platform?.stop();
+    });
+
+    test("invite, see a thread appear and stream live, reply as a second member, and remove access", async () => {
+      await ada.getByRole("button", { name: "Create an invitation link" }).click();
+      const link = await ada.getByLabel("Invitation link").inputValue();
+      const bea = await (
+        await browser.newContext({ viewport: { width: 1200, height: 800 } })
+      ).newPage();
+      try {
+        await signUp(bea, link, "Bea");
+        const member = await credentials(bea);
+        const session = await openEvents(platform.port, member.ws, member.token);
+        if (!isOpen(session))
+          throw new Error(`Couldn’t open observation stream: ${session.status}`);
+        try {
+          await Promise.all([rail(ada, "Agents").click(), rail(bea, "Agents").click()]);
+          await ui(bea).getByText("No threads yet.").waitFor();
+          await ui(ada).getByRole("button", { name: "New thread" }).click();
+          const intro = "Planning the first release";
+          const secondLine =
+            "Let’s agree on what needs to be ready before we share the preview. I’d start with a short checklist for the first run: sign in, invite someone, and make sure both people can pick up the same conversation. After that, we can split up the release notes and the demo.";
+          const input = ui(ada).getByRole("textbox", { name: "Message" });
+          await input.fill(intro);
+          await input.press("End");
+          await input.press("Shift+Enter");
+          expect(await input.inputValue()).toBe(`${intro}\n`);
+          await input.fill(`${intro}\n${secondLine}`);
+          await input.press("Enter");
+          const discovered = ui(bea).getByRole("link", { name: new RegExp(intro) });
+          await discovered.waitFor();
+          await discovered.getByText("Working").waitFor();
+          await shot(bea, "1-list");
+          await discovered.click();
+          const writing = ui(bea).locator('article.agent[data-state="writing"] .message-text');
+          await writing.getByText(/You said:/).waitFor();
+          const partial = await writing.textContent();
+          expect(partial!.length).toBeLessThan(9 + intro.length + 1 + secondLine.length);
+          await shot(bea, "2-thread-writing");
+          await expect
+            .poll(() => ui(bea).locator("article.agent[data-state=done]").count(), {
+              timeout: 15_000,
+            })
+            .toBe(1);
+          const followUp = "I’ll write the release notes.";
+          await ui(bea).getByRole("textbox", { name: "Message" }).fill(followUp);
+          await ui(bea).getByRole("button", { name: "Send", exact: true }).click();
+          for (const page of [ada, bea]) {
+            const first = rows(page).filter({ hasText: secondLine });
+            await first.filter({ hasText: "Ada" }).waitFor();
+            await rows(page).filter({ hasText: followUp }).filter({ hasText: "Bea" }).waitFor();
+            await rows(page)
+              .filter({ hasText: `You said: ${followUp}` })
+              .filter({ hasText: "Agent" })
+              .waitFor();
+          }
+          await shot(bea, "3-two-people");
+          const id = pathOf(bea).split("/").at(-1);
+          await rail(ada, "Members").click();
+          await ada.getByRole("button", { name: "Remove Bea" }).click();
+          await bea.getByRole("heading", { name: "Sign in" }).waitFor();
+          await session.waitFor((messages) =>
+            messages.some(
+              ({ type, error }) => type === "closed" && error?.name === "Unauthenticated",
+            ),
+          );
+          await session.whenEnded;
+          const denied = await frameCall(
+            platform.url,
+            member.token,
+            `/api/w/${member.ws}/app.bb.agents/threads.get`,
+            { thread: id },
+          );
+          expect(denied.status).toBe(401);
+          expect(denied.body.error.name).toBe("Unauthenticated");
+        } finally {
+          session.close();
+        }
+      } finally {
+        await bea.context().close();
+      }
+    });
+
+    test("opens a 5,000-message thread with only its last 50 and preserves the scroll anchor on prepend", async () => {
+      const thread = await call("threads.create", {
+        title: "Long conversation",
+        requestId: requestId(),
+      });
+      expect(thread.status).toBe(200);
+      seed(platform, thread.body.id, 5000);
+      const reads: { before?: number; limit?: number; count: number }[] = [];
+      const record = async (response: import("playwright-core").Response) => {
+        if (!response.url().endsWith("/messages.list") || response.request().method() !== "POST")
+          return;
+        const { before, limit } = response.request().postDataJSON();
+        const { messages } = await response.json();
+        reads.push({ before, limit, count: messages.length });
+      };
+      ada.on("response", record);
+      try {
+        await ada.goto(`${platform.url}${listPath}t/${thread.body.id}`);
+        await rows(ada).last().getByText("Message 5000", { exact: true }).waitFor();
+        await expect.poll(() => reads.length).toBe(1);
+        expect(reads).toEqual([{ limit: 50, before: undefined, count: 50 }]);
+        expect(await rows(ada).first().getAttribute("data-seq")).toBe("4951");
+        const pane = ui(ada).getByLabel("Transcript", { exact: true });
+        const oldFirst = ui(ada).locator('[data-seq="4951"]');
+        expect(
+          await pane.evaluate((node) =>
+            Math.abs(node.scrollHeight - node.scrollTop - node.clientHeight),
+          ),
+        ).toBeLessThan(2);
+        // Hold only the second response so we can record the exact visual anchor before prepend.
+        let release!: () => void;
+        const gate = new Promise<void>((done) => {
+          release = done;
+        });
+        await ada.route("**/messages.list", async (route) => {
+          if (route.request().postDataJSON()?.before === 4951) await gate;
+          await route.continue();
+        });
+        try {
+          await pane.evaluate((node) => {
+            node.scrollTop = 1;
+          });
+          const top = (await oldFirst.boundingBox())!.y;
+          release();
+          await expect.poll(() => rows(ada).count()).toBe(100);
+          expect(Math.abs((await oldFirst.boundingBox())!.y - top)).toBeLessThan(2);
+          expect(await rows(ada).first().getAttribute("data-seq")).toBe("4901");
+          await expect.poll(() => reads.length).toBe(2);
+          expect(reads[1]).toEqual({ limit: 50, before: 4951, count: 50 });
+          await shot(ada, "4-long-thread");
+        } finally {
+          release();
+          await ada.unroute("**/messages.list");
+        }
+      } finally {
+        ada.off("response", record);
+      }
+    });
+
+    test("refuses the first send, shows the pending message, and retries exactly once with the same ID", async () => {
+      await ada.goto(`${platform.url}${listPath}`);
+      await ui(ada).getByRole("button", { name: "New thread" }).click();
+      const sends: { requestId: string; thread: string }[] = [];
+      let release!: () => void;
+      const gate = new Promise<void>((done) => {
+        release = done;
+      });
+      await ada.route("**/messages.send", async (route) => {
+        sends.push(route.request().postDataJSON());
+        if (sends.length === 1) {
+          await gate;
+          await route.fulfill({
+            status: 403,
+            headers: { "access-control-allow-origin": "*" },
+            json: {
+              error: { name: "Forbidden", from: "platform", message: "This send was refused." },
+            },
+          });
+        } else await route.continue();
+      });
+      try {
+        const text = "One copy, please.";
+        await ui(ada).getByRole("textbox", { name: "Message" }).fill(text);
+        await ui(ada).getByRole("textbox", { name: "Message" }).press("Enter");
+        await ui(ada)
+          .locator('article[data-state="pending"]')
+          .getByText(text, { exact: true })
+          .waitFor();
+        release();
+        await ui(ada).getByRole("alert").getByText("This send was refused.").waitFor();
+        await ui(ada).getByRole("button", { name: "Retry send" }).click();
+        await rows(ada).getByText(text, { exact: true }).waitFor();
+        await ui(ada).getByRole("button", { name: "Send", exact: true }).waitFor();
+        expect(sends).toHaveLength(2);
+        expect(sends[1]).toEqual(sends[0]);
+        expect(sends[0]!.requestId).toMatch(/^[0-9a-f]{32}$/);
+        const page = await call("messages.list", { thread: sends[0]!.thread });
+        expect(page.status).toBe(200);
+        expect(
+          (page.body.messages as Message[])
+            .filter((message) => message.author.kind === "member")
+            .map(({ text }) => text),
+        ).toEqual([text]);
+      } finally {
+        release();
+        await ada.unroute("**/messages.send");
+      }
+    });
+
+    test("a phone shows the list or the thread, and reload, back and forward restore the route", async () => {
+      const title = "On the phone";
+      const created = await call("threads.create", { title, requestId: requestId() });
+      expect(created.status).toBe(200);
+      const phone = await (
+        await browser.newContext({ viewport: { width: 390, height: 844 } })
+      ).newPage();
+      try {
+        await phone.goto(`${platform.url}${listPath}`);
+        await phone.getByLabel("Email").fill("ada@example.com");
+        await phone.getByLabel("Password").fill("correct horse");
+        await phone.getByRole("button", { name: "Sign in", exact: true }).click();
+        await ui(phone)
+          .getByRole("link", { name: new RegExp(title) })
+          .click();
+        await expect.poll(() => pathOf(phone)).toBe(`${listPath}t/${created.body.id}`);
+        await heading(phone).getByText(title, { exact: true }).waitFor();
+        expect(
+          await ui(phone).getByRole("heading", { name: "Threads", exact: true }).isVisible(),
+        ).toBe(false);
+        const input = ui(phone).getByRole("textbox", { name: "Message" });
+        await input.fill("Hello from my phone.");
+        await ui(phone).getByRole("button", { name: "Send", exact: true }).click();
+        await rows(phone).getByText("You said: Hello from my phone.", { exact: true }).waitFor();
+        await shot(phone, "5-phone");
+        await phone.reload();
+        await heading(phone).getByText(title, { exact: true }).waitFor();
+        await expect.poll(() => phone.title()).toBe(`${title} | Agents`);
+        await phone.goBack();
+        await expect.poll(() => pathOf(phone)).toBe(listPath);
+        await ui(phone).getByRole("heading", { name: "Threads", exact: true }).waitFor();
+        expect(await heading(phone).isVisible()).toBe(false);
+        await phone.goForward();
+        await heading(phone).getByText(title, { exact: true }).waitFor();
+        await ui(phone).getByRole("button", { name: "← Threads" }).click();
+        await ui(phone)
+          .getByRole("link", { name: new RegExp(title) })
+          .waitFor();
+        await ada.emulateMedia({ colorScheme: "dark" });
+        await ada.goto(`${platform.url}${listPath}t/${created.body.id}`);
+        await rows(ada).getByText("Hello from my phone.", { exact: true }).waitFor();
+        await shot(ada, "6-dark");
+      } finally {
+        await phone.context().close();
+      }
+    });
+
+    test("repairs a cut event, a revision gap, and a missing final event with one-row reads", async () => {
+      for (const fault of ["cut", "gap", "no-final"] as const) {
+        const created = await call("threads.create", {
+          title: `Repair ${fault}`,
+          requestId: requestId(),
+        });
+        expect(created.status).toBe(200);
+        const page = await ada.context().newPage();
+        try {
+          // Fault injection only on delivery to this one frame. All RPCs (including repairs),
+          // the actual event connection, and the model still run against the real platform.
+          await page.addInitScript((fault) => {
+            const fetchReal = window.fetch.bind(window);
+            window.fetch = async (url, init) => {
+              const response = await fetchReal(url, init);
+              if (
+                typeof url !== "string" ||
+                !url.endsWith("/events") ||
+                !response.ok ||
+                !response.body
+              )
+                return response;
+              let buffer = "";
+              const stream = response.body
+                .pipeThrough(new TextDecoderStream())
+                .pipeThrough(
+                  new TransformStream<string, string>({
+                    transform(chunk, out) {
+                      buffer += chunk;
+                      const frames = buffer.split("\n\n");
+                      buffer = frames.pop()!;
+                      for (const frame of frames) {
+                        if (!frame.startsWith("data: ")) {
+                          out.enqueue(frame + "\n\n");
+                          continue;
+                        }
+                        const data = JSON.parse(frame.slice(6));
+                        const event = data.event;
+                        if (fault === "gap" && event?.type === "text" && event.rev === 3) continue;
+                        if (
+                          event?.type === "message" &&
+                          event.message.author.kind === "agent" &&
+                          event.message.state === "done"
+                        ) {
+                          if (fault === "no-final") continue;
+                          if (fault === "cut") {
+                            event.cut = true;
+                            event.message.text = "cut by test";
+                          }
+                        }
+                        out.enqueue(`data: ${JSON.stringify(data)}\n\n`);
+                      }
+                    },
+                  }),
+                )
+                .pipeThrough(new TextEncoderStream());
+              return new Response(stream, { status: response.status, headers: response.headers });
+            };
+          }, fault);
+          await page.goto(`${platform.url}${listPath}t/${created.body.id}`);
+          const text = `Repair ${fault}. ${"This reply has enough pieces to stream. ".repeat(3).trim()}`;
+          const readOne = page.waitForRequest((request) => {
+            if (!request.url().endsWith("/messages.list") || request.method() !== "POST")
+              return false;
+            const { thread, before, limit } = request.postDataJSON();
+            return thread === created.body.id && before === 3 && limit === 1;
+          });
+          await ui(page).getByRole("textbox", { name: "Message" }).fill(text);
+          await ui(page).getByRole("button", { name: "Send", exact: true }).click();
+          await readOne;
+          await ui(page)
+            .locator('article.agent[data-state="done"]')
+            .getByText(`You said: ${text}`, { exact: true })
+            .waitFor();
+        } finally {
+          await page.close();
+        }
+      }
+    });
+
+    test("pages the thread list on demand and reads it again after a lost live position", async () => {
+      for (let i = 1; i <= 51; i++) {
+        const created = await call("threads.create", {
+          title: `Saved thread ${i}`,
+          requestId: requestId(),
+        });
+        expect(created.status).toBe(200);
+      }
+      const page = await ada.context().newPage();
+      try {
+        await page.addInitScript(() => {
+          const fetchReal = window.fetch.bind(window);
+          let opened = false;
+          window.fetch = async (url, init) => {
+            const response = await fetchReal(url, init);
+            if (
+              opened ||
+              typeof url !== "string" ||
+              !url.endsWith("/events") ||
+              !response.ok ||
+              !response.body
+            )
+              return response;
+            opened = true;
+            let buffer = "";
+            const stream = response.body
+              .pipeThrough(new TextDecoderStream())
+              .pipeThrough(
+                new TransformStream<string, string>({
+                  transform(chunk, out) {
+                    buffer += chunk;
+                    const frames = buffer.split("\n\n");
+                    buffer = frames.pop()!;
+                    for (const frame of frames) {
+                      if (
+                        frame.startsWith("data: ") &&
+                        JSON.parse(frame.slice(6)).event?.type === "changed"
+                      ) {
+                        out.terminate();
+                        break;
+                      }
+                      out.enqueue(frame + "\n\n");
+                    }
+                  },
+                }),
+              )
+              .pipeThrough(new TextEncoderStream());
+            return new Response(stream, { status: response.status, headers: response.headers });
+          };
+        });
+        let lost = false;
+        await page.route("**/subscribe", async (route) => {
+          if (!lost && route.request().postDataJSON()?.from) {
+            lost = true;
+            await route.fulfill({
+              status: 410,
+              headers: { "access-control-allow-origin": "*" },
+              json: {
+                error: {
+                  name: "PositionGone",
+                  from: "platform",
+                  message: "The old position is gone.",
+                },
+              },
+            });
+          } else await route.continue();
+        });
+        await page.goto(`${platform.url}${listPath}`);
+        const items = ui(page)
+          .getByRole("complementary", { name: "Thread list" })
+          .getByRole("link");
+        const more = ui(page).getByRole("button", { name: "More threads" });
+        await more.waitFor();
+        expect(await items.count()).toBe(50);
+        await more.click();
+        await expect.poll(() => items.count()).toBeGreaterThan(50);
+        expect(await more.count()).toBe(0);
+        const title = "Thread created just before disconnect";
+        expect((await call("threads.create", { title, requestId: requestId() })).status).toBe(200);
+        await items.first().getByText(title, { exact: true }).waitFor();
+        expect(lost).toBe(true);
+        expect(await items.count()).toBe(50);
+        expect(await more.count()).toBe(1);
+      } finally {
+        await page.close();
+      }
+    });
+
+    test("unknown threads show a readable error", async () => {
+      await ada.goto(`${platform.url}${listPath}t/not-a-thread`);
+      await ui(ada).getByRole("alert").getByText("This thread couldn’t be found.").waitFor();
+      expect(await ui(ada).getByRole("textbox", { name: "Message" }).count()).toBe(0);
+    });
+  });
+}
