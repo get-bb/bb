@@ -1,23 +1,20 @@
 import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
-import { IconButton } from "@astryxdesign/core/IconButton";
-import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { memo } from "react";
 
-import { ArrowLeftIcon, SearchIcon, SettingsIcon } from "~/lib/icons";
+import { ArrowLeftIcon } from "~/lib/icons";
 import { observeResize } from "~/lib/observeResize";
 // do-code: the brand is the text "Do Code", so DoCodeMark is not imported here.
 import { DO_CODE_APP_NAME } from "../../doCode";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
-import { AppRailMobile } from "../AppRail"; // do-code
 import { useAppSidebar } from "../shell/appSidebar";
 import { SidebarToggleButton } from "../shell/SidebarToggleButton";
 import {
   resolveEnvironmentIdentificationPillLabel,
   useEnvironmentStageLabel,
 } from "../SidebarStageBackdrop";
-import { openInboxSearch } from "./inboxSearch";
 import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
 import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
 import { useThreadUndoNotice } from "../../hooks/showThreadUndoNotice";
@@ -37,7 +34,8 @@ function EnvironmentStageBadge() {
 
 /**
  * The sidebar's top row. With children (the threads list's New thread and search row) they take
- * the brand's place; on a phone the sidebar toggle stays at its start.
+ * the brand's place; the sidebar toggle stays at its start (the platform's rail, which took the
+ * place of the app's own, has none).
  */
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   children,
@@ -46,7 +44,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
 }) {
   return (
     <div className="flex h-[var(--workspace-topbar-height)] shrink-0 items-center gap-1 px-2">
-      <div className="flex shrink-0 items-center md:hidden">
+      <div className="flex shrink-0 items-center">
         <SidebarToggleButton size="sm" />
       </div>
       {children ? (
@@ -109,11 +107,9 @@ function SidebarBrandMark() {
 }
 
 /**
- * The foot of the sidebar on a phone (on a wide screen these are in the rail's foot): Search
- * and Settings; on a settings page, the way back.
+ * The foot of the sidebar on a settings page: the way back to the threads.
  */
 export const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
-  const navigate = useNavigate();
   const navigateToMainApp = useNavigateToMainApp();
   const { isMobile, setOpenMobile } = useAppSidebar();
   const pathname = useLocation({ select: (location) => location.pathname });
@@ -139,32 +135,8 @@ export const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
     );
   }
 
-  return (
-    // do-code: on a wide screen Search and Settings are in the rail (AppRail).
-    <div className="ml-auto flex items-center gap-3 md:hidden">
-      <IconButton
-        label="Search"
-        tooltip="Search"
-        variant="ghost"
-        size="sm"
-        icon={<SearchIcon className="size-4" />}
-        onClick={() => {
-          openInboxSearch();
-        }}
-      />
-      <IconButton
-        label="Settings"
-        tooltip="Settings"
-        variant="ghost"
-        size="sm"
-        icon={<SettingsIcon className="size-4" />}
-        onClick={() => {
-          closeMobileSidebar();
-          void navigate({ to: "/settings" });
-        }}
-      />
-    </div>
-  );
+  // do-code: Search and Settings are entries of the platform's rail, on a phone too.
+  return null;
 });
 
 export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
@@ -172,19 +144,16 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
   const isOnUtilityPage = useLocation({
     select: (location) => isSidebarUtilityPage(location.pathname),
   });
-  const { isMobile } = useAppSidebar();
-  // do-code: on a wide screen the footer is empty but for the undo notice (and Back, on a
-  // utility page), and an empty one takes no room, so the list's last shelf lines up with the
-  // rail's account button.
-  const empty = !isMobile && !hasNotice && !isOnUtilityPage;
+  const {} = useAppSidebar();
+  // do-code: the footer is empty but for the undo notice (and Back, on a utility page), and an
+  // empty one takes no room.
+  const empty = !hasNotice && !isOnUtilityPage;
   return (
     <div
       className={empty ? "flex shrink-0 flex-col" : "flex shrink-0 flex-col gap-2 px-2 pt-1 pb-2"}
     >
       <SidebarThreadUndoNotice />
-      {/* do-code: the rail's entries, on a phone, in one row with its foot's */}
       <div className="flex flex-wrap items-center gap-3 empty:hidden">
-        {isOnUtilityPage ? null : <AppRailMobile />}
         <SidebarUtilityMenu />
       </div>
     </div>

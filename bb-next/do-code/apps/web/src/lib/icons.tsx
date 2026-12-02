@@ -69,7 +69,6 @@ import {
   HammerIcon as HammerGlyph,
   Home01Icon as HomeGlyph,
   ImageIcon as ImageGlyph,
-  InboxIcon as InboxGlyph,
   InfoIcon as InfoGlyph,
   KeyRoundIcon as KeyRoundGlyph,
   KeyboardIcon as KeyboardGlyph,
@@ -279,7 +278,6 @@ export const GripVerticalIcon = /* @__PURE__ */ icon(GripVerticalGlyph, "GripVer
 export const HammerIcon = /* @__PURE__ */ icon(HammerGlyph, "HammerIcon");
 export const HomeIcon = /* @__PURE__ */ icon(HomeGlyph, "HomeIcon");
 export const ImageIcon = /* @__PURE__ */ icon(ImageGlyph, "ImageIcon");
-export const InboxIcon = /* @__PURE__ */ icon(InboxGlyph, "InboxIcon");
 export const InfoIcon = /* @__PURE__ */ icon(InfoGlyph, "InfoIcon");
 export const KeyRoundIcon = /* @__PURE__ */ icon(KeyRoundGlyph, "KeyRoundIcon");
 export const KeyboardIcon = /* @__PURE__ */ icon(KeyboardGlyph, "KeyboardIcon");

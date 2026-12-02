@@ -35,8 +35,8 @@ export interface SidebarThreadHeaderProps {
 }
 
 /**
- * do-code: the head of the inbox: its name, and New session at its end. The rail's Search turns
- * the row into the search field until the search is cleared.
+ * do-code: the head of the inbox: its name, and New session at its end. Search (its button, or
+ * the platform rail's entry) turns the row into the search field until the search is cleared.
  */
 export function SidebarThreadHeader({
   searchFieldRef,

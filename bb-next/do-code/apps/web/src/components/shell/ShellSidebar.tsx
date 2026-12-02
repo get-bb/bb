@@ -1,6 +1,6 @@
 /**
- * The app shell's sidebar: on a wide screen a column on the body wash between the rail and the
- * main view, resizable from its edge (the width is kept in local storage) and folded away by the
+ * The app shell's sidebar: on a wide screen a column on the body wash beside the main view (and
+ * the platform's rail, outside the app's frame), resizable from its edge (the width is kept in local storage) and folded away by the
  * toggle; on a phone an Astryx Drawer from the start edge.
  */
 import { Drawer } from "@astryxdesign/core/Drawer";

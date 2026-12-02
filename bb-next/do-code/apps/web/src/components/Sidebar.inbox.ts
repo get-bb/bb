@@ -1,15 +1,5 @@
-// do-code: the inbox's order and the rail's count of it. The list is flat: what needs the person, then what is working, then the rest by the
-// time each row shows, newest first.
-import { useThreadShells } from "../state/entities";
-import { useInboxThreads } from "../state/threadRows";
-import { effectiveSnoozed } from "~/model/state/threadSettled";
 import type { SidebarThreadSummary } from "../types";
-import { usePeopleSidebarThreads } from "./docode/people/hooks";
-import {
-  filterSidebarV2VisibleThreads,
-  resolveSidebarThreadStatus,
-  type SidebarThreadStatus,
-} from "./Sidebar.logic";
+import { resolveSidebarThreadStatus, type SidebarThreadStatus } from "./Sidebar.logic";
 
 /** Where a thread's status puts it: needing the person, at work, or neither. */
 export function inboxRank(status: SidebarThreadStatus): 0 | 1 | 2 {
@@ -44,18 +34,4 @@ export function sortInboxThreads<T extends InboxSortInput>(threads: readonly T[]
       left.rank - right.rank || right.at - left.at || left.thread.id.localeCompare(right.thread.id),
   );
   return keyed.map(({ thread }) => thread);
-}
-
-/** How many of the inbox's threads need the person: the count on the rail's Inbox tab. */
-export function useInboxWaitingCount(): number {
-  const threads = filterSidebarV2VisibleThreads(
-    usePeopleSidebarThreads(useInboxThreads(useThreadShells())),
-  );
-  const now = new Date().toISOString();
-  return threads.filter(
-    (thread) =>
-      thread.settledOverride !== "settled" &&
-      !effectiveSnoozed(thread, { now }) &&
-      inboxRank(resolveSidebarThreadStatus(thread)) === 0,
-  ).length;
 }

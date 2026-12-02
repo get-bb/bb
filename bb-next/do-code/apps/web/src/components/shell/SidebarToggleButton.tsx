@@ -9,8 +9,8 @@ import { MorphIcon } from "../MorphIcon";
 import { useAppSidebar, useAppSidebarVisibility } from "./appSidebar";
 
 /**
- * The main sidebar's toggle: at the top of the rail on a wide screen, at the top left of the
- * main view and at the start of the drawer's header on a phone. Its name is "Toggle main
+ * The main sidebar's toggle: at the start of the sidebar's header while it is open, and at the
+ * top left of the main view while it is closed. Its name is "Toggle main
  * sidebar"; the tooltip says the shortcut.
  */
 export function SidebarToggleButton({

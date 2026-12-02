@@ -1,4 +1,5 @@
-// do-code: the rail's Search opens the inbox's own search field (SidebarThreadHeader). Asked
+// do-code: the platform rail's Search (`/search`) opens the inbox's own search field
+// (SidebarThreadHeader). Asked
 // before the inbox is drawn (from Settings, say), it opens once the inbox has come, two frames
 // on: the session drawn beside it puts its composer in focus a frame after it is drawn, and the
 // field, which closes when it loses focus while empty, would close at once.
@@ -13,7 +14,7 @@ export function openInboxSearch(): void {
   for (const open of openers) open();
 }
 
-/** For the inbox's header: `open` is called whenever the rail's Search is chosen. */
+/** For the inbox's header: `open` is called whenever Search is chosen. */
 export function listenForInboxSearch(open: () => void): () => void {
   openers.add(open);
   let frame = 0;

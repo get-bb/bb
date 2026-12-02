@@ -32,7 +32,6 @@ import {
   resolveThreadSidebarMaximumWidth,
   resolveThreadSidebarMinimumWidth,
 } from "./threadSidebarWidth";
-import { AppRail } from "./AppRail";
 import { AppSidebarProvider, useAppSidebar } from "./shell/appSidebar";
 import { ShellSidebar } from "./shell/ShellSidebar";
 import { SidebarToggleButton } from "./shell/SidebarToggleButton";
@@ -50,7 +49,7 @@ function readViewportWidth(): number {
 function SidebarControl() {
   const usagePageOpen = useLocation({ select: (location) => location.pathname === "/usage" });
   const keybindings = useAtomValue(keybindingsAtom);
-  const { toggleSidebar, isMobile, openMobile } = useAppSidebar();
+  const { toggleSidebar, isMobile, open, openMobile } = useAppSidebar();
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -87,9 +86,9 @@ function SidebarControl() {
     };
   }, [keybindings, toggleSidebar, usagePageOpen]);
 
-  // do-code: on a wide screen the toggle is at the top of the rail (AppRail); this one is a
-  // phone's, at the top left of the main view, and the shortcut above is everyone's.
-  if (!isMobile || openMobile) return null;
+  // do-code: the toggle is at the start of the sidebar's header while the sidebar is open; with
+  // it closed, this one is at the top left of the main view. The shortcut above is everyone's.
+  if (isMobile ? openMobile : open) return null;
   return (
     <div
       className="fixed top-[var(--workspace-controls-top)] left-[var(--workspace-controls-left)] z-50 flex h-[var(--workspace-topbar-height)] items-center"
@@ -190,8 +189,8 @@ export function AppSidebarLayout({ children }: { children: ReactNode }) {
 }
 
 /**
- * The app shell, Astryx's "elevated" one: the rail and the sidebar stand on the body wash, and
- * the page (a ShellMain) is the one surface in front of them, a rounded container inset from the
+ * The app shell, Astryx's "elevated" one: the sidebar stands on the body wash, and the page (a
+ * ShellMain) is the one surface in front of it, a rounded container inset from the
  * window's edges on a wide screen and the whole window on a phone.
  */
 function AppShellFrame({ children }: { children: ReactNode }) {
@@ -220,7 +219,6 @@ function AppShellFrame({ children }: { children: ReactNode }) {
         data-panel-animations={routePanelAnimationsActive ? "true" : "false"}
         style={{ "--panel-animation-duration": `${panelAnimationDurationMs}ms` } as CSSProperties}
       >
-        <AppRail /> {/* do-code */}
         <SidebarBrandWidthProbe onWidthChange={setBrandWidth} />
         <ProjectProjectionRetention />
           <ShellSidebar

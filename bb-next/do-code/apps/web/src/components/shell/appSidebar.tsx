@@ -10,7 +10,7 @@ import { useIsMobile } from "~/hooks/useMediaQuery";
 export type AppSidebarState = "expanded" | "collapsed";
 
 export interface AppSidebarContextValue {
-  /** Below the `md` breakpoint: the sidebar is a drawer and there is no rail. */
+  /** Below the `md` breakpoint: the sidebar is a drawer. */
   isMobile: boolean;
   /** The wide screen's column is shown. */
   open: boolean;

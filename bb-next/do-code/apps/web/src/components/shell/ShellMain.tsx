@@ -4,7 +4,7 @@ import { cn } from "~/lib/utils";
 
 /**
  * The main view of the app shell: the one surface in front of the chrome. On a wide screen it
- * is a rounded container standing in from the window's edges beside the rail and the sidebar
+ * is a rounded container standing in from the window's edges beside the sidebar
  * (index.css, `.shell-main`); on a phone it fills the window. Every page under the shell draws
  * itself in one, as the app's single `<main>` landmark.
  *

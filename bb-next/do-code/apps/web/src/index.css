@@ -2383,16 +2383,16 @@ code {
   }
 }
 
-/* do-code: the app shell, Astryx's "elevated" one (AppSidebarLayout). The rail and the sidebar
-   stand on the body wash (`bg-sidebar`); the page in front (ShellMain, `.shell-main`) is the one
+/* do-code: the app shell, Astryx's "elevated" one (AppSidebarLayout). The sidebar stands on the
+   body wash (`bg-sidebar`); the page in front (ShellMain, `.shell-main`) is the one
    surface, a rounded container with the hairline border and a low shadow, standing --shell-gap
    in from the window's top, right and bottom edges on a wide screen and filling it on a phone.
-   The titlebar variables place what is fixed to the window (the panel controls, the phone's
-   sidebar toggle) on the main view's title bar row. */
+   The titlebar variables place what is fixed to the window (the panel controls, the sidebar
+   toggle while the sidebar is closed) on the main view's title bar row. */
 :root {
   --shell-gap: 0px;
-  /* Where a title in the main view's top bar starts when the sidebar is not beside it: on a
-     phone, clear of the sidebar toggle fixed at the top left. */
+  /* Where a title in the main view's top bar starts when the sidebar is not beside it: clear of
+     the sidebar toggle fixed at the top left. */
   --workspace-titlebar-content-left: calc(
     var(--workspace-controls-left) + var(--workspace-titlebar-control-size) +
       var(--workspace-titlebar-control-gap)
@@ -2474,19 +2474,11 @@ html[data-theme-id] .chat-backdrop {
   opacity: 1;
 }
 
-/* The rail (AppRail) at the far left of a wide screen, on the body wash. On a phone there is
-   none: the mobile sidebar has its entries (AppRailMobile). */
-.app-rail {
-  display: none;
-}
-
 @media (min-width: 768px) {
   :root {
     --shell-gap: 0.5rem;
     /* What is fixed to the window's top sits on the main view's title bar, inside its 1px edge. */
     --workspace-controls-top: calc(env(titlebar-area-y, 0px) + var(--shell-gap) + 1px);
-    /* The sidebar toggle is in the rail, so a title needs no room for it. */
-    --workspace-titlebar-content-left: var(--workspace-gutter-start);
   }
 
   /* The scrollers that run the main view's full height (the timeline, the settings pages) keep
@@ -2509,35 +2501,17 @@ html[data-theme-id] .chat-backdrop {
     padding-block: calc(var(--shell-gap) + 1px) var(--shell-gap);
   }
 
-  .app-rail {
-    position: relative;
-    z-index: 20;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.25rem;
-    flex-shrink: 0;
-    width: calc(2rem + 2 * var(--shell-gap) + 0.25rem);
-    height: 100dvh;
-    /* The first button, the sidebar toggle (2rem), is centred on the title bar row: the sidebar's
-       head, or the main view's title bar with the sidebar hidden. The last, the account
-       (2rem), is centred on the sidebar's last shelf (Settled, 33px under the list's 0.5rem end),
-       and the buttons above it on the shelves above, which are as far apart (2rem + 0.25rem). */
-    padding: calc(var(--shell-gap) + 1px + (var(--workspace-topbar-height) - 2rem) / 2) 0
-      calc(var(--shell-gap) + 0.5rem + 0.5px);
+  /* With the sidebar closed the main view stands in from the window's left edge too, and what
+     is fixed to its title bar (the sidebar toggle) inside its edge. */
+  [data-sidebar-state="collapsed"] .shell-main {
+    margin-left: var(--shell-gap);
   }
-
-  .wco .app-rail {
-    padding-top: calc(var(--workspace-topbar-height) + var(--shell-gap));
-  }
-
-  /* The rail a step darker than the threads list on the same wash, so the two read as two
-     columns and the rail's foot (Settings, the account) as the rail's, not the shelves'. */
-  .app-rail {
-    background: color-mix(in oklab, var(--color-sidebar), black 3.5%);
-  }
-  .dark .app-rail {
-    background: color-mix(in oklab, var(--color-sidebar), black 14%);
+  [data-sidebar-state="collapsed"] {
+    --workspace-controls-left: calc(env(safe-area-inset-left) + var(--shell-gap) + 1px + 0.75rem);
+    --workspace-titlebar-content-left: calc(
+      var(--workspace-controls-left) + var(--workspace-titlebar-control-size) +
+        var(--workspace-titlebar-control-gap)
+    );
   }
 }
 
