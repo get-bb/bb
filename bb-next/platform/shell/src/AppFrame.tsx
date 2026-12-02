@@ -9,6 +9,8 @@
  * dies with it. A second `ready`, or the frame loading a second document, means something else
  * is in the frame now: it is rebuilt at the app's own address and starts over.
  */
+import { Spinner } from "@astryxdesign/core/Spinner";
+import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, CallFailed, type AppInfo, type FrameToken, type Me } from "./api.ts";
 
@@ -67,6 +69,11 @@ export function AppFrame({
   const retired = useRef<HTMLIFrameElement | null>(null);
   const signedOut = useRef(onSignedOut);
   signedOut.current = onSignedOut;
+  // What the sheet shows over the frame, and nothing else reads: until the build's page has
+  // loaded, a word that it is opening; while its first token cannot be had, that the platform
+  // cannot be reached.
+  const [loadedBuild, setLoadedBuild] = useState(-1);
+  const [waiting, setWaiting] = useState(false);
 
   /** Tells the frame first, so the app knows before the shell replaces it. */
   const tellSignedOut = useCallback(async () => {
@@ -117,14 +124,16 @@ export function AppFrame({
 
   /**
    * A token, asked again with a growing delay while the platform cannot give one, until `wanted`
-   * says it is no longer needed. Undefined once signed out, refused, or not wanted.
+   * says it is no longer needed. Undefined once signed out, refused, or not wanted. `onWait` is
+   * told each time it waits to ask again.
    */
   const tokenWhile = useCallback(
-    async (wanted: () => boolean) => {
+    async (wanted: () => boolean, onWait?: () => void) => {
       for (let attempt = 0; ; attempt++) {
         const issued = await token();
         if (!wanted() || issued === "signed-out" || issued === "refused") return undefined;
         if (issued !== "unavailable") return { issued, attempts: attempt + 1 };
+        onWait?.();
         await new Promise((resolve) => setTimeout(resolve, retryMs(attempt)));
         if (!wanted()) return undefined;
       }
@@ -139,9 +148,13 @@ export function AppFrame({
   useEffect(() => {
     let wanted = true;
     const n = build.n;
-    const asked = tokenWhile(() => wanted);
+    const asked = tokenWhile(
+      () => wanted,
+      () => setWaiting(true),
+    );
     first.current = { build: n, token: asked.then((result) => result?.issued) };
     void asked.then((result) => {
+      if (wanted) setWaiting(false);
       if (wanted && result !== undefined && result.attempts > 1 && port.current === undefined) {
         retired.current = frame.current;
         loads.current = 0;
@@ -236,19 +249,38 @@ export function AppFrame({
     port.current?.postMessage({ bb: 1, type: "navigate", path });
   }, [path]);
 
+  const shown = build.n;
   return (
-    <iframe
-      key={build.n}
-      ref={frame}
-      className="app-frame"
-      title={app.name}
-      sandbox={sandbox}
-      src={`/apps/${app.id}${build.path}`}
-      onLoad={(event) => {
-        if (event.currentTarget === retired.current) return;
-        loads.current++;
-        if (loads.current > 1) rebuild();
-      }}
-    />
+    <>
+      <iframe
+        key={build.n}
+        ref={frame}
+        className="app-frame"
+        title={app.name}
+        sandbox={sandbox}
+        src={`/apps/${app.id}${build.path}`}
+        onLoad={(event) => {
+          if (event.currentTarget === retired.current) return;
+          setLoadedBuild(shown);
+          loads.current++;
+          if (loads.current > 1) rebuild();
+        }}
+      />
+      {waiting ? (
+        <div className="frame-state" role="status">
+          <Spinner size="sm" aria-hidden="true" />
+          <Text type="body" color="secondary">
+            Cannot reach the workspace. Trying again.
+          </Text>
+        </div>
+      ) : loadedBuild !== build.n ? (
+        <div className="frame-state" data-quiet="">
+          <Spinner size="sm" aria-hidden="true" />
+          <Text type="body" color="secondary">
+            Opening {app.name}
+          </Text>
+        </div>
+      ) : null}
+    </>
   );
 }

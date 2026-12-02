@@ -1,0 +1,10 @@
+{
+  "id": "drawn",
+  "name": "Drawn",
+  "frontend": { "dir": "public" },
+  "icon": "icon.svg",
+  "rail": [
+    { "label": "Search", "icon": "rail/search.svg", "path": "/search" },
+    { "label": "Settings", "icon": "rail/settings.svg", "path": "/settings" }
+  ]
+}

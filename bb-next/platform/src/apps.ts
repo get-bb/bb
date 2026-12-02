@@ -54,9 +54,25 @@ export interface App {
   readonly backend: { readonly start: string } | undefined;
   /** The absolute folder of the frontend's files. */
   readonly frontend: string | undefined;
+  /** The absolute path of the app's icon, an SVG file in its folder, drawn in the shell's rail. */
+  readonly icon: string | undefined;
+  /** Places inside the app the shell's rail offers while the app is open. */
+  readonly rail: ReadonlyArray<RailEntry>;
   readonly api: Catalog | undefined;
   readonly uses: ReadonlyArray<string>;
 }
+
+/** A place inside an app, in the shell's rail while the app is open. */
+export interface RailEntry {
+  readonly label: string;
+  /** The absolute path of its icon, an SVG file in the app's folder. */
+  readonly icon: string;
+  /** Where in the app it goes, as the frame's own paths: starts with `/`. */
+  readonly path: string;
+}
+
+/** How many entries of its own an app may put in the rail. */
+export const railLimit = 4;
 
 export interface AppsShape {
   readonly all: ReadonlyArray<App>;
@@ -221,6 +237,48 @@ const checkManifest = (
   }
   if (backend === undefined && frontend === undefined)
     throw bad("an app needs a backend, a frontend, or both.");
+  /** The absolute path of an SVG file inside the app's folder, links resolved, or undefined. */
+  const svgFile = (path: unknown) => {
+    const file = typeof path === "string" ? resolve(dir, path) : undefined;
+    if (file === undefined || !file.toLowerCase().endsWith(".svg")) return undefined;
+    try {
+      const real = realpathSync(file);
+      return isInside(realDir, real) && statSync(real).isFile() ? file : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  let icon: string | undefined;
+  if (m["icon"] !== undefined) {
+    icon = svgFile(m["icon"]);
+    if (icon === undefined) {
+      throw bad(`"icon" must be the path of an SVG file inside the app's folder.`);
+    }
+  }
+  const railEntries = m["rail"] ?? [];
+  if (!Array.isArray(railEntries) || (railEntries.length > 0 && frontend === undefined)) {
+    throw bad(`"rail" must be a list of entries, and needs a frontend.`);
+  }
+  if (railEntries.length > railLimit) {
+    throw bad(`"rail" may list at most ${railLimit} entries.`);
+  }
+  const rail = railEntries.map((entry, n): RailEntry => {
+    const file = isObject(entry) ? svgFile(entry["icon"]) : undefined;
+    if (
+      !isObject(entry) ||
+      typeof entry["label"] !== "string" ||
+      entry["label"].trim() === "" ||
+      entry["label"].length > 40 ||
+      typeof entry["path"] !== "string" ||
+      !entry["path"].startsWith("/") ||
+      file === undefined
+    ) {
+      throw bad(
+        `rail[${n}] must be { "label": "<a name, 40 characters at most>", "icon": "<an SVG file inside the app's folder>", "path": "/<a path in the app>" }.`,
+      );
+    }
+    return { label: entry["label"], icon: file, path: entry["path"] };
+  });
   if (m["api"] !== undefined && (typeof m["api"] !== "string" || backend === undefined)) {
     throw bad(`"api" must be the path of a catalog, and needs a backend.`);
   }
@@ -228,7 +286,17 @@ const checkManifest = (
   if (!Array.isArray(uses) || !uses.every((u) => typeof u === "string" && apiName.test(u))) {
     throw bad(`"uses" must be a list of API names like "app.bb.hello".`);
   }
-  return { id: m["id"], name: m["name"], dir, realDir, backend, frontend, uses: uses as string[] };
+  return {
+    id: m["id"],
+    name: m["name"],
+    dir,
+    realDir,
+    backend,
+    frontend,
+    icon,
+    rail,
+    uses: uses as string[],
+  };
 };
 
 const checkCatalog = (c: Record<string, unknown>, bad: (p: string) => Bad): Catalog => {

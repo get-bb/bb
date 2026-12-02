@@ -19,6 +19,17 @@ export type SignUp =
 export interface AppInfo {
   id: string;
   name: string;
+  /** Where to fetch the app's icon, an SVG file of the app's, when it has one. */
+  icon?: string;
+  /** Places inside the app, for the rail while the app is open. */
+  rail?: RailEntry[];
+}
+export interface RailEntry {
+  label: string;
+  /** Where to fetch its icon, an SVG file of the app's. */
+  icon: string;
+  /** Where in the app it goes. */
+  path: string;
 }
 export interface FrameToken {
   token: string;

@@ -1,6 +1,6 @@
 /**
  * Files: each app's frontend under `/apps/<app-id>/`, served as docs/protocol/4-frames.md says,
- * and the shell's own page for every other path.
+ * each app's icons at `/icons/<app-id>` and `/icons/<app-id>/<n>`, and the shell's own page for every other path.
  *
  * Every answer carries the sandbox header, so the browser gives anything it renders an opaque
  * origin, whatever its type (an SVG with a script, say); every file
@@ -82,21 +82,47 @@ export const AppFiles = HttpRouter.use((router) =>
           realFileInside(app.realDir, join(app.frontend, ...segments)) ??
           realFileInside(app.realDir, join(app.frontend, "index.html"));
         if (file === undefined) return noFile();
-        return HttpServerResponse.uint8Array(readFileSync(file), {
-          contentType: types[extname(file)] ?? "application/octet-stream",
-          headers: {
-            "access-control-allow-origin": "*",
-            "cache-control": "no-cache",
-            "x-content-type-options": "nosniff",
-            // On every answer, whatever its type: an SVG or any other document the browser
-            // renders must get an opaque origin too, not the platform's.
-            "content-security-policy": sandbox,
-          },
-        });
+        return appFile(file);
       }),
     );
+    // An app's icon (docs/protocol/1-manifest.md), drawn by the shell's rail as an image: an
+    // app's file like any other, with the same headers.
+    // An app's rail entries' icons are at /icons/<app-id>/<n>, n counting from 0.
+    const icon = (id: string, entry: string | undefined) =>
+      Effect.sync(() => {
+        const app = apps.byId(id);
+        const path =
+          entry === undefined
+            ? app?.icon
+            : /^(0|[1-9][0-9]*)$/.test(entry)
+              ? app?.rail[Number(entry)]?.icon
+              : undefined;
+        const file =
+          app === undefined || path === undefined ? undefined : realFileInside(app.realDir, path);
+        return file === undefined ? refusal(notFound("There is no such icon.")) : appFile(file);
+      });
+    const parts = (url: string) => url.split("?")[0]!.split("/").slice(2);
+    yield* router.add("GET", "/icons/:id", (request) => icon(parts(request.url)[0]!, undefined));
+    yield* router.add("GET", "/icons/:id/:entry", (request) => {
+      const [id, entry] = parts(request.url);
+      return icon(id!, entry);
+    });
   }),
 );
+
+/** One of an app's files, as every app file is answered. */
+const appFile = (file: string) =>
+  HttpServerResponse.uint8Array(readFileSync(file), {
+    contentType: types[extname(file)] ?? "application/octet-stream",
+    headers: {
+      "access-control-allow-origin": "*",
+      "cache-control": "no-cache",
+      "x-content-type-options": "nosniff",
+      // On every answer, whatever its type: an SVG or any other document the browser
+      // renders must get an opaque origin too, not the platform's.
+      "content-security-policy": sandbox,
+    },
+  });
 
 /**
  * The shell's built page and its assets, with index.html for any other page. The shell's HTML

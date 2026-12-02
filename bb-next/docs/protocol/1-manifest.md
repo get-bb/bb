@@ -25,8 +25,46 @@ language. `app-kit` writes the catalog for apps in TypeScript.
 | `frontend.dir` | Optional. A folder of static files with an `index.html`. |
 | `api` | Optional, needs a backend. The path of the catalog of the one API this backend serves. |
 | `uses` | The names of the APIs this app's frontend and backend may call. An app that serves an API may always call it; it is listed here for clarity. |
+| `icon` | Optional. The path of an SVG file inside the app's folder: the app's entry in the shell's rail. |
+| `rail` | Optional, needs a frontend. Up to four places inside the app for the shell's rail: see below. |
 
 An app needs a backend, a frontend, or both.
+
+### The rail: `icon` and `rail`
+
+The shell's rail, at the left of a wide screen and in a row at the foot of a phone's, has an entry
+for each app with a frontend. Its icon is the app's `icon`, drawn at 16 pixels; with none, the
+first letter of the app's name on a neutral tile. The entry's name, shown as its tooltip, is the
+app's `name`.
+
+While an app is open, the rail also has the app's own entries, in its bottom group above Members:
+places inside the app a person goes to often, as Do Code's rail has Search and Settings.
+
+```json
+"icon": "icon.svg",
+"rail": [
+  { "label": "Search", "icon": "rail/search.svg", "path": "/search" },
+  { "label": "Settings", "icon": "rail/settings.svg", "path": "/settings" }
+]
+```
+
+- **`label`** is the entry's name and tooltip, 40 characters at most. **`icon`** is the path of an
+  SVG file inside the app's folder. **`path`** is a path inside the app, starting with `/`, as the
+  frame's own `navigate` messages have it (page 4).
+- Choosing one is a move inside the app: the shell's address becomes `/a/<app-id><path>`, and the
+  shell sends the frame `navigate` with that path, as it does for Back and Forward. The app does
+  the rest. An entry does nothing else: it carries no count and runs no action.
+- An entry is shown as open while the app's path is its `path` or under it (`/settings/account`
+  for `/settings`). The app's own entry is shown as open only while none of its places is.
+- At most four entries. A manifest with more, or with an entry that is not as above, is refused
+  with a sentence, as any other mistake in it is.
+
+Every icon is the app's file, never the platform's: the platform serves the app's icon at
+`/icons/<app-id>` and its entries' at `/icons/<app-id>/<n>` (n counting from 0), with the headers
+every file of the app gets (page 4), and the shell draws each as an image (`<img>`), never placed
+in its own page. So an icon cannot take the colour of the text around it: draw it in a colour
+that reads on both light and dark, or style it for each with `@media (prefers-color-scheme:
+dark)` inside the SVG, as `platform/test/fixtures/apps/drawn` does.
 
 ## The catalog
 

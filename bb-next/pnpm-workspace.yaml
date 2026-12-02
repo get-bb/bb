@@ -5,5 +5,7 @@ packages:
   - apps/*
   - package
 # pi-ai brings @google/genai, which brings protobufjs; its install script only prints a notice.
+# Astryx's core (the shell's components) only prints a nudge to run its setup tool.
 allowBuilds:
+  "@astryxdesign/core": false
   protobufjs: false

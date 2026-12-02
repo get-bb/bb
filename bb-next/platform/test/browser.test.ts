@@ -33,6 +33,29 @@ const fillAndSubmit = async (page: Page, name: string, email: string) => {
 const rail = (page: Page, name: string) =>
   page.getByRole("navigation", { name: "Apps" }).getByRole("link", { name, exact: true });
 
+/** The account's entry in the rail, which is named for the person signed in and their role. */
+const signedInAs = (page: Page, who: string) =>
+  page.getByRole("button", { name: who, exact: true }).waitFor();
+
+const signIn = async (page: Page, email: string) => {
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill("correct horse");
+  await page.getByRole("button", { name: "Sign in" }).click();
+};
+
+/** The rail's entries in order, by name, and which of them is marked as open. */
+const entries = (page: Page) =>
+  page
+    .getByRole("navigation", { name: "Apps" })
+    .locator("a, button")
+    .evaluateAll((all) =>
+      all.map((entry) => ({
+        name: entry.getAttribute("aria-label"),
+        open: entry.getAttribute("aria-current") === "page",
+      })),
+    );
+const appNames = ["Drawn", "Hello", "Hopper", "Leaver", "Pictures", "Spy"];
+
 /** Another site, for frames to try to reach: it counts the requests it gets. */
 const elsewherePort = portBase + 58;
 
@@ -47,7 +70,7 @@ for (const engine of engines) {
       platform = await startPlatform({
         apps: appsDir(
           helloApp,
-          ...["leaver", "pictures", "hopper", "spy"].map((name) => fixture("apps", name)),
+          ...["leaver", "pictures", "hopper", "spy", "drawn"].map((name) => fixture("apps", name)),
         ),
       });
       await platform.waitFor(/\[hello\] ready/);
@@ -64,7 +87,7 @@ for (const engine of engines) {
       await ada.goto(`${platform.url}/setup/${platform.setupToken}`);
       await ada.getByRole("heading", { name: "Create the owner account" }).waitFor();
       await fillAndSubmit(ada, "Ada", "ada@example.com");
-      await ada.getByText("Ada (owner)").waitFor();
+      await signedInAs(ada, "Ada (owner)");
 
       await rail(ada, "Hello").click();
       expect(new URL(ada.url()).pathname).toBe("/a/hello/");
@@ -105,7 +128,7 @@ for (const engine of engines) {
       await bea.goto(link);
       await bea.getByRole("heading", { name: "Join Ada's workspace" }).waitFor();
       await fillAndSubmit(bea, "Bea", "bea@example.com");
-      await bea.getByText("Bea (member)").waitFor();
+      await signedInAs(bea, "Bea (member)");
       await rail(bea, "Hello").click();
       const beaFrame = bea.frameLocator("iframe.app-frame");
       await beaFrame.getByText("You are Bea (member).").waitFor();
@@ -183,14 +206,14 @@ for (const engine of engines) {
       const owner = await (await browser.newContext()).newPage();
       await owner.goto(`${own.url}/setup/${own.setupToken}`);
       await fillAndSubmit(owner, "Ada", "ada@example.com");
-      await owner.getByText("Ada (owner)").waitFor();
+      await signedInAs(owner, "Ada (owner)");
       await rail(owner, "Members").click();
       await owner.getByRole("button", { name: "Create an invitation link" }).click();
       const link = await owner.getByLabel("Invitation link").inputValue();
       const member = await (await browser.newContext()).newPage();
       await member.goto(link);
       await fillAndSubmit(member, "Bea", "bea@example.com");
-      await member.getByText("Bea (member)").waitFor();
+      await signedInAs(member, "Bea (member)");
       await rail(owner, "Hello").click();
       await rail(member, "Hello").click();
       const ownerFrame = owner.frameLocator("iframe.app-frame");
@@ -238,7 +261,7 @@ for (const engine of engines) {
       try {
         await page.goto(`${own.url}/setup/${own.setupToken}`);
         await fillAndSubmit(page, "Ada", "ada@example.com");
-        await page.getByText("Ada (owner)").waitFor();
+        await signedInAs(page, "Ada (owner)");
         await rail(page, "Hello").waitFor();
         await page.evaluate(() => Object.assign(window, { notReloaded: true }));
 
@@ -292,7 +315,151 @@ for (const engine of engines) {
       await tab.close();
     });
 
-    test("the shell at phone width puts its rail across the top, and follows a dark system", async () => {
+    test("the rail: an entry per app, then Members and the account; the open one is marked; no counts", async () => {
+      const page = await ada.context().newPage();
+      await page.goto(`${platform.url}/a/hello/`);
+      await page.frameLocator("iframe.app-frame").locator("#greeting").waitFor();
+      expect(await entries(page)).toEqual([
+        ...appNames.map((name) => ({ name, open: name === "Hello" })),
+        { name: "Members", open: false },
+        { name: "Ada (owner)", open: false },
+      ]);
+      // At the far left, narrow, with the app's sheet beside it.
+      const nav = (await page.getByRole("navigation", { name: "Apps" }).boundingBox())!;
+      const sheet = (await page.locator(".sheet").boundingBox())!;
+      expect(nav.x).toBe(0);
+      expect(nav.width).toBeLessThan(60);
+      expect(sheet.x).toBeGreaterThanOrEqual(nav.x + nav.width);
+      // Each entry's name is its tooltip.
+      await rail(page, "Pictures").hover();
+      await page.getByRole("tooltip", { name: "Pictures" }).waitFor();
+      await rail(page, "Members").click();
+      await page.getByRole("heading", { name: "Members" }).waitFor();
+      expect(new URL(page.url()).pathname).toBe("/");
+      expect((await entries(page)).filter((entry) => entry.open)).toEqual([
+        { name: "Members", open: true },
+      ]);
+      // No counts and no badges: an entry is its icon and nothing else.
+      const nav_ = page.getByRole("navigation", { name: "Apps" });
+      expect(await nav_.innerText()).not.toMatch(/\d/);
+      expect(await nav_.locator("[data-rail-count], [class*=badge]").count()).toBe(0);
+      await page.close();
+    });
+
+    test("an app's icon is its own file drawn as an image; with none, the first letter of its name", async () => {
+      const page = await ada.context().newPage();
+      await page.goto(`${platform.url}/`);
+      const icon = rail(page, "Drawn").locator("img");
+      expect(await icon.getAttribute("src")).toBe("/icons/drawn");
+      await expect
+        .poll(() =>
+          icon.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth),
+        )
+        .toBeGreaterThan(0);
+      // The app's file is never put into the shell's document.
+      expect(await page.locator("nav svg path[d^='M4 20']").count()).toBe(0);
+      expect(await rail(page, "Hello").locator("img").count()).toBe(0);
+      expect((await rail(page, "Hello").innerText()).trim()).toBe("H");
+      await page.close();
+    });
+
+    test("an open app's own entries: in the rail's foot while it is open, going to its places", async () => {
+      const page = await ada.context().newPage();
+      await page.goto(`${platform.url}/a/drawn/`);
+      const frame = page.frameLocator("iframe.app-frame");
+      await frame.getByText("Drawn at /", { exact: true }).waitFor();
+      expect(await entries(page)).toEqual([
+        ...appNames.map((name) => ({ name, open: name === "Drawn" })),
+        { name: "Search", open: false },
+        { name: "Settings", open: false },
+        { name: "Members", open: false },
+        { name: "Ada (owner)", open: false },
+      ]);
+      // Its icon is the app's file, as an image, like the app's own.
+      const icon = rail(page, "Settings").locator("img");
+      expect(await icon.getAttribute("src")).toBe("/icons/drawn/1");
+      await expect
+        .poll(() =>
+          icon.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth),
+        )
+        .toBeGreaterThan(0);
+      // Choosing one is a move inside the app: the address changes and the frame is told.
+      await rail(page, "Settings").click();
+      await expect.poll(() => new URL(page.url()).pathname).toBe("/a/drawn/settings");
+      await frame.getByText("Drawn at /settings", { exact: true }).waitFor();
+      expect((await entries(page)).filter((entry) => entry.open)).toEqual([
+        { name: "Settings", open: true },
+      ]);
+      await page.goBack();
+      await expect.poll(() => new URL(page.url()).pathname).toBe("/a/drawn/");
+      await frame.getByText("Drawn at /", { exact: true }).waitFor();
+      expect((await entries(page)).filter((entry) => entry.open)).toEqual([
+        { name: "Drawn", open: true },
+      ]);
+      // Another app open: the entries are gone.
+      await rail(page, "Hello").click();
+      await page.frameLocator("iframe.app-frame").locator("#greeting").waitFor();
+      expect(await rail(page, "Settings").count()).toBe(0);
+      await page.close();
+    });
+
+    test("the account menu says who is signed in, and Sign out signs out", async () => {
+      const page = await (await browser.newContext()).newPage();
+      await page.goto(`${platform.url}/`);
+      await signIn(page, "ada@example.com");
+      await page.getByRole("button", { name: "Ada (owner)", exact: true }).click();
+      const head = page.locator(".account-head");
+      await head.getByText("ada@example.com", { exact: true }).waitFor();
+      await head.getByText("Owner of Ada's workspace", { exact: true }).waitFor();
+      await page.getByRole("menuitem", { name: "Sign out" }).click();
+      await page.getByRole("heading", { name: "Sign in" }).waitFor();
+      // Signed out for good: a reload is the sign-in page.
+      await page.reload();
+      await page.getByRole("heading", { name: "Sign in" }).waitFor();
+      await page.context().close();
+    });
+
+    test("the rail by keyboard: Tab reaches each entry with its focus shown, Enter opens it", async () => {
+      const page = await ada.context().newPage();
+      await page.goto(`${platform.url}/`);
+      await page.getByRole("heading", { name: "Members" }).waitFor();
+      const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+      const tabTo = async (name: string) => {
+        for (let i = 0; i < 30 && (await focused()) !== name; i++) await page.keyboard.press("Tab");
+        expect(await focused()).toBe(name);
+      };
+      // The focus is drawn: a ring, as an outline or a shadow.
+      const ringed = () =>
+        page.evaluate(() => {
+          const entry = document.activeElement!;
+          const style = getComputedStyle(entry);
+          return (
+            entry.matches(":focus-visible") &&
+            ((style.outlineStyle !== "none" && style.outlineWidth !== "0px") ||
+              style.boxShadow !== "none")
+          );
+        });
+      // Where the first Tab of a new page lands differs between engines; going round reaches it.
+      await tabTo("Drawn");
+      expect(await ringed()).toBe(true);
+      await tabTo("Hello");
+      expect(await ringed()).toBe(true);
+      await page.keyboard.press("Enter");
+      await expect.poll(() => new URL(page.url()).pathname).toBe("/a/hello/");
+      expect(await rail(page, "Hello").getAttribute("aria-current")).toBe("page");
+      await tabTo("Members");
+      await page.keyboard.press("Enter");
+      await expect.poll(() => new URL(page.url()).pathname).toBe("/");
+      await tabTo("Ada (owner)");
+      expect(await ringed()).toBe(true);
+      await page.keyboard.press("Enter");
+      await page.getByRole("menuitem", { name: "Sign out" }).waitFor();
+      await page.keyboard.press("Escape");
+      await page.getByRole("menuitem", { name: "Sign out" }).waitFor({ state: "hidden" });
+      await page.close();
+    });
+
+    test("at phone width there is no rail: its entries are a row at the foot, and it follows a dark system", async () => {
       const page = await (
         await browser.newContext({ viewport: { width: 390, height: 800 }, colorScheme: "dark" })
       ).newPage();
@@ -302,17 +469,26 @@ for (const engine of engines) {
       const background = await page.evaluate(
         () => getComputedStyle(document.documentElement).backgroundColor,
       );
-      expect(background).toBe("rgb(22, 22, 22)");
-      await page.getByLabel("Email").fill("ada@example.com");
-      await page.getByLabel("Password").fill("correct horse");
-      await page.getByRole("button", { name: "Sign in" }).click();
-      const rail = page.getByRole("navigation", { name: "Apps" });
-      await rail.waitFor();
-      const box = (await rail.boundingBox())!;
-      const main = (await page.locator(".shell main").boundingBox())!;
+      expect(background).toBe("rgb(27, 27, 27)");
+      await signIn(page, "ada@example.com");
+      const bar = page.getByRole("navigation", { name: "Apps" });
+      await bar.waitFor();
+      // The same entries, in a row across the foot of the screen, under the page.
+      expect((await entries(page)).map((entry) => entry.name)).toEqual([
+        ...appNames,
+        "Members",
+        "Ada (owner)",
+      ]);
+      const box = (await bar.boundingBox())!;
+      const sheet = (await page.locator(".sheet").boundingBox())!;
       expect(box.width).toBeGreaterThan(380);
-      expect(main.y).toBeGreaterThanOrEqual(box.y + box.height - 1);
-      expect(main.width).toBeGreaterThan(380);
+      expect(box.y + box.height).toBeGreaterThan(799);
+      expect(box.height).toBeLessThan(80);
+      expect(sheet.y + sheet.height).toBeLessThanOrEqual(box.y + 1);
+      expect(sheet.width).toBeGreaterThan(380);
+      await rail(page, "Hello").click();
+      await page.frameLocator("iframe.app-frame").locator("#greeting").waitFor();
+      expect(await rail(page, "Hello").getAttribute("aria-current")).toBe("page");
       await page.context().close();
     });
 
@@ -325,13 +501,13 @@ for (const engine of engines) {
       await ada.getByRole("button", { name: "Remove Bea" }).click();
       await bea.getByRole("heading", { name: "Sign in" }).waitFor({ timeout: 5000 });
       expect(said).toContain("hello: connection signed-out");
-      // Told why, once: a reload is an ordinary sign-in page.
-      expect(await bea.getByRole("status").textContent()).toBe(
-        "You were removed from Ada's workspace.",
-      );
+      // Told why, once: a reload is an ordinary sign-in page. (A button has an empty status of
+      // its own, for saying it is busy: the notice is the status with words in it.)
+      const notice = () => bea.getByRole("status").filter({ hasText: /\S/ });
+      expect(await notice().textContent()).toBe("You were removed from Ada's workspace.");
       await bea.reload();
       await bea.getByRole("heading", { name: "Sign in" }).waitFor();
-      expect(await bea.getByRole("status").count()).toBe(0);
+      expect(await notice().count()).toBe(0);
     });
 
     test("a frame cannot be taken to another site", async () => {

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Drawn</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, sans-serif;
+      }
+      body {
+        margin: 0;
+        padding: 3rem 2rem;
+        background: light-dark(#ffffff, #242424);
+        color: light-dark(#1b1b1b, #f1f1f1);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Drawn</h1>
+    <p>An app with an icon of its own, and two places of its own in the rail.</p>
+    <p id="where">Opening.</p>
+    <script>
+      // Says ready like any app; shows where it is, from init and from the shell's navigate.
+      const where = document.getElementById("where");
+      const show = (path) => (where.textContent = `Drawn at ${path}`);
+      const channel = new MessageChannel();
+      channel.port1.onmessage = (event) => {
+        if (event.data.type === "init" || event.data.type === "navigate") show(event.data.path);
+      };
+      parent.postMessage({ bb: 1, type: "ready" }, "*", [channel.port2]);
+    </script>
+  </body>
+</html>

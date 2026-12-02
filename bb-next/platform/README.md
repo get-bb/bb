@@ -61,6 +61,7 @@ exit code 1. The same code, built, is in the npm package
 |---|---|
 | `/`, `/a/<app-id>/<path>`, `/setup/<token>`, `/join/<token>` | The shell |
 | `/apps/<app-id>/<path>` | An app's frontend files, sandboxed (page 4) |
+| `/icons/<app-id>`, `/icons/<app-id>/<n>` | An app's icon and its rail entries' icons, served as its files are (page 1) |
 | `/shell/...` | The shell's own calls, with the session cookie, from the shell's origin only |
 | `/api/w/<workspace>/<api>/<operation>` | The router (page 2), with a frame token |
 | `/api/w/<workspace>/catalog/<api>` | An API's catalog |
@@ -87,8 +88,10 @@ exit code 1. The same code, built, is in the npm package
   event connection, raw HTTP and WebSockets), served on Node's own events.
 - `src/http/` every other route: `guard.ts` (host, plain paths, body size) runs first; the
   shell's routes carry their own origin check (`shellRoute` in `common.ts`).
-- `shell/` the shell's page (React, Vite): the rail of apps, the members page, an app's frame and
-  its messages.
+- `shell/` the shell's page (React, Vite, and Astryx with its neutral theme, set up as Do Code's
+  web app has it): the rail after Do Code's (`Rail.tsx`; a row at the foot on a phone), sign-in,
+  the members page, an app's frame and its messages (`AppFrame.tsx`). `test/screenshots.ts` takes
+  pictures of it (`node test/screenshots.ts`, after `pnpm build`).
 - `test/` tests against the real process: sign-in and the guard, the router and backends, app
   loading, and the browser test in Chromium, Firefox and WebKit. `test/fixtures/` holds the
   fixture apps, the Python `whoami` backend among them.

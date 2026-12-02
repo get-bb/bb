@@ -6,7 +6,8 @@
  *   GET    /shell/members                      { members }
  *   POST   /shell/invitations                  owner only: { token, path }
  *   DELETE /shell/members/<id>                 owner only
- *   GET    /shell/apps                         { apps }: the apps with a frontend
+ *   GET    /shell/apps                         { apps }: the apps with a frontend, each
+ *                                               { id, name, icon?, rail? } (icons: where to fetch them)
  *   POST   /shell/token  { app }               { token, expiresAt, workspaces } for that app's frame
  */
 import { Effect } from "effect";
@@ -136,7 +137,20 @@ export const ShellRoutes = HttpRouter.use((router) =>
       Effect.succeed({
         apps: apps.all
           .filter((app) => app.frontend !== undefined)
-          .map((app) => ({ id: app.id, name: app.name })),
+          .map((app) => ({
+            id: app.id,
+            name: app.name,
+            ...(app.icon === undefined ? {} : { icon: `/icons/${app.id}` }),
+            ...(app.rail.length === 0
+              ? {}
+              : {
+                  rail: app.rail.map((entry, n) => ({
+                    label: entry.label,
+                    icon: `/icons/${app.id}/${n}`,
+                    path: entry.path,
+                  })),
+                }),
+          })),
       }),
     );
 

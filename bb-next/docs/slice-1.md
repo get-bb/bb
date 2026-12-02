@@ -76,7 +76,7 @@ case.
 | Kinds beyond one, standing agents, sub-agents | None. |
 | Roles beyond owner and member, groups, grants per app | Every member may use every app. Operations name a permission; Agents has two, `read` and `write`. |
 | Sign-in providers, password reset, email | Email and password only. |
-| Phone and desktop shells | The shell is a web page; below 700 px wide its rail runs across the top. |
+| Phone and desktop shells | The shell is a web page; below 768 px wide its rail is a row at the foot of the screen. |
 | Running it for others | It listens on `127.0.0.1`. An address in front of it (a tailnet name, a tunnel) is the person's to set up, with `BB_NEXT_URL` and `BB_NEXT_HOSTS`. |
 
 ## How it is built

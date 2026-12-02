@@ -362,6 +362,9 @@ for (const engine of engines) {
             const signal = init?.signal
               ? AbortSignal.any([init.signal, firstStream.signal])
               : firstStream.signal;
+            // WebKit may collect a signal made by AbortSignal.any while the fetch is open, and
+            // then the cut never reaches the stream: it is kept here.
+            (window as unknown as { cutSignal: AbortSignal }).cutSignal = signal;
             return fetchReal(url, { ...init, signal });
           };
         });
@@ -797,7 +800,7 @@ for (const engine of engines) {
       }
     });
 
-    test("a phone shows the top rail and keeps the composer reachable in light and dark", async () => {
+    test("a phone shows the rail's row and keeps the composer reachable in light and dark", async () => {
       const title = "On the phone";
       const created = await call("threads.create", { title, requestId: requestId() });
       expect(created.status).toBe(200);
@@ -832,7 +835,8 @@ for (const engine of engines) {
           const nav = (await phone.getByRole("navigation", { name: "Apps" }).boundingBox())!;
           const frame = (await phone.locator("iframe[title=Agents]").boundingBox())!;
           expect(nav.width).toBeGreaterThan(370);
-          expect(nav.y + nav.height).toBeLessThanOrEqual(frame.y + 1);
+          // The shell's entries are a row at the foot of the screen, under the app.
+          expect(frame.y + frame.height).toBeLessThanOrEqual(nav.y + 1);
           expect(
             Math.abs(
               (await rail(phone, "Agents").boundingBox())!.y -
@@ -844,7 +848,7 @@ for (const engine of engines) {
             expect(box.x).toBeGreaterThanOrEqual(0);
             expect(box.x + box.width).toBeLessThanOrEqual(390);
             expect(box.y).toBeGreaterThan(frame.y);
-            expect(box.y + box.height).toBeLessThanOrEqual(844);
+            expect(box.y + box.height).toBeLessThanOrEqual(nav.y);
           }
           expect(
             await phone.locator("html").evaluate((root) => root.scrollWidth <= root.clientWidth),
