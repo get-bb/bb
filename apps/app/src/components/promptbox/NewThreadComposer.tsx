@@ -8,6 +8,7 @@ import {
   type InitialPromptSeed,
 } from "./mentions/initial-prompt-draft";
 import { ProviderRequirementBanner } from "./banner/ProviderRequirementBanner";
+import { getUiLocale } from "@/lib/ui-i18n";
 import { Button } from "@bb/shared-ui/button";
 import { recordTelemetryEvent } from "@/components/onboarding/onboarding-telemetry";
 import { operationFailureReason } from "@/components/onboarding/onboarding-model";
@@ -2225,7 +2226,11 @@ export function NewThreadComposer({
                 />
               ) : setupRequiredProvider === null ? null : (
                 <ProviderRequirementBanner
-                  title={`${setupRequiredProvider.displayName} needs configuration`}
+                  title={
+                    getUiLocale() === "ja"
+                      ? `${setupRequiredProvider.displayName}の設定が必要です`
+                      : `${setupRequiredProvider.displayName} needs configuration`
+                  }
                   description={environmentSetupRequiredReason}
                   action={
                     <Button

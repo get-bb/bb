@@ -7,6 +7,7 @@ import { ResourceIconFrame } from "@bb/shared-ui/resource-list";
 import { PluginIcon } from "@/components/plugin/PluginIcon";
 import { usePreferredTheme } from "@/hooks/useTheme";
 import type { PluginListItem } from "@/hooks/queries/plugin-settings-queries";
+import { getUiLocale, tr, uiLocaleTag } from "@/lib/ui-i18n";
 
 export const UPDATE_ICON_STYLE = {
   color: "color-mix(in oklab, var(--success) 72%, var(--ink))",
@@ -39,13 +40,13 @@ export function pluginInstallCountPresentation(
   if (badge === null) return undefined;
   if (badge.kind === "builtin") {
     return {
-      display: "Built in",
+      display: tr("Built in"),
       accessibleLabel: "Built in",
       tone: "builtin",
     };
   }
   if (badge.kind === "new") {
-    return { display: "New", accessibleLabel: "New", tone: "new" };
+    return { display: tr("New"), accessibleLabel: "New", tone: "new" };
   }
   return countPresentation(badge.installs);
 }
@@ -53,7 +54,10 @@ export function pluginInstallCountPresentation(
 function countPresentation(installs: number): PluginInstallCountPresentation {
   return {
     display: PLUGIN_INSTALL_COUNT_FORMATTER.format(installs),
-    accessibleLabel: `${installs.toLocaleString()} ${installs === 1 ? "install" : "installs"}`,
+    accessibleLabel:
+      getUiLocale() === "ja"
+        ? `${installs.toLocaleString(uiLocaleTag())}件のインストール`
+        : `${installs.toLocaleString(uiLocaleTag())} ${installs === 1 ? "install" : "installs"}`,
     tone: "count",
   };
 }
@@ -248,7 +252,7 @@ export function CatalogEntryIconChip({
 }
 
 export function formatAbsoluteDate(epochMs: number): string {
-  return new Date(epochMs).toLocaleDateString(undefined, {
+  return new Date(epochMs).toLocaleDateString(uiLocaleTag(), {
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -349,8 +353,18 @@ export function RollbackNote({
     >
       <Icon name="RotateCcw" className="mt-0.5 size-3.5 shrink-0" />
       <span>
-        Your plugin data is snapshotted first — if {toVersion} fails to start,
-        bb restores {fromVersion} and its data automatically.
+        {getUiLocale() === "ja" ? (
+          <>
+            プラグインデータは最初にスナップショットされます。{toVersion}
+            の起動に失敗した場合、bbは{fromVersion}
+            とそのデータを自動的に復元します。
+          </>
+        ) : (
+          <>
+            Your plugin data is snapshotted first — if {toVersion} fails to
+            start, bb restores {fromVersion} and its data automatically.
+          </>
+        )}
       </span>
     </div>
   );

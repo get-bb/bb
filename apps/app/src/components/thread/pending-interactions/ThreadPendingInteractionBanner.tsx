@@ -38,6 +38,7 @@ import {
 } from "@/components/thread/timeline/presentation-display";
 import { PluginCompactIconMask } from "@/components/plugin/PluginIcon";
 import { usePluginIconUrl } from "@/lib/plugin-logos";
+import { getUiLocale } from "@/lib/ui-i18n";
 import { cn } from "@bb/shared-ui/lib/utils";
 
 interface ThreadPendingInteractionBannersProps {
@@ -489,7 +490,9 @@ function ToolUseAskCard({ ask }: { ask: PendingInteractionToolUseAsk }) {
         </span>
       </div>
       {ask.headline !== null ? (
-        <p className="mt-1 text-xs text-muted-foreground">Tool: {ask.tool}</p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {getUiLocale() === "ja" ? `ツール：${ask.tool}` : `Tool: ${ask.tool}`}
+        </p>
       ) : null}
       {ask.detail !== null ? (
         <MarkdownPreview

@@ -1,3 +1,4 @@
+import { getUiLocale } from "@/lib/ui-i18n";
 import type { Host } from "@bb/domain";
 import { HOST_DAEMON_PROTOCOL_VERSION } from "@bb/host-daemon-contract/protocol";
 
@@ -29,6 +30,9 @@ export function hostUpdateIsStalled(host: Host, now: number): boolean {
 export function formatHostUpdateStatus(host: Host): string | null {
   if (!hostNeedsUpdate(host)) {
     return null;
+  }
+  if (getUiLocale() === "ja") {
+    return `要更新 · デーモンプロトコル ${host.lastRejectedProtocolVersion} · サーバープロトコル ${HOST_DAEMON_PROTOCOL_VERSION}`;
   }
   return `Needs update · daemon protocol ${host.lastRejectedProtocolVersion} · server protocol ${HOST_DAEMON_PROTOCOL_VERSION}`;
 }

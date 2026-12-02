@@ -15,6 +15,7 @@ import { InstallCliSkillsDialog } from "@/components/settings/InstallCliSkillsDi
 import { useInstallCliSkills } from "@/hooks/mutations/settings-mutations";
 import { selectHosts, useHosts } from "@/hooks/queries/host-queries";
 import { useCliSkillsStatus } from "@/hooks/queries/system-queries";
+import { getUiLocale } from "@/lib/ui-i18n";
 
 const CLI_SKILLS_SETTING_LABEL = "bb CLI skills";
 
@@ -26,6 +27,11 @@ interface CliSkillsSettingsSectionContentProps {
 }
 
 function installDescription(hasConnectedMachine: boolean): string {
+  if (getUiLocale() === "ja") {
+    return hasConnectedMachine
+      ? "~/.agents/skills と ~/.claude/skills にインストールすると、bb外のエージェントもbb CLIを使用できます。"
+      : "マシンを接続すると、~/.agents/skills と ~/.claude/skills にインストールされます。";
+  }
   return hasConnectedMachine
     ? "Install them into ~/.agents/skills and ~/.claude/skills so agents outside bb can use the bb CLI."
     : "Connect a machine to install them into ~/.agents/skills and ~/.claude/skills.";
@@ -38,12 +44,24 @@ export function summarizeMachineStatuses(
   if (known.length === 0) return null;
   const installed = known.filter((status) => status === "installed").length;
   if (installed === known.length) {
+    if (getUiLocale() === "ja") {
+      return known.length > 1
+        ? `${known.length}台のマシンにインストール済み`
+        : "インストール済み";
+    }
     return known.length > 1
       ? `Installed on ${known.length} machines`
       : "Installed";
   }
   if (installed > 0) {
-    return `Installed on ${installed} of ${known.length} machines`;
+    return getUiLocale() === "ja"
+      ? `${known.length}台中${installed}台のマシンにインストール済み`
+      : `Installed on ${installed} of ${known.length} machines`;
+  }
+  if (getUiLocale() === "ja") {
+    return known.some((status) => status === "outdated")
+      ? "最新ではありません"
+      : "未インストール";
   }
   return known.some((status) => status === "outdated")
     ? "Out of date"

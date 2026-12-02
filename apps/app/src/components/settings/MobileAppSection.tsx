@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { SettingsSection } from "@bb/shared-ui/settings-section";
 import { sdk } from "@/lib/sdk";
 import { getNativeShell } from "@/lib/native-shell";
+import { getUiLocale, uiLocaleTag } from "@/lib/ui-i18n";
 
 export function MobileAppSection() {
   const releases = useQuery({
@@ -38,16 +39,32 @@ export function MobileAppSection() {
           bodyClassName="space-y-4"
         >
           <p className="text-sm text-subtle-foreground">
-            Install{" "}
-            <a
-              href="https://apps.apple.com/app/testflight/id899247664"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline underline-offset-2"
-            >
-              TestFlight
-            </a>
-            , then join the bb beta to install the app on your iPhone.
+            {getUiLocale() === "ja" ? (
+              <>
+                <a
+                  href="https://apps.apple.com/app/testflight/id899247664"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline underline-offset-2"
+                >
+                  TestFlight
+                </a>
+                をインストールし、bbベータに参加してiPhoneにアプリをインストールしてください。
+              </>
+            ) : (
+              <>
+                Install{" "}
+                <a
+                  href="https://apps.apple.com/app/testflight/id899247664"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline underline-offset-2"
+                >
+                  TestFlight
+                </a>
+                , then join the bb beta to install the app on your iPhone.
+              </>
+            )}
           </p>
           <a
             href={mobileAppDownloads.ios}
@@ -79,24 +96,43 @@ export function MobileAppSection() {
           {installedAndroid && (
             <div className="space-y-1 text-sm">
               <p>
-                Installed: {installedAndroid.appVersion}
+                {getUiLocale() === "ja" ? "インストール済み：" : "Installed: "}
+                {installedAndroid.appVersion}
                 {installedAndroid.androidVersionCode !== undefined &&
-                  ` (build ${installedAndroid.androidVersionCode})`}
+                  (getUiLocale() === "ja"
+                    ? `（ビルド ${installedAndroid.androidVersionCode}）`
+                    : ` (build ${installedAndroid.androidVersionCode})`)}
               </p>
               <p role="status">
-                {installedAndroid.androidVersionCode === undefined
-                  ? "This app does not report its build number. Download the latest APK to check for updates."
-                  : releases.isPending
-                    ? "Checking for updates…"
-                    : !android
-                      ? "Unable to check for updates. You can still download the latest APK."
-                      : installedAndroid.androidVersionCode <
-                          android.versionCode
-                        ? "Update available"
-                        : installedAndroid.androidVersionCode ===
-                            android.versionCode
-                          ? "You’re up to date"
-                          : "You’re running a newer build than the latest published release"}
+                {(() => {
+                  const ja = getUiLocale() === "ja";
+                  if (installedAndroid.androidVersionCode === undefined) {
+                    return ja
+                      ? "このアプリはビルド番号を報告しません。最新のAPKをダウンロードして更新を確認してください。"
+                      : "This app does not report its build number. Download the latest APK to check for updates.";
+                  }
+                  if (releases.isPending) {
+                    return ja ? "更新を確認中…" : "Checking for updates…";
+                  }
+                  if (!android) {
+                    return ja
+                      ? "更新を確認できません。最新のAPKは引き続きダウンロードできます。"
+                      : "Unable to check for updates. You can still download the latest APK.";
+                  }
+                  if (
+                    installedAndroid.androidVersionCode < android.versionCode
+                  ) {
+                    return ja ? "更新があります" : "Update available";
+                  }
+                  if (
+                    installedAndroid.androidVersionCode === android.versionCode
+                  ) {
+                    return ja ? "最新の状態です" : "You’re up to date";
+                  }
+                  return ja
+                    ? "公開済みの最新リリースより新しいビルドを実行しています"
+                    : "You’re running a newer build than the latest published release";
+                })()}
               </p>
             </div>
           )}
@@ -104,16 +140,22 @@ export function MobileAppSection() {
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
               <dt className="text-subtle-foreground">Version</dt>
               <dd>
-                {android.version} (build {android.versionCode})
+                {android.version}
+                {getUiLocale() === "ja" ? "（ビルド " : " (build "}
+                {android.versionCode}
+                {getUiLocale() === "ja" ? "）" : ")"}
               </dd>
               <dt className="text-subtle-foreground">Updated</dt>
               <dd>
                 <time dateTime={android.updatedAt}>
-                  {new Date(android.updatedAt).toLocaleDateString(undefined, {
-                    year: "numeric",
-                    month: "short",
-                    day: "numeric",
-                  })}
+                  {new Date(android.updatedAt).toLocaleDateString(
+                    uiLocaleTag(),
+                    {
+                      year: "numeric",
+                      month: "short",
+                      day: "numeric",
+                    },
+                  )}
                 </time>
               </dd>
               <dt className="text-subtle-foreground">Download size</dt>

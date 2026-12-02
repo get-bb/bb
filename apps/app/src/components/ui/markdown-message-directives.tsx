@@ -1,3 +1,4 @@
+import { getUiLocale } from "@/lib/ui-i18n";
 import { createContext, memo, useContext, type ReactNode } from "react";
 import type { Nodes, Paragraph, Parent, RootContent } from "mdast";
 import type {} from "mdast-util-to-hast";
@@ -462,10 +463,16 @@ function ContestedMessageDirective({
           </DropdownMenuTrigger>
           <DropdownMenuContent
             align="end"
-            mobileTitle={`Show ${directive} with`}
+            mobileTitle={
+              getUiLocale() === "ja"
+                ? `${directive}の表示方法`
+                : `Show ${directive} with`
+            }
           >
             <DropdownMenuLabel className="font-normal text-subtle-foreground">
-              Always show {directive} with
+              {getUiLocale() === "ja"
+                ? `${directive}を常に次で表示：`
+                : `Always show ${directive} with`}
             </DropdownMenuLabel>
             {mount.pluginIds.map((pluginId) => (
               <DropdownMenuItem

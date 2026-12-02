@@ -1,5 +1,6 @@
 import type { InstalledPlugin } from "@bb/server-contract";
 import { arePluginSettingsAvailable } from "@/lib/plugin-settings-availability";
+import { tr } from "@/lib/ui-i18n";
 
 export interface PluginSettingsCandidate {
   enabled: boolean;
@@ -41,7 +42,7 @@ export function buildPluginSettingsEntries(
     .map((plugin) => ({
       hasSettingsForm: plugin.hasSettings && arePluginSettingsAvailable(plugin),
       id: plugin.id,
-      label: plugin.name ?? plugin.id,
+      label: tr(plugin.name ?? plugin.id),
       icon: plugin.icon,
     }))
     .sort((left, right) => left.label.localeCompare(right.label));

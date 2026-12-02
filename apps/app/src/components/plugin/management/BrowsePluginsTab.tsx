@@ -1,3 +1,4 @@
+import { uiLocaleTag } from "@/lib/ui-i18n";
 import type { PluginCatalogSearchEntry } from "@/hooks/queries/plugin-catalog-queries";
 import { usePluginCollectionParams } from "./usePluginCollectionParams";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -227,7 +228,7 @@ export function BrowsePluginsTab({
                   {selectedShelf.label}
                 </span>{" "}
                 <span className="rounded-md bg-muted px-2 py-1 text-2xs font-medium tabular-nums text-subtle-foreground">
-                  {selectedShelf.entries.length.toLocaleString()}{" "}
+                  {selectedShelf.entries.length.toLocaleString(uiLocaleTag())}{" "}
                   {selectedShelf.entries.length === 1 ? "plugin" : "plugins"}
                 </span>
               </h1>

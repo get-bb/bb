@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@bb/shared-ui/dialog";
 import { formatChildThreadCount } from "@/lib/child-thread-copy";
+import { getUiLocale } from "@/lib/ui-i18n";
 
 export interface ThreadArchiveDialogTarget {
   threads: readonly Thread[];
@@ -90,16 +91,37 @@ export function ThreadArchiveDialogContent<
     >
       <DialogHeader>
         <DialogTitle>
-          {single ? "Archive thread?" : `Archive ${threads.length} threads?`}
+          {getUiLocale() === "ja"
+            ? single
+              ? "スレッドをアーカイブしますか？"
+              : `スレッド${threads.length}件をアーカイブしますか？`
+            : single
+              ? "Archive thread?"
+              : `Archive ${threads.length} threads?`}
         </DialogTitle>
         <DialogDescription>
-          {stopsRunningWork ? "This will stop current work. " : null}
-          {single ? "Its" : "Their"}{" "}
-          <span className="font-semibold">
-            {formatChildThreadCount(childThreadCount)}
-          </span>{" "}
-          will be archived too. Archived threads stay available and can be
-          unarchived.
+          {getUiLocale() === "ja" ? (
+            <>
+              {stopsRunningWork ? "実行中の作業が停止します。" : null}
+              {childThreadCount > 0 ? (
+                <>
+                  {formatChildThreadCount(childThreadCount)}
+                  もアーカイブされます。
+                </>
+              ) : null}
+              アーカイブしたスレッドは引き続き利用でき、アーカイブを解除できます。
+            </>
+          ) : (
+            <>
+              {stopsRunningWork ? "This will stop current work. " : null}
+              {single ? "Its" : "Their"}{" "}
+              <span className="font-semibold">
+                {formatChildThreadCount(childThreadCount)}
+              </span>{" "}
+              will be archived too. Archived threads stay available and can be
+              unarchived.
+            </>
+          )}
         </DialogDescription>
       </DialogHeader>
       <DialogFooter>

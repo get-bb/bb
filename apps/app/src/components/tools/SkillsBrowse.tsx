@@ -1,3 +1,4 @@
+import { getUiLocale } from "@/lib/ui-i18n";
 import { useState, type ReactNode } from "react";
 import type { SkillSummary } from "@bb/server-contract";
 import { ResourceInfiniteScrollSentinel } from "@bb/shared-ui/resource-pagination";
@@ -113,10 +114,20 @@ function RegistrySkillSourceItemSkeleton({ skillName }: { skillName: string }) {
   return (
     <div
       role="status"
-      aria-label={`Loading ${skillName}`}
+      aria-label={
+        getUiLocale() === "ja"
+          ? `${skillName}を読み込み中`
+          : `Loading ${skillName}`
+      }
       className="grid min-h-28 w-full grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_1fr_auto] gap-2 rounded-lg border border-border bg-card p-3"
     >
-      <span className="sr-only">Loading {skillName}</span>
+      <span className="sr-only">
+        {getUiLocale() === "ja" ? (
+          <>{skillName}を読み込み中</>
+        ) : (
+          <>Loading {skillName}</>
+        )}
+      </span>
       <Skeleton className="h-3.5 w-32 max-w-full self-center" />
       <Skeleton className="size-7 rounded-md" />
       <span className="col-span-2 row-start-2 space-y-1.5 self-center">

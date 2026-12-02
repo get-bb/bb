@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useAtom, useAtomValue } from "jotai";
 import { Link } from "react-router-dom";
 import type { ProviderInfo } from "@bb/domain";
+import { getUiLocale } from "@/lib/ui-i18n";
 import { Button } from "@bb/shared-ui/button";
 import {
   HoverCard,
@@ -431,7 +432,9 @@ function SidebarBbUpdateSection({
         </span>
         {bb.currentVersion === null || bb.version === null ? null : (
           <span className="truncate font-mono text-muted-foreground">
-            from {bb.currentVersion}
+            {getUiLocale() === "ja"
+              ? `変更元：${bb.currentVersion}`
+              : `from ${bb.currentVersion}`}
           </span>
         )}
       </div>

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { BbDesktopBrowserApi } from "@bb/desktop-contract";
 import {
-  DESKTOP_BROWSER_IMPORT_FAILURE_COPY,
   isRetryableDesktopBrowserImportReason,
   type DesktopBrowserImportOutcome,
   type DesktopBrowserImportSource,
@@ -17,9 +16,11 @@ import {
 } from "@bb/shared-ui/dialog";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { BrowserSourceIcon } from "./BrowserSourceIcon";
+import { getUiLocale } from "@/lib/ui-i18n";
 import {
   canCloseDialog,
   failedDialogStep,
+  desktopBrowserImportFailureMessage,
   formatCookieCount,
   initialDialogStep,
   preferredSourceProfileDirectory,
@@ -150,12 +151,25 @@ export function BrowserImportDialog({
         {step.step === "fullDiskAccess" ? (
           <>
             <DialogHeader>
-              {title(`Allow Full Disk Access for ${source.name}`)}
+              {title(
+                getUiLocale() === "ja"
+                  ? `${source.name}のフルディスクアクセスを許可`
+                  : `Allow Full Disk Access for ${source.name}`,
+              )}
               <DialogDescription>
-                {source.name} keeps its cookies in a protected folder. Turn on
-                Full Disk Access for BB in System Settings → Privacy &amp;
-                Security, then come back. You can turn it off again after the
-                import.
+                {getUiLocale() === "ja" ? (
+                  <>
+                    {source.name}
+                    はCookieを保護フォルダーに保存しています。「システム設定」→「プライバシーとセキュリティ」でbbのフルディスクアクセスをオンにしてから戻ってください。インポート後に再びオフにできます。
+                  </>
+                ) : (
+                  <>
+                    {source.name} keeps its cookies in a protected folder. Turn
+                    on Full Disk Access for BB in System Settings → Privacy
+                    &amp; Security, then come back. You can turn it off again
+                    after the import.
+                  </>
+                )}
               </DialogDescription>
             </DialogHeader>
             {step.checked ? (
@@ -181,12 +195,20 @@ export function BrowserImportDialog({
           </>
         ) : step.step === "checking" ? (
           <DialogHeader>
-            {title(`Checking ${source.name}…`)}
+            {title(
+              getUiLocale() === "ja"
+                ? `${source.name}を確認中…`
+                : `Checking ${source.name}…`,
+            )}
             <DialogDescription>This only takes a moment.</DialogDescription>
           </DialogHeader>
         ) : step.step === "importing" ? (
           <DialogHeader>
-            {title(`Importing from ${source.name}…`)}
+            {title(
+              getUiLocale() === "ja"
+                ? `${source.name}からインポート中…`
+                : `Importing from ${source.name}…`,
+            )}
             <DialogDescription>
               Reading and decrypting cookies. macOS may ask for Keychain access.
             </DialogDescription>
@@ -194,9 +216,13 @@ export function BrowserImportDialog({
         ) : step.step === "blocked" ? (
           <>
             <DialogHeader>
-              {title(`Can't import from ${source.name}`)}
+              {title(
+                getUiLocale() === "ja"
+                  ? `${source.name}からインポートできません`
+                  : `Can't import from ${source.name}`,
+              )}
               <DialogDescription>
-                {DESKTOP_BROWSER_IMPORT_FAILURE_COPY[step.reason]}
+                {desktopBrowserImportFailureMessage(step.reason)}
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
@@ -215,7 +241,11 @@ export function BrowserImportDialog({
         ) : (
           <>
             <DialogHeader>
-              {title(`Import from ${source.name}`)}
+              {title(
+                getUiLocale() === "ja"
+                  ? `${source.name}からインポート`
+                  : `Import from ${source.name}`,
+              )}
               <DialogDescription>
                 Which profile's cookies should be copied into the BB browser?
               </DialogDescription>
@@ -265,8 +295,17 @@ export function BrowserImportDialog({
               })}
             </div>
             <p className="text-xs text-subtle-foreground">
-              {source.name} must stay closed during the import. macOS may ask
-              for Keychain access to its encryption key; choose Allow.
+              {getUiLocale() === "ja" ? (
+                <>
+                  インポート中は{source.name}
+                  を終了したままにしてください。macOSが暗号化キーへのキーチェーンアクセスを求める場合は「許可」を選択してください。
+                </>
+              ) : (
+                <>
+                  {source.name} must stay closed during the import. macOS may
+                  ask for Keychain access to its encryption key; choose Allow.
+                </>
+              )}
             </p>
             <DialogFooter>
               <Button variant="outline" onClick={onClose}>
@@ -277,8 +316,12 @@ export function BrowserImportDialog({
                 disabled={sourceProfileDirectory === null}
               >
                 {selectedProfile?.cookieCount !== undefined
-                  ? `Import ${formatCookieCount(selectedProfile.cookieCount)}`
-                  : "Import"}
+                  ? getUiLocale() === "ja"
+                    ? `${formatCookieCount(selectedProfile.cookieCount)}をインポート`
+                    : `Import ${formatCookieCount(selectedProfile.cookieCount)}`
+                  : getUiLocale() === "ja"
+                    ? "インポート"
+                    : "Import"}
               </Button>
             </DialogFooter>
           </>

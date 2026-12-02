@@ -1,3 +1,4 @@
+import { getUiLocale } from "@/lib/ui-i18n";
 import {
   memo,
   useCallback,
@@ -414,14 +415,32 @@ const KeyboardCommandRow = memo(
           ) : null}
           {model.defaultConflicts.length > 0 ? (
             <p className="mt-1 text-xs text-warning-text">
-              Default shortcut left unbound: also used by{" "}
-              {model.defaultConflicts.join(", ")}.
+              {getUiLocale() === "ja" ? (
+                <>
+                  デフォルトのショートカットは未割り当てのままです。次でも使用されています：
+                  {model.defaultConflicts.join("、")}。
+                </>
+              ) : (
+                <>
+                  Default shortcut left unbound: also used by{" "}
+                  {model.defaultConflicts.join(", ")}.
+                </>
+              )}
             </p>
           ) : null}
           {conflicts.length > 0 ? (
             <p className="mt-1 text-xs text-warning-text">
-              Also used by {conflicts.join(", ")}. Context determines which
-              command runs.
+              {getUiLocale() === "ja" ? (
+                <>
+                  {conflicts.join("、")}
+                  でも使用されています。実行されるコマンドはコンテキストによって決まります。
+                </>
+              ) : (
+                <>
+                  Also used by {conflicts.join(", ")}. Context determines which
+                  command runs.
+                </>
+              )}
             </p>
           ) : null}
         </div>
@@ -771,13 +790,28 @@ export function KeyboardSettingsSection() {
             className="space-y-2 rounded border border-border p-3"
           >
             <p className="text-sm">
-              Shortcut already used by{" "}
-              {pendingAssignment.conflicts
-                .map((id) => labels.get(id) ?? id)
-                .join(", ")}
-              . Replace it with{" "}
-              {labels.get(pendingAssignment.command) ??
-                pendingAssignment.command}
+              {getUiLocale() === "ja" ? (
+                <>
+                  ショートカットは
+                  {pendingAssignment.conflicts
+                    .map((id) => labels.get(id) ?? id)
+                    .join("、")}
+                  で既に使用されています。
+                  {labels.get(pendingAssignment.command) ??
+                    pendingAssignment.command}
+                  に置き換えますか？
+                </>
+              ) : (
+                <>
+                  Shortcut already used by{" "}
+                  {pendingAssignment.conflicts
+                    .map((id) => labels.get(id) ?? id)
+                    .join(", ")}
+                  . Replace it with{" "}
+                  {labels.get(pendingAssignment.command) ??
+                    pendingAssignment.command}
+                </>
+              )}
               ?
             </p>
             <div className="flex gap-2">
@@ -839,7 +873,11 @@ export function KeyboardSettingsSection() {
           ))}
           {visibleGroups.length === 0 ? (
             <p className="py-6 text-center text-sm text-subtle-foreground">
-              No shortcuts match “{search}”.
+              {getUiLocale() === "ja" ? (
+                <>「{search}」に一致するショートカットはありません。</>
+              ) : (
+                <>No shortcuts match “{search}”.</>
+              )}
             </p>
           ) : null}
         </fieldset>

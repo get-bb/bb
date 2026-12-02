@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { OptionPicker } from "@bb/shared-ui/option-picker";
 import { useSidebarNavigation } from "@/hooks/queries/sidebar-navigation-query";
 import { Icon } from "@bb/shared-ui/icon";
+import { getUiLocale } from "@/lib/ui-i18n";
 import { useState, type ReactNode } from "react";
 import { Switch } from "@bb/shared-ui/switch";
 import { useSystemConfig } from "@/hooks/queries/system-queries";
@@ -514,11 +515,18 @@ export function MachineEnvironmentAutomaticRow({
           ) : missing ? (
             "GitHub is not logged in. Run gh auth login on the server, or add your own GH_TOKEN."
           ) : git?.status === "logged in" ? (
-            <>
-              Forwarded to other machines using{" "}
-              <code>gh auth token --hostname github.com</code>. The primary
-              machine uses its local Git authentication.
-            </>
+            getUiLocale() === "ja" ? (
+              <>
+                他のマシンには<code>gh auth token --hostname github.com</code>
+                で転送されます。プライマリマシンはローカルのGit認証を使用します。
+              </>
+            ) : (
+              <>
+                Forwarded to other machines using{" "}
+                <code>gh auth token --hostname github.com</code>. The primary
+                machine uses its local Git authentication.
+              </>
+            )
           ) : git?.status === "disabled" ? (
             "Disabled — no automatic GitHub credentials are sent to other machines."
           ) : git?.status === "overridden" ? (

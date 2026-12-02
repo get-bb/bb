@@ -1,3 +1,4 @@
+import { getUiLocale } from "@/lib/ui-i18n";
 import { useComposedRefs } from "@radix-ui/react-compose-refs";
 import {
   forwardRef,
@@ -244,7 +245,9 @@ function ThreadBulkMenuItems({
       {drawerStep === null ? (
         <>
           <Label className="text-muted-foreground">
-            {describeThreadCount(threads.length)} selected
+            {getUiLocale() === "ja"
+              ? `${threads.length}件を選択中`
+              : `${describeThreadCount(threads.length)} selected`}
           </Label>
           {groups.length > 0 ? <ActionMenuSeparator surface={surface} /> : null}
         </>

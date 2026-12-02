@@ -12,25 +12,38 @@ import { canForceRemoveMachine } from "@/components/machines/machine-status";
 import { useMachineThreadPreview } from "@/hooks/queries/thread-queries";
 import { getMutationErrorMessage } from "@/lib/mutation-errors";
 import { getThreadDisplayTitle } from "@/lib/thread-title";
+import { getUiLocale } from "@/lib/ui-i18n";
 
 const MACHINE_THREAD_PREVIEW_LIMIT = 5;
 
 export function serverMachineRemoveDisabledReason(
   serverMoveEnabled: boolean,
 ): string {
+  if (getUiLocale() === "ja") {
+    return serverMoveEnabled
+      ? "サーバーマシンは削除できません。先にサーバーを別のマシンへ移動してください。"
+      : "サーバーマシンは削除できません。";
+  }
   return serverMoveEnabled
     ? "The server machine can't be removed. Move the server to another machine first."
     : "The server machine can't be removed.";
 }
 
 export function machineRemovalConsequences(host: Host): string {
+  const ja = getUiLocale() === "ja";
   if (host.type === "ephemeral") {
-    return "The compute and its saved snapshots are deleted. Its environments remain as read-only history.";
+    return ja
+      ? "コンピュートと保存済みスナップショットが削除されます。環境は読み取り専用の履歴として残ります。"
+      : "The compute and its saved snapshots are deleted. Its environments remain as read-only history.";
   }
   if (host.machineProviderId !== null) {
-    return "The provider cleans up resources it owns. Its environments remain as read-only history.";
+    return ja
+      ? "プロバイダーが所有するリソースをクリーンアップします。環境は読み取り専用の履歴として残ります。"
+      : "The provider cleans up resources it owns. Its environments remain as read-only history.";
   }
-  return "Project checkouts stay on its disk, but its environments become read-only history and it cannot run new work until paired again.";
+  return ja
+    ? "プロジェクトのチェックアウトはディスク上に残りますが、環境は読み取り専用の履歴になり、再ペアリングするまで新しい作業を実行できません。"
+    : "Project checkouts stay on its disk, but its environments become read-only history and it cannot run new work until paired again.";
 }
 
 function MachineThreadPreviewList({ hostId }: { hostId: string }) {
@@ -42,9 +55,11 @@ function MachineThreadPreviewList({ hostId }: { hostId: string }) {
   const { threads, total } = preview.data;
   const hiddenCount = total - threads.length;
   const summary =
-    total === 1
-      ? "1 unarchived thread on this machine:"
-      : `${total} unarchived threads on this machine:`;
+    getUiLocale() === "ja"
+      ? `このマシンの未アーカイブスレッド${total}件：`
+      : total === 1
+        ? "1 unarchived thread on this machine:"
+        : `${total} unarchived threads on this machine:`;
   return (
     <div className="space-y-1 text-sm text-muted-foreground">
       <p>{summary}</p>
@@ -57,7 +72,15 @@ function MachineThreadPreviewList({ hostId }: { hostId: string }) {
           </li>
         ))}
       </ul>
-      {hiddenCount > 0 ? <p>and {hiddenCount} more</p> : null}
+      {hiddenCount > 0 ? (
+        <p>
+          {getUiLocale() === "ja" ? (
+            `他${hiddenCount}件`
+          ) : (
+            <>and {hiddenCount} more</>
+          )}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -87,16 +110,34 @@ export function MachineRemoveDialog({
       {target === null ? null : (
         <>
           <DialogHeader>
-            <DialogTitle>Remove {target.name}?</DialogTitle>
+            <DialogTitle>
+              {getUiLocale() === "ja" ? (
+                <>{target.name}を削除しますか？</>
+              ) : (
+                <>Remove {target.name}?</>
+              )}
+            </DialogTitle>
             <DialogDescription>
               {force ? (
+                getUiLocale() === "ja" ? (
+                  <>
+                    クリーンアップに失敗し、{target.name}
+                    は接続されていません。今削除すると、マシン上の環境のクリーンアップがスキップされます。ディスク上に残ったファイルとワークツリーは削除されず、環境は読み取り専用の履歴になります。マシンプロバイダーの削除は引き続き実行されます。マシンが消失したか、今後戻らない場合にのみ使用してください。
+                  </>
+                ) : (
+                  <>
+                    Cleanup failed and {target.name} is not connected. Removing
+                    it now skips environment cleanup on the machine: files and
+                    worktrees left on its disk are not deleted, and its
+                    environments become read-only history. The machine
+                    provider's removal still runs. Use this only if the machine
+                    is gone or will not come back.
+                  </>
+                )
+              ) : getUiLocale() === "ja" ? (
                 <>
-                  Cleanup failed and {target.name} is not connected. Removing it
-                  now skips environment cleanup on the machine: files and
-                  worktrees left on its disk are not deleted, and its
-                  environments become read-only history. The machine provider's
-                  removal still runs. Use this only if the machine is gone or
-                  will not come back.
+                  {target.name}のこのサーバーへのアクセスを取り消します。
+                  {machineRemovalConsequences(target)}
                 </>
               ) : (
                 <>
@@ -111,7 +152,10 @@ export function MachineRemoveDialog({
             <p className="text-sm text-destructive" role="alert">
               {getMutationErrorMessage({
                 error: removeHost.error,
-                fallbackMessage: `Couldn't remove ${target.name}.`,
+                fallbackMessage:
+                  getUiLocale() === "ja"
+                    ? `${target.name}を削除できませんでした。`
+                    : `Couldn't remove ${target.name}.`,
               })}
             </p>
           ) : null}
@@ -132,7 +176,13 @@ export function MachineRemoveDialog({
                 )
               }
             >
-              {force ? "Remove anyway" : "Remove machine"}
+              {getUiLocale() === "ja"
+                ? force
+                  ? "強制削除"
+                  : "マシンを削除"
+                : force
+                  ? "Remove anyway"
+                  : "Remove machine"}
             </Button>
           </DialogFooter>
         </>

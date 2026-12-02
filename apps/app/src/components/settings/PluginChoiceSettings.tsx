@@ -27,6 +27,7 @@ import {
 } from "@/lib/plugin-replacement-preference";
 import { getPluginDisplayName } from "@/lib/plugin-logos";
 import { usePluginSlotKind } from "@/lib/plugin-slots";
+import { getUiLocale } from "@/lib/ui-i18n";
 import {
   ReplacementProviderSetting,
   type BuiltInChoice,
@@ -193,7 +194,10 @@ export function usePluginChoices(): PluginChoices {
 
   const fileOpeners: KeyedChoice = {
     kind: "keyed",
-    noun: (keys) => `${keys.map((key) => `.${key}`).join(", ")} files`,
+    noun: (keys) =>
+      getUiLocale() === "ja"
+        ? `${keys.map((key) => `.${key}`).join("、")} ファイル`
+        : `${keys.map((key) => `.${key}`).join(", ")} files`,
     description: null,
     claimantsByKey: groupByKey(
       fileOpenerSlots,
@@ -206,7 +210,10 @@ export function usePluginChoices(): PluginChoices {
   };
   const codeFences: KeyedChoice = {
     kind: "keyed",
-    noun: (keys) => `${keys.join(", ")} code blocks`,
+    noun: (keys) =>
+      getUiLocale() === "ja"
+        ? `${keys.join("、")} コードブロック`
+        : `${keys.join(", ")} code blocks`,
     description: null,
     claimantsByKey: groupByKey(
       codeFenceRenderers,
@@ -223,7 +230,10 @@ export function usePluginChoices(): PluginChoices {
   };
   const directives: KeyedChoice = {
     kind: "keyed",
-    noun: (keys) => `${keys.map((key) => `::${key}`).join(", ")} directives`,
+    noun: (keys) =>
+      getUiLocale() === "ja"
+        ? `${keys.map((key) => `::${key}`).join("、")} ディレクティブ`
+        : `${keys.map((key) => `::${key}`).join(", ")} directives`,
     description: null,
     claimantsByKey: groupByKey(
       messageDirectives,
@@ -341,7 +351,11 @@ function KeyedChoiceRows({ choice }: { choice: KeyedChoice }) {
         key={group.keys.join(",")}
         label={label}
         description={choice.description}
-        triggerAriaLabel={`Plugin for ${label}`}
+        triggerAriaLabel={
+          getUiLocale() === "ja"
+            ? `${label} のプラグイン`
+            : `Plugin for ${label}`
+        }
         builtIn={choice.builtIn}
         rule={
           choice.rule.automatic === "none" && group.claimants.length === 1

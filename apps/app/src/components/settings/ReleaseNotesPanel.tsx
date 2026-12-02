@@ -1,3 +1,4 @@
+import { getUiLocale } from "@/lib/ui-i18n";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import { useQuery } from "@tanstack/react-query";
@@ -154,7 +155,11 @@ function IncomingCommits({ update }: { update: SourceUpdateNotes }) {
         );
       })}
       {remaining > 0 ? (
-        <li className="pl-3">and {String(remaining)} more</li>
+        <li className="pl-3">
+          {getUiLocale() === "ja"
+            ? `ほか${String(remaining)}件`
+            : `and ${String(remaining)} more`}
+        </li>
       ) : null}
     </ul>
   );
@@ -216,7 +221,11 @@ export function ReleaseNotesPanel({
         </div>
       ) : releaseMeta === undefined ? (
         <h3 className="mb-2 text-xs font-medium text-foreground">
-          What&apos;s new in bb {notesVersion}
+          {getUiLocale() === "ja" ? (
+            <>bb {notesVersion}の新機能</>
+          ) : (
+            <>What&apos;s new in bb {notesVersion}</>
+          )}
         </h3>
       ) : (
         <div className="mb-2">
@@ -272,7 +281,11 @@ export function ReleaseNotesPanel({
       <div className="mt-2 flex items-baseline justify-end gap-3">
         {entry !== null && nightlyBaseVersion(version) !== null ? (
           <p className="mr-auto min-w-0 text-2xs">
-            This build includes changes since {entry.version}
+            {getUiLocale() === "ja" ? (
+              <>このビルドには{entry.version}以降の変更が含まれます。</>
+            ) : (
+              <>This build includes changes since {entry.version}</>
+            )}
           </p>
         ) : null}
         {sourceUpdate === null ? (

@@ -14,6 +14,7 @@ import { Icon } from "@bb/shared-ui/icon";
 import { usePluginNotificationAction } from "@/components/plugin/PluginNotificationDescription";
 import { appToast } from "@/components/ui/app-toast";
 import { pluginAdminErrorMessage } from "@/lib/plugin-admin-error";
+import { getUiLocale } from "@/lib/ui-i18n";
 import { applyPluginUpdateJob } from "@/hooks/cache-owners/plugin-cache-owner";
 import { startPluginUpdate } from "@/hooks/queries/plugin-update-job-queries";
 import type { PluginListItem } from "@/hooks/queries/plugin-settings-queries";
@@ -71,14 +72,22 @@ function UpdatePluginDialogContent({
       onOpenChange(false);
     },
     onError: (error) => {
-      appToast.error("Plugin update failed", {
-        description: `${plugin.name ?? plugin.id} — ${pluginAdminErrorMessage(error)}`,
-        action: notificationAction(plugin.id, "installed"),
-      });
+      appToast.error(
+        getUiLocale() === "ja"
+          ? "プラグインの更新に失敗しました"
+          : "Plugin update failed",
+        {
+          description: `${plugin.name ?? plugin.id} — ${pluginAdminErrorMessage(error)}`,
+          action: notificationAction(plugin.id, "installed"),
+        },
+      );
     },
   });
 
-  const fromLine = `Currently ${plugin.version}`;
+  const fromLine =
+    getUiLocale() === "ja"
+      ? `現在のバージョン：${plugin.version}`
+      : `Currently ${plugin.version}`;
   const failure = state.lastFailure;
   const rangeUpgrade = reviewableRangeUpgrade(plugin);
 
@@ -89,9 +98,13 @@ function UpdatePluginDialogContent({
         <DialogHeader>
           <DialogTitle>Update failed</DialogTitle>
           <DialogDescription>
-            {failure.at === null
-              ? "The update couldn’t be completed."
-              : `Failed on ${formatAbsoluteDate(failure.at)}.`}
+            {getUiLocale() === "ja"
+              ? failure.at === null
+                ? "更新を完了できませんでした。"
+                : `${formatAbsoluteDate(failure.at)}に失敗しました。`
+              : failure.at === null
+                ? "The update couldn’t be completed."
+                : `Failed on ${formatAbsoluteDate(failure.at)}.`}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
@@ -102,14 +115,25 @@ function UpdatePluginDialogContent({
               aria-hidden
             />
             <span>
-              bb couldn&rsquo;t activate {failure.label}. It restored{" "}
-              {plugin.version} and its data.
+              {getUiLocale() === "ja" ? (
+                <>
+                  {failure.label}を有効化できませんでした。{plugin.version}
+                  とそのデータを復元しました。
+                </>
+              ) : (
+                <>
+                  bb couldn&rsquo;t activate {failure.label}. It restored{" "}
+                  {plugin.version} and its data.
+                </>
+              )}
             </span>
           </div>
           {failure.detail.length > 0 ? (
             <DetailsDisclosure
               key="failure-details"
-              summary="Technical details"
+              summary={
+                getUiLocale() === "ja" ? "技術的な詳細" : "Technical details"
+              }
               defaultExpanded
             >
               <p className="break-words font-mono text-foreground">
@@ -211,12 +235,30 @@ function UpdatePluginDialogContent({
       <>
         <DialogHeader>
           <DialogTitle>
-            Update {name} to {candidate}?
+            {getUiLocale() === "ja" ? (
+              <>
+                {name}を{candidate}に更新しますか？
+              </>
+            ) : (
+              <>
+                Update {name} to {candidate}?
+              </>
+            )}
           </DialogTitle>
           <DialogDescription>
-            {fromLine}. {candidate} is outside the version range{" "}
-            {rangeUpgrade.currentRange} that {name} follows, so updating changes
-            it to {rangeUpgrade.range}.
+            {getUiLocale() === "ja" ? (
+              <>
+                {fromLine}。{candidate}は{name}が従うバージョン範囲
+                {rangeUpgrade.currentRange}外のため、更新すると
+                {rangeUpgrade.range}に変更されます。
+              </>
+            ) : (
+              <>
+                {fromLine}. {candidate} is outside the version range{" "}
+                {rangeUpgrade.currentRange} that {name} follows, so updating
+                changes it to {rangeUpgrade.range}.
+              </>
+            )}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
@@ -228,8 +270,17 @@ function UpdatePluginDialogContent({
                 aria-hidden
               />
               <span>
-                {candidate} may include breaking changes. Check its release
-                notes before updating.
+                {getUiLocale() === "ja" ? (
+                  <>
+                    {candidate}
+                    には破壊的変更が含まれる可能性があります。更新前にリリースノートを確認してください。
+                  </>
+                ) : (
+                  <>
+                    {candidate} may include breaking changes. Check its release
+                    notes before updating.
+                  </>
+                )}
               </span>
             </div>
           ) : null}
@@ -283,7 +334,9 @@ function UpdatePluginDialogContent({
             ) : (
               <Icon name={UPDATE_ACTION_ICON} aria-hidden />
             )}
-            Update to {candidate}
+            {getUiLocale() === "ja"
+              ? `${candidate}に更新`
+              : `Update to ${candidate}`}
           </Button>
         </DialogFooter>
       </>
@@ -296,7 +349,15 @@ function UpdatePluginDialogContent({
       <>
         <DialogHeader>
           <DialogTitle>
-            Update {name} to {blocked}?
+            {getUiLocale() === "ja" ? (
+              <>
+                {name}を{blocked}に更新しますか？
+              </>
+            ) : (
+              <>
+                Update {name} to {blocked}?
+              </>
+            )}
           </DialogTitle>
           <DialogDescription>{fromLine}</DialogDescription>
         </DialogHeader>
@@ -307,9 +368,16 @@ function UpdatePluginDialogContent({
               className="size-4 shrink-0 text-warning"
               aria-hidden
             />
-            <span>{blocked} isn&rsquo;t compatible with this bb</span>
+            <span>
+              {getUiLocale() === "ja"
+                ? `${blocked}はこのbbと互換性がありません`
+                : `${blocked} isn’t compatible with this bb`}
+            </span>
           </div>
-          <DetailsDisclosure summary="Details" defaultExpanded>
+          <DetailsDisclosure
+            summary={getUiLocale() === "ja" ? "詳細" : "Details"}
+            defaultExpanded
+          >
             <div className="space-y-1.5">
               {state.blockedReasons.length > 0 ? (
                 <ul className="space-y-1">
@@ -323,16 +391,31 @@ function UpdatePluginDialogContent({
               <KeyValueGrid
                 entries={[
                   {
-                    key: "Newest compatible",
-                    value: `${plugin.version} — already installed`,
+                    key:
+                      getUiLocale() === "ja"
+                        ? "最新の互換バージョン"
+                        : "Newest compatible",
+                    value:
+                      getUiLocale() === "ja"
+                        ? `${plugin.version} — インストール済み`
+                        : `${plugin.version} — already installed`,
                   },
                 ]}
               />
             </div>
           </DetailsDisclosure>
           <p className="text-xs text-subtle-foreground">
-            Keep using {plugin.version} and check again when a compatible plugin
-            version is available.
+            {getUiLocale() === "ja" ? (
+              <>
+                {plugin.version}
+                を使い続け、互換性のあるプラグインバージョンが利用可能になってから再確認してください。
+              </>
+            ) : (
+              <>
+                Keep using {plugin.version} and check again when a compatible
+                plugin version is available.
+              </>
+            )}
           </p>
         </div>
         <DialogFooter>
@@ -355,7 +438,11 @@ function UpdatePluginDialogContent({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{name} is up to date</DialogTitle>
+        <DialogTitle>
+          {getUiLocale() === "ja"
+            ? `${name}は最新です`
+            : `${name} is up to date`}
+        </DialogTitle>
         <DialogDescription>{fromLine}</DialogDescription>
       </DialogHeader>
       <DialogFooter>

@@ -1,3 +1,4 @@
+import { getUiLocale, uiLocaleTag } from "@/lib/ui-i18n";
 import { useState } from "react";
 import {
   assertNever,
@@ -145,18 +146,31 @@ function outputPreviewNoteText({
   state,
   totalChars,
 }: OutputPreviewNoteArgs): string | null {
-  const total = `${totalChars.toLocaleString()} characters`;
+  const ja = getUiLocale() === "ja";
+  const total = ja
+    ? `${totalChars.toLocaleString(uiLocaleTag())}文字`
+    : `${totalChars.toLocaleString(uiLocaleTag())} characters`;
   switch (state) {
     case "streaming-preview":
-      return `Preview of ${total}. The full output loads when this finishes.`;
+      return ja
+        ? `${total}のプレビュー。完了すると全文が読み込まれます。`
+        : `Preview of ${total}. The full output loads when this finishes.`;
     case "limited-preview":
-      return `Preview of ${total}. The full output exceeds the detail response limit.`;
+      return ja
+        ? `${total}のプレビュー。全文は詳細レスポンスの上限を超えています。`
+        : `Preview of ${total}. The full output exceeds the detail response limit.`;
     case "expired-preview":
-      return `Preview of ${total}. The full output is no longer available because its retention period ended.`;
+      return ja
+        ? `${total}のプレビュー。保持期間が終了したため、全文は利用できません。`
+        : `Preview of ${total}. The full output is no longer available because its retention period ended.`;
     case "loading":
-      return `Loading the full output (${total})…`;
+      return ja
+        ? `全文を読み込み中（${total}）…`
+        : `Loading the full output (${total})…`;
     case "error":
-      return `Failed to load the full output (${total}).`;
+      return ja
+        ? `全文を読み込めませんでした（${total}）。`
+        : `Failed to load the full output (${total}).`;
     case "complete":
     case "loaded":
       return null;

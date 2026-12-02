@@ -1,5 +1,6 @@
 import { useState, useSyncExternalStore } from "react";
 import { Checkbox } from "@bb/shared-ui/checkbox";
+import { getUiLocale } from "@/lib/ui-i18n";
 import { Button } from "@bb/shared-ui/button";
 import {
   Dialog,
@@ -34,7 +35,9 @@ export function ApplicationUrlDialogView() {
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            Open this {confirmation?.target.scheme} link?
+            {getUiLocale() === "ja"
+              ? `この${confirmation?.target.scheme}リンクを開きますか？`
+              : `Open this ${confirmation?.target.scheme} link?`}
           </DialogTitle>
           <DialogDescription>
             This will open an application on this device.
@@ -50,8 +53,17 @@ export function ApplicationUrlDialogView() {
               setRememberedConfirmation(checked === true ? confirmation : null)
             }
           />
-          Always allow {confirmation?.target.scheme} links for this BB site on
-          this device
+          {getUiLocale() === "ja" ? (
+            <>
+              このデバイス上のこのbbサイトで{confirmation?.target.scheme}
+              リンクを常に許可する
+            </>
+          ) : (
+            <>
+              Always allow {confirmation?.target.scheme} links for this BB site
+              on this device
+            </>
+          )}
         </label>
         <DialogFooter>
           <Button

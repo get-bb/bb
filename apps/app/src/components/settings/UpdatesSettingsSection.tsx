@@ -20,6 +20,7 @@ import {
   UPDATE_STATE_PRESENTATION,
   type UpdateState,
 } from "@bb/domain/update-state";
+import { getUiLocale } from "@/lib/ui-i18n";
 import { Button, type ButtonProps } from "@bb/shared-ui/button";
 import { Icon, type IconName } from "@bb/shared-ui/icon";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -1395,7 +1396,9 @@ function MachineRowNote({
             tabIndex={0}
             className="rounded-sm text-xs text-subtle-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
           >
-            {manual} manual
+            {getUiLocale() === "ja"
+              ? `${manual}件を手動更新`
+              : `${manual} manual`}
           </span>
         </TooltipTrigger>
         <TooltipContent>

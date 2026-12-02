@@ -1,3 +1,4 @@
+import { getUiLocale } from "@/lib/ui-i18n";
 import type { ShowcaseScenes } from "@/components/showcase-hero/showcase-archetype";
 import {
   Bar,
@@ -243,7 +244,7 @@ function ChiefOfStaffScene({ accentToken }: SceneProps) {
             color: accentInk(accentToken, 60),
           }}
         >
-          12 running
+          {getUiLocale() === "ja" ? "12件実行中" : "12 running"}
         </span>
       </div>
       {lanes.map((lane) => (
@@ -260,14 +261,16 @@ function ChiefOfStaffScene({ accentToken }: SceneProps) {
                   color: accentInk("--warning", 62),
                 }}
               >
-                needs you
+                {getUiLocale() === "ja" ? "要対応" : "needs you"}
               </span>
             ) : (
               <span
                 className="ml-auto text-2xs tabular-nums"
                 style={{ color: neutral(38) }}
               >
-                {lane.agents} agents
+                {getUiLocale() === "ja"
+                  ? `${lane.agents}エージェント`
+                  : `${lane.agents} agents`}
               </span>
             )}
           </div>

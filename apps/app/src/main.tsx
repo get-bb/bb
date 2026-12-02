@@ -19,7 +19,15 @@ import { applyCachedAppThemeCss } from "./lib/themes";
 import { installStaleChunkRecovery } from "./lib/stale-chunk-recovery";
 import { moveStylesheetPropertiesToRegistry } from "./lib/stylesheet-property-registry";
 import { installTouchSelectionPassthrough } from "./lib/touch-selection-passthrough";
+import { getUiLocale, setUiMessages } from "./lib/ui-i18n";
+import { jaUiMessages } from "./lib/ui-messages";
 import "./app.css";
+
+const uiLocale = getUiLocale();
+document.documentElement.lang = uiLocale;
+if (uiLocale === "ja") {
+  setUiMessages(jaUiMessages);
+}
 
 installStaleChunkRecovery();
 installForeignDomMutationGuard();

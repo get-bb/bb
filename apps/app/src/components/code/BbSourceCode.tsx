@@ -1,3 +1,4 @@
+import { getUiLocale, uiLocaleTag } from "@/lib/ui-i18n";
 import { SourceLoadingSkeleton } from "@/components/code/code-loading-skeletons";
 import {
   type CSSProperties,
@@ -554,8 +555,20 @@ function SourceCodeTruncationNotice({
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-3 text-xs text-muted-foreground">
       <span>
-        Showing the first {truncation.renderedLineCount.toLocaleString()} of{" "}
-        {truncation.totalLineCount.toLocaleString()} lines.
+        {getUiLocale() === "ja" ? (
+          <>
+            全{truncation.totalLineCount.toLocaleString(uiLocaleTag())}
+            行のうち先頭
+            {truncation.renderedLineCount.toLocaleString(uiLocaleTag())}
+            行を表示しています。
+          </>
+        ) : (
+          <>
+            Showing the first{" "}
+            {truncation.renderedLineCount.toLocaleString(uiLocaleTag())} of{" "}
+            {truncation.totalLineCount.toLocaleString(uiLocaleTag())} lines.
+          </>
+        )}
       </span>
       <Button
         type="button"

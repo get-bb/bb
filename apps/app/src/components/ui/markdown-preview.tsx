@@ -1,3 +1,4 @@
+import { getUiLocale } from "@/lib/ui-i18n";
 import { parseApplicationUrl } from "@bb/domain/application-url";
 import { openApplicationUrl } from "@/lib/application-url";
 import { useRecheckedLocalImageSrc } from "./markdown-local-image-recheck";
@@ -1519,7 +1520,13 @@ function MarkdownImage({
   if (imagePolicy === "alt-text") {
     return (
       <span data-markdown-image-fallback="">
-        [Image: {typeof alt === "string" && alt.length > 0 ? alt : "image"}]
+        {getUiLocale() === "ja" ? "[画像：" : "[Image: "}
+        {typeof alt === "string" && alt.length > 0
+          ? alt
+          : getUiLocale() === "ja"
+            ? "画像"
+            : "image"}
+        {getUiLocale() === "ja" ? "]" : "]"}
       </span>
     );
   }
@@ -1555,7 +1562,12 @@ function MarkdownVideo({
 }: ComponentPropsWithoutRef<"video"> & ExtraProps) {
   const { imagePolicy } = useMarkdownRenderOptions();
   if (imagePolicy === "alt-text") {
-    return <span>[Video: {label || title || "video"}]</span>;
+    return (
+      <span>
+        {getUiLocale() === "ja" ? "[動画：" : "[Video: "}
+        {label || title || (getUiLocale() === "ja" ? "動画" : "video")}]
+      </span>
+    );
   }
   return (
     <video

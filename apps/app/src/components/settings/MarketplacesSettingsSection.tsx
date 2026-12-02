@@ -1,3 +1,4 @@
+import { getUiLocale, uiLocaleTag } from "@/lib/ui-i18n";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { PluginMarketplace } from "@bb/server-contract";
@@ -32,7 +33,9 @@ function formatRefreshedAt(marketplace: PluginMarketplace): string {
     return `Last refresh failed: ${marketplace.lastError}`;
   }
   if (marketplace.lastRefreshAt === null) return "Never refreshed";
-  return `Refreshed ${new Date(marketplace.lastRefreshAt).toLocaleString()}`;
+  return getUiLocale() === "ja"
+    ? `更新日時：${new Date(marketplace.lastRefreshAt).toLocaleString(uiLocaleTag())}`
+    : `Refreshed ${new Date(marketplace.lastRefreshAt).toLocaleString(uiLocaleTag())}`;
 }
 
 export function MarketplacesSettingsSection() {
@@ -165,11 +168,25 @@ export function MarketplacesSettingsSection() {
           </Button>
         </div>
         <p className="text-2xs text-subtle-foreground">
-          An https manifest URL, <code>git:&lt;url&gt;[@&lt;ref&gt;]</code>, or{" "}
-          <code>path:&lt;directory&gt;</code> on the bb server&rsquo;s machine.
-          {isGitSource
-            ? " Set a subdirectory when the repository keeps marketplace.json outside its root."
-            : null}
+          {getUiLocale() === "ja" ? (
+            <>
+              bbサーバーのマシン上にあるhttpsマニフェストURL、
+              <code>git:&lt;url&gt;[@&lt;ref&gt;]</code>、または
+              <code>path:&lt;directory&gt;</code>を指定します。
+              {isGitSource
+                ? "リポジトリがmarketplace.jsonをルート外に置いている場合はサブディレクトリを指定してください。"
+                : null}
+            </>
+          ) : (
+            <>
+              An https manifest URL, <code>git:&lt;url&gt;[@&lt;ref&gt;]</code>,
+              or <code>path:&lt;directory&gt;</code> on the bb server&rsquo;s
+              machine.
+              {isGitSource
+                ? " Set a subdirectory when the repository keeps marketplace.json outside its root."
+                : null}
+            </>
+          )}
         </p>
       </div>
 
@@ -201,11 +218,14 @@ export function MarketplacesSettingsSection() {
                 {marketplace.source}
                 {marketplace.subdirectory === null
                   ? null
-                  : ` · subdirectory ${marketplace.subdirectory}`}
+                  : getUiLocale() === "ja"
+                    ? ` ・ サブディレクトリ ${marketplace.subdirectory}`
+                    : ` · subdirectory ${marketplace.subdirectory}`}
               </p>
               <p className="text-2xs text-subtle-foreground">
-                {marketplace.entryCount} plugins ·{" "}
-                {formatRefreshedAt(marketplace)}
+                {getUiLocale() === "ja"
+                  ? `${marketplace.entryCount}個のプラグイン · ${formatRefreshedAt(marketplace)}`
+                  : `${marketplace.entryCount} plugins · ${formatRefreshedAt(marketplace)}`}
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">

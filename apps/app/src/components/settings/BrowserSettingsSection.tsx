@@ -2,7 +2,6 @@ import { ExpandableText } from "@bb/shared-ui/expandable-text";
 import { useEffect, useState } from "react";
 import type { BbDesktopBrowserApi } from "@bb/desktop-contract";
 import {
-  DESKTOP_BROWSER_IMPORT_FAILURE_COPY,
   type DesktopBrowserImportOutcome,
   type DesktopBrowserImportSource,
 } from "@bb/host-daemon-contract";
@@ -17,10 +16,12 @@ import {
 } from "@bb/shared-ui/settings-section";
 import { getDesktopBrowserApi } from "@/lib/bb-desktop";
 import { formatRelativeTime } from "@/lib/relative-time";
+import { getUiLocale } from "@/lib/ui-i18n";
 import { BrowserImportDialog } from "./BrowserImportDialog";
 import { BrowserSourceIcon } from "./BrowserSourceIcon";
 import {
   BROWSER_IMPORT_RECORDS_STORAGE_KEY,
+  desktopBrowserImportFailureMessage,
   formatCookieCount,
   listedSources,
   needsProfileChoice,
@@ -119,7 +120,8 @@ function BrowserRow({
             </span>
             {record ? (
               <SettingsBadge>
-                imported {formatRelativeTime({ timestamp: record.at, now })}
+                {getUiLocale() === "ja" ? "インポート済み " : "imported "}
+                {formatRelativeTime({ timestamp: record.at, now })}
               </SettingsBadge>
             ) : null}
           </div>
@@ -214,9 +216,13 @@ export function BrowserSettingsSectionContent({
       return next;
     });
     appToast.success(
-      outcome.imported > 0
-        ? `Imported ${formatCookieCount(outcome.imported)} from ${source.name}`
-        : `No cookies were imported from ${source.name}`,
+      getUiLocale() === "ja"
+        ? outcome.imported > 0
+          ? `${source.name}から${formatCookieCount(outcome.imported)}をインポートしました`
+          : `${source.name}からCookieはインポートされませんでした`
+        : outcome.imported > 0
+          ? `Imported ${formatCookieCount(outcome.imported)} from ${source.name}`
+          : `No cookies were imported from ${source.name}`,
     );
   };
 
@@ -241,11 +247,15 @@ export function BrowserSettingsSectionContent({
         if (blocked) setDialogSource(blocked);
         else
           appToast.error(
-            `${source.name}: ${DESKTOP_BROWSER_IMPORT_FAILURE_COPY[outcome.reason]}`,
+            `${source.name}: ${desktopBrowserImportFailureMessage(outcome.reason)}`,
           );
       })
       .catch(() => {
-        appToast.error(`Could not read ${source.name}'s cookies.`);
+        appToast.error(
+          getUiLocale() === "ja"
+            ? `${source.name}のCookieを読み取れませんでした。`
+            : `Could not read ${source.name}'s cookies.`,
+        );
       })
       .finally(() => {
         setPendingSourceIds((current) => {
@@ -312,8 +322,17 @@ export function BrowserSettingsSectionContent({
       </SettingsSection>
       {supported ? (
         <p className="mt-4 text-xs text-subtle-foreground/75">
-          Also from the CLI: <code>bb browser import-sources</code> and{" "}
-          <code>bb browser import-cookies</code>.
+          {getUiLocale() === "ja" ? (
+            <>
+              CLIでも：<code>bb browser import-sources</code>および
+              <code>bb browser import-cookies</code>。
+            </>
+          ) : (
+            <>
+              Also from the CLI: <code>bb browser import-sources</code> and{" "}
+              <code>bb browser import-cookies</code>.
+            </>
+          )}
         </p>
       ) : null}
       {dialogSource && desktopBrowser ? (

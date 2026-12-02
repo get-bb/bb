@@ -1,5 +1,6 @@
 import { MachineLifecycleNoticeContent } from "@/components/machines/MachineLifecycleNotice";
 import { useMemo, useState, type ComponentProps } from "react";
+import { getUiLocale } from "@/lib/ui-i18n";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import type { Host, PermissionMode } from "@bb/domain";
 import type { SystemMachineProvider } from "@bb/server-contract";
@@ -496,7 +497,9 @@ export function MachineSettingsView() {
                         size="sm"
                         className="border-attention/50 bg-surface-attention text-warning-text transition-colors hover:border-attention hover:text-foreground"
                       >
-                        {updateIssueCount} to fix
+                        {getUiLocale() === "ja"
+                          ? `${updateIssueCount}件要修正`
+                          : `${updateIssueCount} to fix`}
                       </Pill>
                     </Link>
                   ) : null}

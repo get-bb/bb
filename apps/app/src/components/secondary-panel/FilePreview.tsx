@@ -1,3 +1,4 @@
+import { uiLocaleTag } from "@/lib/ui-i18n";
 import { SourceLoadingSkeleton } from "@/components/code/code-loading-skeletons";
 import {
   type CSSProperties,
@@ -439,10 +440,10 @@ export function getCsvTruncationNote(
 ): string | null {
   const limits: string[] = [];
   if (preview.truncatedRows) {
-    limits.push(`${dataRowCount.toLocaleString()} rows`);
+    limits.push(`${dataRowCount.toLocaleString(uiLocaleTag())} rows`);
   }
   if (preview.truncatedColumns) {
-    limits.push(`${preview.columnCount.toLocaleString()} columns`);
+    limits.push(`${preview.columnCount.toLocaleString(uiLocaleTag())} columns`);
   }
   if (limits.length === 0) {
     return null;

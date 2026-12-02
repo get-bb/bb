@@ -1,10 +1,11 @@
 import type { IconName } from "@bb/shared-ui/icon";
 import type { ShowcaseArchetype } from "@/components/showcase-hero/showcase-archetype";
 import { CREATE_PLUGIN_PROMPT } from "@bb/client-core";
+import { tr } from "@/lib/ui-i18n";
 
 const ARCHETYPE_SOURCE: readonly Omit<ShowcaseArchetype, "id">[] = [
   {
-    noun: "a kanban board",
+    noun: tr("a kanban board"),
     title: "Kanban board",
     hook: "Ship a board your agents move cards across while they work.",
     capability: "navPanel",
@@ -14,7 +15,7 @@ const ARCHETYPE_SOURCE: readonly Omit<ShowcaseArchetype, "id">[] = [
       "adds a kanban board panel where each card is a thread, and agents move cards between columns as work progresses",
   },
   {
-    noun: "a live dashboard",
+    noun: tr("a live dashboard"),
     title: "Live dashboard",
     hook: "Put the numbers your team actually checks on the bb homepage.",
     capability: "homepageSection",
@@ -24,7 +25,7 @@ const ARCHETYPE_SOURCE: readonly Omit<ShowcaseArchetype, "id">[] = [
       "adds a homepage dashboard with deploy frequency, open PR count, and CI pass rate, refreshed on an interval",
   },
   {
-    noun: "a chief of staff",
+    noun: tr("a chief of staff"),
     title: "Chief of staff",
     hook: "Delegate your backlog and get briefed on only what needs you.",
     capability: "navPanel + service + experimental_threadList",
@@ -34,7 +35,7 @@ const ARCHETYPE_SOURCE: readonly Omit<ShowcaseArchetype, "id">[] = [
       "adds a chief-of-staff panel that takes in my backlog, opens an agent thread for each item, keeps them moving by answering routine questions itself, and briefs me on progress and the few decisions only I can make",
   },
   {
-    noun: "a video editor",
+    noun: tr("a video editor"),
     title: "Video editor",
     hook: "Drop in raw clips and let agents assemble a polished first cut.",
     capability: "fileOpener + navPanel + service",
@@ -44,7 +45,7 @@ const ARCHETYPE_SOURCE: readonly Omit<ShowcaseArchetype, "id">[] = [
       "adds a video editor where I drop raw clips onto a timeline, agents assemble a first cut with trims, captions, and music, and I review the result and request changes in plain words",
   },
   {
-    noun: "a prototyping lab",
+    noun: tr("a prototyping lab"),
     title: "Prototyping lab",
     hook: "Describe a product flow and compare working prototypes side by side.",
     capability: "navPanel + experimental_threadList + service",
@@ -54,7 +55,7 @@ const ARCHETYPE_SOURCE: readonly Omit<ShowcaseArchetype, "id">[] = [
       "adds a prototyping lab where I describe a product flow in plain words, agents build several working prototypes in parallel, and I compare them side by side before choosing one to refine",
   },
   {
-    noun: "a support inbox",
+    noun: tr("a support inbox"),
     title: "Support inbox",
     hook: "Triage user reports into fixes without leaving bb.",
     capability: "navPanel + service + messageAction",

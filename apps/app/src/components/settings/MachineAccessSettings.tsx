@@ -1,3 +1,4 @@
+import { getUiLocale } from "@/lib/ui-i18n";
 import type { ServerAccessStatus } from "@bb/server-contract";
 import { MANUAL_SERVER_ACCESS_PROVIDER_ID, type AppSettings } from "@bb/domain";
 import { isLocalOnlyUrl } from "@/lib/loopback-hostname";
@@ -679,7 +680,8 @@ export function MobileServerAccessContent({
   machineAccess: MachineAccessState;
   renderPluginSettings: (pluginId: string) => ReactNode;
 }) {
-  const title = "Connect your phone";
+  const title =
+    getUiLocale() === "ja" ? "スマートフォンを接続" : "Connect your phone";
   const readyRoutes = machineAccess.routes.filter(
     (route) => route.provider.availability.status === "available",
   );
@@ -688,13 +690,27 @@ export function MobileServerAccessContent({
       <div>
         <h2 className="text-sm font-semibold">{title}</h2>
         <p className="mt-1 text-xs text-subtle-foreground">
-          Your phone reaches bb over the same routes as your machines.{" "}
-          <Link
-            className="underline underline-offset-2 hover:text-foreground"
-            to={getSettingsTargetPath({ section: "machines" })}
-          >
-            Change routes
-          </Link>
+          {getUiLocale() === "ja" ? (
+            <>
+              スマートフォンは、マシンと同じルートでbbに接続します。
+              <Link
+                className="underline underline-offset-2 hover:text-foreground"
+                to={getSettingsTargetPath({ section: "machines" })}
+              >
+                ルートを変更
+              </Link>
+            </>
+          ) : (
+            <>
+              Your phone reaches bb over the same routes as your machines.{" "}
+              <Link
+                className="underline underline-offset-2 hover:text-foreground"
+                to={getSettingsTargetPath({ section: "machines" })}
+              >
+                Change routes
+              </Link>
+            </>
+          )}
         </p>
       </div>
       <div className="overflow-hidden rounded-lg border border-border bg-card">
@@ -703,14 +719,29 @@ export function MobileServerAccessContent({
             <MachineAccessLoading />
           ) : readyRoutes.length === 0 ? (
             <p className="text-sm text-subtle-foreground">
-              No route is ready yet. Set one up in{" "}
-              <Link
-                className="underline underline-offset-2 hover:text-foreground"
-                to={getSettingsTargetPath({ section: "machines" })}
-              >
-                Settings → Machines
-              </Link>
-              .
+              {getUiLocale() === "ja" ? (
+                <>
+                  利用可能なルートがまだありません。
+                  <Link
+                    className="underline underline-offset-2 hover:text-foreground"
+                    to={getSettingsTargetPath({ section: "machines" })}
+                  >
+                    設定 → マシン
+                  </Link>
+                  で設定してください。
+                </>
+              ) : (
+                <>
+                  No route is ready yet. Set one up in{" "}
+                  <Link
+                    className="underline underline-offset-2 hover:text-foreground"
+                    to={getSettingsTargetPath({ section: "machines" })}
+                  >
+                    Settings → Machines
+                  </Link>
+                  .
+                </>
+              )}
             </p>
           ) : (
             <ul

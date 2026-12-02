@@ -1,3 +1,4 @@
+import { uiLocaleTag } from "@/lib/ui-i18n";
 import { usePluginCollectionParams } from "./usePluginCollectionParams";
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
@@ -161,7 +162,7 @@ export function PluginAuthorPage({
                 <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold text-foreground">
                   <span>{authorName}</span>
                   <span className="rounded-md bg-muted px-2 py-1 text-2xs font-medium tabular-nums text-subtle-foreground">
-                    {entries.length.toLocaleString()}{" "}
+                    {entries.length.toLocaleString(uiLocaleTag())}{" "}
                     {entries.length === 1 ? "plugin" : "plugins"}
                   </span>
                 </h1>

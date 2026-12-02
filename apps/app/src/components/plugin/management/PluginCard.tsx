@@ -10,6 +10,7 @@ import { PluginAuthorAvatar } from "./PluginAuthorAvatar";
 import { PluginAuthorLink } from "./PluginAuthorLink";
 import { pluginAuthorGithub } from "./plugin-marketplace-author";
 import { isOfficialMarketplace } from "@/lib/official-plugins";
+import { tr } from "@/lib/ui-i18n";
 
 export function PluginCardGrid({ children }: { children: ReactNode }) {
   return (
@@ -111,7 +112,7 @@ interface PluginCardAuthorProps {
 
 function pluginCardAuthorName(entry: PluginCardAuthorProps["entry"]): string {
   return isOfficialMarketplace(entry.marketplace)
-    ? "BB Official"
+    ? tr("BB Official")
     : (entry.author?.name ?? entry.publisherLabel);
 }
 

@@ -13,6 +13,7 @@ import {
   getSkillsRoutePath,
   isToolsRoutePath,
 } from "@/lib/route-paths";
+import { tr } from "@/lib/ui-i18n";
 import type { PaneContent } from "@/lib/split-layout";
 import {
   BUILT_IN_SIDEBAR_NAVIGATION_KEYS,
@@ -63,16 +64,16 @@ function hostRow(
 }
 
 const HOST_ROWS: readonly SidebarNavigationRow[] = [
-  hostRow(NEW_THREAD_NAVIGATION_ITEM_ID, "New thread", "new-thread", {
+  hostRow(NEW_THREAD_NAVIGATION_ITEM_ID, tr("New thread"), "new-thread", {
     kind: "new-thread",
   }),
-  hostRow(SEARCH_THREADS_NAVIGATION_ITEM_ID, "Search threads", "search", {
+  hostRow(SEARCH_THREADS_NAVIGATION_ITEM_ID, tr("Search threads"), "search", {
     kind: "search-threads",
   }),
-  hostRow(PLUGINS_NAVIGATION_ITEM_ID, "Plugins", "extensions", {
+  hostRow(PLUGINS_NAVIGATION_ITEM_ID, tr("Plugins"), "extensions", {
     kind: "open-extensions",
   }),
-  hostRow(SKILLS_NAVIGATION_ITEM_ID, "Skills", "skills", {
+  hostRow(SKILLS_NAVIGATION_ITEM_ID, tr("Skills"), "skills", {
     kind: "open-skills",
   }),
 ];

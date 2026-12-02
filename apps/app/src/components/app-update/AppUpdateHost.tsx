@@ -18,6 +18,7 @@ import {
   DialogTitle,
 } from "@bb/shared-ui/dialog";
 import { Icon } from "@bb/shared-ui/icon";
+import { getUiLocale } from "@/lib/ui-i18n";
 import { appToast } from "@/components/ui/app-toast";
 import { CopyButton } from "@/components/ui/copy-button";
 import { useAcknowledgeAppUpdate } from "@/hooks/mutations/app-update-mutations";
@@ -176,7 +177,11 @@ export function AppUpdateRestartingOverlay({
               id={titleId}
               className="text-base leading-tight font-semibold tracking-tight text-foreground"
             >
-              Updating bb to {targetRevision}
+              {getUiLocale() === "ja" ? (
+                <>bbを{targetRevision}に更新中</>
+              ) : (
+                <>Updating bb to {targetRevision}</>
+              )}
             </h2>
             <p id={descriptionId} className="text-sm text-muted-foreground">
               {overdue

@@ -1,3 +1,4 @@
+import { getUiLocale } from "@/lib/ui-i18n";
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { Host, PermissionMode } from "@bb/domain";
@@ -150,7 +151,11 @@ export function MachineRowContent({
                   <span className="min-w-0 truncate">{connectionLabel}</span>
                 </span>
                 {host.status === "connected" && host.route !== null ? (
-                  <span className="truncate">via {host.route.displayName}</span>
+                  <span className="truncate">
+                    {getUiLocale() === "ja"
+                      ? `経由：${host.route.displayName}`
+                      : `via ${host.route.displayName}`}
+                  </span>
                 ) : null}
                 {platformLabel === null ? null : (
                   <span className="truncate">{platformLabel}</span>
@@ -415,12 +420,24 @@ export function MachinesSettingsSection() {
             </p>
             {serverMoveEnabled ? (
               <p>
-                To change which machine runs the server, open the ⋯ menu on
-                another machine below and choose{" "}
-                <span className="font-medium text-foreground">
-                  Move server here
-                </span>
-                .
+                {getUiLocale() === "ja" ? (
+                  <>
+                    サーバーを実行するマシンを変更するには、下の別のマシンで⋯メニューを開き、
+                    <span className="font-medium text-foreground">
+                      サーバーをここに移動
+                    </span>
+                    を選択してください。
+                  </>
+                ) : (
+                  <>
+                    To change which machine runs the server, open the ⋯ menu on
+                    another machine below and choose{" "}
+                    <span className="font-medium text-foreground">
+                      Move server here
+                    </span>
+                    .
+                  </>
+                )}
               </p>
             ) : null}
           </div>

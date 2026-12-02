@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type RefObject } from "react";
 import type { Host } from "@bb/domain";
+import { getUiLocale } from "@/lib/ui-i18n";
 import { Button } from "@bb/shared-ui/button";
 import {
   DialogDescription,
@@ -71,9 +72,13 @@ function MachineRenameDialogContent({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Rename machine</DialogTitle>
+        <DialogTitle>
+          {getUiLocale() === "ja" ? "マシンの名前を変更" : "Rename machine"}
+        </DialogTitle>
         <DialogDescription>
-          Choose a new name for {target.name}.
+          {getUiLocale() === "ja"
+            ? `${target.name}の新しい名前を入力してください。`
+            : `Choose a new name for ${target.name}.`}
         </DialogDescription>
       </DialogHeader>
       <form className="space-y-4" onSubmit={handleSubmit}>

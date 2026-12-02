@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import type { ThreadListEntry } from "@bb/domain";
+import { getUiLocale } from "@/lib/ui-i18n";
 import { Button } from "@bb/shared-ui/button";
 import { ProjectSelector } from "@/components/pickers/ProjectSelector";
 import {
@@ -278,7 +279,9 @@ export function ArchivedThreadsSettingsSection() {
                       </span>
                       {thread.archivedAt !== null ? (
                         <span className="mt-0.5 block text-xs text-subtle-foreground">
-                          Archived{" "}
+                          {getUiLocale() === "ja"
+                            ? "アーカイブ済み："
+                            : "Archived "}
                           {formatRelativeTime({
                             timestamp: thread.archivedAt,
                             now: Date.now(),

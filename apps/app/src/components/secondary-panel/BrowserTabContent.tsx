@@ -1,3 +1,4 @@
+import { getUiLocale } from "@/lib/ui-i18n";
 import {
   useCallback,
   useEffect,
@@ -1085,7 +1086,9 @@ export function BrowserTabContent({
           className="flex shrink-0 items-center gap-3 border-b border-border bg-surface-recessed px-3 py-2 text-xs"
         >
           <span className="min-w-0 flex-1 truncate">
-            {control.controllerLabel} is controlling this tab
+            {getUiLocale() === "ja"
+              ? `${control.controllerLabel}がこのタブを制御しています`
+              : `${control.controllerLabel} is controlling this tab`}
           </span>
           <button
             type="button"

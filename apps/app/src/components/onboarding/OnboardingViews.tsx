@@ -6,6 +6,7 @@ import { Button } from "@bb/shared-ui/button";
 import { Checkbox } from "@bb/shared-ui/checkbox";
 import { Icon } from "@bb/shared-ui/icon";
 import { CONTROL_HOVER_TRANSITION } from "@bb/shared-ui/motion";
+import { getUiLocale } from "@/lib/ui-i18n";
 import { ResourceBrowseGrid } from "@bb/shared-ui/resource-list";
 import {
   DisclosureToggle,
@@ -874,7 +875,15 @@ export function AgentSignInInstruction({
   const url = view.guide?.url ?? null;
   const userCode = view.guide?.userCode ?? null;
   const acceptsPastedCode = view.guide?.acceptsPastedCode ?? false;
+  const ja = getUiLocale() === "ja";
   if (url === null) {
+    if (ja) {
+      return view.terminalVisible ? (
+        <>下のターミナルで{agentName}にサインインしてください。</>
+      ) : (
+        <>ターミナルで{agentName}にサインインしてください。</>
+      );
+    }
     return view.terminalVisible ? (
       <>Sign in to {agentName} in the terminal below.</>
     ) : (
@@ -890,9 +899,19 @@ export function AgentSignInInstruction({
         return true;
       }}
     >
-      {siteName ?? "your browser"}
+      {siteName ?? (ja ? "ブラウザ" : "your browser")}
     </InlineTextLink>
   );
+  if (ja) {
+    const place = <>{link}で</>;
+    if (userCode !== null) {
+      return <>このコードを{place}入力してください。</>;
+    }
+    if (acceptsPastedCode) {
+      return <>{place}サインインし、表示されたコードを貼り付けてください。</>;
+    }
+    return <>{place}サインインしてください。</>;
+  }
   const place = siteName === null ? <>in {link}</> : <>on {link}</>;
   if (userCode !== null) {
     return <>Enter this code {place}.</>;

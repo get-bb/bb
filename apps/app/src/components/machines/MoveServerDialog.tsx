@@ -23,6 +23,7 @@ import {
   useStartServerMove,
 } from "@/hooks/mutations/server-move-mutations";
 import { getMutationErrorMessage } from "@/lib/mutation-errors";
+import { getUiLocale } from "@/lib/ui-i18n";
 import {
   SERVER_MOVE_SEVERITY_ORDER,
   groupServerMoveCheckItems,
@@ -261,11 +262,26 @@ export function MoveServerDialogView({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Move the server to {targetName}</DialogTitle>
+        <DialogTitle>
+          {getUiLocale() === "ja" ? (
+            <>サーバーを{targetName}に移動</>
+          ) : (
+            <>Move the server to {targetName}</>
+          )}
+        </DialogTitle>
         <DialogDescription>
-          Your threads, settings and plugin data move to {targetName}. Every
-          machine and app switches over when it's done, and the current server
-          machine keeps running as a regular machine.
+          {getUiLocale() === "ja" ? (
+            <>
+              スレッド、設定、プラグインデータが{targetName}
+              に移動します。完了するとすべてのマシンとアプリが切り替わり、現在のサーバーマシンは通常のマシンとして動作を続けます。
+            </>
+          ) : (
+            <>
+              Your threads, settings and plugin data move to {targetName}. Every
+              machine and app switches over when it's done, and the current
+              server machine keeps running as a regular machine.
+            </>
+          )}
         </DialogDescription>
       </DialogHeader>
       {result === null && checkError === null ? (
@@ -275,7 +291,11 @@ export function MoveServerDialogView({
             className="size-4 shrink-0 animate-spin text-muted-foreground"
           />
           <span role="status" className="text-sm text-muted-foreground">
-            Checking {targetName}…
+            {getUiLocale() === "ja" ? (
+              <>{targetName}を確認中…</>
+            ) : (
+              <>Checking {targetName}…</>
+            )}
           </span>
         </div>
       ) : null}
@@ -368,8 +388,17 @@ function ServerAddressField({
         New server address
       </label>
       <p id={hintId} className="text-xs text-subtle-foreground">
-        Machines and apps use this address to reach the server on {targetName}{" "}
-        after the move.
+        {getUiLocale() === "ja" ? (
+          <>
+            移動後、マシンとアプリはこのアドレスを使って{targetName}
+            上のサーバーに接続します。
+          </>
+        ) : (
+          <>
+            Machines and apps use this address to reach the server on{" "}
+            {targetName} after the move.
+          </>
+        )}
       </p>
       <div className="flex min-w-0 items-center gap-2">
         <Input
@@ -491,11 +520,24 @@ function ArchiveExistingDataConfirmation({
       />
       <span className="min-w-0 flex-1">
         <span className="block text-sm break-words text-foreground">
-          Archive the existing bb data at {path}
+          {getUiLocale() === "ja" ? (
+            <>既存のbbデータ（{path}）をアーカイブ</>
+          ) : (
+            <>Archive the existing bb data at {path}</>
+          )}
         </span>
         <span className="block text-xs text-subtle-foreground">
-          {formatServerDataSize(sizeBytes)}. bb renames it to a backup folder
-          next to it and never merges it.
+          {getUiLocale() === "ja" ? (
+            <>
+              {formatServerDataSize(sizeBytes)}
+              。bbは隣接するバックアップフォルダーに名前を変更し、統合は行いません。
+            </>
+          ) : (
+            <>
+              {formatServerDataSize(sizeBytes)}. bb renames it to a backup
+              folder next to it and never merges it.
+            </>
+          )}
         </span>
       </span>
     </label>

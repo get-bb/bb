@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import type { Host } from "@bb/domain";
+import { getUiLocale } from "@/lib/ui-i18n";
 import { Button } from "@bb/shared-ui/button";
 import {
   Dialog,
@@ -91,7 +92,9 @@ export function MachineReconnectDialog({
                   role="status"
                   className="min-w-0 flex-1 truncate text-sm text-foreground"
                 >
-                  {target?.name} reconnected
+                  {getUiLocale() === "ja"
+                    ? `${target?.name}を再接続しました`
+                    : `${target?.name} reconnected`}
                 </span>
                 <Button
                   size="sm"

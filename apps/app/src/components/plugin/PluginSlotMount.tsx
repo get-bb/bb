@@ -1,3 +1,4 @@
+import { getUiLocale } from "@/lib/ui-i18n";
 import { Component, Suspense, type ErrorInfo, type ReactNode } from "react";
 import { Pill } from "@bb/shared-ui/pill";
 import { useRouteAnchorDelegate } from "@/components/ui/app-route-anchor";
@@ -78,7 +79,9 @@ export function resetAllCrashedPluginSlotsForTest(): void {
 function CrashedPluginChip({ pluginId }: { pluginId: string }) {
   return (
     <Pill variant="outline" className="text-muted-foreground">
-      plugin {pluginId} crashed
+      {getUiLocale() === "ja"
+        ? `プラグイン${pluginId}がクラッシュしました`
+        : `plugin ${pluginId} crashed`}
     </Pill>
   );
 }

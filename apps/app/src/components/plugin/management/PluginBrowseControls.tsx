@@ -1,3 +1,4 @@
+import { uiLocaleTag } from "@/lib/ui-i18n";
 import {
   useCallback,
   useEffect,
@@ -573,7 +574,7 @@ function PluginCategoryOptions({
                   key={option.id}
                   type="button"
                   role="option"
-                  aria-label={`${option.label}, ${option.count.toLocaleString()} ${option.count === 1 ? "plugin" : "plugins"}`}
+                  aria-label={`${option.label}, ${option.count.toLocaleString(uiLocaleTag())} ${option.count === 1 ? "plugin" : "plugins"}`}
                   aria-selected={selected.has(option.id)}
                   onClick={() => toggle(option.id)}
                   className="flex w-full items-center gap-2 rounded-sm px-1.5 py-1 text-left text-xs outline-none hover:bg-state-hover focus-visible:bg-state-hover focus-visible:text-foreground md:gap-1.5"
@@ -584,7 +585,7 @@ function PluginCategoryOptions({
                       data-category-option-count
                       className="rounded-full bg-surface-recessed p-1.5 text-center text-2xs font-medium leading-none tabular-nums text-subtle-foreground"
                     >
-                      {option.count.toLocaleString()}
+                      {option.count.toLocaleString(uiLocaleTag())}
                     </span>
                   </span>
                   <span className="min-w-0 flex-1 truncate font-medium text-foreground">

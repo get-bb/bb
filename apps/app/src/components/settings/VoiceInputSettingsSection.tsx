@@ -18,6 +18,7 @@ import {
 } from "@/lib/audio-input-device-preference";
 import { MicrophonePreferencesSplit } from "@/components/promptbox/MicrophonePreferencesSplit";
 import { MicrophonePreferencesPopoverContent } from "@/components/promptbox/MicrophonePreferencesPopoverContent";
+import { getUiLocale } from "@/lib/ui-i18n";
 import { SETTINGS_DROPDOWN_TRIGGER_CLASS } from "./settings-dropdown";
 
 interface VoiceInputSettingsSectionContentProps {
@@ -69,10 +70,14 @@ function microphoneSettingDescription({
   preferredDeviceId: PreferredAudioInputDeviceId;
 }): ReactNode {
   if (!isSupported) {
-    return "This browser does not expose microphone devices.";
+    return getUiLocale() === "ja"
+      ? "このブラウザではマイクデバイスを利用できません。"
+      : "This browser does not expose microphone devices.";
   }
   if (isLoading) {
-    return "Loading microphones.";
+    return getUiLocale() === "ja"
+      ? "マイクを読み込み中…"
+      : "Loading microphones.";
   }
   if (errorMessage !== null) {
     return errorMessage;
@@ -85,9 +90,13 @@ function microphoneSettingDescription({
           className="rounded-sm underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           onClick={onRequestAccess}
         >
-          Check microphone access
-        </button>{" "}
-        to see available devices.
+          {getUiLocale() === "ja"
+            ? "マイクへのアクセスを確認"
+            : "Check microphone access"}
+        </button>
+        {getUiLocale() === "ja"
+          ? "してください。"
+          : " to see available devices."}
       </>
     );
   }

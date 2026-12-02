@@ -4,6 +4,7 @@ import {
   ConfirmDeleteDialogContent,
 } from "@bb/shared-ui/confirm-delete-dialog";
 import { formatChildThreadCount } from "@/lib/child-thread-copy";
+import { getUiLocale } from "@/lib/ui-i18n";
 
 export interface ThreadDeleteDialogTarget {
   threads: readonly Thread[];
@@ -61,22 +62,46 @@ export function ThreadDeleteDialogContent<
 
   return (
     <ConfirmDeleteDialogContent
-      title={`Delete ${label}?`}
-      description={
-        <>
-          {target.childThreadCount ? (
-            <>
-              {single ? "Its" : "Their"}{" "}
-              <span className="font-semibold">
-                {formatChildThreadCount(target.childThreadCount)}
-              </span>{" "}
-              will be deleted too.{" "}
-            </>
-          ) : null}
-          This action cannot be undone.
-        </>
+      title={
+        getUiLocale() === "ja"
+          ? single
+            ? "スレッドを削除しますか？"
+            : `スレッド${target.threads.length}件を削除しますか？`
+          : `Delete ${label}?`
       }
-      confirmLabel={`Delete ${label}`}
+      description={
+        getUiLocale() === "ja" ? (
+          <>
+            {target.childThreadCount ? (
+              <>
+                {formatChildThreadCount(target.childThreadCount)}
+                も削除されます。
+              </>
+            ) : null}
+            この操作は元に戻せません。
+          </>
+        ) : (
+          <>
+            {target.childThreadCount ? (
+              <>
+                {single ? "Its" : "Their"}{" "}
+                <span className="font-semibold">
+                  {formatChildThreadCount(target.childThreadCount)}
+                </span>{" "}
+                will be deleted too.{" "}
+              </>
+            ) : null}
+            This action cannot be undone.
+          </>
+        )
+      }
+      confirmLabel={
+        getUiLocale() === "ja"
+          ? single
+            ? "スレッドを削除"
+            : `スレッド${target.threads.length}件を削除`
+          : `Delete ${label}`
+      }
       pending={pending}
       onConfirm={() => onDelete(target)}
       onCancel={() => onOpenChange(false)}

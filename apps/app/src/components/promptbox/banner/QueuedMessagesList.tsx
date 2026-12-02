@@ -78,6 +78,7 @@ import type {
   ThreadStatus,
 } from "@bb/domain";
 import { Button } from "@bb/shared-ui/button";
+import { getUiLocale } from "@/lib/ui-i18n";
 import { Icon } from "@bb/shared-ui/icon";
 import {
   PROMPT_STACK_CARD_HEADER_BUTTON_CLASS,
@@ -1744,7 +1745,9 @@ export function QueuedMessagesList({
               data-queued-messages-system-count=""
               className="shrink-0 text-2xs text-subtle-foreground"
             >
-              · {systemNoticeCount} from bb
+              {getUiLocale() === "ja"
+                ? `· bbから${systemNoticeCount}件`
+                : `· ${systemNoticeCount} from bb`}
             </span>
           )}
           {isExpanded ? null : (

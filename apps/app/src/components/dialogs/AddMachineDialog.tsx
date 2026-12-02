@@ -1,5 +1,6 @@
 import { nanoid } from "nanoid";
 import { MachineAccessControls } from "@/components/settings/MachineAccessSettings";
+import { getUiLocale } from "@/lib/ui-i18n";
 import { useSystemConfig } from "@/hooks/queries/system-queries";
 import { machineServerAccessReady } from "@/components/machines/machine-server-access";
 import {
@@ -467,7 +468,9 @@ export function QuickMachineSetupView({
             aria-hidden
             className="size-3.5 shrink-0 text-success"
           />
-          {connectedHost.name} connected
+          {getUiLocale() === "ja"
+            ? `${connectedHost.name}を接続しました`
+            : `${connectedHost.name} connected`}
         </p>
       )}
     </div>
@@ -520,7 +523,11 @@ function QuickMachineCommand({
           </InlineTextButton>
         </p>
       ) : (
-        <p className="tabular-nums">Expires in {formatCountdown(remaining)}</p>
+        <p className="tabular-nums">
+          {getUiLocale() === "ja"
+            ? `有効期限：${formatCountdown(remaining)}`
+            : `Expires in ${formatCountdown(remaining)}`}
+        </p>
       )}
     </div>
   );
@@ -594,7 +601,9 @@ export function ManualMachineSetupView({
                 role="status"
                 className="min-w-0 flex-1 truncate text-sm text-foreground"
               >
-                {connectedHost.name} connected
+                {getUiLocale() === "ja"
+                  ? `${connectedHost.name}を接続しました`
+                  : `${connectedHost.name} connected`}
               </span>
               <Button
                 asChild
@@ -706,7 +715,9 @@ export function MachineLaunchCommand({
             role="status"
             className="text-xs tabular-nums text-subtle-foreground"
           >
-            Command expires in {formatCountdown(remaining)}
+            {getUiLocale() === "ja"
+              ? `コマンドの有効期限：${formatCountdown(remaining)}`
+              : `Command expires in ${formatCountdown(remaining)}`}
           </span>
         )}
         <Button

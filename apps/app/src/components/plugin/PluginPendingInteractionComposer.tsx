@@ -4,6 +4,7 @@ import {
 } from "@/components/thread/pending-interactions/PendingInteractionShell";
 import { usePendingInteractionCancel } from "@/components/thread/pending-interactions/usePendingInteractionCancel";
 import { useCallback, useContext, useMemo, useState } from "react";
+import { getUiLocale } from "@/lib/ui-i18n";
 import { Button } from "@bb/shared-ui/button";
 import type { JsonValue, PendingInteraction } from "@bb/domain";
 import { PluginSlotMount } from "./PluginSlotMount";
@@ -116,7 +117,14 @@ export function PluginPendingInteractionComposer({
               crashFallback={
                 <div className="space-y-3">
                   <p className="text-sm text-muted-foreground">
-                    The plugin form crashed. {dismissLabel} to continue.
+                    {getUiLocale() === "ja" ? (
+                      <>
+                        プラグインフォームがクラッシュしました。続行するには「
+                        {dismissLabel}」を選択してください。
+                      </>
+                    ) : (
+                      <>The plugin form crashed. {dismissLabel} to continue.</>
+                    )}
                   </p>
                   <Button
                     type="button"
@@ -147,7 +155,16 @@ export function PluginPendingInteractionComposer({
           ) : pluginSettled ? (
             <div className="space-y-3">
               <p className="text-sm text-muted-foreground">
-                The plugin form is unavailable. {dismissLabel} to continue.
+                {getUiLocale() === "ja" ? (
+                  <>
+                    プラグインフォームを利用できません。続行するには「
+                    {dismissLabel}」を選択してください。
+                  </>
+                ) : (
+                  <>
+                    The plugin form is unavailable. {dismissLabel} to continue.
+                  </>
+                )}
               </p>
               <Button
                 type="button"

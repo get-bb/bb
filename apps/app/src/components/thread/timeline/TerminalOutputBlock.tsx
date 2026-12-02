@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import Convert from "ansi-to-html";
+import { getUiLocale } from "@/lib/ui-i18n";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { sanitizeTerminalOutput } from "@bb/text-utils";
 import { getDetailScrollMaxHeightClass } from "../../ui/detail-scroll-size.js";
@@ -110,7 +111,11 @@ export function TerminalOutputBlock({
         ) : null}
         {showExitCode ? (
           <div className="mt-1.5 font-mono text-xs leading-tight text-muted-foreground">
-            exit code {exitCode}
+            {getUiLocale() === "ja" ? (
+              <>終了コード {exitCode}</>
+            ) : (
+              <>exit code {exitCode}</>
+            )}
           </div>
         ) : null}
       </div>

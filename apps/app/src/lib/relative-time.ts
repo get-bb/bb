@@ -1,3 +1,5 @@
+import { getUiLocale, uiLocaleTag } from "./ui-i18n";
+
 interface FormatRelativeTimeArgs {
   timestamp: number;
   now: number;
@@ -12,27 +14,31 @@ export function formatRelativeTime({
   timestamp,
   now,
 }: FormatRelativeTimeArgs): string {
+  const japanese = getUiLocale() === "ja";
   const diffMs = now - timestamp;
   if (diffMs < MINUTE_MS) {
-    return "just now";
+    return japanese ? "たった今" : "just now";
   }
   if (diffMs < HOUR_MS) {
-    return `${Math.floor(diffMs / MINUTE_MS)}m ago`;
+    const minutes = Math.floor(diffMs / MINUTE_MS);
+    return japanese ? `${minutes}分前` : `${minutes}m ago`;
   }
   if (diffMs < DAY_MS) {
-    return `${Math.floor(diffMs / HOUR_MS)}h ago`;
+    const hours = Math.floor(diffMs / HOUR_MS);
+    return japanese ? `${hours}時間前` : `${hours}h ago`;
   }
   const days = Math.floor(diffMs / DAY_MS);
   if (days === 1) {
-    return "Yesterday";
+    return japanese ? "昨日" : "Yesterday";
   }
   if (diffMs < WEEK_MS) {
-    return `${days}d ago`;
+    return japanese ? `${days}日前` : `${days}d ago`;
   }
   if (diffMs < 5 * WEEK_MS) {
-    return `${Math.floor(diffMs / WEEK_MS)}w ago`;
+    const weeks = Math.floor(diffMs / WEEK_MS);
+    return japanese ? `${weeks}週間前` : `${weeks}w ago`;
   }
-  return new Date(timestamp).toLocaleDateString(undefined, {
+  return new Date(timestamp).toLocaleDateString(uiLocaleTag(), {
     month: "short",
     day: "numeric",
   });
@@ -47,8 +53,9 @@ export function formatScheduledTime({
   timestamp,
   now,
 }: FormatScheduledTimeArgs): string {
+  const japanese = getUiLocale() === "ja";
   const target = new Date(timestamp);
-  const clock = target.toLocaleTimeString(undefined, {
+  const clock = target.toLocaleTimeString(uiLocaleTag(), {
     hour: "numeric",
     minute: "2-digit",
   });
@@ -63,9 +70,9 @@ export function formatScheduledTime({
     return clock;
   }
   if (daysAhead === 1) {
-    return `Tomorrow ${clock}`;
+    return japanese ? `明日 ${clock}` : `Tomorrow ${clock}`;
   }
-  const date = target.toLocaleDateString(undefined, {
+  const date = target.toLocaleDateString(uiLocaleTag(), {
     month: "short",
     day: "numeric",
   });

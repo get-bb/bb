@@ -33,6 +33,7 @@ import type { ProviderInfo } from "@bb/domain";
 import { ProviderIconMark } from "@/components/settings/ProviderIconMark";
 import { getProviderIconInfo } from "@/lib/provider-icon";
 import type { MarkdownLinkRouting } from "@/components/ui/markdown-link-routing";
+import { getUiLocale } from "@/lib/ui-i18n";
 
 type ResourceProviderFilter =
   | "owner:bb"
@@ -317,20 +318,33 @@ function skillMutationDisabledReason(
   return `Bundled with ${providerLabel(soleProvider(skill), providerRoster)}`;
 }
 
-const SKILLS_BROWSE_DESCRIPTION = (
-  <>
-    Trending agent skills from{" "}
-    <a
-      href="https://skills.sh"
-      target="_blank"
-      rel="noreferrer"
-      className="rounded-sm underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-    >
-      skills.sh
-    </a>
-    . Install one and every agent you use in bb can run it.
-  </>
-);
+const SKILLS_BROWSE_DESCRIPTION =
+  getUiLocale() === "ja" ? (
+    <>
+      <a
+        href="https://skills.sh"
+        target="_blank"
+        rel="noreferrer"
+        className="rounded-sm underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      >
+        skills.sh
+      </a>
+      で人気のエージェントスキル。1つインストールすると、bbで使うすべてのエージェントが実行できます。
+    </>
+  ) : (
+    <>
+      Trending agent skills from{" "}
+      <a
+        href="https://skills.sh"
+        target="_blank"
+        rel="noreferrer"
+        className="rounded-sm underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      >
+        skills.sh
+      </a>
+      . Install one and every agent you use in bb can run it.
+    </>
+  );
 const SKILLS_LIBRARY_DESCRIPTION =
   "The skills on this bb host — yours, your providers', and those bundled with plugins. They work with every agent you use in bb.";
 

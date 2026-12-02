@@ -16,6 +16,7 @@ import type {
 import type { ComposerView } from "@get-bb/plugin-sdk";
 import type { ComposerSubmitExtras } from "@get-bb/plugin-sdk/internal/composer-handle";
 import type { ComposerTextEffectSource } from "@/lib/composer-text-effects";
+import { tr } from "@/lib/ui-i18n";
 import { ComposerBannersSlot } from "@/components/plugin/PluginComposerBanners";
 import { PROMPT_STACK_TRACK_CLASS } from "@/components/promptbox/banner/PromptStackCard";
 import {
@@ -148,8 +149,8 @@ interface NewThreadPromptBoxUIProps {
 
 function getNewThreadPromptPlaceholder(isProjectless: boolean): string {
   return isProjectless
-    ? "Ask anything."
-    : "Ask anything. @ to mention files, folders, or sections";
+    ? tr("Ask anything.")
+    : tr("Ask anything. @ to mention files, folders, or sections");
 }
 
 export const NewThreadPromptBoxUI = memo(function NewThreadPromptBoxUI({

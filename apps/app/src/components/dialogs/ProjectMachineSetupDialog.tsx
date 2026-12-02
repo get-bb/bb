@@ -17,6 +17,7 @@ import { Icon } from "@bb/shared-ui/icon";
 import { Input } from "@bb/shared-ui/input";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { LazyRemotePathBrowser } from "@/components/dialogs/LazyRemotePathBrowser";
+import { getUiLocale } from "@/lib/ui-i18n";
 import { useAddProjectSource } from "@/hooks/mutations/project-mutations";
 import {
   isHostPathMissing,
@@ -234,7 +235,9 @@ function ProjectMachineSetupDialogContent({
     </div>
   ) : (
     <p className="break-all text-xs text-muted-foreground">
-      into <span className="text-foreground">{clonePath ?? "…"}</span>{" "}
+      {getUiLocale() === "ja" ? "配置先：" : "into "}
+      <span className="text-foreground">{clonePath ?? "…"}</span>
+      {getUiLocale() === "ja" ? null : " "}
       <button
         type="button"
         className="text-primary hover:underline disabled:opacity-50"
@@ -244,7 +247,7 @@ function ProjectMachineSetupDialogContent({
           setIsEditingClonePath(true);
         }}
       >
-        change
+        {getUiLocale() === "ja" ? "変更" : "change"}
       </button>
     </p>
   );
@@ -253,12 +256,24 @@ function ProjectMachineSetupDialogContent({
     <>
       <DialogHeader>
         <DialogTitle>
-          Set up {target.projectName} on {target.hostName}
+          {getUiLocale() === "ja" ? (
+            <>
+              {target.hostName}で{target.projectName}をセットアップ
+            </>
+          ) : (
+            <>
+              Set up {target.projectName} on {target.hostName}
+            </>
+          )}
         </DialogTitle>
         <DialogDescription>
-          {hasRemote
-            ? `${target.hostName} doesn't have this project yet. Pick how to get it there — this happens once.`
-            : `${target.hostName} doesn't have this project yet. Point at the project folder on ${target.hostName} — this happens once.`}
+          {getUiLocale() === "ja"
+            ? hasRemote
+              ? `${target.hostName}にはこのプロジェクトがまだありません。取得方法を選択してください（初回のみ）。`
+              : `${target.hostName}にはこのプロジェクトがまだありません。${target.hostName}上のプロジェクトフォルダーを指定してください（初回のみ）。`
+            : hasRemote
+              ? `${target.hostName} doesn't have this project yet. Pick how to get it there — this happens once.`
+              : `${target.hostName} doesn't have this project yet. Point at the project folder on ${target.hostName} — this happens once.`}
         </DialogDescription>
       </DialogHeader>
       <form className="space-y-4" onSubmit={handleSubmit}>
@@ -283,11 +298,24 @@ function ProjectMachineSetupDialogContent({
               selected={option === "folder"}
               disabled={pending}
               onSelect={() => selectOption("folder")}
-              title={`Use an existing folder on ${target.hostName}`}
+              title={
+                getUiLocale() === "ja"
+                  ? `${target.hostName}上の既存フォルダーを使用`
+                  : `Use an existing folder on ${target.hostName}`
+              }
             >
               <p className="text-xs text-muted-foreground">
-                Browse {target.hostName}'s files and point at a checkout you
-                already have.
+                {getUiLocale() === "ja" ? (
+                  <>
+                    {target.hostName}
+                    のファイルを参照し、既存のチェックアウトを指定してください。
+                  </>
+                ) : (
+                  <>
+                    Browse {target.hostName}'s files and point at a checkout you
+                    already have.
+                  </>
+                )}
               </p>
             </SetupOptionCard>
           </div>
@@ -306,7 +334,11 @@ function ProjectMachineSetupDialogContent({
         {pending && option === "clone" ? (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
             <Icon name="Spinner" className="size-4 shrink-0 animate-spin" />
-            Cloning onto {target.hostName}… This can take a while.
+            {getUiLocale() === "ja" ? (
+              <>{target.hostName}にクローン中…時間がかかる場合があります。</>
+            ) : (
+              <>Cloning onto {target.hostName}… This can take a while.</>
+            )}
           </p>
         ) : null}
         {validationMessage ? (

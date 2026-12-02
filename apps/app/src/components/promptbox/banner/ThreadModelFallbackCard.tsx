@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { ThreadTimelineModelFallback } from "@bb/domain";
+import { getUiLocale } from "@/lib/ui-i18n";
 import { Icon } from "@bb/shared-ui/icon";
 import { PromptStackCard } from "@/components/promptbox/banner/PromptStackCard";
 import { rawStringLocalStorage } from "@/lib/browser-storage";
@@ -58,14 +59,23 @@ export function ThreadModelFallbackCard({
           aria-hidden="true"
         />
         <span className="shrink-0 font-medium text-foreground">
-          Model fallback
+          {getUiLocale() === "ja" ? "モデルのフォールバック" : "Model fallback"}
         </span>
         <span
           className="min-w-0 flex-1 truncate text-muted-foreground"
           title={fallback.message}
         >
-          Switched from {modelLabel(fallback.originalModel)} to{" "}
-          {modelLabel(fallback.fallbackModel)}
+          {getUiLocale() === "ja" ? (
+            <>
+              {modelLabel(fallback.originalModel)}から
+              {modelLabel(fallback.fallbackModel)}に切り替えました
+            </>
+          ) : (
+            <>
+              Switched from {modelLabel(fallback.originalModel)} to{" "}
+              {modelLabel(fallback.fallbackModel)}
+            </>
+          )}
         </span>
         <button
           type="button"

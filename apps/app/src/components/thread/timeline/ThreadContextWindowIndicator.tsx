@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@bb/shared-ui/popover";
 import type { ThreadContextWindowUsage } from "@bb/server-contract";
 import { useHoverPopover } from "../../ui/hooks/use-hover-popover.js";
+import { getUiLocale } from "@/lib/ui-i18n";
 import { cn } from "@bb/shared-ui/lib/utils";
 import {
   calculateContextWindowUsagePercent,
@@ -72,7 +73,9 @@ export function ThreadContextWindowCard({
             {titleLabel}
           </span>
           <span className={cn("font-medium tabular-nums", toneClass)}>
-            {usedPercent}% used
+            {getUiLocale() === "ja"
+              ? `使用率 ${usedPercent}%`
+              : `${usedPercent}% used`}
           </span>
         </div>
         <div
@@ -113,9 +116,15 @@ export function ThreadContextWindowCard({
             >
               {usedTokensLabel}
             </span>{" "}
-            / {windowTokensLabel} tokens
+            {getUiLocale() === "ja"
+              ? `/ ${windowTokensLabel}トークン`
+              : `/ ${windowTokensLabel} tokens`}
           </span>
-          <span>{leftPercent}% left</span>
+          <span>
+            {getUiLocale() === "ja"
+              ? `残り ${leftPercent}%`
+              : `${leftPercent}% left`}
+          </span>
         </div>
         {costLabel ? (
           <div

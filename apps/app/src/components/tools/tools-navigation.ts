@@ -11,6 +11,7 @@ import {
   isPluginsRoutePath,
   isSkillsRoutePath,
 } from "@/lib/route-paths";
+import { tr } from "@/lib/ui-i18n";
 
 export type ToolsSectionId = "skills" | "plugins";
 
@@ -36,8 +37,8 @@ const TOOLS_SECTIONS = {
 } satisfies Record<ToolsSectionId, ToolsSectionDefinition>;
 
 const TOOLS_OWNED_COLLECTION_LABEL = {
-  skills: "My skills",
-  plugins: "Installed",
+  skills: tr("My skills"),
+  plugins: tr("Installed"),
 } as const satisfies Record<ToolsSectionId, string>;
 
 const TOOLS_OWNED_COLLECTION_VIEW = {

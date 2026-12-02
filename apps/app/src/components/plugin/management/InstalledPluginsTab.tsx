@@ -5,6 +5,7 @@ import { Switch } from "@bb/shared-ui/switch";
 import { ResourceIconFrame } from "@bb/shared-ui/resource-list";
 import type { PluginListItem } from "@/hooks/queries/plugin-settings-queries";
 import { pluginNeedsAttention } from "@/hooks/usePluginAttention";
+import { tr } from "@/lib/ui-i18n";
 import { cn } from "@bb/shared-ui/lib/utils";
 import {
   pluginRowSignals,
@@ -116,21 +117,21 @@ export function InstalledPluginRow({
         title={plugin.name ?? plugin.id}
         byline={
           isLocal ? (
-            "Local"
+            tr("Local")
           ) : catalogEntry !== undefined ? (
             <PluginCardAuthor entry={catalogEntry} />
           ) : plugin.publisherLabel !== null ? (
             <PluginAuthorByline
               name={
                 plugin.provenance === "builtin"
-                  ? "BB Official"
+                  ? tr("BB Official")
                   : plugin.publisherLabel
               }
               github={null}
               official={plugin.provenance === "builtin"}
             >
               {plugin.provenance === "builtin"
-                ? "BB Official"
+                ? tr("BB Official")
                 : plugin.publisherLabel}
             </PluginAuthorByline>
           ) : null

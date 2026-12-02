@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { getUiLocale } from "@/lib/ui-i18n";
 import { Button } from "@bb/shared-ui/button";
 import { Icon } from "@bb/shared-ui/icon";
 import { HOVER_REVEAL_NO_HOVER_VISIBLE_CLASS } from "@bb/shared-ui/hover-reveal";
@@ -269,7 +270,11 @@ export function SkillDetailView({
               surface="recessed"
               className="px-3 py-10 text-center text-sm text-muted-foreground"
             >
-              Loading {selectedDisplayPath}…
+              {getUiLocale() === "ja" ? (
+                <>{selectedDisplayPath}を読み込み中…</>
+              ) : (
+                <>Loading {selectedDisplayPath}…</>
+              )}
             </ResourceDetailPanel>
           ) : contentState.kind === "error" ? (
             <ResourceDetailPanel

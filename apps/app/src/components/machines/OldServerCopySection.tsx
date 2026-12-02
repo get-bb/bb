@@ -16,6 +16,7 @@ import {
 } from "@bb/shared-ui/settings-section";
 import { useDeleteOldServerCopy } from "@/hooks/mutations/server-move-mutations";
 import { getMutationErrorMessage } from "@/lib/mutation-errors";
+import { getUiLocale } from "@/lib/ui-i18n";
 
 export function hasOldServerCopy(
   host: Host,
@@ -71,9 +72,19 @@ export function OldServerCopySection({
         <DialogHeader>
           <DialogTitle>Delete the old server copy?</DialogTitle>
           <DialogDescription>
-            This permanently deletes the database, settings and plugin data{" "}
-            {host.name} kept when the server moved to {lastMove.toHostName}. The
-            server on {lastMove.toHostName} is not affected.
+            {getUiLocale() === "ja" ? (
+              <>
+                サーバーが{lastMove.toHostName}に移動したときに{host.name}
+                に残されたデータベース、設定、プラグインデータを完全に削除します。
+                {lastMove.toHostName}上のサーバーには影響しません。
+              </>
+            ) : (
+              <>
+                This permanently deletes the database, settings and plugin data{" "}
+                {host.name} kept when the server moved to {lastMove.toHostName}.
+                The server on {lastMove.toHostName} is not affected.
+              </>
+            )}
           </DialogDescription>
         </DialogHeader>
         {deleteOldCopy.isError ? (

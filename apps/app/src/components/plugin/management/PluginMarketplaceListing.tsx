@@ -1,3 +1,4 @@
+import { uiLocaleTag } from "@/lib/ui-i18n";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -125,7 +126,7 @@ export function PluginMarketplaceDetailMetadata({
       {entry.publishedAt === undefined ? null : (
         <PluginDetailMetadataItem label="Listed">
           <time dateTime={entry.publishedAt}>
-            {new Date(entry.publishedAt).toLocaleDateString(undefined, {
+            {new Date(entry.publishedAt).toLocaleDateString(uiLocaleTag(), {
               month: "short",
               day: "numeric",
               year: "numeric",

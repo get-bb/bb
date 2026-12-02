@@ -1,8 +1,10 @@
-import type {
-  DesktopBrowserImportFailureReason,
-  DesktopBrowserImportOutcome,
-  DesktopBrowserImportSource,
+import {
+  type DesktopBrowserImportFailureReason,
+  type DesktopBrowserImportOutcome,
+  type DesktopBrowserImportSource,
+  DESKTOP_BROWSER_IMPORT_FAILURE_COPY,
 } from "@bb/host-daemon-contract";
+import { getUiLocale } from "@/lib/ui-i18n";
 
 export interface BrowserImportRecord {
   at: number;
@@ -145,13 +147,47 @@ export function recordFromOutcome(
   };
 }
 
+const JA_IMPORT_FAILURE_COPY: Readonly<
+  Record<DesktopBrowserImportFailureReason, string>
+> = {
+  notInstalled: "このマシンにはインストールされていません。",
+  needsKeychainApproval:
+    "Cookieの暗号化キーを読み取るためキーチェーンへのアクセスが必要です。プロンプトを承認して再試行してください。",
+  keychainItemMissing:
+    "キーチェーンに一致する暗号化キーが見つかりませんでした。元のブラウザを開いてサインインしてから再試行してください。カスタムキー名を使うブラウザには追加対応が必要な場合があります。",
+  needsFullDiskAccess:
+    "「システム設定」→「プライバシーとセキュリティ」でbbにフルディスクアクセスを許可してから再試行してください。",
+  browserRunning:
+    "Cookieデータベースを読み取るには、先にブラウザを終了してください。",
+  unsupportedPlatform:
+    "このプラットフォームでは、このブラウザからのインポートはできません。",
+  keychainUnavailable:
+    "システムのキーチェーンに接続できませんでした。キーチェーンが実行中でロック解除されていることを確認してから再試行してください。",
+  unknownSource: "そのブラウザはインポート元として利用できなくなりました。",
+  unknownSourceProfile: "そのブラウザプロファイルは存在しなくなりました。",
+  readFailed: "ブラウザのCookieデータベースを読み取れませんでした。",
+};
+
+export function desktopBrowserImportFailureMessage(
+  reason: DesktopBrowserImportFailureReason,
+): string {
+  return getUiLocale() === "ja"
+    ? JA_IMPORT_FAILURE_COPY[reason]
+    : DESKTOP_BROWSER_IMPORT_FAILURE_COPY[reason];
+}
+
 export function formatCookieCount(count: number): string {
+  if (getUiLocale() === "ja") return `${count.toLocaleString()}件のCookie`;
   return `${count.toLocaleString()} ${count === 1 ? "cookie" : "cookies"}`;
 }
 
 export function formatSkippedDomains(domains: readonly string[]): string {
   if (domains.length === 0) return "";
   if (domains.length === 1) return domains[0];
+  if (getUiLocale() === "ja") {
+    if (domains.length <= 3) return domains.join("、");
+    return `${domains.slice(0, 3).join("、")}、ほか${domains.length - 3}件`;
+  }
   if (domains.length <= 3)
     return `${domains.slice(0, -1).join(", ")} and ${domains[domains.length - 1]}`;
   return `${domains.slice(0, 3).join(", ")} and ${domains.length - 3} more`;
@@ -194,72 +230,87 @@ export function presentSourceRow(
   source: DesktopBrowserImportSource,
   record: BrowserImportRecord | undefined,
 ): SourceRowPresentation {
+  const ja = getUiLocale() === "ja";
   const profileCount = source.profiles.length;
-  const profileLabel = `${profileCount} ${profileCount === 1 ? "profile" : "profiles"}`;
+  const profileLabel = ja
+    ? `${profileCount}個のプロファイル`
+    : `${profileCount} ${profileCount === 1 ? "profile" : "profiles"}`;
   const cookies = totalCookies(source);
   switch (source.unavailable) {
     case "browserRunning":
       return {
-        status: `Running · quit ${source.name} to import`,
+        status: ja
+          ? `実行中 · インポートするには${source.name}を終了してください`
+          : `Running · quit ${source.name} to import`,
         tone: "attention",
         details: [],
         action: "recheck",
-        actionLabel: "Recheck",
+        actionLabel: ja ? "再確認" : "Recheck",
       };
     case "needsFullDiskAccess":
       return {
-        status: "Needs Full Disk Access",
+        status: ja ? "フルディスクアクセスが必要" : "Needs Full Disk Access",
         tone: "attention",
         details: [],
         action: "grant",
-        actionLabel: "Grant access…",
+        actionLabel: ja ? "アクセスを許可…" : "Grant access…",
       };
     case "needsKeychainApproval":
       return {
-        status: "Needs Keychain access",
+        status: ja ? "キーチェーンへのアクセスが必要" : "Needs Keychain access",
         tone: "attention",
         details: [],
         action: "import",
-        actionLabel: "Import…",
+        actionLabel: ja ? "インポート…" : "Import…",
       };
     case "keychainItemMissing":
       return {
-        status: "No encryption key in Keychain",
+        status: ja
+          ? "キーチェーンに暗号化キーがありません"
+          : "No encryption key in Keychain",
         tone: "idle",
         details: [],
         action: "recheck",
-        actionLabel: "Recheck",
+        actionLabel: ja ? "再確認" : "Recheck",
       };
     case undefined:
       break;
     default:
       return {
-        status: "Unavailable",
+        status: ja ? "利用できません" : "Unavailable",
         tone: "idle",
         details: [],
         action: "none",
-        actionLabel: "Import…",
+        actionLabel: ja ? "インポート…" : "Import…",
       };
   }
   if (profileCount === 0 || cookies === 0) {
     return {
-      status: "No cookies yet",
+      status: ja ? "Cookieはまだありません" : "No cookies yet",
       tone: "idle",
       details: profileCount === 0 ? [] : [profileLabel],
       action: "none",
-      actionLabel: "Import…",
+      actionLabel: ja ? "インポート…" : "Import…",
     };
   }
   const details = record
     ? [
-        `${record.profileName} · ${formatCookieCount(record.imported)} imported`,
+        ja
+          ? `${record.profileName} · ${formatCookieCount(record.imported)}をインポート済み`
+          : `${record.profileName} · ${formatCookieCount(record.imported)} imported`,
         ...(record.skipped > 0
           ? [
-              `${record.skipped.toLocaleString()} skipped${
-                record.skippedDomains.length > 0
-                  ? ` (${formatSkippedDomains(record.skippedDomains)})`
-                  : ""
-              }`,
+              ja
+                ? `${record.skipped.toLocaleString()}件をスキップ${
+                    record.skippedDomains.length > 0
+                      ? `（${formatSkippedDomains(record.skippedDomains)}）`
+                      : ""
+                  }`
+                : `${record.skipped.toLocaleString()} skipped${
+                    record.skippedDomains.length > 0
+                      ? ` (${formatSkippedDomains(record.skippedDomains)})`
+                      : ""
+                  }`,
             ]
           : []),
       ]
@@ -267,10 +318,10 @@ export function presentSourceRow(
       ? [profileLabel]
       : [profileLabel, formatCookieCount(cookies)];
   return {
-    status: "Ready",
+    status: ja ? "準備完了" : "Ready",
     tone: "ready",
     details,
     action: "import",
-    actionLabel: "Import…",
+    actionLabel: ja ? "インポート…" : "Import…",
   };
 }

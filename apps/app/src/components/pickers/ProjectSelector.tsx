@@ -21,6 +21,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@bb/shared-ui/popover";
 import { useScrollOverflowState } from "@bb/shared-ui/use-scroll-overflow-state";
 import { searchPickerOptions } from "@bb/fuzzy-match";
 import { useResetPickerScroll } from "@bb/shared-ui/hooks/use-reset-picker-scroll";
+import { tr } from "@/lib/ui-i18n";
 
 const PROJECT_SEARCH_MIN_OPTIONS = 5;
 const NO_HIGHLIGHT_VALUE = "__project-picker-idle__";
@@ -111,16 +112,16 @@ export function ProjectSelector({
     !allowNoProject && !allProjectsSelected && !selected ? projects[0] : null;
   const noProjectSelected = allowNoProject && value === null;
   const triggerLabel = isLoading
-    ? "Loading projects…"
+    ? tr("Loading projects…")
     : (selected?.name ??
       fallback?.name ??
-      (allProjectsSelected ? "All projects" : undefined) ??
-      (noProjectSelected ? "No project" : "Work in a project"));
+      (allProjectsSelected ? tr("All projects") : undefined) ??
+      (noProjectSelected ? tr("No project") : tr("Work in a project")));
   const compactTriggerLabel = isLoading
-    ? "Loading…"
+    ? tr("Loading…")
     : (selected?.name ??
       fallback?.name ??
-      (allProjectsSelected ? "All projects" : "No project"));
+      (allProjectsSelected ? tr("All projects") : tr("No project")));
   const triggerIcon =
     isLoading || selected || fallback || allProjectsSelected
       ? "Folder"

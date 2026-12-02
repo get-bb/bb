@@ -9,6 +9,7 @@ import { applyPluginUpdateJob } from "@/hooks/cache-owners/plugin-cache-owner";
 import { startPluginUpdate } from "@/hooks/queries/plugin-update-job-queries";
 import type { PluginListItem } from "@/hooks/queries/plugin-settings-queries";
 import { pluginAdminErrorMessage } from "@/lib/plugin-admin-error";
+import { getUiLocale } from "@/lib/ui-i18n";
 import { DetailsDisclosure } from "./plugin-ui";
 import {
   pluginHasUpdateSurfaces,
@@ -185,8 +186,17 @@ export function PluginDetailReleaseStatus({
             aria-hidden
           />
           <p className="min-w-0 text-xs leading-relaxed text-muted-foreground">
-            bb couldn&rsquo;t activate {failure.label}. It restored{" "}
-            {plugin.version} and its data.
+            {getUiLocale() === "ja" ? (
+              <>
+                {failure.label}を有効化できませんでした。{plugin.version}
+                とそのデータを復元しました。
+              </>
+            ) : (
+              <>
+                bb couldn&rsquo;t activate {failure.label}. It restored{" "}
+                {plugin.version} and its data.
+              </>
+            )}
           </p>
         </div>
         {plugin.updateState.availableLabel === null ? (
@@ -247,11 +257,23 @@ export function PluginDetailReleaseStatus({
       />
       <div className="min-w-0">
         <p className="text-xs leading-relaxed text-muted-foreground">
-          {blockedReasons[0] === undefined
-            ? `${blockedVersion} isn’t compatible with this bb.`
-            : sentence(blockedReasons[0])}{" "}
-          {plugin.version} remains installed. Keep using it and check again when
-          a compatible plugin version is available.
+          {getUiLocale() === "ja" ? (
+            <>
+              {blockedReasons[0] === undefined
+                ? `${blockedVersion}はこのbbと互換性がありません。`
+                : sentence(blockedReasons[0])}
+              {plugin.version}
+              はインストールされたままです。引き続き使用し、互換性のあるプラグインバージョンが利用可能になってから再確認してください。
+            </>
+          ) : (
+            <>
+              {blockedReasons[0] === undefined
+                ? `${blockedVersion} isn’t compatible with this bb.`
+                : sentence(blockedReasons[0])}{" "}
+              {plugin.version} remains installed. Keep using it and check again
+              when a compatible plugin version is available.
+            </>
+          )}
         </p>
         {blockedReasons.length > 1 ? (
           <div className="mt-1.5">

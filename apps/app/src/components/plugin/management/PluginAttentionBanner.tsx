@@ -2,6 +2,7 @@ import { Button } from "@bb/shared-ui/button";
 import { AttentionBanner } from "@/components/ui/attention-banner";
 import type { PluginListItem } from "@/hooks/queries/plugin-settings-queries";
 import { pluginsNeedingAttention } from "@/hooks/usePluginAttention";
+import { getUiLocale } from "@/lib/ui-i18n";
 import { pluginRuntimeStatusPresentation } from "./plugin-status";
 
 export function PluginAttentionBanner({
@@ -16,9 +17,11 @@ export function PluginAttentionBanner({
   return (
     <AttentionBanner
       title={
-        affected.length === 1
-          ? "1 plugin isn’t running"
-          : `${affected.length} plugins aren’t running`
+        getUiLocale() === "ja"
+          ? `${affected.length} 個のプラグインが実行されていません`
+          : affected.length === 1
+            ? "1 plugin isn’t running"
+            : `${affected.length} plugins aren’t running`
       }
     >
       <ul className="space-y-2">
@@ -39,7 +42,11 @@ export function PluginAttentionBanner({
                 onClick={(event) =>
                   onOpenPlugin(plugin.id, event.currentTarget)
                 }
-                aria-label={`View details for ${plugin.name ?? plugin.id}`}
+                aria-label={
+                  getUiLocale() === "ja"
+                    ? `${plugin.name ?? plugin.id} の詳細を表示`
+                    : `View details for ${plugin.name ?? plugin.id}`
+                }
               >
                 View details
               </Button>

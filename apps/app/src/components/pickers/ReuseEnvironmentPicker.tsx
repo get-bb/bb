@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Button } from "@bb/shared-ui/button";
+import { getUiLocale } from "@/lib/ui-i18n";
 import { cn } from "@bb/shared-ui/lib/utils";
 import {
   Command,
@@ -313,7 +314,9 @@ function ReuseEnvironmentMenuItem({
           ))}
           {additionalCount > 0 ? (
             <span className="text-muted-foreground">
-              +{additionalCount} more
+              {getUiLocale() === "ja"
+                ? `ほか${additionalCount}件`
+                : `+${additionalCount} more`}
             </span>
           ) : null}
         </span>

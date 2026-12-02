@@ -19,6 +19,7 @@ import { LIST_HOVER_TRANSITION } from "@bb/shared-ui/motion";
 import { MachineStatusDot } from "@/components/machines/MachineStatusDot";
 import { selectHosts, selectPrimaryHost } from "@/hooks/queries/host-queries";
 import { formatRelativeTime } from "@/lib/relative-time";
+import { getUiLocale } from "@/lib/ui-i18n";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { formatHostUpdateStatus } from "@/lib/host-update-status";
 import {
@@ -230,7 +231,7 @@ export function MachinePickerUI({
                       </span>
                     ) : !connected && host.lastSeenAt !== null ? (
                       <span className="shrink-0 text-2xs text-muted-foreground">
-                        last seen{" "}
+                        {getUiLocale() === "ja" ? "最終確認：" : "last seen "}
                         {formatRelativeTime({
                           timestamp: host.lastSeenAt,
                           now,

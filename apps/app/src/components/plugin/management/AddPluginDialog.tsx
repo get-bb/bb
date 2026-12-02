@@ -6,6 +6,7 @@ import {
   type PluginInstallJob,
 } from "@bb/server-contract";
 import { Button } from "@bb/shared-ui/button";
+import { getUiLocale } from "@/lib/ui-i18n";
 import {
   Dialog,
   DialogContent,
@@ -216,11 +217,27 @@ function MarketplaceSourceDisclosure({
   return (
     <div className="space-y-1.5 rounded-md border border-border bg-muted/30 px-3 py-2">
       <p className="text-2xs text-subtle-foreground">
-        Listed by{" "}
-        <span className="text-foreground">{plan.marketplaceDisplayName}</span>
-        {plan.official
-          ? ". BB does not review its plugins."
-          : ", a third-party marketplace that BB does not review."}
+        {getUiLocale() === "ja" ? (
+          <>
+            掲載元：
+            <span className="text-foreground">
+              {plan.marketplaceDisplayName}
+            </span>
+            {plan.official
+              ? "。公式マーケットプレイスです。bbはプラグインを審査していません。"
+              : "。サードパーティのマーケットプレイスです。bbは審査していません。"}
+          </>
+        ) : (
+          <>
+            Listed by{" "}
+            <span className="text-foreground">
+              {plan.marketplaceDisplayName}
+            </span>
+            {plan.official
+              ? ". BB does not review its plugins."
+              : ", a third-party marketplace that BB does not review."}
+          </>
+        )}
       </p>
       <dl className="space-y-0.5">
         <div className="flex gap-2">

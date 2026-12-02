@@ -9,6 +9,7 @@ import {
 } from "@bb/shared-ui/dialog";
 import { Input } from "@bb/shared-ui/input";
 import { useNameValidation } from "@bb/shared-ui/rename-dialog";
+import { getUiLocale } from "@/lib/ui-i18n";
 
 interface RenameDialogContentProps {
   entityLabel: string;
@@ -46,20 +47,27 @@ export function RenameDialogContent({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Rename {entityLabel}</DialogTitle>
+        <DialogTitle>
+          {getUiLocale() === "ja"
+            ? `${entityLabel === "project" ? "プロジェクト" : "スレッド"}の名前を変更`
+            : `Rename ${entityLabel}`}
+        </DialogTitle>
         <DialogDescription>
-          Choose a new name for this {entityLabel}.
+          {getUiLocale() === "ja"
+            ? `この${entityLabel === "project" ? "プロジェクト" : "スレッド"}の新しい名前を入力してください。`
+            : `Choose a new name for this ${entityLabel}.`}
         </DialogDescription>
       </DialogHeader>
-      <form
-        className="space-y-4"
-        onSubmit={handleSubmit}
-      >
+      <form className="space-y-4" onSubmit={handleSubmit}>
         <div className="space-y-2">
           <Input
             ref={inputRef}
             id={inputId}
-            aria-label={`${capitalize(entityLabel)} name`}
+            aria-label={
+              getUiLocale() === "ja"
+                ? `${entityLabel === "project" ? "プロジェクト" : "スレッド"}の名前`
+                : `${capitalize(entityLabel)} name`
+            }
             value={nextName}
             autoCapitalize={autoCapitalize}
             autoCorrect="off"
@@ -76,7 +84,9 @@ export function RenameDialogContent({
         </div>
         <DialogFooter>
           <Button type="submit" disabled={pending}>
-            Rename {entityLabel}
+            {getUiLocale() === "ja"
+              ? `${entityLabel === "project" ? "プロジェクト" : "スレッド"}の名前を変更`
+              : `Rename ${entityLabel}`}
           </Button>
         </DialogFooter>
       </form>

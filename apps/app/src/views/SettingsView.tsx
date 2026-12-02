@@ -58,6 +58,7 @@ import {
 } from "@/components/settings/PluginChoiceSettings";
 import { SplitDimmingSetting } from "@/components/settings/SplitDimmingSetting";
 import { useSettingsNavState } from "@/components/settings/settings-nav";
+import { getUiLocale, setUiLocale, tr } from "@/lib/ui-i18n";
 import { useRevealSettingsSearchTarget } from "@/components/settings/useRevealSettingsSearchTarget";
 import { PluginsOverview } from "@/components/plugin/PluginsOverview";
 import { PluginDetailPaneView } from "@/views/ToolsView";
@@ -211,7 +212,11 @@ function appPaletteLabel(
 ): string {
   const meta = builtInThemes.find((entry) => entry.id === appearance.themeId);
   return (
-    meta?.name ??
+    (meta === undefined
+      ? undefined
+      : meta.id === "default"
+        ? tr("Default")
+        : meta.name) ??
     pluginThemes.find((entry) => entry.id === appearance.themeId)?.name ??
     appearance.themeId
   );
@@ -233,9 +238,9 @@ const THEME_PREFERENCE_OPTIONS: ReadonlyArray<ThemePreferenceOption> = [
 ];
 
 const THEME_PREFERENCE_LABELS: Record<ThemePreference, string> = {
-  dark: "Dark",
-  light: "Light",
-  system: "System",
+  dark: tr("Dark"),
+  light: tr("Light"),
+  system: tr("System"),
 };
 
 const FAVICON_COLOR_OPTIONS: ReadonlyArray<FaviconColorOption> = [
@@ -251,15 +256,15 @@ const FAVICON_COLOR_OPTIONS: ReadonlyArray<FaviconColorOption> = [
 ];
 
 const FAVICON_COLOR_LABELS: Record<FaviconColorPreference, string> = {
-  blue: "Blue",
-  default: "Default",
-  green: "Green",
-  orange: "Orange",
-  pink: "Pink",
-  purple: "Purple",
-  red: "Red",
-  teal: "Teal",
-  yellow: "Yellow",
+  blue: tr("Blue"),
+  default: tr("Default"),
+  green: tr("Green"),
+  orange: tr("Orange"),
+  pink: tr("Pink"),
+  purple: tr("Purple"),
+  red: tr("Red"),
+  teal: tr("Teal"),
+  yellow: tr("Yellow"),
 };
 
 const SETTINGS_DROPDOWN_TRIGGER_CLASS =
@@ -603,12 +608,15 @@ export function LocalOpenTargetSettingsSection({
   );
 }
 
-const IN_APP_BROWSER_LINK_SETTING_LABEL = "Open links in the in-app browser";
-const REWRITE_LOCALHOST_LINKS_SETTING_LABEL = "Rewrite localhost links";
-const NAVIGATE_TO_THREAD_AFTER_CREATE_SETTING_LABEL =
-  "Navigate to threads on creation";
-const DIAGNOSTIC_EVENTS_SETTING_LABEL = "Show diagnostic events";
-const FOLLOW_UP_BEHAVIOR_SETTING_LABEL = "Default thread followup behavior";
+const IN_APP_BROWSER_LINK_SETTING_LABEL = tr(
+  "Open links in the in-app browser",
+);
+const REWRITE_LOCALHOST_LINKS_SETTING_LABEL = tr("Rewrite localhost links");
+const NAVIGATE_TO_THREAD_AFTER_CREATE_SETTING_LABEL = tr(
+  "Navigate to threads on creation",
+);
+const DIAGNOSTIC_EVENTS_SETTING_LABEL = tr("Show diagnostic events");
+const FOLLOW_UP_BEHAVIOR_SETTING_LABEL = tr("Default thread followup behavior");
 const FOLLOW_UP_BEHAVIOR_OPTIONS = [
   {
     steerOnEnter: false,
@@ -623,8 +631,8 @@ const FOLLOW_UP_BEHAVIOR_OPTIONS = [
       "Enter steers the run now. Command+Enter (Ctrl+Enter on Windows and Linux) adds a follow-up for later.",
   },
 ] as const;
-const STREAMER_MODE_SETTING_LABEL = "Streamer mode";
-const MANAGED_BRANCH_PREFIX_SETTING_LABEL = "New branch prefix";
+const STREAMER_MODE_SETTING_LABEL = tr("Streamer mode");
+const MANAGED_BRANCH_PREFIX_SETTING_LABEL = tr("New branch prefix");
 const MANAGED_BRANCH_PREFIX_EXAMPLE_SLUG = "fix-login-flow-thr_ab12cd34ef";
 
 interface ManagedBranchPrefixSettingProps {
@@ -661,7 +669,11 @@ function ManagedBranchPrefixSetting({
       label={MANAGED_BRANCH_PREFIX_SETTING_LABEL}
       description={
         valid ? (
-          `bb puts this in front of every branch it creates for a worktree, such as ${draft}${MANAGED_BRANCH_PREFIX_EXAMPLE_SLUG}. Leave it empty for no prefix.`
+          getUiLocale() === "ja" ? (
+            `bbはワークツリー用に作成するすべてのブランチの先頭にこれを付けます（例: ${draft}${MANAGED_BRANCH_PREFIX_EXAMPLE_SLUG}）。空欄にするとプレフィックスなしになります。`
+          ) : (
+            `bb puts this in front of every branch it creates for a worktree, such as ${draft}${MANAGED_BRANCH_PREFIX_EXAMPLE_SLUG}. Leave it empty for no prefix.`
+          )
         ) : (
           <span className="text-destructive" role="alert">
             This prefix cannot start a valid git branch name.
@@ -811,7 +823,7 @@ export function AppearanceSettingsSection({
                     onPreview={previewPalette}
                     onSelect={selectPalette}
                   >
-                    {entry.name}
+                    {entry.id === "default" ? tr("Default") : entry.name}
                   </PaletteMenuItem>
                 ))}
                 {customThemes.map((name) => (
@@ -903,6 +915,29 @@ export function GeneralSettingsSection({
   );
   return (
     <>
+      <SettingsSection title="Language">
+        <SettingsWithControl
+          label="Interface language"
+          description="Applies to the bb app. The CLI follows --lang or BB_LANG."
+        >
+          <div className="flex gap-2">
+            {(["en", "ja"] as const).map((locale) => (
+              <Button
+                key={locale}
+                variant={getUiLocale() === locale ? "default" : "outline"}
+                size="sm"
+                onClick={() => {
+                  setUiLocale(locale);
+                  window.location.reload();
+                }}
+              >
+                {locale === "ja" ? "日本語" : "English"}
+              </Button>
+            ))}
+          </div>
+        </SettingsWithControl>
+      </SettingsSection>
+
       <SettingsSection title="Threads & editing">
         <div className="space-y-5">
           <SettingsWithControl
@@ -928,7 +963,7 @@ export function GeneralSettingsSection({
                   disabled={generalSettingsDisabled}
                   aria-label={FOLLOW_UP_BEHAVIOR_SETTING_LABEL}
                 >
-                  {steerActiveThreadOnEnter ? "Steer" : "Queue"}
+                  {tr(steerActiveThreadOnEnter ? "Steer" : "Queue")}
                   <Icon
                     name="ChevronDown"
                     className="size-3.5 text-muted-foreground"
@@ -1198,7 +1233,7 @@ export function visibleExperimentKeys(
   );
 }
 
-const EARLY_ADOPTER_LABEL = "Early adopter";
+const EARLY_ADOPTER_LABEL = tr("Early adopter");
 
 export function ExperimentsSettingsSection({
   performanceDiagnosticsAvailable,

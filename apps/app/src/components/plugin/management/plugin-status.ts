@@ -4,6 +4,7 @@ import type {
 } from "@bb/server-contract";
 import type { IconName } from "@bb/shared-ui/icon";
 import type { PluginListItem } from "@/hooks/queries/plugin-settings-queries";
+import { tr } from "@/lib/ui-i18n";
 
 export interface PluginRuntimeStatusPresentation {
   icon: IconName;
@@ -22,22 +23,22 @@ const PLUGIN_RUNTIME_STATUS_DEFINITIONS: Record<
   PluginRuntimeStatus,
   PluginRuntimeStatusDefinition | null
 > = {
-  starting: { icon: "Clock", label: "Starting", tone: "muted" },
+  starting: { icon: "Clock", label: tr("Starting"), tone: "muted" },
   running: null,
-  error: { icon: "CircleX", label: "Failed", tone: "error" },
+  error: { icon: "CircleX", label: tr("Failed"), tone: "error" },
   incompatible: {
     icon: "AlertCircle",
-    label: "Incompatible",
+    label: tr("Incompatible"),
     tone: "error",
   },
-  missing: { icon: "FileQuestion", label: "Missing", tone: "error" },
+  missing: { icon: "FileQuestion", label: tr("Missing"), tone: "error" },
   disabled: null,
   "needs-configuration": {
     icon: "Settings",
-    label: "Needs configuration",
+    label: tr("Needs configuration"),
     tone: "warning",
   },
-  degraded: { icon: "AlertTriangle", label: "Degraded", tone: "warning" },
+  degraded: { icon: "AlertTriangle", label: tr("Degraded"), tone: "warning" },
 };
 
 function configuredPathUnavailable(plugin: PluginListItem): boolean {
@@ -50,24 +51,24 @@ function pluginRuntimeRecovery(plugin: PluginListItem): string {
   switch (plugin.status) {
     case "error":
       if (configuredPathUnavailable(plugin))
-        return "Check the path, then reload.";
+        return tr("Check the path, then reload.");
       return plugin.source.startsWith("path:")
-        ? "Fix the plugin, then reload."
-        : "Try reloading it.";
+        ? tr("Fix the plugin, then reload.")
+        : tr("Try reloading it.");
     case "incompatible":
       return plugin.provenance === "builtin"
-        ? "Update bb."
-        : "Install a compatible version.";
+        ? tr("Update bb.")
+        : tr("Install a compatible version.");
     case "missing":
       if (plugin.source.startsWith("path:"))
-        return "Restore the folder, then reload.";
+        return tr("Restore the folder, then reload.");
       return plugin.provenance === "builtin"
-        ? "Update or reinstall bb."
-        : "Reinstall from its source.";
+        ? tr("Update or reinstall bb.")
+        : tr("Reinstall from its source.");
     case "needs-configuration":
-      return plugin.hasSettings ? "" : "Then reload.";
+      return plugin.hasSettings ? "" : tr("Then reload.");
     case "degraded":
-      return "Wait, then reload.";
+      return tr("Wait, then reload.");
     default:
       return "";
   }
@@ -76,23 +77,23 @@ function pluginRuntimeRecovery(plugin: PluginListItem): string {
 function pluginRuntimeCondition(plugin: PluginListItem): string {
   switch (plugin.status) {
     case "starting":
-      return "The plugin is starting.";
+      return tr("The plugin is starting.");
     case "error":
       return configuredPathUnavailable(plugin)
-        ? "Configured folder unavailable."
-        : "The plugin couldn't start.";
+        ? tr("Configured folder unavailable.")
+        : tr("The plugin couldn't start.");
     case "incompatible":
-      return "This version is incompatible with bb.";
+      return tr("This version is incompatible with bb.");
     case "missing":
-      return "Plugin files are missing.";
+      return tr("Plugin files are missing.");
     case "needs-configuration": {
       const detail = plugin.statusDetail?.trim();
       return detail && detail.length <= 60
         ? detail
-        : "Complete the required settings.";
+        : tr("Complete the required settings.");
     }
     case "degraded":
-      return "A service is still stopping.";
+      return tr("A service is still stopping.");
     default:
       return "";
   }

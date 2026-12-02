@@ -3,6 +3,7 @@ import {
   type PluginNameTag as PluginNameTagValue,
 } from "@bb/domain/plugin-display-name";
 import { cn } from "@bb/shared-ui/lib/utils";
+import { tr } from "@/lib/ui-i18n";
 
 const TONE_CLASS: Record<PluginNameTagValue["tone"], string> = {
   attention: "border-attention/50 bg-surface-attention text-foreground",
@@ -17,7 +18,7 @@ export function PluginNameTag({ tag }: { tag: PluginNameTagValue }) {
         TONE_CLASS[tag.tone],
       )}
     >
-      {tag.label}
+      {tag.label === "Experimental" ? tr("Experimental") : tag.label}
     </span>
   );
 }
