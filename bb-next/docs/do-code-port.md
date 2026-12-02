@@ -1,0 +1,63 @@
+# Porting Do Code into bb next
+
+Do Code is a coding agent that lives on a server: a thread is an agent whose loop runs in the
+server on pi-durable, working on machines, with a web app around it. It is being ported into bb
+next as a test of whether the platform is powerful enough. This page records what was decided.
+What the platform turned out to lack is in [platform-needs.md](platform-needs.md).
+
+Read from Do Code at `f3861796` (2026-12-02). Two surveys were made before any code moved, of
+the backend and of the web app; their numbers are the ones below.
+
+## What comes over, and what does not
+
+| | |
+|---|---|
+| Comes over | The durable agents (the thread actor on pi-durable, its queue, tools and history), the 28 built-in features (machines, approvals, git, GitHub, credentials, model sign-ins, skills, memory, schedules, sub-threads and the rest), and the web app |
+| Removed | The plugin system as a way to extend Do Code: the sandboxed runner, installed and repository plugins, extensions, on/off choices (about 8,700 lines). Channels (people and the agent talking in channels and direct messages). Cloudflare support, Litestream and cold eviction. The desktop app and the command line |
+| Replaced by the platform | Accounts, sign-in, sessions, workspaces, teams and invitations. One bb next server is one workspace |
+| Moves to the shell | Do Code's outer rail. The shell's rail is modelled on it, built with Astryx like the app; an app may put a few entries of its own in it. No counts on entries for now |
+
+## Decisions
+
+1. **One backend app first.** Do Code's features land in one app, as parts of one backend.
+   Machines and credentials may become apps of their own later.
+2. **Backend and frontend become two apps eventually.** For now the web app is served from
+   the same app as its backend and the operations it calls are private to it: there are 161 of
+   them, shaped for this one page, and a public API only grows. Build so that the split stays
+   a small step: the page reaches the backend only through the declared API and topics, never
+   by anything the two share in private.
+3. **The in-process kernel stays for now.** The built-in features are written against an
+   internal registry (contracts, realms, hooks, slots, documents), with about 360 call sites.
+   It has no sandbox in it and is kept as the backend's structure. Flattening it is a later
+   step, if at all.
+4. **Who sees a thread.** A thread is visible to every member of the workspace unless it is
+   private, which makes it its owner's and collaborators'. A person's memory, credentials,
+   model sign-ins and skills stay their own.
+5. **Do Code stands beside Agents until it runs**, then replaces Agents and its UI in the
+   package.
+6. Do Code's admins become the owner. The ported backend stays without Effect. It starts with
+   no data from a running Do Code. pi is 1.7.0, with Do Code's patch to pi-ai carried.
+
+## Left out of the first pass
+
+Deferred, not deleted: the code comes over and waits.
+
+| Left out | Until then |
+|---|---|
+| Daytona and Modal sandboxes | A thread works in the built-in shell, a local process sandbox, or a paired computer |
+| Previews of a machine's ports | None; they need a host of their own per preview |
+| Push notifications | Notices in the app only |
+| Remote MCP connectors | None; their OAuth return needs the platform's open routes |
+| Do Code's own MCP server, API tokens, webhooks | No calls from outside a browser |
+| Profile pictures | Initials |
+
+## Order of work
+
+| # | Slice | Ends with |
+|---|---|---|
+| 0 | Carry the backend in and cut Cloudflare, Channels and the plugin system | Do Code's own server starts from this repository and its kept tests pass |
+| 1 | A thread through the platform; the web app's first cut in the frame | Create a thread, run a tool with the echo model, see it live; the Inbox and one thread drawn in the sandbox |
+| 2 | Threads as Do Code has them: queue, steer, stop, private threads, uploads | Two members, one private thread, a removal |
+| 3 | Links and pages: pictures, files, visuals, panels | A signed link that works with no token and stops when access does |
+| 4 | Machines: terminal, files, diff, git, paired computers | A thread works in a sandbox; a second computer pairs |
+| 5 | The rest of the agent: model sign-ins, credentials, GitHub, memory, skills, schedules | Their tests pass through the platform |
