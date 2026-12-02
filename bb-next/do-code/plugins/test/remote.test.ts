@@ -37,20 +37,6 @@ describe("remote: API tokens and webhooks", () => {
       .filter((entry) => entry.headers["x-docode-event"] === name)
       .map((entry) => JSON.parse(entry.body) as { id: string; event: string; data: any });
 
-  /** A request with an API token and no session: what a program on another server sends. */
-  const bearer = async (secret: string, method: string, path: string, body?: unknown) => {
-    if (process.env.DOCODE_TEST_EVICT === "1") await bb.evict();
-    return bb.fetch(
-      new Request(`http://docode.test${path}`, {
-        method,
-        headers: {
-          authorization: `Bearer ${secret}`,
-          ...(body === undefined ? {} : { "content-type": "application/json" }),
-        },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      }),
-    );
-  };
   const token = (user: string, scope: "read" | "write", name = `${scope} token`) =>
     bb.api<Made>(user, "POST", "/api/v1/tokens", { workspaceId: team, name, scope });
   const hook = (events: string[], name = "hook") =>
@@ -86,19 +72,7 @@ describe("remote: API tokens and webhooks", () => {
       createRemotePlugin({ retryDelaysMs: [60, 60, 60], timeoutMs: 2_000 }),
     ]);
     await bb.person("maya");
-    team = (await bb.api<{ id: string }>("sawyer", "POST", "/api/v1/workspaces", { name: "Tide" }))
-      .id;
-    const sent = await bb.api<{ invitations: { link: string }[] }>(
-      "sawyer",
-      "POST",
-      `/api/v1/workspaces/${team}/invitations`,
-      { who: ["maya@example.com"] },
-    );
-    await bb.api(
-      "maya",
-      "POST",
-      `/api/v1/workspaces/invitation/${sent.invitations[0]!.link.split("/").at(-1)!}/accept`,
-    );
+    team = bb.workspaceId;
   });
   afterAll(async () => {
     await bb.close();
@@ -125,121 +99,6 @@ describe("remote: API tokens and webhooks", () => {
     expect((await bb.request("maya", "DELETE", path(mine.token.id))).status).toBe(404);
     await bb.api("sawyer", "DELETE", path(hers.token.id));
     expect(await list("maya")).toEqual([]);
-    expect((await bearer(hers.secret, "GET", "/api/v1/threads")).status).toBe(401);
-  });
-
-  it("signs a program in as the token's maker, in the token's workspace only", async () => {
-    const inTeam = await newThread(bb, "sawyer", { workspaceId: team });
-    const personal = await newThread(bb, "sawyer");
-    const read = await token("sawyer", "read");
-    const listed = await bearer(read.secret, "GET", "/api/v1/threads");
-    expect(listed.status).toBe(200);
-    const text = await listed.text();
-    expect(text).toContain(inTeam.id);
-    expect(text).not.toContain(personal.id);
-    expect((await bearer(read.secret, "GET", `/api/v1/threads/${inTeam.id}`)).status).toBe(200);
-    // Another workspace, and a thread of another workspace, though the person may reach both.
-    const other = await bearer(
-      read.secret,
-      "GET",
-      `/api/v1/threads?workspaceId=${personal.workspaceId}`,
-    );
-    expect(other.status).toBe(403);
-    expect((await bearer(read.secret, "GET", `/api/v1/threads/${personal.id}`)).status).toBe(403);
-    // A read token does not write.
-    const write = await bearer(read.secret, "POST", "/api/v1/threads", {});
-    expect(write.status).toBe(403);
-    expect(((await write.json()) as { error: string }).error).toContain("only read");
-    const used = await bb.api<{ tokens: ApiToken[] }>(
-      "sawyer",
-      "GET",
-      `/api/v1/tokens?workspaceId=${team}`,
-    );
-    expect(used.tokens.find((entry) => entry.id === read.token.id)?.lastUsedAt).toBeGreaterThan(0);
-  });
-
-  it("refuses a token the tokens themselves, and one that is unknown or has expired", async () => {
-    const write = await token("sawyer", "write");
-    const mint = await bearer(write.secret, "POST", "/api/v1/tokens", {
-      name: "more",
-      scope: "write",
-    });
-    expect(mint.status).toBe(403);
-    expect((await bearer(write.secret, "GET", "/api/v1/tokens")).status).toBe(403);
-    expect((await bearer(write.secret, "POST", "/api/v1/ops/tokens.resolve", {})).status).toBe(404);
-    // Nor what is the person's and not this workspace's: here, making another workspace.
-    const outside = await bearer(write.secret, "POST", "/api/v1/workspaces", { name: "Mine" });
-    expect(outside.status).toBe(403);
-    expect((await bearer("docode_nothing-anyone-made", "GET", "/api/v1/threads")).status).toBe(401);
-    expect((await bearer(write.secret, "GET", "/api/v1/threads")).status).toBe(200);
-    await bb.platform.db.run(
-      "UPDATE docode_api_tokens SET expires_at = 1 WHERE id = ?",
-      write.token.id,
-    );
-    expect((await bearer(write.secret, "GET", "/api/v1/threads")).status).toBe(401);
-  });
-
-  it("lets a token act as a member only, and shows it its one workspace", async () => {
-    // Sawyer owns the team, and what only an admin may do is still not a token's to do.
-    const write = await token("sawyer", "write");
-    const hook = await bearer(write.secret, "POST", "/api/v1/webhooks", {
-      name: "x",
-      url,
-      events: ["*"],
-    });
-    expect(hook.status).toBe(403);
-    const seen = await bearer(write.secret, "GET", "/api/v1/workspaces");
-    const { workspaces, invitations } = (await seen.json()) as {
-      workspaces: { id: string }[];
-      invitations: unknown[];
-    };
-    expect(workspaces.map((workspace) => workspace.id)).toEqual([team]);
-    expect(invitations).toEqual([]);
-    // Naming another workspace beside a thread of this one is refused too.
-    const thread = await newThread(bb, "sawyer", { workspaceId: team });
-    const personal = await newThread(bb, "sawyer");
-    const reach = await bearer(
-      write.secret,
-      "GET",
-      `/api/v1/threads/${thread.id}?workspaceId=${personal.workspaceId}`,
-    );
-    expect(reach.status).toBe(403);
-  });
-
-  it("lets a token follow a thread of its workspace as it happens", async () => {
-    const read = await token("sawyer", "read");
-    const inTeam = await newThread(bb, "sawyer", { workspaceId: team });
-    const personal = await newThread(bb, "sawyer");
-    const stream = await bearer(read.secret, "GET", `/api/v1/threads/${inTeam.id}/events`);
-    expect(stream.status).toBe(200);
-    expect(stream.headers.get("content-type")).toContain("text/event-stream");
-    // The stream opens with the thread as it stands.
-    const reader = stream.body!.getReader();
-    const first = new TextDecoder().decode((await reader.read()).value);
-    expect(first).toContain("snapshot");
-    await reader.cancel();
-    const other = await bearer(read.secret, "GET", `/api/v1/threads/${personal.id}/events`);
-    expect(other.status).toBe(403);
-    const none = await bearer(
-      "docode_nothing-anyone-made",
-      "GET",
-      `/api/v1/threads/${inTeam.id}/events`,
-    );
-    expect(none.status).toBe(401);
-  });
-
-  it("names the token in the audit log of a write made with it", async () => {
-    const write = await token("sawyer", "write");
-    const made = await bearer(write.secret, "POST", "/api/v1/threads", {});
-    expect(made.status).toBeLessThan(300);
-    expect(((await made.json()) as { workspaceId: string }).workspaceId).toBe(team);
-    const audit = await until(async () => {
-      const log = JSON.stringify(
-        await bb.api("sawyer", "GET", `/api/v1/audit?workspaceId=${team}`),
-      );
-      return log.includes(`token:${write.token.id}`) ? log : undefined;
-    }, "the audit entry");
-    expect(audit).toContain("threads.create");
   });
 
   it("lets only an admin make a webhook, and pings it with a valid signature", async () => {

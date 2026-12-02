@@ -353,9 +353,6 @@ importers:
       '@earendil-works/pi-durable':
         specifier: catalog:backend
         version: 1.7.0(@smithy/signature-v4@5.7.5)(esbuild@0.28.2)(google-auth-library@10.9.1(supports-color@10.2.2))(react@19.3.1)(supports-color@10.2.2)(undici@8.14.0)(ws@8.23.1)(zod@4.6.7)
-      better-auth:
-        specifier: 1.7.29
-        version: 1.7.29(@opentelemetry/api@1.10.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(yaml@2.9.1)))
       croner:
         specifier: ^11.0.1
         version: 11.0.1

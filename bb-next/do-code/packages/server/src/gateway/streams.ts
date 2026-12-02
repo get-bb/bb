@@ -26,6 +26,7 @@ const CHUNK = 50;
 
 export async function endStreams(platform: Platform, scope: StreamScope): Promise<void> {
   const { db } = platform;
+  if ("threadIds" in scope) await endFollowing(platform, scope.threadIds);
   const rows: StreamRow[] = [];
   if ("threadIds" in scope) {
     for (let at = 0; at < scope.threadIds.length; at += CHUNK) {
@@ -81,6 +82,37 @@ export async function endStreams(platform: Platform, scope: StreamScope): Promis
       }
     }),
   );
+}
+
+/**
+ * Whoever follows these threads on the platform and may no longer read one stops hearing of it:
+ * their subscription to its topic is ended. Who is subscribed is the platform's to know; asked
+ * here is everyone in the thread's workspace, by the one rule. A thread that is gone ends
+ * everyone's. (A member who leaves the workspace has every connection ended by the platform.)
+ */
+async function endFollowing(platform: Platform, threadIds: readonly string[]): Promise<void> {
+  const live = platform.live;
+  if (live === undefined) return;
+  const { db } = platform;
+  for (const threadId of threadIds) {
+    try {
+      const people = await db.all<{ user_id: string }>(
+        `SELECT m.user_id FROM docode_members m JOIN docode_threads t ON t.workspace_id = m.workspace_id
+          WHERE t.id = ?`,
+        threadId,
+      );
+      if (people.length === 0) {
+        await live.revoke(threadId, null, "This thread is gone.");
+        continue;
+      }
+      for (const { user_id: userId } of people) {
+        if ((await threadAccess(db, userId, threadId)) !== undefined) continue;
+        await live.revoke(threadId, userId, "This thread is no longer yours to read.");
+      }
+    } catch (error) {
+      platform.onReport?.(error);
+    }
+  }
 }
 
 /** A thread and every thread under it, however deep. */

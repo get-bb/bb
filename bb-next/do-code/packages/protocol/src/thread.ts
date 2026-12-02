@@ -260,6 +260,20 @@ export type ThreadEvent =
    */
   | { type: "closed"; reason: "access" };
 
+/**
+ * What a thread's `thread` topic carries (bb next): its events, and `reread` where an event was
+ * too large to publish, could not be, or a new view of the thread began. A page that hears
+ * `reread` reads `threads.state` again.
+ */
+export type ThreadTopicEvent = Exclude<ThreadEvent, { type: "closed" }> | { type: "reread" };
+
+/**
+ * What `threads.state` answers: the thread, and the position on its `thread` topic it is as of.
+ * A page applies only the events that came after that position; with none (null), every event it
+ * heard after subscribing.
+ */
+export type ThreadStateAt = ThreadState & { position: string | null };
+
 /** What a workspace's socket tells every open tab. */
 export type WorkspaceEvent =
   /** Everyone who is here, one entry for each thread a person has open. */

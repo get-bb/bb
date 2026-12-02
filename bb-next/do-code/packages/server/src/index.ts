@@ -1,7 +1,6 @@
-export { authMethods, getAuth, getUser } from "./auth.ts";
 export { CALLER_HEADER, encodeCaller, readCaller, sentMeta, type WireCaller } from "./caller.ts";
 export { type Config, readConfig } from "./config.ts";
-export { CONNECT_PATH, createDeployment, type Deployment } from "./deployment.ts";
+export { CONNECT_PATH, createDeployment, type Deployment, type Member } from "./deployment.ts";
 export { DocStore, remoteDoc } from "./docs.ts";
 export {
   createDeploymentModels,
@@ -11,7 +10,7 @@ export {
   parseModel,
   threadModels,
 } from "./models.ts";
-export type { DaemonBundle, Platform, SessionUser } from "./platform.ts";
+export type { DaemonBundle, Live, Platform } from "./platform.ts";
 export { createRealm, type RealmHost, type RealmOptions } from "./realm.ts";
 export {
   type AppCalls,
@@ -21,7 +20,13 @@ export {
   type ThreadDirectory,
 } from "./thread/actor.ts";
 export { createWorkspaceActor, WorkspaceActor } from "./workspace/actor.ts";
-export { readableFrom, readersOfThread, roleIn, threadAccess } from "./app/teams.ts";
+export {
+  readableFrom,
+  readersOfThread,
+  roleIn,
+  type TheWorkspace,
+  threadAccess,
+} from "./app/teams.ts";
 export {
   type Preview,
   type PreviewClientSocket,

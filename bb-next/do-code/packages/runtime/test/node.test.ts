@@ -356,7 +356,6 @@ describe("a time limit that is cleared", () => {
         (name) => `packages/${name}/src`,
       ),
       "plugins",
-      "apps/server/src",
     ].flatMap((dir) => files(join(root, dir)));
     expect(sources.length).toBeGreaterThan(100);
     const using = sources.filter(

@@ -32,18 +32,13 @@ describe("connectors", () => {
     await Promise.all(fakes.map((made) => made.close()));
   });
 
-  /** A team of sawyer's that maya has joined. */
-  async function team(name: string): Promise<string> {
-    const made = await bb.api<{ id: string }>("sawyer", "POST", "/api/v1/workspaces", { name });
-    const sent = await bb.api<{ invitations: { link: string }[] }>(
-      "sawyer",
-      "POST",
-      `/api/v1/workspaces/${made.id}/invitations`,
-      { who: ["maya@example.com"] },
-    );
-    const key = sent.invitations[0]!.link.split("/").at(-1)!;
-    await bb.api("maya", "POST", `/api/v1/workspaces/invitation/${key}/accept`);
-    return made.id;
+  /** A team of Sawyer's that Maya has joined: the workspace of a server of its own. */
+  async function team(_name: string): Promise<string> {
+    // A new workspace is a server of its own, with Maya in it. Jon is not.
+    await bb.close();
+    bb = await deployment(ENV, [connectorsPlugin]);
+    await bb.person("maya");
+    return bb.workspaceId;
   }
 
   const add = (user: string, body: Record<string, unknown>) =>
@@ -322,12 +317,12 @@ describe("connectors", () => {
       token: TOKEN,
     });
     expect(connector.status).toBe("connected");
-    // It is the team's, not sawyer's own, and not for someone outside the team.
+    // It is the workspace's, not Sawyer's own, and not for someone outside the workspace.
     expect(await list("sawyer")).toEqual([]);
     expect((await list("maya", teamId)).map((other) => other.name)).toEqual(["Team sums"]);
     expect(
       (await bb.request("jon", "GET", `/api/v1/connectors${inWorkspace(teamId)}`)).status,
-    ).toBe(404);
+    ).toBe(401);
 
     const mayas = await newThread(bb, "maya", { workspaceId: teamId });
     const sum = await callTool(bb, mayas.id, "team_sums__add", { a: 20, b: 3 }, "maya");

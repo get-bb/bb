@@ -23,16 +23,7 @@ describe("tools: a workspace's rules, a person's own, and off", () => {
       [connectorsPlugin],
     );
     ids = { sawyer: (await bb.person("sawyer")).id, maya: (await bb.person("maya")).id };
-    team = (await bb.api<{ id: string }>("sawyer", "POST", "/api/v1/workspaces", { name: "Reef" }))
-      .id;
-    const sent = await bb.api<{ invitations: { link: string }[] }>(
-      "sawyer",
-      "POST",
-      `/api/v1/workspaces/${team}/invitations`,
-      { who: ["maya@example.com"] },
-    );
-    const key = sent.invitations[0]!.link.split("/").at(-1)!;
-    await bb.api("maya", "POST", `/api/v1/workspaces/invitation/${key}/accept`);
+    team = bb.workspaceId;
     mcp = await fakeMcp({ token: "t" });
   });
   afterAll(async () => {
@@ -305,17 +296,24 @@ describe("tools: a workspace's rules, a person's own, and off", () => {
     expect(find(planning, "bash")).toMatchObject({ effective: "deny" });
     expect(find(planning, "read")).toMatchObject({ effective: "allow" });
     // Someone who is not in the workspace is told nothing of its threads.
-    await bb.person("jon");
     expect((await bb.request("jon", "GET", `/api/v1/tools?threadId=${thread.id}`)).status).toBe(
-      404,
+      401,
     );
     await reset();
   });
 
   it("says what it can of a workspace where the caller has no thread", async () => {
-    const made = await bb.api<{ id: string }>("sawyer", "POST", "/api/v1/workspaces", {
-      name: "Empty",
-    });
+    // A workspace with no thread in it yet: a server of its own.
+    await bb.close();
+    bb = await deployment(
+      {
+        DOCODE_SANDBOX: "local",
+        DOCODE_ALLOW_PRIVATE_HOSTS: "1",
+        DOCODE_BASE_URL: "http://docode.test",
+      },
+      [connectorsPlugin],
+    );
+    const made = { id: bb.workspaceId };
     await bb.request("sawyer", "PUT", "/api/v1/approvals/rules", {
       workspaceId: made.id,
       rules: { "tool:read": "ask" },

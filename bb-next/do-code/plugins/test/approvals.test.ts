@@ -271,20 +271,7 @@ describe("approvals", () => {
   });
 
   it("lets whoever the owner invited answer, and says who did", async () => {
-    const team = await bb.api<{ id: string }>("sawyer", "POST", "/api/v1/workspaces", {
-      name: "Tidewater",
-    });
-    const sent = await bb.api<{ invitations: { link: string }[] }>(
-      "sawyer",
-      "POST",
-      `/api/v1/workspaces/${team.id}/invitations`,
-      { who: ["maya@example.com"] },
-    );
-    await bb.api(
-      "maya",
-      "POST",
-      `/api/v1/workspaces/invitation/${sent.invitations[0]!.link.split("/").at(-1)!}/accept`,
-    );
+    const team = { id: bb.workspaceId };
     await setRules({});
     const teamRules = await setRules({ "tool:bash": "ask" }, team.id);
     expect(teamRules.rules).toEqual({ ...ASKS, "tool:bash": "ask" });
@@ -308,8 +295,7 @@ describe("approvals", () => {
     const told = await afterAnswer(thread.id, turns);
     expect(JSON.stringify(told.messages)).toContain("Maya allowed: Run commands");
     expect(told.requests).toEqual([]);
-    // Someone outside the team cannot.
-    await bb.person("jon");
+    // Someone outside the workspace cannot.
     expect((await callTool(bb, thread.id, "bash", { command: "echo team" })).call.status).toBe(
       "done",
     );

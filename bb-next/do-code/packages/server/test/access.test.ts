@@ -6,8 +6,9 @@ import { createTestDeployment, type TestDeployment } from "../src/testing.ts";
 
 /**
  * Losing a thread ends what is already open of it, and a private thread's people read what it
- * started, however deep. A team of three: Sawyer owns it and its threads, Maya is a member who
- * is invited to some of them, and Jon is an admin who is invited to none.
+ * started, however deep. A workspace of four: Sawyer owns its threads, Maya is a member who is
+ * invited to some of them, Jon is the workspace's owner and is invited to none, and Ada is a
+ * member.
  */
 
 /** A terminal that prints nothing and never exits: only its stream's own end is looked at. */
@@ -70,19 +71,43 @@ async function open(who: string, path: string): Promise<Open> {
   })().catch(() => undefined);
   return held;
 }
-const events = (who: string, threadId: string) => open(who, `/api/v1/threads/${threadId}/events`);
+/** A page following a thread's topic, as the platform holds the subscription. */
+async function events(who: string, threadId: string): Promise<Open> {
+  const held = await bb.subscribe(who, threadId);
+  return {
+    status: held.status,
+    get frames() {
+      return [
+        ...held.events(),
+        ...(held.ended() === undefined ? [] : [{ type: "ended", reason: "access" }]),
+      ];
+    },
+    get ended() {
+      return held.ended() !== undefined;
+    },
+    stop: held.stop,
+  };
+}
 const terminal = (who: string, threadId: string) =>
   open(who, `/api/v1/threads/${threadId}/terminals/main/stream`);
 
-/** The stream ended by itself, and its last frame says that the thread is no longer theirs. */
+/**
+ * It ended by itself, and its last word says that the thread is no longer theirs: a terminal's
+ * stream says `closed`, and the platform ends a topic's subscription with `ended`.
+ */
 const cut = async (stream: Open) => {
   await vi.waitFor(() => expect(stream.ended).toBe(true), { timeout: 5000 });
-  expect(stream.frames.at(-1)).toEqual({ type: "closed", reason: "access" });
+  expect(stream.frames.at(-1)).toMatchObject({
+    type: expect.stringMatching(/^(closed|ended)$/),
+    reason: "access",
+  });
 };
 /** The stream is as it was: open, and never told that it is over. */
 const untouched = (stream: Open) => {
   expect(stream.ended).toBe(false);
-  expect(stream.frames.some((frame) => frame.type === "closed")).toBe(false);
+  expect(stream.frames.some((frame) => frame.type === "closed" || frame.type === "ended")).toBe(
+    false,
+  );
 };
 /** An events stream still hears of its thread: a new title reaches it. */
 const hears = async (stream: Open, threadId: string, title: string) => {
@@ -136,19 +161,8 @@ const row = (id: string, parentId: string) =>
 beforeAll(async () => {
   bb = await createTestDeployment({ plugins: [quietTerminals] });
   for (const id of ["sawyer", "maya", "jon", "ada"]) await bb.person(id);
-  team = await bb.api<{ id: string }>("sawyer", "POST", "/api/v1/workspaces", { name: "Harbor" });
-  const who = ["maya", "jon", "ada"];
-  const sent = await bb.api<{ invitations: { link: string }[] }>(
-    "sawyer",
-    "POST",
-    `/api/v1/workspaces/${team.id}/invitations`,
-    { who: who.map((id) => `${id}@example.com`) },
-  );
-  for (const [index, id] of who.entries()) {
-    const key = sent.invitations[index]!.link.split("/").at(-1)!;
-    await bb.api(id, "POST", `/api/v1/workspaces/invitation/${key}/accept`);
-  }
-  await bb.api("sawyer", "PATCH", `/api/v1/workspaces/${team.id}/members/jon`, { role: "admin" });
+  team = { id: bb.workspaceId };
+  await bb.person("jon", undefined, "owner");
 });
 afterAll(async () => {
   await bb.close();
@@ -174,7 +188,8 @@ describe("a stream that is open when its reader loses the thread", () => {
     untouched(hers[1]!);
     untouched(own[1]!);
     // Asking again is answered as for a thread that is not there, and nothing of him is kept.
-    expect((await events("jon", thread.id)).status).toBe(404);
+    // The platform asks again, and is told no.
+    expect((await events("jon", thread.id)).status).toBe(403);
     expect((await terminal("jon", thread.id)).status).toBe(404);
     await vi.waitFor(async () => expect(await streaming(thread.id)).toEqual(["maya", "sawyer"]));
     for (const stream of [...hers, ...own]) stream.stop();
@@ -194,7 +209,7 @@ describe("a stream that is open when its reader loses the thread", () => {
     for (const stream of hers) await cut(stream);
     await hears(own[0]!, thread.id, "The tender, alone");
     untouched(own[1]!);
-    expect((await events("maya", thread.id)).status).toBe(404);
+    expect((await events("maya", thread.id)).status).toBe(403);
     for (const stream of own) stream.stop();
   });
 
@@ -210,7 +225,7 @@ describe("a stream that is open when its reader loses the thread", () => {
     for (const stream of hers) stream.stop();
   });
 
-  it("ends when its reader is removed from the team; a remaining reader's goes on", async () => {
+  it("ends when its reader is removed from the workspace; a remaining reader's goes on", async () => {
     const thread = await start("The rota");
     const other = await start("The rota, next month");
     const gone = [
@@ -221,12 +236,13 @@ describe("a stream that is open when its reader loses the thread", () => {
     const stays = [await events("jon", thread.id), await terminal("jon", thread.id)];
     for (const stream of [...gone, ...stays]) expect(stream.status).toBe(200);
 
-    await bb.api("sawyer", "DELETE", `/api/v1/workspaces/${team.id}/members/ada`);
+    await bb.remove("ada");
     for (const stream of gone) await cut(stream);
     await hears(stays[0]!, thread.id, "The rota, without Ada");
     untouched(stays[1]!);
-    expect((await events("ada", thread.id)).status).toBe(404);
-    expect((await terminal("ada", thread.id)).status).toBe(404);
+    // She is not a member: the platform lets nothing of hers through.
+    expect((await events("ada", thread.id)).status).toBe(403);
+    expect((await terminal("ada", thread.id)).status).toBe(401);
     for (const stream of stays) stream.stop();
   });
 });
@@ -235,11 +251,7 @@ describe("what a private thread started, and what that started in turn", () => {
   let root: ThreadSummary;
   let child: string;
   let grandchild: string;
-  const doors = (id: string) => [
-    `/api/v1/threads/${id}`,
-    `/api/v1/threads/${id}/state`,
-    `/api/v1/threads/${id}/events`,
-  ];
+  const doors = (id: string) => [`/api/v1/threads/${id}`, `/api/v1/threads/${id}/state`];
 
   beforeAll(async () => {
     root = await start("The merger", { private: true });
@@ -293,6 +305,7 @@ describe("what a private thread started, and what that started in turn", () => {
     }
     for (const id of [child, grandchild]) {
       for (const door of doors(id)) expect(await status("jon", door), door).toBe(404);
+      expect((await events("jon", id)).status).toBe(403);
     }
   });
 

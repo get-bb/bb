@@ -221,15 +221,11 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
     // `*` names everyone.
     const extraFor = listed(bb.env.DOCODE_EXTRA_MODELS_FOR).map((email) => email.toLowerCase());
     const extraForEveryone = extraFor.includes("*");
-    type Account = { email: string | null; emailVerified: unknown };
-    // An address counts where it is known to be its account's own: where accounts are by
-    // invitation it is, and where anyone can make one, only once it has been verified.
+    type Account = { email: string | null };
+    // An address is the one the platform has for its member: people join bb next by invitation.
     const namedForExtra = (account: Account) =>
       account.email !== null &&
-      (extraForEveryone || extraFor.includes(account.email.toLowerCase())) &&
-      (bb.env.DOCODE_SIGNUP !== "open" ||
-        account.emailVerified === 1 ||
-        account.emailVerified === true);
+      (extraForEveryone || extraFor.includes(account.email.toLowerCase()));
     /**
      * Whether a workspace is offered the models the deployment added to a provider's list:
      * where everyone in it is someone they are for, a person's own workspace or a team of such
@@ -239,12 +235,12 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
       if (extraFor.length === 0) return false;
       const accounts = isPersonalWorkspace(workspaceId)
         ? await db.all<Account>(
-            "SELECT email, emailVerified FROM user WHERE id = ?",
+            "SELECT email FROM docode_people WHERE id = ?",
             workspaceId.slice(personalWorkspaceId("").length),
           )
         : await db.all<Account>(
-            `SELECT u.email, u.emailVerified
-               FROM docode_members m LEFT JOIN user u ON u.id = m.user_id
+            `SELECT u.email
+               FROM docode_members m LEFT JOIN docode_people u ON u.id = m.user_id
               WHERE m.workspace_id = ?`,
             workspaceId,
           );

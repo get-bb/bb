@@ -323,7 +323,7 @@ export function threadDirectory(platform: () => Platform): ThreadDirectory {
     },
     async person(userId) {
       return platform().db.get<{ id: string; name: string; email: string }>(
-        "SELECT id, name, email FROM user WHERE id = ?",
+        "SELECT id, name, email FROM docode_people WHERE id = ?",
         userId,
       );
     },

@@ -144,7 +144,7 @@ describe("a preview of a sandbox's port, on an origin of its own", () => {
       `/api/v1/threads/${threadId}/previews`,
     );
     expect(previews).toMatchObject([{ previewId: opened.previewId, port }]);
-    const stranger = await bb.fetch(
+    const stranger = await bb.handle(
       new Request(`http://docode.test/api/v1/threads/${threadId}/previews`, {
         method: "POST",
         headers: { "x-test-user": "mallory", "content-type": "application/json" },
@@ -333,8 +333,8 @@ describe("a preview of a sandbox's port, on an origin of its own", () => {
     expect((await ask(self.previewId, "/api/health")).status).toBe(508);
     await bb.api("sawyer", "DELETE", `/api/v1/threads/${threadId}/previews/${self.previewId}`);
     expect((await ask(self.previewId, "/api/health")).status).toBe(404);
-    // A host that is no preview's is the app, as it ever was.
-    expect((await ask("localhost", "/api/health")).status).toBe(200);
+    // A host that is no preview's is the app, as it ever was: it asks who is calling.
+    expect((await ask("localhost", "/api/v1/threads")).status).toBe(401);
   });
 
   it("stops answering when its thread is deleted", async () => {

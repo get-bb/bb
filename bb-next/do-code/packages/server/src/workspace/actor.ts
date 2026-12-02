@@ -80,6 +80,13 @@ export type WorkspaceActorOptions = {
   /** Looks a person up by id, for a plugin that names who did something. */
   readonly person?: (userId: string) => Promise<{ id: string; name: string } | undefined>;
   readonly onReport?: (error: unknown) => void;
+  /**
+   * Tell one member something, on their `member` topic (bb next), whatever page of theirs is
+   * open. Left out, only the sockets open here are told.
+   */
+  readonly tell?: (userId: string, event: WorkspaceEvent) => Promise<void>;
+  /** Everyone in the workspace, by id: who hears what is for all of them. */
+  readonly people?: (workspaceId: string) => Promise<readonly string[]>;
 };
 
 type Opened = {
@@ -507,6 +514,7 @@ export class WorkspaceActor implements Actor {
     only: { userId?: string | readonly string[] | undefined; except?: string } = {},
   ): void {
     const frame = JSON.stringify(event);
+    this.#tellMembers(event, only.userId);
     const deliver = (allowed?: Set<string>) => {
       for (const socket of this.#host.sockets()) {
         if (socket.id === only.except) continue;
@@ -526,6 +534,26 @@ export class WorkspaceActor implements Actor {
       )
       .then((rows) => deliver(new Set(rows.map((row) => row.socket))))
       .catch(this.#report);
+  }
+
+  /**
+   * Tell members on their own topics: the people named, or everyone in the workspace. In order,
+   * one event after the other, as the sockets were told.
+   */
+  #telling: Promise<void> = Promise.resolve();
+  #tellMembers(event: WorkspaceEvent, userId: string | readonly string[] | undefined): void {
+    const { tell, people } = this.#options;
+    if (tell === undefined) return;
+    const told = this.#telling.then(async () => {
+      const named =
+        userId === undefined
+          ? ((await people?.(this.#host.name)) ?? [])
+          : typeof userId === "string"
+            ? [userId]
+            : userId;
+      for (const one of named) await tell(one, event).catch(this.#report);
+    });
+    this.#telling = told.catch(this.#report);
   }
 
   async fetch(request: Request): Promise<Response> {

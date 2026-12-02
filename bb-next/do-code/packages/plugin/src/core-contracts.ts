@@ -2,22 +2,17 @@ import type {
   ChatHistoryPage,
   PendingRequest,
   Resource,
-  Invitation,
-  InvitationPreview,
   AppSettings,
-  InviteResult,
   ModelOption,
   Presence,
-  SentInvitation,
   StoredPlan,
   ThreadPanel,
   ThreadPart,
-  ThreadState,
+  ThreadStateAt,
   ThreadSummary,
   TranscriptPage,
   WorkspaceSettings,
   WorkspacesState,
-  WorkspaceSummary,
   WhereHint,
 } from "@do-code/protocol";
 import { Type } from "typebox";
@@ -48,7 +43,6 @@ const Thinking = Type.Union([
   Type.Literal("xhigh"),
   Type.Literal("max"),
 ]);
-const Role = Type.Union([Type.Literal("admin"), Type.Literal("member")]);
 const WorkspaceId = Type.Object({ workspaceId: Type.String() });
 const ThreadId = Type.Object({ threadId: Type.String() });
 /**
@@ -62,115 +56,8 @@ export const workspaces = contract("workspaces", {
     scope: "app",
     input: Type.Object({}),
     output: shaped<WorkspacesState>(),
-    description: "Every workspace the caller is in, and the invitations waiting for them",
+    description: "Every workspace the caller is in: their own, and the one this server is",
     doors: { http: { method: "GET", path: "/workspaces" } },
-  }),
-  create: op({
-    scope: "app",
-    kind: "write",
-    input: Type.Object({ name: Type.String(), color: Type.Optional(Type.String()) }),
-    output: shaped<WorkspaceSummary>(),
-    doors: { http: { method: "POST", path: "/workspaces", status: 201 } },
-  }),
-  update: op({
-    scope: "app",
-    kind: "write",
-    allow: "admin",
-    input: Type.Object({
-      workspaceId: Type.String(),
-      name: Type.Optional(Type.String()),
-      color: Type.Optional(Type.String()),
-    }),
-    output: shaped<WorkspaceSummary>(),
-    doors: { http: { method: "PATCH", path: "/workspaces/:workspaceId" } },
-  }),
-  delete: op({
-    scope: "app",
-    kind: "write",
-    allow: "owner",
-    input: WorkspaceId,
-    output: Ok,
-    doors: { http: { method: "DELETE", path: "/workspaces/:workspaceId" } },
-  }),
-  setRole: op({
-    scope: "app",
-    kind: "write",
-    allow: "owner",
-    input: Type.Object({
-      workspaceId: Type.String(),
-      userId: Type.String(),
-      role: Type.Union([Role, Type.Literal("owner")]),
-    }),
-    output: Ok,
-    doors: { http: { method: "PATCH", path: "/workspaces/:workspaceId/members/:userId" } },
-  }),
-  removeMember: op({
-    scope: "app",
-    kind: "write",
-    input: Type.Object({ workspaceId: Type.String(), userId: Type.String() }),
-    output: Ok,
-    description: "Remove someone from a team, or leave it",
-    doors: { http: { method: "DELETE", path: "/workspaces/:workspaceId/members/:userId" } },
-  }),
-  invitations: op({
-    scope: "app",
-    input: WorkspaceId,
-    output: shaped<{ invitations: Invitation[] }>(),
-    doors: { http: { method: "GET", path: "/workspaces/:workspaceId/invitations" } },
-  }),
-  invite: op({
-    scope: "app",
-    kind: "write",
-    allow: "admin",
-    input: Type.Object({
-      workspaceId: Type.String(),
-      who: Type.Array(Type.String()),
-      role: Type.Optional(Role),
-      note: Type.Optional(Type.String()),
-    }),
-    output: shaped<InviteResult>(),
-    doors: { http: { method: "POST", path: "/workspaces/:workspaceId/invitations", status: 201 } },
-  }),
-  renewInvitation: op({
-    scope: "app",
-    kind: "write",
-    allow: "admin",
-    input: Type.Object({ workspaceId: Type.String(), invitationId: Type.String() }),
-    output: shaped<SentInvitation>(),
-    doors: {
-      http: { method: "POST", path: "/workspaces/:workspaceId/invitations/:invitationId/renew" },
-    },
-  }),
-  withdrawInvitation: op({
-    scope: "app",
-    kind: "write",
-    allow: "admin",
-    input: Type.Object({ workspaceId: Type.String(), invitationId: Type.String() }),
-    output: Ok,
-    doors: {
-      http: { method: "DELETE", path: "/workspaces/:workspaceId/invitations/:invitationId" },
-    },
-  }),
-  invitation: op({
-    scope: "app",
-    input: Type.Object({ key: Type.String() }),
-    output: shaped<InvitationPreview>(),
-    description: "What someone holding an invitation sees before they answer it",
-    doors: { http: { method: "GET", path: "/workspaces/invitation/:key" } },
-  }),
-  acceptInvitation: op({
-    scope: "app",
-    kind: "write",
-    input: Type.Object({ key: Type.String() }),
-    output: shaped<{ workspaceId: string }>(),
-    doors: { http: { method: "POST", path: "/workspaces/invitation/:key/accept" } },
-  }),
-  declineInvitation: op({
-    scope: "app",
-    kind: "write",
-    input: Type.Object({ key: Type.String() }),
-    output: Ok,
-    doors: { http: { method: "POST", path: "/workspaces/invitation/:key/decline" } },
   }),
   presence: op({
     scope: "workspace",
@@ -615,7 +502,7 @@ export const threads = contract("threads", {
   state: op({
     scope: "thread",
     input: ThreadId,
-    output: shaped<ThreadState>(),
+    output: shaped<ThreadStateAt>(),
     description: "Everything a client needs to draw the thread, as of now",
     doors: { http: { method: "GET", path: "/threads/:threadId/state" } },
   }),
@@ -931,9 +818,9 @@ export type CurrentUser = {
   id: string;
   name: string;
   email: string;
-  /** Their picture's address: their own, their GitHub account's, or null for none. */
+  /** Their picture's address: none yet on bb next (pictures come later), so null. */
   image: string | null;
-  /** Their linked GitHub account's picture, which `setPicture` can go back to; null with none. */
+  /** Their linked GitHub account's picture: none yet on bb next, so null. */
   githubImage: string | null;
   /** What this person chose for threads they start. */
   defaults: { model: string | null; thinking: string | null };
@@ -965,29 +852,6 @@ export const users = contract("users", {
     }),
     output: shaped<CurrentUser>(),
     doors: { http: { method: "PATCH", path: "/users/me/defaults" } },
-  }),
-  /**
-   * The caller's picture: `own` with an image of theirs (base64 `data` of `mimeType`, at most
-   * 256 kB), `github` for their linked GitHub account's (the default), or `none`.
-   */
-  setPicture: op({
-    scope: "app",
-    kind: "write",
-    person: true,
-    input: Type.Object({
-      picture: Type.Union([Type.Literal("own"), Type.Literal("github"), Type.Literal("none")]),
-      mimeType: Type.Optional(
-        Type.Union([
-          Type.Literal("image/webp"),
-          Type.Literal("image/jpeg"),
-          Type.Literal("image/png"),
-        ]),
-      ),
-      data: Type.Optional(Type.String({ maxLength: 360_000 })),
-    }),
-    output: shaped<CurrentUser>(),
-    description: "Set the caller's picture: an image of their own, their GitHub account's, or none",
-    doors: { http: { method: "PUT", path: "/users/me/picture" } },
   }),
   /** Where this person's next thread is started, as they last chose it in the app. */
   home: op({

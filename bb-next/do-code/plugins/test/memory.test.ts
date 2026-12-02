@@ -25,18 +25,14 @@ describe("memory and places", () => {
 
   const read = (user: string, workspaceId: string) => bb.api<Memory>(user, "GET", at(workspaceId));
 
-  /** A team of sawyer's that maya has joined. */
-  async function team(name: string): Promise<string> {
-    const made = await bb.api<{ id: string }>("sawyer", "POST", "/api/v1/workspaces", { name });
-    const sent = await bb.api<{ invitations: { link: string }[] }>(
-      "sawyer",
-      "POST",
-      `/api/v1/workspaces/${made.id}/invitations`,
-      { who: ["maya@example.com"] },
-    );
-    const key = sent.invitations[0]!.link.split("/").at(-1)!;
-    await bb.api("maya", "POST", `/api/v1/workspaces/invitation/${key}/accept`);
-    return made.id;
+  /** A team of Sawyer's that Maya has joined: the workspace of a server of its own. */
+  async function team(_name: string): Promise<string> {
+    // A new workspace is a server of its own: Sawyer, Maya and Jon in it, and nothing kept yet.
+    await bb.close();
+    bb = await deployment({}, [memoryPlugin]);
+    await bb.person("maya");
+    await bb.person("jon");
+    return bb.workspaceId;
   }
 
   it("remembers a place for a person, which the next thread they start knows", async () => {
@@ -124,7 +120,8 @@ describe("memory and places", () => {
         })
       ).status,
     ).toBe(404);
-    expect((await bb.request("jon", "GET", at(teamId))).status).toBe(404);
+    // Nor does anyone else, as the workspace's own memory is everyone's in it.
+    expect((await bb.request("jon", "GET", at(personal))).status).toBe(404);
     expect((await read("sawyer", personal)).places.map((place) => place.name)).toContain(
       "dotfiles",
     );

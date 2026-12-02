@@ -1,27 +1,19 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
-  API_PREFIX,
   audit,
   type AuditRecord,
   type Caller,
-  createDoorTable,
-  doorInput,
-  doorResponse,
-  DOOR_HEADER,
-  APP_PLUGIN_HEADER,
-  type Door,
   errorResponse,
   fail,
   models,
   type Op,
   OpError,
-  threadNeed,
-  OPS_PREFIX,
   pages as pagesContract,
+  push,
   SYSTEM_CALLER,
+  threadNeed,
   threads,
   timeline,
-  push,
   uploads as uploadsContract,
   users,
   workspaces,
@@ -30,22 +22,26 @@ import {
   BodyTooLarge,
   CONNECT_PATH,
   declaredTooLarge,
+  isPersonalWorkspace,
   personalWorkspaceId,
   readLimited,
 } from "@do-code/protocol";
 import type { Actor, ActorHost } from "@do-code/runtime";
 import { migrateAppDatabase } from "./app/schema.ts";
-import { PICTURE_PATH, readPicture } from "./app/pictures.ts";
-import { agentRefusal, readersOfThread, roleIn, threadAccess, threadRefusal } from "./app/teams.ts";
-import { accessEnded } from "./gateway/streams.ts";
-import { ACCOUNT_PATH, authMethods, getAuth, getUser } from "./auth.ts";
-import { listWorkspaces } from "./app/teams.ts";
-import { createOAuth, MCP_PATH } from "./mcp/oauth.ts";
-import { serveMcp } from "./mcp/server.ts";
-import { APP_ORIGIN_HEADER, CALLER_HEADER, encodeCaller, readCaller } from "./caller.ts";
+import {
+  admitMember,
+  agentRefusal,
+  ensureWorkspace,
+  type Member,
+  readersOfThread,
+  roleIn,
+  threadAccess,
+  threadRefusal,
+} from "./app/teams.ts";
+import { accessEnded, endStreams } from "./gateway/streams.ts";
 import { implementCore } from "./gateway/core.ts";
-import { threadDirectory } from "./gateway/directory.ts";
-import type { Platform, SessionUser } from "./platform.ts";
+import { announceReaders, threadDirectory } from "./gateway/directory.ts";
+import type { Platform } from "./platform.ts";
 import { createRealm, type RealmHost, realmLog } from "./realm.ts";
 import { serveMachineDoor } from "./machine-doors.ts";
 import { deploymentPageReads, implementPages, linkSecret, servePage } from "./pages.ts";
@@ -65,6 +61,8 @@ import { callActor, tell } from "./rpc.ts";
 import { type AppCalls, createThreadActor } from "./thread/actor.ts";
 import { idleTokensOf } from "./thread/idle-compaction.ts";
 import { createWorkspaceActor } from "./workspace/actor.ts";
+
+export type { Member } from "./app/teams.ts";
 
 /** A message can carry a few scaled-down pictures with its words. */
 const MAX_BODY_BYTES = 3 * 1024 * 1024;
@@ -95,14 +93,6 @@ const CORE_CONTRACTS = [
 const json = (value: unknown, status = 200) => Response.json(value, { status });
 const refuse = (status: number, error: string, code: string) => json({ error, code }, status);
 
-/** `GET`: who the request's session is, `{ user: { id, name, email, image } | null }`. */
-const SESSION_USER_PATH = "/api/v1/session";
-
-/** Where a member's browser connects to hear what changes in a workspace. */
-const SOCKET_PATH = /^\/api\/v1\/workspaces\/([^/]+)\/socket$/;
-const EVENTS_PATH = /^\/api\/v1\/threads\/([^/]+)\/events$/;
-/** The same events over a WebSocket, one a frame: for a follower that should not hold the thread's actor in memory. */
-const THREAD_SOCKET_PATH = /^\/api\/v1\/threads\/([^/]+)\/socket$/;
 export { CONNECT_PATH };
 /**
  * What the daemon asks before it has a token, and so before anyone could be signed in on that
@@ -117,58 +107,44 @@ const DAEMON_CALLS: Readonly<Record<string, string>> = {
 const DAEMON_AUTH = "machines.daemonAuth";
 /** The daemon asks without a session, so the call is the deployment's own. */
 const AS_DAEMON: Caller = { ...SYSTEM_CALLER, door: "http", via: ["daemon"] };
-/**
- * How a program that is not the app signs in: `Authorization: Bearer docode_...`, an API token.
- * Tokens are a plugin's (the `tokens` contract), found by name as the daemon's operations are:
- * in a deployment without that plugin a bearer token is simply refused.
- */
-const TOKEN_PREFIX = "docode_";
-const TOKEN_RESOLVE = "tokens.resolve";
-const TOKEN_CONTRACT = "tokens.";
-/**
- * An agent signed in through the MCP server's OAuth holds a token of the mcp plugin's, which
- * acts as an API token does.
- */
-const MCP_TOKEN_PREFIX = "docode_mcp_";
-const MCP_RESOLVE = "mcp.resolve";
-const MCP_CONTRACT = "mcp.";
 const AS_GATEWAY: Caller = { ...SYSTEM_CALLER, door: "http", via: ["gateway"] };
-type ResolvedToken = {
-  tokenId: string;
-  userId: string;
-  workspaceId: string;
-  scope: string;
-  /** An MCP sign-in's: `read-only` or `full-access`. */
-  access?: string;
-};
-
 /**
  * One deployment: the gateway, and the factories of its actors. Built from a platform, which is
  * what the runtime provides (`platform.node.ts`).
  */
 export type Deployment = {
   readonly platform: Platform;
-  /** The gateway: authenticates, decides access, and carries each call to where it runs. */
-  fetch(request: Request): Promise<Response>;
+  /**
+   * Make one call as a member the platform vouched for (bb next's caller token). Decides what
+   * they are in the workspace and in the thread the call names, from the app database and never
+   * from what the input says, and carries the call to where it runs. Throws `OpError`.
+   */
+  call(member: Member, name: string, input: unknown, signal?: AbortSignal): Promise<unknown>;
+  /** Whether a member may follow a thread: what `threadAccess` says. */
+  mayRead(member: Member, threadId: string): Promise<boolean>;
+  /**
+   * Write down a member as the platform says they are, before any call of theirs: everyone the
+   * platform's member list has, at start (a collaborator is picked from them).
+   */
+  admit(member: Member): Promise<void>;
+  /**
+   * A member the platform removed: they are no longer in the workspace, and what they had open
+   * of its threads here (a terminal they followed) ends. The platform has ended their sign-ins
+   * and every connection of theirs already.
+   */
+  removeMember(memberId: string): Promise<void>;
+  /** Every operation a member may call, by name: not the internal ones. */
+  operations(): Promise<ReadonlyMap<string, Op>>;
+  /**
+   * The few requests that are not operations, each a route of its own until it is one of the
+   * platform's open or raw routes (bb next's slices 3 and 4): what the daemon asks while it pairs
+   * and connects, a page or a file under its signed link, an upload to its signed place, a
+   * terminal's output and a machine's port, and a preview's host. `member` is who the platform
+   * says is asking, or null on an open route. Undefined when the request is none of these.
+   */
+  serve(request: Request, member: Member | null): Promise<Response | undefined>;
   threadActor(host: ActorHost): Actor;
   workspaceActor(host: ActorHost): Actor;
-  /**
-   * Check a request to join a workspace's socket, and resolve with the request to hand its
-   * actor: the same one, saying who is asking. Undefined when it is not a member's.
-   */
-  admitToWorkspace(
-    request: Request,
-  ): Promise<{ workspaceId: string; request: Request } | undefined>;
-  /**
-   * The same for a socket that follows a thread: the person signed in, from one of the app's
-   * own pages, who may read it. Undefined when the thread is not theirs to read.
-   */
-  admitToThread(request: Request): Promise<{ threadId: string; request: Request } | undefined>;
-  /**
-   * End a thread socket that was attached after its person stopped being allowed to read:
-   * asked once the thread holds it, as a stream is asked about again once it is held.
-   */
-  stillAdmitted(threadId: string, request: Request): Promise<boolean>;
   /**
    * Check a daemon's request to connect, by the token it was given when its computer was paired.
    * Resolves with the computer whose link takes the socket, or undefined when the token is not
@@ -236,8 +212,8 @@ export function createDeployment(platform: Platform): Deployment {
       }),
     );
   };
-  /** The address the app was last reached at, for a link handed to someone. */
-  let origin = platform.config.baseUrl ?? "http://localhost";
+  /** The app's public address, for a link handed to someone (bb next's `BB_OPEN_URL`). */
+  const origin = platform.config.baseUrl ?? "http://localhost";
 
   const audited = (entry: AuditRecord) => {
     // What happens in a workspace is kept there. What has no workspace, such as starting one,
@@ -295,7 +271,7 @@ export function createDeployment(platform: Platform): Deployment {
         computers: platform.computers,
         person: (userId) => directory.person(userId),
       });
-      implementCore(host, platform, () => origin);
+      implementCore(host, platform);
       implementPages(host, platform);
       implementUploads(host, platform);
       await host.start();
@@ -313,7 +289,7 @@ export function createDeployment(platform: Platform): Deployment {
       (await appRealm()).call(caller, op, input as never, signal),
   };
 
-  /** Every operation of the deployment, core's and the plugins', by name and by REST door. */
+  /** Every operation of the deployment, core's and the plugins', by name. */
   const catalogue = async () => {
     const host = await appRealm();
     const ops = new Map<string, Op>();
@@ -324,166 +300,127 @@ export function createDeployment(platform: Platform): Deployment {
     };
     for (const contract of CORE_CONTRACTS) add(contract);
     for (const { members } of host.kernel.contracts()) add(members);
-    return { ops, doors: createDoorTable([...ops.values()]) };
+    return { ops };
   };
   const directory = threadDirectory(() => platform);
   let known: Awaited<ReturnType<typeof catalogue>> | undefined;
   const catalogued = async () => (known ??= await catalogue());
 
   /**
-   * Who is calling, decided here from the session and the app database and never from what the
-   * client says: which workspace the call is for, what the person is there, and whether they may
-   * reach the thread it names.
+   * The workspace's row, and each member as the platform last said they were: written before
+   * their first call, and again when their name, address or role is no longer what was written.
+   */
+  let workspaceReady: Promise<void> | undefined;
+  const admitted = new Map<string, string>();
+  const admit = async (member: Member): Promise<void> => {
+    workspaceReady ??= migrateAppDatabase(platform.db)
+      .then(() => ensureWorkspace(platform.db, platform.workspace))
+      .catch((error: unknown) => {
+        workspaceReady = undefined;
+        throw error;
+      });
+    await workspaceReady;
+    const said = JSON.stringify([member.name, member.email, member.role]);
+    if (admitted.get(member.id) === said) return;
+    await admitMember(platform.db, platform.workspace.id, member);
+    admitted.set(member.id, said);
+  };
+
+  /**
+   * Who is calling, decided here from the member the platform vouched for and the app database,
+   * never from what the input says: which workspace the call is for, what the person is there,
+   * and whether they may reach the thread it names.
    */
   const callerFor = async (
-    request: Request,
-    user: SessionUser,
+    member: Member,
     op: Op,
     input: Record<string, unknown>,
   ): Promise<Caller> => {
     const threadId = typeof input.threadId === "string" ? input.threadId : null;
-    const said = request.headers.get(DOOR_HEADER);
-    const door: Door = said === "app" || said === "cli" ? said : "http";
-    const plugin = request.headers.get(APP_PLUGIN_HEADER);
-    // The app's word for which of its plugins asked, not proof.
-    const via = plugin !== null && /^[a-z][a-z0-9-]*$/.test(plugin) ? [`app:${plugin}`] : [];
     if (threadId !== null) {
-      const access = await threadAccess(platform.db, user.id, threadId);
+      const access = await threadAccess(platform.db, member.id, threadId);
       if (access === undefined) fail("not_found", "There is no such thread");
       // Every operation on a thread is held here to what the person is in it, by its kind:
       // reading is any member's, writing is its owner's and collaborators'.
       const refused = threadRefusal(access!, threadNeed(op));
       if (refused !== null) throw new OpError("forbidden", refused);
       return {
-        user: user.id,
+        user: member.id,
         role: access!.role,
-        door,
+        door: "app",
         workspace: access!.workspaceId,
         thread: threadId,
         person: true,
-        via,
+        via: [],
       };
     }
+    // A call that names no workspace is about what the person keeps for themselves, in their
+    // own store (`personal:<id>`): their memory, credentials, sign-ins, GitHub connection. Where
+    // a thread is started and listed is the one workspace, whatever the call names
+    // (`threads.create`, `threads.list`).
     const workspaceId =
-      typeof input.workspaceId === "string" ? input.workspaceId : personalWorkspaceId(user.id);
-    const role = await roleIn(platform.db, user.id, workspaceId);
+      typeof input.workspaceId === "string" ? input.workspaceId : personalWorkspaceId(member.id);
+    const role = await roleIn(platform.db, member.id, workspaceId);
     if (role === undefined) fail("not_found", "There is no such workspace");
     return {
-      user: user.id,
+      user: member.id,
       role: role!,
-      door,
+      door: "app",
       workspace: workspaceId,
       thread: null,
       person: true,
-      via,
+      via: [],
     };
   };
 
-  /** Whether an operation's input has a field of this name. */
-  const takes = (op: Op, field: string): boolean =>
-    Object.hasOwn((op.input as { properties?: object }).properties ?? {}, field);
-
-  const bearerToken = (request: Request): string | undefined => {
-    const header = request.headers.get("authorization") ?? "";
-    const secret = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
-    return secret.startsWith(TOKEN_PREFIX) ? secret : undefined;
+  const call: Deployment["call"] = async (member, name, input, signal) => {
+    const { ops } = await catalogued();
+    const op = ops.get(name);
+    if (op === undefined || op.internal) fail("not_found", "There is no such operation");
+    const given =
+      typeof input === "object" && input !== null && !Array.isArray(input)
+        ? { ...(input as Record<string, unknown>) }
+        : {};
+    await admit(member);
+    const caller = await callerFor(member, op!, given);
+    const pending: Promise<unknown>[] = [];
+    return notes.run(pending, async () => {
+      try {
+        return await (await appRealm()).call(caller, op!, given as never, signal);
+      } finally {
+        await Promise.allSettled(pending);
+      }
+    });
   };
 
-  /** The token a secret is, if it is one whose person is still in its workspace. */
-  const tokenOf = async (secret: string): Promise<ResolvedToken | undefined> => {
-    const ask = async (name: string): Promise<ResolvedToken | null> => {
-      const resolve = (await catalogued()).ops.get(name);
-      if (resolve === undefined) return null;
-      return (await app.call(AS_GATEWAY, resolve, { secret }).catch((error: unknown) => {
-        // No plugin implements it here: the same as no such token.
-        if (error instanceof OpError && error.code === "unimplemented") return null;
-        throw error;
-      })) as ResolvedToken | null;
-    };
-    // An API token's random part can begin as an MCP sign-in's does, once in many millions.
-    const found =
-      (secret.startsWith(MCP_TOKEN_PREFIX) ? await ask(MCP_RESOLVE) : null) ??
-      (await ask(TOKEN_RESOLVE));
-    if (found === null || typeof found?.userId !== "string") return undefined;
-    // What the person is in the workspace is read now: one who has left it has no token there.
-    if ((await roleIn(platform.db, found.userId, found.workspaceId)) === undefined)
-      return undefined;
-    return found;
+  const removeMember: Deployment["removeMember"] = async (memberId) => {
+    const workspaceId = platform.workspace.id;
+    await platform.db.run(
+      "DELETE FROM docode_members WHERE workspace_id = ? AND user_id = ?",
+      workspaceId,
+      memberId,
+    );
+    admitted.delete(memberId);
+    await tell(
+      platform.workspaces.get(workspaceId),
+      "/remove",
+      { userId: memberId },
+      platform.onReport,
+    );
+    await endStreams(platform, { workspaceId, userId: memberId });
+    await announceReaders(platform, workspaceId);
   };
 
-  /**
-   * The caller of a request made with an API token: the person who made the token, held to what
-   * the token allows. It acts in its one workspace only and as a member there, a `read` token
-   * only reads, and no token reaches the tokens themselves, so that one cannot mint another.
-   * What the person is in the workspace is read now, not when the token was made: somebody who
-   * has left it has no token there.
-   */
-  const tokenCaller = async (
-    secret: string,
-    op: Op,
-    input: Record<string, unknown>,
-  ): Promise<Caller | Response> => {
-    const unknown = () => refuse(401, "That API token is not valid", "unauthenticated");
-    const found = await tokenOf(secret);
-    if (found === undefined) return unknown();
-    const scope = found.scope === "write" ? "write" : "read";
-    const forbid = (message: string) => refuse(403, message, "forbidden");
-    if (
-      op.allow === "owner" ||
-      op.name.startsWith(TOKEN_CONTRACT) ||
-      op.name.startsWith(MCP_CONTRACT)
-    ) {
-      return forbid(`${op.name} cannot be called with an API token`);
-    }
-    if (scope === "read" && op.kind !== "read") {
-      return forbid(`This API token can only read, and ${op.name} is a write`);
-    }
-    const elsewhere = () => forbid("This API token is for another workspace");
-    // Whatever else the call names, a workspace it names must be the token's: a thread of this
-    // workspace is no way to reach into another one the person happens to be in.
-    if (typeof input.workspaceId === "string" && input.workspaceId !== found.workspaceId) {
-      return elsewhere();
-    }
-    const threadId = typeof input.threadId === "string" ? input.threadId : null;
-    let thread: string | null = null;
-    if (threadId !== null) {
-      const access = await threadAccess(platform.db, found.userId, threadId);
-      if (access === undefined) fail("not_found", "There is no such thread");
-      if (access!.workspaceId !== found.workspaceId) return elsewhere();
-      // A token is its maker as a member: it writes where they do, and manages nothing more.
-      const refused = threadRefusal({ ...access!, role: "member" }, threadNeed(op));
-      if (refused !== null) return forbid(refused);
-      thread = threadId;
-    } else if (typeof input.workspaceId === "string") {
-      // Already checked to be the token's.
-    } else if (takes(op, "workspaceId")) {
-      // A call that names no workspace is for the token's, not for the person's own.
-      input.workspaceId = found.workspaceId;
-    } else if (op.scope === "app" && op.kind !== "read" && !takes(op, "threadId")) {
-      // A write that runs here and takes neither a workspace nor a thread changes something of
-      // the person's that is not this workspace's: their account, an invitation, a new workspace.
-      return forbid(`${op.name} is not about one workspace, so no API token can call it`);
-    }
-    return {
-      user: found.userId,
-      // A token acts as a member, whatever its person is: what only an admin may do (install
-      // code, change what needs approval, add a webhook) is done signed in, not by a secret
-      // kept in some other program.
-      role: "member",
-      door: "http",
-      workspace: found.workspaceId,
-      thread,
-      person: true,
-      via: [`token:${found.tokenId}`],
-      token: { id: found.tokenId, scope, workspaceId: found.workspaceId },
-    };
+  const mayRead: Deployment["mayRead"] = async (member, threadId) => {
+    await admit(member);
+    return (await threadAccess(platform.db, member.id, threadId)) !== undefined;
   };
 
+  /** A body read only up to a limit: every person's requests share this process's memory. */
   const body = async (request: Request): Promise<Request> => {
     if (request.method === "GET" || request.method === "HEAD" || request.body === null) {
       return request;
     }
-    // Every person's requests share this process's memory, so a body is read only up to a limit.
     if (declaredTooLarge(request.headers, MAX_BODY_BYTES)) {
       throw new OpError("invalid_input", "That is too large to send.");
     }
@@ -500,122 +437,6 @@ export function createDeployment(platform: Platform): Deployment {
       }
       throw new OpError("invalid_input", "The request was cut off before it was complete.");
     }
-  };
-
-  const serveOperation = async (request: Request, url: URL): Promise<Response> => {
-    const host = await appRealm();
-    const { ops, doors } = await catalogued();
-    let op: Op | undefined;
-    let input: Record<string, unknown>;
-    const limited = await body(request);
-    if (url.pathname.startsWith(OPS_PREFIX) && request.method === "POST") {
-      op = ops.get(decodeURIComponent(url.pathname.slice(OPS_PREFIX.length)));
-      if (op === undefined || op.internal)
-        return refuse(404, "There is no such operation", "not_found");
-      input = await doorInput(op, limited, {});
-    } else {
-      const match = doors.match(request.method, url.pathname);
-      if (match === null) return refuse(404, "Not found", "not_found");
-      op = match.op;
-      input = await doorInput(op, limited, match.params);
-    }
-    const secret = bearerToken(request);
-    if (secret !== undefined) {
-      const caller = await tokenCaller(secret, op, input);
-      if (caller instanceof Response) return caller;
-      return doorResponse(op, await host.call(caller, op, input as never, request.signal));
-    }
-    const user = await getUser(platform, request);
-    if (user === undefined) return refuse(401, "Sign in first", "unauthenticated");
-    const caller = await callerFor(request, user, op, input);
-    const result = await host.call(caller, op, input as never, request.signal);
-    return doorResponse(op, result);
-  };
-
-  /** The app's own pages only: a browser sends cookies to any site that asks. */
-  const sameOrigin = (request: Request): boolean => {
-    const from = request.headers.get("origin");
-    if (from === null) return true;
-    const allowed = new URL(platform.config.baseUrl ?? request.url).origin;
-    return from === allowed || from === new URL(request.url).origin;
-  };
-
-  const admitToWorkspace: Deployment["admitToWorkspace"] = async (request) => {
-    const match = SOCKET_PATH.exec(new URL(request.url).pathname);
-    if (match === null || !sameOrigin(request)) return undefined;
-    let workspaceId: string;
-    try {
-      workspaceId = decodeURIComponent(match[1]!);
-    } catch {
-      return undefined;
-    }
-    const user = await getUser(platform, request);
-    if (user === undefined) return undefined;
-    const role = await roleIn(platform.db, user.id, workspaceId);
-    if (role === undefined) return undefined;
-    const headers = new Headers(request.headers);
-    headers.set(
-      CALLER_HEADER,
-      encodeCaller({
-        user: user.id,
-        role,
-        door: "app",
-        workspace: workspaceId,
-        thread: null,
-        person: true,
-        via: [],
-      }),
-    );
-    return { workspaceId, request: new Request(request, { headers }) };
-  };
-
-  const admitToThread: Deployment["admitToThread"] = async (request) => {
-    const match = THREAD_SOCKET_PATH.exec(new URL(request.url).pathname);
-    if (match === null || !sameOrigin(request)) return undefined;
-    let threadId: string;
-    try {
-      threadId = decodeURIComponent(match[1]!);
-    } catch {
-      return undefined;
-    }
-    const user = await getUser(platform, request);
-    if (user === undefined) return undefined;
-    const access = await threadAccess(platform.db, user.id, threadId);
-    if (access === undefined) return undefined;
-    // Built from nothing but the upgrade, so that who is asking is only what this gateway says.
-    const headers = new Headers({
-      [CALLER_HEADER]: encodeCaller({
-        user: user.id,
-        role: access.role,
-        door: "app",
-        workspace: access.workspaceId,
-        thread: threadId,
-        person: true,
-        via: [],
-      }),
-      [APP_ORIGIN_HEADER]: new URL(platform.config.baseUrl ?? request.url).origin,
-    });
-    const upgrade = request.headers.get("upgrade");
-    if (upgrade !== null) headers.set("upgrade", upgrade);
-    return { threadId, request: new Request("http://thread/socket", { headers }) };
-  };
-
-  const stillAdmitted: Deployment["stillAdmitted"] = async (threadId, request) => {
-    const userId = readCaller(request)?.user ?? null;
-    if (userId === null) return false;
-    if ((await threadAccess(platform.db, userId, threadId)) !== undefined) return true;
-    // The thread ends what it holds of theirs, this socket with it.
-    await platform.threads
-      .get(threadId)
-      .fetch(
-        new Request("http://thread/cut", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ drop: [userId] }),
-        }),
-      )
-      .catch((error) => platform.onReport?.(error));
-    return false;
   };
 
   const admitDaemon: Deployment["admitDaemon"] = async (request) => {
@@ -711,79 +532,41 @@ exec node "$DIR/bin/daemon.cjs" "${origin}" "$@"
     return undefined;
   };
 
-  const oauth = createOAuth({
-    secret: pluginEnv.DOCODE_AUTH_SECRET,
-    origin: (request) =>
-      platform.config.baseUrl?.replace(/\/+$/, "") ?? new URL(request.url).origin,
-    user: (request) => getUser(platform, request),
-    workspaces: async (user) =>
-      (await listWorkspaces(platform.db, user)).map(({ id, name }) => ({ id, name })),
-    call: async (name, input) => {
-      const op = (await catalogued()).ops.get(name);
-      if (op === undefined) throw new OpError("not_found", "This deployment has no MCP server");
-      return app.call(AS_GATEWAY, op, input);
-    },
-    present: async () => (await catalogued()).ops.has(MCP_RESOLVE),
-  });
+  /** What a page under its link is read as (`pages.ts`). */
+  const pageReads = deploymentPageReads({ platform, realm: appRealm });
 
-  /**
-   * `/mcp`, for an agent with a bearer token: one its OAuth sign-in gave it, or an API token.
-   * Every tool is an operation called as that token would call it over REST, so what an agent
-   * can do here is exactly what the token allows there.
-   */
-  const mcpEndpoint = async (request: Request): Promise<Response> => {
-    if (request.method === "OPTIONS") return oauth.serve(request, new URL(request.url));
-    const { ops } = await catalogued();
-    if (!ops.has(MCP_RESOLVE)) return refuse(404, "This deployment has no MCP server", "not_found");
-    const unauthorized = (message: string, invalid: boolean) =>
-      new Response(JSON.stringify({ error: message, code: "unauthenticated" }), {
-        status: 401,
-        headers: {
-          "content-type": "application/json",
-          "www-authenticate": oauth.challenge(request, invalid ? "invalid_token" : undefined),
-          "access-control-allow-origin": "*",
-          "access-control-expose-headers": "www-authenticate",
-        },
-      });
-    const secret = bearerToken(request);
-    if (secret === undefined) return unauthorized("Sign in first", false);
-    const found = await tokenOf(secret);
-    if (found === undefined) return unauthorized("That token is not valid", true);
-    const host = await appRealm();
-    return serveMcp(request, {
-      ops: async () => (await catalogued()).ops,
-      access: found.access ?? (found.scope === "write" ? "full-access" : "read-only"),
-      version: "1.0.0",
-      call: async (name, given, signal) => {
-        const op = ops.get(name);
-        if (op === undefined || op.internal)
-          throw new OpError("not_found", `There is no ${name} here`);
-        const input = { ...given };
-        const caller = await tokenCaller(secret, op, input);
-        if (caller instanceof Response) {
-          const said = (await caller.json().catch(() => ({}))) as { error?: string };
-          throw new OpError("forbidden", said.error ?? "That is not allowed");
-        }
-        return host.call(caller, op, input as never, signal);
-      },
-    });
+  /** A member as a caller of a door that reads one thread: following a terminal, a port. */
+  const reader = async (member: Member | null, threadId: string): Promise<Caller | Response> => {
+    if (member === null) return refuse(401, "Sign in first", "unauthenticated");
+    await admit(member);
+    const access = await threadAccess(platform.db, member.id, threadId);
+    if (access === undefined) return refuse(404, "There is no such thread", "not_found");
+    return {
+      user: member.id,
+      role: access.role,
+      door: "app",
+      workspace: access.workspaceId,
+      thread: threadId,
+      person: true,
+      via: [],
+    };
   };
 
-  const fetch = (request: Request): Promise<Response> => {
+  const serve: Deployment["serve"] = (request, member) => {
     const pending: Promise<unknown>[] = [];
     return notes.run(pending, async () => {
       try {
-        return await handle(request);
+        return await doors(request, member);
+      } catch (error) {
+        if (!(error instanceof OpError)) platform.onReport?.(error);
+        return errorResponse(error);
       } finally {
         await Promise.allSettled(pending);
       }
     });
   };
 
-  /** What a page under its link is read as (`pages.ts`). */
-  const pageReads = deploymentPageReads({ platform, realm: appRealm });
-
-  const handle = async (request: Request): Promise<Response> => {
+  const doors = async (request: Request, member: Member | null): Promise<Response | undefined> => {
     const url = new URL(request.url);
     const looped = loop(request);
     if (looped !== undefined) return looped;
@@ -793,216 +576,41 @@ exec node "$DIR/bin/daemon.cjs" "${origin}" "$@"
       return refuse(502, "The machine did not answer", "unavailable");
     });
     if (preview !== undefined) return preview;
-    if (platform.config.baseUrl === undefined) origin = url.origin;
-    try {
-      if (url.pathname === "/api/health") return json({ ok: true });
-      const daemon = await serveDaemon(request, url);
-      if (daemon !== undefined) return daemon;
-      if (url.pathname === "/api/auth-methods") return json(authMethods(platform));
-      // Who this browser is signed in as, or nobody: the page's front asks it before anything
-      // else (a 401 would be printed in the console of the sign-in page).
-      if (url.pathname === SESSION_USER_PATH && request.method === "GET") {
-        const user = await getUser(platform, request);
-        return Response.json(
-          {
-            user:
-              user === undefined
-                ? null
-                : { id: user.id, name: user.name, email: user.email, image: user.image ?? null },
-          },
-          { headers: { "cache-control": "no-store" } },
-        );
-      }
-      // The MCP server, and the OAuth sign-in agents reach it through.
-      if (oauth.handles(url.pathname)) return await oauth.serve(request, url);
-      if (url.pathname === MCP_PATH) return await mcpEndpoint(request);
-      // Accounts are Better Auth's, under their own prefix.
-      if (url.pathname.startsWith(`${ACCOUNT_PATH}/`)) {
-        if (platform.authenticate !== undefined) return refuse(404, "Not found", "not_found");
-        return (await getAuth(platform)).handler(request);
-      }
-      // A page, a picture or a file under its signed link, and a place to post an upload to:
-      // the signature is the whole permission, as no cookie can be relied on there.
-      const page = await servePage(request, {
-        secret: linkSecret(platform),
-        reads: pageReads,
-        decoratePage: platform.decoratePage,
-      });
-      if (page !== undefined) return page;
-      const upload = await receiveUpload(request, platform);
-      if (upload !== undefined) return upload;
-      if (!url.pathname.startsWith(`${API_PREFIX}/`)) return refuse(404, "Not found", "not_found");
-      // A state-changing request from another site's page is refused, whatever cookies it carries.
-      if (request.method !== "GET" && request.method !== "HEAD" && !sameOrigin(request)) {
-        return refuse(403, "That request came from somewhere else", "forbidden");
-      }
-      if (url.pathname === `${API_PREFIX}/kernel` && request.method === "GET") {
-        const user = await getUser(platform, request);
-        if (user === undefined) return refuse(401, "Sign in first", "unauthenticated");
-        const { ops, doors } = await catalogued();
-        return json({
-          routes: doors.routes(),
-          // Every operation callable from outside, with what a client needs to offer it: its
-          // input as JSON Schema, and its doors. The CLI is built from this alone.
-          ops: [...ops.values()]
-            .filter((op) => !op.internal)
-            .map((op) => ({
-              name: op.name,
-              kind: op.kind,
-              scope: op.scope,
-              ...(op.description === undefined ? {} : { description: op.description }),
-              input: op.input,
-              ...(op.doors.http === undefined ? {} : { http: op.doors.http }),
-              ...(op.doors.cli === undefined
-                ? {}
-                : {
-                    cli: {
-                      path: op.doors.cli.path,
-                      summary: op.doors.cli.summary,
-                      ...(op.doors.cli.positionals === undefined
-                        ? {}
-                        : { positionals: op.doors.cli.positionals }),
-                    },
-                  }),
-            })),
-        });
-      }
-      // A person's own picture (app/pictures.ts), to anyone signed in: its address changes with it.
-      const picture = PICTURE_PATH.exec(url.pathname);
-      if (picture !== null && (request.method === "GET" || request.method === "HEAD")) {
-        if ((await getUser(platform, request)) === undefined) {
-          return refuse(401, "Sign in first", "unauthenticated");
-        }
-        const found = await readPicture(platform.db, decodeURIComponent(picture[1]!));
-        if (found === undefined) return refuse(404, "There is no such picture", "not_found");
-        return new Response(
-          request.method === "HEAD" ? null : (found.bytes as Uint8Array<ArrayBuffer>),
-          {
-            headers: {
-              "content-type": found.type,
-              "content-length": String(found.bytes.length),
-              "cache-control": "private, max-age=31536000, immutable",
-              "x-content-type-options": "nosniff",
-              "content-security-policy": "default-src 'none'",
-            },
-          },
-        );
-      }
-      if (SOCKET_PATH.test(url.pathname)) {
-        if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
-          return new Response("Expected a WebSocket", { status: 426 });
-        }
-        const admitted = await admitToWorkspace(request);
-        if (admitted === undefined) return new Response("Unauthorized", { status: 401 });
-        // The socket goes straight to the workspace's actor, which holds it.
-        return platform.workspaces.get(admitted.workspaceId).fetch(admitted.request);
-      }
-      if (THREAD_SOCKET_PATH.test(url.pathname)) {
-        if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
-          return new Response("Expected a WebSocket", { status: 426 });
-        }
-        const admitted = await admitToThread(request);
-        if (admitted === undefined) return new Response("Unauthorized", { status: 401 });
-        // The socket goes straight to the thread's actor, which holds it and can be unloaded
-        // under it. Only a runtime whose actors accept sockets in `fetch` answers here.
-        const accepted = await platform.threads.get(admitted.threadId).fetch(admitted.request);
-        if (!(await stillAdmitted(admitted.threadId, admitted.request))) {
-          return new Response("Unauthorized", { status: 401 });
-        }
-        return accepted;
-      }
-      const events = EVENTS_PATH.exec(url.pathname);
-      if (events !== null && request.method === "GET") {
-        // A program follows a thread the way the app does. With a token it is its maker, as a
-        // member, and only for a thread of the token's workspace; following is reading, so a
-        // read token is enough.
-        const secret = bearerToken(request);
-        const token = secret === undefined ? undefined : await tokenOf(secret);
-        if (secret !== undefined && token === undefined) {
-          return refuse(401, "That API token is not valid", "unauthenticated");
-        }
-        const user = token === undefined ? await getUser(platform, request) : { id: token.userId };
-        if (user === undefined) return refuse(401, "Sign in first", "unauthenticated");
-        const threadId = decodeURIComponent(events[1]!);
-        const access = await threadAccess(platform.db, user.id, threadId);
-        if (access === undefined) return refuse(404, "There is no such thread", "not_found");
-        if (token !== undefined && access.workspaceId !== token.workspaceId) {
-          return refuse(403, "This API token is for another workspace", "forbidden");
-        }
-        // Built from nothing, so that who is asking is only ever what this gateway says.
-        const stream = await platform.threads.get(threadId).fetch(
-          new Request("http://thread/events", {
-            headers: {
-              [CALLER_HEADER]: encodeCaller({
-                user: user.id,
-                role: token === undefined ? access.role : "member",
-                door: token === undefined ? "app" : "http",
-                workspace: access.workspaceId,
-                thread: threadId,
-                person: true,
-                via: token === undefined ? [] : [`token:${token.tokenId}`],
-              }),
-              [APP_ORIGIN_HEADER]: origin,
-            },
-            signal: request.signal,
-          }),
-        );
-        // The thread now holds the stream as this person's, and ends it when they may no longer
-        // read. Asked again here, so that a change since the first answer is not missed.
-        if ((await threadAccess(platform.db, user.id, threadId)) === undefined) {
-          await stream.body?.cancel().catch(() => undefined);
-          return refuse(404, "There is no such thread", "not_found");
-        }
-        return stream;
-      }
-      const door = await serveMachineDoor(request, url, {
-        computers: platform.computers,
-        // Following a terminal and loading a port are reading, as following the thread is.
-        reader: async (asking, threadId) => {
-          const secret = bearerToken(asking);
-          const token = secret === undefined ? undefined : await tokenOf(secret);
-          if (secret !== undefined && token === undefined) {
-            return refuse(401, "That API token is not valid", "unauthenticated");
-          }
-          const user = token === undefined ? await getUser(platform, asking) : { id: token.userId };
-          if (user === undefined) return refuse(401, "Sign in first", "unauthenticated");
-          const access = await threadAccess(platform.db, user.id, threadId);
-          if (access === undefined) return refuse(404, "There is no such thread", "not_found");
-          if (token !== undefined && access.workspaceId !== token.workspaceId) {
-            return refuse(403, "This API token is for another workspace", "forbidden");
-          }
-          return {
-            user: user.id,
-            role: token === undefined ? access.role : "member",
-            door: token === undefined ? "app" : "http",
-            workspace: access.workspaceId,
-            thread: threadId,
-            person: true,
-            via: token === undefined ? [] : [`token:${token.tokenId}`],
-          };
-        },
-        call: async (caller, name, input, signal) => {
-          const op = (await catalogued()).ops.get(name);
-          if (op === undefined) throw new OpError("not_found", "This deployment has no machines");
-          return (await appRealm()).call(caller, op, input as never, signal);
-        },
-        accessEnded: (caller, threadId, signal) => accessEnded(platform, caller, threadId, signal),
-      });
-      if (door !== undefined) return door;
-      return await serveOperation(request, url);
-    } catch (error) {
-      if (!(error instanceof OpError)) platform.onReport?.(error);
-      return errorResponse(error);
-    }
+    const daemon = await serveDaemon(request, url);
+    if (daemon !== undefined) return daemon;
+    // A page, a picture or a file under its signed link, and a place to post an upload to:
+    // the signature is the whole permission, as no cookie can be relied on there.
+    const page = await servePage(request, {
+      secret: linkSecret(platform),
+      reads: pageReads,
+      decoratePage: platform.decoratePage,
+    });
+    if (page !== undefined) return page;
+    const upload = await receiveUpload(request, platform);
+    if (upload !== undefined) return upload;
+    return serveMachineDoor(request, url, {
+      computers: platform.computers,
+      // Following a terminal and loading a port are reading, as following the thread is.
+      reader: (_asking, threadId) => reader(member, threadId),
+      call: async (caller, name, input, signal) => {
+        const op = (await catalogued()).ops.get(name);
+        if (op === undefined) throw new OpError("not_found", "This deployment has no machines");
+        return (await appRealm()).call(caller, op, input as never, signal);
+      },
+      accessEnded: (caller, threadId, signal) => accessEnded(platform, caller, threadId, signal),
+    });
   };
 
   return {
     platform,
-    fetch,
+    call,
+    mayRead,
+    admit,
+    removeMember,
+    operations: async () =>
+      new Map([...(await catalogued()).ops].filter(([, op]) => op.internal !== true)),
+    serve,
     app,
-    admitToWorkspace,
-    admitToThread,
-    stillAdmitted,
     admitDaemon,
     previewSocket: async (request) => loop(request) ?? openPreviewSocket(request, previews),
     async dispose() {
@@ -1029,6 +637,7 @@ exec node "$DIR/bin/daemon.cjs" "${origin}" "$@"
         computers: platform.computers,
         uploads: platform.uploads,
         onReport: (error) => platform.onReport?.(error),
+        ...(platform.live === undefined ? {} : { publish: platform.live.thread }),
         // For a test that waits for a wake-up: how often a thread with live work wakes itself.
         ...(Number(pluginEnv.DOCODE_KEEPALIVE_MS) > 0
           ? { keepAliveMs: Number(pluginEnv.DOCODE_KEEPALIVE_MS) }
@@ -1071,6 +680,15 @@ exec node "$DIR/bin/daemon.cjs" "${origin}" "$@"
         person: (userId) => directory.person(userId),
         readers: (threadId) => readersOfThread(platform.db, threadId),
         onReport: (error) => platform.onReport?.(error),
+        ...(platform.live === undefined ? {} : { tell: platform.live.member }),
+        people: async (workspaceId) => {
+          if (isPersonalWorkspace(workspaceId)) return [workspaceId.slice("personal:".length)];
+          const rows = await platform.db.all<{ user_id: string }>(
+            "SELECT user_id FROM docode_members WHERE workspace_id = ? ORDER BY created_at",
+            workspaceId,
+          );
+          return rows.map((row) => row.user_id);
+        },
       }),
   };
 }

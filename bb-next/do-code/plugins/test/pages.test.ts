@@ -138,20 +138,7 @@ describe("a panel: a page pinned beside the thread", () => {
 
   it("reaches someone else who is watching the thread, as it happens", async () => {
     await bb.person("maya");
-    const team = await bb.api<{ id: string }>("sawyer", "POST", "/api/v1/workspaces", {
-      name: "Team",
-    });
-    const sent = await bb.api<{ invitations: { link: string }[] }>(
-      "sawyer",
-      "POST",
-      `/api/v1/workspaces/${team.id}/invitations`,
-      { who: ["maya@example.com"] },
-    );
-    await bb.api(
-      "maya",
-      "POST",
-      `/api/v1/workspaces/invitation/${sent.invitations[0]!.link.split("/").at(-1)}/accept`,
-    );
+    const team = { id: bb.workspaceId };
     const thread = await newThread(bb, "sawyer", { workspaceId: team.id });
 
     // Maya has the thread open before anything is pinned, and is told of each change.
@@ -186,7 +173,6 @@ describe("a panel: a page pinned beside the thread", () => {
     await seesClose;
 
     // Someone outside the workspace is told nothing.
-    await bb.person("jon");
     await expect(pageOf(thread.id, "board", "jon")).rejects.toThrow();
     await expect(bb.api("jon", "GET", `/api/v1/panels/${thread.id}`)).rejects.toThrow();
   });

@@ -29,7 +29,9 @@ afterAll(() => bb.close());
 
 /** What a link serves, asked with no session at all, as a frame or an `<img>` asks. */
 const open = (url: string, init?: RequestInit) =>
-  bb.fetch(new Request(new URL(url, "http://docode.test"), init));
+  bb
+    .serve(new Request(new URL(url, "http://docode.test"), init), null)
+    .then((response) => response!);
 const linkFor = async (
   kind: Parameters<typeof pageLinkFor>[1]["kind"],
   thread: string,

@@ -83,20 +83,7 @@ describe("the built-in shell", () => {
 
   it("lets a workspace's admins choose where its threads' own sandboxes come from", async () => {
     await bb.person("maya");
-    const team = await bb.api<{ id: string }>("sawyer", "POST", "/api/v1/workspaces", {
-      name: "Shellless",
-    });
-    const sent = await bb.api<{ invitations: { link: string }[] }>(
-      "sawyer",
-      "POST",
-      `/api/v1/workspaces/${team.id}/invitations`,
-      { who: ["maya@example.com"] },
-    );
-    await bb.api(
-      "maya",
-      "POST",
-      `/api/v1/workspaces/invitation/${sent.invitations[0]!.link.split("/").at(-1)!}/accept`,
-    );
+    const team = { id: bb.workspaceId };
     const choose = (user: string, kind: string | null) =>
       bb.request(user, "PUT", "/api/v1/machines/default", { workspaceId: team.id, kind });
     const chosen = async (user: string) =>

@@ -564,29 +564,6 @@ describe("compacting a thread at rest while its cache is warm", () => {
     expect(asked.cached).toHaveLength(0);
   }, 60_000);
 
-  it("waits while someone has the thread open, and compacts it once they have gone", async () => {
-    const asked = seen();
-    await deployment(asked);
-    const thread = await fill();
-    // A stream of the thread's events, as the app holds for the thread it shows.
-    const looking = new AbortController();
-    const response = await bb!.fetch(
-      new Request(`http://docode.test/api/v1/threads/${thread.id}/events`, {
-        headers: { "x-test-user": "sawyer" },
-        signal: looking.signal,
-      }),
-    );
-    expect(response.ok).toBe(true);
-    await sleep(AFTER_MS * 3);
-    expect(asked.cached).toHaveLength(0);
-    expect(compacted(await state(thread.id))).toBe(false);
-    looking.abort();
-    await response.body?.cancel().catch(() => undefined);
-    // Looked at again a while later (at most the time after an answer, in a test).
-    expect(compacted(await until(() => state(thread.id), compacted))).toBe(true);
-    expect(asked.cached).toHaveLength(1);
-  }, 60_000);
-
   it("summarizes pi-durable's own compaction from the cache where it has room", async () => {
     const asked = seen();
     await deployment(asked, { DOCODE_IDLE_COMPACT_TOKENS: "0" });

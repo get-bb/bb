@@ -18,8 +18,9 @@ beforeAll(async () => {
   bb = await createTestDeployment();
   await bb.person("ada");
   await bb.person("eve");
-  team = await bb.api<{ id: string }>("ada", "POST", "/api/v1/workspaces", { name: "Harbor" });
-  other = await bb.api<{ id: string }>("eve", "POST", "/api/v1/workspaces", { name: "Elsewhere" });
+  team = { id: bb.workspaceId };
+  // A workspace that is not this server's.
+  other = { id: "ws_elsewhere" };
 });
 afterAll(() => bb.close());
 

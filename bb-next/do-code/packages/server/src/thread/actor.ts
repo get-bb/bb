@@ -52,7 +52,7 @@ import {
   whereHintNote,
   whereHintOf,
 } from "@do-code/protocol";
-import type { Actor, ActorHost, ActorNamespace, ActorSocket, BlobStore } from "@do-code/runtime";
+import type { Actor, ActorHost, ActorNamespace, BlobStore } from "@do-code/runtime";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Models } from "@earendil-works/pi-ai/models";
 import {
@@ -100,6 +100,7 @@ import {
 import { type QueuedMessage, queuedInputs, ThreadQueue } from "./queue.ts";
 import { SharedWatch } from "./shared-watch.ts";
 import { eventStream } from "./stream.ts";
+import { type PublishThreadEvent, ThreadPublisher } from "./publish.ts";
 import { checkpointStoredDocuments } from "../document-checkpoints.ts";
 import { transcriptEntry } from "./transcript.ts";
 import { formatTime, isValidTimezone } from "./time.ts";
@@ -289,6 +290,14 @@ export type ThreadActorOptions = {
   readonly idleCompactTokens?: number;
   /** How long after its last answer a thread at rest is looked at. Ten minutes if left out. */
   readonly idleCompactMs?: number;
+  /**
+   * Where the thread's events go for the people following it (bb next's `thread` topic, keyed
+   * by the thread's id). Left out, they go nowhere and `threads.state` says no position.
+   */
+  readonly publish?: (
+    threadId: string,
+    event: Parameters<PublishThreadEvent>[0],
+  ) => Promise<string>;
 };
 
 class HttpError extends Error {
@@ -393,8 +402,6 @@ export class ThreadActor implements Actor {
    * stand, undefined for not asked since something it hangs on changed.
    */
   #settleAt: number | null | undefined;
-  /** The sockets this actor is telling of the thread, by id, and what stops each. */
-  readonly #told = new Map<string, { stop: (() => void) | undefined; over: boolean }>();
   /** The window over the active transcript that the thread's followers share, per harness. */
   #shared: { harness: Harness; watch: SharedWatch<ActiveView> } | undefined;
   /** Open event streams, each told when the thread's status changes. */
@@ -757,8 +764,8 @@ export class ThreadActor implements Actor {
       // Work that was under way when the actor was last unloaded has nobody waiting for it to
       // end. Someone has to say so when it does, or the list would show it working for good.
       void this.#resumed(opened);
-      // Sockets that were following when the last actor went are told from a snapshot.
-      void this.#retell(opened);
+      // Whoever follows it on the platform hears from here on.
+      void this.#publishFrom(opened);
       return opened;
     })();
     this.#opened.catch(() => {
@@ -1021,10 +1028,26 @@ export class ThreadActor implements Actor {
       // Plugins loaded before the thread was set up learn here which workspace it is in.
       this.#workspaceId = input.workspaceId;
       if (input.interactionMode === "plan") await this.#withhold(harness, realm, "plan");
+      // Whoever follows it hears from here on: there was nothing to tell before it was set up.
+      void this.#publishFrom({ harness, realm });
       return { ok: true as const };
     });
 
-    core.implement(threads.state, async () => this.#state(await opened(), realm));
+    core.implement(threads.state, async (_input, { caller }) => {
+      const at = await opened();
+      // A person's page is answered as published, with where it is on the topic: what it
+      // applies the topic's events to. The thread's own code and other threads' (a sub-thread's
+      // report, a schedule's run) read what is so now, a moment ahead of what went out.
+      const page = caller.door === "app" && caller.person && caller.via.length === 0;
+      if (page && this.#options.publish !== undefined) {
+        if (this.#publisher === undefined) await this.#publishFrom({ harness: at, realm });
+        const published = await this.#publisher?.state();
+        if (published !== undefined && this.#publisher !== undefined) {
+          return { ...published.state, position: published.position };
+        }
+      }
+      return { ...(await this.#state(at, realm)), position: null };
+    });
     core.implement(threads.flight, async () => this.#flight(await opened()));
 
     core.implement(threads.send, async (input, { caller }): Promise<SendResult> => {
@@ -2072,6 +2095,7 @@ export class ThreadActor implements Actor {
     status: ThreadStatus,
     also: Parameters<ThreadDirectory["update"]>[1] = {},
   ): Promise<void> {
+    this.#tells++;
     const changed = await harness.commit(async (tx) => {
       const doc = await tx.doc(ThreadDoc);
       if (doc.told === status) return false;
@@ -2085,14 +2109,26 @@ export class ThreadActor implements Actor {
       .catch(this.#report);
   }
 
-  /** Work the status out again and say so if it changed. */
+  /** How many times what the thread is doing has been said: a look that overlapped one is stale. */
+  #tells = 0;
+
+  /**
+   * Work the status out again and say so if it changed. What is said meanwhile (a run beginning
+   * as a request is answered) is newer than what this read: it looks again rather than say what
+   * it found over it.
+   */
   async #refresh(harness: Harness, realm: RealmHost): Promise<void> {
-    const before = (await harness.snapshot(ThreadDoc, context))?.told;
-    const status = await this.#status(harness, realm);
-    if (status === before) return;
-    this.#settleAt = undefined;
-    await this.#tell(harness, status, { updatedAt: this.#host.now() });
-    if (status !== "working") realm.core.emit(threads.idle, { threadId: this.#id });
+    for (let tries = 0; tries < 3; tries++) {
+      const said = this.#tells;
+      const before = (await harness.snapshot(ThreadDoc, context))?.told;
+      const status = await this.#status(harness, realm);
+      if (said !== this.#tells) continue;
+      if (status === before) return;
+      this.#settleAt = undefined;
+      await this.#tell(harness, status, { updatedAt: this.#host.now() });
+      if (status !== "working") realm.core.emit(threads.idle, { threadId: this.#id });
+      return;
+    }
   }
 
   /** Wait out work found under way when the actor was loaded, then say the thread is at rest. */
@@ -2205,10 +2241,7 @@ export class ThreadActor implements Actor {
   #sayStreaming(userId: string): Promise<void> {
     this.#streamsSaid = this.#streamsSaid
       .then(async () => {
-        const open =
-          this.#streams.has(userId) ||
-          (await this.#followers()).some((follower) => follower.userId === userId);
-        await this.#options.directory.streaming(this.#id, userId, open);
+        await this.#options.directory.streaming(this.#id, userId, this.#streams.has(userId));
       })
       .catch(this.#report);
     return this.#streamsSaid;
@@ -2275,20 +2308,7 @@ export class ThreadActor implements Actor {
         count++;
       }
     }
-    // Their sockets too, read from the store: this actor may never have told them anything.
-    const dropped = new Set(userIds);
-    for (const { socket, userId } of await this.#followers()) {
-      if (!dropped.has(userId)) continue;
-      socket.send(JSON.stringify({ type: "closed", reason: "access" } satisfies ThreadEvent));
-      socket.close(4403, "No longer theirs to read");
-      await this.socketClose(socket);
-      count++;
-    }
     return count;
-  }
-
-  #events(harness: Harness, realm: RealmHost, userId: string | null): Promise<Response> {
-    return this.#held(userId, this.#following(harness, realm));
   }
 
   /**
@@ -2471,158 +2491,46 @@ export class ThreadActor implements Actor {
     };
   }
 
-  #socketsReady: Promise<void> | undefined;
-  /**
-   * Whose each socket is, in the thread's own store and not in memory: a runtime may unload
-   * the actor while its sockets stay connected, and the next one has to know them.
-   */
-  #socketTable(): Promise<void> {
-    this.#socketsReady ??= this.#host.sql
-      .run(
-        `CREATE TABLE IF NOT EXISTS docode_thread_sockets (
-          socket TEXT PRIMARY KEY,
-          user_id TEXT NOT NULL
-        ) STRICT`,
-      )
-      .then(() => undefined);
-    this.#socketsReady.catch(() => {
-      this.#socketsReady = undefined;
-    });
-    return this.#socketsReady;
-  }
+  /** Whoever follows the thread on the platform, told from this actor's view of it. */
+  #publisher: ThreadPublisher | undefined;
+  #unpublish: (() => void) | undefined;
 
-  /** The sockets that follow the thread and are still open. Rows of ones that went are swept up. */
-  async #followers(): Promise<{ socket: ActorSocket; userId: string }[]> {
-    await this.#socketTable();
-    const rows = await this.#host.sql.all<{ socket: string; user_id: string }>(
-      "SELECT socket, user_id FROM docode_thread_sockets",
-    );
-    if (rows.length === 0) return [];
-    const open = new Map(this.#host.sockets().map((socket) => [socket.id, socket]));
-    const followers: { socket: ActorSocket; userId: string }[] = [];
-    for (const row of rows) {
-      const socket = open.get(row.socket);
-      if (socket !== undefined) followers.push({ socket, userId: row.user_id });
-      else
-        await this.#host.sql.run("DELETE FROM docode_thread_sockets WHERE socket = ?", row.socket);
-    }
-    return followers;
-  }
-
-  /**
-   * Begin telling a socket what the thread says, from a snapshot. It is what opening one does,
-   * and what loading the actor does for each socket that outlived the last one: what was being
-   * watched went with that actor, the socket did not, and a snapshot is all its other end
-   * needs to carry on.
-   */
-  async #tellSocket(socket: ActorSocket, harness: Harness, realm: RealmHost): Promise<void> {
-    if (this.#told.has(socket.id)) return;
-    const telling: { stop: (() => void) | undefined; over: boolean } = {
-      stop: undefined,
-      over: false,
-    };
-    this.#told.set(socket.id, telling);
-    const gone = () => {
-      if (telling.over) return;
-      telling.over = true;
-      telling.stop?.();
-      if (this.#told.get(socket.id) === telling) this.#told.delete(socket.id);
-    };
-    try {
-      const stop = await this.#following(harness, realm)(
-        async (value) => {
-          // A socket that takes nothing more is no longer told; its close takes out its row.
-          if (!telling.over && !socket.send(JSON.stringify(value))) gone();
-        },
-        // The harness's watch ended, which is the actor being let go of: the next one tells it.
-        gone,
-      );
-      if (telling.over) stop();
-      else telling.stop = stop;
-    } catch (error) {
-      gone();
-      throw error;
-    }
-  }
-
-  /** Take up the sockets that were following when the last actor went. */
-  async #retell({ harness, realm }: Pick<Opened, "harness" | "realm">): Promise<void> {
-    try {
-      const followers = await this.#followers();
-      if (followers.length === 0) return;
-      await this.#record(harness);
-      for (const { socket } of followers) {
-        await this.#tellSocket(socket, harness, realm).catch((error) => {
-          this.#report(error);
-          // Its other end asks again, and is told from the start.
-          socket.close(1011, "Could not follow the thread");
-        });
+  /** Publish the thread's events from now on, from a snapshot, as long as this actor is loaded. */
+  async #publishFrom({ harness, realm }: Pick<Opened, "harness" | "realm">): Promise<void> {
+    const publish = this.#options.publish;
+    if (publish === undefined || this.#publisher !== undefined) return;
+    const publisher = new ThreadPublisher((event) => publish(this.#id, event), this.#report);
+    this.#publisher = publisher;
+    const end = () => {
+      publisher.stop();
+      if (this.#publisher === publisher) {
+        this.#publisher = undefined;
+        this.#unpublish = undefined;
       }
+    };
+    try {
+      const stop = await this.#following(harness, realm)(publisher.emit, end);
+      if (this.#publisher !== publisher) stop();
+      else
+        this.#unpublish = () => {
+          stop();
+          end();
+        };
     } catch (error) {
-      if (this.#opened !== undefined) this.#report(error);
+      end();
+      // A thread that is not set up yet has nothing to say: it starts once it is.
+      const unset = error instanceof OpError && error.reason === "not_initialized";
+      if (this.#opened !== undefined && !unset) this.#report(error);
     }
   }
 
   /** Stop telling the sockets, which stay open: an actor that is going leaves them to the next. */
   #untell(): void {
-    for (const telling of [...this.#told.values()]) {
-      telling.over = true;
-      telling.stop?.();
+    if (this.#unpublish !== undefined) this.#unpublish();
+    else {
+      this.#publisher?.stop();
+      this.#publisher = undefined;
     }
-    this.#told.clear();
-  }
-
-  /**
-   * A socket that follows the thread, for a follower that would otherwise keep the actor in
-   * memory by holding a stream open. It is told what a
-   * stream is told, one event a frame. The gateway has decided the person may read.
-   */
-  async socketOpen(socket: ActorSocket, request: Request): Promise<void> {
-    const userId = readCaller(request)?.user ?? null;
-    if (userId === null) {
-      socket.close(4401, "Sign in first");
-      return;
-    }
-    try {
-      await this.#socketTable();
-      await this.#host.sql.run(
-        `INSERT INTO docode_thread_sockets (socket, user_id) VALUES (?, ?)
-         ON CONFLICT (socket) DO UPDATE SET user_id = excluded.user_id`,
-        socket.id,
-        userId,
-      );
-      // Known to the directory before anything is said, as a stream is (`#held`).
-      await this.#sayStreaming(userId);
-      const { harness, realm } = await this.#open();
-      await this.#record(harness);
-      await this.#tellSocket(socket, harness, realm);
-    } catch (error) {
-      if (!(error instanceof HttpError)) this.#report(error);
-      socket.close(
-        error instanceof HttpError && error.status === 404 ? 4404 : 1011,
-        "Could not follow the thread",
-      );
-      await this.socketClose(socket);
-    } finally {
-      await this.#rearm().catch(this.#report);
-    }
-  }
-
-  async socketClose(socket: ActorSocket): Promise<void> {
-    const telling = this.#told.get(socket.id);
-    if (telling !== undefined) {
-      telling.over = true;
-      telling.stop?.();
-      this.#told.delete(socket.id);
-    }
-    await this.#socketTable();
-    const row = await this.#host.sql.get<{ user_id: string }>(
-      "SELECT user_id FROM docode_thread_sockets WHERE socket = ?",
-      socket.id,
-    );
-    if (row === undefined) return;
-    await this.#host.sql.run("DELETE FROM docode_thread_sockets WHERE socket = ?", socket.id);
-    await this.#sayStreaming(row.user_id);
   }
 
   /**
@@ -2840,13 +2748,12 @@ export class ThreadActor implements Actor {
   }
 
   /**
-   * Whether someone has the thread open: a stream of its events (a terminal's output) or a
-   * socket that follows it. A thread is not compacted
-   * under anyone's eyes.
+   * Whether someone has the thread open here: a stream the thread holds (a terminal's output). A
+   * thread is not compacted under anyone's eyes. Who follows its topic is the platform's to know,
+   * and it does not say (bb next's platform-needs list, "who is subscribed").
    */
   async #lookedAt(): Promise<boolean> {
-    if (this.#streams.size > 0) return true;
-    return (await this.#followers()).length > 0;
+    return this.#streams.size > 0;
   }
 
   /**
@@ -3302,17 +3209,13 @@ export class ThreadActor implements Actor {
     }
     const loads = this.#opened === undefined;
     const asked = this.#host.now();
-    const { harness, realm, docs } = await this.#open();
+    const { realm, docs } = await this.#open();
     if (loads) steps.open = this.#host.now() - asked;
     // Loaded ahead of the call that needs it: the gateway asks while it is still checking a
     // new thread, so that setting it up does not wait for this.
     if (segments[0] === "warm" && request.method === "POST") return json({ ok: true });
     if (segments[0] === "ops" && segments[1] !== undefined && request.method === "POST") {
       return serveOp(realm, request, decodeURIComponent(segments[1]));
-    }
-    if (segments[0] === "events" && request.method === "GET") {
-      await this.#record(harness);
-      return this.#events(harness, realm, readCaller(request)?.user ?? null);
     }
     // A document of this thread's, for another actor of the deployment.
     if (segments[0] === "docs" && segments[1] !== undefined) {
