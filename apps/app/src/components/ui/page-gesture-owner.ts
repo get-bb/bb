@@ -2,12 +2,21 @@ export type PageGestureToken = number & {
   readonly __brand: "PageGestureToken";
 };
 
-let currentToken = 0 as PageGestureToken;
-let inFlightToken: PageGestureToken | null = null;
+export type PageGestureSurface = "sidebar" | "secondary-panel";
 
-export function claimPageGesture(): PageGestureToken {
+export type PageMotionStyles = Partial<
+  Record<"opacity" | "pointerEvents" | "transition" | "translate", string>
+>;
+
+let currentToken = 0 as PageGestureToken;
+let currentSurface: PageGestureSurface | null = null;
+let writingPageMotion = false;
+
+export function claimPageGesture(
+  surface: PageGestureSurface,
+): PageGestureToken {
   currentToken = (currentToken + 1) as PageGestureToken;
-  inFlightToken = null;
+  currentSurface = surface;
   return currentToken;
 }
 
@@ -15,10 +24,27 @@ export function ownsPageGesture(token: PageGestureToken): boolean {
   return token === currentToken;
 }
 
-export function markPageGestureInFlight(token: PageGestureToken): void {
-  if (ownsPageGesture(token)) inFlightToken = token;
+export function isPageHeldBy(surface: PageGestureSurface): boolean {
+  return currentSurface === surface;
 }
 
-export function isPageGestureInFlight(): boolean {
-  return inFlightToken !== null && ownsPageGesture(inFlightToken);
+export function writePageMotion(
+  token: PageGestureToken,
+  element: HTMLElement | null,
+  styles: PageMotionStyles,
+): boolean {
+  if (element === null || !ownsPageGesture(token)) return false;
+  writingPageMotion = true;
+  try {
+    for (const [property, value] of Object.entries(styles)) {
+      element.style[property as keyof PageMotionStyles] = value;
+    }
+  } finally {
+    writingPageMotion = false;
+  }
+  return true;
+}
+
+export function isWritingPageMotion(): boolean {
+  return writingPageMotion;
 }

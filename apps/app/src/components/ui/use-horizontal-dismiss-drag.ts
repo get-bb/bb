@@ -17,8 +17,8 @@ import {
 } from "./gesture-dom";
 import {
   claimPageGesture,
-  markPageGestureInFlight,
   ownsPageGesture,
+  type PageGestureSurface,
   type PageGestureToken,
 } from "./page-gesture-owner";
 
@@ -59,13 +59,14 @@ type Options = {
   getInterruptedProgress?: () => number | null;
   getWidth: () => number;
   onClear: (token: PageGestureToken | null) => void;
-  onDismiss: () => void;
+  onDismiss: (token: PageGestureToken) => void;
   onProgress: (progress: DragProgress) => void;
   resetKey: string;
   reverseStartSelector?: string;
   rubberband: boolean;
   shouldBeginDrag: () => boolean;
   suppressClick: boolean;
+  surface: PageGestureSurface;
 };
 
 type Point = { x: number; y: number };
@@ -117,6 +118,10 @@ function canStartAgainstDismissal(
   );
 }
 
+function isStale(session: DragSession): boolean {
+  return session.token !== null && !ownsPageGesture(session.token);
+}
+
 function suppressNextClick() {
   const cleanup = () => {
     window.removeEventListener("click", suppress, { capture: true });
@@ -136,6 +141,7 @@ export function useHorizontalDismissDrag(options: Options) {
   const sessionRef = React.useRef<DragSession | null>(null);
   const removeListenersRef = React.useRef<(() => void) | null>(null);
   const settleTimeoutRef = React.useRef<number | null>(null);
+  const lastTokenRef = React.useRef<PageGestureToken | null>(null);
 
   const clearSession = React.useCallback(() => {
     removeListenersRef.current?.();
@@ -162,7 +168,7 @@ export function useHorizontalDismissDrag(options: Options) {
       current.onProgress({ progress, settleMs, token, width });
       if (dismiss && current.dismissTiming === "immediate") {
         playGestureCommitHaptic();
-        current.onDismiss();
+        current.onDismiss(token);
       }
       settleTimeoutRef.current = window.setTimeout(() => {
         settleTimeoutRef.current = null;
@@ -172,7 +178,7 @@ export function useHorizontalDismissDrag(options: Options) {
           ownsPageGesture(token)
         ) {
           playGestureCommitHaptic();
-          optionsRef.current.onDismiss();
+          optionsRef.current.onDismiss(token);
         } else {
           optionsRef.current.onClear(token);
         }
@@ -185,6 +191,10 @@ export function useHorizontalDismissDrag(options: Options) {
     (event: Event) => {
       const session = sessionRef.current;
       if (session === null) return;
+      if (isStale(session)) {
+        clearSession();
+        return;
+      }
       const point = trackedPoint(event, session);
       if (point === null) return;
       if (
@@ -230,8 +240,8 @@ export function useHorizontalDismissDrag(options: Options) {
           session.startX = point.x;
           deltaX = 0;
         }
-        session.token = claimPageGesture();
-        markPageGestureInFlight(session.token);
+        session.token = claimPageGesture(optionsRef.current.surface);
+        lastTokenRef.current = session.token;
       }
       const token = session.token;
       if (token === null) return;
@@ -259,6 +269,7 @@ export function useHorizontalDismissDrag(options: Options) {
       const point = trackedPoint(event, session);
       if (point === null) return;
       clearSession();
+      if (isStale(session)) return;
       const token = session.token;
       if (!session.dragging || token === null) return;
       if (event.cancelable) event.preventDefault();
@@ -288,6 +299,7 @@ export function useHorizontalDismissDrag(options: Options) {
       const session = sessionRef.current;
       if (session === null || trackedPoint(event, session) === null) return;
       clearSession();
+      if (isStale(session)) return;
       if (session.dragging && session.token !== null) {
         settle(1, session.token, session.width, false, DRAG_SETTLE_MS);
       }
@@ -429,10 +441,10 @@ export function useHorizontalDismissDrag(options: Options) {
   );
 
   React.useLayoutEffect(() => {
+    clearSession();
     if (options.enabled || options.dismissTiming === "settled") {
-      clearSession();
       clearSettle();
-      optionsRef.current.onClear(null);
+      optionsRef.current.onClear(lastTokenRef.current);
     }
   }, [
     clearSession,
@@ -447,7 +459,7 @@ export function useHorizontalDismissDrag(options: Options) {
     () => () => {
       clearSession();
       clearSettle();
-      optionsRef.current.onClear(null);
+      optionsRef.current.onClear(lastTokenRef.current);
     },
     [clearSession, clearSettle, optionsRef],
   );
