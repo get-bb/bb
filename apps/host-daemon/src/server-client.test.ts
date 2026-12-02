@@ -1,7 +1,11 @@
+import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { AbortError } from "p-retry";
 import { describe, expect, it, vi } from "vitest";
 import type { PendingInteractionCreate } from "@bb/domain";
 import { HOST_ARTIFACT_MAX_BYTES } from "@bb/host-daemon-contract/protocol";
+import { stagePromptAttachments } from "./command-handlers/prompt-attachments.js";
 import {
   createServerClient,
   ServerResponseError,
@@ -250,7 +254,7 @@ describe("createServerClient", () => {
     expect(fetchFn).not.toHaveBeenCalled();
   });
 
-  it("fetches project attachment bytes over HTTPS", async () => {
+  it("fetches decoded project attachment bytes without applying the encoded length", async () => {
     const fetchFn = vi.fn<FetchFn>(async (input) => {
       const url = new URL(String(input));
       expect(url.pathname).toBe("/internal/session/project-attachment-content");
@@ -260,6 +264,8 @@ describe("createServerClient", () => {
       expect(url.searchParams.get("path")).toBe("network-tab.har");
       return new Response("attachment-body", {
         headers: {
+          "content-encoding": "gzip",
+          "content-length": "33",
           "content-type": "application/octet-stream",
         },
         status: 200,
@@ -274,13 +280,13 @@ describe("createServerClient", () => {
     });
 
     const attachment = await client.fetchProjectAttachment({
-      expectedSizeBytes: 15,
-      maxBytes: 25,
+      maxBytes: 40,
       projectId: "project-1",
       threadId: "thread-1",
       path: "network-tab.har",
     });
 
+    expect(attachment.sizeBytes).toBeNull();
     await expect(readText(attachment.content)).resolves.toBe("attachment-body");
     expect(fetchFn).toHaveBeenCalledTimes(1);
   });
@@ -395,6 +401,54 @@ describe("createServerClient", () => {
     ).rejects.toThrow("Project attachment size mismatch");
     expect(cancel).toHaveBeenCalledOnce();
   });
+
+  it.each([
+    {
+      caseName: "missing body",
+      body: null,
+      headers: { "content-length": "12" },
+    },
+    {
+      caseName: "short body",
+      body: "abc",
+      headers: { "content-length": "12" },
+    },
+    { caseName: "empty image", body: null, headers: { "content-length": "0" } },
+  ])(
+    "rejects incomplete project image downloads ($caseName)",
+    async ({ body, headers }) => {
+      const root = await mkdtemp(path.join(tmpdir(), "bb-test-image-"));
+      const threadDir = path.join(root, "thread-1");
+      try {
+        const client = createServerClient({
+          fetchFn: async () => new Response(body, { status: 200, headers }),
+          getSessionId: () => "session-1",
+          hostKey: "host-key",
+          logger: createLogger(),
+          ...anchorRoutes("https://bb.example.test"),
+        });
+        const result = stagePromptAttachments({
+          fetchProjectAttachment: client.fetchProjectAttachment,
+          input: [{ type: "localImage", path: "capture.png" }],
+          projectId: "project-1",
+          requestId: "creq_23456789ab",
+          threadId: "thread-1",
+          threadStorageRootPath: root,
+        });
+
+        await expect(
+          result.then(async () => ({
+            publishedBytes: (
+              await stat(path.join(threadDir, "Attachments", "capture.png"))
+            ).size,
+          })),
+        ).rejects.toMatchObject({ code: "attachment_unavailable" });
+        await expect(readdir(threadDir)).resolves.toEqual([]);
+      } finally {
+        await rm(root, { force: true, recursive: true });
+      }
+    },
+  );
 
   it("fetches project attachment bytes over loopback HTTP", async () => {
     const fetchFn = vi.fn<FetchFn>(async (input) => {

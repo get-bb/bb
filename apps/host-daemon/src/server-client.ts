@@ -461,7 +461,14 @@ export function createServerClient(
         }
       }
 
-      return { content: responseContent(response) };
+      const encoding = response.headers.get("content-encoding")?.toLowerCase();
+      return {
+        content: responseContent(response),
+        sizeBytes:
+          encoding === undefined || encoding === "identity"
+            ? contentLength
+            : null,
+      };
     },
 
     async fetchSkillTreeManifest(
