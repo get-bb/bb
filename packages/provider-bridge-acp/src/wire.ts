@@ -1,3 +1,4 @@
+import { deltaItemKeySchema } from "@bb/provider-bridge-protocol";
 import { z } from "zod";
 import { isJsonObject } from "./session/decode.js";
 
@@ -244,6 +245,30 @@ function readExtensionCompaction(
     status: status === "started" ? "in_progress" : status,
     error: typeof error === "string" ? error || undefined : error?.message,
   };
+}
+
+const acpClaudeCodeMetaSchema = z.object({
+  _meta: z.object({
+    claudeCode: z.object({
+      parentToolUseId: deltaItemKeySchema.shape.parentRef.catch(undefined),
+      toolName: z.string().optional().catch(undefined),
+    }),
+  }),
+});
+
+function readAcpClaudeCodeMeta(
+  update: unknown,
+): z.infer<typeof acpClaudeCodeMetaSchema>["_meta"]["claudeCode"] | undefined {
+  const parsed = acpClaudeCodeMetaSchema.safeParse(update);
+  return parsed.success ? parsed.data._meta.claudeCode : undefined;
+}
+
+export function readAcpParentToolUseId(update: unknown): string | undefined {
+  return readAcpClaudeCodeMeta(update)?.parentToolUseId;
+}
+
+export function readAcpClaudeCodeToolName(update: unknown): string | undefined {
+  return readAcpClaudeCodeMeta(update)?.toolName;
 }
 
 export function readAcpMetaCompaction(
