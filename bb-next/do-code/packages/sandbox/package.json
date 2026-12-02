@@ -1,0 +1,35 @@
+{
+  "name": "@do-code/sandbox",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts",
+    "./cloudflare": "./src/cloudflare/index.ts",
+    "./cloudflare/object": "./src/cloudflare/object.ts",
+    "./daytona": "./src/daytona/index.ts",
+    "./modal": "./src/modal/index.ts",
+    "./local": "./src/local.ts",
+    "./node-shell": "./src/node-shell.ts"
+  },
+  "scripts": {
+    "check": "tsrs --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@daytona/sdk": "^0.234.0",
+    "@do-code/protocol": "workspace:*",
+    "@do-code/runtime": "workspace:*",
+    "@earendil-works/chord": "catalog:backend",
+    "@earendil-works/pi-durable": "catalog:backend",
+    "just-bash": "^3.6.1",
+    "modal": "^0.11.2"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261124.1",
+    "@types/node": "catalog:backend",
+    "typescript": "catalog:backend",
+    "vitest": "catalog:backend"
+  }
+}

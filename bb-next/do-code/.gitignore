@@ -1,0 +1,6 @@
+# From Do Code's own .gitignore, for what is carried here.
+.data/
+.wrangler/
+*.tsbuildinfo
+# Built from apps/daemon by its build script
+packages/server/src/daemon-bundle.generated.ts

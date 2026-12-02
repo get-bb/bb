@@ -1,0 +1,66 @@
+diff --git a/dist/storage/sqlite/commit.js b/dist/storage/sqlite/commit.js
+index 9ecf3e9..fed402f 100644
+--- a/dist/storage/sqlite/commit.js
++++ b/dist/storage/sqlite/commit.js
+@@ -349,9 +349,23 @@ export class PendingWrites {
+         await insertRows(executor, tables.recordIds, ["id", "record_type"], [...this.#recordIds].map(([id, table]) => [id, table]), "ON CONFLICT(id) DO NOTHING");
+         await insertRows(executor, tables.conversations, ["id", "owner_conversation_id", "owner_task_id", "record"], this.#conversations);
+         await insertRows(executor, tables.entries, ["id", "conversation_id", "head", "commit_seq", "record"], this.#entries);
+-        await insertRows(executor, tables.tasks, ["id", "conversation_id", "kind", "status", "abort_requested", "background", "record"], [...this.#tasks.values()], `ON CONFLICT(id) DO UPDATE SET conversation_id = excluded.conversation_id, kind = excluded.kind,
++        // A task row has five indexes, and an upsert that sets every column rewrites all of them: six rows written
++        // where SQLite storage is billed by the row (index entries count), whatever changed. Most task writes change
++        // the record alone, or the record and the status. Those are written first, touching only what they change (one
++        // row, or two); the upsert then writes what is left: a new task, or one whose other indexed columns changed.
++        const tasks = [...this.#tasks.values()];
++        for (const [id, conversationId, kind, status, abortRequested, background, record] of tasks) {
++            await executor.run(`UPDATE ${tables.tasks} SET record = ? WHERE id = ? AND conversation_id = ? AND kind = ? AND status = ?
++				AND abort_requested = ? AND background = ?`, record, id, conversationId, kind, status, abortRequested, background);
++            await executor.run(`UPDATE ${tables.tasks} SET status = ?, record = ? WHERE id = ? AND conversation_id = ? AND kind = ?
++				AND abort_requested = ? AND background = ? AND status IS NOT ?`, status, record, id, conversationId, kind, abortRequested, background, status);
++        }
++        await insertRows(executor, tables.tasks, ["id", "conversation_id", "kind", "status", "abort_requested", "background", "record"], tasks, `ON CONFLICT(id) DO UPDATE SET conversation_id = excluded.conversation_id, kind = excluded.kind,
+ 				status = excluded.status, abort_requested = excluded.abort_requested,
+-				background = excluded.background, record = excluded.record`);
++				background = excluded.background, record = excluded.record
++				WHERE ${tables.tasks}.conversation_id IS NOT excluded.conversation_id OR ${tables.tasks}.kind IS NOT excluded.kind
++				OR ${tables.tasks}.abort_requested IS NOT excluded.abort_requested
++				OR ${tables.tasks}.background IS NOT excluded.background`);
+         await insertRows(executor, tables.submissions, ["id", "conversation_id", "request_id", "status", "record"], [...this.#submissions.values()], `ON CONFLICT(id) DO UPDATE SET conversation_id = excluded.conversation_id,
+ 				request_id = excluded.request_id, status = excluded.status, record = excluded.record`);
+         // A created document is inserted, a stored one retired: one upsert writes both.
+diff --git a/dist/storage/sqlite/storage.js b/dist/storage/sqlite/storage.js
+index 5167818..fdc08d8 100644
+--- a/dist/storage/sqlite/storage.js
++++ b/dist/storage/sqlite/storage.js
+@@ -482,15 +482,24 @@ export class SqliteStorage {
+         if (base === undefined)
+             throw new Error(`Document ${id} is missing a required base`);
+         let value = parseJson(base.content);
+-        const tail = await executor.all(`SELECT seq, kind, version, content FROM ${this.schema.tables.documentRevisions}
+-				WHERE document_id = ? AND seq > ? AND seq <= ? ORDER BY seq`, id, base.seq, upper);
+-        for (const revision of tail) {
+-            if (revision.kind !== "delta" || revision.version !== base.version) {
+-                throw new Error(`Document ${id} crosses a stored version boundary without a base`);
++        // Bound replay memory: old documents may have thousands of deltas before their
++        // first checkpoint. Keep the read in its existing transaction while paging.
++        let after = base.seq;
++        let deltasSinceBase = 0;
++        while (true) {
++            const tail = await executor.all(`SELECT seq, kind, version, content FROM ${this.schema.tables.documentRevisions}
++                WHERE document_id = ? AND seq > ? AND seq <= ? ORDER BY seq LIMIT 64`, id, after, upper);
++            for (const revision of tail) {
++                if (revision.kind !== "delta" || revision.version !== base.version) {
++                    throw new Error(`Document ${id} crosses a stored version boundary without a base`);
++                }
++                value = apply(value, parseJson(revision.content));
++                after = revision.seq;
++                deltasSinceBase++;
+             }
+-            value = apply(value, parseJson(revision.content));
++            if (tail.length < 64) break;
+         }
+-        return { record, version: base.version, value, deltasSinceBase: tail.length };
++        return { record, version: base.version, value, deltasSinceBase };
+     }
+     candidateNextId(writes) {
+         let nextId = this.nextId;

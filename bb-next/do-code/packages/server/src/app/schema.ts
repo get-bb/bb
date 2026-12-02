@@ -1,0 +1,443 @@
+import type { AppDatabase } from "@do-code/runtime"
+
+/** Ordered schema history of the app database. Append; never edit a shipped entry. */
+/** How many migrations there are: the version the app tables are brought up to. */
+export const schemaVersion = (): number => MIGRATIONS.length
+
+export const MIGRATIONS: readonly (readonly string[])[] = [
+  [
+    // A team: a workspace several people share. A personal workspace has no row; its id is made
+    // from its owner's.
+    `CREATE TABLE docode_workspaces (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      color TEXT NOT NULL,
+      created_by TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    )`,
+    `CREATE TABLE docode_members (
+      workspace_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      role TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (workspace_id, user_id)
+    )`,
+    "CREATE INDEX docode_members_by_user ON docode_members (user_id)",
+    // Someone asked to join a team, by email or by GitHub account. The link they are sent holds
+    // a token, of which only the hash is kept. A row is deleted once it is answered or withdrawn.
+    `CREATE TABLE docode_invitations (
+      id TEXT PRIMARY KEY,
+      workspace_id TEXT NOT NULL,
+      email TEXT,
+      github_id TEXT,
+      github_login TEXT,
+      role TEXT NOT NULL,
+      note TEXT,
+      invited_by TEXT NOT NULL,
+      token_hash TEXT NOT NULL UNIQUE,
+      created_at INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL
+    )`,
+    "CREATE INDEX docode_invitations_by_workspace ON docode_invitations (workspace_id)",
+    "CREATE INDEX docode_invitations_by_email ON docode_invitations (email)",
+    "CREATE INDEX docode_invitations_by_github ON docode_invitations (github_id)",
+    // The directory of threads: which workspace each is in, who may see it, and what a list
+    // shows of it. The conversation itself is in the thread's own actor. `status`, `title` and
+    // `updated_at` are written here by the thread whenever they change, so that a list is one
+    // query and wakes no thread.
+    `CREATE TABLE docode_threads (
+      id TEXT PRIMARY KEY,
+      workspace_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      title TEXT NOT NULL,
+      status TEXT NOT NULL,
+      private INTEGER NOT NULL,
+      created_by TEXT,
+      answering TEXT,
+      parent_id TEXT,
+      place TEXT,
+      model TEXT NOT NULL,
+      thinking TEXT NOT NULL,
+      request_id TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      archived_at INTEGER
+    )`,
+    "CREATE INDEX docode_threads_by_workspace ON docode_threads (workspace_id, updated_at)",
+    "CREATE INDEX docode_threads_by_parent ON docode_threads (parent_id)",
+    "CREATE UNIQUE INDEX docode_threads_by_request ON docode_threads (workspace_id, created_by, request_id) WHERE request_id IS NOT NULL",
+    // What one person keeps about one thread: when they last looked, and whether they pinned it.
+    `CREATE TABLE docode_thread_users (
+      thread_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      read_at INTEGER,
+      pinned_at INTEGER,
+      PRIMARY KEY (thread_id, user_id)
+    )`,
+    "CREATE INDEX docode_thread_users_by_user ON docode_thread_users (user_id)",
+    // What a person has chosen for their account, as opposed to for one thread.
+    `CREATE TABLE docode_user_settings (
+      user_id TEXT PRIMARY KEY,
+      default_model TEXT,
+      default_thinking TEXT
+    )`,
+    // A machine: one somebody paired, or one the app made for a workspace. Its daemon, where it
+    // has one, authenticates with a token whose hash is stored.
+    `CREATE TABLE docode_computers (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT NOT NULL,
+      workspace_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      name TEXT NOT NULL,
+      platform TEXT NOT NULL,
+      hostname TEXT NOT NULL,
+      home TEXT,
+      machine_key TEXT,
+      read_only INTEGER NOT NULL,
+      shared INTEGER NOT NULL,
+      token_hash TEXT UNIQUE,
+      added_by_thread TEXT,
+      created_at INTEGER NOT NULL
+    )`,
+    "CREATE INDEX docode_computers_by_workspace ON docode_computers (workspace_id, created_at)",
+    "CREATE INDEX docode_computers_by_owner ON docode_computers (owner_id, created_at)",
+    // A daemon asking to be paired, until a signed-in user confirms its code or it expires.
+    `CREATE TABLE docode_pair_requests (
+      code TEXT PRIMARY KEY,
+      poll_hash TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      platform TEXT NOT NULL,
+      hostname TEXT NOT NULL,
+      home TEXT NOT NULL,
+      read_only INTEGER NOT NULL,
+      created_at INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL,
+      computer_id TEXT
+    )`,
+  ],
+  [
+    // An API token of the remote plugin: a person's, for one workspace, to read or to write.
+    // Only the hash of its secret is stored, as with a daemon's.
+    `CREATE TABLE docode_api_tokens (
+      id TEXT PRIMARY KEY,
+      token_hash TEXT NOT NULL UNIQUE,
+      user_id TEXT NOT NULL,
+      workspace_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      scope TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      expires_at INTEGER,
+      last_used_at INTEGER
+    )`,
+    "CREATE INDEX docode_api_tokens_by_workspace ON docode_api_tokens (workspace_id, created_at)",
+  ],
+  [
+    // What a thread last said of itself, as JSON: its latest run, what it waits on a person
+    // for, its latest message, its queue. A list shows it without waking the thread.
+    "ALTER TABLE docode_threads ADD COLUMN facts TEXT",
+  ],
+  [
+    // What a list shows of the thread beyond its own work: whose it is, whether it is settled
+    // and who settled it, and when a person last wrote in it, which is what settling by itself
+    // counts from. `unsettled_at` is its owner bringing it back, which holds until someone writes.
+    "ALTER TABLE docode_threads ADD COLUMN owner_id TEXT",
+    "ALTER TABLE docode_threads ADD COLUMN settled_at INTEGER",
+    "ALTER TABLE docode_threads ADD COLUMN settled_by TEXT",
+    "ALTER TABLE docode_threads ADD COLUMN unsettled_at INTEGER",
+    "ALTER TABLE docode_threads ADD COLUMN auto_settle_disabled_at INTEGER",
+    "ALTER TABLE docode_threads ADD COLUMN last_person_message_at INTEGER",
+    "UPDATE docode_threads SET owner_id = created_by",
+    // A thread another thread started is its parent's owner's. Once for each level there may be.
+    ...[1, 2, 3].map(
+      () => `UPDATE docode_threads SET owner_id =
+               (SELECT p.owner_id FROM docode_threads p WHERE p.id = docode_threads.parent_id)
+              WHERE owner_id IS NULL AND parent_id IS NOT NULL`,
+    ),
+    // One row for each person and thread, which was their read mark and their pin, is now also
+    // what they are in it (owner, collaborator, watcher, or nothing but a reader) and where it
+    // sits in their own inbox. `inbox_at` is when it came into their inbox, null while it is not.
+    "ALTER TABLE docode_thread_users RENAME COLUMN read_at TO visited_at",
+    "ALTER TABLE docode_thread_users ADD COLUMN role TEXT",
+    "ALTER TABLE docode_thread_users ADD COLUMN inbox_at INTEGER",
+    "ALTER TABLE docode_thread_users ADD COLUMN pin_order_key TEXT",
+    "ALTER TABLE docode_thread_users ADD COLUMN active_order_key TEXT",
+    "ALTER TABLE docode_thread_users ADD COLUMN snoozed_until INTEGER",
+    "ALTER TABLE docode_thread_users ADD COLUMN snoozed_at INTEGER",
+    "ALTER TABLE docode_thread_users ADD COLUMN last_snooze_wake_at INTEGER",
+    "ALTER TABLE docode_thread_users ADD COLUMN settled_at INTEGER",
+    "ALTER TABLE docode_thread_users ADD COLUMN unsettled_at INTEGER",
+    "ALTER TABLE docode_thread_users ADD COLUMN created_at INTEGER",
+    "ALTER TABLE docode_thread_users ADD COLUMN updated_at INTEGER",
+    // Marking a thread unread used to be a look at time zero. Now it is no look at all.
+    "UPDATE docode_thread_users SET visited_at = NULL WHERE visited_at = 0",
+    // Whoever started a thread owns it, and it is in their inbox. One that another thread
+    // started has no row of its own: it is listed under its parent.
+    `INSERT INTO docode_thread_users (thread_id, user_id, role, inbox_at, created_at, updated_at)
+       SELECT id, created_by, 'owner', created_at, created_at, created_at FROM docode_threads
+        WHERE created_by IS NOT NULL AND parent_id IS NULL
+       ON CONFLICT (thread_id, user_id) DO UPDATE SET role = 'owner', inbox_at = excluded.inbox_at`,
+    // What a workspace has chosen for all its threads. A personal workspace has no row among
+    // the teams, so these are kept by id on their own. No row is the defaults.
+    `CREATE TABLE docode_workspace_settings (
+      workspace_id TEXT PRIMARY KEY,
+      auto_settle_after_days REAL,
+      auto_settle_on_merge INTEGER NOT NULL
+    )`,
+  ],
+  [
+    // The modes a thread's composer chooses: how much its agent does without asking, and
+    // whether it is planning or doing. Null is a thread from before there were any: Full
+    // access, and doing.
+    "ALTER TABLE docode_threads ADD COLUMN runtime_mode TEXT",
+    "ALTER TABLE docode_threads ADD COLUMN interaction_mode TEXT",
+  ],
+  [
+    // Who has a stream of a thread open (its events, or a terminal of it), as the thread's
+    // actor says when that changes. When someone may no longer read, only the threads named
+    // here for them are told to end their streams. A row left by a process that stopped costs
+    // one note to a thread with nothing to end, and goes with it.
+    `CREATE TABLE docode_thread_streams (
+      thread_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      opened_at INTEGER NOT NULL,
+      PRIMARY KEY (thread_id, user_id)
+    )`,
+    "CREATE INDEX docode_thread_streams_user ON docode_thread_streams (user_id)",
+  ],
+  [
+    // A browser, or the app on a phone's home screen, in which a person turned notifications
+    // on: the address its push service gave it, which is where a message for it is posted,
+    // and the keys a message for it is encrypted with. One row a browser; it is its person's
+    // until someone else signs in to it and turns them on.
+    `CREATE TABLE docode_push_devices (
+      endpoint TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      p256dh TEXT NOT NULL,
+      auth TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    )`,
+    "CREATE INDEX docode_push_devices_by_user ON docode_push_devices (user_id)",
+    // Until when a person is looking at the app somewhere, and which tab's socket said so
+    // last: someone looking is told there, and their devices are left alone.
+    `CREATE TABLE docode_push_attention (
+      user_id TEXT PRIMARY KEY,
+      until INTEGER NOT NULL,
+      holder TEXT NOT NULL
+    )`,
+  ],
+  [
+    // An agent outside Do Code (Claude Code, Codex, ChatGPT) that a person let in through the
+    // MCP server's OAuth sign-in: the mcp plugin's. It acts as that person in one workspace,
+    // as an API token does, and only the hashes of its access and refresh tokens are kept.
+    `CREATE TABLE docode_mcp_grants (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      workspace_id TEXT NOT NULL,
+      client_id TEXT NOT NULL,
+      client_name TEXT NOT NULL,
+      redirect_host TEXT NOT NULL,
+      access TEXT NOT NULL,
+      access_hash TEXT NOT NULL UNIQUE,
+      access_expires_at INTEGER NOT NULL,
+      refresh_hash TEXT NOT NULL UNIQUE,
+      refresh_expires_at INTEGER NOT NULL,
+      created_at INTEGER NOT NULL,
+      last_used_at INTEGER
+    )`,
+    "CREATE INDEX docode_mcp_grants_by_user ON docode_mcp_grants (user_id, workspace_id)",
+    // A sign-in a person approved, until the agent trades it for tokens: a minute at most,
+    // and once only.
+    `CREATE TABLE docode_mcp_codes (
+      code_hash TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      workspace_id TEXT NOT NULL,
+      client_id TEXT NOT NULL,
+      client_name TEXT NOT NULL,
+      redirect_uri TEXT NOT NULL,
+      code_challenge TEXT NOT NULL,
+      resource TEXT NOT NULL,
+      access TEXT NOT NULL,
+      expires_at INTEGER NOT NULL
+    )`,
+  ],
+  [
+    // Where a person's next thread is started (`users.home`), and what was said of where one
+    // thread about to be started lives (`threads.setDestination`), until it is made.
+    "ALTER TABLE docode_user_settings ADD COLUMN home_workspace_id TEXT",
+    "ALTER TABLE docode_user_settings ADD COLUMN home_private INTEGER",
+    `CREATE TABLE docode_thread_destinations (
+      user_id TEXT NOT NULL,
+      thread_id TEXT NOT NULL,
+      start TEXT NOT NULL,
+      workspace_id TEXT NOT NULL,
+      private INTEGER NOT NULL,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (user_id, thread_id, start)
+    )`,
+    // Both were the protocol front's, in its own table: what it kept is carried over.
+    "CREATE TABLE IF NOT EXISTS docode_front (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+    `INSERT INTO docode_user_settings (user_id, home_workspace_id, home_private)
+       SELECT substr(key, 13), json_extract(value, '$.workspaceId'),
+         CASE WHEN json_extract(value, '$.private') = 1 THEN 1 ELSE 0 END
+       FROM docode_front WHERE key LIKE 'people:home:%' AND json_type(value, '$.workspaceId') = 'text'
+       ON CONFLICT (user_id) DO UPDATE SET home_workspace_id = excluded.home_workspace_id,
+         home_private = excluded.home_private`,
+  ],
+  [
+    // A thread an installed plugin started to work for it out of sight (`threads.create` with
+    // `hidden`): the plugin's id. No list shows it and nobody's tabs are told of it; its owner
+    // may open it by its address.
+    "ALTER TABLE docode_threads ADD COLUMN hidden_by TEXT",
+  ],
+  [
+    // How many messages each person wrote themselves, by the UTC hour (its start, in ms): what
+    // the new thread page counts. Counted from here on; nothing before it is known.
+    `CREATE TABLE docode_user_activity (
+      user_id TEXT NOT NULL,
+      hour INTEGER NOT NULL,
+      messages INTEGER NOT NULL,
+      PRIMARY KEY (user_id, hour)
+    )`,
+  ],
+  [
+    // The web app's own settings for each person (`users.appSettings`), kept as it encoded
+    // them. They were the protocol front's, in its own table, which held nothing else that is
+    // still needed once the front runs in the page: what it kept is carried over and it goes.
+    "ALTER TABLE docode_user_settings ADD COLUMN app_settings TEXT",
+    "CREATE TABLE IF NOT EXISTS docode_front (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+    `INSERT INTO docode_user_settings (user_id, app_settings)
+       SELECT substr(key, 10), value FROM docode_front
+        WHERE substr(key, 1, 9) = 'settings:' AND json_valid(value)
+       ON CONFLICT (user_id) DO UPDATE SET app_settings = excluded.app_settings`,
+    "DROP TABLE docode_front",
+  ],
+  [
+    // The web app's settings in Do Code's own shape (`AppSettings` in @do-code/protocol) instead
+    // of the former `ServerSettings`, which the app saved whole (its `providerInstances` among
+    // them): the fields the app still has are carried over, renamed, and the rest dropped. A
+    // `defaultModelSelection` the app never saved is left out, as `AppSettings` says.
+    `UPDATE docode_user_settings SET app_settings = (
+       WITH m(selection, kind) AS (
+         SELECT json_extract(app_settings, '$.defaultModelSelection'),
+                json_type(app_settings, '$.defaultModelSelection')
+       ),
+       base(doc) AS (
+         SELECT json_patch('{}', json_object(
+           'newThreadMode', json_extract(app_settings, '$.defaultRuntimeMode'),
+           'followUp', json_extract(app_settings, '$.followUpBehavior'),
+           'responseStreaming', json_extract(app_settings, '$.responseStreamingMode'),
+           'compactIdleThreads', CASE json_type(app_settings, '$.compactIdleThreads')
+             WHEN 'true' THEN json('true') WHEN 'false' THEN json('false') END,
+           'favoriteModels', (
+             SELECT json_group_array(json_extract(f.value, '$.model'))
+               FROM json_each(app_settings, '$.favorites') AS f
+              WHERE json_extract(f.value, '$.provider') = 'do-code'
+                AND json_type(f.value, '$.model') = 'text'
+           )
+         ))
+       )
+       SELECT CASE m.kind
+         WHEN 'object' THEN json_set(base.doc, '$.newThreadModel', json_patch(
+           json_object('model', json_extract(m.selection, '$.model')),
+           json_object('thinking', (
+             SELECT json_extract(o.value, '$.value') FROM json_each(m.selection, '$.options') AS o
+              WHERE json_extract(o.value, '$.id') = 'reasoningEffort'
+           ))
+         ))
+         WHEN 'null' THEN json_set(base.doc, '$.newThreadModel', json('null'))
+         ELSE base.doc
+       END
+       FROM m, base
+     )
+     WHERE json_valid(app_settings) AND json_type(app_settings, '$.providerInstances') IS NOT NULL`,
+  ],
+  [
+    // A thread no longer has a permission mode of its own: only its workspace's rules say what
+    // its agent asks first for. The setting that chose one for new threads goes with it, and an
+    // agent let in over MCP up to a mode is let in to act, as Full access was.
+    "ALTER TABLE docode_threads DROP COLUMN runtime_mode",
+    `UPDATE docode_user_settings SET app_settings = json_remove(app_settings, '$.newThreadMode')
+      WHERE json_valid(app_settings)`,
+    "UPDATE docode_mcp_grants SET access = 'full-access' WHERE access <> 'read-only'",
+    "UPDATE docode_mcp_codes SET access = 'full-access' WHERE access <> 'read-only'",
+  ],
+  [
+    // A session on a thread of a place (a channel or a direct message): the place, its kind and
+    // name as a list shows them, and the message the thread hangs under. Who may reach such a
+    // session is the place's to say, not its collaborators'. See docs/proposals/channels.md.
+    "ALTER TABLE docode_threads ADD COLUMN channel_id TEXT",
+    "ALTER TABLE docode_threads ADD COLUMN channel_kind TEXT",
+    "ALTER TABLE docode_threads ADD COLUMN channel_name TEXT",
+    "ALTER TABLE docode_threads ADD COLUMN channel_message_id TEXT",
+    "CREATE INDEX docode_threads_by_channel ON docode_threads (channel_id) WHERE channel_id IS NOT NULL",
+    // The members of a private place that has sessions, as its workspace's actor last said them:
+    // the only people who may reach those sessions. A public channel's are its team's.
+    `CREATE TABLE docode_channel_people (
+      channel_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      PRIMARY KEY (channel_id, user_id)
+    )`,
+  ],
+  [
+    // A session on a place that waits for someone to pay for it (`ThreadPause`, as JSON), and
+    // whether people in a place may steer the sessions a person pays for (null: they may).
+    "ALTER TABLE docode_threads ADD COLUMN paused TEXT",
+    "ALTER TABLE docode_user_settings ADD COLUMN others_steer INTEGER",
+  ],
+  [
+    // A person's picture (app/pictures.ts): which one they chose ('own', 'none', or null for
+    // their GitHub account's), and one they uploaded, served at /api/v1/users/:id/picture.
+    "ALTER TABLE docode_user_settings ADD COLUMN picture TEXT",
+    `CREATE TABLE docode_user_pictures (
+      user_id TEXT PRIMARY KEY,
+      mime_type TEXT NOT NULL,
+      data BLOB NOT NULL,
+      updated_at INTEGER NOT NULL
+    )`,
+  ],
+]
+
+const VERSION_KEY = "schema_version"
+
+export async function readMeta(db: AppDatabase, key: string): Promise<string | undefined> {
+  return (await db.get<{ value: string }>("SELECT value FROM docode_meta WHERE key = ?", key))
+    ?.value
+}
+
+export async function writeMeta(db: AppDatabase, key: string, value: string): Promise<void> {
+  await db.run(
+    "INSERT INTO docode_meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+    key,
+    value,
+  )
+}
+
+/**
+ * Bring the app tables up to date. Each migration and its version bump land in one batch.
+ * `upTo` stops at an earlier version, for testing what a migration does to rows from before it.
+ *
+ * Several requests may be doing this at once, each on its own: the first requests after a start,
+ * or two isolates. A migration that fails because another ran it meanwhile is passed over.
+ */
+export async function migrateAppDatabase(db: AppDatabase, upTo = MIGRATIONS.length): Promise<void> {
+  await db.run("CREATE TABLE IF NOT EXISTS docode_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+  const version = async () => Number((await readMeta(db, VERSION_KEY)) ?? "0")
+  const target = Math.min(upTo, MIGRATIONS.length)
+  let current = await version()
+  while (current < target) {
+    try {
+      await db.batch([
+        ...MIGRATIONS[current]!.map((sql) => ({ sql })),
+        {
+          sql: "INSERT INTO docode_meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+          params: [VERSION_KEY, String(current + 1)],
+        },
+      ])
+      current++
+    } catch (error) {
+      const reached = await version()
+      if (reached <= current) throw error
+      current = reached
+    }
+  }
+}

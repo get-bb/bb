@@ -1,0 +1,114 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "do-code",
+  "main": "./src/worker.ts",
+  "compatibility_date": "2026-08-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  // Five minutes of CPU is the most there is, and it applies to the Durable Objects too, per
+  // message; CPU is billed as used, so the limit costs nothing by itself. Subrequests (D1
+  // queries and Durable Object calls) cost nothing by themselves either.
+  "limits": { "cpu_ms": 300000, "subrequests": 1000000 },
+  // The built web app (`pnpm build:web` first: wrangler refuses a directory that is not there).
+  // The platform serves a file that exists, and the app's index for a page, without running the
+  // Worker; what is the server's to answer is listed here so that it reaches the Worker first.
+  // A deployment with preview hosts (below) sets `"run_worker_first": true` instead, so that a
+  // preview's host never answers with the app's files: every request then runs the Worker,
+  // which asks the binding for the app's.
+  "assets": {
+    "directory": "../web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": [
+      "/api/*",
+      "/.well-known/*",
+      "/oauth/*",
+      "/mcp",
+      "/mcp/*",
+      "/daemon.js",
+      "/install.sh",
+    ],
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "THREAD", "class_name": "ThreadObject" },
+      { "name": "WORKSPACE", "class_name": "WorkspaceObject" },
+      { "name": "COMPUTER", "class_name": "ComputerObject" },
+      // Sandboxes on Cloudflare Containers (see `containers` below):
+      // { "name": "SANDBOX", "class_name": "SandboxObject" },
+    ],
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["ThreadObject", "WorkspaceObject"] },
+    { "tag": "v2", "new_sqlite_classes": ["ComputerObject"] },
+    { "tag": "v3", "new_sqlite_classes": ["FrontObject"] },
+    // Each signed-in person's browsers' sockets (until October 2026), then nothing: the front
+    // runs in the page since November 2026.
+    { "tag": "v4", "deleted_classes": ["FrontObject"] },
+    // Sandboxes on Cloudflare Containers (see `containers` below):
+    // { "tag": "v5", "new_sqlite_classes": ["SandboxObject"] },
+  ],
+  // To let threads start Linux sandboxes on Cloudflare Containers (Workers Paid plan), uncomment
+  // this, the SANDBOX binding and the v5 migration above, and set in `vars`:
+  //   "DOCODE_CLOUDFLARE_IMAGE": "sandbox"          the image's name in `images` below
+  //   "DOCODE_BASE_URL": "https://code.example.com"  where the sandbox's daemon dials in
+  // and, to give a thread one when nobody said where it works, "DOCODE_SANDBOX": "cloudflare".
+  // Each sandbox is one SandboxObject with a container of its own. Its disk is saved as a
+  // snapshot when it stops and restored when it starts.
+  //
+  // The image needs node and curl: the daemon is fetched from this server when the sandbox
+  // boots, and nothing else is asked of the image. Add git and whatever the work needs. The
+  // repository has no such Dockerfile; one as small as this will do, and `wrangler deploy`
+  // builds it with Docker:
+  //   FROM node:22-bookworm-slim
+  //   RUN apt-get update && apt-get install -y curl git && rm -rf /var/lib/apt/lists/*
+  // DOCODE_CLOUDFLARE_INSTANCE chooses the size (default standard-1).
+  // "containers": [
+  //   {
+  //     "class_name": "SandboxObject",
+  //     "scheduling_policy": "durable_object",
+  //     "images": { "sandbox": { "dockerfile": "./sandbox.Dockerfile" } },
+  //   },
+  // ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "do-code",
+      // Replace with the id printed by `wrangler d1 create do-code`.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+    },
+  ],
+  "r2_buckets": [{ "binding": "BLOBS", "bucket_name": "do-code" }],
+  // Threads' requests to a model are made by this Workflow, one instance per request, and not by
+  // the thread's Durable Object: an object is billed for every second it is held in memory, a
+  // Workflow's step only for its CPU, and a model can take minutes to write a reply. The thread
+  // is told how the reply goes about once a second and may hibernate in between (see
+  // packages/server/src/model-offload.ts). `wrangler deploy` creates the Workflow; nothing is to
+  // be made for it beforehand. Take this out, or set DOCODE_MODEL_OFFLOAD to "off" in `vars`, to
+  // have threads make their requests themselves again. The request that starts a reply to a
+  // person is made by the thread all the same, so that its first word does not wait for a
+  // Workflow to start; set DOCODE_MODEL_OFFLOAD to "all" to send that one too.
+  "workflows": [
+    { "name": "do-code-models", "binding": "MODEL_WORKFLOW", "class_name": "ModelWorkflow" },
+  ],
+  // Plugins a workspace installs run in Dynamic Workers, one per plugin per workspace, which
+  // the Worker Loader binding makes. `wrangler dev` (4.149, with workerd on this computer)
+  // gives the binding with nothing asked of any account and lists it as "Worker Loader,
+  // local", so it is on here, and the browser specs run an installed plugin against the local
+  // Worker. A real deployment needs Worker Loader (Dynamic Workers) enabled on its Cloudflare
+  // account. What plan that takes is not said by the wrangler package installed here (its
+  // schema describes the binding and nothing more): read Cloudflare's documentation before
+  // `wrangler deploy`, and take this line out where the account does not have it. Without the
+  // binding installed plugins are listed and their code does not run: a call of one's tool is
+  // answered at once with a sentence that says the binding is missing.
+  "worker_loaders": [{ "binding": "LOADER" }],
+  // Previews of a machine's ports are served on host names of their own, `<id>.<preview host>`.
+  // To have them, route a wildcard to this Worker (`"routes": [{ "pattern":
+  // "*.preview.example.com/*", "zone_name": "example.com" }]`, with a wildcard DNS record and
+  // certificate) and add "DOCODE_PREVIEW_HOST": "preview.example.com" to `vars`. Requests are
+  // served; a WebSocket to a preview is not carried on Workers yet.
+  "vars": { "DOCODE_SIGNUP": "invite" },
+  // Secrets (wrangler secret put): DOCODE_AUTH_SECRET, OPENROUTER_API_KEY, and optionally
+  // GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, and
+  // RESEND_API_KEY to send team invitations by email (with DOCODE_EMAIL_FROM in `vars`).
+}

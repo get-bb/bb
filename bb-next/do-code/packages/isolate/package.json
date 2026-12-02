@@ -1,0 +1,34 @@
+{
+  "name": "@do-code/isolate",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./cloudflare": "./src/cloudflare.ts",
+    "./node": "./src/node.ts",
+    "./sdk": "./src/sdk.ts",
+    "./workerd": "./src/workerd.ts"
+  },
+  "scripts": {
+    "check": "tsrs --noEmit",
+    "test": "vitest run && vitest run --config vitest.workers.config.ts"
+  },
+  "dependencies": {
+    "@do-code/plugin": "workspace:*",
+    "@do-code/protocol": "workspace:*",
+    "@do-code/runtime": "workspace:*",
+    "@earendil-works/pi-durable": "catalog:backend",
+    "miniflare": "catalog:backend"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.9.2",
+    "@cloudflare/workers-types": "^5.20261124.1",
+    "@do-code/builtin-plugins": "workspace:*",
+    "@do-code/server": "workspace:*",
+    "@types/node": "catalog:backend",
+    "typescript": "catalog:backend",
+    "vitest": "catalog:backend",
+    "wrangler": "^4.168.0"
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "name": "@do-code/app-server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch --experimental-transform-types --disable-warning=ExperimentalWarning src/node.ts",
+    "start": "node --experimental-transform-types --disable-warning=ExperimentalWarning src/node.ts",
+    "dev:cloudflare": "pnpm --filter @do-code/daemon build && wrangler dev --port 3000",
+    "deploy": "pnpm --filter @do-code/daemon build && wrangler deploy",
+    "check": "tsrs --noEmit && tsrs --noEmit -p e2e && tsrs --noEmit -p tsconfig.cloudflare.json",
+    "test": "vitest run && vitest run --config vitest.workers.config.ts",
+    "e2e": "playwright test --config e2e/playwright.config.ts",
+    "e2e:workers": "node e2e/workers.mjs"
+  },
+  "dependencies": {
+    "@do-code/builtin-plugins": "workspace:*",
+    "@do-code/plugin": "workspace:*",
+    "@do-code/protocol": "workspace:*",
+    "@do-code/runtime": "workspace:*",
+    "@do-code/server": "workspace:*",
+    "@do-code/shared": "workspace:*",
+    "ws": "^8.23.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.9.2",
+    "@cloudflare/workers-types": "^5.20261124.1",
+    "@playwright/test": "1.65.1",
+    "@types/node": "catalog:backend",
+    "@types/ws": "^8.18.2",
+    "typescript": "catalog:backend",
+    "vitest": "catalog:backend",
+    "wrangler": "^4.168.0",
+    "@earendil-works/chord": "catalog:backend",
+    "@earendil-works/pi-durable": "catalog:backend",
+    "@do-code/client": "workspace:*"
+  }
+}

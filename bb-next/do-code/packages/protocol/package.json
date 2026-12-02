@@ -1,0 +1,17 @@
+{
+  "name": "@do-code/protocol",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "check": "tsrs --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "catalog:backend",
+    "vitest": "catalog:backend"
+  }
+}
