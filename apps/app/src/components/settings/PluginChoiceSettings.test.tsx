@@ -293,4 +293,35 @@ describe("plugin choice settings", () => {
       pdf: "pdf-viewer/pdf",
     });
   });
+
+  it("remembers rows that registered even when the visit ends before every plugin loads", () => {
+    markPluginFrontendBootStarted();
+    setLoadingPluginFrontends(["pdf-viewer", "slow-plugin"]);
+    renderChoices();
+    act(() => {
+      setPluginSlotRegistrations(
+        "pdf-viewer",
+        makePluginRegistrationSet({
+          fileOpeners: [
+            {
+              id: "pdf",
+              title: "PDF viewer",
+              extensions: ["pdf"],
+              component: () => null,
+            },
+          ],
+        }),
+      );
+      setLoadingPluginFrontends(["slow-plugin"]);
+    });
+    cleanup();
+
+    resetPluginSlotStoreForTest();
+    resetPluginFrontendBootStateForTest();
+    setLoadingPluginFrontends(["pdf-viewer", "slow-plugin"]);
+    renderChoices();
+    expect(
+      screen.getByRole("button", { name: "Plugin for .pdf files" }),
+    ).toBeDefined();
+  });
 });
