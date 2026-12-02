@@ -27,9 +27,12 @@ export interface TrustedRemoteAddressReader {
   get(key: typeof TRUSTED_REMOTE_ADDRESS_CONTEXT_KEY): string | undefined;
 }
 
+const REQUEST_SOURCE_CONTEXT_KEY = "bbRequestSource";
+
 declare module "hono" {
   interface ContextVariableMap {
     [TRUSTED_REMOTE_ADDRESS_CONTEXT_KEY]: string | undefined;
+    [REQUEST_SOURCE_CONTEXT_KEY]: RequestSource;
   }
 }
 
@@ -130,4 +133,24 @@ export function resolveRequestSource(
   }
   const surface = resolveRequestAppSurface(context);
   return surface === "api" ? { kind: "api" } : { kind: "app", surface };
+}
+
+export function captureRequestSource(
+  context: Context,
+  verifiers: RequestSourceVerifiers,
+): void {
+  context.set(
+    REQUEST_SOURCE_CONTEXT_KEY,
+    resolveRequestSource(context, verifiers),
+  );
+}
+
+export function getRequestSource(context: {
+  get(key: typeof REQUEST_SOURCE_CONTEXT_KEY): RequestSource | undefined;
+}): RequestSource {
+  const source = context.get(REQUEST_SOURCE_CONTEXT_KEY);
+  if (source === undefined) {
+    throw new Error("request source was read before it was resolved");
+  }
+  return source;
 }

@@ -97,7 +97,7 @@ import {
 } from "../../services/threads/thread-provisioning.js";
 import { archiveThreadAndChildren } from "../../services/threads/thread-archive.js";
 import {
-  resolveRequestSource,
+  getRequestSource,
   type ResolvePluginRpcCaller,
 } from "../../request-context.js";
 import {
@@ -674,10 +674,7 @@ export function registerThreadActionRoutes(
         threadId: thread.id,
         alreadyArchivedAt: thread.archivedAt,
         archivedThreadIds,
-        source: resolveRequestSource(context, {
-          resolvePluginCaller: plugins.resolveRpcCaller,
-          threadTokens: deps.threadTokens,
-        }),
+        source: getRequestSource(context),
       },
       thread.archivedAt === null
         ? "Thread archived"
@@ -706,10 +703,7 @@ export function registerThreadActionRoutes(
       {
         threadId: thread.id,
         archivedAt: thread.archivedAt,
-        source: resolveRequestSource(context, {
-          resolvePluginCaller: plugins.resolveRpcCaller,
-          threadTokens: deps.threadTokens,
-        }),
+        source: getRequestSource(context),
       },
       "Thread unarchived",
     );
