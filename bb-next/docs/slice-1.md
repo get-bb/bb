@@ -31,8 +31,8 @@ Three programs and one small library.
 
 | Part | What it is in this slice |
 |---|---|
-| `platform/` | Sign-up, sign-in, sessions, members, one invitation link. Reads app manifests from a folder, starts each backend, serves each frontend on its own origin. The API router: checks the caller, checks the operation's permission, validates the input against its schema, forwards with a signed identity, and carries live connections: declared streams, and raw server-sent events and WebSockets passed straight through. A shell page that lists the apps and frames one. |
-| `apps/agents/` | Backend only. One pi-durable harness for the workspace, one kind (a plain chat agent, with an echo model unless a model key is set). Public API: a page of the thread list, a thread's header, a page of a thread's messages, create a thread, send a message, and two streams: one thread's events, and which threads changed. |
+| `platform/` | Sign-up, sign-in, sessions, members, one invitation link. Reads app manifests from a folder, starts each backend, serves each frontend on its own origin. The API router: checks the caller, checks the operation's permission, validates the input against its schema, forwards with a signed identity. Publish and subscribe: a backend publishes an event with one request, and the platform delivers it to every frame subscribed. Raw routes: server-sent events and WebSockets passed straight through. A shell page that lists the apps and frames one. |
+| `apps/agents/` | Backend only. One pi-durable harness for the workspace, one kind (a plain chat agent, with an echo model unless a model key is set). Public API: a page of the thread list, a thread's header, a page of a thread's messages, create a thread, send a message, and two topics it publishes to: one thread's events, and which threads changed. |
 | `apps/agents-ui/` | Frontend only. It declares that it uses the Agents public API and has no backend. Thread list, thread view, composer. |
 | `packages/app-kit/` | What an app written in TypeScript uses so it does not hand-write the protocol: declare the API and emit the catalog, verify the identity header, and a typed client generated from a catalog. An app in another language does without it. |
 
@@ -50,7 +50,9 @@ case.
 | Installing and deploying apps, versions, previews | Apps are folders in this repository, started by the platform at boot. |
 | Containers and other languages | Backends are started with a command from the manifest. One test backend of about 50 lines in another language, to keep the protocol honest. |
 | Private APIs | The manifest field exists and the router enforces it; no app uses it yet. |
-| Followed queries (the platform asks again for you when data changes) | Agents sends "this thread changed" on a stream and its UI asks for that page again. Designed in `design.md`; built when a second app needs it. |
+| Followed queries (the platform asks again for you when data changes) | Agents publishes "this thread changed" and its UI asks for that page again. Built on top of publish and subscribe when a second app needs it. |
+| Asking a backend whether one person may subscribe to one key | Anyone with the topic's permission may subscribe to any key. |
+| A backend subscribing to another app's topic | None. Only frames subscribe. |
 | Hooks from outside, secrets per app | None. |
 | Git hosting (pushing an app to install it; a thread's changes kept where any runner can fetch them) | None. Both uses arrive with what they serve: app installs, and runners. |
 | MCP and CLI made from the catalog | None. The catalog is served as JSON. |
@@ -95,10 +97,10 @@ the `bb-next` branch.
 | # | Step | What exists at the end | How we know |
 |---|---|---|---|
 | 0 | **Scaffold** | `bb-next/` as a pnpm workspace of its own (its own lockfile, outside bb's), Node 24, one `pnpm check`: oxfmt, oxlint, tsc, tests | `pnpm check` passes on an empty project |
-| 1 | **The protocol, on paper** | Four short pages in `docs/protocol/`: the manifest and API catalog; a call from platform to backend and the signed identity it carries; streams and raw routes; the messages between a frame and the shell | The pages exist and every later step is built to them. No code yet. |
+| 1 | **The protocol, on paper** | Four short pages in `docs/protocol/`: the manifest and API catalog; a call from platform to backend and the signed identity it carries; events and raw routes; the messages between a frame and the shell | The pages exist and every later step is built to them. No code yet. |
 | 2 | **Platform: sign-in** | Sign-up (the first person is the owner), sign-in, an invitation link, the member list, removing a member, and a shell page that says who you are | Browser test: sign up, invite, join, remove |
 | 3 | **Platform: one app, end to end** | The platform reads a manifest, starts the backend, serves the frontend sandboxed, gives the frame a token, and routes a call: who is calling, may they, is the input valid, then forward with a signed identity. A `hello` app whose one query answers with your name. The same backend again in a second language. | The three refusals pass. `hello` works in Chromium, Firefox and Safari. |
-| 4 | **Platform: live connections** | A declared stream is carried through and resumes after a reconnect. A raw route passes server-sent events or a WebSocket straight through. Removing a member closes every connection they have open. `hello` gets a counter stream and a raw echo socket. | Browser test: two people watch the counter; one is removed and stops receiving. The socket works from a sandboxed frame. |
+| 4 | **Platform: events and raw routes** | Publish and subscribe: a backend publishes with one request; a frame holds one connection for all its subscriptions and can resume from a position. A raw route passes server-sent events or a WebSocket straight through. Removing a member closes everything they have open. `hello` gets a counter topic and a raw echo socket. | Browser test: two people watch the counter; one is removed and stops receiving. The socket works from a sandboxed frame. |
 | 5 | **Agents backend** | One pi-durable harness for the workspace, one chat kind (echo model unless a key is set), and the operations above. Every message records who sent it. | Tests against the API with no UI: two members, one thread, a send that is retried lands once, and a thread of 5,000 messages opens by its last page |
 | 6 | **Agents UI** | A second app with no backend that uses the Agents API: thread list, thread view, composer, built on a client generated from the catalog | The "done when" list above, by hand |
 | 7 | **The proof** | The two-browser test in Playwright. Then the same test against the packed package: installed in an empty directory and started with one command. | Both pass |
@@ -108,27 +110,27 @@ written down first.
 
 ### How a thread stays live
 
-A thread can hold thousands of messages, so nothing ever re-reads a transcript.
+The platform runs publish and subscribe, so no app writes its own fan-out. A thread can hold
+thousands of messages, so nothing ever re-reads a transcript.
 
-- **The thread view is a page plus a stream.** It asks for the last page of messages, which comes
-  back with a position, then opens the thread's stream from that position, so nothing is missed
-  between the two. Older messages are more pages, asked for as the person scrolls up. The agent's
-  reply arrives on the same stream as it is written.
-- **The thread list is a page plus a small stream** that says which threads changed. The UI asks
-  again for the page it is showing.
-
-Followed queries would do that second part for every app. They are left out of this slice: with
-one app, doing it by hand is less to build than the general mechanism, and it takes the one
-unbuilt invention out of the first slice.
+- **The thread view subscribes, then reads.** It subscribes to the thread's topic, asks for the
+  last page of messages, then applies the events that arrived, skipping any the page already
+  has. Older messages are more pages, asked for as the person scrolls up. The agent's reply is
+  published as it is written.
+- **The thread list** subscribes to a topic that says which threads changed, and asks again for
+  the page it is showing.
+- **After a reconnect** it subscribes again from the last position it saw. If that is too old,
+  it reads the page again.
 
 ### What is new, and what is known
 
 Most of this has been built once already in box or agent-server. Four things have not, or not
 in this arrangement, and are where the slice can go wrong:
 
-1. **Live connections through the router from a sandboxed frame.** The spike proved a streamed
-   `fetch`. A WebSocket cannot carry a header, so its token travels another way, and the frame's
-   origin reads `null`. Step 4 tests both before Agents depends on them.
+1. **Events and sockets from a sandboxed frame.** The spike proved a streamed `fetch`. One
+   connection has to carry every subscription a frame has, because a browser allows only about
+   six connections to a host. A WebSocket cannot carry a header, so its token travels another
+   way. Step 4 tests both before Agents depends on them.
 2. **Sandboxed frames outside Chromium.** Checked in step 3, before anything is built on them. If
    Safari or Firefox fails, the fallback is a port per app.
 3. **Several people in one pi-durable conversation.** pi takes a message with its own entry data
@@ -142,7 +144,7 @@ in this arrangement, and are where the slice can go wrong:
 
 Settled (2026-12-02): Node; Effect inside, plain at the edges; written fresh; one command; one
 origin with sandboxed app frames; our own API format, with the lessons from Lexicon listed in
-`design.md`.
+`design.md`; publish and subscribe run by the platform.
 
 Open:
 

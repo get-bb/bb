@@ -5,6 +5,9 @@ optional frontend. Apps use each other's public APIs, and agents are one more ca
 `layers.md` has the pictures and `platform-vs-apps.md` says what the platform owns. Nothing here
 is built yet; `slice-1.md` is the first thing to build.
 
+This page is the reasoning. `protocol/` is the contract: where the two differ, the protocol pages
+are right. Followed queries are described here and are not in the first slice.
+
 ## The rule
 
 **Every app has a backend with a public API and a private API. A frontend is optional.**
@@ -26,13 +29,13 @@ the public agents API, so whatever is missing from it is missing from that clien
 
 ## The API format
 
-A catalog of named operations, each described in JSON Schema. Three kinds:
+A catalog of named operations and topics, each described in JSON Schema:
 
 | Kind | What it is | Realtime |
 |---|---|---|
-| `query` | Reads. No side effects. | A query with a small, bounded answer can be followed: the caller gets the answer, then the new answer each time it changes. Anything that grows is read as pages plus a `stream`. |
+| `query` | Reads. No side effects. | A query with a small, bounded answer can be followed: the caller gets the answer, then the new answer each time it changes. Anything that grows is read as pages plus a topic. |
 | `mutation` | Writes. Carries a request id so a retry lands once. | |
-| `stream` | Ordered events with a position, for output that only grows: a reply being written, a log, a terminal. | Resumes from the last position after a reconnect. |
+| topic | Not an operation: something the backend publishes and others subscribe to, through the platform. For anything that grows or changes: a reply being written, which threads changed. | The platform delivers events and replays recent ones after a reconnect. |
 
 Each operation also says which permission it needs and whether it is public or private.
 
@@ -42,7 +45,9 @@ export default defineApi({
   public: {
     "threads.list":  query({ input, output, permission: "read" }),
     "threads.send":  mutation({ input, output, permission: "write" }),
-    "threads.reply": stream({ input, event, permission: "read" }),
+  },
+  topics: {
+    thread: topic({ keyed: true, event, permission: "read" }),
   },
   private: {
     "panels.layout": query({ input, output }),
@@ -111,9 +116,8 @@ Lessons taken from AT Protocol's Lexicon, which has the same three kinds:
 
 Not taken: records and repositories, names proven through DNS, content hashes as a type.
 
-On the wire: one HTTP POST per query or mutation, and one server-sent event stream per workspace
-that carries every follow and stream. That passes through the gateway role and proxies without
-special handling. A raw WebSocket (a terminal) is allowed in a private API only.
+On the wire: one HTTP POST per operation, one connection per frame for every topic it is
+subscribed to, and raw routes passed straight through. `docs/protocol/` has the exact shapes.
 
 ## The shape
 

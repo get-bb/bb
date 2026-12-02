@@ -65,7 +65,9 @@ accepts a message only if `event.source` is the frame it made; the frame accepts
     {
       "id": "ws_...",
       "name": "Ada's workspace",
-      "apis": { "app.bb.agents": ["threads.list", "threads.send"] }
+      "apis": {
+        "app.bb.agents": { "operations": ["threads.list", "threads.send"], "topics": ["thread", "threads"] }
+      }
     }
   ],
   "path": "/thread/th_123"
@@ -73,7 +75,7 @@ accepts a message only if `event.source` is the frame it made; the frame accepts
 ```
 
 - `workspaces` is every workspace this person has on this server, with, for each API the app may
-  use there, the operations that workspace has. That is how a frontend learns what is available
+  use there, the operations and topics that workspace has. That is how a frontend learns what is available
   without version numbers. In this slice the list has one entry.
 - `path` is where the app should start, taken from the shell's address.
 

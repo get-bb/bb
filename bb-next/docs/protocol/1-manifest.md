@@ -50,11 +50,24 @@ An app needs a backend, a frontend, or both.
       },
       "errors": []
     },
-    "ticks": {
-      "kind": "stream",
+    "greet": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "admin",
+      "input": {
+        "type": "object",
+        "properties": { "greeting": { "type": "string", "maxLength": 80 } },
+        "required": ["greeting"]
+      },
+      "output": { "type": "object", "properties": {} },
+      "errors": ["TooRude"]
+    }
+  },
+  "topics": {
+    "counter": {
       "visibility": "public",
       "permission": "read",
-      "input": { "type": "object", "properties": {} },
+      "keyed": false,
       "event": {
         "oneOf": [
           {
@@ -63,8 +76,7 @@ An app needs a backend, a frontend, or both.
             "required": ["type", "count"]
           }
         ]
-      },
-      "errors": []
+      }
     }
   },
   "raw": [{ "prefix": "/echo", "visibility": "private", "permission": "read" }]
@@ -78,13 +90,16 @@ An app needs a backend, a frontend, or both.
   without being given it: `member` (everyone in the workspace) or `owner`. In this slice that is
   the whole permission model.
 - **`operations`** are keyed by name. Names use letters, digits and `.` (`threads.list`).
-  - `kind`: `query` (reads, no side effects), `mutation` (writes) or `stream` (ordered events).
+  - `kind`: `query` (reads, no side effects) or `mutation` (writes).
   - `visibility`: `public` (any app that lists this API in `uses`) or `private` (only the app that
     serves it).
   - `permission`: one of the bundles above.
-  - `input`: a schema for the request body. `output` for a query or mutation; `event` for a
-    stream, a `oneOf` of objects that each have a constant `type`.
+  - `input`: a schema for the request body. `output`: a schema for the answer.
   - `errors`: the names of the errors this operation can answer with, beside the platform's own.
+- **`topics`** are what the backend publishes and others subscribe to (page 3), keyed by name.
+  `visibility` and `permission` mean what they mean for an operation. `keyed` says whether the
+  topic takes a key (`thread` with the key `th_123`). `event` is a `oneOf` of objects that each
+  have a constant `type`.
 - **`raw`** routes are path prefixes passed straight through, untyped (page 3).
 
 ## The schema language
@@ -100,9 +115,9 @@ know.
 
 ## An API only grows
 
-New operations, new optional input fields, new output fields, new event types and new errors may
-be added. Removing or renaming an operation or a field, changing a type, or making an optional
-field required is a different API and needs a new name. There are no version numbers; a caller
+New operations, new topics, new optional input fields, new output fields, new event types and
+new errors may be added. Removing or renaming an operation or a field, changing a type, or making an optional
+field required, or removing a topic, is a different API and needs a new name. There are no version numbers; a caller
 learns what a workspace has from the list of APIs and operations the shell gives it (page 4).
 
 ## What the platform does with it

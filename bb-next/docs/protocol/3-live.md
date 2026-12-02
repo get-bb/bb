@@ -1,41 +1,101 @@
-# Protocol 3: streams and raw routes
+# Protocol 3: events and raw routes
 
-The platform has one mechanism for anything that stays open: it checks the caller as on page 2,
-then passes bytes through until one side closes, and closes it itself when the caller loses
-access. A declared stream is that mechanism plus a description in the catalog.
+There are two ways for something to stay live, and an app can use either or both.
 
-## A declared stream
+- **Events.** The platform runs publish and subscribe. A backend publishes an event with one
+  request; the platform delivers it to everyone subscribed who may see it. No app writes its own
+  fan-out, reconnection or cleanup.
+- **Raw routes.** The platform checks the caller and passes the bytes through, for an app that
+  has a live protocol of its own.
 
-It is called like any operation (page 2, both hops), with the same checks, and the same error
-answers if a check fails before the stream starts. On success the answer is
-`200`, `Content-Type: text/event-stream`:
+## Topics
+
+An API declares its topics in its catalog (page 1). A topic has a name, a permission bundle, a
+visibility like an operation's, and the shape of its events. A topic may take a **key**, so that
+one declaration covers many channels: the topic `thread` with the key `th_123`.
+
+A topic's address is `<api-name>/<topic>` or `<api-name>/<topic>/<key>`.
+
+## Publishing (backend to platform)
 
 ```
-id: 41
-data: {"type":"tick","count":41}
+POST <BB_PLATFORM_URL>/bb/publish
+Authorization: Bearer <BB_APP_TOKEN>
+Content-Type: application/json
 
-id: 42
-data: {"type":"tick","count":42}
+{ "topic": "thread", "key": "th_123", "event": { "type": "message", "id": "m_9", "text": "hi" } }
+```
+
+- `BB_APP_TOKEN` is a secret the platform gives a backend in its environment at start, new on
+  every start. It says which app is publishing; an app can publish only to topics of the API it
+  serves.
+- The answer is `200` with `{ "position": "<string>" }`.
+- The body may instead be several such objects, one per line, with
+  `Content-Type: application/x-ndjson`, kept open for as long as the backend likes. That is how a
+  reply is published as it is written, without one request per piece.
+- An event is a JSON object with a `type`. The platform does not check it against the topic's
+  declared shape.
+
+## Subscribing (frontend to platform)
+
+A frame opens **one** connection for all of its subscriptions. Browsers allow only about six
+connections to one host, and the shell and every frame share this host, so one stream per
+subscription would run out.
+
+```
+POST /api/w/<workspace>/events
+Authorization: Bearer <frame token>
+```
+
+The answer is `200`, `Content-Type: text/event-stream`, and its first event names the connection:
+
+```
+data: {"type":"open","connection":"c_7f3a"}
+```
+
+The frame then adds and removes subscriptions with ordinary calls:
+
+```
+POST /api/w/<workspace>/subscribe
+{ "connection": "c_7f3a", "topic": "app.bb.agents/thread/th_123", "from": "<position, optional>" }
+
+POST /api/w/<workspace>/unsubscribe
+{ "connection": "c_7f3a", "topic": "app.bb.agents/thread/th_123" }
+```
+
+`subscribe` is checked like an operation (page 2, checks 1 to 5, with the topic's visibility and
+permission in place of the operation's) and answers `200` with `{ "position": "<latest>" }`, or an
+error. Events then arrive on the connection:
+
+```
+data: {"topic":"app.bb.agents/thread/th_123","position":"e3:42","event":{"type":"message","id":"m_9","text":"hi"}}
 
 : ping
 ```
 
-- Each event is one `data:` line holding one JSON object with a `type`.
-- `id:` is the event's **position**: an opaque string, in order. A reader keeps the last one.
-- To resume, call again with `?from=<position>` on the URL. The backend then sends only events
-  after that position. If it can no longer do that (the position is too old), it answers with
-  the declared error `PositionGone`, and the reader loads its page again and starts fresh.
-- A stream may also start from a position that a query handed back, so that a page and the
-  stream that follows it have no gap between them.
-- A line starting with `:` is a keep-alive. The backend, or the platform if the backend is
-  silent, sends one at least every 15 seconds.
-- If the backend fails mid-stream, the last thing sent is
-  `event: error` with `data: {"error":{...}}` in the shape of page 2, then the stream ends.
-- The platform does not parse or validate events. It forwards them as they arrive, without
-  buffering.
+- A line starting with `:` is a keep-alive, sent at least every 15 seconds.
+- A frontend reads the connection with `fetch` and a body reader, not `EventSource`, because it
+  is a `POST` with a bearer token.
 
-A frontend reads a stream with `fetch` and a body reader, not with `EventSource`, because the
-call is a `POST` with a bearer token.
+## Positions, and missing nothing
+
+- Every event on a topic address has a **position**: an opaque string, in order.
+- The platform keeps the recent events of each address in memory (the last 1,000, or five
+  minutes, whichever is less). `subscribe` with `from` replays what came after that position. If
+  it is no longer kept, or the platform has restarted since, the answer is the error
+  `PositionGone`.
+- **To show something that changes without a gap: subscribe first, then read.** Subscribe to the
+  topic, then call the query for the current page, then apply the events that arrived, skipping
+  any the page already contains (events carry the ids of what they are about). After a
+  reconnect, subscribe again with the last position; on `PositionGone`, read the page again.
+- The platform keeps no history beyond that. What must last lives in the app, and is read with a
+  query.
+
+## Who may subscribe
+
+In this slice, anyone who has the topic's permission bundle may subscribe to any key of it. A
+later version lets the platform ask the backend about a particular key (may this person see
+thread `th_123`?).
 
 ## A raw route
 
@@ -54,7 +114,7 @@ matching prefix, and there is no input check. `private` means only that app's ow
 
 Method, path after the prefix, query string, request headers (except `Authorization`, `Cookie`
 and `Host`) and body go through unchanged, and so do the status, headers and body of the answer.
-A response that streams is not buffered.
+A response that streams, server-sent events included, is not buffered.
 
 ### WebSockets
 
@@ -71,9 +131,11 @@ with the status of page 2.
 
 ## When access is taken away
 
-The platform keeps a list of every open stream, raw response and WebSocket, by member. When a
-member is removed, signs out, or their session ends, it closes all of theirs at once, toward the
-frontend and toward the backend. A stream closed this way ends with the `Unauthenticated` error
-event. The frame token's five-minute life is not what ends a connection; this is.
+The platform keeps a list of everything a member has open: event connections, raw responses and
+WebSockets. When a member is removed, signs out, or their session ends, it closes all of them at
+once, toward the frontend and toward the backend. An event connection closed this way ends with
+`data: {"type":"closed","error":{"name":"Unauthenticated",...}}`. The frame token's five-minute
+life is not what ends a connection; this is.
 
-A backend needs no code for this. It sees its connection close, as when a browser tab closes.
+A backend needs no code for this. It publishes as before, and for a raw route it sees its
+connection close, as when a browser tab closes.

@@ -88,6 +88,7 @@ The platform starts each backend with this environment:
 | `BB_PLATFORM_URL` | The platform's address, as the backend should reach it |
 | `BB_JWKS_URL` | Where the platform's public keys are |
 | `BB_DATA_DIR` | A directory of the app's own that survives restarts |
+| `BB_APP_TOKEN` | A secret for this start of this backend. It proves which app is calling when the backend calls the platform, which in this slice is only to publish (page 3). |
 
 The backend is ready when `GET /bb/health` answers `200`. The platform restarts a backend that
 exits, waiting longer after each quick failure.
