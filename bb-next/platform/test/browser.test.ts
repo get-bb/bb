@@ -6,7 +6,15 @@ import { createServer } from "node:http";
 import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { engines, launch } from "./browsers.ts";
-import { appsDir, cleanUp, fixture, helloApp, type Running, startPlatform } from "./platform.ts";
+import {
+  appsDir,
+  cleanUp,
+  fixture,
+  helloApp,
+  portBase,
+  type Running,
+  startPlatform,
+} from "./platform.ts";
 
 afterAll(cleanUp);
 
@@ -21,7 +29,7 @@ const rail = (page: Page, name: string) =>
   page.getByRole("navigation", { name: "Apps" }).getByRole("link", { name, exact: true });
 
 /** Another site, for frames to try to reach: it counts the requests it gets. */
-const elsewherePort = 20958;
+const elsewherePort = portBase + 58;
 
 for (const engine of engines) {
   describe(engine, () => {

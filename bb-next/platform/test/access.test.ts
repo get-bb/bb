@@ -14,13 +14,18 @@ import { Db } from "../src/db.ts";
 import { Keys } from "../src/keys.ts";
 import { Members } from "../src/members.ts";
 import { readSettings, Settings } from "../src/settings.ts";
-import { appsDir, cleanUp, tempDir } from "./platform.ts";
+import { appsDir, cleanUp, portBase, tempDir } from "./platform.ts";
+
+const port = portBase + 59;
 
 afterEach(cleanUp);
 
 const settingsLayer = () =>
   Settings.layer(
-    readSettings(["--port", "20959"], { BB_NEXT_DATA: tempDir("access"), BB_NEXT_APPS: appsDir() }),
+    readSettings(["--port", String(port)], {
+      BB_NEXT_DATA: tempDir("access"),
+      BB_NEXT_APPS: appsDir(),
+    }),
   );
 
 const base = (settings: Layer.Layer<Settings>) =>
@@ -37,7 +42,7 @@ const signUp = (
 ) =>
   Effect.promise(async () => {
     const response = await auth.handler(
-      new Request("http://127.0.0.1:20959/shell/auth/sign-up/email", {
+      new Request(`http://127.0.0.1:${port}/shell/auth/sign-up/email`, {
         method: "POST",
         headers: { "content-type": "application/json", ...headers },
         body: JSON.stringify({ name: email.split("@")[0], email, password: "correct horse" }),

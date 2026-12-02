@@ -23,6 +23,8 @@ const api = defineApi({
   },
 });
 
+// Two ports of the tests' sixty (see platform/test/platform.ts).
+const portBase = Number(process.env["BB_NEXT_TEST_PORT"] ?? 20900);
 const { privateKey, publicKey } = generateKeyPairSync("ed25519");
 let jwks: Server;
 let backend: Server;
@@ -55,7 +57,7 @@ beforeAll(async () => {
   jwks = createServer((_, response) => {
     response.end(JSON.stringify({ keys: [{ ...publicKey.export({ format: "jwk" }), kid: "k1" }] }));
   });
-  await new Promise<void>((resolve) => jwks.listen(20955, "127.0.0.1", resolve));
+  await new Promise<void>((resolve) => jwks.listen(portBase + 55, "127.0.0.1", resolve));
   backend = serve(
     api,
     {
@@ -68,13 +70,13 @@ beforeAll(async () => {
       },
     },
     {
-      port: 20956,
+      port: portBase + 56,
       app: "kit",
       jwksUrl: `http://127.0.0.1:${(jwks.address() as AddressInfo).port}/`,
     },
   );
   await new Promise((resolve) => backend.once("listening", resolve));
-  base = "http://127.0.0.1:20956";
+  base = `http://127.0.0.1:${portBase + 56}`;
 });
 afterAll(() => {
   backend.close();

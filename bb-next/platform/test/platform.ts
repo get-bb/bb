@@ -1,6 +1,6 @@
 /**
  * Runs the real platform (`node src/main.ts`) on a temporary data directory and a free port in
- * 20900 to 20959 (its backends take the ports just above), and talks to it the way the shell and
+ * the sixty from `portBase` (its backends take the ports just above), and talks to it the way the shell and
  * frames do. Every temporary directory is removed by `cleanUp()`.
  */
 import { type ChildProcess, spawn } from "node:child_process";
@@ -14,6 +14,12 @@ const main = fileURLToPath(new URL("../src/main.ts", import.meta.url));
 export const fixture = (...parts: string[]) =>
   fileURLToPath(new URL(["fixtures", ...parts].join("/"), import.meta.url));
 export const helloApp = fileURLToPath(new URL("../../apps/hello", import.meta.url));
+
+/**
+ * The tests use sixty ports from here (`BB_NEXT_TEST_PORT`, default 20900), so two checkouts can
+ * run their tests at once on different bases.
+ */
+export const portBase = Number(process.env["BB_NEXT_TEST_PORT"] ?? 20900);
 
 const temporary: string[] = [];
 const running: Running[] = [];
@@ -66,10 +72,10 @@ export async function startPlatform(options: StartOptions = {}): Promise<Running
   const apps = options.apps ?? appsDir();
   let lastOutput = "";
   for (let attempt = 0; attempt < (options.attempts ?? 20); attempt++) {
-    // Ports come in blocks of six (20900, 20906, ... 20948): the platform takes the first and its
-    // backends the ones above, so two platforms running at once do not take each other's.
-    // 20954 to 20959 are left for the tests' own listeners.
-    const port = 20900 + 6 * Math.floor(Math.random() * 9);
+    // Ports come in blocks of six (base, base + 6, ... base + 48): the platform takes the first and
+    // its backends the ones above, so two platforms running at once do not take each other's.
+    // base + 54 to base + 59 are left for the tests' own listeners.
+    const port = portBase + 6 * Math.floor(Math.random() * 9);
     const child = spawn(process.execPath, [main, "--port", String(port)], {
       env: { ...process.env, BB_NEXT_DATA: dataDir, BB_NEXT_APPS: apps, ...options.env },
       stdio: ["ignore", "pipe", "pipe"],

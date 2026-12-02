@@ -16,6 +16,7 @@ import {
   frameCall,
   helloApp,
   type Person,
+  portBase,
   raw,
   type Running,
   waitUntil,
@@ -396,9 +397,11 @@ describe("what reaches a backend", () => {
       reached++;
       response.end("{}");
     });
-    await new Promise<void>((resolve) => listener.listen(20957, "127.0.0.1", resolve));
+    await new Promise<void>((resolve) => listener.listen(portBase + 57, "127.0.0.1", resolve));
     try {
-      const answer = await call(tokens["ada:peer"], "test.bb.whoamipy", "bounce", { to: 20957 });
+      const answer = await call(tokens["ada:peer"], "test.bb.whoamipy", "bounce", {
+        to: portBase + 57,
+      });
       expectRefused(answer, 502, "BackendFailed");
       expect(reached).toBe(0);
     } finally {
