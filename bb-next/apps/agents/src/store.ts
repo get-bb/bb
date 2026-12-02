@@ -71,7 +71,8 @@ export const schema = `
   );
   create index if not exists messages_unanswered on messages (thread, seq) where answered = 0;
   create index if not exists messages_reply on messages (reply_to) where reply_to is not null;
-  create index if not exists messages_unpublished on messages (id) where unpublished = 1;
+  create index if not exists messages_unpublished_by_thread on messages (thread, seq)
+    where unpublished = 1;
   create table if not exists requests (
     member text not null,
     op text not null,
@@ -109,6 +110,7 @@ interface MessageRow {
   reply_to: string | null;
   request_id: string | null;
   answered: number;
+  unpublished: number;
 }
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -412,27 +414,48 @@ export class Store {
     ).map((row) => row.id);
   }
 
-  /** Messages in a final state whose event has not been published yet, a page at a time. */
-  unpublishedMessages(after: string, limit: number): Array<{ id: string; thread: string }> {
-    return this.all<{ id: string; thread: string }>(
-      "select id, thread from messages where unpublished = 1 and id > ? order by id limit ?",
+  /** Threads with messages whose final state has not been published yet, a page at a time. */
+  threadsUnpublished(after: string, limit: number): string[] {
+    return this.all<{ thread: string }>(
+      `select distinct thread from messages where unpublished = 1 and thread > ?
+         order by thread limit ?`,
       after,
       limit,
-    );
+    ).map((row) => row.thread);
   }
 
-  /** Threads whose header changed since their last `changed` event, a page at a time. */
-  unpublishedThreads(after: string, limit: number): string[] {
+  /** A thread's messages whose final state has not been published yet, the first `limit` by seq. */
+  unpublishedMessages(thread: string, limit: number): string[] {
     return this.all<{ id: string }>(
-      "select id from threads where unpublished = 1 and id > ? order by id limit ?",
-      after,
+      "select id from messages where thread = ? and unpublished = 1 order by seq limit ?",
+      thread,
       limit,
     ).map((row) => row.id);
   }
 
-  /** The event for this message's final state went out. */
-  messagePublished(id: string) {
-    this.run("update messages set unpublished = 0 where id = ? and unpublished = 1", id);
+  /** A message to publish, and whether its final state still waits to be published. */
+  outgoing(id: string): { message: Message; unpublished: boolean } | undefined {
+    const row = this.messageRow(id);
+    return row === undefined
+      ? undefined
+      : { message: messageOf(row), unpublished: row.unpublished === 1 };
+  }
+
+  /** Threads whose header changed since their last `changed` event, the first `limit` by id. */
+  unpublishedThreads(limit: number): string[] {
+    return this.all<{ id: string }>(
+      "select id from threads where unpublished = 1 order by id limit ?",
+      limit,
+    ).map((row) => row.id);
+  }
+
+  /** The event for this message's final state went out, at `rev`: a newer state stays marked. */
+  messagePublished(id: string, rev: number) {
+    this.run(
+      "update messages set unpublished = 0 where id = ? and rev = ? and unpublished = 1",
+      id,
+      rev,
+    );
   }
 
   /** A `changed` for this thread went out after its last change. */
