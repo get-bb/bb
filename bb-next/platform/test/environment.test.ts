@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { backendEnvironment } from "../src/environment.ts";
+import { backendEnvironment, envProblem } from "../src/environment.ts";
 import { appsDir, cleanUp, fixture, type Running, startPlatform } from "./platform.ts";
 
 let platform: Running;
@@ -88,4 +88,55 @@ test("an app's own variables are BB_<APP>_..., never the platform's BB_NEXT_..."
   expect(backendEnvironment(source, "app", [], { BB_APP_TOKEN: "own" })["BB_APP_TOKEN"]).toBe(
     "own",
   );
+});
+
+test("the platform's own variables are never given, however a manifest names them", () => {
+  for (const env of [["BB_NEXT_DATA"], ["BB_N*"], ["BB_*"], ["B*"], ["BB_NEXT_*"]]) {
+    expect(envProblem(env), env[0]).toBe(
+      `"backend.env" names ${env[0]}, which could take the platform's own BB_NEXT_... variables.`,
+    );
+  }
+  expect(envProblem(["BB_NO*", "DOCODE_*", "BB_OTHER_SETTING"])).toBeUndefined();
+  // And were one named anyway, it is not given.
+  const env = backendEnvironment({ BB_NEXT_DATA: "/data", BB_NO: "x" }, "x", ["BB_N*"], {});
+  expect(env["BB_NEXT_DATA"]).toBeUndefined();
+  expect(env["BB_NO"]).toBe("x");
+});
+
+test("one app's own variables are never another installed app's", () => {
+  const source = {
+    BB_AGENTS_IDLE_MS: "1",
+    BB_AGENTS_UI_THEME: "dark",
+    BB_DO_MODEL: "a",
+    BB_DO_CODE_MODEL: "b",
+  };
+  const installed = ["agents", "agents-ui", "do", "do-code"];
+  const given = (id: string) =>
+    Object.keys(backendEnvironment(source, id, [], {}, installed)).filter((name) =>
+      name.startsWith("BB_"),
+    );
+  expect(given("agents")).toEqual(["BB_AGENTS_IDLE_MS"]);
+  expect(given("agents-ui")).toEqual(["BB_AGENTS_UI_THEME"]);
+  expect(given("do")).toEqual(["BB_DO_MODEL"]);
+  expect(given("do-code")).toEqual(["BB_DO_CODE_MODEL"]);
+});
+
+test("an app may not have an id whose variables would be the platform's", async () => {
+  const { loadApps } = await import("../src/apps.ts");
+  const { mkdirSync, writeFileSync } = await import("node:fs");
+  const { tempDir } = await import("./platform.ts");
+  const dir = join(tempDir("env-ids"), "apps");
+  for (const id of ["next", "next-door", "nextdoor"]) {
+    mkdirSync(join(dir, id), { recursive: true });
+    writeFileSync(
+      join(dir, id, "app.json"),
+      JSON.stringify({ id, name: id, backend: { start: "true" } }),
+    );
+  }
+  const { apps, refused } = loadApps(dir);
+  expect(apps.map((app) => app.id)).toEqual(["nextdoor"]);
+  expect(refused).toEqual([
+    'apps/next/app.json: the id "next" would be given the platform\'s own variables (BB_NEXT_...): choose another.',
+    'apps/next-door/app.json: the id "next-door" would be given the platform\'s own variables (BB_NEXT_...): choose another.',
+  ]);
 });

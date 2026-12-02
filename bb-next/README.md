@@ -27,7 +27,11 @@ Open http://127.0.0.1:4500/setup/<token> to make the owner's account.
   open it and make their account. The owner can remove a member, which ends everything they have open at once; their page
   says "You were removed from <workspace>."
   It listens on `127.0.0.1` only. For others to reach it, put an address in front of it (say,
-  `tailscale serve 4500`) and start it with `BB_NEXT_URL=https://<that address>`.
+  `tailscale serve 4500`) and start it with `BB_NEXT_URL=https://<that address>` and
+  `BB_NEXT_TRUST_PROXY=1`: the proxy puts each caller's address last in `X-Forwarded-For`, and
+  the setting tells the platform to count open-route callers by it rather than all as the proxy.
+  Use https: on plain http on a name that is not loopback, browsers hold some things back, and
+  the platform says so as it starts.
 - **Agents**: open Agents, start a thread, send a message. Everyone sees the thread and the
   reply as it is written. With no model key, an echo model answers `You said: ...`.
 - **A real model**: start it with `ANTHROPIC_API_KEY` set, and Agents answers with Claude

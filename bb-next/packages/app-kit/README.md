@@ -137,6 +137,10 @@ followRemovals({
 });
 ```
 
+Each removal arrives at least once, in batches of at most 100. A cursor from another database
+(the platform's data folder started again) starts from the beginning. The function
+`followRemovals` returns stops following, and gives up the request waiting on the platform.
+
 ## Call it (frontend in a frame)
 
 ```ts
@@ -168,12 +172,21 @@ const ticks = await bb.raw().fetch("/echo/ticks"); // a streamed answer
 const socket = await bb.raw().socket("/echo"); // subprotocols "bb.v1" and "bb.token.<token>"
 ```
 
+A raw path must start with `/` and stay under the app's raw routes as the browser reads it:
+`..`, `%2e%2e`, `\` or `//` in it is refused (`InvalidInput`) before the token is sent anywhere.
+A raw route's redirect is not followed (it would carry the token): `fetch` answers with the
+redirect itself, a response of type `opaqueredirect` in a browser.
+
 All subscriptions share the frame's one event connection, which reconnects (after 1 s, then
 waiting twice as long after each failed attempt, up to 30 s) and resubscribes from the last
 position seen, until the person is signed out. When that position is no longer kept, it
 subscribes again from now and only then runs `onGone`, where the frontend reads the current state
 again; events that arrive meanwhile are delivered after `onGone`. A subscription the platform
-refuses for good after a reconnect (a permission taken away, say) ends with `onRefused`. A call
+refuses for good after a reconnect (a permission taken away, say) ends with `onRefused`. One it
+refuses for now (its backend cannot say yet whether you may) is tried again by itself, after 1 s
+and twice as long each time up to 30 s, while the connection and the others carry on. One that
+ends while it is being made again is over: no `onGone`, no events, and what the platform made
+is taken back. A call
 or raw request made while the platform cannot be reached fails with `Unavailable` (503) rather
 than waiting, whether the connection failed or no new token could be had. A call that gets no
 answer in 30 seconds (a connection left half open by a computer that slept, say) fails with

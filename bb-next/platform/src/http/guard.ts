@@ -16,22 +16,10 @@ import { ByteSize, Effect } from "effect";
 import { HttpIncomingMessage, HttpRouter, HttpServerRequest } from "effect/http";
 import { forbidden, invalidInput } from "../errors.ts";
 import { originFor, Settings } from "../settings.ts";
+import { isPlainPath } from "../plain.ts";
 import { header, maxBodyKb, refusal } from "./common.ts";
 
-/** A percent-escape of a letter, digit, `-`, `.`, `_` or `~`, which never need one. */
-const needlessEscape = /%(2[DdEe]|3[0-9]|4[1-9A-Fa-f]|5[0-9Aa]|5[Ff]|6[1-9A-Fa-f]|7[0-9Aa]|7[Ee])/;
-
-export const isPlainPath = (raw: string) => {
-  const end = raw.indexOf("?");
-  const path = end < 0 ? raw : raw.slice(0, end);
-  if (!path.startsWith("/") || /[;\\#]/.test(path) || path.includes("//")) return false;
-  if (needlessEscape.test(path)) return false;
-  try {
-    return new URL(path, "http://platform").pathname === path;
-  } catch {
-    return false;
-  }
-};
+export { isPlainPath } from "../plain.ts";
 
 export const Guard = HttpRouter.middleware(
   Effect.gen(function* () {

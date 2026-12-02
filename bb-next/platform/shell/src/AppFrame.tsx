@@ -12,7 +12,8 @@
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { allowAttribute, sandboxAttribute } from "../../src/frame.ts";
+import { allowAttribute, frameSandbox } from "../../src/frame.ts";
+import { isPlainPath } from "../../src/plain.ts";
 import { api, CallFailed, type AppInfo, type FrameToken, type Me } from "./api.ts";
 
 /** The wait before asking again for a token the platform could not give: 1 s, doubling to 30 s. */
@@ -30,8 +31,9 @@ interface FirstToken {
 
 /**
  * An app's own address (`/<path>?<query>#<fragment>`) as the shell keeps it, in plain form, or
- * undefined if it is not one: it must start with one `/`, and stays inside the app's `/a/<app-id>`
- * (`/../x` is `/x`).
+ * undefined if it is not one: it must start with one `/`, stays inside the app's `/a/<app-id>`
+ * (`/../x` is `/x`), and its path must follow the rule every request does (plain.ts), so that
+ * the address loads again as it is. A bare `?` or `#` is kept.
  */
 export const appAddress = (text: unknown) => {
   if (typeof text !== "string" || !text.startsWith("/") || text.startsWith("//")) return undefined;
@@ -39,7 +41,8 @@ export const appAddress = (text: unknown) => {
     return undefined;
   }
   const url = new URL(text, "http://app");
-  return url.origin === "http://app" ? url.pathname + url.search + url.hash : undefined;
+  if (url.origin !== "http://app" || !isPlainPath(`/a/app${url.pathname}`)) return undefined;
+  return url.href.slice(url.origin.length);
 };
 
 /** How long the shell waits for a frame to say it has seen `signed-out` before replacing it. */
@@ -267,7 +270,7 @@ export function AppFrame({
         ref={frame}
         className="app-frame"
         title={app.name}
-        sandbox={sandboxAttribute}
+        sandbox={frameSandbox(window.isSecureContext)}
         allow={allowAttribute}
         // The files are found by path; the app has its whole address (query and fragment too)
         // from `init`.

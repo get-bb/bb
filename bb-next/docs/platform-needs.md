@@ -41,6 +41,8 @@ Nothing at the moment.
 | The appearance owned by the shell and told to the frame | Do Code's own light or dark choice and custom themes, which the rail must follow | Both follow the system |
 | One hand-off between the shell's phone row and an app's phone drawer | On a phone Do Code puts its entries in a drawer; the shell's row is always at the foot | The shell's row is always shown |
 | Data migrations for the platform's own store and a rule for apps' | Any change of schema after people have data | An app refuses a store it cannot read |
+| Backends, and what they run, as a user other than the platform's | Anything a backend runs (an agent's shell) runs as the platform's user, so it can read the app token (`/proc/<pid>/environ` of the backend, its `sh -c` wrapper and the supervisor) and the platform's `auth-secret` in the data folder, which signs sign-in cookies. Found by the run review of the additions | Backends are trusted code; an app that runs what a person or a model asks runs it as another user itself |
+| A setting for a proxy whose header is not `X-Forwarded-For` | `BB_NEXT_TRUST_PROXY` believes the last `X-Forwarded-For` entry, which `tailscale serve`, Caddy and nginx give; a proxy that says it otherwise (`Forwarded`, `CF-Connecting-IP`) is counted as itself | All callers behind such a proxy share one allowance |
 
 ## Looked at and not needed
 

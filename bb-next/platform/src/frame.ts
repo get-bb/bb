@@ -27,11 +27,28 @@ export const sandboxFlags = [
 /** The flags as the `sandbox` attribute takes them. */
 export const sandboxAttribute = sandboxFlags.join(" ");
 
+/**
+ * The `sandbox` attribute of the shell's `<iframe>` on a page that is (`secure`) or is not a
+ * secure context. A tab that escapes the sandbox is kept from reaching back into the shell's tab
+ * only by the shell's `Cross-Origin-Opener-Policy`, which a browser ignores outside a secure
+ * context (plain http on a name that is not loopback): there, tabs the app opens stay
+ * sandboxed.
+ */
+export const frameSandbox = (secure: boolean) =>
+  secure
+    ? sandboxAttribute
+    : sandboxFlags.filter((flag) => flag !== "allow-popups-to-escape-sandbox").join(" ");
+
 /** The flags as a `Content-Security-Policy` directive. */
 export const sandboxPolicy = `sandbox ${sandboxAttribute}`;
 
-/** What the `<iframe>` grants (its `allow`): permissions that are the app's to use, on a click. */
-export const framePermissions = ["clipboard-write", "clipboard-read", "fullscreen"] as const;
+/**
+ * What the `<iframe>` grants (its `allow`): permissions that are the app's to use. Not
+ * `clipboard-read`: a browser keeps the person's "Allow" for the platform's address, so one
+ * app's grant would let every app's frame read the clipboard, at any time. A paste reaches the
+ * frame through the `paste` event without it.
+ */
+export const framePermissions = ["clipboard-write", "fullscreen"] as const;
 
 /**
  * The permissions as the `allow` attribute takes them. `*`, not the default `'src'`: the frame's

@@ -54,18 +54,18 @@ const linkInPath = (): Link | undefined => {
 
 /**
  * The app and its own address an address shows (`/a/<app-id>/<path>?<query>#<fragment>`: the
- * app's is `/<path>?<query>#<fragment>`), or undefined for the members page.
+ * app's is `/<path>?<query>#<fragment>`), or undefined for the shell's own pages.
  */
 export const appInPath = (address: string) => {
   const url = new URL(address, "http://shell");
   const match = /^\/a\/([a-z0-9-]+)(\/.*)?$/.exec(url.pathname);
-  return match === null
-    ? undefined
-    : { id: match[1]!, path: `${match[2] ?? "/"}${url.search}${url.hash}` };
+  // The query and fragment as written: a bare `?` or `#` included.
+  const rest = url.href.slice(url.origin.length + url.pathname.length);
+  return match === null ? undefined : { id: match[1]!, path: `${match[2] ?? "/"}${rest}` };
 };
 
-/** Where the shell is: its path, query and fragment. */
-const here = () => location.pathname + location.search + location.hash;
+/** Where the shell is: its path, query and fragment (a bare `?` or `#` included). */
+const here = () => location.href.slice(location.origin.length);
 
 /** bb next's own settings, at their own address. */
 const settingsPath = "/settings";
@@ -276,7 +276,12 @@ function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   const [location_, setLocation] = useState(() => {
     // The workspace's first page, and Members' old address, is Settings.
     if (location.pathname === "/") {
-      history.replaceState(null, "", settingsPath + location.search + location.hash);
+      // Its query and fragment as written, a bare `?` or `#` included, as `here()` reads them.
+      history.replaceState(
+        null,
+        "",
+        settingsPath + location.href.slice(location.origin.length + location.pathname.length),
+      );
     }
     return here();
   });

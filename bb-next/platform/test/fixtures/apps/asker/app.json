@@ -1,0 +1,1 @@
+{ "id": "asker", "name": "Asker", "backend": { "start": "node main.mjs" }, "api": "api.json" }

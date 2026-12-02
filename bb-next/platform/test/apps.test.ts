@@ -107,7 +107,8 @@ describe("loading", () => {
       [["*"], "must be a list of variable names"],
       [["A-B"], "must be a list of variable names"],
       [["BB_APP_TOKEN"], "names BB_APP_TOKEN, but the platform sets BB_APP_TOKEN itself."],
-      [["BB_*"], "names BB_*, but the platform sets BB_APP itself."],
+      [["BB_A*"], "names BB_A*, but the platform sets BB_APP itself."],
+      [["BB_*"], "names BB_*, which could take the platform's own BB_NEXT_... variables."],
       [["PORT"], "names PORT, but the platform sets PORT itself."],
     ] as const) {
       expect(withEnv(env).refused[0], JSON.stringify(env)).toContain(problem);

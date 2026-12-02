@@ -29,6 +29,8 @@ const explain = (failure: unknown) =>
 
 /** Whatever the current page holds open, closed when the page changes. */
 let leave: Array<() => void> = [];
+/** Counts the pages shown: a page still loading when another is shown paints nothing. */
+let shown = 0;
 
 const sandboxReport = () => {
   let storage: string;
@@ -41,7 +43,7 @@ const sandboxReport = () => {
   return [`Origin: ${self.origin}`, `localStorage: ${storage}`];
 };
 
-const showGreeting = async () => {
+const showGreeting = async (current: () => boolean) => {
   const count = element("strong", "", { id: "count" });
   // Subscribe first, then read: no change between the two is missed.
   let latest = -1;
@@ -50,19 +52,25 @@ const showGreeting = async () => {
     latest = value;
     count.textContent = String(value);
   };
-  leave.push(
-    await hello.subscribe("counter", undefined, (event) => showCount(event.value), {
+  const unsubscribe = await hello.subscribe(
+    "counter",
+    undefined,
+    (event) => showCount(event.value),
+    {
       // Events were missed (the platform restarted, or this frame was away too long): read the
       // count again. The subscription is already back, so nothing after this read is missed.
-      onGone: () => void hello.call("count", {}).then((current) => showCount(current.value)),
-    }),
+      onGone: () => void hello.call("count", {}).then((now) => showCount(now.value)),
+    },
   );
-  const [{ greeting }, me, current] = await Promise.all([
+  if (!current()) return unsubscribe();
+  leave.push(unsubscribe);
+  const [{ greeting }, me, now] = await Promise.all([
     hello.call("greeting", {}),
     hello.call("whoami", {}),
     hello.call("count", {}),
   ]);
-  showCount(current.value);
+  if (!current()) return;
+  showCount(now.value);
   const heading = element("h1", greeting, { id: "greeting" });
   const who = element("p", `You are ${me.name} (${me.role}).`);
   const form = element("form");
@@ -138,6 +146,8 @@ const showLive = async () => {
 const show = async (path: string) => {
   for (const done of leave) done();
   leave = [];
+  const mine = ++shown;
+  const current = () => mine === shown;
   if (path === "/sandbox") {
     page.replaceChildren(
       element("h1", "Sandbox"),
@@ -148,7 +158,7 @@ const show = async (path: string) => {
     await showLive();
     bb.setTitle("Hello: live");
   } else {
-    await showGreeting();
+    await showGreeting(current);
     bb.setTitle("Hello");
   }
 };
@@ -166,14 +176,20 @@ bb.onNavigate((path) => void show(path));
 /**
  * The first page, read again while its backend cannot answer yet: when the platform comes back
  * after a restart it answers at once, and the frame can load before Hello's backend is ready.
+ * Once the person has gone to another page, it is not read again.
  */
 const first = ["/sandbox", "/live"].includes(bb.path) ? bb.path : "/";
 for (let attempt = 1; ; attempt++) {
+  const before = shown;
+  /** No other page has been shown since this attempt began. */
+  const stayed = () => shown === before + 1;
   try {
     await show(first);
     break;
   } catch (failure) {
+    if (!stayed()) break;
     if (!(failure instanceof BbError) || failure.status < 500 || attempt === 10) throw failure;
     await new Promise((resolve) => setTimeout(resolve, 1000));
+    if (!stayed()) break;
   }
 }
