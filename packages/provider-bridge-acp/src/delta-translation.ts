@@ -81,6 +81,7 @@ export interface AcpDeltaTranslatorOptions {
   cwd?: string | undefined;
   dialect?: AcpDialect | undefined;
   fileCreatedThisTurn?: ((path: string) => boolean | undefined) | undefined;
+  now?: (() => number) | undefined;
 }
 
 export interface AcpPermissionToolCallInput {
@@ -171,14 +172,76 @@ interface AcpOpenToolCall {
   delegation?: AcpDelegationReport;
 }
 
+const STANDALONE_REPLY_BUFFER_MAX_CHARS = 512;
+
+interface AcpTurnOutputState {
+  assistantText: string;
+  hasNonAssistantOutput: boolean;
+  capped: boolean;
+}
+
 export function createAcpDeltaTranslator(
   options: AcpDeltaTranslatorOptions = {},
 ) {
   const dialect = options.dialect ?? GENERIC_ACP_DIALECT;
+  const now = options.now ?? Date.now;
   const pathOptions = { cwd: options.cwd };
   const mergedToolCalls = new Map<string, AcpOpenToolCall>();
   const fileExistence = new Map<string, Map<string, boolean | undefined>>();
   const filesAddedThisTurn = new Set<string>();
+  const turnOutputByThread = new Map<string, AcpTurnOutputState>();
+
+  function threadOutputState(
+    context: AcpDeltaTranslationContext | undefined,
+  ): AcpTurnOutputState {
+    const key = context?.threadId ?? "";
+    let state = turnOutputByThread.get(key);
+    if (state === undefined) {
+      state = {
+        assistantText: "",
+        hasNonAssistantOutput: false,
+        capped: false,
+      };
+      turnOutputByThread.set(key, state);
+    }
+    return state;
+  }
+
+  function noteAssistantChunk(
+    context: AcpDeltaTranslationContext | undefined,
+    text: string,
+  ): void {
+    const state = threadOutputState(context);
+    if (state.capped || state.hasNonAssistantOutput) {
+      return;
+    }
+    if (
+      state.assistantText.length + text.length >
+      STANDALONE_REPLY_BUFFER_MAX_CHARS
+    ) {
+      state.capped = true;
+      state.assistantText = "";
+      return;
+    }
+    state.assistantText += text;
+  }
+
+  function noteNonAssistantOutput(
+    context: AcpDeltaTranslationContext | undefined,
+  ): void {
+    const state = threadOutputState(context);
+    state.hasNonAssistantOutput = true;
+    state.assistantText = "";
+  }
+
+  function takeTurnOutput(
+    context: AcpDeltaTranslationContext | undefined,
+  ): AcpTurnOutputState | undefined {
+    const key = context?.threadId ?? "";
+    const state = turnOutputByThread.get(key);
+    turnOutputByThread.delete(key);
+    return state;
+  }
 
   function noteEditedPaths(key: string, event: AcpToolCallUpdateEvent): void {
     const fileCreatedThisTurn = options.fileCreatedThisTurn;
@@ -687,6 +750,7 @@ export function createAcpDeltaTranslator(
     }
     const deltas: ThreadDelta[] = [];
     if (!openAgentCompactions.has(compactionKey)) {
+      noteNonAssistantOutput(context);
       openAgentCompactions.add(compactionKey);
       deltas.push(closeThoughtStream(), closeAssistantStream(), {
         kind: "item.open",
@@ -736,6 +800,7 @@ export function createAcpDeltaTranslator(
         if (text === undefined) {
           return suppressedUnhandled(rawEvent);
         }
+        noteAssistantChunk(context, text);
         return [
           closeThoughtStream(),
           {
@@ -756,6 +821,7 @@ export function createAcpDeltaTranslator(
         if (text === undefined) {
           return suppressedUnhandled(rawEvent);
         }
+        noteNonAssistantOutput(context);
         return [
           {
             kind: "item.textDelta",
@@ -772,6 +838,7 @@ export function createAcpDeltaTranslator(
         if (!parsed.success) {
           return suppressedUnhandled(rawEvent);
         }
+        noteNonAssistantOutput(context);
         const event = withDialectIdentity(parsed.data);
         const flush = [closeThoughtStream(), closeAssistantStream()];
         const announcedKey = callKey(context, event.toolCallId);
@@ -815,6 +882,7 @@ export function createAcpDeltaTranslator(
         if (!parsed.success) {
           return suppressedUnhandled(rawEvent);
         }
+        noteNonAssistantOutput(context);
         const event = withDialectIdentity(parsed.data);
         const key = callKey(context, event.toolCallId);
         const open = mergedToolCalls.get(key);
@@ -920,6 +988,7 @@ export function createAcpDeltaTranslator(
         if (!parsed.success) {
           return suppressedUnhandled(rawEvent);
         }
+        noteNonAssistantOutput(context);
         const steps: ThreadEventPlanStep[] = parsed.data.entries.map(
           (entry) => ({
             step: entry.content,
@@ -1032,6 +1101,39 @@ export function createAcpDeltaTranslator(
     stopReason: AcpStopReason,
     context: AcpDeltaTranslationContext | undefined,
   ): ThreadDelta[] {
+    const turnOutput = takeTurnOutput(context);
+    if (
+      stopReason === "end_turn" &&
+      dialect.classifyStandaloneReply !== undefined &&
+      turnOutput !== undefined &&
+      !turnOutput.hasNonAssistantOutput &&
+      !turnOutput.capped
+    ) {
+      const failure = dialect.classifyStandaloneReply(
+        turnOutput.assistantText,
+        now(),
+      );
+      if (failure !== undefined) {
+        return [
+          ...flushOpenTurnWork(context, "failed"),
+          ...(failure.rateLimits === undefined
+            ? []
+            : ([
+                {
+                  kind: "provider.rateLimits",
+                  rateLimits: failure.rateLimits,
+                },
+              ] satisfies ThreadDelta[])),
+          {
+            kind: "provider.error",
+            message: failure.message,
+            detail: failure.detail,
+            errorInfo: failure.errorInfo,
+            settlesTurn: true,
+          },
+        ];
+      }
+    }
     const status = turnStatusForStopReason(stopReason);
     const notice = stopReasonNotice(stopReason);
     return [
@@ -1058,6 +1160,7 @@ export function createAcpDeltaTranslator(
   ): ThreadDelta[] {
     const errorEnvelope = errorEnvelopeSchema.safeParse(event);
     if (errorEnvelope.success) {
+      takeTurnOutput(context);
       const closed = flushOpenTurnWork(context, "failed");
       clearThreadCalls(context);
       return [
@@ -1084,6 +1187,7 @@ export function createAcpDeltaTranslator(
         if (!params.success) {
           return [];
         }
+        takeTurnOutput(context);
         const closed = flushOpenTurnWork(context, "interrupted");
         clearThreadCalls(context);
         filesAddedThisTurn.clear();
@@ -1096,6 +1200,11 @@ export function createAcpDeltaTranslator(
         );
         if (!params.success) {
           return [];
+        }
+        const outputState = turnOutputByThread.get(context?.threadId ?? "");
+        if (outputState !== undefined) {
+          outputState.assistantText = "";
+          outputState.capped = false;
         }
         return flushOpenTurnWork(context, "interrupted");
       }
@@ -1117,6 +1226,7 @@ export function createAcpDeltaTranslator(
         if (!params.success) {
           return [];
         }
+        takeTurnOutput(context);
         const closed = flushOpenTurnWork(context, "interrupted");
         clearThreadCalls(context);
         return [
@@ -1184,6 +1294,7 @@ export function createAcpDeltaTranslator(
         if (!params.success) {
           return [];
         }
+        noteNonAssistantOutput(context);
         if (mergeFsWriteIntoOpenToolCall(context, params.data)) {
           return [];
         }
