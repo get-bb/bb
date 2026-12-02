@@ -874,8 +874,8 @@ function selectionOrderDescription(
   threshold: number,
 ): string {
   return order === "earliest-reset"
-    ? "The account whose weekly limit resets soonest, so quota about to expire is spent first. Accounts with no known reset come last."
-    : `The Active account until it passes ${Math.round(threshold * 100)}% or fails, then the next account in the list. It stays there even after earlier accounts recover.`;
+    ? "Prefer the account whose weekly limit resets soonest, so quota that would reset unused gets spent first. Accounts with no known reset go last."
+    : `Work down the account list. New conversations stay on the current account until it reaches ${Math.round(threshold * 100)}% of a limit or fails, and don't move back when earlier accounts recover.`;
 }
 
 function ConfigFieldRow({
