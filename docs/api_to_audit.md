@@ -1988,6 +1988,48 @@ sends nothing for non-public plugins or when usage data is off. Each plugin's
 use is sent at most once per day. Forks of these plugins inherit the call, so
 removing it later means leaving a no-op stub.
 
+## `bb.server.experimental_tunnelMarker`
+
+Returns `{ header, value }`: the header name (`x-bb-tunnel-marker`) and a
+32-byte secret the server makes at start. A plugin that runs a gate in front of
+bb and tunnels what it admits to `loopbackBaseUrl` stamps it on every request
+it forwards. The server honours the `x-bb-gate-*` verdict only on requests
+carrying the current value: `x-bb-gate-auth: session` is the owner's browser,
+`machine` an enrolled machine (with `x-bb-gate-machine-id`), and `oauth` an
+OAuth client (with `x-bb-gate-oauth-scope`); a marked request without one of
+these is signed out. From every other request the server deletes the marker
+and every gate header before any handler or plugin sees them, so a gate
+verdict can never be forged from the network. Giving the value to any plugin
+grants nothing new: plugins already act as the owner, and a gate verdict can
+only lower a request's access. Core path: `resolveRequestAccess`
+(`apps/server/src/request-access.ts`) decides every request with it. Caller:
+bb connect (`plugins/connect/src/plugin.ts`), which stamps it on every stream it
+forwards (never on shared-port streams), while `@bb/tunnel-client` replaces any
+client-supplied copy.
+
+**Audit before stabilizing.** Whether the gate header vocabulary (`session`,
+`machine`, `oauth`, the machine id and scope headers) is the contract other
+tunnel plugins should target, whether two gates may run at once, and whether
+the value should rotate while the server runs.
+
+## `bb.http.route` option `experimental_oauthScope`
+
+`bb.http.route(method, path, handler, { auth: "local",
+experimental_oauthScope: "<scope>" })` keeps the route's `local` checks for
+signed-in callers and also admits OAuth clients a gate let in (see
+`bb.server.experimental_tunnelMarker`) whose `x-bb-gate-oauth-scope` includes
+the scope. Core answers a client without the scope with 403
+`insufficient_scope` and skips the browser Origin and JSON checks for OAuth
+clients. Registration throws for a scope that is not one OAuth scope token, or
+for any auth mode but `local`. Core path: the plugin HTTP dispatcher
+(`apps/server/src/routes/plugins.ts`) runs the check before the handler, from
+the same request resolution as core's routes. Caller: the bundled `mcp`
+plugin's `/mcp` route, scope `bb`.
+
+**Audit before stabilizing.** Whether WebSocket routes need it, whether a route
+should accept several scopes, and whether OAuth clients should be able to reach
+anything outside plugin routes.
+
 ## `app.slots.internal_DO_NOT_USE_setupGuideSection` (`@get-bb/plugin-sdk/app`)
 
 Internal to bb's bundled `connect` plugin: the `internal_DO_NOT_USE_` prefix marks members that are not part of the plugin API and may change or disappear in any release. They are left out of the Plugin Guide and the API index, but nothing enforces this at runtime: any plugin that calls one is accepted.
@@ -5605,6 +5647,30 @@ and failure recovery at every step, including a server restart mid-move;
 behavior when the target runs a provider-managed machine; and whether
 `startMove` should return immediately or expose progress through a durable
 operation id instead of the in-memory status.
+
+## Signing devices in (`bb.sdk.experimental_access`)
+
+`experimental_access` wraps `/api/v1/access/*`. `session()` says how the caller
+is let in (`{ authenticated, via: "local" | "plugin" | "connect" | "credential"
+| "machine" | null, credentialId, problem }`). `createPairing()` mints a
+10-minute, single-use `XXXXX-XXXXX` code (owner only; machine credentials get
+403). `redeemPairing({ kind: "browser", code })` sets the HttpOnly
+`bb_session_<port>` cookie (30 days without use). `pairDevice({ code, label,
+signer })` redeems as a device: it sends a DPoP proof made with the caller's
+P-256 key and returns a one-hour access token bound to that key (`Authorization:
+DPoP` plus a proof per request; renew at `POST /api/v1/access/token`).
+`listCredentials()` lists signed-in devices with `current`, `expiresAt` and
+`deviceBound`; `revokeCredential({ id })` signs one out and closes its sockets;
+`signOut()` revokes the caller's own. A credential redeemed over HTTPS is
+refused over plain HTTP (`credential_requires_https`). Core callers: the app's
+pairing screen and Settings → Devices, and `bb access` (`pair`, `login` via
+`pairDevice`, `list`, `revoke`, `logout`). Desktop and mobile call the
+renewal, device-browser-session and websocket-ticket routes directly.
+
+Before stabilization, audit: whether plugins should be able to mint pairing
+codes at all (a plugin already acts as the owner over loopback), credential
+expiry and renewal, per-device scopes if bb ever has more than one user, and
+whether `session()` should name the route a request arrived over.
 
 ## Server sweep failures (`bb.sdk.experimental_server.sweepFailures`, `retrySweepFailures`)
 

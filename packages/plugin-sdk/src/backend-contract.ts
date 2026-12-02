@@ -965,11 +965,25 @@ export type ExperimentalPluginWebSocketHandler = (
   context: ExperimentalPluginWebSocketContext,
 ) => ExperimentalPluginWebSocketHandlers;
 
+export interface PluginHttpRouteOptions {
+  auth?: PluginHttpAuthMode;
+  /**
+   * Also admit OAuth clients that a gate in front of bb (bb connect, or a
+   * tunnel plugin using `bb.server.experimental_tunnelMarker`) let in with
+   * this scope in `x-bb-gate-oauth-scope`. Only with auth "local". Core
+   * answers a client whose grant lacks the scope with 403 before the
+   * handler runs.
+   */
+  experimental_oauthScope?: string;
+}
+
 export interface PluginHttp {
   /**
    * Register an HTTP route, mounted at
    * `/api/v1/plugins/<id>/http/<path>`. Auth modes (default "local"):
-   * - "local": Origin/Host must be a local BB app origin; non-GET requires
+   * - "local": the caller must be signed in to bb (this machine, a signed-in
+   *   device, or an enrolled machine), or any caller while Require sign-in
+   *   is off. A browser Origin must be a bb app origin, and non-GET requires
    *   content-type application/json (forces a CORS preflight).
    * - "token": requires the per-plugin token (`bb plugin token <id>`) via
    *   the x-bb-plugin-token header or ?token=.
@@ -979,7 +993,7 @@ export interface PluginHttp {
     method: string,
     path: string,
     handler: PluginHttpHandler,
-    opts?: { auth?: PluginHttpAuthMode },
+    opts?: PluginHttpRouteOptions,
   ): void;
 
   /**
@@ -2078,11 +2092,29 @@ export interface PluginServerApi {
   /**
    * This BB server's own loopback base URL (e.g. "http://127.0.0.1:38886"),
    * which serves the SPA + /api + /ws. For plugins that proxy or relay
-   * traffic back to the server itself (e.g. a tunnel). Bind-gated like
-   * `bb.sdk`: reading it before the server is listening throws, so prefer
-   * reading it from handlers, services, and timers.
+   * traffic back to the server itself (e.g. a tunnel). The server trusts no
+   * request for coming from loopback: call its API through `bb.sdk`, which
+   * signs requests as this plugin, or pass the server's credentials along.
+   * Bind-gated like `bb.sdk`: reading it before the server is listening
+   * throws, so prefer reading it from handlers, services, and timers.
    */
   readonly loopbackBaseUrl: string;
+
+  /**
+   * For plugins that run a gate in front of bb and tunnel what it admits to
+   * `loopbackBaseUrl`. The server makes `value` at start. Stamp `header:
+   * value` on every request the tunnel forwards: the server then honours the
+   * gate's `x-bb-gate-*` verdict on it (`x-bb-gate-auth: session` for the
+   * owner's browser, `machine` with `x-bb-gate-machine-id`, or `oauth` with
+   * `x-bb-gate-oauth-scope`), and treats a forwarded request without a
+   * verdict as signed out. On any request without the current value, the
+   * server deletes every `x-bb-gate-*` header before routes or plugins see
+   * it. Never send the value anywhere but `loopbackBaseUrl`.
+   */
+  readonly experimental_tunnelMarker: {
+    readonly header: string;
+    readonly value: string;
+  };
 
   /**
    * This server's data directory — the one holding `config.json`, `bb.db` and
