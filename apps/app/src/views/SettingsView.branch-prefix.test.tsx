@@ -20,6 +20,11 @@ function renderSection(overrides?: {
 }) {
   return render(
     <GeneralSettingsSection
+      resumeThreadsAfterRestart={false}
+      onResumeThreadsAfterRestartChange={vi.fn()}
+      confirmDesktopQuit={true}
+      desktopQuitConfirmationAvailable={true}
+      onConfirmDesktopQuitChange={vi.fn()}
       confirmThreadArchive={true}
       onConfirmThreadArchiveChange={vi.fn()}
       keepHistoryAfterContextClear={false}

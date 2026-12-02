@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from "react";
-import type { PromptTextMention, ThreadListEntry } from "@bb/domain";
+import type { ReactNode } from "react";
+import type { ThreadListEntry } from "@bb/domain";
 import {
   NewThreadPromptBoxUI,
   type NewThreadEnvironmentConfig,
@@ -13,7 +13,7 @@ import {
   PROJECT_IDS,
   PROJECT_NAMES,
   STORY_CLAUDE_CODE_PROVIDER_ID,
-  STORY_CURSOR_PROVIDER_ID,
+  STORY_GROK_BUILD_PROVIDER_ID,
   STORY_PROVIDERS_BY_ID,
   STORY_PROJECTS,
   STORY_PROJECT_SOURCES,
@@ -27,6 +27,7 @@ import {
 import { RootComposeHome } from "./RootComposeHome";
 import { RootComposeMobileRecents } from "./RootComposeMobileRecents";
 import { ThreadActionsProvider } from "@/components/thread/ThreadActionsProvider";
+import { useComposerDraftFixture } from "@/test/fixtures/composer-draft";
 
 export const projectNamesById = new Map<string, string>([
   [PROJECT_IDS.bb, PROJECT_NAMES.bb],
@@ -51,7 +52,7 @@ export const HOME_THREADS: ThreadListEntry[] = [
   makeThreadListEntry({
     id: "thr_home_child_b",
     parentThreadId: "thr_home_parent",
-    providerId: STORY_CURSOR_PROVIDER_ID,
+    providerId: STORY_GROK_BUILD_PROVIDER_ID,
     title: "Migrate folder fixtures",
     titleFallback: "Migrate folder fixtures",
     latestAttentionAt: 870,
@@ -74,7 +75,7 @@ export const HOME_THREADS: ThreadListEntry[] = [
   makeThreadListEntry({
     id: "thr_home_daemon",
     projectId: PROJECT_IDS.pierre,
-    providerId: STORY_CURSOR_PROVIDER_ID,
+    providerId: STORY_GROK_BUILD_PROVIDER_ID,
     title: "Debug host daemon reconnect",
     titleFallback: "Debug host daemon reconnect",
     latestAttentionAt: 840,
@@ -164,24 +165,17 @@ export function StoryComposer({
 }: {
   initialValue?: string;
 }) {
-  const [value, setValue] = useState(initialValue);
-  const [mentionRanges, setMentionRanges] = useState<PromptTextMention[]>([]);
+  const draft = useComposerDraftFixture(initialValue);
   return (
     <ModelPickerStoryQueryProvider>
       <NewThreadPromptBoxUI
         mentionMenuPlacement="top"
         id="story-compact-home-composer"
-        value={value}
-        mentionRanges={mentionRanges}
-        onChange={(nextValue, nextMentionRanges) => {
-          setValue(nextValue);
-          setMentionRanges(nextMentionRanges);
-        }}
+        draft={draft}
         onSubmit={noop}
         isSubmitting={false}
         disabled={false}
         history={{
-          currentDraft: { text: "", mentions: [], attachments: [] },
           entries: [],
           onSelectEntry: noop,
         }}

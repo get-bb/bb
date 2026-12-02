@@ -4,13 +4,15 @@ import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import {
   createProjectSource,
+  createThreadSection,
   ensurePersonalProject,
   getEnvironment,
   getThread,
-  listEvents,
+  pinThread,
   projectAttachmentThreads,
   threads,
   setQueuedThreadMessageGroupBoundary,
+  setThreadExecutionOverride,
 } from "@bb/db";
 import {
   PERSONAL_PROJECT_ID,
@@ -63,6 +65,7 @@ import {
   withTestHarness,
   type TestAppHarness,
 } from "../helpers/test-app.js";
+import { listEvents } from "@bb/db/testing";
 
 function seedForkSource(
   harness: TestAppHarness,
@@ -1124,6 +1127,91 @@ describe("public thread fork route", () => {
         reasoningLevel: "high",
         serviceTier: "fast",
       });
+    });
+  });
+
+  it("uses the source's current model and reasoning choice over its last turn's", async () => {
+    await withTestHarness(async (harness) => {
+      const { sourceThread, host } = seedForkSource(harness, {
+        model: "gpt-5-mini",
+        reasoningLevel: "high",
+      });
+      await seedModelCatalog(harness, {
+        hostId: host.id,
+        providerId: sourceThread.providerId,
+        models: [
+          availableModelFixture({
+            model: "gpt-5-mini",
+            reasoningLevels: ["high", "low"],
+          }),
+          availableModelFixture({
+            model: "gpt-5",
+            reasoningLevels: ["high", "low"],
+          }),
+        ],
+      });
+      setThreadExecutionOverride(harness.db, {
+        threadId: sourceThread.id,
+        modelOverride: "gpt-5",
+        reasoningLevelOverride: "low",
+      });
+
+      const response = await postFork(harness, {
+        sourceThreadId: sourceThread.id,
+      });
+
+      expect(response.status).toBe(201);
+      const fork = threadResponseSchema.parse(await readJson(response));
+      const queued = await waitForQueuedCommand(
+        harness,
+        ({ command }) =>
+          command.type === "thread.start" && command.threadId === fork.id,
+      );
+      if (queued.command.type !== "thread.start") {
+        throw new Error("Expected thread.start");
+      }
+      expect(queued.command.options).toMatchObject({
+        model: "gpt-5",
+        reasoningLevel: "low",
+      });
+    });
+  });
+
+  it("places a visible fork in the source's section and pins it when the source is pinned, but not a hidden one", async () => {
+    await withTestHarness(async (harness) => {
+      const { sourceThread } = seedForkSource(harness);
+      const section = createThreadSection(harness.db, harness.deps.hub, {
+        name: "Forks",
+      });
+      if (section.status !== "created") {
+        throw new Error("Expected section fixture to be created");
+      }
+      harness.db
+        .update(threads)
+        .set({ sectionId: section.section.id })
+        .where(eq(threads.id, sourceThread.id))
+        .run();
+      pinThread(harness.db, harness.deps.hub, { threadId: sourceThread.id });
+
+      const response = await postFork(harness, {
+        sourceThreadId: sourceThread.id,
+      });
+
+      expect(response.status).toBe(201);
+      const fork = threadResponseSchema.parse(await readJson(response));
+      expect(fork.sectionId).toBe(section.section.id);
+      expect(fork.pinnedAt).not.toBeNull();
+
+      const hiddenResponse = await postFork(harness, {
+        sourceThreadId: sourceThread.id,
+        visibility: "hidden",
+      });
+      expect(hiddenResponse.status).toBe(201);
+      const hiddenFork = threadResponseSchema.parse(
+        await readJson(hiddenResponse),
+      );
+      expect(hiddenFork.sectionId).toBeNull();
+      expect(hiddenFork.pinnedAt).toBeNull();
     });
   });
 

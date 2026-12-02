@@ -1,11 +1,21 @@
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { once } from "node:events";
+import {
+  chmod,
+  link,
+  mkdir,
+  mkdtemp,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { experimental_createHostEntryHarness } from "@get-bb/plugin-sdk/testing/host";
 import { afterEach, describe, expect, it } from "vitest";
 import { createPersonalWorkspaceHostEntry } from "./host.js";
+import { removeTree } from "./host/remove-tree.js";
 
 const temporaryRoots: string[] = [];
 
@@ -13,15 +23,6 @@ async function createDataDir(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "bb-personal-workspace-plugin-"));
   temporaryRoots.push(root);
   return join(root, "plugin-data");
-}
-
-function isPidAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function createHarness(dataDir: string) {
@@ -35,9 +36,7 @@ function createHarness(dataDir: string) {
 
 afterEach(async () => {
   await Promise.all(
-    temporaryRoots
-      .splice(0)
-      .map((root) => rm(root, { recursive: true, force: true })),
+    temporaryRoots.splice(0).map((root) => removeTree(root)),
   );
 });
 
@@ -73,7 +72,9 @@ describe("personal workspace host entry", () => {
 
       expect(removed).toEqual({ removed: true });
       expect(existsSync(created.path)).toBe(false);
-      expect(isPidAlive(child.pid ?? 0)).toBe(false);
+      if (child.exitCode === null && child.signalCode === null) {
+        await once(child, "exit");
+      }
     } finally {
       child.kill("SIGKILL");
     }
@@ -146,6 +147,43 @@ describe("personal workspace host entry", () => {
     ).toEqual({ removed: true });
     expect(existsSync(created.path)).toBe(false);
   });
+
+  it.skipIf(process.platform === "win32")(
+    "removes a read-only Go module cache without changing permissions outside the workspace",
+    async () => {
+      const dataDir = await createDataDir();
+      const harness = createHarness(dataDir);
+      const created = await harness.experimental_call("createWorkspace", {
+        pathKey: "thr_readonly",
+      });
+      const outside = join(dataDir, "..", "outside");
+      const outsideDirectory = join(outside, "directory");
+      const hardLinkedFile = join(outside, "hard-linked.txt");
+      await mkdir(outsideDirectory, { recursive: true });
+      await writeFile(hardLinkedFile, "h");
+      await chmod(hardLinkedFile, 0o444);
+      await chmod(outsideDirectory, 0o555);
+      const module = join(created.path, ".module-cache", "pkg", "mod", "x@v1");
+      await mkdir(module, { recursive: true });
+      await writeFile(join(module, "go.mod"), "module x\n");
+      await symlink(outsideDirectory, join(module, "directory-link"));
+      await link(hardLinkedFile, join(module, "hard-link"));
+      await chmod(join(module, "go.mod"), 0o444);
+      await chmod(module, 0o555);
+
+      expect(
+        await harness.experimental_call("removeWorkspace", {
+          pathKey: "thr_readonly",
+          path: created.path,
+        }),
+      ).toEqual({ removed: true });
+      expect(existsSync(created.path)).toBe(false);
+      expect({
+        directory: ((await stat(outsideDirectory)).mode & 0o777).toString(8),
+        hardLinked: ((await stat(hardLinkedFile)).mode & 0o777).toString(8),
+      }).toEqual({ directory: "555", hardLinked: "444" });
+    },
+  );
 
   it("refuses a path outside the personal workspace roots", async () => {
     const dataDir = await createDataDir();

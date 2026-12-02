@@ -95,7 +95,7 @@ export function ensureClaudeSkillPlugin(args: {
   }
   if (current !== args.root.path) {
     rmSync(skillsLink, { recursive: true, force: true });
-    symlinkSync(args.root.path, skillsLink, "dir");
+    symlinkSync(args.root.path, skillsLink, "junction");
   }
   return pluginPath;
 }
@@ -174,7 +174,7 @@ export async function filterClaudeSkillRoots(args: {
     for (const file of retained) {
       const linkPath = join(filteredPath, file.name);
       try {
-        symlinkSync(dirname(file.realPath), linkPath, "dir");
+        symlinkSync(dirname(file.realPath), linkPath, "junction");
       } catch (error) {
         if (
           !(
@@ -191,8 +191,8 @@ export async function filterClaudeSkillRoots(args: {
   return filtered;
 }
 
-export function claudeSkillsConfigDirectory(): string {
-  return process.env.CLAUDE_CONFIG_DIR
-    ? resolve(process.env.CLAUDE_CONFIG_DIR)
+export function claudeSkillsConfigDirectory(env: NodeJS.ProcessEnv): string {
+  return env.CLAUDE_CONFIG_DIR
+    ? resolve(env.CLAUDE_CONFIG_DIR)
     : join(homedir(), ".claude");
 }

@@ -3,15 +3,17 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  CURSOR_ACP_MAINTENANCE,
+  GROK_ACP_MAINTENANCE,
   __testing,
   getAcpProviderHealth,
+  getAcpProviderInstallationRun,
   getAcpProviderInstallationStatus,
+  getAcpProviderUsage,
 } from "./provider-maintenance.js";
 
-function cursorMissingInstallationStatus() {
+function grokMissingInstallationStatus() {
   return {
-    executableName: "cursor-agent",
+    executableName: "grok",
     executablePath: null,
     installed: false,
     installSource: "notInstalled" as const,
@@ -23,122 +25,320 @@ function cursorMissingInstallationStatus() {
     installAction: {
       kind: "install" as const,
       label: "Install" as const,
-      command: "install Cursor",
+      command: "install Grok Build",
     },
     needsUpdate: false,
     versionUnsupported: false,
   };
 }
 
+async function writeFakeCli(directory: string, body: string): Promise<string> {
+  const script = path.join(directory, "cli.cjs");
+  await writeFile(script, body);
+  const command = path.join(
+    directory,
+    process.platform === "win32" ? "grok.cmd" : "grok",
+  );
+  await writeFile(
+    command,
+    process.platform === "win32"
+      ? `@echo off\r\n"${process.execPath}" "%~dp0cli.cjs" %*\r\n`
+      : `#!/bin/sh\nexec '${process.execPath.replaceAll("'", "'\\''")}' '${script.replaceAll("'", "'\\''")}' "$@"\n`,
+    { mode: 0o755 },
+  );
+  return command;
+}
+
+async function withFakeCli<T>(
+  body: string,
+  run: (command: string) => Promise<T>,
+): Promise<T> {
+  const directory = await mkdtemp(path.join(tmpdir(), "bb-acp-cli-"));
+  try {
+    return await run(await writeFakeCli(directory, body));
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+function fakeGrok(args: {
+  whoami: unknown;
+  usage?: unknown;
+  update?: unknown;
+}): string {
+  return `
+const [command] = process.argv.slice(2);
+if (command === "--version") {
+  console.log("grok 2.0.5 (d7d7ffad0170, public 1.0.96) [unified]");
+} else if (command === "whoami") {
+  console.log(${JSON.stringify(JSON.stringify(args.whoami))});
+} else if (command === "usage") {
+  ${
+    args.usage === undefined
+      ? `console.error("Error: Not signed in."); process.exit(1);`
+      : `console.log(${JSON.stringify(JSON.stringify(args.usage))});`
+  }
+} else if (command === "update") {
+  console.log(${JSON.stringify(JSON.stringify(args.update ?? {}))});
+} else {
+  process.exit(2);
+}
+`;
+}
+
+const SIGNED_IN = {
+  status: "authenticated",
+  isAuthenticated: true,
+  userInfo: { email: "grok@example.com", firstName: "Grok" },
+};
+
+const SIGNED_OUT = {
+  status: "unauthenticated",
+  isAuthenticated: false,
+  message: "Not logged in",
+};
+
 describe("ACP provider maintenance", () => {
   it.each([
-    ["2026.03.07-acde123", "2026.03.07-acde123"],
-    ["Cursor 2026.03.17-acde123", "2026.03.17-acde123"],
-    ["2026.11.07-acde123", "2026.11.07-acde123"],
+    ["grok 2.0.5 (d7d7ffad0170, public 1.0.96) [unified]", "2.0.5"],
     ["v2.1.0-beta.3", "2.1.0-beta.3"],
     ["no version available", null],
-    ["2026.00.07-acde123", null],
-    ["2026.03.00-acde123", null],
-    ["2026.03.07-acde123-extra", null],
-    ["2026.03.07-acde123.4", null],
     ["1.2.3-beta..1", null],
   ])(
     "reports installed and health versions for %s",
     async (output, version) => {
-      const directory = await mkdtemp(path.join(tmpdir(), "bb-acp-version-"));
-      try {
-        const script = path.join(directory, "version.cjs");
-        await writeFile(
-          script,
-          `require("node:fs").readFileSync(0); console.log(${JSON.stringify(output)});`,
-        );
-        const command = path.join(
-          directory,
-          process.platform === "win32" ? "version.cmd" : "version",
-        );
-        await writeFile(
-          command,
-          process.platform === "win32"
-            ? `@echo off\r\n"${process.execPath}" "%~dp0version.cjs" %*\r\n`
-            : `#!/bin/sh\nexec '${process.execPath.replaceAll("'", "'\\''")}' '${script.replaceAll("'", "'\\''")}' "$@"\n`,
-          { mode: 0o755 },
-        );
-        expect(
-          await getAcpProviderInstallationStatus({
-            command,
-            maintenance: CURSOR_ACP_MAINTENANCE,
-          }),
-        ).toMatchObject({
-          installed: true,
-          currentVersion: version,
-          latestVersion: null,
-          needsUpdate: false,
-          versionUnsupported: false,
-        });
-        expect(
-          await getAcpProviderHealth({ command, maintenance: undefined }),
-        ).toMatchObject({
-          supported: true,
-          health: { status: "ready", installedVersion: version },
-        });
-      } finally {
-        await rm(directory, { recursive: true, force: true });
-      }
+      await withFakeCli(
+        `console.log(${JSON.stringify(output)});`,
+        async (command) => {
+          expect(
+            await getAcpProviderInstallationStatus({
+              command,
+              maintenance: GROK_ACP_MAINTENANCE,
+              env: process.env,
+            }),
+          ).toMatchObject({
+            installed: true,
+            currentVersion: version,
+            latestVersion: null,
+            needsUpdate: false,
+            versionUnsupported: false,
+          });
+          expect(
+            await getAcpProviderHealth({
+              command,
+              maintenance: undefined,
+              env: process.env,
+            }),
+          ).toMatchObject({
+            supported: true,
+            health: { status: "ready", installedVersion: version },
+          });
+        },
+      );
     },
   );
 
-  it("normalizes Cursor plan and spend limits without reading daemon state", () => {
-    expect(
-      __testing.normalizeUsage(
-        {
-          billingCycleEnd: "1767225600000",
-          planUsage: { totalPercentUsed: 72.2 },
-          spendLimitUsage: {
-            overallUsed: "1250",
-            overallLimit: "5000",
-          },
+  it("reads the Grok Build account from grok whoami", async () => {
+    await withFakeCli(fakeGrok({ whoami: SIGNED_IN }), async (command) => {
+      expect(
+        await getAcpProviderHealth({
+          command,
+          maintenance: GROK_ACP_MAINTENANCE,
+          env: process.env,
+        }),
+      ).toMatchObject({
+        supported: true,
+        health: {
+          status: "ready",
+          accountEmail: "grok@example.com",
+          installedVersion: "2.0.5",
+          loginCommand: "grok login",
+          canInstall: true,
         },
-        { planInfo: { planName: "Pro" } },
-        "cursor@example.com",
+      });
+    });
+    await withFakeCli(fakeGrok({ whoami: SIGNED_OUT }), async (command) => {
+      expect(
+        await getAcpProviderHealth({
+          command,
+          maintenance: GROK_ACP_MAINTENANCE,
+          env: process.env,
+        }),
+      ).toMatchObject({
+        supported: true,
+        health: { status: "unauthenticated", accountEmail: null },
+      });
+    });
+  });
+
+  it("offers grok update when Grok Build's own check finds a newer build", async () => {
+    await withFakeCli(
+      fakeGrok({
+        whoami: SIGNED_IN,
+        update: {
+          currentVersion: "2.0.5",
+          latestVersion: "2.0.6",
+          updateAvailable: true,
+        },
+      }),
+      async (command) => {
+        const args = {
+          command,
+          maintenance: GROK_ACP_MAINTENANCE,
+          env: process.env,
+        };
+        expect(await getAcpProviderInstallationStatus(args)).toMatchObject({
+          installed: true,
+          currentVersion: "2.0.5",
+          latestVersion: "2.0.6",
+          needsUpdate: true,
+          installAction: {
+            kind: "update",
+            label: "Update",
+            command: "grok update",
+          },
+        });
+        expect(
+          await getAcpProviderInstallationRun({ ...args, action: "update" }),
+        ).toEqual({
+          available: true,
+          command: {
+            command,
+            args: ["update"],
+            displayCommand: "grok update",
+          },
+          verification: { kind: "version_changed", previousVersion: "2.0.5" },
+        });
+        expect(
+          await getAcpProviderInstallationRun({ ...args, action: "install" }),
+        ).toMatchObject({ available: false });
+      },
+    );
+  });
+
+  it("offers nothing when Grok Build is current or cannot check", async () => {
+    for (const update of [
+      {
+        currentVersion: "2.0.5",
+        latestVersion: "2.0.5",
+        updateAvailable: false,
+      },
+      { error: "no channel" },
+    ]) {
+      await withFakeCli(
+        fakeGrok({ whoami: SIGNED_IN, update }),
+        async (command) => {
+          expect(
+            await getAcpProviderInstallationStatus({
+              command,
+              maintenance: GROK_ACP_MAINTENANCE,
+              env: process.env,
+            }),
+          ).toMatchObject({ needsUpdate: false, installAction: null });
+        },
+      );
+    }
+  });
+
+  it("reads the Grok Build plan limit from grok usage", async () => {
+    await withFakeCli(
+      fakeGrok({
+        whoami: SIGNED_IN,
+        usage: {
+          status: "ok",
+          plan: "Pro",
+          period: "monthly",
+          usedPercent: 41.6,
+          resetsAt: "2026-12-18T16:21:24Z",
+          payAsYouGo: { mode: "limited", usedCents: 1250, limitCents: 5000 },
+          partialFailure: null,
+        },
+      }),
+      async (command) => {
+        expect(
+          await getAcpProviderUsage({
+            command,
+            maintenance: GROK_ACP_MAINTENANCE,
+            dialectId: "grok",
+            env: process.env,
+          }),
+        ).toEqual({
+          supported: true,
+          usage: {
+            status: "ok",
+            accountEmail: "grok@example.com",
+            planLabel: "Pro",
+            windows: [
+              {
+                label: "Monthly usage",
+                usedPercent: 42,
+                resetsAt: "2026-12-18T16:21:24Z",
+              },
+              {
+                label: "Pay as you go",
+                usedPercent: 25,
+                resetsAt: "2026-12-18T16:21:24Z",
+                cost: { usedUsdCents: 1250, limitUsdCents: 5000 },
+              },
+            ],
+          },
+        });
+      },
+    );
+  });
+
+  it("reports a signed-out Grok Build without asking for usage", async () => {
+    await withFakeCli(fakeGrok({ whoami: SIGNED_OUT }), async (command) => {
+      expect(
+        await getAcpProviderUsage({
+          command,
+          maintenance: GROK_ACP_MAINTENANCE,
+          dialectId: "grok",
+          env: process.env,
+        }),
+      ).toEqual({ supported: true, usage: { status: "unauthenticated" } });
+    });
+  });
+
+  it("drops a pay-as-you-go window without a limit", () => {
+    expect(
+      __testing.normalizeGrokUsage(
+        {
+          status: "ok",
+          plan: "Free",
+          usedPercent: 120,
+          resetsAt: null,
+          payAsYouGo: { mode: "off", usedCents: 0, limitCents: 0 },
+        },
+        null,
       ),
     ).toEqual({
       status: "ok",
-      accountEmail: "cursor@example.com",
-      planLabel: "Pro",
-      windows: [
-        {
-          label: "Plan usage",
-          usedPercent: 72,
-          resetsAt: "2026-01-01T00:00:00.000Z",
-        },
-        {
-          label: "On-demand spend",
-          usedPercent: 25,
-          resetsAt: "2026-01-01T00:00:00.000Z",
-          cost: { usedUsdCents: 1250, limitUsdCents: 5000 },
-        },
-      ],
+      accountEmail: null,
+      planLabel: "Free",
+      windows: [{ label: "Plan usage", usedPercent: 100, resetsAt: null }],
     });
+    expect(__testing.normalizeGrokUsage({ status: "error" }, null)).toBeNull();
   });
 
   it("offers the installer only through a fresh matching action", () => {
     expect(
-      __testing.buildProviderInstallationRun(
-        cursorMissingInstallationStatus(),
-        {
-          maintenance: CURSOR_ACP_MAINTENANCE,
-          command: "cursor-agent",
-          action: "install",
-        },
-      ),
+      __testing.buildProviderInstallationRun(grokMissingInstallationStatus(), {
+        maintenance: GROK_ACP_MAINTENANCE,
+        command: "grok",
+        action: "install",
+      }),
     ).toMatchObject({
       available: true,
-      command: { command: "sh" },
+      command:
+        process.platform === "win32"
+          ? { command: "powershell.exe" }
+          : { command: "sh" },
       verification: { kind: "installed" },
     });
     expect(
       __testing.buildProviderInstallationRun(
-        { ...cursorMissingInstallationStatus(), installAction: null },
+        { ...grokMissingInstallationStatus(), installAction: null },
         { maintenance: undefined, command: "opencode", action: "install" },
       ),
     ).toEqual({
@@ -146,14 +346,11 @@ describe("ACP provider maintenance", () => {
       message: "opencode install is not available on this host.",
     });
     expect(
-      __testing.buildProviderInstallationRun(
-        cursorMissingInstallationStatus(),
-        {
-          maintenance: undefined,
-          command: "opencode",
-          action: "install",
-        },
-      ),
+      __testing.buildProviderInstallationRun(grokMissingInstallationStatus(), {
+        maintenance: undefined,
+        command: "opencode",
+        action: "install",
+      }),
     ).toEqual({
       available: false,
       message: "opencode install is not available on this host.",

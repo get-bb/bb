@@ -1,8 +1,10 @@
 import type { ChildProcess } from "node:child_process";
-import { createInterface, type Interface } from "node:readline";
+import { createInterface } from "node:readline";
 import {
   experimental_killPortableProcess,
+  experimental_readBoundedLines,
   experimental_recordProviderChildIo,
+  experimental_serializeJsonRpcLine,
   experimental_spawnPortableProcess,
 } from "@get-bb/plugin-sdk/provider-bridge";
 import type { z } from "zod";
@@ -18,6 +20,7 @@ const CLOSED_STDIN_ERROR_CODES = new Set([
 ]);
 
 export interface CodexAppServerRequestResponder {
+  readonly requestId: string | number;
   result(value: unknown): void;
   error(code: number, message: string): void;
 }
@@ -71,6 +74,7 @@ export class CodexAppServerRpcError extends Error {
   constructor(
     message: string,
     readonly code: number | undefined,
+    readonly data?: unknown,
   ) {
     super(message);
     this.name = "CodexAppServerRpcError";
@@ -87,7 +91,7 @@ interface ParsedChildMessage {
   id?: string | number;
   method?: string;
   result?: unknown;
-  error?: { code?: number; message?: string };
+  error?: { code?: number; message?: string; data?: unknown };
   params?: unknown;
 }
 
@@ -142,7 +146,6 @@ export function createCodexAppServerConnection(
   let killStarted = false;
   let stdinFailure: CodexAppServerExitedError | null = null;
   let closeGraceTimer: NodeJS.Timeout | null = null;
-  let stdoutLines: Interface | null = null;
   let resolveExit!: () => void;
   const exitPromise = new Promise<void>((resolve) => {
     resolveExit = resolve;
@@ -217,7 +220,7 @@ export function createCodexAppServerConnection(
       }
       return;
     }
-    stdin.write(JSON.stringify(message) + "\n");
+    stdin.write(`${experimental_serializeJsonRpcLine(message)}\n`);
   }
 
   function finalizeExit(status: {
@@ -232,7 +235,6 @@ export function createCodexAppServerConnection(
       clearTimeout(closeGraceTimer);
       closeGraceTimer = null;
     }
-    stdoutLines?.close();
     child.stdout?.destroy();
     child.stderr?.destroy();
     const stderrTail = stderrChunks.join("\n");
@@ -251,71 +253,82 @@ export function createCodexAppServerConnection(
     }
   }
 
+  function handleStdoutLine(line: string): void {
+    if (finalized) {
+      return;
+    }
+    const message = parseChildLine(line);
+    if (!message) {
+      return;
+    }
+
+    const id = message.id;
+    if (
+      (typeof id === "string" || typeof id === "number") &&
+      message.method === undefined
+    ) {
+      const numericId = typeof id === "number" ? id : Number(id);
+      const request = pending.get(numericId);
+      if (!request) {
+        return;
+      }
+      pending.delete(numericId);
+      if (request.timeout !== null) {
+        clearTimeout(request.timeout);
+      }
+      if (message.error) {
+        request.reject(
+          new CodexAppServerRpcError(
+            message.error.message ??
+              `codex app-server returned error code ${message.error.code ?? "unknown"}`,
+            message.error.code,
+            message.error.data,
+          ),
+        );
+      } else {
+        request.resolve(message.result);
+      }
+      return;
+    }
+
+    if (typeof message.method !== "string") {
+      return;
+    }
+
+    if (typeof id === "string" || typeof id === "number") {
+      let settled = false;
+      options.onRequest(message.method, message.params, {
+        requestId: id,
+        result(value) {
+          if (settled || finalized) return;
+          settled = true;
+          writeLine({ jsonrpc: "2.0", id, result: value ?? null });
+        },
+        error(code, errorMessage) {
+          if (settled || finalized) return;
+          settled = true;
+          writeLine({
+            jsonrpc: "2.0",
+            id,
+            error: { code, message: errorMessage },
+          });
+        },
+      });
+      return;
+    }
+
+    options.onNotification(message.method, message.params);
+  }
+
   if (child.stdout) {
-    stdoutLines = createInterface({ input: child.stdout, terminal: false });
-    stdoutLines.on("line", (line) => {
-      if (finalized) {
-        return;
-      }
-      const message = parseChildLine(line);
-      if (!message) {
-        return;
-      }
-
-      const id = message.id;
-      if (
-        (typeof id === "string" || typeof id === "number") &&
-        message.method === undefined
-      ) {
-        const numericId = typeof id === "number" ? id : Number(id);
-        const request = pending.get(numericId);
-        if (!request) {
-          return;
-        }
-        pending.delete(numericId);
-        if (request.timeout !== null) {
-          clearTimeout(request.timeout);
-        }
-        if (message.error) {
-          request.reject(
-            new CodexAppServerRpcError(
-              message.error.message ??
-                `codex app-server returned error code ${message.error.code ?? "unknown"}`,
-              message.error.code,
-            ),
-          );
-        } else {
-          request.resolve(message.result);
-        }
-        return;
-      }
-
-      if (typeof message.method !== "string") {
-        return;
-      }
-
-      if (typeof id === "string" || typeof id === "number") {
-        let settled = false;
-        options.onRequest(message.method, message.params, {
-          result(value) {
-            if (settled || finalized) return;
-            settled = true;
-            writeLine({ jsonrpc: "2.0", id, result: value ?? null });
-          },
-          error(code, errorMessage) {
-            if (settled || finalized) return;
-            settled = true;
-            writeLine({
-              jsonrpc: "2.0",
-              id,
-              error: { code, message: errorMessage },
-            });
-          },
-        });
-        return;
-      }
-
-      options.onNotification(message.method, message.params);
+    experimental_readBoundedLines({
+      input: child.stdout,
+      onLine: handleStdoutLine,
+      onOverflow(bytes) {
+        process.stderr.write(
+          `codex bridge: dropped a ${bytes}-byte stdout line\n`,
+        );
+      },
     });
   }
 

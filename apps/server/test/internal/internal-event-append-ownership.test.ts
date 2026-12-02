@@ -4,7 +4,6 @@ import {
   getThread,
   getHighWaterMarks,
   getLastStoredProviderThreadId,
-  listEvents,
   listQueuedThreadMessages,
 } from "@bb/db";
 import { threadScope, turnScope } from "@bb/domain";
@@ -36,6 +35,7 @@ import {
 } from "../helpers/seed.js";
 import { createTestAppHarness } from "../helpers/test-app.js";
 import type { TestAppHarness } from "../helpers/test-app.js";
+import { listEvents } from "@bb/db/testing";
 
 interface PostEventBatchArgs {
   harness: TestAppHarness;
@@ -754,7 +754,7 @@ describe("internal event append ownership", () => {
       const threadMention = `@thread:${childThread.id}`;
       expect(input.text).toContain(
         [
-          `${threadMention} failed.`,
+          `${threadMention} failed: Provider process exited.`,
           "",
           "Review the thread before deciding next steps.",
         ].join("\n"),

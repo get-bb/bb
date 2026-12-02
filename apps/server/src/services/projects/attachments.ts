@@ -2,12 +2,12 @@
 import { renameSync } from "node:fs";
 import { createFileStreamResponse } from "../files/file-stream-response.js";
 import { createLocalFileSource } from "../files/local-file-source.js";
-import { and, eq, isNull } from "drizzle-orm";
 import {
+  claimUnreadyProjectAttachmentDeletion,
   getProjectAttachment,
+  getProjectAttachmentBackfill,
+  markProjectAttachmentReady,
   recordProjectAttachment,
-  projectAttachments,
-  projectAttachmentBackfills,
   attachmentUnavailable,
   type DbConnection,
   type ProjectAttachmentRow,
@@ -20,13 +20,15 @@ import {
 // oxlint-disable-next-line no-restricted-imports
 import {
   mkdir,
+  open,
   opendir,
   readFile,
   rm,
   stat,
   writeFile,
 } from "node:fs/promises";
-import { basename, dirname, extname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
+import { portableFilename } from "@bb/file-transfer";
 import { resolveContainedPath } from "@bb/process-utils";
 import type { PromptInput } from "@bb/domain";
 import type { UploadedPromptAttachment } from "@bb/server-contract";
@@ -49,17 +51,11 @@ interface ResolvePromptAttachmentReferencesArgs {
   hostId: string | null;
 }
 
-function sanitizeFilename(name: string): string {
-  const base = basename(name).replace(/[^a-zA-Z0-9._-]+/gu, "-");
-  return base.length > 0 ? base : "attachment";
-}
-
 function buildStoredFilename(originalName: string): string {
-  const sanitized = sanitizeFilename(originalName);
-  const extension = extname(sanitized);
-  const stem =
-    extension.length > 0 ? sanitized.slice(0, -extension.length) : sanitized;
-  return `${stem}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}${extension}`;
+  return portableFilename(
+    originalName,
+    `-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+  );
 }
 
 function projectAttachmentDir(dataDir: string, projectId: string): string {
@@ -134,11 +130,7 @@ export async function ensureAttachmentReferenceExists(
   )
     throw attachmentUnavailable(storedPath);
   if (!existing) {
-    const backfill = db
-      .select()
-      .from(projectAttachmentBackfills)
-      .where(eq(projectAttachmentBackfills.projectId, projectId))
-      .get();
+    const backfill = getProjectAttachmentBackfill(db, projectId);
     if (backfill?.phase === "done")
       throw missingAttachmentReferenceError(storedPath);
   }
@@ -358,6 +350,30 @@ export async function readAttachment(
   };
 }
 
+export async function readTextAttachmentPrefix(
+  dataDir: string,
+  projectId: string,
+  relativePath: string,
+  maxBytes: number,
+): Promise<string | null> {
+  const path = resolveAttachmentPath(
+    projectAttachmentDir(dataDir, projectId),
+    relativePath,
+  );
+  if (!(mimeTypes.lookup(path) || "").startsWith("text/")) return null;
+  const handle = await open(path, "r").catch(() => null);
+  if (handle === null) return null;
+  try {
+    const buffer = Buffer.alloc(maxBytes);
+    const { bytesRead } = await handle.read(buffer, 0, maxBytes, 0);
+    return new TextDecoder().decode(buffer.subarray(0, bytesRead), {
+      stream: true,
+    });
+  } finally {
+    await handle.close();
+  }
+}
+
 export async function createAttachmentContentResponse({
   dataDir,
   projectId,
@@ -436,6 +452,28 @@ export function pendingAttachmentPath(
   return join(projectAttachmentDir(dataDir, projectId), ".pending", id);
 }
 
+export async function restoreProjectAttachment(
+  db: DbConnection,
+  dataDir: string,
+  projectId: string,
+  attachment: {
+    content: Buffer;
+    mimeType: string | null;
+    originalName: string;
+    storedPath: string;
+  },
+): Promise<void> {
+  await writeInventoriedAttachment(
+    db,
+    dataDir,
+    projectId,
+    attachment.storedPath,
+    attachment.content,
+    attachment.originalName,
+    attachment.mimeType,
+  );
+}
+
 async function writeInventoriedAttachment(
   db: DbConnection,
   dataDir: string,
@@ -450,6 +488,10 @@ async function writeInventoriedAttachment(
     await ensureAttachmentReferenceExists(db, dataDir, projectId, storedPath);
     return;
   }
+  const outputPath = resolveAttachmentPath(
+    projectAttachmentDir(dataDir, projectId),
+    storedPath,
+  );
   const now = Date.now();
   const row = recordProjectAttachment(db, {
     projectId,
@@ -461,10 +503,6 @@ async function writeInventoriedAttachment(
     readyAt: null,
   });
   const pendingPath = pendingAttachmentPath(dataDir, projectId, row.id);
-  const outputPath = resolveAttachmentPath(
-    projectAttachmentDir(dataDir, projectId),
-    storedPath,
-  );
   try {
     await mkdir(dirname(pendingPath), { recursive: true });
     await mkdir(dirname(outputPath), { recursive: true });
@@ -480,24 +518,19 @@ async function writeInventoriedAttachment(
         )
           throw attachmentUnavailable(storedPath);
         renameSync(pendingPath, outputPath);
-        tx.update(projectAttachments)
-          .set({ readyAt: Date.now() })
-          .where(eq(projectAttachments.id, row.id))
-          .run();
+        markProjectAttachmentReady(tx, {
+          attachmentId: row.id,
+          readyAt: Date.now(),
+        });
       },
       { behavior: "immediate" },
     );
   } catch (error) {
     await rm(pendingPath, { force: true });
-    db.update(projectAttachments)
-      .set({ deletionClaimedAt: Date.now() })
-      .where(
-        and(
-          eq(projectAttachments.id, row.id),
-          isNull(projectAttachments.readyAt),
-        ),
-      )
-      .run();
+    claimUnreadyProjectAttachmentDeletion(db, {
+      attachmentId: row.id,
+      claimedAt: Date.now(),
+    });
     throw error;
   }
 }

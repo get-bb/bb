@@ -1,31 +1,22 @@
+import type { ExperimentalThreadContextSegmentInput } from "@get-bb/plugin-sdk";
 import {
-  experimental_THREAD_CONTEXT_SEGMENT_GROUPS,
-  type ExperimentalThreadContextSegmentInput,
-  type ExperimentalThreadContextSegmentProps,
-} from "@get-bb/plugin-sdk";
-import {
-  CORE_THREAD_CONTEXT_OWNER,
   ThreadContextSegmentMount,
   threadContextSegmentKey,
   threadContextSegmentMountKey,
+  useThreadContextSegmentDisclosure,
   useThreadContextSegments,
-  type CoreThreadContextSegment,
-  type ThreadContextSegmentEntry,
+  useVisibleThreadContextSegments,
+  type ThreadContextBannerSlot,
   type ThreadContextSegmentPart,
 } from "@/components/plugin/PluginThreadContextSegments";
-import {
-  collectPluginAppRegistrations,
-  definePluginApp,
-} from "@/lib/plugin-app-definition";
+import { CORE_THREAD_CONTEXT_ITEMS } from "@/lib/core-thread-context";
 import {
   machineRemovalDescriptions,
   machineRemovalLabels,
   type MachineRemovalStatus,
 } from "@/lib/machine-removal-display";
 import {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -35,10 +26,11 @@ import {
   type RefObject,
 } from "react";
 import { NavLink } from "react-router-dom";
-import type {
-  EnvironmentStatus,
-  PendingInteraction,
-  ThreadRuntimeDisplayStatus,
+import {
+  CORE_PLUGIN_ID,
+  type EnvironmentStatus,
+  type PendingInteraction,
+  type ThreadRuntimeDisplayStatus,
 } from "@bb/domain";
 import {
   PromptStackCard,
@@ -57,7 +49,6 @@ import { formatPendingInteractionSummary } from "@bb/core-ui";
 import { InlinePendingInteractionContext } from "@/components/thread/pending-interactions/PendingInteractionShell";
 import { ThreadPendingInteractionBanners } from "@/components/thread/pending-interactions/ThreadPendingInteractionBanner";
 import { cn } from "@bb/shared-ui/lib/utils";
-import { useThreadContextKind } from "@/components/plugin/PluginThreadContextCard";
 import { Icon, type IconName } from "@bb/shared-ui/icon";
 import {
   AnimatedBody,
@@ -78,12 +69,7 @@ import {
 } from "@/components/thread/ThreadTitleMentions";
 import { childThreadNoun } from "@/lib/child-thread-copy";
 import { SIDEBAR_WORKING_STATUS_COLOR_CLASS } from "@bb/shared-ui/sidebar-row-classes";
-
-export interface ThreadPromptParentThreadSection {
-  parentThreadTitle: string;
-  href: string;
-  relationship: "parent" | "fork";
-}
+import { isNonImeKey } from "@bb/shared-ui/lib/ime-keyboard";
 
 interface ThreadPromptChildThreadItem {
   id: string;
@@ -125,13 +111,8 @@ export function isThreadDisplayStatusBannerActive(
   return THREAD_BANNER_ACTIVE_CHILD_RUNTIME_STATUSES.has(status);
 }
 
-export interface CoreThreadContext {
-  parentThread: ThreadPromptParentThreadSection | null;
-}
-
 interface ThreadPromptContextBannerProps {
   input: ExperimentalThreadContextSegmentInput;
-  core: CoreThreadContext;
   archivedSection: ThreadPromptArchivedSection | null;
   environmentGoneSection: ThreadPromptEnvironmentGoneSection | null;
   expandedSegment: string | null;
@@ -163,10 +144,6 @@ const ENVIRONMENT_GONE_STATUS_COPY: Record<
 };
 
 const SECTION_IDS = {
-  parentThread: {
-    toggle: "thread-prompt-banner-parent-thread-toggle",
-    body: "thread-prompt-banner-parent-thread-body",
-  },
   childThreads: {
     toggle: "thread-prompt-banner-child-threads-toggle",
     body: "thread-prompt-banner-child-threads-body",
@@ -176,144 +153,6 @@ const SECTION_IDS = {
     body: "thread-prompt-banner-status-body",
   },
 } as const;
-
-const PARENT_SECTION_COPY: Record<
-  ThreadPromptParentThreadSection["relationship"],
-  { verb: string; bodyLead: string; ariaPrefix: string }
-> = {
-  parent: {
-    verb: "Parent",
-    bodyLead: "This thread is a child of ",
-    ariaPrefix: "Parent",
-  },
-  fork: {
-    verb: "Forked from",
-    bodyLead: "This thread was forked from ",
-    ariaPrefix: "Forked from",
-  },
-};
-
-const PARENT_SECTION_ICON: Record<
-  ThreadPromptParentThreadSection["relationship"],
-  IconName
-> = {
-  parent: "UserRound",
-  fork: "Fork",
-};
-
-function useParentSectionAriaLabel(
-  section: ThreadPromptParentThreadSection,
-): string {
-  const parentThreadTitle = useThreadTitleDisplayText(
-    section.parentThreadTitle,
-  );
-  return `${PARENT_SECTION_COPY[section.relationship].ariaPrefix} ${parentThreadTitle}`;
-}
-
-const PARENT_THREAD_TITLE_CLASS =
-  "text-foreground/90 underline underline-offset-2";
-
-function ParentThreadInlineSegment({
-  section,
-}: {
-  section: ThreadPromptParentThreadSection;
-}) {
-  const ariaLabel = useParentSectionAriaLabel(section);
-  return (
-    <div
-      className={cn(
-        "flex min-w-0 items-center gap-1.5 text-xs",
-        PROMPT_STACK_INLAY_SEGMENT_CLASS,
-      )}
-      title={ariaLabel}
-    >
-      <Icon
-        name={PARENT_SECTION_ICON[section.relationship]}
-        className="size-3.5 shrink-0"
-        aria-hidden="true"
-      />
-      <span className="min-w-0 truncate">
-        {PARENT_SECTION_COPY[section.relationship].verb}{" "}
-        <NavLink to={section.href}>
-          <ThreadTitle
-            title={section.parentThreadTitle}
-            className={PARENT_THREAD_TITLE_CLASS}
-            inline
-          />
-        </NavLink>
-      </span>
-    </div>
-  );
-}
-
-function ParentThreadSectionToggle({
-  section,
-  buttonRef,
-  isExpanded,
-  onToggle,
-}: {
-  section: ThreadPromptParentThreadSection;
-  buttonRef: RefObject<HTMLButtonElement | null>;
-  isExpanded: boolean;
-  onToggle: () => void;
-}) {
-  const ariaLabel = useParentSectionAriaLabel(section);
-  return (
-    <SectionToggleButton
-      buttonRef={buttonRef}
-      fillRow={false}
-      id={SECTION_IDS.parentThread.toggle}
-      controlsId={SECTION_IDS.parentThread.body}
-      ariaLabel={ariaLabel}
-      icon={
-        <Icon
-          name={PARENT_SECTION_ICON[section.relationship]}
-          className="size-3.5 shrink-0"
-          aria-hidden="true"
-        />
-      }
-      label={null}
-      isExpanded={isExpanded}
-      onToggle={onToggle}
-    />
-  );
-}
-
-function ParentThreadSectionBody({
-  section,
-  isExpanded,
-  collapseRef,
-  onCollapse,
-}: {
-  section: ThreadPromptParentThreadSection;
-  isExpanded: boolean;
-  collapseRef: RefObject<HTMLButtonElement | null>;
-  onCollapse: () => void;
-}) {
-  return (
-    <AnimatedDisclosureBody
-      collapsedBorder="reserve"
-      id={SECTION_IDS.parentThread.body}
-      labelledBy={SECTION_IDS.parentThread.toggle}
-      isExpanded={isExpanded}
-      collapseLabel="Collapse parent thread"
-      collapseRef={collapseRef}
-      onCollapse={onCollapse}
-    >
-      <div className="px-3 pb-2 pt-1.5 text-xs leading-relaxed text-muted-foreground">
-        {PARENT_SECTION_COPY[section.relationship].bodyLead}
-        <NavLink to={section.href}>
-          <ThreadTitle
-            title={section.parentThreadTitle}
-            className={PARENT_THREAD_TITLE_CLASS}
-            inline
-          />
-        </NavLink>
-        .
-      </div>
-    </AnimatedDisclosureBody>
-  );
-}
 
 const CHILD_THREAD_ROW_CLASS =
   "flex w-full min-w-0 items-center gap-2 py-0.5 text-left text-foreground/90 underline-offset-2 hover:underline";
@@ -487,14 +326,12 @@ function ChildQuestionBody({
   index,
   total,
   onStep,
-  onClose,
 }: {
   titleLinkRef: RefObject<HTMLAnchorElement | null>;
   current: ChildThreadQuestion;
   index: number;
   total: number;
   onStep: (offset: 1 | -1) => void;
-  onClose: (childThreadId: string) => void;
 }) {
   const position = `${index + 1} of ${total}`;
   const childTitle = useThreadTitleDisplayText(current.childTitle);
@@ -504,10 +341,7 @@ function ChildQuestionBody({
   const form = useMemo(
     () => (
       <InlinePendingInteractionContext.Provider
-        value={{
-          promptShownAbove: question,
-          close: () => onClose(current.childThreadId),
-        }}
+        value={{ promptShownAbove: question }}
       >
         <ThreadPendingInteractionBanners
           interactions={[current.interaction]}
@@ -515,7 +349,7 @@ function ChildQuestionBody({
         />
       </InlinePendingInteractionContext.Provider>
     ),
-    [current.interaction, current.childThreadId, question, onClose],
+    [current.interaction, current.childThreadId, question],
   );
   return (
     <div className="px-3 pb-2 pt-2">
@@ -621,7 +455,8 @@ function ActiveChildThreadsCard({
   isExpanded: boolean;
   onToggle: () => void;
 }) {
-  const focus = useDisclosureFocusHandoff(isExpanded, onToggle);
+  const { triggerRef, collapseRef, onTriggerClick, onCollapseClick } =
+    useDisclosureFocusHandoff(isExpanded, onToggle);
   const cardRef = useRef<HTMLElement>(null);
   const [openQuestion, setOpenQuestion] = useState<{
     interactionId: string;
@@ -729,9 +564,9 @@ function ActiveChildThreadsCard({
     (
       backButtonRef.current ??
       titleLinkRef.current ??
-      focus.triggerRef.current
+      triggerRef.current
     )?.focus();
-  }, [currentInteractionId, pendingInteractions, focus.triggerRef]);
+  }, [currentInteractionId, pendingInteractions, triggerRef]);
   const newestQuestionTitle = useThreadTitleDisplayText(
     pendingInteractions[0]?.childTitle ?? "",
   );
@@ -740,9 +575,8 @@ function ActiveChildThreadsCard({
   }
   const closeQuestionOnEscape = (event: KeyboardEvent<HTMLElement>) => {
     if (
-      event.key !== "Escape" ||
+      !isNonImeKey(event, "Escape") ||
       event.defaultPrevented ||
-      event.nativeEvent.isComposing ||
       !currentQuestion
     ) {
       return;
@@ -771,7 +605,7 @@ function ActiveChildThreadsCard({
       closeQuestion(currentQuestion.childThreadId);
     }
   };
-  const showBackHeader = currentQuestion !== undefined && items.length > 1;
+  const showBackHeader = currentQuestion !== undefined;
   const needsInput = items.some((item) => item.hasPendingInteraction);
   return (
     <PromptStackCard
@@ -789,7 +623,7 @@ function ActiveChildThreadsCard({
         />
       ) : (
         <button
-          ref={focus.triggerRef}
+          ref={triggerRef}
           type="button"
           id={SECTION_IDS.childThreads.toggle}
           aria-expanded={isExpanded}
@@ -799,7 +633,7 @@ function ActiveChildThreadsCard({
               ? `${items.length} active ${childThreadNoun(items.length)}, needs input: ${newestQuestionTitle}: ${collapsedQuestion.text}`
               : `${items.length} active ${childThreadNoun(items.length)}`
           }
-          onClick={focus.onTriggerClick}
+          onClick={onTriggerClick}
           className={activityRowClass(
             "active",
             cn(
@@ -849,7 +683,6 @@ function ActiveChildThreadsCard({
                   pendingInteractions.length,
               )
             }
-            onClose={closeQuestion}
           />
         ) : (
           <ChildThreadsBody
@@ -867,67 +700,15 @@ function ActiveChildThreadsCard({
         )}
         {currentQuestion ? null : (
           <PromptStackCollapseRow
-            buttonRef={focus.collapseRef}
+            buttonRef={collapseRef}
             className="rounded-none"
             controlsId={SECTION_IDS.childThreads.body}
             label={`Collapse ${items.length} ${childThreadNoun(items.length)}`}
-            onCollapse={focus.onCollapseClick}
+            onCollapse={onCollapseClick}
           />
         )}
       </AnimatedBody>
     </PromptStackCard>
-  );
-}
-
-type DisclosureFocusHandoff = ReturnType<typeof useDisclosureFocusHandoff>;
-
-interface CoreThreadContextValue extends CoreThreadContext {
-  parentFocus: DisclosureFocusHandoff;
-}
-
-const CoreThreadContextContext = createContext<CoreThreadContextValue | null>(
-  null,
-);
-
-function useCoreThreadContext(): CoreThreadContextValue {
-  const value = useContext(CoreThreadContextContext);
-  if (value === null) {
-    throw new Error("Core thread context segments render inside the banner");
-  }
-  return value;
-}
-
-function ParentThreadSummary({
-  segments,
-  isExpanded,
-}: ExperimentalThreadContextSegmentProps) {
-  const { parentThread, parentFocus } = useCoreThreadContext();
-  if (parentThread === null) return null;
-  return segments.length === 1 ? (
-    <ParentThreadInlineSegment section={parentThread} />
-  ) : (
-    <ParentThreadSectionToggle
-      section={parentThread}
-      buttonRef={parentFocus.triggerRef}
-      isExpanded={isExpanded}
-      onToggle={parentFocus.onTriggerClick}
-    />
-  );
-}
-
-function ParentThreadDetails({
-  segments,
-  isExpanded,
-}: ExperimentalThreadContextSegmentProps) {
-  const { parentThread, parentFocus } = useCoreThreadContext();
-  if (parentThread === null || segments.length === 1) return null;
-  return (
-    <ParentThreadSectionBody
-      section={parentThread}
-      isExpanded={isExpanded}
-      collapseRef={parentFocus.collapseRef}
-      onCollapse={parentFocus.onCollapseClick}
-    />
   );
 }
 
@@ -952,48 +733,18 @@ export function ThreadChildThreadsBanner({
   );
 }
 
-const SEGMENT_GROUPS = experimental_THREAD_CONTEXT_SEGMENT_GROUPS;
-
-const coreThreadContextSegments: readonly CoreThreadContextSegment[] =
-  collectPluginAppRegistrations(
-    definePluginApp((app) => {
-      app.slots.experimental_threadContextSegment({
-        id: "parent-thread",
-        title: "Parent thread",
-        group: SEGMENT_GROUPS.thread,
-        order: 10,
-        summary: ParentThreadSummary,
-        details: ParentThreadDetails,
-        useVisible: () => {
-          const { parentThread } = useCoreThreadContext();
-          const kind = useThreadContextKind();
-          return parentThread !== null && kind === "banner";
-        },
-      });
-    }),
-  ).threadContextSegments.map((slot) => ({
-    ...slot,
-    pluginId: CORE_THREAD_CONTEXT_OWNER,
-  }));
-
-function coreSlot(id: string): CoreThreadContextSegment {
-  const slot = coreThreadContextSegments.find(
-    (candidate) => candidate.id === id,
-  );
-  if (slot === undefined) throw new Error(`Missing core segment ${id}`);
-  return slot;
+const PARENT_THREAD_SLOT = CORE_THREAD_CONTEXT_ITEMS.find(
+  (slot) => slot.id === "parent-thread",
+);
+if (PARENT_THREAD_SLOT === undefined) {
+  throw new Error("Missing core segment parent-thread");
 }
-
-const PARENT_THREAD_SLOT = coreSlot("parent-thread");
-const PARENT_THREAD_ENTRY: ThreadContextSegmentEntry = {
-  owner: "core",
-  slot: PARENT_THREAD_SLOT,
-};
+const READ_ONLY_CANDIDATES = [PARENT_THREAD_SLOT];
 const PARENT_THREAD_KEY = threadContextSegmentKey(PARENT_THREAD_SLOT);
-const STATUS_KEY = `${CORE_THREAD_CONTEXT_OWNER}/status`;
+const STATUS_KEY = `${CORE_PLUGIN_ID}/status`;
 const READ_ONLY_SEGMENTS = [
-  { key: PARENT_THREAD_KEY, pluginId: CORE_THREAD_CONTEXT_OWNER },
-  { key: STATUS_KEY, pluginId: CORE_THREAD_CONTEXT_OWNER },
+  { key: PARENT_THREAD_KEY, pluginId: CORE_PLUGIN_ID },
+  { key: STATUS_KEY, pluginId: CORE_PLUGIN_ID },
 ];
 
 interface ReadOnlyContextBannerProps {
@@ -1001,7 +752,6 @@ interface ReadOnlyContextBannerProps {
   iconName: IconName;
   statusLabel: string;
   description: string | null;
-  hasParentThread: boolean;
   statusAction: ReactNode;
   expandedSegment: string | null;
   onToggleSegment: (key: string) => void;
@@ -1012,11 +762,19 @@ function ReadOnlyContextBanner({
   iconName,
   statusLabel,
   description,
-  hasParentThread,
   statusAction,
   expandedSegment,
   onToggleSegment,
 }: ReadOnlyContextBannerProps) {
+  const { slots: visibleSlots, observers } = useVisibleThreadContextSegments(
+    input,
+    READ_ONLY_CANDIDATES,
+  );
+  const parentSlot = visibleSlots[0] ?? null;
+  const disclosure = useThreadContextSegmentDisclosure(
+    expandedSegment,
+    onToggleSegment,
+  );
   const isStatusExpanded =
     expandedSegment === STATUS_KEY && description !== null;
   const statusFocus = useDisclosureFocusHandoff(isStatusExpanded, () =>
@@ -1025,79 +783,81 @@ function ReadOnlyContextBanner({
   const statusIcon = (
     <Icon name={iconName} className="size-3.5 shrink-0" aria-hidden="true" />
   );
-  const showStatusAction = statusAction !== null && !hasParentThread;
+  const showStatusAction = statusAction !== null && parentSlot === null;
   const parentSegment = (part: ThreadContextSegmentPart) =>
-    hasParentThread ? (
+    parentSlot !== null ? (
       <ThreadContextSegmentMount
-        entry={PARENT_THREAD_ENTRY}
+        slot={parentSlot}
         {...input}
         part={part}
         segments={READ_ONLY_SEGMENTS}
-        isExpanded={expandedSegment === PARENT_THREAD_KEY}
-        onToggle={() => onToggleSegment(PARENT_THREAD_KEY)}
+        {...disclosure(PARENT_THREAD_KEY)}
       />
     ) : null;
   return (
-    <PromptStackCard
-      ariaLabel="Thread history"
-      className="overflow-hidden"
-      style={{ minHeight: PROMPT_STACK_CARD_ROW_HEIGHT }}
-    >
-      <div
-        className={cn(
-          "flex items-center gap-0.5 text-xs text-muted-foreground",
-          PROMPT_STACK_INLAY_INSET_CLASS,
-        )}
+    <>
+      {observers}
+      <PromptStackCard
+        ariaLabel="Thread history"
+        className="overflow-hidden"
+        style={{ minHeight: PROMPT_STACK_CARD_ROW_HEIGHT }}
       >
-        {parentSegment("summary")}
-        {description === null ? (
-          <div
-            className={cn(
-              "flex min-w-0 items-center gap-1.5 text-xs",
-              PROMPT_STACK_INLAY_SEGMENT_CLASS,
-            )}
-            role="status"
-            aria-label={statusLabel}
-          >
-            {statusIcon}
-            <span className="min-w-0 truncate" aria-hidden="true">
-              {statusLabel}
-            </span>
-          </div>
-        ) : (
-          <SectionToggleButton
-            buttonRef={statusFocus.triggerRef}
-            fillRow
-            id={SECTION_IDS.status.toggle}
-            controlsId={SECTION_IDS.status.body}
-            icon={statusIcon}
-            label={statusLabel}
-            hideLabelInCompact={false}
-            isExpanded={isStatusExpanded}
-            onToggle={statusFocus.onTriggerClick}
-          />
-        )}
-        {showStatusAction ? (
-          <BannerActionSlot>{statusAction}</BannerActionSlot>
-        ) : null}
-      </div>
-      {description === null ? null : (
-        <AnimatedDisclosureBody
-          collapsedBorder="reserve"
-          id={SECTION_IDS.status.body}
-          labelledBy={SECTION_IDS.status.toggle}
-          isExpanded={isStatusExpanded}
-          collapseLabel={`Collapse ${statusLabel.toLowerCase()}`}
-          collapseRef={statusFocus.collapseRef}
-          onCollapse={statusFocus.onCollapseClick}
+        <div
+          className={cn(
+            "flex items-center gap-0.5 text-xs text-muted-foreground",
+            PROMPT_STACK_INLAY_INSET_CLASS,
+          )}
         >
-          <p className="px-3 pb-2 pt-1.5 text-xs leading-relaxed text-muted-foreground">
-            {description}
-          </p>
-        </AnimatedDisclosureBody>
-      )}
-      {parentSegment("details")}
-    </PromptStackCard>
+          {parentSegment("summary")}
+          {description === null ? (
+            <div
+              className={cn(
+                "flex min-w-0 items-center gap-1.5 text-xs",
+                PROMPT_STACK_INLAY_SEGMENT_CLASS,
+              )}
+              role="status"
+              aria-label={statusLabel}
+            >
+              {statusIcon}
+              <span className="min-w-0 truncate" aria-hidden="true">
+                {statusLabel}
+              </span>
+            </div>
+          ) : (
+            <SectionToggleButton
+              buttonRef={statusFocus.triggerRef}
+              fillRow
+              id={SECTION_IDS.status.toggle}
+              controlsId={SECTION_IDS.status.body}
+              icon={statusIcon}
+              label={statusLabel}
+              hideLabelInCompact={false}
+              isExpanded={isStatusExpanded}
+              onToggle={statusFocus.onTriggerClick}
+            />
+          )}
+          {showStatusAction ? (
+            <BannerActionSlot>{statusAction}</BannerActionSlot>
+          ) : null}
+        </div>
+        {description === null ? null : (
+          <AnimatedDisclosureBody
+            collapsedBorder="reserve"
+            id={SECTION_IDS.status.body}
+            labelledBy={SECTION_IDS.status.toggle}
+            isExpanded={isStatusExpanded}
+            collapseLabel={`Collapse ${statusLabel.toLowerCase()}`}
+            collapseRef={statusFocus.collapseRef}
+            onCollapse={statusFocus.onCollapseClick}
+          >
+            <p className="px-3 pb-2 pt-1.5 text-xs leading-relaxed text-muted-foreground">
+              {description}
+            </p>
+          </AnimatedDisclosureBody>
+        )}
+        {parentSegment("details")}
+      </PromptStackCard>
+    </>
   );
 }
 
@@ -1110,35 +870,38 @@ function WritableContextBanner({
   expandedSegment: string | null;
   onToggleSegment: (key: string) => void;
 }) {
-  const { entries, observers } = useThreadContextSegments(
+  const { slots, observers } = useThreadContextSegments(
     input,
-    coreThreadContextSegments,
+    CORE_THREAD_CONTEXT_ITEMS,
   );
-  const segments = entries.map(({ slot }) => ({
+  const disclosure = useThreadContextSegmentDisclosure(
+    expandedSegment,
+    onToggleSegment,
+  );
+  const segments = slots.map((slot) => ({
     key: threadContextSegmentKey(slot),
     pluginId: slot.pluginId,
   }));
   const mount = (
-    entry: ThreadContextSegmentEntry,
+    slot: ThreadContextBannerSlot,
     part: ThreadContextSegmentPart,
   ) => {
-    const key = threadContextSegmentKey(entry.slot);
+    const key = threadContextSegmentKey(slot);
     return (
       <ThreadContextSegmentMount
-        key={threadContextSegmentMountKey(entry, input.threadId, part)}
-        entry={entry}
+        key={threadContextSegmentMountKey(slot, input.threadId, part)}
+        slot={slot}
         part={part}
         {...input}
         segments={segments}
-        isExpanded={expandedSegment === key}
-        onToggle={() => onToggleSegment(key)}
+        {...disclosure(key)}
       />
     );
   };
   return (
     <>
       {observers}
-      {entries.length > 0 ? (
+      {slots.length > 0 ? (
         <PromptStackCard
           ariaLabel="Thread context before sending"
           className="overflow-hidden"
@@ -1150,10 +913,10 @@ function WritableContextBanner({
               PROMPT_STACK_INLAY_INSET_CLASS,
             )}
           >
-            {entries.map((entry) => mount(entry, "summary"))}
-            {entries.map((entry) => mount(entry, "action"))}
+            {slots.map((slot) => mount(slot, "summary"))}
+            {slots.map((slot) => mount(slot, "action"))}
           </div>
-          {entries.map((entry) => mount(entry, "details"))}
+          {slots.map((slot) => mount(slot, "details"))}
         </PromptStackCard>
       ) : null}
     </>
@@ -1162,7 +925,6 @@ function WritableContextBanner({
 
 export function ThreadPromptContextBanner({
   input,
-  core,
   archivedSection,
   environmentGoneSection,
   expandedSegment,
@@ -1170,18 +932,12 @@ export function ThreadPromptContextBanner({
 }: ThreadPromptContextBannerProps) {
   const isReadOnly =
     archivedSection !== null || environmentGoneSection !== null;
-  const parentFocus = useDisclosureFocusHandoff(
-    expandedSegment === PARENT_THREAD_KEY,
-    () => onToggleSegment(PARENT_THREAD_KEY),
-  );
-  const context: CoreThreadContextValue = { ...core, parentFocus };
   if (isReadOnly) {
     const environmentGoneCopy = environmentGoneSection
       ? ENVIRONMENT_GONE_STATUS_COPY[environmentGoneSection.status]
       : null;
     return (
-      <CoreThreadContextContext.Provider value={context}>
-        <ReadOnlyContextBanner
+      <ReadOnlyContextBanner
           input={input}
           iconName={environmentGoneSection ? "CircleX" : "Archive"}
           statusLabel={
@@ -1205,20 +961,16 @@ export function ThreadPromptContextBanner({
               />
             ) : null
           }
-          hasParentThread={core.parentThread !== null}
           expandedSegment={expandedSegment}
           onToggleSegment={onToggleSegment}
         />
-      </CoreThreadContextContext.Provider>
     );
   }
   return (
-    <CoreThreadContextContext.Provider value={context}>
-      <WritableContextBanner
-        input={input}
-        expandedSegment={expandedSegment}
-        onToggleSegment={onToggleSegment}
-      />
-    </CoreThreadContextContext.Provider>
+    <WritableContextBanner
+      input={input}
+      expandedSegment={expandedSegment}
+      onToggleSegment={onToggleSegment}
+    />
   );
 }

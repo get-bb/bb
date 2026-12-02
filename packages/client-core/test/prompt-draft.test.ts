@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { PromptMentionResource } from "@bb/domain";
 import {
-  appendQuoteAndAttachmentsToDraft,
-  appendQuoteToDraftText,
   emptyPromptDraftState,
   isPromptDraftEmpty,
   getProjectStoredPromptAttachmentPaths,
+  mergeUnsentPromptDraft,
   parsePromptDraftStorage,
   promptDraftToInput,
   promptInputToDraft,
@@ -189,7 +188,11 @@ describe("prompt draft helpers", () => {
         { start: 30, end: 48, resource: removed },
       ],
       attachments: [
-        { type: "localFile", path: "Pasted-text-1.txt", name: "Pasted text.txt" },
+        {
+          type: "localFile",
+          path: "Pasted-text-1.txt",
+          name: "Pasted text.txt",
+        },
       ],
     });
 
@@ -296,126 +299,64 @@ describe("prompt draft helpers", () => {
   });
 });
 
-describe("appendQuoteToDraftText", () => {
-  it("appends a one-line quote to an empty draft with a trailing newline", () => {
-    const next = appendQuoteToDraftText(
-      emptyPromptDraftState(),
-      "  hello world  ",
-    );
-    expect(next.text).toBe("> hello world\n");
-  });
+describe("mergeUnsentPromptDraft", () => {
+  const threadMention = {
+    start: 0,
+    end: 5,
+    resource: { kind: "thread" as const, threadId: "thr_a", label: "a.ts" },
+  };
+  const spec = {
+    type: "localFile" as const,
+    path: "uploads/spec.md",
+    name: "spec.md",
+  };
+  const log = {
+    type: "localFile" as const,
+    path: "uploads/log.txt",
+    name: "log.txt",
+  };
 
-  it("prefixes each line of a multi-line quote and prefixes blank lines as `>`", () => {
-    const next = appendQuoteToDraftText(
-      emptyPromptDraftState(),
-      "para one\n\npara two",
-    );
-    expect(next.text).toBe("> para one\n>\n> para two\n");
-  });
-
-  it("appends to existing text separated by a newline", () => {
-    const base = { text: "existing reply", mentions: [], attachments: [] };
-    const next = appendQuoteToDraftText(base, "quoted");
-    expect(next.text).toBe("existing reply\n> quoted\n");
-  });
-
-  it("stacks a second quote below the first, separated by a blank line", () => {
-    const first = appendQuoteToDraftText(emptyPromptDraftState(), "first");
-    expect(appendQuoteToDraftText(first, "second").text).toBe(
-      "> first\n\n> second\n",
+  it("restores the unsent draft into an empty composer", () => {
+    const unsent = { text: "sent", mentions: [], attachments: [spec] };
+    expect(mergeUnsentPromptDraft(unsent, emptyPromptDraftState())).toBe(
+      unsent,
     );
   });
 
-  it("ignores an empty or whitespace-only quote", () => {
-    const base = emptyPromptDraftState();
-    expect(appendQuoteToDraftText(base, "")).toBe(base);
-    expect(appendQuoteToDraftText(base, "   \n  ")).toBe(base);
-  });
-
-  it("leaves existing mention offsets byte-for-byte unchanged (appends to the end)", () => {
-    const resource: PromptMentionResource = {
-      kind: "thread",
-      threadId: "thr_parent",
-      label: "Prompt UX thread",
-    };
-    const text = "Ask @manager now";
-    const start = text.indexOf("@manager");
-    const mention = { start, end: start + "@manager".length, resource };
-    const base = { text, mentions: [mention], attachments: [] };
-
-    const next = appendQuoteToDraftText(base, "context");
-
-    expect(next.mentions).toEqual([mention]);
-    expect(next.text.startsWith(text)).toBe(true);
-  });
-});
-
-describe("appendQuoteAndAttachmentsToDraft", () => {
-  it("appends a quote and merges new attachments", () => {
-    const next = appendQuoteAndAttachmentsToDraft(
-      emptyPromptDraftState(),
-      "review this",
-      [
-        {
-          type: "localImage",
-          path: "uploads/screenshot.png",
-          name: "screenshot.png",
-          sizeBytes: 0,
-        },
-      ],
-    );
-
-    expect(next).toEqual({
-      text: "> review this\n",
-      mentions: [],
-      attachments: [
-        {
-          type: "localImage",
-          path: "uploads/screenshot.png",
-          name: "screenshot.png",
-          sizeBytes: 0,
-        },
-      ],
-    });
-  });
-
-  it("adds attachments even when there is no quote text", () => {
-    const next = appendQuoteAndAttachmentsToDraft(emptyPromptDraftState(), "", [
+  it("puts the unsent draft ahead of newer text and keeps both mention sets aligned", () => {
+    const merged = mergeUnsentPromptDraft(
+      { text: "@a.ts fix it", mentions: [threadMention], attachments: [spec] },
       {
-        type: "localFile",
-        path: "uploads/spec.md",
-        name: "spec.md",
-        sizeBytes: 0,
+        text: "@a.ts then this",
+        mentions: [threadMention],
+        attachments: [log, spec],
       },
-    ]);
+    );
 
-    expect(next).toEqual({
-      text: "",
-      mentions: [],
-      attachments: [
-        {
-          type: "localFile",
-          path: "uploads/spec.md",
-          name: "spec.md",
-          sizeBytes: 0,
-        },
-      ],
+    expect(merged).toEqual({
+      text: "@a.ts fix it\n\n@a.ts then this",
+      mentions: [threadMention, { ...threadMention, start: 14, end: 19 }],
+      attachments: [spec, log],
     });
+    expect(merged.text.slice(14, 19)).toBe("@a.ts");
   });
 
-  it("dedupes attachments by path", () => {
-    const attachment = {
-      type: "localFile" as const,
-      path: "uploads/spec.md",
-      name: "spec.md",
-      sizeBytes: 0,
-    };
-    const base = {
-      text: "",
-      mentions: [],
-      attachments: [attachment],
-    };
+  it("keeps attachment-only drafts without inserting a separator", () => {
+    expect(
+      mergeUnsentPromptDraft(
+        { text: "", mentions: [], attachments: [spec] },
+        { text: "newer", mentions: [], attachments: [] },
+      ),
+    ).toEqual({ text: "newer", mentions: [], attachments: [spec] });
+  });
 
-    expect(appendQuoteAndAttachmentsToDraft(base, "", [attachment])).toBe(base);
+  it("does not duplicate a draft the composer already holds", () => {
+    const current = { text: "same", mentions: [], attachments: [] };
+    expect(
+      mergeUnsentPromptDraft(
+        { text: "same", mentions: [], attachments: [] },
+        current,
+      ),
+    ).toBe(current);
   });
 });

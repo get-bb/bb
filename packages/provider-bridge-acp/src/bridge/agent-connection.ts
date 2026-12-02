@@ -354,19 +354,13 @@ export function createAcpAgentConnection(
   };
 }
 
-function acpClientCapabilities(
-  parameterizedModelPicker: boolean,
-  fsAccess: boolean,
-  elicitation: boolean,
-) {
+function acpClientCapabilities(fsAccess: boolean, elicitation: boolean) {
   return {
     fs: { readTextFile: fsAccess, writeTextFile: fsAccess },
     terminal: false,
     auth: { terminal: true },
+    session: { compaction: {} },
     ...(elicitation ? { elicitation: { form: {} } } : {}),
-    ...(parameterizedModelPicker === true
-      ? { _meta: { parameterizedModelPicker: true } }
-      : {}),
   };
 }
 
@@ -375,11 +369,9 @@ export const ACP_INITIALIZE_TIMEOUT_MS = 60_000;
 export async function requestAcpInitialize(
   connection: AcpAgentConnection,
   {
-    parameterizedModelPicker,
     fsAccess,
     elicitation = false,
   }: {
-    parameterizedModelPicker: boolean;
     fsAccess: boolean;
     elicitation?: boolean;
   },
@@ -389,11 +381,7 @@ export async function requestAcpInitialize(
     params: {
       protocolVersion: ACP_CLIENT_PROTOCOL_VERSION,
       clientInfo: { name: "bb", version: "1.0.0" },
-      clientCapabilities: acpClientCapabilities(
-        parameterizedModelPicker,
-        fsAccess,
-        elicitation,
-      ),
+      clientCapabilities: acpClientCapabilities(fsAccess, elicitation),
     },
     resultSchema: z.unknown(),
     timeoutMs: ACP_INITIALIZE_TIMEOUT_MS,

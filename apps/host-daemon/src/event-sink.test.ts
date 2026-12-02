@@ -6,6 +6,8 @@ import {
   type CreateEventSinkOptions,
   type EventPostResult,
   type EventSink,
+  type EventSinkInput,
+  MAX_EVENTS_PER_POST,
 } from "./event-sink.js";
 import { ServerResponseError } from "./server-client.js";
 
@@ -300,6 +302,72 @@ describe("event sink", () => {
     expect(postEvents).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { status: 400, code: "invalid_request", oversizedEvent: false },
+    { status: 400, code: "invalid_request", oversizedEvent: true },
+    { status: 413, code: null, oversizedEvent: false },
+    { status: 413, code: null, oversizedEvent: true },
+  ])(
+    "drains size-rejected batches in order (status=$status, oversizedEvent=$oversizedEvent)",
+    async ({ status, code, oversizedEvent }) => {
+      let sessionOpen = false;
+      const logger = createLogger();
+      const delivered: EventSinkInput[] = [];
+      const postEvents = vi.fn<CreateEventSinkOptions["postEvents"]>(
+        async (events) => {
+          if (Buffer.byteLength(JSON.stringify(events)) > 1_024) {
+            throw new ServerResponseError({
+              action: "post events",
+              bodyMessage: null,
+              code,
+              retryable: false,
+              status,
+              statusText: status === 413 ? "Content Too Large" : "Bad Request",
+            });
+          }
+          delivered.push(...events);
+          return { acceptedEvents: [], rejectedEvents: [] };
+        },
+      );
+      const sink = createEventSink({
+        isSessionOpen: () => sessionOpen,
+        logger,
+        postEvents,
+      });
+      const queued = ["first", "middle", "last"].map((message) => ({
+        threadId: "thr_delivery",
+        event: {
+          ...systemErrorEvent("thr_delivery"),
+          message: message.padEnd(640, "."),
+        },
+      }));
+
+      try {
+        if (oversizedEvent) {
+          sink.emit({
+            threadId: "thr_delivery",
+            event: {
+              ...systemErrorEvent("thr_delivery"),
+              message: "oversized".repeat(256),
+            },
+          });
+        }
+        for (const envelope of queued) {
+          sink.emit(envelope);
+        }
+        sessionOpen = true;
+        await sink.flush();
+        await sink.flush();
+
+        expect(delivered).toEqual(queued);
+        expect(sink.listUndeliveredThreadIds()).toEqual([]);
+        expect(logger.error).toHaveBeenCalledTimes(oversizedEvent ? 1 : 0);
+      } finally {
+        await sink.dispose();
+      }
+    },
+  );
+
   it("keeps retrying a batch that fails for a retryable reason", async () => {
     const postEvents = vi
       .fn<CreateEventSinkOptions["postEvents"]>()
@@ -389,6 +457,59 @@ describe("event sink", () => {
         sink.emit({ threadId: "thr_1", event: systemErrorEvent("thr_1") });
       }
     }).not.toThrow();
+  });
+
+  it("drains a reconnect backlog in bounded posts and keeps it after a failed post", async () => {
+    let sessionOpen = false;
+    const postEvents = acceptingPostEvents();
+    postEvents.mockRejectedValueOnce(new Error("response lost"));
+    const sink = createEventSink({
+      isSessionOpen: () => sessionOpen,
+      logger: createLogger(),
+      postEvents,
+    });
+    const threadIds = ["thr_1", "thr_2", "thr_3"];
+    const backlog = 150_000;
+    const emitted = new Map(
+      threadIds.map((threadId): [string, string[]] => [threadId, []]),
+    );
+    for (let index = 0; index < backlog; index += 1) {
+      const threadId = threadIds[index % threadIds.length] ?? "thr_1";
+      emitted.get(threadId)?.push(String(index));
+      sink.emit({
+        threadId,
+        event: {
+          type: "item/agentMessage/delta",
+          threadId,
+          providerThreadId: "provider-1",
+          scope: turnScope("turn-1"),
+          itemId: "item-1",
+          delta: String(index),
+        },
+      });
+    }
+
+    sessionOpen = true;
+    await expect(sink.flush()).resolves.toBeUndefined();
+    await sink.flush();
+
+    const posts = postEvents.mock.calls.map(([events]) => events);
+    expect(
+      posts.filter((events) => events.length > MAX_EVENTS_PER_POST),
+    ).toEqual([]);
+    const delivered = posts.slice(1).flat();
+    expect(delivered).toHaveLength(backlog);
+    for (const threadId of threadIds) {
+      const deltas = delivered.flatMap((envelope) =>
+        envelope.threadId === threadId &&
+        envelope.event.type === "item/agentMessage/delta"
+          ? [envelope.event.delta]
+          : [],
+      );
+      expect(deltas).toEqual(emitted.get(threadId));
+    }
+    expect(sink.listUndeliveredThreadIds()).toEqual([]);
+    await sink.dispose();
   });
 });
 

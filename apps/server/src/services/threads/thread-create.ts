@@ -4,7 +4,13 @@ import {
   admitAfterPathClaimsSettle,
   assertEnvironmentPathAvailable,
 } from "../environments/path-admission.js";
-import { markThreadDeleted, getEnvironment, getThread } from "@bb/db";
+import {
+  FORK_HISTORY_COPY_MARK,
+  getEnvironment,
+  getThread,
+  listThreadIdsCopyingForkHistory,
+  markThreadDeleted,
+} from "@bb/db";
 import {
   describeSessionOptionConflict,
   modelSessionOptionConflict,
@@ -30,10 +36,7 @@ import {
 } from "./project-execution-defaults.js";
 import { resolvePromptAttachmentReferences } from "../projects/attachments.js";
 import { projectCheckoutPathOnHost } from "../projects/project-workspace.js";
-import {
-  appendPluginMentionContext,
-  captureUserMessageSentTelemetry,
-} from "./thread-send.js";
+import { appendPluginMentionContext, countMessageSent } from "./thread-send.js";
 import {
   attemptDispatch,
   hostIdForEnvironmentIntent,
@@ -65,13 +68,14 @@ import {
   resolveTelemetryInitiator,
   initiatorTelemetryProperty,
 } from "./telemetry-initiator.js";
-import { deriveForkTitle, deriveTitleFallback } from "./title-generation.js";
 import {
-  FORK_HISTORY_COPY_MARK,
-  listThreadIdsCopyingForkHistory,
-  type ThreadProvisionEnvironmentIntent,
-} from "./thread-startup-store.js";
+  deriveForkTitle,
+  deriveTitleFallback,
+  readTitleInput,
+} from "./title-generation.js";
+import type { ThreadProvisionEnvironmentIntent } from "./thread-startup-store.js";
 import { resolveSystemProviderModels } from "../system/execution-options.js";
+import { createGitCheckoutInspector } from "../environments/provider-availability.js";
 import {
   getEnvironmentProvider,
   listEnvironmentCompositions,
@@ -662,11 +666,6 @@ export async function createThreadFromRequest(
         sourceThreadId,
       })
     : null;
-  if (originKind !== null && sourceThread !== null) {
-    assertValidParentThread(deps, {
-      parentThreadId: sourceThread.id,
-    });
-  }
   if (originKind !== null && sourceThread === null) {
     throw new ApiError(
       400,
@@ -729,7 +728,9 @@ export async function createThreadFromRequest(
     sourceThreadId: _requestedSourceThreadId,
     ...requestRest
   } = requestInput;
+  const inspectGitCheckout = createGitCheckoutInspector(deps);
   const requestedEnvironment = await resolveCreateThreadEnvironment(deps, {
+    inspectGitCheckout,
     parentThread:
       forkSourceEnvironmentId !== undefined
         ? null
@@ -763,7 +764,7 @@ export async function createThreadFromRequest(
     }),
     environment: requestedEnvironment,
     providerId,
-    titleFallback: deriveTitleFallback(requestInput.input),
+    titleFallback: null,
   };
   if (
     request.title === undefined &&
@@ -839,6 +840,7 @@ export async function createThreadFromRequest(
     await resolveThreadEnvironmentPlacement(deps, {
       projectId: request.projectId,
       requestedEnvironment: request.environment,
+      inspectGitCheckout,
     });
   request.input = await resolvePromptAttachmentReferences({
     db: deps.db,
@@ -847,6 +849,12 @@ export async function createThreadFromRequest(
     projectId: request.projectId,
     hostId: hostIdForEnvironmentIntent(deps, environmentIntent),
   });
+  request.titleFallback = deriveTitleFallback(
+    await readTitleInput(deps, {
+      input: request.input,
+      projectId: request.projectId,
+    }),
+  );
 
   const fork = resolveForkPoint(deps, {
     originKind: request.originKind ?? null,
@@ -892,21 +900,13 @@ export async function createThreadFromRequest(
     initiator:
       spawnedByWorkingAgent && initiator === "user" ? "agent" : initiator,
   });
-  deps.telemetry.capture({
+  deps.telemetry.count({
     name: "thread_created",
-    properties: {
-      is_child_thread: parentThread !== null,
-      provider: request.providerId,
-      ...initiatorTelemetryProperty(
-        deps.config.featureFlags,
-        telemetryInitiator,
-      ),
-    },
+    provider: request.providerId,
+    ...initiatorTelemetryProperty(deps.config.featureFlags, telemetryInitiator),
   });
   if (initiator === "user" && request.input.length > 0) {
-    captureUserMessageSentTelemetry(deps, {
-      isChildThread: parentThread !== null,
-      messageSource: "thread_create",
+    countMessageSent(deps, {
       providerId: request.providerId,
       initiator: telemetryInitiator,
     });

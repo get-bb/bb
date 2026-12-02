@@ -154,7 +154,15 @@ describe("plugin slot store structural sharing", () => {
     setPluginSlotRegistrations(
       "actions",
       registrationSet({
-        messageActions: [{ id: "copy", title: "copy", run: () => {} }],
+        messageActions: [
+          {
+            id: "copy",
+            title: "copy",
+            experimental_surfaces: ["thread-view", "embedded-chat"],
+            experimental_placement: "inline",
+            run: () => {},
+          },
+        ],
       }),
     );
     const before = getPluginSlotSnapshot();
@@ -197,7 +205,15 @@ describe("plugin slot store structural sharing", () => {
     setPluginSlotRegistrations(
       "a",
       registrationSet({
-        messageActions: [{ id: "a-copy", title: "a-copy", run: () => {} }],
+        messageActions: [
+          {
+            id: "a-copy",
+            title: "a-copy",
+            experimental_surfaces: ["thread-view", "embedded-chat"],
+            experimental_placement: "inline",
+            run: () => {},
+          },
+        ],
       }),
     );
     setPluginSlotRegistrations(
@@ -228,20 +244,37 @@ describe("plugin slot batches", () => {
     setPluginSlotRegistrations(
       "a",
       registrationSet({
-        messageActions: [{ id: "a", title: "a", run: () => {} }],
+        messageActions: [
+          {
+            id: "a",
+            title: "a",
+            experimental_surfaces: ["thread-view", "embedded-chat"],
+            experimental_placement: "inline",
+            run: () => {},
+          },
+        ],
       }),
     );
     setPluginSlotRegistrations(
       "b",
       registrationSet({
-        messageActions: [{ id: "b", title: "b", run: () => {} }],
+        messageActions: [
+          {
+            id: "b",
+            title: "b",
+            experimental_surfaces: ["thread-view", "embedded-chat"],
+            experimental_placement: "inline",
+            run: () => {},
+          },
+        ],
       }),
     );
     expect(listener).not.toHaveBeenCalled();
-    expect(getPluginSlotSnapshot().messageActions.map((a) => a.id)).toEqual([
-      "a",
-      "b",
-    ]);
+    expect(
+      getPluginSlotSnapshot()
+        .messageActions.filter((action) => action.pluginId !== "bb--core")
+        .map((action) => action.id),
+    ).toEqual(["a", "b"]);
     close();
     expect(listener).toHaveBeenCalledTimes(1);
     close();
@@ -258,7 +291,15 @@ describe("plugin slot batches", () => {
       setPluginSlotRegistrations(
         "fast",
         registrationSet({
-          messageActions: [{ id: "fast", title: "fast", run: () => {} }],
+          messageActions: [
+            {
+              id: "fast",
+              title: "fast",
+              experimental_surfaces: ["thread-view", "embedded-chat"],
+              experimental_placement: "inline",
+              run: () => {},
+            },
+          ],
         }),
       );
       vi.advanceTimersByTime(99);

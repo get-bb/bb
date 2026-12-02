@@ -66,6 +66,7 @@ import {
   evaluatePopupRate,
   isAllowedBrowserUrl,
 } from "./desktop-browser-policy.js";
+import { sliceUtf16Head } from "@bb/text-utils";
 
 const HIDDEN_PAGE_LIMIT = 4;
 const HIDDEN_PAGE_IDLE_MS = 5 * 60_000;
@@ -88,7 +89,7 @@ const RENDERER_RECOVERY_DELAY_MS = 250;
 const RENDERER_RECOVERY_MAX_ATTEMPTS = 2;
 
 function truncate(value: string, max: number): string {
-  return value.length > max ? value.slice(0, max) : value;
+  return sliceUtf16Head(value, max);
 }
 
 function clampPopupDimension(
@@ -187,6 +188,10 @@ interface NativeTabRef extends NativeTabScope {
   threadId: string;
   tabId: string;
   generation: string;
+}
+
+export interface OpenedChildTab extends NativeTabRef {
+  openerTabId: string;
 }
 
 interface BrowserViewEntry {
@@ -292,11 +297,11 @@ interface HostScopedTabArgs {
 }
 
 interface CreateEntryArgs {
+  view?: WebContentsView;
   desiredBounds: BbDesktopBrowserViewBounds;
   hostWindow: DesktopBrowserHostWindow;
   tabId: string;
   threadId: string;
-  backgroundThrottling: boolean;
 }
 
 interface HostWindowViewportBoundsArgs {
@@ -331,7 +336,9 @@ export interface DesktopBrowserViewManager {
     hostWebContentsId: number;
     threadId: string;
   }): Array<{ tabId: string; webContents: WebContents }>;
-  subscribeAutomationTabs(listener: () => void): () => void;
+  subscribeAutomationTabs(
+    listener: (opened?: OpenedChildTab) => void,
+  ): () => void;
   setAutomationControlled(webContents: WebContents, controlled: boolean): void;
   setTabLeased(ref: NativeTabRef, leased: boolean): void;
   session(): Session;
@@ -508,7 +515,7 @@ export function createDesktopBrowserViewManager(
   >();
   let serverOrigin: string | null = null;
   let parkingWindow: BaseWindow | null = null;
-  const automationTabListeners = new Set<() => void>();
+  const automationTabListeners = new Set<(opened?: OpenedChildTab) => void>();
   const popupWindows = new Set<BrowserWindow>();
   const resizingHostIds = new Set<number>();
   let hardenedSession: Session | null = null;
@@ -633,7 +640,6 @@ export function createDesktopBrowserViewManager(
       hostWindow: cold.hostWindow,
       tabId: cold.state.tabId,
       threadId: cold.threadId,
-      backgroundThrottling: !cold.agentOwned,
     });
     entry.agentOwned = cold.agentOwned;
     entry.generation = cold.generation;
@@ -666,9 +672,9 @@ export function createDesktopBrowserViewManager(
     }
   }
 
-  function notifyAutomationTabs(): void {
+  function notifyAutomationTabs(opened?: OpenedChildTab): void {
     for (const listener of automationTabListeners) {
-      listener();
+      listener(opened);
     }
   }
 
@@ -1102,6 +1108,48 @@ export function createDesktopBrowserViewManager(
             createPopupWindow(options, details.url, entry),
         };
       }
+      if (
+        details.disposition === "foreground-tab" &&
+        (entry.agentOwned || leasedPages.has(webContents))
+      ) {
+        return {
+          action: "allow",
+          overrideBrowserWindowOptions: { webPreferences: tabWebPreferences() },
+          createWindow: (options: PopupCreateWindowOptions) => {
+            const view = createTabView(options.webContents);
+            if (
+              entries.get(key) !== entry ||
+              hostWindow.isDestroyed() ||
+              hostWindow.webContents.isDestroyed()
+            ) {
+              queueMicrotask(() => {
+                if (!view.webContents.isDestroyed()) view.webContents.close();
+              });
+              return view.webContents;
+            }
+            const childId = `browser:${randomUUID()}:none`;
+            const child = createEntry({
+              hostWindow,
+              threadId: entry.threadId,
+              tabId: childId,
+              desiredBounds: entry.desiredBounds,
+              view,
+            });
+            child.agentOwned = entry.agentOwned;
+            applyEntryDesiredBounds(child, hostWindow);
+            applyEntryVisibility(child, hostWindow);
+            if (!options.webContents) loadBrowserUrl(child, details.url);
+            notifyAutomationTabs({
+              hostWebContentsId: hostWindow.webContents.id,
+              threadId: entry.threadId,
+              tabId: childId,
+              generation: child.generation,
+              openerTabId: tabId,
+            });
+            return child.webContents;
+          },
+        };
+      }
       send(hostWindow, BB_DESKTOP_BROWSER_OPEN_TAB_CHANNEL, {
         url: details.url,
       });
@@ -1279,15 +1327,24 @@ export function createDesktopBrowserViewManager(
     );
   }
 
+  function tabWebPreferences(): WebPreferences {
+    return {
+      ...hardenedWebPreferences(),
+      backgroundThrottling: true,
+      ...(pagePreloadPath === null ? {} : { preload: pagePreloadPath }),
+    };
+  }
+
+  function createTabView(webContents?: WebContents): WebContentsView {
+    return new WebContentsView({
+      webPreferences: tabWebPreferences(),
+      ...(webContents ? { webContents } : {}),
+    });
+  }
+
   function createEntry(args: CreateEntryArgs): BrowserViewEntry {
     ensureHardenedSession();
-    const view = new WebContentsView({
-      webPreferences: {
-        ...hardenedWebPreferences(),
-        backgroundThrottling: args.backgroundThrottling,
-        ...(pagePreloadPath === null ? {} : { preload: pagePreloadPath }),
-      },
-    });
+    const view = args.view ?? createTabView();
     const entry: BrowserViewEntry = {
       registry: entries,
       view,
@@ -1582,7 +1639,6 @@ export function createDesktopBrowserViewManager(
       const entry = createEntry({
         ...request,
         desiredBounds: { x: 0, y: 0, ...request.viewport },
-        backgroundThrottling: false,
       });
       entry.agentOwned = true;
       applyEntryDesiredBounds(entry, request.hostWindow);
@@ -1724,7 +1780,6 @@ export function createDesktopBrowserViewManager(
           hostWindow,
           tabId: request.tabId,
           threadId: request.threadId,
-          backgroundThrottling: true,
         });
       setEntryDesiredBounds({ bounds: request.bounds, entry, hostWindow });
       setEntryVisible(entry, request.visible);

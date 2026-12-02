@@ -13,6 +13,7 @@ import {
   type PendingInteractionGrantedPermissionProfile,
   type PendingInteractionRequestedPermissionProfile,
   type ProviderInteractionOutcome,
+  type UnansweredInteractionCause,
   type UserQuestionInteractionOutcome,
   type UserQuestionPendingInteractionPayload,
 } from "@get-bb/plugin-sdk/provider-bridge";
@@ -23,13 +24,12 @@ import type { FileChangeRequestApprovalResponse } from "./generated/codex-app-se
 import type { PermissionsRequestApprovalResponse } from "./generated/codex-app-server/schema/v2/PermissionsRequestApprovalResponse.js";
 import {
   CODEX_MCP_ELICITATION_CANCEL_RESPONSE,
-  CODEX_MCP_ELICITATION_KIND,
   normalizeCodexMcpElicitation,
-  codexMcpElicitationSchema,
-  codexMcpElicitationResponseSchema,
+  parseCodexMcpElicitation,
   buildCodexMcpElicitationResponse,
   type CodexNativeMcpElicitationResponse,
 } from "./mcp-elicitation.js";
+import { CODEX_MCP_ELICITATION_KIND } from "./mcp-elicitation-permission.js";
 import { codexMcpElicitationTitle } from "./mcp-elicitation-title.js";
 import {
   codexCommandExecutionRequestApprovalParamsSchema,
@@ -44,7 +44,7 @@ import type {
   CodexSimpleCommandApprovalDecision,
 } from "./schemas.js";
 
-type CodexInteractiveResponse =
+export type CodexInteractiveResponse =
   | CommandExecutionRequestApprovalResponse
   | FileChangeRequestApprovalResponse
   | PermissionsRequestApprovalResponse
@@ -170,14 +170,37 @@ function buildCodexUserQuestionResponse(args: UserQuestionInteractionOutcome): {
   return { answers };
 }
 
+export const CODEX_QUESTION_REQUEST_METHODS = [
+  "mcpServer/elicitation/request",
+  "item/commandExecution/requestApproval",
+  "item/fileChange/requestApproval",
+  "item/permissions/requestApproval",
+  "item/tool/requestUserInput",
+] as const;
+
+type CodexQuestionRequestMethod =
+  (typeof CODEX_QUESTION_REQUEST_METHODS)[number];
+
+export function isCodexQuestionRequestMethod(
+  method: string,
+): method is CodexQuestionRequestMethod {
+  return CODEX_QUESTION_REQUEST_METHODS.some(
+    (questionMethod) => questionMethod === method,
+  );
+}
+
 export function decodeCodexInteractiveRequest(
   request: ProviderInboundRequest,
 ): DecodedInteractiveRequest | null {
   if (typeof request.id !== "string" && typeof request.id !== "number") {
     return null;
   }
+  const method = request.method;
+  if (!isCodexQuestionRequestMethod(method)) {
+    return null;
+  }
 
-  switch (request.method) {
+  switch (method) {
     case "mcpServer/elicitation/request": {
       try {
         const { threadId, turnId, elicitation } = normalizeCodexMcpElicitation(
@@ -331,8 +354,6 @@ export function decodeCodexInteractiveRequest(
         payload: buildCodexUserQuestionPayload(parsed.data),
       };
     }
-    default:
-      return null;
   }
 }
 
@@ -340,26 +361,63 @@ const requestAnswerResolutionSchema = z.object({
   kind: z.literal("request_answer"),
 });
 
+export type CodexInteractiveResult =
+  | { kind: "answered"; response: CodexInteractiveResponse }
+  | {
+      kind: "unanswered";
+      cause: UnansweredInteractionCause;
+      response: CodexInteractiveResponse | null;
+    };
+
 export function buildCodexInteractiveResult(
   payload: DecodedInteractiveRequest["payload"],
   runtimeResult: PromiseSettledResult<unknown>,
-): CodexInteractiveResponse {
+): CodexInteractiveResult {
+  const response =
+    payload.kind === CODEX_MCP_ELICITATION_KIND
+      ? CODEX_MCP_ELICITATION_CANCEL_RESPONSE
+      : null;
+  if (runtimeResult.status === "rejected") {
+    return {
+      kind: "unanswered",
+      cause: {
+        kind: "runtime-error",
+        message:
+          runtimeResult.reason instanceof Error
+            ? runtimeResult.reason.message
+            : String(runtimeResult.reason),
+      },
+      response,
+    };
+  }
+  const outcome = providerInteractionOutcomeSchema.safeParse({
+    payload,
+    resolution: runtimeResult.value,
+  });
   if (
-    payload.kind === CODEX_MCP_ELICITATION_KIND &&
-    (runtimeResult.status === "rejected" ||
+    !outcome.success ||
+    (payload.kind === CODEX_MCP_ELICITATION_KIND &&
       !requestAnswerResolutionSchema.safeParse(runtimeResult.value).success)
   ) {
-    return CODEX_MCP_ELICITATION_CANCEL_RESPONSE;
+    return {
+      kind: "unanswered",
+      cause: { kind: "unreadable-resolution" },
+      response,
+    };
   }
-  if (runtimeResult.status === "rejected") {
-    throw runtimeResult.reason;
+  try {
+    return {
+      kind: "answered",
+      response: buildCodexInteractiveResponse(outcome.data),
+    };
+  } catch (error) {
+    if (!(error instanceof ProviderResponseEncodeError)) throw error;
+    return {
+      kind: "unanswered",
+      cause: { kind: "unmappable-answer", detail: error.message },
+      response: null,
+    };
   }
-  return buildCodexInteractiveResponse(
-    providerInteractionOutcomeSchema.parse({
-      payload,
-      resolution: runtimeResult.value,
-    }),
-  );
 }
 
 export function buildCodexInteractiveResponse(
@@ -383,11 +441,10 @@ export function buildCodexInteractiveResponse(
       return CODEX_MCP_ELICITATION_CANCEL_RESPONSE;
     }
     try {
-      const elicitation = codexMcpElicitationSchema.parse(args.payload.data);
-      const response = codexMcpElicitationResponseSchema.parse(
+      return buildCodexMcpElicitationResponse(
+        parseCodexMcpElicitation(args.payload.data),
         args.resolution.value,
       );
-      return buildCodexMcpElicitationResponse(elicitation, response);
     } catch (error) {
       throw new ProviderResponseEncodeError(
         `Invalid Codex MCP elicitation response: ${error instanceof Error ? error.message : String(error)}`,

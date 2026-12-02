@@ -1,5 +1,6 @@
 import type { AcpAgentDefinition } from "./agents.js";
-import { resolveCursorNativeRoots } from "./native-roots/cursor.js";
+import { resolveAntigravityNativeRoots } from "./native-roots/antigravity.js";
+import { resolveFxNativeRoots } from "./native-roots/fx.js";
 import { resolveGrokNativeRoots } from "./native-roots/grok.js";
 import { resolveHermesNativeRoots } from "./native-roots/hermes.js";
 import { resolveOmpNativeRoots } from "./native-roots/omp.js";
@@ -34,56 +35,6 @@ function ancestorRoots(entries: readonly RootEntry[]) {
 }
 
 export const KNOWN_ACP_AGENTS: readonly AcpAgentDefinition[] = [
-  {
-    id: "acp-cursor",
-    displayName: "Cursor",
-    icon: declaredIcon("cursor"),
-    iconTint: { light: "#111827", dark: "#F5F5F5" },
-    signInCommand: "cursor-agent login",
-    guidedSignIn: true,
-    installUrl: "https://cursor.com/docs/cli/installation",
-    dialect: "cursor",
-    providerUsage: true,
-    providerInstallation: true,
-    parameterizedModelPicker: true,
-    primaryModels: [
-      "default",
-      "grok-4.6",
-      "gpt-5.6-sol",
-      "claude-opus-5",
-      "claude-fable-5",
-      "composer-2.5",
-    ],
-    reasoningProbePriorityModelIds: ["grok-4.6", "grok-4.5"],
-    fork: "none",
-    launch: {
-      displayName: "Cursor",
-      command: "cursor-agent",
-      args: ["acp"],
-      env: {},
-      modelCli: {
-        listArgs: ["--list-models"],
-        primaryModels: [],
-      },
-      nativeSkillRoots: {
-        user: recursiveRoots([
-          ".cursor/skills",
-          ".agents/skills",
-          CLAUDE_SKILLS_ROOT,
-          ".codex/skills",
-        ]),
-        project: ancestorRoots(
-          recursiveRoots([
-            ".cursor/skills",
-            ".agents/skills",
-            CLAUDE_SKILLS_ROOT,
-            ".codex/skills",
-          ]),
-        ),
-      },
-    },
-    nativeRootsResolver: resolveCursorNativeRoots,
-  },
   {
     id: "acp-opencode",
     displayName: "opencode",
@@ -150,14 +101,16 @@ export const KNOWN_ACP_AGENTS: readonly AcpAgentDefinition[] = [
   {
     id: "acp-grok",
     displayName: "Grok Build",
-    icon: declaredIcon("grok"),
+    icon: declaredIcon("grok-build"),
+    iconTint: { light: "#111827", dark: "#F5F5F5" },
     signInCommand: "grok login",
-    installUrl: "https://docs.x.ai/docs/grok-build",
-    visibility: "installed",
+    installUrl: "https://grok.com/product/build",
     dialect: "grok",
+    providerUsage: true,
+    providerInstallation: true,
     supportsManualCompaction: true,
+    reasoningLevels: ["none", "low", "medium", "high", "xhigh", "max"],
     fork: "none",
-    reasoningProbePriorityModelIds: ["grok-4.6", "grok-4.5"],
     launch: {
       displayName: "Grok Build",
       command: "grok",
@@ -198,6 +151,77 @@ export const KNOWN_ACP_AGENTS: readonly AcpAgentDefinition[] = [
       },
     },
     nativeRootsResolver: resolveHermesNativeRoots,
+  },
+  {
+    id: "acp-antigravity",
+    displayName: "Antigravity",
+    icon: declaredIcon("registry-antigravity-acp"),
+    signInCommand: "agy acp --login",
+    installUrl: "https://antigravity.google/docs/cli",
+    visibility: "installed",
+    dialect: "antigravity",
+    supportsManualCompaction: true,
+    fork: "none",
+    reasoningLevels: ["low", "medium", "high", "xhigh"],
+    launch: {
+      displayName: "Antigravity",
+      command: "agy",
+      args: ["acp"],
+      env: {},
+      permissionCli: {
+        full: ["--dangerously-skip-permissions"],
+        insertAfterArgs: 1,
+      },
+      nativeSkillRoots: {
+        user: plainRoots([
+          ".gemini/config/skills",
+          ".gemini/skills",
+          ".agents/skills",
+        ]),
+        project: ancestorRoots([".agents/skills", ".agent/skills"]),
+      },
+    },
+    nativeRootsResolver: resolveAntigravityNativeRoots,
+  },
+  {
+    id: "acp-fx",
+    displayName: "fx",
+    icon: declaredIcon("fx"),
+    signInCommand: "fx login",
+    installUrl: "https://fx.sh/docs",
+    visibility: "installed",
+    dialect: "fx",
+    fork: "none",
+    reasoningLevels: ["none", "low", "medium", "high", "xhigh", "max"],
+    launch: {
+      displayName: "fx",
+      command: "fx",
+      args: ["acp"],
+      env: {},
+      permissionCli: {
+        full: ["--full-access"],
+        insertAfterArgs: 1,
+      },
+      nativeSkillRoots: {
+        user: plainRoots([
+          ".agents/skills",
+          ".claude/skills",
+          ".claw/skills",
+          ".codex/skills",
+          ".config/opencode/skills",
+        ]),
+        project: ancestorRoots([
+          ".fx/skills",
+          "skills",
+          ".agents/skills",
+          ".claude/skills",
+          ".claw/skills",
+          ".codex/skills",
+          ".opencode/skills",
+        ]),
+      },
+    },
+    nativeRootsResolver: resolveFxNativeRoots,
   },
 ];
 

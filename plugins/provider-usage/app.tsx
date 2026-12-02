@@ -45,9 +45,12 @@ import {
   type UsageWindow as UsageWindowValue,
 } from "./usage-schema.js";
 import {
+  currentUsageWindows,
   emptyUsageMessage,
+  emptyWindowsMessage,
   hasReportedUsage,
   offlineUsageMessage,
+  refreshErrorNotice,
   usageFeedbackMessages,
 } from "./usage-feedback.js";
 
@@ -326,15 +329,16 @@ function UsageWindow({ window }: { window: UsageWindowValue }) {
   );
 }
 
-function accountStatusMessage(account: UsageProvider): string | null {
+function accountStatusMessage(
+  account: UsageProvider,
+  windows: readonly UsageWindowValue[],
+): string | null {
   const usage = account.usage;
   switch (usage?.status) {
     case undefined:
       return "Usage not reported.";
     case "ok":
-      return usage.windows.length === 0
-        ? "No usage limits reported for this plan."
-        : null;
+      return windows.length === 0 ? emptyWindowsMessage(usage.windows) : null;
     case "not_installed":
       return "Not installed on this machine.";
     case "unauthenticated":
@@ -361,12 +365,14 @@ function AccountUsage({
   const email = usage?.status === "ok" ? usage.accountEmail : null;
   const title = account.accountLabel ?? email ?? account.displayName;
   const plan = usage?.status === "ok" ? usage.planLabel : null;
+  const windows =
+    usage?.status === "ok" ? currentUsageWindows(usage.windows) : [];
   const message =
     usage === null && loading
       ? usageFeedbackMessages.loading
       : usage === null && unavailable
         ? usageFeedbackMessages.unavailable
-        : accountStatusMessage(account);
+        : accountStatusMessage(account, windows);
   return (
     <section
       aria-label={showProvider ? `${account.displayName} ${title}` : title}
@@ -376,7 +382,7 @@ function AccountUsage({
         {showProvider ? (
           <ProviderIcon
             providerKind="agent"
-            provider={account}
+            provider={{ ...account, id: account.providerId }}
             fallback="Bot"
             className="size-3 shrink-0"
           />
@@ -401,15 +407,20 @@ function AccountUsage({
           {email}
         </p>
       ) : null}
+      {account.refreshError ? (
+        <p className="col-span-full text-2xs text-subtle-foreground">
+          {refreshErrorNotice(account.refreshError, windows.length > 0)}
+        </p>
+      ) : null}
       {message !== null ? (
         <p className="col-span-full text-2xs text-subtle-foreground">
           {message}
         </p>
-      ) : usage?.status === "ok" ? (
-        usage.windows.map((window) => (
+      ) : (
+        windows.map((window) => (
           <UsageWindow key={window.label} window={window} />
         ))
-      ) : null}
+      )}
     </section>
   );
 }
@@ -726,7 +737,7 @@ export function ProviderUsageStatusContent({
   };
 
   return (
-    <div className="flex max-h-80 flex-col">
+    <div className="flex min-h-0 flex-col">
       <div
         data-provider-usage-header=""
         className="flex h-9 min-w-0 shrink-0 items-center gap-1 border-b border-sidebar-border px-1.5"

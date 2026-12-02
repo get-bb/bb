@@ -1,7 +1,7 @@
 # ACP providers
 
-First-party plugin for ACP (Agent Client Protocol) agent providers: Cursor,
-opencode, omp, Grok Build and Hermes Agent.
+First-party plugin for ACP (Agent Client Protocol) agent providers: Grok Build,
+opencode, omp, Hermes Agent, Antigravity and fx.
 
 OpenCode Go usage appears under OpenCode in the Provider usage panel for the
 selected machine. It reads the official Go endpoint using the machine's OpenCode

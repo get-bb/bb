@@ -1,10 +1,14 @@
-import type { PromptTextMention } from "@bb/domain";
 import { useCallback, useMemo, useState } from "react";
 import {
   ComposerBox,
   type HistoryConfig,
 } from "@/components/promptbox/ComposerBox";
-import { appendQuoteToDraftText } from "@bb/client-core";
+import {
+  createComposerDraftStore,
+  type ComposerDraftStore,
+  type PluginComposerHost,
+} from "@/components/plugin/plugin-composer-host";
+import { emptyPromptDraftState } from "@bb/client-core";
 import {
   makeAttachmentsConfig,
   makeTypeaheadConfig,
@@ -12,55 +16,44 @@ import {
 
 const noop = () => {};
 
-interface StoryPromptDraft {
-  text: string;
-  mentionRanges: PromptTextMention[];
-}
+const STORY_HISTORY: HistoryConfig = { entries: [], onSelectEntry: noop };
 
-interface StoryPromptDraftController extends StoryPromptDraft {
+interface StoryPromptDraftController {
+  store: ComposerDraftStore;
   focusEndKey: number;
-  addQuote: (text: string) => void;
-  onChange: (text: string, mentionRanges: PromptTextMention[]) => void;
+  composerHost: PluginComposerHost;
 }
 
-export function useStoryPromptDraft(): StoryPromptDraftController {
-  const [draft, setDraft] = useState<StoryPromptDraft>({
-    text: "",
-    mentionRanges: [],
-  });
-  const [focusEndKey, setFocusEndKey] = useState(0);
+export const STORY_THREAD_ID = "thr_story";
 
-  const addQuote = useCallback((quotedText: string) => {
-    setDraft((current) => {
-      const next = appendQuoteToDraftText(
-        {
-          text: current.text,
-          mentions: current.mentionRanges,
-          attachments: [],
-        },
-        quotedText,
-      );
-      return {
-        text: next.text,
-        mentionRanges: next.mentions,
-      };
-    });
+export function useStoryPromptDraft(
+  threadId: string = STORY_THREAD_ID,
+): StoryPromptDraftController {
+  const [store] = useState(() =>
+    createComposerDraftStore(emptyPromptDraftState()),
+  );
+  const [focusEndKey, setFocusEndKey] = useState(0);
+  const focus = useCallback(() => {
     setFocusEndKey((current) => current + 1);
   }, []);
-
-  const onChange = useCallback(
-    (text: string, mentionRanges: PromptTextMention[]) => {
-      setDraft({ text, mentionRanges });
-    },
-    [],
+  const composerHost = useMemo<PluginComposerHost>(
+    () => ({
+      scope: {
+        kind: "thread",
+        threadId,
+        projectId: "proj_story",
+        environmentId: null,
+      },
+      textEffectKey: `story-draft:${threadId}`,
+      getCurrent: store.getCurrent,
+      subscribeDraft: store.subscribeDraft,
+      setDraft: store.setDraft,
+      focus,
+    }),
+    [focus, store, threadId],
   );
 
-  return {
-    ...draft,
-    focusEndKey,
-    addQuote,
-    onChange,
-  };
+  return { store, focusEndKey, composerHost };
 }
 
 export function StoryDraftPromptBox({
@@ -70,31 +63,17 @@ export function StoryDraftPromptBox({
 }) {
   const typeahead = useMemo(() => makeTypeaheadConfig(), []);
   const attachments = useMemo(() => makeAttachmentsConfig(), []);
-  const history = useMemo<HistoryConfig>(
-    () => ({
-      currentDraft: {
-        text: draft.text,
-        mentions: draft.mentionRanges,
-        attachments: [],
-      },
-      entries: [],
-      onSelectEntry: noop,
-    }),
-    [draft.mentionRanges, draft.text],
-  );
 
   return (
     <ComposerBox
-      value={draft.text}
-      mentionRanges={draft.mentionRanges}
-      onChange={draft.onChange}
+      draft={draft.store}
       onSubmit={noop}
       surface="thread"
       placeholder="Add to chat inserts a quote here"
       typeahead={typeahead}
       mentionMenuPlacement="bottom"
       attachments={attachments}
-      history={history}
+      history={STORY_HISTORY}
       focusEndKey={draft.focusEndKey}
     />
   );

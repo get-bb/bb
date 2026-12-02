@@ -39,7 +39,7 @@ describe("parseCustomAcpAgents", () => {
     const parsed = parseCustomAcpAgents({
       entries: [
         { id: "Bad Slug", displayName: "x", command: "x" },
-        { id: "cursor", displayName: "Mine", command: "mine" },
+        { id: "grok", displayName: "Mine", command: "mine" },
         { id: "amp", displayName: "Amp", command: "amp" },
         { id: "amp", displayName: "Amp again", command: "amp" },
       ],
@@ -49,7 +49,7 @@ describe("parseCustomAcpAgents", () => {
     expect(parsed.agents.map((agent) => agent.id)).toEqual(["amp"]);
     expect(parsed.problems).toHaveLength(3);
     expect(parsed.problems[1]).toContain(
-      'resolves to built-in provider "acp-cursor"',
+      'resolves to built-in provider "acp-grok"',
     );
     expect(parsed.problems[2]).toContain("configured more than once");
   });
@@ -230,11 +230,11 @@ describe("custom agents that report usage", () => {
 
   it("declares the usage capability when the entry asks for it", () => {
     const agent = parse({
-      id: "cursor-pooled",
-      displayName: "Cursor (pooled)",
-      command: "cursor-route",
-      args: ["acp"],
-      dialect: "cursor",
+      id: "grok-pooled",
+      displayName: "Grok Build (pooled)",
+      command: "grok-route",
+      args: ["agent", "stdio"],
+      dialect: "grok",
       providerUsage: true,
     });
 
@@ -280,7 +280,7 @@ describe("custom agents that report usage", () => {
       ),
     ).toEqual(["acp-opencode"]);
     expect(scopeOf(custom("opencode"))).toBe("workspace");
-    expect(scopeOf(custom("cursor"))).toBe("host");
+    expect(scopeOf(custom("grok"))).toBe("host");
     expect(scopeOf(custom(undefined))).toBe("host");
   });
 });
@@ -309,33 +309,10 @@ describe("acpProviderDeclaration", () => {
       ]),
     );
 
-    expect(byId.get("acp-cursor")?.capabilities.fork).toBe("none");
     expect(byId.get("acp-grok")?.capabilities.fork).toBe("none");
     expect(byId.get("acp-opencode")?.capabilities.fork).toBe("tip");
-    expect(byId.get("acp-cursor")?.experimental_bridgeOptions).toMatchObject({
-      acpDialect: "cursor",
-      parameterizedModelPicker: true,
-      primaryModels: [
-        "default",
-        "grok-4.6",
-        "gpt-5.6-sol",
-        "claude-opus-5",
-        "claude-fable-5",
-        "composer-2.5",
-      ],
-      reasoningProbePriorityModelIds: ["grok-4.6", "grok-4.5"],
-      acpLaunchSpec: {
-        command: "cursor-agent",
-        args: ["acp"],
-        modelCli: {
-          listArgs: ["--list-models"],
-          primaryModels: [],
-        },
-      },
-    });
     expect(byId.get("acp-grok")?.experimental_bridgeOptions).toMatchObject({
       acpDialect: "grok",
-      reasoningProbePriorityModelIds: ["grok-4.6", "grok-4.5"],
       acpLaunchSpec: {
         command: "grok",
         args: ["agent", "stdio"],
@@ -362,37 +339,52 @@ describe("acpProviderDeclaration", () => {
     expect(
       byId.get("acp-opencode")?.capabilities.supportsManualCompaction,
     ).toBe(true);
-    expect(byId.get("acp-cursor")?.capabilities.supportsManualCompaction).toBe(
+    expect(byId.get("acp-fx")?.capabilities.supportsManualCompaction).toBe(
       false,
     );
   });
 
-  it("keeps each agent's own reasoning ladder and installed-only visibility", () => {
+  it("lists Grok Build everywhere with its usage, installer and sign-in", () => {
     const grok = acpProviderDeclaration(
       KNOWN_ACP_AGENTS.find((agent) => agent.id === "acp-grok")!,
     );
+    expect(grok.displayName).toBe("Grok Build");
+    expect(grok.icon).toBe("provider-acp/grok-build");
     expect(grok.capabilities.reasoningLevels).toEqual([
+      "none",
       "low",
       "medium",
       "high",
       "xhigh",
       "max",
     ]);
-    expect(grok.experimental_visibility).toBe("installed");
-
-    const cursor = acpProviderDeclaration(
-      KNOWN_ACP_AGENTS.find((agent) => agent.id === "acp-cursor")!,
+    expect(grok.capabilities.supportsManualCompaction).toBe(true);
+    expect(grok.experimental_visibility).toBeUndefined();
+    expect(grok.maintenance).toEqual({
+      health: true,
+      usage: true,
+      installation: true,
+    });
+    expect(grok.strings?.signInHint).toBe(
+      "Run `grok login` on the machine to sign in.",
     );
-    expect(cursor.capabilities.reasoningLevels).toEqual([
+    expect(grok.internal_DO_NOT_USE_guidedSignIn).toBeUndefined();
+    expect(RESERVED_ACP_PROVIDER_IDS).toEqual(new Set(["acp-grok"]));
+  });
+
+  it("keeps an installed-only agent's own reasoning ladder", () => {
+    const hermes = acpProviderDeclaration(
+      KNOWN_ACP_AGENTS.find((agent) => agent.id === "acp-hermes-agent")!,
+    );
+    expect(hermes.capabilities.reasoningLevels).toEqual([
+      "none",
       "low",
       "medium",
       "high",
       "xhigh",
       "max",
     ]);
-    expect(cursor.experimental_visibility).toBeUndefined();
-    expect(cursor.maintenance?.usage).toBe(true);
-    expect(cursor.maintenance?.installation).toBe(true);
+    expect(hermes.experimental_visibility).toBe("installed");
   });
 
   it("gives a configured agent honest copy when it names no sign-in command", () => {

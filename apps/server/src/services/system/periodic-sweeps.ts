@@ -18,7 +18,6 @@ import {
   threadStorageOrphanSweep,
   THREAD_STORAGE_ORPHAN_SWEEP_CADENCE_MS,
 } from "../threads/thread-storage-orphans.js";
-import { and, eq, isNull, isNotNull, inArray, notExists } from "drizzle-orm";
 import {
   machineLifecycleSweep,
   machineRemovalRequestSweep,
@@ -36,6 +35,7 @@ import {
   getDatabaseFreelistStats,
   getDatabaseMaintenanceActivity,
   getEnvironment,
+  hasThreadStartTurnRequest,
   isDatabaseMaintenanceIdle,
   isSqliteBusyError,
   releaseFinishedEnvironmentPreparationOwners,
@@ -44,14 +44,14 @@ import {
   listDeferredLegacyTables,
   migrateNextCompletedEventItemOutput,
   migrateNextLegacyImageGenerationOutput,
-  environments,
+  listDeletedThreadsAwaitingPurge,
+  listProvisioningEnvironmentIds,
+  listStartingThreadIds,
   pruneClosedSessions,
   pruneExitedTerminalSessions,
   RETAINED_EVENT_OUTPUT_TARGETS,
   runIncrementalVacuum,
   shouldRunIncrementalVacuum,
-  threadPurges,
-  threads,
   DEFAULT_COMPLETED_EVENT_OUTPUT_MIGRATION_SCAN_LIMIT,
   DEFAULT_LEGACY_IMAGE_GENERATION_MIGRATION_SCAN_LIMIT,
 } from "@bb/db";
@@ -66,7 +66,7 @@ import {
 } from "../projects/project-deletion.js";
 import {
   finalizeStoppedThread,
-  hasLiveThreadStartInFlight,
+  recoverThreadLifecyclesAfterRestart,
   requestThreadStopForCurrentState,
   requestThreadStorageDeletion,
   turnStartDeadlineSweep,
@@ -385,12 +385,7 @@ function environmentProvisioningSweep(
   return defineItemSweep({
     name: "environment-provisioning-orphan-cleanup",
     concurrency: 1,
-    list: () =>
-      deps.db
-        .select({ id: environments.id })
-        .from(environments)
-        .where(inArray(environments.status, ["creating", "provisioning"]))
-        .all(),
+    list: () => listProvisioningEnvironmentIds(deps.db).map((id) => ({ id })),
     key: (environment) => environment.id,
     process: async (environment) => {
       await advanceEnvironmentProvisioning(deps, {
@@ -412,15 +407,10 @@ function threadProvisioningSweep(
   return defineItemSweep({
     name: "thread-provisioning",
     concurrency: 1,
-    list: () =>
-      deps.db
-        .select({ id: threads.id })
-        .from(threads)
-        .where(and(eq(threads.status, "starting"), isNull(threads.deletedAt)))
-        .all(),
+    list: () => listStartingThreadIds(deps.db).map((id) => ({ id })),
     key: (thread) => thread.id,
     process: async (thread) => {
-      if (hasLiveThreadStartInFlight(thread.id)) return;
+      if (hasThreadStartTurnRequest(deps.db, thread.id)) return;
       await advanceThreadProvisioning(deps, { threadId: thread.id });
     },
   });
@@ -442,13 +432,7 @@ function archivedThreadTeardownSweep(
         });
       }
       if (archiveUndoGraceKeepsTurnRunning(thread, now)) return;
-      requestThreadStopForCurrentState(
-        deps,
-        thread,
-        thread.environmentId
-          ? getEnvironment(deps.db, thread.environmentId)
-          : null,
-      );
+      requestThreadStopForCurrentState(deps, thread);
     },
   });
 }
@@ -459,33 +443,14 @@ function deletedThreadFinalizationSweep(
   return defineItemSweep({
     name: "deleted-thread-finalization",
     concurrency: 1,
-    list: () =>
-      deps.db
-        .select({
-          environmentId: threads.environmentId,
-          id: threads.id,
-          storageDeletedAt: threads.storageDeletedAt,
-        })
-        .from(threads)
-        .where(
-          and(
-            isNotNull(threads.deletedAt),
-            notExists(
-              deps.db
-                .select({ threadId: threadPurges.threadId })
-                .from(threadPurges)
-                .where(eq(threadPurges.threadId, threads.id)),
-            ),
-          ),
-        )
-        .all(),
+    list: () => listDeletedThreadsAwaitingPurge(deps.db),
     key: (thread) => thread.id,
     process: (thread) => {
       deps.terminalSessions.closeDeletedThreadTerminals({
         threadId: thread.id,
       });
       if (thread.storageDeletedAt !== null) {
-        finalizeStoppedThread(deps, { threadId: thread.id });
+        finalizeStoppedThread(deps, { fence: false, threadId: thread.id });
         return;
       }
       requestThreadStorageDeletion(
@@ -504,6 +469,13 @@ async function runThreadOrphanCleanupSweeps(
   now: number,
 ): Promise<void> {
   await threadProvisioningSweep(deps).run(deps, now);
+  await runThreadTeardownSweeps(deps, now);
+}
+
+async function runThreadTeardownSweeps(
+  deps: LoggedPendingInteractionWorkSessionDeps,
+  now: number,
+): Promise<void> {
   await archivedThreadTeardownSweep(deps, now).run(deps, now);
   await deletedThreadFinalizationSweep(deps).run(deps, now);
 }
@@ -903,6 +875,15 @@ export async function runStartupRecoverySweep(
       PERIODIC_SWEEP_JOBS.map((job) => job.name),
     );
   });
+  await runStartupRecoveryStep(deps, "thread-lifecycles", async () => {
+    const recovered = await recoverThreadLifecyclesAfterRestart(deps);
+    if (recovered > 0) {
+      deps.logger.info(
+        { recovered },
+        "Settled thread lifecycles whose daemon answers the previous server process lost",
+      );
+    }
+  });
   await runStartupRecoveryStep(deps, "interrupted-fork-history-copies", () => {
     const discarded = discardInterruptedForkHistoryCopies(deps);
     if (discarded > 0) {
@@ -930,13 +911,16 @@ export async function runStartupRecoverySweep(
   await runStartupRecoveryStep(deps, "environment-provisioning", () =>
     runEnvironmentProvisioningSweep(deps),
   );
-  await runStartupRecoveryStep(deps, "thread-orphan-cleanup", () =>
-    runThreadOrphanCleanupSweeps(deps, Date.now()),
+  void runStartupRecoveryStep(deps, "thread-provisioning", () =>
+    threadProvisioningSweep(deps).run(deps, Date.now()),
+  );
+  await runStartupRecoveryStep(deps, "thread-teardown", () =>
+    runThreadTeardownSweeps(deps, Date.now()),
   );
   await runStartupRecoveryStep(deps, "environment-provider-lifecycle", () =>
     sweepProviderLifecycles(deps),
   );
-  await runStartupRecoveryStep(deps, "machine-provider-lifecycle", () =>
+  void runStartupRecoveryStep(deps, "machine-provider-lifecycle", () =>
     sweepMachineLifecycles(deps),
   );
 }

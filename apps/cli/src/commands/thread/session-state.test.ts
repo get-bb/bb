@@ -16,6 +16,7 @@ describe("thread session state output", () => {
           origin: "builtin",
           description: "Search the web",
           argumentHint: "query",
+          submitOnSelect: false,
         },
         {
           name: "compact",
@@ -23,6 +24,7 @@ describe("thread session state output", () => {
           origin: "builtin",
           description: null,
           argumentHint: null,
+          submitOnSelect: false,
         },
       ]),
     ).toEqual(["/web <query>  Search the web", "/compact"]);

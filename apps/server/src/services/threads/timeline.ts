@@ -13,7 +13,8 @@ import {
 } from "./timeline-output-shortening.js";
 import {
   getTimelineGroupingContext,
-  orderTimelineRowsUsingContext,
+  rootTurnJoinedByThreadRow,
+  type TimelineTurnBlock,
 } from "./timeline-context-order.js";
 import {
   bindTimelineCursor,
@@ -80,14 +81,17 @@ import {
   listTimelineInterruptionRows,
   listStoredClientTurnRequestRowsByKeys,
   listStoredEventRowsByParentToolCallIds,
+  findStoredItemTurnIdInRange,
+  getStoredItemTreeSequenceRange,
   listItemEventSpansByItems,
   listStoredBufferedTextDeltaRowsByItems,
-  getStoredItemLifecycleSequenceRange,
   listStoredItemLifecycleRowsByItems,
   listLatestBackgroundTaskStateRowsByItemIds,
   listLatestOpenBackgroundTaskStateRowsForThread,
   listStoredTimelineWindowEventRows,
   listStoredTimelineTurnEventRows,
+  listStoredThreadInteractionLifecycleRows,
+  listStoredThreadNoticeAndInteractionRows,
   listStoredTimelineThreadWindowEventRows,
   listTimelineRootWindowTurnIds,
   listStoredDelegatingItemRowsByItemIds,
@@ -125,10 +129,7 @@ import {
   decodeTimelineSelectionRows,
   withRowMeta,
 } from "./timeline-selection-decode.js";
-import {
-  getOrProjectTimelineTurnDetails,
-  type TimelineTurnDetailsProjection,
-} from "./timeline-turn-details-cache.js";
+import { getOrProjectTimelineTurnDetails } from "./timeline-turn-details-cache.js";
 import {
   forgetTimelineProjectionFolds,
   keepTimelineProjectionFold,
@@ -213,6 +214,7 @@ interface PartitionAcceptedInputRowsByRequestedTurnResult {
 
 interface FilterExactEventRowsForRequestedTurnArgs {
   acceptedClientRequestIdsForOtherTurns: ReadonlySet<ClientTurnRequestId>;
+  delegatedTurnIds: readonly string[];
   exactEventRows: readonly StoredEventRow[];
   turnId: string;
 }
@@ -529,13 +531,38 @@ function collectSteerClientRequestIdsNeedingContext(
 function mergeStoredEventRowsById(
   rows: readonly StoredEventRow[],
 ): StoredEventRow[] {
-  const rowsById = new Map<string, StoredEventRow>();
-  for (const row of rows) {
-    rowsById.set(row.id, row);
+  let ascending = true;
+  for (let index = 1; index < rows.length; index += 1) {
+    if (rows[index - 1]!.sequence >= rows[index]!.sequence) {
+      ascending = false;
+      break;
+    }
   }
-  return [...rowsById.values()].sort(
+  if (ascending) return [...rows];
+  const ordered = [...rows].sort(
     (left, right) => left.sequence - right.sequence,
   );
+  const merged: StoredEventRow[] = [];
+  for (const row of ordered) {
+    let position = merged.length - 1;
+    while (
+      position >= 0 &&
+      merged[position]!.sequence === row.sequence &&
+      merged[position]!.id !== row.id
+    ) {
+      position -= 1;
+    }
+    if (
+      position >= 0 &&
+      merged[position]!.sequence === row.sequence &&
+      merged[position]!.id === row.id
+    ) {
+      merged[position] = row;
+    } else {
+      merged.push(row);
+    }
+  }
+  return merged;
 }
 
 function getStoredEventParentToolCallId(
@@ -588,6 +615,10 @@ function databaseTimelineRowSource(
       listStoredEventRows(db, { ...args, types: [...args.types] }),
     listParentRows: (args) => listStoredDelegatingItemRowsByItemIds(db, args),
     listRootWindowTurnIds: (args) => listTimelineRootWindowTurnIds(db, args),
+    listThreadNoticeAndInteractionRows: (args) =>
+      listStoredThreadNoticeAndInteractionRows(db, args),
+    listThreadInteractionRows: (args) =>
+      listStoredThreadInteractionLifecycleRows(db, args),
     listThreadWindowRows: (args) =>
       listStoredTimelineThreadWindowEventRows(db, args),
     listTurnRows: (args) => listStoredTimelineTurnEventRows(db, args),
@@ -659,6 +690,38 @@ function ensureTimelineWindowParentedRows(
         ? mergeStoredEventRowsById([...newParentRows, ...rows])
         : rows,
   };
+}
+
+function ensureTimelineAncestorRows(
+  db: DbConnection,
+  args: {
+    maxInlineOutputChars: InlineOutputCharLimit;
+    rows: StoredEventRow[];
+    threadId: string;
+  },
+): StoredEventRow[] {
+  let rows = args.rows;
+  const requestedItemIds = new Set<string>();
+  for (;;) {
+    const presentItemIds = new Set(collectStoredDelegatingItemIds(rows));
+    const missingItemIds = collectStoredParentToolCallIds(rows).filter(
+      (itemId) => !presentItemIds.has(itemId) && !requestedItemIds.has(itemId),
+    );
+    if (missingItemIds.length === 0) {
+      return rows;
+    }
+    for (const itemId of missingItemIds) {
+      requestedItemIds.add(itemId);
+    }
+    rows = mergeStoredEventRowsById([
+      ...listStoredDelegatingItemRowsByItemIds(db, {
+        itemIds: missingItemIds,
+        maxInlineOutputChars: args.maxInlineOutputChars,
+        threadId: args.threadId,
+      }),
+      ...rows,
+    ]);
+  }
 }
 
 function minSequenceOfClientRequests(
@@ -747,8 +810,23 @@ function filterExactEventRowsForRequestedTurn(
 ): StoredEventRow[] {
   const rows: StoredEventRow[] = [];
   const openToolCallIds = new Set<string>();
+  const delegatingItemIds = new Set<string>();
+  const delegatedTurnIds = new Set<string>(args.delegatedTurnIds);
   for (const row of args.exactEventRows) {
-    if (row.scopeKind === "turn" && row.turnId !== args.turnId) {
+    const parentToolCallId = getStoredEventParentToolCallId(row);
+    if (
+      row.type === "turn/started" &&
+      row.turnId !== null &&
+      parentToolCallId !== undefined &&
+      delegatingItemIds.has(parentToolCallId)
+    ) {
+      delegatedTurnIds.add(row.turnId);
+    }
+    if (
+      row.scopeKind === "turn" &&
+      row.turnId !== args.turnId &&
+      (row.turnId === null || !delegatedTurnIds.has(row.turnId))
+    ) {
       const continuesOpenToolCall =
         row.itemId !== null &&
         row.type.startsWith("item/") &&
@@ -775,6 +853,9 @@ function filterExactEventRowsForRequestedTurn(
     ) {
       continue;
     }
+    if (isStoredDelegatingItemRow(row) && row.itemId !== null) {
+      delegatingItemIds.add(row.itemId);
+    }
     rows.push(row);
   }
 
@@ -783,9 +864,10 @@ function filterExactEventRowsForRequestedTurn(
 
 function collectTurnIdsMissingStartedRows(
   rows: readonly StoredEventRow[],
+  requestTargetTurnIds: readonly string[],
 ): string[] {
   const startedTurnIds = new Set<string>();
-  const turnScopedIds = new Set<string>();
+  const turnScopedIds = new Set<string>(requestTargetTurnIds);
 
   for (const row of rows) {
     if (row.scopeKind !== "turn" || row.turnId === null) {
@@ -812,9 +894,12 @@ function maxStoredEventSequence(rows: readonly StoredEventRow[]): number {
 
 function ensureTimelineWindowTurnStartedRows(
   db: DbConnection,
-  args: TimelineWindowRowsArgs,
+  args: TimelineWindowRowsArgs & { requestTargetTurnIds: readonly string[] },
 ): StoredEventRow[] {
-  const missingTurnIds = collectTurnIdsMissingStartedRows(args.rows);
+  const missingTurnIds = collectTurnIdsMissingStartedRows(
+    args.rows,
+    args.requestTargetTurnIds,
+  );
   if (missingTurnIds.length === 0) {
     return [...args.rows];
   }
@@ -1042,6 +1127,16 @@ function selectStandardTimelineEventRows(
           excludeDiagnosticEvents,
         })
       : knownBudgetFloor.sequence;
+  const groupingContext = measureThreadTimelineStage(
+    profile,
+    "ordering-context-query",
+    () =>
+      getTimelineGroupingContext(db, {
+        threadId: thread.id,
+        sequenceStart: epochSequenceStart,
+        maxSeq,
+      }),
+  );
   const sequenceStart =
     contentCursor !== undefined && page.kind === "older"
       ? page.beforeCursor.anchorSeq
@@ -1071,16 +1166,6 @@ function selectStandardTimelineEventRows(
     excludedTypes: THREAD_TIMELINE_EXCLUDED_EVENT_TYPES,
     maxInlineOutputChars,
   };
-  const groupingContext = measureThreadTimelineStage(
-    profile,
-    "ordering-context-query",
-    () =>
-      getTimelineGroupingContext(db, {
-        threadId: thread.id,
-        sequenceStart: epochSequenceStart,
-        maxSeq,
-      }),
-  );
   let rows = source.listThreadWindowRows(windowArgs);
   const initialTurnIds = [
     ...source.listRootWindowTurnIds(windowArgs),
@@ -1097,15 +1182,79 @@ function selectStandardTimelineEventRows(
   const fetchedTurns = new Set<string>();
   const parentedRowLookups =
     createTimelineWindowParentedRowLookups(fetchedTurns);
+  const turnBlocksById = new Map(
+    groupingContext.turnBlocks.map((block) => [block.turnId, block]),
+  );
+  const runningTurnJoinedByThreadRow = (
+    row: StoredEventRow,
+  ): TimelineTurnBlock | null =>
+    rootTurnJoinedByThreadRow(db, row, groupingContext.turnBlocks);
+  const listThreadRowsJoiningTurns = (
+    turnIds: readonly string[],
+  ): StoredEventRow[] => {
+    const blocks = turnIds.flatMap((turnId) => {
+      const block = turnBlocksById.get(turnId);
+      return block === undefined ? [] : [block];
+    });
+    if (blocks.length === 0) return [];
+    const candidates = source.listThreadNoticeAndInteractionRows({
+      ...windowArgs,
+      sequenceStart: Math.max(
+        epochSequenceStart,
+        Math.min(...blocks.map((block) => block.startedSequence + 1)),
+      ),
+      beforeSequence:
+        Math.max(...blocks.map((block) => block.completionSequence ?? maxSeq)) +
+        1,
+    });
+    const joined = new Set(turnIds);
+    return candidates.filter((row) => {
+      const turn = runningTurnJoinedByThreadRow(row);
+      return turn !== null && joined.has(turn.turnId);
+    });
+  };
   rows = measureThreadTimelineStage(profile, "group-context-query", () => {
     let selectedRows = rows;
+    const fetchedInteractionIds = new Set<string>();
     for (;;) {
+      const interactionIds = [
+        ...new Set(
+          selectedRows.flatMap((row) => {
+            if (
+              row.turnId !== null ||
+              row.type !== "system/interaction/lifecycle"
+            ) {
+              return [];
+            }
+            const event = decode(row);
+            return event.type === "system/interaction/lifecycle" &&
+              !fetchedInteractionIds.has(event.interaction.id)
+              ? [event.interaction.id]
+              : [];
+          }),
+        ),
+      ];
+      if (interactionIds.length > 0) {
+        for (const id of interactionIds) fetchedInteractionIds.add(id);
+        selectedRows = mergeStoredEventRowsById([
+          ...selectedRows,
+          ...source.listThreadInteractionRows({
+            threadId: thread.id,
+            interactionIds,
+            sequenceStart: epochSequenceStart,
+            beforeSequence: maxSeq + 1,
+            maxInlineOutputChars,
+          }),
+        ]);
+      }
       const turnIds = [
         ...new Set([
           ...initialTurnIds,
-          ...selectedRows.flatMap((row) =>
-            row.turnId === null ? [] : [row.turnId],
-          ),
+          ...selectedRows.flatMap((row) => {
+            if (row.turnId !== null) return [row.turnId];
+            const turn = runningTurnJoinedByThreadRow(row);
+            return turn === null ? [] : [turn.turnId];
+          }),
         ]),
       ].filter((turnId) => !fetchedTurns.has(turnId));
       if (turnIds.length === 0) break;
@@ -1118,6 +1267,7 @@ function selectStandardTimelineEventRows(
           beforeSequence: maxSeq + 1,
           turnIds,
         }),
+        ...listThreadRowsJoiningTurns(turnIds),
       ]);
       selectedRows = ensureTimelineWindowParentedRows(db, {
         threadId: thread.id,
@@ -1184,6 +1334,7 @@ function selectStandardTimelineEventRows(
         !existingRequests.has(parseAcceptedInputClientRequestId(row, decode)),
     )
     .map((row) => ({
+      acceptedSequence: row.sequence,
       threadId: thread.id,
       requestId: parseAcceptedInputClientRequestId(row, decode),
     }));
@@ -1238,7 +1389,7 @@ function selectStandardTimelineEventRows(
           .filter((row) => !visibleSequences.has(row.sequence))
           .map((row) => row.sequence),
       ),
-      orderingBoundarySequence: groupingContext.orderingBoundarySequence,
+      groupingContext,
       ownedSequenceStart: sequenceStart,
       ownedSequenceEnd: beforeSequence,
       hasOlderSegments: hasOlder,
@@ -1246,6 +1397,20 @@ function selectStandardTimelineEventRows(
         contentCursor === undefined ? page : { ...page, segmentLimit: 1 },
       rows: ensureTimelineWindowTurnStartedRows(db, {
         threadId: thread.id,
+        requestTargetTurnIds: [
+          ...contextRows,
+          ...requestedRows,
+          ...rows,
+        ].flatMap((row) => {
+          if (row.type !== "client/turn/requested") return [];
+          const event = decode(row);
+          if (event.type !== "client/turn/requested") return [];
+          return (event.target.kind === "steer" ||
+            event.target.kind === "auto") &&
+            event.target.expectedTurnId !== null
+            ? [event.target.expectedTurnId]
+            : [];
+        }),
         rows: mergeStoredEventRowsById([
           ...interruptionRows,
           ...terminalContext,
@@ -1535,19 +1700,16 @@ function buildThreadTimelineInternal(
     );
     const projection: TimelineProjection = {
       compactedEventCount: decodedEvents.length,
-      rows: orderTimelineRowsUsingContext(
-        timelineRows.filter(
-          (row) =>
-            !(
-              row.kind === "system" &&
-              row.systemKind === "operation" &&
-              row.operationKind === "thread-interrupted" &&
-              eventSelection.contextOnlyInterruptionSequences.has(
-                row.sourceSeqStart,
-              )
-            ),
-        ),
-        eventSelection.orderingBoundarySequence,
+      rows: timelineRows.filter(
+        (row) =>
+          !(
+            row.kind === "system" &&
+            row.systemKind === "operation" &&
+            row.operationKind === "thread-interrupted" &&
+            eventSelection.contextOnlyInterruptionSequences.has(
+              row.sourceSeqStart,
+            )
+          ),
       ),
       summary,
     };
@@ -1562,7 +1724,6 @@ function buildThreadTimelineInternal(
             omitSettledDelegationChildRows: deferContent,
             projectionKey: JSON.stringify([
               projectionOptions,
-              eventSelection.orderingBoundarySequence,
               [...eventSelection.contextOnlyInterruptionSequences],
             ]),
             rows: rawEventRows,
@@ -1637,6 +1798,7 @@ function buildThreadTimelineInternal(
       options.page.kind === "latest" ? timeline.activeWorkflows : [],
     activeBackgroundCommands:
       options.page.kind === "latest" ? timeline.activeBackgroundCommands : [],
+    pendingSteers: options.page.kind === "latest" ? timeline.pendingSteers : [],
     pendingTodos: headState?.pendingTodos ?? null,
     extensionStates: headState?.extensionStates ?? {},
     providerCommands: headState?.providerCommands ?? null,
@@ -1735,7 +1897,7 @@ interface LoadThreadConversationOutlineOptions extends BuildThreadConversationOu
 }
 
 const CONVERSATION_OUTLINE_PREVIEW_MAX_LENGTH = 200;
-const CONVERSATION_OUTLINE_PROJECTION_VERSION = 2;
+const CONVERSATION_OUTLINE_PROJECTION_VERSION = 3;
 const conversationOutlineItemsSchema =
   threadConversationOutlineItemSchema.array();
 
@@ -1855,7 +2017,10 @@ function buildThreadConversationRows(
       },
     });
     const conversationRows: TimelineConversationRow[] = [];
-    collectConversationRows(timeline.rows, conversationRows);
+    collectConversationRows(
+      [...timeline.rows, ...timeline.pendingSteers],
+      conversationRows,
+    );
     return conversationRows;
   });
 }
@@ -1921,7 +2086,7 @@ function selectThreadConversationOutline(
         },
       });
       const items: ReturnType<ConversationOutlineSelection["project"]> = [];
-      for (const row of timeline.rows) {
+      for (const row of [...timeline.rows, ...timeline.pendingSteers]) {
         if (row.kind !== "conversation") {
           continue;
         }
@@ -1930,6 +2095,7 @@ function selectThreadConversationOutline(
           sourceSeqEnd: row.sourceSeqEnd,
           item: {
             id: row.id,
+            messageSeq: row.messageSeq,
             role: row.role,
             preview: toConversationOutlinePreview(row.text),
             attachmentSummary: toConversationOutlineAttachmentSummary(
@@ -2019,6 +2185,20 @@ export function buildThreadConversationOutlineProjectionKey(
   ]);
 }
 
+function buildConversationOutlineCheckpointKey(
+  thread: Thread,
+  options: BuildThreadConversationOutlineOptions,
+): string {
+  return JSON.stringify([
+    CONVERSATION_OUTLINE_PROJECTION_VERSION,
+    getThreadEventRewriteGeneration(thread.id),
+    thread.providerId,
+    options.providerDisplayName ?? null,
+    options.completedTurnDisplay,
+    options.includeClearedContextHistory,
+  ]);
+}
+
 function parseThreadConversationOutlineItems(
   itemsJson: string,
 ): ThreadConversationOutlineItem[] | null {
@@ -2062,19 +2242,13 @@ export function loadThreadConversationOutline(
         thread,
         options,
       );
-      const { orderingBoundarySequence } = getTimelineGroupingContext(db, {
-        maxSeq: options.maxSeq,
-        sequenceStart: historySequenceStart,
-        threadId: thread.id,
-      });
       return {
         items: projectConversationOutlineIncrementally({
           db,
           threadId: thread.id,
-          key: buildThreadConversationOutlineProjectionKey(thread, 0, options),
+          key: buildConversationOutlineCheckpointKey(thread, options),
           maxSeq: options.maxSeq,
           historySequenceStart,
-          orderingBoundarySequence,
           resolveProjectionState: (classificationSequenceStart, previous) => {
             const state = getStoredConversationOutlineProjectionState(db, {
               threadId: thread.id,
@@ -2085,7 +2259,6 @@ export function loadThreadConversationOutline(
             });
             return {
               includeNestedEvents:
-                orderingBoundarySequence !== null ||
                 previous?.includeNestedEvents === true ||
                 state.includeNestedEvents,
               summaryCompactionEnabled: state.summaryCompactionEnabled,
@@ -2169,29 +2342,117 @@ function scopeTimelineTurnDetailsRows(
   return matched.length === 0 ? null : mapTimelineRowTree(matched, withPreview);
 }
 
-function resolveTimelineTurnDetailsRange(
+interface TimelineTurnDetailsReadRange {
+  delegatedTurnIds: readonly string[];
+  sequenceEnd: number;
+  sequenceStart: number;
+}
+
+function listTimelineDelegatedTurnChain(
   db: DbConnection,
   thread: Thread,
   options: BuildTimelineTurnSummaryDetailsOptions,
-): Pick<TimelineTurnSummarySelection, "sourceSeqEnd" | "sourceSeqStart"> {
-  const lifecycle =
-    options.itemId === null
-      ? null
-      : getStoredItemLifecycleSequenceRange(db, {
-          itemId: options.itemId,
-          threadId: thread.id,
-          turnId: options.turnId,
-        });
-  if (lifecycle === null) {
+  itemTurnId: string,
+): string[] | null {
+  const chain: string[] = [];
+  let turnId = itemTurnId;
+  while (turnId !== options.turnId) {
+    if (chain.includes(turnId)) {
+      return null;
+    }
+    chain.push(turnId);
+    const [started] = listStoredTurnStartedRowsByTurnIdsUpToSequence(db, {
+      sequenceCutoff: options.sourceSeqEnd,
+      threadId: thread.id,
+      turnIds: [turnId],
+    });
+    const parentToolCallId =
+      started === undefined
+        ? undefined
+        : getStoredEventParentToolCallId(started);
+    if (started === undefined || parentToolCallId === undefined) {
+      return null;
+    }
+    const parentTurnId = findStoredItemTurnIdInRange(db, {
+      itemId: parentToolCallId,
+      sequenceEnd: started.sequence,
+      sequenceStart: options.sourceSeqStart,
+      threadId: thread.id,
+    });
+    if (parentTurnId === null) {
+      return null;
+    }
+    turnId = parentTurnId;
+  }
+  return chain;
+}
+
+function findTimelineTurnDetailsItemRange(
+  db: DbConnection,
+  thread: Thread,
+  options: BuildTimelineTurnSummaryDetailsOptions & { itemId: string },
+): TimelineTurnDetailsReadRange | null {
+  const range = getStoredItemTreeSequenceRange(db, {
+    itemId: options.itemId,
+    threadId: thread.id,
+    turnId: options.turnId,
+  });
+  if (range !== null) {
     return {
-      sourceSeqEnd: options.sourceSeqEnd,
-      sourceSeqStart: options.sourceSeqStart,
+      delegatedTurnIds: [],
+      sequenceEnd: range.last,
+      sequenceStart: range.first,
     };
   }
-  return {
-    sourceSeqEnd: Math.max(options.sourceSeqEnd, lifecycle.last),
-    sourceSeqStart: Math.min(options.sourceSeqStart, lifecycle.first),
-  };
+  const itemTurnId = findStoredItemTurnIdInRange(db, {
+    itemId: options.itemId,
+    sequenceEnd: options.sourceSeqEnd,
+    sequenceStart: options.sourceSeqStart,
+    threadId: thread.id,
+  });
+  if (itemTurnId === null) {
+    return null;
+  }
+  const delegatedTurnIds = listTimelineDelegatedTurnChain(
+    db,
+    thread,
+    options,
+    itemTurnId,
+  );
+  const itemRange =
+    delegatedTurnIds === null
+      ? null
+      : getStoredItemTreeSequenceRange(db, {
+          itemId: options.itemId,
+          threadId: thread.id,
+          turnId: itemTurnId,
+        });
+  return delegatedTurnIds === null || itemRange === null
+    ? null
+    : {
+        delegatedTurnIds,
+        sequenceEnd: itemRange.last,
+        sequenceStart: itemRange.first,
+      };
+}
+
+function resolveTimelineTurnDetailsReadRange(
+  db: DbConnection,
+  thread: Thread,
+  options: BuildTimelineTurnSummaryDetailsOptions,
+): TimelineTurnDetailsReadRange {
+  return (
+    (options.itemId === null
+      ? null
+      : findTimelineTurnDetailsItemRange(db, thread, {
+          ...options,
+          itemId: options.itemId,
+        })) ?? {
+      delegatedTurnIds: [],
+      sequenceEnd: options.sourceSeqEnd,
+      sequenceStart: options.sourceSeqStart,
+    }
+  );
 }
 
 export function buildTimelineTurnSummaryDetails(
@@ -2200,10 +2461,7 @@ export function buildTimelineTurnSummaryDetails(
   options: BuildTimelineTurnSummaryDetailsOptions,
 ): TimelineTurnSummaryDetailsResponse {
   return db.transaction(() =>
-    buildTimelineTurnSummaryDetailsPage(db, thread, {
-      ...options,
-      ...resolveTimelineTurnDetailsRange(db, thread, options),
-    }),
+    buildTimelineTurnSummaryDetailsPage(db, thread, options),
   );
 }
 
@@ -2219,6 +2477,7 @@ function buildTimelineTurnSummaryDetailsPage(
       "sourceSeqStart must be less than or equal to sourceSeqEnd",
     );
   }
+  const readRange = resolveTimelineTurnDetailsReadRange(db, thread, options);
 
   const detailsPage: ThreadTimelinePageRequest =
     options.beforeCursor === undefined
@@ -2251,16 +2510,22 @@ function buildTimelineTurnSummaryDetailsPage(
     ]),
   );
   const contentCursor = readTimelineContentCursor(detailsPage);
-  const now = Date.now();
   const projection = getOrProjectTimelineTurnDetails(db, {
-    now,
     project: () =>
-      projectTimelineTurnSummaryDetails(db, thread, options, snapshot, now),
+      projectTimelineTurnSummaryDetails(
+        db,
+        thread,
+        options,
+        readRange,
+        snapshot,
+        Date.now(),
+      ),
     revision: JSON.stringify([
       timelineSnapshotKey(snapshot),
       getThreadEventRewriteGeneration(thread.id),
     ]),
     slot: JSON.stringify([thread.id, snapshot.surface]),
+    threadId: thread.id,
   });
   const contents = paginateTimelineContents(
     projection.rows,
@@ -2291,15 +2556,16 @@ function projectTimelineTurnSummaryDetails(
   db: DbConnection,
   thread: Thread,
   options: BuildTimelineTurnSummaryDetailsOptions,
+  readRange: TimelineTurnDetailsReadRange,
   snapshot: TimelineSnapshot,
   now: number,
-): Pick<TimelineTurnDetailsProjection, "expiresAt" | "rows"> {
+): { expiresAt: number | null; rows: TimelineRow[] } {
   const includeDiagnosticOperations = options.includeDiagnosticOperations;
   const detailsWindow = {
-    beforeSequence: Math.min(options.sourceSeqEnd, snapshot.maxSeq) + 1,
+    beforeSequence: Math.min(readRange.sequenceEnd, snapshot.maxSeq) + 1,
     excludeDiagnosticEvents: !includeDiagnosticOperations,
     excludedTypes: THREAD_TIMELINE_EXCLUDED_EVENT_TYPES,
-    sequenceStart: options.sourceSeqStart,
+    sequenceStart: readRange.sequenceStart,
     threadId: thread.id,
   };
   const fullDetailsFloor = findStoredTimelineWindowByteBudgetFloor(db, {
@@ -2317,8 +2583,8 @@ function projectTimelineTurnSummaryDetails(
   });
   const clientRequestIds = listStoredClientTurnRequestIdsInRange(db, {
     threadId: thread.id,
-    seqStart: options.sourceSeqStart,
-    seqEnd: options.sourceSeqEnd,
+    seqStart: readRange.sequenceStart,
+    seqEnd: readRange.sequenceEnd,
   });
   const exactAcceptedInputRows = exactEventRows.filter(
     (row) => row.type === "turn/input/accepted",
@@ -2326,7 +2592,7 @@ function projectTimelineTurnSummaryDetails(
   const futureAcceptedInputRows =
     listStoredTurnInputAcceptedRowsByClientRequestIds(db, {
       threadId: thread.id,
-      afterSequence: options.sourceSeqEnd,
+      afterSequence: readRange.sequenceEnd,
       clientRequestIds,
     }).filter((row) => row.sequence <= snapshot.maxSeq);
   const acceptedInputRowsByTurn = partitionAcceptedInputRowsByRequestedTurn({
@@ -2336,6 +2602,7 @@ function projectTimelineTurnSummaryDetails(
   const exactEventRowsForRequestedTurn = filterExactEventRowsForRequestedTurn({
     acceptedClientRequestIdsForOtherTurns:
       acceptedInputRowsByTurn.acceptedClientRequestIdsForOtherTurns,
+    delegatedTurnIds: readRange.delegatedTurnIds,
     exactEventRows,
     turnId: options.turnId,
   });
@@ -2349,7 +2616,7 @@ function projectTimelineTurnSummaryDetails(
   );
   const contextSequenceCutoff = eventRows.reduce(
     (maxSequence, row) => Math.max(maxSequence, row.sequence),
-    options.sourceSeqEnd,
+    readRange.sequenceEnd,
   );
   const requestedTurnStartedRows = hasCurrentStartedRow
     ? []
@@ -2362,7 +2629,7 @@ function projectTimelineTurnSummaryDetails(
     throw new ApiError(
       400,
       "invalid_request",
-      `Timeline turn summary details range ${options.sourceSeqStart}-${options.sourceSeqEnd} cannot resolve turn/started for ${options.turnId}`,
+      `Timeline turn summary details range ${readRange.sequenceStart}-${readRange.sequenceEnd} cannot resolve turn/started for ${options.turnId}`,
     );
   }
   const turnContextRows = mergeStoredEventRowsById([
@@ -2374,7 +2641,7 @@ function projectTimelineTurnSummaryDetails(
     afterSequence:
       turnContextRows.reduce(
         (minSequence, row) => Math.min(minSequence, row.sequence),
-        options.sourceSeqStart,
+        readRange.sequenceStart,
       ) - 1,
     beforeSequence: contextSequenceCutoff + 1,
     types: ["turn/started", "turn/completed"],
@@ -2386,19 +2653,24 @@ function projectTimelineTurnSummaryDetails(
     sequenceStart: detailsWindow.sequenceStart,
     threadId: thread.id,
   });
-  const eventRowsWithParentedChildren = ensureTimelineWindowParentedRows(db, {
-    excludeDiagnosticEvents: !includeDiagnosticOperations,
-    lookups: createTimelineWindowParentedRowLookups(new Set()),
-    source: databaseTimelineRowSource(db),
+  const eventRowsWithParentedChildren = ensureTimelineAncestorRows(db, {
     maxInlineOutputChars: detailsInlineOutputLimit,
-    sequenceBounds: {
-      beforeSequence: snapshot.maxSeq + 1,
-      sequenceStart: detailsWindow.sequenceStart,
-    },
     threadId: thread.id,
-    rows: wholeItemEventRows,
-  }).rows;
+    rows: ensureTimelineWindowParentedRows(db, {
+      excludeDiagnosticEvents: !includeDiagnosticOperations,
+      lookups: createTimelineWindowParentedRowLookups(new Set()),
+      source: databaseTimelineRowSource(db),
+      maxInlineOutputChars: detailsInlineOutputLimit,
+      sequenceBounds: {
+        beforeSequence: snapshot.maxSeq + 1,
+        sequenceStart: detailsWindow.sequenceStart,
+      },
+      threadId: thread.id,
+      rows: wholeItemEventRows,
+    }).rows,
+  });
   const eventRowsWithTurnStarts = ensureTimelineWindowTurnStartedRows(db, {
+    requestTargetTurnIds: [],
     threadId: thread.id,
     rows: eventRowsWithParentedChildren,
   });
@@ -2429,7 +2701,7 @@ function projectTimelineTurnSummaryDetails(
     options: {
       completedTurnDisplay: options.completedTurnDisplay,
       includeDiagnosticOperations,
-      sourceSeqStart: options.sourceSeqStart,
+      sourceSeqStart: Math.min(options.sourceSeqStart, readRange.sequenceStart),
       summarizeShellCommands: options.summarizeShellCommands,
       turnId: options.turnId,
       providerDisplayName: options.providerDisplayName,
@@ -2443,7 +2715,7 @@ function projectTimelineTurnSummaryDetails(
     throw new ApiError(
       400,
       "invalid_request",
-      `Timeline turn summary details range ${options.sourceSeqStart}-${options.sourceSeqEnd} does not include turn ${options.turnId}`,
+      `Timeline turn summary details range ${readRange.sequenceStart}-${readRange.sequenceEnd} does not include turn ${options.turnId}`,
     );
   }
   const retainedOutputPreviews = readRetainedOutputPreviews(
@@ -2460,7 +2732,7 @@ function projectTimelineTurnSummaryDetails(
     throw new ApiError(
       400,
       "invalid_request",
-      `Timeline turn summary details range ${options.sourceSeqStart}-${options.sourceSeqEnd} does not include item ${options.itemId}`,
+      `Timeline turn summary details range ${readRange.sequenceStart}-${readRange.sequenceEnd} does not include item ${options.itemId}`,
     );
   }
   return {

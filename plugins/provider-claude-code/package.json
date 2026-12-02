@@ -6,7 +6,7 @@
   "description": "Run bb threads with Claude Code.",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.86"
+    "bbPluginSdk": ">=0.6.214"
   },
   "bb": {
     "name": "Claude Code provider",
@@ -15,6 +15,7 @@
       "icon": "./icons/claude-code.svg"
     },
     "server": "./server.ts",
+    "app": "./app.tsx",
     "host": "./src/host.ts",
     "experimental_providers": [
       {
@@ -37,17 +38,25 @@
   "devDependencies": {
     "@anthropic-ai/sdk": "^0.93.0",
     "@bb/plugin-build": "workspace:*",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
     "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^22.20.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
     "better-sqlite3": "12.11.1",
     "cron-parser": "^5.10.3",
     "hono": "4.13.16",
+    "jsdom": "^29.1.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tsrs": "0.18.0-ts7.1.0-dev.20260929",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vitest": "^4.1.12"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.3.318",
+    "@bb/shared-ui": "workspace:*",
     "@get-bb/plugin-sdk": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "zod": "^4.6.7"

@@ -1,8 +1,14 @@
 import {
+  composerDraftFromInsertParts,
   removeComposerMentions,
   setComposerText,
+  validProviderId,
 } from "./composer-draft-transforms.js";
-export { reconcileComposerMentions } from "./composer-draft-transforms.js";
+export {
+  appendQuoteAndAttachmentsToDraft,
+  appendQuoteToComposerDraft,
+  reconcileComposerMentions,
+} from "./composer-draft-transforms.js";
 import type {
   ComposerDraft,
   ComposerDraftReplacement,
@@ -121,55 +127,6 @@ export function appendComposerDraft(
       })),
     ],
   };
-}
-
-function validProviderId(provider: string): string | null {
-  const trimmed = provider.trim();
-  return trimmed.length === 0 || trimmed.includes(":") ? null : trimmed;
-}
-
-function insertValue(
-  parts: ComposerInsertPart | readonly ComposerInsertPart[],
-  controller: ComposerHandleController,
-): ComposerDraft {
-  const list: readonly ComposerInsertPart[] = Array.isArray(parts)
-    ? parts
-    : [parts as ComposerInsertPart];
-  let text = "";
-  const mentions: ComposerMention[] = [];
-  for (const part of list) {
-    if (typeof part === "string") {
-      text += part;
-      continue;
-    }
-    let mention: ComposerMention;
-    if ("kind" in part) {
-      mention = part;
-    } else {
-      const provider = validProviderId(part.provider);
-      if (provider === null) {
-        throw new Error(`Invalid mention provider id "${part.provider}".`);
-      }
-      mention = {
-        from: 0,
-        to: 0,
-        label: part.label.trim() || part.id,
-        kind: "plugin",
-        pluginId: controller.pluginId,
-        provider,
-        id: part.id,
-        icon: null,
-      };
-    }
-    const serialized = controller.mentionText(mention);
-    mentions.push({
-      ...mention,
-      from: text.length,
-      to: text.length + serialized.length,
-    });
-    text += serialized;
-  }
-  return { text, mentions };
 }
 
 function isDraftEmpty(draft: ComposerDraft, attachmentCount: number): boolean {
@@ -294,7 +251,7 @@ export function createComposerHandleBinding(
     options: ComposerInsertOptions = {},
   ) => {
     requireAvailable();
-    const value = insertValue(parts, controller);
+    const value = composerDraftFromInsertParts(parts, controller);
     const block = options.block === true;
     if ((options.at ?? "cursor") === "cursor") {
       if (!target().insertAtCursor(value, block)) {

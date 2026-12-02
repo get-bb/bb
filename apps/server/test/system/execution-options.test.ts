@@ -40,8 +40,9 @@ const registry = await createTestProviderRegistry();
 const INSTALLED_ONLY_PROVIDER_IDS = [
   "acp-opencode",
   "acp-omp",
-  "acp-grok",
   "acp-hermes-agent",
+  "acp-antigravity",
+  "acp-fx",
 ] as const;
 
 function registerInstalledOnlyProviderFixtures(harness: TestAppHarness): void {
@@ -373,7 +374,7 @@ describe("resolveSystemExecutionOptions", () => {
         responder.requests.filter(
           (request) => request.command.type === "provider.health",
         ),
-      ).toHaveLength(4);
+      ).toHaveLength(5);
       const modelRequest = responder.requests.find(
         (request) => request.command.type === "provider.list_models",
       );
@@ -445,7 +446,7 @@ describe("resolveSystemExecutionOptions", () => {
         "codex",
         "claude-code",
         "pi",
-        "acp-cursor",
+        "acp-grok",
       ]);
       expect(response.modelLoadError).toEqual({
         providerId: "codex",
@@ -586,7 +587,7 @@ describe("resolveSystemExecutionOptions", () => {
             responder.requests.filter(
               (request) => request.command.type === "provider.health",
             ),
-          ).toHaveLength(failStatusRequest ? 0 : 4);
+          ).toHaveLength(failStatusRequest ? 0 : 5);
           expect(
             responder.requests.filter(
               (request) => request.command.type === "provider.list_models",
@@ -1095,7 +1096,7 @@ describe("resolveSystemExecutionOptions", () => {
           responder.requests.filter(
             (request) => request.command.type === "provider.health",
           ),
-        ).toHaveLength(4);
+        ).toHaveLength(5);
         const modelRequest = responder.requests.find(
           (request) => request.command.type === "provider.list_models",
         );
@@ -1144,7 +1145,7 @@ describe("resolveSystemExecutionOptions", () => {
         registry.markRegistrationsSettled();
 
         expect((await providersPromise).map((provider) => provider.id)).toEqual(
-          ["codex", "claude-code", "pi", "acp-cursor"],
+          ["codex", "claude-code", "pi", "acp-grok"],
         );
       },
     );
@@ -1283,7 +1284,11 @@ function registerHeldModelListResponder(
     close() {},
     send(data: string) {
       const message = hostDaemonServerWsMessageSchema.parse(JSON.parse(data));
-      if (message.type === "provider-session-policy.replace") return;
+      if (
+        message.type === "provider-session-policy.replace" ||
+        message.type === "server-routes.replace"
+      )
+        return;
       if (message.type !== "host-rpc.request") {
         throw new Error(`Unexpected daemon websocket message ${message.type}`);
       }

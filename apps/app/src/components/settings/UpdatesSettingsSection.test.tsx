@@ -12,7 +12,7 @@ import {
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defaultExperiments, type Host } from "@bb/domain";
+import { defaultAppSettings, type Host } from "@bb/domain";
 import { makeHost as makeHostFixture } from "@bb/test-helpers/domain-fixtures";
 import type { BbDesktopApi, BbDesktopInfo } from "@bb/desktop-contract";
 import { BbHttpError } from "@bb/sdk/browser";
@@ -84,7 +84,7 @@ vi.mock("@/lib/sdk", async () => {
         list: vi.fn(async () => [
           makeProviderInfo({ id: "codex", displayName: "Codex" }),
           makeProviderInfo({ id: "claude-code", displayName: "Claude Code" }),
-          makeProviderInfo({ id: "acp-cursor", displayName: "Cursor" }),
+          makeProviderInfo({ id: "acp-grok", displayName: "Grok Build" }),
         ]),
       },
     },
@@ -182,7 +182,7 @@ function makeUpdateIssue(args: {
       ? { displayName: "Codex", executableName: "codex" }
       : args.provider === "claude-code"
         ? { displayName: "Claude Code", executableName: "claude" }
-        : { displayName: "Cursor", executableName: "agent" };
+        : { displayName: "Grok Build", executableName: "grok" };
   const { displayName, executableName } = identity;
   const action = {
     kind: "update" as const,
@@ -249,11 +249,11 @@ function makeMachine(args: {
       needsUpdate: false,
     };
   };
-  const cursorIssue = issues.find((entry) => entry.provider === "acp-cursor");
-  const cursorStatus =
-    cursorIssue?.status ??
+  const grokIssue = issues.find((entry) => entry.provider === "acp-grok");
+  const grokStatus =
+    grokIssue?.status ??
     ({
-      ...makeUpdateIssue({ provider: "acp-cursor" }).status,
+      ...makeUpdateIssue({ provider: "acp-grok" }).status,
       installed: false,
       currentVersion: null,
       latestVersion: null,
@@ -268,7 +268,7 @@ function makeMachine(args: {
         ? {
             codex: upToDate("codex"),
             "claude-code": upToDate("claude-code"),
-            "acp-cursor": cursorStatus,
+            "acp-grok": grokStatus,
           }
         : null,
     statusPending: args.statusPending ?? false,
@@ -394,15 +394,6 @@ beforeEach(() => {
     startInstall: startInstallMock,
   });
 });
-
-function useUpdateWhenIdleExperiment(enabled: boolean): void {
-  vi.mocked(sdk.system.config).mockResolvedValue(
-    makeSystemConfig({
-      primaryHostId: "host_primary",
-      experiments: { ...defaultExperiments, updateWhenIdle: enabled },
-    }),
-  );
-}
 
 afterEach(() => {
   vi.useRealTimers();
@@ -1285,7 +1276,7 @@ The published lede.
         entry.getAttribute("data-provider-row"),
       ),
     ).toEqual(["codex", "claude-code"]);
-    expect(within(detail).queryByText("Cursor")).toBeNull();
+    expect(within(detail).queryByText("Grok Build")).toBeNull();
     const claudeRow = detail.querySelector('[data-provider-row="claude-code"]');
     expect(
       claudeRow?.querySelector('[data-update-state="up-to-date"]'),
@@ -1369,6 +1360,63 @@ The published lede.
     ).toEqual(["mise", "Homebrew"]);
   });
 
+  it("recognizes a provider's own updater when the machine reports its executable by path", () => {
+    useDesktopUpdateInfoMock.mockReturnValue({
+      desktopApi: null,
+      desktopInfo: null,
+      isDesktop: false,
+    });
+    const host = makeHost({ id: "host_1", name: "workstation" });
+    const withExecutable = (
+      provider: "codex" | "claude-code",
+      executableName: string,
+      command: string,
+    ): ProviderCliActionableIssue => {
+      const issue = makeUpdateIssue({ provider });
+      const action = { ...issue.action, command };
+      return {
+        ...issue,
+        action,
+        status: {
+          ...issue.status,
+          executableName,
+          executablePath: executableName,
+          installAction: action,
+        },
+      };
+    };
+    useUpdateInventoryMock.mockReturnValue(
+      makeInventory({
+        machines: [
+          makeMachine({
+            host,
+            issues: [
+              withExecutable(
+                "codex",
+                "C:\\Users\\Jo's PC\\.local\\bin\\codex.exe",
+                "'C:\\Users\\Jo'\\''s PC\\.local\\bin\\codex.exe' update",
+              ),
+              withExecutable(
+                "claude-code",
+                "/home/user/.local/bin/claude",
+                "/home/user/.local/bin/claude update",
+              ),
+            ],
+          }),
+        ],
+      }),
+    );
+
+    renderSection();
+    fireEvent.click(screen.getByRole("button", { name: "workstation" }));
+
+    expect(
+      [...document.querySelectorAll("[data-provider-updater]")].map(
+        (label) => label.textContent,
+      ),
+    ).toEqual(["Built-in updater", "Built-in updater"]);
+  });
+
   it("badges the client-local daemon independently from the server machine", async () => {
     useDesktopUpdateInfoMock.mockReturnValue({
       desktopApi: null,
@@ -1449,33 +1497,33 @@ The published lede.
     expect(primaryHeading.textContent).not.toContain("This machine");
   });
 
-  it("lists Cursor updates with the other provider CLIs", async () => {
+  it("lists Grok Build updates with the other provider CLIs", async () => {
     useDesktopUpdateInfoMock.mockReturnValue({
       desktopApi: null,
       desktopInfo: null,
       isDesktop: false,
     });
     const host = makeHost({ id: "host_1", name: "workstation" });
-    const cursorIssue = makeUpdateIssue({ provider: "acp-cursor" });
+    const grokIssue = makeUpdateIssue({ provider: "acp-grok" });
     useUpdateInventoryMock.mockReturnValue(
       makeInventory({
-        machines: [makeMachine({ host, issues: [cursorIssue] })],
+        machines: [makeMachine({ host, issues: [grokIssue] })],
       }),
     );
 
     renderSection();
 
     expect(
-      document.querySelector('[data-provider-avatar="acp-cursor"]'),
+      document.querySelector('[data-provider-avatar="acp-grok"]'),
     ).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "workstation" }));
     expect(
-      document.querySelector('[data-provider-row="acp-cursor"]')?.textContent,
-    ).toContain("Cursor");
+      document.querySelector('[data-provider-row="acp-grok"]')?.textContent,
+    ).toContain("Grok Build");
     fireEvent.click(screen.getByRole("button", { name: "Update workstation" }));
     expect(startInstallMock).toHaveBeenCalledWith({
       hostId: "host_1",
-      issue: cursorIssue,
+      issue: grokIssue,
     });
   });
 
@@ -1692,7 +1740,7 @@ The published lede.
             issues: [
               makeUpdateIssue({ provider: "codex" }),
               makeUpdateIssue({ provider: "claude-code" }),
-              makeUpdateIssue({ provider: "acp-cursor" }),
+              makeUpdateIssue({ provider: "acp-grok" }),
             ],
           }),
         ],
@@ -1718,19 +1766,19 @@ The published lede.
       document.querySelector("[data-updates-progress]")?.textContent ?? null;
 
     useProviderCliInstallRunnerMock.mockReturnValue(
-      runner("host_1:codex", ["host_1:claude-code", "host_1:acp-cursor"]),
+      runner("host_1:codex", ["host_1:claude-code", "host_1:acp-grok"]),
     );
     const view = render(tree());
     expect(progress()).toBe("Updating 1 of 3");
 
     useProviderCliInstallRunnerMock.mockReturnValue(
-      runner("host_1:claude-code", ["host_1:acp-cursor"]),
+      runner("host_1:claude-code", ["host_1:acp-grok"]),
     );
     view.rerender(tree());
     expect(progress()).toBe("Updating 2 of 3");
 
     useProviderCliInstallRunnerMock.mockReturnValue(
-      runner("host_1:acp-cursor", []),
+      runner("host_1:acp-grok", []),
     );
     view.rerender(tree());
     expect(progress()).toBe("Updating 3 of 3");
@@ -2384,7 +2432,10 @@ The published lede.
     vi.mocked(sdk.system.config).mockResolvedValue(
       makeSystemConfig({
         primaryHostId: "host_primary",
-        experiments: { ...defaultExperiments, resumeThreadsAfterRestart: true },
+        generalSettings: {
+          ...defaultAppSettings,
+          resumeThreadsAfterRestart: true,
+        },
       }),
     );
     vi.mocked(sdk.system.appUpdate).mockResolvedValue(
@@ -2406,38 +2457,30 @@ The published lede.
     ).toBeDefined();
   });
 
-  it.each([
-    { experiment: false, running: 2 },
-    { experiment: true, running: 2 },
-  ])(
-    "updates with a single Update button while $running threads run (updateWhenIdle $experiment)",
-    async ({ experiment, running }) => {
-      useWebApp();
-      useUpdateWhenIdleExperiment(experiment);
-      vi.mocked(sdk.system.appUpdate).mockResolvedValue(
-        makeAppUpdateStatus({ runningThreadCount: running }),
-      );
+  it("updates with a single Update button while threads run", async () => {
+    useWebApp();
+    vi.mocked(sdk.system.appUpdate).mockResolvedValue(
+      makeAppUpdateStatus({ runningThreadCount: 2 }),
+    );
 
-      renderSection();
+    renderSection();
 
-      expect(await screen.findByText("2 threads running")).toBeDefined();
-      expect(
-        screen
-          .getAllByRole("button")
-          .map((button) => button.textContent)
-          .filter((label) => label !== null && /^Update/.test(label)),
-      ).toEqual(["Update"]);
-      expect(
-        screen.queryByRole("switch", {
-          name: "Restart and update bb automatically",
-        }) !== null,
-      ).toBe(experiment);
-    },
-  );
+    expect(await screen.findByText("2 threads running")).toBeDefined();
+    expect(
+      screen
+        .getAllByRole("button")
+        .map((button) => button.textContent)
+        .filter((label) => label !== null && /^Update/.test(label)),
+    ).toEqual(["Update"]);
+    expect(
+      screen.queryByRole("switch", {
+        name: "Restart and update bb automatically",
+      }) !== null,
+    ).toBe(true);
+  });
 
   it("turns on automatic updates and shows the update waiting for threads", async () => {
     useWebApp();
-    useUpdateWhenIdleExperiment(true);
     vi.mocked(sdk.system.appUpdate).mockResolvedValue(
       makeAppUpdateStatus({ runningThreadCount: 2 }),
     );
@@ -2470,7 +2513,6 @@ The published lede.
 
   it("skips a waiting update and says why it is not installing", async () => {
     useWebApp();
-    useUpdateWhenIdleExperiment(true);
     vi.mocked(sdk.system.appUpdate).mockResolvedValue(
       makeAppUpdateStatus({
         autoUpdate: true,
@@ -2515,7 +2557,6 @@ The published lede.
 
   it("updates now from a waiting update after confirming the interruption", async () => {
     useWebApp();
-    useUpdateWhenIdleExperiment(true);
     vi.mocked(sdk.system.appUpdate).mockResolvedValue(
       makeAppUpdateStatus({
         autoUpdate: true,
@@ -2963,7 +3004,6 @@ The published lede.
       desktopInfo,
       isDesktop: true,
     });
-    useUpdateWhenIdleExperiment(true);
     useUpdateInventoryMock.mockReturnValue(desktopFleet());
     vi.mocked(sdk.system.appUpdate).mockResolvedValue(makeAppUpdateStatus());
 
@@ -2982,7 +3022,7 @@ The published lede.
     expect(serverName.className).toBe(desktopName.className);
     expect(serverName.className).toContain("w-16");
     expect(
-      await within(bbCard).findByRole("switch", {
+      await screen.findByRole("switch", {
         name: "Restart and update the server automatically",
       }),
     ).toBeDefined();

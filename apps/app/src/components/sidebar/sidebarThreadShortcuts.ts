@@ -9,7 +9,6 @@ export const SIDEBAR_WINDOWED_NAV_ATTRIBUTE = "data-sidebar-windowed-nav";
 const MAX_SIDEBAR_THREAD_SHORTCUTS = 9;
 
 export interface SidebarThreadShortcutTarget {
-  element: HTMLAnchorElement | null;
   key: string;
   threadId: string;
   projectId: string | null;
@@ -54,7 +53,6 @@ function collectSidebarThreadTargets(
         continue;
       }
       targets.push({
-        element,
         key: String(targets.length + 1),
         threadId,
         projectId: null,
@@ -70,7 +68,6 @@ function collectSidebarThreadTargets(
           continue;
         }
         targets.push({
-          element: null,
           key: String(targets.length + 1),
           threadId: pair.slice(0, separator),
           projectId: pair.slice(separator + 1),

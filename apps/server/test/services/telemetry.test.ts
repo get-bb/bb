@@ -13,6 +13,20 @@ import {
   runWithTelemetryRequest,
 } from "../../src/services/system/telemetry.js";
 
+const URL = "https://telemetry.test/api/telemetry/v1/batch";
+
+interface SentBatch {
+  v: number;
+  install_id: string;
+  common: Record<string, unknown>;
+  events: {
+    id: string;
+    name: string;
+    timestamp: string;
+    properties: Record<string, unknown>;
+  }[];
+}
+
 function createTestLogger() {
   return {
     debug: vi.fn(),
@@ -24,147 +38,224 @@ function createTestLogger() {
 
 describe("telemetry service", () => {
   let dataDir: string;
-  let fetchMock: ReturnType<typeof vi.fn>;
+  let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
+  let clock: Date;
 
-  beforeEach(async () => {
-    dataDir = await mkdtemp(join(tmpdir(), "bb-telemetry-test-"));
-    fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
-    vi.stubGlobal("fetch", fetchMock);
-  });
+  function sent(): SentBatch[] {
+    return fetchMock.mock.calls.map(([url, init]) => {
+      expect(url).toBe(URL);
+      return JSON.parse(String(init?.body)) as SentBatch;
+    });
+  }
 
-  afterEach(async () => {
-    vi.unstubAllGlobals();
-    await rm(dataDir, { recursive: true, force: true });
-  });
-
-  it("sends events with a stable anonymous install id", async () => {
-    const telemetry = await createTelemetryService({
-      apiKey: "phc_test",
+  function baseArgs() {
+    return {
+      url: URL,
       appInstall: null,
-      appSurface: "web",
+      appSurface: "web" as const,
       appVersion: "1.2.3",
       dataDir,
       telemetryEnabled: true,
       enabled: true,
       logger: createTestLogger(),
-    });
+      fetch: fetchMock,
+      now: () => clock,
+      flushIntervalMs: 3_600_000,
+    };
+  }
+
+  beforeEach(async () => {
+    dataDir = await mkdtemp(join(tmpdir(), "bb-telemetry-test-"));
+    fetchMock = vi
+      .fn<typeof fetch>()
+      .mockImplementation(async () => new Response(null, { status: 200 }));
+    clock = new Date("2026-11-30T10:00:00.000Z");
+  });
+
+  afterEach(async () => {
+    await rm(dataDir, { recursive: true, force: true });
+  });
+
+  it("batches events with a stable anonymous install id", async () => {
+    const telemetry = await createTelemetryService(baseArgs());
 
     telemetry.capture({ name: "app_started" });
     runWithTelemetryRequest(
       { appSurface: "desktop", accessRoute: "connect" },
       () => {
         telemetry.capture({
-          name: "thread_created",
-          properties: {
-            is_child_thread: true,
-            provider: "claude-code",
-          },
+          name: "plugin_use",
+          properties: { plugin_id: "github" },
         });
       },
     );
-    telemetry.capture({
-      name: "user_message_sent",
-      properties: {
-        is_child_thread: false,
-        message_source: "thread_send",
-        provider: "codex",
-      },
-    });
+    expect(fetchMock).not.toHaveBeenCalled();
+    await telemetry.flush();
 
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     const persistedId = (
-      await readFile(join(dataDir, "telemetry-id"), "utf8")
+      await readFile(join(dataDir, "telemetry-id-v2"), "utf8")
     ).trim();
     expect(persistedId).toMatch(/^[0-9a-f]{32}$/);
-
-    const calls = fetchMock.mock.calls.map((call) => {
-      const [url, init] = call as [string, { body: string }];
-      return { url, payload: JSON.parse(init.body) as Record<string, never> };
-    });
-    for (const { url, payload } of calls) {
-      expect(url).toBe("https://us.i.posthog.com/capture/");
-      expect(payload).toMatchObject({
-        api_key: "phc_test",
-        distinct_id: persistedId,
-      });
-    }
-    expect(calls[0]?.payload).toMatchObject({
-      event: "app_started",
-      properties: {
+    const [batch] = sent();
+    expect(batch).toMatchObject({
+      v: 1,
+      install_id: persistedId,
+      common: {
         app_version: "1.2.3",
-        app_surface: "web",
         arch: process.arch,
         platform: process.platform,
       },
     });
-    expect(calls[1]?.payload).toMatchObject({
-      event: "thread_created",
-      properties: {
-        app_version: "1.2.3",
-        app_surface: "desktop",
-        access_route: "connect",
-        is_child_thread: true,
-        provider: "claude-code",
+    expect(batch?.events).toEqual([
+      {
+        id: expect.any(String),
+        name: "app_started",
+        timestamp: clock.toISOString(),
+        properties: { app_surface: "web" },
       },
-    });
-    expect(calls[2]?.payload.properties).not.toHaveProperty("access_route");
-    expect(calls[2]?.payload).toMatchObject({
-      event: "user_message_sent",
-      properties: {
-        app_version: "1.2.3",
-        app_surface: "web",
-        is_child_thread: false,
-        message_source: "thread_send",
-        provider: "codex",
+      {
+        id: expect.any(String),
+        name: "plugin_use",
+        timestamp: clock.toISOString(),
+        properties: {
+          plugin_id: "github",
+          app_surface: "desktop",
+          access_route: "connect",
+        },
       },
-    });
+    ]);
+    await telemetry.flush();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await expect(readdir(dataDir)).resolves.toEqual(["telemetry-id-v2"]);
   });
 
-  it("adds shared properties such as a flag variant to later events", async () => {
-    const telemetry = await createTelemetryService({
-      apiKey: "phc_test",
-      appInstall: null,
-      appSurface: "web",
-      appVersion: "1.2.3",
-      dataDir,
-      telemetryEnabled: true,
-      enabled: true,
-      logger: createTestLogger(),
+  it("sends thread and message counts once their day is over", async () => {
+    const telemetry = await createTelemetryService(baseArgs());
+    telemetry.count({ name: "thread_created", provider: "codex" });
+    telemetry.count({
+      name: "message_sent",
+      provider: "codex",
+      initiator: "user",
     });
-    telemetry.capture({ name: "app_started" });
-    telemetry.setSharedProperty("$feature/setup-guide-redesign", "new");
-    telemetry.capture({
-      name: "turn_finished",
-      properties: {
-        outcome: "succeeded",
-        error_category: "none",
-        provider: "codex",
-        install_turn_number: 1,
-        execution_location: "server_machine",
-      },
+    telemetry.count({
+      name: "message_sent",
+      provider: "codex",
+      initiator: "user",
+    });
+    telemetry.count({
+      name: "thread_created",
+      provider: "claude-code",
+      initiator: "automation",
     });
 
-    const payloads = fetchMock.mock.calls.map((call) => {
-      const [, init] = call as [string, { body: string }];
-      return JSON.parse(init.body) as { properties: Record<string, unknown> };
+    await telemetry.flush();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    clock = new Date("2026-12-01T00:00:05.000Z");
+    telemetry.count({
+      name: "message_sent",
+      provider: "codex",
+      initiator: "user",
     });
-    expect(payloads[0]?.properties).not.toHaveProperty(
-      "$feature/setup-guide-redesign",
+    await telemetry.flush();
+
+    const events = sent().flatMap((batch) => batch.events);
+    expect(events).toEqual([
+      {
+        id: expect.any(String),
+        name: "usage_counts",
+        timestamp: "2026-11-30T00:00:00.000Z",
+        properties: {
+          period: "day",
+          period_start: "2026-11-30T00:00:00.000Z",
+          provider: "codex",
+          threads_created: 1,
+          messages_sent: 0,
+        },
+      },
+      {
+        id: expect.any(String),
+        name: "usage_counts",
+        timestamp: "2026-11-30T00:00:00.000Z",
+        properties: {
+          period: "day",
+          period_start: "2026-11-30T00:00:00.000Z",
+          provider: "codex",
+          initiator: "user",
+          threads_created: 0,
+          messages_sent: 2,
+        },
+      },
+      {
+        id: expect.any(String),
+        name: "usage_counts",
+        timestamp: "2026-11-30T00:00:00.000Z",
+        properties: {
+          period: "day",
+          period_start: "2026-11-30T00:00:00.000Z",
+          provider: "claude-code",
+          initiator: "automation",
+          threads_created: 1,
+          messages_sent: 0,
+        },
+      },
+    ]);
+
+    await telemetry.stop();
+    const last = sent().at(-1)?.events;
+    expect(last).toEqual([
+      expect.objectContaining({
+        name: "usage_counts",
+        properties: expect.objectContaining({
+          period: "day",
+          period_start: "2026-12-01T00:00:00.000Z",
+          messages_sent: 1,
+        }),
+      }),
+    ]);
+  });
+
+  it("keeps unsent telemetry on disk and resends the same ids after a restart", async () => {
+    fetchMock.mockRejectedValue(new Error("offline"));
+    const first = await createTelemetryService(baseArgs());
+    first.capture({ name: "app_started" });
+    first.count({ name: "thread_created", provider: "codex" });
+    await first.stop();
+    const failedIds = sent()[0]?.events.map((event) => event.id);
+    expect(failedIds).toHaveLength(2);
+    await expect(readdir(dataDir)).resolves.toContain("telemetry-outbox.json");
+
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(
+      async () => new Response(null, { status: 200 }),
     );
-    expect(payloads[1]?.properties).toMatchObject({
-      "$feature/setup-guide-redesign": "new",
-      install_turn_number: 1,
-      outcome: "succeeded",
-    });
-    expect(telemetry.featureFlagIdentity()).toEqual({
-      apiKey: "phc_test",
-      distinctId: (
-        await readFile(join(dataDir, "telemetry-id"), "utf8")
-      ).trim(),
-    });
+    const second = await createTelemetryService(baseArgs());
+    await second.flush();
+    expect(sent()[0]?.events.map((event) => event.id)).toEqual(failedIds);
+    await expect(readdir(dataDir)).resolves.toEqual(["telemetry-id-v2"]);
   });
 
-  it("tags events with how bb was installed without sending any commits", async () => {
+  it("drops a batch the endpoint rejects for good but retries server errors", async () => {
+    fetchMock.mockImplementation(
+      async () => new Response(null, { status: 503 }),
+    );
+    const telemetry = await createTelemetryService(baseArgs());
+    telemetry.capture({ name: "app_started" });
+    await telemetry.flush();
+    await telemetry.flush();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    fetchMock.mockImplementation(
+      async () => new Response(null, { status: 400 }),
+    );
+    await telemetry.flush();
+    await telemetry.flush();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    await expect(readdir(dataDir)).resolves.toEqual(["telemetry-id-v2"]);
+  });
+
+  it("tags batches with how bb was installed without sending any commits", async () => {
     const commit = "a".repeat(40);
     const installs = [
       appInstallFromServerConfig({}),
@@ -182,98 +273,75 @@ describe("telemetry service", () => {
     ];
     for (const appInstall of installs) {
       const telemetry = await createTelemetryService({
-        apiKey: "phc_test",
+        ...baseArgs(),
         appInstall,
-        appSurface: "web",
-        appVersion: "1.2.3",
-        dataDir,
-        telemetryEnabled: true,
-        enabled: true,
-        logger: createTestLogger(),
       });
       telemetry.capture({ name: "app_started" });
+      await telemetry.flush();
     }
 
-    const properties = fetchMock.mock.calls.map((call) => {
-      const [, init] = call as [string, { body: string }];
-      return (JSON.parse(init.body) as { properties: Record<string, unknown> })
-        .properties;
-    });
-    expect(properties[0]).toMatchObject({
+    const common = sent().map((batch) => batch.common);
+    expect(common[0]).toMatchObject({
       install_kind: "unmanaged",
       node_version: process.version,
     });
-    expect(properties[0]).not.toHaveProperty("source_origin");
-    expect(properties[1]).toMatchObject({ install_kind: "npm" });
-    expect(properties[2]).toMatchObject({
+    expect(common[0]).not.toHaveProperty("source_origin");
+    expect(common[1]).toMatchObject({ install_kind: "npm" });
+    expect(common[2]).toMatchObject({
       install_kind: "source",
       source_origin: "official",
     });
-    expect(properties[3]).toMatchObject({
+    expect(common[3]).toMatchObject({
       install_kind: "source",
       source_origin: "fork",
     });
-    for (const payload of properties) {
-      expect(payload).not.toHaveProperty("source_commit");
-      expect(JSON.stringify(payload)).not.toContain(commit);
+    for (const batch of sent()) {
+      expect(JSON.stringify(batch)).not.toContain(commit);
     }
   });
 
   it("reuses the persisted install id across restarts", async () => {
-    const args = {
-      apiKey: "phc_test",
-      appInstall: null,
-      appSurface: "web" as const,
-      appVersion: "1.2.3",
-      dataDir,
-      telemetryEnabled: true,
-      enabled: true,
-      logger: createTestLogger(),
-    };
-    const first = await createTelemetryService(args);
+    const first = await createTelemetryService(baseArgs());
     first.capture({ name: "app_started" });
-    const second = await createTelemetryService(args);
+    await first.flush();
+    const second = await createTelemetryService(baseArgs());
     second.capture({ name: "app_started" });
+    await second.flush();
 
-    const ids = fetchMock.mock.calls.map((call) => {
-      const [, init] = call as [string, { body: string }];
-      return (JSON.parse(init.body) as { distinct_id: string }).distinct_id;
-    });
+    const ids = sent().map((batch) => batch.install_id);
     expect(ids[0]).toBe(ids[1]);
   });
 
   it.each([
     {
-      apiKey: "",
+      url: "",
       appVersion: "1.2.3",
       enabled: true,
-      label: "there is no API key",
+      label: "there is no telemetry URL",
     },
     {
-      apiKey: "phc_test",
+      url: URL,
       appVersion: "1.2.3",
       enabled: false,
       label: "the user opted out",
     },
     {
-      apiKey: "phc_test",
+      url: URL,
       appVersion: DEFAULTS.appVersion,
       enabled: true,
       label: "the release version is unresolved",
     },
-  ])("is fully inert when $label", async ({ apiKey, appVersion, enabled }) => {
+  ])("is fully inert when $label", async ({ url, appVersion, enabled }) => {
     const telemetry = await createTelemetryService({
-      apiKey,
-      appInstall: null,
-      appSurface: "web",
+      ...baseArgs(),
+      url,
       appVersion,
-      dataDir,
-      telemetryEnabled: true,
       enabled,
-      logger: createTestLogger(),
     });
     telemetry.setEnabled(true);
     telemetry.capture({ name: "app_started" });
+    telemetry.count({ name: "thread_created", provider: "codex" });
+    await telemetry.stop();
 
     expect(fetchMock).not.toHaveBeenCalled();
     await expect(readdir(dataDir)).resolves.toEqual([]);
@@ -284,31 +352,42 @@ describe("telemetry service", () => {
     try {
       setAppSettings(db, { ...getAppSettings(db), telemetryEnabled: false });
       const args = {
-        apiKey: "phc_test",
-        appInstall: null,
-        appSurface: "web" as const,
-        appVersion: "1.2.3",
-        dataDir,
-        enabled: true,
+        ...baseArgs(),
         telemetryEnabled: getAppSettings(db).telemetryEnabled,
-        logger: createTestLogger(),
       };
       const telemetry = await createTelemetryService(args);
       telemetry.capture({ name: "app_started" });
+      telemetry.count({ name: "thread_created", provider: "codex" });
+      await telemetry.stop();
       expect(fetchMock).not.toHaveBeenCalled();
+
       setAppSettings(db, { ...getAppSettings(db), telemetryEnabled: true });
       telemetry.setEnabled(true);
       telemetry.capture({ name: "app_started" });
+      await telemetry.flush();
       expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      // Opting out sends what was recorded while on, then keeps nothing.
+      telemetry.count({ name: "thread_created", provider: "codex" });
+      telemetry.capture({ name: "telemetry_disabled" });
       setAppSettings(db, { ...getAppSettings(db), telemetryEnabled: false });
       telemetry.setEnabled(false);
+      await telemetry.flush();
       telemetry.capture({ name: "app_started" });
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+      expect(sent()[1]?.events.map((event) => event.name)).toEqual([
+        "telemetry_disabled",
+        "usage_counts",
+      ]);
+
       const restarted = await createTelemetryService({
         ...args,
         telemetryEnabled: getAppSettings(db).telemetryEnabled,
       });
       restarted.capture({ name: "app_started" });
-      expect(fetchMock).toHaveBeenCalledTimes(1);
+      await restarted.stop();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      await expect(readdir(dataDir)).resolves.toEqual(["telemetry-id-v2"]);
     } finally {
       db.$client.close();
     }
@@ -317,14 +396,8 @@ describe("telemetry service", () => {
   it("updates the cached preference only after valid settings writes", async () => {
     await withTestHarness(async (harness) => {
       const telemetry = await createTelemetryService({
-        apiKey: "phc_test",
-        appInstall: null,
-        appSurface: "web",
-        appVersion: "1.2.3",
-        dataDir,
-        enabled: true,
+        ...baseArgs(),
         telemetryEnabled: getAppSettings(harness.db).telemetryEnabled,
-        logger: createTestLogger(),
       });
       harness.deps.telemetry = telemetry;
       const put = (settings: object) =>
@@ -333,75 +406,36 @@ describe("telemetry service", () => {
           headers: { "content-type": "application/json" },
           body: JSON.stringify(settings),
         });
+      const sentNames = () =>
+        sent().flatMap((batch) => batch.events.map((event) => event.name));
+
       telemetry.capture({ name: "app_started" });
-      expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(
         (await put({ ...defaultAppSettings, telemetryEnabled: false })).status,
       ).toBe(200);
-      expect(fetchMock).toHaveBeenCalledTimes(2);
-      const [, optOutRequest] = fetchMock.mock.calls[1] as [
-        string,
-        { body: string },
-      ];
-      const [, appStartedRequest] = fetchMock.mock.calls[0] as [
-        string,
-        { body: string },
-      ];
-      const optOutEvent = JSON.parse(optOutRequest.body) as {
-        distinct_id: string;
-        event: string;
-      };
-      const appStartedEvent = JSON.parse(appStartedRequest.body) as {
-        distinct_id: string;
-      };
-      expect(optOutEvent).toMatchObject({
-        distinct_id: appStartedEvent.distinct_id,
-        event: "telemetry_disabled",
-      });
+      await vi.waitFor(() =>
+        expect(sentNames()).toEqual(["app_started", "telemetry_disabled"]),
+      );
       telemetry.capture({ name: "app_started" });
-      expect(fetchMock).toHaveBeenCalledTimes(2);
       expect(
         (await put({ ...defaultAppSettings, telemetryEnabled: false })).status,
       ).toBe(200);
-      expect(fetchMock).toHaveBeenCalledTimes(2);
       expect((await put({ telemetryEnabled: true })).status).toBe(400);
-      telemetry.capture({ name: "app_started" });
-      expect(fetchMock).toHaveBeenCalledTimes(2);
       const { telemetryEnabled, ...legacy } = defaultAppSettings;
       expect(telemetryEnabled).toBe(true);
       expect((await put(legacy)).status).toBe(200);
       telemetry.capture({ name: "app_started" });
-      expect(fetchMock).toHaveBeenCalledTimes(2);
+      await telemetry.flush();
+      expect(sentNames()).toEqual(["app_started", "telemetry_disabled"]);
+
       expect((await put(defaultAppSettings)).status).toBe(200);
       telemetry.capture({ name: "app_started" });
-      expect(fetchMock).toHaveBeenCalledTimes(3);
-    });
-  });
-
-  it("logs and swallows send failures", async () => {
-    const logger = createTestLogger();
-    fetchMock.mockRejectedValue(new Error("offline"));
-    const telemetry = await createTelemetryService({
-      apiKey: "phc_test",
-      appInstall: null,
-      appSurface: "desktop",
-      appVersion: "1.2.3",
-      dataDir,
-      telemetryEnabled: true,
-      enabled: true,
-      logger,
-    });
-
-    telemetry.capture({ name: "app_started" });
-    await vi.waitFor(() => {
-      expect(logger.debug).toHaveBeenCalledWith(
-        {
-          app_surface: "desktop",
-          err: expect.any(Error),
-          event: "app_started",
-        },
-        "Telemetry event send failed",
-      );
+      await telemetry.flush();
+      expect(sentNames()).toEqual([
+        "app_started",
+        "telemetry_disabled",
+        "app_started",
+      ]);
     });
   });
 });

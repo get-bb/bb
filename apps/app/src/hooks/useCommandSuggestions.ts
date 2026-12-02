@@ -16,6 +16,7 @@ interface UseCommandSuggestionsArgs {
   activeTrigger: PromptMentionCommandTrigger | null;
   promptActions?: readonly CommandSuggestionPromptAction[];
   threadProviderCommands?: readonly ProviderCommand[] | null;
+  builtinCommands?: readonly ProviderCommandSuggestion[];
   environmentId: string | null;
   hostId?: string | null;
   query: string | null;
@@ -68,6 +69,7 @@ export function promptActionCommandSuggestions({
           origin: "user",
           description: null,
           argumentHint: null,
+          submitOnSelect: false,
         },
       ];
     }),
@@ -181,6 +183,14 @@ export function useCommandSuggestions(
     [args.promptActions, isActive, trigger, trimmedQuery],
   );
 
+  const builtinSuggestions = useMemo(
+    () =>
+      isActive && trigger === "/"
+        ? filterCommandSuggestions(args.builtinCommands ?? [], trimmedQuery)
+        : [],
+    [args.builtinCommands, isActive, trigger, trimmedQuery],
+  );
+
   const commandsQuery = useProjectCommands(
     {
       projectId: args.projectId,
@@ -203,7 +213,7 @@ export function useCommandSuggestions(
     });
     return mergeCommandSuggestions(
       mergeCommandSuggestions(
-        promptActionSuggestions,
+        [...builtinSuggestions, ...promptActionSuggestions],
         threadProviderCommandSuggestions({
           commands: args.threadProviderCommands,
           catalog,
@@ -215,6 +225,7 @@ export function useCommandSuggestions(
     );
   }, [
     args.threadProviderCommands,
+    builtinSuggestions,
     commandsQuery.data?.commands,
     args.commandScope,
     trigger,

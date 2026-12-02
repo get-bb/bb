@@ -1,138 +1,41 @@
 import { z } from "zod";
 import {
-  codexMcpFormContentSchema,
-  codexMcpFormFieldSchema,
-  normalizeCodexMcpForm,
-  validateCodexMcpFormContent,
-  type CodexMcpFormContent,
-} from "./mcp-elicitation-form.js";
+  experimental_buildMcpElicitationResult as buildMcpElicitationResult,
+  experimental_mcpElicitationResponseSchema as mcpElicitationResponseSchema,
+  experimental_mcpElicitationSchema as mcpElicitationSchema,
+  experimental_normalizeMcpElicitation as normalizeMcpElicitation,
+  type McpElicitation,
+  type McpFormContent,
+} from "@get-bb/plugin-sdk/provider-bridge";
+import {
+  CODEX_COMPUTER_USE_SERVER_NAME,
+  TOOL_APPROVAL_MAX_PARAMS,
+  TOOL_APPROVAL_MAX_TEXT_LENGTH,
+  TOOL_APPROVAL_PARAMS_BYTE_BUDGET,
+  codexMcpPermissionResponseSchema,
+  codexMcpPermissionSchema,
+  scopeSchema,
+  scopesSchema,
+  toolApprovalScopesSchema,
+  truncateCodePoints,
+  type CodexMcpPermission,
+  type CodexMcpToolApproval,
+} from "./mcp-elicitation-permission.js";
 
-export {
-  validateCodexMcpFormContent,
-  type CodexMcpFormContent,
-  type CodexMcpFormField,
-} from "./mcp-elicitation-form.js";
+export type CodexMcpElicitation = CodexMcpPermission | McpElicitation;
 
-export const CODEX_MCP_ELICITATION_KIND = "provider-codex/mcp-elicitation";
-
-export const CODEX_COMPUTER_USE_SERVER_NAME = "cua_repl";
-
-const TOOL_APPROVAL_MAX_PARAMS = 50;
-const TOOL_APPROVAL_MAX_TEXT_LENGTH = 2000;
-const TOOL_APPROVAL_PARAMS_BYTE_BUDGET = 32 * 1024;
-
-export function truncateCodePoints(text: string, maxLength: number): string {
-  if (text.length <= maxLength) return text;
-  let truncated = "";
-  for (const codePoint of text) {
-    if (truncated.length + codePoint.length > maxLength - 1) break;
-    truncated += codePoint;
-  }
-  return `${truncated.trimEnd()}…`;
+export function parseCodexMcpElicitation(value: unknown): CodexMcpElicitation {
+  const permission = codexMcpPermissionSchema.safeParse(value);
+  return permission.success
+    ? permission.data
+    : mcpElicitationSchema.parse(value);
 }
-
-const scopeSchema = z.enum(["session", "always"]);
-const uniqueScopes = (scopes: string[]) =>
-  new Set(scopes).size === scopes.length;
-const scopesSchema = z.array(scopeSchema).min(1).max(2).refine(uniqueScopes, {
-  message: "Computer Use permission scopes must be unique",
-});
-const toolApprovalScopesSchema = z
-  .array(scopeSchema)
-  .max(2)
-  .refine(uniqueScopes, { message: "Tool approval scopes must be unique" });
-const common = {
-  serverName: z.string().min(1),
-  message: z.string().trim().min(1),
-};
-
-export const codexComputerUsePermissionSchema = z.strictObject({
-  ...common,
-  kind: z.literal("computer_use"),
-  app: z.strictObject({
-    id: z.string().trim().min(1),
-    name: z.string().trim().min(1),
-    iconDataUrl: z
-      .string()
-      .max(200_000)
-      .regex(/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/)
-      .nullable(),
-  }),
-  scopes: scopesSchema,
-  warning: z.string().trim().min(1).nullable(),
-  riskLevel: z.enum(["low", "high"]),
-});
-export type CodexComputerUsePermission = z.infer<
-  typeof codexComputerUsePermissionSchema
->;
-
-export const codexMcpToolApprovalSchema = z.strictObject({
-  ...common,
-  kind: z.literal("tool_approval"),
-  toolName: z.string().trim().min(1).nullable(),
-  toolDescription: z.string().trim().min(1).nullable(),
-  params: z
-    .array(
-      z.strictObject({
-        name: z.string().min(1),
-        label: z.string().min(1),
-        value: z.string(),
-      }),
-    )
-    .max(TOOL_APPROVAL_MAX_PARAMS),
-  omittedParamCount: z.number().int().min(0),
-  scopes: toolApprovalScopesSchema,
-});
-export type CodexMcpToolApproval = z.infer<typeof codexMcpToolApprovalSchema>;
-
-const httpUrlSchema = z.url({ protocol: /^https?$/ });
-export const codexMcpElicitationSchema = z.discriminatedUnion("kind", [
-  codexComputerUsePermissionSchema,
-  codexMcpToolApprovalSchema,
-  z.strictObject({
-    ...common,
-    kind: z.literal("form"),
-    fields: z.array(codexMcpFormFieldSchema),
-  }),
-  z.strictObject({
-    ...common,
-    kind: z.literal("url"),
-    url: httpUrlSchema,
-    elicitationId: z.string().min(1),
-  }),
-  z.strictObject({
-    ...common,
-    kind: z.literal("unsupported"),
-    nativeMode: z.string(),
-    reason: z.string(),
-  }),
-]);
-export type CodexMcpElicitation = z.infer<typeof codexMcpElicitationSchema>;
-
-const declinedResponseSchema = z.strictObject({ action: z.literal("decline") });
-const cancelledResponseSchema = z.strictObject({ action: z.literal("cancel") });
-const persistedAcceptResponseSchema = z.strictObject({
-  action: z.literal("accept"),
-  persist: scopeSchema,
-});
-export const codexMcpElicitationResponseSchema = z.union([
-  persistedAcceptResponseSchema,
-  z.strictObject({
-    action: z.literal("accept"),
-    content: codexMcpFormContentSchema,
-  }),
-  z.strictObject({ action: z.literal("accept") }),
-  declinedResponseSchema,
-  cancelledResponseSchema,
-]);
-export type CodexMcpElicitationResponse = z.infer<
-  typeof codexMcpElicitationResponseSchema
->;
 
 const envelopeSchema = z.object({
   threadId: z.string().min(1),
   turnId: z.string().min(1).nullable(),
-  ...common,
+  serverName: z.string().min(1),
+  message: z.string().trim().min(1),
   mode: z.string(),
   requestedSchema: z.unknown().optional(),
   url: z.unknown().optional(),
@@ -263,49 +166,46 @@ export function normalizeCodexMcpElicitation(input: unknown): {
     params.mode === "form" &&
     toolApprovalMarkerSchema.safeParse(params._meta).success &&
     emptyFormSchema.safeParse(params.requestedSchema).success;
-  let elicitation: CodexMcpElicitation;
+  const result = (elicitation: CodexMcpElicitation) => ({
+    threadId: params.threadId,
+    turnId: params.turnId,
+    elicitation,
+  });
+  if (!isComputerUse && !isToolApproval) {
+    return result(
+      normalizeMcpElicitation({
+        ...base,
+        mode:
+          params.mode === "openai/form" || params.mode === "openaiForm"
+            ? "form"
+            : params.mode,
+        requestedSchema: params.requestedSchema,
+        url: params.url,
+        elicitationId: params.elicitationId,
+      }),
+    );
+  }
   try {
-    if (isComputerUse) {
-      if (params.mode !== "form")
-        throw new Error("Computer Use requires its native form mode.");
-      emptyFormSchema.parse(params.requestedSchema);
-      const metadata = computerUseMetadataSchema.parse(params._meta);
-      elicitation = {
-        ...base,
-        kind: "computer_use",
-        app: {
-          id: metadata.tool_params.app,
-          name: metadata.tool_params_display[0].value,
-          iconDataUrl: null,
-        },
-        scopes: metadata.persist,
-        warning: metadata.subtitle ?? null,
-        riskLevel: metadata.riskLevel,
-      };
-    } else if (isToolApproval) {
-      elicitation = normalizeToolApproval(base, params._meta);
-    } else if (
-      params.mode === "form" ||
-      params.mode === "openai/form" ||
-      params.mode === "openaiForm"
-    ) {
-      elicitation = {
-        ...base,
-        kind: "form",
-        fields: normalizeCodexMcpForm(params.requestedSchema),
-      };
-    } else if (params.mode === "url") {
-      elicitation = {
-        ...base,
-        kind: "url",
-        url: httpUrlSchema.parse(params.url),
-        elicitationId: z.string().min(1).parse(params.elicitationId),
-      };
-    } else {
-      throw new Error(`Elicitation mode "${params.mode}" is not supported.`);
-    }
+    if (isToolApproval)
+      return result(normalizeToolApproval(base, params._meta));
+    if (params.mode !== "form")
+      throw new Error("Computer Use requires its native form mode.");
+    emptyFormSchema.parse(params.requestedSchema);
+    const metadata = computerUseMetadataSchema.parse(params._meta);
+    return result({
+      ...base,
+      kind: "computer_use",
+      app: {
+        id: metadata.tool_params.app,
+        name: metadata.tool_params_display[0].value,
+        iconDataUrl: null,
+      },
+      scopes: metadata.persist,
+      warning: metadata.subtitle ?? null,
+      riskLevel: metadata.riskLevel,
+    });
   } catch (error) {
-    elicitation = {
+    return result({
       ...base,
       kind: "unsupported",
       nativeMode: params.mode,
@@ -313,17 +213,12 @@ export function normalizeCodexMcpElicitation(input: unknown): {
         error instanceof z.ZodError
           ? isComputerUse
             ? "The app permission details are incomplete or unsupported."
-            : isToolApproval
-              ? "The tool approval details are incomplete or unsupported."
-              : params.mode === "url"
-                ? "This link is not a valid HTTP or HTTPS URL, or its request identifier is missing."
-                : "This form uses fields or constraints BB cannot display."
+            : "The tool approval details are incomplete or unsupported."
           : error instanceof Error
             ? error.message
             : "The requested elicitation cannot be represented.",
-    };
+    });
   }
-  return { threadId: params.threadId, turnId: params.turnId, elicitation };
 }
 
 export const CODEX_MCP_ELICITATION_CANCEL_RESPONSE = {
@@ -335,76 +230,52 @@ export const CODEX_MCP_ELICITATION_CANCEL_RESPONSE = {
 export type CodexNativeMcpElicitationResponse =
   | {
       action: "accept";
-      content: CodexMcpFormContent | null;
+      content: McpFormContent | null;
       _meta: { persist: "session" | "always" } | null;
     }
   | { action: "decline" | "cancel"; content: null; _meta: null };
 
 export function buildCodexMcpElicitationResponse(
   elicitation: CodexMcpElicitation,
-  response: CodexMcpElicitationResponse,
+  value: unknown,
 ): CodexNativeMcpElicitationResponse {
+  if (
+    elicitation.kind !== "computer_use" &&
+    elicitation.kind !== "tool_approval"
+  ) {
+    const response = buildMcpElicitationResult(
+      elicitation,
+      mcpElicitationResponseSchema.parse(value),
+    );
+    return response.action === "accept"
+      ? { action: "accept", content: response.content, _meta: null }
+      : { action: response.action, content: null, _meta: null };
+  }
+  const response = codexMcpPermissionResponseSchema.parse(value);
   if (response.action !== "accept")
     return { action: response.action, content: null, _meta: null };
-  switch (elicitation.kind) {
-    case "computer_use":
-      if (!("persist" in response))
-        throw new Error(
-          "Computer Use permission requires an offered persistence scope.",
-        );
-      if (!elicitation.scopes.includes(response.persist))
-        throw new Error(
-          `Computer Use permission did not offer the requested scope: ${response.persist}`,
-        );
-      return {
-        action: "accept",
-        content: {},
-        _meta: { persist: response.persist },
-      };
-    case "tool_approval":
-      if ("content" in response)
-        throw new Error("Tool approval does not include form values.");
-      if (
-        "persist" in response &&
-        !elicitation.scopes.includes(response.persist)
-      )
-        throw new Error(
-          `Tool approval did not offer the requested scope: ${response.persist}`,
-        );
-      return {
-        action: "accept",
-        content: {},
-        _meta: "persist" in response ? { persist: response.persist } : null,
-      };
-    case "form": {
-      if (!("content" in response))
-        throw new Error("Form acceptance requires the requested form values.");
-      const parsed = validateCodexMcpFormContent(
-        elicitation.fields,
-        response.content,
-      );
-      if (!parsed.success)
-        throw new Error(
-          [
-            parsed.formError,
-            ...Object.entries(parsed.errors).map(
-              ([name, message]) => `${name}: ${message}`,
-            ),
-          ]
-            .filter((message) => message !== null)
-            .join(" "),
-        );
-      return { action: "accept", content: parsed.data, _meta: null };
-    }
-    case "url":
-      if ("content" in response || "persist" in response)
-        throw new Error(
-          "URL acceptance does not include form values or persistence.",
-        );
-      return { action: "accept", content: null, _meta: null };
-    case "unsupported":
+  if (elicitation.kind === "computer_use") {
+    if (!("persist" in response))
       throw new Error(
-        "Unsupported elicitations can only be declined or cancelled.",
+        "Computer Use permission requires an offered persistence scope.",
       );
+    if (!elicitation.scopes.includes(response.persist))
+      throw new Error(
+        `Computer Use permission did not offer the requested scope: ${response.persist}`,
+      );
+    return {
+      action: "accept",
+      content: {},
+      _meta: { persist: response.persist },
+    };
   }
+  if ("persist" in response && !elicitation.scopes.includes(response.persist))
+    throw new Error(
+      `Tool approval did not offer the requested scope: ${response.persist}`,
+    );
+  return {
+    action: "accept",
+    content: {},
+    _meta: "persist" in response ? { persist: response.persist } : null,
+  };
 }

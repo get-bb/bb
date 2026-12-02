@@ -6,11 +6,12 @@ import {
   Markdown,
   ThreadChat,
   useSdk,
-  type PluginMessageActionContext,
+  type ExperimentalMessageAction,
+  type ExperimentalMessageActionItemInput,
   type ExperimentalThreadTabActionContext,
   type ExperimentalPanelController,
   type ExperimentalThreadActionTabProps,
-  type ThreadChatMessageAction,
+  type ExperimentalThreadChatMessageAction,
 } from "@get-bb/plugin-sdk/app";
 
 const PLUGIN_ID = "side-chat";
@@ -125,6 +126,23 @@ function openSideChat(args: OpenSideChatArgs): Promise<void> {
     () => inFlightOpens.delete(key),
   );
   return run;
+}
+
+function replyInSideChat(
+  input: ExperimentalMessageActionItemInput<undefined>,
+  anchorText: string,
+): ExperimentalMessageAction | null {
+  if (input.message.role !== "assistant") return null;
+  return {
+    label: "Reply in side chat",
+    run: () =>
+      openSideChat({
+        sourceThreadId: input.message.threadId,
+        anchorText,
+        sourceSeqEnd: input.message.sourceSeqEnd,
+        panel: input.panel,
+      }),
+  };
 }
 
 async function createAndOpenSideChat({
@@ -257,13 +275,15 @@ function SideChatPanel({ params }: ExperimentalThreadActionTabProps) {
     );
   }
 
-  const messageActions: ThreadChatMessageAction[] = [
+  const messageActions: ExperimentalThreadChatMessageAction[] = [
     {
       id: "send-to-main",
       title: "Send to main thread",
       icon: "ArrowTurnBackward",
-      roles: ["assistant"],
-      run: (message) => sendToMain(message),
+      experimental_item: ({ message }) =>
+        message.role === "assistant"
+          ? { label: "Send to main thread", run: () => sendToMain(message) }
+          : null,
     },
   ];
 
@@ -276,7 +296,7 @@ function SideChatPanel({ params }: ExperimentalThreadActionTabProps) {
         permissionPolicy="editable"
         className="min-h-0 flex-1"
         leadingContent={<ReplyingTo anchorText={parsed.sourceMessageText} />}
-        messageActions={messageActions}
+        experimental_messageActions={messageActions}
       />
     </div>
   );
@@ -287,15 +307,10 @@ export default definePluginApp((app) => {
     id: "reply-in-side-chat",
     title: "Reply in side chat",
     icon: "SideChat",
-    async run(context: PluginMessageActionContext) {
-      const anchorText = context.selectedText ?? context.message.text;
-      await openSideChat({
-        sourceThreadId: context.threadId,
-        anchorText,
-        sourceSeqEnd: context.message.sourceSeqEnd,
-        panel: context.experimental_panel,
-      });
-    },
+    experimental_surfaces: ["thread-view"],
+    experimental_item: (input) => replyInSideChat(input, input.message.text),
+    experimental_selectionItem: (input) =>
+      replyInSideChat(input, input.selection.text),
   });
   app.slots.experimental_tab({
     context: { kind: "thread" },
@@ -310,7 +325,7 @@ export default definePluginApp((app) => {
         sourceThreadId: context.threadId,
         anchorText: "",
         sourceSeqEnd: null,
-        panel: context.experimental_panel,
+        panel: context.panel,
       });
     },
   });

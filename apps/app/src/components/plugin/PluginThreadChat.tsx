@@ -1,9 +1,14 @@
 import { useCallback, useContext, useMemo, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import type {
-  ThreadChatMessageAction,
+  ExperimentalThreadChatMessageAction,
   ThreadChatProps,
 } from "@get-bb/plugin-sdk";
+import { CORE_PLUGIN_ID } from "@bb/domain";
+import {
+  collectThreadChatMessageActions,
+  type RetiredThreadChatMessageAction,
+} from "@/lib/plugin-message-actions";
 import {
   formatEnvironmentDisplay,
   type EnvironmentDisplayHostContext,
@@ -11,12 +16,6 @@ import {
 import { EmptyStatePanel } from "@bb/shared-ui/empty-state";
 import { cn } from "@bb/shared-ui/lib/utils";
 import type { PromptMentionLinkResolver } from "@bb/client-core";
-import { isThreadForkable } from "@bb/client-core";
-import {
-  useThreadTimelineController,
-  type ThreadTimelineConsumerMessageAction,
-  type ThreadTimelineForkMessageHandler,
-} from "@/components/thread/timeline";
 import {
   ThreadTimelineNavigationProvider,
   useThreadTimelineNavigation,
@@ -30,8 +29,8 @@ import { useEnvironment } from "@/hooks/queries/environment-queries";
 import { useEnvironmentCheckoutDisplay } from "@/hooks/queries/git-plugin-queries";
 import { useSystemProviderInfo } from "@/hooks/queries/system-queries";
 import { useThread } from "@/hooks/queries/thread-queries";
+import { useThreadTimelineSubscription } from "@/hooks/queries/thread-panel-queries";
 import { useMarkThreadRead } from "@/hooks/mutations/thread-state-mutations";
-import { useForkThreadFromMessage } from "@/hooks/useForkThreadFromMessage";
 import { useHostDaemon } from "@/hooks/useHostDaemon";
 import { useThreadReadTracking } from "@/hooks/useThreadReadTracking";
 import { useHosts } from "@/hooks/queries/host-queries";
@@ -46,14 +45,24 @@ import { BbHttpError } from "@/lib/sdk";
 import { ThreadChatLoadingBody } from "@/components/thread/timeline/ThreadChatLoading";
 import {
   getProjectComposeRoutePath,
-  getThreadRoutePath,
   type ThreadRoutePathArgs,
 } from "@/lib/route-paths";
 import { useOptionalPaneContext } from "@/views/thread-detail/PaneContext";
 import {
+  resolveThreadEnvironmentAccess,
+  useThreadTimelineTitleActions,
+} from "@/views/thread-detail/thread-screen-hosts";
+import { useThreadUnreadDividerState } from "@/views/thread-detail/useThreadUnreadDividerState";
+import { useCreateThreadInEnvironment } from "@/hooks/useCreateThreadInEnvironment";
+import {
   ThreadScreen,
   type ThreadScreenPresentation,
 } from "@/views/thread-detail/ThreadScreen";
+import { openThread } from "@/lib/split-layout/openThread";
+
+export type PluginThreadChatProps = ThreadChatProps & {
+  messageActions?: readonly RetiredThreadChatMessageAction[];
+};
 
 export function PluginThreadChat({
   threadId,
@@ -64,7 +73,8 @@ export function PluginThreadChat({
   className,
   leadingContent,
   messageActions,
-}: ThreadChatProps) {
+  experimental_messageActions,
+}: PluginThreadChatProps) {
   const containerClassName = cn(
     layout === "contained" ? "flex h-full min-h-0 flex-col" : "flex flex-col",
     className,
@@ -79,6 +89,7 @@ export function PluginThreadChat({
         permissionPolicy={permissionPolicy}
         leadingContent={leadingContent}
         messageActions={messageActions}
+        experimentalMessageActions={experimental_messageActions}
       />
     </div>
   );
@@ -91,7 +102,10 @@ interface PluginThreadChatBodyProps {
   focusRequest: number | undefined;
   permissionPolicy: "inherit" | "editable";
   leadingContent: ReactNode;
-  messageActions: readonly ThreadChatMessageAction[] | undefined;
+  messageActions: readonly RetiredThreadChatMessageAction[] | undefined;
+  experimentalMessageActions:
+    | readonly ExperimentalThreadChatMessageAction[]
+    | undefined;
 }
 
 function PluginThreadChatBody({
@@ -102,18 +116,24 @@ function PluginThreadChatBody({
   permissionPolicy,
   leadingContent,
   messageActions,
+  experimentalMessageActions,
 }: PluginThreadChatBodyProps) {
   const threadQuery = useThread(threadId, { enabled: threadId.length > 0 });
   const thread = threadQuery.data;
   const hasComposer = variant !== "timeline";
-  const timeline = useThreadTimelineController({
-    enabled: threadId.length > 0,
-    threadId,
-  });
+  useThreadTimelineSubscription(threadId, { enabled: threadId.length > 0 });
   const markThreadRead = useMarkThreadRead();
+  const unreadDividerState = useThreadUnreadDividerState({
+    hasFreshThread:
+      thread !== undefined &&
+      !threadQuery.isPlaceholderData &&
+      !threadQuery.isFetching,
+    routeThreadId: threadId,
+    thread,
+  });
   useThreadReadTracking({
     markThreadRead,
-    thread: hasComposer ? thread : undefined,
+    thread: hasComposer && unreadDividerState.ready ? thread : undefined,
   });
   const threadProviderInfo = useSystemProviderInfo(
     thread?.environmentId
@@ -143,29 +163,24 @@ function PluginThreadChatBody({
         paneNavigateInPane(target);
         return;
       }
-      void navigate(getThreadRoutePath(target));
+      openThread({ navigate, ...target });
     },
     [navigate, paneNavigateInPane],
   );
-  const forkThreadFromMessage = useForkThreadFromMessage({
-    navigateInPane: navigateToThread,
-    sourceThread: thread ?? null,
-  });
-  const handleForkMessage = useCallback<ThreadTimelineForkMessageHandler>(
-    (target) => {
-      void forkThreadFromMessage(target);
-    },
-    [forkThreadFromMessage],
-  );
-  const isForkAvailable =
-    hasComposer &&
-    isThreadForkable(
-      thread ?? null,
-      threadProviderInfo?.capabilities.supportsFork ?? false,
-    );
   const { isLocalDaemonHost } = useHostDaemon();
   const environmentQuery = useEnvironment(thread?.environmentId ?? null);
   const environment = environmentQuery.data ?? null;
+  const environmentAccess = resolveThreadEnvironmentAccess({
+    thread: thread ?? null,
+    environment,
+    environmentLoadFailed: environmentQuery.isError,
+  });
+  const createThreadInEnvironment = useCreateThreadInEnvironment({
+    projectId: thread?.projectId ?? "",
+    environmentId: thread?.environmentId ?? "",
+    sectionId: thread?.sectionId ?? null,
+    pinned: thread?.pinnedAt != null,
+  });
   const hostsQuery = useHosts({ enabled: environment !== null });
   const environmentHost = environment
     ? (hostsQuery.data?.find((host) => host.id === environment.hostId) ?? null)
@@ -183,6 +198,15 @@ function PluginThreadChatBody({
     openFilePreview: navigation.openFilePreview,
     threadId: thread?.id,
   }).openLink;
+  const handleTimelineTitleAction = useThreadTimelineTitleActions({
+    threadId,
+    projectId: thread?.projectId ?? "",
+    openThread: navigateToThread,
+    environmentId: thread?.environmentId ?? null,
+    panel: navigation.panel,
+    openFilePreview: navigation.openFilePreview,
+    openLocalFileLink: onOpenLocalFileLink,
+  });
   const resolveHostMentionLink = canUseHostFileNavigation
     ? timelineNavigation.resolveMentionLink
     : undefined;
@@ -192,21 +216,14 @@ function PluginThreadChatBody({
       ? timelineNavigation.workspaceRootPath
       : undefined);
   const pluginId = useContext(PluginContext);
-  const consumerMessageActions = useMemo<
-    readonly ThreadTimelineConsumerMessageAction[] | undefined
-  >(
+  const instanceMessageActions = useMemo(
     () =>
-      messageActions === undefined || messageActions.length === 0
-        ? undefined
-        : messageActions.map((action) => ({
-            id: action.id,
-            pluginId: action.icon !== undefined ? null : pluginId,
-            icon: action.icon ?? null,
-            label: action.title,
-            ...(action.roles !== undefined ? { roles: action.roles } : {}),
-            run: action.run,
-          })),
-    [messageActions, pluginId],
+      collectThreadChatMessageActions({
+        pluginId: pluginId ?? CORE_PLUGIN_ID,
+        retiredActions: messageActions,
+        actions: experimentalMessageActions,
+      }),
+    [experimentalMessageActions, messageActions, pluginId],
   );
 
   const resolveMentionLink = useCallback<PromptMentionLinkResolver>(
@@ -215,12 +232,11 @@ function PluginThreadChatBody({
         const targetProjectId = resource.projectId ?? thread?.projectId;
         if (targetProjectId === undefined) return null;
         return () =>
-          void navigate(
-            getThreadRoutePath({
-              projectId: targetProjectId,
-              threadId: resource.threadId,
-            }),
-          );
+          openThread({
+            navigate,
+            projectId: targetProjectId,
+            threadId: resource.threadId,
+          });
       }
       if (resource.kind === "project") {
         return () =>
@@ -319,8 +335,13 @@ function PluginThreadChatBody({
                 ? {
                     environmentCheckout,
                     environmentChrome,
-                    focusRequest,
+                    focusRequest: focusRequest ?? null,
                     contextEnvironmentId: null,
+                    onCreateNewThreadInEnvironment:
+                      environmentAccess.reusesEnvironment
+                        ? createThreadInEnvironment
+                        : null,
+                    onOpenThreadInfo: null,
                     permissionPolicy:
                       permissionPolicy === "editable" ? "editable" : "snapshot",
                   }
@@ -331,19 +352,19 @@ function PluginThreadChatBody({
             projectId={thread.projectId}
             resolveMentionLink={resolveMentionLink}
             thread={thread}
-            timeline={timeline}
+            timelineEnabled
             timelineHost={{
-              consumerMessageActions,
+              instanceMessageActions,
               environmentHostName:
                 environmentHost !== null &&
                 isHostAmbiguous(hasMultipleMachines, environmentHost.type)
                   ? environmentHost.name
                   : null,
-              includePluginMessageActions: false,
-              leadingContent,
-              onForkMessage: isForkAvailable ? handleForkMessage : undefined,
-              unreadDividerAutoScroll: false,
-              unreadDividerPlacement: null,
+              leadingContent: leadingContent ?? null,
+              messageActionSurface: "embedded-chat",
+              onTitleAction: handleTimelineTitleAction,
+              unreadDividerAutoScroll: unreadDividerState.autoScroll,
+              unreadDividerPlacement: unreadDividerState.placement,
             }}
           />
         </ThreadTimelineNavigationProvider>

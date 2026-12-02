@@ -23,6 +23,9 @@ lint/typecheck run separately for the selected packages.
 
 Frontend-only changes under app/web source or public files and the listed UI
 packages retain affected Linux checks; their Windows matrix runs on main.
+Changes to client code (the app, client and UI packages, the plugin SDK, and
+plugins with a frontend) also select the real-browser render invariant job;
+see [render-invariants.md](render-invariants.md).
 Frontend build configuration retains Windows checks. Changes to desktop,
 packaged-app, SDK, template, or plugin-bundling code retain package smokes on
 PRs. Provider changes retain the live provider listing check. App/web-only
@@ -211,7 +214,7 @@ composition, install filters, and concurrency rules. The thirteen shards distrib
 Vitest workers each and keep process-heavy packages in separate groups. Windows setup takes
 roughly twice as long as Linux, and test files run about half as fast.
 
-Windows server and other-package shards build SDK declarations
+Windows other-package shards build SDK declarations
 (`@get-bb/plugin-sdk#build:types`) as a prerequisite. The shared declaration
 emitter in `packages/plugin-sdk/scripts/shared-declaration-emit.mjs` resolves
 TypeScript's forward-slash filenames and the workspace prefix to the same form
@@ -620,6 +623,25 @@ Compare several daily artifacts, separating changes in selected work from runtim
 gains. Cache transfer time is not a cache hit rate; inspect Turbo summaries or
 logs for task cache hits.
 
+### Tests near their time limit
+
+CI test jobs set `BB_TEST_DURATIONS_DIR`. The shared Vitest config then adds the
+reporter in `vitest.test-durations.ts`, which records each test that used at
+least a quarter of its own timeout (`testCase.options.timeout`, else the
+project's `testTimeout`). The records are uploaded in the `test-timings-*`
+artifacts, including from the Windows foundation job. The `CI Health` workflow
+downloads those artifacts from the last 20 completed `main` push runs. It lists
+in `.ci-health/test-headroom.md` and the step summary every test that reached
+half its timeout on some platform, with its worst duration and how many runs
+came that close. `scripts/lib/test-headroom.mjs` does the aggregation and is
+unit-tested.
+
+The report never fails a PR or the health run; it is a work list. A listed test
+pays for real work against a fixed deadline, usually Git or Node subprocess
+startup, a cold transform, or repeated query building on a slow Windows runner.
+Fix the cause: make it cheaper, share its setup in `beforeAll` or a template,
+or split it. A larger timeout only moves the deadline.
+
 ## Avoiding repeated setup
 
 The build job builds and checks the plugin SDK's published version before the
@@ -665,6 +687,15 @@ Turbo task outputs. A changed app build can reuse content-addressed transforms
 for unchanged modules. The compiler validates source, configuration, toolchain,
 and environment identity and rebuilds corrupt entries. Cache restoration is
 optional and bounded to one minute.
+
+App tests use the same cache, but CI app test shards do not restore or save it.
+Inside one run, the shared and isolated Vitest projects reuse each other's
+transforms. A local measurement of app shard 3/8 (`BB_CI_TEST_SHARD=3/8`,
+`VITEST_MAX_WORKERS=2`, pinned to four CPUs, two alternating rounds, 701
+identical test results in every run) gave: before the cache, 131.2 s and
+113.2 s; empty cache, 113.1 s and 98.5 s; warm cache, 64.5 s and 62.9 s. Vitest
+transform time fell from 80-91 s to 14-15 s with a warm cache. The shard's cache
+holds 43 MB.
 
 [Benchmark run 39842305719](https://github.com/get-bb/bb/actions/runs/39842305719)
 used the same source, Node 22, pnpm 9.15, and four-vCPU runners for three

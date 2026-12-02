@@ -1,4 +1,5 @@
-import { appendQuoteAndAttachmentsToDraft } from "@bb/client-core";
+import { appendQuoteAndAttachmentsToDraft } from "@get-bb/plugin-sdk/internal/composer-handle";
+import type { ComposerAttachment } from "@get-bb/plugin-sdk";
 // @vitest-environment jsdom
 
 import { createCoreComposerActions } from "@/lib/plugin-composer-handle";
@@ -6,6 +7,7 @@ import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   getPromptDraftAccessor,
+  sendPromptDraft,
   usePromptDraftController,
   usePromptDraftInputEmpty,
   usePromptDraftInputThreadIds,
@@ -186,21 +188,26 @@ describe("usePromptDraftStorage", () => {
       threadId: "thr-batch-3",
     });
     let batchRenders = 0;
-    const { result, rerender } = renderHook(() => {
-      batchRenders += 1;
-      return usePromptDraftInputThreadIds(threadRefs);
-    });
+    const { result, rerender } = renderHook(
+      ({ threads }) => {
+        batchRenders += 1;
+        return usePromptDraftInputThreadIds(threads);
+      },
+      { initialProps: { threads: threadRefs } },
+    );
     act(() => {
       composer.setDraft({ text: "first", mentions: [], attachments: [] });
     });
     expect([...result.current]).toEqual(["thr-batch-3"]);
+    const presenceBeforeRerender = result.current;
 
     const getItem = vi.spyOn(Storage.prototype, "getItem");
     const presenceReads = () =>
       getItem.mock.calls.filter(([key]) => String(key).includes(projectId))
         .length;
-    rerender();
+    rerender({ threads: threadRefs.map((thread) => ({ ...thread })) });
     expect(presenceReads()).toBe(0);
+    expect(result.current).toBe(presenceBeforeRerender);
 
     const rendersBefore = batchRenders;
     act(() => {
@@ -219,6 +226,42 @@ describe("usePromptDraftStorage", () => {
     expect([...result.current]).toEqual([]);
     expect(batchRenders).toBe(rendersBefore + 1);
     getItem.mockRestore();
+  });
+
+  it("follows reordered, re-scoped, and removed threads in a draft presence batch", () => {
+    const thread = { id: "thr-batch-moved", projectId: "proj-batch-first" };
+    const other = { id: "thr-batch-other", projectId: "proj-batch-first" };
+    const firstDraft = getPromptDraftAccessor({
+      kind: "thread",
+      projectId: thread.projectId,
+      threadId: thread.id,
+    });
+    firstDraft.setDraft({ text: "first", mentions: [], attachments: [] });
+    const { result, rerender } = renderHook(
+      ({ threads }) => usePromptDraftInputThreadIds(threads),
+      { initialProps: { threads: [thread, other] } },
+    );
+    expect([...result.current]).toEqual([thread.id]);
+
+    rerender({ threads: [other, thread] });
+    expect([...result.current]).toEqual([thread.id]);
+
+    const moved = { ...thread, projectId: "proj-batch-second" };
+    rerender({ threads: [other, moved] });
+    expect([...result.current]).toEqual([]);
+    act(() => {
+      getPromptDraftAccessor({
+        kind: "thread",
+        projectId: moved.projectId,
+        threadId: moved.id,
+      }).setDraft({ text: "second", mentions: [], attachments: [] });
+    });
+    expect([...result.current]).toEqual([thread.id]);
+
+    rerender({ threads: [other] });
+    expect([...result.current]).toEqual([]);
+    act(() => firstDraft.clear());
+    expect([...result.current]).toEqual([]);
   });
 
   it("uses project-agnostic storage for new-thread prompt contents", () => {
@@ -285,7 +328,7 @@ describe("usePromptDraftStorage", () => {
 function addQuote(
   source: ReturnType<typeof getPromptDraftAccessor>,
   text: string,
-  attachments?: Parameters<typeof appendQuoteAndAttachmentsToDraft>[2],
+  attachments?: readonly ComposerAttachment[],
 ) {
   const composer = createCoreComposerActions({ ...source, focus: () => {} });
   composer.replace((current) =>
@@ -404,5 +447,60 @@ describe("usePromptDraftController", () => {
     );
 
     expect(result.current.text).toBe("typed");
+  });
+});
+
+describe("sendPromptDraft", () => {
+  const submitted = {
+    text: "message being sent",
+    mentions: [],
+    attachments: [
+      { type: "localFile" as const, path: "uploads/a.txt", name: "a.txt" },
+    ],
+  };
+
+  it("clears the draft and leaves it cleared when the send succeeds", async () => {
+    const draft = getPromptDraftAccessor(uniqueScope());
+    draft.setDraft(submitted);
+
+    await sendPromptDraft(draft, submitted, async () => {
+      expect(draft.getCurrent().text).toBe("");
+    });
+
+    expect(draft.getCurrent().text).toBe("");
+  });
+
+  it("merges a failed send back ahead of text typed while it was pending", async () => {
+    const draft = getPromptDraftAccessor(uniqueScope());
+    draft.setDraft(submitted);
+
+    await expect(
+      sendPromptDraft(draft, submitted, async () => {
+        draft.setTextAndMentions("next thought", []);
+        throw new Error("Simulated transport failure");
+      }),
+    ).rejects.toThrow("Simulated transport failure");
+
+    expect(draft.getCurrent()).toEqual({
+      ...submitted,
+      text: "message being sent\n\nnext thought",
+    });
+  });
+
+  it("does not restore a draft it never cleared", async () => {
+    const draft = getPromptDraftAccessor(uniqueScope());
+    draft.setDraft({
+      text: "changed before send",
+      mentions: [],
+      attachments: [],
+    });
+
+    await expect(
+      sendPromptDraft(draft, submitted, async () => {
+        throw new Error("Simulated transport failure");
+      }),
+    ).rejects.toThrow("Simulated transport failure");
+
+    expect(draft.getCurrent().text).toBe("changed before send");
   });
 });

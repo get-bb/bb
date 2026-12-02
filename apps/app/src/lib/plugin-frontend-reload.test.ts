@@ -21,10 +21,11 @@ import {
   applyPluginCss,
   createPluginFrontendReconcileScheduler,
   createPluginFrontendReconcileState,
-  disposePluginFrontends,
+  discardPluginFrontends,
   fetchFrontendCandidates,
   reconcilePluginFrontends,
   type PluginFrontendCandidate,
+  type PluginFrontendCandidates,
   type PluginFrontendReconcileDeps,
 } from "./plugin-frontend";
 import {
@@ -39,7 +40,7 @@ import {
   removePluginSlotRegistrations,
   resetPluginSlotStoreForTest,
   setPluginSlotRegistrations,
-  usePluginSlots,
+  usePluginSlotKind,
 } from "./plugin-slots";
 import {
   getPluginThreadRowStatus,
@@ -68,6 +69,9 @@ function candidate(
       sdkVersion: "0.1.0",
       compatible: true,
       runtimeSlots: [],
+      staticChunkUrls: [],
+      lazyChunkUrls: [],
+      lazyRuntimeSlots: [],
       ...overrides,
     },
   };
@@ -143,7 +147,7 @@ function renderIntoBody(element: ReactElement): HTMLDivElement {
 }
 
 function MountedHomepageSections() {
-  const { homepageSections } = usePluginSlots();
+  const homepageSections = usePluginSlotKind("homepageSections");
   return createElement(
     "div",
     null,
@@ -206,7 +210,7 @@ function cssHrefs(pluginId: string): Array<string | null> {
 }
 
 function pluginSheet(pluginId: string, version: string): string {
-  return `/api/v1/plugins/${pluginId}/assets/app.css?h=${version}&host-tailwind=${HOST_TAILWIND_VERSION}&css-scope=owned-root-v1`;
+  return `/api/v1/plugins/${pluginId}/assets/app.css?h=${version}&host-tailwind=${HOST_TAILWIND_VERSION}&css-scope=plugin-attribute-v1`;
 }
 
 function fireLoad(link: Element | null | undefined): void {
@@ -245,7 +249,7 @@ function accountPoolListResponse(
 }
 
 interface TestReconcileDeps extends PluginFrontendReconcileDeps {
-  fetchCandidates: Mock<() => Promise<PluginFrontendCandidate[]>>;
+  fetchCandidates: Mock<() => Promise<PluginFrontendCandidates>>;
   importModule: Mock<(url: string) => Promise<unknown>>;
   removeRegistrations: Mock<typeof removePluginSlotRegistrations>;
   setRegistrations: Mock<typeof setPluginSlotRegistrations>;
@@ -253,11 +257,12 @@ interface TestReconcileDeps extends PluginFrontendReconcileDeps {
 
 function makeDeps(initial: PluginFrontendCandidate[] = []): TestReconcileDeps {
   return {
-    fetchCandidates: vi.fn(
-      async (): Promise<PluginFrontendCandidate[]> => initial,
-    ),
-    importModule: vi.fn(
-      async (_url: string): Promise<unknown> => pluginModule("hello"),
+    fetchCandidates: vi.fn(async (): Promise<PluginFrontendCandidates> => ({
+      candidates: initial,
+      startingPluginIds: [],
+    })),
+    importModule: vi.fn(async (_url: string): Promise<unknown> =>
+      pluginModule("hello"),
     ),
     importRetryDelaysMs: [],
     applyCss: vi.fn(),
@@ -267,10 +272,14 @@ function makeDeps(initial: PluginFrontendCandidate[] = []): TestReconcileDeps {
     resetCrashedSlots: vi.fn(),
     setRegistrations: vi.fn(),
     removeRegistrations: vi.fn(),
+    setLoadingPlugins: vi.fn(),
+    settlePluginLoad: vi.fn(),
     beginSlotBatch: () => () => {},
     flushSlotBatch: vi.fn(),
     warn: vi.fn(),
     priorityPluginIds: () => [],
+    restoredLazyParts: () => [],
+    whenScreenPainted: () => Promise.resolve(),
   };
 }
 
@@ -294,7 +303,11 @@ function reconcileHarness(
     deps.removeRegistrations = vi.fn(removePluginSlotRegistrations);
   }
   const reconcile = (next?: PluginFrontendCandidate[]): Promise<void> => {
-    if (next) deps.fetchCandidates.mockResolvedValue(next);
+    if (next)
+      deps.fetchCandidates.mockResolvedValue({
+        candidates: next,
+        startingPluginIds: [],
+      });
     return reconcilePluginFrontends(state, deps);
   };
   return { state, deps, reconcile };
@@ -310,7 +323,7 @@ async function loadHelloThenFetchInventory(
   const queryClient = newQueryClient();
   vi.stubGlobal("fetch", vi.fn(fetchInventory));
   harness.deps.fetchCandidates = vi.fn(() =>
-    fetchFrontendCandidates(queryClient),
+    fetchFrontendCandidates(queryClient, "await-refresh"),
   );
   return harness;
 }
@@ -350,9 +363,12 @@ describe("reconcilePluginFrontends", () => {
         vi.fn(async () => accountPoolListResponse({ status })),
       );
 
-      await expect(fetchFrontendCandidates(newQueryClient())).resolves.toEqual([
-        candidate("account-pool", "v1"),
-      ]);
+      await expect(
+        fetchFrontendCandidates(newQueryClient(), "await-refresh"),
+      ).resolves.toEqual({
+        candidates: [candidate("account-pool", "v1")],
+        startingPluginIds: [],
+      });
     },
   );
 
@@ -392,13 +408,14 @@ describe("reconcilePluginFrontends", () => {
       vi.stubGlobal("fetch", fetchMock);
 
       const cancel = start(queryClient);
-      const candidates = fetchFrontendCandidates(queryClient);
+      const candidates = fetchFrontendCandidates(queryClient, "await-refresh");
       await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
       cancel();
 
-      await expect(candidates).resolves.toEqual([
-        candidate("account-pool", "v1"),
-      ]);
+      await expect(candidates).resolves.toEqual({
+        candidates: [candidate("account-pool", "v1")],
+        startingPluginIds: [],
+      });
       expect(fetchMock).toHaveBeenCalledTimes(2);
     },
   );
@@ -1201,7 +1218,56 @@ describe("reconcilePluginFrontends", () => {
     );
   });
 
-  it("keeps independent instances per app window and tears each down once", async () => {
+  it("cleans up content scripts on an unloading page without unmounting plugin UI", async () => {
+    autoLoadPluginStylesheets();
+    const { state, deps, reconcile } = reconcileHarness(
+      [candidate("hello", "v1")],
+      { realCss: true, realSlots: true },
+    );
+    const events: string[] = [];
+    const signals: AbortSignal[] = [];
+    deps.importModule.mockResolvedValue({
+      default: definePluginApp((app) => {
+        app.slots.homepageSection({
+          id: "section",
+          title: "Section",
+          component: () => createElement("div", null, "hello section"),
+        });
+        for (const id of ["first", "second"]) {
+          app.contentScripts.register({
+            id,
+            mount({ signal }) {
+              signals.push(signal);
+              return () => {
+                events.push(`dispose:${id}:${signal.aborted}`);
+              };
+            },
+          });
+        }
+      }),
+    });
+    const container = renderIntoBody(createElement(MountedHomepageSections));
+    await act(async () => {
+      await reconcile();
+    });
+    expect(container.textContent).toContain("hello section");
+
+    act(() => discardPluginFrontends(state, deps));
+    discardPluginFrontends(state, deps);
+    await flushAsyncWork();
+
+    expect(events).toEqual(["dispose:second:true", "dispose:first:true"]);
+    expect(signals.map((signal) => signal.aborted)).toEqual([true, true]);
+    expect(container.textContent).toContain("hello section");
+    expect(cssLinks("hello")).toHaveLength(1);
+    expect(deps.removeRegistrations).not.toHaveBeenCalled();
+
+    await reconcile([candidate("hello", "v2")]);
+    expect(deps.importModule).toHaveBeenCalledTimes(1);
+    expect(events).toHaveLength(2);
+  });
+
+  it("keeps independent instances per app window and discards each once", async () => {
     const signals: AbortSignal[] = [];
     const cleanup = vi.fn();
     const module = contentScriptModule({
@@ -1220,30 +1286,31 @@ describe("reconcilePluginFrontends", () => {
     expect(signals).toHaveLength(2);
     expect(signals[0]).not.toBe(signals[1]);
 
-    await disposePluginFrontends(windowA.state, windowA.deps);
-    await disposePluginFrontends(windowA.state, windowA.deps);
+    discardPluginFrontends(windowA.state, windowA.deps);
+    discardPluginFrontends(windowA.state, windowA.deps);
+    await flushAsyncWork();
     expect(signals[0]?.aborted).toBe(true);
     expect(signals[1]?.aborted).toBe(false);
     expect(cleanup).toHaveBeenCalledTimes(1);
 
-    await disposePluginFrontends(windowB.state, windowB.deps);
+    discardPluginFrontends(windowB.state, windowB.deps);
+    await flushAsyncWork();
     expect(signals[1]?.aborted).toBe(true);
     expect(cleanup).toHaveBeenCalledTimes(2);
   });
 
-  it("aborts a pending mount on app teardown and never commits it afterward", async () => {
+  it("aborts a pending mount when the page unloads and never commits it afterward", async () => {
     const { state, deps, reconcile } = reconcileHarness([
       candidate("hello", "v1"),
     ]);
     const cleanup = vi.fn();
+    const signals: AbortSignal[] = [];
     let resolveMount: ((dispose: () => void) => void) | undefined;
-    let retainedSetter: ThreadRowStatusSetter;
     deps.importModule.mockResolvedValue(
       contentScriptModule({
         id: "pending",
-        mount: ({ experimental_setThreadRowStatus }) => {
-          retainedSetter = experimental_setThreadRowStatus;
-          retainedSetter?.("thr_pending", runningStatus("Pending activation"));
+        mount: ({ signal }) => {
+          signals.push(signal);
           return new Promise<() => void>((resolve) => {
             resolveMount = resolve;
           });
@@ -1253,20 +1320,14 @@ describe("reconcilePluginFrontends", () => {
 
     const pending = reconcile();
     await vi.waitFor(() => expect(resolveMount).toBeTypeOf("function"));
-    expect(getPluginThreadRowStatus("thr_pending")?.label).toBe(
-      "Pending activation",
-    );
-    await disposePluginFrontends(state, deps);
-    expect(getPluginThreadRowStatus("thr_pending")).toBeNull();
-    retainedSetter?.("thr_pending", runningStatus("Late pending activation"));
-    expect(getPluginThreadRowStatus("thr_pending")).toBeNull();
+    discardPluginFrontends(state, deps);
+    expect(signals[0]?.aborted).toBe(true);
     resolveMount?.(cleanup);
     await pending;
 
     expect(cleanup).toHaveBeenCalledTimes(1);
     expect(deps.setRegistrations).not.toHaveBeenCalled();
     expect(state.activeGenerations.size).toBe(0);
-    expect(state.diagnostics.size).toBe(0);
   });
 
   it("removes a stale CSS link when the new bundle ships no CSS", async () => {
@@ -1327,7 +1388,18 @@ describe("applyPluginCss", () => {
   });
 
   const sheet = (hash: string) =>
-    `/assets/app.css?h=${hash}&host-tailwind=${HOST_TAILWIND_VERSION}&css-scope=owned-root-v1`;
+    `/assets/app.css?h=${hash}&host-tailwind=${HOST_TAILWIND_VERSION}&css-scope=plugin-attribute-v1`;
+
+  it("keys plugin UI labeled the old way once it requests a stylesheet", async () => {
+    retainPluginCss("hello");
+    void applyPluginCss("hello", "/assets/app.css?h=aaa");
+    const overlay = document.createElement("div");
+    overlay.dataset.bbPlugin = "hello";
+    document.body.append(overlay);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(overlay.hasAttribute("data-bb-plugin-scope-hello")).toBe(true);
+    overlay.remove();
+  });
 
   it("keeps the same element for an unchanged URL and removes it on null", () => {
     retainPluginCss("hello");
@@ -1340,7 +1412,7 @@ describe("applyPluginCss", () => {
         .querySelector("link[data-bb-plugin-css-prefetch]")
         ?.getAttribute("href"),
     ).toBe(
-      `/assets/prefetched.css?host-tailwind=${HOST_TAILWIND_VERSION}&css-scope=owned-root-v1`,
+      `/assets/prefetched.css?host-tailwind=${HOST_TAILWIND_VERSION}&css-scope=plugin-attribute-v1`,
     );
     void applyPluginCss("hello", "/assets/app.css?h=aaa");
     expect(cssLinks("hello")[0]).toBe(first);

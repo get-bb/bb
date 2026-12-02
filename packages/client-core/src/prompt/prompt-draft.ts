@@ -75,73 +75,59 @@ export function emptyPromptDraftState(): PromptDraftState {
   };
 }
 
-function normalizeQuotedSelectionText(text: string): string {
-  const lines = text.replace(/\r\n|\r/gu, "\n").split("\n");
-  const normalizedLines: string[] = [];
-
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index]!;
-    const previousLine = normalizedLines.at(-1);
-    const nextLine = lines[index + 1];
-    if (
-      line.trim().length === 0 &&
-      previousLine?.startsWith(">") === true &&
-      nextLine?.startsWith(">") === true
-    ) {
-      continue;
-    }
-    normalizedLines.push(line);
-  }
-
-  return normalizedLines.join("\n").trim();
-}
-
-export function appendQuoteToDraftText<Draft extends { text: string }>(
-  state: Draft,
-  quotedText: string,
-): Draft {
-  const trimmed = normalizeQuotedSelectionText(quotedText);
-  if (trimmed === "") return state;
-
-  const block = trimmed
-    .split("\n")
-    .map((line) => (line.length > 0 ? `> ${line}` : ">"))
-    .join("\n");
-
-  const text = state.text === "" ? `${block}\n` : `${state.text}\n${block}\n`;
-
-  return { ...state, text };
-}
-
-export function appendQuoteAndAttachmentsToDraft<
-  Draft extends { text: string; attachments: readonly PromptDraftAttachment[] },
->(
-  state: Draft,
-  quotedText: string,
-  attachments: readonly PromptDraftAttachment[],
-): Draft {
-  const quotedState = appendQuoteToDraftText(state, quotedText);
-  if (attachments.length === 0) {
-    return quotedState;
-  }
-
+function appendMissingAttachments(
+  existing: readonly PromptDraftAttachment[],
+  additions: readonly PromptDraftAttachment[],
+): PromptDraftAttachment[] {
   const existingAttachmentPaths = new Set(
-    quotedState.attachments.map((attachment) => attachment.path),
+    existing.map((attachment) => attachment.path),
   );
-  const mergedAttachments = [...quotedState.attachments];
-  for (const attachment of attachments) {
+  const mergedAttachments = [...existing];
+  for (const attachment of additions) {
     if (existingAttachmentPaths.has(attachment.path)) {
       continue;
     }
     existingAttachmentPaths.add(attachment.path);
     mergedAttachments.push(attachment);
   }
+  return mergedAttachments;
+}
 
-  if (mergedAttachments.length === quotedState.attachments.length) {
-    return quotedState;
+const UNSENT_DRAFT_SEPARATOR = "\n\n";
+
+export function mergeUnsentPromptDraft(
+  unsent: PromptDraftState,
+  current: PromptDraftState,
+): PromptDraftState {
+  if (
+    isPromptDraftEmpty(unsent) ||
+    arePromptDraftStatesEqual(unsent, current)
+  ) {
+    return current;
   }
-
-  return { ...quotedState, attachments: mergedAttachments };
+  if (isPromptDraftEmpty(current)) {
+    return unsent;
+  }
+  const separator =
+    unsent.text.length > 0 && current.text.length > 0
+      ? UNSENT_DRAFT_SEPARATOR
+      : "";
+  const offset = unsent.text.length + separator.length;
+  return {
+    text: `${unsent.text}${separator}${current.text}`,
+    mentions: [
+      ...unsent.mentions,
+      ...current.mentions.map((mention) => ({
+        ...mention,
+        start: mention.start + offset,
+        end: mention.end + offset,
+      })),
+    ],
+    attachments: appendMissingAttachments(
+      unsent.attachments,
+      current.attachments,
+    ),
+  };
 }
 
 export function isPromptDraftEmpty(draft: PromptDraftState): boolean {

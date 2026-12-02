@@ -25,7 +25,6 @@ import {
   findStoredTimelineWindowByteBudgetFloor,
   findTimelineWindowBudgetFloorSequence,
   getActiveStoredTurnId,
-  getFirstParentedTimelineBoundarySequence,
   getHighWaterMarks,
   getLastStoredProviderThreadId,
   classifyStoredProviderThreadClaim,
@@ -37,7 +36,6 @@ import {
   getLatestThreadSequence,
   insertEvents,
   listContextWindowUsageRows,
-  listEvents,
   listLatestThreadStateEventRowsByThreadIds,
   deleteThreadEventSuffixInTransaction,
   listStoredConversationOutlineEventRows,
@@ -56,7 +54,6 @@ import {
   listActiveBackgroundTaskCountsByThreadIds,
   listLatestBackgroundTaskStateRowsByItemIds,
   listOpenBackgroundTaskItemRowsForHost,
-  listThreadTurnInterruptionEventStates,
   listLatestOpenBackgroundTaskStateRowsForThread,
 } from "../../src/data/events.js";
 import type { ListStoredEventRowsArgs } from "../../src/data/events.js";
@@ -67,6 +64,7 @@ import {
 import { createEnvironment } from "../../src/data/environments.js";
 import { createProject } from "../../src/data/projects.js";
 import {
+  archiveThread,
   createThread,
   searchThreadsWithPendingInteractionState,
 } from "../../src/data/threads.js";
@@ -76,11 +74,19 @@ import type {
 } from "../../src/data/events.js";
 import { upsertHost } from "../../src/data/hosts.js";
 import type { DbConnection } from "../../src/connection.js";
-import { createMigratedConnection } from "../../src/testing.js";
-import {
-  getThreadConversationOutlineRecord,
-  upsertThreadConversationOutlineRecord,
-} from "../../src/data/thread-conversation-outlines.js";
+import { createMigratedConnection, listEvents } from "../../src/testing.js";
+
+function turnInterruptionState(
+  db: Parameters<typeof getActiveStoredTurnId>[0],
+  threadId: string,
+) {
+  return {
+    activeTurnId: getActiveStoredTurnId(db, threadId),
+    latestProviderThreadId: getLastStoredProviderThreadId(db, threadId),
+    threadId,
+  };
+}
+
 
 function setup() {
   const db = createMigratedConnection();
@@ -1695,184 +1701,6 @@ describe("events", () => {
     ).toEqual([{ sequence: 9 }, { sequence: 6 }]);
   });
 
-  it.each<{
-    name: string;
-    overrides?: Record<number, Partial<InsertEventInput>>;
-    range?: { maxSeq?: number; sequenceStart?: number };
-    expected: number | null;
-  }>([
-    { name: "a user request inside a tool call span", expected: 3 },
-    {
-      name: "a steer inside a tool call span",
-      overrides: {
-        3: {
-          data: JSON.stringify({
-            initiator: "user",
-            input: textInput("steer message"),
-            target: { kind: "steer", expectedTurnId: "turn-a" },
-          }),
-        },
-      },
-      expected: null,
-    },
-    {
-      name: "a delegation span",
-      overrides: { 2: { itemKind: "delegation" } },
-      expected: 3,
-    },
-    {
-      name: "a parent whose turn only starts as a nested turn",
-      overrides: { 1: { parentToolCallId: "call-outer" } },
-      expected: null,
-    },
-    {
-      name: "a parented tool call",
-      overrides: { 2: { parentToolCallId: "call-outer" } },
-      expected: null,
-    },
-    {
-      name: "an agent-initiated request",
-      overrides: {
-        3: {
-          data: JSON.stringify({
-            initiator: "agent",
-            input: textInput("agent message"),
-            target: { kind: "new-turn" },
-          }),
-        },
-      },
-      expected: null,
-    },
-    {
-      name: "a parent before sequenceStart",
-      range: { sequenceStart: 3 },
-      expected: null,
-    },
-    { name: "a child after maxSeq", range: { maxSeq: 3 }, expected: null },
-    {
-      name: "a root turn start after maxSeq",
-      overrides: { 1: { sequence: 5 } },
-      range: { maxSeq: 4 },
-      expected: null,
-    },
-  ])(
-    "finds the parented timeline boundary for $name",
-    ({ overrides = {}, range, expected }) => {
-      const { db, thread } = setup();
-      const rows: InsertEventInput[] = [
-        {
-          threadId: thread.id,
-          sequence: 1,
-          type: "turn/started",
-          ...createTurnEventFields({ turnId: "turn-a" }),
-          data: "{}",
-        },
-        {
-          threadId: thread.id,
-          sequence: 2,
-          type: "item/started",
-          scope: turnScope("turn-a"),
-          itemId: "call-a",
-          itemKind: "toolCall",
-          parentToolCallId: null,
-          data: "{}",
-        },
-        {
-          threadId: thread.id,
-          sequence: 3,
-          type: "client/turn/requested",
-          ...threadEventFields,
-          data: JSON.stringify({
-            initiator: "user",
-            input: textInput("user message"),
-            target: { kind: "new-turn" },
-          }),
-        },
-        {
-          threadId: thread.id,
-          sequence: 4,
-          type: "item/started",
-          scope: turnScope("nested-a"),
-          itemId: "child-a",
-          itemKind: "agentMessage",
-          parentToolCallId: "call-a",
-          data: "{}",
-        },
-      ];
-      insertEvents(
-        db,
-        noopNotifier,
-        rows.map((row) => ({ ...row, ...overrides[row.sequence] })),
-      );
-
-      expect(
-        getFirstParentedTimelineBoundarySequence(db, {
-          maxSeq: 10,
-          sequenceStart: 0,
-          ...range,
-          threadId: thread.id,
-        }),
-      ).toBe(expected);
-    },
-  );
-
-  it("updates the parented boundary when nested history appears or is removed", () => {
-    const { db, thread } = setup();
-    insertEvents(db, noopNotifier, [
-      {
-        threadId: thread.id,
-        sequence: 1,
-        type: "turn/started",
-        ...createTurnEventFields({ turnId: "root" }),
-        data: "{}",
-      },
-      {
-        threadId: thread.id,
-        sequence: 2,
-        type: "item/started",
-        ...createTurnEventFields({ turnId: "root" }),
-        itemId: "parent",
-        itemKind: "toolCall",
-        data: "{}",
-      },
-      {
-        threadId: thread.id,
-        sequence: 3,
-        type: "client/turn/requested",
-        ...threadEventFields,
-        data: JSON.stringify({
-          initiator: "user",
-          input: textInput("next request"),
-          target: { kind: "new-turn" },
-        }),
-      },
-    ]);
-    const read = (maxSeq: number) =>
-      getFirstParentedTimelineBoundarySequence(db, {
-        threadId: thread.id,
-        sequenceStart: 0,
-        maxSeq,
-      });
-    expect(read(3)).toBeNull();
-    insertEvents(db, noopNotifier, [
-      {
-        threadId: thread.id,
-        sequence: 4,
-        type: "turn/started",
-        ...createTurnEventFields({ turnId: "child" }),
-        parentToolCallId: "parent",
-        data: JSON.stringify({ parentToolCallId: "parent" }),
-      },
-    ]);
-    expect(read(3)).toBeNull();
-    expect(read(4)).toBe(3);
-    db.$client
-      .prepare("DELETE FROM events WHERE thread_id = ? AND sequence = 4")
-      .run(thread.id);
-    expect(read(4)).toBeNull();
-    db.$client.close();
-  });
-
   it("loads timeline event windows with sequence bounds and exclusions", () => {
     const { db, thread } = setup();
 
@@ -2594,50 +2422,6 @@ describe("events", () => {
     ).toEqual([]);
   });
 
-  it("drops only the rewound thread's stored conversation outline", () => {
-    const { db, project, thread } = setup();
-    const otherThread = createThread(db, noopNotifier, {
-      projectId: project.id,
-      providerId: "codex",
-    });
-    const message = (threadId: string, sequence: number) => ({
-      threadId,
-      sequence,
-      type: "system/manager/user_message" as const,
-      ...threadEventFields,
-      data: JSON.stringify({ text: `message ${sequence}` }),
-    });
-    insertEvents(db, noopNotifier, [
-      message(thread.id, 1),
-      message(thread.id, 2),
-      message(otherThread.id, 1),
-    ]);
-    for (const threadId of [thread.id, otherThread.id]) {
-      upsertThreadConversationOutlineRecord(db, {
-        threadId,
-        itemsJson: "[]",
-        projectionKey: "key",
-      });
-    }
-    const rewind = (threadId: string, cutoffSequence: number) =>
-      db.transaction((tx) =>
-        deleteThreadEventSuffixInTransaction(tx, {
-          cutoffSequence,
-          oldMaxSequence: cutoffSequence + 1,
-          threadId,
-        }),
-      );
-
-    expect(rewind(otherThread.id, 5).deletedEventCount).toBe(0);
-    expect(rewind(thread.id, 2).deletedEventCount).toBe(1);
-
-    expect(getThreadConversationOutlineRecord(db, thread.id)).toBeNull();
-    expect(getThreadConversationOutlineRecord(db, otherThread.id)).toEqual({
-      itemsJson: "[]",
-      projectionKey: "key",
-    });
-  });
-
   describe("repeated latest-state lookups", () => {
     function setupLatestState() {
       const { db, thread } = setup();
@@ -2900,9 +2684,21 @@ describe("events", () => {
     const rowsByThreadId = new Map(
       listStoredClientTurnRequestRowsByKeys(db, {
         keys: [
-          { threadId: thread.id, requestId: "creq_23456789aa" },
-          { threadId: otherThread.id, requestId: "creq_23456789aa" },
-          { threadId: thread.id, requestId: "creq_23456789aa" },
+          {
+            acceptedSequence: 3,
+            threadId: thread.id,
+            requestId: "creq_23456789aa",
+          },
+          {
+            acceptedSequence: 2,
+            threadId: otherThread.id,
+            requestId: "creq_23456789aa",
+          },
+          {
+            acceptedSequence: 3,
+            threadId: thread.id,
+            requestId: "creq_23456789aa",
+          },
         ],
       }).map((row) => [row.threadId, row]),
     );
@@ -2913,14 +2709,59 @@ describe("events", () => {
     expect(
       listStoredClientTurnRequestRowsByKeys(db, {
         keys: [
-          { threadId: thread.id, requestId: "creq_23456789ab" },
-          { threadId: thread.id, requestId: "creq_23456789aa" },
+          {
+            acceptedSequence: 3,
+            threadId: thread.id,
+            requestId: "creq_23456789ab",
+          },
+          {
+            acceptedSequence: 3,
+            threadId: thread.id,
+            requestId: "creq_23456789aa",
+          },
         ],
       }).map((row) => row.sequence),
     ).toEqual([1, 2]);
   });
 
-  it("batches client turn request keys above the expression-depth limit", () => {
+  it("finds a client turn request only before the acceptance that consumed it", () => {
+    const { db, thread } = setup();
+    const requestId = "creq_23456789aa";
+    insertEvents(db, noopNotifier, [
+      {
+        threadId: thread.id,
+        sequence: 1,
+        type: "client/turn/requested",
+        ...threadEventFields,
+        data: clientTurnRequestData(requestId, "original"),
+      },
+      {
+        threadId: thread.id,
+        sequence: 2,
+        type: "client/turn/requested",
+        ...threadEventFields,
+        data: clientTurnRequestData(requestId, "resent"),
+      },
+      {
+        threadId: thread.id,
+        sequence: 4,
+        type: "client/turn/requested",
+        ...threadEventFields,
+        data: clientTurnRequestData(requestId, "after acceptance"),
+      },
+    ]);
+
+    const sequencesAcceptedAt = (acceptedSequence: number) =>
+      listStoredClientTurnRequestRowsByKeys(db, {
+        keys: [{ acceptedSequence, requestId, threadId: thread.id }],
+      }).map((row) => row.sequence);
+
+    expect(sequencesAcceptedAt(3)).toEqual([2]);
+    expect(sequencesAcceptedAt(2)).toEqual([1]);
+    expect(sequencesAcceptedAt(1)).toEqual([]);
+  });
+
+  it("batches client turn request keys above the SQLite variable limit", () => {
     const { db, thread } = setup();
     const requestId = "creq_23456789ab";
     insertEvents(db, noopNotifier, [
@@ -2933,11 +2774,12 @@ describe("events", () => {
       },
     ]);
     const keys = [
-      ...Array.from({ length: 995 }, (_, index) => ({
+      ...Array.from({ length: 11_000 }, (_, index) => ({
+        acceptedSequence: 2,
         requestId,
         threadId: `thr_missing_request_${index}`,
       })),
-      { requestId, threadId: thread.id },
+      { acceptedSequence: 2, requestId, threadId: thread.id },
     ];
 
     expect(listStoredClientTurnRequestRowsByKeys(db, { keys })).toEqual([
@@ -3230,7 +3072,7 @@ describe("events", () => {
     });
 
     expect(
-      listThreadTurnInterruptionEventStates(db, { threadIds: [thread.id] }),
+      [turnInterruptionState(db, thread.id)],
     ).toEqual([
       {
         activeTurnId: null,
@@ -3604,14 +3446,7 @@ describe("events", () => {
     ]);
 
     expect(
-      listThreadTurnInterruptionEventStates(db, {
-        threadIds: [
-          thread.id,
-          completedThread.id,
-          noProviderThread.id,
-          noEventThread.id,
-        ],
-      }),
+      [turnInterruptionState(db, thread.id), turnInterruptionState(db, completedThread.id), turnInterruptionState(db, noProviderThread.id), turnInterruptionState(db, noEventThread.id)],
     ).toEqual([
       {
         activeTurnId: "turn_active",
@@ -3683,9 +3518,7 @@ describe("events", () => {
     ]);
 
     expect(
-      listThreadTurnInterruptionEventStates(db, {
-        threadIds: [thread.id],
-      }),
+      [turnInterruptionState(db, thread.id)],
     ).toEqual([
       {
         activeTurnId: "root_turn",
@@ -4761,6 +4594,11 @@ describe("events", () => {
     expect(
       listOpenBackgroundTaskItemRowsForHost(db, { hostId: otherHost.id }),
     ).toEqual([]);
+
+    archiveThread(db, noopNotifier, thread.id);
+    expect(
+      listOpenBackgroundTaskItemRowsForHost(db, { hostId: host.id }),
+    ).toEqual([]);
   });
 
   it("notifies on events-appended per thread", () => {
@@ -5529,9 +5367,7 @@ describe("stored provider thread identity ownership", () => {
       }),
     ).toBe("owned");
     expect(
-      listThreadTurnInterruptionEventStates(db, {
-        threadIds: [early, late],
-      }).map((state) => state.latestProviderThreadId),
+      [turnInterruptionState(db, early), turnInterruptionState(db, late)].map((state) => state.latestProviderThreadId),
     ).toEqual([null, null]);
     db.$client.close();
   });
@@ -5881,9 +5717,7 @@ describe("stored provider thread identity ownership", () => {
       ]),
     );
     expect(
-      listThreadTurnInterruptionEventStates(db, {
-        threadIds: [first, second],
-      }).map((state) => state.latestProviderThreadId),
+      [turnInterruptionState(db, first), turnInterruptionState(db, second)].map((state) => state.latestProviderThreadId),
     ).toEqual(["session-alpha", "session-beta"]);
     expect(resolveStoredProviderSessions(db, { threadIds: [] })).toEqual(
       new Map(),

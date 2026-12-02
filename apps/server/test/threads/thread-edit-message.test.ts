@@ -5,7 +5,6 @@ import {
   createPromptHistoryEntry,
   getThread,
   listActiveBackgroundTaskCountsByThreadIds,
-  listEvents,
   listOpenBackgroundTaskItemRowsForThread,
   listQueuedThreadMessages,
   listStoredProjectPromptHistoryRows,
@@ -20,7 +19,9 @@ import {
   type ThreadStatus,
 } from "@bb/domain";
 import { threadResponseSchema } from "@bb/server-contract";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { setPluginThreadEventEmitter } from "../../src/services/plugins/plugin-thread-events.js";
+import { recordQueuedMessageEvents } from "../helpers/plugin-thread-events.js";
 import { editThreadMessage } from "../../src/services/threads/thread-edit-message.js";
 import { requestThreadStopForCurrentState } from "../../src/services/threads/thread-lifecycle.js";
 import {
@@ -40,6 +41,7 @@ import {
 } from "../helpers/seed.js";
 import { readJson } from "../helpers/json.js";
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import { listEvents } from "@bb/db/testing";
 
 const MESSAGE_EDIT_PROVIDERS = ["codex", "pi", "claude-code"] as const;
 const MESSAGE_EDIT_SCENARIOS = [
@@ -289,6 +291,10 @@ function seedEditableThread(
   }
   return { environment, thread };
 }
+
+afterEach(() => {
+  setPluginThreadEventEmitter(undefined);
+});
 
 describe("editThreadMessage", () => {
   it("preserves an agent caller and applies agent permission policy", async () => {
@@ -753,6 +759,47 @@ describe("editThreadMessage", () => {
     });
   });
 
+  it("keeps an edit refused as a competing turn out of the running turn", async () => {
+    await withTestHarness(async (harness) => {
+      const { environment, thread } = seedEditableThread(harness);
+      const editPromise = editThreadMessage(harness.deps, {
+        environment,
+        thread,
+        payload: {
+          operationId: "edit-op-competing",
+          expectedRequestSequence: 7,
+          input: [{ type: "text", text: "Replacement message", mentions: [] }],
+        },
+      });
+      const rewind = await waitForQueuedCommand(
+        harness,
+        (queued) => queued.command.type === "thread.rewind.prepare",
+      );
+      await reportQueuedCommandSuccess(harness, rewind, {
+        providerThreadId: "provider-staged-rewind",
+      });
+      await editPromise;
+      const replacementStart = await waitForQueuedCommand(
+        harness,
+        (queued) =>
+          queued.command.type === "thread.start" &&
+          queued.command.threadId === thread.id,
+      );
+
+      await reportQueuedCommandError(harness, replacementStart, {
+        errorCode: "competing_turn",
+        errorMessage: `Refusing to start a competing turn for thread "${thread.id}" while another turn is active or starting`,
+      });
+
+      expect(
+        listQueuedThreadCommands(harness, "turn.submit", thread.id),
+      ).toEqual([]);
+      expect(
+        listQueuedThreadCommands(harness, "thread.start", thread.id),
+      ).toEqual([]);
+    });
+  });
+
   it("returns the committed result to an overlapping retry of the same operation", async () => {
     await withTestHarness(async (harness) => {
       const { environment, thread } = seedEditableThread(harness);
@@ -885,7 +932,7 @@ describe("editThreadMessage", () => {
         threadStatus: "active",
       });
 
-      requestThreadStopForCurrentState(harness.deps, thread, environment);
+      requestThreadStopForCurrentState(harness.deps, thread);
       const stop = await waitForQueuedCommand(
         harness,
         (queued) => queued.command.type === "thread.stop",
@@ -1437,7 +1484,7 @@ describe("editThreadMessage", () => {
     });
   });
 
-  it("retains queued messages when editing a sent message", async () => {
+  it("retains queued messages and reports the retry it discards as cancelled", async () => {
     await withTestHarness(async (harness) => {
       const { environment, thread } = seedEditableThread(harness);
       const queuedMessage = seedQueuedMessage(harness.deps, {
@@ -1446,7 +1493,7 @@ describe("editThreadMessage", () => {
       });
       const retry = createQueuedThreadMessage(harness.db, harness.deps.hub, {
         threadId: thread.id,
-        content: [],
+        content: [{ type: "text", text: "Original message", mentions: [] }],
         model: "gpt-5",
         reasoningLevel: "medium",
         permissionMode: "full",
@@ -1461,6 +1508,7 @@ describe("editThreadMessage", () => {
         },
         systemNotice: null,
       });
+      const events = recordQueuedMessageEvents();
       const editPromise = editThreadMessage(harness.deps, {
         environment,
         thread,
@@ -1484,6 +1532,7 @@ describe("editThreadMessage", () => {
       expect(
         listQueuedThreadMessages(harness.db, thread.id),
       ).not.toContainEqual(expect.objectContaining({ id: retry.id }));
+      expect(events).toEqual([{ event: "cancelled", id: retry.id }]);
     });
   });
 
@@ -1978,9 +2027,9 @@ describe("editThreadMessage", () => {
   it.each([
     {
       name: "a provider that declares no session rewind",
-      providerId: "acp-cursor",
+      providerId: "acp-grok",
       archived: false,
-      refusal: "Editing messages is not supported for acp-cursor",
+      refusal: "Editing messages is not supported for acp-grok",
     },
     {
       name: "an archived thread",

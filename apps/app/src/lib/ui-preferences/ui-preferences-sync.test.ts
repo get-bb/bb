@@ -198,6 +198,87 @@ describe("ui preferences sync", () => {
     expect(remembered).toEqual(["navigation/rail"]);
   });
 
+  it("moves a device-only pick to the server when the server is still at its default, and drops it otherwise", async () => {
+    const queryClient = new QueryClient();
+    const store = createStore();
+    startUiPreferencesSync({ queryClient, store });
+    let deviceA: string | null = "image-diff/lfs-images";
+    const diffAtom = createSyncedPreferenceAtom("diff.provider", undefined, {
+      read: () => deviceA,
+      clear: () => {
+        deviceA = null;
+      },
+    });
+    expect(store.get(diffAtom)).toBe("image-diff/lfs-images");
+
+    const atDefault = serverResponse();
+    setCachedUiPreferences(queryClient, atDefault);
+    reconcileUiPreferences(atDefault);
+    await waitForUiPreferenceWrites();
+
+    expect(mocks.set).toHaveBeenCalledWith({
+      expectedRevision: 0,
+      key: "diff.provider",
+      value: "image-diff/lfs-images",
+    });
+    expect(deviceA).toBeNull();
+    expect(store.get(diffAtom)).toBe("image-diff/lfs-images");
+
+    resetUiPreferencesSyncForTest();
+    mocks.set.mockClear();
+    const otherClient = new QueryClient();
+    const otherStore = createStore();
+    startUiPreferencesSync({ queryClient: otherClient, store: otherStore });
+    let deviceB: string | null = "__builtin__";
+    const diffAtomB = createSyncedPreferenceAtom("diff.provider", undefined, {
+      read: () => deviceB,
+      clear: () => {
+        deviceB = null;
+      },
+    });
+    const picked = serverResponse({
+      "diff.provider": { revision: 1, value: "image-diff/lfs-images" },
+    });
+    setCachedUiPreferences(otherClient, picked);
+    reconcileUiPreferences(picked);
+    await waitForUiPreferenceWrites();
+
+    expect(mocks.set).not.toHaveBeenCalled();
+    expect(deviceB).toBeNull();
+    expect(otherStore.get(diffAtomB)).toBe("image-diff/lfs-images");
+  });
+
+  it("keeps another device's pick when it lands between this device's read and its migration write", async () => {
+    const queryClient = new QueryClient();
+    const store = createStore();
+    startUiPreferencesSync({ queryClient, store });
+    let legacy: Record<string, string> | null = { md: "wikilinks/editor" };
+    const openerAtom = createSyncedPreferenceAtom(
+      "fileOpener.byExtension",
+      undefined,
+      {
+        read: () => legacy,
+        clear: () => {
+          legacy = null;
+        },
+      },
+    );
+    const otherDevice = { pdf: "__builtin__" };
+    mocks.set.mockRejectedValueOnce(conflict(1));
+    mocks.list.mockResolvedValue(
+      serverResponse({
+        "fileOpener.byExtension": { revision: 1, value: otherDevice },
+      }),
+    );
+    const atDefault = serverResponse();
+    setCachedUiPreferences(queryClient, atDefault);
+    reconcileUiPreferences(atDefault);
+    await waitForUiPreferenceWrites();
+
+    expect(mocks.set).toHaveBeenCalledTimes(1);
+    expect(store.get(openerAtom)).toEqual(otherDevice);
+  });
+
   it("retains a local section order when the initial cache lacks its entry", () => {
     const { orderAtom, queryClient, store } = createHarness();
     const localOrder = ["threads", "projects", "pinned"];
@@ -500,6 +581,46 @@ describe("ui preferences sync", () => {
     expect(invalidate).toHaveBeenCalledTimes(2);
     expect(store.get(collapsedSectionsAtom)).toEqual(["commits"]);
     expect(store.get(modeAtom)).toBe("chronological");
+  });
+
+  it("describes a failed UI preference write by the server's reason, not its HTTP status", async () => {
+    const { modeAtom, store } = startSyncedHarness(
+      serverResponse({
+        "sidebar.organizationMode": { revision: 1, value: "project" },
+      }),
+    );
+    mocks.set.mockRejectedValueOnce(
+      new BbHttpError({
+        status: 500,
+        code: "internal_error",
+        message: "Database is locked",
+        body: { code: "internal_error", message: "Database is locked" },
+      }),
+    );
+    store.set(modeAtom, "chronological");
+    await waitForUiPreferenceWrites();
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      "Couldn’t sync UI preferences",
+      { description: "Database is locked" },
+    );
+  });
+
+  it("says the server is unreachable when a UI preference write cannot connect", async () => {
+    const { modeAtom, store } = startSyncedHarness(
+      serverResponse({
+        "sidebar.organizationMode": { revision: 1, value: "project" },
+      }),
+    );
+    mocks.set.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    store.set(modeAtom, "chronological");
+    await waitForUiPreferenceWrites();
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      "Couldn’t sync UI preferences",
+      {
+        description:
+          "Could not reach the server. Check that it is running and try again.",
+      },
+    );
   });
 
   it("does not let a delayed write response roll back a newer cached revision", async () => {

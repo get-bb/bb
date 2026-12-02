@@ -8,7 +8,7 @@
 - `pnpm desktop` packages the Electron app and launches it against the installed data directory, ports and Electron user-data directory, the same targets a released build uses. It shares the single-instance lock with an installed bb: quit that first, or the launch focuses it instead of starting your build.
 - `pnpm desktop:worktree` packages and launches it against this checkout's data directory and deterministic ports, the same instance `pnpm start:worktree` uses, with Electron's user-data directory at `$BB_DATA_DIR/desktop` (override with `BB_DESKTOP_USER_DATA_DIR`). Like `pnpm start:worktree`, it skips first-run setup unless `BB_SKIP_ONBOARDING=0`. It refuses to start when the server or host-daemon port is busy, so a stale server cannot answer for your build. It shows the dev Dock icon while running (`BB_DESKTOP_DEV_ICON=1`). Set `BB_DESKTOP_OPEN_DEVTOOLS=1` to open DevTools. Both desktop commands always repackage first; machines without a Developer ID identity produce unsigned artifacts.
 - The packaged app defaults to server/frontend `:38886`, host daemon `:38887`, data dir `~/.bb/`, and logs under `~/.bb/logs/`.
-- `bb-app` (including `pnpm start`), `bb-server`, and `bb-host-daemon` capture service stdout and stderr in `logs/server-stdio.log` and `logs/host-daemon-stdio.log` under the selected data directory. These append across restarts; a file over 10 MB is renamed to `<name>-stdio.1.log` (replacing the previous one) when its service starts. They hold early startup errors, crashes, and other output that bypasses the logger. Application log lines go only to the rotating `<component>.N.log` files, which keep the five newest per component; the logger skips its pretty console copy when stdout is a plain file, so `pnpm dev` terminals still show it. Service output is not forwarded to the launcher's terminal.
+- `bb-app` (including `pnpm start`), `bb-server`, and `bb-host-daemon` capture service stdout and stderr in `logs/server-stdio.log` and `logs/host-daemon-stdio.log` under the selected data directory. These append across restarts; a file over 10 MB is renamed to `<name>-stdio.1.log` (replacing the previous one) when its service starts, and that file keeps only its last 10 MB. They hold early startup errors, crashes, and other output that bypasses the logger. Application log lines go only to the rotating `<component>.N.log` files, which keep the five newest per component; the logger skips its pretty console copy when stdout is a plain file, so `pnpm dev` terminals still show it. Service output is not forwarded to the launcher's terminal.
 - Entity IDs in URLs (`proj_*`, `thr_*`) are primary keys. Query them directly against the active data dir: `sqlite3 <data>/bb.db "SELECT * FROM threads WHERE id = 'thr_xxx';"`.
 - API routes are under `/api/v1/`, for example `GET /api/v1/threads/:id`. Use `curl` against the server API to isolate frontend issues from server behavior.
 - Use the CLI to inspect state: `pnpm bb thread show <id>`, `pnpm bb project list`, `pnpm bb status`. From source, use `pnpm bb:dev`.
@@ -17,6 +17,17 @@ The desktop main process also writes rotating `logs/desktop.log` immediately,
 including updater, Connect, and startup errors. View → Local Logs is available
 on every desktop platform and when attached to an existing server; it follows
 local desktop, server, and daemon files in the selected data directory.
+
+When the renderer of any desktop window (app windows, dialogs, Local Logs,
+bb Connect sign-in, browser popups) goes away, `desktop.log` records
+`renderer gone (reason …, exit code …)` with the window title. The desktop
+reloads the page after 500 ms, 2 s and 8 s; a fourth crash within five minutes,
+or a renderer that cannot launch, shows a "This window stopped working" page
+whose Reload button (or Cmd+R in app windows) restores the crashed URL with a
+fresh retry budget. A crashed find bar is dropped and recreated on the next
+find. To reproduce, attach to the main process with
+`BB_DESKTOP_ELECTRON_ARGS="--inspect=<port>"` and call
+`webContents.forcefullyCrashRenderer()` on a window.
 
 ## Desktop Browser Tab Recovery
 
@@ -170,6 +181,46 @@ for example `SELECT timestamp, blob1, blob2, blob5, double2 FROM
 bb_connect_gate_events WHERE blob4 = '<handle>.getbb.app' ORDER BY timestamp
 DESC`.
 
+## Observing Processes in Tests
+
+A test must not learn about a process from its PID alone. The operating system
+reuses PIDs (Windows quickly), so a remembered PID can name an unrelated
+process. `node scripts/check-test-process-identity.mjs`, run in CI's plan job,
+rejects these in test code:
+
+- signal 0 (`kill(pid, 0)`, shell `kill -0`);
+- liveness helpers given a PID (`…Alive(pid)`, `…Running(pid)`, `…Exists(pid)`);
+- `/proc/<pid>` reads and `ps -p <pid>` probes;
+- PID comparisons (`.not.toBe(oldPid)`, `a.pid === b.pid`, `.not.toContain(oldPid)`);
+- `process.kill(<remembered pid>, signal)`, including group signals. A failed
+  spawn's `child.pid ?? 0` would signal the runner's whole process group.
+
+The process's own `process.pid` is allowed, and so is a `ps` call that reads a
+start time (`lstart`, `etime`) to compare a recorded identity. Use the fixtures
+in `@bb/test-helpers/child-processes`, the module that owns guarded signalling;
+forkable plugins get the same ones as `experimental_` exports of
+`@get-bb/plugin-sdk/testing`.
+
+- **Direct children:** `trackChildProcesses()` records every `ChildProcess`
+  spawned in the test process, including ones production code spawns
+  internally. Use `running()`, `waitForExit()`, `waitForClose()` and
+  `killRunning()`. Signal an owned child with `child.kill()` or
+  `killProcessGroup({ child })` from `@bb/process-utils`.
+- **Node descendants and fake daemons:** `createProcessLifeline()` gives a
+  socket they join with `holdSource(label, onHeld?)`. Await `holder.exited`;
+  `holder.kill()` never signals a reused PID.
+- **Shell descendants on POSIX:** redirect into `createDescendantPipe()`'s
+  `path` and await `opened`, then `closed`. Shell code that must wait for a
+  process compares its recorded `ps -o lstart= -p` start time.
+- **Real processes found through PID files or listings:** compare
+  `readProcessIdentity()` from `@bb/process-utils`, or stop them with
+  `stopVerifiedProcess()` from `@bb/config`.
+- **Restarted processes:** compare an identity the process reports itself, such
+  as a boot id.
+
+Waits are event-driven and bounded by the test's own timeout, not by a separate
+deadline.
+
 ## Reproducing Test Order Failures
 
 CI's test shards shuffle test files and tests within each file. Vitest prints the seed for
@@ -275,8 +326,19 @@ process for each `rule`, `table`, and `caller`, when the plan:
 - walks `events`, `thread_search_segments`, `prompt_history_entries`, or
   `terminal_sessions` through an index that matches fewer equality terms than
   another index on that table (`weaker-index`);
-- scans one of those tables in full (`full-scan`); or
-- builds an automatic index (`automatic-index`).
+- scans one of those tables in full (`full-scan`);
+- builds an automatic index (`automatic-index`);
+- searches one of those tables once per outer row, from a correlated subquery
+  or an `EXISTS` subquery SQLite turned into a join, through a key that grows
+  with history (`correlated-subquery`). A search that pins a unique key, or an
+  `events` column whose rows are bounded per value (`turn_id`, `item_id`,
+  `parent_tool_call_id`), is accepted; a search on `thread_id` and `type`
+  alone is not, because it rereads the thread's history for every outer row;
+  or
+- loops over a CTE or subquery result, without an index, once for each row of
+  a search on one of those tables through a key that grows with history
+  (`nested-loop`). `json_each` and other virtual tables over the row's own
+  JSON are not counted.
 
 `caller` is the `src/` file and function that ran the query; in the built
 server, the file comes from the module comments esbuild writes into
@@ -289,31 +351,154 @@ set `BB_QUERY_PLAN_EXECUTED`, so `@bb/db` and `@bb/server` record the query
 functions they run in `.query-plan/executed.jsonl` (a Turbo test output, so
 cached runs restore it). The `Query functions run in tests` job then fails when
 an exported query function in a `packages/db/src/data` file the PR changed never
-ran. The nightly `Query Plan Audit` workflow
-(`.github/workflows/query-plan-audit.yml`, also runnable by hand) checks main
-for allowlist entries no test reports and for exported query functions in
+ran. The `Query Plan Audit` workflow
+(`.github/workflows/query-plan-audit.yml`) runs nightly on main, on pull
+requests that change `packages/db`, and by hand. Its audit job checks for
+allowlist entries no test reports and for exported query functions in
 `packages/db/src/data` that no `@bb/db` or `@bb/server` test runs; reproduce it
 with
 `BB_QUERY_PLAN_REPORT=<file> pnpm exec turbo run test --filter=@bb/db --filter=@bb/server`
 followed by `pnpm --filter @bb/db check:query-plan-report <file>`.
 
-The `agentCpuPriority` experiment (Settings → Experiments) keeps bb responsive
-when agents saturate the CPU:
+Plans cannot show what a query costs once data grows, so the workflow's cost
+job runs `pnpm exec turbo run check:query-costs --filter=@bb/db`. It builds
+worlds through the real write paths and compares them along two axes:
 
-- While it is on, the host daemon sets nice 10 (the below-normal priority
-  class on Windows) on provider processes and environment lifecycle scripts as
-  they start, and the builds and tests they launch inherit it. The server
-  sends the value in the session handshake and in
-  `provider-session-policy.replace`, but a toggle takes effect only after
-  restarting bb: a running provider bridge worker keeps the priority it started
-  with while it serves new threads, and a lowered process cannot be raised
-  again. Terminals keep normal priority.
+- Thread history: a thread with 625 or 10,000 turns (about 250,000 events in
+  the full-scale world), plus what each case group in
+  `packages/db/scripts/query-costs/` seeds for its tables at about twice the
+  size of the largest real user (for example 10,000 threads with title and
+  message search segments, 4,000 environments, 50,000 prompt history entries
+  and 15,000 terminal sessions at full scale).
+- Turn size: a 500-turn thread whose first and last turns, and the open turn
+  of a second, running thread, have 94 or 1,500 steps (about 1,100 or 18,000
+  events each: reasoning, commands with streamed output, file edits,
+  commentary, plan and usage updates, and delegations).
+
+`HistoryFixture.liveTurn` names the open turn, and the `open long turn` cases
+in `events-cases.ts` time the reads and appends a running thread makes
+against it. The check calls every exported query function in
+`packages/db/src/data` and in the plugin database modules (below) against the
+smaller and larger world of each axis,
+interleaved, each call inside a rolled-back savepoint. Each call is timed by
+CPU time, not by the wall clock, so other work on a busy runner does not count
+against it: the thread's CPU time on macOS, and the process's on Linux, where a
+thread's CPU time only advances at scheduler ticks and reads near zero for
+short calls. The check keeps the fastest of at
+least three calls per world. The larger world is 16 times the smaller, so a
+bounded cost measures about 1x, a linear one about 16x (size^1, up to about
+size^1.5 on shared CI runners, where memory-heavy queries scale worse under
+neighbouring load), and a quadratic one about 256x (size^2).
+
+A query function is expected to stay bounded: its cost must not grow faster
+than size^0.5 (4x) on either axis once its larger-world time reaches the
+growth floor. A full-history read that keeps a few rows, such as filtering
+every request event of a thread by a JSON field, measures about size^1 and
+fails. A case whose cost must grow, because it returns or modifies rows the
+larger world has more of, declares the axis with the reason:
+`growsWith: { history: "Lists every thread on the host, and the seed grows the thread count" }`
+(`history` or `turnSize`). A declaration that measures within size^0.125
+(1.4x) is reported as a warning so it can be removed once the query is
+bounded; the gap between size^0.125 and size^0.5 keeps runner noise from
+either failing an undeclared case or flagging a declared one that only
+partly grows.
+
+The growth floor is 2 ms on the reference machine, scaled by how long a fixed
+SQLite calibration workload takes on the current one, measured after the
+worlds are built (`packages/db/scripts/query-costs/calibration.ts`), so a
+slower CI runner checks roughly the cases a laptop does. The floor only
+screens out calls too small to time reliably; every case that grows with data
+declares it, so a case crossing the floor on one runner and not another does
+not change the result. The check prints the calibration, and for
+each axis the five undeclared functions closest to the limit. The check
+fails when:
+
+- an undeclared function grows faster than size^0.5 (4x);
+- a declared function grows faster than size^2 (256x);
+- a function takes longer than its ceiling in the larger world of either axis,
+  whether or not it declares growth: 100 ms on the reference machine, scaled
+  by the calibration like the growth floor, unless its case sets a higher
+  `ceilingMs` with a `reason`. Every query runs synchronously on the server's
+  main thread, request path or sweep alike, so a declaration explains why a
+  cost grows but never lets it grow without bound; or
+- a single call runs for more than 5 seconds of wall time, when it is killed,
+  or a case throws.
+
+It reports a GitHub Actions warning, without failing, when a declared function
+grows faster than size^1.5 (64x), or when a case raises `ceilingMs` but
+measures within a third of the default ceiling on every axis, so the raise
+can be removed. A case that crosses size^0.5 or its ceiling is measured up to eight
+times before it is reported. The default sits at about twice the slowest
+bounded case on CI, where heavy reads run up to 4 times slower than on the
+reference machine while the calibration moves about 1.5 times. The
+request-path statement-count test below is exact, so it stays blocking.
+
+The check also fails when an exported query function in `packages/db/src/data`
+has no case. A query function is an exported function that builds a query
+itself or calls a function in the same file that does, so wrappers around a
+private query helper count too (`pnpm --filter @bb/db list:query-functions`
+lists them; the same list drives the "query functions run in tests" checks). `--group <name>[,<name>]` runs only those case groups and skips
+the coverage check.
+
+Server code runs SQL only through those query functions:
+`apps/server/test/sql-in-data-modules.test.ts` fails when a file in
+`apps/server/src` imports `drizzle-orm` at runtime or builds a query on a
+`db`, `tx` or `$client` receiver. The server may still open a transaction
+and pass it to query functions, and pass `$client` to connection-level
+helpers (backup, checkpointing, vacuum).
+
+Plugins that keep their own SQLite file run it on the same main thread, but a
+forkable plugin cannot load `@bb/db`, so its test guard never sees them. The
+check therefore also covers the plugin database modules listed in
+`PLUGIN_QUERY_MODULES` (`packages/db/scripts/query-functions.ts`): the
+account-pool, automations and workflows stores. Their cases live in
+`packages/db/scripts/query-costs/plugin-databases-cases.ts`. Each of these
+groups sets `pluginDatabase`, so every world gets a separate database per
+plugin, opened as the server opens plugin databases (better-sqlite3 enforces foreign keys by default),
+which the group's seed migrates with the plugin's own statements and fills at
+both sizes; exported functions and public methods of exported classes count
+as query functions. The check also explains every statement those cases run
+against the larger history world's plugin databases and fails on the
+query-plan guard's rules for the tables the group lists in
+`pluginDatabase.auditedTables`, unless the group's
+`pluginDatabase.allowedFindings` lists the finding with the case name as its
+caller and a reason; an allowed finding no case reports is a warning. The
+workflow runs on pull requests that change these modules as well as
+`packages/db`. To time the cases against real data shapes, make a copy
+with `sqlite3 ~/.bb/bb.db "VACUUM INTO '/tmp/bb-copy.db'"` and run
+`pnpm --filter @bb/db check:query-costs --db /tmp/bb-copy.db`: it migrates the
+copy, seeds a world with 10,000 turns and 1,500-step long turns into it, and fails only on the ceiling, the
+plugin plan audit and the 5-second kill, since there is no second size to compare. The copy is written to;
+never point `--db` at `~/.bb/bb.db` (the check refuses), and never start a bb
+server on the copy.
+
+Both checks time single functions, so neither sees a request that calls a cheap
+query once per turn. `apps/server/test/perf/request-path-statements.test.ts`
+covers that: it builds the same fixture (`@bb/db/history-fixture`) in pairs of
+test servers, one pair per axis. On the history axis one server has 100 turns
+and 20 other threads and the other twice both; on the turn-size axis both have
+100 turns, with 750-step or 1,500-step long turns, large enough that the
+timeline window cuts inside the open turn. It runs hot request paths against
+each pair (thread list, search and count, timeline, conversation outline, turn
+details, events, prompt history, send with a queued retry, edit, stop, fork,
+and the running thread's timeline, head state, a streamed timeline delta,
+daemon ingestion, send and stop), and fails when a path executes any statement
+more often in the larger server, or when its response bytes grow more than 1.5
+times. Statements are counted at the better-sqlite3 layer, with parameter lists
+collapsed so a longer `IN (...)` list counts as the same statement. The counts
+are exact, so the test does not depend on machine speed. A path that grows by
+design, such as fork copying history or turn details returning the whole turn,
+declares it per axis and may grow at most linearly.
+
+bb lowers agent CPU priority so it stays responsive when agents saturate the
+CPU:
+
+- The host daemon sets nice 10 (the below-normal priority class on Windows) on
+  provider processes and environment lifecycle scripts as they start, and the
+  builds and tests they launch inherit it. Terminals keep normal priority.
 - On macOS, where the scheduler ignores nice between processes, the launcher
   spawns the server and daemon through `/usr/sbin/taskpolicy -a` (application
-  scheduling, not inherited by their children). The launcher reads the value
-  from `<data dir>/agent-cpu-priority.json` at each spawn, so this half takes
-  effect after restarting bb. The server and the daemon both rewrite that file
-  when the value changes; a missing or unreadable file means off. Check with
+  scheduling, not inherited by their children). Check with
   `ps -axo pid,ppid,pri,ni,command`: the server and daemon show `PRI` 46,
   their children 31.
 
@@ -425,12 +610,35 @@ cannot acquire the app's origin privileges. HTML also carries the no-store
 policy, at any size; the app renders an HTML iframe only for files up
 to 5 MiB and shows larger HTML as source or, past 25 MB, as a Download.
 
-The server uses `host.read_file_chunk` for a metadata-only probe (`length: 0`),
-then reads at most 1 MiB per RPC as the HTTP consumer pulls data. HEAD, `304`,
-and `416` responses read no contents. Cancelling or aborting stops subsequent
-reads; an already in-flight RPC can finish. Each RPC opens and closes its file
+The server's first `host.read_file_chunk` returns the file's metadata together
+with its first 64 KiB, so a file up to 64 KiB takes one daemon round trip. That
+read sends the revisions named in `If-None-Match` as `knownRevisions`; when the
+file still has one of them, the daemon returns no bytes and the server answers
+`304`. HEAD, `If-None-Match: *`, and ranges that do not start at byte 0 make the
+first read metadata-only (`length: 0`). Later reads take at most 64 KiB per RPC,
+keeping up to 16 RPCs in flight ahead of the HTTP consumer. The daemon returns each chunk's bytes as a binary WebSocket
+frame (a 4-byte header length, the JSON frame, then the raw bytes) instead of
+base64 inside JSON. HEAD, `304`, and `416` responses read no contents.
+Cancelling, aborting, or a failed chunk stops subsequent reads and aborts the
+RPCs still in flight. Each RPC opens and closes its file
 handle, so no remote read session needs cleanup. Offsets and lengths are
 validated at the daemon boundary, and paths remain confined to the route's root.
+
+The daemon's session socket keeps small messages ahead of bulk data. Terminal
+output and file chunks queue per terminal or per chunk RPC and take turns;
+everything else (RPC replies, heartbeats, events, and terminal output under
+4 KiB such as keystroke echo whose terminal has nothing queued) is written at
+once. Bulk is written only while the socket buffers at most 64 KiB and the
+bulk the server has not yet acknowledged fits a send window; the server
+acknowledges every 32 KiB it receives. The window starts at 256 KiB and adapts
+between 64 KiB and 4 MiB by 64 KiB per round trip: it grows while
+acknowledgement round trips stay near the lowest seen in the last 10–20
+seconds, and shrinks while its own bulk keeps more than about 144 KiB and 10 ms
+queued on the path. A
+terminal's exit, error, and replay messages stay behind its queued output.
+Without the window, bulk bytes sat in kernel and network buffers and a reply
+waited behind them: on a 45 ms, 3.6 MB/s link, replies took about 400 ms
+during a file download.
 
 The daemon returns a revision based on device, inode, size, and nanosecond
 mtime/ctime. Every content read checks the expected revision before and after
@@ -556,13 +764,8 @@ Local machine enrollment follows the same origin: local `http:` server URLs
 produce `ws:` machine tunnels and `http:` share URLs, while non-local machine
 enrollment remains HTTPS-only.
 
-For bb connect next, `pnpm cloud:dev` sets the Connect worker's and bb-web's
-`NEXT_BASE_DOMAIN` to `next.bb.localhost`. `BB_CLOUD_DEV_GATE_SECRET` sets the
-worker's `GATE_SECRET` (the account API answers 404 without it),
-`BB_CLOUD_DEV_GATE_PUBLIC_KEYS` sets bb-web's `GATE_PUBLIC_KEYS`, and
 `BB_CLOUD_DEV_STATE_DIR` moves the local Durable Object state away from
-`.wrangler/cloud-dev`. `apps/connect-next/scripts/e2e-local.sh` uses all three;
-see [connect-next.md](connect-next.md#local-end-to-end-run).
+`.wrangler/cloud-dev`.
 
 The AI gateway answers `503 unavailable` until an OpenRouter key is present.
 Export `OPENROUTER_API_KEY` in the shell before `pnpm cloud:dev` to pass it
@@ -766,6 +969,30 @@ size is within 15%. Compare mode refuses a baseline written with different gate
 settings. Run the gate on a machine whose load average is below its core count;
 the table header warns when the machine is oversubscribed.
 
+## Timeline History Walk
+
+`apps/server/test/timeline-history/paged-walk.test.ts` checks the paging
+contract in `docs/timeline-pagination.md` against a whole real database. It
+copies the database named by `BB_TIMELINE_HISTORY_DB` with `VACUUM INTO`
+(opening the source read-only, so a running server is unaffected), migrates the
+copy, and for every thread compares a paged walk at the default window budget
+and at 120 events with one full build. It fails with the threads and budgets
+that differ and deletes the copy afterwards. It starts no server, so it cannot
+take over the bb Connect tunnel. Without the variable the suite skips.
+
+```bash
+BB_TIMELINE_HISTORY_DB=~/.bb/bb.db pnpm exec turbo run test:timeline-history --filter=@bb/server
+BB_TIMELINE_HISTORY_DB=~/.bb/bb.db BB_TIMELINE_HISTORY_THREADS=thr_a,thr_b \
+  pnpm exec turbo run test:timeline-history --filter=@bb/server
+```
+
+Run it on changes to timeline selection, ownership, or projection. A full run
+over about 4,500 threads takes about ten minutes, most of it the copy and the
+full builds. The synthetic equivalence tests in
+`apps/server/test/services/threads/timeline-read-equivalence-*.test.ts` cover
+only the event kinds the generator produces;
+`timeline-guard-coverage.test.ts` lists the kinds it does not.
+
 ## Desktop Browser Smoke Tests
 
 ```bash
@@ -803,6 +1030,20 @@ only go down, so adding a provider-id branch to core fails CI. After removing
 literals, regenerate the baseline with `--write` and commit it. `--list` prints
 every hit. When the baseline reaches zero, delete it and the guard. See
 [provider-plugin-api.md](provider-plugin-api.md).
+
+## Branch ref owner
+
+`node scripts/check-branch-ref-owner.mjs` keeps the choice between a local
+branch and `origin/<name>` in one place:
+`resolveBranchRef`, `readDefaultBranchRefs().baseBranch` and
+`branchRefCandidates` in
+`packages/environment-provider-host/src/workspace-git.ts`. It fails CI when
+source outside that file builds `refs/remotes/origin/${…}` or `` `origin/${…}` ``
+refs, or runs `merge-base --is-ancestor`. Tests and fixtures are exempt.
+The few sites that do this for another reason are listed in the script's
+allowlist with the reason. Every caller of the resolver
+also runs the shared case table in
+`packages/environment-provider-host/src/testing/branch-ref-cases.ts`.
 
 ## File Content Routes
 
@@ -887,9 +1128,12 @@ build. Built source servers load bundled plugins from
 adding a bundled plugin. The launcher sets `BB_BUILD_TOOLCHAIN` (Node, OS, and
 architecture) to partition Turbo cache entries; do not set it yourself.
 
-App production builds cache React Compiler transforms under
-`<git-common-dir>/bb-cache/react-compiler`, shared across worktrees; delete it
-while no build runs to clear it. `BABEL_SHOW_CONFIG_FOR` and
+App builds, the app dev server, and app tests cache React Compiler transforms
+under `<git-common-dir>/bb-cache/react-compiler`, shared across worktrees;
+delete it while none of them runs to clear it. A detached
+`apps/app/react-compiler-cache-prune.ts` process removes entries older than 30
+days at most once a day; `pruned-at` in the cache directory records the last
+run. `BABEL_SHOW_CONFIG_FOR` and
 `ENABLE_REACT_COMPILER_TIMINGS=1` bypass that cache. Use
 `pnpm exec turbo run build --filter=@bb/app --force` to rebuild without Turbo's
 whole-task cache.
@@ -934,6 +1178,22 @@ payloads. A daemon on another `HOST_DAEMON_PROTOCOL_VERSION` is rejected with
 reconnects. Auto-update-enabled daemons install the server's matching `bb-app`
 artifact; disabled or failed updates leave the machine disconnected until a
 manual update succeeds. The commit that bumps the version records what changed.
+
+## Terminal Output Streaming
+
+A daemon sends a terminal's output to the server only while the server has
+asked for it with `terminal.stream` (`enabled: true`). The server asks just
+before it attaches a terminal client, or before it catches clients up after a
+daemon reconnect, and stops the stream when the last client detaches. While a
+terminal is not streamed, its output stays in the daemon's scrollback ring
+(4 MiB per terminal) and reaches clients through the attach replay. A dropped
+daemon session stops every stream.
+
+A streamed terminal never has more than 1 MiB of output that the server has not
+acknowledged; past that, the daemon pauses the PTY until `terminal.ack` arrives.
+The server acknowledges up to what the fastest visible, acknowledging client
+has parsed. With no such client (hidden, stalled, or not sending acks), it
+acknowledges output as it arrives, so the PTY runs at the link rate.
 
 ## Opt-in server performance diagnostics
 
@@ -1062,6 +1322,13 @@ applied chunk.
    in the profile worker when available, otherwise coordinates refer to the
    generated code. Profile scanning and stack formatting run in that worker;
    the main thread only collects and transfers bounded timing windows.
+   `clockCalibration` reports the profiler-to-stall clock offset bounds in
+   milliseconds. Status `calibrated` includes the applied `offsetUs`;
+   `disjoint` means the start and end bounds disagree, and `uncertain` means
+   their intersection exceeds 10 ms. Rejected calibration leaves attribution
+   empty rather than assigning samples to the wrong window. The saved raw
+   profile retains its samples and original V8 timestamps; its save record
+   includes the same calibration diagnostic.
    `sampledMs` is elapsed sampling coverage, not CPU time; native frames can
    include waiting. Each sample contributes at most 20 ms so a long sampling
    gap cannot be blamed on one frame. `unobservedMs` reports missing coverage,
@@ -1085,11 +1352,14 @@ applied chunk.
 
 The server passes `host.read_workspace_agent_context` its project skill read
 policy: at most 1,000 non-hidden, non-excluded directories, 10 MiB per
-`SKILL.md`, and 32 MiB of JSON-encoded content in total (directory metadata,
-shared skill discovery, and workspace instructions do not count). These are a
-starting policy, not a measured requirement or transport ceiling. Files over a
-limit are skipped with server warnings; smaller later files can still fit, and
-count truncation is reported separately. Only exact-case `SKILL.md` files are
+`SKILL.md`, and 4 MiB of JSON-encoded frontmatter in total (directory metadata,
+shared skill discovery, and workspace instructions do not count). The daemon
+returns each `SKILL.md` only through its closing `---` delimiter, never the
+body; the server parses that block exactly as it would the whole file, because
+injected project skills reach the provider by path. These are a starting
+policy, not a measured requirement or transport ceiling. Files over a limit are
+skipped with server warnings; smaller later files can still fit, and count
+truncation is reported separately. Only exact-case `SKILL.md` files are
 read; symlinked skill directories or files and roots escaping the workspace are
 skipped before reading. Command lookup sets `includeAgentInstructions: false`,
 so an invalid `.bb/AGENTS.md` cannot break the command catalog; turn
@@ -1186,13 +1456,23 @@ values receive the original CSS, so a tab retained across a server update
 keeps working with its old host styles. Compressed responses are cached
 separately for the original and stripped variants.
 
-The app also adds `css-scope=owned-root-v1`. When a plugin's `app.js` never sets
-`data-bb-plugin-root` without a nearby `data-bb-plugin`, both routes then
+The app also adds `css-scope=plugin-attribute-v1`. When a plugin's `app.js`
+never sets `data-bb-plugin-root` without a nearby `data-bb-plugin`, both routes
 drop the `[data-bb-plugin-root]:not([data-bb-plugin])` alternative from that
-plugin's utility selectors, so its rules cannot match outside its own roots and
-restyles of the rest of the page stay cheap. The server checks the bundle when
-it loads the plugin; any id-less root keeps that plugin on the original CSS, and
-`bb plugin build` warns about it. Authored CSS is never rewritten.
+plugin's utility selectors and key them on `[data-bb-plugin-scope-<id>]`
+instead of `[data-bb-plugin=<id>]`; otherwise the plugin keeps the original
+CSS, and `bb plugin build` warns. Authored CSS is never rewritten. Browsers'
+ancestor filters hash attribute names but not values, so only a per-plugin
+attribute name lets the browser skip another plugin's copy of `.flex` without
+walking every ancestor of each element inside the sidebar, composer, or any
+other plugin root. Plugin roots the host renders (slot mounts, panel header
+content, and portaled overlays) carry `data-bb-plugin-scope-<id>=""` next to
+`data-bb-plugin`. For elements a plugin labels itself, including old
+`portal-scope` copies and `element.dataset.bbPlugin = id`, the app watches the
+document (`apps/app/src/lib/plugin-scope-attributes.ts`) and adds the
+attribute before the element is styled. Older tabs that send
+`css-scope=owned-root-v1` get the same selectors without the scope attribute,
+and tabs that send no scope get the original CSS.
 
 To reproduce version skew, load the production main app in Chrome, restart
 the same isolated server on the branch without reloading the tab, and open

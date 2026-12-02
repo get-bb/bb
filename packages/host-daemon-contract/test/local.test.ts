@@ -155,9 +155,9 @@ describe("provider CLI schemas", () => {
           needsUpdate: true,
           versionUnsupported: false,
         },
-        "acp-cursor": {
-          displayName: "Cursor",
-          executableName: "agent",
+        "acp-grok": {
+          displayName: "Grok Build",
+          executableName: "grok",
           executablePath: null,
           installed: false,
           installSource: "notInstalled",
@@ -170,7 +170,7 @@ describe("provider CLI schemas", () => {
             kind: "install",
             label: "Install",
             command:
-              'tmp=$(mktemp "${TMPDIR:-/tmp}/provider-cli-install.XXXXXX") && trap \'rm -f "$tmp"\' EXIT && curl -fsSL https://cursor.com/install -o "$tmp" && bash "$tmp"',
+              'tmp=$(mktemp "${TMPDIR:-/tmp}/provider-cli-install.XXXXXX") && trap \'rm -f "$tmp"\' EXIT && curl -fsSL https://x.ai/cli/install.sh -o "$tmp" && bash "$tmp"',
           },
           needsUpdate: false,
           versionUnsupported: false,
@@ -219,10 +219,10 @@ describe("provider CLI schemas", () => {
           needsUpdate: false,
           versionUnsupported: false,
         },
-        "acp-cursor": {
-          displayName: "Cursor",
-          executableName: "agent",
-          executablePath: "/Users/me/.local/bin/agent",
+        "acp-grok": {
+          displayName: "Grok Build",
+          executableName: "grok",
+          executablePath: "/Users/me/.local/bin/grok",
           installed: true,
           installSource: "external",
           currentVersion: null,

@@ -1,6 +1,7 @@
 import { execHostFile, nodeNetworkArgs } from "@bb/process-utils";
 import { execFileSync, spawn } from "node:child_process";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -28,17 +29,20 @@ import {
   completeFullStackSupervision,
   createDaemonEnv,
   createHostEnrollKeyRequestBody,
+  createOwnedServerDaemonStarter,
   createServerEnv,
   createHostDaemonJoinEnv,
   parseLauncherArgs,
   readBbAppPackageVersion,
   resolveBbAppRuntimeState,
+  resolveBbCliRuntime,
   resolveDataDir,
   resolveBbAppStartContext,
   resolveBbAppCommand,
   resolveServerListenerUrl,
   resolveBundledCliLaunch,
   resolveWorktreeRuntimePolicy,
+  HostDaemonAuthRejectedError,
   runBbApp,
   shouldRunSourceAppUpdateShim,
   runBundledCliCommand,
@@ -165,7 +169,7 @@ const startupOnlyManagedEnvCases: StartupOnlyManagedEnvCase[] = [
   { key: "BB_INHERITED_SKILLS_ROOTS", value: "/tmp/bb-skills" },
   { key: "BB_LOG_LEVEL", value: "debug" },
   { key: "BB_MANAGED_DEV_BUILTIN_PLUGIN_HOT_RELOAD", value: "1" },
-  { key: "BB_POSTHOG_API_KEY", value: "test-posthog-key" },
+  { key: "BB_TELEMETRY_URL", value: "https://telemetry.test/batch" },
   { key: "BB_SERVER_BIND_HOST", value: "127.0.0.1" },
   { key: "BB_SERVER_PORT", value: "48886" },
   { key: "BB_TELEMETRY", value: "false" },
@@ -852,6 +856,63 @@ describe("bb-app launcher", () => {
     expect(readFileSync(cliThreadIdPath, "utf8")).toBe("thr_parent");
   });
 
+  it("hands a bb shell's own server connection to BB_CLI instead of the machine's stored one", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "bb-app-bb-shell-"));
+    writeFileSync(
+      join(dataDir, "config.json"),
+      JSON.stringify({
+        serverUrl: "https://stored.example.test",
+        machineCredential: "bbcm_machine",
+      }),
+      "utf8",
+    );
+    const entrypointUrl = pathToFileURL(
+      "/repo/packages/bb-app/dist/bb.js",
+    ).href;
+
+    try {
+      const outsideBb = await resolveBbCliRuntime({
+        entrypointUrl,
+        env: { BB_DATA_DIR: dataDir, BB_SERVER_URL: "http://127.0.0.1:43187" },
+        homeDir: "/home/tester",
+      });
+      expect(outsideBb.env.BB_SERVER_URL).toBe("https://stored.example.test");
+      expect(outsideBb.env.BB_SERVER_HEADERS).toBe(
+        JSON.stringify({ "x-bb-connect-machine": "bbcm_machine" }),
+      );
+
+      const insideBb = await resolveBbCliRuntime({
+        entrypointUrl,
+        env: {
+          BB_CLI: process.execPath,
+          BB_DATA_DIR: dataDir,
+          BB_HOST_DAEMON_PORT: "43188",
+          BB_SERVER_URL: "http://127.0.0.1:43187",
+        },
+        homeDir: "/home/tester",
+      });
+      const outputPath = join(dataDir, "cli-connection.json");
+      const exitCode = await runBundledCliCommand({
+        args: [
+          "-e",
+          "require('node:fs').writeFileSync(process.argv[1], JSON.stringify({daemonPort: process.env.BB_HOST_DAEMON_PORT, serverHeaders: process.env.BB_SERVER_HEADERS ?? null, serverUrl: process.env.BB_SERVER_URL}))",
+          outputPath,
+        ],
+        context: insideBb.context,
+        env: insideBb.env,
+      });
+
+      expect(exitCode).toBe(0);
+      expect(JSON.parse(readFileSync(outputPath, "utf8"))).toEqual({
+        daemonPort: "43188",
+        serverHeaders: null,
+        serverUrl: "http://127.0.0.1:43187",
+      });
+    } finally {
+      rmSync(dataDir, { recursive: true, force: true });
+    }
+  });
+
   it("rejects an invalid server bind host before launcher startup", async () => {
     const dataDir = mkdtempSync(join(tmpdir(), "bb-app-invalid-bind-host-"));
 
@@ -939,6 +1000,78 @@ describe("bb-app launcher", () => {
       machineCredential: "bbcm_machine",
       connectMachineId: "machine-1",
       serverUrl: "https://bb.example.test",
+    });
+  });
+
+  describe("daemon start on a server this launcher owns", () => {
+    function createRejectedAuthDataDir(): string {
+      const dataDir = mkdtempSync(join(tmpdir(), "bb-app-auth-rejected-"));
+      writeFileSync(
+        join(dataDir, "auth.json"),
+        JSON.stringify({ hostId: "host_local", hostKey: "bbdh_rejected" }),
+        "utf8",
+      );
+      return dataDir;
+    }
+
+    it("re-enrolls once after the server rejects the saved host key", async () => {
+      const dataDir = createRejectedAuthDataDir();
+      const startedWith: NodeJS.ProcessEnv[] = [];
+      let prepared = 0;
+      const start = await createOwnedServerDaemonStarter({
+        dataDir,
+        prepareEnv: async () => {
+          prepared += 1;
+          return existsSync(join(dataDir, "auth.json"))
+            ? {}
+            : { BB_HOST_ENROLL_KEY: `bbde_${prepared}` };
+        },
+        start: async (env) => {
+          startedWith.push(env);
+          if (env.BB_HOST_ENROLL_KEY === undefined) {
+            throw new HostDaemonAuthRejectedError();
+          }
+          return "daemon";
+        },
+      });
+
+      await expect(start()).resolves.toBe("daemon");
+      expect(startedWith).toEqual([{}, { BB_HOST_ENROLL_KEY: "bbde_2" }]);
+      expect(existsSync(join(dataDir, "auth.json"))).toBe(false);
+    });
+
+    it("keeps the saved host key when the daemon fails for another reason", async () => {
+      const dataDir = createRejectedAuthDataDir();
+      const failure = new Error("Host daemon failed to become healthy");
+      let starts = 0;
+      const start = await createOwnedServerDaemonStarter({
+        dataDir,
+        prepareEnv: async () => ({}),
+        start: async () => {
+          starts += 1;
+          throw failure;
+        },
+      });
+
+      await expect(start()).rejects.toBe(failure);
+      expect(starts).toBe(1);
+      expect(existsSync(join(dataDir, "auth.json"))).toBe(true);
+    });
+
+    it("gives up when the daemon is rejected again after re-enrolling", async () => {
+      const dataDir = createRejectedAuthDataDir();
+      let starts = 0;
+      const start = await createOwnedServerDaemonStarter({
+        dataDir,
+        prepareEnv: async () => ({}),
+        start: async () => {
+          starts += 1;
+          throw new HostDaemonAuthRejectedError();
+        },
+      });
+
+      await expect(start()).rejects.toBeInstanceOf(HostDaemonAuthRejectedError);
+      expect(starts).toBe(2);
     });
   });
 

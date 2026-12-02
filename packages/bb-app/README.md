@@ -28,7 +28,7 @@ bb runs from npm and orchestrates coding agents you already have installed.
 
 - Node.js 22.19, 24, or 26.
 - Git.
-- At least one supported agent provider: [Claude Code](https://docs.anthropic.com/en/docs/claude-code), [Codex](https://developers.openai.com/codex/cli), Cursor via ACP, [Pi](https://github.com/earendil-works/pi/tree/main/packages/coding-agent), or another ACP-compatible agent.
+- At least one supported agent provider: [Claude Code](https://docs.anthropic.com/en/docs/claude-code), [Codex](https://developers.openai.com/codex/cli), Grok Build via ACP, [Pi](https://github.com/earendil-works/pi/tree/main/packages/coding-agent), or another ACP-compatible agent.
 
 If you already use one of these providers, bb will pick up your existing
 credentials. If you use multiple providers, you can mix and match per task.
@@ -101,7 +101,8 @@ under the data directory, keeping the five newest files per service. Output that
 bypasses the logger, such as startup errors and crashes, goes directly to
 `logs/server-stdio.log` and `logs/host-daemon-stdio.log`. These files append
 across restarts; when one is over 10 MB as a service starts, it is renamed to
-`-stdio.1.log`, replacing the previous one. The launcher prints status and log
+`-stdio.1.log`, replacing the previous one, which keeps only its last 10 MB. The
+launcher prints status and log
 locations without forwarding service output to the terminal, so a stalled
 terminal cannot block service logging. To follow everything with the default
 data directory:
@@ -210,17 +211,19 @@ bb uses whichever providers you have configured. Common providers:
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `codex`        | Install the [Codex CLI](https://developers.openai.com/codex/cli). Then run `codex login` or configure credentials per the Codex docs.                                                                                           |
 | `claude-code`  | Install [Claude Code](https://docs.anthropic.com/en/docs/claude-code) and authenticate per its docs.                                                                                                                            |
-| `cursor`       | Install [Cursor's agent CLI](https://cursor.com/cli) (`cursor-agent`) and authenticate per Cursor's docs.                                                                                                                       |
-| `pi`           | Install [Pi](https://github.com/earendil-works/pi/tree/main/packages/coding-agent) with `npm install -g @earendil-works/pi-coding-agent` (0.84.0 or newer) and authenticate per its docs; BB can run the install from Settings. |
+| `pi`           | Install [Pi](https://github.com/earendil-works/pi/tree/main/packages/coding-agent) with `npm install -g @earendil-works/pi-coding-agent` (0.84.3 or newer) and authenticate per its docs; BB can run the install from Settings. |
 | `opencode`     | Install [opencode](https://opencode.ai/) and authenticate per its docs.                                                                                                                                                         |
-| `grok`         | Install [Grok Build](https://docs.x.ai/build/overview) and authenticate with `grok login` or `XAI_API_KEY`.                                                                                                                     |
+| `grok`         | Install [Grok Build](https://grok.com/product/build) (`curl -fsSL https://x.ai/cli/install.sh \| bash`, or `cursor-agent update --channel grok` from the Cursor CLI) and sign in with `grok login`.                             |
 | `hermes-agent` | Install [Hermes Agent](https://hermes-agent.nousresearch.com/docs/getting-started/installation), configure credentials with `hermes model`, then verify ACP with `hermes acp --check`.                                          |
+| `antigravity`  | Install the [Antigravity CLI](https://antigravity.google/docs/cli) (`agy`, 1.5 or newer) and sign in with `agy acp --login`.                                                                                                    |
+| `fx`           | Install [fx](https://fx.sh/docs) and sign in with `fx login`.                                                                                                                                                                   |
 
 BB indexes the documented native skill roots for Codex, Claude Code, Pi,
-Cursor, OpenCode, omp, Grok Build, and Hermes Agent. It includes user roots,
+OpenCode, omp, Grok Build, Hermes Agent, Antigravity, and fx. It includes user roots,
 project roots, and compatibility roots such as `.agents/skills`. These skills
 appear in the selected provider's `/` command menu. The Skills page and
-`bb skill list` show native skills for Claude Code, Codex, and Cursor. BB also
+`bb skill list` show the native skills of every enabled, installed provider,
+and list a skill file that several of them read once, as Shared. BB also
 reads configured Pi, omp, Grok, and Hermes skill directories, plus enabled
 provider plugin skills.
 

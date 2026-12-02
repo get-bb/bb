@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { appSettingsUpdateSchema } from "@bb/domain";
+import { appSettingsUpdateSchema, defaultAppSettings } from "@bb/domain";
 import { getDisabledProviderIds } from "@bb/db";
 import { systemProviderCatalogEntrySchema } from "@bb/server-contract";
 import { requireBridgeLaunchForProviderId } from "../../src/services/system/provider-bridge-launch.js";
@@ -35,6 +35,42 @@ async function visibleProviderIds(harness: TestAppHarness) {
 }
 
 describe("provider management", () => {
+  it("lists every registered provider's info in picker order, including providers no host has installed", async () => {
+    await withTestHarness(
+      { seedFirstPartyProviders: false },
+      async (harness) => {
+        await harness.pluginService.install("builtin:provider-acp", {
+          kind: "root",
+        });
+        const order = ["acp-opencode", "acp-grok"];
+        const saved = await harness.app.request("/api/v1/settings/general", {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ...defaultAppSettings, providerOrder: order }),
+        });
+        expect(saved.status).toBe(200);
+        expect(await visibleProviderIds(harness)).not.toContain("acp-opencode");
+        expect(await visibleProviderIds(harness)).toContain("acp-grok");
+
+        const catalog = await readCatalog(
+          await harness.app.request("/api/v1/system/providers/catalog"),
+        );
+        const registered = harness.deps.providerRegistry
+          .list()
+          .map((entry) => entry.info.id);
+        expect(registered.slice(0, 2)).toEqual(order);
+        expect(
+          catalog.flatMap((entry) =>
+            entry.info === null ? [] : [entry.info.id],
+          ),
+        ).toEqual(registered);
+        expect(
+          catalog.find((entry) => entry.id === "acp-grok")?.info,
+        ).toMatchObject({ id: "acp-grok", displayName: "Grok Build" });
+      },
+    );
+  });
+
   it("keeps a disabled provider discoverable, blocks launches, and preserves its siblings across plugin disable and enable", async () => {
     await withTestHarness(
       { seedFirstPartyProviders: false },
@@ -43,22 +79,22 @@ describe("provider management", () => {
           kind: "root",
         });
         const disabled = await readCatalog(
-          await setProviderEnabled(harness, "acp-cursor", false),
+          await setProviderEnabled(harness, "acp-grok", false),
         );
         expect(
-          disabled.find((provider) => provider.id === "acp-cursor")?.enabled,
+          disabled.find((provider) => provider.id === "acp-grok")?.enabled,
         ).toBe(false);
-        expect(getDisabledProviderIds(harness.db)).toEqual(["acp-cursor"]);
-        expect(await visibleProviderIds(harness)).not.toContain("acp-cursor");
+        expect(getDisabledProviderIds(harness.db)).toEqual(["acp-grok"]);
+        expect(await visibleProviderIds(harness)).not.toContain("acp-grok");
         expect(() =>
-          requireBridgeLaunchForProviderId(harness.deps, "acp-cursor"),
-        ).toThrow('Provider "acp-cursor" is disabled');
+          requireBridgeLaunchForProviderId(harness.deps, "acp-grok"),
+        ).toThrow('Provider "acp-grok" is disabled');
         expect(() =>
           resolveCreateThreadExecutionDefaults(harness.deps.providerRegistry, {
-            requestedProviderId: "acp-cursor",
+            requestedProviderId: "acp-grok",
             storedDefaults: null,
           }),
-        ).toThrow('Provider "acp-cursor" is disabled');
+        ).toThrow('Provider "acp-grok" is disabled');
 
         await readCatalog(
           await setProviderEnabled(harness, "acp-opencode", false),
@@ -71,15 +107,15 @@ describe("provider management", () => {
           catalog.find((provider) => provider.id === "acp-opencode"),
         ).toMatchObject({ enabled: false, pluginEnabled: false });
         const enabled = await readCatalog(
-          await setProviderEnabled(harness, "acp-cursor", true),
+          await setProviderEnabled(harness, "acp-grok", true),
         );
         expect(
-          enabled.find((provider) => provider.id === "acp-cursor"),
+          enabled.find((provider) => provider.id === "acp-grok"),
         ).toMatchObject({ enabled: true, pluginEnabled: true });
         expect(
           enabled.find((provider) => provider.id === "acp-opencode")?.enabled,
         ).toBe(false);
-        expect(await visibleProviderIds(harness)).toContain("acp-cursor");
+        expect(await visibleProviderIds(harness)).toContain("acp-grok");
       },
     );
   });

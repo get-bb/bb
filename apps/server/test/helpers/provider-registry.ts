@@ -5,7 +5,10 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { HostDaemonBridgeLaunch } from "@bb/host-daemon-contract";
+import type {
+  HostDaemonBridgeLaunch,
+  HostNativeRootScan,
+} from "@bb/host-daemon-contract";
 import { buildPluginHost, resolvePluginBuildToolchain } from "@bb/plugin-build";
 import {
   validatePluginProviderDeclaration,
@@ -13,12 +16,10 @@ import {
 } from "@get-bb/plugin-sdk/internal/host-policy";
 import {
   EMPTY_PROVIDER_NATIVE_ROOTS,
-  EMPTY_PROVIDER_RESOLVED_NATIVE_ROOTS,
   type JsonValue,
   parseNamespacedGlyph,
   pluginPackageJsonSchema,
   type ProviderInfo,
-  type ProviderNativeRootSet,
 } from "@bb/domain";
 import type { PluginProviderDeclaration } from "@get-bb/plugin-sdk";
 import {
@@ -43,6 +44,55 @@ const FIRST_PARTY_PROVIDER_PLUGIN_IDS = [
   "provider-acp",
 ] as const;
 
+type ProviderIconSnapshot = {
+  bytes: Uint8Array;
+  contentType: string;
+  hash: string;
+};
+
+interface FirstPartyProviderPlugin {
+  hostArtifact: PluginHostArtifactSnapshot | null;
+  iconNames: readonly string[];
+  providers: readonly {
+    declaration: NormalizedPluginProviderDeclaration;
+    icon: ProviderIconSnapshot | null;
+  }[];
+}
+
+const firstPartyProviderPlugins = new Map<
+  string,
+  Promise<FirstPartyProviderPlugin>
+>();
+
+function loadFirstPartyProviderPlugin(
+  pluginId: string,
+): Promise<FirstPartyProviderPlugin> {
+  let loaded = firstPartyProviderPlugins.get(pluginId);
+  if (loaded === undefined) {
+    loaded = readFirstPartyProviderPlugin(pluginId);
+    firstPartyProviderPlugins.set(pluginId, loaded);
+    loaded.catch(() => firstPartyProviderPlugins.delete(pluginId));
+  }
+  return loaded;
+}
+
+async function readFirstPartyProviderPlugin(
+  pluginId: string,
+): Promise<FirstPartyProviderPlugin> {
+  const declarations = await captureFirstPartyProviderDeclarations(pluginId);
+  const icons = await declaredIcons(pluginId);
+  return {
+    hostArtifact: (await hasHostEntry(firstPartyPluginRootDir(pluginId)))
+      ? stubHostArtifact(pluginId)
+      : null,
+    iconNames: [...icons.keys()],
+    providers: declarations.map((declaration) => ({
+      declaration,
+      icon: providerIconSnapshot({ pluginId, icon: declaration.icon, icons }),
+    })),
+  };
+}
+
 export async function loadFirstPartyProviderDeclarations(): Promise<
   ReadonlyMap<string, readonly NormalizedPluginProviderDeclaration[]>
 > {
@@ -51,7 +101,9 @@ export async function loadFirstPartyProviderDeclarations(): Promise<
       async (pluginId) =>
         [
           pluginId,
-          await captureFirstPartyProviderDeclarations(pluginId),
+          (await loadFirstPartyProviderPlugin(pluginId)).providers.map(
+            (provider) => provider.declaration,
+          ),
         ] as const,
     ),
   );
@@ -76,7 +128,7 @@ function providerIconSnapshot(args: {
   pluginId: string;
   icon: string | undefined;
   icons: ReadonlyMap<string, string>;
-}): { bytes: Uint8Array; contentType: string; hash: string } | null {
+}): ProviderIconSnapshot | null {
   const namespaced =
     args.icon === undefined ? null : parseNamespacedGlyph(args.icon);
   const asset =
@@ -102,22 +154,17 @@ export async function registerFirstPartyProviders(
     if (excluded.has(pluginId)) {
       continue;
     }
-    const declarations = await captureFirstPartyProviderDeclarations(pluginId);
-    const icons = await declaredIcons(pluginId);
+    const plugin = await loadFirstPartyProviderPlugin(pluginId);
     if (
       options.artifacts !== undefined &&
       !unavailable.has(pluginId) &&
-      (await hasHostEntry(firstPartyPluginRootDir(pluginId)))
+      plugin.hostArtifact !== null
     ) {
-      options.artifacts.set(pluginId, stubHostArtifact(pluginId));
+      options.artifacts.set(pluginId, plugin.hostArtifact);
     }
-    for (const declaration of declarations) {
-      const icon = providerIconSnapshot({
-        pluginId,
-        icon: declaration.icon,
-        icons,
-      });
+    for (const { declaration, icon } of plugin.providers) {
       registry.register({
+        reportBridgeFailure: () => undefined,
         ...buildPluginProviderRegistration({
           available: !unavailable.has(pluginId),
           pluginId,
@@ -127,7 +174,7 @@ export async function registerFirstPartyProviders(
         }),
         ...(icon === null ? {} : { icon }),
         pluginId,
-        iconNames: new Set(icons.keys()),
+        iconNames: new Set(plugin.iconNames),
         installRank: {
           bundledIndex: FIRST_PARTY_PROVIDER_PLUGIN_IDS.indexOf(pluginId),
           installedAt: 0,
@@ -156,6 +203,7 @@ export function minimalProviderRegistration(args: {
     nativeCommandRoots: EMPTY_PROVIDER_NATIVE_ROOTS,
     resolvesNativeRoots: false,
     deriveProviderOptions: () => ({}),
+    reportBridgeFailure: () => undefined,
     iconNames: new Set<string>(),
   };
 }
@@ -224,18 +272,37 @@ async function hasHostEntry(rootDir: string): Promise<boolean> {
   );
 }
 
-export function declaredNativeRootSet(
-  registry: ProviderRegistryService,
+export function declaredNativeRootScan(
+  deps: {
+    providerRegistry: ProviderRegistryService;
+    pluginHostArtifacts: PluginHostArtifactRegistry;
+  },
   providerId: string,
-): ProviderNativeRootSet {
-  const registration = registry.get(providerId);
+): HostNativeRootScan {
+  const registration = deps.providerRegistry.get(providerId);
   if (registration === null) {
     throw new Error(`provider "${providerId}" is not registered`);
   }
+  const artifact = registration.resolvesNativeRoots
+    ? deps.pluginHostArtifacts.get(registration.pluginId)
+    : undefined;
   return {
-    skills: registration.nativeSkillRoots,
-    commands: registration.nativeCommandRoots,
-    resolved: EMPTY_PROVIDER_RESOLVED_NATIVE_ROOTS,
+    providerId,
+    declaredRoots: {
+      skills: registration.nativeSkillRoots,
+      commands: registration.nativeCommandRoots,
+    },
+    resolver:
+      artifact === undefined
+        ? null
+        : {
+            pluginId: registration.pluginId,
+            generation: artifact.generation,
+            artifact: {
+              digest: artifact.digest,
+              byteLength: artifact.byteLength,
+            },
+          },
   };
 }
 
@@ -287,8 +354,7 @@ export async function buildScriptedEchoProviderArtifact(): Promise<PluginHostArt
 }
 
 let scriptedEchoProviderArtifact:
-  | Promise<PluginHostArtifactSnapshot>
-  | undefined;
+  Promise<PluginHostArtifactSnapshot> | undefined;
 
 export async function registerFakeProviders(
   registry: ProviderRegistryService,
@@ -299,6 +365,7 @@ export async function registerFakeProviders(
   for (const providerId of FAKE_PROVIDER_IDS) {
     const pluginId = `provider-${providerId}`;
     registry.register({
+      reportBridgeFailure: () => undefined,
       ...buildPluginProviderRegistration({
         iconHash: null,
         available: true,
@@ -370,6 +437,7 @@ export async function registerConfiguredAcpProvider(
   const pluginId = "provider-acp";
   for (const declaration of await acpProviderDeclarationsFromSetting([entry])) {
     registry.register({
+      reportBridgeFailure: () => undefined,
       ...buildPluginProviderRegistration({
         available: true,
         pluginId,

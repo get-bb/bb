@@ -48,14 +48,14 @@ import {
   OPTION_MUTED_CLASS_NAME,
   OPTION_TRIGGER_CONTENT_CLASS_NAME,
 } from "@bb/shared-ui/option-display";
-import type { PickerOption } from "./OptionPicker";
+import type { PickerOption } from "@bb/shared-ui/option-picker";
 import type { ModelPickerOption } from "./model-picker-option";
 import {
   MODEL_PICKER_MENU_WIDTH_CLASS_NAME,
   splitModelLabelTag,
 } from "./model-picker-menu";
 import { ModelReasoningMenu } from "./ModelReasoningMenuSplit";
-import { searchPickerOptions } from "@bb/shared-ui/picker-search";
+import { searchPickerOptions } from "@bb/fuzzy-match";
 import { useResetPickerScroll } from "@bb/shared-ui/hooks/use-reset-picker-scroll";
 import { formatModelLoadErrorText } from "./model-load-error-message";
 import {
@@ -69,8 +69,9 @@ import { isEditableKeyboardTarget } from "@/lib/app-keybindings";
 import { useOptionalPaneContext } from "@/views/thread-detail/PaneContext";
 import {
   APP_COMPOSER_SELECTOR,
-  resolveComposerCommandScope,
-} from "@/lib/composer-command-ownership";
+  composerHoldsCaret,
+  isActiveComposerShell,
+} from "@/lib/active-composer";
 import {
   ownsModelPickerCycleChord,
   resolveModelPickerToggle,
@@ -85,6 +86,7 @@ import type {
   SessionOptionChoice,
   SessionOptionMenuSection,
 } from "./SessionOptionsMenu";
+import { isNonImeKey } from "@bb/shared-ui/lib/ime-keyboard";
 
 const NO_AGENT_SECTIONS: readonly SessionOptionMenuSection[] = [];
 function ignoreAgentOptionChange(): void {}
@@ -196,6 +198,7 @@ interface ModelReasoningPickerProps {
   formatModelLabel?: (displayName: string) => string;
   reasoningValue: ReasoningLevel;
   reasoningOptions: readonly PickerOption<ReasoningLevel>[];
+  reasoningIsLoading: boolean;
   onReasoningChange: (value: ReasoningLevel) => void;
   serviceTierValue: ServiceTier | undefined;
   serviceTierOptions: readonly ProviderOptionDescriptor[];
@@ -230,6 +233,7 @@ export function ModelReasoningPicker({
   formatModelLabel,
   reasoningValue,
   reasoningOptions,
+  reasoningIsLoading,
   onReasoningChange,
   serviceTierValue,
   serviceTierOptions,
@@ -240,7 +244,7 @@ export function ModelReasoningPicker({
   serviceTierSupportByProvider,
   className,
   muted,
-  modal = true,
+  modal = false,
   align = "start",
   disabled,
   handoff,
@@ -366,14 +370,15 @@ export function ModelReasoningPicker({
     ...providerRouting,
     providerId: isPreviewing ? previewProviderId : undefined,
   });
+  const previewProviders = previewQuery.data?.providers;
   const previewProvider = useMemo(
     () =>
       isPreviewing
-        ? previewQuery.data?.providers.find(
+        ? previewProviders?.find(
             (provider) => provider.id === previewProviderId,
           )
         : undefined,
-    [isPreviewing, previewProviderId, previewQuery.data?.providers],
+    [isPreviewing, previewProviderId, previewProviders],
   );
   const previewCatalogIsVerified =
     isPreviewing &&
@@ -560,6 +565,13 @@ export function ModelReasoningPicker({
     (isPreviewing
       ? hasActiveModelOptions && !activeModelIsLoading
       : hasSelectedModel && !modelIsLoading && !selectedModelLoadFailed);
+  const showReasoningPlaceholder =
+    reasoningIsLoading &&
+    !isPreviewing &&
+    !isShowingModelError &&
+    hasSelectedModel &&
+    !modelIsLoading &&
+    !selectedModelLoadFailed;
 
   const resetBrowseState = useCallback(() => {
     setHandoffMode(false);
@@ -699,19 +711,20 @@ export function ModelReasoningPicker({
   const isSplitPane = paneContext?.isSplitPane ?? false;
   const resolveCommandScope = useCallback(
     (target: EventTarget | null): ModelPickerScope => {
-      const scope = resolveComposerCommandScope({
-        composer: triggerRef.current?.closest(APP_COMPOSER_SELECTOR) ?? null,
-        target,
-        isFocusedPane,
-      });
+      const composer =
+        triggerRef.current?.closest(APP_COMPOSER_SELECTOR) ?? null;
       return {
-        ...scope,
         disabled: disabled ?? false,
+        isFocusedPane,
         isSplitPane,
+        isActiveComposer: isActiveComposerShell(composer, target),
+        caretInThisComposer: composerHoldsCaret(composer, target),
         editableOutsideComposer:
-          !scope.caretInThisComposer &&
-          !scope.caretInOtherComposer &&
-          isEditableKeyboardTarget(target),
+          isEditableKeyboardTarget(target) &&
+          !(
+            target instanceof Element &&
+            target.closest(APP_COMPOSER_SELECTOR) !== null
+          ),
       };
     },
     [disabled, isFocusedPane, isSplitPane],
@@ -898,7 +911,7 @@ export function ModelReasoningPicker({
         return;
       }
 
-      if (event.key === "Enter") {
+      if (isNonImeKey(event, "Enter")) {
         event.preventDefault();
         if (row.kind === "model") {
           if (row.option.disabled === true) return;
@@ -1012,6 +1025,13 @@ export function ModelReasoningPicker({
               >
                 {triggerReasoningLabel}
               </span>
+            ) : reasoningIsLoading && hasSelectedModel && !modelIsLoading ? (
+              <Skeleton
+                aria-hidden
+                data-reasoning-loading-placeholder="trigger"
+                data-promptbox-hide-compact=""
+                className="h-3 w-8 shrink-0 rounded-sm"
+              />
             ) : null}
           </>
         )}
@@ -1068,7 +1088,11 @@ export function ModelReasoningPicker({
         <ResetBrowseStateOnContentUnmount onReset={resetBrowseState} />
         {handoffMode ? <HandoffModeHeader onBack={exitHandoffMode} /> : null}
         {showProviderTabs ? (
-          <div className="flex shrink-0 items-center gap-0.5 border-b border-border bg-background px-2.5 pt-1">
+          <div
+            role="group"
+            aria-label="Providers"
+            className="flex shrink-0 items-center gap-0.5 border-b border-border bg-background px-2.5 pt-1"
+          >
             {providerOptions.map((provider) => {
               const TabIcon = provider.icon;
               const isActive = provider.value === activeProviderId;
@@ -1085,6 +1109,7 @@ export function ModelReasoningPicker({
                       ? `${provider.label} (current thread)`
                       : provider.label
                   }
+                  aria-pressed={isActive}
                   onMouseDown={(event) => event.preventDefault()}
                   onPointerEnter={() => prefetchProviderTab(provider.value)}
                   onFocus={() => prefetchProviderTab(provider.value)}
@@ -1161,6 +1186,7 @@ export function ModelReasoningPicker({
           selectionBlocked={previewSelectionBlocked}
           onModelSelect={handleModelSelect}
           showReasoningSection={showReasoningSection}
+          showReasoningPlaceholder={showReasoningPlaceholder}
           reasoningValue={activeReasoningValue}
           reasoningOptions={activeReasoningOptions}
           onReasoningSelect={handleReasoningSelect}

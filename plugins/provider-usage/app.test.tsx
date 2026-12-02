@@ -60,6 +60,7 @@ function threadOnMachine(
     updatedAt: 1,
     lastReadAt: 1,
     latestAttentionAt: 1,
+    experimental_statusChangedAt: 0,
   };
 }
 
@@ -132,7 +133,7 @@ describe("provider usage footer disclosure", () => {
                           {
                             label: "Five-hour limit",
                             usedPercent: 82,
-                            resetsAt: "2026-09-02T18:42:00.000Z",
+                            resetsAt: "2099-09-02T18:42:00.000Z",
                             cost: null,
                           },
                         ],
@@ -271,6 +272,15 @@ describe("provider usage footer disclosure", () => {
       "Codex personal@example.com",
       "Claude Code claude-team@example.com",
     ]);
+    expect(
+      slot
+        .getAllByRole("region")
+        .map((row) =>
+          row
+            .querySelector('[data-provider-kind="agent"]')
+            ?.getAttribute("data-provider-id"),
+        ),
+    ).toEqual(["codex", "codex", "claude-code"]);
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith(
         "/api/v1/plugins/bb--provider-usage/rpc/getUsage",
@@ -474,6 +484,7 @@ it.each([
   ],
   ["no-limits", "No usage limits reported for this plan."],
   ["source-error", "Couldn’t refresh. Showing last update."],
+  ["reset-since-update", "Limits have reset since the last update."],
 ] as const)("renders the %s shared-source state", async (state, expected) => {
   const usage: UsageProvider["usage"] =
     state === "expired" || state === "unauthenticated"
@@ -489,7 +500,10 @@ it.each([
                   {
                     label: "Weekly limit",
                     usedPercent: 42,
-                    resetsAt: null,
+                    resetsAt:
+                      state === "reset-since-update"
+                        ? new Date(Date.now() - 60_000).toISOString()
+                        : null,
                     cost: null,
                   },
                 ],
@@ -504,6 +518,9 @@ it.each([
     strings: { iconTint: null },
     signInHint: "Sign in to this account in the source plugin’s settings.",
     expiredHint: "Sign in again in the source plugin’s settings.",
+    ...(state === "reset-since-update"
+      ? { refreshError: "Usage checks are rate-limited." }
+      : {}),
     usage,
   };
   vi.stubGlobal(
@@ -539,6 +556,10 @@ it.each([
   await waitFor(() =>
     expect(slot.getByText(expected, { exact: false })).toBeTruthy(),
   );
+  if (state === "reset-since-update") {
+    expect(slot.queryByText("42%")).toBeNull();
+    expect(slot.getByText("Usage checks are rate-limited.")).toBeTruthy();
+  }
   if (state === "source-error") {
     expect(slot.getByText("42%")).toBeTruthy();
     expect(slot.queryByText("private backend error")).toBeNull();

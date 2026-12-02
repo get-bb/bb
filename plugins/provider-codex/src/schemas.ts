@@ -396,6 +396,7 @@ export const codexHandledThreadItemSchema = z.discriminatedUnion("type", [
       id: z.string(),
       command: z.string(),
       cwd: z.string(),
+      processId: z.string().nullish(),
       status: codexToolReferenceStatusSchema,
       aggregatedOutput: z.string().nullable(),
       exitCode: z.number().nullable(),
@@ -1073,6 +1074,18 @@ export const codexHandledEventSchema = z.discriminatedUnion("method", [
     "warning",
     z
       .object({ threadId: z.string().nullable(), message: z.string() })
+      .passthrough(),
+  ),
+  createCodexEventSchema(
+    "mcpServer/startupStatus/updated",
+    z
+      .object({
+        threadId: z.string().nullable().optional(),
+        name: z.string().min(1),
+        status: z.enum(["starting", "ready", "failed", "cancelled"]),
+        error: z.string().nullable().optional(),
+        failureReason: z.string().nullable().optional(),
+      })
       .passthrough(),
   ),
 ]);

@@ -6,6 +6,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
+import { observeSharedResize } from "@/lib/shared-resize-observer";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -211,11 +212,10 @@ function MarkdownDocument({
   useLayoutEffect(() => {
     const element = contentRef.current;
     if (element === null || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => {
-      setContentHeight(element.getBoundingClientRect().height);
+    return observeSharedResize(element, {
+      read: () => element.getBoundingClientRect().height,
+      write: setContentHeight,
     });
-    observer.observe(element);
-    return () => observer.disconnect();
   }, []);
 
   const collapsible =
@@ -356,7 +356,59 @@ function OpenPreviewAction({
   );
 }
 
-const rememberedFrameHeights = new Map<string, number>();
+const FRAME_HEIGHTS_STORAGE_KEY = "bb.inline-vis.frame-heights.v1";
+
+function isStoredFrameHeight(entry: unknown): entry is [string, number] {
+  return (
+    Array.isArray(entry) &&
+    entry.length === 2 &&
+    typeof entry[0] === "string" &&
+    typeof entry[1] === "number"
+  );
+}
+
+function readStoredFrameHeights(): Map<string, number> {
+  try {
+    const stored = window.localStorage.getItem(FRAME_HEIGHTS_STORAGE_KEY);
+    const parsed: unknown = stored === null ? [] : JSON.parse(stored);
+    return new Map(
+      Array.isArray(parsed)
+        ? parsed
+            .filter(isStoredFrameHeight)
+            .slice(-MAX_REMEMBERED_FRAME_HEIGHTS)
+        : [],
+    );
+  } catch {
+    return new Map();
+  }
+}
+
+const rememberedFrameHeights = readStoredFrameHeights();
+let newestFrameHeightKey: string | undefined = [
+  ...rememberedFrameHeights.keys(),
+].at(-1);
+
+function rememberFrameHeight(key: string, height: number): void {
+  if (
+    newestFrameHeightKey === key &&
+    rememberedFrameHeights.get(key) === height
+  ) {
+    return;
+  }
+  rememberBounded(
+    rememberedFrameHeights,
+    key,
+    height,
+    MAX_REMEMBERED_FRAME_HEIGHTS,
+  );
+  newestFrameHeightKey = key;
+  try {
+    window.localStorage.setItem(
+      FRAME_HEIGHTS_STORAGE_KEY,
+      JSON.stringify([...rememberedFrameHeights]),
+    );
+  } catch {}
+}
 
 function ThemedFrame({
   title,
@@ -471,12 +523,7 @@ function HtmlFrame({
         content={content}
         baseHref={baseHref}
         onContentHeight={(reported) => {
-          rememberBounded(
-            rememberedFrameHeights,
-            heightKey,
-            reported,
-            MAX_REMEMBERED_FRAME_HEIGHTS,
-          );
+          rememberFrameHeight(heightKey, reported);
           setContentHeight(reported);
         }}
       />
@@ -764,7 +811,11 @@ function pageTarget(
   return null;
 }
 
-function InlineVisPageOpener({ path, source, Original }: PluginFileOpenerProps) {
+function InlineVisPageOpener({
+  path,
+  source,
+  Original,
+}: PluginFileOpenerProps) {
   const target = pageTarget(path, source);
   if (target === null) return <Original />;
   return (

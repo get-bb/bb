@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { operationResponseSchema } from "./operation.js";
 import {
   hostTypeSchema,
   jsonValueSchema,
@@ -128,10 +129,13 @@ export type UpdateHostPermissionCeilingRequest = z.infer<
   typeof updateHostPermissionCeilingRequestSchema
 >;
 
-export const hostActionResponseSchema = z
-  .object({ ok: z.literal(true) })
-  .strict();
+export const hostActionResponseSchema = operationResponseSchema;
 export type HostActionResponse = z.infer<typeof hostActionResponseSchema>;
+
+export const hostRemovalResponseSchema = operationResponseSchema
+  .extend({ warnings: z.array(z.string().min(1)) })
+  .strict();
+export type HostRemovalResponse = z.infer<typeof hostRemovalResponseSchema>;
 
 export const hostRetryUpdateResponseSchema = hostActionResponseSchema;
 export type HostRetryUpdateResponse = z.infer<
@@ -211,6 +215,11 @@ export const hostListQuerySchema = z.object({
   type: hostTypeSchema.optional(),
 });
 export type HostListQuery = z.input<typeof hostListQuerySchema>;
+
+export const hostGetQuerySchema = z.object({
+  includeRemoved: z.enum(["true", "false"]).optional(),
+});
+export type HostGetQuery = z.input<typeof hostGetQuerySchema>;
 
 export const hostDeleteQuerySchema = z.object({
   force: z.enum(["true", "false"]).optional(),

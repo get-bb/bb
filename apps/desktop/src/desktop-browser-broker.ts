@@ -25,6 +25,7 @@ import type {
   DesktopBrowserHostWindow,
   DesktopBrowserNativeTab,
   DesktopBrowserViewManager,
+  OpenedChildTab,
 } from "./desktop-browser-view.js";
 import type { BrowserImportService } from "./browser-import/browser-import.js";
 
@@ -151,15 +152,13 @@ export function createDesktopBrowserBroker(args: {
   function changed(): void {
     for (const lease of [...leases.values()]) {
       const tabs = tabsFor(lease.instance, lease.threadId);
-      if (
-        [...lease.tabs].some(
-          ([id, generation]) =>
-            !tabs.some(
-              (tab) => tab.tabId === id && tab.generation === generation,
-            ),
+      for (const [id, generation] of lease.tabs) {
+        if (
+          !tabs.some((tab) => tab.tabId === id && tab.generation === generation)
         )
-      )
-        revoke(lease);
+          lease.tabs.delete(id);
+      }
+      if (lease.tabs.size === 0) revoke(lease);
     }
     for (const instance of instances.values()) {
       for (const tab of args.manager.listTabs({
@@ -170,7 +169,22 @@ export function createDesktopBrowserBroker(args: {
       for (const threadId of instance.threads) publish(instance, threadId);
     }
   }
-  const unsubscribeManager = args.manager.subscribeAutomationTabs(changed);
+  function adoptIntoOpenerLease(opened: OpenedChildTab): void {
+    const instance = instanceForWindow(opened.hostWebContentsId);
+    if (!instance) return;
+    const lease = controlFor(instance, opened.openerTabId);
+    if (!lease || lease.threadId !== opened.threadId || lease.tabs.size >= 100)
+      return;
+    lease.tabs.set(opened.tabId, opened.generation);
+    args.manager.setTabLeased(opened, true);
+  }
+  const unsubscribeManager = args.manager.subscribeAutomationTabs((opened) => {
+    if (opened) adoptIntoOpenerLease(opened);
+    changed();
+    if (!opened || hostId === null) return;
+    const instance = instanceForWindow(opened.hostWebContentsId);
+    if (instance) reveal(instance, opened.threadId, opened.tabId);
+  });
 
   function requireInstance(target: {
     instanceId: string;

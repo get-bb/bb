@@ -1,12 +1,13 @@
+import { useState } from "react";
 import {
   definePluginApp,
-  experimental_THREAD_CONTEXT_SEGMENT_GROUPS,
+  experimental_lazy,
   experimental_THREAD_INFO_ROW_GROUPS,
   experimental_THREAD_INFO_SECTION_GROUPS,
 } from "@get-bb/plugin-sdk/app";
 import { GIT_DIFF_TAB_ID } from "./contract.js";
 import { GitChangesContextCardRow } from "./ui/context-card/GitChangesContextCardRow.js";
-import { DiffTab, useDiffTabVisible } from "./ui/diff/DiffTab.js";
+import { useDiffTabVisible } from "./ui/diff/diff-tab-visible.js";
 import { gitDiffTabTarget } from "./ui/diff-tab-target.js";
 import {
   BranchInfoRow,
@@ -20,7 +21,26 @@ import {
   useChangedFilesSegmentVisible,
 } from "./ui/segment/ChangedFilesSegment.js";
 import { commitThreadAction } from "./ui/commit/commit-action.js";
-import { CommitDialogOverlay } from "./ui/commit/CommitDialog.js";
+import { useCommitDialogTarget } from "./ui/commit/commit-store.js";
+
+const DiffTab = experimental_lazy(() =>
+  import("./ui/diff/DiffTab.js").then((module) => ({
+    default: module.DiffTab,
+  })),
+);
+
+const LazyCommitDialogOverlay = experimental_lazy(() =>
+  import("./ui/commit/CommitDialog.js").then((module) => ({
+    default: module.CommitDialogOverlay,
+  })),
+);
+
+function CommitDialogOverlay() {
+  const target = useCommitDialogTarget();
+  const [opened, setOpened] = useState(false);
+  if (target !== null && !opened) setOpened(true);
+  return opened ? <LazyCommitDialogOverlay /> : null;
+}
 
 const TOGGLE_DIFF_COMMAND_ID = "toggle-diff";
 
@@ -31,7 +51,7 @@ export default definePluginApp((app) => {
     defaultShortcut: { key: "d", mod: true },
     isAvailable: (context) => context.threadId !== null,
     run(context) {
-      context.experimental_panel.toggleTab({
+      context.panel.toggleTab({
         tab: {
           id: GIT_DIFF_TAB_ID,
           context: { kind: "thread" },
@@ -81,21 +101,18 @@ export default definePluginApp((app) => {
     order: 20,
     component: UncommittedChangesInfoSection,
   });
-  app.slots.experimental_threadContextSegment({
+  app.slots.experimental_threadContextItem({
     id: "changed-files",
     title: "Changed files",
-    group: experimental_THREAD_CONTEXT_SEGMENT_GROUPS.git,
-    order: 10,
-    summary: changedFilesSegmentPart("summary"),
-    action: changedFilesSegmentPart("action"),
-    details: changedFilesSegmentPart("details"),
-    useVisible: useChangedFilesSegmentVisible,
-  });
-  app.slots.experimental_threadContextCardRow({
-    id: "changes",
     group: experimental_THREAD_INFO_ROW_GROUPS.git,
     order: 10,
-    component: GitChangesContextCardRow,
+    banner: {
+      summary: changedFilesSegmentPart("summary"),
+      action: changedFilesSegmentPart("action"),
+      details: changedFilesSegmentPart("details"),
+      useVisible: useChangedFilesSegmentVisible,
+    },
+    card: { row: GitChangesContextCardRow },
   });
   app.slots.experimental_threadAction(commitThreadAction);
   app.slots.experimental_appOverlay({

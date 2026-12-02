@@ -18,6 +18,9 @@ import {
   hasReportedUsage,
   offlineUsageMessage,
   UsageFeedback,
+  currentUsageWindows,
+  emptyWindowsMessage,
+  refreshErrorNotice,
   usageFeedbackMessages,
 } from "./usage-feedback.js";
 import {
@@ -135,6 +138,7 @@ function UsageWindowRow({ window }: { window: UsageWindow }) {
 }
 
 interface ProviderUsageBlockProps {
+  refreshError?: string;
   accountLabel?: string;
   config: ProviderConfig;
   usage: ProviderUsage | undefined;
@@ -209,6 +213,7 @@ function UsageLocationPicker({
 }
 
 function ProviderUsageBlock({
+  refreshError,
   accountLabel,
   config,
   usage,
@@ -220,7 +225,9 @@ function ProviderUsageBlock({
     accountLabel ?? (usage?.status === "ok" ? usage.accountEmail : null);
   const headingId = useId();
   const showsUsageWindows =
-    !isError && usage?.status === "ok" && usage.windows.length > 0;
+    !isError &&
+    usage?.status === "ok" &&
+    currentUsageWindows(usage.windows).length > 0;
 
   return (
     <section
@@ -246,6 +253,11 @@ function ProviderUsageBlock({
             {accountEmail && accountEmail !== config.name ? (
               <p className="truncate text-xs text-muted-foreground">
                 {accountEmail}
+              </p>
+            ) : null}
+            {refreshError ? (
+              <p className="text-xs text-muted-foreground">
+                {refreshErrorNotice(refreshError, showsUsageWindows)}
               </p>
             ) : null}
             {!showsUsageWindows ? (
@@ -298,6 +310,7 @@ function UsageResourceGroup({
         return (
           <ProviderUsageBlock
             key={resource.id}
+            refreshError={resource.refreshError}
             accountLabel={email ?? undefined}
             config={config}
             usage={usage}
@@ -331,21 +344,23 @@ function ProviderUsageBody({
     );
   }
   switch (usage.status) {
-    case "ok":
-      if (usage.windows.length === 0) {
+    case "ok": {
+      const windows = currentUsageWindows(usage.windows);
+      if (windows.length === 0) {
         return (
           <p className="text-xs text-muted-foreground">
-            No usage limits reported for this plan.
+            {emptyWindowsMessage(usage.windows)}
           </p>
         );
       }
       return (
         <div className="space-y-3.5">
-          {usage.windows.map((window) => (
+          {windows.map((window) => (
             <UsageWindowRow key={window.label} window={window} />
           ))}
         </div>
       );
+    }
     case "not_installed":
       return (
         <p className="text-xs text-muted-foreground">

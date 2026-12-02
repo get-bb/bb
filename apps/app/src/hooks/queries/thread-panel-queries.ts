@@ -326,6 +326,18 @@ export function useThreadTimeline(
   return useQuery(threadTimelineQueryOptions(queryClient, id, options));
 }
 
+const NO_TIMELINE_RESULT_PROPS: NotifyOnChangeProps = [];
+
+export function useThreadTimelineSubscription(
+  id: string,
+  options: { enabled: boolean },
+): void {
+  useThreadTimeline(id, {
+    enabled: options.enabled,
+    notifyOnChangeProps: NO_TIMELINE_RESULT_PROPS,
+  });
+}
+
 export function useThreadConversationOutline(
   id: string,
   role: ThreadConversationOutlineRole,
@@ -423,5 +435,13 @@ export function useThreadTimelineTurnSummaryDetails(
       Boolean(identity.turnId),
     refetchOnMount: options?.refetchOnMount ?? true,
     staleTime: options?.staleTime ?? Infinity,
+    placeholderData: (previous, previousQuery) => {
+      const previousKey = previousQuery?.queryKey;
+      return previousKey?.[1] === identity.threadId &&
+        previousKey[2] === identity.turnId &&
+        previousKey[5] === identity.itemId
+        ? previous
+        : undefined;
+    },
   });
 }

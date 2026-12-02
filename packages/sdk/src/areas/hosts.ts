@@ -17,6 +17,7 @@ import type {
   HostDirectoryQuery,
   HostDiscoveredReposResponse,
   HostActionResponse,
+  HostRemovalResponse,
   HostPathsExistRequest,
   HostPathsExistResponse,
   HostPickFolderRequest,
@@ -37,6 +38,14 @@ const JOB_POLL_INTERVAL_MS = 1_000;
 export interface HostGetArgs {
   hostId: string;
   signal?: AbortSignal;
+}
+
+export interface HostReadArgs extends HostGetArgs {
+  /**
+   * Also return a removed machine, disconnected, instead of failing with 404,
+   * so an environment it ran can still name it.
+   */
+  includeRemoved?: boolean;
 }
 
 export interface HostProviderCliStatusArgs extends HostGetArgs {
@@ -129,7 +138,7 @@ export interface MachineProviderListArgs {
 }
 
 export type HostCreateJoinCodeResult = CreateHostJoinCodeResponse;
-export type HostDeleteResult = { ok: true };
+export type HostDeleteResult = HostRemovalResponse;
 export type HostDirectoryResult = HostDirectoryListing;
 export type HostDiscoverReposResult = HostDiscoveredReposResponse;
 export type HostGetResult = Host & {
@@ -146,6 +155,7 @@ export type HostPickFolderResult = HostPickFolderResponse;
 export type HostProviderCliStatusResult = HostProviderCliStatusResponse;
 export type HostRetryUpdateResult = HostRetryUpdateResponse;
 export type HostActionResult = HostActionResponse;
+export type HostRetryCleanupResult = HostRemovalResponse;
 export type HostUpdateResult = Host;
 export type MachineProviderListResult = SystemMachineProvider[];
 
@@ -165,7 +175,7 @@ export interface HostsArea {
   experimental_discoverRepos(
     args: HostDiscoverReposArgs,
   ): Promise<HostDiscoverReposResult>;
-  get(args: HostGetArgs): Promise<HostGetResult>;
+  get(args: HostReadArgs): Promise<HostGetResult>;
   cloneDefaultPath(
     args: HostCloneDefaultPathArgs,
   ): Promise<HostCloneDefaultPathResult>;
@@ -186,7 +196,9 @@ export interface HostsArea {
     args: HostProviderCliStatusArgs,
   ): Promise<HostProviderCliStatusResult>;
   experimental_resume(args: HostActionArgs): Promise<Host>;
-  experimental_retryCleanup(args: HostActionArgs): Promise<HostActionResult>;
+  experimental_retryCleanup(
+    args: HostActionArgs,
+  ): Promise<HostRetryCleanupResult>;
   retryUpdate(args: HostRetryUpdateArgs): Promise<HostRetryUpdateResult>;
   experimental_suspend(args: HostActionArgs): Promise<Host>;
   experimental_reconcile(args: HostActionArgs): Promise<Host>;
@@ -299,13 +311,12 @@ export function createHostsArea(args: CreateSdkAreaArgs): HostsArea {
       );
     },
     async delete(input) {
-      await transport.readVoid(
+      return transport.readJson(
         transport.api.v1.hosts[":id"].$delete({
           param: { id: input.hostId },
           query: input.force ? { force: "true" } : {},
         }),
       );
-      return { ok: true };
     },
     async experimental_deleteOldServerCopy(input) {
       const jobs = transport.api.v1.hosts[":id"]["old-server-copy"][
@@ -355,9 +366,12 @@ export function createHostsArea(args: CreateSdkAreaArgs): HostsArea {
     async get(input) {
       return transport.readJson(
         transport.api.v1.hosts[":id"].$get(
-          {
-            param: { id: input.hostId },
-          },
+          input.includeRemoved === true
+            ? {
+                param: { id: input.hostId },
+                query: { includeRemoved: "true" },
+              }
+            : { param: { id: input.hostId } },
           ...signalRequestArgs(input.signal),
         ),
       );

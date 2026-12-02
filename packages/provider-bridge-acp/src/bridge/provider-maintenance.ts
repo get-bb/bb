@@ -1,11 +1,7 @@
-import { execHostFile, execPortableFile } from "@bb/process-utils";
-import { existsSync } from "node:fs";
-import fs from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { execPortableFile } from "@bb/process-utils";
 import type {
   ProviderHealthResult,
+  ProviderInstallationCommand,
   ProviderInstallationRunResult,
   ProviderInstallationStatus,
   ProviderUsage,
@@ -15,124 +11,32 @@ import type {
 import {
   clampPercent,
   downloadedInstallerCommand,
+  readCliVersion,
   resolveExecutablePath,
-  versionFrom,
 } from "@bb/provider-bridge-protocol/bridge-kit";
 import { z } from "zod";
 import { readOpenCodeGoUsage } from "./opencode-usage.js";
 
-const execFileAsync = execHostFile;
-const USAGE_FETCH_TIMEOUT_MS = 15_000;
-const CURSOR_DASHBOARD_URL =
-  "https://api2.cursor.sh/aiserver.v1.DashboardService";
-const CURSOR_KEYCHAIN_ACCOUNT = "cursor-user";
-const CURSOR_ACCESS_TOKEN_SERVICE = "cursor-access-token";
-const CURSOR_INSTALL_SCRIPT_URL = "https://cursor.com/install";
+const GROK_CLI_TIMEOUT_MS = 15_000;
+const GROK_INSTALL_SCRIPT_URL = "https://x.ai/cli/install.sh";
+const GROK_INSTALL_POWERSHELL_URL = "https://x.ai/cli/install.ps1";
 
-function cursorAuthFilePath(): string {
-  if (process.platform === "win32") {
-    const appData =
-      process.env.APPDATA ?? path.join(os.homedir(), "AppData", "Roaming");
-    return path.join(appData, "Cursor", "auth.json");
-  }
-  if (process.platform === "darwin") {
-    return path.join(os.homedir(), ".cursor", "auth.json");
-  }
-  const configHome =
-    process.env.XDG_CONFIG_HOME ?? path.join(os.homedir(), ".config");
-  return path.join(configHome, "cursor", "auth.json");
-}
-
-async function readKeychainAccessToken(): Promise<string | null> {
-  if (process.platform !== "darwin") return null;
-  try {
-    const { stdout } = await execFileAsync(
-      "security",
-      [
-        "find-generic-password",
-        "-s",
-        CURSOR_ACCESS_TOKEN_SERVICE,
-        "-a",
-        CURSOR_KEYCHAIN_ACCOUNT,
-        "-w",
-      ],
-      { timeout: 10_000 },
-    );
-    return stdout.trim() || null;
-  } catch {
-    return null;
-  }
-}
-
-const cursorFileCredentialsSchema = z.object({
-  accessToken: z.string().min(1).nullish(),
-});
-
-async function readAccessToken(): Promise<string | null> {
-  const keychain = await readKeychainAccessToken();
-  if (keychain) return keychain;
-  try {
-    const parsed = cursorFileCredentialsSchema.safeParse(
-      JSON.parse(await fs.readFile(cursorAuthFilePath(), "utf8")),
-    );
-    return parsed.success ? (parsed.data.accessToken ?? null) : null;
-  } catch {
-    return null;
-  }
-}
-
-function cursorStateDatabasePath(): string {
-  if (process.platform === "win32") {
-    const appData =
-      process.env.APPDATA ?? path.join(os.homedir(), "AppData", "Roaming");
-    return path.join(appData, "Cursor", "User", "globalStorage", "state.vscdb");
-  }
-  if (process.platform === "darwin") {
-    return path.join(
-      os.homedir(),
-      "Library",
-      "Application Support",
-      "Cursor",
-      "User",
-      "globalStorage",
-      "state.vscdb",
-    );
-  }
-  const configHome =
-    process.env.XDG_CONFIG_HOME ?? path.join(os.homedir(), ".config");
-  return path.join(
-    configHome,
-    "Cursor",
-    "User",
-    "globalStorage",
-    "state.vscdb",
-  );
-}
-
-function readAccountEmail(): string | null {
-  const databasePath = cursorStateDatabasePath();
-  if (!existsSync(databasePath)) return null;
-  let database: DatabaseSync | null = null;
-  try {
-    database = new DatabaseSync(databasePath);
-    database.exec("PRAGMA query_only = true");
-    const row = database
-      .prepare("SELECT value FROM ItemTable WHERE key = ?")
-      .get("cursorAuth/cachedEmail");
-    const parsed = z.object({ value: z.string().email() }).safeParse(row);
-    return parsed.success ? parsed.data.value : null;
-  } catch {
-    return null;
-  } finally {
-    database?.close();
-  }
+export interface AcpMaintenanceContext {
+  command: string;
+  env: NodeJS.ProcessEnv;
 }
 
 export interface AcpMaintenanceDialect {
   loginCommand: string;
-  installer(): { command: string; args: string[]; displayCommand: string };
-  readAccount(): Promise<{ email: string | null } | null>;
-  readUsage(): Promise<ProviderUsageResult>;
+  installer(): ProviderInstallationCommand;
+  checkForUpdate?(
+    context: AcpMaintenanceContext,
+  ): Promise<{ latestVersion: string; updateAvailable: boolean } | null>;
+  updater?(executable: string): ProviderInstallationCommand;
+  readAccount(
+    context: AcpMaintenanceContext,
+  ): Promise<{ email: string | null } | null>;
+  readUsage(context: AcpMaintenanceContext): Promise<ProviderUsageResult>;
 }
 
 function healthResult(args: {
@@ -159,30 +63,10 @@ function healthResult(args: {
   };
 }
 
-async function readAcpCliVersion(command: string): Promise<string | null> {
-  try {
-    const { stdout, stderr } = await execPortableFile(command, ["--version"], {
-      cwd: process.cwd(),
-      env: process.env,
-      maxBuffer: 1024 * 1024,
-      timeout: 5_000,
-    });
-    const output = `${stdout}\n${stderr}`;
-    return (
-      versionFrom(output) ??
-      output.match(
-        /(?:^|\s)(\d{4}\.(?:0[1-9]|1[0-2])\.(?:0[1-9]|[12]\d|3[01])-[0-9a-f]+)(?=\s|$)/u,
-      )?.[1] ??
-      null
-    );
-  } catch {
-    return null;
-  }
-}
-
 export async function getAcpProviderHealth(args: {
   maintenance: AcpMaintenanceDialect | undefined;
   command: string | null;
+  env: NodeJS.ProcessEnv;
 }): Promise<ProviderHealthResult> {
   const maintenance = args.maintenance;
   if (args.command === null) {
@@ -192,10 +76,10 @@ export async function getAcpProviderHealth(args: {
       statusMessage: "The ACP provider has no launch command.",
     });
   }
-  if ((await resolveExecutablePath(args.command)) === null) {
+  if ((await resolveExecutablePath(args.command, args.env)) === null) {
     return healthResult({ maintenance, status: "not_installed" });
   }
-  const version = await readAcpCliVersion(args.command);
+  const version = await readCliVersion(args.command, args.env);
   if (maintenance === undefined) {
     return healthResult({
       maintenance,
@@ -204,7 +88,10 @@ export async function getAcpProviderHealth(args: {
     });
   }
   try {
-    const account = await maintenance.readAccount();
+    const account = await maintenance.readAccount({
+      command: args.command,
+      env: args.env,
+    });
     return healthResult({
       maintenance,
       status: account === null ? "unauthenticated" : "ready",
@@ -224,35 +111,59 @@ export async function getAcpProviderHealth(args: {
 export async function getAcpProviderInstallationStatus(args: {
   maintenance: AcpMaintenanceDialect | undefined;
   command: string | null;
+  env: NodeJS.ProcessEnv;
 }): Promise<ProviderInstallationStatus> {
   const executableName = args.command ?? "";
   const resolvedExecutable =
-    args.command === null ? null : await resolveExecutablePath(args.command);
+    args.command === null
+      ? null
+      : await resolveExecutablePath(args.command, args.env);
   const installed = resolvedExecutable !== null;
   const currentVersion =
     installed && args.command !== null
-      ? await readAcpCliVersion(args.command)
+      ? await readCliVersion(args.command, args.env)
       : null;
+  const maintenance = args.maintenance;
+  const update =
+    maintenance?.checkForUpdate !== undefined &&
+    maintenance.updater !== undefined &&
+    installed &&
+    args.command !== null
+      ? await maintenance
+          .checkForUpdate({ command: args.command, env: args.env })
+          .catch(() => null)
+      : null;
+  const needsUpdate = update?.updateAvailable === true;
   const installAction =
-    args.maintenance !== undefined && !installed
-      ? {
-          kind: "install" as const,
-          label: "Install" as const,
-          command: args.maintenance.installer().displayCommand,
-        }
-      : null;
+    maintenance === undefined
+      ? null
+      : !installed
+        ? {
+            kind: "install" as const,
+            label: "Install" as const,
+            command: maintenance.installer().displayCommand,
+          }
+        : needsUpdate &&
+            maintenance.updater !== undefined &&
+            resolvedExecutable !== null
+          ? {
+              kind: "update" as const,
+              label: "Update" as const,
+              command: maintenance.updater(resolvedExecutable).displayCommand,
+            }
+          : null;
   return {
     executableName,
     executablePath: resolvedExecutable,
     installed,
     installSource: installed ? "external" : "notInstalled",
     currentVersion,
-    latestVersion: null,
+    latestVersion: update?.latestVersion ?? null,
     minimumSupportedVersion: null,
     npmPackageName: null,
     npmGlobalPackageVersion: null,
     installAction,
-    needsUpdate: false,
+    needsUpdate,
     versionUnsupported: false,
   };
 }
@@ -260,6 +171,7 @@ export async function getAcpProviderInstallationStatus(args: {
 export async function getAcpProviderInstallationRun(args: {
   maintenance: AcpMaintenanceDialect | undefined;
   command: string | null;
+  env: NodeJS.ProcessEnv;
   action: "install" | "update";
 }): Promise<ProviderInstallationRunResult> {
   const status = await getAcpProviderInstallationStatus(args);
@@ -274,123 +186,36 @@ function buildAcpProviderInstallationRun(
     action: "install" | "update";
   },
 ): ProviderInstallationRunResult {
-  if (
-    status.installAction?.kind !== args.action ||
-    args.maintenance === undefined
-  ) {
+  const maintenance = args.maintenance;
+  const unavailable = {
+    available: false as const,
+    message: `${args.command ?? "This ACP agent"} ${args.action} is not available on this host.`,
+  };
+  if (status.installAction?.kind !== args.action || maintenance === undefined) {
+    return unavailable;
+  }
+  if (args.action === "install") {
     return {
-      available: false,
-      message: `${args.command ?? "This ACP agent"} ${args.action} is not available on this host.`,
+      available: true,
+      command: maintenance.installer(),
+      verification: { kind: "installed" },
     };
+  }
+  if (
+    maintenance.updater === undefined ||
+    status.executablePath === null ||
+    status.currentVersion === null
+  ) {
+    return unavailable;
   }
   return {
     available: true,
-    command: args.maintenance.installer(),
-    verification: { kind: "installed" },
-  };
-}
-
-const cursorNonNegativeIntegerSchema = z
-  .union([
-    z.number().int().nonnegative(),
-    z.string().regex(/^\d+$/u).transform(Number),
-  ])
-  .refine(Number.isSafeInteger);
-
-const cursorUsageResponseSchema = z
-  .object({
-    billingCycleEnd: cursorNonNegativeIntegerSchema.nullish(),
-    planUsage: z
-      .object({ totalPercentUsed: z.number().nonnegative().default(0) })
-      .nullish(),
-    spendLimitUsage: z
-      .object({
-        overallLimit: cursorNonNegativeIntegerSchema.nullish(),
-        overallUsed: cursorNonNegativeIntegerSchema.nullish(),
-        individualLimit: cursorNonNegativeIntegerSchema.nullish(),
-        individualUsed: cursorNonNegativeIntegerSchema.nullish(),
-        pooledLimit: cursorNonNegativeIntegerSchema.nullish(),
-        pooledUsed: cursorNonNegativeIntegerSchema.nullish(),
-      })
-      .nullish(),
-  })
-  .passthrough();
-
-const cursorPlanResponseSchema = z
-  .object({
-    planInfo: z.object({ planName: z.string().min(1) }).nullish(),
-  })
-  .passthrough();
-
-function normalizeUsage(
-  rawUsage: unknown,
-  rawPlan: unknown,
-  accountEmail: string | null = null,
-): ProviderUsage {
-  const usage = cursorUsageResponseSchema.safeParse(rawUsage);
-  if (!usage.success) {
-    return {
-      status: "error",
-      message: "Cursor usage response was malformed.",
-      planLabel: null,
-      accountEmail,
-    };
-  }
-  const plan = cursorPlanResponseSchema.safeParse(rawPlan);
-  const resetsAt =
-    usage.data.billingCycleEnd == null
-      ? null
-      : new Date(usage.data.billingCycleEnd).toISOString();
-  const windows: ProviderUsageWindow[] = [];
-  if (usage.data.planUsage?.totalPercentUsed != null) {
-    windows.push({
-      label: "Plan usage",
-      usedPercent: clampPercent(usage.data.planUsage.totalPercentUsed),
-      resetsAt,
-    });
-  }
-  const spend = usage.data.spendLimitUsage;
-  const pair =
-    spend?.overallLimit != null
-      ? { limit: spend.overallLimit, used: spend.overallUsed ?? 0 }
-      : spend?.individualLimit != null
-        ? { limit: spend.individualLimit, used: spend.individualUsed ?? 0 }
-        : spend?.pooledLimit != null
-          ? { limit: spend.pooledLimit, used: spend.pooledUsed ?? 0 }
-          : null;
-  if (pair && pair.limit > 0) {
-    windows.push({
-      label: "On-demand spend",
-      usedPercent: clampPercent((pair.used / pair.limit) * 100),
-      resetsAt,
-      cost: { usedUsdCents: pair.used, limitUsdCents: pair.limit },
-    });
-  }
-  return {
-    status: "ok",
-    accountEmail,
-    planLabel: plan.success ? (plan.data.planInfo?.planName ?? null) : null,
-    windows,
-  };
-}
-
-function fetchDashboard(
-  method: string,
-  accessToken: string,
-): Promise<Response> {
-  return fetch(`${CURSOR_DASHBOARD_URL}/${method}`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      "Connect-Protocol-Version": "1",
-      "x-cursor-client-type": "cli",
-      "x-cursor-client-version": "cli-bb-provider-acp",
+    command: maintenance.updater(status.executablePath),
+    verification: {
+      kind: "version_changed",
+      previousVersion: status.currentVersion,
     },
-    body: "{}",
-    signal: AbortSignal.timeout(USAGE_FETCH_TIMEOUT_MS),
-  });
+  };
 }
 
 export async function getAcpProviderUsage(args: {
@@ -399,61 +224,158 @@ export async function getAcpProviderUsage(args: {
   dialectId: string;
   env: NodeJS.ProcessEnv;
 }): Promise<ProviderUsageResult> {
+  const maintenance = args.maintenance;
   const readUsage =
     args.dialectId === "opencode"
       ? () => readOpenCodeGoUsage(args.env)
-      : args.maintenance?.readUsage;
+      : maintenance === undefined
+        ? undefined
+        : (context: AcpMaintenanceContext) => maintenance.readUsage(context);
   if (readUsage === undefined) return { supported: false };
   if (
     args.command === null ||
-    (await resolveExecutablePath(args.command)) === null
+    (await resolveExecutablePath(args.command, args.env)) === null
   ) {
     return { supported: true, usage: { status: "not_installed" } };
   }
-  return readUsage();
+  return readUsage({ command: args.command, env: args.env });
 }
 
-export const CURSOR_ACP_MAINTENANCE: AcpMaintenanceDialect = {
-  loginCommand: "cursor-agent login",
-  installer: () => downloadedInstallerCommand(CURSOR_INSTALL_SCRIPT_URL),
-  readAccount: async () => {
-    const accessToken = await readAccessToken();
-    return accessToken === null ? null : { email: readAccountEmail() };
-  },
-  readUsage: readCursorUsage,
+async function runGrokJson(
+  context: AcpMaintenanceContext,
+  args: readonly string[],
+): Promise<{ json: unknown; output: string }> {
+  let stdout = "";
+  let stderr = "";
+  try {
+    ({ stdout, stderr } = await execPortableFile(context.command, [...args], {
+      cwd: process.cwd(),
+      env: context.env,
+      maxBuffer: 1024 * 1024,
+      timeout: GROK_CLI_TIMEOUT_MS,
+    }));
+  } catch (error) {
+    const failed = z
+      .object({ stdout: z.string().optional(), stderr: z.string().optional() })
+      .safeParse(error);
+    if (!failed.success) throw error;
+    stdout = failed.data.stdout ?? "";
+    stderr = failed.data.stderr ?? "";
+    if (stdout.trim() === "" && stderr.trim() === "") throw error;
+  }
+  const output = `${stdout}\n${stderr}`.trim();
+  try {
+    return { json: JSON.parse(stdout), output };
+  } catch {
+    return { json: undefined, output };
+  }
+}
+
+const grokWhoamiSchema = z
+  .object({
+    isAuthenticated: z.boolean(),
+    userInfo: z
+      .object({ email: z.string().email().nullish() })
+      .passthrough()
+      .nullish(),
+  })
+  .passthrough();
+
+async function readGrokAccount(
+  context: AcpMaintenanceContext,
+): Promise<{ email: string | null } | null> {
+  const { json, output } = await runGrokJson(context, [
+    "whoami",
+    "--format",
+    "json",
+  ]);
+  const parsed = grokWhoamiSchema.safeParse(json);
+  if (!parsed.success) {
+    throw new Error(
+      `grok whoami printed an unexpected answer${output ? `: ${output}` : "."}`,
+    );
+  }
+  return parsed.data.isAuthenticated
+    ? { email: parsed.data.userInfo?.email ?? null }
+    : null;
+}
+
+const grokUsageSchema = z
+  .object({
+    status: z.string(),
+    plan: z.string().min(1).nullish(),
+    period: z.string().min(1).nullish(),
+    usedPercent: z.number().nonnegative().nullish(),
+    resetsAt: z.string().min(1).nullish(),
+    payAsYouGo: z
+      .object({
+        usedCents: z.number().int().nonnegative().nullish(),
+        limitCents: z.number().int().nonnegative().nullish(),
+      })
+      .passthrough()
+      .nullish(),
+  })
+  .passthrough();
+
+const GROK_PERIOD_LABELS: Readonly<Record<string, string>> = {
+  daily: "Daily usage",
+  weekly: "Weekly usage",
+  monthly: "Monthly usage",
 };
 
-async function readCursorUsage(): Promise<ProviderUsageResult> {
-  const accessToken = await readAccessToken();
-  if (!accessToken) {
-    return { supported: true, usage: { status: "unauthenticated" } };
+function normalizeGrokUsage(
+  raw: unknown,
+  accountEmail: string | null,
+): ProviderUsage | null {
+  const usage = grokUsageSchema.safeParse(raw);
+  if (!usage.success || usage.data.status !== "ok") {
+    return null;
   }
+  const resetsAt = usage.data.resetsAt ?? null;
+  const windows: ProviderUsageWindow[] = [];
+  if (usage.data.usedPercent != null) {
+    windows.push({
+      label: GROK_PERIOD_LABELS[usage.data.period ?? ""] ?? "Plan usage",
+      usedPercent: clampPercent(usage.data.usedPercent),
+      resetsAt,
+    });
+  }
+  const payAsYouGo = usage.data.payAsYouGo;
+  if (payAsYouGo?.limitCents != null && payAsYouGo.limitCents > 0) {
+    const used = payAsYouGo.usedCents ?? 0;
+    windows.push({
+      label: "Pay as you go",
+      usedPercent: clampPercent((used / payAsYouGo.limitCents) * 100),
+      resetsAt,
+      cost: { usedUsdCents: used, limitUsdCents: payAsYouGo.limitCents },
+    });
+  }
+  return {
+    status: "ok",
+    accountEmail,
+    planLabel: usage.data.plan ?? null,
+    windows,
+  };
+}
+
+async function readGrokUsage(
+  context: AcpMaintenanceContext,
+): Promise<ProviderUsageResult> {
   try {
-    const [usageResponse, planResponse] = await Promise.all([
-      fetchDashboard("GetCurrentPeriodUsage", accessToken),
-      fetchDashboard("GetPlanInfo", accessToken),
-    ]);
-    if (usageResponse.status === 401 || planResponse.status === 401) {
-      return { supported: true, usage: { status: "expired" } };
+    const account = await readGrokAccount(context);
+    if (account === null) {
+      return { supported: true, usage: { status: "unauthenticated" } };
     }
-    if (!usageResponse.ok) {
-      return {
-        supported: true,
-        usage: {
-          status: "error",
-          message: `Cursor usage request failed (HTTP ${usageResponse.status}).`,
-          planLabel: null,
-          accountEmail: readAccountEmail(),
-        },
-      };
-    }
+    const { json, output } = await runGrokJson(context, ["usage", "--json"]);
+    const usage = normalizeGrokUsage(json, account.email);
     return {
       supported: true,
-      usage: normalizeUsage(
-        await usageResponse.json(),
-        planResponse.ok ? await planResponse.json() : {},
-        readAccountEmail(),
-      ),
+      usage: usage ?? {
+        status: "error",
+        message: output || "grok usage printed an unexpected answer.",
+        planLabel: null,
+        accountEmail: account.email,
+      },
     };
   } catch (error) {
     return {
@@ -462,13 +384,49 @@ async function readCursorUsage(): Promise<ProviderUsageResult> {
         status: "error",
         message: error instanceof Error ? error.message : String(error),
         planLabel: null,
-        accountEmail: readAccountEmail(),
+        accountEmail: null,
       },
     };
   }
 }
 
+const grokUpdateCheckSchema = z
+  .object({
+    latestVersion: z.string().min(1),
+    updateAvailable: z.boolean(),
+  })
+  .passthrough();
+
+async function checkGrokForUpdate(
+  context: AcpMaintenanceContext,
+): Promise<{ latestVersion: string; updateAvailable: boolean } | null> {
+  const { json } = await runGrokJson(context, ["update", "--check", "--json"]);
+  const parsed = grokUpdateCheckSchema.safeParse(json);
+  return parsed.success
+    ? {
+        latestVersion: parsed.data.latestVersion,
+        updateAvailable: parsed.data.updateAvailable,
+      }
+    : null;
+}
+
+export const GROK_ACP_MAINTENANCE: AcpMaintenanceDialect = {
+  loginCommand: "grok login",
+  installer: () =>
+    downloadedInstallerCommand(GROK_INSTALL_SCRIPT_URL, {
+      powershellUrl: GROK_INSTALL_POWERSHELL_URL,
+    }),
+  checkForUpdate: checkGrokForUpdate,
+  updater: (executable) => ({
+    command: executable,
+    args: ["update"],
+    displayCommand: "grok update",
+  }),
+  readAccount: readGrokAccount,
+  readUsage: readGrokUsage,
+};
+
 export const __testing = {
   buildProviderInstallationRun: buildAcpProviderInstallationRun,
-  normalizeUsage,
+  normalizeGrokUsage,
 };

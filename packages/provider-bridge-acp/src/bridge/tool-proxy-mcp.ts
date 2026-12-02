@@ -4,9 +4,19 @@ import {
   buildBridgeToolCallContent as experimental_buildBridgeToolCallContent,
   providerToolCallCancellationSchema,
   PROVIDER_TOOL_CALL_CANCELLED_METHOD,
+  readBoundedLines,
 } from "@bb/provider-bridge-protocol/bridge-kit";
 import { createConnection } from "node:net";
-import { createInterface } from "node:readline";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 
 export const ACP_BRIDGE_MCP_SERVER_NAME = "bb-bridge";
@@ -15,7 +25,7 @@ const ENV_HOST = "BB_ACP_DYNAMIC_TOOL_HOST";
 const ENV_PORT = "BB_ACP_DYNAMIC_TOOL_PORT";
 const ENV_TOKEN = "BB_ACP_DYNAMIC_TOOL_TOKEN";
 const ENV_THREAD_ID = "BB_ACP_DYNAMIC_TOOL_THREAD_ID";
-const ENV_TOOLS = "BB_ACP_DYNAMIC_TOOLS";
+const ENV_TOOLS_FILE = "BB_ACP_DYNAMIC_TOOLS_FILE";
 const ENV_PROGRESS_INTERVAL_MS = "BB_ACP_DYNAMIC_TOOL_PROGRESS_INTERVAL_MS";
 
 export interface AcpMcpServerConfig {
@@ -106,6 +116,26 @@ let nextMcpToolCallId = 0;
 
 const TOOL_CALL_PROGRESS_INTERVAL_MS = 15_000;
 
+let toolsDirectory: string | undefined;
+
+function writeToolsFile(tools: readonly DynamicTool[]): string {
+  if (toolsDirectory === undefined) {
+    toolsDirectory = mkdtempSync(join(tmpdir(), "bb-acp-tools-"));
+    process.once("exit", () => {
+      if (toolsDirectory !== undefined) {
+        rmSync(toolsDirectory, { recursive: true, force: true });
+      }
+    });
+  }
+  const json = JSON.stringify(tools);
+  const hash = createHash("sha256").update(json).digest("hex");
+  const path = join(toolsDirectory, `${hash}.json`);
+  if (!existsSync(path)) {
+    writeFileSync(path, json, { mode: 0o600, flag: "wx" });
+  }
+  return path;
+}
+
 export function buildAcpMcpServerConfig(
   args: BuildAcpMcpServerConfigArgs,
 ): AcpMcpServerConfig {
@@ -119,7 +149,7 @@ export function buildAcpMcpServerConfig(
       { name: ENV_PORT, value: String(args.port) },
       { name: ENV_TOKEN, value: args.token },
       { name: ENV_THREAD_ID, value: args.threadId },
-      { name: ENV_TOOLS, value: JSON.stringify(args.dynamicTools) },
+      { name: ENV_TOOLS_FILE, value: writeToolsFile(args.dynamicTools) },
     ],
   };
 }
@@ -132,11 +162,11 @@ function readEnvironment(): McpServerEnvironment {
   const host = process.env[ENV_HOST];
   const token = process.env[ENV_TOKEN];
   const threadId = process.env[ENV_THREAD_ID];
-  const toolsJson = process.env[ENV_TOOLS];
-  if (!host || !token || !threadId || !toolsJson) {
+  const toolsFile = process.env[ENV_TOOLS_FILE];
+  if (!host || !token || !threadId || !toolsFile) {
     throw new Error("Missing ACP dynamic tool MCP server environment");
   }
-  const parsedTools = JSON.parse(toolsJson) as unknown;
+  const parsedTools = JSON.parse(readFileSync(toolsFile, "utf8")) as unknown;
   const tools = dynamicToolSchema.array().parse(parsedTools);
   const rawProgressInterval = process.env[ENV_PROGRESS_INTERVAL_MS];
   const progressIntervalMs =
@@ -375,21 +405,28 @@ async function handleRequest(
 export function runAcpDynamicToolMcpServer(): void {
   const env = readEnvironment();
   const pending = new Map<string | number, AbortController>();
-  const rl = createInterface({ input: process.stdin, terminal: false });
-  rl.on("close", () => {
-    for (const controller of pending.values()) controller.abort();
-  });
-  rl.on("line", (line) => {
-    const trimmed = line.trim();
-    if (!trimmed) {
-      return;
-    }
-    let message: JsonRpcMessage;
-    try {
-      message = jsonRpcMessageSchema.parse(JSON.parse(trimmed));
-    } catch {
-      return;
-    }
-    void handleRequest(env, message, pending);
+  readBoundedLines({
+    input: process.stdin,
+    onLine(line) {
+      const trimmed = line.trim();
+      if (!trimmed) {
+        return;
+      }
+      let message: JsonRpcMessage;
+      try {
+        message = jsonRpcMessageSchema.parse(JSON.parse(trimmed));
+      } catch {
+        return;
+      }
+      void handleRequest(env, message, pending);
+    },
+    onOverflow(bytes) {
+      process.stderr.write(
+        `bb-bridge MCP: dropped a ${bytes}-byte stdin line\n`,
+      );
+    },
+    onClose() {
+      for (const controller of pending.values()) controller.abort();
+    },
   });
 }

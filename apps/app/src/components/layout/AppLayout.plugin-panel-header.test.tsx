@@ -68,9 +68,8 @@ vi.mock("@/hooks/usePluginSafeModeCommands", () => ({
   usePluginSafeModeCommands: () => undefined,
 }));
 
-vi.mock("@/lib/plugin-slots", () => ({
-  useBuiltinPluginIds: () => new Set<string>(),
-  usePluginSlots: () => ({
+function mockPluginSlotSnapshot() {
+  return {
     appOverlays: [],
     commandPaletteActions: [],
     experimentalSidebarNavigations: [
@@ -84,6 +83,7 @@ vi.mock("@/lib/plugin-slots", () => ({
       },
     ],
     fileOpeners: [],
+    messageActions: [],
     navPanels: [
       {
         pluginId: "helm-wiki",
@@ -93,7 +93,15 @@ vi.mock("@/lib/plugin-slots", () => ({
       },
     ],
     settingsSections: [],
-  }),
+  };
+}
+
+vi.mock("@/lib/plugin-slots", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/plugin-slots")>()),
+  useBuiltinPluginIds: () => new Set<string>(),
+  useBbPluginIds: () => new Set<string>(),
+  usePluginSlotKind: (kind: string) =>
+    Reflect.get(mockPluginSlotSnapshot(), kind),
 }));
 
 vi.mock("@/components/plugin/PluginPanelHeader", () => ({

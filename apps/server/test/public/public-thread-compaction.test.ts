@@ -1,16 +1,23 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { getLatestThreadSequence, listQueuedThreadMessages } from "@bb/db";
+import type {
+  MessageDispatchHookContext,
+  MessageDispatchHookDecision,
+  PluginHookName,
+} from "@get-bb/plugin-sdk";
 import {
-  getLatestThreadSequence,
-  listEvents,
-  listQueuedThreadMessages,
-} from "@bb/db";
+  invokePluginInline,
+  setPluginHookProvider,
+  type PluginHookRegistration,
+} from "../../src/services/plugins/plugin-hook-registry.js";
+import { runQueuedMessageDispatch } from "../../src/services/threads/queued-message-dispatch.js";
 import {
   createStandaloneBuiltinCompactCommandInput,
   turnRequestEventDataSchema,
   turnScope,
 } from "@bb/domain";
 import type { ClientTurnRequestId } from "@bb/domain";
-import { applyTurnCompletedEvent } from "../../src/internal/turn-completed-events.js";
+import { runThreadLifecycleTransaction } from "../../src/services/threads/lifecycle/run.js";
 import { sendNextQueuedMessageIfPresent } from "../../src/services/threads/queued-messages.js";
 import { queueParentSystemMessage } from "../../src/services/threads/parent-system-messages.js";
 import {
@@ -29,6 +36,7 @@ import {
   seedTurnStarted,
 } from "../helpers/seed.js";
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import { listEvents } from "@bb/db/testing";
 
 function seedCompactableThread(
   harness: TestAppHarness,
@@ -108,6 +116,27 @@ function seedAcceptedProviderTurn(
     },
   });
 }
+
+function installDispatchHook(
+  handler: (context: MessageDispatchHookContext) => MessageDispatchHookDecision,
+): void {
+  const registry: {
+    [K in PluginHookName]: PluginHookRegistration<K>[];
+  } = {
+    "thread.delete_finalize": [],
+    "message.dispatch": [{ pluginId: "compaction-hook-test", handler }],
+  };
+  setPluginHookProvider({
+    listHooks: (hook) => registry[hook],
+    invokeHook: (_pluginId, _label, run) => invokePluginInline(run),
+    decisionTimeoutMs: 10_000,
+    isLoadingPlugins: () => false,
+  });
+}
+
+afterEach(() => {
+  setPluginHookProvider(undefined);
+});
 
 describe("public thread compaction", () => {
   it("dispatches the same structured /compact turn as the composer", async () => {
@@ -248,17 +277,16 @@ describe("public thread compaction", () => {
         scope: turnScope(compactionTurnId),
         data: { providerThreadId, status: "completed" },
       });
-      const completion = applyTurnCompletedEvent(harness.deps, {
-        afterIdle: null,
-        payload: {
-          threadId: thread.id,
-          providerThreadId,
-          type: "turn/completed",
-          scope: turnScope(compactionTurnId),
+      const completion = runThreadLifecycleTransaction(
+        harness.deps,
+        thread.id,
+        {
+          type: "turn.completed",
+          turnId: compactionTurnId,
           status: "completed",
         },
-      });
-      expect(completion).toEqual({ kind: "settled", nextStatus: "idle" });
+      );
+      expect(completion.thread?.status).toBe("idle");
       expect(
         await sendNextQueuedMessageIfPresent(harness.deps, {
           threadId: thread.id,
@@ -477,17 +505,16 @@ describe("public thread compaction", () => {
           status: "completed",
         },
       });
-      const completion = applyTurnCompletedEvent(harness.deps, {
-        afterIdle: null,
-        payload: {
-          threadId: thread.id,
-          providerThreadId: "provider-thread-queue",
-          type: "turn/completed",
-          scope: turnScope(compactionTurnId),
+      const completion = runThreadLifecycleTransaction(
+        harness.deps,
+        thread.id,
+        {
+          type: "turn.completed",
+          turnId: compactionTurnId,
           status: "completed",
         },
-      });
-      expect(completion).toEqual({ kind: "settled", nextStatus: "idle" });
+      );
+      expect(completion.thread?.status).toBe("idle");
       expect(
         await sendNextQueuedMessageIfPresent(harness.deps, {
           threadId: thread.id,
@@ -600,15 +627,10 @@ describe("public thread compaction", () => {
             status: "completed",
           },
         });
-        applyTurnCompletedEvent(harness.deps, {
-          afterIdle: null,
-          payload: {
-            threadId: thread.id,
-            providerThreadId: "provider-notice-compaction",
-            type: "turn/completed",
-            scope: turnScope(turnId),
-            status: "completed",
-          },
+        runThreadLifecycleTransaction(harness.deps, thread.id, {
+          type: "turn.completed",
+          turnId: turnId,
+          status: "completed",
         });
         expect(
           await sendNextQueuedMessageIfPresent(harness.deps, {
@@ -630,7 +652,7 @@ describe("public thread compaction", () => {
           )[1]?.command,
         ).toMatchObject({
           input,
-          target: { mode: "start" },
+          target: { mode: "auto", expectedTurnId: null },
         });
         const notices = listEvents(harness.db, { threadId: thread.id })
           .filter((event) => event.type === "client/turn/requested")
@@ -720,15 +742,10 @@ describe("public thread compaction", () => {
           status: "completed",
         },
       });
-      applyTurnCompletedEvent(harness.deps, {
-        afterIdle: null,
-        payload: {
-          threadId: thread.id,
-          providerThreadId: "provider-thread-compact-first",
-          type: "turn/completed",
-          scope: turnScope(compactionTurnId),
-          status: "completed",
-        },
+      runThreadLifecycleTransaction(harness.deps, thread.id, {
+        type: "turn.completed",
+        turnId: compactionTurnId,
+        status: "completed",
       });
       expect(
         await sendNextQueuedMessageIfPresent(harness.deps, {
@@ -833,6 +850,101 @@ describe("public thread compaction", () => {
     });
   });
 
+  it("does not compact when the dispatch hook rejects a compact-first send", async () => {
+    await withTestHarness(async (harness) => {
+      const { host, session, thread } = seedCompactableThread(harness, {
+        providerId: "pi",
+        providerThreadId: "provider-thread-compact-reject",
+      });
+      const responder = registerSuccessfulTurnResponder(harness, {
+        hostId: host.id,
+        sessionId: session.id,
+      });
+      installDispatchHook(() => ({ action: "reject", message: "Not now" }));
+      const sequenceBefore = getLatestThreadSequence(harness.db, {
+        threadId: thread.id,
+      });
+
+      const response = await harness.app.request(
+        `/api/v1/threads/${thread.id}/send`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            mode: "queue-if-active",
+            compactFirst: true,
+            input: [{ type: "text", text: "Continue after compacting" }],
+          }),
+        },
+      );
+
+      expect(response.status).toBe(409);
+      expect(
+        responder.requests.filter(
+          ({ command }) => command.type === "turn.submit",
+        ),
+      ).toHaveLength(0);
+      expect(getLatestThreadSequence(harness.db, { threadId: thread.id })).toBe(
+        sequenceBefore,
+      );
+    });
+  });
+
+  it("holds the compaction with a compact-first send the dispatch hook makes wait", async () => {
+    await withTestHarness(async (harness) => {
+      const { host, session, thread } = seedCompactableThread(harness, {
+        providerId: "pi",
+        providerThreadId: "provider-thread-compact-wait",
+      });
+      const responder = registerSuccessfulTurnResponder(harness, {
+        hostId: host.id,
+        sessionId: session.id,
+      });
+      const turnSubmits = () =>
+        responder.requests.flatMap(({ command }) =>
+          command.type === "turn.submit" ? [command] : [],
+        );
+      let decision: MessageDispatchHookDecision = {
+        action: "wait",
+        reason: "At capacity",
+      };
+      installDispatchHook(() => decision);
+
+      const response = await harness.app.request(
+        `/api/v1/threads/${thread.id}/send`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            mode: "queue-if-active",
+            compactFirst: true,
+            input: [{ type: "text", text: "Continue after compacting" }],
+          }),
+        },
+      );
+      expect(response.status).toBe(200);
+      expect(turnSubmits()).toHaveLength(0);
+      expect(listQueuedThreadMessages(harness.db, thread.id)).toEqual([
+        expect.objectContaining({ compactFirst: true }),
+      ]);
+
+      decision = { action: "proceed" };
+      await runQueuedMessageDispatch(harness.deps, { kind: "plugin-recheck" });
+
+      expect(turnSubmits()).toEqual([
+        expect.objectContaining({
+          input: createStandaloneBuiltinCompactCommandInput(),
+        }),
+      ]);
+      expect(listQueuedThreadMessages(harness.db, thread.id)).toEqual([
+        expect.objectContaining({
+          compactFirst: false,
+          waitingOn: JSON.stringify({ kind: "thread-busy" }),
+        }),
+      ]);
+    });
+  });
+
   it("rejects manual compaction for unsupported providers and active threads", async () => {
     await withTestHarness(async (harness) => {
       const { host } = seedHostSession(harness.deps);
@@ -841,7 +953,7 @@ describe("public thread compaction", () => {
       });
       const unsupportedThread = seedThread(harness.deps, {
         projectId: project.id,
-        providerId: "acp-cursor",
+        providerId: "acp-hermes-agent",
         status: "idle",
       });
       const activeThread = seedThread(harness.deps, {

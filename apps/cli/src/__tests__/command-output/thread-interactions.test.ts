@@ -90,7 +90,7 @@ describe("bb thread interactions command output", () => {
     const getInteraction = vi.fn(async () =>
       fixtures.makePendingInteraction({
         id: "int-tool-use",
-        providerId: "acp-cursor",
+        providerId: "acp-grok",
         threadId: "thread-tool-use",
         payload: {
           kind: "approval",
@@ -496,7 +496,7 @@ describe("bb thread interactions command output", () => {
     const getInteraction = vi.fn(async () =>
       fixtures.makePendingInteraction({
         id: "int-plugin-request",
-        providerId: "acp-cursor",
+        providerId: "acp-grok",
         threadId: "thread-plugin-request",
         payload: {
           kind: "secrets/secret-request",
@@ -531,7 +531,7 @@ describe("bb thread interactions command output", () => {
     const respond = vi.fn(async () =>
       fixtures.makePendingInteraction({
         id: "int-plugin-request",
-        providerId: "acp-cursor",
+        providerId: "acp-grok",
         threadId: "thread-plugin-request",
         status: "resolving",
         payload: {

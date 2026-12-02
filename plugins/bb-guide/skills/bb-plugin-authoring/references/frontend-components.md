@@ -7,7 +7,7 @@ Host components:
   settings sections). This is the deliberate exception to the
   no-host-components rule: a stable product capability, not a UI kit. Props:
   `{ threadId, variant?, layout?, focusRequest?, permissionPolicy?,
-className?, leadingContent?, messageActions? }` —
+className?, leadingContent?, experimental_messageActions? }` —
   `variant` is `"full"` (standard chat controls, default), `"compact"`
   (side-panel presentation), or `"timeline"` (transcript without a
   composer); `layout` is `"contained"` (fills and scrolls within the
@@ -19,16 +19,14 @@ className?, leadingContent?, messageActions? }` —
   instance gets a live picker, letting the user set a mode for this thread
   independently of the one it was forked from);
   `leadingContent` is a `ReactNode` rendered above the conversation,
-  scrolling with it; `messageActions` is a list of
-  `ThreadChatMessageAction` entries `{ id, title, icon?, roles?, run }`
-  rendered in this instance's per-message action bar after the native
-  actions (slot-registered `messageAction`s do not appear in `ThreadChat`) — `roles` limits the action to `"user"` and/or
-  `"assistant"` messages (omitted = both), and `run(message)` receives the
-  same narrow `ThreadChatMessageReference` as the `messageAction` slot;
-  errors from `run` are contained and logged, never breaking the timeline.
-  Unlike the global `messageAction` slot, these actions are scoped to the
-  one `ThreadChat` instance that supplied them. The
-  host owns timeline loading, streaming, drafts, send/queue/steer/stop,
+  scrolling with it; `experimental_messageActions` takes `messageAction`
+  registrations in the item form for this instance only, without
+  `experimental_surfaces` or `experimental_useData` (read the component's own
+  state instead), validated and ordered like the slot's and run with the
+  rendering plugin's context. It replaces the retired `messageActions`
+  prop: turn each old `{ id, title, icon?, roles?, run(message) }` entry into
+  `{ id, title, icon?, experimental_item: ({ message }) => roles includes
+message.role ? { label: title, run: () => run(message) } : null }`. The host owns timeline loading, streaming, drafts, send/queue/steer/stop,
   attachments, execution controls, pending interactions, and read tracking —
   do not proxy thread data through your own RPC or rebuild the composer.
 - `experimental_ProviderModelPicker` — bb's controlled provider, model, and
@@ -161,13 +159,20 @@ className? }` —
 - `experimental_InfoSection`, `experimental_DetailRow`, `experimental_InfoList`,
   `experimental_InfoListRow` — the thread Info tab's building blocks, the ones
   bb's own rows and sections use. `experimental_InfoSection` takes
-  `{ label, count?, accessory?, trailing?, children }` and collapses inside an
-  `experimental_threadInfoSection`. `experimental_DetailRow` takes
+  `{ label, count?, accessory?, trailing?, children }`; it collapses inside an
+  `experimental_threadInfoSection` and folds in the card's style inside a
+  thread context item's card section. `experimental_DetailRow` takes
   `{ label, icon?, align?, children }`, where `icon` is any name
   `experimental_Icon` accepts. `experimental_InfoList` takes
   `{ items, getKey, renderItem, limit? }`. `experimental_InfoListRow` takes
   `{ leading, leadingLabel?, name, title?, context?, trailing?, onSelect? }`.
   Usage is in frontend-registration.md. Experimental: see
+  `docs/api_to_audit.md`.
+
+- `experimental_searchPickerOptions({ options, query, getLabel, getAliases? })`
+  — bb's own picker search: fuzzy matches on each option's label and aliases,
+  best first, non-matches dropped, `options` unchanged for a blank query. Use
+  it so a plugin picker ranks like bb's. Experimental: see
   `docs/api_to_audit.md`.
 
 - `experimental_ThreadContextCardRow` — the thread context card's row, the one
@@ -252,7 +257,10 @@ className?, draftKey? }` — the `default*` props are SEEDS, not controlled
   render; changing any of them after mount re-seeds every selection
   (including ones the user touched), so switching between two saved records
   in one mounted composer reloads that record's values. `initialPrompt`
-  seeds the draft only while it is still empty; `layout` is `"contained"`
+  seeds the draft only while it is still empty, as a string or as
+  `ComposerInsertPart[]` (the same parts `useComposer().insert()` takes, so
+  path, attachment, and your own mentions arrive as pills; parts `insert()`
+  would reject leave the draft empty and log a warning); `layout` is `"contained"`
   (default) or `"document"` like `ThreadChat`; `focusRequest` is a
   change-detected nonce that focuses the editor; `draftKey` picks where the
   draft persists (default: a key scoped to your plugin). The project selector
@@ -314,7 +322,9 @@ className?, draftKey? }` — the `default*` props are SEEDS, not controlled
   `{ projectId, providerId, model, reasoningLevel, permissionMode,
 serviceTier?, sessionOptions?, executionInputSources, environment, input }`
   (`sessionOptions` only when the user changed an agent option the provider
-  declares). Hand it to
+  declares), plus `sendAt` for a scheduled send and `pluginSubmission` when a
+  plugin row such as Drafts' "Save draft" submitted with `experimental_data`;
+  keep both, or those rows turn into ordinary sends. Hand it to
   `useSdk().threads.spawn` from the frontend (or forward it verbatim to your
   backend rpc and `bb.sdk.threads.spawn` when the create needs server-side
   work), adding `sectionId` / `parentThreadId` / `title` / `visibility`

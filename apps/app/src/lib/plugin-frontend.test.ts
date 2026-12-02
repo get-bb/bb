@@ -3,7 +3,10 @@ import * as react from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import clsx from "clsx";
 import { Icon } from "@bb/shared-ui/icon";
-import { RUNTIME_SLOT_BY_SPECIFIER } from "@bb/plugin-build/runtime-shims";
+import {
+  HOST_LOADED_RUNTIME_SLOTS,
+  RUNTIME_SLOT_BY_SPECIFIER,
+} from "@bb/plugin-build/runtime-shims";
 import {
   createPluginFrontendPageLifecycle,
   installPluginRuntime,
@@ -14,6 +17,8 @@ import {
   pluginSdkAppImplementation,
   retiredPluginSdkAppMembers,
 } from "./plugin-sdk-app-impl";
+import { settleLazyModules } from "@/test/lazy-modules";
+import { pluginRuntimeGroupsFor } from "./plugin-runtime-groups";
 
 function candidate(
   pluginId: string,
@@ -30,6 +35,9 @@ function candidate(
       sdkVersion: "0.1.0",
       compatible: true,
       runtimeSlots: [],
+      staticChunkUrls: [],
+      lazyChunkUrls: [],
+      lazyRuntimeSlots: [],
       ...overrides,
     },
   };
@@ -107,7 +115,6 @@ describe("loadPluginFrontend", () => {
 });
 
 describe("installPluginRuntime", () => {
-  const LAZY_RUNTIME_SLOTS = new Set(["pierreDiffs", "pierreDiffsReact"]);
   type RuntimeHost = typeof globalThis & { __bbPluginRuntime?: unknown };
 
   afterEach(() => {
@@ -121,9 +128,12 @@ describe("installPluginRuntime", () => {
       unknown
     >;
     expect(Object.keys(runtime).sort()).toEqual(
-      [...new Set(Object.values(RUNTIME_SLOT_BY_SPECIFIER))]
-        .filter((slot) => !LAZY_RUNTIME_SLOTS.has(slot))
-        .sort(),
+      [
+        ...[...new Set(Object.values(RUNTIME_SLOT_BY_SPECIFIER))].filter(
+          (slot) => !HOST_LOADED_RUNTIME_SLOTS.includes(slot),
+        ),
+        "loadRuntimeSlot",
+      ].sort(),
     );
     expect((runtime.clsx as { default: unknown }).default).toBe(clsx);
     expect((runtime.sharedUiIcon as { Icon: unknown }).Icon).toBe(Icon);
@@ -135,6 +145,8 @@ describe("installPluginRuntime", () => {
       ...pluginSdkAppImplementation,
       experimental_useSidebarThreadPullRequest:
         retiredPluginSdkAppMembers.experimental_useSidebarThreadPullRequest,
+      experimental_useThreadContextKind:
+        retiredPluginSdkAppMembers.experimental_useThreadContextKind,
     });
 
     installPluginRuntime();
@@ -164,9 +176,11 @@ describe("installPluginRuntime", () => {
       prefetchModule,
       warn: vi.fn(),
     });
-    await loadPluginFrontend(
-      candidate("differ", { runtimeSlots: ["pierreDiffsReact", "react"] }),
-      { importModule, prefetchModule, warn: vi.fn() },
+    await settleLazyModules(
+      loadPluginFrontend(
+        candidate("differ", { runtimeSlots: ["pierreDiffsReact", "react"] }),
+        { importModule, prefetchModule, warn: vi.fn() },
+      ),
     );
 
     expect(slotsAtImport).toEqual([
@@ -192,11 +206,61 @@ describe("installPluginRuntime", () => {
   });
 });
 
+describe("split plugin bundles", () => {
+  it("preloads the entry's static chunks with it and keeps lazy chunks off the load path", async () => {
+    const shared = "/api/v1/plugin-app-assets/0123456789abcdef/chunks/chunk-A.js";
+    const lazySurface =
+      "/api/v1/plugin-app-assets/0123456789abcdef/chunks/DiffTab-B.js";
+    const events: string[] = [];
+    const prefetchModule = vi.fn((url: string) => events.push(`prefetch ${url}`));
+    const importModule = vi.fn(async (url: string) => {
+      events.push(`import ${url}`);
+      return { default: {} };
+    });
+
+    const record = await loadPluginFrontend(
+      candidate("split", {
+        jsUrl: "/api/v1/plugin-app-assets/0123456789abcdef/app.js",
+        staticChunkUrls: [shared],
+        lazyChunkUrls: [lazySurface],
+        lazyRuntimeSlots: ["pierreDiffs"],
+      }),
+      { importModule, prefetchModule, warn: vi.fn() },
+    );
+
+    expect(record.status).toBe("loaded");
+    expect(events).toEqual([
+      `prefetch ${shared}`,
+      "import /api/v1/plugin-app-assets/0123456789abcdef/app.js",
+    ]);
+  });
+
+  it("has a host loader for every slot the build loads on demand", () => {
+    for (const slot of HOST_LOADED_RUNTIME_SLOTS) {
+      expect(pluginRuntimeGroupsFor([slot]), slot).toHaveLength(1);
+    }
+  });
+
+  it("gives a chunk's shim the host slot it needs when the chunk first loads", async () => {
+    const runtime = installPluginRuntime() as unknown as Record<string, unknown>;
+    const saved = { pierreDiffs: runtime.pierreDiffs, pierreDiffsReact: runtime.pierreDiffsReact };
+    delete runtime.pierreDiffs;
+    delete runtime.pierreDiffsReact;
+    try {
+      await settleLazyModules(installPluginRuntime().loadRuntimeSlot("pierreDiffs"));
+      expect(runtime.pierreDiffs).toBe(await import("@pierre/diffs"));
+      expect(runtime.pierreDiffsReact).toBeDefined();
+    } finally {
+      Object.assign(runtime, saved);
+    }
+  });
+});
+
 describe("createPluginFrontendPageLifecycle", () => {
   function createDeps() {
     return {
       restore: vi.fn(),
-      teardown: vi.fn(),
+      discard: vi.fn(),
     };
   }
 
@@ -204,20 +268,17 @@ describe("createPluginFrontendPageLifecycle", () => {
     const deps = createDeps();
     const lifecycle = createPluginFrontendPageLifecycle(deps);
     lifecycle.onPageHide({ persisted: true });
-    expect(deps.teardown).not.toHaveBeenCalled();
+    expect(deps.discard).not.toHaveBeenCalled();
 
     lifecycle.onPageShow({ persisted: true });
     expect(deps.restore).toHaveBeenCalledTimes(1);
   });
 
-  it("tears down on a real unload and delegates a later persisted restore", () => {
+  it("discards frontends when the page unloads without entering the cache", () => {
     const deps = createDeps();
-    const lifecycle = createPluginFrontendPageLifecycle(deps);
-    lifecycle.onPageHide({ persisted: false });
-    expect(deps.teardown).toHaveBeenCalledTimes(1);
-
-    lifecycle.onPageShow({ persisted: true });
-    expect(deps.restore).toHaveBeenCalledTimes(1);
+    createPluginFrontendPageLifecycle(deps).onPageHide({ persisted: false });
+    expect(deps.discard).toHaveBeenCalledTimes(1);
+    expect(deps.restore).not.toHaveBeenCalled();
   });
 
   it("ignores the initial (non-persisted) pageshow", () => {

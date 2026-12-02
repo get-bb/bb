@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { recordStatementExecutions } from "../../helpers/statement-executions.js";
 import {
   THREAD_CONTEXT_CLEAR_OPERATION,
   type CompletedTurnDisplay,
@@ -231,31 +232,12 @@ function countSelectedEventRows(
   testThread: TestThread,
   run: () => void,
 ): number {
-  const raw = testThread.db.$client;
-  const originalPrepare = raw.prepare.bind(raw);
-  let count = 0;
-  Object.defineProperty(raw, "prepare", {
-    configurable: true,
-    writable: true,
-    value: (source: string) => {
-      const statement = originalPrepare(source);
-      if (source.includes('from "events"') && source.includes('"created_at"')) {
-        const originalAll = statement.all.bind(statement);
-        statement.all = function (...params: unknown[]) {
-          const rows = originalAll(...params);
-          count += rows.length;
-          return rows;
-        };
-      }
-      return statement;
-    },
-  });
-  try {
-    run();
-  } finally {
-    raw.prepare = originalPrepare;
-  }
-  return count;
+  return recordStatementExecutions(testThread.db.$client, run)
+    .filter(
+      ({ sql }) =>
+        sql.includes('from "events"') && sql.includes('"created_at"'),
+    )
+    .reduce((total, { rows }) => total + rows, 0);
 }
 
 describe("incremental conversation outlines", () => {
@@ -570,6 +552,35 @@ describe("incremental conversation outlines", () => {
         expectMatchesFull(testThread);
       }
     });
+  });
+
+  describe("keeps checkpointed items when the thread's status or title changes, because the checkpoint holds only finished turns", () => {
+    it.each([
+      {
+        change: "status",
+        why: "turn/completed has frozen every streamed text in those turns and user messages render under every status",
+        thread: { status: "idle" },
+      },
+      {
+        change: "title",
+        why: "the title names only operation rows, which the outline drops",
+        thread: { title: "Renamed thread" },
+      },
+    ] as const)(
+      "reads only the tail after a $change change: $why",
+      ({ thread }) =>
+        withTestThread((testThread) => {
+          seed(testThread, 100);
+          expectMatchesFull(testThread);
+          testThread.thread = { ...testThread.thread, ...thread };
+          const count = countSelectedEventRows(testThread, () => {
+            load(testThread);
+          });
+          expect(count).toBeGreaterThan(0);
+          expect(count).toBeLessThan(20);
+          expectMatchesFull(testThread);
+        }),
+    );
   });
 
   it.each([

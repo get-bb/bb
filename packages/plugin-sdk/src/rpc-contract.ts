@@ -20,6 +20,11 @@ const rpcErrorCodes = [
   "invalid_output",
   "non_json_result",
   "unknown_method",
+  "plugin_not_found",
+  "plugin_not_running",
+  "invalid_caller",
+  "forbidden_origin",
+  "unsupported_media_type",
   "transport_error",
   "invalid_response",
   "unknown_error",
@@ -156,10 +161,12 @@ export interface StandardSchemaV1<Input = unknown, Output = Input> {
       readonly input: (options: { target: string }) => Record<string, unknown>;
       readonly output: (options: { target: string }) => Record<string, unknown>;
     };
-    readonly types?: {
-      readonly input: Input;
-      readonly output: Output;
-    };
+    readonly types?:
+      | {
+          readonly input: Input;
+          readonly output: Output;
+        }
+      | undefined;
   };
 }
 
@@ -171,7 +178,8 @@ export interface StandardSchemaV1Issue {
   readonly message: string;
   readonly path?:
     | PropertyKey
-    | readonly (PropertyKey | { readonly key: PropertyKey })[];
+    | readonly (PropertyKey | { readonly key: PropertyKey })[]
+    | undefined;
 }
 
 export type StandardSchemaV1InferInput<Schema extends StandardSchemaV1> =

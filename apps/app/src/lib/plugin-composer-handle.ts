@@ -2,12 +2,12 @@ import { z } from "zod";
 import type {
   ComposerDraftReplacement,
   ComposerDraftSnapshot,
-  ComposerMention,
   ComposerSelection,
   PluginComposerApi,
 } from "@get-bb/plugin-sdk";
 import {
   appendComposerDraft,
+  appendQuoteAndAttachmentsToDraft,
   createComposerHandleBinding,
   createComposerDraftActions,
   OFF_SCREEN_EDITOR_STATE,
@@ -22,15 +22,13 @@ import {
 } from "@bb/domain";
 import { createThreadEnvironmentArgsSchema } from "@bb/server-contract";
 import {
-  appendQuoteAndAttachmentsToDraft,
   composerMentionFromPromptTextMention,
-  promptMentionResourceFromComposerMention,
   promptTextMentionFromComposerMention,
   type PromptDraftState,
 } from "@bb/client-core";
 import type { PluginComposerHost } from "@/components/plugin/plugin-composer-host";
-import { serializedTextForPromptMentionResource } from "@bb/client-core";
 import { subscribeComposerSubmitted } from "./composer-submissions";
+import { mentionText } from "./initial-prompt-seed";
 import {
   getComposerEditorBridge,
   subscribeComposerEditorBridge,
@@ -91,12 +89,6 @@ export function parseComposerSelection(selection: unknown): ComposerSelection {
     label === null
       ? "The selection is not valid."
       : `The selection's ${label} is not valid.`,
-  );
-}
-
-function mentionText(mention: ComposerMention): string {
-  return serializedTextForPromptMentionResource(
-    promptMentionResourceFromComposerMention(mention),
   );
 }
 

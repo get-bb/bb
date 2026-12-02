@@ -109,20 +109,23 @@ subscription-window limits come from the bundled Provider retry plugin
 (`bb provider-retry status`); see `bb guide plugins`. For a manual retry of a
 failed turn, use `bb thread retry`.
 
-Known ACP agents can appear automatically when their CLI is installed on the
-host. For example, opencode, omp, Grok Build's grok CLI, or Hermes' hermes CLI
-on PATH appears as provider acp-opencode, acp-omp, acp-grok, or
-acp-hermes-agent. The acp-provider skill covers OpenCode launch settings,
+Grok Build (provider acp-grok, the grok CLI) is always listed. Other known ACP
+agents appear automatically when their CLI is installed on the host. For
+example, opencode, omp, Hermes' hermes CLI, the Antigravity CLI's agy, or fx on
+PATH appears as provider acp-opencode, acp-omp, acp-hermes-agent,
+acp-antigravity, or acp-fx. The acp-provider skill covers OpenCode launch settings,
 OpenCode Go usage, and per-agent compaction support.
 
 bb indexes the native user and project skill roots for Codex, Claude Code, Pi,
-Cursor, OpenCode, omp, Grok Build, and Hermes Agent. This includes compatibility
+OpenCode, omp, Grok Build, and Hermes Agent. This includes compatibility
 roots such as .agents/skills and .claude/skills when the provider supports them.
 It also includes project ancestor roots for providers that search to the Git
 repository root. Configured Pi, omp, Grok, and Hermes directories are included.
 Enabled provider plugins also contribute skills to the selected provider's `/`
-command menu. `bb skill list` shows native skills for Claude Code, Codex, and
-Cursor.
+command menu. `bb skill list` shows the native skills of every enabled,
+installed provider that declares skill roots. Each skill's providers field names
+every such provider that reads its file; a file that more than one reads (for
+example under ~/.agents/skills) is listed once, as shared.
 
 ACP agents (acp-*), including custom agents set in the ACP providers plugin's
 customAgents setting, are documented in the acp-provider skill.
@@ -144,8 +147,9 @@ user and project paths use the same relative-path rules. bb indexes these roots
 as read-only sources. It then injects the selected skills into all providers.
 The bb user and project roots keep higher precedence than matching shared roots.
 
-Use --selected-model to discover an unprobed model's reasoning choices and
-include a selected-only model; ACP probes only that model and caches the result.
+`bb provider models` lists both primary and selected-only models reported by
+the provider. Use --selected-model to discover an unprobed model's reasoning
+choices; ACP probes only that model and caches the result.
 Each model reports reasoningDiscovery: unknown means its choices have not been
 discovered yet, and known with an empty supportedReasoningEfforts list means it
 has no selectable reasoning levels. Sending never waits for discovery. When the

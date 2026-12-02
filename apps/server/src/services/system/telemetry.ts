@@ -1,18 +1,28 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { randomUUID } from "node:crypto";
 import { release } from "node:os";
 import type { AppInstall } from "@bb/config/app-install";
 import { DEFAULTS } from "@bb/config/defaults";
 import type { ServerConfig } from "@bb/config/server";
 import { readOrCreateSecretFile } from "@bb/secret-storage";
 import type { AppSurface, RequestAppSurface } from "@bb/config/app-surface";
-import type {
-  RecordTelemetryEventRequest,
-  SetupGuideVariant,
-} from "@bb/server-contract";
+import type { RecordTelemetryEventRequest } from "@bb/server-contract";
 import type { ServerLogger } from "../../types.js";
+import {
+  TelemetryOutbox,
+  type TelemetryPropertyValue,
+  type TelemetryWireEvent,
+} from "./telemetry-outbox.js";
 
-const POSTHOG_INGESTION_URL = "https://us.i.posthog.com/capture/";
-const TELEMETRY_ID_FILE_NAME = "telemetry-id";
+const DEFAULT_FLUSH_INTERVAL_MS = 60_000;
+const SEND_TIMEOUT_MS = 10_000;
+const SHUTDOWN_FLUSH_TIMEOUT_MS = 3_000;
+const MAX_BATCHES_PER_FLUSH = 10;
+// v2: the ID kept in `telemetry-id` was sent by releases before 0.50.1
+// without `$process_person_profile: false`, so PostHog holds a person profile
+// for it and bills every later event from it as an identified event, flag or
+// not. A fresh ID has no profile, so its events stay anonymous.
+const TELEMETRY_ID_FILE_NAME = "telemetry-id-v2";
 
 export type TelemetryAccessRoute = "connect" | "direct" | "loopback";
 
@@ -28,53 +38,9 @@ export type TelemetryInitiator =
   | "plugin"
   | "system";
 
-export type TurnFinishedOutcome = "succeeded" | "failed" | "stopped";
-export type TurnExecutionLocation =
-  | "server_machine"
-  | "additional_machine"
-  | "unknown";
-export type TurnErrorCategory =
-  | "none"
-  | "auth"
-  | "billing"
-  | "rate_limit"
-  | "limit_reached"
-  | "provider_unavailable"
-  | "start_failed"
-  | "process_exited"
-  | "host_lost"
-  | "other";
-
 export type TelemetryEvent =
-  | {
-      name: "turn_finished";
-      properties: {
-        outcome: TurnFinishedOutcome;
-        error_category: TurnErrorCategory;
-        provider: string;
-        install_turn_number: number;
-        execution_location: TurnExecutionLocation;
-      };
-    }
   | { name: "app_started" }
   | { name: "telemetry_disabled" }
-  | {
-      name: "thread_created";
-      properties: {
-        is_child_thread: boolean;
-        provider: string;
-        initiator?: TelemetryInitiator;
-      };
-    }
-  | {
-      name: "user_message_sent";
-      properties: {
-        is_child_thread: boolean;
-        message_source: "queued_message" | "thread_create" | "thread_send";
-        provider: string;
-        initiator?: TelemetryInitiator;
-      };
-    }
   | {
       name: "plugin_installed";
       properties: {
@@ -96,45 +62,37 @@ export type TelemetryEvent =
         action: "used";
       };
     }
-  | {
-      name: "onboarding_exposed";
-      properties: {
-        entry: "first_run" | "replay";
-        setup_guide_variant: SetupGuideVariant;
-        setup_guide_source: "override" | "flag" | "default";
-        $set: { setup_guide_variant: SetupGuideVariant };
-      };
-    }
-  | {
-      name: "$feature_flag_called";
-      properties: {
-        $feature_flag: string;
-        $feature_flag_response: string;
-      };
-    }
-  | RecordTelemetryEventRequest
-  | {
-      name: RecordTelemetryEventRequest["name"];
-      properties: Readonly<Record<string, unknown>> & {
-        setup_guide_variant: SetupGuideVariant;
-      };
-    };
+  | RecordTelemetryEventRequest;
 
-export interface FeatureFlagIdentity {
-  apiKey: string;
-  distinctId: string;
+/**
+ * Threads and messages are counted rather than sent one by one: the counts go
+ * out as one `usage_counts` event per day, provider and initiator.
+ */
+export interface TelemetryCounter {
+  name: "thread_created" | "message_sent";
+  provider: string;
+  initiator?: TelemetryInitiator;
 }
 
+/**
+ * bb's own telemetry interface. Events and counts are batched and sent to the
+ * bb telemetry endpoint (`BB_TELEMETRY_URL`, a Cloudflare Worker), which
+ * forwards them to the analytics backend; the backend can change there
+ * without an app release.
+ */
 export interface TelemetryService {
   capture(event: TelemetryEvent): void;
+  count(counter: TelemetryCounter): void;
   setEnabled(enabled: boolean): void;
   isEnabled(): boolean;
-  featureFlagIdentity(): FeatureFlagIdentity | null;
-  setSharedProperty(name: string, value: string): void;
+  /** Sends queued events and the counts of finished days. */
+  flush(): Promise<void>;
+  /** Sends everything, today's counts included, and stops the timer. */
+  stop(): Promise<void>;
 }
 
 interface CreateTelemetryServiceArgs {
-  apiKey: string;
+  url: string;
   appInstall: AppInstall | null;
   appSurface: AppSurface;
   appVersion: string;
@@ -142,14 +100,18 @@ interface CreateTelemetryServiceArgs {
   enabled: boolean;
   telemetryEnabled: boolean;
   logger: ServerLogger;
+  fetch?: typeof fetch;
+  now?: () => Date;
+  flushIntervalMs?: number;
 }
 
 const noopTelemetryService: TelemetryService = {
   isEnabled: () => false,
   capture: () => {},
+  count: () => {},
   setEnabled: () => {},
-  featureFlagIdentity: () => null,
-  setSharedProperty: () => {},
+  flush: async () => {},
+  stop: async () => {},
 };
 
 export function createNoopTelemetryService(): TelemetryService {
@@ -202,12 +164,16 @@ export function runWithTelemetryRequest<T>(
   return telemetryRequestStorage.run(request, callback);
 }
 
+function utcDay(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
 export async function createTelemetryService(
   args: CreateTelemetryServiceArgs,
 ): Promise<TelemetryService> {
   if (
     !args.enabled ||
-    args.apiKey.length === 0 ||
+    args.url.length === 0 ||
     args.appVersion === DEFAULTS.appVersion
   ) {
     return noopTelemetryService;
@@ -218,7 +184,13 @@ export async function createTelemetryService(
     encoding: "hex",
     fileName: TELEMETRY_ID_FILE_NAME,
   });
+  const fetchImpl = args.fetch ?? fetch;
+  const now = args.now ?? (() => new Date());
+  const outbox = await TelemetryOutbox.load(args.dataDir);
   let telemetryEnabled = args.telemetryEnabled;
+  if (!telemetryEnabled) {
+    outbox.clear();
+  }
   const osRelease = release();
   const commonProperties = {
     ...appInstallProperties(args.appInstall),
@@ -231,50 +203,134 @@ export async function createTelemetryService(
     os_release: osRelease,
     platform: process.platform,
   };
-  const sharedProperties = new Map<string, string>();
+
+  // "sent" also covers a batch the endpoint rejected for good (400, 413),
+  // which would otherwise block the outbox forever.
+  async function send(events: TelemetryWireEvent[]): Promise<"sent" | "retry"> {
+    try {
+      const response = await fetchImpl(args.url, {
+        body: JSON.stringify({
+          v: 1,
+          install_id: distinctId,
+          common: commonProperties,
+          events,
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+      });
+      if (response.ok) return "sent";
+      args.logger.debug(
+        { status: response.status, events: events.length },
+        "Telemetry batch rejected",
+      );
+      // 404 means the endpoint is missing (not deployed yet, or moved), not
+      // that the batch is bad, so it is kept like a server error.
+      const retryable = [404, 408, 429];
+      return response.status >= 400 &&
+        response.status < 500 &&
+        !retryable.includes(response.status)
+        ? "sent"
+        : "retry";
+    } catch (error) {
+      args.logger.debug(
+        { err: error, events: events.length },
+        "Telemetry batch send failed",
+      );
+      return "retry";
+    }
+  }
+
+  // Flushes run one at a time so a batch is never sent twice concurrently.
+  let chain: Promise<void> = Promise.resolve();
+  function serialize(task: () => Promise<void>): Promise<void> {
+    const run = chain.then(task).catch((error: unknown) => {
+      args.logger.debug({ err: error }, "Telemetry flush failed");
+    });
+    chain = run;
+    return run;
+  }
+
+  async function drain(includeToday: boolean): Promise<void> {
+    for (let index = 0; index < MAX_BATCHES_PER_FLUSH; index += 1) {
+      const batch = outbox.takeBatch(includeToday ? null : utcDay(now()));
+      if (batch === null) break;
+      // On disk before it leaves, so a crash mid-send resends the same ids.
+      await outbox.persist();
+      if ((await send(batch)) === "retry") break;
+      outbox.settleInflight();
+    }
+    await outbox.persist();
+  }
+
+  const timer = setInterval(() => {
+    if (telemetryEnabled) void serialize(() => drain(false));
+  }, args.flushIntervalMs ?? DEFAULT_FLUSH_INTERVAL_MS);
+  timer.unref();
+
   return {
     isEnabled: () => telemetryEnabled,
     setEnabled(enabled: boolean): void {
+      const wasEnabled = telemetryEnabled;
       telemetryEnabled = enabled;
-    },
-    featureFlagIdentity: () => ({ apiKey: args.apiKey, distinctId }),
-    setSharedProperty(name: string, value: string): void {
-      sharedProperties.set(name, value);
+      if (wasEnabled && !enabled) {
+        // Send what was recorded while enabled (including
+        // telemetry_disabled), then keep nothing.
+        void serialize(async () => {
+          await drain(true);
+          outbox.clear();
+          await outbox.persist();
+        });
+      }
     },
     capture(event: TelemetryEvent): void {
       if (!telemetryEnabled) return;
       const request = telemetryRequestStorage.getStore();
-      const appSurface = request?.appSurface ?? args.appSurface;
-      const eventProperties = "properties" in event ? event.properties : {};
-      const body = JSON.stringify({
-        api_key: args.apiKey,
-        distinct_id: distinctId,
-        event: event.name,
+      // Every event's properties are flat strings, numbers and booleans.
+      const eventProperties = (
+        "properties" in event ? { ...event.properties } : {}
+      ) as Record<string, TelemetryPropertyValue>;
+      outbox.enqueue({
+        id: randomUUID(),
+        name: event.name,
+        timestamp: now().toISOString(),
         properties: {
-          ...commonProperties,
-          ...Object.fromEntries(sharedProperties),
           ...eventProperties,
-          app_surface: appSurface,
+          app_surface: request?.appSurface ?? args.appSurface,
           ...(request?.accessRoute
             ? { access_route: request.accessRoute }
             : {}),
         },
-        timestamp: new Date().toISOString(),
       });
-      fetch(POSTHOG_INGESTION_URL, {
-        body,
-        headers: { "content-type": "application/json" },
-        method: "POST",
-      }).catch((error: unknown) => {
-        args.logger.debug(
-          {
-            app_surface: appSurface,
-            err: error,
-            event: event.name,
-          },
-          "Telemetry event send failed",
-        );
+    },
+    count(counter: TelemetryCounter): void {
+      if (!telemetryEnabled) return;
+      outbox.count({
+        day: utcDay(now()),
+        provider: counter.provider,
+        initiator: counter.initiator ?? null,
+        field:
+          counter.name === "thread_created"
+            ? "threads_created"
+            : "messages_sent",
       });
+    },
+    flush(): Promise<void> {
+      if (!telemetryEnabled) return Promise.resolve();
+      return serialize(() => drain(false));
+    },
+    async stop(): Promise<void> {
+      clearInterval(timer);
+      if (!telemetryEnabled) return;
+      const flushed = serialize(() => drain(true));
+      await Promise.race([
+        flushed,
+        new Promise<void>((resolve) => {
+          setTimeout(resolve, SHUTDOWN_FLUSH_TIMEOUT_MS).unref();
+        }),
+      ]);
+      // Whatever did not go out stays on disk for the next start.
+      await outbox.persist().catch(() => undefined);
     },
   };
 }

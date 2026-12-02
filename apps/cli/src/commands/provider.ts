@@ -1,3 +1,4 @@
+import { outputJson } from "../command-result.js";
 import { Command } from "commander";
 import { collectDeclaredSessionOptions, type AvailableModel } from "@bb/domain";
 import type {
@@ -7,7 +8,6 @@ import type {
 import { action } from "../action.js";
 import { createCliBbSdk } from "../client.js";
 import { columnWidths, printBorderlessTable } from "../table.js";
-import { outputJson } from "./helpers.js";
 import { resolveMachineEnvironmentRouting } from "./machine.js";
 
 interface ProviderListCommandOptions {
@@ -27,7 +27,7 @@ interface ProviderModelsCommandOptions {
   selectedModel?: string;
 }
 
-interface IncludeSelectedOnlyModelArgs {
+interface MergeAvailableModelsArgs {
   models: AvailableModel[];
   selectedOnlyModels: AvailableModel[];
   selectedModel?: string;
@@ -129,10 +129,7 @@ export function registerProviderCommands(
       "Project whose checkout on the machine the provider reads its models and options from",
     )
     .option("--json", "Print machine-readable JSON output")
-    .option(
-      "--selected-model <model>",
-      "Discover reasoning for this model and include it if selected-only",
-    )
+    .option("--selected-model <model>", "Discover reasoning for this model")
     .action(
       action(
         async (
@@ -160,7 +157,7 @@ export function registerProviderCommands(
               ? { selectedModel: opts.selectedModel }
               : {}),
           });
-          const models = includeSelectedOnlyModel({
+          const models = mergeAvailableModels({
             models: executionOptions.models,
             selectedOnlyModels: executionOptions.selectedOnlyModels,
             selectedModel: opts.selectedModel,
@@ -177,19 +174,16 @@ export function registerProviderCommands(
     );
 }
 
-function includeSelectedOnlyModel(
-  args: IncludeSelectedOnlyModelArgs,
+function mergeAvailableModels(
+  args: MergeAvailableModelsArgs,
 ): AvailableModel[] {
-  if (!args.selectedModel) {
-    return args.models;
-  }
-  if (args.models.some((model) => model.model === args.selectedModel)) {
-    return args.models;
-  }
-  const selectedOnlyModel = args.selectedOnlyModels.find(
+  const promoted = args.selectedOnlyModels.filter(
     (model) => model.model === args.selectedModel,
   );
-  return selectedOnlyModel ? [selectedOnlyModel, ...args.models] : args.models;
+  const remaining = args.selectedOnlyModels.filter(
+    (model) => model.model !== args.selectedModel,
+  );
+  return [...promoted, ...args.models, ...remaining];
 }
 
 function printProviderTable(providers: SystemProviderInfo[]): void {

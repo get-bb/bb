@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isJsonObject } from "./session/decode.js";
 
 const acpTextContentBlockSchema = z
   .object({
@@ -96,20 +97,24 @@ const acpToolCallLocationSchema = z
   })
   .passthrough();
 
-const acpToolCallNameSchema = z
-  .union([z.string(), z.null()])
-  .transform((value) => value ?? undefined)
-  .optional();
+function acpNullAsAbsent<Schema extends z.ZodType>(schema: Schema) {
+  return schema
+    .nullable()
+    .transform((value) => value ?? undefined)
+    .optional();
+}
+
+const acpOptionalString = acpNullAsAbsent(z.string());
 
 const acpToolCallFieldsSchema = z.object({
   toolCallId: z.string(),
-  title: z.string().optional(),
-  name: acpToolCallNameSchema,
+  title: acpOptionalString,
+  name: acpOptionalString,
   kind: acpToolKindSchema.optional(),
   rawKind: z.string().optional(),
   status: acpToolCallStatusSchema.optional(),
-  content: acpToolCallContentListSchema.optional(),
-  locations: z.array(acpToolCallLocationSchema).optional(),
+  content: acpNullAsAbsent(acpToolCallContentListSchema),
+  locations: acpNullAsAbsent(z.array(acpToolCallLocationSchema)),
   rawInput: z.unknown().optional(),
   rawOutput: z.unknown().optional(),
 });
@@ -194,6 +199,89 @@ export const acpUsageUpdateSchema = z
   .passthrough();
 export type AcpUsageUpdate = z.infer<typeof acpUsageUpdateSchema>;
 
+export const acpCompactionUpdateSchema = z
+  .object({
+    sessionUpdate: z.literal("compaction_update"),
+    compactionId: z.string().min(1),
+    status: z.string(),
+    error: z.string().nullable().optional(),
+  })
+  .passthrough();
+export type AcpCompactionUpdate = z.infer<typeof acpCompactionUpdateSchema>;
+
+const EXTENSION_COMPACTION_SUFFIX = "/compaction";
+
+const acpExtensionCompactionSchema = z.object({
+  status: z.enum([
+    "started",
+    "in_progress",
+    "completed",
+    "failed",
+    "cancelled",
+  ]),
+  compactionId: z.string().min(1).optional(),
+  messageId: z.string().min(1).optional(),
+  error: z.union([z.string(), z.object({ message: z.string() })]).nullish(),
+});
+
+export interface AcpExtensionCompaction {
+  extension: string;
+  compactionId: string | undefined;
+  status: "in_progress" | "completed" | "failed" | "cancelled";
+  error: string | undefined;
+}
+
+function readExtensionCompaction(
+  extension: string,
+  value: unknown,
+): AcpExtensionCompaction | undefined {
+  const parsed = acpExtensionCompactionSchema.safeParse(value);
+  if (!parsed.success) return undefined;
+  const { status, compactionId, messageId, error } = parsed.data;
+  return {
+    extension,
+    compactionId: compactionId ?? messageId,
+    status: status === "started" ? "in_progress" : status,
+    error: typeof error === "string" ? error || undefined : error?.message,
+  };
+}
+
+export function readAcpMetaCompaction(
+  update: AcpSessionUpdate,
+): AcpExtensionCompaction | undefined {
+  if (update.sessionUpdate !== "session_info_update") return undefined;
+  const meta = update["_meta"];
+  if (!isJsonObject(meta)) return undefined;
+  for (const [key, value] of Object.entries(meta)) {
+    if (!key.endsWith(EXTENSION_COMPACTION_SUFFIX)) continue;
+    const compaction = readExtensionCompaction(key, value);
+    if (compaction !== undefined) return compaction;
+  }
+  return undefined;
+}
+
+const acpExtensionNotificationParamsSchema = z
+  .object({ sessionId: z.string().min(1) })
+  .passthrough();
+
+export function readAcpExtensionCompactionNotification(
+  method: string,
+  params: unknown,
+): { sessionId: string; compaction: AcpExtensionCompaction } | undefined {
+  if (
+    !method.startsWith("_") ||
+    !method.endsWith(EXTENSION_COMPACTION_SUFFIX)
+  ) {
+    return undefined;
+  }
+  const parsed = acpExtensionNotificationParamsSchema.safeParse(params);
+  if (!parsed.success) return undefined;
+  const compaction = readExtensionCompaction(method.slice(1), parsed.data);
+  return compaction === undefined
+    ? undefined
+    : { sessionId: parsed.data.sessionId, compaction };
+}
+
 const acpOtherSessionUpdateSchema = z
   .object({
     sessionUpdate: z.string(),
@@ -216,11 +304,6 @@ export const acpSessionNotificationParamsSchema = z
     update: acpSessionUpdateSchema,
   })
   .passthrough();
-
-const acpOptionalString = z
-  .union([z.string(), z.null()])
-  .transform((value) => value ?? undefined)
-  .optional();
 
 const acpConfigOptionSelectOptionSchema = z
   .object({

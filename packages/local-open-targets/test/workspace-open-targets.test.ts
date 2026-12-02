@@ -1,7 +1,16 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 import { describe, expect, it, vi } from "vitest";
 import { sanitizeInheritedChildProcessEnv } from "@bb/process-utils";
 import {
@@ -11,6 +20,8 @@ import {
   type OpenPathInTargetArgs,
   type WorkspaceOpenTargetRuntime,
 } from "../src/index.js";
+
+const execFileAsync = promisify(execFile);
 
 describe("default workspace open-target runtime", () => {
   it("exposes the resolved shell PATH without changing system-tool launches", async () => {
@@ -999,7 +1010,74 @@ describe("workspace open targets", () => {
     }
   });
 
-  it("uses bundled macOS editor CLIs when shell commands are unavailable", async () => {
+  it.each([
+    {
+      appName: "Code",
+      flags: ["-g"],
+      relativeExecutablePath: ["Contents", "Resources", "app", "bin", "code"],
+      targetId: "vscode",
+    },
+    {
+      appName: "Code - Insiders",
+      flags: ["-g"],
+      relativeExecutablePath: ["Contents", "Resources", "app", "bin", "code"],
+      targetId: "vscode-insiders",
+    },
+    {
+      appName: "VSCodium",
+      flags: ["-g"],
+      relativeExecutablePath: ["Contents", "Resources", "app", "bin", "codium"],
+      targetId: "vscodium",
+    },
+    {
+      appName: "Windsurf",
+      flags: ["-g"],
+      relativeExecutablePath: [
+        "Contents",
+        "Resources",
+        "app",
+        "bin",
+        "windsurf",
+      ],
+      targetId: "devin-desktop",
+    },
+    {
+      appName: "Devin",
+      flags: ["-g"],
+      relativeExecutablePath: [
+        "Contents",
+        "Resources",
+        "app",
+        "bin",
+        "devin-desktop",
+      ],
+      targetId: "devin-desktop",
+    },
+    {
+      appName: "Antigravity",
+      flags: ["-g"],
+      relativeExecutablePath: [
+        "Contents",
+        "Resources",
+        "app",
+        "bin",
+        "antigravity",
+      ],
+      targetId: "antigravity",
+    },
+    {
+      appName: "Zed Nightly",
+      flags: [],
+      relativeExecutablePath: ["Contents", "MacOS", "zed"],
+      targetId: "zed",
+    },
+    {
+      appName: "Sublime Text",
+      flags: [],
+      relativeExecutablePath: ["Contents", "SharedSupport", "bin", "subl"],
+      targetId: "sublime-text",
+    },
+  ])("opens files with the bundled $appName CLI", async (testCase) => {
     const root = await mkdtemp(
       path.join(tmpdir(), "bb-workspace-open-targets-"),
     );
@@ -1008,100 +1086,35 @@ describe("workspace open targets", () => {
     const filePath = path.join(workspacePath, "src", "file.ts");
     const calls: ExecFileCall[] = [];
     const execFile = createAvailableExecFile({ calls });
-    const cases = [
-      {
-        appName: "Code",
-        args: ["-g", `${filePath}:15:6`],
-        relativeExecutablePath: ["Contents", "Resources", "app", "bin", "code"],
-        targetId: "vscode",
-      },
-      {
-        appName: "Code - Insiders",
-        args: ["-g", `${filePath}:15:6`],
-        relativeExecutablePath: ["Contents", "Resources", "app", "bin", "code"],
-        targetId: "vscode-insiders",
-      },
-      {
-        appName: "Windsurf",
-        args: ["-g", `${filePath}:15:6`],
-        relativeExecutablePath: [
-          "Contents",
-          "Resources",
-          "app",
-          "bin",
-          "windsurf",
-        ],
-        targetId: "devin-desktop",
-      },
-      {
-        appName: "Devin",
-        args: ["-g", `${filePath}:15:6`],
-        relativeExecutablePath: [
-          "Contents",
-          "Resources",
-          "app",
-          "bin",
-          "devin-desktop",
-        ],
-        targetId: "devin-desktop",
-      },
-      {
-        appName: "Antigravity",
-        args: ["-g", `${filePath}:15:6`],
-        relativeExecutablePath: [
-          "Contents",
-          "Resources",
-          "app",
-          "bin",
-          "antigravity",
-        ],
-        targetId: "antigravity",
-      },
-      {
-        appName: "Zed Nightly",
-        args: [`${filePath}:15:6`],
-        relativeExecutablePath: ["Contents", "MacOS", "zed"],
-        targetId: "zed",
-      },
-      {
-        appName: "Sublime Text",
-        args: [`${filePath}:15:6`],
-        relativeExecutablePath: ["Contents", "SharedSupport", "bin", "subl"],
-        targetId: "sublime-text",
-      },
-    ];
-
     try {
       await mkdir(path.dirname(filePath), { recursive: true });
       await writeFile(filePath, "export const value = 1;\n");
-      for (const testCase of cases) {
-        const executablePath = path.join(
-          applicationsDirectory,
-          `${testCase.appName}.app`,
-          ...testCase.relativeExecutablePath,
-        );
-        await mkdir(path.dirname(executablePath), { recursive: true });
-        await writeFile(executablePath, "");
+      const executablePath = path.join(
+        applicationsDirectory,
+        `${testCase.appName}.app`,
+        ...testCase.relativeExecutablePath,
+      );
+      await mkdir(path.dirname(executablePath), { recursive: true });
+      await writeFile(executablePath, "");
 
-        await openPathInTargetWithRuntime(
-          {
-            context: { kind: "local" },
-            columnNumber: 6,
-            lineNumber: 15,
-            path: filePath,
-            targetId: testCase.targetId,
-          },
-          createRuntime({
-            applicationDirectories: [applicationsDirectory],
-            execFile,
-          }),
-        );
+      await openPathInTargetWithRuntime(
+        {
+          context: { kind: "local" },
+          columnNumber: 6,
+          lineNumber: 15,
+          path: filePath,
+          targetId: testCase.targetId,
+        },
+        createRuntime({
+          applicationDirectories: [applicationsDirectory],
+          execFile,
+        }),
+      );
 
-        expect(calls.find((call) => call.file === executablePath)).toEqual({
-          file: executablePath,
-          args: testCase.args,
-        });
-      }
+      expect(calls.find((call) => call.file === executablePath)).toEqual({
+        file: executablePath,
+        args: [...testCase.flags, `${filePath}:15:6`],
+      });
     } finally {
       await rm(root, { force: true, recursive: true });
     }
@@ -1898,41 +1911,82 @@ describe("workspace open targets", () => {
     });
   });
 
-  it("opens remote SSH paths in Terminal with a remote editor script", async () => {
-    const calls: ExecFileCall[] = [];
-    const execFile = createAvailableExecFile({
-      availableExecutables: ["osascript", "ssh"],
-      calls,
-    });
-
-    await openPathInTargetWithRuntime(
-      {
-        context: {
-          kind: "remote-ssh",
-          sshAuthority: "devbox",
+  it.skipIf(process.platform === "win32").each([
+    {
+      appleScriptPrefix: 'tell application "Terminal" to do script "',
+      availableBundleIdSubstrings: [],
+      targetId: "terminal",
+    },
+    {
+      appleScriptPrefix:
+        'tell application "iTerm" to tell current session of current window to write text "',
+      availableBundleIdSubstrings: ["com.googlecode.iterm2"],
+      targetId: "iterm2",
+    },
+  ])(
+    "opens remote SSH paths in $targetId by typing a short command that runs the ssh script",
+    async ({ appleScriptPrefix, availableBundleIdSubstrings, targetId }) => {
+      const calls: ExecFileCall[] = [];
+      const remotePath = `/home/me/${"nested-directory/".repeat(40)}file.ts`;
+      await openPathInTargetWithRuntime(
+        {
+          context: { kind: "remote-ssh", sshAuthority: "devbox" },
+          columnNumber: 8,
+          lineNumber: 42,
+          path: remotePath,
+          targetId,
         },
-        columnNumber: 8,
-        lineNumber: 42,
-        path: "/home/me/project/src/file.ts",
-        targetId: "terminal",
-      },
-      createRuntime({ execFile }),
-    );
+        createRuntime({
+          execFile: createAvailableExecFile({
+            availableBundleIdSubstrings,
+            availableExecutables: ["osascript", "ssh"],
+            calls,
+          }),
+        }),
+      );
 
-    const osascriptCall = calls.find((call) => call.file === "osascript");
-    expect(osascriptCall).toBeDefined();
-    const script = osascriptCall?.args.join("\n") ?? "";
-    expect(script).toContain('tell application "Terminal" to do script');
-    expect(script).toContain("ssh");
-    expect(script).toContain("devbox");
-    expect(script).toContain("/home/me/project/src/file.ts");
-    expect(script).toContain("line=");
-    expect(script).toContain("42");
-    expect(script).toContain("column=");
-    expect(script).toContain("8");
-    expect(script).toContain("VISUAL");
-    expect(script).toContain("EDITOR");
-  });
+      const typedScript = calls
+        .find((call) => call.file === "osascript")
+        ?.args.find((arg) => arg.startsWith(appleScriptPrefix));
+      expect(typedScript).toBeDefined();
+      const typedCommand = (typedScript ?? "")
+        .slice(appleScriptPrefix.length, -1)
+        .replaceAll('\\"', '"')
+        .replaceAll("\\\\", "\\");
+      expect(Buffer.byteLength(typedCommand)).toBeLessThan(256);
+
+      const fakeBinDir = await mkdtemp(path.join(tmpdir(), "bb-fake-ssh-"));
+      try {
+        const sshArgsFile = path.join(fakeBinDir, "ssh-args");
+        await writeFile(
+          path.join(fakeBinDir, "ssh"),
+          `#!/bin/sh\nprintf '%s\\0' "$@" > '${sshArgsFile}'\n`,
+          { mode: 0o755 },
+        );
+        await execFileAsync("/bin/sh", ["-c", typedCommand], {
+          env: { PATH: `${fakeBinDir}:/usr/bin:/bin` },
+        });
+
+        const sshArgs = (await readFile(sshArgsFile, "utf8"))
+          .split("\0")
+          .slice(0, -1);
+        expect(sshArgs.slice(0, 3)).toEqual(["-t", "--", "devbox"]);
+        expect(sshArgs).toHaveLength(4);
+        const remoteScript = sshArgs[3] ?? "";
+        expect(remoteScript).toContain(`target='${remotePath}'`);
+        expect(remoteScript).toContain("line='42'");
+        expect(remoteScript).toContain("column='8'");
+        expect(remoteScript).toContain("VISUAL");
+
+        const launchScriptPath = typedCommand.match(/'([^']+)'$/u)?.[1] ?? "";
+        await expect(
+          stat(path.dirname(launchScriptPath)),
+        ).rejects.toMatchObject({ code: "ENOENT" });
+      } finally {
+        await rm(fakeBinDir, { force: true, recursive: true });
+      }
+    },
+  );
 
   it("opens remote SSH paths in Ghostty by passing ssh args to the app", async () => {
     const calls: ExecFileCall[] = [];

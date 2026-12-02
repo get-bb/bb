@@ -1,11 +1,14 @@
 import { requestToaster } from "@/components/ui/app-toast-runtime";
 import {
   markPluginFrontendBootStarted,
+  markPluginFrontendLoadingDeadlineReached,
   markPluginFrontendsSettled,
   setPluginFrontendLoadFailed,
 } from "./plugin-frontend-boot-state";
 
 type PluginFrontendModule = typeof import("./plugin-frontend");
+
+export const PLUGIN_FRONTEND_LOADING_DEADLINE_MS = 3_000;
 
 export function createRetryingModuleLoader<T>(
   load: () => Promise<T>,
@@ -29,14 +32,25 @@ export function preloadPluginFrontend(): void {
 }
 
 let bootRequested = false;
+let reconcileRequestedBeforeBoot = false;
 
 export async function bootPluginFrontends(): Promise<void> {
+  if (!bootRequested) {
+    setTimeout(
+      markPluginFrontendLoadingDeadlineReached,
+      PLUGIN_FRONTEND_LOADING_DEADLINE_MS,
+    );
+  }
   bootRequested = true;
   markPluginFrontendBootStarted();
   requestToaster();
   try {
     const pluginFrontend = await loadPluginFrontend();
     await pluginFrontend.bootPluginFrontends();
+    if (reconcileRequestedBeforeBoot) {
+      reconcileRequestedBeforeBoot = false;
+      pluginFrontend.schedulePluginFrontendReconcile();
+    }
   } catch (error) {
     setPluginFrontendLoadFailed(true);
     console.warn(
@@ -48,7 +62,10 @@ export async function bootPluginFrontends(): Promise<void> {
 }
 
 export function schedulePluginFrontendReconcile(): void {
-  if (!bootRequested) return;
+  if (!bootRequested) {
+    reconcileRequestedBeforeBoot = true;
+    return;
+  }
   void (async () => {
     try {
       const pluginFrontend = await loadPluginFrontend();

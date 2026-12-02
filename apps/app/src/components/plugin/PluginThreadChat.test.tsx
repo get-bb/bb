@@ -3,15 +3,7 @@
 import { LazyPluginThreadChat } from "./LazyPluginThreadChat";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import {
-  beforeAll,
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sdk } from "@/lib/sdk";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { pluginSdkAppImplementation } from "@/lib/plugin-sdk-app-impl";
@@ -20,7 +12,7 @@ import type { ThreadTimelineLocalFileLinkHandler } from "@/components/thread/tim
 import { AppNavigationHostProvider } from "@/lib/app-navigation-host";
 import { PluginSlotMount } from "./PluginSlotMount";
 
-beforeAll(() => LazyPluginThreadChat.preload());
+await LazyPluginThreadChat.preload();
 
 const mocks = vi.hoisted(() => ({
   threadScreenProps: [] as Array<Record<string, unknown>>,
@@ -336,9 +328,10 @@ describe("PluginThreadChat", () => {
     });
   });
 
-  it("forwards leadingContent and maps messageActions to consumer actions", async () => {
+  it("keeps running a retired messageActions list as instance message actions and warns once", async () => {
     const { wrapper: Wrapper } = createQueryClientTestHarness();
     const run = vi.fn();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     render(
       <Wrapper>
         <MemoryRouter>
@@ -357,21 +350,25 @@ describe("PluginThreadChat", () => {
       unknown
     >;
     expect(timelineHost.leadingContent).toBeTruthy();
-    expect(timelineHost.includePluginMessageActions).toBe(false);
-    const actions = timelineHost.consumerMessageActions as Array<
+    const actions = timelineHost.instanceMessageActions as Array<
       Record<string, unknown>
     >;
     expect(actions).toHaveLength(1);
     expect(actions[0]).toEqual(
       expect.objectContaining({
-        id: "send-to-main",
-        pluginId: null,
+        id: "thread-chat/send-to-main",
+        pluginId: "demo",
         icon: "ArrowTurnBackward",
-        label: "Send to main thread",
-        roles: ["assistant"],
-        run,
+        title: "Send to main thread",
+        experimental_placement: "inline",
       }),
     );
+    const retiredWarnings = warn.mock.calls.filter(([message]) =>
+      String(message).includes('ThreadChat "messageActions" is retired'),
+    );
+    expect(retiredWarnings).toHaveLength(1);
+    expect(String(retiredWarnings[0]![0])).toContain("[plugin:demo]");
+    warn.mockRestore();
   });
 
   it("maps variant full to the page measure and forwards focus requests", async () => {

@@ -2,9 +2,9 @@ import {
   createContext,
   memo,
   useContext,
+  useEffect,
   useLayoutEffect,
   useMemo,
-  useReducer,
   useRef,
   useState,
   type ReactNode,
@@ -17,9 +17,27 @@ import type {
   ExperimentalCodeFenceStatus,
 } from "@get-bb/plugin-sdk";
 import { visit } from "unist-util-visit";
+import { useMeasuredValue } from "@bb/shared-ui/hooks/use-measured-value";
+import { observeSharedResize } from "@bb/shared-ui/lib/shared-resize-observer";
+import { Skeleton } from "@bb/shared-ui/skeleton";
 import { PluginSlotMount } from "@/components/plugin/PluginSlotMount.js";
+import {
+  usePluginFrontendLoadFailed,
+  usePluginFrontendsSettledOnce,
+} from "@/lib/plugin-frontend-boot-state";
+import { usePluginDisplayName } from "@/lib/plugin-logos";
+import type {
+  ExclusiveBootState,
+  ReplacementProviderIdentity,
+} from "@/lib/plugin-replacement-preference";
 import { resolveCodeFenceRendererRegistry } from "@/lib/plugin-slot-resolvers.js";
 import type { PluginCodeFenceRendererSlot } from "@/lib/plugin-slots.js";
+import {
+  measureCodeFenceBox,
+  recallCodeFenceBox,
+  rememberCodeFenceBox,
+  type CodeFenceBox,
+} from "./code-fence-box-memory.js";
 import {
   closesAnyIndentMarkdownFence,
   parseMarkdownFenceStart,
@@ -28,11 +46,14 @@ import {
 const CODE_FENCE_OFFSET_PROPERTY = "dataCodeFenceOffset";
 const CODE_FENCE_CLOSED_PROPERTY = "dataCodeFenceClosed";
 const MARKDOWN_CONTAINER_PREFIX_PATTERN = /^[ \t>]*/u;
+const CODE_FENCE_BOX_SETTLE_MS = 500;
 
-export type CodeFenceRendererRegistry = ReadonlyMap<
-  string,
-  PluginCodeFenceRendererSlot
->;
+export type CodeFenceRenderer =
+  | { status: "ok"; slot: PluginCodeFenceRendererSlot }
+  | { status: "loading" }
+  | { status: "waiting"; plugin: ReplacementProviderIdentity };
+
+export type CodeFenceRendererRegistry = ReadonlyMap<string, CodeFenceRenderer>;
 
 export interface CodeFenceElementProps {
   "data-code-fence-offset"?: string;
@@ -45,20 +66,35 @@ interface RemarkCodeFenceRenderersFile {
 
 export function buildCodeFenceRendererRegistry(
   slots: readonly PluginCodeFenceRendererSlot[],
-  options?: { warn?: (message: string) => void },
+  picks: Readonly<Record<string, string>>,
+  boot: ExclusiveBootState,
+  remembered: Readonly<Record<string, ReplacementProviderIdentity>>,
 ): CodeFenceRendererRegistry {
-  const warn = options?.warn ?? ((message: string) => console.warn(message));
-  const registry = new Map<string, PluginCodeFenceRendererSlot>();
-  for (const [language, resolved] of resolveCodeFenceRendererRegistry(slots)) {
-    if (resolved.status === "collision") {
-      warn(
-        `[plugin] code fence language "${language}" claimed by multiple plugins (${resolved.pluginIds.join(", ")}); rendering BB's code block`,
-      );
-      continue;
-    }
-    registry.set(language, resolved.slot);
+  const registry = new Map<string, CodeFenceRenderer>();
+  for (const [language, resolved] of resolveCodeFenceRendererRegistry(
+    slots,
+    picks,
+    boot,
+    remembered,
+  )) {
+    if (resolved.status !== "builtin") registry.set(language, resolved);
   }
   return registry;
+}
+
+export function codeFenceRendererWinners(
+  registry: CodeFenceRendererRegistry,
+): Record<string, ReplacementProviderIdentity> {
+  const winners: Record<string, ReplacementProviderIdentity> = {};
+  for (const [language, renderer] of registry) {
+    if (renderer.status === "ok") {
+      winners[language] = {
+        pluginId: renderer.slot.pluginId,
+        id: renderer.slot.id,
+      };
+    }
+  }
+  return winners;
 }
 
 function isClosedCodeFence(node: Code, markdownSource: string): boolean {
@@ -135,6 +171,18 @@ interface CodeFenceHost {
 
 const CodeFenceHostContext = createContext<CodeFenceHost | null>(null);
 
+export function WithoutCodeFenceRenderers({
+  children,
+}: {
+  children: ReactNode;
+}) {
+  return (
+    <CodeFenceHostContext.Provider value={null}>
+      {children}
+    </CodeFenceHostContext.Provider>
+  );
+}
+
 const CodeFenceOriginalContext = createContext<ReactNode>(null);
 
 function CodeFenceOriginal() {
@@ -176,6 +224,14 @@ interface CodeFenceRendererHostProps {
   streaming: boolean;
 }
 
+function orderCodeFenceEntries(
+  entries: ReadonlyMap<number, CodeFenceEntry>,
+): CodeFenceEntry[] {
+  return [...entries.values()].sort(
+    (left, right) => left.offset - right.offset,
+  );
+}
+
 export function CodeFenceRendererHost({
   children,
   message,
@@ -184,10 +240,11 @@ export function CodeFenceRendererHost({
 }: CodeFenceRendererHostProps) {
   const [entries] = useState(() => new Map<number, CodeFenceEntry>());
   const parkingRef = useRef<HTMLDivElement>(null);
-  const [, rerender] = useReducer((revision: number) => revision + 1, 0);
+  const [ordered, setOrdered] = useState<readonly CodeFenceEntry[]>([]);
 
-  const host = useMemo(
-    (): CodeFenceHost => ({
+  const host = useMemo((): CodeFenceHost => {
+    const rerender = () => setOrdered(orderCodeFenceEntries(entries));
+    return {
       registry,
       attach(offset, placeholder) {
         let entry = entries.get(offset);
@@ -238,13 +295,9 @@ export function CodeFenceRendererHost({
           rerender();
         }
       },
-    }),
-    [entries, registry],
-  );
+    };
+  }, [entries, registry]);
 
-  const ordered = [...entries.values()].sort(
-    (left, right) => left.offset - right.offset,
-  );
   const ordinals = new Map<string, number>();
   const mounts: ReactNode[] = [];
   for (const entry of ordered) {
@@ -254,23 +307,40 @@ export function CodeFenceRendererHost({
     }
     const index = ordinals.get(block.language) ?? 0;
     ordinals.set(block.language, index + 1);
-    const slot = registry.get(block.language);
+    const renderer = registry.get(block.language);
     mounts.push(
       createPortal(
         <CodeFenceOriginalContext.Provider value={block.original}>
-          {slot === undefined ? (
+          {renderer === undefined ? (
             <CodeFenceOriginal />
-          ) : (
-            <CodeFenceMount
-              code={block.code}
-              index={index}
-              language={block.language}
-              message={message}
-              slot={slot}
-              status={
-                block.closed ? "closed" : streaming ? "streaming" : "unclosed"
-              }
+          ) : renderer.status === "loading" ? (
+            <CodeFenceReservedBox
+              container={entry.container}
+              messageId={message.id}
+              offset={entry.offset}
             />
+          ) : renderer.status === "waiting" ? (
+            <CodeFenceWaiting pluginId={renderer.plugin.pluginId} />
+          ) : (
+            <>
+              <CodeFenceMount
+                code={block.code}
+                index={index}
+                language={block.language}
+                message={message}
+                slot={renderer.slot}
+                status={
+                  block.closed ? "closed" : streaming ? "streaming" : "unclosed"
+                }
+              />
+              {block.closed && !streaming ? (
+                <CodeFenceBoxRecorder
+                  container={entry.container}
+                  messageId={message.id}
+                  offset={entry.offset}
+                />
+              ) : null}
+            </>
           )}
         </CodeFenceOriginalContext.Provider>,
         entry.container,
@@ -288,6 +358,94 @@ export function CodeFenceRendererHost({
       {mounts}
     </CodeFenceHostContext.Provider>
   );
+}
+
+interface CodeFenceBoxProps {
+  container: HTMLDivElement;
+  messageId: string;
+  offset: number;
+}
+
+function readBlockWidth(element: HTMLElement): number {
+  return element.getBoundingClientRect().width;
+}
+
+function CodeFenceReservedBox({
+  container,
+  messageId,
+  offset,
+}: CodeFenceBoxProps) {
+  const width = useMeasuredValue(container, readBlockWidth, null);
+  const box =
+    width === null ? null : recallCodeFenceBox(messageId, offset, width);
+  if (box === null) {
+    return <CodeFenceOriginal />;
+  }
+  return (
+    <div
+      data-code-fence-reserved=""
+      style={{
+        height: box.height,
+        marginTop: box.marginTop,
+        marginBottom: box.marginBottom,
+      }}
+    >
+      <Skeleton className="size-full rounded-lg" />
+    </div>
+  );
+}
+
+function CodeFenceWaiting({ pluginId }: { pluginId: string }) {
+  const settledOnce = usePluginFrontendsSettledOnce();
+  const loadFailed = usePluginFrontendLoadFailed();
+  const pluginName = usePluginDisplayName(pluginId);
+  if (settledOnce && !loadFailed) {
+    return <CodeFenceOriginal />;
+  }
+  return (
+    <div data-code-fence-waiting="">
+      <CodeFenceOriginal />
+      <p role="status" className="-mt-1 mb-3 text-xs text-muted-foreground">
+        {settledOnce
+          ? `${pluginName} didn't load.`
+          : `Waiting for ${pluginName} to load.`}
+      </p>
+    </div>
+  );
+}
+
+function CodeFenceBoxRecorder({
+  container,
+  messageId,
+  offset,
+}: CodeFenceBoxProps) {
+  useEffect(() => {
+    let settling: CodeFenceBox | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const save = () => {
+      clearTimeout(timer);
+      if (settling === null) return;
+      rememberCodeFenceBox(messageId, offset, settling);
+      settling = null;
+    };
+    const stop = observeSharedResize(container, {
+      read: () =>
+        container.parentElement === null
+          ? null
+          : measureCodeFenceBox(container.parentElement),
+      write: (box) => {
+        if (box === null) return;
+        settling = box;
+        clearTimeout(timer);
+        timer = setTimeout(save, CODE_FENCE_BOX_SETTLE_MS);
+      },
+    });
+    return () => {
+      stop();
+      save();
+    };
+  }, [container, messageId, offset]);
+  return null;
 }
 
 interface CodeFenceMountProps {

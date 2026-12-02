@@ -12,7 +12,7 @@ import type { AvailableModel, ProviderInfo, ReasoningLevel } from "@bb/domain";
 import { makeProviderInfo } from "@bb/test-helpers/domain-fixtures";
 import type { SystemExecutionOptionsResponse } from "@bb/server-contract";
 import type { ExperimentalProviderModelPickerValue } from "@get-bb/plugin-sdk";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { systemExecutionOptionsQueryKey } from "@/hooks/queries/query-keys";
 import {
   modelCatalogCacheKey,
@@ -39,7 +39,7 @@ vi.mock("@/lib/sdk", () => ({
 
 const providers: ProviderInfo[] = [
   provider("codex", "Codex", "OpenAI", true),
-  provider("cursor", "Cursor", "Cursor", true),
+  provider("acp-grok", "Grok Build", "Grok", true),
   provider("claude-code", "Claude Code", "Claude", false),
 ];
 
@@ -126,7 +126,7 @@ function cacheCatalog(
   );
 }
 
-beforeAll(() => ModelReasoningMenu.preload());
+await ModelReasoningMenu.preload();
 
 afterEach(() => {
   cleanup();
@@ -148,9 +148,9 @@ describe("PluginProviderModelPicker", () => {
     );
     cacheCatalog(
       queryClient,
-      "cursor",
+      "acp-grok",
       executionOptions([
-        model("cursor-agent", "Cursor Agent", ["medium", "high"], true),
+        model("grok-4.7", "Grok Agent", ["medium", "high"], true),
       ]),
       hostId,
     );
@@ -183,13 +183,13 @@ describe("PluginProviderModelPicker", () => {
     expect(trigger.classList.contains("plugin-picker")).toBe(true);
     expect(trigger.getAttribute("aria-keyshortcuts")).toBeNull();
     fireEvent.click(trigger);
-    fireEvent.click(screen.getByTitle("Cursor"));
+    fireEvent.click(screen.getByTitle("Grok Build"));
 
     await waitFor(() => {
       expect(onChange).toHaveBeenCalledTimes(1);
       expect(onChange).toHaveBeenLastCalledWith({
-        providerId: "cursor",
-        model: "cursor-agent",
+        providerId: "acp-grok",
+        model: "grok-4.7",
         reasoningLevel: "high",
         serviceTier: "fast",
       });
@@ -214,10 +214,10 @@ describe("PluginProviderModelPicker", () => {
       ]),
       providers: tierProviders,
     });
-    cacheCatalog(queryClient, "cursor", {
+    cacheCatalog(queryClient, "acp-grok", {
       ...executionOptions([
         {
-          ...model("cursor-agent", "Cursor Agent", ["high"], true),
+          ...model("grok-4.7", "Grok Agent", ["high"], true),
           supportedServiceTiers: [{ id: "fast" }],
         },
       ]),
@@ -245,11 +245,11 @@ describe("PluginProviderModelPicker", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Provider, model and reasoning" }),
     );
-    fireEvent.click(screen.getByTitle("Cursor"));
+    fireEvent.click(screen.getByTitle("Grok Build"));
     await waitFor(() =>
       expect(onChange).toHaveBeenCalledWith({
-        providerId: "cursor",
-        model: "cursor-agent",
+        providerId: "acp-grok",
+        model: "grok-4.7",
         reasoningLevel: "high",
         serviceTier: "default",
       }),
@@ -487,8 +487,8 @@ describe("PluginProviderModelPicker", () => {
     );
     cacheCatalog(
       queryClient,
-      "cursor",
-      executionOptions([model("cursor-agent", "Cursor Agent", ["high"], true)]),
+      "acp-grok",
+      executionOptions([model("grok-4.7", "Grok Agent", ["high"], true)]),
     );
     const onChange = vi.fn();
 
@@ -531,17 +531,17 @@ describe("PluginProviderModelPicker", () => {
     });
     const rehydrate = screen.getByRole("button", { name: "Rehydrate" });
     fireEvent.click(trigger);
-    fireEvent.click(screen.getByTitle("Cursor"));
+    fireEvent.click(screen.getByTitle("Grok Build"));
     await waitFor(() => {
       expect(onChange).toHaveBeenLastCalledWith({
-        providerId: "cursor",
-        model: "cursor-agent",
+        providerId: "acp-grok",
+        model: "grok-4.7",
         reasoningLevel: "high",
         serviceTier: "default",
       });
       expect(trigger.textContent).toContain("Agent");
       expect(trigger.querySelector("[title]")?.getAttribute("title")).toBe(
-        "Cursor: Agent · High reasoning",
+        "Grok Build: Agent · High reasoning",
       );
     });
     onChange.mockClear();
@@ -586,7 +586,7 @@ describe("PluginProviderModelPicker", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Provider, model and reasoning" }),
     );
-    expect(screen.queryByTitle("Cursor")).toBeNull();
+    expect(screen.queryByTitle("Grok Build")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "GPT Light" }));
 
     expect(onChange).toHaveBeenCalledWith({

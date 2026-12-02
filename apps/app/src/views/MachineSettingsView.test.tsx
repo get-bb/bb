@@ -98,7 +98,7 @@ function providerCliStatus(
       ? { displayName: "Codex", executableName: "codex" }
       : provider === "claude-code"
         ? { displayName: "Claude Code", executableName: "claude" }
-        : { displayName: "Cursor", executableName: "agent" };
+        : { displayName: "Grok Build", executableName: "grok" };
   return {
     ...identity,
     executablePath: `/usr/local/bin/${identity.executableName}`,
@@ -119,7 +119,7 @@ function providerCliStatusResponse(): ProviderCliStatusResponse {
   return {
     codex: providerCliStatus("codex", "0.148.0"),
     "claude-code": providerCliStatus("claude-code", "2.1.235"),
-    "acp-cursor": providerCliStatus("acp-cursor", "1.4.6"),
+    "acp-grok": providerCliStatus("acp-grok", "1.4.6"),
   };
 }
 
@@ -146,7 +146,7 @@ function stubSupportingFetches(): void {
   vi.mocked(sdk.providers.list).mockResolvedValue([
     makeProviderInfo({ id: "codex", displayName: "Codex" }),
     makeProviderInfo({ id: "claude-code", displayName: "Claude Code" }),
-    makeProviderInfo({ id: "acp-cursor", displayName: "Cursor" }),
+    makeProviderInfo({ id: "acp-grok", displayName: "Grok Build" }),
   ]);
   vi.stubGlobal(
     "fetch",
@@ -335,11 +335,20 @@ describe("MachineSettingsView", () => {
           ...stranded.lifecycle,
           phase: "removing",
           message: "Host is not connected",
-          teardown: { status: "failed", attempt: 0 },
+          teardown: {
+            status: "failed",
+            attempt: 0,
+            needsRecovery: false,
+            blockedByEnvironmentId: null,
+          },
         },
       },
     ]);
-    vi.mocked(sdk.hosts.delete).mockResolvedValue({ ok: true });
+    vi.mocked(sdk.hosts.delete).mockResolvedValue({
+      ok: true,
+      progress: "complete",
+      warnings: [],
+    });
     stubSupportingFetches();
     renderView();
 
