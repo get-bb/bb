@@ -1,8 +1,8 @@
 # Do Code's backend, carried into bb next
 
 Do Code is a coding agent that lives on a server. Its backend is being ported onto bb next as one
-app (the plan: `plan-backend.md` beside the port's briefs; the decisions: `docs/do-code-port.md`
-on branch `bb-next`). This folder is that backend, carried from Do Code's own repository at
+app (the plan: `plan-backend.md` beside the port's briefs; the decisions: `docs/do-code-port.md`,
+on branch `bb-next` from `97993e4e31`). This folder is that backend, carried from Do Code's own repository at
 `f3861796` with `git archive`, and kept as workspace packages under their own `@do-code/*` names
 so that no import changed.
 
@@ -27,9 +27,12 @@ pnpm --filter @do-code/daemon build                 # the daemon, once, for the 
 PORT=20390 DOCODE_DATA_DIR=/tmp/do-code-data pnpm --filter @do-code/app-server start
 ```
 
-`pnpm check` does not run Do Code's tests; `pnpm check:do-code` does (`check.ts` says how).
+`pnpm check` type-checks Do Code with the rest of bb next (`pnpm typecheck`, a few seconds) and
+lints and formats it, but does not run its tests: they take about two and a half minutes, and
+some run git with HOME set to a scratch folder. `pnpm check:do-code` runs them (`check.ts` says
+how).
 
 ## Where it came from
 
 The backend comes from bb-durable, which takes parts from durable-computer and from bb (MIT).
-`LICENSE` and `THIRD_PARTY_NOTICES.md` here are Do Code's own and cover what is carried.
+`LICENSE` and `THIRD_PARTY_NOTICES.md` here cover what is carried.
