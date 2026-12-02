@@ -1,5 +1,6 @@
 import type { AccessCredential, AccessPairing } from "@bb/sdk/browser";
 import { Button } from "@bb/shared-ui/button";
+import { Icon } from "@bb/shared-ui/icon";
 import { Pill } from "@bb/shared-ui/pill";
 import { Switch } from "@bb/shared-ui/switch";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -216,6 +217,29 @@ function CredentialRow({
   );
 }
 
+function SignInNote() {
+  return (
+    <div className="flex items-start gap-2 rounded-md border border-border bg-surface-recessed/50 px-3 py-2.5">
+      <Icon
+        name="Info"
+        className="mt-px size-3.5 shrink-0 text-muted-foreground"
+      />
+      <div className="min-w-0 space-y-1.5 text-xs leading-snug text-subtle-foreground">
+        <p>
+          Turn on Require sign-in before you open bb to other devices through
+          the Local network route, Tailscale or a proxy. This computer never has
+          to sign in.
+        </p>
+        <p>
+          While it&apos;s on, older mobile apps connect only through bb connect,
+          and plugins that call bb&apos;s API directly are refused until
+          they&apos;re updated.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export function DevicesSettingsSection() {
   const queryClient = useQueryClient();
   const now = useNow(60_000);
@@ -258,22 +282,15 @@ export function DevicesSettingsSection() {
 
   return (
     <>
-      <SettingsSection title="Sign-in">
+      <SettingsSection title="Sign-in" banner={<SignInNote />}>
         <SettingsRowList>
           <SettingsRow>
             <SettingsWithControl
               label="Require sign-in"
               description={
-                <>
-                  {checked
-                    ? "Other devices sign in once with a pairing code. This computer never has to."
-                    : "Anyone who can reach bb gets full access. Turn this on before you open bb to other devices through the Local network route, Tailscale or a proxy."}
-                  <span className="mt-1 block">
-                    While it&apos;s on, older mobile apps connect only through
-                    bb connect, and plugins that call bb&apos;s API directly are
-                    refused until they&apos;re updated.
-                  </span>
-                </>
+                checked
+                  ? "Other devices sign in once with a pairing code."
+                  : "Off: anyone who can reach bb gets full access."
               }
             >
               <Switch
