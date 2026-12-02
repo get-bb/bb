@@ -12,7 +12,8 @@
     "lint": "oxlint --deny-warnings",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present --filter '!./do-code/**' test",
-    "check:do-code": "node do-code/check.ts"
+    "check:do-code": "node do-code/check.ts",
+    "check:do-code-web": "node do-code/check-web.ts"
   },
   "devDependencies": {
     "oxfmt": "0.81.0",
