@@ -34,9 +34,12 @@ export function openCodeUsesSessionPermissions(
 
 export function bbOpenCodePermissionRules(
   permissionMode: "accept-edits" | "full",
+  agent: string | undefined,
 ): OpenCodePermissionRule[] {
   const effect = permissionMode === "full" ? "allow" : "ask";
-  return BB_MANAGED_ACTIONS.map((action) => ({
+  return BB_MANAGED_ACTIONS.filter(
+    (action) => action !== "edit" || agent !== "plan",
+  ).map((action) => ({
     action,
     resource: "*",
     effect: action === "edit" ? "allow" : effect,
@@ -46,11 +49,13 @@ export function bbOpenCodePermissionRules(
 export function mergeOpenCodePermissionRules(
   current: readonly OpenCodePermissionRule[],
   permissionMode: "accept-edits" | "full",
+  agent: string | undefined,
 ): OpenCodePermissionRule[] {
-  const managed = bbOpenCodePermissionRules(permissionMode);
+  const managed = bbOpenCodePermissionRules(permissionMode, agent);
   const isManaged = (rule: OpenCodePermissionRule): boolean =>
     rule.resource === "*" &&
-    BB_MANAGED_ACTIONS.some((action) => action === rule.action);
+    (BB_MANAGED_ACTIONS.some((action) => action === rule.action) ||
+      (agent === "plan" && rule.action === "edit" && rule.effect === "allow"));
   return [...managed, ...current.filter((rule) => !isManaged(rule))];
 }
 
@@ -63,6 +68,7 @@ export async function applyOpenCodeSessionPermissions(args: {
   env: NodeJS.ProcessEnv;
   sessionId: string;
   permissionMode: "accept-edits" | "full";
+  agent: string | undefined;
 }): Promise<void> {
   const sessionPath = `/api/session/${encodeURIComponent(args.sessionId)}`;
   if (args.agentArgs.at(-1) !== "acp") {
@@ -96,6 +102,7 @@ export async function applyOpenCodeSessionPermissions(args: {
   const permissions = mergeOpenCodePermissionRules(
     current,
     args.permissionMode,
+    args.agent,
   );
   if (isDeepStrictEqual(permissions, current)) {
     return;

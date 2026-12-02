@@ -186,7 +186,10 @@ const acceptNativeReasoning =
 const sessionOptionsConfig = process.env.FAKE_ACP_SESSION_OPTIONS === "1";
 const sessionOptionRejectedValue =
   process.env.FAKE_ACP_SESSION_OPTION_REJECTED_VALUE;
-let selectedApproach = "build";
+const selectedApproachPath = process.env.FAKE_ACP_SELECTED_APPROACH_FILE;
+let selectedApproach = selectedApproachPath
+  ? readFileSync(selectedApproachPath, "utf8")
+  : "build";
 let webSearchEnabled = false;
 const setConfigModelError = process.env.FAKE_ACP_SET_CONFIG_MODEL_ERROR === "1";
 const setConfigModelErrorValue =
@@ -1563,6 +1566,9 @@ async function handleMessage(message) {
           return;
         }
         selectedApproach = value;
+        if (selectedApproachPath) {
+          writeFileSync(selectedApproachPath, selectedApproach);
+        }
         send({ jsonrpc: "2.0", id: message.id, result: configState() });
         return;
       }
