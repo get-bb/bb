@@ -305,6 +305,35 @@ describe("generate-native-theme", () => {
     ]);
   });
 
+  it("resolves relative oklch() from a token with scaled lightness and a new alpha", () => {
+    const model = buildNativeThemeModel({
+      themeCss: `
+        :root, .light {
+          --canvas: #ffffff;
+          --ink: #4c4f69;
+          --dim: oklch(from var(--ink) l c h / 0.5);
+          --radius: 8px;
+        }
+        .dark {
+          --canvas: #1e1e2e;
+          --ink: #cdd6f4;
+          --dim: oklch(from var(--canvas) calc(l * 0.4) c h / 0.6);
+        }
+        @theme inline { --radius-sm: 4px; --radius-md: 6px; --radius-lg: 8px; --radius-xl: 12px; }
+      `,
+      mobileCss: MINIMAL_MOBILE_CSS,
+      paletteCss: emptyPalettes(),
+    });
+    const light = model.themes.get("default")?.light;
+    const dark = model.themes.get("default")?.dark;
+    expect(light?.dim).toBe("rgba(76, 79, 105, 0.5)");
+    expect(alpha(dark?.dim ?? "")).toBe(0.6);
+    expect(lightness(dark?.dim ?? "")).toBeCloseTo(
+      lightness("#1e1e2e") * 0.4,
+      2,
+    );
+  });
+
   it("layers the mobile @theme type ramp over the web's touch scale", () => {
     const model = buildNativeThemeModel({
       themeCss: `
