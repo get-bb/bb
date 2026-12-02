@@ -84,14 +84,14 @@ prior token valid for ten minutes. Agents should pipe API keys to
 `--api-key <key>` is an unsafe compatibility form that exposes the key in
 process arguments, shell history, and agent transcripts. OAuth quota refreshes
 on add, enable, or re-login of an enabled account and every five minutes while
-an account is idle (serialized per provider so multi-account pools do not burst
-the usage endpoint simultaneously). Before a request falls back to an account at
-or above the switch threshold, or is refused, the pool first rechecks OAuth
-accounts at or above the threshold whose blocking reset time is unknown, at most
-once every 30 seconds per account; accounts with a known future reset time
-rely on the background refresh and automatically re-enter routing once that
-reset passes. Use `bb pool account refresh <id>` to request an immediate refresh
-for one account.
+an account is idle. Usage checks for accounts of the same provider run one at a
+time, and a failed or rate-limited check backs off from 30 seconds up to five
+minutes (longer when the provider's `Retry-After` asks for it). Before a request
+falls back to an account at or above the switch threshold, or is refused, the
+pool first refreshes the OAuth accounts at or above the threshold for that
+request, at most once every 30 seconds per account, so a plan upgrade or an
+early reset takes effect on the next turn. Use `bb pool account refresh <id>` to
+request an immediate refresh for one account.
 For an OAuth account in error, `refresh` also forces a new token with the stored
 refresh token and clears the error when that succeeds, so a spurious error does
 not require logging in again.
@@ -156,8 +156,8 @@ fallback when Anthropic reports extra usage enabled with remaining allowance,
 or an allowed overage response header. Accounts the provider still accepts are
 preferred, including for conversations pinned to an extra-usage fallback; those
 conversations return to subscription quota when it recovers. Before using
-extra usage, the pool rechecks OAuth accounts at or above the switch threshold
-whose blocking reset time is unknown (at most every 30 seconds).
+extra usage, the pool rechecks OAuth accounts at or above the switch threshold (at
+most every 30 seconds).
 Disabled, spent, or unobserved extra usage does not override subscription limits.
 This does not enable extra usage or change spending limits on Claude.
 `account list` and `status` show an Extra usage column; JSON and the corresponding

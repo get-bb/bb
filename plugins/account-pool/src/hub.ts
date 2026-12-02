@@ -28,7 +28,6 @@ import {
   accountStatus,
   blockingResetAt,
   hasExtraUsage,
-  hasUnknownPastThresholdReset,
   isPastThreshold,
   isQuotaExhausted,
   isUsageRestricted,
@@ -376,7 +375,7 @@ export class AccountPoolHub {
     attempted: ReadonlySet<string>,
     family: ModelFamily,
     signal?: AbortSignal,
-  ): Promise<boolean> {
+  ): Promise<void> {
     const now = this.options.now();
     const threshold = this.options.getSettings().switchThreshold;
     const accounts = (await this.options.accounts.list()).filter((account) => {
@@ -389,18 +388,15 @@ export class AccountPoolHub {
         return false;
       const quota = this.options.quotas.get(account.id);
       return (
-        quota.error === null &&
-        hasUnknownPastThresholdReset(quota, family, threshold, now)
+        quota.error === null && isPastThreshold(quota, family, threshold, now)
       );
     });
-    if (accounts.length === 0) return false;
     await this.refreshAccountsSequentiallyByProvider(
       accounts,
       EXHAUSTED_USAGE_REFRESH_INTERVAL_MS,
       false,
       signal,
     );
-    return true;
   }
 
   private recordUsageFailure(
@@ -608,11 +604,11 @@ export class AccountPoolHub {
             ))
         ) {
           usageRefreshed = true;
-          const refreshed = await abortable(
+          await abortable(
             this.refreshExhaustedUsage(candidateIds, attempted, family, signal),
             signal,
           );
-          if (refreshed) continue;
+          continue;
         }
         if (selected === null) break;
         let pacing: PacingFlight | null = null;

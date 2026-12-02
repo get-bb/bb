@@ -7132,9 +7132,7 @@ describe("sequential pool recovery", () => {
     });
     expect(await send()).toBe(200);
     includedPercent = 10;
-    await host.harness.behavior.callRpc("account.refreshUsage", {
-      accountId: second.id,
-    });
+    now += 30000;
     expect(await send()).toBe(200);
     expect(calls).toEqual([
       "Bearer included",
@@ -7326,9 +7324,7 @@ describe("sequential pool recovery", () => {
       await send("pinned");
       await send("new-paid");
       secondPercent = 10;
-      await fixture.host.harness.behavior.callRpc("account.refreshUsage", {
-        accountId: second.id,
-      });
+      now += 30_000;
       await send("new-paid");
       await send("new-included");
       firstPercent = 0;
@@ -7411,7 +7407,7 @@ describe("sequential pool recovery", () => {
     expect(upstreamCalls).toBe(3);
   });
 
-  it("refreshes exhausted usage with unknown reset time before refusing a request, at most every 30 seconds per account", async () => {
+  it("refreshes exhausted usage before refusing a request, at most every 30 seconds per account", async () => {
     let now = Date.now();
     let usagePercent = 100;
     const calls: string[] = [];
@@ -7421,8 +7417,7 @@ describe("sequential pool recovery", () => {
       options: {
         now: () => now,
         usageUrl: "https://upstream.example/usage",
-        claudeLogin: async () =>
-          claudeCredentials({ expiresAt: now + 30 * 86_400_000 }),
+        claudeLogin: async () => claudeCredentials(),
         fetch: async (input) => {
           const url = new URL(String(input));
           calls.push(url.pathname);
@@ -7430,7 +7425,7 @@ describe("sequential pool recovery", () => {
             return Response.json({
               seven_day: {
                 utilization: usagePercent,
-                resets_at: null,
+                resets_at: String(Math.floor(now / 1_000) + 3 * 86_400),
               },
             });
           return Response.json({});
@@ -7458,53 +7453,6 @@ describe("sequential pool recovery", () => {
     expect(calls).toEqual(["/usage", "/usage", "/usage", "/v1/messages"]);
   });
 
-  it("skips 30-second exhausted-usage rechecks while a blocking reset time is in the future and recovers at reset", async () => {
-    let now = Date.now();
-    const resetAtSeconds = Math.floor(now / 1_000) + 3_600;
-    const calls: string[] = [];
-    const fixture = await createFixture({
-      upstreamUrl: "https://upstream.example",
-      source: "oauth",
-      options: {
-        now: () => now,
-        usageUrl: "https://upstream.example/usage",
-        claudeLogin: async () =>
-          claudeCredentials({ expiresAt: now + 30 * 86_400_000 }),
-        fetch: async (input) => {
-          const url = new URL(String(input));
-          calls.push(url.pathname);
-          if (url.pathname === "/usage")
-            return Response.json({
-              five_hour: {
-                utilization: 100,
-                resets_at: String(resetAtSeconds),
-              },
-            });
-          return Response.json({});
-        },
-      },
-    });
-    const send = async () => {
-      const response = await fixture.host.harness.behavior.fetchHttp(
-        "POST",
-        "/v1/messages",
-        { headers: authHeaders(fixture.key), body },
-      );
-      await response.text();
-      return response.status;
-    };
-    expect(calls).toEqual(["/usage"]);
-    expect(await send()).toBe(429);
-    now += 30_000;
-    expect(await send()).toBe(429);
-    now += 30_000;
-    expect(await send()).toBe(429);
-    expect(calls).toEqual(["/usage"]);
-    now = resetAtSeconds * 1_000;
-    expect(await send()).toBe(200);
-    expect(calls).toEqual(["/usage", "/v1/messages"]);
-  });
-
   it("lets concurrent requests share an exhausted-usage recheck", async () => {
     let now = Date.now();
     let usagePercent = 100;
@@ -7519,8 +7467,7 @@ describe("sequential pool recovery", () => {
       options: {
         now: () => now,
         usageUrl: "https://upstream.example/usage",
-        claudeLogin: async () =>
-          claudeCredentials({ expiresAt: now + 30 * 86_400_000 }),
+        claudeLogin: async () => claudeCredentials(),
         fetch: async (input) => {
           const url = new URL(String(input));
           calls.push(url.pathname);
@@ -7529,7 +7476,7 @@ describe("sequential pool recovery", () => {
             return Response.json({
               seven_day: {
                 utilization: usagePercent,
-                resets_at: null,
+                resets_at: String(Math.floor(now / 1_000) + 3 * 86_400),
               },
             });
           }

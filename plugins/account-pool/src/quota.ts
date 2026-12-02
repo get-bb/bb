@@ -237,22 +237,6 @@ export function isPastThreshold(
   );
 }
 
-export function hasUnknownPastThresholdReset(
-  quota: AccountQuota,
-  family: ModelFamily | null,
-  threshold: number,
-  now: number,
-): boolean {
-  const pastThreshold = quotaWindows(quota, family).filter((window) =>
-    isWindowPastThreshold(window, threshold, now),
-  );
-  if (pastThreshold.some((window) => window.resetAt !== null)) return false;
-  if (isUsageRestricted(quota, now)) {
-    return (quota.usageRestriction?.resetAt ?? null) === null;
-  }
-  return pastThreshold.length > 0;
-}
-
 export function isUsageRestricted(
   quota: AccountQuota | AccountSummary,
   now: number,
