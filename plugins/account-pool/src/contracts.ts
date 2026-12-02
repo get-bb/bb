@@ -4,7 +4,7 @@ export const DEFAULT_ACCOUNT_POOL_CONFIG = {
   anthropicUpstreamBaseUrl: "https://api.anthropic.com",
   codexUpstreamBaseUrl: "https://chatgpt.com/backend-api/codex",
   switchThreshold: 0.98,
-  accountSelection: "list-order" as const,
+  accountSelection: "stay" as const,
   parentMode: "proxy" as const,
 };
 
@@ -25,10 +25,10 @@ const switchThresholdSchema = z
 export const parentModeSchema = z.enum(["proxy", "isolate"]);
 
 export const accountSelectionSchema = z.enum([
-  "list-order",
-  "first-available",
-  "balanced",
-  "earliest-reset",
+  "stay",
+  "first",
+  "spread",
+  "expiring-first",
 ]);
 export type AccountSelection = z.infer<typeof accountSelectionSchema>;
 

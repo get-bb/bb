@@ -849,22 +849,22 @@ function DialogFrame({
 }
 
 const ACCOUNT_SELECTION_TITLES: Record<AccountSelection, string> = {
-  "list-order": "List order",
-  "first-available": "First available",
-  balanced: "Balanced",
-  "earliest-reset": "Earliest reset first",
+  stay: "Stay until limit",
+  first: "Back to first",
+  spread: "Spread load",
+  "expiring-first": "Expiring quota first",
 };
 
 function accountSelectionDescription(order: AccountSelection): string {
   switch (order) {
-    case "list-order":
-      return "Work down the account list. New conversations stay on the current account until it nears a limit or fails, and don't move back when earlier accounts recover.";
-    case "first-available":
-      return "New conversations go to the highest account in the list that isn't near a limit, so the pool returns to your first account as soon as it recovers.";
-    case "balanced":
-      return "New conversations go to the account with the fewest ongoing conversations, then the one with the most weekly quota left for the time until its reset.";
-    case "earliest-reset":
-      return "Prefer the account whose weekly limit resets soonest, so quota that would reset unused gets spent first. Accounts with no known reset go last.";
+    case "stay":
+      return "Keep using the current account until it nears a limit or fails, then move down the list. Earlier accounts aren't used again when they recover.";
+    case "first":
+      return "Always start on the highest account in the list that has room, so the pool returns to it as soon as it recovers.";
+    case "spread":
+      return "Start on the account with the fewest active conversations, then the one with the most weekly quota to spare.";
+    case "expiring-first":
+      return "Start on the account whose weekly quota resets soonest, so it gets used before it's lost. Accounts with no known reset go last.";
   }
 }
 

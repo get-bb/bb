@@ -471,7 +471,7 @@ describe("Account Pool config schema", () => {
       anthropicUpstreamBaseUrl: "https://api.anthropic.com",
       codexUpstreamBaseUrl: "https://chatgpt.com/backend-api/codex",
       switchThreshold: 0.98,
-      accountSelection: "list-order",
+      accountSelection: "stay",
       parentMode: "proxy",
     });
     expect(
@@ -572,7 +572,7 @@ describe("Account Pool plugin", () => {
       anthropicUpstreamBaseUrl: "http://127.0.0.1:9000",
       codexUpstreamBaseUrl: "https://chatgpt.com/backend-api/codex",
       switchThreshold: 0.75,
-      accountSelection: "list-order",
+      accountSelection: "stay",
       parentMode: "proxy",
     });
     expect(
@@ -2668,7 +2668,7 @@ describe("Account Pool plugin", () => {
     expect(await activeIds()).toEqual([second.id]);
   });
 
-  it("sends new conversations to the account whose weekly window resets soonest with earliest-reset order", async () => {
+  it("sends new conversations to the account whose weekly window resets soonest with accountSelection expiring-first", async () => {
     const nowSeconds = Math.floor(Date.now() / 1000);
     const resetDays: Record<string, number> = {
       "sk-one": 3,
@@ -2714,7 +2714,7 @@ describe("Account Pool plugin", () => {
     expect(keys).toEqual(["sk-one", "sk-two", "sk-three", "sk-three"]);
     utilization["sk-two"] = 0.4;
     await fixture.host.harness.behavior.callRpc("config.set", {
-      accountSelection: "earliest-reset",
+      accountSelection: "expiring-first",
     });
     await send();
     await send();
@@ -2726,7 +2726,7 @@ describe("Account Pool plugin", () => {
     expect(active).toEqual(["sk-two"]);
   });
 
-  it("returns new conversations to the first account once it recovers with first-available order", async () => {
+  it("returns new conversations to the first account once it recovers with accountSelection first", async () => {
     let outage = false;
     const keys: string[] = [];
     const upstream = await startUpstream(async (request, response) => {
@@ -2763,7 +2763,7 @@ describe("Account Pool plugin", () => {
     await send();
     expect(keys).toEqual(["sk-one", "sk-two", "sk-two"]);
     await fixture.host.harness.behavior.callRpc("config.set", {
-      accountSelection: "first-available",
+      accountSelection: "first",
     });
     await send();
     await send();
@@ -2775,7 +2775,7 @@ describe("Account Pool plugin", () => {
     expect(active).toEqual([fixture.account.id]);
   });
 
-  it("spreads new conversations by conversation count, then weekly pace, with balanced order", async () => {
+  it("spreads new conversations by conversation count, then weekly pace, with accountSelection spread", async () => {
     const nowSeconds = Math.floor(Date.now() / 1000);
     const utilization: Record<string, number> = {
       "sk-one": 0.9,
@@ -2810,7 +2810,7 @@ describe("Account Pool plugin", () => {
     await addApiAccount(fixture, "sk-two");
     await addApiAccount(fixture, "sk-three");
     await fixture.host.harness.behavior.callRpc("config.set", {
-      accountSelection: "balanced",
+      accountSelection: "spread",
     });
     const send = async (session: string | null) => {
       const response = await fixture.host.harness.behavior.fetchHttp(

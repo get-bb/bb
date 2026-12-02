@@ -125,16 +125,16 @@ account once; longer holds return Retry-After for pinned conversations while new
 conversations can advance. A model-family limit detours only requests for that
 family without moving the session's main pin or the provider cursor.
 
-`accountSelection` (default `list-order`; settings: **Account selection**)
+`accountSelection` (default `stay`; settings: **Account selection**)
 can replace that rotation for new conversations and failovers:
 
-- `first-available` picks the first eligible account in priority order, so new
+- `first` picks the first eligible account in priority order, so new
   conversations return to an earlier account as soon as it is back below the
   switch threshold.
-- `balanced` picks the eligible account with the fewest conversations used in
+- `spread` picks the eligible account with the fewest conversations used in
   the last hour, then the most weekly quota left relative to the time until
   that window resets (an account with no weekly reading counts as on pace).
-- `earliest-reset` picks the eligible account whose longest limit window (the
+- `expiring-first` picks the eligible account whose longest limit window (the
   weekly window for Claude and Codex) resets soonest, so quota about to expire
   is spent first. Accounts with no known or an already passed reset sort last.
 

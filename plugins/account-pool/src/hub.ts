@@ -967,7 +967,7 @@ export class AccountPoolHub {
     const now = this.options.now();
     const { switchThreshold: threshold, accountSelection } =
       this.options.getSettings();
-    const reorders = accountSelection !== "list-order";
+    const reorders = accountSelection !== "stay";
     const available = accounts
       .filter((account) => account.provider === provider && account.enabled)
       .map((account) => ({
@@ -1040,7 +1040,7 @@ export class AccountPoolHub {
       (account) => account.id === anchorId,
     );
     const conversations = new Map<string, number>();
-    if (accountSelection === "balanced") {
+    if (accountSelection === "spread") {
       for (const live of this.affinityBindings.values()) {
         if (now - live.lastUsedAt >= AFFINITY_IDLE_TTL_MS) continue;
         conversations.set(
@@ -1051,9 +1051,9 @@ export class AccountPoolHub {
     }
     const orderKey = (account: Account): number[] => {
       const quota = this.options.quotas.get(account.id);
-      if (accountSelection === "earliest-reset")
+      if (accountSelection === "expiring-first")
         return [longestWindowResetAt(quota, now) ?? Number.POSITIVE_INFINITY];
-      if (accountSelection === "balanced")
+      if (accountSelection === "spread")
         return [
           conversations.get(account.id) ?? 0,
           -longestWindowPace(quota, now),
