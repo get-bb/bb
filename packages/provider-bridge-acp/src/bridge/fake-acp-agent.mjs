@@ -213,6 +213,7 @@ const authMethods = (process.env.FAKE_ACP_AUTH_METHODS ?? "")
 const authOptional = process.env.FAKE_ACP_AUTH_OPTIONAL === "1";
 const terminalAuthArgs = process.env.FAKE_ACP_TERMINAL_AUTH_ARGS;
 const sessionNewError = process.env.FAKE_ACP_SESSION_NEW_ERROR;
+const sessionNewErrorOnArg = process.env.FAKE_ACP_SESSION_NEW_ERROR_ON_ARG;
 const exitOnSessionNew = process.env.FAKE_ACP_EXIT_ON_SESSION_NEW;
 const sessionNewDelayMs = Number(
   process.env.FAKE_ACP_SESSION_NEW_DELAY_MS ?? "0",
@@ -1121,6 +1122,12 @@ async function handlePrompt(message) {
         }),
       ),
     );
+  } else if (text.includes("echo-env:")) {
+    const names = text.split("echo-env:")[1].trim().split(",").filter(Boolean);
+    const values = Object.fromEntries(
+      names.map((name) => [name, process.env[name] ?? null]),
+    );
+    notifyUpdate(messageChunk(`env:${JSON.stringify(values)}`));
   } else if (text.includes("echo-argv")) {
     // Lets bridge tests assert the launch args (e.g. the --model pin).
     notifyUpdate(messageChunk(`argv:${process.argv.slice(2).join(" ")}`));
@@ -1276,7 +1283,11 @@ async function handleMessage(message) {
       if (exitOnSessionNew !== undefined) {
         process.exit(Number(exitOnSessionNew));
       }
-      if (sessionNewError !== undefined) {
+      if (
+        sessionNewError !== undefined &&
+        (sessionNewErrorOnArg === undefined ||
+          process.argv.includes(sessionNewErrorOnArg))
+      ) {
         send({
           jsonrpc: "2.0",
           id: message.id,

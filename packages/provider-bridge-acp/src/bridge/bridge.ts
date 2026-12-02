@@ -209,6 +209,7 @@ interface AcpPendingTurnInput {
   input: PromptInput[];
   requestId: AcpBridgeRequestId | null;
   options: BridgeExecutionOptions;
+  preserveActiveEnv?: boolean;
 }
 
 interface AcpNativeConfigState {
@@ -3456,7 +3457,11 @@ function runTurn(
       session.cancelRequested = false;
       try {
         const previousSession = session;
-        const reconciled = reconcileExecutionSettings(session, pending.options);
+        const reconciled = reconcileExecutionSettings(
+          session,
+          pending.options,
+          pending.preserveActiveEnv,
+        );
         session = reconciled instanceof Promise ? await reconciled : reconciled;
         if (session.stopping) {
           dropTurnInput(pending, "ACP session is stopping");
@@ -3571,13 +3576,14 @@ function runTurn(
 function reconcileExecutionSettings(
   session: AcpThreadSession,
   options: BridgeExecutionOptions,
+  preserveActiveEnv = false,
 ): AcpThreadSession | Promise<AcpThreadSession> {
   if (options.permissionMode === "auto") {
     throw new Error('ACP does not support permission mode "auto".');
   }
   const launchSpec = decodeLaunchSpec(options.providerOptions);
   const envVars =
-    Object.keys(options.envVars ?? {}).length > 0
+    !preserveActiveEnv && Object.keys(options.envVars ?? {}).length > 0
       ? {
           ...(launchSpec?.env ?? {}),
           ...options.envVars,
@@ -4473,6 +4479,7 @@ async function handleRequest(
             input: params.input,
             requestId: null,
             options: params.options,
+            preserveActiveEnv: true,
           },
           true,
         );
@@ -4490,6 +4497,7 @@ async function handleRequest(
         input: params.input,
         requestId: null,
         options: params.options,
+        preserveActiveEnv: true,
       });
       requestSteerCancel(session);
       sendResult(request.id, { threadId: params.threadId });
