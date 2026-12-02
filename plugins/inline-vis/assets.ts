@@ -2,6 +2,7 @@ import path from "node:path";
 
 export const MAX_INLINED_ASSET_BYTES = 16 * 1024 * 1024;
 export const MAX_INLINED_ASSETS = 256;
+export const ASSET_READ_AHEAD = 6;
 const MAX_STYLESHEET_DEPTH = 4;
 
 export interface LocalAsset {
@@ -273,14 +274,60 @@ class AssetInliner {
   }
 }
 
+function readingAhead(
+  read: ReadLocalAsset,
+  order: readonly string[],
+): ReadLocalAsset {
+  const started = new Map<string, Promise<LocalAsset | null>>();
+  let cursor = 0;
+  const start = (file: string) => {
+    if (!started.has(file)) {
+      started.set(
+        file,
+        read(file).catch(() => null),
+      );
+    }
+  };
+  return (file) => {
+    const position = order.indexOf(file, cursor);
+    if (position >= 0) {
+      cursor = position + 1;
+      for (const next of order.slice(cursor, cursor + ASSET_READ_AHEAD)) {
+        start(next);
+      }
+    }
+    const result = started.get(file) ?? read(file).catch(() => null);
+    started.delete(file);
+    return result;
+  };
+}
+
 export async function inlineLocalAssets(
   html: string,
   options: { file: string; read: ReadLocalAsset; maxBytes?: number },
 ): Promise<string> {
-  const inliner = new AssetInliner(
-    options.read,
-    options.maxBytes ?? MAX_INLINED_ASSET_BYTES,
+  const maxBytes = options.maxBytes ?? MAX_INLINED_ASSET_BYTES;
+  const order: string[] = [];
+  await rewriteMarkup(
+    html,
+    options.file,
+    new AssetInliner(async (file) => {
+      order.push(file);
+      return null;
+    }, maxBytes),
   );
+  return rewriteMarkup(
+    html,
+    options.file,
+    new AssetInliner(readingAhead(options.read, order), maxBytes),
+  );
+}
+
+async function rewriteMarkup(
+  html: string,
+  file: string,
+  inliner: AssetInliner,
+): Promise<string> {
   const markup = new RegExp(MARKUP.source, "g");
   let output = "";
   let at = 0;
@@ -292,7 +339,7 @@ export async function inlineLocalAssets(
     const end = start + match[0].length;
     output +=
       html.slice(at, start) +
-      `<${name}${await inliner.tag(element, match[2] ?? "", options.file)}>`;
+      `<${name}${await inliner.tag(element, match[2] ?? "", file)}>`;
     at = end;
     if (element === "plaintext") break;
     if (!RAW_TEXT_ELEMENTS.has(element)) continue;
@@ -300,9 +347,7 @@ export async function inlineLocalAssets(
     const contentEnd = close ? end + close.index : html.length;
     const content = html.slice(end, contentEnd);
     output +=
-      element === "style"
-        ? await inliner.css(content, options.file, 0)
-        : content;
+      element === "style" ? await inliner.css(content, file, 0) : content;
     at = contentEnd;
     markup.lastIndex = contentEnd;
   }

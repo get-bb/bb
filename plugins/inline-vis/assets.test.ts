@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inlineLocalAssets, type LocalAsset } from "./assets";
+import { ASSET_READ_AHEAD, inlineLocalAssets, type LocalAsset } from "./assets";
 
 const PNG: LocalAsset = { bytes: Buffer.from("png"), mimeType: "image/png" };
 const PNG_URL = `data:image/png;base64,${Buffer.from("png").toString("base64")}`;
@@ -153,5 +153,39 @@ describe("inlineLocalAssets", () => {
       /^<link href="data:text\/css;[^"]+" rel="stylesheet">$/,
     );
     expect(files.reads.length).toBeLessThanOrEqual(6);
+  });
+
+  it("overlaps reads up to the read-ahead window and spends the budget in page order", async () => {
+    let inFlight = 0;
+    let peak = 0;
+    const html = Array.from(
+      { length: 20 },
+      (_, index) => `<img src="${index}.png">`,
+    ).join("");
+
+    const output = await inlineLocalAssets(html, {
+      file: "index.html",
+      read: async (file) => {
+        inFlight += 1;
+        peak = Math.max(peak, inFlight);
+        await new Promise((resolve) =>
+          setTimeout(resolve, file === "0.png" ? 20 : 1),
+        );
+        inFlight -= 1;
+        return PNG;
+      },
+      maxBytes: PNG.bytes.length * 3,
+    });
+
+    expect(peak).toBe(ASSET_READ_AHEAD + 1);
+    expect(output).toBe(
+      [
+        ...Array.from({ length: 3 }, () => `<img src="${PNG_URL}">`),
+        ...Array.from(
+          { length: 17 },
+          (_, index) => `<img src="${index + 3}.png">`,
+        ),
+      ].join(""),
+    );
   });
 });
