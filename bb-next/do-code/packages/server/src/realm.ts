@@ -64,8 +64,6 @@ export type RealmOptions = {
   person?(userId: string): Promise<{ id: string; name: string } | undefined>
   /** Called when a plugin's agent extension is added or replaced. */
   extended?(extension: Extension): void
-  /** Called when a plugin that added to the agent is unloaded while the place runs. */
-  unextended?(extension: Extension): void
   /**
    * Who the agent of this thread acts for. What a plugin adds to the agent runs as this caller:
    * its tools, its hooks and its prompt sections. Without it they would run as whoever's request
@@ -89,18 +87,8 @@ export type RealmHost = {
   call<O extends Op>(caller: Caller, op: O, input: In<O>, signal?: AbortSignal): Promise<Out<O>>
   /** What plugins add to an agent, one extension per plugin, in the order plugins were loaded. */
   extensions(): Extension[]
-  /** Every plugin loaded here, by what kind of thing it is to the people who switch plugins. */
+  /** Every plugin loaded here: part of the core, or a feature beside it. */
   sources(): ThreadTool["source"][]
-  /**
-   * Load one more plugin into this place while it runs, and start it: a plugin that arrived
-   * after the place was loaded, such as one a repository carries. It stands where what a
-   * workspace installed stands, after the built-in guards.
-   */
-  load(definition: PluginDefinition): Promise<void>
-  /** Unload a plugin loaded with `load`, undoing everything it registered. */
-  unload(pluginId: string): Promise<void>
-  /** The plugins loaded with `load`, by id. */
-  loaded(): string[]
   /** Whether work that nobody is waiting for is still going: a listener's, or a plugin's own. */
   busy(): boolean
   readonly wakes: readonly Wake[]
@@ -154,8 +142,6 @@ export function createRealm(options: RealmOptions): RealmHost {
   const stops: { plugin: string; stop: Stop }[] = []
   const scopes: PluginScope[] = []
   const scopeOf = new Map<string, PluginScope>()
-  /** Plugins that arrived while the place was running. */
-  const late = new Set<string>()
   let started = false
 
   const begin = async (plugin: string, start: () => MaybePromise<void | Stop>) => {
@@ -227,12 +213,7 @@ export function createRealm(options: RealmOptions): RealmHost {
   const load = async (definition: PluginDefinition) => {
     const id = definition.manifest.id
     sources.set(id, {
-      kind:
-        definition.tier === "installed"
-          ? "installed"
-          : definition.manifest.core === true
-            ? "builtin"
-            : "plugin",
+      kind: definition.manifest.core === true ? "builtin" : "plugin",
       id,
       name: definition.manifest.name ?? id,
     })
@@ -287,11 +268,6 @@ export function createRealm(options: RealmOptions): RealmHost {
       env: options.env ?? {},
       computers: options.computers ?? null,
       actor: options.actor ?? null,
-      plugins: {
-        load: (other) => host.load(other),
-        unload: (other) => host.unload(other),
-        loaded: () => host.loaded(),
-      },
     }
     await (definition.server as (bb: TrustedServerApi) => void | Promise<void>)(bb)
   }
@@ -315,37 +291,6 @@ export function createRealm(options: RealmOptions): RealmHost {
       await between?.()
       for (const { plugin, start } of starts.splice(0)) await begin(plugin, start)
     },
-    async load(definition) {
-      const id = definition.manifest.id
-      if (scopeOf.has(id)) throw new Error(`A plugin called "${id}" is already loaded`)
-      late.add(id)
-      // Never a guard: what arrives late stands with what a workspace installed.
-      await load({ ...definition, tier: "installed" })
-      for (const { plugin, start } of starts.splice(0)) await begin(plugin, start)
-    },
-    async unload(id) {
-      if (!late.delete(id)) return
-      for (const entry of stops.filter((one) => one.plugin === id).reverse()) {
-        stops.splice(stops.indexOf(entry), 1)
-        await Promise.resolve(entry.stop()).catch(() => undefined)
-      }
-      for (let index = wakes.length - 1; index >= 0; index--) {
-        if (wakes[index]!.plugin === id) wakes.splice(index, 1)
-      }
-      const extension = extensions.get(id)
-      if (extension !== undefined) {
-        extensions.delete(id)
-        options.unextended?.(extension)
-      }
-      sources.delete(id)
-      const scope = scopeOf.get(id)
-      scopeOf.delete(id)
-      if (scope !== undefined) {
-        scopes.splice(scopes.indexOf(scope), 1)
-        scope.dispose()
-      }
-    },
-    loaded: () => [...late],
     sources: () => [...sources.values()],
     busy: () => working.size > 0,
     async dispose() {

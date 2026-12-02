@@ -10,17 +10,13 @@ import {
   doorInput,
   event,
   fail,
-  grantsModels,
-  grantsModelTier,
   live,
   op,
   OpError,
   opRequest,
-  parseManifest,
   slot,
   SYSTEM_CALLER,
   Type,
-  widened,
 } from "../src/index.ts"
 
 const Note = Type.Object({ id: Type.String(), text: Type.String() })
@@ -126,8 +122,8 @@ describe("the kernel", () => {
       seen.push(`impl via ${caller.via.join(">")}`)
       return { id: "1", text }
     })
-    kernel.scope("shout", "installed").on(notes.create, (input, next) => {
-      seen.push("installed")
+    kernel.scope("shout", "product").on(notes.create, (input, next) => {
+      seen.push("product")
       return next({ text: input.text.toUpperCase() })
     })
     kernel
@@ -138,9 +134,9 @@ describe("the kernel", () => {
         return next()
       })
       .failClosed()
-    const other = kernel.scope("other", "installed")
+    const other = kernel.scope("other", "product")
     expect(await other.call(notes.create, { text: "hi" })).toEqual({ id: "1", text: "HI" })
-    expect(seen).toEqual(["policy", "installed", "impl via other"])
+    expect(seen).toEqual(["policy", "product", "impl via other"])
     await expect(kernel.call(notes.create, { text: "secret" })).rejects.toMatchObject({
       code: "denied",
       plugin: "guard",
@@ -152,7 +148,7 @@ describe("the kernel", () => {
   it("lets a failing hook through unless it fails closed, and stops one that overruns", async () => {
     const { kernel, warnings } = setup()
     kernel.scope("notes", "product").implement(notes.create, ({ text }) => ({ id: "1", text }))
-    const flaky = kernel.scope("flaky", "installed")
+    const flaky = kernel.scope("flaky", "product")
     flaky.on(notes.create, () => {
       throw new Error("boom")
     })
@@ -200,7 +196,7 @@ describe("the kernel", () => {
     const { kernel } = setup(member, { changed: (name) => changed.push(name) })
     const heard: unknown[] = []
     const a = kernel.scope("a", "product")
-    const b = kernel.scope("b", "installed")
+    const b = kernel.scope("b", "product")
     a.on(notes.created, (payload) => heard.push(payload))
     b.emit(notes.created, { note: { id: "1", text: "t" } })
     expect(heard).toEqual([{ note: { id: "1", text: "t" } }])
@@ -256,33 +252,7 @@ describe("the HTTP door", () => {
   })
 })
 
-describe("a manifest", () => {
-  it("says what a newer version asks for that an older one did not", () => {
-    expect(
-      widened(
-        { egress: ["api.linear.app"], threads: "read" },
-        { egress: ["api.linear.app", "*"], threads: "read", computer: "exec", models: true },
-      ),
-    ).toEqual(["computer: exec", "models", "egress: *"])
-    expect(widened({ threads: "write" }, { threads: "read" })).toEqual([])
-  })
-
-  it("grants models by tier, and says which tiers a newer version adds", () => {
-    expect(
-      parseManifest({ id: "cc", permissions: { models: ["decide", "small"] } }).permissions,
-    ).toEqual({ models: ["decide", "small"] })
-    expect(() => parseManifest({ id: "cc", permissions: { models: ["huge"] } })).toThrow()
-    expect(grantsModelTier({ models: ["decide"] }, "decide")).toBe(true)
-    expect(grantsModelTier({ models: ["decide"] }, "small")).toBe(false)
-    expect(grantsModelTier({ models: true }, "large")).toBe(true)
-    expect(grantsModels({ models: [] })).toBe(false)
-    expect(widened({ models: ["decide"] }, { models: ["decide", "small"] })).toEqual([
-      "models: small",
-    ])
-    expect(widened({ models: ["decide"] }, { models: true })).toEqual(["models"])
-    expect(widened({ models: true }, { models: ["decide"] })).toEqual([])
-  })
-
+describe("an error", () => {
   it("wraps errors in the shape the kernel throws", () => {
     expect(new OpError("conflict", "x").code).toBe("conflict")
   })

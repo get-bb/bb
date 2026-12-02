@@ -1,7 +1,6 @@
 import { definePlugin, doc, fail, type ServerApi, threadHost } from "@do-code/plugin"
 import { defineTool, section, Type } from "@do-code/plugin/agent"
 import type { ThreadPanel } from "@do-code/protocol"
-import { extensions } from "../extensions/contract.ts"
 import {
   MAX_PAGE_BYTES,
   MAX_PAGE_TITLE,
@@ -62,9 +61,8 @@ export const pagesPlugin = definePlugin({
     name: "Pages",
     description: "Pages the agent writes: a visual in the timeline, a panel beside the thread.",
     core: true,
-    permissions: { agent: ["tools", "sections"] },
   },
-  contracts: [visuals, panels, extensions],
+  contracts: [visuals, panels],
   server(bb: ServerApi) {
     const thread = bb.thread
     if (bb.realm !== "thread" || thread === null) return
@@ -128,20 +126,6 @@ export const pagesPlugin = definePlugin({
     bb.implement(panels.close, async ({ panelId }) => {
       if (!(await close(panelId))) fail("not_found", "There is no such panel beside this thread")
       return { ok: true as const }
-    })
-
-    bb.implement(panels.keep, async ({ panelId }) => {
-      const panel = (await pinned.get()).panels.find((one) => one.id === panelId)
-      if (panel === undefined) return fail("not_found", "There is no such panel beside this thread")
-      const { html } = await thread.doc(panelDoc(panelId)).get()
-      // Whoever asked is the one it is installed for: the call goes on as them, and it is
-      // refused for anyone but a person. What is kept is the page as it is now.
-      return bb.call(extensions.keepPage, {
-        threadId,
-        name: panel.id,
-        title: panel.title.slice(0, 100),
-        html,
-      })
     })
 
     const text = (value: string) => ({ output: [{ type: "text" as const, text: value }] })

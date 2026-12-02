@@ -44,9 +44,10 @@ export type OAuthDeps = {
   user(request: Request): Promise<SessionUser | undefined>
   /** The workspaces a person may let an agent into: their own first, then their teams. */
   workspaces(user: SessionUser): Promise<{ id: string; name: string }[]>
-  /** One of the mcp plugin's operations, as the gateway. Undefined when it is not installed. */
+  /** One of the mcp plugin's operations, as the gateway. */
   call(name: string, input: Record<string, unknown>): Promise<unknown>
-  installed(): Promise<boolean>
+  /** Whether the deployment has the mcp plugin. */
+  present(): Promise<boolean>
 }
 
 const json = (value: unknown, status = 200, headers: Record<string, string> = {}) =>
@@ -589,7 +590,7 @@ export function createOAuth(deps: OAuthDeps) {
   const serve = async (request: Request, url: URL): Promise<Response> => {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS })
     const { pathname } = url
-    if (!(await deps.installed())) return json({ error: "This deployment has no MCP server" }, 404)
+    if (!(await deps.present())) return json({ error: "This deployment has no MCP server" }, 404)
     if (pathname.startsWith(PROTECTED_RESOURCE)) return json(protectedResource(request))
     if (pathname === AUTHORIZATION_SERVER || pathname === "/.well-known/openid-configuration") {
       return json(authorizationServer(request))

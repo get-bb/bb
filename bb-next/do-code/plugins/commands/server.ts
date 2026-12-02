@@ -299,7 +299,6 @@ export const commandsPlugin = definePlugin({
       "Commands the agent leaves running in the background, and word in the thread when one ends.",
     core: true,
     requires: ["machines", "resources"],
-    permissions: { agent: ["tools", "sections"], computer: "exec" },
   },
   contracts: [commands],
   server(bb: TrustedServerApi) {

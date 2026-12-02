@@ -182,10 +182,6 @@ describe("remote: API tokens and webhooks", () => {
   it("lets a token act as a member only, and shows it its one workspace", async () => {
     // Sawyer owns the team, and what only an admin may do is still not a token's to do.
     const write = await token("sawyer", "write")
-    const install = await bearer(write.secret, "PUT", "/api/v1/installed/words", {
-      manifest: { id: "words", contributes: { sections: [{ key: "w", text: "Hello." }] } },
-    })
-    expect(install.status).toBe(403)
     const hook = await bearer(write.secret, "POST", "/api/v1/webhooks", {
       name: "x",
       url,

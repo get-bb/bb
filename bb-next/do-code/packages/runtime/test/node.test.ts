@@ -350,7 +350,7 @@ describe("a time limit that is cleared", () => {
               : [],
       )
     const sources = [
-      ...["computers", "isolate", "plugin", "protocol", "runtime", "sandbox", "server"].map(
+      ...["computers", "plugin", "protocol", "runtime", "sandbox", "server"].map(
         (name) => `packages/${name}/src`,
       ),
       "plugins",

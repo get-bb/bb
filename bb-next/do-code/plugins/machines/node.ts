@@ -16,7 +16,6 @@ export const nodeMachinesPlugin = definePlugin({
     id: "machines-node",
     name: "Machines on this server",
     description: "This computer as a machine.",
-    runtime: "node",
     requires: ["machines"],
     core: true,
   },

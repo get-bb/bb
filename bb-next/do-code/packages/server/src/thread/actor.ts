@@ -79,7 +79,6 @@ import { SqliteStorage } from "@earendil-works/pi-durable/storage/sqlite"
 import { readCaller, sentMeta } from "../caller.ts"
 import { DocStore, remoteDoc, serveDocs } from "../docs.ts"
 import { parseModel, threadModels } from "../models.ts"
-import { EnabledDoc, selectPlugins, signature } from "../plugins.ts"
 import { maskedRecord } from "../audit.ts"
 import { createRealm, type RealmHost, realmLog } from "../realm.ts"
 import { callActor, pluginCaller, serveOp, tell } from "../rpc.ts"
@@ -173,8 +172,6 @@ const beginsTurn = (
   entry === undefined ||
   entry.head !== undefined ||
   ((entry.kind === "pi.user" || entry.kind === MESSAGE_ENTRY) && entry.model?.[0]?.role === "user")
-/** How often a loaded thread asks whether the plugins it runs with are still the ones chosen. */
-const PLUGINS_CHECK_MS = 5_000
 /** How often, while a run is going, the directory is told what a list shows of the thread. */
 const FACTS_MS = 3_000
 
@@ -195,8 +192,6 @@ type Delivery = {
   plan?: { title?: string; markdown: string }
   /** Where its sender would have the thread work: told to the model with it, and no more. */
   where?: WhereHint
-  /** The installed plugin it was sent through. */
-  via?: { id: string; name: string }
 }
 
 type SendResult = { submissionId: string; messageId?: string; queued?: boolean }
@@ -331,11 +326,9 @@ type Follow = (emit: (value: unknown) => Promise<void>, close: () => void) => Pr
 
 type Opened = {
   harness: Harness
-  /** The thread's kernel and its plugins. Replaced when the plugins it runs with change. */
+  /** The thread's kernel and its plugins. */
   realm: RealmHost
   docs: DocStore
-  /** Unload the plugins and load the ones that are chosen now, on the same open session. */
-  rebuild(): Promise<void>
 }
 
 /** An answer that took this long is said in the log. */
@@ -409,8 +402,6 @@ export class ThreadActor implements Actor {
   readonly #people = new Map<string, { id: string; name: string }>()
   /** The workspace the thread is in. Empty until the gateway has set the thread up. */
   #workspaceId = ""
-  /** The plugins the thread was loaded with, and when that was last checked against what is chosen. */
-  #running: { signature: string; checkedAt: number } | undefined
   /** The messages that wait to start runs of their own. */
   readonly #queue: ThreadQueue
   /** Open event streams, each told when the queue changes. */
@@ -652,11 +643,9 @@ export class ThreadActor implements Actor {
         registry.install(withDeadlines(extension, waits))
       }
       const build = async (): Promise<RealmHost> => {
-        const plugins = await this.#plugins(await harness.snapshot(ThreadDoc, context))
-        this.#running = { signature: signature(plugins), checkedAt: this.#host.now() }
         const realm = createRealm({
           realm: "thread",
-          plugins,
+          plugins: this.#options.plugins,
           now: () => this.#host.now(),
           log: realmLog((error) => this.#report(error)),
           record: (entry) => void this.#audit(entry),
@@ -707,11 +696,6 @@ export class ThreadActor implements Actor {
           ...(this.#options.computers === undefined ? {} : { computers: this.#options.computers }),
           // Tools that come and go while the thread runs are installed as they change.
           extended: install,
-          unextended: (extension) => {
-            const at = installed.indexOf(extension)
-            if (at >= 0) installed.splice(at, 1)
-            registry.uninstall(extension)
-          },
           agentCaller: () => this.#agentCaller(),
         })
         this.#implement(realm, () => ready.promise, docs)
@@ -763,17 +747,6 @@ export class ThreadActor implements Actor {
         harness,
         realm: current.realm,
         docs,
-        rebuild: async () => {
-          this.#unwatchTracked?.()
-          this.#unwatchTracked = undefined
-          await opened.realm.dispose()
-          // A conversation stores the names of what it runs with, so a plugin that is gone
-          // simply stops contributing, and one that is back contributes again.
-          for (const extension of installed.splice(0)) registry.uninstall(extension)
-          current.realm = await build()
-          reach.sync()
-          opened.realm = current.realm
-        },
       }
       // Work that was under way when the actor was last unloaded has nobody waiting for it to
       // end. Someone has to say so when it does, or the list would show it working for good.
@@ -812,46 +785,6 @@ export class ThreadActor implements Actor {
       // An open that failed is let go where it was started, and the store's own error has
       // been reported by the harness; what is left is a plugin that could not be unloaded.
       .catch(() => undefined)
-  }
-
-  /**
-   * The plugins this thread runs with: the deployment's, as its workspace chose them, and then
-   * as the person who started the thread chose for the threads they start. A thread that has
-   * not been set up yet runs with each plugin's own default.
-   */
-  async #plugins(record: Readonly<ThreadRecord> | undefined): Promise<readonly PluginDefinition[]> {
-    const all = this.#options.plugins
-    if (record === undefined || record.workspaceId === "") return selectPlugins(all)
-    const chosenIn = async (workspaceId: string) => {
-      try {
-        const stub = this.#options.workspaces.get(workspaceId)
-        return (await remoteDoc(() => stub, EnabledDoc).get()).plugins
-      } catch (error) {
-        // What could not be asked is taken as nothing chosen, and asked again shortly.
-        this.#report(error)
-        return undefined
-      }
-    }
-    const own = record.createdBy === null ? null : personalWorkspaceId(record.createdBy)
-    return selectPlugins(
-      all,
-      await chosenIn(record.workspaceId),
-      own === null || own === record.workspaceId ? undefined : await chosenIn(own),
-    )
-  }
-
-  /**
-   * Load the thread again when the plugins it should run with are no longer the ones it was
-   * loaded with: someone switched one on or off. Looked at every so often, not on every call.
-   */
-  async #fresh(): Promise<void> {
-    const running = this.#running
-    if (this.#opened === undefined || running === undefined) return
-    if (this.#host.now() - running.checkedAt < PLUGINS_CHECK_MS) return
-    running.checkedAt = this.#host.now()
-    const opened = await this.#opened
-    const wanted = signature(await this.#plugins(await opened.harness.snapshot(ThreadDoc, context)))
-    if (wanted !== running.signature) await opened.rebuild()
   }
 
   /**
@@ -1081,9 +1014,6 @@ export class ThreadActor implements Actor {
       }, context)
       // Plugins loaded before the thread was set up learn here which workspace it is in.
       this.#workspaceId = input.workspaceId
-      // It was loaded with every plugin's own default. What its workspace and its starter chose
-      // is looked at before its next call.
-      if (this.#running !== undefined) this.#running.checkedAt = 0
       if (input.interactionMode === "plan") await this.#withhold(harness, realm, "plan")
       return { ok: true as const }
     })
@@ -1186,7 +1116,6 @@ export class ThreadActor implements Actor {
           intent: going ? "steer" : "start",
           ...(plan === undefined ? {} : { plan }),
           ...(where === undefined ? {} : { where }),
-          ...(input.via === undefined ? {} : { via: input.via }),
         })
         took("deliver")
         const result: SendResult = {
@@ -1506,7 +1435,7 @@ export class ThreadActor implements Actor {
     // The send time travels with the message, where it stays put; a clock in the system prompt
     // would change on every request and defeat the provider's prompt cache. Who is speaking is
     // told too, since a thread may be several people's.
-    const meta = sentMeta(formatTime(now, message.timezone ?? doc.timezone), from, message.via)
+    const meta = sentMeta(formatTime(now, message.timezone ?? doc.timezone), from)
     const files = [...(message.files ?? [])]
     const data: MessageEntryData = {
       ...(message.clientId === undefined ? {} : { clientId: message.clientId }),
@@ -1514,7 +1443,6 @@ export class ThreadActor implements Actor {
       sentAt: now,
       ...(message.queuedAt === undefined ? {} : { queuedAt: message.queuedAt }),
       ...(message.where === undefined ? {} : { where: message.where }),
-      ...(message.via === undefined ? {} : { via: message.via }),
       ...(files.length === 0 ? {} : { files }),
     }
     // What rides with the message for the model alone, after the note of when and who: the
@@ -2031,7 +1959,7 @@ export class ThreadActor implements Actor {
       thinking: doc.thinking ?? DEFAULT_THINKING,
       interactionMode: doc.interactionMode ?? DEFAULT_INTERACTION_MODE,
       createdAt: doc.createdAt,
-      plugins: [...realm.plugins.map((plugin) => plugin.manifest.id), ...realm.loaded()],
+      plugins: realm.plugins.map((plugin) => plugin.manifest.id),
     }
   }
 
@@ -2657,7 +2585,6 @@ export class ThreadActor implements Actor {
       )
       // Known to the directory before anything is said, as a stream is (`#held`).
       await this.#sayStreaming(userId)
-      await this.#fresh()
       const { harness, realm } = await this.#open()
       await this.#record(harness)
       await this.#tellSocket(socket, harness, realm)
@@ -3265,7 +3192,6 @@ export class ThreadActor implements Actor {
     // Whether this call is the one that loads the thread, and how long that took it.
     const steps: { open?: number; quiet?: boolean } = {}
     try {
-      await this.#fresh()
       return await this.#route(request, steps)
     } catch (error) {
       if (error instanceof HttpError) return json({ error: error.message }, error.status)

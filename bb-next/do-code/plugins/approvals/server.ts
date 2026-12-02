@@ -169,7 +169,6 @@ export const approvalsPlugin = definePlugin({
     name: "Approvals",
     description: "What the agent may do without asking: allow, ask first, or never.",
     core: true,
-    permissions: { agent: ["hooks", "sections"] },
   },
   contracts: [approvals, tools],
   // A guard: its hook runs before every other plugin's.

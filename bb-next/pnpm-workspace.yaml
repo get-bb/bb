@@ -11,9 +11,8 @@ packages:
 # pi-ai brings @google/genai, which brings protobufjs; its install script only prints a notice.
 allowBuilds:
   protobufjs: false
-  # Do Code's daemon is bundled with esbuild; workerd runs installed plugins (packages/isolate).
+  # Do Code's daemon is bundled with esbuild.
   esbuild: true
-  workerd: true
   "@google/genai": false
   sharp: false
   "@mongodb-js/zstd": false
@@ -32,7 +31,6 @@ catalogs:
     "@earendil-works/pi-ai": 1.6.1
     "@earendil-works/chord": 1.6.1
     typebox: ^1.4.7
-    miniflare: 5.20261123.1-beta
 
 minimumReleaseAgeExclude:
   - "@earendil-works/*"

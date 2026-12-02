@@ -27,8 +27,7 @@ import type { Credential } from "@earendil-works/pi-ai"
 import type { Provider } from "@earendil-works/pi-ai/models"
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env"
 import { service } from "./contract.ts"
-import type { AuditRecord, KernelInspection } from "./kernel.ts"
-import type { Manifest } from "./manifest.ts"
+import type { AuditRecord } from "./kernel.ts"
 
 /**
  * What core offers. Core has no private API: the gateway, the workspace's actor and the thread's
@@ -323,11 +322,6 @@ export const threads = contract("threads", {
        * all their workspaces, or in the one named.
        */
       scope: Type.Optional(Type.Union([Type.Literal("inbox"), Type.Literal("workspace")])),
-      /**
-       * Instead: the threads installed plugins started out of sight (`hiddenBy`), which no
-       * other list shows, in every workspace of the caller's or the one named.
-       */
-      hidden: Type.Optional(Type.Boolean()),
     }),
     output: shaped<{ threads: ThreadSummary[] }>(),
     description:
@@ -358,22 +352,14 @@ export const threads = contract("threads", {
       requestId: Type.Optional(Type.String({ maxLength: 100 })),
       /** The thread that is starting this one, which it reports back to. */
       parentId: Type.Optional(Type.String()),
-      /**
-       * For the host alone: a run that an automation started, or a thread an installed plugin
-       * started. Neither is written in by anyone.
-       */
-      kind: Type.Optional(Type.Union([Type.Literal("schedule"), Type.Literal("plugin")])),
+      /** For the host alone: a run that an automation started, which nobody writes in. */
+      kind: Type.Optional(Type.Literal("schedule")),
       /**
        * For the host alone: whose thread it is, where nobody is calling, and whose sign-in it
        * runs on. A schedule's run is the person's who made the schedule, under the thread that
        * asked for it too. Any other thread with a parent is its parent's owner's.
        */
       ownerId: Type.Optional(Type.String()),
-      /**
-       * For the host alone: the installed plugin starting it to work out of sight. No list
-       * shows it and no tab is told of it; it is in nobody's inbox.
-       */
-      hiddenBy: Type.Optional(Type.String({ maxLength: 100 })),
     }),
     output: shaped<ThreadSummary>(),
     description:
@@ -613,22 +599,6 @@ export const threads = contract("threads", {
    * Asked by a thread at rest: when it would settle by itself, and with `settle`, to settle it
    * if that time has come. Not callable from outside.
    */
-  /**
-   * Delete the threads installed plugins started out of sight in a workspace that nothing has
-   * happened in for `idleMs` and that are not at work. Answers how many went, and when the next
-   * of those left will have been idle that long. Not callable from outside.
-   */
-  sweepHidden: op({
-    scope: "app",
-    kind: "write",
-    internal: true,
-    audit: false,
-    input: Type.Object({ workspaceId: Type.String(), idleMs: Type.Number({ minimum: 0 }) }),
-    output: Type.Object({
-      deleted: Type.Number(),
-      nextAt: Type.Union([Type.Number(), Type.Null()]),
-    }),
-  }),
   settleDue: op({
     scope: "app",
     kind: "write",
@@ -704,14 +674,6 @@ export const threads = contract("threads", {
        * is dropped. A message that waits in the queue does not carry one.
        */
       where: Type.Optional(Type.Unsafe<WhereHint>(Type.Any())),
-      /**
-       * The installed plugin a person's message was sent through (a button on its page), which
-       * is shown with it and told to the model. A message that waits in the queue does not
-       * carry it.
-       */
-      via: Type.Optional(
-        Type.Object({ id: Type.String({ maxLength: 100 }), name: Type.String({ maxLength: 80 }) }),
-      ),
     }),
     output: Type.Object({
       /** The harness's submission, or `queued:<id>` for a message that waits in the queue. */
@@ -908,7 +870,6 @@ export const threads = contract("threads", {
         Type.Literal("chat"),
         Type.Literal("sub"),
         Type.Literal("schedule"),
-        Type.Literal("plugin"),
       ]),
       createdBy: Type.Union([Type.String(), Type.Null()]),
       parentId: Type.Union([Type.String(), Type.Null()]),
@@ -1087,31 +1048,6 @@ export type PanelRow = ThreadPanel & {
   expiresAt: number
 }
 
-/** One page of an installed plugin, as its manifest states it, with a link as a panel has. */
-export type PluginPageRow = {
-  /** The workspace the plugin is installed in: a team's, or the person's own. */
-  workspaceId: string
-  pluginId: string
-  /** The plugin's name, and the entry's id and label in its manifest. */
-  plugin: string
-  id: string
-  title: string
-  icon: string | null
-  /** The page's file among the plugin's frames. */
-  file: string
-  /** The installed plugin's hash: the page is loaded again when it moves. */
-  hash: string
-  /** Whether the plugin has a server part for the page to ask. */
-  hasCode: boolean
-  /**
-   * A `nav.item`'s `badge`: the name of the plugin's own `read` operation, beside the
-   * workspace, that answers `{ count: number }`. The app asks it with `installed.query`.
-   */
-  badge?: string
-  url: string | null
-  expiresAt: number
-}
-
 /** A preview a thread tracked, with the address a browser loads it at, or why there is none. */
 export type PreviewRow = {
   id: string
@@ -1123,8 +1059,7 @@ export type PreviewRow = {
 }
 
 /**
- * What an app frames: the panels beside a thread, the pages installed plugins add, and a
- * thread's previews. Each page comes with a link signed for the caller, which serves it with no
+ * What an app frames: the panels beside a thread, and a thread's previews. Each page comes with a link signed for the caller, which serves it with no
  * cookie at `GET /api/v1/pages/<kind>/<thread or workspace>/<id>?u=&e=&s=` for fifteen minutes,
  * read again as the caller each time (see docs/plugin-api.md, "Pages under a link").
  */
@@ -1136,20 +1071,6 @@ export const pages = contract("pages", {
     output: shaped<{ panels: PanelRow[] }>(),
     description: "The pages pinned beside a thread, each with a link to its page",
     doors: { http: { method: "GET", path: "/pages/panels/:threadId" } },
-  }),
-  /**
-   * With a thread, the `sidePanel.tab` pages of the plugins that run in it whose `when` holds
-   * for it; with none, the `nav.item` pages of every workspace the caller is in and of their own.
-   * Beside a thread, `followsThread` says whether some tab there has a `when`: where none has,
-   * every thread of the same workspaces (and the same starter) has the same list.
-   */
-  plugins: op({
-    scope: "app",
-    audit: false,
-    input: Type.Object({ threadId: Type.Optional(Type.String()) }),
-    output: shaped<{ pages: PluginPageRow[]; followsThread?: boolean }>(),
-    description: "The pages installed plugins add beside a thread, or to the sidebar",
-    doors: { http: { method: "GET", path: "/pages/plugins" } },
   }),
   /** Each preview the thread tracked, opened (or the one open used again) so it can be loaded. */
   previews: op({
@@ -1323,51 +1244,6 @@ export const audit = contract("audit", {
    */
   mask: service<() => Promise<(text: string) => string>>({
     description: "Replaces stored values in a line of the audit log with their names",
-  }),
-})
-
-export type InstalledPlugin = {
-  manifest: Manifest
-  /** Where it came from: compiled into the deployment, or installed by the workspace. */
-  source: "builtin" | "workspace" | "repository"
-  /** Whether it runs here, all things considered. */
-  enabled: boolean
-  /** A core plugin cannot be switched off. */
-  core: boolean
-  /** Whether it is on where nobody has said. */
-  default: boolean
-  /** What was chosen at this level, or null where nothing was. */
-  setting: boolean | null
-}
-
-export const plugins = contract("plugins", {
-  list: op({
-    scope: "workspace",
-    input: Type.Object({ workspaceId: Type.Optional(Type.String()) }),
-    output: shaped<{ plugins: InstalledPlugin[] }>(),
-    description: "The deployment's plugins, and which of them run in this workspace",
-    doors: { http: { method: "GET", path: "/plugins" } },
-  }),
-  setEnabled: op({
-    scope: "workspace",
-    kind: "write",
-    input: Type.Object({
-      workspaceId: Type.Optional(Type.String()),
-      pluginId: Type.String(),
-      /** On, off, or null to go back to the plugin's own default. */
-      enabled: Type.Union([Type.Boolean(), Type.Null()]),
-    }),
-    output: shaped<{ plugins: InstalledPlugin[] }>(),
-    description:
-      "Switch a plugin on or off: for a team by its admins, and in a personal workspace for the threads that person starts anywhere",
-    doors: { http: { method: "PUT", path: "/plugins/:pluginId/enabled" } },
-  }),
-  inspect: op({
-    scope: "workspace",
-    input: WorkspaceId,
-    output: shaped<KernelInspection>(),
-    description: "Every operation, hook, slot and live value of a workspace's kernel, and whose",
-    doors: { http: { method: "GET", path: "/plugins/kernel" } },
   }),
 })
 

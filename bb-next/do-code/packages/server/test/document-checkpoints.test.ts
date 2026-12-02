@@ -60,7 +60,7 @@ it("recovers a large old outbox in bounded pages without losing pending deliveri
       [
         {
           type: "document.create",
-          record: { id, kind: "installed.outbox", scope: { kind: "session" } },
+          record: { id, kind: "test.outbox", scope: { kind: "session" } },
           content: { kind: "base", version: 3, value: { items: [] } },
         },
       ],
@@ -224,7 +224,7 @@ it("checkpoints a document with a few large old deltas, by their size and not th
       [
         {
           type: "document.create",
-          record: { id, kind: "installed.outbox", scope: { kind: "session" } },
+          record: { id, kind: "test.outbox", scope: { kind: "session" } },
           content: { kind: "base", version: 1, value: { items: [] } },
         },
       ],
@@ -270,7 +270,7 @@ it("checkpoints a document whose changes rewrite most of it, by size and not onl
   try {
     const docs = new DocStore(async () => harness)
     type Item = { n: number; payload: string }
-    // As the installed plugins' outbox does once full: push one, then keep the newest 100 by
+    // As an outbox does once full: push one, then keep the newest 100 by
     // assigning a new list, so that each change stores the whole list again.
     const outbox = docs.handle(doc<{ items: Item[] }>("outbox", () => ({ items: [] })))
     const payload = "z".repeat(2048)

@@ -709,32 +709,6 @@ export function implementCore(realm: RealmHost, platform: Platform, origin: () =
   core.implement(threads.list, async (input, { caller }) => {
     if (caller.user === null) throw new OpError("forbidden", "Sign in first")
     const archived = `t.archived_at IS ${input.archived === true ? "NOT NULL" : "NULL"}`
-    if (input.hidden === true) {
-      // What plugins set going out of sight, in the workspaces the caller is in, for a list
-      // that asks for them alone.
-      const mine = await workspaceIdsOf(db, caller.user)
-      const within =
-        input.workspaceId === undefined ? mine : mine.filter((id) => id === input.workspaceId)
-      if (within.length === 0) return { threads: [] }
-      const rows = await db.all<ThreadUserRow>(
-        `WITH RECURSIVE ${reachOf(`t.workspace_id IN (${within.map(() => "?").join(", ")}) AND t.hidden_by IS NOT NULL`)}
-          ${MINE}
-          ${REACH}
-          WHERE t.hidden_by IS NOT NULL
-            AND t.workspace_id IN (${within.map(() => "?").join(", ")})
-            AND ${READABLE}
-            AND ${archived}
-          ORDER BY t.updated_at DESC LIMIT ?`,
-        ...within,
-        caller.user,
-        caller.user,
-        caller.user,
-        ...within,
-        personalWorkspaceId(caller.user),
-        LIST_LIMIT,
-      )
-      return { threads: rows.map(summary) }
-    }
     if (input.scope === "inbox") {
       // A token is for one workspace, and so is the inbox it is shown.
       const only = input.workspaceId ?? caller.token?.workspaceId
@@ -778,7 +752,6 @@ export function implementCore(realm: RealmHost, platform: Platform, origin: () =
         ${MINE}
         ${REACH}
         WHERE t.workspace_id = ?
-          AND t.hidden_by IS NULL
           AND ${READABLE}
           AND ${archived}
         ORDER BY t.updated_at DESC LIMIT ?`,
@@ -888,14 +861,12 @@ export function implementCore(realm: RealmHost, platform: Platform, origin: () =
       (input.kind === "schedule" ? said : undefined) ?? parent?.owner_id ?? userId ?? said ?? null
     // What a private thread starts is private too, whatever was asked for.
     const hidden = input.private === true || parent?.private === 1
-    // A plugin's thread out of sight: only the host starts one, and nobody has it in a list.
-    const hiddenBy = caller.role === "system" ? (input.hiddenBy ?? null) : null
     const insert = db.batch([
       {
         sql: `INSERT INTO docode_threads (id, workspace_id, kind, title, status, private, created_by,
                 owner_id, answering, parent_id, model, thinking, request_id, created_at, updated_at,
-                interaction_mode, hidden_by)
-              VALUES (?, ?, ?, ?, 'idle', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                interaction_mode)
+              VALUES (?, ?, ?, ?, 'idle', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         params: [
           id,
           workspaceId,
@@ -912,13 +883,11 @@ export function implementCore(realm: RealmHost, platform: Platform, origin: () =
           at,
           at,
           interactionMode,
-          hiddenBy,
         ],
       },
       // Its owner has it in their inbox, and has seen it if it was they who started it. One that
-      // another thread started keeps no people of its own: it is listed under its parent. One a
-      // plugin keeps out of sight is in no inbox.
-      ...(ownerId === null || parentId !== undefined || hiddenBy !== null
+      // another thread started keeps no people of its own: it is listed under its parent.
+      ...(ownerId === null || parentId !== undefined
         ? []
         : [
             {
@@ -963,7 +932,7 @@ export function implementCore(realm: RealmHost, platform: Platform, origin: () =
       userId === null
         ? threadRow(platform, id)
         : db.get<ThreadUserRow>(`${MINE} WHERE t.id = ?`, userId, id),
-      hiddenBy === null ? readersOfThread(db, id) : undefined,
+      readersOfThread(db, id),
       userId === null || input.id === undefined
         ? undefined
         : db
@@ -1152,35 +1121,6 @@ export function implementCore(realm: RealmHost, platform: Platform, origin: () =
       core.emit(threads.deleted, { threadId: id, workspaceId })
     }
   }
-
-  // Asked by the workspace's installed plugins: the threads they set going out of sight are
-  // cleared away once nothing has happened in them for a while and they are not at work.
-  core.implement(threads.sweepHidden, async ({ workspaceId, idleMs }) => {
-    const rows = await db.all<{ id: string; status: string; updated_at: number }>(
-      `SELECT id, status, updated_at FROM docode_threads
-        WHERE workspace_id = ? AND hidden_by IS NOT NULL`,
-      workspaceId,
-    )
-    const at = now()
-    let deleted = 0
-    let nextAt: number | null = null
-    for (const row of rows) {
-      const due = row.updated_at + idleMs
-      const working = row.status === "working" || row.status === "waiting"
-      if (!working && due <= at) {
-        try {
-          await removeThread(row.id, workspaceId)
-          deleted++
-          continue
-        } catch (error) {
-          platform.onReport?.(error)
-        }
-      }
-      const next = working || due <= at ? at + idleMs : due
-      if (nextAt === null || next < nextAt) nextAt = next
-    }
-    return { deleted, nextAt }
-  })
 
   // What follows is the caller's own row, with the rules for each field.
 

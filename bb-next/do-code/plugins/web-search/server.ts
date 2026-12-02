@@ -471,7 +471,6 @@ export function createWebSearchPlugin(options: Partial<WebSearchOptions> = {}) {
       name: "Web search",
       description:
         "Lets a thread's agent search the web, with its ChatGPT or Claude subscription, the deployment's OpenRouter key, or Exa's free search.",
-      permissions: { agent: ["tools", "sections"] },
     },
     server(bb: TrustedServerApi) {
       if (bb.realm !== "thread" || bb.thread === null) return

@@ -18,7 +18,6 @@ import {
   threadNeed,
   OPS_PREFIX,
   pages as pagesContract,
-  plugins as pluginsContract,
   SYSTEM_CALLER,
   threads,
   timeline,
@@ -75,7 +74,7 @@ import { createWorkspaceActor } from "./workspace/actor.ts"
 
 /** A message can carry a few scaled-down pictures with its words. */
 const MAX_BODY_BYTES = 3 * 1024 * 1024
-/** The app's own part taking this long to start in an isolate is said in the log. */
+/** The app's own part taking this long to start is said in the log. */
 const SLOW_START_MS = 50
 
 /**
@@ -94,7 +93,6 @@ const CORE_CONTRACTS = [
   users,
   push,
   audit,
-  pluginsContract,
   timeline,
   pagesContract,
   uploadsContract,
@@ -140,16 +138,6 @@ const TOKEN_CONTRACT = "tokens."
 const MCP_TOKEN_PREFIX = "docode_mcp_"
 const MCP_RESOLVE = "mcp.resolve"
 const MCP_CONTRACT = "mcp."
-/** Where an installed plugin's routes are called from outside: workspace, plugin, route. */
-const HOOK_PATH = /^\/api\/v1\/hooks\/([^/]+)\/([^/]+)\/([^/]+)$/
-const MAX_HOOK_BYTES = 1024 * 1024
-/** Whoever calls a plugin's route: nobody we know. The op is internal, so only this can call it. */
-const AS_OUTSIDE: Caller = { ...SYSTEM_CALLER, door: "http", via: ["hook"] }
-/** Headers a plugin's route is not shown: ours, and the proxy's. */
-const HOOK_HEADERS_KEPT_BACK =
-  /^(cookie|authorization|proxy-authorization|host|connection|x-forwarded-.*|forwarded|cf-.*|x-real-ip)$/
-/** Headers a plugin's route may answer with. It can never set a cookie or send anyone elsewhere. */
-const HOOK_HEADERS_SENT = new Set(["content-type", "content-language", "retry-after"])
 const AS_GATEWAY: Caller = { ...SYSTEM_CALLER, door: "http", via: ["gateway"] }
 type ResolvedToken = {
   tokenId: string
@@ -699,74 +687,6 @@ exec node "$DIR/bin/daemon.cjs" "${origin}" "$@"
       // The address the person opens to confirm is this deployment's, never the daemon's word.
       return json(await app.call(AS_DAEMON, op, { ...input, origin }))
     }
-    // A route of an installed plugin, called from outside with no session. Everything about
-    // it is default-deny: the plugin's manifest says which routes and methods exist (the op
-    // answers 404 and 405 itself), the body is capped, the plugin is told nothing meant for
-    // this server, and of what it answers only a status, a body and a few headers go out.
-    const hook = HOOK_PATH.exec(url.pathname)
-    if (hook !== null) {
-      const empty = (status: number) => new Response(null, { status })
-      const op = (await catalogued()).ops.get("installed.inbound")
-      if (op === undefined) return empty(404)
-      let bytes: Uint8Array = new Uint8Array()
-      if (request.body !== null) {
-        if (declaredTooLarge(request.headers, MAX_HOOK_BYTES)) return empty(413)
-        try {
-          bytes = await readLimited(request.body, MAX_HOOK_BYTES)
-        } catch {
-          return empty(413)
-        }
-      }
-      const headers: Record<string, string> = {}
-      request.headers.forEach((value, name) => {
-        const lower = name.toLowerCase()
-        // A browser's session with this server, and how the request reached us, stay here.
-        if (HOOK_HEADERS_KEPT_BACK.test(lower)) return
-        headers[lower] = value
-      })
-      // The body goes in untouched, so that a signature over it can be checked: as text where
-      // it is text, and as base64 where it is not.
-      let text: string
-      let encoding: "text" | "base64" = "text"
-      try {
-        text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes)
-      } catch {
-        let binary = ""
-        for (const byte of bytes) binary += String.fromCharCode(byte)
-        text = btoa(binary)
-        encoding = "base64"
-      }
-      let answer: { status: number; headers: Record<string, string>; body: string }
-      try {
-        answer = (await app.call(AS_OUTSIDE, op, {
-          workspaceId: decodeURIComponent(hook[1]!),
-          pluginId: decodeURIComponent(hook[2]!),
-          name: decodeURIComponent(hook[3]!),
-          request: {
-            method: request.method,
-            path: url.pathname,
-            query: Object.fromEntries(url.searchParams),
-            headers,
-            body: text,
-            encoding,
-          },
-        })) as typeof answer
-      } catch {
-        // No such workspace, or anything else: nothing is said about why.
-        return empty(404)
-      }
-      const out = new Headers()
-      for (const [name, value] of Object.entries(answer.headers)) {
-        if (HOOK_HEADERS_SENT.has(name.toLowerCase())) out.set(name, value)
-      }
-      // The address is on the app's own origin: whatever a plugin answers is never run as a
-      // page of ours, and never guessed to be something other than what it says.
-      out.set("x-content-type-options", "nosniff")
-      out.set("content-security-policy", "sandbox; default-src 'none'")
-      out.set("cache-control", "no-store")
-      const bodiless = answer.status === 204 || answer.status === 304
-      return new Response(bodiless ? null : answer.body, { status: answer.status, headers: out })
-    }
     if (url.pathname === CONNECT_PATH) {
       const dialling = request.headers.get("upgrade")?.toLowerCase() === "websocket"
       if (!dialling && !request.headers.has("authorization")) {
@@ -806,7 +726,7 @@ exec node "$DIR/bin/daemon.cjs" "${origin}" "$@"
       if (op === undefined) throw new OpError("not_found", "This deployment has no MCP server")
       return app.call(AS_GATEWAY, op, input)
     },
-    installed: async () => (await catalogued()).ops.has(MCP_RESOLVE),
+    present: async () => (await catalogued()).ops.has(MCP_RESOLVE),
   })
 
   /**

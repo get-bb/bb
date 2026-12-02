@@ -20,7 +20,6 @@ const packages = [
   "packages/runtime",
   "packages/sandbox",
   "packages/computers",
-  "packages/isolate",
   "packages/server",
   "apps/daemon",
   "apps/server",

@@ -20,7 +20,7 @@ export const VISUAL_MAX_HEIGHT = 2000
  * What a page the agent wrote is served under, wherever it is served: its scripts and styles
  * run, and it can reach nothing. No request leaves it, no form is sent, and inside the frame's
  * sandbox it has an origin of its own, so the app's page, the person's session and storage are
- * out of its reach. It is the policy a plugin's page is framed with, with no host for media.
+ * out of its reach. It allows no host for media.
  */
 export const PAGE_CONTENT_POLICY = [
   "sandbox allow-scripts",
@@ -88,8 +88,8 @@ export const panels = contract("panels", {
     doors: { http: { method: "GET", path: "/panels/:threadId" } },
   }),
   /**
-   * A panel's page, in the shape a plugin's page is handed over in (`installed.frame`), so the
-   * app shows it in the same frame: no network, and no host to take media from.
+   * A panel's page, with the policy it is framed with: no network, and no host to take media
+   * from.
    */
   page: op({
     scope: "thread",
@@ -119,25 +119,6 @@ export const panels = contract("panels", {
     output: Type.Object({ ok: Type.Literal(true) }),
     description: "Close a page pinned beside a thread",
     doors: { http: { method: "DELETE", path: "/panels/:threadId/:panelId" } },
-  }),
-  /**
-   * Keep a panel past its thread: it becomes a plugin of one page, with no code, installed for
-   * the person who asked. It is their own click, so nobody else is asked.
-   */
-  keep: op({
-    scope: "thread",
-    kind: "write",
-    // It changes nothing of the thread's: whoever can see the panel can keep it.
-    thread: "read",
-    person: true,
-    input: Type.Object({
-      threadId: Type.String(),
-      panelId: Type.String({ pattern: PANEL_ID }),
-      scope: Type.Literal("me"),
-    }),
-    output: Type.Object({ pluginId: Type.String(), hash: Type.String() }),
-    description: "Keep a thread's panel as a plugin of your own, shown beside every thread",
-    doors: { http: { method: "POST", path: "/panels/:threadId/:panelId/keep", status: 201 } },
   }),
   changed: event(Type.Object({ threadId: Type.String() })),
 })

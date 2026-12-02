@@ -46,8 +46,6 @@ export type ThreadRow = {
   auto_settle_disabled_at: number | null
   last_person_message_at: number | null
   interaction_mode: string | null
-  /** The installed plugin that started it out of sight, if one did. */
-  hidden_by?: string | null
 }
 
 /** One person's row for a thread, as it is read beside the thread. Null where they have none. */
@@ -93,7 +91,7 @@ export const viewerOf = (row: ViewerRow): ThreadViewer =>
 export const THREAD_COLUMNS = `t.id, t.workspace_id, t.kind, t.title, t.status, t.private, t.created_by,
   t.answering, t.parent_id, t.place, t.model, t.thinking, t.created_at, t.updated_at, t.archived_at, t.facts,
   t.owner_id, t.settled_at, t.settled_by, t.unsettled_at, t.auto_settle_disabled_at, t.last_person_message_at,
-  t.interaction_mode, t.hidden_by`
+  t.interaction_mode`
 
 type SharedSummary = Omit<ThreadSummary, "unread" | "pinnedAt" | "lastReadAt" | "viewer">
 
@@ -124,7 +122,6 @@ export const sharedSummary = (row: ThreadRow): SharedSummary => {
     updatedAt: row.updated_at,
     archivedAt: row.archived_at,
     ...(facts === undefined ? {} : { facts }),
-    ...(row.hidden_by == null ? {} : { hiddenBy: row.hidden_by }),
   }
 }
 
@@ -147,8 +144,6 @@ export async function announceThread(
   /** Who may be told, where the caller asked `readersOfThread` already. */
   readers?: string[] | null,
 ): Promise<void> {
-  // A plugin's hidden thread is in no list, so no tab is told of it.
-  if (row.hidden_by != null) return
   const only =
     readers !== undefined ? readers : ((await readersOfThread(platform.db, row.id))?.only ?? null)
   await tell(

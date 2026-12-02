@@ -163,16 +163,6 @@ export type Resolved = {
   providerName: string
 }
 
-/** What a plugin's request to a model is made with, outside any thread. */
-export type PluginResolved = {
-  source: Exclude<ModelSource, "deployment"> | null
-  /** Sealed for `holder`, as a thread is given it. */
-  sealed?: string
-  holder?: string
-  subscription?: boolean
-  providerName: string
-}
-
 /** Who pays for what a thread's model spends. */
 export type Payer = { paidBy: ModelSource; subscription: boolean }
 
@@ -395,22 +385,6 @@ export const modelAccess = contract("model-access", {
       provider: Type.String(),
       /** The thread's own choice, or its parent's. */
       account: Type.Optional(Type.Union([AccountRef, Type.Null()])),
-    }),
-    output: Type.Unknown(),
-  }),
-  /**
-   * What a plugin's request to a provider is made with, where there is no thread: a plugin of
-   * a person's own workspace (`ownerId`) on their sign-ins, a team's on the team's. Null
-   * `source`: neither is signed in, and only the deployment's key is left.
-   */
-  pluginCredential: op({
-    scope: "app",
-    internal: true,
-    audit: false,
-    input: Type.Object({
-      ownerId: Type.Union([Type.String(), Type.Null()]),
-      workspaceId: Type.String(),
-      provider: Type.String(),
     }),
     output: Type.Unknown(),
   }),

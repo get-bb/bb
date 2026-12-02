@@ -209,7 +209,6 @@ export const machinesPlugin = definePlugin({
     description:
       "The machines a workspace's threads work on, and the file and shell tools' way onto them.",
     core: true,
-    permissions: { agent: ["sections", "wraps", "tools"], computer: "exec" },
   },
   contracts: [machines],
   server(bb: TrustedServerApi) {

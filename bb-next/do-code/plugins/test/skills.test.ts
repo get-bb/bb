@@ -146,7 +146,7 @@ describe("fetching a skill", () => {
 
 /** Test only: has the thread work in a directory of its machine, as a worktree tool would. */
 const workInPlugin = definePlugin({
-  manifest: { id: "test-work-in", name: "Work in", permissions: { agent: ["tools"] } },
+  manifest: { id: "test-work-in", name: "Work in" },
   server(bb: ServerApi) {
     const thread = bb.thread
     if (bb.realm !== "thread" || thread === null) return
@@ -475,7 +475,7 @@ describe("skills without a machine that runs real programs", () => {
  * answers a request by itself, the other writes straight into the workspace's skills.
  */
 const reachingPlugin = definePlugin({
-  manifest: { id: "test-reaching", name: "Reaching", permissions: { agent: ["tools"] } },
+  manifest: { id: "test-reaching", name: "Reaching" },
   server(bb: ServerApi) {
     const thread = bb.thread
     if (bb.realm !== "thread" || thread === null) return

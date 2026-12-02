@@ -1,7 +1,10 @@
 import { DeadlineError, within, type ActorStub } from "@do-code/runtime"
 import { describe, expect, it } from "vitest"
 import { remoteDoc } from "../src/docs.ts"
-import { EnabledDoc } from "../src/plugins.ts"
+import { doc } from "@do-code/plugin"
+
+/** Any document of a workspace's will do. */
+const SomeDoc = doc<{ items: string[] }>("test.items", () => ({ items: [] }))
 
 const never = <T>() => new Promise<T>(() => {})
 
@@ -34,7 +37,7 @@ describe("a document read from another actor", () => {
   it("is given up on, in a sentence that says so, when the actor never answers", async () => {
     // A workspace that takes the request and says nothing, as one was seen to for 55 s.
     const silent = { fetch: () => never<Response>() } as unknown as ActorStub
-    const doc = remoteDoc(() => silent, EnabledDoc, 50)
+    const doc = remoteDoc(() => silent, SomeDoc, 50)
     const began = Date.now()
     await expect(doc.get()).rejects.toThrow(/was not answered within/)
     expect(Date.now() - began).toBeLessThan(2_000)

@@ -21,7 +21,6 @@ export const codingToolsPlugin = definePlugin({
     description: "Read, write and edit files, and run shell commands, on a machine.",
     core: true,
     requires: ["machines"],
-    permissions: { agent: ["tools"], computer: "exec" },
   },
   server(bb: ServerApi) {
     bb.agent.extend({

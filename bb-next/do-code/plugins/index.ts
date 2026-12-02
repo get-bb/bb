@@ -5,11 +5,9 @@ import { codingToolsPlugin } from "./coding-tools/server.ts"
 import { commandsPlugin } from "./commands/server.ts"
 import { connectorsPlugin } from "./connectors/server.ts"
 import { credentialsPlugin } from "./credentials/server.ts"
-import { extensionsPlugin } from "./extensions/server.ts"
 import { gitPlugin } from "./git/server.ts"
 import { githubPlugin } from "./github/server.ts"
 import { historyPlugin } from "./history/server.ts"
-import { installedPlugin } from "./installed/server.ts"
 import { instructionsPlugin } from "./instructions/server.ts"
 import { keepGoingPlugin } from "./keep-going/server.ts"
 import { machinesPlugin } from "./machines/server.ts"
@@ -73,7 +71,4 @@ export const builtinPlugins: readonly PluginDefinition[] = [
   remotePlugin,
   // Agents outside Do Code, signed in with OAuth to the MCP server the gateway serves at /mcp.
   mcpPlugin,
-  extensionsPlugin, // A plugin the agent writes, tries in its thread and proposes; before what it installs into.
-  // Last: what a workspace installed stands after everything the deployment ships.
-  installedPlugin,
 ]

@@ -39,7 +39,6 @@ export const resourcesPlugin = definePlugin({
     name: "Resources",
     description: "The list of what a thread is working on, which the info sidebar shows.",
     core: true,
-    permissions: { agent: ["tools", "sections"] },
   },
   contracts: [resources],
   server(bb: ServerApi) {

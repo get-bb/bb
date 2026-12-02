@@ -7,7 +7,6 @@ import { type Bb, callTool, deployment, newThread, settled, toolsOf } from "./he
 
 /** Tools that are named in the prompt and described only once loaded. */
 const DEFERRED = [
-  "extension",
   "panel",
   "request_secret",
   "save_attachment",
@@ -41,7 +40,6 @@ const greeter = definePlugin({
     id: "greeter-deferred",
     name: "Greeter",
     description: "Says hello.",
-    permissions: { agent: ["tools"] },
   },
   server(bb) {
     bb.agent.extend({

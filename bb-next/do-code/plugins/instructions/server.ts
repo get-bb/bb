@@ -22,7 +22,6 @@ export const instructionsPlugin = definePlugin({
     name: "Repository instructions",
     description: "Reads AGENTS.md from the repository a thread works in.",
     requires: ["machines"],
-    permissions: { agent: ["sections"], computer: "fs" },
   },
   server(bb: ServerApi) {
     const thread = bb.thread

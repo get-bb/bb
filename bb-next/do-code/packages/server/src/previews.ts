@@ -251,8 +251,7 @@ export const PREVIEW_USE_EVERY_MS = 30_000
 
 /**
  * Lets a key through once, and again only when `everyMs` have passed since it last got through.
- * What it remembers is in memory, and it forgets what is long past: on a runtime with many
- * short-lived isolates each lets one through, which is still far from one for every request.
+ * What it remembers is in memory, and it forgets what is long past.
  */
 export function seldom(everyMs: number, now: () => number): (key: string) => boolean {
   const last = new Map<string, number>()

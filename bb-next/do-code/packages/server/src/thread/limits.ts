@@ -158,8 +158,8 @@ export function shapeRequest(
  * How many times one request to the model may be started without coming to an answer of any kind
  * (a reply, or a provider's error) before the run is ended instead. A request that is cut off
  * with its actor, by a deploy or a reset, is started again when the run is taken up, and that is
- * right once or twice. A request that takes its actor down each time, as one too large for its
- * isolate's memory does, would be started again forever, and the thread would say it is working
+ * right once or twice. A request that takes its actor down each time, as one too large for the
+ * server's memory does, would be started again forever, and the thread would say it is working
  * for as long as anybody let it, spending a request's worth of the person's model each time.
  */
 export const REQUEST_TRIES = 3

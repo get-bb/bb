@@ -284,12 +284,6 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
          home_private = excluded.home_private`,
   ],
   [
-    // A thread an installed plugin started to work for it out of sight (`threads.create` with
-    // `hidden`): the plugin's id. No list shows it and nobody's tabs are told of it; its owner
-    // may open it by its address.
-    "ALTER TABLE docode_threads ADD COLUMN hidden_by TEXT",
-  ],
-  [
     // How many messages each person wrote themselves, by the UTC hour (its start, in ms): what
     // the new thread page counts. Counted from here on; nothing before it is known.
     `CREATE TABLE docode_user_activity (

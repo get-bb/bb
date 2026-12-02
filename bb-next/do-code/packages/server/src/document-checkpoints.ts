@@ -36,8 +36,8 @@ export const checkpointDocument = (
 /**
  * Recover documents written before checkpoints were enabled, or before they were bounded by size.
  * Run before opening the harness, while no session can mutate them. The patched SQLite reader
- * pages old deltas, so a workspace can recover even when its history no longer fits in the
- * isolate's memory. Append bases through Storage's commit API, preserving values and
+ * pages old deltas, so a workspace can recover even when its history no longer fits in
+ * memory. Append bases through Storage's commit API, preserving values and
  * versions. Storage prunes superseded revisions of documents that keep only their current value
  * (a session's, a task's, and a conversation's `latest` ones). Conversation history that can be
  * read as of an earlier point is excluded: a base there would keep every revision anyway.

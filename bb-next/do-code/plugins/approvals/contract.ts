@@ -71,7 +71,7 @@ export type ListedTool = {
 }
 
 export type ToolSource = {
-  kind: "builtin" | "plugin" | "installed" | "connector"
+  kind: "builtin" | "plugin" | "connector"
   id: string
   name: string
 }

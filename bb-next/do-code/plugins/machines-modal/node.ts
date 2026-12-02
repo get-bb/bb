@@ -16,7 +16,6 @@ export const modalMachinesPlugin = definePlugin({
     id: "machines-modal",
     name: "Machines from Modal",
     description: "Sandboxes from Modal, driven through its SDK.",
-    runtime: "node",
     requires: ["machines"],
     core: true,
   },

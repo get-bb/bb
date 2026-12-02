@@ -219,7 +219,6 @@ type ThreadRow = {
   archived_at: number | null
   owner_id: string | null
   created_by: string | null
-  hidden_by: string | null
 }
 
 /**
@@ -244,18 +243,10 @@ export async function notifyThread(
     if (event === null) return 0
     const { db } = platform
     const row = await db.get<ThreadRow>(
-      "SELECT title, parent_id, archived_at, owner_id, created_by, hidden_by FROM docode_threads WHERE id = ?",
+      "SELECT title, parent_id, archived_at, owner_id, created_by FROM docode_threads WHERE id = ?",
       threadId,
     )
-    // A plugin's thread out of sight tells nobody's devices anything.
-    if (
-      row === undefined ||
-      row.parent_id !== null ||
-      row.archived_at !== null ||
-      row.hidden_by != null
-    ) {
-      return 0
-    }
+    if (row === undefined || row.parent_id !== null || row.archived_at !== null) return 0
     if (event === "completed") {
       const busy = await db.get<{ id: string }>(
         `SELECT id FROM docode_threads

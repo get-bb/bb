@@ -70,7 +70,6 @@ export const askPlugin = definePlugin({
     name: "Questions",
     description: "The agent asks the people in its thread a question, with choices.",
     core: true,
-    permissions: { agent: ["tools", "sections"] },
   },
   contracts: [ask],
   server(bb: ServerApi) {

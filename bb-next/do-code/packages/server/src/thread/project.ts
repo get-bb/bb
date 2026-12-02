@@ -46,8 +46,6 @@ export type MessageEntryData = {
   where?: WhereHint
   /** The files sent with it that are not pictures, which the thread keeps. */
   files?: MessageFile[]
-  /** The installed plugin it was sent through. */
-  via?: { id: string; name: string }
 }
 
 /** What a message's entry says of it, read leniently: it is stored JSON. */
@@ -56,11 +54,7 @@ export function messageEntryData(data: unknown): Partial<MessageEntryData> {
   const { clientId, intent, sentAt, queuedAt } = data as Record<string, unknown>
   const where = whereHintOf((data as Record<string, unknown>).where)
   const files = messageFilesOf((data as Record<string, unknown>).files)
-  const via = (data as Record<string, unknown>).via as { id?: unknown; name?: unknown } | undefined
   return {
-    ...(typeof via?.id === "string" && typeof via.name === "string"
-      ? { via: { id: via.id, name: via.name } }
-      : {}),
     ...(typeof clientId === "string" ? { clientId } : {}),
     ...(intent === "start" || intent === "steer" || intent === "queued" ? { intent } : {}),
     ...(typeof sentAt === "number" ? { sentAt } : {}),
@@ -383,7 +377,6 @@ function entryMessage(entry: EntryRecord, rows: RowRenderer | undefined): ChatMe
         ...(thread === undefined ? {} : { thread }),
         ...(sent.where === undefined ? {} : { where: sent.where }),
         ...(sent.files === undefined ? {} : { files: sent.files }),
-        ...(sent.via === undefined ? {} : { via: sent.via }),
       }
     }
     case "pi.assistant": {

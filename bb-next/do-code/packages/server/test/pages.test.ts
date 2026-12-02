@@ -1,7 +1,6 @@
 // Pages under a link: how a link is signed and read, how what it names is served, and the pieces
 // the `pages` operations are made of. What a deployment reads for a link, and the operations
 // themselves, are tested with the built-in plugins (plugins/test/pages-links.test.ts).
-import type { Manifest } from "@do-code/plugin"
 import { describe, expect, it } from "vitest"
 import {
   bytesFile,
@@ -10,21 +9,15 @@ import {
   fileResponse,
   imageAttachmentId,
   imageOfAttachmentId,
-  type InstalledPlugin,
   mediaPlaceOf,
   PAGE_LINK_TTL_MS,
   type PageLink,
   type PageReads,
   pageLinkFor,
-  PLUGIN_PAGE_BRIDGE,
-  pluginPagesOf,
-  pluginTabsFollowThread,
   readPageLink,
   servePage,
   signPageLink,
   UPLOAD_LINK_THREAD,
-  whenHolds,
-  type WhenThread,
 } from "../src/pages.ts"
 
 const SECRET = "a secret of the deployment"
@@ -107,7 +100,7 @@ const PICTURE = imageAttachmentId("thr1", "msg-1", 0)!
 
 /**
  * One thread, `thr1`, that ada reads and eve does not, with a visual, a panel, a picture, a file,
- * a picture on a machine, and an upload of ada's; and a plugin's page in `team1`.
+ * a picture on a machine, and an upload of ada's.
  */
 function world() {
   const readers = new Set(["ada"])
@@ -117,11 +110,6 @@ function world() {
     page: async (named) => {
       asked.push(named)
       if (!theirs(named)) return undefined
-      if (named.kind === "plugin") {
-        return named.threadId === "team1" && named.id === "word-count/pages/tally.html"
-          ? { html: `${PLUGIN_PAGE_BRIDGE}<p>tally</p>`, contentSecurityPolicy: `${POLICY}; img-src https://img.example.com` }
-          : undefined
-      }
       if (named.threadId !== "thr1") return undefined
       if (named.kind === "visual" && named.id === "vis_abcdefghij") {
         return { html: "<h1>hello visual</h1>", contentSecurityPolicy: POLICY }
@@ -185,21 +173,11 @@ describe("a page under its link", () => {
     ])
   })
 
-  it("serves a panel's page, which the browser never keeps, and a plugin's page with its bridge", async () => {
+  it("serves a panel's page, which the browser never keeps", async () => {
     const { serve, linkFor } = world()
     const panel = await serve(await linkFor("panel", "thr1", "p1"))
     expect(panel.headers.get("cache-control")).toBe("no-store")
     expect(await panel.text()).toContain("<li>one</li>")
-    const plugin = await serve(await linkFor("plugin", "team1", "word-count/pages/tally.html"))
-    expect(plugin.headers.get("content-security-policy")).toContain("https://img.example.com")
-    expect(plugin.headers.get("cache-control")).toBe("no-store")
-    const html = await plugin.text()
-    expect(html).toContain('window.bb = { request: ask("request"), host: ask("host"), subscribe }')
-    expect(html).toContain("<p>tally</p>")
-    // A link to another page of the plugin is not one that was signed.
-    const other = new URL(await linkFor("plugin", "team1", "word-count/pages/tally.html"), ORIGIN)
-    other.pathname = other.pathname.replace("tally.html", "other.html")
-    expect((await serve(other)).status).toBe(403)
   })
 
   it("is refused when the link is not ours or has run out, and nothing is read for it", async () => {
@@ -340,107 +318,5 @@ describe("a picture, a file and an upload under a link", () => {
     const drawing = fileResponse(bytesFile(CLIP, "image/svg+xml"), null, 60)
     expect(drawing.headers.get("content-disposition")).toBe("attachment")
     expect(fileResponse(bytesFile(CLIP, "image/png"), null, 60).headers.get("content-disposition")).toBe("inline")
-  })
-})
-
-/** An installed plugin with a tab, a sidebar entry that is a page, and one that is a request. */
-const wordCount: InstalledPlugin = {
-  id: "word-count",
-  hash: "h1",
-  hasCode: true,
-  frames: ["pages/tally.html"],
-  manifest: {
-    id: "word-count",
-    name: "Word count",
-    contributes: {
-      ui: [
-        { slot: "sidePanel.tab", id: "tally", label: "Word tally", frame: "./pages/tally.html" },
-        { slot: "sidePanel.tab", id: "lost", label: "Lost", frame: "./not-installed.html" },
-        { slot: "nav.item", id: "all", label: "Tally", icon: "ChartColumn", frame: "./pages/tally.html", badge: "unread" },
-        { slot: "nav.item", id: "reset", label: "Reset", run: "reset" },
-        { slot: "thread.action", id: "reset", label: "Reset tally", run: "reset" },
-      ],
-    },
-  } as unknown as Manifest,
-}
-
-describe("the pages of installed plugins", () => {
-  it("are the manifest's pages for the slot asked for, and only those whose file was installed", () => {
-    expect(pluginPagesOf(wordCount, "team1", "sidePanel.tab")).toEqual([
-      {
-        workspaceId: "team1",
-        pluginId: "word-count",
-        plugin: "Word count",
-        id: "tally",
-        title: "Word tally",
-        icon: null,
-        file: "pages/tally.html",
-        hash: "h1",
-        hasCode: true,
-      },
-    ])
-    // A sidebar entry that sends a request has no page to open. One that has a page carries
-    // its badge, the operation the app asks for its count.
-    expect(pluginPagesOf(wordCount, "team1", "nav.item")).toEqual([
-      expect.objectContaining({ id: "all", icon: "ChartColumn", badge: "unread" }),
-    ])
-  })
-
-  it("leave out a tab whose `when` does not hold for the thread, and list a sidebar entry whatever its `when`", () => {
-    const entry = (slot: string, id: string, when: object) => ({
-      slot,
-      id,
-      label: id,
-      frame: "./pages/tally.html",
-      when,
-    })
-    const plugin = {
-      ...wordCount,
-      manifest: {
-        id: "word-count",
-        contributes: {
-          ui: [
-            { slot: "sidePanel.tab", id: "always", frame: "./pages/tally.html" },
-            entry("sidePanel.tab", "chats", { threadKind: "chat" }),
-            entry("sidePanel.tab", "subs", { threadKind: ["sub", "schedule"] }),
-            entry("sidePanel.tab", "resting", { status: ["idle", "error"] }),
-            entry("sidePanel.tab", "shared", { threadKind: "chat", private: false }),
-            entry("nav.item", "nav", { threadKind: "sub" }),
-          ],
-        },
-      } as unknown as Manifest,
-    }
-    const tabs = (thread: WhenThread) =>
-      pluginPagesOf(plugin, "team1", "sidePanel.tab", thread).map((page) => page.id)
-    expect(tabs({ kind: "chat", status: "idle", private: false })).toEqual([
-      "always",
-      "chats",
-      "resting",
-      "shared",
-    ])
-    expect(tabs({ kind: "chat", status: "working", private: true })).toEqual(["always", "chats"])
-    expect(tabs({ kind: "schedule", status: "error", private: false })).toEqual([
-      "always",
-      "subs",
-      "resting",
-    ])
-    // The sidebar's list is made beside no thread, so there is nothing to compare with.
-    expect(pluginPagesOf(plugin, "team1", "nav.item").map((page) => page.id)).toEqual(["nav"])
-    // A tab with a `when` makes the list one of the thread's; a `nav.item`'s does not.
-    expect(pluginTabsFollowThread(plugin)).toBe(true)
-    expect(pluginTabsFollowThread(wordCount)).toBe(false)
-    const navOnly = { ...plugin, manifest: { ...plugin.manifest, contributes: { ui: [entry("nav.item", "nav", { threadKind: "sub" })] } } as unknown as Manifest }
-    expect(pluginTabsFollowThread(navOnly)).toBe(false)
-  })
-
-  it("a `when` holds when every field given matches, a list matching any of its values", () => {
-    const thread: WhenThread = { kind: "chat", status: "waiting", private: true }
-    expect(whenHolds(undefined, thread)).toBe(true)
-    expect(whenHolds({}, thread)).toBe(true)
-    expect(whenHolds({ threadKind: "chat", status: "waiting", private: true }, thread)).toBe(true)
-    expect(whenHolds({ status: ["idle", "waiting"] }, thread)).toBe(true)
-    expect(whenHolds({ status: ["idle", "working"] }, thread)).toBe(false)
-    expect(whenHolds({ threadKind: "chat", private: false }, thread)).toBe(false)
-    expect(whenHolds({ threadKind: "plugin" }, thread)).toBe(false)
   })
 })

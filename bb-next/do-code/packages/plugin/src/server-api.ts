@@ -119,10 +119,10 @@ export type ThreadTool = {
   name: string
   description: string
   /**
-   * The plugin that adds it: `builtin` for one the deployment cannot do without, `plugin` for
-   * one a workspace can switch off, `installed` for one a workspace installed.
+   * The feature that adds it: `builtin` for one of the core, `plugin` for one of the features
+   * beside it.
    */
-  source: { kind: "builtin" | "plugin" | "installed"; id: string; name: string }
+  source: { kind: "builtin" | "plugin"; id: string; name: string }
 }
 
 /** What the threads of a workspace share. */

@@ -126,7 +126,6 @@ export const subthreadsPlugin = definePlugin({
     description:
       "A thread hands work that stands on its own to another thread, which reports back.",
     requires: ["resources"],
-    permissions: { agent: ["tools", "sections"] },
   },
   contracts: [subthreads],
   server(bb: ServerApi) {

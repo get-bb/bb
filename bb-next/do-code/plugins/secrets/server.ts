@@ -110,7 +110,6 @@ export const secretsPlugin = definePlugin({
     description:
       "The agent asks for an API key or a password, which is typed into a form and never into the chat.",
     core: true,
-    permissions: { agent: ["tools", "sections"], computer: "exec" },
   },
   contracts: [secrets],
   server(bb: ServerApi) {

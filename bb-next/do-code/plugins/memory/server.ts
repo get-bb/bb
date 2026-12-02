@@ -181,8 +181,6 @@ export const memoryPlugin = definePlugin({
     name: "Memory",
     description:
       "What the agent remembers between threads, for a person and for a workspace: notes, and the places where work lives.",
-    enabledByDefault: true,
-    permissions: { agent: ["tools", "sections"] },
   },
   contracts: [memory],
   server(bb: ServerApi) {

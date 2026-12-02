@@ -37,9 +37,8 @@ export interface TrustedActor {
 }
 
 /**
- * What only a trusted plugin has: one that runs inside the deployment's own process because the
- * operator and the installer are the same party. None of this can be handed to an isolate as a
- * capability, so a plugin that imports this entry cannot be installed in a shared cloud.
+ * What a built-in feature has beside the handle every part gets: it runs inside the deployment's
+ * own process, so it may reach the app database, the harness, its actor and the settings.
  */
 export interface TrustedServerApi extends ServerApi {
   /** The deployment's app database. Null inside an actor, which reaches it through the gateway. */
@@ -51,15 +50,6 @@ export interface TrustedServerApi extends ServerApi {
    * For what keeps its files with one actor, such as the built-in shell.
    */
   readonly actor: TrustedActor | null
-  /**
-   * Load another plugin into the place this copy runs in, or unload one loaded that way. For
-   * the plugin that brings in plugins from elsewhere, such as a repository's folder.
-   */
-  readonly plugins: {
-    load(definition: import("./manifest.ts").PluginDefinition): Promise<void>
-    unload(pluginId: string): Promise<void>
-    loaded(): string[]
-  }
   /** The deployment's settings, as its environment gave them. */
   readonly env: Readonly<Record<string, string | undefined>>
   /**

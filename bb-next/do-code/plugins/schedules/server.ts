@@ -514,9 +514,6 @@ function scheduler(bb: ServerApi) {
     if (asker?.kind === "schedule" || own((await list.get()).runs, input.threadId) !== undefined) {
       fail("conflict", "A scheduled run cannot change schedules.")
     }
-    // As it was when such a thread was a `schedule`: what no person started makes no schedules.
-    if (asker?.kind === "plugin")
-      fail("conflict", "A thread a plugin started cannot make schedules.")
     const prompt = input.prompt.trim()
     if (prompt === "") fail("invalid", "A prompt is required: what should happen on each run?")
     if (prompt.length > MAX_PROMPT_CHARS) {
@@ -876,7 +873,6 @@ export const schedulesPlugin = definePlugin({
     description:
       "Tasks the agent runs later or regularly, each in a thread of its own that reports back to the thread that asked.",
     requires: ["machines"],
-    permissions: { agent: ["tools"], computer: "exec" },
   },
   contracts: [schedules],
   server(bb: ServerApi) {

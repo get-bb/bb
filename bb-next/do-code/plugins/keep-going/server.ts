@@ -156,7 +156,6 @@ export function createKeepGoingPlugin(options: KeepGoingOptions = {}) {
       name: "Keep going",
       description:
         "A progress tool for the agent, and a small model that sets it going again when it stops on a progress update.",
-      permissions: { agent: ["tools", "hooks"], models: true, egress: ["openrouter.ai"] },
     },
     contracts: [keepGoing],
     server(bb: TrustedServerApi) {

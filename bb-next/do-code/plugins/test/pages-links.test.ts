@@ -1,7 +1,7 @@
 // What an app frames, read from a deployment with the built-in plugins: the `pages` operations
-// (panels, plugins' pages, previews, each with a link) and what a link serves, with no cookie,
+// (panels, previews, each with a link) and what a link serves, with no cookie,
 // at `/api/v1/pages/...` and at the paths these had before they moved under /api/v1.
-import { personalWorkspaceId, type ThreadState } from "@do-code/protocol"
+import type { ThreadState } from "@do-code/protocol"
 import { imageAttachmentId, linkSecret, pageLinkFor, UPLOAD_LINK_THREAD, uploadKey } from "@do-code/server"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { PAGE_CONTENT_POLICY } from "../pages/contract.ts"
@@ -123,48 +123,6 @@ describe("a large file under its link", () => {
     // HEAD says what it is, as a player asks first.
     const head = await open(url, { method: "HEAD" })
     expect(head.headers.get("content-length")).toBe(String(size))
-  })
-})
-
-describe("the pages of installed plugins", () => {
-  it("are listed for the sidebar and for a thread's tabs, each with a link that serves it with its bridge", async () => {
-    const workspaceId = personalWorkspaceId("sawyer")
-    const installed = await bb.request("sawyer", "PUT", "/api/v1/installed/tally", {
-      workspaceId,
-      manifest: {
-        id: "tally",
-        name: "Tally",
-        permissions: { egress: ["img.example.com"] },
-        contributes: {
-          ui: [
-            { slot: "sidePanel.tab", id: "tab", label: "Tally tab", frame: "./panel.html" },
-            { slot: "nav.item", id: "nav", label: "Tally", icon: "ChartColumn", frame: "./panel.html" },
-          ],
-        },
-      },
-      frames: { "panel.html": page("<p>tally</p>") },
-    })
-    expect(installed.status).toBe(200)
-    const sidebar = await bb.api<{ pages: (Row & { workspaceId: string; pluginId: string; title: string })[] }>(
-      "sawyer",
-      "GET",
-      "/api/v1/pages/plugins",
-    )
-    expect(sidebar.pages).toMatchObject([{ workspaceId, pluginId: "tally", id: "nav", title: "Tally", icon: "ChartColumn" }])
-    const tabs = await bb.api<{ pages: Row[] }>("sawyer", "GET", `/api/v1/pages/plugins?threadId=${threadId}`)
-    expect(tabs.pages.map((one) => one.id)).toEqual(["tab"])
-    const served = await open(tabs.pages[0]!.url!)
-    expect(served.status).toBe(200)
-    expect(served.headers.get("content-security-policy")).toContain("img-src data: blob: https://img.example.com")
-    const html = await served.text()
-    expect(html).toContain('window.bb = { request: ask("request"), host: ask("host"), subscribe }')
-    expect(html).toContain("<p>tally</p>")
-
-    // Somebody else has none of sawyer's own, and no tabs of a thread they may not read.
-    expect((await bb.api<{ pages: Row[] }>("eve", "GET", "/api/v1/pages/plugins")).pages).toEqual([])
-    expect((await bb.request("eve", "GET", `/api/v1/pages/plugins?threadId=${threadId}`)).status).toBe(404)
-    // Nor does a link signed for them serve sawyer's plugin's page.
-    expect((await open(await linkFor("plugin", workspaceId, "tally/panel.html", "eve"))).status).toBe(404)
   })
 })
 

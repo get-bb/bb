@@ -3,9 +3,7 @@ import {
   audit,
   type AuditRecord,
   fail,
-  OpError,
   type PluginDefinition,
-  plugins as pluginsContract,
   type StoredAuditRecord,
   workspaces,
 } from "@do-code/plugin"
@@ -17,7 +15,6 @@ import { createRegistry, Harness, type Report } from "@earendil-works/pi-durable
 import { SqliteStorage } from "@earendil-works/pi-durable/storage/sqlite"
 import { readCaller } from "../caller.ts"
 import { DocStore, serveDocs } from "../docs.ts"
-import { describePlugins, EnabledDoc, selectPlugins } from "../plugins.ts"
 import { maskedRecord } from "../audit.ts"
 import { createRealm, type RealmHost, realmLog } from "../realm.ts"
 import { callActor, serveOp } from "../rpc.ts"
@@ -87,11 +84,9 @@ export type WorkspaceActorOptions = {
 
 type Opened = {
   harness: Harness
-  /** The workspace's kernel and its plugins. Replaced when the plugins that run here change. */
+  /** The workspace's kernel and its plugins. */
   realm: RealmHost
   docs: DocStore
-  /** Unload the plugins and load the ones that are chosen now, on the same open session. */
-  rebuild(): Promise<void>
 }
 
 /**
@@ -105,8 +100,6 @@ export class WorkspaceActor implements Actor {
   readonly #options: WorkspaceActorOptions
   #opened: Promise<Opened> | undefined
   #tables: Promise<void> | undefined
-  /** The plugins that run here were changed: the actor loads itself again before its next call. */
-  #stale = false
   /** Who reads each thread that was asked about, kept a short while or until the gateway says. */
   readonly #readers = new Map<
     string,
@@ -210,10 +203,9 @@ export class WorkspaceActor implements Actor {
       )
       ready.resolve(harness)
       const build = async (): Promise<RealmHost> => {
-        const chosen = (await docs.handle(EnabledDoc).get()).plugins
         const realm = createRealm({
           realm: "workspace",
-          plugins: selectPlugins(this.#options.plugins, chosen),
+          plugins: this.#options.plugins,
           now: () => this.#host.now(),
           log: realmLog((error) => this.#report(error)),
           record: (entry) => void this.#record(entry).catch(this.#report),
@@ -235,7 +227,7 @@ export class WorkspaceActor implements Actor {
           ...(this.#options.person === undefined ? {} : { person: this.#options.person }),
           ...(this.#options.env === undefined ? {} : { env: this.#options.env }),
         })
-        this.#implement(realm, docs)
+        this.#implement(realm)
         await realm.start()
         return realm
       }
@@ -243,10 +235,6 @@ export class WorkspaceActor implements Actor {
         harness,
         realm: await build(),
         docs,
-        rebuild: async () => {
-          await opened.realm.dispose()
-          opened.realm = await build()
-        },
       }
       return opened
     })()
@@ -280,7 +268,7 @@ export class WorkspaceActor implements Actor {
       .catch(() => undefined)
   }
 
-  #implement(realm: RealmHost, docs: DocStore): void {
+  #implement(realm: RealmHost): void {
     const core = realm.core
     core.implement(workspaces.presence, async (_input, { caller }) => {
       const seen = await this.#presence(await this.#here())
@@ -355,30 +343,6 @@ export class WorkspaceActor implements Actor {
         })),
       }
     })
-    const enabled = docs.handle(EnabledDoc)
-    core.implement(pluginsContract.list, async () => ({
-      plugins: describePlugins(this.#options.plugins, (await enabled.get()).plugins),
-    }))
-    core.implement(pluginsContract.setEnabled, async (input, { caller }) => {
-      // A team's plugins are its admins' to choose. A personal workspace has only its owner.
-      if (caller.role === "member") {
-        throw new OpError("forbidden", "Only an admin can switch a team's plugins on or off")
-      }
-      const plugin = this.#options.plugins.find((one) => one.manifest.id === input.pluginId)
-      if (plugin === undefined) fail("not_found", "There is no such plugin")
-      if (plugin!.manifest.core === true && input.enabled === false) {
-        fail("conflict", `${plugin!.manifest.name ?? input.pluginId} cannot be switched off`)
-      }
-      await enabled.update((state) => {
-        if (input.enabled === null) delete state.plugins[input.pluginId]
-        else state.plugins[input.pluginId] = input.enabled
-      })
-      // What runs here has changed: the next call loads this workspace again with the new set.
-      this.#stale = true
-      core.changed(pluginsContract.list)
-      return { plugins: describePlugins(this.#options.plugins, (await enabled.get()).plugins) }
-    })
-    core.implement(pluginsContract.inspect, () => realm.kernel.inspect())
   }
 
   /** Keep a line of the audit log, and let go of the ones that are too old to keep. */
@@ -568,10 +532,6 @@ export class WorkspaceActor implements Actor {
     const began = this.#host.now()
     let answered = began
     try {
-      if (this.#stale && this.#opened !== undefined) {
-        this.#stale = false
-        await (await this.#opened).rebuild()
-      }
       return await this.#route(request)
     } catch (error) {
       this.#report(error)

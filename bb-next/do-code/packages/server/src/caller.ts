@@ -76,21 +76,12 @@ const unescapeAttribute = (value: string) =>
  * thread is shared, by whom. The sender's name is theirs to choose, so it is written as an
  * attribute's value and cannot end the tag.
  */
-export function sentMeta(
-  sentAt: string,
-  from: Sender | undefined,
-  via?: { name: string },
-): string {
+export function sentMeta(sentAt: string, from: Sender | undefined): string {
   const who =
     from === undefined
       ? ""
       : ` from="${escapeAttribute(from.name.replace(/\s+/g, " ").trim().slice(0, 80))}" from_id="${escapeAttribute(from.id)}"`
-  // A message a person sent with one click on a plugin's page, in words the plugin wrote.
-  const through =
-    via === undefined
-      ? ""
-      : ` via="${escapeAttribute(via.name.replace(/\s+/g, " ").trim().slice(0, 80))}"`
-  return `<meta sent_at="${escapeAttribute(sentAt)}"${who}${through}/>`
+  return `<meta sent_at="${escapeAttribute(sentAt)}"${who}/>`
 }
 
 /** Who sent a message, read back out of the note that travelled with it. */

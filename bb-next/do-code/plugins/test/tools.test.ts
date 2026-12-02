@@ -8,30 +8,6 @@ import { type Bb, callTool, deployment, newThread, settled } from "./helpers.ts"
 
 const ASKED = "needs a person's approval first"
 
-const greeter = {
-  manifest: {
-    id: "greeter",
-    name: "Greeter",
-    description: "Says hello.",
-    permissions: { agent: ["tools"] },
-    contributes: {
-      tools: [
-        {
-          name: "greet",
-          description: "Greet someone",
-          parameters: { type: "object", properties: { name: { type: "string" } } },
-        },
-      ],
-    },
-  },
-  code: `export default function server(bb) {
-  bb.agent.extend({
-    tools: [{ name: "greet", execute: async (args) => ({ content: [{ type: "text", text: "Hello, " + args.name }] }) }],
-  })
-}
-`,
-}
-
 describe("tools: a workspace's rules, a person's own, and off", () => {
   let bb: Bb
   let team: string
@@ -79,7 +55,7 @@ describe("tools: a workspace's rules, a person's own, and off", () => {
   const reset = async () => {
     await workspaceRules(
       "sawyer",
-      { "tool:bash": "allow", "tool:files": "allow", "tool:greet": "allow" },
+      { "tool:bash": "allow", "tool:files": "allow" },
       { "tool:bash": false },
     )
     for (const user of ["sawyer", "maya"]) await ownRules(user, { "tool:bash": "allow" })
@@ -261,11 +237,6 @@ describe("tools: a workspace's rules, a person's own, and off", () => {
   })
 
   it("lists every tool by where it comes from, with the rules that hold", async () => {
-    const installed = await bb.request("sawyer", "PUT", "/api/v1/installed/greeter", {
-      workspaceId: team,
-      ...greeter,
-    })
-    expect(installed.status).toBe(200)
     const added = await bb.api<{ connector: { id: string } }>(
       "sawyer",
       "POST",
@@ -278,10 +249,10 @@ describe("tools: a workspace's rules, a person's own, and off", () => {
       },
     )
     const sum = connectorToolName("Sums", "add")
-    await workspaceRules("sawyer", { "tool:greet": "ask", [`tool:${sum}`]: "deny" })
-    await ownRules("maya", { "tool:bash": "ask", "tool:greet": "off" })
+    await workspaceRules("sawyer", { "tool:web_search": "ask", [`tool:${sum}`]: "deny" })
+    await ownRules("maya", { "tool:bash": "ask", "tool:web_search": "off" })
     const thread = await newThread(bb, "maya", { workspaceId: team })
-    // The tools of what was installed and connected arrive with the thread's first message.
+    // The tools of what was connected arrive with the thread's first message.
     expect(await offered(thread.id, "maya")).toContain(sum)
 
     const listing = await list("maya", `threadId=${thread.id}`)
@@ -296,10 +267,9 @@ describe("tools: a workspace's rules, a person's own, and off", () => {
       locked: false,
     })
     expect(find(listing, "read")).toMatchObject({ personalRule: null, effective: "allow" })
-    expect(find(listing, "greet")).toMatchObject({
-      source: { kind: "installed", name: "Greeter" },
-      description: "Greet someone",
-      ability: "tool:greet",
+    expect(find(listing, "web_search")).toMatchObject({
+      source: { kind: "plugin", id: "web-search" },
+      ability: "tool:web_search",
       workspaceRule: "ask",
       personalRule: "off",
       effective: "off",
@@ -310,17 +280,17 @@ describe("tools: a workspace's rules, a person's own, and off", () => {
       workspaceRule: "deny",
       effective: "deny",
     })
-    // The rules for an installed plugin's tool and a connector's hold as for any other.
+    // The rules for a plugin's tool and a connector's hold as for any other.
     const names = await offered(thread.id, "maya")
-    expect(names).not.toContain("greet")
+    expect(names).not.toContain("web_search")
     const refused = await callTool(bb, thread.id, sum, { a: 1, b: 2 }, "maya")
     expect(refused.call.output).toContain("switched off")
     // A teammate has the same tools and their own rules.
     const theirs = await newThread(bb, "sawyer", { workspaceId: team })
-    expect(await offered(theirs.id, "sawyer")).toContain("greet")
+    expect(await offered(theirs.id, "sawyer")).toContain("web_search")
     const sawyers = await list("sawyer", `workspaceId=${team}`)
     expect(sawyers.threadId).toBe(theirs.id)
-    expect(find(sawyers, "greet")).toMatchObject({ personalRule: null, effective: "ask" })
+    expect(find(sawyers, "web_search")).toMatchObject({ personalRule: null, effective: "ask" })
     // Without a thread to name, the caller's latest in the workspace is asked.
     expect((await list("maya", `workspaceId=${team}`)).threadId).toBe(thread.id)
 

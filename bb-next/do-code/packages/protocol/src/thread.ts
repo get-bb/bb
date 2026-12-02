@@ -12,10 +12,9 @@ export type ThreadStatus = "idle" | "working" | "waiting" | "error"
 
 /**
  * `chat` is one people write in. `sub` was started by another thread and reports back to it.
- * `schedule` is a run that an automation started. `plugin` was started by an installed plugin.
- * Only a `chat` is written in by people.
+ * `schedule` is a run that an automation started. Only a `chat` is written in by people.
  */
-export type ThreadKind = "chat" | "sub" | "schedule" | "plugin"
+export type ThreadKind = "chat" | "sub" | "schedule"
 
 /** A thread as a list shows it. The last two fields are the signed-in person's own. */
 /** What a person is in a thread, beyond a member of its workspace who may read it. */
@@ -106,11 +105,6 @@ export type ThreadSummary = {
   answering: string | null
   /** The thread that started this one. */
   parentId: string | null
-  /**
-   * The installed plugin that started this thread to work for it out of sight. No list shows
-   * it; its owner may open it by its address.
-   */
-  hiddenBy?: string
   /** The place it mainly works in, by name. Null until it has settled on one. */
   place: string | null
   /** `provider/model` it runs on. */

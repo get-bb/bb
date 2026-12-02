@@ -206,8 +206,6 @@ export const connectorsPlugin = definePlugin({
     name: "Connectors",
     description:
       "Other services, reached as remote MCP servers, whose tools become the tools of a workspace's threads.",
-    enabledByDefault: true,
-    permissions: { agent: ["tools", "sections"] },
   },
   contracts: [connectors],
   server(bb: TrustedServerApi) {

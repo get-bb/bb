@@ -122,11 +122,6 @@ export const githubPlugin = definePlugin({
     name: "GitHub",
     description:
       "Each person's own GitHub connection: pushes and pull requests from their threads, and the state of the pull requests a thread tracks.",
-    permissions: {
-      agent: ["tools", "sections", "hooks"],
-      computer: "exec",
-      egress: ["github.com"],
-    },
   },
   contracts: [github],
   server(bb: TrustedServerApi) {

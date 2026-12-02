@@ -105,7 +105,6 @@ export const credentialsPlugin = definePlugin({
     description:
       "Environment variables and files a person or a workspace stores once, put onto each sandbox their threads use and kept out of the conversation.",
     core: true,
-    permissions: { agent: ["sections"], computer: "exec" },
   },
   contracts: [credentials],
   server(bb: TrustedServerApi) {

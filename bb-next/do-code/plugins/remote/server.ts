@@ -188,7 +188,6 @@ export function createRemotePlugin(options: RemoteOptions = {}) {
       name: "API tokens and webhooks",
       description:
         "How a program on your own server works with a workspace: it calls in with a scoped API token, and is told what happens by signed webhooks.",
-      permissions: { egress: ["*"] },
     },
     contracts: [tokens, webhooks],
     server(bb: TrustedServerApi) {

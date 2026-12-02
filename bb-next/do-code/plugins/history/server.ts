@@ -32,7 +32,6 @@ export const historyPlugin = definePlugin({
     id: "history",
     name: "History",
     description: `Search what was said in the other threads of a workspace. Only the ${THREADS_SEARCHED} most recently updated threads are searched.`,
-    permissions: { agent: ["tools", "sections"], threads: "read" },
   },
   contracts: [history],
   server(bb: TrustedServerApi) {

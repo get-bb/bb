@@ -1,40 +1,34 @@
 // Pages under a link. An app shows a page an agent wrote (a visual in the timeline, a panel
-// beside a thread), a page an installed plugin adds, a picture of a message, a file a thread
+// beside a thread), a picture of a message, a file a thread
 // keeps, an upload waiting for its message and a picture on a machine in a frame, an `<img>` or
 // a `<video>`: none of which can be relied on to carry the session cookie. So each is served
 // under a link that carries its own permission: who asked, for what, until when, under an HMAC
 // of the deployment's secret. What a link names is still read as that person when it is
 // served, so a link stops working the moment they may no longer read the thread.
 //
-// The links are made by the `pages` operations (the lists of panels and plugins' pages, and
+// The links are made by the `pages` operations (the list of panels, and
 // `pages.link` for one thing a page asks for), and served here at `/api/v1/pages/...`.
 import {
   type Caller,
   fail,
-  type Manifest,
   type Op,
   OpError,
   type PanelRow,
   pages as pagesContract,
-  type PluginPageRow,
   type PreviewRow,
   threads as threadOps,
-  workspaces as workspaceOps,
 } from "@do-code/plugin"
 import {
   imageOfAttachmentId,
   isUploadId,
   mediaPlaceOf,
-  personalWorkspaceId,
   type Resource,
   type ThreadPanel,
   type ThreadState,
-  type ThreadSummary,
-  type WorkspacesState,
   UPLOAD_LINK_THREAD,
   uploadKey,
 } from "@do-code/protocol"
-import { roleIn, threadAccess } from "./app/teams.ts"
+import { threadAccess } from "./app/teams.ts"
 import type { Platform } from "./platform.ts"
 import type { RealmHost } from "./realm.ts"
 
@@ -56,17 +50,15 @@ export const PAGES_PREFIX = "/api/v1/pages/"
  * file a thread keeps, by its upload's id. `upload`: a file its uploader has not sent yet, by the
  * same id; no thread has it, and `threadId` is `UPLOAD_LINK_THREAD`. `media`: a picture on a
  * machine the thread works on, which a reply shows; the id is its path as the client wrote it
- * (`mediaPlaceOf`). `plugin`: an installed plugin's page; `threadId` is the workspace the plugin
- * is installed in, and the id `<plugin id>/<file>`.
+ * (`mediaPlaceOf`).
  */
-export type PageKind = "visual" | "panel" | "plugin" | "image" | "file" | "upload" | "media"
-const KINDS: readonly string[] = ["visual", "panel", "plugin", "image", "file", "upload", "media"]
+export type PageKind = "visual" | "panel" | "image" | "file" | "upload" | "media"
+const KINDS: readonly string[] = ["visual", "panel", "image", "file", "upload", "media"]
 
 export type PageLink = {
   kind: PageKind
-  /** For an installed plugin's page: the workspace the plugin is installed in. */
   threadId: string
-  /** The visual's id or the panel's. For a plugin's page: `<plugin id>/<file>`. */
+  /** The visual's id or the panel's. */
   id: string
   /** Who asked for the link, and whom the page is read as. */
   userId: string
@@ -186,135 +178,6 @@ export async function readPageLink(
 }
 
 
-/** An installed plugin as `installed.list` tells of it: what its pages are made from. */
-export type InstalledPlugin = {
-  id: string
-  manifest: Manifest
-  hash: string
-  hasCode: boolean
-  frames: string[]
-}
-type Entry = NonNullable<NonNullable<Manifest["contributes"]>["ui"]>[number]
-/** What of a thread an entry's `when` is compared with. */
-export type WhenThread = Pick<ThreadSummary, "kind" | "status" | "private">
-/** A plugin's page as its manifest states it: a row of `pages.plugins` before its link. */
-export type PluginPage = Omit<PluginPageRow, "url" | "expiresAt">
-
-/**
- * Whether an entry's `when` holds for a thread, decided as bb-durable's app decides it (`holds`
- * in its `plugin-slots.tsx`): every field that is given must match, and a list matches any of
- * its values. It is a comparison; nothing of the plugin's runs for it.
- */
-export function whenHolds(when: Entry["when"], thread: WhenThread): boolean {
-  if (when === undefined) return true
-  const among = <T>(wanted: T | T[] | undefined, value: T) =>
-    wanted === undefined || (Array.isArray(wanted) ? wanted.includes(value) : wanted === value)
-  return (
-    among(when.threadKind, thread.kind) &&
-    among(when.status, thread.status) &&
-    (when.private === undefined || when.private === thread.private)
-  )
-}
-
-/**
- * Whether one of the plugin's tabs beside a thread has a `when`, so that which tabs a thread has
- * depends on the thread and not on its workspace alone.
- */
-export function pluginTabsFollowThread(plugin: InstalledPlugin): boolean {
-  return (plugin.manifest.contributes?.ui ?? []).some(
-    (entry) => entry.slot === "sidePanel.tab" && entry.frame !== undefined && entry.when !== undefined,
-  )
-}
-
-/**
- * The pages a plugin's manifest states for one slot: those that are a page and not a request.
- * With a `thread` (a `sidePanel.tab` list is always made beside one), an entry whose `when`
- * does not hold for it is left out; everything `when` can name is the thread's own, known here.
- *
- * A `nav.item`'s `when` is not judged and the entry is listed. A `when` is asked of a thread,
- * the sidebar's list is made with none, and which thread is on screen is known to the app
- * alone. bb-durable's own rail does not read it either.
- *
- * A `nav.item` that names a `run` is not listed: choosing it sends a request whose answer is
- * treated as a command's (`open`, a message), and the app has nothing that takes a plugin's
- * command yet.
- */
-export function pluginPagesOf(
-  plugin: InstalledPlugin,
-  workspaceId: string,
-  slot: "sidePanel.tab" | "nav.item",
-  thread?: WhenThread,
-): PluginPage[] {
-  return (plugin.manifest.contributes?.ui ?? []).flatMap((entry) => {
-    if (entry.slot !== slot || entry.frame === undefined) return []
-    if (thread !== undefined && !whenHolds(entry.when, thread)) return []
-    const file = entry.frame.replace(/^\.\//, "")
-    if (!plugin.frames.includes(file)) return []
-    return [
-      {
-        workspaceId,
-        pluginId: plugin.id,
-        plugin: plugin.manifest.name ?? plugin.id,
-        id: entry.id,
-        title: entry.label ?? plugin.manifest.name ?? plugin.id,
-        icon: entry.icon ?? null,
-        file,
-        hash: plugin.hash,
-        hasCode: plugin.hasCode,
-        // A rail entry's count, asked by the app of the operation it names (`installed.query`).
-        ...(slot === "nav.item" && entry.badge !== undefined ? { badge: entry.badge } : {}),
-      },
-    ]
-  })
-}
-
-/**
- * What is put at the top of a plugin's page, as bb-durable's app does: `bb.request(name,
- * payload)` asks the app, which asks the plugin's own server part as the person looking
- * (`installed.request` beside a thread, `installed.ask` beside none), and resolves with the
- * answer. `bb.host(name, payload)` is asked the same way and answered by the app itself, never
- * by the plugin: a few calls it knows (`thread.open`, `link.open`, `threads.list`,
- * `badge.refresh`, `thread.reply`), and an error for any other. They are the page's only ways out.
- * `bb.subscribe(topic, listener)` hears what the plugin publishes beside its workspace
- * (`bb.ui.publish`), which the app hands to its open pages.
- */
-export const PLUGIN_PAGE_BRIDGE = `<script>
-(() => {
-  const waiting = new Map()
-  const topics = new Map()
-  let sent = 0
-  addEventListener("message", (event) => {
-    const data = event.data
-    if (event.source !== parent || data === null || typeof data !== "object") return
-    if (data.bbd === "published") {
-      for (const listener of topics.get(String(data.topic)) ?? []) {
-        try { listener(data.data ?? null) } catch (error) { console.error(error) }
-      }
-      return
-    }
-    if (data.bbd !== "result") return
-    const entry = waiting.get(data.id)
-    if (entry === undefined) return
-    waiting.delete(data.id)
-    if (data.ok) entry.resolve(data.value)
-    else entry.reject(new Error(String(data.error)))
-  })
-  const ask = (bbd) => (name, payload) =>
-    new Promise((resolve, reject) => {
-      const id = ++sent
-      waiting.set(id, { resolve, reject })
-      parent.postMessage({ bbd, id, name: String(name), payload: payload ?? null }, "*")
-    })
-  const subscribe = (topic, listener) => {
-    const name = String(topic)
-    const listeners = topics.get(name) ?? new Set()
-    listeners.add(listener)
-    topics.set(name, listeners)
-    return () => listeners.delete(listener)
-  }
-  window.bb = { request: ask("request"), host: ask("host"), subscribe }
-})()
-</script>`
 
 /** A page as it is served: the document and the policy it is served under. */
 export type StoredPage = { html: string; contentSecurityPolicy: string }
@@ -445,7 +308,7 @@ export type PagesDeps = {
   realm: () => Promise<Pick<RealmHost, "call" | "kernel">>
 }
 
-/** One of the plugins' operations by name, where the plugin that has it is loaded. */
+/** An operation by name, where the plugin that has it is loaded. */
 function opNamed(host: Pick<RealmHost, "kernel">, name: string): Op | undefined {
   for (const { members } of host.kernel.contracts()) {
     for (const member of Object.values(members)) {
@@ -484,63 +347,6 @@ export function implementPages(host: RealmHost, platform: Platform, now: () => n
           return { ...panel, url: signed?.url ?? null, expiresAt: signed?.expiresAt ?? 0 }
         }),
       ),
-    }
-  })
-
-  host.core.implement(pagesContract.plugins, async ({ threadId }, { caller }) => {
-    const me = caller.user
-    const list = opNamed(host, "installed.list")
-    if (me === null || list === undefined) return { pages: [] }
-    let homes: string[]
-    let thread: WhenThread | undefined
-    if (threadId === undefined) {
-      const mine = (await host.call(caller, workspaceOps.list, {})) as WorkspacesState
-      homes = [...new Set([...mine.workspaces.map((one) => one.id), personalWorkspaceId(me)])]
-    } else {
-      const access = await threadAccess(platform.db, me, threadId)
-      if (access === undefined) throw new Error("There is no such thread")
-      // What runs in the thread: its workspace's plugins, and those of whoever started it,
-      // whose own pages are theirs to see and nobody else's.
-      const own = access.createdBy === me ? [personalWorkspaceId(me)] : []
-      homes = [...new Set([access.workspaceId, ...own])]
-      // What a tab's `when` is compared with, as the directory has it now. The app asks for
-      // the list again when the thread's timeline moves, so a tab follows the status.
-      thread = (await host.call(caller, threadOps.get, { threadId })) as ThreadSummary
-    }
-    const found: PluginPage[] = []
-    const taken = new Set<string>()
-    let followsThread = false
-    for (const home of homes) {
-      const role = await roleIn(platform.db, me, home)
-      if (role === undefined) continue
-      const asking: Caller = { ...caller, role, workspace: home, thread: null }
-      const listed = (await host
-        .call(asking, list, { workspaceId: home } as never)
-        .catch(() => ({ plugins: [] }))) as { plugins: InstalledPlugin[] }
-      for (const plugin of listed.plugins) {
-        // Beside a thread, where a workspace and a person have one of an id, the workspace's
-        // is the one that runs.
-        if (threadId !== undefined && taken.has(plugin.id)) continue
-        taken.add(plugin.id)
-        if (threadId !== undefined && pluginTabsFollowThread(plugin)) followsThread = true
-        found.push(
-          ...pluginPagesOf(
-            plugin,
-            home,
-            threadId === undefined ? "nav.item" : "sidePanel.tab",
-            thread,
-          ),
-        )
-      }
-    }
-    return {
-      pages: await Promise.all(
-        found.map(async (page): Promise<PluginPageRow> => {
-          const signed = await link(caller, "plugin", page.workspaceId, `${page.pluginId}/${page.file}`)
-          return { ...page, url: signed?.url ?? null, expiresAt: signed?.expiresAt ?? 0 }
-        }),
-      ),
-      ...(threadId === undefined ? {} : { followsThread }),
     }
   })
 
@@ -602,7 +408,7 @@ export function implementPages(host: RealmHost, platform: Platform, now: () => n
 
 /** What a link is read as, as the person it names. Undefined: not there, or not theirs (any more). */
 export type PageReads = {
-  /** A visual, a panel or a plugin's page, with the policy to serve it under. */
+  /** A visual or a panel, with the policy to serve it under. */
   page(link: PageLink): Promise<StoredPage | undefined>
   /** A picture of a message; the link's id is its attachment id. */
   image(link: PageLink): Promise<StoredFile | undefined>
@@ -787,31 +593,6 @@ export function deploymentPageReads(deps: PagesDeps): PageReads {
       }
     },
     page: async (link) => {
-      if (link.kind === "plugin") {
-        // Read as the person the link names, if they are still in the plugin's workspace.
-        const cut = link.id.indexOf("/")
-        const role = await roleIn(platform.db, link.userId, link.threadId)
-        if (cut < 1 || role === undefined) return undefined
-        const caller: Caller = {
-          user: link.userId,
-          role,
-          door: "app",
-          workspace: link.threadId,
-          thread: null,
-          person: true,
-          via: ["link"],
-        }
-        const frame = (await call(caller, "installed.frame", {
-          workspaceId: link.threadId,
-          pluginId: link.id.slice(0, cut),
-          file: link.id.slice(cut + 1),
-        })) as { html: string; contentSecurityPolicy?: string }
-        if (frame.contentSecurityPolicy === undefined) return undefined
-        return {
-          html: `${PLUGIN_PAGE_BRIDGE}${frame.html}`,
-          contentSecurityPolicy: frame.contentSecurityPolicy,
-        }
-      }
       const caller = await readerOf(link)
       if (caller === undefined) return undefined
       return (await (link.kind === "visual"

@@ -62,7 +62,6 @@ export const gitPlugin = definePlugin({
     id: "git",
     name: "Git",
     description: "Worktrees for threads, and the state, diff and commits of what they change.",
-    permissions: { agent: ["tools", "sections", "hooks"], computer: "exec" },
   },
   contracts: [git],
   server(bb: ServerApi) {
@@ -354,7 +353,7 @@ export const gitPlugin = definePlugin({
           }
         }
       } catch (error) {
-        // Nothing implements the operation: the commands plugin is switched off here.
+        // Nothing implements the operation: the commands plugin is not in this deployment.
         if (!(error instanceof OpError) || error.code !== "unimplemented") throw error
       }
       const outcome = await exec(machine, path, command, SLOW_MS)

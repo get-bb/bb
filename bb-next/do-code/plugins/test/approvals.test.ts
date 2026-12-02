@@ -19,7 +19,6 @@ const spawnPlugin = definePlugin({
     id: "spawn-test",
     name: "Spawn",
     description: "Starts a sub-thread, for tests.",
-    permissions: { agent: ["tools"] },
   },
   server(bb: ServerApi) {
     const thread = bb.thread

@@ -181,7 +181,6 @@ export const skillsPlugin = definePlugin({
     name: "Skills",
     description:
       "Saved instructions the agent loads when a task calls for them: bundled, written in the workspace, installed from a URL, or carried by a repository in .agents/skills.",
-    permissions: { agent: ["tools", "sections"], computer: "exec" },
   },
   contracts: [skills],
   server(bb: ServerApi) {

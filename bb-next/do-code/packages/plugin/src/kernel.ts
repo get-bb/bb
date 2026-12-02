@@ -17,8 +17,8 @@ import { accept } from "./schema.ts"
 /** How a call arrived: the app, the CLI, an agent's tool call, plain HTTP, a webhook, or the host itself. */
 export type Door = "app" | "cli" | "agent" | "http" | "webhook" | "system"
 export type CallerRole = "owner" | "admin" | "member" | "system"
-/** Built-in guards run outermost, then what a workspace installed, then the product's own. */
-export type Tier = "policy" | "installed" | "product"
+/** Built-in guards run outermost, then the product's own. */
+export type Tier = "policy" | "product"
 export type HookAction = "rewrote-input" | "rewrote-output" | "answered" | "denied" | "failed"
 export type OpOutcome = "ok" | "denied" | "error"
 export type OpErrorCode =
@@ -347,7 +347,7 @@ interface LiveState {
   users: Map<string, unknown>
 }
 
-const TIER_RANK: Record<Tier, number> = { policy: 0, installed: 1, product: 2 }
+const TIER_RANK: Record<Tier, number> = { policy: 0, product: 1 }
 const ROLE_RANK: Record<CallerRole, number> = { member: 0, admin: 1, owner: 2, system: 3 }
 const INPUT_RECORD_LIMIT = 600
 const DEFAULT_HOOK_BUDGET_MS = 10_000

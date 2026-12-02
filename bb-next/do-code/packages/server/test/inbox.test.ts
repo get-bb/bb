@@ -11,7 +11,7 @@ import { createTestDeployment, type TestDeployment } from "../src/testing.ts"
 /** What the thread-level settle events said, as another plugin hears them. */
 const heard: { event: string; threadId: string; by: string }[] = []
 const listener = definePlugin({
-  manifest: { id: "settle-listener", name: "Settle listener", enabledByDefault: true },
+  manifest: { id: "settle-listener", name: "Settle listener" },
   server(bb: ServerApi) {
     bb.on(threads.settled, ({ threadId, by }) => {
       heard.push({ event: "settled", threadId, by })

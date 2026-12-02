@@ -47,7 +47,6 @@ export const plansPlugin = definePlugin({
     name: "Plans",
     description: "The agent proposes a plan before it works, and keeps a to-do list as it goes.",
     core: true,
-    permissions: { agent: ["tools", "sections"] },
   },
   server(bb: ServerApi) {
     const thread = bb.thread

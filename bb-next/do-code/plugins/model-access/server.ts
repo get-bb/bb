@@ -15,7 +15,6 @@ import {
   type Account as AccountOption,
   type AccountRef,
   modelAccess,
-  type PluginResolved,
   type Payer,
   type ProviderInfo,
   type Resolved,
@@ -155,7 +154,6 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
       name: "Model sign-ins",
       description:
         "Sign-ins to model providers, a person's own and a workspace's: a Claude or ChatGPT subscription through the provider's own sign-in, or a key.",
-      permissions: { models: true },
     },
     contracts: [modelAccess],
     server(api) {
@@ -605,28 +603,6 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
           ...(picked.found.sealed === undefined ? {} : { sealed: picked.found.sealed }),
           subscription: picked.found.subscription,
           owner,
-          providerName: nameOf(from),
-        }
-      },
-    )
-
-    // For a plugin's request outside a thread: as a thread of its owner's in its workspace
-    // would be, with no account chosen. A person's own plugin runs on their sign-ins, a team's
-    // on the team's.
-    bb.implement(
-      modelAccess.pluginCredential,
-      async ({ ownerId, workspaceId, provider: id }): Promise<PluginResolved> => {
-        const from = providers().find((entry) => entry.id === id)
-        // The echo model, or a provider nobody can sign in to: only the deployment has it.
-        if (from === undefined) return { source: null, providerName: id }
-        const row: Row = { owner_id: ownerId, workspace_id: workspaceId, parent_id: null }
-        const picked = await pick(row, from.id, null, false)
-        if (picked === null) return { source: null, providerName: nameOf(from) }
-        return {
-          source: picked.source,
-          holder: picked.holder,
-          ...(picked.found.sealed === undefined ? {} : { sealed: picked.found.sealed }),
-          subscription: picked.found.subscription,
           providerName: nameOf(from),
         }
       },

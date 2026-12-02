@@ -14,7 +14,6 @@
   },
   "dependencies": {
     "@do-code/computers": "workspace:*",
-    "@do-code/isolate": "workspace:*",
     "@do-code/plugin": "workspace:*",
     "@do-code/protocol": "workspace:*",
     "@do-code/runtime": "workspace:*",

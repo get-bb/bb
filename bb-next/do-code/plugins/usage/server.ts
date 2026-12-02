@@ -208,7 +208,6 @@ export const usagePlugin = definePlugin({
     description:
       "What a workspace spends, by member, model and thread, a monthly limit that stops new work, and limits on what one round and one thread may cost.",
     core: true,
-    permissions: { agent: ["hooks"] },
   },
   contracts: [usage],
   // A guard: a message that may not be paid for is refused before anything else is done with it.

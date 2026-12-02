@@ -427,7 +427,6 @@ describe("model sign-ins", () => {
     for (const name of [
       "model-access.resolve",
       "model-access.held",
-      "model-access.pluginCredential",
     ]) {
       const response = await bb.request("sawyer", "POST", `/api/v1/ops/${name}`, {
         threadId: "x",

@@ -104,8 +104,6 @@ export type ChatMessage = {
   where?: WhereHint
   /** The files sent with a user message that are not pictures. Their bytes are the thread's. */
   files?: MessageFile[]
-  /** The installed plugin a person sent a user message through, with one click on its page. */
-  via?: { id: string; name: string }
 }
 
 export type QueuedInput = {
