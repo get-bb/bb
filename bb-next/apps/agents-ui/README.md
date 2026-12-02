@@ -23,3 +23,4 @@ BB_NEXT_TEST_PORT=20500 pnpm --filter @bb-next/agents-ui test
 The browser tests need the built workspace and the platform's Chromium, Firefox and WebKit
 setup (`platform/test/browsers.ts`). Set `BB_NEXT_UI_SHOTS=1` to also capture screenshots in `/tmp`.
 Use `BB_NEXT_UI_FOLLOWUP_SHOTS=1` to capture the failed reply and lost-answer cases instead.
+Set `BB_NEXT_UI_PLATFORM_SHOTS=1` to capture wide and phone views in light and dark, and the reconnecting state.

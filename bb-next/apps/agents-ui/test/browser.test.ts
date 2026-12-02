@@ -1,4 +1,5 @@
 import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Browser, Page } from "playwright-core";
@@ -10,6 +11,7 @@ import {
   appsDir,
   cleanUp,
   frameCall,
+  restartPort,
   startPlatform,
   tempDir,
   type Running,
@@ -25,6 +27,19 @@ const listPath = "/a/agents-ui/";
 const heading = (page: Page) =>
   ui(page).getByRole("region", { name: "Thread", exact: true }).getByRole("heading");
 const rows = (page: Page) => ui(page).locator("article[data-seq]");
+const reconnecting = (page: Page) => ui(page).getByText("Reconnecting…", { exact: true });
+const documents = (page: Page) =>
+  Promise.all([
+    page.evaluate(() => performance.timeOrigin),
+    ui(page)
+      .locator("html")
+      .evaluate(() => performance.timeOrigin),
+  ]);
+const platformError = (status: number, name: string, message: string) => ({
+  status,
+  headers: { "access-control-allow-origin": "*" },
+  json: { error: { name, message, from: "platform" } },
+});
 
 const signUp = async (page: Page, url: string, name: string) => {
   await page.goto(url);
@@ -65,6 +80,48 @@ const hangingAgentsApp = () => {
   return dir;
 };
 
+const cutAfterChanged = (page: Page) =>
+  page.addInitScript(() => {
+    const fetchReal = window.fetch.bind(window);
+    let opened = false;
+    window.fetch = async (url, init) => {
+      const response = await fetchReal(url, init);
+      if (
+        opened ||
+        typeof url !== "string" ||
+        !url.endsWith("/events") ||
+        !response.ok ||
+        !response.body
+      )
+        return response;
+      opened = true;
+      let buffer = "";
+      const stream = response.body
+        .pipeThrough(new TextDecoderStream())
+        .pipeThrough(
+          new TransformStream<string, string>({
+            transform(chunk, out) {
+              buffer += chunk;
+              const frames = buffer.split("\n\n");
+              buffer = frames.pop()!;
+              for (const frame of frames) {
+                if (
+                  frame.startsWith("data: ") &&
+                  JSON.parse(frame.slice(6)).event?.type === "changed"
+                ) {
+                  out.terminate();
+                  break;
+                }
+                out.enqueue(frame + "\n\n");
+              }
+            },
+          }),
+        )
+        .pipeThrough(new TextEncoderStream());
+      return new Response(stream, { status: response.status, headers: response.headers });
+    };
+  });
+
 afterAll(cleanUp);
 
 for (const engine of engines) {
@@ -79,6 +136,12 @@ for (const engine of engines) {
       const flag = followup ? "BB_NEXT_UI_FOLLOWUP_SHOTS" : "BB_NEXT_UI_SHOTS";
       if (engine === "chromium" && process.env[flag] === "1") {
         await page.screenshot({ path: `/tmp/${followup ? "bbn6b" : "bbn6"}-${name}.png` });
+      }
+    };
+
+    const platformShot = async (page: Page, name: string) => {
+      if (engine === "chromium" && process.env["BB_NEXT_UI_PLATFORM_SHOTS"] === "1") {
+        await page.screenshot({ path: `/tmp/bbn6c-${name}.png` });
       }
     };
 
@@ -150,10 +213,34 @@ for (const engine of engines) {
               .waitFor();
           }
           await shot(bea, "3-two-people");
+          if (engine === "chromium" && process.env["BB_NEXT_UI_PLATFORM_SHOTS"] === "1") {
+            await ui(bea)
+              .locator('article.agent[data-state="done"]')
+              .getByText(`You said: ${followUp}`, { exact: true })
+              .waitFor();
+            await bea.emulateMedia({ colorScheme: "light" });
+            await platformShot(bea, "1-wide-light");
+            await bea.emulateMedia({ colorScheme: "dark" });
+            await platformShot(bea, "2-wide-dark");
+          }
           const id = pathOf(bea).split("/").at(-1);
+          const signedOut = bea.waitForEvent(
+            "console",
+            (message) => message.text() === "Agents showed sign-out",
+          );
+          await ui(bea)
+            .locator("body")
+            .evaluate((body) => {
+              new MutationObserver(() => {
+                if (body.querySelector('[role="status"]')?.textContent === "You’re signed out.") {
+                  console.info("Agents showed sign-out");
+                }
+              }).observe(body, { childList: true, subtree: true });
+            });
           await rail(ada, "Members").click();
           await ada.getByRole("button", { name: "Remove Bea" }).click();
           await bea.getByRole("heading", { name: "Sign in" }).waitFor();
+          await signedOut;
           await session.waitFor((messages) =>
             messages.some(
               ({ type, error }) => type === "closed" && error?.name === "Unauthenticated",
@@ -377,48 +464,205 @@ for (const engine of engines) {
       }
     });
 
-    test("a phone shows the list or the thread, and reload, back and forward restore the route", async () => {
+    test("Back and Forward follow the thread route without reloading the shell or frame", async () => {
+      const title = "Back to the list";
+      const created = await call("threads.create", { title, requestId: requestId() });
+      expect(created.status).toBe(200);
+      const page = await ada.context().newPage();
+      try {
+        await page.goto(`${platform.url}${listPath}`);
+        const link = ui(page).getByRole("link", { name: new RegExp(title) });
+        await link.waitFor();
+        const before = await documents(page);
+        await link.click();
+        const path = `${listPath}t/${created.body.id}`;
+        await expect.poll(() => pathOf(page)).toBe(path);
+        await heading(page).getByText(title, { exact: true }).waitFor();
+        await page.goBack();
+        await expect.poll(() => pathOf(page)).toBe(listPath);
+        await ui(page).getByText("Pick a thread or start a conversation.").waitFor();
+        await link.waitFor();
+        expect(await documents(page)).toEqual(before);
+        await page.goForward();
+        await expect.poll(() => pathOf(page)).toBe(path);
+        await heading(page).getByText(title, { exact: true }).waitFor();
+        expect(await documents(page)).toEqual(before);
+      } finally {
+        await page.close();
+      }
+    });
+
+    test("two open threads reconnect after a platform restart without reload", async () => {
+      const apps = appsDir(agentsApp, uiApp);
+      const env = { ...echoEnv, BB_NEXT_FRAME_TOKEN_SECONDS: "5" };
+      let own = await startPlatform({ apps, env, port: restartPort });
+      const { dataDir, port, url } = own;
+      const ownerContext = await browser.newContext({ viewport: { width: 1200, height: 800 } });
+      const memberContext = await browser.newContext({ viewport: { width: 1200, height: 800 } });
+      try {
+        await own.waitFor(/\[agents\] ready/);
+        const ownerPage = await ownerContext.newPage();
+        await signUp(ownerPage, `${url}/setup/${own.setupToken}`, "Ada");
+        await ownerPage.getByRole("button", { name: "Create an invitation link" }).click();
+        const memberPage = await memberContext.newPage();
+        await signUp(memberPage, await ownerPage.getByLabel("Invitation link").inputValue(), "Bea");
+        const auth = await credentials(ownerPage);
+        const created = await frameCall(
+          url,
+          auth.token,
+          `/api/w/${auth.ws}/app.bb.agents/threads.create`,
+          {
+            title: "Picking up where we left off",
+            requestId: requestId(),
+          },
+        );
+        expect(created.status).toBe(200);
+        const pages = [ownerPage, memberPage];
+        for (const page of pages) {
+          await page.goto(`${url}${listPath}t/${created.body.id}`);
+          await ui(page).getByRole("textbox", { name: "Message" }).waitFor();
+          await reconnecting(page).waitFor({ state: "hidden" });
+        }
+        const before = await Promise.all(pages.map(documents));
+        const send = async (page: Page, text: string) => {
+          const input = ui(page).getByRole("textbox", { name: "Message" });
+          await input.fill(text);
+          await input.press("Enter");
+        };
+        const interrupted = [
+          "The rollout checklist:",
+          "1. Try the invitation link as a new member. Confirm the signed-in workspace shows the right apps and opens the first thread.",
+          "2. Send a message from a second browser. Check that the other person can read the message and see the reply as it is written.",
+          "3. Restart the workspace while both people have it open. Make sure their conversation carries on without refreshing the page.",
+          "4. Read the release notes together, then give the preview link to the next group and leave time for their feedback.",
+        ].join("\n");
+        await send(ownerPage, interrupted);
+        const writing = ui(memberPage)
+          .locator('article.agent[data-state="writing"]')
+          .filter({ hasText: "You said:" });
+        await writing.waitFor();
+        const sequence = await writing.getAttribute("data-seq");
+        expect(sequence).toBeTruthy();
+        await own.stop("SIGKILL");
+
+        // As in the platform tests, keep the restart port reserved while dropping connections.
+        const down = createServer((socket) => socket.destroy());
+        await new Promise<void>((resolve, reject) =>
+          down.once("error", reject).listen(port, "127.0.0.1", resolve),
+        );
+        const followUp = "The workspace is back. Let’s finish the checklist.";
+        try {
+          await Promise.all(pages.map((page) => reconnecting(page).waitFor()));
+          await platformShot(memberPage, "5-reconnecting");
+          await send(ownerPage, followUp);
+          await ui(ownerPage)
+            .getByText("Couldn’t reach the platform. Try again when it reconnects.")
+            .waitFor();
+          expect(await rows(memberPage).getByText(followUp, { exact: true }).count()).toBe(0);
+        } finally {
+          await new Promise<void>((resolve) => down.close(() => resolve()));
+        }
+        own = await startPlatform({ apps, env, dataDir, port });
+        await own.waitFor(/\[agents\] ready/);
+        for (const page of pages) {
+          await reconnecting(page).waitFor({ state: "hidden" });
+          const complete = ui(page).locator(
+            `article.agent[data-seq="${sequence}"][data-state="done"]`,
+          );
+          await complete
+            .getByText(`You said: ${interrupted}`, { exact: true })
+            .waitFor({ timeout: 35_000 });
+        }
+        await ui(ownerPage).getByRole("button", { name: "Retry send" }).click();
+        for (const page of pages) {
+          await rows(page).getByText(followUp, { exact: true }).waitFor();
+          await ui(page)
+            .locator('article.agent[data-state="done"]')
+            .getByText(`You said: ${followUp}`, { exact: true })
+            .waitFor();
+          expect(await rows(page).getByText(followUp, { exact: true }).count()).toBe(1);
+        }
+        expect(await Promise.all(pages.map(documents))).toEqual(before);
+      } finally {
+        await own.stop();
+        await ownerContext.close();
+        await memberContext.close();
+      }
+    });
+
+    test("a phone shows the top rail and keeps the composer reachable in light and dark", async () => {
       const title = "On the phone";
       const created = await call("threads.create", { title, requestId: requestId() });
       expect(created.status).toBe(200);
       const phone = await (
-        await browser.newContext({ viewport: { width: 390, height: 844 } })
+        await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: "light" })
       ).newPage();
       try {
         await phone.goto(`${platform.url}${listPath}`);
         await phone.getByLabel("Email").fill("ada@example.com");
         await phone.getByLabel("Password").fill("correct horse");
         await phone.getByRole("button", { name: "Sign in", exact: true }).click();
-        await ui(phone)
-          .getByRole("link", { name: new RegExp(title) })
-          .click();
+        const link = ui(phone).getByRole("link", { name: new RegExp(title) });
+        await link.click();
         await expect.poll(() => pathOf(phone)).toBe(`${listPath}t/${created.body.id}`);
         await heading(phone).getByText(title, { exact: true }).waitFor();
         expect(
           await ui(phone).getByRole("heading", { name: "Threads", exact: true }).isVisible(),
         ).toBe(false);
         const input = ui(phone).getByRole("textbox", { name: "Message" });
+        const send = ui(phone).getByRole("button", { name: "Send", exact: true });
         await input.fill("Hello from my phone.");
-        await ui(phone).getByRole("button", { name: "Send", exact: true }).click();
-        await rows(phone).getByText("You said: Hello from my phone.", { exact: true }).waitFor();
+        await send.click();
+        await ui(phone)
+          .locator('article.agent[data-state="done"]')
+          .getByText("You said: Hello from my phone.", { exact: true })
+          .waitFor();
+        for (const [scheme, shotName] of [
+          ["light", "3-phone-light"],
+          ["dark", "4-phone-dark"],
+        ] as const) {
+          await phone.emulateMedia({ colorScheme: scheme });
+          const nav = (await phone.getByRole("navigation", { name: "Apps" }).boundingBox())!;
+          const frame = (await phone.locator("iframe[title=Agents]").boundingBox())!;
+          expect(nav.width).toBeGreaterThan(370);
+          expect(nav.y + nav.height).toBeLessThanOrEqual(frame.y + 1);
+          expect(
+            Math.abs(
+              (await rail(phone, "Agents").boundingBox())!.y -
+                (await rail(phone, "Members").boundingBox())!.y,
+            ),
+          ).toBeLessThan(2);
+          for (const control of [input, send]) {
+            const box = (await control.boundingBox())!;
+            expect(box.x).toBeGreaterThanOrEqual(0);
+            expect(box.x + box.width).toBeLessThanOrEqual(390);
+            expect(box.y).toBeGreaterThan(frame.y);
+            expect(box.y + box.height).toBeLessThanOrEqual(844);
+          }
+          expect(
+            await phone.locator("html").evaluate((root) => root.scrollWidth <= root.clientWidth),
+          ).toBe(true);
+          expect(
+            await ui(phone)
+              .locator("html")
+              .evaluate((root) => root.scrollWidth <= root.clientWidth),
+          ).toBe(true);
+          await platformShot(phone, shotName);
+        }
+        // Just under the shell breakpoint, the app should still be in one-pane mode.
+        await phone.setViewportSize({ width: 699, height: 844 });
+        expect(
+          await ui(phone).getByRole("complementary", { name: "Thread list" }).isVisible(),
+        ).toBe(false);
+        expect(await input.isVisible()).toBe(true);
+        await phone.setViewportSize({ width: 390, height: 844 });
         await shot(phone, "5-phone");
         await phone.reload();
         await heading(phone).getByText(title, { exact: true }).waitFor();
         await expect.poll(() => phone.title()).toBe(`${title} | Agents`);
-        await phone.goBack();
-        await expect.poll(() => pathOf(phone)).toBe(listPath);
-        await ui(phone).getByRole("heading", { name: "Threads", exact: true }).waitFor();
-        expect(await heading(phone).isVisible()).toBe(false);
-        await phone.goForward();
-        await heading(phone).getByText(title, { exact: true }).waitFor();
         await ui(phone).getByRole("button", { name: "← Threads" }).click();
-        await ui(phone)
-          .getByRole("link", { name: new RegExp(title) })
-          .waitFor();
-        await ada.emulateMedia({ colorScheme: "dark" });
-        await ada.goto(`${platform.url}${listPath}t/${created.body.id}`);
-        await rows(ada).getByText("Hello from my phone.", { exact: true }).waitFor();
-        await shot(ada, "6-dark");
+        await link.waitFor();
+        expect(await heading(phone).isVisible()).toBe(false);
       } finally {
         await phone.context().close();
       }
@@ -541,48 +785,11 @@ for (const engine of engines) {
       }
       const page = await ada.context().newPage();
       try {
-        await page.addInitScript(() => {
-          const fetchReal = window.fetch.bind(window);
-          let opened = false;
-          window.fetch = async (url, init) => {
-            const response = await fetchReal(url, init);
-            if (
-              opened ||
-              typeof url !== "string" ||
-              !url.endsWith("/events") ||
-              !response.ok ||
-              !response.body
-            )
-              return response;
-            opened = true;
-            let buffer = "";
-            const stream = response.body
-              .pipeThrough(new TextDecoderStream())
-              .pipeThrough(
-                new TransformStream<string, string>({
-                  transform(chunk, out) {
-                    buffer += chunk;
-                    const frames = buffer.split("\n\n");
-                    buffer = frames.pop()!;
-                    for (const frame of frames) {
-                      if (
-                        frame.startsWith("data: ") &&
-                        JSON.parse(frame.slice(6)).event?.type === "changed"
-                      ) {
-                        out.terminate();
-                        break;
-                      }
-                      out.enqueue(frame + "\n\n");
-                    }
-                  },
-                }),
-              )
-              .pipeThrough(new TextEncoderStream());
-            return new Response(stream, { status: response.status, headers: response.headers });
-          };
-        });
+        await cutAfterChanged(page);
         let lost = false;
+        let subscribes = 0;
         await page.route("**/subscribe", async (route) => {
+          subscribes++;
           if (!lost && route.request().postDataJSON()?.from) {
             lost = true;
             await route.fulfill({
@@ -612,8 +819,80 @@ for (const engine of engines) {
         expect((await call("threads.create", { title, requestId: requestId() })).status).toBe(200);
         await items.first().getByText(title, { exact: true }).waitFor();
         expect(lost).toBe(true);
+        // Initial subscribe, resume from an expired position, then one replacement.
+        expect(subscribes).toBe(3);
         expect(await items.count()).toBe(50);
         expect(await more.count()).toBe(1);
+      } finally {
+        await page.close();
+      }
+    });
+
+    test("a refused resubscription shows reload controls for the list and thread", async () => {
+      const title = "A thread to reload";
+      const created = await call("threads.create", { title, requestId: requestId() });
+      expect(created.status).toBe(200);
+      const page = await ada.context().newPage();
+      const refused = new Set<string>();
+      try {
+        await cutAfterChanged(page);
+        await page.route("**/subscribe", async (route) => {
+          const { from, topic } = route.request().postDataJSON();
+          if (from && !refused.has(topic)) {
+            refused.add(topic);
+            await route.fulfill(platformError(403, "Forbidden", "Subscription refused."));
+          } else await route.continue();
+        });
+        await page.goto(`${platform.url}${listPath}t/${created.body.id}`);
+        await ui(page).getByText("No messages yet.").waitFor();
+        expect(
+          (await call("threads.create", { title: "New during the cut", requestId: requestId() }))
+            .status,
+        ).toBe(200);
+        await ui(page).getByText("The thread list is no longer live.").waitFor();
+        await ui(page).getByText("This thread is no longer live.").waitFor();
+        expect(refused.size).toBe(2);
+        await ui(page).getByRole("button", { name: "Reload list" }).click();
+        await ui(page)
+          .getByRole("link", { name: /New during the cut/ })
+          .waitFor();
+        const snapshot = page.waitForResponse(
+          (response) => response.url().endsWith("/messages.list") && response.ok(),
+        );
+        await ui(page).getByRole("button", { name: "Reload thread" }).click();
+        await snapshot;
+        await ui(page).getByText("No messages yet.").waitFor();
+        const text = "Receiving updates again.";
+        expect(
+          (await call("messages.send", { thread: created.body.id, text, requestId: requestId() }))
+            .status,
+        ).toBe(200);
+        await rows(page).getByText(`You said: ${text}`, { exact: true }).waitFor();
+      } finally {
+        await page.close();
+      }
+    });
+
+    test("an unavailable read shows reconnecting and retries without a broken page", async () => {
+      const created = await call("threads.create", {
+        title: "A temporary outage",
+        requestId: requestId(),
+      });
+      expect(created.status).toBe(200);
+      const page = await ada.context().newPage();
+      let reads = 0;
+      try {
+        await page.route("**/messages.list", async (route) => {
+          if (++reads === 1)
+            await route.fulfill(platformError(503, "Unavailable", "Could not reach the platform."));
+          else await route.continue();
+        });
+        await page.goto(`${platform.url}${listPath}t/${created.body.id}`);
+        await reconnecting(page).waitFor();
+        expect(await ui(page).getByRole("alert").count()).toBe(0);
+        await ui(page).getByText("No messages yet.").waitFor();
+        await reconnecting(page).waitFor({ state: "hidden" });
+        expect(reads).toBe(2);
       } finally {
         await page.close();
       }
