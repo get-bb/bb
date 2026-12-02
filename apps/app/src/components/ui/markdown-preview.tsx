@@ -1675,6 +1675,8 @@ function readMarkdownTableGeometry(
   };
 }
 
+let lastMarkdownTableGeometry: MarkdownTableGeometryMeasurement | null = null;
+
 function observeMarkdownTableGeometry(
   registration: MarkdownTableGeometryRegistration,
 ): () => void {
@@ -1694,20 +1696,31 @@ function observeMarkdownTableGeometry(
   };
   let unobserveClip: (() => void) | null = null;
   let clipFrame: number | null = null;
+  const observeClip = () => {
+    const clip = registration.clip;
+    if (clip && clip !== registration.content) {
+      clipFrame = requestAnimationFrame(() => {
+        clipFrame = null;
+        unobserveClip = observeSharedResize(clip, phases);
+      });
+    }
+  };
+  if (lastMarkdownTableGeometry === null) {
+    lastMarkdownTableGeometry = phases.read();
+    observeClip();
+  }
+  phases.write(lastMarkdownTableGeometry);
   const unobserveContent = observeSharedResize(registration.content, {
     read: () => {
       const firstRead = registration.clip === undefined;
       const measurement = phases.read();
-      const clip = registration.clip;
-      if (firstRead && clip && clip !== registration.content) {
-        clipFrame = requestAnimationFrame(() => {
-          clipFrame = null;
-          unobserveClip = observeSharedResize(clip, phases);
-        });
-      }
+      if (firstRead) observeClip();
       return measurement;
     },
-    write: phases.write,
+    write: (measurement) => {
+      if (measurement !== null) lastMarkdownTableGeometry = measurement;
+      phases.write(measurement);
+    },
   });
   return () => {
     unobserveContent();
