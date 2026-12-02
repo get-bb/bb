@@ -1672,6 +1672,7 @@ function BulkUpdateProgress({ remainingJobs }: { remainingJobs: number }) {
 interface ProviderCliUpdatesSectionProps extends ProviderCliJobState {
   machines: readonly UpdateInventoryMachine[];
   machinesLoading: boolean;
+  settled: boolean;
   now: number;
   localDaemonHostId: string | null;
   serverHostId: string | null;
@@ -1685,6 +1686,7 @@ interface ProviderCliUpdatesSectionProps extends ProviderCliJobState {
 export function ProviderCliUpdatesSection({
   machines,
   machinesLoading,
+  settled,
   now,
   localDaemonHostId,
   serverHostId,
@@ -1749,7 +1751,10 @@ export function ProviderCliUpdatesSection({
       />
     ) : null;
   const bulkActions =
-    retryAllButton !== null || updateAllButton !== null || remainingJobs > 0 ? (
+    settled &&
+    (retryAllButton !== null ||
+      updateAllButton !== null ||
+      remainingJobs > 0) ? (
       <div
         role="toolbar"
         aria-label="Bulk update actions"
@@ -1763,7 +1768,8 @@ export function ProviderCliUpdatesSection({
       <div aria-hidden data-updates-actions-slot="" className="min-h-7" />
     );
 
-  const awaitingMachines = machinesLoading && machines.length === 0;
+  const awaitingMachines =
+    !settled || (machinesLoading && machines.length === 0);
   const summary = awaitingMachines
     ? { message: "Checking for updates…", checking: true }
     : quietFleetSummary(quiet);
@@ -1777,7 +1783,7 @@ export function ProviderCliUpdatesSection({
       >
         {machines.length === 0 && !awaitingMachines ? (
           <ResourceListState state="empty" message="No machines available." />
-        ) : listed.length === 0 ? (
+        ) : awaitingMachines || listed.length === 0 ? (
           <div
             data-updates-summary
             className="flex min-h-12 items-center gap-3 px-4 py-2 text-sm text-muted-foreground"
@@ -1833,7 +1839,7 @@ export function ProviderCliUpdatesSection({
           </div>
         )}
       </SettingsSection>
-      {quiet.length === 0 ? null : (
+      {awaitingMachines || quiet.length === 0 ? null : (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-xs text-subtle-foreground">
           {attention.length === 0 ? null : (
             <span>
@@ -2164,12 +2170,14 @@ export function UpdatesSettingsSection() {
 
   const hostsSettled = !inventory.isLoading;
   const checkedOnLoad = useRef(false);
+  const [initialCheckRequested, setInitialCheckRequested] = useState(false);
   useEffect(() => {
     if (checkedOnLoad.current || !hostsSettled) {
       return;
     }
     checkedOnLoad.current = true;
     handleCheckForUpdates();
+    setInitialCheckRequested(true);
     // oxlint-disable-next-line react/exhaustive-deps
   }, [hostsSettled]);
 
@@ -2332,13 +2340,22 @@ export function UpdatesSettingsSection() {
 
   const providerStatusesSettled =
     !inventory.isLoading &&
+    initialCheckRequested &&
+    !isChecking &&
     inventory.machines.every((machine) => !machine.statusPending);
-  const [, showProviderClis, showPlugins, showPreferences] = useTopDownReveal([
+  const [
+    ,
+    showProviderClis,
+    providerClisSettled,
+    showPlugins,
+    showPreferences,
+  ] = useTopDownReveal([
     {
       key: "bb",
       ready: !inventory.isLoading && !appUpdateStatus.isPending,
     },
     { key: "provider-clis", ready: providerStatusesSettled },
+    { key: "provider-clis-body", ready: true },
     {
       key: "plugins",
       ready:
@@ -2365,6 +2382,7 @@ export function UpdatesSettingsSection() {
         <ProviderCliUpdatesSection
           machines={inventory.machines}
           machinesLoading={inventory.isLoading}
+          settled={providerClisSettled}
           now={now}
           localDaemonHostId={localDaemonHostId}
           serverHostId={serverPrimaryHostId}
