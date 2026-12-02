@@ -3476,6 +3476,7 @@
     "note": "Independent import or helper; usable alongside Context.",
     "entries": [
       "member ./provider-bridge/acp#AcpAgentModelCatalog.resolveVariant",
+      "member ./provider-bridge/acp#AcpDialect.classifyReplyFailure",
       "member ./provider-bridge/acp#AcpDialect.classifyToolCall",
       "member ./provider-bridge/acp#AcpDialect.commandResult",
       "member ./provider-bridge/acp#AcpDialect.handleClientRequest",
@@ -3537,6 +3538,7 @@
     "note": "Deprecated alias of ./provider-bridge/acp.",
     "entries": [
       "member ./provider-bridge/acp-next#AcpAgentModelCatalog.resolveVariant",
+      "member ./provider-bridge/acp-next#AcpDialect.classifyReplyFailure",
       "member ./provider-bridge/acp-next#AcpDialect.classifyToolCall",
       "member ./provider-bridge/acp-next#AcpDialect.commandResult",
       "member ./provider-bridge/acp-next#AcpDialect.handleClientRequest",

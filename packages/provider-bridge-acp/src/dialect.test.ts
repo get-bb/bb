@@ -5,6 +5,7 @@ import {
   GROK_ACP_DIALECT,
   OMP_ACP_DIALECT,
   OPENCODE_ACP_DIALECT,
+  compactionOutcomeForEndTurn,
   grokContextUsageFromPromptResult,
   grokContextWindowSizeFromSessionModels,
   registerAcpDialect,
@@ -431,5 +432,152 @@ describe("grok session context _meta", () => {
     expect(
       grokContextUsageFromPromptResult({ stopReason: "end_turn" }),
     ).toBeUndefined();
+  });
+});
+
+describe("ANTIGRAVITY_ACP_DIALECT.classifyReplyFailure", () => {
+  const nowMs = 1_700_000_000_000;
+  const warning = "\u26a0";
+
+  it.each([
+    [
+      `\n${warning} Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 3h6m59s.\n`,
+      true,
+      "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 3h6m59s.",
+      ((3 * 60 + 6) * 60 + 59) * 1_000,
+    ],
+    [
+      `Re-running the failed job now.\n${warning} Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 3h4m54s.\n`,
+      false,
+      "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 3h4m54s.",
+      ((3 * 60 + 4) * 60 + 54) * 1_000,
+    ],
+    [
+      `${warning}\ufe0f Individual quota reached. Resets in 45m.`,
+      false,
+      "Individual quota reached. Resets in 45m.",
+      45 * 60_000,
+    ],
+    [
+      "Individual quota reached. Resets in 3h.",
+      true,
+      "Individual quota reached. Resets in 3h.",
+      3 * 3_600_000,
+    ],
+    [
+      "Individual quota reached for gemini-2.5-pro. Resets in 3h20m",
+      true,
+      "Individual quota reached for gemini-2.5-pro. Resets in 3h20m",
+      (3 * 60 + 20) * 60_000,
+    ],
+    [
+      "Individual quota reached \u2014 Resets in 2h 15m 30s",
+      true,
+      "Individual quota reached \u2014 Resets in 2h 15m 30s",
+      ((2 * 60 + 15) * 60 + 30) * 1_000,
+    ],
+    [
+      "Individual quota reached\nResets in 1d 2h",
+      true,
+      "Individual quota reached\nResets in 1d 2h",
+      26 * 3_600_000,
+    ],
+    [
+      "Individual quota reached. Resets in 1.5h.",
+      true,
+      "Individual quota reached. Resets in 1.5h.",
+      1.5 * 3_600_000,
+    ],
+    [
+      "Individual quota reached. Resets in 3 hours, 10 minutes.",
+      true,
+      "Individual quota reached. Resets in 3 hours, 10 minutes.",
+      (3 * 60 + 10) * 60_000,
+    ],
+  ])("parses %s", (text, standalone, expectedDetail, expectedOffsetMs) => {
+    const classified = ANTIGRAVITY_ACP_DIALECT.classifyReplyFailure?.(
+      { text, standalone },
+      nowMs,
+    );
+    expect(classified).toEqual({
+      message: "Individual quota reached",
+      detail: expectedDetail,
+      errorInfo: {
+        category: "rate-limit",
+        providerCode: "individual_quota_reached",
+        httpStatusCode: null,
+      },
+      rateLimits: {
+        providerId: "antigravity",
+        status: "blocked",
+        kind: "subscription-window",
+        windows: [
+          {
+            providerKey: "individual_quota",
+            label: "Individual quota",
+            status: "blocked",
+            resetsAtMs: nowMs + expectedOffsetMs,
+          },
+        ],
+        reachedReason: "rate_limit_reached",
+        overageStatus: null,
+        overageReason: null,
+      },
+    });
+  });
+
+  it("ignores prose, mid-reply quotes, code fences, and non-standalone unprefixed replies", () => {
+    for (const reply of [
+      { text: "", standalone: true },
+      {
+        text: "Individual quota reached means your quota is used up.",
+        standalone: true,
+      },
+      {
+        text: `agy prints ${warning} Individual quota reached. Resets in 3h.`,
+        standalone: true,
+      },
+      {
+        text: `${warning} Individual quota reached. Resets in 3h.\nThat was the notice agy printed yesterday.\n`,
+        standalone: true,
+      },
+      {
+        text: `> ${warning} Individual quota reached. Resets in 3h.`,
+        standalone: true,
+      },
+      {
+        text: `\`\`\`text\n${warning} Individual quota reached. Resets in 3h.\n\`\`\``,
+        standalone: true,
+      },
+      {
+        text: "Individual quota reached. Resets in 3h.\n\nHere is what to do next.",
+        standalone: true,
+      },
+      {
+        text: "Individual quota reached. Resets in 3h.",
+        standalone: false,
+      },
+    ]) {
+      expect(
+        ANTIGRAVITY_ACP_DIALECT.classifyReplyFailure?.(reply, nowMs),
+      ).toBeUndefined();
+    }
+  });
+
+  it("fails Antigravity compaction when agy answers /compact with the quota notice", () => {
+    const notice = `\n${warning} Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 3h6m59s.\n`;
+    expect(
+      compactionOutcomeForEndTurn(ANTIGRAVITY_ACP_DIALECT, notice),
+    ).toEqual({
+      status: "failed",
+      error:
+        "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 3h6m59s.",
+    });
+    expect(
+      compactionOutcomeForEndTurn(
+        ANTIGRAVITY_ACP_DIALECT,
+        "Compacted the conversation summary.",
+      ),
+    ).toEqual({ status: "completed" });
   });
 });
