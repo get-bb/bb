@@ -53,7 +53,10 @@ export function SettingsSection({
             </h2>
           </div>
           {description ? (
-            <p className="mt-0.5 text-xs leading-snug text-subtle-foreground/75">
+            <p
+              data-settings-description=""
+              className="mt-0.5 text-xs leading-snug text-subtle-foreground/75"
+            >
               {description}
             </p>
           ) : null}
@@ -85,6 +88,7 @@ export const SettingsRow = forwardRef<HTMLDivElement, SettingsRowProps>(
   ({ children, className, ...props }, ref) => (
     <div
       ref={ref}
+      data-settings-row=""
       className={cn(
         "flex items-center gap-3 py-2.5 text-sm first:pt-0 last:pb-0",
         className,
@@ -171,7 +175,10 @@ export function SettingsWithControl({
             {labelBadge ? <SettingsBadge>{labelBadge}</SettingsBadge> : null}
           </div>
           {description ? (
-            <p className="mt-0.5 text-xs leading-snug text-subtle-foreground/75">
+            <p
+              data-settings-description=""
+              className="mt-0.5 text-xs leading-snug text-subtle-foreground/75"
+            >
               {description}
             </p>
           ) : null}

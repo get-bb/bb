@@ -945,6 +945,53 @@ html[lang="ja"] {
   --font-sans:
     "Inter Variable", Inter, "Hiragino Sans", "Hiragino Kaku Gothic ProN",
     "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic UI", Meiryo, sans-serif;
+  --text-xs--line-height: 1.1875rem;
+  --text-sm--line-height: 1.4375rem;
+  --text-base--line-height: 1.5rem;
+  letter-spacing: 0.01em;
+}
+
+/* Keep dense line heights readable for Japanese prose without adding tracking
+ * to headings, numeric chrome, shortcuts, or code. */
+html[lang="ja"] .leading-snug {
+  line-height: 1.6;
+}
+
+html[lang="ja"]
+  :is(
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6,
+    kbd,
+    code,
+    pre,
+    samp,
+    input,
+    textarea,
+    select,
+    .font-mono,
+    .tabular-nums
+  ) {
+  letter-spacing: normal;
+}
+
+html[lang="ja"] [data-settings-row] {
+  padding-block: calc(var(--spacing) * 3);
+}
+
+html[lang="ja"] [data-settings-row]:first-child {
+  padding-top: 0;
+}
+
+html[lang="ja"] [data-settings-row]:last-child {
+  padding-bottom: 0;
+}
+
+html[lang="ja"] [data-settings-description] {
+  margin-top: calc(var(--spacing) * 1);
 }
 
 @layer base {

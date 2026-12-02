@@ -518,4 +518,27 @@ describe("Japanese font stack", () => {
       expect(stack).toContain(font);
     }
   });
+
+  it("loosens line height and tracking for Japanese prose only", () => {
+    const at = css.indexOf('html[lang="ja"] {');
+    expect(at).toBeGreaterThan(-1);
+    const block = css.slice(css.indexOf("{", at) + 1, css.indexOf("}", at));
+    expect(variableValue(block, "text-sm--line-height")).toBe("1.4375rem");
+    expect(variableValue(block, "text-xs--line-height")).toBe("1.1875rem");
+    expect(variableValue(block, "text-base--line-height")).toBe("1.5rem");
+    expect(block).toMatch(/letter-spacing:\s*0\.01em;/);
+
+    expect(css).toMatch(
+      /html\[lang="ja"\] \.leading-snug \{\s*line-height: 1\.6;/,
+    );
+    expect(css).toMatch(
+      /html\[lang="ja"\]\s*:is\([\s\S]*?\bh1\b[\s\S]*?\.tabular-nums\s*\)\s*\{\s*letter-spacing: normal;/,
+    );
+    expect(css).toMatch(
+      /html\[lang="ja"\] \[data-settings-row\] \{\s*padding-block: calc\(var\(--spacing\) \* 3\);/,
+    );
+    expect(css).toMatch(
+      /html\[lang="ja"\] \[data-settings-description\] \{\s*margin-top: calc\(var\(--spacing\) \* 1\);/,
+    );
+  });
 });
