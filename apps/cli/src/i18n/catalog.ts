@@ -76,7 +76,7 @@ export const enMessages = {
   "status.serverUnreachable": "The bb server at {url} did not answer: {error}",
   "status.contextNotFound": "The context {context} was not found on the server",
   "status.checkContext": "Check BB_PROJECT_ID and BB_THREAD_ID.",
-  "json.shape": "JSON (--json): {shape}",
+  "json.shape": "JSON（--json）：{shape}",
   "json.errors":
     'Errors with --json: {"ok": false, "error": {code, message, hint?}} on stdout. Run `bb guide json` for every shape.',
   "guide.commandsHint":
@@ -87,103 +87,101 @@ export const enMessages = {
 export type MessageKey = keyof typeof enMessages;
 
 export const jaMessages: Record<MessageKey, string> = {
-  "cli.description": "BB CLI - AI コーディングエージェントを管理",
-  "cli.langOption": "出力言語 (en または ja)",
-  "help.currentContext": "現在のコンテキスト:",
+  "cli.description": "BB CLI - AIコーディングエージェントを管理",
+  "cli.langOption": "出力言語（enまたはja）",
+  "help.currentContext": "現在のコンテキスト：",
   "help.projectId": "BB_PROJECT_ID:",
   "help.threadId": "BB_THREAD_ID:",
   "help.serverUrl": "BB_SERVER_URL:",
-  "help.quickStart": "クイックスタート:",
+  "help.quickStart": "クイックスタート：",
   "help.unset": "<未設定>",
-  "hint.didYouMeanCommand": "もしかして: {suggestion}?",
-  "hint.didYouMeanOption": "もしかして {suggestion}?",
-  "hint.commands": "コマンド: {commands}",
-  "hint.options": "オプション: {options}",
-  "hint.usage": "使用方法: {usage}",
+  "hint.didYouMeanCommand": "もしかして：{suggestion}？",
+  "hint.didYouMeanOption": "もしかして：{suggestion}？",
+  "hint.commands": "コマンド：{commands}",
+  "hint.options": "オプション：{options}",
+  "hint.usage": "使用方法：{usage}",
   "hint.pluginCommand":
-    "プラグインのコマンドは、インストールされて有効な間だけ追加されます。'{name}' がプラグインのコマンドの場合は `bb plugin list` を確認してください。",
+    "プラグインのコマンドは、インストールされて有効な間だけ追加されます。「{name}」がプラグインのコマンドの場合は`bb plugin list`を確認してください。",
   "hint.passPrompt":
-    "--prompt <text> または --prompt-file <path> を指定してください（標準入力から読む場合は -）。",
+    "--prompt <text>または--prompt-file <path>を指定してください（標準入力から読む場合は-）。",
   "hint.listBrowserInstances":
-    "`bb browser instances --host <id> --json` でデスクトップブラウザのインスタンスを一覧表示できます。",
+    "`bb browser instances --host <id> --json`でデスクトップブラウザのインスタンスを一覧表示できます。",
   "hint.listProjectIds":
-    "`bb project list` でプロジェクト ID を一覧表示できます。",
-  "hint.thisThreadProject": "このスレッドのプロジェクトは {id} です。",
+    "`bb project list`でプロジェクトIDを一覧表示できます。",
+  "hint.thisThreadProject": "このスレッドのプロジェクトは{id}です。",
   "hint.addProject":
-    "このスレッドのプロジェクトは {id} です。--project {id} を追加してください。",
-  "hint.listThreadIds": "`bb thread list` でスレッド ID を一覧表示できます。",
-  "hint.currentThread": "現在のスレッドは {id} です。",
+    "このスレッドのプロジェクトは{id}です。--project {id}を追加してください。",
+  "hint.listThreadIds": "`bb thread list`でスレッドIDを一覧表示できます。",
+  "hint.currentThread": "現在のスレッドは{id}です。",
   "hint.addThread":
-    "現在のスレッドは {id} です。--thread {id} を追加してください。",
+    "現在のスレッドは{id}です。--thread {id}を追加してください。",
   "hint.listTerminalIds":
-    "`bb terminal list --thread <id>` でターミナル ID を一覧表示できます。",
+    "`bb terminal list --thread <id>`でターミナルIDを一覧表示できます。",
   "hint.listThisThreadTerminalIds":
-    "`bb terminal list --thread {id}` でこのスレッドのターミナル ID を一覧表示できます。",
+    "`bb terminal list --thread {id}`でこのスレッドのターミナルIDを一覧表示できます。",
   "hint.listEnvironmentIds":
-    "`bb environment list` で環境 ID を一覧表示できます。",
-  "hint.currentEnvironment": "現在の環境は {id} です。",
+    "`bb environment list`で環境IDを一覧表示できます。",
+  "hint.currentEnvironment": "現在の環境は{id}です。",
   "hint.addEnvironment":
-    "現在の環境は {id} です。--environment {id} を追加してください。",
-  "hint.listMachineIds": "`bb machine list` でマシン ID を一覧表示できます。",
+    "現在の環境は{id}です。--environment {id}を追加してください。",
+  "hint.listMachineIds": "`bb machine list`でマシンIDを一覧表示できます。",
   "hint.threadRunsOn":
-    "このスレッドは {id} で実行されています。{flag} {id} を追加してください。",
+    "このスレッドは{id}で実行されています。{flag} {id}を追加してください。",
   "hint.passThreadId":
-    "スレッド ID を指定してください。BB_THREAD_ID が設定されていないため --self は使用できません。",
+    "スレッドIDを指定してください。BB_THREAD_IDが設定されていないため--selfは使用できません。",
   "hint.useSelf":
-    "現在のスレッド ({id}) を対象にするには --self を追加するか、スレッド ID を指定してください。",
+    "現在のスレッド（{id}）を対象にするには--selfを追加するか、スレッドIDを指定してください。",
   "hint.terminalScope":
-    "--thread <id>、--environment <id>、--machine <id-or-name> のいずれかを追加してください。",
+    "--thread <id>、--environment <id>、--machine <id-or-name>のいずれかを追加してください。",
   "hint.terminalScopeForThread":
-    "このスレッドのターミナルには --thread {id} を追加してください。",
-  "error.unknownCommand": "エラー: 不明なコマンド '{name}'",
+    "このスレッドのターミナルには--thread {id}を追加してください。",
+  "error.unknownCommand": "エラー：不明なコマンド「{name}」",
   "error.pluginDisabled":
-    'bb {command} はプラグイン "{plugin}" が提供していますが、現在無効です。`bb plugin enable {plugin}` を実行するか、プラグイン画面で有効にしてください。',
+    "bb {command}はプラグイン「{plugin}」が提供していますが、現在無効です。`bb plugin enable {plugin}`を実行するか、プラグイン画面で有効にしてください。",
   "error.connectionBlocked":
-    "{url} の bb に接続できません: {code} — 接続がブロックされました。bb は実行中の可能性があります。このシェルのサンドボックスまたはファイアウォール設定を確認してください。",
+    "{url}のbbに接続できません（{code}）：接続がブロックされました。bbは実行中の可能性があります。このシェルのサンドボックスまたはファイアウォール設定を確認してください。",
   "error.serverNotRunning":
-    "{url} で bb が実行されていません。bb アプリを開いてから、このコマンドを再実行してください。",
+    "{url}でbbが実行されていません。bbアプリを開いてから、このコマンドを再実行してください。",
   "error.serverNoResponse":
-    "{url} の bb から{tried}応答がありませんでした。ビジー状態か一時的に到達不能の可能性があります。サーバーから応答がなく、コマンドは実行されていません。再実行してください。",
-  "error.triedAttempts":
-    "（{attempts} 回試行後、最後の待機時間 {timeoutMs}ms）",
-  "error.triedWithin": "（{timeoutMs}ms 以内）",
-  "error.serverUnreachable": "{url} の bb に接続できません: {error}",
-  "status.project": "プロジェクト: {name} ({id})",
-  "status.projectId": "プロジェクト: {id}",
-  "status.projectNotSet": "プロジェクト: (未設定)",
-  "status.thread": "スレッド: {id}",
-  "status.threadNotSet": "スレッド: (未設定)",
-  "status.status": "  状態: {status}",
-  "status.title": "  タイトル: {title}",
-  "status.pinned": "  ピン留め: {time}",
-  "status.parent": "  親スレッド: {id}",
-  "status.parentNotifications": "  親への通知: {value}",
-  "status.childThreads": "子スレッド: {count}",
-  "status.dataDir": "データディレクトリ: {path}",
-  "status.reachableAt": "接続可能なアドレス:",
+    "{url}のbbから{tried}応答がありませんでした。ビジー状態か一時的に到達不能の可能性があります。サーバーから応答がなく、コマンドは実行されていません。再実行してください。",
+  "error.triedAttempts": "（{attempts}回試行後、最後の待機時間{timeoutMs}ms）",
+  "error.triedWithin": "（{timeoutMs}ms以内）",
+  "error.serverUnreachable": "{url}のbbに接続できません：{error}",
+  "status.project": "プロジェクト：{name}（{id}）",
+  "status.projectId": "プロジェクト：{id}",
+  "status.projectNotSet": "プロジェクト：（未設定）",
+  "status.thread": "スレッド：{id}",
+  "status.threadNotSet": "スレッド：（未設定）",
+  "status.status": "状態：{status}",
+  "status.title": "タイトル：{title}",
+  "status.pinned": "ピン留め：{time}",
+  "status.parent": "親スレッド：{id}",
+  "status.parentNotifications": "親への通知：{value}",
+  "status.childThreads": "子スレッド：{count}",
+  "status.dataDir": "データディレクトリ：{path}",
+  "status.reachableAt": "接続可能なアドレス：",
   "status.pluginsNotRunning":
-    "{count} 個のプラグインが動作していません ({list})。bb plugin list を実行してください。",
+    "{count}個のプラグインが動作していません（{list}）。`bb plugin list`を実行してください。",
   "status.pluginNotRunning":
-    "1 個のプラグインが動作していません ({list})。bb plugin list を実行してください。",
-  "status.tip": "ヒント: はじめに `bb guide` を実行してください。",
-  "status.serverUnreachable":
-    "{url} の bb サーバーから応答がありません: {error}",
+    "1個のプラグインが動作していません（{list}）。`bb plugin list`を実行してください。",
+  "status.tip": "ヒント：はじめに`bb guide`を実行してください。",
+  "status.serverUnreachable": "{url}のbbサーバーから応答がありません：{error}",
   "status.contextNotFound":
-    "コンテキスト {context} がサーバー上で見つかりませんでした",
-  "status.checkContext": "BB_PROJECT_ID と BB_THREAD_ID を確認してください。",
-  "json.shape": "JSON (--json): {shape}",
+    "コンテキスト{context}がサーバー上で見つかりませんでした",
+  "status.checkContext": "BB_PROJECT_IDとBB_THREAD_IDを確認してください。",
+  "json.shape": "JSON（--json）：{shape}",
   "json.errors":
-    '`--json` 指定時のエラー: {"ok": false, "error": {code, message, hint?}} を標準出力に出力します。すべての形式は `bb guide json` を参照してください。',
+    '`--json`指定時のエラー：{"ok": false, "error": {code, message, hint?}}を標準出力に出力します。すべての形式は`bb guide json`を参照してください。',
   "guide.commandsHint":
-    "すべてのオプションを表示するには `bb guide commands <group>` (例: `bb guide commands thread`) を実行してください。プラグインが提供するコマンドは `bb plugin list` に一覧表示されます。",
-  "guide.unknownGroup": "不明なコマンドグループ '{group}' です。",
+    "すべてのオプションを表示するには`bb guide commands <group>`（例：`bb guide commands thread`）を実行してください。プラグインが提供するコマンドは`bb plugin list`に一覧表示されます。",
+  "guide.unknownGroup": "不明なコマンドグループ「{group}」です。",
 };
 
 export const jaCommandDescriptions: Readonly<Record<string, string>> = {
   "Experimental built-in desktop browser control":
     "実験的なデスクトップ内蔵ブラウザ制御",
   "Show current context": "現在のコンテキストを表示",
-  "Inspect and update BB settings": "BB 設定の確認と更新",
+  "Inspect and update BB settings": "BB設定の確認と更新",
   "Inspect and manage projects": "プロジェクトの確認と管理",
   "Manage project sources": "プロジェクトソースの管理",
   "List prompt history across threads and projects":
@@ -206,23 +204,23 @@ export const jaCommandDescriptions: Readonly<Record<string, string>> = {
   "Compatibility notice for removed machine join codes":
     "廃止されたマシン参加コードに関する互換性の案内",
   "Manage how devices reach the bb server, and move, export, or import it":
-    "デバイスから bb サーバーへの接続方法の管理と、サーバーの移動・エクスポート・インポート",
+    "デバイスからbbサーバーへの接続方法の管理と、サーバーの移動・エクスポート・インポート",
   "Export the bb server's data to an archive":
-    "bb サーバーのデータをアーカイブにエクスポート",
+    "bbサーバーのデータをアーカイブにエクスポート",
   "Inspect and apply bb and provider CLI updates":
-    "bb とプロバイダー CLI の更新を確認して適用",
+    "bbとプロバイダーCLIの更新を確認して適用",
   "Check the running and latest BB versions":
-    "実行中の BB バージョンと最新バージョンを確認",
+    "実行中のBBバージョンと最新バージョンを確認",
   "Inspect and apply in-app updates to bb itself":
-    "bb 自体のアプリ内アップデートを確認して適用",
+    "bb自体のアプリ内更新を確認して適用",
   "Download the available bb update and restart bb into it":
-    "利用可能な bb アップデートをダウンロードして再起動",
+    "利用可能なbb更新をダウンロードし、そのバージョンでbbを再起動",
   "Inspect and install provider CLIs on a machine":
-    "マシン上のプロバイダー CLI を確認・インストール",
+    "マシン上のプロバイダーCLIを確認・インストール",
   "Install or update a registered provider CLI by provider ID":
-    "プロバイダー ID を指定して登録済みプロバイダー CLI をインストールまたは更新",
+    "プロバイダーIDを指定して登録済みプロバイダーCLIをインストールまたは更新",
   "Show registered provider CLI installation/update status":
-    "登録済みプロバイダー CLI のインストール・更新状態を表示",
+    "登録済みプロバイダーCLIのインストール・更新状態を表示",
   "Manage terminal sessions across threads, environments, and machines":
     "スレッド・環境・マシンにまたがるターミナルセッションの管理",
   "List terminal sessions in exactly one scope":
@@ -274,7 +272,7 @@ export const jaCommandDescriptions: Readonly<Record<string, string>> = {
   "Answer a user-question interaction":
     "ユーザーへの質問インタラクションに回答",
   "Control an open thread pane in connected BB apps":
-    "接続中の BB アプリで開いているスレッドペインを操作",
+    "接続中のBBアプリで開いているスレッドペインを操作",
   "Import a thread file to bring back a deleted thread":
     "スレッドファイルをインポートして削除済みスレッドを復元",
   "List a thread's running background tasks":
@@ -291,22 +289,22 @@ export const jaCommandDescriptions: Readonly<Record<string, string>> = {
   "List environments, including destroyed ones when requested":
     "環境を一覧表示（指定時は破棄済みの環境も含む）",
   "Read and manage files on BB machines":
-    "BB マシン上のファイルの読み取りと管理",
+    "BBマシン上のファイルの読み取りと管理",
   "List matching files and directories":
     "一致するファイルとディレクトリを一覧表示",
   "Create a directory": "ディレクトリを作成",
   "Remove a file or directory": "ファイルまたはディレクトリを削除",
   "Manage the app theme and favicon color":
-    "アプリのテーマと favicon の色を管理",
-  "Manage BB plugins": "BB プラグインの管理",
+    "アプリのテーマとファビコンの色を管理",
+  "Manage BB plugins": "BBプラグインの管理",
   "List installed plugins and their status":
     "インストール済みプラグインとその状態を一覧表示",
   "Check installed plugins for compatible updates":
-    "インストール済みプラグインの互換アップデートを確認",
+    "インストール済みプラグインの互換更新を確認",
   "Manage the plugin marketplaces bb reads catalogs from":
-    "bb がカタログを読み込むプラグインマーケットプレイスを管理",
+    "bbがカタログを読み込むプラグインマーケットプレイスを管理",
   "List the marketplaces bb reads catalogs from":
-    "bb がカタログを読み込むマーケットプレイスを一覧表示",
+    "bbがカタログを読み込むマーケットプレイスを一覧表示",
   "List, inspect, edit, install, and remove skills":
     "スキルの一覧表示・確認・編集・インストール・削除",
   "List installed and discovered skills":
@@ -315,30 +313,30 @@ export const jaCommandDescriptions: Readonly<Record<string, string>> = {
   "List files included in an installed skill":
     "インストール済みスキルに含まれるファイルを一覧表示",
   "Delete an editable user-owned skill": "編集可能なユーザー所有スキルを削除",
-  "Inspect skills.sh registry entries": "skills.sh レジストリのエントリを確認",
+  "Inspect skills.sh registry entries": "skills.shレジストリのエントリを確認",
   "Show registry metadata and the bounded file preview":
-    "レジストリのメタデータと範囲付きファイルプレビューを表示",
+    "レジストリのメタデータとサイズ上限付きのファイルプレビューを表示",
   "Install a canonical skills.sh entry into bb user skills":
-    "skills.sh の正規エントリを bb ユーザースキルにインストール",
-  "Inspect local bb CLI diagnostics": "ローカル bb CLI の診断情報を確認",
+    "skills.shの正規エントリをbbユーザースキルにインストール",
+  "Inspect local bb CLI diagnostics": "ローカルbb CLIの診断情報を確認",
   "Show the BB system overview and CLI guide; `bb guide commands [group]` lists every core command on one page":
-    "BB のシステム概要と CLI ガイドを表示。`bb guide commands [group]` で主要コマンドを 1 ページに一覧表示",
+    "BBのシステム概要とCLIガイドを表示。`bb guide commands [group]`で主要コマンドを1ページに一覧表示",
   "Voice input utilities": "音声入力ユーティリティ",
   "Transcribe an audio file with BB's configured voice service":
-    "BB に設定された音声サービスで音声ファイルを文字起こし",
+    "BBに設定された音声サービスで音声ファイルを文字起こし",
   "List connected desktop windows on a host":
     "ホスト上の接続済みデスクトップウィンドウを一覧表示",
   "List a thread's native browser tabs":
     "スレッドのネイティブブラウザタブを一覧表示",
   "Create a tab in the BB browser profile":
-    "BB ブラウザプロファイルにタブを作成",
+    "BBブラウザプロファイルにタブを作成",
   "Acquire exclusive, expiring control of selected tabs":
-    "選択したタブの排他的・期限付き制御を取得",
+    "選択したタブの独占的で期限付きの制御を取得",
   "Stop automation and keep tabs open":
     "自動化を停止してタブを開いたままにする",
   "List projects": "プロジェクトを一覧表示",
   "Find git repositories used recently on a machine":
-    "マシン上で最近使用された git リポジトリを検索",
+    "マシン上で最近使用されたgitリポジトリを検索",
   "List a project's prompt history": "プロジェクトのプロンプト履歴を一覧表示",
   "List branches available for a project source":
     "プロジェクトソースで利用可能なブランチを一覧表示",
@@ -349,16 +347,15 @@ export const jaCommandDescriptions: Readonly<Record<string, string>> = {
   "List files in a project workspace":
     "プロジェクトワークスペース内のファイルを一覧表示",
   "Download an attachment to this CLI machine":
-    "添付ファイルをこの CLI マシンにダウンロード",
-  "Link the bb CLI into a folder on PATH":
-    "bb CLI を PATH 上のフォルダーにリンク",
+    "添付ファイルをこのCLIマシンにダウンロード",
+  "Link the bb CLI into a folder on PATH": "bb CLIをPATH上のフォルダーにリンク",
   "Add a source to a project": "プロジェクトにソースを追加",
   "Delete a project source": "プロジェクトソースを削除",
   "Delete a project and all its threads":
     "プロジェクトとそのすべてのスレッドを削除",
   "List prompt history newest first": "プロンプト履歴を新しい順に一覧表示",
-  "Print machine-readable JSON output": "機械可読な JSON を出力",
-  "Output JSON": "JSON を出力",
+  "Print machine-readable JSON output": "機械可読なJSONを出力",
+  "Output JSON": "JSONを出力",
   "Skip confirmation prompt": "確認プロンプトをスキップ",
   "Skip confirmation prompts": "確認プロンプトをスキップ",
   "Skip the confirmation prompt": "確認プロンプトをスキップ",

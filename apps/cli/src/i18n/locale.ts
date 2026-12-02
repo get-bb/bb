@@ -32,6 +32,17 @@ function localeFromArgv(argv: readonly string[]): CliLocale | null {
   return null;
 }
 
+export function hasLocaleArg(
+  argv: readonly string[] = process.argv.slice(2),
+): boolean {
+  for (let index = 0; index < argv.length; index += 1) {
+    const token = argv[index];
+    if (token === "--") break;
+    if (token === "--lang" || token.startsWith("--lang=")) return true;
+  }
+  return false;
+}
+
 export function resolveLocale(
   input: {
     argv?: readonly string[];

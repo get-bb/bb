@@ -10,6 +10,7 @@ import { getLocale } from "./locale.js";
 
 export {
   getLocale,
+  hasLocaleArg,
   isCliLocale,
   normalizeLocale,
   resolveLocale,
@@ -67,7 +68,10 @@ export function localizeHelpText(text: string): string {
     .replace(/^Commands:/gmu, "コマンド:")
     .replace(/^Arguments:/gmu, "引数:")
     .replace(/\bdisplay help for command\b/gu, "コマンドのヘルプを表示")
-    .replace(/\boutput the version number\b/gu, "バージョン番号を出力");
+    .replace(/\boutput the version number\b/gu, "バージョン番号を出力")
+    .replace(/\(default: ([^)]*)\)/gu, "（デフォルト：$1）")
+    .replace(/\(choices: ([^)]*)\)/gu, "（選択肢：$1）")
+    .replace(/\(required\)/gu, "（必須）");
 }
 
 export function localizeCommanderErrorText(text: string): string {

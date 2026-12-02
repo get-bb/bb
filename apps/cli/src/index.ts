@@ -10,6 +10,7 @@ import {
 import { resolveBbCliVersion } from "./version.js";
 import type { CliRuntimeContext } from "./context-env.js";
 import {
+  hasLocaleArg,
   localizeCommanderErrorText,
   localizeHelpText,
   localizeProgram,
@@ -24,7 +25,14 @@ if (process.env.FORCE_COLOR !== undefined) {
 
 maybeReexecViaBbCli();
 
-setLocale(resolveLocale({ argv: process.argv.slice(2), env: process.env }));
+const initialLocale = resolveLocale({
+  argv: process.argv.slice(2),
+  env: process.env,
+});
+setLocale(initialLocale);
+if (hasLocaleArg()) {
+  process.env.BB_LANG = initialLocale;
+}
 
 const program = new Command();
 

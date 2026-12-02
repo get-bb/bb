@@ -1,6 +1,7 @@
 import { Command } from "commander";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  hasLocaleArg,
   localizeCommanderErrorText,
   localizeHelpText,
   localizeProgram,
@@ -86,6 +87,15 @@ describe("resolveLocale", () => {
   });
 });
 
+describe("hasLocaleArg", () => {
+  it("detects --lang in both forms and ignores it after the terminator", () => {
+    expect(hasLocaleArg(["--lang", "ja", "status"])).toBe(true);
+    expect(hasLocaleArg(["--lang=ja", "status"])).toBe(true);
+    expect(hasLocaleArg(["status", "--", "--lang", "ja"])).toBe(false);
+    expect(hasLocaleArg(["status"])).toBe(false);
+  });
+});
+
 describe("t", () => {
   it("returns English messages by default", () => {
     setLocale("en");
@@ -95,9 +105,9 @@ describe("t", () => {
 
   it("returns Japanese messages and interpolates variables", () => {
     setLocale("ja");
-    expect(t("status.thread", { id: "th_123" })).toBe("スレッド: th_123");
+    expect(t("status.thread", { id: "th_123" })).toBe("スレッド：th_123");
     expect(t("hint.didYouMeanCommand", { suggestion: "bb status" })).toBe(
-      "もしかして: bb status?",
+      "もしかして：bb status？",
     );
   });
 });
@@ -135,7 +145,7 @@ describe("localizeProgram", () => {
     expect(program.description()).toBe("スレッドの管理");
     const status = program.commands[0];
     expect(status.description()).toBe("現在のコンテキストを表示");
-    expect(status.options[0].description).toBe("機械可読な JSON を出力");
+    expect(status.options[0].description).toBe("機械可読なJSONを出力");
   });
 
   it("leaves the command tree untouched in English", () => {
