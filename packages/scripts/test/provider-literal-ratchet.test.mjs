@@ -30,18 +30,30 @@ function run(args = [], env = {}) {
 }
 
 let dir;
+const git = (...args) =>
+  execFileSync("git", args, {
+    cwd: dir,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "ratchet-fixture-"));
   mkdirSync(join(dir, "packages", "core"), { recursive: true });
   mkdirSync(join(dir, "plugins", "provider-codex"), { recursive: true });
   mkdirSync(join(dir, "packages", "core", "__fixtures__"), { recursive: true });
+  git("init", "-q");
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-function write(rel, content) {
+function writeUntracked(rel, content) {
   const abs = join(dir, rel);
   mkdirSync(join(abs, ".."), { recursive: true });
   writeFileSync(abs, content);
+}
+
+function write(rel, content) {
+  writeUntracked(rel, content);
+  git("add", "--", rel);
 }
 
 describe("scanTree (pure)", () => {
@@ -58,14 +70,15 @@ describe("scanTree (pure)", () => {
       "packages/plugin-sdk/.runtime-test-repro/provider-bridge-testing.js",
       "packages/plugin-sdk/src/provider-bridge.ts",
     ],
-  ])(
-    "excludes generated artifact %s while scanning source",
-    (artifact, source) => {
-      write(artifact, 'const id = "codex";\n');
-      write(source, 'const id = "claude-code";\n');
-      expect(scanTree(dir).files).toEqual({ [source]: 1 });
-    },
-  );
+    [
+      "packages/bb-app/.managed-json-cli-fGILQS/bb-app.mjs",
+      "packages/bb-app/src/index.ts",
+    ],
+  ])("does not count the untracked artifact %s", (artifact, source) => {
+    writeUntracked(artifact, 'const id = "codex";\n');
+    write(source, 'const id = "claude-code";\n');
+    expect(scanTree(dir).files).toEqual({ [source]: 1 });
+  });
 
   it("counts every occurrence, including two ids on one line", () => {
     write(
@@ -260,13 +273,6 @@ describe("ratchet CLI refusal paths (fixture root)", () => {
   });
 
   it("fails --base when a file's count rose vs the base ref, even with a regenerated baseline", () => {
-    const git = (...args) =>
-      execFileSync("git", args, {
-        cwd: dir,
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-      });
-    git("init", "-q");
     git("config", "user.email", "ratchet@test");
     git("config", "user.name", "ratchet");
     write("packages/core/a.ts", 'const id = "codex";\n');

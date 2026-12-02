@@ -10,6 +10,7 @@ import {
   type MarkdownProps,
 } from "@get-bb/plugin-sdk";
 import { z } from "zod";
+import { inlineLocalAssets, type ReadLocalAsset } from "./assets.js";
 
 export const MAX_PREVIEW_BYTES = 5 * 1024 * 1024;
 
@@ -97,7 +98,23 @@ const previewTargetSchema = z.discriminatedUnion("kind", [
     .strict(),
 ]);
 
+type PreviewTarget = z.infer<typeof previewTargetSchema>;
+
+interface PreviewRoot {
+  rootPath: string;
+  hostId: string;
+}
+
 export const inlineVisRpcContract = defineRpcContract({
+  inlineAssets: {
+    input: z
+      .object({
+        target: previewTargetSchema,
+        content: z.string().max(MAX_PREVIEW_BYTES),
+      })
+      .strict(),
+    output: z.object({ content: z.string() }).strict(),
+  },
   preparePreview: {
     input: z
       .object({
@@ -110,6 +127,7 @@ export const inlineVisRpcContract = defineRpcContract({
           .trim()
           .pipe(z.enum(["workspace", "thread-storage"]))
           .default("workspace"),
+        embedAssets: z.boolean(),
       })
       .strict(),
     output: z.discriminatedUnion("kind", [
@@ -140,16 +158,58 @@ export const inlineVisRpcContract = defineRpcContract({
 });
 
 export default async function plugin(bb: BbPluginApi) {
+  function assetReader(root: PreviewRoot): ReadLocalAsset {
+    return async (file) => {
+      const result = await bb.sdk.files.read({
+        path: resolveContainedPreviewPath(root.rootPath, file),
+        rootPath: root.rootPath,
+        hostId: root.hostId,
+      });
+      return {
+        bytes: Buffer.from(result.content, result.contentEncoding),
+        mimeType: result.mimeType ?? null,
+      };
+    };
+  }
+
+  async function threadStorageRoot(threadId: string): Promise<PreviewRoot> {
+    const storage = await bb.sdk.threads.storageLocation({ threadId });
+    return { rootPath: storage.storageRootPath, hostId: storage.hostId };
+  }
+
+  async function targetRoot(target: PreviewTarget): Promise<PreviewRoot> {
+    if (target.kind === "thread-storage") {
+      return threadStorageRoot(target.threadId);
+    }
+    const environment = await bb.sdk.environments.get({
+      environmentId: target.environmentId,
+    });
+    if (environment.path === null || environment.hostId === null) {
+      throw new Error(
+        "This environment has no workspace path — inline-vis needs a live environment.",
+      );
+    }
+    return { rootPath: environment.path, hostId: environment.hostId };
+  }
+
   bb.rpc.register(inlineVisRpcContract, {
-    async preparePreview({ threadId, file, source }) {
+    async inlineAssets({ target, content }) {
+      const file = requireRelativePreviewFile(target.path);
+      const root = await targetRoot(target);
+      return {
+        content: await inlineLocalAssets(content, {
+          file,
+          read: assetReader(root),
+        }),
+      };
+    },
+    async preparePreview({ threadId, file, source, embedAssets }) {
       let rootPath: string;
       let hostId: string;
       let target: NonNullable<MarkdownProps["experimental_document"]>["target"];
 
       if (source === "thread-storage") {
-        const storage = await bb.sdk.threads.storageLocation({ threadId });
-        rootPath = storage.storageRootPath;
-        hostId = storage.hostId;
+        ({ rootPath, hostId } = await threadStorageRoot(threadId));
         target = { kind: source, threadId, path: file };
       } else {
         const thread = await bb.sdk.threads.get({
@@ -227,18 +287,14 @@ export default async function plugin(bb: BbPluginApi) {
         target.kind === "thread-storage"
           ? `/api/v1/threads/${encodeURIComponent(threadId)}/thread-storage/files/${encodedFile}`
           : `/api/v1/environments/${encodeURIComponent(target.environmentId)}/files/${encodedFile}`;
-      const sha256 = createHash("sha256")
-        .update(result.content, "utf8")
-        .digest("hex");
-      return {
-        kind,
-        file,
-        source,
-        target,
-        url,
-        content: result.content,
-        sha256,
-      };
+      const content = embedAssets
+        ? await inlineLocalAssets(result.content, {
+            file,
+            read: assetReader({ rootPath, hostId }),
+          })
+        : result.content;
+      const sha256 = createHash("sha256").update(content, "utf8").digest("hex");
+      return { kind, file, source, target, url, content, sha256 };
     },
   });
 }

@@ -28,7 +28,7 @@ A message directive names a source-relative `.html`, `.htm`, `.md`, or `.markdow
 ::inline-vis{source="thread-storage" file="reports/result.html"}
 ```
 
-For a directive, the plugin checks the path, confirms the file exists in the selected source, and reads its text. Files must be UTF-8 text with a maximum size of 5 MiB. Relative assets next to an HTML file load as usual. A page written in a fenced block has no sibling files.
+For a directive, the plugin checks the path, confirms the file exists in the selected source, and reads its text. Files must be UTF-8 text with a maximum size of 5 MiB. Relative assets next to an HTML file (images, media, scripts, stylesheets) load from the same source. With the `inlineVisEmbedAssets` experiment on (on for early adopters), they are embedded into the page, up to 16 MiB in total, so they also show over bb connect. A page written in a fenced block has no sibling files.
 
 An HTML frame fits its page: the page reports its content height and the frame follows it, from 80 to 2000 pixels. A `height` on the directive caps the frame, and a taller page then scrolls inside it. A Markdown card uses `height` as the height of its scrolling area.
 
