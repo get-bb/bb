@@ -10,27 +10,17 @@ export function isSidebarUtilityPage(pathname: string) {
   );
 }
 
-// Where the threads were last: Back from a settings page, and where Search opens over.
+// Where the threads were last: Back from a settings page.
 let mainAppHref: string | null = null;
 
 export function MainAppLocationTracker() {
   const href = useLocation({
-    select: (location) =>
-      isSidebarUtilityPage(location.pathname) || location.pathname === "/search"
-        ? null
-        : location.href,
+    select: (location) => (isSidebarUtilityPage(location.pathname) ? null : location.href),
   });
   useEffect(() => {
     if (href !== null) mainAppHref = href;
   }, [href]);
   return null;
-}
-
-/** do-code: back to the threads, at the thread (or new-thread page) that was last open. */
-export function useNavigateToThreads() {
-  const navigate = useNavigate();
-  return (options?: { readonly replace?: boolean }) =>
-    navigate({ href: mainAppHref ?? "/", ...(options?.replace ? { replace: true } : {}) });
 }
 
 export function useNavigateToMainApp() {

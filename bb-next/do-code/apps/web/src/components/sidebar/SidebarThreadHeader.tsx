@@ -5,13 +5,11 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type RefObject,
-  useEffect,
   useState,
 } from "react";
 
 import { SearchIcon, SquarePenIcon, XIcon } from "~/lib/icons";
 import { cn } from "~/lib/utils";
-import { listenForInboxSearch } from "./inboxSearch";
 
 export interface SidebarThreadHeaderProps {
   searchFieldRef?: RefObject<HTMLDivElement | null>;
@@ -35,8 +33,8 @@ export interface SidebarThreadHeaderProps {
 }
 
 /**
- * do-code: the head of the inbox: its name, and New session at its end. Search (its button, or
- * the platform rail's entry) turns the row into the search field until the search is cleared.
+ * do-code: the head of the inbox: its name, and New session at its end. Its Search button turns
+ * the row into the search field until the search is cleared.
  */
 export function SidebarThreadHeader({
   searchFieldRef,
@@ -54,7 +52,6 @@ export function SidebarThreadHeader({
   onClearSearch,
 }: SidebarThreadHeaderProps) {
   const [searchOpen, setSearchOpen] = useState(false);
-  useEffect(() => listenForInboxSearch(() => setSearchOpen(true)), []);
   const showSearch = searchOpen || isSearching;
   const resultsVisible = isSearching && searchResultCount > 0;
   // Results shrink as the query narrows, so the active index can outrun the

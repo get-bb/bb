@@ -15,7 +15,6 @@ import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as ChatIndexRouteImport } from './routes/_chat.index'
 import { Route as ChatThreadIdRouteImport } from './routes/_chat.$threadId'
 import { Route as ChatNewRouteImport } from './routes/_chat.new'
-import { Route as ChatSearchRouteImport } from './routes/_chat.search'
 import { Route as SettingsApiRouteImport } from './routes/settings.api'
 import { Route as SettingsAppearanceRouteImport } from './routes/settings.appearance'
 import { Route as SettingsArchivedRouteImport } from './routes/settings.archived'
@@ -67,11 +66,6 @@ const ChatThreadIdRoute = ChatThreadIdRouteImport.update({
 const ChatNewRoute = ChatNewRouteImport.update({
   id: '/new',
   path: '/new',
-  getParentRoute: () => ChatRoute,
-} as any)
-const ChatSearchRoute = ChatSearchRouteImport.update({
-  id: '/search',
-  path: '/search',
   getParentRoute: () => ChatRoute,
 } as any)
 const SettingsApiRoute = SettingsApiRouteImport.update({
@@ -199,7 +193,6 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRouteWithChildren
   '/$threadId': typeof ChatThreadIdRoute
   '/new': typeof ChatNewRoute
-  '/search': typeof ChatSearchRoute
   '/settings/api': typeof SettingsApiRoute
   '/settings/appearance': typeof SettingsAppearanceRoute
   '/settings/archived': typeof SettingsArchivedRoute
@@ -229,7 +222,6 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRouteWithChildren
   '/$threadId': typeof ChatThreadIdRoute
   '/new': typeof ChatNewRoute
-  '/search': typeof ChatSearchRoute
   '/settings/api': typeof SettingsApiRoute
   '/settings/appearance': typeof SettingsAppearanceRoute
   '/settings/archived': typeof SettingsArchivedRoute
@@ -262,7 +254,6 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRouteWithChildren
   '/_chat/$threadId': typeof ChatThreadIdRoute
   '/_chat/new': typeof ChatNewRoute
-  '/_chat/search': typeof ChatSearchRoute
   '/settings/api': typeof SettingsApiRoute
   '/settings/appearance': typeof SettingsAppearanceRoute
   '/settings/archived': typeof SettingsArchivedRoute
@@ -296,7 +287,6 @@ export interface FileRouteTypes {
     | '/settings'
     | '/$threadId'
     | '/new'
-    | '/search'
     | '/settings/api'
     | '/settings/appearance'
     | '/settings/archived'
@@ -326,7 +316,6 @@ export interface FileRouteTypes {
     | '/settings'
     | '/$threadId'
     | '/new'
-    | '/search'
     | '/settings/api'
     | '/settings/appearance'
     | '/settings/archived'
@@ -358,7 +347,6 @@ export interface FileRouteTypes {
     | '/settings'
     | '/_chat/$threadId'
     | '/_chat/new'
-    | '/_chat/search'
     | '/settings/api'
     | '/settings/appearance'
     | '/settings/archived'
@@ -433,13 +421,6 @@ declare module '@tanstack/react-router' {
       path: '/new'
       fullPath: '/new'
       preLoaderRoute: typeof ChatNewRouteImport
-      parentRoute: typeof ChatRoute
-    }
-    '/_chat/search': {
-      id: '/_chat/search'
-      path: '/search'
-      fullPath: '/search'
-      preLoaderRoute: typeof ChatSearchRouteImport
       parentRoute: typeof ChatRoute
     }
     '/settings/api': {
@@ -609,7 +590,6 @@ declare module '@tanstack/react-router' {
 interface ChatRouteChildren {
   ChatThreadIdRoute: typeof ChatThreadIdRoute
   ChatNewRoute: typeof ChatNewRoute
-  ChatSearchRoute: typeof ChatSearchRoute
   ChatIndexRoute: typeof ChatIndexRoute
   ChatEnvironmentIdThreadIdRoute: typeof ChatEnvironmentIdThreadIdRoute
   ChatDraftDraftIdRoute: typeof ChatDraftDraftIdRoute
@@ -618,7 +598,6 @@ interface ChatRouteChildren {
 const ChatRouteChildren: ChatRouteChildren = {
   ChatThreadIdRoute: ChatThreadIdRoute,
   ChatNewRoute: ChatNewRoute,
-  ChatSearchRoute: ChatSearchRoute,
   ChatIndexRoute: ChatIndexRoute,
   ChatEnvironmentIdThreadIdRoute: ChatEnvironmentIdThreadIdRoute,
   ChatDraftDraftIdRoute: ChatDraftDraftIdRoute,
