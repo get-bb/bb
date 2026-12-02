@@ -15,8 +15,9 @@ import { APP_OVERLAY_LAYER } from "@/components/ui/app-overlay-layers";
 import { hasTextSelectionWithin } from "@/components/ui/gesture-dom";
 import {
   claimPageGesture,
+  isPageHeldBy,
   ownsPageGesture,
-  isPageGestureInFlight,
+  writePageMotion,
   type PageGestureToken,
 } from "@/components/ui/page-gesture-owner";
 import { useHorizontalDismissDrag } from "@/components/ui/use-horizontal-dismiss-drag";
@@ -30,9 +31,11 @@ const SHELF_TRANSITION_CLASS =
   "[transition:translate_220ms_cubic-bezier(0.32,0.72,0,1)] data-[state=closed]:[transition:translate_220ms_cubic-bezier(0.32,0.72,0,1),visibility_0s_linear_220ms] motion-reduce:transition-none!";
 const SHELF_SETTLE_MS = 220;
 
-function restoreInsetToRest(inset: HTMLElement) {
-  inset.style.translate = "";
-  inset.style.transition = "";
+const PAGE_AT_REST = { translate: "", transition: "" };
+
+function findPage(document: Document | undefined): HTMLElement | null {
+  const page = document?.querySelector('[data-sidebar="inset"]');
+  return page instanceof HTMLElement ? page : null;
 }
 
 function shelfDragTransition(settleMs: number | null): string {
@@ -62,6 +65,7 @@ export function CompactSecondaryPanelShelf({
   const panelRef = useRef<HTMLDivElement | null>(null);
   const draggedInsetRef = useRef<HTMLElement | null>(null);
   const draggedInsetTokenRef = useRef<PageGestureToken | null>(null);
+  const ownCommitTokenRef = useRef<PageGestureToken | null>(null);
   const state = open ? "full" : "closed";
   const onCloseRef = useRef(onClose);
   useLayoutEffect(() => {
@@ -76,12 +80,13 @@ export function CompactSecondaryPanelShelf({
   const canSwipeOpen = onOpen !== undefined && !open;
 
   const clearDragStyles = useCallback((token: PageGestureToken | null) => {
-    const inset = draggedInsetRef.current;
-    if (inset !== null) {
-      if (token === null || ownsPageGesture(token)) restoreInsetToRest(inset);
-      draggedInsetRef.current = null;
-      draggedInsetTokenRef.current = null;
+    if (token !== null && ownsPageGesture(token)) {
+      writePageMotion(token, draggedInsetRef.current, PAGE_AT_REST);
+    } else if (isPageHeldBy("secondary-panel")) {
+      return;
     }
+    draggedInsetRef.current = null;
+    draggedInsetTokenRef.current = null;
     const panel = panelRef.current;
     if (panel !== null) {
       panel.style.translate = "";
@@ -104,7 +109,7 @@ export function CompactSecondaryPanelShelf({
       width: number;
     }) => {
       const panel = panelRef.current;
-      if (panel === null) {
+      if (panel === null || !ownsPageGesture(token)) {
         return;
       }
       const transition = shelfDragTransition(settleMs);
@@ -112,16 +117,25 @@ export function CompactSecondaryPanelShelf({
       panel.style.transition = transition;
       panel.style.visibility = "visible";
       panel.style.zIndex = String(APP_OVERLAY_LAYER.secondaryPanelFullPage);
-      const inset = panel.ownerDocument.querySelector('[data-sidebar="inset"]');
-      if (inset instanceof HTMLElement) {
-        draggedInsetRef.current = inset;
-        draggedInsetTokenRef.current = token;
-        inset.style.translate = `${-width * progress}px`;
-        inset.style.transition = transition;
-      }
+      const inset = findPage(panel.ownerDocument);
+      draggedInsetRef.current = inset;
+      draggedInsetTokenRef.current = token;
+      writePageMotion(token, inset, {
+        translate: `${-width * progress}px`,
+        transition,
+      });
     },
     [],
   );
+
+  const commitClose = useCallback(
+    (token: PageGestureToken) => {
+      ownCommitTokenRef.current = token;
+      requestClose();
+    },
+    [requestClose],
+  );
+
   const {
     beginPointerDrag,
     beginTouchDrag,
@@ -132,21 +146,25 @@ export function CompactSecondaryPanelShelf({
     enabled: open,
     getWidth: () => panelRef.current?.clientWidth ?? 0,
     onClear: clearDragStyles,
-    onDismiss: requestClose,
+    onDismiss: commitClose,
     onProgress: applyDragProgress,
     resetKey: state,
     rubberband: false,
     shouldBeginDrag: () => true,
     suppressClick: false,
+    surface: "secondary-panel",
   });
 
   const clearOpenDragStyles = useCallback((token: PageGestureToken | null) => {
-    setCompactSecondaryPanelSwipeOpening(false);
-    const inset = openDraggedInsetRef.current;
-    if (inset === null) {
+    if (token !== null && ownsPageGesture(token)) {
+      writePageMotion(token, openDraggedInsetRef.current, PAGE_AT_REST);
+    } else if (isPageHeldBy("secondary-panel")) {
       return;
     }
-    if (token === null || ownsPageGesture(token)) restoreInsetToRest(inset);
+    setCompactSecondaryPanelSwipeOpening(false);
+    if (openDraggedInsetRef.current === null) {
+      return;
+    }
     openDraggedInsetRef.current = null;
     const panel = panelRef.current;
     if (panel !== null) {
@@ -169,11 +187,8 @@ export function CompactSecondaryPanelShelf({
       width: number;
     }) => {
       const panel = panelRef.current;
-      if (panel === null) {
-        return;
-      }
-      const inset = panel.ownerDocument.querySelector('[data-sidebar="inset"]');
-      if (!(inset instanceof HTMLElement)) {
+      const inset = findPage(panel?.ownerDocument);
+      if (panel === null || inset === null || !ownsPageGesture(token)) {
         return;
       }
       if (openDraggedInsetRef.current === null) {
@@ -182,8 +197,10 @@ export function CompactSecondaryPanelShelf({
       }
       openDraggedInsetRef.current = inset;
       setCompactSecondaryPanelSwipeOpening(true);
-      inset.style.translate = `${-width * (1 - progress)}px`;
-      inset.style.transition = shelfDragTransition(settleMs);
+      writePageMotion(token, inset, {
+        translate: `${-width * (1 - progress)}px`,
+        transition: shelfDragTransition(settleMs),
+      });
       panel.style.visibility = "visible";
       panel.style.translate = "0px";
       panel.style.transition = "none";
@@ -192,9 +209,7 @@ export function CompactSecondaryPanelShelf({
   );
 
   const canBeginOpenDrag = useCallback(() => {
-    const inset = panelRef.current?.ownerDocument.querySelector(
-      '[data-sidebar="inset"]',
-    );
+    const inset = findPage(panelRef.current?.ownerDocument);
     return (
       !isCompactSidebarDrawerShowing() &&
       inset?.getAttribute("data-sidebar-shelf") !== "open"
@@ -212,10 +227,14 @@ export function CompactSecondaryPanelShelf({
     return width > 0 && Number.isFinite(offset) ? 1 + offset / width : null;
   }, []);
 
-  const requestOpen = useCallback(() => {
-    flushSync(() => onOpenRef.current?.());
-    clearOpenDragStyles(null);
-  }, [clearOpenDragStyles]);
+  const commitOpen = useCallback(
+    (token: PageGestureToken) => {
+      ownCommitTokenRef.current = token;
+      flushSync(() => onOpenRef.current?.());
+      clearOpenDragStyles(token);
+    },
+    [clearOpenDragStyles],
+  );
 
   const {
     beginNativePointerDrag: beginOpenPointerDrag,
@@ -229,28 +248,33 @@ export function CompactSecondaryPanelShelf({
     getWidth: () =>
       panelRef.current?.ownerDocument.documentElement.clientWidth ?? 0,
     onClear: clearOpenDragStyles,
-    onDismiss: requestOpen,
+    onDismiss: commitOpen,
     onProgress: applyOpenDragProgress,
     resetKey: state,
     rubberband: false,
     shouldBeginDrag: canBeginOpenDrag,
     suppressClick: true,
+    surface: "secondary-panel",
   });
 
   const renderedOpenRef = useRef(open);
   useLayoutEffect(() => {
     if (renderedOpenRef.current === open) return;
     renderedOpenRef.current = open;
-    if (isPageGestureInFlight()) return;
-    claimPageGesture();
+    const ownCommit = ownCommitTokenRef.current;
+    ownCommitTokenRef.current = null;
+    if (ownCommit !== null && ownsPageGesture(ownCommit)) return;
+    if (isCompactSidebarDrawerShowing()) return;
+    const token = claimPageGesture("secondary-panel");
     retireCloseSettle();
     retireOpenSettle();
-    clearDragStyles(null);
-    clearOpenDragStyles(null);
-    const inset = panelRef.current?.ownerDocument.querySelector(
-      '[data-sidebar="inset"]',
+    clearDragStyles(token);
+    clearOpenDragStyles(token);
+    writePageMotion(
+      token,
+      findPage(panelRef.current?.ownerDocument),
+      PAGE_AT_REST,
     );
-    if (inset instanceof HTMLElement) restoreInsetToRest(inset);
   }, [
     clearDragStyles,
     clearOpenDragStyles,
@@ -290,7 +314,7 @@ export function CompactSecondaryPanelShelf({
   }, [beginOpenPointerDrag, beginOpenTouchDrag, canSwipeOpen, portalTarget]);
 
   const requestEscapeClose = useCallback(() => {
-    claimPageGesture();
+    claimPageGesture("secondary-panel");
     requestClose();
   }, [requestClose]);
 
