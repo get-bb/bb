@@ -587,7 +587,10 @@ async function ensureDynamicToolBridge(): Promise<AcpDynamicToolBridge> {
 
   dynamicToolBridgePromise = new Promise((resolveBridge, rejectBridge) => {
     const host = "127.0.0.1";
+    const sockets = new Set<Socket>();
     const server = createServer((socket) => {
+      sockets.add(socket);
+      socket.once("close", () => sockets.delete(socket));
       socket.on("error", () => {});
       void dynamicToolBridgePromise?.then((bridge) => {
         handleDynamicToolBridgeSocket(bridge, socket);
@@ -606,6 +609,7 @@ async function ensureDynamicToolBridge(): Promise<AcpDynamicToolBridge> {
         host,
         port: address.port,
         server,
+        sockets,
         token: randomBytes(32).toString("hex"),
       });
     });
@@ -852,6 +856,7 @@ interface AcpDynamicToolBridge {
   host: string;
   port: number;
   server: Server;
+  sockets: Set<Socket>;
   token: string;
 }
 
@@ -4589,12 +4594,11 @@ async function stopAllSessions(): Promise<void> {
   const dynamicToolBridge = dynamicToolBridgePromise
     ? await dynamicToolBridgePromise.catch(() => null)
     : null;
+  if (!dynamicToolBridge) return;
+  const { server, sockets } = dynamicToolBridge;
   await new Promise<void>((resolveClose) => {
-    if (!dynamicToolBridge) {
-      resolveClose();
-      return;
-    }
-    dynamicToolBridge.server.close(() => resolveClose());
+    server.close(() => resolveClose());
+    for (const socket of sockets) socket.destroy();
   });
 }
 
