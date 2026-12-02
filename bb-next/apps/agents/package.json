@@ -2,6 +2,9 @@
   "name": "@bb-next/agents",
   "private": true,
   "type": "module",
+  "exports": {
+    "./api": "./src/api.ts"
+  },
   "scripts": {
     "build": "node scripts/catalog.ts",
     "typecheck": "tsc -p tsconfig.json",
