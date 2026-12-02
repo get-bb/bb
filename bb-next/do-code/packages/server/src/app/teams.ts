@@ -457,18 +457,53 @@ export async function admitMember(
   workspaceId: string,
   member: Member,
   now = Date.now(),
+): Promise<boolean> {
+  // In one batch, each written only if they were never removed: a removal between a check and
+  // the writes cannot bring them back.
+  const unremoved = "NOT EXISTS (SELECT 1 FROM docode_removed_people WHERE id = ?)";
+  await db.batch([
+    {
+      sql: `INSERT INTO docode_people (id, name, email, seen_at) SELECT ?, ?, ?, ? WHERE ${unremoved}
+            ON CONFLICT (id) DO UPDATE SET name = excluded.name, email = excluded.email,
+              seen_at = excluded.seen_at`,
+      params: [member.id, member.name, member.email, now, member.id],
+    },
+    {
+      sql: `INSERT INTO docode_members (workspace_id, user_id, role, created_at)
+            SELECT ?, ?, ?, ? WHERE ${unremoved}
+            ON CONFLICT (workspace_id, user_id) DO UPDATE SET role = excluded.role`,
+      params: [workspaceId, member.id, member.role, now, member.id],
+    },
+  ]);
+  return !(await wasRemoved(db, member.id));
+}
+
+/** Whether the platform removed this member from the workspace (`removeFromWorkspace`). */
+export async function wasRemoved(db: AppDatabase, memberId: string): Promise<boolean> {
+  return (
+    (await db.get("SELECT 1 AS removed FROM docode_removed_people WHERE id = ?", memberId)) !==
+    undefined
+  );
+}
+
+/**
+ * Take a member out of the workspace, and remember they were, in one batch: nothing admits them
+ * again after this (`admitMember`).
+ */
+export async function removeFromWorkspace(
+  db: AppDatabase,
+  workspaceId: string,
+  memberId: string,
+  now = Date.now(),
 ): Promise<void> {
   await db.batch([
     {
-      sql: `INSERT INTO docode_people (id, name, email, seen_at) VALUES (?, ?, ?, ?)
-            ON CONFLICT (id) DO UPDATE SET name = excluded.name, email = excluded.email,
-              seen_at = excluded.seen_at`,
-      params: [member.id, member.name, member.email, now],
+      sql: "DELETE FROM docode_members WHERE workspace_id = ? AND user_id = ?",
+      params: [workspaceId, memberId],
     },
     {
-      sql: `INSERT INTO docode_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)
-            ON CONFLICT (workspace_id, user_id) DO UPDATE SET role = excluded.role`,
-      params: [workspaceId, member.id, member.role, now],
+      sql: "INSERT INTO docode_removed_people (id, removed_at) VALUES (?, ?) ON CONFLICT (id) DO NOTHING",
+      params: [memberId, now],
     },
   ]);
 }

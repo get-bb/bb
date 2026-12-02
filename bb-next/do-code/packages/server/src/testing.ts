@@ -11,11 +11,14 @@ import {
   type PluginDefinition,
 } from "@do-code/plugin";
 import {
+  placeThreadItem,
   reduceThread,
   type ThreadEvent,
+  type ThreadMark,
   type ThreadState,
   type ThreadStateAt,
   type ThreadTopicEvent,
+  type ThreadTopicItem,
   type WorkspaceEvent,
 } from "@do-code/protocol";
 import type { Member, TheWorkspace } from "./app/teams.ts";
@@ -37,6 +40,24 @@ export const TEST_WORKSPACE: TheWorkspace = { id: "ws_test", name: "Test" };
 export type Published<E> = { position: string; event: E };
 
 /**
+ * What the platform does with one item of a thread's topic, where a test says (`faults`):
+ * `fail` refuses it; `late` takes it and tells the pages, but answers after the publisher gave
+ * up waiting, so that it fails all the same; `hold` takes it only once the promise given settles;
+ * `answerAfter` takes it and tells the pages at once, and answers once the promise settles.
+ */
+export type TopicFaults = {
+  thread?: (threadId: string, item: ThreadTopicItem) => ThreadFault;
+  revoke?: (threadId: string, userId: string | null) => boolean;
+};
+
+export type ThreadFault =
+  | "fail"
+  | "late"
+  | { hold: Promise<unknown> }
+  | { answerAfter: Promise<unknown> }
+  | undefined;
+
+/**
  * One member's subscription to a thread's topic, as the platform holds it: what it has heard
  * since it was made, and whether the backend ended it (`revoke`).
  */
@@ -45,6 +66,8 @@ export type Subscription = {
   readonly status: number;
   /** What it heard, in order. */
   events(): ThreadTopicEvent[];
+  /** The same, with where each stands. */
+  items(): ThreadTopicItem[];
   /** The platform's `ended` event, once the backend ended it. */
   ended(): { name: "Forbidden"; message: string } | undefined;
   stop(): void;
@@ -92,7 +115,12 @@ export type TestDeployment = NodeDeployment & {
    */
   view(userId: string, threadId: string): Promise<{ states(): ThreadState[] }>;
   /** What was published on a thread's topic so far, oldest first. */
-  published(threadId: string): readonly Published<ThreadTopicEvent>[];
+  published(threadId: string): readonly Published<ThreadTopicItem>[];
+  /**
+   * What the platform does with each item published on a thread's topic from now on, and
+   * whether it refuses a revoke (true: it fails).
+   */
+  faults: TopicFaults;
   /** What was published on a member's topic so far, oldest first. */
   told(userId: string): readonly Published<WorkspaceEvent>[];
   /** Subscribe to a thread's topic as a member's page does, asked of the backend first. */
@@ -137,7 +165,8 @@ type Held = {
  * position, and refused as the platform refuses it when it is too large.
  */
 function topics() {
-  const threads = new Map<string, Published<ThreadTopicEvent>[]>();
+  const threads = new Map<string, Published<ThreadTopicItem>[]>();
+  const faults: TopicFaults = {};
   /** Open subscriptions, and how each ends. */
   const subscriptions = new Set<Held>();
   const members = new Map<string, Published<WorkspaceEvent>[]>();
@@ -157,9 +186,19 @@ function topics() {
     return position;
   };
   const live: Live = {
-    thread: async (threadId, event) => add(threads, threadId, event),
+    thread: async (threadId, item) => {
+      const fault = faults.thread?.(threadId, item);
+      if (fault === "fail") throw new Error("The platform did not take it (a test said so).");
+      if (typeof fault === "object" && "hold" in fault) await fault.hold;
+      add(threads, threadId, item);
+      if (fault === "late") throw new Error("The platform's answer was late (a test said so).");
+      if (typeof fault === "object" && "answerAfter" in fault) await fault.answerAfter;
+    },
     member: async (userId, event) => void add(members, userId, event),
     revoke: async (threadId, userId, message) => {
+      if (faults.revoke?.(threadId, userId) === true) {
+        throw new Error("The platform did not take the revoke (a test said so).");
+      }
       for (const one of subscriptions) {
         if (one.threadId !== threadId || (userId !== null && one.userId !== userId)) continue;
         one.ended = { name: "Forbidden", message };
@@ -172,6 +211,7 @@ function topics() {
   };
   return {
     live,
+    faults,
     thread: (threadId: string) => threads.get(threadId) ?? [],
     member: (userId: string) => members.get(userId) ?? [],
     subscriptions,
@@ -297,21 +337,30 @@ export async function createTestDeployment(
     request,
     handle,
     published: published.thread,
+    faults: published.faults,
     async subscribe(userId, threadId) {
       const member = people.get(userId);
       if (member === undefined || !(await deployment.mayRead(member, threadId))) {
-        return { status: 403, events: () => [], ended: () => undefined, stop: () => {} };
+        return {
+          status: 403,
+          events: () => [],
+          items: () => [],
+          ended: () => undefined,
+          stop: () => {},
+        };
       }
       const from = published.thread(threadId).length;
       const held: Held = { userId, threadId };
       published.subscriptions.add(held);
+      const items = () =>
+        published
+          .thread(threadId)
+          .slice(from, held.until)
+          .map(({ event }) => event);
       return {
         status: 200,
-        events: () =>
-          published
-            .thread(threadId)
-            .slice(from, held.until)
-            .map(({ event }) => event),
+        items,
+        events: () => items().map(({ at: _at, ...event }) => event as ThreadTopicEvent),
         ended: () => held.ended,
         stop: () => void published.subscriptions.delete(held),
       };
@@ -353,20 +402,20 @@ export async function createTestDeployment(
       if (!(await deployment.mayRead(memberOf(userId), threadId))) {
         throw new Error(`${userId} may not follow ${threadId}`);
       }
-      const subscribed = published.thread(threadId).length;
-      const { position, ...first } = await op<ThreadStateAt>(userId, "threads.state", { threadId });
-      const index =
-        position === null
-          ? -1
-          : published.thread(threadId).findIndex((one) => one.position === position);
-      const from = Math.max(subscribed, index + 1);
+      const from = published.thread(threadId).length;
+      const { at, ...first } = await op<ThreadStateAt>(userId, "threads.state", { threadId });
+      if (at === null) throw new Error("The thread was read with no mark.");
       return {
         states: () => {
           let state: ThreadState = first;
+          let held: ThreadMark = at;
           const all = [state];
-          for (const { event } of published.thread(threadId).slice(from)) {
-            if (event.type === "reread") throw new Error("The page was told to read again.");
-            state = reduceThread(state, event as ThreadEvent) ?? state;
+          for (const { event: item } of published.thread(threadId).slice(from)) {
+            const place = placeThreadItem(held, item);
+            if (place === "skip") continue;
+            if (place === "reread") throw new Error("The page was told to read again.");
+            state = reduceThread(state, item as ThreadEvent) ?? state;
+            held = item.at;
             all.push(state);
           }
           return all;
@@ -381,22 +430,25 @@ export async function createTestDeployment(
       // Subscribe first, then read.
       let from = published.thread(threadId).length;
       let state: ThreadState | undefined;
+      let held: ThreadMark | undefined;
       const read = async () => {
-        const at = await op<ThreadStateAt>(userId, "threads.state", { threadId });
-        const { position, ...rest } = at;
+        const { at, ...rest } = await op<ThreadStateAt>(userId, "threads.state", { threadId });
+        if (at === null) throw new Error("The thread was read with no mark.");
         state = rest;
-        const list = published.thread(threadId);
-        const index = position === null ? -1 : list.findIndex((one) => one.position === position);
-        from = Math.max(from, index + 1);
+        held = at;
       };
       await read();
       for (;;) {
         if (state !== undefined && done(state)) return state;
         const list = published.thread(threadId);
         if (from < list.length) {
-          const { event } = list[from++]!;
-          if (event.type === "reread") await read();
-          else state = reduceThread(state, event as ThreadEvent);
+          const { event: item } = list[from++]!;
+          const place = placeThreadItem(held!, item);
+          if (place === "reread") await read();
+          else if (place === "apply") {
+            state = reduceThread(state, item as ThreadEvent);
+            held = item.at;
+          }
           continue;
         }
         const left = deadline - Date.now();

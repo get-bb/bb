@@ -1,5 +1,8 @@
 import { personalWorkspaceId, type ThreadState, type ThreadSummary } from "@do-code/protocol";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { StatementSync } from "node:sqlite";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createTestDeployment, type TestDeployment } from "../src/testing.ts";
 
@@ -330,4 +333,96 @@ describe("a deployment", () => {
     expect(names).toContain("threads.send");
     expect(names).not.toContain("threads.init");
   });
+
+  it("never takes back a member the platform removed, whatever of theirs was on its way", async () => {
+    await bb.person("bea");
+    const bea = bb.member("bea")!;
+    const theirs = await bb.api<ThreadSummary>("bea", "POST", "/api/v1/threads", {
+      text: "mine",
+      workspaceId: bb.workspaceId,
+    });
+    await bb.remove("bea");
+    // A call of hers the platform let through before it removed her, a subscribe it asked
+    // about, the member list read before: none of them makes her a member again.
+    expect(await bb.admit(bea)).toBe(false);
+    await expect(bb.call(bea, "workspaces.list", {})).rejects.toMatchObject({ code: "forbidden" });
+    expect(await bb.mayRead(bea, theirs.id)).toBe(false);
+    expect(
+      await bb.platform.db.all("SELECT user_id FROM docode_members WHERE user_id = 'bea'"),
+    ).toEqual([]);
+  });
+
+  it("chooses where a call runs only from what its operation declares, once it is checked", async () => {
+    const thread = await bb.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {
+      text: "x",
+      workspaceId: bb.workspaceId,
+    });
+    // A thread named where the operation names none is no thread to it: not Maya's to be
+    // refused, not a reason to say there is no such thread.
+    const own = { threadId: "thr_nosuchthread" };
+    await expect(bb.op("maya", "users.current", own)).resolves.toMatchObject({ id: "maya" });
+    await expect(
+      bb.op("maya", "users.appSettings", { workspaceId: "ws_nobody" }),
+    ).resolves.toBeDefined();
+    // Input its contract refuses is refused for that, before anything in it is read.
+    await expect(bb.op("maya", "threads.get", { threadId: 7 })).rejects.toMatchObject({
+      code: "invalid_input",
+    });
+    expect((await bb.op<ThreadSummary>("maya", "threads.get", { threadId: thread.id })).id).toBe(
+      thread.id,
+    );
+  });
+
+  it("keeps settings up to what the platform lets through, counted in bytes", async () => {
+    // 200,000 characters of two bytes each: under the old count of characters, over the bytes.
+    const settings = { note: "é".repeat(200_000) };
+    await expect(bb.op("maya", "users.saveAppSettings", { settings })).rejects.toMatchObject({
+      code: "invalid_input",
+    });
+    const fits = { note: "é".repeat(100_000) };
+    await expect(bb.op("maya", "users.saveAppSettings", { settings: fits })).resolves.toEqual({
+      ok: true,
+    });
+  });
+
+  it("stops what runs in a removed member's name, and lets the workspace's owner stop any run", async () => {
+    // While this file is there, a reply to a `/stall` message holds after its first words.
+    const folder = mkdtempSync(join(tmpdir(), "docode-removed-"));
+    const stall = join(folder, "stall");
+    writeFileSync(stall, "");
+    const own = await createTestDeployment({ env: { DOCODE_ECHO_STALL_WHILE: stall } });
+    try {
+      await own.person("ada");
+      await own.person("cy");
+      const going = async (title: string) => {
+        const thread = await own.api<ThreadSummary>("cy", "POST", "/api/v1/threads", {
+          text: `${title}\n/stall\n/reply Every word of it.`,
+          workspaceId: own.workspaceId,
+        });
+        await own.follow("ada", thread.id, (state) => state.busy);
+        return thread;
+      };
+      const stoppedBy = (thread: ThreadSummary) =>
+        own.follow("ada", thread.id, (state) => !state.busy && state.status === "idle");
+
+      // Cy's run, in a thread Ada did not join: the workspace's owner may stop it.
+      const first = await going("One");
+      await expect(own.op("ada", "threads.stop", { threadId: first.id })).resolves.toEqual({
+        ok: true,
+      });
+      await stoppedBy(first);
+
+      // Removed, Cy's runs stop with no one asking (with the queue held, so nothing in it starts).
+      const second = await going("Two");
+      await own.remove("cy");
+      const after = await stoppedBy(second);
+      expect(after.messages.filter((message) => message.role === "assistant").at(-1)?.status).toBe(
+        "aborted",
+      );
+    } finally {
+      rmSync(stall, { force: true });
+      await own.close();
+      rmSync(folder, { recursive: true, force: true });
+    }
+  }, 60_000);
 });

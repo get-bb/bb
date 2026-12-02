@@ -1,16 +1,23 @@
+import { type LookupAddress, lookup as systemLookup } from "node:dns";
+import type { LookupFunction } from "node:net";
+import { Agent } from "undici";
+
 const MAX_REDIRECTS = 5;
 
 /** `fetch`, as far as the guard needs it. */
 export type Fetch = (input: string | URL, init?: RequestInit) => Promise<Response>;
 
+/** An address a host name resolves to, as `dns.lookup` gives it. */
+export type ResolvedAddress = { readonly address: string; readonly family: number };
+
 export type GuardOptions = {
   /** Also allow plain http, to public hosts. For an agent's own requests, not for credentials. */
   readonly allowHttp?: boolean;
   /**
-   * Look a host name up, where the runtime can. A public name that points at a private address
-   * is then refused too, which reading the name alone cannot do.
+   * Look host names up here instead of with the system's resolver: for tests, which give a name
+   * an address of their own rather than ask public DNS.
    */
-  readonly resolve?: (hostname: string) => Promise<readonly string[]>;
+  readonly lookup?: (hostname: string) => Promise<readonly ResolvedAddress[]>;
 };
 
 /** Thrown for an address the server refuses to call on a user's or an agent's word. */
@@ -36,7 +43,8 @@ function privateIpv4(host: string): boolean {
 /**
  * Whether `hostname` names this machine or a private network: loopback, link-local (where cloud
  * metadata services live), the private ranges, and names that only resolve inside a network.
- * It judges the name as written; a public name that resolves to a private address is not caught.
+ * It judges the name as written; what a public name resolves to is judged where `guardedFetch`
+ * connects.
  */
 export function isPrivateHost(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/\.$/, "");
@@ -87,22 +95,83 @@ export function checkAddress(
   return url;
 }
 
-/** `checkAddress`, and where host names can be looked up, a check of what the name points at. */
-async function review(input: string | URL, options: GuardOptions): Promise<URL> {
-  const url = checkAddress(input, false, options);
-  const literal = url.hostname.startsWith("[") || /^[\d.]+$/.test(url.hostname);
-  if (options.resolve !== undefined && !literal) {
-    const addresses = await options.resolve(url.hostname).catch(() => []);
-    const inside = addresses.find((address) =>
-      isPrivateHost(address.includes(":") ? `[${address}]` : address),
+function privateAddress(address: string): boolean {
+  return isPrivateHost(address.includes(":") ? `[${address}]` : address);
+}
+
+/**
+ * A `lookup` for the sockets the guard's requests are made on. A name is judged by the addresses
+ * it resolves to, at the moment the connection is made and for the connection that is made: a
+ * public name that points at loopback or a private network (`127.0.0.1.nip.io`) is refused, and
+ * a name that changes its answer between a check and the connection gains nothing, since there is
+ * no earlier check to pass. An address written as such never comes here; `checkAddress` judged it.
+ */
+function refusingLookup(
+  lookup: (hostname: string) => Promise<readonly ResolvedAddress[]>,
+): LookupFunction {
+  return (hostname, options, callback) => {
+    lookup(hostname).then(
+      (found) => {
+        const inside = found.find((entry) => privateAddress(entry.address));
+        if (inside !== undefined) {
+          callback(
+            new BlockedAddressError(
+              `${hostname} points at a private network (${inside.address}), which this server does not connect to.`,
+            ),
+            "",
+          );
+          return;
+        }
+        const family = options.family;
+        const usable: LookupAddress[] = found
+          .filter(
+            (entry) =>
+              family === undefined ||
+              family === 0 ||
+              entry.family === (family === "IPv4" ? 4 : family === "IPv6" ? 6 : family),
+          )
+          .map((entry) => ({ address: entry.address, family: entry.family }));
+        const first = usable[0];
+        if (first === undefined) {
+          const error: NodeJS.ErrnoException = new Error(`${hostname} has no address.`);
+          error.code = "ENOTFOUND";
+          callback(error, "");
+        } else if (options.all === true) {
+          callback(null, usable);
+        } else {
+          callback(null, first.address, first.family);
+        }
+      },
+      (error: NodeJS.ErrnoException) => callback(error, ""),
     );
-    if (inside !== undefined) {
-      throw new BlockedAddressError(
-        `${url.hostname} points at a private network (${inside}), which this server does not connect to.`,
-      );
-    }
+  };
+}
+
+function lookUp(hostname: string): Promise<readonly ResolvedAddress[]> {
+  return new Promise((resolve, reject) => {
+    systemLookup(hostname, { all: true }, (error, addresses) =>
+      error ? reject(error) : resolve(addresses),
+    );
+  });
+}
+
+let systemAgent: Agent | undefined;
+
+/** The connections the guard's requests go over: each one checked where it is made. */
+function agentFor(options: GuardOptions): Agent {
+  if (options.lookup !== undefined)
+    return new Agent({ connect: { lookup: refusingLookup(options.lookup) } });
+  systemAgent ??= new Agent({ connect: { lookup: refusingLookup(lookUp) } });
+  return systemAgent;
+}
+
+/** What a refusal at the connection was, rather than the runtime's "fetch failed". */
+function refusalIn(error: unknown): BlockedAddressError | undefined {
+  for (let cause = error, depth = 0; cause instanceof Error && depth < 4; depth++) {
+    if (cause instanceof BlockedAddressError) return cause;
+    cause = cause.cause;
   }
-  return url;
+  return undefined;
 }
 
 /**
@@ -110,7 +179,9 @@ async function review(input: string | URL, options: GuardOptions): Promise<URL> 
  * from a URL, and what an agent fetches from the built-in computer. The server makes these calls
  * from inside its own network, so every request, including each redirect and every address a
  * service's sign-in metadata points to, is checked against the same rule instead of trusting the
- * first address alone.
+ * first address alone. A name is checked by what it resolves to where the connection is made
+ * (the request carries a dispatcher whose lookup refuses private addresses), so the address
+ * checked is the address used.
  */
 export function guardedFetch(
   inner: Fetch,
@@ -118,18 +189,26 @@ export function guardedFetch(
   options: GuardOptions = {},
 ): Fetch {
   if (allowPrivate) return inner;
+  const dispatcher = agentFor(options);
+  const send = async (url: URL, request: RequestInit): Promise<Response> => {
+    try {
+      return await inner(url, { ...request, dispatcher } as RequestInit);
+    } catch (error) {
+      throw refusalIn(error) ?? error;
+    }
+  };
   return async (input, init) => {
-    let url = await review(input, options);
+    let url = checkAddress(input, false, options);
     let request: RequestInit = { ...init, redirect: "manual" };
     for (let hop = 0; ; hop++) {
-      const response = await inner(url, request);
+      const response = await send(url, request);
       const location = response.headers.get("location");
       if (response.status < 300 || response.status >= 400 || location === null) return response;
       // The caller asked to see redirects for itself; it will come back here for the next hop.
       if (init?.redirect === "manual") return response;
       if (hop === MAX_REDIRECTS) throw new BlockedAddressError("Too many redirects.");
       await response.body?.cancel().catch(() => {});
-      url = await review(new URL(location, url), options);
+      url = checkAddress(new URL(location, url), false, options);
       // 307 and 308 repeat the request; the others turn into a plain GET, as browsers do.
       if (response.status !== 307 && response.status !== 308) {
         const headers = new Headers(request.headers);

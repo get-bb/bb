@@ -2,6 +2,7 @@ import type { StoredAuditRecord } from "@do-code/plugin";
 import type { ThreadState, ThreadSummary, WorkspaceEvent } from "@do-code/protocol";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { readableFrom, readersOfThread, threadAccess } from "../src/app/teams.ts";
+import { announceThread, threadRow } from "../src/gateway/directory.ts";
 import { createTestDeployment, type TestDeployment } from "../src/testing.ts";
 
 /**
@@ -106,6 +107,20 @@ describe("a private thread, to a member who is not in it", () => {
     expect(jon.heard()).not.toContain('"thread.viewer"');
   });
 
+  it("is told to nobody when who may read it cannot be found, not to everyone", async () => {
+    const thread = await start("sawyer", "The board pack", { private: true });
+    const row = (await threadRow(bb.platform, thread.id))!;
+    const jon = tab("jon");
+    const own = tab("sawyer");
+    // A row of a thread that is gone, as a late change to it would carry.
+    const gone = { ...row, id: "thr_gone", title: "The board pack, gone" };
+    await announceThread(bb.platform, gone);
+    await announceThread(bb.platform, row);
+    await vi.waitFor(() => expect(own.heard()).toContain(thread.id));
+    expect(jon.heard()).not.toContain("thr_gone");
+    expect(own.heard()).not.toContain("thr_gone");
+  });
+
   it("is in none of their lists, and cannot be read, followed or watched by its id", async () => {
     for (const who of ["sawyer", "maya"]) {
       expect(ids(await list(who, `workspaceId=${team.id}`))).toContain(secret.id);
@@ -129,7 +144,11 @@ describe("a private thread, to a member who is not in it", () => {
       expect(await status("jon", "POST", `/api/v1/threads/${secret.id}/${door}`, body)).toBe(404);
     }
     expect(
-      await status("jon", "POST", `/api/v1/threads/${secret.id}/messages`, { text: "let me in" }),
+      // Asked as it must be: a call its contract refuses is refused for that first, wherever.
+      await status("jon", "POST", `/api/v1/threads/${secret.id}/messages`, {
+        text: "let me in",
+        requestId: "r1",
+      }),
     ).toBe(404);
     expect(
       await bb.platform.db.all(

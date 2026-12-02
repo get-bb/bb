@@ -64,6 +64,8 @@ type AuditRow = {
   input: string | null;
 };
 
+/** The most events that wait to be told on members' topics before they fold into a `reread`. */
+export const MAX_MEMBER_EVENTS = 512;
 export type WorkspaceActorOptions = {
   /** The plugins compiled into the deployment. */
   readonly plugins: readonly PluginDefinition[];
@@ -505,6 +507,15 @@ export class WorkspaceActor implements Actor {
     return { userId: userId === undefined ? only : only.includes(userId) ? userId : [] };
   }
 
+  /** An event about a thread that does not say who may hear it is told to nobody, and logged. */
+  #noAudience(what: string, threadId: string): Response {
+    this.#report(new Error(`/${what} for thread ${threadId} named no audience; nobody was told.`));
+    return Response.json(
+      { error: "An audience is needed: `only`, or null for everyone." },
+      { status: 400 },
+    );
+  }
+
   /**
    * Tell the open tabs something. With `userId` only that person's tabs hear it, which is how a
    * private thread stays private on the way out.
@@ -538,22 +549,38 @@ export class WorkspaceActor implements Actor {
 
   /**
    * Tell members on their own topics: the people named, or everyone in the workspace. In order,
-   * one event after the other, as the sockets were told.
+   * one event after the other, as the sockets were told, by one loop. At most
+   * `MAX_MEMBER_EVENTS` wait: past that, what waits is dropped and everyone is told `reread`.
    */
-  #telling: Promise<void> = Promise.resolve();
+  #toTell: { event: WorkspaceEvent; userId: string | readonly string[] | undefined }[] = [];
+  #tellingMembers = false;
   #tellMembers(event: WorkspaceEvent, userId: string | readonly string[] | undefined): void {
-    const { tell, people } = this.#options;
-    if (tell === undefined) return;
-    const told = this.#telling.then(async () => {
-      const named =
-        userId === undefined
-          ? ((await people?.(this.#host.name)) ?? [])
-          : typeof userId === "string"
-            ? [userId]
-            : userId;
-      for (const one of named) await tell(one, event).catch(this.#report);
-    });
-    this.#telling = told.catch(this.#report);
+    if (this.#options.tell === undefined) return;
+    if (this.#toTell.length >= MAX_MEMBER_EVENTS) {
+      this.#toTell = [{ event: { type: "reread" }, userId: undefined }];
+    } else this.#toTell.push({ event, userId });
+    if (this.#tellingMembers) return;
+    this.#tellingMembers = true;
+    void (async () => {
+      const { tell, people } = this.#options;
+      try {
+        for (let next = this.#toTell.shift(); next !== undefined; next = this.#toTell.shift()) {
+          try {
+            const named =
+              next.userId === undefined
+                ? ((await people?.(this.#host.name)) ?? [])
+                : typeof next.userId === "string"
+                  ? [next.userId]
+                  : next.userId;
+            for (const one of named) await tell!(one, next.event).catch(this.#report);
+          } catch (error) {
+            this.#report(error);
+          }
+        }
+      } finally {
+        this.#tellingMembers = false;
+      }
+    })();
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -604,9 +631,11 @@ export class WorkspaceActor implements Actor {
       case "thread": {
         const { thread, only } = await body<{
           thread: Extract<WorkspaceEvent, { type: "thread" }>["thread"];
-          only?: string | string[];
+          /** Who may hear of it: null for everyone here. Left out, nobody is told. */
+          only?: string | string[] | null;
         }>();
-        this.#send({ type: "thread", thread }, { userId: only });
+        if (only === undefined) return this.#noAudience("thread", thread.id);
+        this.#send({ type: "thread", thread }, { userId: only ?? undefined });
         return Response.json({ ok: true });
       }
       // One person's own row for a thread changed. Their tabs alone hear of it.
@@ -620,8 +649,12 @@ export class WorkspaceActor implements Actor {
         return Response.json({ ok: true });
       }
       case "thread-deleted": {
-        const { threadId, only } = await body<{ threadId: string; only?: string | string[] }>();
-        this.#send({ type: "thread.deleted", threadId }, { userId: only });
+        const { threadId, only } = await body<{
+          threadId: string;
+          only?: string | string[] | null;
+        }>();
+        if (only === undefined) return this.#noAudience("thread-deleted", threadId);
+        this.#send({ type: "thread.deleted", threadId }, { userId: only ?? undefined });
         return Response.json({ ok: true });
       }
       // Who may read a thread here changed: it was made private or open, someone was invited to

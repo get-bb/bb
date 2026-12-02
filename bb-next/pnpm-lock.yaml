@@ -660,7 +660,10 @@ importers:
         version: 1.7.0(esbuild@0.28.2)(react@19.3.1)(ws@8.23.1)
       '@earendil-works/pi-durable':
         specifier: catalog:backend
-        version: 1.7.0(esbuild@0.28.2)(react@19.3.1)(ws@8.23.1)
+        version: 1.7.0(esbuild@0.28.2)(react@19.3.1)(undici@7.29.0)(ws@8.23.1)
+      undici:
+        specifier: 7.29.0
+        version: 7.29.0
     devDependencies:
       '@types/node':
         specifier: catalog:backend
@@ -6744,6 +6747,32 @@ snapshots:
       - ws
       - zod
 
+  '@earendil-works/pi-ai@1.7.0(patch_hash=a02228a7067f2c41e18336f87e2d81e82110d64465bdb5dd231af74c1ca2e924)(undici@7.29.0)(ws@8.23.1)':
+    dependencies:
+      '@anthropic-ai/sdk': 0.129.0(zod@4.6.7)
+      '@aws-sdk/client-bedrock-runtime': 3.1127.0
+      '@aws-sdk/credential-provider-node': 3.972.82
+      '@earendil-works/pi-schema': 1.7.0
+      '@earendil-works/pi-telemetry': 1.7.0
+      '@google/genai': 3.6.1(supports-color@10.2.2)
+      '@smithy/node-http-handler': 4.12.1
+      http-proxy-agent: 9.1.0(supports-color@10.2.2)
+      https-proxy-agent: 9.1.0(supports-color@10.2.2)
+      openai: 7.59.0(@aws-sdk/credential-provider-node@3.972.82)(undici@7.29.0)(ws@8.23.1)
+      partial-json: 0.1.7
+    transitivePeerDependencies:
+      - '@modelcontextprotocol/sdk'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - bufferutil
+      - google-auth-library
+      - kerberos
+      - supports-color
+      - undici
+      - utf-8-validate
+      - ws
+      - zod
+
   '@earendil-works/pi-ai@1.7.0(patch_hash=a02228a7067f2c41e18336f87e2d81e82110d64465bdb5dd231af74c1ca2e924)(ws@8.23.1)':
     dependencies:
       '@anthropic-ai/sdk': 0.129.0(zod@4.6.7)
@@ -6802,6 +6831,30 @@ snapshots:
     dependencies:
       '@earendil-works/chord': 1.7.0(esbuild@0.28.2)(react@19.3.1)(ws@8.23.0)
       '@earendil-works/pi-ai': 1.7.0(patch_hash=a02228a7067f2c41e18336f87e2d81e82110d64465bdb5dd231af74c1ca2e924)(supports-color@10.2.2)(ws@8.23.0)
+      '@earendil-works/pi-codemode': 1.7.0
+      '@earendil-works/pi-schema': 1.7.0
+      '@earendil-works/pi-telemetry': 1.7.0
+      '@silvia-odwyer/photon': 0.3.3
+      diff: 8.0.4
+    transitivePeerDependencies:
+      - '@modelcontextprotocol/sdk'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - bufferutil
+      - esbuild
+      - google-auth-library
+      - kerberos
+      - react
+      - supports-color
+      - undici
+      - utf-8-validate
+      - ws
+      - zod
+
+  '@earendil-works/pi-durable@1.7.0(esbuild@0.28.2)(react@19.3.1)(undici@7.29.0)(ws@8.23.1)':
+    dependencies:
+      '@earendil-works/chord': 1.7.0(esbuild@0.28.2)(react@19.3.1)(ws@8.23.1)
+      '@earendil-works/pi-ai': 1.7.0(patch_hash=a02228a7067f2c41e18336f87e2d81e82110d64465bdb5dd231af74c1ca2e924)(undici@7.29.0)(ws@8.23.1)
       '@earendil-works/pi-codemode': 1.7.0
       '@earendil-works/pi-schema': 1.7.0
       '@earendil-works/pi-telemetry': 1.7.0
@@ -10504,6 +10557,12 @@ snapshots:
       undici: 8.14.0
       ws: 8.23.1
       zod: 4.6.7
+
+  openai@7.59.0(@aws-sdk/credential-provider-node@3.972.82)(undici@7.29.0)(ws@8.23.1):
+    optionalDependencies:
+      '@aws-sdk/credential-provider-node': 3.972.82
+      undici: 7.29.0
+      ws: 8.23.1
 
   openai@7.59.0(@aws-sdk/credential-provider-node@3.972.82)(ws@8.23.0):
     optionalDependencies:

@@ -6,6 +6,7 @@ import { definePlugin, type ServerApi } from "@do-code/plugin";
 import { defineTool, Type } from "@do-code/plugin/agent";
 import type { ChatMessage, ThreadState, ThreadSummary } from "@do-code/protocol";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { blobFolder } from "../src/platform.node.ts";
 import { createTestDeployment, type TestDeployment } from "../src/testing.ts";
 
 /** Gates a test opens by name. A run that called the `gate` tool is going until its gate opens. */
@@ -100,19 +101,19 @@ describe("a thread's id", () => {
   });
 
   it("is refused when a thread has it already", async () => {
-    await start({ id: "taken.id:1", requestId: "taker" });
+    await start({ id: "taken.id-1", requestId: "taker" });
     const again = await bb.request("sawyer", "POST", "/api/v1/threads", {
-      id: "taken.id:1",
+      id: "taken.id-1",
       requestId: "another",
     });
     expect(again.status).toBe(409);
     expect(
-      (await bb.request("sawyer", "POST", "/api/v1/threads", { id: "taken.id:1" })).status,
+      (await bb.request("sawyer", "POST", "/api/v1/threads", { id: "taken.id-1" })).status,
     ).toBe(409);
   });
 
   it("is not taken in a workspace its caller is not in, and stays free", async () => {
-    const id = "not.in.there:1";
+    const id = "not.in.there-1";
     const refused = await bb.request("sawyer", "POST", "/api/v1/threads", {
       id,
       requestId: "elsewhere",
@@ -125,12 +126,25 @@ describe("a thread's id", () => {
     expect(thread).toMatchObject({ id, title: "hello" });
   });
 
-  it("is refused when it is empty, too long, or holds what a path could not", async () => {
-    for (const id of ["", "a".repeat(129), "has space", "a/b", "é"]) {
+  it("is refused when it is empty, too long, or holds what a path or a topic key could not", async () => {
+    // A colon too: the id is the key of the thread's topic on bb next, which takes none. And
+    // one of dots alone, which as a folder's name is the folder above.
+    for (const id of ["", "a".repeat(129), "has space", "a/b", "é", "a:b", ".", "..", "..."]) {
       const response = await bb.request("sawyer", "POST", "/api/v1/threads", { id });
       expect(response.status).toBe(400);
     }
     expect((await start({ id: "a".repeat(128) })).id).toHaveLength(128);
+    expect((await start({ id: "v1.2..3" })).id).toBe("v1.2..3");
+  });
+
+  it("keeps each thread's files in a folder of its own, whatever its name", () => {
+    const root = join("/data", "blobs", "threads");
+    for (const name of [".", "..", "...", "a/../..", "v1.2", ""]) {
+      const folder = blobFolder("/data", "threads", name);
+      expect(join(folder, "..")).toBe(root);
+    }
+    expect(blobFolder("/data", "threads", "..")).toBe(join(root, "%2E%2E"));
+    expect(blobFolder("/data", "threads", "thr_x")).toBe(join(root, "thr_x"));
   });
 });
 

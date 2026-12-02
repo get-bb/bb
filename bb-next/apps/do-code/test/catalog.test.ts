@@ -3,6 +3,7 @@
  * every schema in its language, and what the lowering loosens never stricter than TypeBox.
  */
 import { readFileSync } from "node:fs";
+import { MAX_APP_SETTINGS_BYTES } from "@do-code/plugin";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { describe, expect, it } from "vitest";
@@ -34,6 +35,10 @@ describe("Do Code's catalog", () => {
       maxInputBytes: 2 * 1024 * 1024,
     });
     expect(onDisk.operations["threads.state"]).toMatchObject({ kind: "query", permission: "read" });
+    // Settings as large as the handler keeps, in bytes, get past the platform to it.
+    expect(onDisk.operations["users.saveAppSettings"].maxInputBytes).toBeGreaterThan(
+      MAX_APP_SETTINGS_BYTES,
+    );
     // A thread's topic is asked about; a member's is theirs alone.
     expect(onDisk.topics.thread).toMatchObject({ keyed: true, keys: "ask" });
     expect(onDisk.topics.member).toMatchObject({ keyed: true, keys: "own" });

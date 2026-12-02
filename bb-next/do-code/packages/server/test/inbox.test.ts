@@ -247,7 +247,8 @@ describe("who may do what in a thread", () => {
         expect(await status(who, "GET", `${at}${door}`)).toBe(200);
       }
     }
-    // Writing: refused for both of them, by the operation's kind, before it is reached.
+    // Writing: refused for both of them, by the operation's kind, before it is reached. Stopping
+    // a run is the one write an admin may make in any thread.
     const writes: [string, string, unknown][] = [
       ["POST", `${at}/messages`, { text: "may I", requestId: "no-1" }],
       ["POST", `${at}/stop`, {}],
@@ -260,7 +261,13 @@ describe("who may do what in a thread", () => {
     ];
     for (const [method, path, body] of writes) {
       expect([method, path, await status("maya", method, path, body)]).toEqual([method, path, 403]);
-      expect([method, path, await status("jon", method, path, body)]).toEqual([method, path, 403]);
+      // An admin may stop any run of the workspace, and write nothing else.
+      const admin = path.endsWith("/stop") ? 200 : 403;
+      expect([method, path, await status("jon", method, path, body)]).toEqual([
+        method,
+        path,
+        admin,
+      ]);
     }
     // Someone outside the workspace is let through to nothing, whatever they ask.
     expect(await status("priya", "GET", at)).toBe(401);

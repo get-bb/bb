@@ -129,7 +129,8 @@ export const approvals = contract("approvals", {
       action: Type.Union([Type.Literal("once"), Type.Literal("always"), Type.Literal("deny")]),
     }),
     output: Type.Object({ ok: Type.Literal(true) }),
-    description: "Answer something the agent asked to do. Anyone who can see the thread may.",
+    description:
+      "Answer something the agent asked to do. Whoever writes in the thread may: its owner and the people they invited. Others who can see it see who answered.",
     doors: { http: { method: "POST", path: "/approvals/:threadId/requests/:requestId" } },
   }),
   /** A person's own rules, as kept in their own workspace: for the threads they own. */

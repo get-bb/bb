@@ -1,5 +1,5 @@
 import type { PluginDefinition } from "@do-code/plugin";
-import type { ThreadTopicEvent, WorkspaceEvent } from "@do-code/protocol";
+import type { ThreadTopicItem, WorkspaceEvent } from "@do-code/protocol";
 import type { Drain } from "./drain.ts";
 import type { ActorNamespace, AppDatabase, BlobStore } from "@do-code/runtime";
 import type { Config } from "./config.ts";
@@ -17,8 +17,8 @@ export type DaemonBundle = {
 
 /** Where what changes is told to the people following it: bb next's topics. */
 export type Live = {
-  /** One event of a thread, on its `thread` topic; resolves with the position it was given. */
-  thread(threadId: string, event: ThreadTopicEvent): Promise<string>;
+  /** One item of a thread, on its `thread` topic; resolves once the platform has taken it. */
+  thread(threadId: string, item: ThreadTopicItem): Promise<unknown>;
   /** One event for one member, on their `member` topic. */
   member(userId: string, event: WorkspaceEvent): Promise<void>;
   /**

@@ -1237,7 +1237,8 @@
         "Unavailable",
         "Denied",
         "Unimplemented"
-      ]
+      ],
+      "maxInputBytes": 263168
     },
     "users.setHome": {
       "kind": "mutation",
@@ -1414,10 +1415,26 @@
             "properties": {
               "type": {
                 "const": "reread"
+              },
+              "at": {
+                "type": "object",
+                "properties": {
+                  "generation": {
+                    "type": "string"
+                  },
+                  "seq": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "generation",
+                  "seq"
+                ]
               }
             },
             "required": [
-              "type"
+              "type",
+              "at"
             ]
           },
           {
@@ -1425,10 +1442,26 @@
             "properties": {
               "type": {
                 "const": "alive"
+              },
+              "at": {
+                "type": "object",
+                "properties": {
+                  "generation": {
+                    "type": "string"
+                  },
+                  "seq": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "generation",
+                  "seq"
+                ]
               }
             },
             "required": [
-              "type"
+              "type",
+              "at"
             ]
           },
           {
@@ -1436,10 +1469,26 @@
             "properties": {
               "type": {
                 "const": "snapshot"
+              },
+              "at": {
+                "type": "object",
+                "properties": {
+                  "generation": {
+                    "type": "string"
+                  },
+                  "seq": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "generation",
+                  "seq"
+                ]
               }
             },
             "required": [
-              "type"
+              "type",
+              "at"
             ]
           },
           {
@@ -1447,10 +1496,26 @@
             "properties": {
               "type": {
                 "const": "message"
+              },
+              "at": {
+                "type": "object",
+                "properties": {
+                  "generation": {
+                    "type": "string"
+                  },
+                  "seq": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "generation",
+                  "seq"
+                ]
               }
             },
             "required": [
-              "type"
+              "type",
+              "at"
             ]
           },
           {
@@ -1458,10 +1523,26 @@
             "properties": {
               "type": {
                 "const": "delta"
+              },
+              "at": {
+                "type": "object",
+                "properties": {
+                  "generation": {
+                    "type": "string"
+                  },
+                  "seq": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "generation",
+                  "seq"
+                ]
               }
             },
             "required": [
-              "type"
+              "type",
+              "at"
             ]
           },
           {
@@ -1469,10 +1550,26 @@
             "properties": {
               "type": {
                 "const": "part"
+              },
+              "at": {
+                "type": "object",
+                "properties": {
+                  "generation": {
+                    "type": "string"
+                  },
+                  "seq": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "generation",
+                  "seq"
+                ]
               }
             },
             "required": [
-              "type"
+              "type",
+              "at"
             ]
           },
           {
@@ -1480,10 +1577,26 @@
             "properties": {
               "type": {
                 "const": "tool"
+              },
+              "at": {
+                "type": "object",
+                "properties": {
+                  "generation": {
+                    "type": "string"
+                  },
+                  "seq": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "generation",
+                  "seq"
+                ]
               }
             },
             "required": [
-              "type"
+              "type",
+              "at"
             ]
           },
           {
@@ -1491,10 +1604,26 @@
             "properties": {
               "type": {
                 "const": "busy"
+              },
+              "at": {
+                "type": "object",
+                "properties": {
+                  "generation": {
+                    "type": "string"
+                  },
+                  "seq": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "generation",
+                  "seq"
+                ]
               }
             },
             "required": [
-              "type"
+              "type",
+              "at"
             ]
           },
           {
@@ -1502,10 +1631,26 @@
             "properties": {
               "type": {
                 "const": "queued"
+              },
+              "at": {
+                "type": "object",
+                "properties": {
+                  "generation": {
+                    "type": "string"
+                  },
+                  "seq": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "generation",
+                  "seq"
+                ]
               }
             },
             "required": [
-              "type"
+              "type",
+              "at"
             ]
           },
           {
@@ -1513,10 +1658,26 @@
             "properties": {
               "type": {
                 "const": "usage"
+              },
+              "at": {
+                "type": "object",
+                "properties": {
+                  "generation": {
+                    "type": "string"
+                  },
+                  "seq": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "generation",
+                  "seq"
+                ]
               }
             },
             "required": [
-              "type"
+              "type",
+              "at"
             ]
           },
           {
@@ -1524,10 +1685,26 @@
             "properties": {
               "type": {
                 "const": "info"
+              },
+              "at": {
+                "type": "object",
+                "properties": {
+                  "generation": {
+                    "type": "string"
+                  },
+                  "seq": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "generation",
+                  "seq"
+                ]
               }
             },
             "required": [
-              "type"
+              "type",
+              "at"
             ]
           },
           {
@@ -1535,10 +1712,26 @@
             "properties": {
               "type": {
                 "const": "status"
+              },
+              "at": {
+                "type": "object",
+                "properties": {
+                  "generation": {
+                    "type": "string"
+                  },
+                  "seq": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "generation",
+                  "seq"
+                ]
               }
             },
             "required": [
-              "type"
+              "type",
+              "at"
             ]
           },
           {
@@ -1546,10 +1739,26 @@
             "properties": {
               "type": {
                 "const": "resources"
+              },
+              "at": {
+                "type": "object",
+                "properties": {
+                  "generation": {
+                    "type": "string"
+                  },
+                  "seq": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "generation",
+                  "seq"
+                ]
               }
             },
             "required": [
-              "type"
+              "type",
+              "at"
             ]
           },
           {
@@ -1557,10 +1766,26 @@
             "properties": {
               "type": {
                 "const": "requests"
+              },
+              "at": {
+                "type": "object",
+                "properties": {
+                  "generation": {
+                    "type": "string"
+                  },
+                  "seq": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "generation",
+                  "seq"
+                ]
               }
             },
             "required": [
-              "type"
+              "type",
+              "at"
             ]
           },
           {
@@ -1568,10 +1793,26 @@
             "properties": {
               "type": {
                 "const": "plans"
+              },
+              "at": {
+                "type": "object",
+                "properties": {
+                  "generation": {
+                    "type": "string"
+                  },
+                  "seq": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "generation",
+                  "seq"
+                ]
               }
             },
             "required": [
-              "type"
+              "type",
+              "at"
             ]
           },
           {
@@ -1579,10 +1820,26 @@
             "properties": {
               "type": {
                 "const": "panels"
+              },
+              "at": {
+                "type": "object",
+                "properties": {
+                  "generation": {
+                    "type": "string"
+                  },
+                  "seq": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "generation",
+                  "seq"
+                ]
               }
             },
             "required": [
-              "type"
+              "type",
+              "at"
             ]
           }
         ]
@@ -1666,6 +1923,17 @@
             "properties": {
               "type": {
                 "const": "event"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "reread"
               }
             },
             "required": [

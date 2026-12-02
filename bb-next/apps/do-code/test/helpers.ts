@@ -5,11 +5,14 @@
  */
 import { randomBytes } from "node:crypto";
 import {
+  placeThreadItem,
   reduceThread,
   type ThreadEvent,
+  type ThreadMark,
   type ThreadState,
   type ThreadStateAt,
   type ThreadTopicEvent,
+  type ThreadTopicItem,
   type ToolPart,
 } from "@do-code/protocol";
 import { type Events, isOpen, openEvents } from "../../../platform/test/events.ts";
@@ -75,10 +78,12 @@ export class Client {
     return events;
   }
 
-  async subscribe(events: Events, topic: string) {
+  /** Subscribe on a connection; `from` replays what came after that platform position. */
+  async subscribe(events: Events, topic: string, from?: string) {
     return frameCall(this.platform.url, await this.frameToken(), `/api/w/${this.ws}/subscribe`, {
       connection: events.connection,
       topic: `${API}/${topic}`,
+      ...(from === undefined ? {} : { from }),
     });
   }
 
@@ -97,59 +102,90 @@ export class Client {
   }
 }
 
-/** The events of one topic on a connection, in order. */
+/**
+ * The items of one topic on a connection, in order: the platform's position, the backend's
+ * mark (`at`, on a thread's topic) and the event.
+ */
 export const eventsOn = (events: Events, topic: string) =>
   events.messages
     .filter((message) => message["topic"] === `${API}/${topic}`)
-    .map((message) => ({
-      position: message["position"] as string,
-      event: message["event"] as ThreadTopicEvent,
-    }));
+    .map((message) => {
+      const item = message["event"] as ThreadTopicItem;
+      const { at, ...event } = item;
+      return {
+        position: message["position"] as string,
+        at: at as ThreadMark | undefined,
+        event: event as ThreadTopicEvent,
+        item,
+      };
+    });
 
 /**
- * A thread as a page shows it: the state read with `threads.state`, and the events heard after
- * the position it was read at, applied in order. `reread` reads it again.
+ * A thread as a page shows it: the state read with `threads.state`, and each item heard on its
+ * topic placed against the mark the state is as of (`placeThreadItem`): skipped if the state has
+ * it, applied if it is the next, and the state read again on a `reread`, a gap or a new
+ * generation. Platform positions are not compared. Every state it shows is kept.
  */
 export class View {
   state: ThreadState | undefined;
-  /** How many of the topic's events have been looked at. */
+  held: ThreadMark | undefined;
+  /** How many of the connection's items have been looked at. */
   private next = 0;
   rereads = 0;
+  /** Every state the page showed, in order. */
+  readonly shown: ThreadState[] = [];
   constructor(
     readonly client: Client,
     readonly threadId: string,
-    readonly events: Events,
+    public events: Events,
   ) {}
+
+  /** Go on on another connection, as a page whose connection dropped does. */
+  moveTo(events: Events) {
+    this.events = events;
+    this.next = 0;
+  }
+
+  /** The platform position of the last item heard, to subscribe from again. */
+  lastPosition(): string | undefined {
+    return eventsOn(this.events, `thread/${this.threadId}`).at(-1)?.position;
+  }
 
   async read() {
     // As a page does: a backend that is starting again answers in a moment.
     let answer = await this.client.call("threads.state", { threadId: this.threadId });
-    for (let tries = 0; answer.status >= 500 && tries < 60; tries++) {
+    // `Unavailable` while the thread's publisher starts; a 5xx while the backend does.
+    const again = () =>
+      answer.status >= 500 ||
+      (answer.body as { error?: { name?: string } })?.error?.name === "Unavailable";
+    for (let tries = 0; again() && tries < 60; tries++) {
       await new Promise((resolve) => setTimeout(resolve, 250));
       answer = await this.client.call("threads.state", { threadId: this.threadId });
     }
     if (answer.status !== 200) {
       throw new Error(`threads.state answered ${answer.status}: ${JSON.stringify(answer.body)}`);
     }
-    const at = answer.body as ThreadStateAt;
-    const { position, ...state } = at;
+    const { at, ...state } = answer.body as ThreadStateAt;
+    if (at === null) throw new Error("threads.state gave a page no mark.");
     this.state = state;
-    const heard = eventsOn(this.events, `thread/${this.threadId}`);
-    const index = position === null ? -1 : heard.findIndex((one) => one.position === position);
-    this.next = Math.max(this.next, index + 1);
+    this.held = at;
+    this.shown.push(state);
   }
 
-  /** Apply what has arrived; read again where it says so. */
+  /** Place what has arrived; read again where it says so. */
   async catchUp() {
     for (;;) {
       const heard = eventsOn(this.events, `thread/${this.threadId}`);
       if (this.next >= heard.length) return;
-      const { event } = heard[this.next++]!;
-      if (event.type === "reread") {
+      const { item } = heard[this.next++]!;
+      const place = placeThreadItem(this.held!, item);
+      if (place === "reread") {
         this.rereads++;
         await this.read();
-      } else {
-        this.state = reduceThread(this.state, event as ThreadEvent);
+      } else if (place === "apply") {
+        this.state = reduceThread(this.state, item as ThreadEvent);
+        this.held = item.at;
+        this.shown.push(this.state!);
       }
     }
   }
