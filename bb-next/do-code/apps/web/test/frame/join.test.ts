@@ -319,6 +319,7 @@ for (const engine of engines) {
       expect(countSaid(read.body)).toBe(1);
       for (const one of [ada, bea]) {
         expect(await shown(one, "You said: Please repeat this, slowly.")).toBe(1);
+        expect(await shown(one, "Run interrupted")).toBe(0);
       }
     });
 
@@ -414,8 +415,13 @@ for (const engine of engines) {
         );
         expect(reads).toEqual([]);
       }
-      await browser.close();
-      await platform.stop();
+    });
+
+    // Stopped here, not in a test: a failure in this engine leaves no platform on the port for
+    // the next.
+    afterAll(async () => {
+      await browser?.close();
+      await platform?.stop();
     });
   });
 }
