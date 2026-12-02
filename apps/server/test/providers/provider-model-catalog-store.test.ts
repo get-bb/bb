@@ -403,6 +403,37 @@ describe("provider model catalog store", () => {
     });
   });
 
+  it("probes a model again after its reasoning probe failed", async () => {
+    await withTestHarness(async (harness) => {
+      const host = setupCatalogHost(harness, { id: "host-probe-failed" });
+      const unknown = modelList("a").map((model) => ({
+        ...model,
+        reasoningDiscovery: "unknown" as const,
+        supportedReasoningEfforts: [],
+      }));
+      let probeFails = true;
+      host.setAnswer((command) =>
+        command.selectedModel === undefined
+          ? catalogAnswer(unknown)
+          : probeFails
+            ? errorAnswer("command_failed")
+            : catalogAnswer(modelList("a")),
+      );
+      const probes = () =>
+        host.listRequests().filter((command) => command.selectedModel === "a");
+      await host.read("codex");
+      await host.read("codex", undefined, "a");
+      probeFails = false;
+      host.clock.now += 10 * SECOND;
+      await host.read("codex", undefined, "a");
+      expect(probes()).toHaveLength(1);
+      host.clock.now += 21 * SECOND;
+      const recovered = await host.read("codex", undefined, "a");
+      expect(recovered.models[0]?.reasoningDiscovery).toBe("known");
+      expect(probes()).toHaveLength(2);
+    });
+  });
+
   it("does not replace a live session catalog with an older selected-model probe", async () => {
     await withTestHarness(async (harness) => {
       const host = setupCatalogHost(harness, {

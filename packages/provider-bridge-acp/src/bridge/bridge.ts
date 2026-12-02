@@ -1440,6 +1440,7 @@ async function discoverAcpNativeModelSupport(args: {
   }
 
   const deadline = Date.now() + ACP_NATIVE_REASONING_DISCOVERY_TIMEOUT_MS;
+  let probeError: unknown = null;
   try {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const configState: AcpConfigStateResult = await args.connection.request({
@@ -1464,11 +1465,7 @@ async function discoverAcpNativeModelSupport(args: {
       }
     }
   } catch (error) {
-    process.stderr.write(
-      `acp bridge: ACP-native reasoning discovery for model "${selectedModel}" failed: ${
-        error instanceof Error ? error.message : String(error)
-      }\n`,
-    );
+    probeError = error;
   }
   await restoreAcpDiscoverySessionConfig({
     connection: args.connection,
@@ -1476,6 +1473,14 @@ async function discoverAcpNativeModelSupport(args: {
     modelOption,
     configOptions: args.configOptions,
   });
+  if (probeError !== null) {
+    throw new Error(
+      `ACP-native reasoning discovery for model "${selectedModel}" failed: ${
+        probeError instanceof Error ? probeError.message : String(probeError)
+      }`,
+      { cause: probeError },
+    );
+  }
   return supportByModel;
 }
 
