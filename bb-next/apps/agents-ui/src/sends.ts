@@ -1,5 +1,5 @@
 import { BbError } from "@bb-next/app-kit/frontend";
-import { explain, isUnavailable, type Message } from "./api.ts";
+import type { Message } from "./api.ts";
 
 export type Pending = {
   id: string;
@@ -9,12 +9,24 @@ export type Pending = {
   failure?: { message: string; retryable: boolean };
 };
 
-export const sendFailure = (error: unknown): NonNullable<Pending["failure"]> =>
-  error instanceof BbError && error.name === "RequestIdReused"
-    ? { message: "This message wasn’t sent. Write a new message to try again.", retryable: false }
-    : isUnavailable(error)
-      ? { message: "Couldn’t reach the platform. Try again when it reconnects.", retryable: true }
-      : { message: explain(error, "Couldn’t send your message."), retryable: true };
+export function sendFailure(error: unknown): NonNullable<Pending["failure"]> {
+  if (error instanceof BbError && error.name === "Unavailable") {
+    return {
+      message: "Couldn’t reach the platform. Try again when it reconnects.",
+      retryable: true,
+    };
+  }
+  if (error instanceof Error && error.name === "TimeoutError") {
+    return { message: "The send timed out. Try again.", retryable: true };
+  }
+  if (error instanceof BbError && error.status >= 500 && error.status < 600) {
+    return { message: "Couldn’t send your message. Try again.", retryable: true };
+  }
+  return {
+    message: "This message wasn’t sent. Write a new message to try again.",
+    retryable: false,
+  };
+}
 
 export const blocksSend = (pending?: Pending) =>
   pending !== undefined && pending.failure?.retryable !== false;

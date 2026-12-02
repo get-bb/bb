@@ -1,6 +1,6 @@
 import type { AgentsApi } from "@bb-next/agents/api";
 import type { EventOf, TopicName } from "@bb-next/app-kit";
-import type { ConnectionState } from "@bb-next/app-kit/frontend";
+import { BbError, type ConnectionState } from "@bb-next/app-kit/frontend";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   explain,
@@ -110,6 +110,7 @@ export function useThreads(api: Agents, connection: ConnectionState) {
     let reading = false;
     let resetQueued = false;
     let resetting = true;
+    let resetGeneration = 0;
     const byId = new Map<string, Thread>();
     const dirty = new Set<string>();
     const fetching = new Set<string>();
@@ -126,16 +127,23 @@ export function useThreads(api: Agents, connection: ConnectionState) {
       fetching.add(id);
       try {
         while (active && !resetting && dirty.delete(id)) {
-          const thread = await api.call("threads.get", { thread: id });
+          const requestedAt = resetGeneration;
+          const answer = await api.call("threads.get", { thread: id }).then(
+            (thread) => ({ thread }),
+            (failure: unknown) => ({ failure }),
+          );
           if (!active) return;
-          if (resetting) dirty.add(id);
-          else {
-            byId.set(id, thread);
+          // A reset may already have finished while this request was in flight.
+          // Ignore its answer and reread after the latest list snapshot.
+          if (requestedAt !== resetGeneration) dirty.add(id);
+          else if ("thread" in answer) {
+            byId.set(id, answer.thread);
             show();
+          } else {
+            failed(answer.failure);
+            return;
           }
         }
-      } catch (failure) {
-        failed(failure);
       } finally {
         fetching.delete(id);
       }
@@ -148,7 +156,10 @@ export function useThreads(api: Agents, connection: ConnectionState) {
         return;
       }
       reading = true;
-      if (reset) resetting = true;
+      if (reset) {
+        resetting = true;
+        resetGeneration++;
+      }
       const before = reset ? undefined : cursor;
       setLoading(true);
       setError("");
@@ -218,6 +229,7 @@ type ThreadView = {
   older: boolean;
   paging: boolean;
   error: string;
+  notFound?: boolean;
   pageError: string;
 };
 
@@ -225,7 +237,8 @@ export function useThread(
   api: Agents,
   id: string,
   connection: ConnectionState,
-  liveHeader?: Thread,
+  liveHeader: Thread | undefined,
+  keepPlace: () => void,
 ) {
   const { attempt, retry, refused, onRefused, unavailableRead, recovered, unavailable } =
     useReadRecovery(connection);
@@ -237,18 +250,20 @@ export function useThread(
     error: "",
     pageError: "",
   });
-  const olderRef = useRef<(beforePrepend: () => void) => void>(() => {});
+  const history = useRef(new Map<string, Message>());
+  const pageRef = useRef<(gap?: { before: number; after: number }) => void>(() => {});
   const repairRef = useRef<(seqs: number[]) => void>(() => {});
   const idleCheck = useRef<{ header?: Thread; checked: Set<string> }>({ checked: new Set() });
 
   useEffect(() => {
     let active = true;
+    const messages = history.current;
     let first: number | undefined;
+    for (const row of messages.values()) first = Math.min(first ?? row.seq, row.seq);
     let loading: "initial" | "refresh" | "older" | undefined = "initial";
     let resetQueued = false;
-    let older = false;
+    let older = first !== undefined && first > 1;
     let buffered: ThreadEvent[] = [];
-    const messages = new Map<string, Message>();
     const repairs = new Set<number>();
     const show = () => {
       const ordered = [...messages.values()].sort((a, b) => a.seq - b.seq);
@@ -289,6 +304,7 @@ export function useThread(
       setView((previous) => ({
         ...previous,
         error: explain(failure, "Couldn’t read this thread."),
+        notFound: failure instanceof BbError && failure.name === "UnknownThread",
       }));
     };
 
@@ -345,11 +361,24 @@ export function useThread(
       try {
         const [header, page] = await Promise.all([api.call("threads.get", { thread: id }), list()]);
         if (!active) return;
-        messages.clear();
+        keepPlace();
+        // The snapshot is authoritative for its own range, not the pages the reader
+        // already loaded. A large jump leaves a gap that can be paged when reached.
+        const from = page.messages[0]?.seq;
+        for (const [id, message] of messages) {
+          if (from === undefined || message.seq >= from) messages.delete(id);
+        }
         for (const message of page.messages) merge(message, true);
-        first = page.messages[0]?.seq;
+        first = from === undefined ? undefined : Math.min(first ?? from, from);
         older = first !== undefined && first > 1;
-        setView((previous) => ({ ...previous, header, error: "", ready: true, pageError: "" }));
+        setView((previous) => ({
+          ...previous,
+          header,
+          error: "",
+          notFound: false,
+          ready: true,
+          pageError: "",
+        }));
         recovered();
       } catch (failure) {
         failed(failure);
@@ -359,17 +388,21 @@ export function useThread(
       }
     };
 
-    olderRef.current = async (beforePrepend) => {
-      if (!active || loading !== undefined || !older || first === undefined) return;
+    pageRef.current = async (gap) => {
+      const before = gap?.before ?? (older ? first : undefined);
+      if (!active || loading !== undefined || before === undefined) return;
       loading = "older";
       setView((previous) => ({ ...previous, paging: true, pageError: "" }));
       try {
-        const page = await list(first);
+        const limit = gap ? Math.min(pageSize, gap.before - gap.after - 1) : pageSize;
+        const page = await list(before, limit);
         if (!active) return;
-        beforePrepend();
+        keepPlace();
         for (const message of page.messages) merge(message, true);
-        first = page.messages[0]?.seq ?? first;
-        older = page.messages.length > 0 && first > 1;
+        if (!gap) {
+          first = page.messages[0]?.seq ?? before;
+          older = page.messages.length > 0 && first > 1;
+        }
       } catch (failure) {
         if (active && !unavailableRead(failure, () => void snapshot(true))) {
           recovered();
@@ -408,7 +441,7 @@ export function useThread(
       active = false;
       stop();
     };
-  }, [api, id, attempt, onRefused, recovered, retry, unavailableRead]);
+  }, [api, id, attempt, keepPlace, onRefused, recovered, retry, unavailableRead]);
 
   const header = liveHeader ?? view.header;
   useEffect(() => {
@@ -429,8 +462,8 @@ export function useThread(
     refused,
     unavailable,
     retry,
-    loadOlder: (anchor: () => void) => {
-      if (!unavailable) olderRef.current(anchor);
+    loadPage: (gap?: { before: number; after: number }) => {
+      if (!unavailable) pageRef.current(gap);
     },
   };
 }
