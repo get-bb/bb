@@ -61,13 +61,16 @@ const expoPushTicketSchema = z.union([
       .optional(),
   }),
 ]);
+const EXPO_TOO_MANY_EXPERIENCE_IDS_CODE = "PUSH_TOO_MANY_EXPERIENCE_IDS";
+
+const expoPushErrorSchema = z.object({
+  code: z.string().optional(),
+  message: z.string().optional(),
+  details: z.unknown().optional(),
+});
 const expoPushResponseSchema = z.object({
   data: z.array(expoPushTicketSchema).optional(),
-  errors: z
-    .array(
-      z.object({ code: z.string().optional(), message: z.string().optional() }),
-    )
-    .optional(),
+  errors: z.array(expoPushErrorSchema).optional(),
 });
 
 export const lastSendOutcomeSchema = z.discriminatedUnion("status", [
@@ -307,6 +310,57 @@ function chunks<T>(items: readonly T[], size: number): T[][] {
   return result;
 }
 
+function splitBatchByExperience(
+  batch: readonly Delivery[],
+  errors: readonly z.infer<typeof expoPushErrorSchema>[],
+): { subBatches: Delivery[][]; experienceIds: Map<string, string> } {
+  const experienceIds = new Map<string, string>();
+  for (const error of errors) {
+    if (error.code !== EXPO_TOO_MANY_EXPERIENCE_IDS_CODE) continue;
+    if (
+      typeof error.details !== "object" ||
+      error.details === null ||
+      Array.isArray(error.details)
+    ) {
+      continue;
+    }
+    for (const [experienceId, tokens] of Object.entries(error.details)) {
+      if (!Array.isArray(tokens)) continue;
+      for (const token of tokens) {
+        if (typeof token === "string") {
+          experienceIds.set(token, experienceId);
+        }
+      }
+    }
+  }
+  const grouped = new Map<string, Delivery[]>();
+  const unassigned: Delivery[] = [];
+  for (const delivery of batch) {
+    const experienceId = experienceIds.get(delivery.subscription.expoPushToken);
+    if (experienceId === undefined) {
+      unassigned.push(delivery);
+      continue;
+    }
+    const group = grouped.get(experienceId);
+    if (group) {
+      group.push(delivery);
+    } else {
+      grouped.set(experienceId, [delivery]);
+    }
+  }
+  const subBatches = [...grouped.values()];
+  if (unassigned.length > 0 && subBatches.length > 0) {
+    subBatches.push(unassigned);
+  }
+  if (subBatches.length > 1) {
+    return { subBatches, experienceIds };
+  }
+  return {
+    subBatches: batch.map((delivery) => [delivery]),
+    experienceIds,
+  };
+}
+
 export function createPushSender(args: CreatePushSenderArgs): PushSender {
   const {
     bb,
@@ -321,6 +375,7 @@ export function createPushSender(args: CreatePushSenderArgs): PushSender {
   const generations = new Map<string, number>();
   const holds = new Map<string, ReturnType<typeof setTimeout>>();
   const receipts = new Map<string, (received: boolean) => void>();
+  const experienceIdsByToken = new Map<string, string>();
   let nextGeneration = 0;
   const inFlight = new Set<Promise<void>>();
   let dispatcher: EnvHttpProxyAgent | null = null;
@@ -595,6 +650,25 @@ export function createPushSender(args: CreatePushSenderArgs): PushSender {
     }
   }
 
+  function batchesFor(deliveries: readonly Delivery[]): Delivery[][] {
+    const groups = new Map<string, Delivery[]>();
+    for (const delivery of deliveries) {
+      const key =
+        experienceIdsByToken.get(delivery.subscription.expoPushToken) ?? "";
+      const group = groups.get(key);
+      if (group) {
+        group.push(delivery);
+      } else {
+        groups.set(key, [delivery]);
+      }
+    }
+    const batches: Delivery[][] = [];
+    for (const group of groups.values()) {
+      batches.push(...chunks(group, EXPO_PUSH_BATCH_SIZE));
+    }
+    return batches;
+  }
+
   async function deliver(
     notification: PreparedNotification,
     deliveryChannels: readonly DeliveryChannel[],
@@ -648,7 +722,7 @@ export function createPushSender(args: CreatePushSenderArgs): PushSender {
     }));
     let sentCount = 0;
     let failure: string | null = null;
-    for (const batch of chunks(deliveries, EXPO_PUSH_BATCH_SIZE)) {
+    for (const batch of batchesFor(deliveries)) {
       const result = await sendBatch(batch);
       sentCount += result.sentCount;
       failure ??= result.failure;
@@ -684,7 +758,7 @@ export function createPushSender(args: CreatePushSenderArgs): PushSender {
         priority: "normal",
       },
     }));
-    for (const batch of chunks(deliveries, EXPO_PUSH_BATCH_SIZE)) {
+    for (const batch of batchesFor(deliveries)) {
       await sendBatch(batch);
     }
   }
@@ -780,6 +854,28 @@ export function createPushSender(args: CreatePushSenderArgs): PushSender {
       return { sentCount: 0, failure: "relay returned an invalid response" };
     }
     if (parsed.data.errors && parsed.data.errors.length > 0) {
+      if (
+        batch.length > 1 &&
+        parsed.data.errors.some(
+          (error) => error.code === EXPO_TOO_MANY_EXPERIENCE_IDS_CODE,
+        )
+      ) {
+        const { subBatches, experienceIds } = splitBatchByExperience(
+          batch,
+          parsed.data.errors,
+        );
+        for (const [token, experienceId] of experienceIds) {
+          experienceIdsByToken.set(token, experienceId);
+        }
+        let sentCount = 0;
+        let failure: string | null = null;
+        for (const subBatch of subBatches) {
+          const result = await sendBatch(subBatch);
+          sentCount += result.sentCount;
+          failure ??= result.failure;
+        }
+        return { sentCount, failure };
+      }
       const codes = parsed.data.errors.map((error) => error.code ?? "unknown");
       bb.log.warn(
         `Expo push request was rejected with codes ${codes.join(", ")}`,
@@ -803,6 +899,7 @@ export function createPushSender(args: CreatePushSenderArgs): PushSender {
       }
       const errorCode = ticket.details?.error ?? "unknown";
       if (errorCode === "DeviceNotRegistered") {
+        experienceIdsByToken.delete(delivery.subscription.expoPushToken);
         await subscriptions.remove(delivery.subscription.id);
         bb.log.info(
           `Removed push subscription row ${delivery.subscription.id}: device is not registered`,
