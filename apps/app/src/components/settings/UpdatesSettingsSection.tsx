@@ -1757,9 +1757,9 @@ export function ProviderCliUpdatesSection({
         {retryAllButton}
         {updateAllButton}
       </div>
-    ) : machines.length > 0 ? (
+    ) : (
       <div aria-hidden data-updates-actions-slot="" className="min-h-7" />
-    ) : null;
+    );
 
   if (quiet.length > 0 && !footerShown) setFooterShown(true);
   const summary = quietFleetSummary(quiet);
@@ -1987,11 +1987,13 @@ export function PluginUpdatesSection({
     .filter((item) => item.kind === "update")
     .map((item) => item.plugin.id);
   const bulkActions =
-    remainingJobs === 0 && startable.length === 0 ? null : (
+    remainingJobs === 0 && startable.length === 0 ? (
+      <div aria-hidden data-updates-actions-slot="" className="min-h-7" />
+    ) : (
       <div
         role="toolbar"
         aria-label="Bulk plugin update actions"
-        className="flex flex-wrap items-center justify-end gap-2"
+        className="flex min-h-7 flex-wrap items-center justify-end gap-2"
       >
         <BulkUpdateProgress remainingJobs={remainingJobs} />
         {remainingJobs > 0 ? null : (
