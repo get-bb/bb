@@ -1,0 +1,284 @@
+/**
+ * The frame's event connection (docs/protocol/3-live.md), with the shell and the platform
+ * mocked: `fetch` answers from a script, and each event connection is a stream the test writes.
+ */
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { type BbError, connect } from "../src/frontend.ts";
+
+const encoder = new TextEncoder();
+const sse = (value: unknown) => `data: ${JSON.stringify(value)}\n\n`;
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+const refusal = (status: number, name: string) =>
+  json(status, { error: { name, message: `${name}.`, from: "platform" } });
+
+interface Stream {
+  readonly push: (text: string) => void;
+  readonly end: () => void;
+}
+
+let log: string[];
+let streams: Stream[];
+/** How each attempt to open the event connection is answered: "ok", or a status. */
+let opens: Array<"ok" | number>;
+let answerSubscribe: (body: Record<string, any>) => Response | Promise<Response>;
+let signedIn: boolean;
+/** How the shell answers each token request, in turn (after these: a token, or signed-out). */
+let tokenAnswers: Array<"token" | "signed-out" | "unavailable" | "none">;
+let tokenRequests: number;
+/** How many times the frame said it saw signed-out. */
+let acks: number;
+/** When the first token expires, in seconds from now. */
+let firstTokenSeconds: number;
+
+/** Lets streams, ports and promises run, without moving the (fake) clock. */
+const settle = async () => {
+  for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+};
+const later = async (ms: number) => {
+  await vi.advanceTimersByTimeAsync(ms);
+  await settle();
+};
+
+beforeEach(() => {
+  log = [];
+  streams = [];
+  opens = [];
+  signedIn = true;
+  tokenAnswers = [];
+  tokenRequests = 0;
+  acks = 0;
+  firstTokenSeconds = 3600;
+  answerSubscribe = () => json(200, { position: "x:1" });
+  const far = () => Math.floor(Date.now() / 1000) + 3600;
+  vi.stubGlobal("location", { href: "http://frame.test/" });
+  vi.stubGlobal("window", {
+    parent: {
+      postMessage: (_message: unknown, _origin: string, [port]: MessagePort[]) => {
+        port!.onmessage = (event) => {
+          if (event.data.type === "signed-out-seen") acks++;
+          if (event.data.type !== "token") return;
+          tokenRequests++;
+          const answer = tokenAnswers.shift() ?? (signedIn ? "token" : "signed-out");
+          if (answer === "none") return;
+          port!.postMessage(
+            answer === "token"
+              ? { bb: 1, type: "token", token: `t${tokenRequests + 1}`, expiresAt: far() }
+              : answer === "signed-out"
+                ? { bb: 1, type: "signed-out" }
+                : { bb: 1, type: "token-unavailable" },
+          );
+        };
+        port!.postMessage({
+          bb: 1,
+          type: "init",
+          token: "t1",
+          expiresAt: Math.floor(Date.now() / 1000) + firstTokenSeconds,
+          home: "ws",
+          me: { id: "mem_1", name: "Ada", email: "ada@example.com", role: "owner" },
+          app: { id: "app", name: "App" },
+          workspaces: [],
+          path: "/",
+        });
+      },
+    },
+  });
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
+    const path = new URL(url, "http://frame.test/").pathname;
+    if (path === "/api/w/ws/events") {
+      const plan = opens.shift() ?? "ok";
+      log.push(`open ${plan}`);
+      if (plan !== "ok") return refusal(plan, "BackendUnavailable");
+      let controller!: ReadableStreamDefaultController<Uint8Array>;
+      const body = new ReadableStream<Uint8Array>({ start: (c) => void (controller = c) });
+      const stream: Stream = {
+        push: (text) => controller.enqueue(encoder.encode(text)),
+        end: () => controller.close(),
+      };
+      init.signal?.addEventListener("abort", () => {
+        try {
+          controller.error(new Error("aborted"));
+        } catch {
+          // Already ended.
+        }
+      });
+      streams.push(stream);
+      stream.push(sse({ type: "open", connection: `c${streams.length}` }));
+      return new Response(body, { status: 200 });
+    }
+    if (path.startsWith("/api/w/ws/test.bb.kit/")) {
+      log.push(`call ${new Headers(init.headers).get("authorization")}`);
+      return json(200, {});
+    }
+    const input = JSON.parse(String(init.body));
+    log.push(`${path.split("/").at(-1)} ${input.connection} ${input.from ?? "-"}`);
+    if (path === "/api/w/ws/subscribe") return answerSubscribe(input);
+    return json(200, {});
+  });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const subscribed = async (options: { onGone?: () => void; onRefused?: (e: BbError) => void }) => {
+  const bb = await connect();
+  const events: unknown[] = [];
+  await bb.api<any>("test.bb.kit").subscribe(
+    "counter",
+    undefined,
+    (event: unknown) => {
+      events.push(event);
+      log.push(`event ${(event as { n: number }).n}`);
+    },
+    options,
+  );
+  return events;
+};
+
+test("one failed reconnect is not the last: it keeps trying, waiting longer each time", async () => {
+  opens = ["ok", "ok", 503, 503, "ok"];
+  await subscribed({});
+  expect(log).toEqual(["open ok", "subscribe c1 -"]);
+  streams[0]!.end();
+  await later(1000);
+  expect(log.slice(2)).toEqual(["open ok", "subscribe c2 x:1"]);
+  streams[1]!.end();
+  await later(1000);
+  expect(log.slice(4)).toEqual(["open 503"]);
+  await later(2000);
+  expect(log.slice(5)).toEqual(["open 503"]);
+  await later(4000);
+  expect(log.slice(6)).toEqual(["open ok", "subscribe c3 x:1"]);
+});
+
+test("after PositionGone it subscribes again first, then calls onGone, then what arrived meanwhile", async () => {
+  await subscribed({ onGone: () => log.push("onGone") });
+  answerSubscribe = async (input) => {
+    if (input.from !== undefined) return refusal(410, "PositionGone");
+    // An event published after the platform has the new subscription, before its answer.
+    streams[1]!.push(sse({ topic: "test.bb.kit/counter", position: "y:5", event: { n: 5 } }));
+    await settle();
+    return json(200, { position: "y:4" });
+  };
+  streams[0]!.end();
+  await later(1000);
+  expect(log).toEqual([
+    "open ok",
+    "subscribe c1 -",
+    "open ok",
+    "subscribe c2 x:1",
+    "subscribe c2 -",
+    "onGone",
+    "event 5",
+  ]);
+  // It goes on from the newest position it has seen.
+  answerSubscribe = () => json(200, { position: "y:5" });
+  streams[1]!.end();
+  await later(1000);
+  expect(log.at(-1)).toBe("subscribe c3 y:5");
+});
+
+test("a subscription the platform now refuses for good ends with onRefused, and nothing reopens", async () => {
+  const refused: string[] = [];
+  await subscribed({ onRefused: (error) => refused.push(`${error.name} ${error.status}`) });
+  answerSubscribe = () => refusal(403, "Forbidden");
+  streams[0]!.end();
+  await later(1000);
+  expect(refused).toEqual(["Forbidden 403"]);
+  streams[1]!.end();
+  await later(60_000);
+  expect(log.filter((line) => line.startsWith("open"))).toHaveLength(2);
+});
+
+test("a subscribe that fails for now is tried again on a new connection", async () => {
+  await subscribed({});
+  let failures = 1;
+  answerSubscribe = () =>
+    failures-- > 0 ? refusal(502, "BackendUnavailable") : json(200, { position: "x:1" });
+  streams[0]!.end();
+  await later(1000);
+  await later(1000);
+  expect(log.slice(2)).toEqual(["open ok", "subscribe c2 x:1", "open ok", "subscribe c3 x:1"]);
+});
+
+test("when access ends and the shell says signed out, it stops", async () => {
+  await subscribed({});
+  signedIn = false;
+  streams[0]!.push(sse({ type: "closed", error: { name: "Unauthenticated", message: "Gone." } }));
+  await settle();
+  streams[0]!.end();
+  await later(60_000);
+  expect(log).toEqual(["open ok", "subscribe c1 -"]);
+});
+
+test("a token request the shell leaves unanswered is asked again, and one answer serves every waiter", async () => {
+  firstTokenSeconds = 30; // within a minute of expiring: every call asks for a new one
+  tokenAnswers = ["none"];
+  const kit = (await connect()).api<any>("test.bb.kit");
+  const calls = Promise.all([kit.call("a", {}), kit.call("b", {}), kit.call("c", {})]);
+  await settle();
+  expect(tokenRequests).toBe(1);
+  await later(5000);
+  expect(tokenRequests).toBe(2);
+  await calls;
+  expect(log).toEqual(["call Bearer t3", "call Bearer t3", "call Bearer t3"]);
+});
+
+test("while the platform is down a call fails, and the next one asks again", async () => {
+  firstTokenSeconds = 30;
+  tokenAnswers = ["unavailable"];
+  const kit = (await connect()).api<any>("test.bb.kit");
+  await expect(kit.call("a", {})).rejects.toMatchObject({ name: "Unavailable", status: 503 });
+  await kit.call("b", {});
+  expect(log).toEqual(["call Bearer t3"]);
+  expect(tokenRequests).toBe(2);
+});
+
+test("a shell that never answers fails the call after three asks, not never", async () => {
+  firstTokenSeconds = 30;
+  tokenAnswers = ["none", "none", "none"];
+  const kit = (await connect()).api<any>("test.bb.kit");
+  const call = kit.call("a", {}).catch((error: BbError) => error.name);
+  await later(15_000);
+  expect(await call).toBe("Unavailable");
+  expect(tokenRequests).toBe(3);
+});
+
+test("after closed, a shell that cannot say does not stop the reconnecting", async () => {
+  await subscribed({});
+  tokenAnswers = ["unavailable"];
+  streams[0]!.push(sse({ type: "closed", error: { name: "Unauthenticated", message: "Gone." } }));
+  streams[0]!.end();
+  await settle();
+  await later(1000);
+  expect(log.slice(2)).toEqual(["open ok", "subscribe c2 x:1"]);
+});
+
+test("onState: connecting, live, reconnecting while it is down, live again, signed-out", async () => {
+  opens = ["ok", 503, "ok"];
+  const bb = await connect();
+  const states: string[] = [];
+  bb.onState((state) => states.push(state));
+  await bb.api<any>("test.bb.kit").subscribe("counter", undefined, () => undefined);
+  expect(states).toEqual(["live", "connecting", "live"]);
+  streams[0]!.end();
+  await settle();
+  expect(states.at(-1)).toBe("reconnecting");
+  await later(1000); // 503
+  expect(states.at(-1)).toBe("reconnecting");
+  await later(2000);
+  expect(states.at(-1)).toBe("live");
+  // The shell says signed out (before it replaces the frame): told, and answered.
+  signedIn = false;
+  streams[1]!.push(sse({ type: "closed", error: { name: "Unauthenticated", message: "Gone." } }));
+  await settle();
+  streams[1]!.end();
+  await settle();
+  await later(60_000);
+  expect(states.at(-1)).toBe("signed-out");
+  expect(acks).toBe(1);
+  expect(log.filter((line) => line.startsWith("open"))).toHaveLength(3);
+});

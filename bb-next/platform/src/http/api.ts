@@ -24,7 +24,7 @@ import {
 import { Keys } from "../keys.ts";
 import { Hub } from "../live/hub.ts";
 import { validate } from "../schema.ts";
-import { answer, header, isObject, readJson } from "./common.ts";
+import { answer, header, isObject, maxCallBodyKb, readJson } from "./common.ts";
 
 const cors = {
   "access-control-allow-origin": "*",
@@ -33,6 +33,13 @@ const cors = {
   "access-control-max-age": "600",
   "cache-control": "no-store",
 };
+
+const unknownConnection = () =>
+  new Refused({
+    status: 404,
+    name: "UnknownConnection",
+    message: "There is no such event connection for this frame.",
+  });
 
 const check = <A>(result: A | Refused): Effect.Effect<A, Refused> =>
   result instanceof Refused ? Effect.fail(result) : Effect.succeed(result);
@@ -63,7 +70,7 @@ export const ApiRoutes = HttpRouter.use((router) =>
         // 4 and 5: the calling app may use it, and the member has its permission.
         yield* check(callers.mayUse(caller, server, op, `${apiName}/${operation}`));
         // 6: the body is JSON and fits the input schema.
-        const input = yield* readJson(request);
+        const input = yield* readJson(request, maxCallBodyKb);
         const problem = validate(op.input, input, server.api.$defs);
         if (problem !== undefined) return yield* invalidInput(problem);
         // Access again, now that the body has arrived: a slow body must not outlive a removal.
@@ -166,11 +173,7 @@ export const ApiRoutes = HttpRouter.use((router) =>
           connection.sessionId !== caller.sessionId ||
           connection.appId !== caller.appId
         ) {
-          return yield* new Refused({
-            status: 404,
-            name: "UnknownConnection",
-            message: "There is no such event connection for this frame.",
-          });
+          return yield* unknownConnection();
         }
         // 3: the topic is declared by the API, with a key if and only if it is keyed.
         const address = typeof input["topic"] === "string" ? input["topic"] : "";
@@ -205,6 +208,7 @@ export const ApiRoutes = HttpRouter.use((router) =>
             message: "Events after that position are no longer kept. Read the current state again.",
           });
         }
+        if (result === "UnknownConnection") return yield* unknownConnection();
         if (result === "TooMany") {
           return yield* new Refused({
             status: 400,
@@ -219,12 +223,19 @@ export const ApiRoutes = HttpRouter.use((router) =>
       if (request.method === "OPTIONS") {
         // A preflight: frames have an opaque origin. Raw routes may use any method and header.
         const asked = header(request, "access-control-request-headers");
+        const method = header(request, "access-control-request-method");
         return Effect.succeed(
           HttpServerResponse.empty({
             status: 204,
             headers: {
               ...cors,
               ...(asked === undefined ? {} : { "access-control-allow-headers": asked }),
+              // Any method a raw route may take, as asked (an HTTP token, nothing else).
+              ...(method !== undefined && /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(method)
+                ? {
+                    "access-control-allow-methods": `${cors["access-control-allow-methods"]}, ${method}`,
+                  }
+                : {}),
             },
           }),
         );

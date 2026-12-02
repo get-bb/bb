@@ -31,6 +31,9 @@
       .error {
         color: #b00020;
       }
+      .muted {
+        color: #777;
+      }
     </style>
   </head>
   <body>
@@ -38,6 +41,7 @@
       <a href="#" data-route="/">Greeting</a>
       <a href="#" data-route="/live">Live</a>
       <a href="#" data-route="/sandbox">Sandbox</a>
+      <span id="connection" class="muted"></span>
     </nav>
     <main id="page"></main>
     <script type="module" src="/src/frontend.ts"></script>

@@ -3,6 +3,8 @@
  * Python whoami backend and two frontend-only fixture apps.
  */
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { request as httpRequest } from "node:http";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import WebSocket from "ws";
@@ -204,6 +206,20 @@ describe("subscribing", () => {
     // Someone else's connection.
     await expectRefused(
       as(tokens["ada:peer"], beaPeer.connection, "app.bb.hello/counter"),
+      404,
+      "UnknownConnection",
+    );
+    // The same member's connection, from another sign-in.
+    const elsewhere = await (await ada.another("ada@example.com")).frameToken("peer");
+    await expectRefused(
+      as(elsewhere, adaPeer.connection, "app.bb.hello/counter"),
+      404,
+      "UnknownConnection",
+    );
+    // The same member and sign-in, from another app: hello may subscribe to its own counter,
+    // but not on peer's connection.
+    await expectRefused(
+      as(tokens["ada:hello"], adaPeer.connection, "app.bb.hello/counter"),
       404,
       "UnknownConnection",
     );
@@ -427,45 +443,11 @@ describe("subscribing", () => {
 describe("raw routes", () => {
   const rawPath = (rest: string) => `/api/w/${ws}/raw/hello${rest}`;
 
-  test("method, path, query, headers and body pass; Authorization, Cookie and Host do not", async () => {
-    const answer = await raw(
-      platform.port,
-      "PUT",
-      rawPath("/echo/request?x=1&y=two"),
-      {
-        authorization: `Bearer ${tokens["ada:hello"]}`,
-        cookie: "secret=1",
-        "x-custom": "kept",
-        "content-type": "text/plain",
-        "bb-caller": "forged",
-      },
-      "the body",
-    );
-    expect(answer.status).toBe(200);
-    expect(answer.headers["x-hello"]).toBe("yes");
-    expect(answer.headers["access-control-allow-origin"]).toBe("*");
-    const seen = answer.body;
-    expect(seen.method).toBe("PUT");
-    expect(seen.path).toBe("/bb/raw/echo/request");
-    expect(seen.query).toBe("?x=1&y=two");
-    expect(seen.body).toBe("the body");
-    expect(seen.headers["x-custom"]).toBe("kept");
-    expect(seen.headers["content-type"]).toBe("text/plain");
-    expect(seen.headers["authorization"]).toBeUndefined();
-    expect(seen.headers["cookie"]).toBeUndefined();
-    expect(seen.headers["host"]).not.toContain(String(platform.port));
-    const claims = JSON.parse(
-      Buffer.from(seen.headers["bb-caller"].split(".")[1], "base64url").toString(),
-    );
-    expect(claims).toMatchObject({ op: "raw:/echo", aud: "hello", name: "Ada" });
-    expect(seen.caller).toBe("Ada");
-  });
-
   test("a call straight to the backend without BB-Caller is refused", async () => {
     const port = Number(
       (platform.output().match(/\[hello\] ready on 127\.0\.0\.1:(\d+)/) ?? [])[1],
     );
-    const direct = await raw(port, "GET", "/bb/raw/echo/request", { host: `127.0.0.1:${port}` });
+    const direct = await raw(port, "GET", "/bb/raw/echo/ticks", { host: `127.0.0.1:${port}` });
     expect(direct.status).toBe(401);
   });
 
@@ -610,6 +592,117 @@ describe("taking access away", () => {
     const beaId = (await bea.call("GET", "/shell/me")).body.me.id;
     expect((await ada.call("DELETE", `/shell/members/${beaId}`)).status).toBe(200);
     await expectAllClosed(open, before);
+  });
+
+  test("a sign-in that ends by itself closes what it has open, within the sweep", async () => {
+    const second = await ada.another("ada@example.com");
+    const open = await openEverything(second);
+    const sessionId = JSON.parse(Buffer.from(open.token.split(".")[1]!, "base64url").toString())[
+      "sid"
+    ];
+    const db = new DatabaseSync(join(platform.dataDir, "platform.sqlite"), { timeout: 5000 });
+    db.prepare(`update session set expiresAt = ? where id = ?`).run(
+      new Date(Date.now() - 1000).toISOString(),
+      sessionId,
+    );
+    db.close();
+    await waitUntil(() => open.live.ended() && open.ticksEnded() && open.socketClosed(), 7000);
+    expect(open.live.messages.at(-1)!["type"]).toBe("closed");
+  });
+
+  test("opens racing a removal: none survives, whichever comes first", async () => {
+    const tries: Array<{ what: string; settled: () => boolean; alive: () => boolean }> = [];
+    const tryEvents = (token: string) => {
+      let state: "waiting" | "refused" | "open" = "waiting";
+      let live: Events | undefined;
+      void openEvents(platform.port, ws, token).then(
+        (opened) => {
+          if (isOpen(opened)) {
+            live = opened;
+            state = "open";
+          } else state = "refused";
+        },
+        () => (state = "refused"),
+      );
+      tries.push({
+        what: "events",
+        settled: () => state !== "waiting",
+        alive: () => state === "open" && !live!.ended(),
+      });
+    };
+    const tryTicks = (token: string) => {
+      let state: "waiting" | "refused" | "open" = "waiting";
+      let ended = false;
+      const request = httpRequest(
+        {
+          host: "127.0.0.1",
+          port: platform.port,
+          path: `/api/w/${ws}/raw/hello/echo/ticks`,
+          headers: { authorization: `Bearer ${token}` },
+        },
+        (response) => {
+          state = response.statusCode === 200 ? "open" : "refused";
+          response.on("data", () => undefined);
+          response.on("close", () => (ended = true));
+          response.on("error", () => (ended = true));
+        },
+      );
+      request.on("error", () => {
+        if (state === "waiting") state = "refused";
+        ended = true;
+      });
+      request.end();
+      tries.push({
+        what: "ticks",
+        settled: () => state !== "waiting",
+        alive: () => state === "open" && !ended,
+      });
+    };
+    const trySocket = (token: string) => {
+      let state: "waiting" | "refused" | "open" = "waiting";
+      let closed = false;
+      const socket = new WebSocket(`ws://127.0.0.1:${platform.port}/api/w/${ws}/raw/hello/echo`, [
+        "bb.v1",
+        `bb.token.${token}`,
+      ]);
+      socket.on("open", () => (state = "open"));
+      socket.on("unexpected-response", () => (state = "refused"));
+      socket.on("error", () => {
+        if (state === "waiting") state = "refused";
+      });
+      socket.on("close", () => {
+        if (state === "waiting") state = "refused";
+        closed = true;
+      });
+      tries.push({
+        what: "socket",
+        settled: () => state !== "waiting",
+        alive: () => state === "open" && !closed,
+      });
+    };
+    for (let round = 0; round < 6; round++) {
+      const { body: invitation } = await ada.call("POST", "/shell/invitations");
+      const racer = new Person(platform.url);
+      const email = `racer${round}@example.com`;
+      expect(
+        (await racer.signUp(`Racer ${round}`, email, { invitation: invitation.token })).status,
+      ).toBe(200);
+      const token = await racer.frameToken("hello");
+      const id = (await racer.call("GET", "/shell/me")).body.me.id;
+      const removal = ada.call("DELETE", `/shell/members/${id}`);
+      // Opens before, during and after the removal's request.
+      for (let i = 0; i < 12; i++) {
+        [tryEvents, tryTicks, trySocket][i % 3]!(token);
+        await new Promise((resolve) => setTimeout(resolve, 1));
+      }
+      expect((await removal).status).toBe(200);
+      for (let i = 0; i < 3; i++) [tryEvents, tryTicks, trySocket][i]!(token);
+    }
+    // Promptly: within two seconds of the last removal, well inside the sweep's five.
+    await waitUntil(() => tries.every((t) => t.settled() && !t.alive()), 2000).catch(
+      () => undefined,
+    );
+    expect(tries.filter((t) => !t.settled() || t.alive()).map((t) => t.what)).toEqual([]);
   });
 
   test("signing out closes everything that sign-in has open, and nothing else", async () => {

@@ -60,6 +60,8 @@ Publish, typed from the declaration, and serve raw routes:
 ```ts
 import { publish } from "@bb-next/app-kit";
 await publish(helloApi, "counter", undefined, { type: "count", value: 3 });
+// Rejects if the platform refuses it, or has not answered in 10 s (or `timeoutMs`):
+await publish(helloApi, "counter", undefined, { type: "count", value: 4 }, { timeoutMs: 2000 });
 
 serve(helloApi, handlers, {
   raw: {
@@ -100,15 +102,34 @@ Subscribe first, then read; and use raw routes with the frame token:
 ```ts
 const stop = await hello.subscribe("counter", undefined, (event) => show(event.value), {
   onGone: () => readAgain(),
+  onRefused: (error) => showGone(error), // optional
 });
 const { value } = await hello.call("count", {});
 const ticks = await bb.raw().fetch("/echo/ticks"); // a streamed answer
 const socket = await bb.raw().socket("/echo"); // subprotocols "bb.v1" and "bb.token.<token>"
 ```
 
-All subscriptions share the frame's one event connection, which reconnects and resubscribes from
-the last position seen; `onGone` runs when that position is no longer kept.
+All subscriptions share the frame's one event connection, which reconnects (after 1 s, then
+waiting twice as long after each failed attempt, up to 30 s) and resubscribes from the last
+position seen, until the person is signed out. When that position is no longer kept, it
+subscribes again from now and only then runs `onGone`, where the frontend reads the current state
+again; events that arrive meanwhile are delivered after `onGone`. A subscription the platform
+refuses for good after a reconnect (a permission taken away, say) ends with `onRefused`. A call
+made while the platform cannot be reached fails with `Unavailable` rather than waiting.
 
-`connect` does the handshake of page 4: `ready` with a MessagePort, then everything over it. Calls refresh the frame token when it is within a minute
-of expiring, and once more when a call answers `Unauthenticated`. Keep the route in memory:
+`bb.onState` follows the frame's link to the platform, so an app can say so:
+
+```ts
+bb.onState((state) => {
+  // "connecting" | "live" | "reconnecting" | "signed-out"; called at once with the current one
+  banner.textContent = state === "reconnecting" ? "Reconnecting..." : "";
+});
+```
+
+`signed-out` arrives before the shell replaces the frame with its sign-in page (the shell waits
+up to a second for the frame to take it).
+
+`connect` does the handshake of page 4: `ready` with a MessagePort, then everything over it.
+Calls refresh the frame token when it is within a minute of expiring, and once more when a call
+answers `Unauthenticated`. Keep the route in memory:
 WebKit refuses `history.pushState` in a sandboxed frame.

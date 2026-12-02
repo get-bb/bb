@@ -5,7 +5,8 @@
  *
  * Limits, so a schema or an input cannot make the platform work without end: a schema nests at
  * most 32 deep, a `$ref` cannot lead back to itself without passing a property or an item, and
- * an input is checked at most 64 deep (deeper is `InvalidInput`).
+ * an input is checked at most 64 deep and in at most 500,000 steps, counted across every branch
+ * of every `oneOf` (past either is `InvalidInput`).
  */
 
 export type JsonSchema = Record<string, unknown>;
@@ -13,6 +14,8 @@ type Defs = Record<string, unknown>;
 
 export const maxSchemaDepth = 32;
 export const maxInputDepth = 64;
+/** Steps (a value against a schema) one input may take to check, all branches together. */
+export const maxValidationSteps = 500_000;
 
 const keywords = new Set([
   "type",
@@ -116,22 +119,33 @@ const checkKeyword = (key: string, value: unknown, at: string, defs: Defs, depth
  * without consuming any of the input (which `properties` and `items` do), or undefined.
  */
 export const refCycle = (defs: Defs): string | undefined => {
-  const reaches = (schema: unknown, seen: ReadonlySet<string>): string | undefined => {
+  // Depth-first, each definition walked once: "visiting" while its own walk is under way (meeting
+  // it again then is the cycle), "done" after, so a definition reached many ways costs once.
+  const state = new Map<string, "visiting" | "done">();
+  const walk = (schema: unknown): string | undefined => {
     if (!isObject(schema)) return undefined;
     const name = refName(schema["$ref"]);
-    if (name !== undefined) {
-      if (seen.has(name)) return name;
-      const found = reaches(defs[name], new Set([...seen, name]));
+    if (name !== undefined && Object.hasOwn(defs, name)) {
+      const found = visit(name);
       if (found !== undefined) return found;
     }
     for (const sub of Array.isArray(schema["oneOf"]) ? schema["oneOf"] : []) {
-      const found = reaches(sub, seen);
+      const found = walk(sub);
       if (found !== undefined) return found;
     }
     return undefined;
   };
+  const visit = (name: string): string | undefined => {
+    const now = state.get(name);
+    if (now === "visiting") return name;
+    if (now === "done") return undefined;
+    state.set(name, "visiting");
+    const found = walk(defs[name]);
+    state.set(name, "done");
+    return found;
+  };
   for (const name of Object.keys(defs)) {
-    const found = reaches(defs[name], new Set([name]));
+    const found = visit(name);
     if (found !== undefined) return found;
   }
   return undefined;
@@ -175,17 +189,27 @@ const join = (at: string, key: string | number) =>
   typeof key === "number" ? `${at}[${key}]` : at === "" ? key : `${at}.${key}`;
 
 /** A sentence naming the first field of `value` that does not fit, or undefined. */
-export const validate = (
+export const validate = (schema: JsonSchema, value: unknown, defs: Defs): string | undefined => {
+  const budget = { left: maxValidationSteps };
+  const problem = check(schema, value, defs, "", 0, budget);
+  return budget.left < 0 ? "The input takes too much work to check." : problem;
+};
+
+const check = (
   schema: JsonSchema,
   value: unknown,
   defs: Defs,
-  at = "",
-  depth = 0,
+  at: string,
+  depth: number,
+  budget: { left: number },
 ): string | undefined => {
+  // One budget for the whole input, shared by every branch: a $ref reached again and again
+  // through oneOf costs each time, and the check stops when the budget is spent.
+  if (--budget.left < 0) return "out of budget";
   if (depth > maxInputDepth) return `${name(at)} is nested too deeply.`;
   const ref = refName(schema["$ref"]);
   if (ref !== undefined && Object.hasOwn(defs, ref)) {
-    const problem = validate(defs[ref] as JsonSchema, value, defs, at, depth + 1);
+    const problem = check(defs[ref] as JsonSchema, value, defs, at, depth + 1, budget);
     if (problem !== undefined) return problem;
   }
   if (schema["type"] !== undefined) {
@@ -238,21 +262,24 @@ export const validate = (
     >;
     for (const [key, sub] of Object.entries(properties)) {
       if (!Object.hasOwn(value, key)) continue;
-      const problem = validate(sub, value[key], defs, join(at, key), depth + 1);
+      const problem = check(sub, value[key], defs, join(at, key), depth + 1, budget);
       if (problem !== undefined) return problem;
     }
   }
   if (Array.isArray(value) && isObject(schema["items"])) {
     for (const [i, item] of value.entries()) {
-      const problem = validate(schema["items"], item, defs, join(at, i), depth + 1);
+      const problem = check(schema["items"], item, defs, join(at, i), depth + 1, budget);
       if (problem !== undefined) return problem;
     }
   }
   if (Array.isArray(schema["oneOf"])) {
-    const matches = schema["oneOf"].filter(
-      (sub) => validate(sub as JsonSchema, value, defs, at, depth + 1) === undefined,
-    );
-    if (matches.length !== 1) return `${name(at)} must match exactly one of its allowed shapes.`;
+    let matches = 0;
+    for (const sub of schema["oneOf"]) {
+      if (check(sub as JsonSchema, value, defs, at, depth + 1, budget) === undefined) matches++;
+      if (budget.left < 0) return "out of budget";
+      if (matches > 1) break;
+    }
+    if (matches !== 1) return `${name(at)} must match exactly one of its allowed shapes.`;
   }
   return undefined;
 };

@@ -4,6 +4,10 @@
  * taken away"). What is open registers here with `track`; removing a member, signing out, and a
  * session ending all close it at once, toward the frontend and toward the backend.
  *
+ * Removal ends the member's sessions and account first and closes what is open after, so nothing
+ * opened in between survives: whatever opens registers here first and checks access after
+ * (live/front.ts), and while a member is being removed that check fails.
+ *
  * A session can also end on its own (it expires). A sweep every few seconds closes anything whose
  * session or member is gone, so nothing outlives its sign-in by more than that.
  */
@@ -11,21 +15,35 @@ import { Context, Effect, Layer } from "effect";
 import { Auth } from "./auth.ts";
 import { Db } from "./db.ts";
 
-/** Something a member has open. `close` must end it on both sides and be safe to call twice. */
+/** Something a member has open. */
 export interface Open {
   readonly memberId: string;
   readonly sessionId: string;
-  readonly close: () => void;
+  /** An event connection, or a raw response or WebSocket: each has its own limit per sign-in. */
+  readonly kind: "events" | "raw";
+  /**
+   * Ends it on both sides, safe to call twice. `ended`: this person's access ended (an event
+   * connection says `closed`); `stopping`: the platform is stopping (it does not, so the frame
+   * reconnects once the platform is back).
+   */
+  readonly close: (why: "ended" | "stopping") => void;
 }
 
 export interface AccessShape {
   /** Registers something open; the function it returns forgets it again. */
   readonly track: (open: Open) => () => void;
-  /** Ends every session the member has and closes everything they have open. */
-  readonly endEverything: (memberId: string) => Effect.Effect<void>;
+  /** How many things of this kind the sign-in has open now. */
+  readonly count: (sessionId: string, kind: Open["kind"]) => number;
+  /** True while the member's access is being taken away. */
+  readonly revoking: (memberId: string) => boolean;
+  /**
+   * Ends every session the member has, then runs `alsoThen` (removal deletes the account there),
+   * then closes everything they have open.
+   */
+  readonly endEverything: (memberId: string, alsoThen?: Effect.Effect<void>) => Effect.Effect<void>;
   /** Closes everything opened under this session (it was signed out). */
   readonly endSession: (sessionId: string) => Effect.Effect<void>;
-  /** Closes everything, when the platform stops. */
+  /** Closes everything, when the platform stops: event connections end without `closed`. */
   readonly closeAll: () => void;
 }
 
@@ -39,32 +57,51 @@ export class Access extends Context.Service<Access, AccessShape>()("bb-next/Acce
       const auth = yield* Auth;
       const db = yield* Db;
       const open = new Set<Open>();
+      const revoking = new Map<string, number>();
 
-      const closeWhere = (match: (item: Open) => boolean) => {
+      const closeWhere = (match: (item: Open) => boolean, why: "ended" | "stopping" = "ended") => {
         // Deleting the current item while iterating a Set is safe.
         for (const item of open) {
           if (!match(item)) continue;
           open.delete(item);
-          item.close();
+          try {
+            item.close(why);
+          } catch (error) {
+            console.error("Closing a connection failed:", error);
+          }
         }
       };
 
-      const alive = (item: Open) => {
+      const alive = (sessionId: string, memberId: string) => {
         const row = db.get<{ expiresAt: string | number }>(
           `select s.expiresAt from session s join "user" u on u.id = s.userId
            where s.id = ? and s.userId = ? and u.role in ('owner', 'member')`,
-          item.sessionId,
-          item.memberId,
+          sessionId,
+          memberId,
         );
         return row !== undefined && new Date(row.expiresAt).getTime() > Date.now();
       };
 
+      /** Closes what belongs to a session that has ended: one query per session, not per item. */
+      const sweepOnce = () => {
+        const known = new Map<string, boolean>();
+        closeWhere((item) => {
+          const key = `${item.sessionId}\n${item.memberId}`;
+          let ok = known.get(key);
+          if (ok === undefined) {
+            ok = alive(item.sessionId, item.memberId);
+            known.set(key, ok);
+          }
+          return !ok;
+        });
+      };
+
       const sweep = yield* Effect.acquireRelease(
-        Effect.sync(() => setInterval(() => closeWhere((item) => !alive(item)), sweepMs)),
+        Effect.sync(() => setInterval(sweepOnce, sweepMs)),
         (timer) =>
           Effect.sync(() => {
             clearInterval(timer);
-            closeWhere(() => true);
+            closeWhere(() => true, "stopping");
           }),
       );
       sweep.unref();
@@ -74,14 +111,33 @@ export class Access extends Context.Service<Access, AccessShape>()("bb-next/Acce
           open.add(item);
           return () => void open.delete(item);
         },
-        endEverything: (memberId) =>
-          Effect.andThen(
-            Effect.sync(() => closeWhere((item) => item.memberId === memberId)),
-            auth.endSessions(memberId),
+        count: (sessionId, kind) => {
+          let n = 0;
+          for (const item of open) if (item.sessionId === sessionId && item.kind === kind) n++;
+          return n;
+        },
+        revoking: (memberId) => revoking.has(memberId),
+        endEverything: (memberId, alsoThen = Effect.void) =>
+          Effect.acquireUseRelease(
+            Effect.sync(() => revoking.set(memberId, (revoking.get(memberId) ?? 0) + 1)),
+            () =>
+              auth.endSessions(memberId).pipe(
+                Effect.andThen(alsoThen),
+                // Last, so anything that opened meanwhile is closed too.
+                Effect.ensuring(
+                  Effect.sync(() => closeWhere((item) => item.memberId === memberId)),
+                ),
+              ),
+            () =>
+              Effect.sync(() => {
+                const left = (revoking.get(memberId) ?? 1) - 1;
+                if (left > 0) revoking.set(memberId, left);
+                else revoking.delete(memberId);
+              }),
           ),
         endSession: (sessionId) =>
           Effect.sync(() => closeWhere((item) => item.sessionId === sessionId)),
-        closeAll: () => closeWhere(() => true),
+        closeAll: () => closeWhere(() => true, "stopping"),
       });
     }),
   );

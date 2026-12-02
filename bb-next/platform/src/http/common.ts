@@ -1,5 +1,5 @@
-import { Effect, Option } from "effect";
-import { Cookies, HttpServerRequest, HttpServerResponse } from "effect/http";
+import { ByteSize, Effect, Option } from "effect";
+import { Cookies, HttpIncomingMessage, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { forbidden, invalidInput, Refused } from "../errors.ts";
 import { originFor, type SettingsShape } from "../settings.ts";
 
@@ -27,10 +27,19 @@ export const urlOf = (request: HttpServerRequest.HttpServerRequest) =>
 export const clientAddress = (request: HttpServerRequest.HttpServerRequest) =>
   Option.getOrElse(request.remoteAddress, () => "unknown");
 
-/** The body, at most 64 KB (the limit is set in guard.ts). */
-export const readBody = (request: HttpServerRequest.HttpServerRequest) =>
-  Effect.mapError(request.arrayBuffer, () =>
-    invalidInput("The request body could not be read, or is larger than 64 KB."),
+/** A body may be at most 64 KB, and an operation call's input 256 KB (docs/protocol/2-calls.md). */
+export const maxBodyKb = 64;
+export const maxCallBodyKb = 256;
+
+/** The body, at most `limitKb` (64 KB unless an operation call asks for its 256). */
+export const readBody = (request: HttpServerRequest.HttpServerRequest, limitKb = maxBodyKb) =>
+  Effect.mapError(
+    Effect.provideService(
+      request.arrayBuffer,
+      HttpIncomingMessage.MaxBodySize,
+      ByteSize.kibibytes(limitKb),
+    ),
+    () => invalidInput(`The request body could not be read, or is larger than ${limitKb} KB.`),
   );
 
 /** Whether every number in a parsed JSON value is finite (`1e999` parses to infinity). */
@@ -44,8 +53,8 @@ const finite = (value: unknown, depth = 0): boolean => {
   return true;
 };
 
-export const readJson = (request: HttpServerRequest.HttpServerRequest) =>
-  Effect.flatMap(readBody(request), (bytes) => {
+export const readJson = (request: HttpServerRequest.HttpServerRequest, limitKb = maxBodyKb) =>
+  Effect.flatMap(readBody(request, limitKb), (bytes) => {
     let value: unknown;
     try {
       value = JSON.parse(new TextDecoder().decode(bytes));

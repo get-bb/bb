@@ -5,6 +5,7 @@
  */
 import { Context, Effect, Layer } from "effect";
 import { randomBytes } from "node:crypto";
+import { Access } from "./access.ts";
 import { type App, Apps } from "./apps.ts";
 import { Db } from "./db.ts";
 import { forbidden, type Refused, unauthenticated, unknownWorkspace } from "./errors.ts";
@@ -61,6 +62,7 @@ export class Callers extends Context.Service<Callers, CallersShape>()("bb-next/C
       const apps = yield* Apps;
       const settings = yield* Settings;
       const db = yield* Db;
+      const access = yield* Access;
 
       const sessionAlive = (sessionId: string, memberId: string) => {
         const session = db.get<{ userId: string; expiresAt: number | string }>(
@@ -68,6 +70,7 @@ export class Callers extends Context.Service<Callers, CallersShape>()("bb-next/C
           sessionId,
         );
         return (
+          !access.revoking(memberId) &&
           session !== undefined &&
           session.userId === memberId &&
           new Date(session.expiresAt).getTime() > Date.now() &&

@@ -51,8 +51,16 @@ with `navigate`, and follows the shell's `navigate` for back and forward.
 All messages are plain objects with `bb: 1` and a `type`. Only `ready` goes through
 `window.postMessage`: the frame posts it to `window.parent` with a `MessagePort` it made, and
 every later message, `init` included, travels over that port, both ways. The port belongs to the
-document that sent `ready` and dies with it, so a token never reaches another document, and
-nothing is ever posted to `"*"` with a token in it.
+document that sent `ready` and dies with it, and nothing is ever posted to `"*"` with a token in
+it. So once a document has said `ready`, its tokens reach only it: a document that replaces it
+gets nothing and makes the shell rebuild the frame.
+
+What is not guaranteed: the shell takes the first document to say `ready` for the app. If an
+app's own first document sends the frame elsewhere before it says `ready`, and what it loads
+there (only another page of this server can load) says `ready` first, that page gets the app's
+token. Only the app itself can start that navigation, and an app that sends its frame away gives
+its access away whatever the shell does, so the platform does not try to prove which document
+is the app's.
 
 The shell accepts `ready` only from the frame it made (`event.source`, never `event.origin`, which
 is `null`), and only once per frame. A second `ready`, or the frame loading a second document,
@@ -65,7 +73,10 @@ rebuilds the frame at the app's own address, `/apps/<app-id>/`, and starts over.
 | shell | `init` | see below | In answer to `ready`, on the port |
 | frame | `token` | | When its token is within a minute of expiring, or a call answered `Unauthenticated` |
 | shell | `token` | `token`, `expiresAt` | In answer |
-| frame | `navigate` | `path`, `replace` (boolean) | When the app's own route changes, so the shell can put `/a/<app-id><path>` in the address bar |
+| shell | `signed-out` | | In answer when the session has ended, and before the shell replaces the frame with its sign-in page for any reason (signing out included) |
+| frame | `signed-out-seen` | | In answer to `signed-out`: the shell waits for it, a second at most, before replacing the frame |
+| shell | `token-unavailable` | | In answer, when the platform could not be reached (it is restarting, say): ask again later |
+| frame | `navigate` | `path`, `replace` (boolean) | When the app's own route changes, so the shell can put `/a/<app-id><path>` in the address bar (in its one navigation state, so back and forward reach the frame) |
 | shell | `navigate` | `path` | When the person goes back or forward |
 | frame | `title` | `title` | When the app wants the tab's title changed |
 
@@ -98,8 +109,11 @@ rebuilds the frame at the app's own address, `/apps/<app-id>/`, and starts over.
   without version numbers. In this slice the list has one entry.
 - `path` is where the app should start, taken from the shell's address.
 
-If the session ends, the shell answers a `token` request with `{ "bb": 1, "type": "signed-out" }`
-and shows sign-in.
+The shell answers every `token` request, so a frame never waits for good: with a token, with
+`{ "bb": 1, "type": "signed-out" }` (and it shows sign-in), or with `token-unavailable`. app-kit
+lets one request serve every call waiting for a token, asks again after five seconds without an
+answer, and after three asks fails the waiting calls with `Unavailable`, as it does on
+`token-unavailable`; the next call asks again.
 
 ## The shell and the platform
 

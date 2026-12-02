@@ -31,16 +31,22 @@ Content-Type: application/json
   every start. It says which app is publishing; an app can publish only to topics of the API it
   serves.
 - `/bb/publish` is answered only on the address backends are given: the request's `Host` must be
-  exactly `127.0.0.1:<port>` and carry no `X-Forwarded-For` or `Forwarded`, so it is never
-  reachable through a proxy or another name (`403` otherwise). A missing or unknown token is
-  `401`; a topic the app's API does not declare is `UnknownOperation`; a malformed item, a key
-  where none is taken (or none where one is), or an item over 64 KB is `InvalidInput`.
+  exactly `127.0.0.1:<port>` and carry no `X-Forwarded-For` or `Forwarded` (`403` otherwise).
+  That keeps out a proxy that says it is one, not one that dials the loopback address, rewrites
+  `Host` and adds nothing: **a proxy in front of the platform must not forward `/bb/` from
+  outside.** (The app token is still needed either way.) A missing or unknown token is `401`; a
+  topic that is not a string is `InvalidInput`; a topic the app's API does not declare is
+  `UnknownOperation`; a malformed item, one that is not UTF-8, a key where none is taken (or
+  none where one is), or an item over 64 KB (in bytes, as sent) is `InvalidInput`.
 - The answer is `200` with `{ "position": "<string>" }`.
 - The body may instead be several such objects, one per line, with
   `Content-Type: application/x-ndjson`, kept open for as long as the backend likes. That is how a
   reply is published as it is written, without one request per piece. Each line is published as
   soon as it has arrived. When the body ends the answer is `200` with the last position and a
-  `count`; a bad line ends the request with its error, and nothing after it is published.
+  `count`; a bad line ends the request with its error, and nothing after it is published (the
+  rest of the body is read and dropped for five seconds, so the error arrives whole). A blank
+  line publishes nothing and keeps the request open: with no line at all for 30 seconds the
+  request ends with `408 TimedOut`. There is no limit on how long it stays open otherwise.
 - An event is a JSON object with a `type`. The platform does not check it against the topic's
   declared shape.
 
@@ -54,6 +60,10 @@ subscription would run out.
 POST /api/w/<workspace>/events
 Authorization: Bearer <frame token>
 ```
+
+The request has no body (one is `InvalidInput`). One sign-in may hold at most 20 event
+connections open at once (one per frame is the rule; the rest is room for several tabs); the
+next is refused with `429 TooManyConnections`.
 
 The answer is `200`, `Content-Type: text/event-stream`, and its first event names the connection:
 
@@ -95,15 +105,26 @@ data: {"topic":"app.bb.agents/thread/th_123","position":"e3:42","event":{"type":
   saw. The platform never holds more than that for one connection.
 - A frontend reads the connection with `fetch` and a body reader, not `EventSource`, because it
   is a `POST` with a bearer token.
+- When the platform stops, every connection simply ends, with no `closed` event: `closed` means
+  access was taken away, and a stop is not that. A frame opens a new connection after a second,
+  then waits twice as long after each attempt that fails (up to 30 seconds), for as long as it
+  has a subscription; it subscribes again from its last positions, which are gone after a
+  restart, so it reads again (below). It stops only when the shell says the person is signed
+  out. app-kit does all of this.
 
 ## Positions, and missing nothing
 
-- Every event on a topic address has a **position**: an opaque string, in order. (Today it is
-  `<a number for this start of the platform>:<a count>`; nothing may rely on that.)
-- The platform keeps the recent events of each address in memory (the last 1,000, or five
-  minutes, whichever is less). `subscribe` with `from` replays what came after that position. If
-  it is no longer kept, or the platform has restarted since, the answer is the error
-  `PositionGone`.
+- Every event on a topic address has a **position**: an opaque string, in order, that belongs to
+  that address. (Today it is `<an id>:<a count>`, the id new each time the platform starts to
+  hold the address and never used twice; nothing may rely on that.)
+- The platform keeps the recent events of each address in memory: the last 1,000, the last
+  4 MB, or the last five minutes, whichever is least. Once a minute it drops what is older and
+  forgets an address with no events left and no subscriber.
+- `subscribe` with `from` replays every kept event after that position. **The rule for
+  `PositionGone`:** `from` is accepted only if it is a position of this address since the
+  platform last started to hold it, and every event after it is still kept. The event at the
+  position itself need not be. So a position from another address, from before a restart, from
+  before the address was forgotten, or older than what is kept is `PositionGone`.
 - **To show something that changes without a gap: subscribe first, then read.** Subscribe to the
   topic, then call the query for the current page, then apply the events that arrived, skipping
   any the page already contains (events carry the ids of what they are about). After a
@@ -131,17 +152,21 @@ The checks are those of page 2 with two differences: the route is found by app i
 matching prefix (a prefix matches the path itself or the path followed by `/`), and there is no
 input check. `private` means only that app's own frontend;
 `public` means any app that lists the app's API in `uses`. In the caller token, `op` is
-`raw:<prefix>`.
+`raw:<prefix>`. One sign-in may hold at most 100 raw connections (responses still streaming and
+WebSockets) open at once; the next is refused with `429 TooManyConnections`.
 
-Method, path after the prefix, query string, request headers (except `Authorization`, `Cookie`
-and `Host`) and body go through unchanged, and so do the status, headers and body of the answer.
-A response that streams, server-sent events included, is not buffered. Exceptions, all for
+Method, path after the prefix, query string, request headers (except `Authorization`, `Cookie`,
+`Host` and `Expect`) and body go through unchanged, and so do the status, headers and body of
+the answer. A response that streams, server-sent events included, is not buffered. Exceptions, all for
 safety:
 
 - `OPTIONS` under `/api/` is a browser's preflight: the platform answers it (allowing any
-  origin, method and asked-for header) and never passes it on.
-- Hop-by-hop headers (`Connection`, `Transfer-Encoding` and the like) are not passed either way,
-  and a `BB-Caller` sent by the frontend is replaced by the platform's.
+  origin, the method asked for and the headers asked for) and never passes it on.
+- Hop-by-hop headers (`Connection`, `Transfer-Encoding` and the like, and any header a
+  `Connection` header names) are not passed either way, and a `BB-Caller` sent by the frontend
+  is replaced by the platform's.
+- A request with `Expect: 100-continue` gets its `100 Continue` from the platform once the checks
+  pass; the backend gets the body without the header.
 - The answer gets `Access-Control-Allow-Origin: *` (a frame's origin is opaque), and a
   `Set-Cookie` from the backend is dropped: a backend cannot set cookies on the platform's
   address.
@@ -154,12 +179,18 @@ A browser cannot put a header on a WebSocket, so the frame token travels as a su
 new WebSocket(url, ["bb.v1", "bb.token." + token])
 ```
 
-The platform reads the token from the `bb.token.` entry and does the checks. It then sends the
-upgrade on to the backend at `/bb/raw/<prefix>/<rest>`, with the `BB-Caller` header and
-`Sec-WebSocket-Protocol: bb.v1` in place of the frontend's list. The backend answers the
-handshake, choosing `bb.v1`, and from then on the platform passes the connection's bytes both
-ways without reading a frame. If a check fails, the upgrade is refused with the status of page 2
-and the platform's error body.
+The upgrade must be a WebSocket handshake: `GET`, a `Sec-WebSocket-Key`,
+`Sec-WebSocket-Version: 13`, and no body; anything else is `InvalidInput`, and an upgrade
+anywhere but a raw route is `UnknownOperation`. The platform reads the token from the
+`bb.token.` entry and does the checks. It then sends the upgrade on to the backend at
+`/bb/raw/<prefix>/<rest>`, with the `BB-Caller` header and `Sec-WebSocket-Protocol: bb.v1` in
+place of the frontend's list, and reads the backend's answer. Only a `101` that chooses `bb.v1`
+goes on, and the browser gets a `101` of the platform's making with `Upgrade`, `Connection` and
+the backend's `Sec-WebSocket-*` headers, nothing else (no cookie). Any other answer, or none
+within 10 seconds, is `502 BackendFailed` and both connections are closed, so nothing more
+written on the browser's connection reaches the backend. After the `101` the platform passes the
+connection's bytes both ways without reading a frame. If a check fails, the upgrade is refused
+with the status of page 2 and the platform's error body.
 
 ## When access is taken away
 
@@ -169,6 +200,11 @@ once, toward the frontend and toward the backend. An event connection closed thi
 `data: {"type":"closed","error":{"name":"Unauthenticated",...}}`. The frame token's five-minute
 life is not what ends a connection; this is. A session that ends on its own (it expires) is
 noticed within five seconds.
+
+Removal ends the member's sessions and account first and closes what is open after. Everything
+that opens registers in the list first and checks access after, so whichever order a removal
+and an open run in, the open does not survive it. An event connection told it is closed whose
+reader does not take the last event within two seconds is cut off.
 
 A backend needs no code for this. It publishes as before, and for a raw route it sees its
 connection close, as when a browser tab closes.

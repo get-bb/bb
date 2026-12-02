@@ -13,9 +13,12 @@
  * minute of expiring or a call answers `Unauthenticated`, and fail with a `BbError` named as the
  * platform or the app named it.
  *
- * All subscriptions share the frame's one event connection. If it drops, it is opened again and
- * every subscription resumes from the last position it saw; when that is no longer kept, the
- * subscription's `onGone` runs so the frontend can read the current state again.
+ * All subscriptions share the frame's one event connection. If it drops, it is opened again
+ * (waiting 1 s, then longer after each failed attempt, up to 30 s) and every subscription resumes
+ * from the last position it saw; when that is no longer kept, the subscription is made again
+ * from now and then its `onGone` runs, so the frontend can read the current state again. It
+ * stops when the person is signed out; a subscription the platform now refuses for good ends
+ * with `onRefused`.
  *
  * A frame keeps its route in memory: `history.pushState` is refused in a sandboxed document by
  * WebKit. Tell the shell with `navigate`, and follow `onNavigate` for back and forward.
@@ -58,7 +61,15 @@ export interface Client<A extends Api> {
     topic: T,
     key: string | undefined,
     handler: (event: EventOf<A, T>) => void,
-    options?: { onGone?: () => void },
+    options?: {
+      /**
+       * Events were missed (the platform restarted, or the frame was away too long): read the
+       * current state again. It runs once the subscription is back, so the read misses nothing.
+       */
+      onGone?: () => void;
+      /** The platform now refuses this subscription for good; it has ended. */
+      onRefused?: (error: BbError) => void;
+    },
   ): Promise<() => void>;
 }
 
@@ -86,7 +97,16 @@ export interface Session {
   /** Runs `listener` when the person goes back or forward. Returns a function that stops it. */
   onNavigate(listener: (path: string) => void): () => void;
   setTitle(title: string): void;
+  /**
+   * Follows the frame's link to the platform: `connecting` while its event connection first
+   * opens, `live` while it is open (or none is needed), `reconnecting` after it dropped, and
+   * `signed-out` once the person is signed out (the shell then shows sign-in in place of the
+   * frame). Called at once with the current state. Returns a function that stops it.
+   */
+  onState(listener: (state: ConnectionState) => void): () => void;
 }
+
+export type ConnectionState = "connecting" | "live" | "reconnecting" | "signed-out";
 
 type Message = { bb: 1; type: string; [key: string]: unknown };
 
@@ -101,6 +121,13 @@ const failure = async (response: Response) => {
   );
 };
 
+/** How long to wait for the shell to answer a token request, and how many times to ask. */
+const tokenAskMs = 5000;
+const tokenAsks = 3;
+
+const unavailable = () =>
+  new BbError("Unavailable", "The platform cannot be reached right now.", 503, "platform");
+
 export const connect = (): Promise<Session> =>
   new Promise((resolve) => {
     // The shell gets one `ready` with a port; everything after goes over that port, which only
@@ -109,7 +136,21 @@ export const connect = (): Promise<Session> =>
     const shell = channel.port1;
     const post = (message: Record<string, unknown>) => shell.postMessage({ bb: 1, ...message });
     const navigateListeners = new Set<(path: string) => void>();
-    let tokenWaiters: Array<(token: string | undefined) => void> = [];
+    /** Who waits for a token from the shell; every answer settles all of them. */
+    let tokenWaiters: Array<{
+      resolve: (token: string | undefined) => void;
+      reject: (error: BbError) => void;
+    }> = [];
+    let askAgain: ReturnType<typeof setTimeout> | undefined;
+    let state: ConnectionState = "live";
+    const stateListeners = new Set<(state: ConnectionState) => void>();
+    const setState = (next: ConnectionState) => {
+      if (state === next || state === "signed-out") return;
+      state = next;
+      for (const listener of stateListeners) run(() => listener(next));
+    };
+    /** Set once the session is made: ends the event connection for good. */
+    let endEvents = () => undefined as void;
     let token = "";
     let expiresAt = 0;
 
@@ -120,24 +161,58 @@ export const connect = (): Promise<Session> =>
         token = String(message["token"]);
         expiresAt = Number(message["expiresAt"]);
         resolve(session(message));
-      } else if (message.type === "token" || message.type === "signed-out") {
+      } else if (
+        message.type === "token" ||
+        message.type === "signed-out" ||
+        message.type === "token-unavailable"
+      ) {
         if (message.type === "token") {
           token = String(message["token"]);
           expiresAt = Number(message["expiresAt"]);
         }
+        clearTimeout(askAgain);
         const waiters = tokenWaiters;
         tokenWaiters = [];
-        for (const waiter of waiters) waiter(message.type === "token" ? token : undefined);
+        for (const waiter of waiters) {
+          if (message.type === "token") waiter.resolve(token);
+          else if (message.type === "signed-out") waiter.resolve(undefined);
+          else waiter.reject(unavailable());
+        }
+        if (message.type === "signed-out") {
+          // Told before the shell replaces the frame; the shell waits for this answer.
+          endEvents();
+          setState("signed-out");
+          post({ type: "signed-out-seen" });
+        }
       } else if (message.type === "navigate") {
         for (const listener of navigateListeners) listener(String(message["path"]));
       }
     };
 
-    /** A new token from the shell; undefined when the person is signed out. */
+    /**
+     * Asks the shell for a token, and asks again every few seconds while no answer comes; after
+     * the last ask, whoever waits is told the platform is unavailable.
+     */
+    const ask = (left: number) => {
+      post({ type: "token" });
+      clearTimeout(askAgain);
+      askAgain = setTimeout(() => {
+        if (tokenWaiters.length === 0) return;
+        if (left > 0) return ask(left - 1);
+        const waiters = tokenWaiters;
+        tokenWaiters = [];
+        for (const waiter of waiters) waiter.reject(unavailable());
+      }, tokenAskMs);
+    };
+
+    /**
+     * A new token from the shell; undefined when the person is signed out. Fails when the
+     * platform cannot be reached (the shell says so, or does not answer).
+     */
     const newToken = () =>
-      new Promise<string | undefined>((done) => {
-        tokenWaiters.push(done);
-        if (tokenWaiters.length === 1) post({ type: "token" });
+      new Promise<string | undefined>((resolve, reject) => {
+        tokenWaiters.push({ resolve, reject });
+        if (tokenWaiters.length === 1) ask(tokenAsks - 1);
       });
 
     const currentToken = async () => {
@@ -161,7 +236,8 @@ export const connect = (): Promise<Session> =>
 
     const session = (init: Message): Session => {
       const home = String(init["home"]);
-      const live = events(home, authorized, newToken);
+      const live = events(home, authorized, newToken, setState);
+      endEvents = live.end;
       return {
         me: init["me"] as Me,
         app: init["app"] as Session["app"],
@@ -186,7 +262,7 @@ export const connect = (): Promise<Session> =>
             live.subscribe(
               `${name}/${topic}${key === undefined ? "" : `/${key}`}`,
               handler as (event: unknown) => void,
-              options.onGone,
+              options,
             ),
         }),
         raw: (appId = (init["app"] as Session["app"]).id) => {
@@ -208,6 +284,11 @@ export const connect = (): Promise<Session> =>
           return () => navigateListeners.delete(listener);
         },
         setTitle: (title) => post({ type: "title", title }),
+        onState: (listener) => {
+          stateListeners.add(listener);
+          run(() => listener(state));
+          return () => stateListeners.delete(listener);
+        },
       };
     };
 
@@ -215,22 +296,64 @@ export const connect = (): Promise<Session> =>
   });
 
 interface Subscription {
+  readonly address: string;
   readonly handler: (event: unknown) => void;
   readonly onGone: (() => void) | undefined;
+  readonly onRefused: ((error: BbError) => void) | undefined;
   /** The last position seen, to resume from after a reconnect. */
   position: string | undefined;
+  /** Once the platform has had it: resumed on every new connection from then on. */
+  established: boolean;
+  /** Events held back while subscribing again after `PositionGone`, delivered after `onGone`. */
+  held: unknown[] | undefined;
 }
 
-/** The frame's one event connection, opened when the first subscription needs it. */
+/** The wait before the next attempt to open the event connection: 1 s, doubling to 30 s. */
+const retryMs = (attempt: number) => Math.min(1000 * 2 ** attempt, 30_000);
+
+/** Runs a frontend's callback; what it throws is logged, and the connection carries on. */
+const run = (callback: () => void) => {
+  try {
+    callback();
+  } catch (error) {
+    console.error(error);
+  }
+};
+
+/**
+ * Whether the platform refuses a subscription for good (a missing permission, a topic that is
+ * not there), rather than for now (signed out, a lost connection, a backend restarting).
+ */
+const refusedForGood = (error: unknown): error is BbError =>
+  error instanceof BbError &&
+  error.status >= 400 &&
+  error.status < 500 &&
+  ![401, 408, 410, 429].includes(error.status) &&
+  error.name !== "UnknownConnection";
+
+/**
+ * The frame's one event connection, opened when a subscription needs it. One loop opens it,
+ * and opens it again whenever it ends, waiting longer after each failed attempt, for as long as
+ * there is a subscription; it stops when the person is signed out.
+ */
 const events = (
   workspace: string,
   authorized: (url: string, init?: RequestInit) => Promise<Response>,
   newToken: () => Promise<string | undefined>,
+  setState: (state: ConnectionState) => void,
 ) => {
   const subscriptions = new Map<string, Subscription>();
-  let connection: Promise<string> | undefined;
-  let signedOut = false;
   const base = `/api/w/${encodeURIComponent(workspace)}`;
+  let signedOut = false;
+  /** The open connection's id, once its `open` event has arrived. */
+  let current: string | undefined;
+  /** Ends the current attempt, so that the loop opens a new connection. */
+  let cut: (() => void) | undefined;
+  /** Who waits for the next connection to open. */
+  let waiting: Array<{ resolve: (id: string) => void; reject: (error: unknown) => void }> = [];
+  let running = false;
+  /** Cuts the wait before the next attempt short. */
+  let wake: (() => void) | undefined;
 
   const post = (action: "subscribe" | "unsubscribe", body: Record<string, unknown>) =>
     authorized(`${base}/${action}`, {
@@ -239,109 +362,217 @@ const events = (
       body: JSON.stringify(body),
     });
 
-  /** Subscribes on the current connection; on `PositionGone`, from now, after `onGone`. */
-  const add = async (id: string, address: string, subscription: Subscription) => {
+  const signedOutError = () =>
+    new BbError("Unauthenticated", "You are signed out.", 401, "platform");
+
+  /**
+   * Subscribes on connection `id`. On `PositionGone` it subscribes again from now first, and
+   * only then calls `onGone`, so that what the frontend reads there misses nothing; events that
+   * arrive in between are delivered after `onGone`.
+   */
+  const add = async (id: string, subscription: Subscription) => {
+    const { address } = subscription;
     let response = await post("subscribe", {
       connection: id,
       topic: address,
       ...(subscription.position === undefined ? {} : { from: subscription.position }),
     });
+    let gone = false;
     if (response.status === 410) {
+      gone = true;
       subscription.position = undefined;
-      subscription.onGone?.();
+      subscription.held = [];
       response = await post("subscribe", { connection: id, topic: address });
     }
-    if (!response.ok) throw await failure(response);
+    if (!response.ok) {
+      subscription.held = undefined;
+      throw await failure(response);
+    }
     const { position } = (await response.json()) as { position: string };
     subscription.position ??= position;
+    subscription.established = true;
+    if (gone) {
+      const held = subscription.held ?? [];
+      subscription.held = undefined;
+      if (subscription.onGone !== undefined) run(subscription.onGone);
+      for (const event of held) run(() => subscription.handler(event));
+    }
+    // The connection it was made on ended meanwhile: the next one resumes it, or this one does.
+    if (current !== undefined && current !== id) void resume(current, subscription);
   };
 
-  const open = (): Promise<string> =>
-    new Promise((resolve, reject) => {
-      let opened = false;
-      const reconnect = () => {
-        connection = undefined;
-        if (signedOut || subscriptions.size === 0) return;
-        setTimeout(() => {
-          const next = ensure();
-          next.then(
-            (id) => {
-              for (const [address, subscription] of subscriptions) {
-                void add(id, address, subscription).catch(() => undefined);
-              }
-            },
-            () => undefined,
-          );
-        }, 1000);
-      };
-      void (async () => {
-        try {
-          const response = await authorized(`${base}/events`, { method: "POST" });
-          if (!response.ok || response.body === null) throw await failure(response);
-          const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-          let buffered = "";
-          for (;;) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            buffered += value;
-            let end: number;
-            while ((end = buffered.indexOf("\n\n")) >= 0) {
-              const frame = buffered.slice(0, end);
-              buffered = buffered.slice(end + 2);
-              const data = frame
-                .split("\n")
-                .filter((line) => line.startsWith("data: "))
-                .map((line) => line.slice(6))
-                .join("\n");
-              if (data === "") continue; // a keep-alive
-              const message = JSON.parse(data);
-              if (message.type === "open") {
-                opened = true;
-                resolve(message.connection);
-              } else if (message.type === "closed") {
-                // Access was taken away: ask the shell, which shows sign-in if so.
-                signedOut = (await newToken()) === undefined;
-              } else if (typeof message.topic === "string") {
-                const subscription = subscriptions.get(message.topic);
-                if (subscription === undefined) continue;
-                subscription.position = message.position;
-                subscription.handler(message.event);
-              }
-            }
-          }
-          if (!opened) reject(new BbError("Failed", "The event connection closed.", 0, "platform"));
-          reconnect();
-        } catch (error) {
-          if (!opened) reject(error);
-          else reconnect();
-        }
-      })();
-    });
+  /** Subscribes again on a new connection, from the last position seen. */
+  const resume = async (id: string, subscription: Subscription) => {
+    try {
+      await add(id, subscription);
+    } catch (error) {
+      if (subscriptions.get(subscription.address) !== subscription) return;
+      if (refusedForGood(error)) {
+        subscriptions.delete(subscription.address);
+        const onRefused = subscription.onRefused;
+        if (onRefused !== undefined) run(() => onRefused(error));
+      } else if (current === id) {
+        // Try again on a new connection, after the usual wait.
+        cut?.();
+      }
+    }
+  };
 
-  const ensure = () =>
-    (connection ??= open().catch((error: unknown) => {
-      connection = undefined;
-      throw error;
-    }));
+  /** One connection, from opening to its end. */
+  const attempt = async (): Promise<{ opened: boolean; closed: boolean; error: unknown }> => {
+    let opened = false;
+    let closed = false;
+    const abort = new AbortController();
+    cut = () => abort.abort();
+    let reader: ReadableStreamDefaultReader<string> | undefined;
+    try {
+      const response = await authorized(`${base}/events`, {
+        method: "POST",
+        signal: abort.signal,
+      });
+      if (!response.ok || response.body === null) throw await failure(response);
+      reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffered = "";
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffered += value;
+        let end: number;
+        while ((end = buffered.indexOf("\n\n")) >= 0) {
+          const frame = buffered.slice(0, end);
+          buffered = buffered.slice(end + 2);
+          const data = frame
+            .split("\n")
+            .filter((line) => line.startsWith("data: "))
+            .map((line) => line.slice(6))
+            .join("\n");
+          if (data === "") continue; // a keep-alive
+          const message = JSON.parse(data);
+          if (message.type === "open") {
+            opened = true;
+            setState("live");
+            current = String(message.connection);
+            const waiters = waiting;
+            waiting = [];
+            for (const waiter of waiters) waiter.resolve(current);
+            for (const subscription of subscriptions.values()) {
+              if (subscription.established) void resume(current, subscription);
+            }
+          } else if (message.type === "closed") {
+            // Access was taken away; the shell is asked once the connection has ended.
+            closed = true;
+          } else if (typeof message.topic === "string") {
+            const subscription = subscriptions.get(message.topic);
+            if (subscription === undefined) continue;
+            subscription.position = message.position;
+            if (subscription.held !== undefined) subscription.held.push(message.event);
+            else run(() => subscription.handler(message.event));
+          }
+        }
+      }
+      return {
+        opened,
+        closed,
+        error: new BbError("Failed", "The event connection closed.", 0, "platform"),
+      };
+    } catch (error) {
+      // Refused even with a new token from the shell: this sign-in is over.
+      if (error instanceof BbError && error.status === 401) signedOut = true;
+      return { opened, closed, error };
+    } finally {
+      current = undefined;
+      cut = undefined;
+      abort.abort();
+      void reader?.cancel().catch(() => undefined);
+    }
+  };
+
+  const loop = async () => {
+    running = true;
+    let failures = 0;
+    let first = true;
+    while (!signedOut && (subscriptions.size > 0 || waiting.length > 0)) {
+      setState(first ? "connecting" : "reconnecting");
+      first = false;
+      const { opened, closed, error } = await attempt();
+      if (closed) {
+        // Ask the shell, which shows sign-in if access is gone; if it cannot say, carry on.
+        try {
+          signedOut = (await newToken()) === undefined;
+        } catch {
+          // Unavailable: the next attempt finds out.
+        }
+      }
+      if (opened) failures = 0;
+      else {
+        // Whoever waited for this attempt is told; the loop carries on for the others.
+        const waiters = waiting;
+        waiting = [];
+        for (const waiter of waiters) waiter.reject(error);
+      }
+      if (signedOut || (subscriptions.size === 0 && waiting.length === 0)) break;
+      setState(opened || failures > 0 ? "reconnecting" : "connecting");
+      await new Promise<void>((done) => {
+        const timer = setTimeout(done, retryMs(failures++));
+        wake = () => {
+          clearTimeout(timer);
+          done();
+        };
+      });
+      wake = undefined;
+    }
+    running = false;
+    // Nothing left to connect for: nothing is pending.
+    setState(signedOut ? "signed-out" : "live");
+    const waiters = waiting;
+    waiting = [];
+    for (const waiter of waiters) waiter.reject(signedOutError());
+  };
+
+  /** The open connection's id, opening one if there is none. */
+  const connection = (): Promise<string> => {
+    if (current !== undefined) return Promise.resolve(current);
+    if (signedOut) return Promise.reject(signedOutError());
+    const opened = new Promise<string>((resolve, reject) => waiting.push({ resolve, reject }));
+    if (!running) void loop();
+    else wake?.();
+    return opened;
+  };
 
   return {
+    /** The person is signed out: no more attempts. */
+    end: () => {
+      signedOut = true;
+      cut?.();
+      wake?.();
+    },
     subscribe: async (
       address: string,
       handler: (event: unknown) => void,
-      onGone: (() => void) | undefined,
+      options: { onGone?: () => void; onRefused?: (error: BbError) => void },
     ) => {
-      const subscription: Subscription = { handler, onGone, position: undefined };
+      const subscription: Subscription = {
+        address,
+        handler,
+        onGone: options.onGone,
+        onRefused: options.onRefused,
+        position: undefined,
+        established: false,
+        held: undefined,
+      };
       subscriptions.set(address, subscription);
       try {
-        await add(await ensure(), address, subscription);
+        await add(await connection(), subscription);
       } catch (error) {
-        subscriptions.delete(address);
+        if (subscriptions.get(address) === subscription) subscriptions.delete(address);
         throw error;
       }
       return () => {
         if (subscriptions.get(address) !== subscription) return;
         subscriptions.delete(address);
-        void ensure().then((id) => post("unsubscribe", { connection: id, topic: address }));
+        if (current !== undefined) {
+          void post("unsubscribe", { connection: current, topic: address }).catch(() => undefined);
+        }
       };
     },
   };

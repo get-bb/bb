@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { helloApi } from "../../apps/hello/src/api.ts";
 import { loadApps } from "../src/apps.ts";
-import { checkSchema, validate } from "../src/schema.ts";
+import { checkSchema, refCycle, validate } from "../src/schema.ts";
 import {
   appsDir,
   cleanUp,
@@ -254,6 +254,42 @@ describe("the schema language", () => {
       expect(validate(schema, value, {})).toBe(message);
     });
   }
+
+  test("a $ref reached many ways costs once at load, and an input's checking has one budget", () => {
+    // Each level offers the next one twice: 2^24 ways down without the budget.
+    const defs: Record<string, unknown> = {};
+    for (let i = 0; i < 24; i++) {
+      defs[`a${i}`] =
+        i === 23
+          ? { type: "string", minLength: 5 }
+          : { oneOf: [{ $ref: `#/$defs/a${i + 1}` }, { $ref: `#/$defs/a${i + 1}` }] };
+    }
+    let started = performance.now();
+    expect(refCycle(defs)).toBeUndefined();
+    expect(performance.now() - started).toBeLessThan(100);
+    started = performance.now();
+    expect(validate({ $ref: "#/$defs/a0" }, "x", defs)).toBe(
+      "The input takes too much work to check.",
+    );
+    expect(performance.now() - started).toBeLessThan(500);
+    // An ordinary large input fits within it.
+    const items = {
+      type: "array",
+      items: {
+        oneOf: [
+          { type: "object", properties: { t: { const: "a" } }, required: ["t"] },
+          { type: "integer" },
+        ],
+      },
+    };
+    expect(
+      validate(
+        items,
+        Array.from({ length: 25_000 }, (_, i) => (i % 2 ? { t: "a" } : 1)),
+        {},
+      ),
+    ).toBeUndefined();
+  });
 
   test("anything outside the subset is refused", () => {
     expect(checkSchema(schema, "input", {})).toBeUndefined();

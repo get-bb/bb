@@ -6,6 +6,7 @@
  * - public address: `BB_NEXT_URL`, default `http://127.0.0.1:<port>`; the `iss` of every token
  * - more host names it answers to: `BB_NEXT_HOSTS`, comma-separated (a tailnet name, say)
  * - apps directory: `BB_NEXT_APPS`, default the `apps/` folder of this workspace
+ * - for tests only: `BB_NEXT_FRAME_TOKEN_SECONDS`, how long a frame token lives (default 300)
  */
 import { Context, Layer } from "effect";
 import { homedir } from "node:os";
@@ -25,6 +26,8 @@ export interface SettingsShape {
   readonly appsDir: string;
   /** The shell's built files (`shell/dist`). */
   readonly shellDir: string;
+  /** How long a frame token lives: five minutes, shorter only in tests. */
+  readonly frameTokenSeconds: number;
 }
 
 export class Settings extends Context.Service<Settings, SettingsShape>()("bb-next/Settings") {
@@ -41,6 +44,10 @@ export const readSettings = (
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error(`The port must be a number from 1 to 65535, not "${portText}".`);
   }
+  const tokenText = env["BB_NEXT_FRAME_TOKEN_SECONDS"];
+  if (tokenText && !(Number.isInteger(Number(tokenText)) && Number(tokenText) > 0)) {
+    throw new Error(`BB_NEXT_FRAME_TOKEN_SECONDS must be a whole number of seconds.`);
+  }
   const loopbackUrl = `http://127.0.0.1:${port}`;
   const publicUrl = parseUrl(env["BB_NEXT_URL"] || loopbackUrl);
   return {
@@ -55,6 +62,7 @@ export const readSettings = (
       .filter((name) => name !== ""),
     appsDir: env["BB_NEXT_APPS"] || fileURLToPath(new URL("../../apps", import.meta.url)),
     shellDir: fileURLToPath(new URL("../shell/dist", import.meta.url)),
+    frameTokenSeconds: Number(env["BB_NEXT_FRAME_TOKEN_SECONDS"] || 300),
   };
 };
 

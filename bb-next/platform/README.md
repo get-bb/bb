@@ -35,9 +35,15 @@ owner's account. After that, people join with an invitation link the owner makes
 - The platform answers only to the loopback names on its port, the public address's host and
   the names in `BB_NEXT_HOSTS` (say, a tailnet name behind `tailscale serve`). Anything else is
   refused, so a page on another name that resolves here gets nothing.
-- Bounds: 1,000 events or five minutes kept per topic address; a keep-alive every 10 seconds; a
-  connection with more than 512 KB unsent is closed; 100 subscriptions per connection; an event
-  at most 64 KB; 10 sign-in attempts a minute per address and email.
+- Bounds: 1,000 events, 4 MB or five minutes kept per topic address, quiet addresses forgotten
+  each minute; a keep-alive every 10 seconds; a connection with more than 512 KB unsent is
+  closed; 100 subscriptions per connection; 20 event connections and 100 raw connections per
+  sign-in; an event at most 64 KB; an operation call's body at most 256 KB, any other 64 KB;
+  every body in within 30 seconds (an ndjson publish: a line every 30 seconds); input checked in
+  at most 500,000 steps; 10 sign-in attempts a minute per address and email.
+- Nothing a request contains may stop the platform: the front door's handlers, and every
+  callback they leave, run inside one boundary (`shield` in `src/live/front.ts`) that logs and
+  ends that request.
 - The data directory (0700) holds `platform.sqlite` (people, sessions, invitations),
   `auth-secret`, `signing-key.json` (the Ed25519 key that signs tokens), the setup token's hash
   while there is no owner, and `apps/<app-id>/` for each backend's own data.

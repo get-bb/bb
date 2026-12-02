@@ -29,9 +29,6 @@ import {
   withCookies,
 } from "./common.ts";
 
-/** A frame token lives five minutes (docs/protocol/2-calls.md). */
-const frameTokenSeconds = 300;
-
 export const ShellRoutes = HttpRouter.use((router) =>
   Effect.gen(function* () {
     const auth = yield* Auth;
@@ -148,6 +145,8 @@ export const ShellRoutes = HttpRouter.use((router) =>
           return yield* notFound("There is no such app here.");
         }
         const workspace = members.workspace();
+        // Five minutes (docs/protocol/2-calls.md), unless a test says less.
+        const { frameTokenSeconds } = settings;
         const expiresAt = Math.floor(Date.now() / 1000) + frameTokenSeconds;
         const token = keys.sign({
           iss: settings.publicUrl,

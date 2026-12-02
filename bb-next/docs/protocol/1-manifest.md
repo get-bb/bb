@@ -129,6 +129,10 @@ Limits, so neither a schema nor an input can make the platform work without end:
   finite (`1e999` is `InvalidInput`), an `integer` must be a safe integer (at most 2^53 - 1 in
   size), and `minLength` and `maxLength` count characters (code points). `const` and `enum`
   compare values by structure, whatever the order of an object's keys.
+- Checking one input takes at most 500,000 steps (one value against one schema), counted across
+  every branch of every `oneOf` together; past that is `InvalidInput`. A `$ref` reached many ways
+  costs each time it is reached. An ordinary input of the largest size a call takes (page 2) is
+  far inside this.
 
 ## An API only grows
 

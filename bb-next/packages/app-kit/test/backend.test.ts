@@ -3,7 +3,8 @@ import { generateKeyPairSync, type KeyObject, sign } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { AppError, defineApi, mutation, query, s, serve } from "../src/index.ts";
+import { publishTimeoutMs } from "../src/backend.ts";
+import { AppError, defineApi, mutation, publish, query, s, serve, topic } from "../src/index.ts";
 
 const api = defineApi({
   name: "test.bb.kit",
@@ -54,7 +55,9 @@ const call = (op: string, caller: string | undefined, body: unknown = {}) =>
   });
 
 beforeAll(async () => {
-  jwks = createServer((_, response) => {
+  jwks = createServer((request, response) => {
+    // Also the platform for `publish`: it takes the request and never answers.
+    if (request.url === "/bb/publish") return;
     response.end(JSON.stringify({ keys: [{ ...publicKey.export({ format: "jwk" }), kid: "k1" }] }));
   });
   await new Promise<void>((resolve) => jwks.listen(portBase + 55, "127.0.0.1", resolve));
@@ -119,4 +122,21 @@ test("a declared error is 422, anything else 500, an unknown operation 404", asy
   expect(thrown.status).toBe(500);
   expect((await call("nope", token({ op: "test.bb.kit/nope" }))).status).toBe(404);
   expect((await fetch(`${base}/bb/health`)).status).toBe(200);
+});
+
+test("a publish the platform does not answer rejects after its time limit", async () => {
+  const api = defineApi({
+    name: "test.bb.kit",
+    permissions: { read: { title: "Read", grantedTo: "member" } },
+    operations: {},
+    topics: { counter: topic({ permission: "read", keyed: false, events: { n: s.object({}) } }) },
+  });
+  process.env["BB_PLATFORM_URL"] = `http://127.0.0.1:${portBase + 55}`;
+  process.env["BB_APP_TOKEN"] = "t";
+  const started = Date.now();
+  await expect(
+    publish(api, "counter", undefined, { type: "n" }, { timeoutMs: 300 }),
+  ).rejects.toThrow("Publishing on test.bb.kit/counter failed: no answer within 0.3 s");
+  expect(Date.now() - started).toBeLessThan(2000);
+  expect(publishTimeoutMs).toBe(10_000);
 });

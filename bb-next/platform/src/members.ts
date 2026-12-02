@@ -101,7 +101,7 @@ export class Members extends Context.Service<Members, MembersShape>()("bb-next/M
           // Uninterruptible: a client that goes away mid-request must not leave the account
           // standing with its sessions ended, or the other way round.
           return Effect.uninterruptible(
-            Effect.andThen(access.endEverything(member.id), auth.deleteUser(member.id)),
+            access.endEverything(member.id, auth.deleteUser(member.id)),
           );
         });
 

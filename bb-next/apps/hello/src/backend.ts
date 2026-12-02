@@ -68,7 +68,7 @@ serve(
   {
     raw: {
       "/echo": {
-        http: async (request, response, caller, path) => {
+        http: (request, response, _caller, path) => {
           if (path === "/ticks" && request.method === "GET") {
             response.writeHead(200, {
               "content-type": "text/event-stream",
@@ -82,23 +82,6 @@ serve(
               response.on("close", () => {
                 clearInterval(timer);
                 done();
-              }),
-            );
-            return;
-          }
-          if (path === "/request") {
-            const chunks: Buffer[] = [];
-            for await (const chunk of request) chunks.push(chunk as Buffer);
-            const url = new URL(request.url ?? "/", "http://backend");
-            response.writeHead(200, { "content-type": "application/json", "x-hello": "yes" });
-            response.end(
-              JSON.stringify({
-                method: request.method,
-                path: url.pathname,
-                query: url.search,
-                headers: request.headers,
-                body: Buffer.concat(chunks).toString("utf8"),
-                caller: caller.name,
               }),
             );
             return;

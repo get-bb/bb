@@ -8,7 +8,7 @@ import {
   type Person,
   type SignUp,
 } from "./api.ts";
-import { AppFrame } from "./AppFrame.tsx";
+import { AppFrame, tellFramesSignedOut } from "./AppFrame.tsx";
 
 const messageOf = (failure: unknown) =>
   failure instanceof Error ? failure.message : "Something went wrong.";
@@ -161,10 +161,14 @@ function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
-  const go = (path: string) => {
-    history.pushState(null, "", path);
+  // One navigation state for the whole shell: the rail, the frame's own navigate (push or
+  // replace) and back and forward all go through it, so a popstate is always seen as a change.
+  const navigate = useCallback((path: string, replace = false) => {
+    if (replace) history.replaceState(null, "", path);
+    else history.pushState(null, "", path);
     setLocation(path);
-  };
+  }, []);
+  const go = (path: string) => navigate(path);
 
   const shown = appInPath(location_);
   const app = shown === undefined ? undefined : apps.find((candidate) => candidate.id === shown.id);
@@ -179,7 +183,7 @@ function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
         <button
           type="button"
           className="quiet"
-          onClick={() => void api.signOut().finally(onSignedOut)}
+          onClick={() => void api.signOut().finally(() => tellFramesSignedOut().then(onSignedOut))}
         >
           Sign out
         </button>
@@ -215,7 +219,14 @@ function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
         ) : app === undefined ? (
           apps.length > 0 && <p>There is no app called {shown.id} here.</p>
         ) : (
-          <AppFrame key={app.id} app={app} me={me} path={shown.path} onSignedOut={onSignedOut} />
+          <AppFrame
+            key={app.id}
+            app={app}
+            me={me}
+            path={shown.path}
+            onNavigate={navigate}
+            onSignedOut={onSignedOut}
+          />
         )}
       </main>
     </div>

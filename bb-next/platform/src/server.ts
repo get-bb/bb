@@ -38,7 +38,9 @@ const NodeServer = Layer.unwrap(
     const front = yield* FrontDoor;
     return NodeHttpServer.layer(
       () => {
-        const server = createServer({ requestTimeout: 30_000, headersTimeout: 10_000 });
+        // Node's request timeout counts to the end of the body, which an ndjson publish may
+        // never reach; the front door sets the same 30 seconds on every other request.
+        const server = createServer({ requestTimeout: 0, headersTimeout: 10_000 });
         front.install(server);
         return server;
       },

@@ -19,6 +19,7 @@ import {
   portBase,
   raw,
   type Running,
+  startPlatform,
   waitUntil,
   withTwo,
 } from "./platform.ts";
@@ -383,6 +384,21 @@ describe("backends", () => {
     expect(platform.output()).toMatch(/\[hello\] exited/);
   });
 
+  test("a health answer that comes after the backend exited, and a health redirect, are not ready", async () => {
+    const other = await startPlatform({
+      apps: appsDir(...["late", "redirector"].map((name) => fixture("apps", name))),
+    });
+    await other.waitFor(
+      /\[late\] exited \(code 0\)[^]*\[late\] health asked[^]*\[late\] exited/,
+      15_000,
+    );
+    await other.waitFor(/\[redirector\] health asked[^]*\[redirector\] health asked/);
+    // Long enough for the late answers to have come.
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(other.output()).not.toMatch(/\[late\] ready/);
+    expect(other.output()).not.toMatch(/\[redirector\] ready/);
+  });
+
   test("a backend that keeps failing is started again, more slowly each time", async () => {
     await platform.waitFor(/\[down\] exited \(code 3\); starting it again in 1s/);
     await platform.waitFor(/\[down\] exited \(code 3\); starting it again in 2s/);
@@ -433,6 +449,31 @@ describe("what reaches a backend", () => {
     );
     expectRefused(big, 400, "InvalidInput");
     expect(big.body.error.message).toBe("`to` is too large a whole number.");
+  });
+});
+
+describe("body limits", () => {
+  test("an operation call takes up to 256 KB; subscribe, like the shell, 64 KB", async () => {
+    // 20,000 emoji: 80 KB as JSON, under 256 KB.
+    const emoji = await call(tokens["ada:hello"], "app.bb.hello", "whoami", {
+      text: "😀".repeat(20_000),
+    });
+    expect(emoji.status).toBe(200);
+    const padded = (size: number) => JSON.stringify({ pad: "x".repeat(size - 10) });
+    expect(Buffer.byteLength(padded(256 * 1024))).toBe(256 * 1024);
+    const under = await call(tokens["ada:hello"], "app.bb.hello", "whoami", padded(256 * 1024));
+    expect(under.status).toBe(200);
+    const over = await call(tokens["ada:hello"], "app.bb.hello", "whoami", padded(256 * 1024 + 1));
+    expectRefused(over, 400, "InvalidInput");
+    expect(over.body.error.message).toMatch(/256 KB/);
+    const subscribe = await frameCall(
+      platform.url,
+      tokens["ada:hello"],
+      `/api/w/${ws}/subscribe`,
+      padded(64 * 1024 + 1),
+    );
+    expectRefused(subscribe, 400, "InvalidInput");
+    expect(subscribe.body.error.message).toMatch(/64 KB/);
   });
 });
 

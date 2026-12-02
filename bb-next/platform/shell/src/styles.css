@@ -121,3 +121,57 @@ input {
 .invite input {
   flex: 1;
 }
+
+/* A phone: the rail becomes a row across the top, so an app keeps the whole width. */
+@media (max-width: 700px) {
+  .shell {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto 1fr;
+  }
+  .rail {
+    flex-direction: row;
+    overflow-x: auto;
+    padding: 6px 8px;
+    border-right: 0;
+    border-bottom: 1px solid #eee;
+  }
+  .rail a {
+    white-space: nowrap;
+  }
+}
+
+/* Dark, when the system is. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color: #e8e8e8;
+    background: #161616;
+    color-scheme: dark;
+  }
+  button {
+    border-color: #e8e8e8;
+    background: #e8e8e8;
+    color: #161616;
+  }
+  button.quiet,
+  input {
+    border-color: #444;
+  }
+  input {
+    background: #202020;
+    color: inherit;
+  }
+  .muted {
+    color: #999;
+  }
+  .error {
+    color: #ff7a7a;
+  }
+  .rail,
+  .shell header,
+  .members li {
+    border-color: #2a2a2a;
+  }
+  .rail a[aria-current="page"] {
+    background: #2a2a2a;
+  }
+}

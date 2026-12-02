@@ -7,7 +7,7 @@
  *   percent-escape of a character that needs none (`%73hell` for `shell`). With the router
  *   matching case-sensitively and without decoding (server.ts), a path that passes here means
  *   one thing to every check and every route.
- * - Bodies are limited to 64 KB.
+ * - Bodies are limited to 64 KB; an operation call reads its own up to 256 KB (common.ts).
  *
  * Checks that belong to a group of routes (the Origin check of the shell's routes, the
  * loopback-only `/bb/publish`) are attached to those routes, never decided here from a prefix.
@@ -16,7 +16,7 @@ import { ByteSize, Effect } from "effect";
 import { HttpIncomingMessage, HttpRouter, HttpServerRequest } from "effect/http";
 import { forbidden, invalidInput } from "../errors.ts";
 import { originFor, Settings } from "../settings.ts";
-import { header, refusal } from "./common.ts";
+import { header, maxBodyKb, refusal } from "./common.ts";
 
 /** A percent-escape of a letter, digit, `-`, `.`, `_` or `~`, which never need one. */
 const needlessEscape = /%(2[DdEe]|3[0-9]|4[1-9A-Fa-f]|5[0-9Aa]|5[Ff]|6[1-9A-Fa-f]|7[0-9Aa]|7[Ee])/;
@@ -48,7 +48,7 @@ export const Guard = HttpRouter.middleware(
         return yield* Effect.provideService(
           httpEffect,
           HttpIncomingMessage.MaxBodySize,
-          ByteSize.kibibytes(64),
+          ByteSize.kibibytes(maxBodyKb),
         );
       });
   }),

@@ -20,6 +20,8 @@ export const helloApp = fileURLToPath(new URL("../../apps/hello", import.meta.ur
  * run their tests at once on different bases.
  */
 export const portBase = Number(process.env["BB_NEXT_TEST_PORT"] ?? 20900);
+/** The block kept for the one test that stops a platform and starts it again on its port. */
+export const restartPort = portBase + 48;
 
 const temporary: string[] = [];
 const running: Running[] = [];
@@ -64,6 +66,8 @@ export interface StartOptions {
   readonly env?: Record<string, string>;
   /** How many ports to try (default 20). */
   readonly attempts?: number;
+  /** Start on this port (again and again, until it is free), not on one picked at random. */
+  readonly port?: number;
 }
 
 /** Starts the platform; tries other ports while the one it picked is taken. */
@@ -72,10 +76,14 @@ export async function startPlatform(options: StartOptions = {}): Promise<Running
   const apps = options.apps ?? appsDir();
   let lastOutput = "";
   for (let attempt = 0; attempt < (options.attempts ?? 20); attempt++) {
-    // Ports come in blocks of six (base, base + 6, ... base + 48): the platform takes the first and
+    // Ports come in blocks of six (base, base + 6, ... base + 42): the platform takes the first and
     // its backends the ones above, so two platforms running at once do not take each other's.
-    // base + 54 to base + 59 are left for the tests' own listeners.
-    const port = portBase + 6 * Math.floor(Math.random() * 9);
+    // base + 48 is kept for a platform that must come back on its own port (`restartPort`), and
+    // base + 54 to base + 59 for the tests' own listeners.
+    const port = options.port ?? portBase + 6 * Math.floor(Math.random() * 8);
+    if (options.port !== undefined && attempt > 0) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
     const child = spawn(process.execPath, [main, "--port", String(port)], {
       env: { ...process.env, BB_NEXT_DATA: dataDir, BB_NEXT_APPS: apps, ...options.env },
       stdio: ["ignore", "pipe", "pipe"],

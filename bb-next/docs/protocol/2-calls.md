@@ -49,10 +49,16 @@ The platform does these checks in order and stops at the first that fails:
    `Forbidden`.
 5. The member has the operation's permission bundle. Otherwise `Forbidden`.
 6. The body is JSON and fits the operation's `input` schema. Otherwise `InvalidInput`, with a
-   message that names the first field that does not fit.
+   message that names the first field that does not fit. The body of an operation call may be
+   up to 256 KB; every other body the platform reads (the shell's routes, `subscribe`) up to
+   64 KB. Larger is `InvalidInput`.
 7. The backend is running. Otherwise `BackendUnavailable`.
 
 Then it forwards (hop 2) and passes the answer back unchanged.
+
+Every request's body must have arrived 30 seconds after its headers, or the connection is closed
+with `408`. The one exception is an ndjson publish (page 3), which has an idle limit instead.
+A request with `Expect: 100-continue` gets its `100 Continue` only once these checks pass.
 
 ## Answers
 
@@ -88,7 +94,7 @@ The platform starts each backend with this environment:
 | `BB_PLATFORM_URL` | The platform's address, as the backend should reach it |
 | `BB_JWKS_URL` | Where the platform's public keys are |
 | `BB_DATA_DIR` | A directory of the app's own that survives restarts |
-| `BB_APP_TOKEN` | A secret for this start of this backend. It proves which app is calling when the backend calls the platform, which in this slice is only to publish (page 3). |
+| `BB_APP_TOKEN` | A secret for this start of this backend. It proves which app is calling when the backend calls the platform, which in this slice is only to publish (page 3). It is in the backend's environment, so every process the backend starts sees it too. |
 
 The backend is ready when `GET /bb/health` answers `200`. The platform restarts a backend that
 exits, waiting longer after each quick failure.

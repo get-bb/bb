@@ -58,8 +58,7 @@ export const helloApi = defineApi({
     }),
   },
   raw: {
-    // A WebSocket that echoes, GET /echo/ticks (a server-sent event a second), and
-    // /echo/request (answers what it received).
+    // A WebSocket that echoes, and GET /echo/ticks (a server-sent event a second).
     "/echo": { permission: "read", visibility: "private" },
   },
 });

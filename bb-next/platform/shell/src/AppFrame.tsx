@@ -14,15 +14,28 @@ import { api, CallFailed, type AppInfo, type Me } from "./api.ts";
 
 const sandbox = "allow-scripts allow-forms allow-popups allow-downloads";
 
+/** How long the shell waits for a frame to say it has seen `signed-out` before replacing it. */
+const signedOutWaitMs = 1000;
+
+/** Each open frame's way of being told the person is signed out. */
+const frames = new Set<() => Promise<void>>();
+
+/** Tells every open frame the person is signed out, and waits (a second at most) until each has seen it. */
+export const tellFramesSignedOut = () =>
+  Promise.all([...frames].map((tell) => tell())).then(() => undefined);
+
 export function AppFrame({
   app,
   me,
   path,
+  onNavigate,
   onSignedOut,
 }: {
   app: AppInfo;
   me: Me;
   path: string;
+  /** Changes the shell's address (pushing, or replacing), as the shell's own navigation does. */
+  onNavigate: (address: string, replace?: boolean) => void;
   onSignedOut: () => void;
 }) {
   // Each build of the frame: where it starts, and a number that makes React make a new one.
@@ -31,26 +44,49 @@ export function AppFrame({
   const port = useRef<MessagePort | undefined>(undefined);
   const lastPath = useRef(path);
   const loads = useRef(0);
+  /** Called when the frame says it has seen `signed-out`. */
+  const seen = useRef<(() => void) | undefined>(undefined);
+
+  /** Tells the frame first, so the app knows before the shell replaces it. */
+  const tellSignedOut = useCallback(async () => {
+    const to = port.current;
+    if (to === undefined) return;
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, signedOutWaitMs);
+      seen.current = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      to.postMessage({ bb: 1, type: "signed-out" });
+    });
+  }, []);
+
+  useEffect(() => {
+    frames.add(tellSignedOut);
+    return () => void frames.delete(tellSignedOut);
+  }, [tellSignedOut]);
 
   const rebuild = useCallback(() => {
     port.current?.close();
     port.current = undefined;
     loads.current = 0;
     lastPath.current = "/";
-    history.replaceState(null, "", `/a/${app.id}/`);
+    onNavigate(`/a/${app.id}/`, true);
     setBuild((current) => ({ n: current.n + 1, path: "/" }));
-  }, [app.id]);
+  }, [app.id, onNavigate]);
 
   useEffect(() => {
+    /** A token, or why there is none: signed out, or the platform could not be reached. */
     const token = async () => {
       try {
         return await api.frameToken(app.id);
       } catch (failure) {
         if (failure instanceof CallFailed && failure.status === 401) {
-          port.current?.postMessage({ bb: 1, type: "signed-out" });
+          await tellSignedOut();
           onSignedOut();
+          return "signed-out" as const;
         }
-        return undefined;
+        return "unavailable" as const;
       }
     };
 
@@ -58,25 +94,25 @@ export function AppFrame({
       const message = event.data;
       const to = event.target as MessagePort;
       if (typeof message !== "object" || message === null || message.bb !== 1) return;
-      if (message.type === "token") {
+      if (message.type === "signed-out-seen") {
+        seen.current?.();
+      } else if (message.type === "token") {
+        // Always answered, so that a frame never waits for good: a token, signed-out (sent
+        // above), or unavailable (the platform is down or restarting; ask again later).
         const issued = await token();
-        if (issued !== undefined && to === port.current) {
-          to.postMessage({
-            bb: 1,
-            type: "token",
-            token: issued.token,
-            expiresAt: issued.expiresAt,
-          });
-        }
+        if (to !== port.current || issued === "signed-out") return;
+        to.postMessage(
+          issued === "unavailable"
+            ? { bb: 1, type: "token-unavailable" }
+            : { bb: 1, type: "token", token: issued.token, expiresAt: issued.expiresAt },
+        );
       } else if (
         message.type === "navigate" &&
         typeof message.path === "string" &&
         message.path.startsWith("/")
       ) {
         lastPath.current = message.path;
-        const address = `/a/${app.id}${message.path}`;
-        if (message.replace === true) history.replaceState(null, "", address);
-        else history.pushState(null, "", address);
+        onNavigate(`/a/${app.id}${message.path}`, message.replace === true);
       } else if (message.type === "title" && typeof message.title === "string") {
         document.title = message.title;
       }
@@ -92,7 +128,7 @@ export function AppFrame({
       port.current = given;
       given.onmessage = onPortMessage;
       const issued = await token();
-      if (issued === undefined || port.current !== given) return;
+      if (typeof issued === "string" || port.current !== given) return;
       given.postMessage({
         bb: 1,
         type: "init",
@@ -107,7 +143,7 @@ export function AppFrame({
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [app, me, onSignedOut, rebuild, build]);
+  }, [app, me, onNavigate, onSignedOut, rebuild, build, tellSignedOut]);
 
   // Back and forward within the app: tell the frame.
   useEffect(() => {

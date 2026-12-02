@@ -82,30 +82,49 @@ const callerOf = (claims: Record<string, unknown>): Caller => ({
   via: String(claims["via"]),
 });
 
+/** How long `publish` waits for the platform's answer unless told otherwise. */
+export const publishTimeoutMs = 10_000;
+
 /**
  * Publishes an event on one of the API's topics, through the platform
  * (`POST <BB_PLATFORM_URL>/bb/publish` with `BB_APP_TOKEN`). `key` is for a keyed topic only.
- * Answers the event's position.
+ * Answers the event's position. Rejects if the platform refuses it or has not answered within
+ * `timeoutMs` (10 seconds unless given), so one stuck publish cannot hold up the ones after it.
  */
 export const publish = async <A extends Api, T extends TopicName<A>>(
   api: A,
   topic: T,
   key: string | undefined,
   event: EventOf<A, T>,
+  options: { readonly timeoutMs?: number } = {},
 ): Promise<string> => {
-  const response = await fetch(`${env("BB_PLATFORM_URL")}/bb/publish`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${env("BB_APP_TOKEN")}`, "content-type": "application/json" },
-    body: JSON.stringify({ topic, ...(key === undefined ? {} : { key }), event }),
-  });
-  const body = (await response.json().catch(() => ({}))) as {
-    position?: string;
-    error?: { message?: string };
-  };
-  if (!response.ok || body.position === undefined) {
-    throw new Error(
-      `Publishing on ${api.name}/${topic} failed: ${body.error?.message ?? response.status}`,
+  const timeoutMs = options.timeoutMs ?? publishTimeoutMs;
+  const signal = AbortSignal.timeout(timeoutMs);
+  const failed = (why: string | number) =>
+    new Error(`Publishing on ${api.name}/${topic} failed: ${why}`);
+  let response: Response;
+  let body: { position?: string; error?: { message?: string } };
+  try {
+    response = await fetch(`${env("BB_PLATFORM_URL")}/bb/publish`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${env("BB_APP_TOKEN")}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ topic, ...(key === undefined ? {} : { key }), event }),
+      signal,
+    });
+    body = (await response.json().catch((error: unknown) => {
+      if (signal.aborted) throw error;
+      return {};
+    })) as typeof body;
+  } catch (error) {
+    throw failed(
+      signal.aborted ? `no answer within ${timeoutMs / 1000} s` : (error as Error).message,
     );
+  }
+  if (!response.ok || body.position === undefined) {
+    throw failed(body.error?.message ?? response.status);
   }
   return body.position;
 };

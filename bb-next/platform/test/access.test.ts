@@ -3,10 +3,10 @@
  * sessions by itself (deleting the account would end them anyway, so a test of removal alone
  * cannot tell whether it did anything), and removal must go through it.
  */
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Fiber, Layer } from "effect";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { Access } from "../src/access.ts";
 import { Apps } from "../src/apps.ts";
 import { Auth } from "../src/auth.ts";
@@ -81,8 +81,14 @@ test("endEverything ends the member's sessions by itself, and leaves the account
 test("removing a member goes through endEverything", async () => {
   const ended: string[] = [];
   const recording = Layer.succeed(Access)({
-    endEverything: (userId) => Effect.sync(() => void ended.push(userId)),
+    endEverything: (userId, alsoThen = Effect.void) =>
+      Effect.andThen(
+        Effect.sync(() => void ended.push(userId)),
+        alsoThen,
+      ),
     track: () => () => undefined,
+    count: () => 0,
+    revoking: () => false,
     endSession: () => Effect.void,
     closeAll: () => undefined,
   });
@@ -107,4 +113,102 @@ test("removing a member goes through endEverything", async () => {
       Effect.scoped,
     ),
   );
+});
+
+test("removal ends the sessions first and closes after, so what opens meanwhile is closed too", async () => {
+  const steps: string[] = [];
+  const slowAuth = Layer.succeed(Auth)({
+    handler: async () => new Response(null),
+    session: () => Effect.succeed({ signedIn: undefined, setCookies: [] }),
+    // Ending sessions takes a while: something opens in the meantime.
+    endSessions: () =>
+      Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, 50))).pipe(
+        Effect.tap(() => Effect.sync(() => steps.push("sessions ended"))),
+      ),
+    deleteUser: () => Effect.sync(() => void steps.push("account deleted")),
+    setupLink: undefined,
+  });
+  const noDb = Layer.succeed(Db)({
+    file: "",
+    all: () => [],
+    get: () => undefined,
+    run: () => 0,
+    exec: () => undefined,
+  });
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const access = yield* Access;
+      const auth = yield* Auth;
+      const early = { memberId: "mem_b", sessionId: "s1", kind: "raw" as const, closed: false };
+      access.track({ ...early, close: () => void (early.closed = true) });
+      const removal = Effect.runFork(access.endEverything("mem_b", auth.deleteUser("mem_b")));
+      yield* Effect.sleep("10 millis");
+      // Opened while the sessions are being ended: its own check after registering fails...
+      expect(access.revoking("mem_b")).toBe(true);
+      let lateClosed = false;
+      access.track({
+        memberId: "mem_b",
+        sessionId: "s1",
+        kind: "events",
+        close: () => void (lateClosed = true),
+      });
+      // ...and even had it passed, it is registered before the close that comes last.
+      yield* Effect.promise(() => Effect.runPromise(Fiber.join(removal)));
+      steps.push(`closed ${early.closed} ${lateClosed}`);
+      expect(steps).toEqual(["sessions ended", "account deleted", "closed true true"]);
+      expect(access.revoking("mem_b")).toBe(false);
+      expect(access.count("s1", "events")).toBe(0);
+    }).pipe(
+      Effect.provide(Access.layer.pipe(Layer.provideMerge(Layer.mergeAll(slowAuth, noDb)))),
+      Effect.scoped,
+    ),
+  );
+});
+
+test("the sweep asks once per sign-in, however much it has open, and closes what has ended", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+  try {
+    const asked: string[] = [];
+    const db = Layer.succeed(Db)({
+      file: "",
+      all: () => [],
+      // Session s1 is alive; s2 has ended.
+      get: <Row>(_sql: string, ...params: ReadonlyArray<unknown>) => {
+        asked.push(String(params[0]));
+        return (params[0] === "s1" ? { expiresAt: Date.now() + 60_000 } : undefined) as Row;
+      },
+      run: () => 0,
+      exec: () => undefined,
+    });
+    const auth = Layer.succeed(Auth)({
+      handler: async () => new Response(null),
+      session: () => Effect.succeed({ signedIn: undefined, setCookies: [] }),
+      endSessions: () => Effect.void,
+      deleteUser: () => Effect.void,
+      setupLink: undefined,
+    });
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const access = yield* Access;
+        let closed = 0;
+        for (let i = 0; i < 200; i++) {
+          access.track({
+            memberId: "m",
+            sessionId: i % 2 === 0 ? "s1" : "s2",
+            kind: "raw",
+            close: () => void closed++,
+          });
+        }
+        vi.advanceTimersByTime(5000);
+        expect(asked.sort()).toEqual(["s1", "s2"]);
+        expect(closed).toBe(100);
+        expect(access.count("s1", "raw")).toBe(100);
+      }).pipe(
+        Effect.provide(Access.layer.pipe(Layer.provideMerge(Layer.mergeAll(auth, db)))),
+        Effect.scoped,
+      ),
+    );
+  } finally {
+    vi.useRealTimers();
+  }
 });

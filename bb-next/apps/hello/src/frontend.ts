@@ -1,7 +1,8 @@
 /**
  * Hello's frontend: the greeting and who you are, a form to change the greeting, a counter that
- * changes live, a page with the echo socket and the ticks of the raw route `/echo`, and what the
- * sandbox did. Routes `/`, `/live` and `/sandbox`, kept in memory and told to the shell.
+ * changes live, a page with the echo socket and the ticks of the raw route `/echo`, what the
+ * sandbox did, and the state of the frame's connection. Routes `/`, `/live` and `/sandbox`, kept
+ * in memory and told to the shell.
  */
 import { BbError, connect } from "@bb-next/app-kit/frontend";
 import type { HelloApi } from "./api.ts";
@@ -9,6 +10,12 @@ import type { HelloApi } from "./api.ts";
 const bb = await connect();
 const hello = bb.api<HelloApi>("app.bb.hello");
 const page = document.getElementById("page")!;
+
+// The frame's link to the platform, shown beside the links (and logged, for the tests).
+bb.onState((state) => {
+  document.getElementById("connection")!.textContent = state === "live" ? "" : `(${state})`;
+  console.log(`hello: connection ${state}`);
+});
 
 const element = (tag: string, text = "", attributes: Record<string, string> = {}) => {
   const node = document.createElement(tag);
@@ -43,7 +50,13 @@ const showGreeting = async () => {
     latest = value;
     count.textContent = String(value);
   };
-  leave.push(await hello.subscribe("counter", undefined, (event) => showCount(event.value)));
+  leave.push(
+    await hello.subscribe("counter", undefined, (event) => showCount(event.value), {
+      // Events were missed (the platform restarted, or this frame was away too long): read the
+      // count again. The subscription is already back, so nothing after this read is missed.
+      onGone: () => void hello.call("count", {}).then((current) => showCount(current.value)),
+    }),
+  );
   const [{ greeting }, me, current] = await Promise.all([
     hello.call("greeting", {}),
     hello.call("whoami", {}),

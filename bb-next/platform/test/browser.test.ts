@@ -3,6 +3,7 @@
  * WebKit (WebKit on Linux is Playwright's WebKit, Safari's engine, not Safari).
  */
 import { createServer } from "node:http";
+import { createServer as createNetServer } from "node:net";
 import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { engines, launch } from "./browsers.ts";
@@ -12,6 +13,7 @@ import {
   fixture,
   helloApp,
   portBase,
+  restartPort,
   type Running,
   startPlatform,
 } from "./platform.ts";
@@ -130,12 +132,126 @@ for (const engine of engines) {
       await adaFrame.getByText(/Ticks: [2-9]/).waitFor();
     });
 
+    test("after the platform restarts (stopped, then killed), open frames carry on without a reload", async () => {
+      // A platform of its own, whose frame tokens live five seconds, so every call after the
+      // restart is made with a token the frame had to get again.
+      const env = { BB_NEXT_FRAME_TOKEN_SECONDS: "5" };
+      const apps = appsDir(helloApp);
+      let own = await startPlatform({ apps, env, port: restartPort });
+      const { dataDir, port } = own;
+      await own.waitFor(/\[hello\] ready/);
+      const owner = await (await browser.newContext()).newPage();
+      await owner.goto(`${own.url}/setup/${own.setupToken}`);
+      await fillAndSubmit(owner, "Ada", "ada@example.com");
+      await owner.getByText("Ada (owner)").waitFor();
+      await rail(owner, "Members").click();
+      await owner.getByRole("button", { name: "Create an invitation link" }).click();
+      const link = await owner.getByLabel("Invitation link").inputValue();
+      const member = await (await browser.newContext()).newPage();
+      await member.goto(link);
+      await fillAndSubmit(member, "Bea", "bea@example.com");
+      await member.getByText("Bea (member)").waitFor();
+      await rail(owner, "Hello").click();
+      await rail(member, "Hello").click();
+      const ownerFrame = owner.frameLocator("iframe.app-frame");
+      const memberFrame = member.frameLocator("iframe.app-frame");
+      await ownerFrame.locator("#count").waitFor();
+      await memberFrame.locator("#count").waitFor();
+      const count = async () => Number(await memberFrame.locator("#count").textContent());
+
+      // The next browser's run of this test needs the port.
+      try {
+        for (const signal of ["SIGTERM", "SIGKILL"] as const) {
+          await own.stop(signal);
+          // While it is down, the port is held by a listener that drops every connection, so
+          // that no other test's backend, looking for a free port, takes it meanwhile.
+          const down = createNetServer((socket) => socket.destroy());
+          await new Promise<void>((resolve) => down.listen(port, "127.0.0.1", resolve));
+          await new Promise((resolve) => setTimeout(resolve, 3000));
+          await new Promise((resolve) => down.close(resolve));
+          own = await startPlatform({ apps, env, dataDir, port });
+          await own.waitFor(/\[hello\] ready/);
+          // An increment by one shows on the other's page, twice: the second can only come as
+          // an event on the new connection.
+          for (let i = 0; i < 2; i++) {
+            const before = await count();
+            await ownerFrame.getByRole("button", { name: "Add one" }).click();
+            await expect
+              .poll(count, { timeout: 30_000, message: `${signal}, increment ${i + 1}` })
+              .toBe(before + 1);
+          }
+          expect(await ownerFrame.getByRole("alert").textContent()).toBe("");
+        }
+      } finally {
+        await own.stop();
+      }
+      await owner.context().close();
+      await member.context().close();
+    }, 120_000);
+
+    test("back and forward follow the frame's own navigation, with no reload", async () => {
+      const tab = await ada.context().newPage();
+      await tab.goto(`${platform.url}/a/hello/`);
+      const frame = tab.frameLocator("iframe.app-frame");
+      await frame.locator("#greeting").waitFor();
+      await frame.getByRole("link", { name: "Live" }).click();
+      await expect.poll(() => new URL(tab.url()).pathname).toBe("/a/hello/live");
+      await frame.getByText(/Ticks:/).waitFor();
+      // The first Back: to where the shell itself last went.
+      await tab.goBack();
+      await expect.poll(() => new URL(tab.url()).pathname).toBe("/a/hello/");
+      await frame.locator("#greeting").waitFor();
+      await tab.goForward();
+      await expect.poll(() => new URL(tab.url()).pathname).toBe("/a/hello/live");
+      await frame.getByText(/Ticks:/).waitFor();
+      await frame.getByRole("link", { name: "Sandbox" }).click();
+      await expect.poll(() => new URL(tab.url()).pathname).toBe("/a/hello/sandbox");
+      await frame.getByText("Origin: null").waitFor();
+      await tab.goBack();
+      await expect.poll(() => new URL(tab.url()).pathname).toBe("/a/hello/live");
+      await frame.getByText(/Ticks:/).waitFor();
+      await tab.goBack();
+      await expect.poll(() => new URL(tab.url()).pathname).toBe("/a/hello/");
+      await frame.locator("#greeting").waitFor();
+      await tab.goForward();
+      await expect.poll(() => new URL(tab.url()).pathname).toBe("/a/hello/live");
+      await frame.getByText(/Ticks:/).waitFor();
+      await tab.close();
+    });
+
+    test("the shell at phone width puts its rail across the top, and follows a dark system", async () => {
+      const page = await (
+        await browser.newContext({ viewport: { width: 390, height: 800 }, colorScheme: "dark" })
+      ).newPage();
+      await page.goto(`${platform.url}/`);
+      // Signed out: the sign-in page is dark too.
+      await page.getByRole("heading", { name: "Sign in" }).waitFor();
+      const background = await page.evaluate(
+        () => getComputedStyle(document.documentElement).backgroundColor,
+      );
+      expect(background).toBe("rgb(22, 22, 22)");
+      await page.getByLabel("Email").fill("ada@example.com");
+      await page.getByLabel("Password").fill("correct horse");
+      await page.getByRole("button", { name: "Sign in" }).click();
+      const rail = page.getByRole("navigation", { name: "Apps" });
+      await rail.waitFor();
+      const box = (await rail.boundingBox())!;
+      const main = (await page.locator(".shell main").boundingBox())!;
+      expect(box.width).toBeGreaterThan(380);
+      expect(main.y).toBeGreaterThanOrEqual(box.y + box.height - 1);
+      expect(main.width).toBeGreaterThan(380);
+      await page.context().close();
+    });
+
     test("removing a member signs their page out", async () => {
-      // Bea has hello open, with its event connection.
+      // Bea has hello open, with its event connection; the frame is told before it goes.
+      const said: string[] = [];
+      bea.on("console", (message) => said.push(message.text()));
       await bea.frameLocator("iframe.app-frame").locator("#count").waitFor();
       await rail(ada, "Members").click();
       await ada.getByRole("button", { name: "Remove Bea" }).click();
       await bea.getByRole("heading", { name: "Sign in" }).waitFor({ timeout: 5000 });
+      expect(said).toContain("hello: connection signed-out");
     });
 
     test("a frame cannot be taken to another site", async () => {
