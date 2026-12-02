@@ -5752,6 +5752,124 @@ describe("acp bridge: work the agent starts on its own", () => {
     }
   });
 
+  it("surfaces external user_message_chunk when no bb prompt is active and suppresses echoed user_message_chunk during a bb turn", async () => {
+    const { providerThreadId } = await startThread();
+    const providerUserMessages = () =>
+      threadEventsOfType("item/completed")
+        .map(
+          (event) =>
+            event.item as
+              | {
+                  type?: string;
+                  content?: Array<{ type?: string; text?: string }>;
+                }
+              | undefined,
+        )
+        .filter((item) => item?.type === "userMessage")
+        .map((item) =>
+          (item?.content ?? [])
+            .map((part) => (part.type === "text" ? (part.text ?? "") : ""))
+            .join(""),
+        );
+
+    await runPromptedTurn(providerThreadId, "echo-user-message");
+    expect(providerUserMessages()).toEqual([]);
+    expect(agentMessageTexts()).toEqual(["echo reply"]);
+    expect(threadEventsOfType("provider/unhandled")).toEqual([]);
+
+    vi.useFakeTimers({ toFake: [...FAKED_TIMERS] });
+    try {
+      await runPromptedTurn(providerThreadId, "then-external-user-message");
+      await waitForTurnStartedCount(3);
+      await waitFor(
+        () =>
+          agentMessageTexts().includes("reply to other client")
+            ? true
+            : undefined,
+        "external user message reply",
+      );
+      await vi.advanceTimersByTimeAsync(5_000);
+      await waitFor(
+        () => (turnStatuses().length === 3 ? true : undefined),
+        "external user turn completion",
+      );
+
+      expect(providerUserMessages()).toEqual(["From another client"]);
+      expect(agentMessageTexts()).toEqual([
+        "echo reply",
+        "prompted reply",
+        "reply to other client",
+      ]);
+      expect(threadEventsOfType("provider/unhandled")).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("drops session/load replayed user_message_chunk and surfaces live external user_message_chunk after resume", async () => {
+    const first = await startThread({
+      envVars: {
+        FAKE_ACP_LOAD_SESSION: "1",
+      },
+    });
+    await stopThread(first.providerThreadId);
+
+    vi.useFakeTimers({ toFake: [...FAKED_TIMERS] });
+    try {
+      const resumeId = sendRequest("thread/resume", {
+        threadId: first.bbThreadId,
+        cwd: workspaceDir,
+        instructionMode: "append",
+        options: executionOptions({
+          providerOptions: {
+            acpLaunchSpec: acpLaunchSpec({
+              envVars: {
+                FAKE_ACP_LOAD_SESSION: "1",
+                FAKE_ACP_REPLAY_ON_LOAD: "1",
+                FAKE_ACP_EXTERNAL_USER_AFTER_LOAD: "1",
+              },
+            }),
+          },
+        }),
+        providerThreadId: first.providerThreadId,
+      });
+      await waitForResponse(resumeId);
+      await waitForTurnStartedCount(1);
+      await waitFor(
+        () =>
+          agentMessageTexts().includes("external reply") ? true : undefined,
+        "post-load external reply",
+      );
+      await vi.advanceTimersByTimeAsync(5_000);
+      await waitFor(
+        () => (turnStatuses().length === 1 ? true : undefined),
+        "post-load external turn completion",
+      );
+
+      const providerUserMessages = threadEventsOfType("item/completed")
+        .map(
+          (event) =>
+            event.item as
+              | {
+                  type?: string;
+                  content?: Array<{ type?: string; text?: string }>;
+                }
+              | undefined,
+        )
+        .filter((item) => item?.type === "userMessage")
+        .map((item) =>
+          (item?.content ?? [])
+            .map((part) => (part.type === "text" ? (part.text ?? "") : ""))
+            .join(""),
+        );
+      expect(providerUserMessages).toEqual(["From web chat"]);
+      expect(agentMessageTexts()).toEqual(["external reply"]);
+      expect(threadEventsOfType("provider/unhandled")).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("opens a turn for a compaction the agent starts on its own and keeps it open until the compaction ends", async () => {
     const { providerThreadId } = await startThread();
     vi.useFakeTimers({ toFake: [...FAKED_TIMERS] });

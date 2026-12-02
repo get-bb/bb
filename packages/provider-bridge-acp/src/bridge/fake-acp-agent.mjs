@@ -174,6 +174,9 @@ const forkIdOnly = process.env.FAKE_ACP_FORK_ID_ONLY === "1";
 const resumeIdOnly = process.env.FAKE_ACP_RESUME_ID_ONLY === "1";
 let forkSerial = 0;
 const usageOnLoad = process.env.FAKE_ACP_USAGE_ON_LOAD === "1";
+const replayUserMessageOnLoad = process.env.FAKE_ACP_REPLAY_ON_LOAD === "1";
+const externalUserMessageAfterLoad =
+  process.env.FAKE_ACP_EXTERNAL_USER_AFTER_LOAD === "1";
 const usageSessionId = process.env.FAKE_ACP_USAGE_SESSION_ID;
 const modelConfig = process.env.FAKE_ACP_MODEL_CONFIG === "1";
 const modelsField = process.env.FAKE_ACP_MODELS_FIELD === "1";
@@ -946,6 +949,25 @@ async function handlePrompt(message) {
       });
       notifyUpdate(messageChunk(" unprompted two"));
     }, UNPROMPTED_DELAY_MS);
+  } else if (text.includes("echo-user-message")) {
+    notifyUpdate({
+      sessionUpdate: "user_message_chunk",
+      content: { type: "text", text: "echoed user prompt" },
+    });
+    notifyUpdate(messageChunk("echo reply"));
+  } else if (text.includes("then-external-user-message")) {
+    notifyUpdate(messageChunk("prompted reply"));
+    setTimeout(() => {
+      notifyUpdate({
+        sessionUpdate: "user_message_chunk",
+        content: { type: "text", text: "From " },
+      });
+      notifyUpdate({
+        sessionUpdate: "user_message_chunk",
+        content: { type: "text", text: "another client" },
+      });
+      notifyUpdate(messageChunk("reply to other client"));
+    }, UNPROMPTED_DELAY_MS);
   } else if (text.includes("then-unprompted-permission")) {
     notifyUpdate(messageChunk("prompted reply"));
     setTimeout(() => {
@@ -1357,6 +1379,19 @@ async function handleMessage(message) {
             usageSessionId ?? message.params?.sessionId,
           );
         }
+        if (replayUserMessageOnLoad) {
+          notifyUpdate(
+            {
+              sessionUpdate: "user_message_chunk",
+              content: { type: "text", text: "replayed user" },
+            },
+            message.params?.sessionId,
+          );
+          notifyUpdate(
+            messageChunk("replayed reply"),
+            message.params?.sessionId,
+          );
+        }
         if (failLoad) {
           send({
             jsonrpc: "2.0",
@@ -1366,6 +1401,19 @@ async function handleMessage(message) {
         } else {
           activeSessionId = message.params?.sessionId;
           send({ jsonrpc: "2.0", id: message.id, result: configState() });
+          if (externalUserMessageAfterLoad) {
+            setTimeout(() => {
+              notifyUpdate({
+                sessionUpdate: "user_message_chunk",
+                content: { type: "text", text: "From " },
+              });
+              notifyUpdate({
+                sessionUpdate: "user_message_chunk",
+                content: { type: "text", text: "web chat" },
+              });
+              notifyUpdate(messageChunk("external reply"));
+            }, UNPROMPTED_DELAY_MS);
+          }
         }
       } else {
         send({
