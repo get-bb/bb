@@ -7,6 +7,7 @@ import { Button } from "@bb/shared-ui/button";
 import "@bb/shared-ui/icon-extended";
 import { Icon } from "@bb/shared-ui/icon";
 import { cn } from "@bb/shared-ui/lib/utils";
+import { StaticPlaceholder } from "@/components/ui/static-placeholder";
 import {
   ResourceOverflowMenu,
   ResourceRowDetailChevron,
@@ -116,7 +117,7 @@ function machineLabel(summary: ProjectSummary): string {
 
 interface SortableProjectRowProps {
   project: ProjectWithThreadsResponse;
-  summary: ProjectSummary;
+  summary: ProjectSummary | null;
   dragDisabled: boolean;
   onRename: () => void;
   onDelete: () => void;
@@ -140,9 +141,11 @@ function SortableProjectRow({
     project.gitRemoteUrl === null
       ? null
       : formatGitRemote(project.gitRemoteUrl);
-  const needsSetup = summary.configuredMachineCount === 0;
+  const needsSetup = summary !== null && summary.configuredMachineCount === 0;
   const allOffline =
-    summary.configuredMachineCount > 0 && summary.onlineMachineCount === 0;
+    summary !== null &&
+    summary.configuredMachineCount > 0 &&
+    summary.onlineMachineCount === 0;
 
   return (
     <SettingsRow
@@ -185,13 +188,22 @@ function SortableProjectRow({
               ) : (
                 <div className="truncate">{remoteLabel}</div>
               )}
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                <span
-                  className={cn("shrink-0", needsSetup && "text-warning-text")}
-                >
-                  {machineLabel(summary)}
-                </span>
-                <span className="shrink-0">
+              <div className="flex min-w-0 items-center gap-x-3">
+                {summary === null ? (
+                  <span data-project-machine-summary-pending="">
+                    <StaticPlaceholder className="inline-block h-2.5 w-20 rounded-sm align-middle" />
+                  </span>
+                ) : (
+                  <span
+                    className={cn(
+                      "min-w-0 truncate tabular-nums",
+                      needsSetup && "text-warning-text",
+                    )}
+                  >
+                    {machineLabel(summary)}
+                  </span>
+                )}
+                <span className="shrink-0 tabular-nums">
                   {pluralize(project.threads.length, "thread")}
                 </span>
               </div>
@@ -261,6 +273,7 @@ export function ProjectsSettingsSection() {
     [hosts],
   );
 
+  const hostsResolved = hostsQuery.data !== undefined || hostsQuery.isError;
   const dragDisabled = reorderProject.isPending || projectIds.length < 2;
 
   const handleReorder = (activeId: string, overId: string): void => {
@@ -300,8 +313,7 @@ export function ProjectsSettingsSection() {
           <p className="text-sm text-destructive" role="alert">
             Couldn't load projects.
           </p>
-        ) : projects === undefined ||
-          (hostsQuery.data === undefined && !hostsQuery.isError) ? (
+        ) : projects === undefined ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : projects.length === 0 ? (
           <p className="text-sm text-subtle-foreground">
@@ -318,7 +330,9 @@ export function ProjectsSettingsSection() {
               <SortableProjectRow
                 key={project.id}
                 project={project}
-                summary={summarizeMachines(project, hostById)}
+                summary={
+                  hostsResolved ? summarizeMachines(project, hostById) : null
+                }
                 dragDisabled={dragDisabled}
                 onRename={() => {
                   updateProject.reset();

@@ -250,7 +250,7 @@ describe("formatGitRemote", () => {
 });
 
 describe("ProjectsSettingsSection", () => {
-  it("keeps the list loading until machines load, so no row claims it needs setup and then rewraps", async () => {
+  it("shows known project rows while machines load, holding only each row's machine summary", async () => {
     let resolveHosts: (hosts: Host[]) => void = () => undefined;
     vi.mocked(sdk.hosts.list).mockReturnValue(
       new Promise<Host[]>((resolve) => {
@@ -259,17 +259,22 @@ describe("ProjectsSettingsSection", () => {
     );
     stubSidebarBootstrapFetch(projects);
 
-    renderSection();
+    const { container } = renderSection();
 
-    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalled());
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(screen.getByText("Loading…")).toBeDefined();
+    const bb = await screen.findByText("bb");
+    expect(screen.queryByText("Loading…")).toBeNull();
     expect(screen.queryByText("Not set up on any machine")).toBeNull();
     expect(screen.queryByText("needs setup")).toBeNull();
+    expect(
+      container.querySelectorAll("[data-project-machine-summary-pending]"),
+    ).toHaveLength(projects.length);
 
     resolveHosts([primaryHost, remoteHost]);
     expect(await screen.findByText("2 of 2 machines")).toBeDefined();
-    expect(screen.queryByText("Loading…")).toBeNull();
+    expect(screen.getByText("bb")).toBe(bb);
+    expect(
+      container.querySelector("[data-project-machine-summary-pending]"),
+    ).toBeNull();
   });
 
   it("surfaces a failed project load instead of staying on the loader", async () => {
