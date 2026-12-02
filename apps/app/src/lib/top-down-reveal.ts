@@ -15,11 +15,27 @@ export function planTopDownReveal(
 
 const NO_KEYS: ReadonlySet<string> = new Set();
 
+export function useRevealDeadline(
+  waiting: boolean,
+  boundMs: number = ORDERED_REVEAL_BOUND_MS,
+): boolean {
+  const [expired, setExpired] = useState(false);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setExpired(true), boundMs);
+    return () => clearTimeout(timer);
+  }, [waiting, boundMs]);
+  return expired;
+}
+
 export function useTopDownReveal(
   sections: readonly RevealEntry[],
   boundMs: number = ORDERED_REVEAL_BOUND_MS,
 ): boolean[] {
-  const [expired, setExpired] = useState(false);
+  const expired = useRevealDeadline(
+    sections.some((section) => !section.ready),
+    boundMs,
+  );
   const [shown, setShown] = useState<ReadonlySet<string>>(NO_KEYS);
   const plan = planTopDownReveal(sections, { shown, expired });
   const newlyShown = sections.filter(
@@ -28,11 +44,5 @@ export function useTopDownReveal(
   if (newlyShown.length > 0) {
     setShown(new Set([...shown, ...newlyShown.map((section) => section.key)]));
   }
-  const allReady = sections.every((section) => section.ready);
-  useEffect(() => {
-    if (allReady) return;
-    const timer = setTimeout(() => setExpired(true), boundMs);
-    return () => clearTimeout(timer);
-  }, [allReady, boundMs]);
   return plan;
 }

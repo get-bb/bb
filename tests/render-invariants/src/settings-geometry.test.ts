@@ -332,6 +332,21 @@ describe("settings geometry while data loads", () => {
       });
     });
 
+    it(`shows machine rows by the deadline when only a secondary input is slow at ${width}`, async () => {
+      await inContext(options, async (page) => {
+        const hold = await holdResponses(
+          page,
+          /\/api\/v1\/system\/machine-providers$/u,
+        );
+        await page.goto(`${harness.serverUrl}/settings/machines`);
+        await page.locator("[data-machine-row]").first().waitFor({
+          timeout: 8_000,
+        });
+        expect(await page.getByText("Loading machines…").count()).toBe(0);
+        hold.release();
+      });
+    });
+
     it(`renders machine project counts and project thread counts with tabular digits at ${width}`, async () => {
       await inContext(options, async (page) => {
         await page.goto(`${harness.serverUrl}/settings/machines`);

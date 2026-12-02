@@ -49,6 +49,7 @@ import { useHostDaemon } from "@/hooks/useHostDaemon";
 import { PERMISSION_MODE_OPTIONS } from "@/lib/permission-mode-options";
 import { getMutationErrorMessage } from "@/lib/mutation-errors";
 import { getSettingsTargetPath } from "@/components/settings/settings-sections";
+import { useRevealDeadline } from "@/lib/top-down-reveal";
 
 const PERMISSION_MODE_PRESENTATION: Record<
   PermissionMode,
@@ -228,7 +229,8 @@ export function useMachinesSettingsReady(): boolean {
 }
 
 export function MachinesSettingsSection() {
-  const ready = useMachinesSettingsReady();
+  const allLoaded = useMachinesSettingsReady();
+  const deadlinePassed = useRevealDeadline(!allLoaded);
   const systemConfig = useSystemConfig();
   const [openedAt] = useState(Date.now);
   const hostsQuery = useHosts({ includeCreating: true });
@@ -251,6 +253,9 @@ export function MachinesSettingsSection() {
   const [moveServerTarget, setMoveServerTarget] = useState<Host | null>(null);
 
   const hosts = hostsQuery.data;
+  const ready =
+    allLoaded ||
+    (deadlinePassed && (hosts !== undefined || hostsQuery.isError));
   const serverPrimaryHostId = systemConfig.data?.primaryHostId ?? null;
   const serverMoveEnabled = systemConfig.data?.experiments.serverMove ?? false;
   const serverMove = serverMoveStatus.data?.move ?? null;
