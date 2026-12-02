@@ -6,12 +6,13 @@
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm build && pnpm test",
     "check:package": "pnpm build && node package/check.ts",
     "pack:package": "pnpm build && npm pack ./package/dist --pack-destination package",
-    "build": "pnpm -r --if-present build",
+    "build": "pnpm -r --if-present --filter '!./do-code/**' build",
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
     "lint": "oxlint --deny-warnings",
     "typecheck": "pnpm -r --if-present typecheck",
-    "test": "pnpm -r --if-present test"
+    "test": "pnpm -r --if-present --filter '!./do-code/**' test",
+    "check:do-code": "node do-code/check.ts"
   },
   "devDependencies": {
     "oxfmt": "0.81.0",

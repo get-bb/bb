@@ -4,6 +4,40 @@ packages:
   - packages/*
   - apps/*
   - package
+  # Do Code's backend, carried from its own repository (do-code/README.md).
+  - do-code/packages/*
+  - do-code/apps/*
+  - do-code/plugins
 # pi-ai brings @google/genai, which brings protobufjs; its install script only prints a notice.
 allowBuilds:
   protobufjs: false
+  # Do Code's daemon is bundled with esbuild.
+  esbuild: true
+  "@google/genai": false
+  sharp: false
+  "@mongodb-js/zstd": false
+  node-liblzma: false
+  bufferutil: false
+  utf-8-validate: false
+  cbor-extract: false
+
+# The versions Do Code's backend packages name as `catalog:backend`: bb next's, where bb next has
+# the package too.
+catalogs:
+  backend:
+    typescript: 7.0.2
+    vitest: 5.1.2
+    "@types/node": ^24
+    "@earendil-works/pi-durable": 1.7.0
+    "@earendil-works/pi-ai": 1.7.0
+    "@earendil-works/chord": 1.7.0
+    "@earendil-works/pi-mcp": 1.7.0
+    typebox: ^1.4.7
+
+minimumReleaseAgeExclude:
+  - "@earendil-works/*"
+
+patchedDependencies:
+  # A model fallback that Anthropic's API makes after output has started is continued on the
+  # same stream (pi-ai 1.7.0 still fails the reply: "unsupported mid-output model fallback").
+  "@earendil-works/pi-ai@1.7.0": do-code/patches/@earendil-works__pi-ai@1.7.0.patch
