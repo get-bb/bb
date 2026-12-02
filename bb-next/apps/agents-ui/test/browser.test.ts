@@ -1,9 +1,9 @@
+import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { agentsApp, echoEnv, requestId } from "../../agents/test/helpers.ts";
+import { agentsApp, echoEnv, requestId, seedThread } from "../../agents/test/helpers.ts";
 import { engines, launch } from "../../../platform/test/browsers.ts";
 import { isOpen, openEvents } from "../../../platform/test/events.ts";
 import {
@@ -11,6 +11,7 @@ import {
   cleanUp,
   frameCall,
   startPlatform,
+  tempDir,
   type Running,
 } from "../../../platform/test/platform.ts";
 import type { Message } from "../src/api.ts";
@@ -47,22 +48,21 @@ const credentials = (page: Page) =>
     return { ws: me.workspace.id as string, token: token.token as string };
   });
 
-// There is no exported long-thread seed helper. Insert fixture rows using the store's schema,
-// without enqueuing model work, as the backend's own long-thread test does.
-const seed = (platform: Running, thread: string, count: number) => {
-  const db = new DatabaseSync(join(platform.dataDir, "apps", "agents", "agents.sqlite"), {
-    timeout: 5000,
-  });
-  try {
-    db.prepare(`
-      with recursive seqs(n) as (select 1 union all select n + 1 from seqs where n < ?)
-      insert into messages (id, thread, seq, author_kind, author_id, author_name, text, state, rev, created_at)
-      select 'seed-' || ? || '-' || n, ?, n, 'member', 'fixture', 'Ada', 'Message ' || n, 'done', 1, ? + n from seqs
-    `).run(count, thread, thread, Date.now());
-    db.prepare("update threads set messages = ? where id = ?").run(count, thread);
-  } finally {
-    db.close();
-  }
+const hangingAgentsApp = () => {
+  const dir = join(tempDir("hanging-model"), "agents");
+  const wrapper = fileURLToPath(new URL("./fixtures/hanging-agents.ts", import.meta.url));
+  mkdirSync(dir);
+  copyFileSync(join(agentsApp, "api.json"), join(dir, "api.json"));
+  writeFileSync(
+    join(dir, "app.json"),
+    JSON.stringify({
+      id: "agents",
+      name: "Agents",
+      api: "api.json",
+      backend: { start: `node ${JSON.stringify(wrapper)}` },
+    }),
+  );
+  return dir;
 };
 
 afterAll(cleanUp);
@@ -75,9 +75,10 @@ for (const engine of engines) {
     let owner: Awaited<ReturnType<typeof credentials>>;
     const call = (op: string, input: unknown) =>
       frameCall(platform.url, owner.token, `/api/w/${owner.ws}/app.bb.agents/${op}`, input);
-    const shot = async (page: Page, name: string) => {
-      if (engine === "chromium" && process.env["BB_NEXT_UI_SHOTS"] === "1") {
-        await page.screenshot({ path: `/tmp/bbn6-${name}.png` });
+    const shot = async (page: Page, name: string, followup = false) => {
+      const flag = followup ? "BB_NEXT_UI_FOLLOWUP_SHOTS" : "BB_NEXT_UI_SHOTS";
+      if (engine === "chromium" && process.env[flag] === "1") {
+        await page.screenshot({ path: `/tmp/${followup ? "bbn6b" : "bbn6"}-${name}.png` });
       }
     };
 
@@ -181,7 +182,7 @@ for (const engine of engines) {
         requestId: requestId(),
       });
       expect(thread.status).toBe(200);
-      seed(platform, thread.body.id, 5000);
+      seedThread(platform, thread.body.id, 5000);
       const reads: { before?: number; limit?: number; count: number }[] = [];
       const record = async (response: import("playwright-core").Response) => {
         if (!response.url().endsWith("/messages.list") || response.request().method() !== "POST")
@@ -193,7 +194,7 @@ for (const engine of engines) {
       ada.on("response", record);
       try {
         await ada.goto(`${platform.url}${listPath}t/${thread.body.id}`);
-        await rows(ada).last().getByText("Message 5000", { exact: true }).waitFor();
+        await rows(ada).last().getByText("You said: Message 4999", { exact: true }).waitFor();
         await expect.poll(() => reads.length).toBe(1);
         expect(reads).toEqual([{ limit: 50, before: undefined, count: 50 }]);
         expect(await rows(ada).first().getAttribute("data-seq")).toBe("4951");
@@ -284,6 +285,98 @@ for (const engine of engines) {
       }
     });
 
+    test("settles a send from its live row when the accepted HTTP answer is lost", async () => {
+      const text = "This message arrived even though the answer was lost.";
+      const created = await call("threads.create", {
+        title: "Lost answer",
+        requestId: requestId(),
+      });
+      expect(created.status).toBe(200);
+      await ada.goto(`${platform.url}${listPath}t/${created.body.id}`);
+      const send = ui(ada).getByRole("button", { name: "Send", exact: true });
+      const transcript = ui(ada).getByRole("region", { name: "Transcript" });
+      let release!: () => void;
+      const holdAnswer = new Promise<void>((done) => {
+        release = done;
+      });
+      let acceptedStatus: number | undefined;
+      const sends: string[] = [];
+      await ada.route("**/messages.send", async (route) => {
+        sends.push(route.request().postDataJSON().requestId);
+        const accepted = await route.fetch();
+        acceptedStatus = accepted.status();
+        await holdAnswer;
+        await route.abort("failed");
+      });
+      try {
+        await ui(ada).getByRole("textbox", { name: "Message" }).fill(text);
+        await send.click();
+        // The live row alone must replace the optimistic row while HTTP is held.
+        await rows(ada).filter({ hasText: "Ada" }).getByText(text, { exact: true }).waitFor();
+        expect(await transcript.getByText(text, { exact: true }).count()).toBe(1);
+        expect(await transcript.getByText("Sending…").count()).toBe(0);
+        const lost = ada.waitForEvent("requestfailed", (request) =>
+          request.url().endsWith("/messages.send"),
+        );
+        release();
+        await lost;
+        expect(acceptedStatus).toBe(200);
+        await rows(ada).getByText(`You said: ${text}`, { exact: true }).waitFor();
+        expect(await transcript.getByText(text, { exact: true }).count()).toBe(1);
+        expect(await ui(ada).getByRole("button", { name: "Retry send" }).count()).toBe(0);
+        expect(await transcript.getByRole("alert").count()).toBe(0);
+        const input = ui(ada).getByRole("textbox", { name: "Message" });
+        await input.fill("Another message");
+        expect(await send.isEnabled()).toBe(true);
+        await input.clear();
+        const page = await call("messages.list", { thread: created.body.id });
+        expect(page.status).toBe(200);
+        const memberRows = (page.body.messages as Message[]).filter(
+          (message) => message.author.kind === "member",
+        );
+        expect(memberRows.map((message) => message.requestId)).toEqual(sends);
+        expect(sends).toHaveLength(1);
+        await shot(ada, "2-lost-answer", true);
+      } finally {
+        release();
+        await ada.unroute("**/messages.send");
+      }
+    });
+
+    test("shows a failed reply in words and lets the next reply finish", async () => {
+      const failing = await startPlatform({
+        apps: appsDir(hangingAgentsApp(), uiApp),
+        env: { ...echoEnv, BB_AGENTS_IDLE_MS: "600" },
+      });
+      const context = await browser.newContext({ viewport: { width: 1200, height: 800 } });
+      try {
+        await failing.waitFor(/model hang\/hang/);
+        await failing.waitFor(/\[agents\] ready/);
+        const page = await context.newPage();
+        await signUp(page, `${failing.url}/setup/${failing.setupToken}`, "Ada");
+        await rail(page, "Agents").click();
+        await ui(page).getByRole("button", { name: "New thread" }).click();
+        const input = ui(page).getByRole("textbox", { name: "Message" });
+        await input.fill("Help me put together a short release checklist.");
+        await input.press("Enter");
+        const failed = ui(page).locator('article.agent[data-state="failed"]');
+        const words = "The agent couldn’t finish this reply. You can send another message.";
+        await failed.getByText(words, { exact: true }).waitFor();
+        expect(await failed.locator(".message-text").textContent()).toBe("Answ");
+        await input.fill("Let’s start with the invitation flow.");
+        await input.press("Enter");
+        await ui(page)
+          .locator('article.agent[data-state="done"]')
+          .getByText("Answered in full.", { exact: true })
+          .waitFor();
+        expect(await failed.getByText(words, { exact: true }).count()).toBe(1);
+        await shot(page, "1-failed-reply", true);
+      } finally {
+        await context.close();
+        await failing.stop();
+      }
+    });
+
     test("a phone shows the list or the thread, and reload, back and forward restore the route", async () => {
       const title = "On the phone";
       const created = await call("threads.create", { title, requestId: requestId() });
@@ -331,13 +424,15 @@ for (const engine of engines) {
       }
     });
 
-    test("repairs a cut event, a revision gap, and a missing final event with one-row reads", async () => {
-      for (const fault of ["cut", "gap", "no-final"] as const) {
+    test("repairs a cut event, a revision gap, and missing message events with one-row reads", async () => {
+      for (const fault of ["cut", "gap", "no-start", "no-final"] as const) {
         const created = await call("threads.create", {
           title: `Repair ${fault}`,
           requestId: requestId(),
         });
         expect(created.status).toBe(200);
+        const seeded = fault === "no-start" ? 60 : 0;
+        if (seeded) seedThread(platform, created.body.id, seeded);
         const page = await ada.context().newPage();
         try {
           // Fault injection only on delivery to this one frame. All RPCs (including repairs),
@@ -354,6 +449,7 @@ for (const engine of engines) {
               )
                 return response;
               let buffer = "";
+              let injectedOldDelta = false;
               const stream = response.body
                 .pipeThrough(new TextDecoderStream())
                 .pipeThrough(
@@ -370,6 +466,20 @@ for (const engine of engines) {
                         const data = JSON.parse(frame.slice(6));
                         const event = data.event;
                         if (fault === "gap" && event?.type === "text" && event.rev === 3) continue;
+                        if (fault === "no-start" && event?.type === "text" && !injectedOldDelta) {
+                          injectedOldDelta = true;
+                          // An old delta outside the loaded window should not be fetched.
+                          out.enqueue(
+                            `data: ${JSON.stringify({ ...data, event: { ...event, id: "outside-window", seq: 1 } })}\n\n`,
+                          );
+                        }
+                        if (
+                          fault === "no-start" &&
+                          event?.type === "message" &&
+                          event.message.author.kind === "agent" &&
+                          event.message.state === "writing"
+                        )
+                          continue;
                         if (
                           event?.type === "message" &&
                           event.message.author.kind === "agent" &&
@@ -392,19 +502,29 @@ for (const engine of engines) {
           }, fault);
           await page.goto(`${platform.url}${listPath}t/${created.body.id}`);
           const text = `Repair ${fault}. ${"This reply has enough pieces to stream. ".repeat(3).trim()}`;
+          await ui(page).getByRole("textbox", { name: "Message" }).fill(text);
+          const reads: { before?: number; limit?: number }[] = [];
+          page.on("request", (request) => {
+            if (request.url().endsWith("/messages.list") && request.method() === "POST") {
+              reads.push(request.postDataJSON());
+            }
+          });
           const readOne = page.waitForRequest((request) => {
             if (!request.url().endsWith("/messages.list") || request.method() !== "POST")
               return false;
             const { thread, before, limit } = request.postDataJSON();
-            return thread === created.body.id && before === 3 && limit === 1;
+            return thread === created.body.id && before === seeded + 3 && limit === 1;
           });
-          await ui(page).getByRole("textbox", { name: "Message" }).fill(text);
           await ui(page).getByRole("button", { name: "Send", exact: true }).click();
           await readOne;
           await ui(page)
             .locator('article.agent[data-state="done"]')
             .getByText(`You said: ${text}`, { exact: true })
             .waitFor();
+          if (seeded) {
+            expect(reads.filter(({ before }) => before === 2)).toEqual([]);
+            expect(reads.every(({ limit }) => limit === 1)).toBe(true);
+          }
         } finally {
           await page.close();
         }

@@ -1,24 +1,18 @@
 import type { AgentsApi } from "@bb-next/agents/api";
 import type { Session } from "@bb-next/app-kit/frontend";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
-  apiName,
-  explain,
-  requestId,
-  titleOf,
-  type Agents,
-  type Message,
-  type Thread,
-} from "./api.ts";
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
+import { apiName, requestId, titleOf, type Agents, type Message, type Thread } from "./api.ts";
 import { useThread, useThreads } from "./live.ts";
 
-type Pending = {
-  id: string;
-  createId?: string;
-  thread?: string;
-  text: string;
-  error?: string;
-};
+import { acknowledges, blocksSend, sendFailure, type Pending } from "./sends.ts";
 
 const threadPath = (id: string) => `/t/${encodeURIComponent(id)}`;
 const threadAt = (path: string) => /^\/t\/([.\w~-]{1,200})\/?$/.exec(path)?.[1];
@@ -71,23 +65,30 @@ function AgentsApp({ bb, api }: { bb: Session; api: Agents }) {
 
   const store = (entry: Pending) =>
     setPending((previous) => ({ ...previous, [entry.thread ?? "new"]: entry }));
-  const remove = (entry: Pending) =>
+  // A reply on the topic can settle the send before its HTTP request finishes. Mutate
+  // only the entry for this ID so a late success or failure cannot undo that settlement.
+  const settle = useCallback((entry: Pending, replacement?: Pending) => {
     setPending((previous) => {
+      const key = entry.thread ?? "new";
+      if (previous[key]?.id !== entry.id) return previous;
       const next = { ...previous };
-      delete next[entry.thread ?? "new"];
+      delete next[key];
+      if (replacement) next[replacement.thread ?? "new"] = replacement;
       return next;
     });
+  }, []);
   const send = async (entry: Pending) => {
-    if (sending.current.has(entry.id)) return;
+    if (sending.current.has(entry.id) || entry.failure?.retryable === false) return;
     sending.current.add(entry.id);
-    let current = { ...entry, error: undefined } as Pending;
-    store(current);
+    let current: Pending = { ...entry, failure: undefined };
+    if (entry.failure) settle(entry, current);
+    else store(current);
     try {
       if (current.thread === undefined) {
         const thread = await api.call("threads.create", { requestId: current.createId! });
-        remove(current);
-        current = { ...current, thread: thread.id };
-        store(current);
+        const moved = { ...current, thread: thread.id };
+        settle(current, moved);
+        current = moved;
         if (pathRef.current === "/" && draftingRef.current) go(threadPath(thread.id));
       }
       const { message } = await api.call("messages.send", {
@@ -95,10 +96,14 @@ function AgentsApp({ bb, api }: { bb: Session; api: Agents }) {
         text: current.text,
         requestId: current.id,
       });
-      setReceived((previous) => ({ ...previous, [message.thread]: message }));
-      remove(current);
+      setReceived((previous) =>
+        (previous[message.thread]?.seq ?? 0) > message.seq
+          ? previous
+          : { ...previous, [message.thread]: message },
+      );
+      settle(current);
     } catch (error) {
-      store({ ...current, error: explain(error, "Couldn’t send your message.") });
+      settle(current, { ...current, failure: sendFailure(error) });
     } finally {
       sending.current.delete(entry.id);
     }
@@ -172,6 +177,7 @@ function AgentsApp({ bb, api }: { bb: Session; api: Agents }) {
             header={header}
             bb={bb}
             pending={pending[id]}
+            settle={settle}
             receipt={received[id]}
             back={() => go("/")}
             send={(text) => sendText(text, id)}
@@ -191,7 +197,7 @@ function AgentsApp({ bb, api }: { bb: Session; api: Agents }) {
                 />
               )}
             </div>
-            <Composer send={sendText} blocked={Boolean(pending["new"])} autoFocus />
+            <Composer send={sendText} blocked={blocksSend(pending["new"])} autoFocus />
           </section>
         ) : (
           <section className="thread-pane">
@@ -240,6 +246,7 @@ function ThreadPane({
   header,
   bb,
   pending,
+  settle,
   receipt,
   back,
   send,
@@ -250,6 +257,7 @@ function ThreadPane({
   header?: Thread;
   bb: Session;
   pending?: Pending;
+  settle: (entry: Pending) => void;
   receipt?: Message;
   back: () => void;
   send: (text: string) => void;
@@ -266,6 +274,15 @@ function ThreadPane({
       ? [...view.messages, receipt]
       : view.messages;
 
+  const accepted =
+    pending && messages.some((message) => acknowledges(message, pending, bb.me.id))
+      ? pending
+      : undefined;
+  const outstanding = accepted ? undefined : pending;
+  useEffect(() => {
+    if (accepted) settle(accepted);
+  }, [accepted, settle]);
+
   useEffect(() => bb.setTitle(`${title} | Agents`), [bb, title]);
   useLayoutEffect(() => {
     const pane = scroll.current;
@@ -274,7 +291,7 @@ function ThreadPane({
     if (item?.node.isConnected) pane.scrollTop += item.node.getBoundingClientRect().top - item.top;
     else if (followBottom.current) pane.scrollTop = pane.scrollHeight;
     anchor.current = undefined;
-  }, [view.messages, receipt, pending, view.ready]);
+  }, [view.messages, receipt, outstanding, view.ready]);
 
   const older = () =>
     view.loadOlder(() => {
@@ -310,7 +327,7 @@ function ThreadPane({
             </div>
           ) : !view.ready ? (
             <p className="muted">Loading thread…</p>
-          ) : messages.length === 0 && !pending ? (
+          ) : messages.length === 0 && !outstanding ? (
             <p className="muted">No messages yet.</p>
           ) : null}
           {view.older && (
@@ -331,12 +348,14 @@ function ThreadPane({
               state={message.state}
             />
           ))}
-          {pending && <PendingMessage author={bb.me.name} pending={pending} retry={retry} />}
+          {outstanding && (
+            <PendingMessage author={bb.me.name} pending={outstanding} retry={retry} />
+          )}
         </div>
       </div>
       {view.ready && (
         <Composer
-          blocked={Boolean(pending)}
+          blocked={blocksSend(outstanding)}
           send={(text) => {
             followBottom.current = true;
             send(text);
@@ -378,7 +397,9 @@ function MessageRow({
       </header>
       {text && <p className="message-text">{text}</p>}
       {kind === "agent" && state === "failed" && (
-        <p className="muted">The reply stopped before it finished.</p>
+        <p className="muted" role="status">
+          The agent couldn’t finish this reply. You can send another message.
+        </p>
       )}
       {children}
     </article>
@@ -399,12 +420,12 @@ function PendingMessage({
       author={author}
       text={pending.text}
       kind="member"
-      state={pending.error ? "failed" : "pending"}
+      state={pending.failure ? "failed" : "pending"}
     >
-      {pending.error && (
+      {pending.failure && (
         <div className="send-error">
-          <span role="alert">{pending.error}</span>
-          <button onClick={() => retry(pending)}>Retry send</button>
+          <span role="alert">{pending.failure.message}</span>
+          {pending.failure.retryable && <button onClick={() => retry(pending)}>Retry send</button>}
         </div>
       )}
     </MessageRow>

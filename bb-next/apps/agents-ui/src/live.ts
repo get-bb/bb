@@ -198,8 +198,6 @@ export function useThread(api: Agents, id: string, liveHeader?: Thread) {
     let buffered: ThreadEvent[] = [];
     const messages = new Map<string, Message>();
     const repairs = new Set<number>();
-    const missing = new Set<string>();
-    let repairTail = false;
     const show = () => {
       const ordered = [...messages.values()].sort((a, b) => a.seq - b.seq);
       setView((previous) => ({ ...previous, messages: ordered, older }));
@@ -225,15 +223,10 @@ export function useThread(api: Agents, id: string, liveHeader?: Thread) {
       } else if (event.type === "text") {
         const current = messages.get(event.id);
         if (current === undefined) {
-          // A delta doesn't tell us its seq. Try one tail read; a very old writing reply
-          // may be outside the loaded pages, and isn't worth reading the whole thread for.
-          if (!missing.has(event.id)) {
-            missing.add(event.id);
-            repairTail = true;
-          }
+          if (event.seq >= (first ?? 1)) repairs.add(event.seq);
         } else if (event.rev === current.rev + 1) {
           merge({ ...current, rev: event.rev, text: current.text + event.text });
-        } else if (event.rev > current.rev + 1) repairs.add(current.seq);
+        } else if (event.rev > current.rev + 1) repairs.add(event.seq);
       }
     };
     const list = (before?: number, limit = pageSize) =>
@@ -260,30 +253,22 @@ export function useThread(api: Agents, id: string, liveHeader?: Thread) {
     };
 
     const repair = async () => {
-      if (!active || loading !== undefined || (!repairTail && repairs.size === 0)) return;
-      loading = "refresh";
-      const seqs = [...repairs];
-      const tail = repairTail;
+      if (!active || loading !== undefined || repairs.size === 0) return;
+      const seqs = [...repairs].filter((seq) => seq >= (first ?? 1));
       repairs.clear();
-      repairTail = false;
+      if (seqs.length === 0) return;
+      loading = "refresh";
       try {
-        const pages = await Promise.all([
-          ...seqs.map((seq) => list(seq + 1, 1)),
-          ...(tail ? [list()] : []),
-        ]);
+        const rows = await Promise.all(
+          seqs.map(async (seq) => {
+            const {
+              messages: [message],
+            } = await list(seq + 1, 1);
+            return message?.seq === seq ? message : undefined;
+          }),
+        );
         if (!active) return;
-        // Tail recovery can cover messages we haven't received yet, but must not introduce
-        // a gap in the loaded range. Replace it when the two ranges don't meet.
-        const last = Math.max(0, ...Array.from(messages.values(), (message) => message.seq));
-        const tailFirst = tail ? pages.at(-1)?.messages[0]?.seq : undefined;
-        if (last > 0 && tailFirst !== undefined && tailFirst > last + 1) {
-          messages.clear();
-          first = tailFirst;
-          older = first > 1;
-          for (const message of pages.at(-1)!.messages) merge(message, true);
-        } else {
-          for (const page of pages) for (const message of page.messages) merge(message, true);
-        }
+        for (const message of rows) if (message) merge(message, true);
       } catch (failure) {
         failed(failure);
       } finally {
@@ -308,7 +293,6 @@ export function useThread(api: Agents, id: string, liveHeader?: Thread) {
         const [header, page] = await Promise.all([api.call("threads.get", { thread: id }), list()]);
         if (!active) return;
         messages.clear();
-        missing.clear();
         for (const message of page.messages) merge(message, true);
         first = page.messages[0]?.seq;
         older = first !== undefined && first > 1;
