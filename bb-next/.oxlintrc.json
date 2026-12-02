@@ -1,4 +1,16 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "ignorePatterns": ["node_modules/", "dist/", "do-code/"]
+  "ignorePatterns": ["node_modules/", "dist/"],
+  "overrides": [
+    {
+      "files": ["do-code/**"],
+      "rules": {
+        "unicorn/no-useless-spread": "off",
+        "unicorn/no-useless-fallback-in-spread": "off",
+        "no-control-regex": "off",
+        "unicorn/no-thenable": "off",
+        "typescript/no-this-alias": "off"
+      }
+    }
+  ]
 }
