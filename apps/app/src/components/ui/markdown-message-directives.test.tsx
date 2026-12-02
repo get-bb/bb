@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { TestQueryClientProvider } from "@/test/queryClientTestHarness";
 import { useEffect } from "react";
 import { ThreadTimelineNavigationProvider } from "@/components/thread/timeline/ThreadTimelineNavigationContext";
 import {
@@ -172,6 +173,7 @@ describe("MarkdownPreview message directives", () => {
           openWorkspaceFile: null,
         }}
       />,
+      { wrapper: TestQueryClientProvider },
     );
 
     const mount = screen.getByTestId("inline-vis");
@@ -207,6 +209,7 @@ describe("MarkdownPreview message directives", () => {
           openWorkspaceFile: null,
         }}
       />,
+      { wrapper: TestQueryClientProvider },
     );
 
     expect(screen.queryByTestId("inline-vis")).toBeNull();
@@ -232,6 +235,7 @@ describe("MarkdownPreview message directives", () => {
           openWorkspaceFile: null,
         }}
       />,
+      { wrapper: TestQueryClientProvider },
     );
 
     expect(screen.queryByTestId("inline-vis")).toBeNull();
@@ -253,6 +257,7 @@ describe("MarkdownPreview message directives", () => {
           openWorkspaceFile: null,
         }}
       />,
+      { wrapper: TestQueryClientProvider },
     );
 
     const mount = screen.getByTestId("inline-vis");
@@ -277,6 +282,7 @@ describe("MarkdownPreview message directives", () => {
           openWorkspaceFile: null,
         }}
       />,
+      { wrapper: TestQueryClientProvider },
     );
 
     expect(screen.getByTestId("inline-vis")).toBeTruthy();
@@ -305,6 +311,7 @@ describe("MarkdownPreview message directives", () => {
           openWorkspaceFile: null,
         }}
       />,
+      { wrapper: TestQueryClientProvider },
     );
 
     expect(screen.queryByTestId("inline-vis")).toBeNull();
@@ -334,6 +341,7 @@ describe("MarkdownPreview message directives", () => {
           openWorkspaceFile: null,
         }}
       />,
+      { wrapper: TestQueryClientProvider },
     );
     expect(screen.queryByTestId("inline-vis")).toBeNull();
   });
@@ -359,6 +367,7 @@ describe("MarkdownPreview message directives", () => {
           openWorkspaceFile: null,
         }}
       />,
+      { wrapper: TestQueryClientProvider },
     );
     const mount = screen.getByTestId("inline-vis");
     expect(mount.getAttribute("data-file")).toBe(file);
@@ -386,6 +395,7 @@ describe("MarkdownPreview message directives", () => {
           openWorkspaceFile: null,
         }}
       />,
+      { wrapper: TestQueryClientProvider },
     );
     expect(screen.getByTestId("inline-vis").getAttribute("data-file")).toBe(
       "demo.html",
@@ -410,6 +420,7 @@ describe("MarkdownPreview message directives", () => {
           openWorkspaceFile: null,
         }}
       />,
+      { wrapper: TestQueryClientProvider },
     );
 
     const paragraphs = container.querySelectorAll("p");
@@ -434,6 +445,7 @@ describe("MarkdownPreview message directives", () => {
           openWorkspaceFile: null,
         }}
       />,
+      { wrapper: TestQueryClientProvider },
     );
 
     const paragraph = container.querySelector("p");
@@ -458,6 +470,7 @@ describe("MarkdownPreview message directives", () => {
           openWorkspaceFile: null,
         }}
       />,
+      { wrapper: TestQueryClientProvider },
     );
 
     expect(screen.getByText("world").tagName).toBe("STRONG");
@@ -480,6 +493,7 @@ describe("MarkdownPreview message directives", () => {
           openWorkspaceFile: null,
         }}
       />,
+      { wrapper: TestQueryClientProvider },
     );
 
     expect(screen.getByText('::inline-vis{file="boom.html"}')).toBeTruthy();
@@ -488,7 +502,9 @@ describe("MarkdownPreview message directives", () => {
   });
 
   it("does not activate directives without the messageDirectives prop", () => {
-    render(<MarkdownPreview content={'::inline-vis{file="demo.html"}'} />);
+    render(<MarkdownPreview content={'::inline-vis{file="demo.html"}'} />, {
+      wrapper: TestQueryClientProvider,
+    });
     expect(screen.queryByTestId("inline-vis")).toBeNull();
     expect(screen.getByText(/::inline-vis/)).toBeTruthy();
   });
@@ -526,6 +542,7 @@ describe("MarkdownPreview message directives", () => {
           </MessageDirectiveRegistryProvider>
         </RouteNavigationProvider>
       </MemoryRouter>,
+      { wrapper: TestQueryClientProvider },
     );
 
     expect(received.at(-1)).toEqual({
@@ -558,6 +575,7 @@ describe("MarkdownPreview message directives", () => {
             openWorkspaceFile: null,
           }}
         />,
+        { wrapper: TestQueryClientProvider },
       );
       expect(screen.getAllByTestId("inline-vis")).toHaveLength(
         MESSAGE_DIRECTIVE_MOUNT_LIMIT,
@@ -596,6 +614,7 @@ describe("MarkdownPreview message directives", () => {
         content={'::inline-vis{file="demo.html"}'}
         messageDirectives={messageDirectives}
       />,
+      { wrapper: TestQueryClientProvider },
     );
 
     expect(screen.getByTestId("stateful-vis")).toBeTruthy();
@@ -638,6 +657,7 @@ describe("ConversationMessageContent assistant directives", () => {
           </MessageDirectiveRegistryProvider>
         </RouteNavigationProvider>
       </MemoryRouter>,
+      { wrapper: TestQueryClientProvider },
     );
     expect(screen.getByTestId("inline-vis").getAttribute("data-file")).toBe(
       "a.html",
@@ -690,6 +710,7 @@ describe("ConversationMessageContent assistant directives", () => {
           </ThreadTimelineNavigationProvider>
         </RouteNavigationProvider>
       </MemoryRouter>,
+      { wrapper: TestQueryClientProvider },
     );
 
     fireEvent.click(
@@ -740,6 +761,7 @@ describe("ConversationMessageContent assistant directives", () => {
           </RouteNavigationProvider>
         </MemoryRouter>
       </QueryClientProvider>,
+      { wrapper: TestQueryClientProvider },
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Open thread panel" }));
@@ -788,6 +810,7 @@ describe("ConversationMessageContent assistant directives", () => {
           </ThreadTimelineNavigationProvider>
         </RouteNavigationProvider>
       </MemoryRouter>,
+      { wrapper: TestQueryClientProvider },
     );
 
     fireEvent.click(
@@ -824,6 +847,7 @@ describe("ConversationMessageContent assistant directives", () => {
           </MessageDirectiveRegistryProvider>
         </RouteNavigationProvider>
       </MemoryRouter>,
+      { wrapper: TestQueryClientProvider },
     );
     expect(screen.queryByTestId("inline-vis")).toBeNull();
     expect(screen.getByText(/::inline-vis/)).toBeTruthy();
@@ -868,6 +892,7 @@ describe("ThreadTimelineRows message directive subscription", () => {
           />
         </MemoryRouter>
       </QueryClientProvider>,
+      { wrapper: TestQueryClientProvider },
     );
 
     const mounts = screen.getAllByTestId("inline-vis");
@@ -900,6 +925,7 @@ describe("ThreadTimelineRows message directive subscription", () => {
             />
           </MemoryRouter>
         </QueryClientProvider>,
+        { wrapper: TestQueryClientProvider },
       );
     }
 
@@ -974,6 +1000,7 @@ describe("ThreadTimelineRows message directive subscription", () => {
             threadRuntimeDisplayStatus="idle"
           />
         </MemoryRouter>,
+        { wrapper: TestQueryClientProvider },
       );
 
       expect(screen.queryByTestId("inline-vis")).toBeNull();

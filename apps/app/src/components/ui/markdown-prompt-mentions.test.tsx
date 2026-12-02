@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { TestQueryClientProvider } from "@/test/queryClientTestHarness";
 import type { ReactNode } from "react";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -18,7 +19,7 @@ function markdownTree(node: ReactNode) {
 }
 
 function renderMarkdown(node: ReactNode) {
-  return render(markdownTree(node));
+  return render(markdownTree(node), { wrapper: TestQueryClientProvider });
 }
 
 const THREAD_RESOURCE: PromptMentionResource = {

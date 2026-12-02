@@ -7,6 +7,7 @@ import { App } from "./App";
 import { AppErrorBoundary } from "./components/AppErrorBoundary";
 import { ApplicationUrlDialog } from "./components/ApplicationUrlDialog";
 import { AppToaster } from "./components/AppToaster";
+import { RouteNavigationProvider } from "./components/ui/app-route-anchor";
 import { registerProviderCliInstallQueryClient } from "./components/provider-cli/provider-cli-install-store";
 import { initializePreferredTheme } from "./hooks/useTheme";
 import { initializeFavicon } from "./lib/favicon-color-preference";
@@ -78,9 +79,11 @@ createRoot(document.getElementById("root")!, {
       <QueryClientProvider client={appQueryClient}>
         <AccessGate>
           <BrowserRouter>
-            <PluginActionContextProvider>
-              <App />
-            </PluginActionContextProvider>
+            <RouteNavigationProvider>
+              <PluginActionContextProvider>
+                <App />
+              </PluginActionContextProvider>
+            </RouteNavigationProvider>
             <AppToaster />
             <ApplicationUrlDialog />
           </BrowserRouter>

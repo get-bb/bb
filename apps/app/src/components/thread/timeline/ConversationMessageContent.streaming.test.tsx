@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { TestQueryClientProvider } from "@/test/queryClientTestHarness";
 import { cleanup, render } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -34,7 +35,7 @@ function renderAssistantMessage(text: string, streaming: boolean) {
       </RouteNavigationProvider>
     </MemoryRouter>
   );
-  const view = render(element);
+  const view = render(element, { wrapper: TestQueryClientProvider });
   return {
     view,
     update: (nextText: string, nextStreaming: boolean) =>
