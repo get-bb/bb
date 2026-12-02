@@ -15,6 +15,7 @@ import {
 import { z } from "zod";
 import {
   commandPresentation,
+  delegationPresentation,
   fileChangePresentation,
   toolKindPresentation,
   type AcpFileChangeVerb,
@@ -27,7 +28,11 @@ import {
   type AcpToolCallOperation,
   type AcpToolCallPathOptions,
 } from "./tool-call-operation.js";
-import { extractAcpContentText, type AcpToolCallUpdateEvent } from "./wire.js";
+import {
+  extractAcpContentText,
+  readAcpClaudeCodeToolName,
+  type AcpToolCallUpdateEvent,
+} from "./wire.js";
 import { truncateWithMarker } from "@bb/text-utils";
 import {
   BRIDGE_CALL_TOOL_NAME,
@@ -284,6 +289,43 @@ const fetchRawInputSchema = z
 const thinkRawInputSchema = z
   .object({ thought: optionalNonBlank, thinking: optionalNonBlank })
   .passthrough();
+
+const claudeCodeAgentRawInputSchema = z.object({
+  description: optionalNonBlank,
+  subagent_type: optionalNonBlank,
+  run_in_background: z.boolean().optional(),
+});
+
+function claudeCodeDelegationItem(
+  event: AcpToolCallUpdateEvent,
+): AcpClassifiedToolCall | undefined {
+  const toolName = readAcpClaudeCodeToolName(event);
+  if (toolName !== "Agent" && toolName !== "Task") {
+    return undefined;
+  }
+  const parsed = claudeCodeAgentRawInputSchema.safeParse(event.rawInput);
+  const input = parsed.success ? parsed.data : undefined;
+  const label = input?.description ?? toOptionalString(event.title) ?? toolName;
+  const summary =
+    event.status === "completed" || event.status === "failed"
+      ? extractAcpToolCallOutputText(event)
+      : undefined;
+  return {
+    item: {
+      type: "delegation",
+      childRef: event.toolCallId,
+      label,
+      background: input?.run_in_background === true,
+      ...(summary === undefined ? {} : { summary }),
+    },
+    presentation: delegationPresentation({
+      label,
+      ...(input?.subagent_type === undefined
+        ? {}
+        : { detail: input.subagent_type }),
+    }),
+  };
+}
 
 const SINGLE_TICKED_TOKEN_PATTERN = /^[^`]*`([^`\n]+)`[^`]*$/;
 const URL_PATTERN = /https?:\/\/[^\s`'"<>]+/g;
@@ -564,6 +606,10 @@ export function classifyAcpToolCall(
 ): AcpClassifiedToolCall {
   if (injected !== undefined && isInjectedToolCandidate(event)) {
     return bbToolItem(event, injected);
+  }
+  const delegation = claudeCodeDelegationItem(event);
+  if (delegation !== undefined) {
+    return delegation;
   }
   const operation = classifyAcpToolCallOperation(event, options);
   if (operation.kind === "command") {
