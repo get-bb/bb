@@ -20,7 +20,7 @@ bb pool account refresh <id>
 bb pool status [--json]
 bb pool routing <claude|codex> [--off]
 bb pool config
-bb pool config set <anthropicUpstreamBaseUrl|codexUpstreamBaseUrl|switchThreshold|selectionOrder|parentMode> <value>
+bb pool config set <anthropicUpstreamBaseUrl|codexUpstreamBaseUrl|switchThreshold|accountSelection|parentMode> <value>
 bb pool parent [proxy|isolate]
 bb pool token rotate --machine <id-or-name>
 bb pool bypass <thread-id> [--off]
@@ -125,8 +125,8 @@ account once; longer holds return Retry-After for pinned conversations while new
 conversations can advance. A model-family limit detours only requests for that
 family without moving the session's main pin or the provider cursor.
 
-`selectionOrder: earliest-reset` (default `manual`; settings: **Selection
-order**) replaces that rotation for new conversations and
+`accountSelection: earliest-reset` (default `list-order`; settings: **Account
+selection**) replaces that rotation for new conversations and
 failovers: the pool picks the eligible account whose longest limit window (the
 weekly window for Claude and Codex) resets soonest, so quota about to expire is
 spent first. Accounts with no known or an already passed reset sort last, and

@@ -4,7 +4,7 @@ export const DEFAULT_ACCOUNT_POOL_CONFIG = {
   anthropicUpstreamBaseUrl: "https://api.anthropic.com",
   codexUpstreamBaseUrl: "https://chatgpt.com/backend-api/codex",
   switchThreshold: 0.98,
-  selectionOrder: "manual" as const,
+  accountSelection: "list-order" as const,
   parentMode: "proxy" as const,
 };
 
@@ -24,8 +24,8 @@ const switchThresholdSchema = z
 
 export const parentModeSchema = z.enum(["proxy", "isolate"]);
 
-export const selectionOrderSchema = z.enum(["manual", "earliest-reset"]);
-export type SelectionOrder = z.infer<typeof selectionOrderSchema>;
+export const accountSelectionSchema = z.enum(["list-order", "earliest-reset"]);
+export type AccountSelection = z.infer<typeof accountSelectionSchema>;
 
 export const accountPoolConfigSchema = z
   .object({
@@ -38,8 +38,8 @@ export const accountPoolConfigSchema = z
     switchThreshold: switchThresholdSchema.default(
       DEFAULT_ACCOUNT_POOL_CONFIG.switchThreshold,
     ),
-    selectionOrder: selectionOrderSchema.default(
-      DEFAULT_ACCOUNT_POOL_CONFIG.selectionOrder,
+    accountSelection: accountSelectionSchema.default(
+      DEFAULT_ACCOUNT_POOL_CONFIG.accountSelection,
     ),
     parentMode: parentModeSchema.default(
       DEFAULT_ACCOUNT_POOL_CONFIG.parentMode,
@@ -54,7 +54,7 @@ export const accountPoolConfigSetInputSchema = z
     anthropicUpstreamBaseUrl: httpUrlSchema.optional(),
     codexUpstreamBaseUrl: httpUrlSchema.optional(),
     switchThreshold: switchThresholdSchema.optional(),
-    selectionOrder: selectionOrderSchema.optional(),
+    accountSelection: accountSelectionSchema.optional(),
     parentMode: parentModeSchema.optional(),
   })
   .strict();

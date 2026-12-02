@@ -123,7 +123,7 @@ function config(overrides: Partial<AccountPoolConfig> = {}): AccountPoolConfig {
     anthropicUpstreamBaseUrl: "https://api.anthropic.com",
     codexUpstreamBaseUrl: "https://chatgpt.com/backend-api/codex",
     switchThreshold: 0.98,
-    selectionOrder: "manual",
+    accountSelection: "list-order",
     parentMode: "proxy",
     ...overrides,
   };

@@ -471,7 +471,7 @@ describe("Account Pool config schema", () => {
       anthropicUpstreamBaseUrl: "https://api.anthropic.com",
       codexUpstreamBaseUrl: "https://chatgpt.com/backend-api/codex",
       switchThreshold: 0.98,
-      selectionOrder: "manual",
+      accountSelection: "list-order",
       parentMode: "proxy",
     });
     expect(
@@ -572,7 +572,7 @@ describe("Account Pool plugin", () => {
       anthropicUpstreamBaseUrl: "http://127.0.0.1:9000",
       codexUpstreamBaseUrl: "https://chatgpt.com/backend-api/codex",
       switchThreshold: 0.75,
-      selectionOrder: "manual",
+      accountSelection: "list-order",
       parentMode: "proxy",
     });
     expect(
@@ -2714,7 +2714,7 @@ describe("Account Pool plugin", () => {
     expect(keys).toEqual(["sk-one", "sk-two", "sk-three", "sk-three"]);
     utilization["sk-two"] = 0.4;
     await fixture.host.harness.behavior.callRpc("config.set", {
-      selectionOrder: "earliest-reset",
+      accountSelection: "earliest-reset",
     });
     await send();
     await send();

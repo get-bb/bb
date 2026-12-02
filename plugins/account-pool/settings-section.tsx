@@ -72,7 +72,7 @@ import type {
   PoolAvailability,
   PoolProvider,
   PoolStatus,
-  SelectionOrder,
+  AccountSelection,
 } from "./src/contracts.js";
 import type { accountPoolRpcContract } from "./src/rpc.js";
 import type { OAuthLoginStart } from "./src/oauth-login.js";
@@ -82,7 +82,7 @@ import {
   DEFAULT_ACCOUNT_POOL_CONFIG,
   limitWindowSlotSchema,
   modelFamilySchema,
-  selectionOrderSchema,
+  accountSelectionSchema,
   statusSchema,
 } from "./src/contracts.js";
 import { blockingResetAt } from "./src/quota.js";
@@ -102,7 +102,7 @@ const NEW_LOGIN: LoginTarget = { kind: "add", label: null, priority: 100 };
 
 type ConfigField = Exclude<
   keyof AccountPoolConfig,
-  "parentMode" | "selectionOrder"
+  "parentMode" | "accountSelection"
 >;
 
 const CONFIG_FIELDS: readonly ConfigField[] = [
@@ -872,13 +872,13 @@ function DialogFrame({
   );
 }
 
-const SELECTION_ORDER_TITLES: Record<SelectionOrder, string> = {
-  manual: "Manual order",
+const ACCOUNT_SELECTION_TITLES: Record<AccountSelection, string> = {
+  "list-order": "List order",
   "earliest-reset": "Earliest reset first",
 };
 
-function selectionOrderDescription(
-  order: SelectionOrder,
+function accountSelectionDescription(
+  order: AccountSelection,
   threshold: number,
 ): string {
   return order === "earliest-reset"
@@ -965,8 +965,8 @@ export function AccountPoolSettings() {
   const mounted = useRef(true);
   const threshold =
     config?.switchThreshold ?? DEFAULT_ACCOUNT_POOL_CONFIG.switchThreshold;
-  const selectionOrder =
-    config?.selectionOrder ?? DEFAULT_ACCOUNT_POOL_CONFIG.selectionOrder;
+  const accountSelection =
+    config?.accountSelection ?? DEFAULT_ACCOUNT_POOL_CONFIG.accountSelection;
   const applyConfig = useCallback((next: AccountPoolConfig) => {
     setConfig(next);
     setDrafts(configDrafts(next));
@@ -1145,13 +1145,13 @@ export function AccountPoolSettings() {
       clearPending(`config-${field}`);
     }
   }
-  async function saveSelectionOrder(next: SelectionOrder): Promise<void> {
-    if (config === null || next === config.selectionOrder) return;
+  async function saveAccountSelection(next: AccountSelection): Promise<void> {
+    if (config === null || next === config.accountSelection) return;
     const previous = config;
-    setConfig({ ...config, selectionOrder: next });
+    setConfig({ ...config, accountSelection: next });
     setError(null);
     try {
-      applyConfig(await rpc.call("config.set", { selectionOrder: next }));
+      applyConfig(await rpc.call("config.set", { accountSelection: next }));
     } catch (saveError) {
       setConfig(previous);
       setError(errorText(saveError));
@@ -1294,7 +1294,7 @@ export function AccountPoolSettings() {
             inert={proxying ? true : undefined}
           >
             <SettingsWithControl
-              label="Selection order"
+              label="Account selection"
               description="Which account new conversations start on. Ongoing conversations keep their account until the provider refuses it."
             >
               <DropdownMenu>
@@ -1303,11 +1303,11 @@ export function AccountPoolSettings() {
                     variant="outline"
                     size="sm"
                     className="w-full justify-between @min-[36rem]/settings:w-44"
-                    aria-label="Selection order"
+                    aria-label="Account selection"
                     disabled={config === null}
                   >
                     <span className="min-w-0 truncate">
-                      {SELECTION_ORDER_TITLES[selectionOrder]}
+                      {ACCOUNT_SELECTION_TITLES[accountSelection]}
                     </span>
                     <Icon
                       name="ChevronDown"
@@ -1316,25 +1316,25 @@ export function AccountPoolSettings() {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-80">
-                  {selectionOrderSchema.options.map((option) => (
+                  {accountSelectionSchema.options.map((option) => (
                     <DropdownMenuItem
                       key={option}
-                      onSelect={() => void saveSelectionOrder(option)}
+                      onSelect={() => void saveAccountSelection(option)}
                       className="flex items-start gap-2"
                     >
                       <span className="flex min-w-0 flex-col">
                         <span className="truncate">
-                          {SELECTION_ORDER_TITLES[option]}
+                          {ACCOUNT_SELECTION_TITLES[option]}
                         </span>
                         <span className="whitespace-normal break-words text-xs text-muted-foreground">
-                          {selectionOrderDescription(option, threshold)}
+                          {accountSelectionDescription(option, threshold)}
                         </span>
                       </span>
                       <Icon
                         name="Check"
                         className={cn(
                           "ml-auto mt-0.5",
-                          selectionOrder !== option && "opacity-0",
+                          accountSelection !== option && "opacity-0",
                           COARSE_POINTER_ICON_SIZE_CLASS,
                         )}
                       />

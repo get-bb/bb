@@ -952,9 +952,9 @@ export class AccountPoolHub {
     );
     signal.throwIfAborted();
     const now = this.options.now();
-    const { switchThreshold: threshold, selectionOrder } =
+    const { switchThreshold: threshold, accountSelection } =
       this.options.getSettings();
-    const byReset = selectionOrder === "earliest-reset";
+    const byReset = accountSelection === "earliest-reset";
     const available = accounts
       .filter((account) => account.provider === provider && account.enabled)
       .map((account) => ({
