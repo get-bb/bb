@@ -66,9 +66,10 @@ exit code 1. The same code, built, is in the npm package
   after each quick failure. When the platform stops, each backend gets `SIGTERM` and the time its
   manifest asks for (`backend.stopSeconds`, 3 seconds unless it asks, at most 60) before
   `SIGKILL`; the platform says whom it is waiting for, and a second Ctrl-C stops them at once.
-  The supervisor tells the platform the backend's process group as it starts, so that a
-  supervisor that stops answering cannot leave the group running: two seconds past its time,
-  the platform kills the group itself.
+  The supervisor leads the process group its backend runs in, so the platform knows the group
+  before the backend starts: a supervisor that stops answering cannot leave it running (two
+  seconds past its time, the platform kills the group itself), and one that dies takes it along
+  before the backend is started again.
 
 ## Addresses
 

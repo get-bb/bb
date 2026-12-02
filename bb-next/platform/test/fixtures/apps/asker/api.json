@@ -1,6 +1,11 @@
 {
   "name": "test.bb.asker",
-  "permissions": { "read": { "title": "Read", "grantedTo": "member" } },
+  "permissions": {
+    "read": {
+      "title": "Read",
+      "grantedTo": "member"
+    }
+  },
   "operations": {},
   "topics": {
     "endless": {
@@ -10,7 +15,53 @@
       "keys": "ask",
       "event": {
         "oneOf": [
-          { "type": "object", "properties": { "type": { "const": "said" } }, "required": ["type"] }
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "said"
+              }
+            },
+            "required": ["type"]
+          }
+        ]
+      }
+    },
+    "stalled": {
+      "visibility": "public",
+      "permission": "read",
+      "keyed": true,
+      "keys": "ask",
+      "event": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "said"
+              }
+            },
+            "required": ["type"]
+          }
+        ]
+      }
+    },
+    "forever": {
+      "visibility": "public",
+      "permission": "read",
+      "keyed": true,
+      "keys": "ask",
+      "event": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "said"
+              }
+            },
+            "required": ["type"]
+          }
         ]
       }
     }

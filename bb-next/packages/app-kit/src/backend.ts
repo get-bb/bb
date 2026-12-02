@@ -55,7 +55,8 @@ export interface RawHandlers {
     caller: Caller,
     path: string,
   ) => void | Promise<void>;
-  readonly websocket?: (socket: WebSocket, caller: Caller, path: string) => void;
+  /** What it throws or rejects with closes the socket with `1011`. */
+  readonly websocket?: (socket: WebSocket, caller: Caller, path: string) => void | Promise<void>;
 }
 
 /**
@@ -73,12 +74,13 @@ export interface OpenHandlers {
   ) => void | Promise<void>;
   /** Whether to take this WebSocket (its `Authorization`, say); refused with `401` if not. */
   readonly allow?: (request: IncomingMessage, path: string) => boolean | Promise<boolean>;
+  /** What it throws or rejects with closes the socket with `1011`. */
   readonly websocket?: (
     socket: WebSocket,
     caller: null,
     path: string,
     request: IncomingMessage,
-  ) => void;
+  ) => void | Promise<void>;
 }
 
 export interface ServeOptions<A extends Api = Api> {
@@ -454,12 +456,16 @@ export const serve = <A extends Api>(
       else socket.destroy();
     };
     /** The app's socket code, run so that what it throws ends that socket, not the backend. */
-    const accepted = (ws: WebSocket, handle: (ws: WebSocket) => void) => {
-      try {
-        handle(ws);
-      } catch (failure) {
+    /** Runs a socket's handler: what it throws or rejects with closes that socket alone. */
+    const accepted = (ws: WebSocket, handle: (ws: WebSocket) => void | Promise<void>) => {
+      const failed = (failure: unknown) => {
         console.error(failure);
         ws.close(1011, "Something went wrong.");
+      };
+      try {
+        void Promise.resolve(handle(ws)).catch(failed);
+      } catch (failure) {
+        failed(failure);
       }
     };
     // What the app's check throws or rejects refuses this socket, and nothing else.

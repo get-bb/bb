@@ -6,7 +6,9 @@ import { AppError, publish, revoke, serve } from "@bb-next/app-kit";
 import { keeperApi } from "./api.ts";
 
 const allowed = new Set<string>();
-let behaviour = { delayMs: 0, fail: false };
+let behaviour = { fail: false, hold: false };
+/** Asks held until `release`. */
+let held: Array<() => void> = [];
 const topics = ["mine", "secret", "open"] as const;
 const topicOf = (name: string) => {
   const found = topics.find((topic) => topic === name);
@@ -42,11 +44,19 @@ serve(
       behaviour = input;
       return {};
     },
+    release: () => {
+      const released = held;
+      held = [];
+      for (const answer of released) answer();
+      return { released: released.length };
+    },
   },
   {
     maySubscribe: {
       secret: async (key, caller) => {
-        await new Promise((resolve) => setTimeout(resolve, behaviour.delayMs));
+        // Said, so a test knows the platform is waiting on this answer.
+        console.log(`asked ${caller.id} ${key}`);
+        if (behaviour.hold) await new Promise<void>((resolve) => held.push(resolve));
         if (behaviour.fail) throw new Error("This backend fails on purpose.");
         return allowed.has(`${caller.id}/${key}`);
       },

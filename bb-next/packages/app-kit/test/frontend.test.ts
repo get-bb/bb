@@ -34,6 +34,8 @@ let firstTokenSeconds: number;
 let down: boolean;
 /** How a call or a raw request is answered when it connects; "never" is no answer at all. */
 let answerCall: () => Response | "never";
+/** The shell's end of the frame's port. */
+let shell: MessagePort;
 
 /** Lets streams, ports and promises run, without moving the (fake) clock. */
 const settle = async () => {
@@ -61,6 +63,7 @@ beforeEach(() => {
   vi.stubGlobal("window", {
     parent: {
       postMessage: (_message: unknown, _origin: string, [port]: MessagePort[]) => {
+        shell = port!;
         port!.onmessage = (event) => {
           if (event.data.type === "signed-out-seen") acks++;
           if (event.data.type !== "token") return;
@@ -504,4 +507,108 @@ test("one subscription its backend keeps failing is tried again alone, waiting l
   await later(8000);
   await later(60_000);
   expect(log.filter((line) => line.startsWith("subscribe c2"))).toHaveLength(6);
+});
+
+/**
+ * c2's resume is still waiting for its answer when c2 drops and c3 makes the subscription again
+ * (PositionGone, then a fresh one, then onGone). c2's answer then arrives: it belongs to a
+ * connection that is gone, and changes nothing.
+ */
+const lateAnswerFromAnOldConnection = async (answer: Response) => {
+  await subscribed({
+    onGone: () => log.push("onGone"),
+    onRefused: (error) => log.push(`onRefused ${error.name}`),
+  });
+  let late!: (response: Response) => void;
+  answerSubscribe = (input) => {
+    if (input.connection === "c2") return new Promise<Response>((resolve) => (late = resolve));
+    if (input.from === "x:1") return refusal(410, "PositionGone");
+    return json(200, { position: "z:1" });
+  };
+  streams[0]!.end();
+  await later(1000);
+  streams[1]!.end();
+  await later(1000);
+  expect(log.slice(2)).toEqual([
+    "open ok",
+    "subscribe c2 x:1",
+    "open ok",
+    "subscribe c3 x:1",
+    "subscribe c3 -",
+    "onGone",
+  ]);
+  late(answer);
+  await settle();
+  await later(60_000);
+  // Nothing more: no second subscribe, no second onGone, not ended.
+  expect(log.slice(8)).toEqual([]);
+  // The next connection goes on from where c3's subscription is.
+  streams[2]!.end();
+  await later(1000);
+  expect(log.slice(8)).toEqual(["open ok", "subscribe c4 z:1"]);
+};
+
+test("a late PositionGone from an old connection changes nothing of the current subscription", () =>
+  lateAnswerFromAnOldConnection(refusal(410, "PositionGone")));
+
+test("a late refusal from an old connection does not end the current subscription", () =>
+  lateAnswerFromAnOldConnection(refusal(403, "Forbidden")));
+
+test("a late yes from an old connection does not resume the subscription a second time", () =>
+  lateAnswerFromAnOldConnection(json(200, { position: "x:1" })));
+
+test("a first subscribe whose connection drops before its answer is made on the next one", async () => {
+  const bb = await connect();
+  let late!: (response: Response) => void;
+  answerSubscribe = (input) =>
+    input.connection === "c1"
+      ? new Promise<Response>((resolve) => (late = resolve))
+      : json(200, { position: "z:1" });
+  const made = bb.api<any>("test.bb.kit").subscribe("counter", undefined, () => undefined);
+  await settle();
+  streams[0]!.end();
+  await later(1000);
+  late(refusal(404, "UnknownConnection"));
+  await made;
+  expect(log).toEqual(["open ok", "subscribe c1 -", "open ok", "subscribe c2 -"]);
+});
+
+test("a subscription's wait to be tried again ends with it: unsubscribed, ended, or signed out", async () => {
+  const bb = await connect();
+  const kit = bb.api<any>("test.bb.kit");
+  const stop = await kit.subscribe("thread", "th_1", () => undefined);
+  await kit.subscribe("thread", "th_2", () => undefined);
+  await kit.subscribe("thread", "th_3", () => undefined);
+  answerSubscribe = () => refusal(502, "BackendFailed");
+  streams[0]!.end();
+  await later(1000);
+  // c2 is open, and each of the three waits to be tried again.
+  expect(log.filter((line) => line.startsWith("subscribe c2"))).toHaveLength(3);
+  const waits = vi.getTimerCount();
+  stop();
+  expect(vi.getTimerCount()).toBe(waits - 1);
+  streams[1]!.push(sse({ type: "ended", topic: "test.bb.kit/thread/th_2" }));
+  await settle();
+  expect(vi.getTimerCount()).toBe(waits - 2);
+  shell.postMessage({ bb: 1, type: "signed-out" });
+  await settle();
+  expect(vi.getTimerCount()).toBe(waits - 3);
+});
+
+test("a resume refused as signed out even with a new token goes the sign-in way, not the retry", async () => {
+  opens = ["ok", "ok", 401, 401];
+  await subscribed({});
+  answerSubscribe = (input) =>
+    input.connection === "c1" ? json(200, { position: "x:1" }) : refusal(401, "Unauthenticated");
+  streams[0]!.end();
+  await later(1000);
+  await later(60_000);
+  // Asked once with a new token, then the connection is opened again, and that says signed out.
+  expect(log.slice(2)).toEqual([
+    "open ok",
+    "subscribe c2 x:1",
+    "subscribe c2 x:1",
+    "open 401",
+    "open 401",
+  ]);
 });

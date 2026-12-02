@@ -32,7 +32,10 @@ export const askMs = 5000;
 /** How much of a backend's answer to that is read: enough for a refusal's message. */
 const refusalBytes = 16 * 1024;
 
-/** The start of a response's body, at most `limit` bytes; the rest is not read. */
+/**
+ * The start of a response's body, at most `limit` bytes kept; the rest is not read. Reading
+ * stops when the response's own signal does (the ask's time is up): what came is what there is.
+ */
 const readSome = async (response: Response, limit: number) => {
   if (response.body === null) return "";
   const reader = response.body.getReader();
@@ -42,13 +45,15 @@ const readSome = async (response: Response, limit: number) => {
     while (size < limit) {
       const { done, value } = await reader.read();
       if (done) break;
-      chunks.push(value);
-      size += value.length;
+      chunks.push(value.subarray(0, limit - size));
+      size += Math.min(value.length, limit - size);
     }
+  } catch {
+    // Stopped: what came is what there is.
   } finally {
     void reader.cancel().catch(() => undefined);
   }
-  return new TextDecoder().decode(Buffer.concat(chunks).subarray(0, limit));
+  return new TextDecoder().decode(Buffer.concat(chunks));
 };
 
 const cors = {
@@ -190,7 +195,11 @@ export const ApiRoutes = HttpRouter.use((router) =>
               signal: AbortSignal.any([signal, cancelled, AbortSignal.timeout(askMs)]),
               redirect: "manual",
             });
-            // Only a refusal's message is read, and only so much of it.
+            // Only a refusal's message is read, and only so much of it; any other body is not.
+            if (response.status !== 403) {
+              void response.body?.cancel().catch(() => undefined);
+              return { status: response.status, text: "" };
+            }
             return { status: response.status, text: await readSome(response, refusalBytes) };
           },
           catch: () => backendUnavailable(`${server.name} did not say in time whether you may.`),

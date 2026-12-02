@@ -266,7 +266,7 @@ for (const engine of engines) {
       }
       await owner.context().close();
       await member.context().close();
-    }, 120_000);
+    });
 
     test("an app opened while the platform is down appears once it is back, without a reload", async () => {
       const apps = appsDir(helloApp);
@@ -299,7 +299,7 @@ for (const engine of engines) {
         await own.stop();
         await page.context().close();
       }
-    }, 90_000);
+    });
 
     test("back and forward follow the frame's own navigation, with no reload", async () => {
       const tab = await ada.context().newPage();
@@ -373,9 +373,11 @@ for (const engine of engines) {
       await page.goto(`${platform.url}/`);
       const icon = rail(page, "Drawn").locator("img");
       expect(await icon.getAttribute("src")).toBe("/icons/drawn");
+      // However long a busy machine takes to draw it: a missing icon never is.
       await expect
-        .poll(() =>
-          icon.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth),
+        .poll(
+          () => icon.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth),
+          { timeout: 60_000 },
         )
         .toBeGreaterThan(0);
       // The app's file is never put into the shell's document.
@@ -428,11 +430,11 @@ for (const engine of engines) {
       await tabTo("Hello");
       expect(await ringed()).toBe(true);
       await page.keyboard.press("Enter");
-      await expect.poll(() => new URL(page.url()).pathname).toBe("/a/hello/");
+      await expect.poll(() => new URL(page.url()).pathname, { timeout: 60_000 }).toBe("/a/hello/");
       expect(await rail(page, "Hello").getAttribute("aria-current")).toBe("page");
       await tabTo("Settings");
       await page.keyboard.press("Enter");
-      await expect.poll(() => new URL(page.url()).pathname).toBe("/settings");
+      await expect.poll(() => new URL(page.url()).pathname, { timeout: 60_000 }).toBe("/settings");
       await tabTo("Ada (owner)");
       expect(await ringed()).toBe(true);
       await page.keyboard.press("Enter");
@@ -786,17 +788,59 @@ for (const engine of engines) {
 
     test("hello's first page, read again while its backend starts, gives way to where the person went", async () => {
       const page = await ada.context().newPage();
+      const said: string[] = [];
+      page.on("console", (message) => said.push(message.text()));
       // Hello's backend is gone, and is started again by the platform a moment later.
       process.kill(helloBackend(platform), "SIGKILL");
       await page.goto(`${platform.url}/a/hello/`);
       const frame = page.frameLocator("iframe.app-frame");
       await frame.getByRole("link", { name: "Sandbox" }).click();
       await frame.getByRole("heading", { name: "Sandbox" }).waitFor();
-      // Back now, Hello's first page could be read: it is not painted over the Sandbox.
-      await platform.waitFor(/\[hello\] ready on .*[\s\S]*\[hello\] ready on/);
-      await page.waitForTimeout(2500);
+      // Once the first page's reading is over (shown before the person left, or dropped), it is
+      // not painted over the Sandbox.
+      await expect
+        .poll(() => said.some((line) => /^hello: (shown|dropped) \/$/.test(line)), {
+          timeout: 60_000,
+        })
+        .toBe(true);
       expect(await frame.locator("h1").textContent()).toBe("Sandbox");
       await page.close();
+    });
+
+    test("a page of Hello's still loading when the person leaves it changes nothing, its title included", async () => {
+      for (const path of ["/", "/live"]) {
+        const page = await ada.context().newPage();
+        const said: string[] = [];
+        page.on("console", (message) => said.push(message.text()));
+        const backend = helloBackend(platform);
+        // Hello's backend answers nothing for now: the page waits on it.
+        process.kill(backend, "SIGSTOP");
+        try {
+          const asked = page.waitForRequest((request) =>
+            /\/(greeting|echo\/ticks)$/.test(new URL(request.url()).pathname),
+          );
+          await page.goto(`${platform.url}/a/hello${path}`);
+          await asked;
+          await page
+            .frameLocator("iframe.app-frame")
+            .getByRole("link", { name: "Sandbox" })
+            .click();
+          await expect.poll(() => page.title(), { timeout: 60_000 }).toBe("Hello: sandbox");
+        } finally {
+          process.kill(backend, "SIGCONT");
+        }
+        // The page left behind finishes loading now: it says it was dropped (or, as it did
+        // before, takes the title back).
+        await expect
+          .poll(
+            async () =>
+              said.includes(`hello: dropped ${path}`) || (await page.title()) !== "Hello: sandbox",
+            { timeout: 60_000 },
+          )
+          .toBe(true);
+        expect(await page.title(), path).toBe("Hello: sandbox");
+        await page.close();
+      }
     });
 
     test("a frame that navigates itself to another app's page gets no token", async () => {

@@ -62,3 +62,19 @@ test("a body that is not UTF-8 is refused, not read one way here and another the
   expect(response.status).toBe(400);
   expect((await response.json()).error.name).toBe("InvalidInput");
 });
+
+test("a body that starts with a byte order mark is refused here, not passed on to be refused there", async () => {
+  const response = await fetch(`${platform.url}/api/w/${ws}/test.bb.keeper/long`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${token}`,
+      "content-type": "application/json",
+      origin: "null",
+    },
+    body: Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('{"text":"short"}')]),
+  });
+  expect(response.status).toBe(400);
+  const { error } = await response.json();
+  expect(error.name).toBe("InvalidInput");
+  expect(error.from).toBe("platform");
+});

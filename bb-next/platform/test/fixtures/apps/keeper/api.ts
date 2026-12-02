@@ -31,11 +31,17 @@ export const keeperApi = defineApi({
       input: s.object({ text: s.string() }),
       output: s.object({ length: s.integer() }),
     }),
-    /** How the backend answers when asked: after a delay, and yes as usual, or by failing. */
+    /** How the backend answers when asked: at once or once released (`hold`), and yes as usual, or by failing. */
     behave: mutation({
       permission: "read",
-      input: s.object({ delayMs: s.integer(), fail: s.boolean() }),
+      input: s.object({ fail: s.boolean(), hold: s.boolean() }),
       output: s.object({}),
+    }),
+    /** Answers every ask held so far, as `behave` now says. */
+    release: mutation({
+      permission: "read",
+      input: s.object({}),
+      output: s.object({ released: s.integer() }),
     }),
   },
   topics: {

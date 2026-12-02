@@ -96,7 +96,7 @@ const showGreeting = async (current: () => boolean) => {
   page.replaceChildren(heading, who, form, counter, error);
 };
 
-const showLive = async () => {
+const showLive = async (current: () => boolean) => {
   const ticks = element("p", "Ticks: none yet", { id: "ticks" });
   const replies = element("ul", "", { id: "replies" });
   const error = element("p", "", { class: "error", role: "alert" });
@@ -130,8 +130,14 @@ const showLive = async () => {
     }
   })();
 
-  // The echo socket.
+  // The echo socket. The page is loaded once it has opened (or failed to): one that opens
+  // once the person has gone elsewhere is closed at once.
   const socket = await bb.raw().socket("/echo");
+  await new Promise((settled) => {
+    socket.addEventListener("open", settled, { once: true });
+    socket.addEventListener("close", settled, { once: true });
+  });
+  if (!current()) return socket.close();
   leave.push(() => socket.close());
   socket.addEventListener("message", (event) =>
     replies.append(element("li", `Echo: ${event.data}`)),
@@ -143,24 +149,36 @@ const showLive = async () => {
   });
 };
 
+/**
+ * Shows the page at `path`. A page whose loading ends once another has been shown changes
+ * nothing, its title included; either way it is logged (for the tests): `hello: shown <path>`,
+ * or `hello: dropped <path>`.
+ */
 const show = async (path: string) => {
   for (const done of leave) done();
   leave = [];
   const mine = ++shown;
   const current = () => mine === shown;
-  if (path === "/sandbox") {
-    page.replaceChildren(
-      element("h1", "Sandbox"),
-      ...sandboxReport().map((line) => element("p", line)),
-    );
-    bb.setTitle("Hello: sandbox");
-  } else if (path === "/live") {
-    await showLive();
-    bb.setTitle("Hello: live");
-  } else {
-    await showGreeting(current);
-    bb.setTitle("Hello");
+  let title = "Hello";
+  try {
+    if (path === "/sandbox") {
+      page.replaceChildren(
+        element("h1", "Sandbox"),
+        ...sandboxReport().map((line) => element("p", line)),
+      );
+      title = "Hello: sandbox";
+    } else if (path === "/live") {
+      await showLive(current);
+      title = "Hello: live";
+    } else {
+      await showGreeting(current);
+    }
+  } finally {
+    if (!current()) console.log(`hello: dropped ${path}`);
   }
+  if (!current()) return;
+  bb.setTitle(title);
+  console.log(`hello: shown ${path}`);
 };
 
 for (const link of document.querySelectorAll<HTMLAnchorElement>("[data-route]")) {
@@ -190,6 +208,9 @@ for (let attempt = 1; ; attempt++) {
     if (!stayed()) break;
     if (!(failure instanceof BbError) || failure.status < 500 || attempt === 10) throw failure;
     await new Promise((resolve) => setTimeout(resolve, 1000));
-    if (!stayed()) break;
+    if (!stayed()) {
+      console.log(`hello: dropped ${first}`);
+      break;
+    }
   }
 }

@@ -121,8 +121,12 @@ beforeAll(async () => {
             if (request.headers["x-fail"] === "reject") return Promise.reject(new Error("no"));
             return true;
           },
-          websocket: (socket, _caller, path) => {
+          websocket: async (socket, _caller, path) => {
             if (path === "/throw") throw new Error("websocket threw");
+            if (path === "/reject") {
+              await new Promise((resolve) => setImmediate(resolve));
+              throw new Error("websocket rejected");
+            }
             socket.send("hello");
           },
         },
@@ -265,6 +269,7 @@ test("an open socket whose app check or handler fails is refused, and the backen
     expect(await open("/x", "throw")).toBe("refused 500");
     expect(await open("/x", "reject")).toBe("refused 500");
     expect(await open("/throw")).toBe("closed 1011");
+    expect(await open("/reject")).toBe("closed 1011");
     expect(await open("/x")).toBe("message hello");
     expect((await fetch(`${base}/bb/open/sockets`)).status).toBe(200);
   } finally {

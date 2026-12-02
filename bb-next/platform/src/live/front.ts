@@ -143,23 +143,34 @@ const openKept = new Set([
 ]);
 
 /**
- * Whether every challenge in a `WWW-Authenticate` is `Bearer`. Any other scheme (`Basic`,
- * `Digest`, `Negotiate`) makes the browser ask for a password in a dialog of its own, on the
- * platform's name. A challenge starts with its scheme, a token followed by a space or nothing;
- * its parameters are `name=value`, with quoted values that may hold commas.
+ * Whether a `WWW-Authenticate` is a well-formed list of `Bearer` challenges and nothing else.
+ * Any other scheme (`Basic`, `Digest`, `Negotiate`) makes the browser ask for a password in a
+ * dialog of its own, on the platform's name; anything that is not a list of challenges at all
+ * might be read as one by some browser, so it is dropped too. A challenge is its scheme, then a
+ * token68 or `name=value` parameters (quoted values may hold commas), each after a comma.
  */
 const onlyBearer = (value: string | string[]) =>
-  (Array.isArray(value) ? value : [value]).every((one) =>
-    one
+  (Array.isArray(value) ? value : [value]).every((one) => {
+    const token = "[!#$%&'*+.^_`|~0-9A-Za-z-]+";
+    const param = `${token}\\s*=\\s*(?:${token}|"")`;
+    const parts = one
       .replace(/"(?:[^"\\]|\\.)*"/g, '""')
       .split(",")
-      .map((part) => part.trim())
-      .filter((part) => part !== "")
-      .every((part) => {
-        const scheme = /^([!#$%&'*+.^_`|~0-9A-Za-z-]+)(?:\s|$)/.exec(part)?.[1];
-        return scheme === undefined || scheme.toLowerCase() === "bearer";
-      }),
-  );
+      .map((part) => part.trim());
+    let inChallenge = false;
+    for (const part of parts) {
+      // An empty element of the list is allowed, and says nothing.
+      if (part === "") continue;
+      const challenge = new RegExp(`^(${token})(?:\\s+(?:[A-Za-z0-9._~+/-]+=*|${param}))?$`).exec(
+        part,
+      );
+      if (challenge !== null) {
+        if (challenge[1]!.toLowerCase() !== "bearer") return false;
+        inChallenge = true;
+      } else if (!inChallenge || !new RegExp(`^${param}$`).test(part)) return false;
+    }
+    return inChallenge;
+  });
 
 /** The headers of an answer on an open route: the backend's that may pass, and the platform's. */
 const openAnswerHeaders = (headers: IncomingHttpHeaders, status: number) => {
@@ -171,8 +182,11 @@ const openAnswerHeaders = (headers: IncomingHttpHeaders, status: number) => {
     if (name === "www-authenticate" && !onlyBearer(value)) continue;
     if (openKept.has(name)) result[name] = value;
   }
-  // A browser applies every policy it is given: the backend's can only make it stricter.
-  const policy = headers["content-security-policy"];
+  // A browser applies every policy it is given: the backend's can only make it stricter. (One
+  // its `Connection` names was for the platform only.)
+  const policy = hop.has("content-security-policy")
+    ? undefined
+    : headers["content-security-policy"];
   result["content-security-policy"] = [
     ...(policy === undefined ? [] : Array.isArray(policy) ? policy : [policy]),
     openSandbox,
@@ -270,7 +284,15 @@ const refuseAndDrain = (
   request.once("close", () => clearTimeout(stop));
 };
 
-/** Refuses an upgrade on the raw socket, with the status of page 2. */
+/** How long a refused upgrade's socket is given to take the refusal before it is cut. */
+const refusedCloseMs = 1000;
+
+/**
+ * Refuses an upgrade on the raw socket, with the status of page 2, and closes it whole: what
+ * the caller still sends is read and dropped, and the socket is cut if the caller does not close
+ * its side in time. Anything held for the socket is given back on its `close`, which a caller
+ * that never closes would otherwise put off for good.
+ */
 const refuseUpgrade = (
   socket: Duplex,
   error: Refused,
@@ -280,6 +302,10 @@ const refuseUpgrade = (
   const body = JSON.stringify({ error: { name: error.name, message: error.message, from } });
   if (!socket.writable) return void socket.destroy();
   const lines = Object.entries(headers).map(([name, value]) => `${name}: ${value}\r\n`);
+  socket.resume();
+  const cut = setTimeout(() => socket.destroy(), refusedCloseMs);
+  cut.unref();
+  socket.once("close", () => clearTimeout(cut));
   socket.end(
     `HTTP/1.1 ${error.status} ${error.name}\r\nContent-Type: application/json\r\n${lines.join("")}` +
       `Content-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`,
@@ -294,6 +320,13 @@ const refuseOpenUpgrade = (socket: Duplex, error: Refused, from: "platform" | "a
     "Cache-Control": "no-store",
     ...(error.status === 429 ? { "Retry-After": "1" } : {}),
   });
+
+/**
+ * The words of a header's value, any of which a lenient server might take for a token: split at
+ * spaces, commas, semicolons, `=` and quotes. For finding the platform's tokens to strip, never
+ * for signing anyone in (that is `bearer`, in callers.ts, which takes only `Bearer <token>`).
+ */
+const wordsOf = (value: string) => value.split(/[\s,;="']+/).filter((word) => word !== "");
 
 /** Whether a request is for an open route: `/open/...`. */
 const isOpenPath = (request: IncomingMessage) => /^\/open(\/|\?|$)/.test(request.url ?? "");
@@ -376,7 +409,22 @@ export type Handlers = {
  */
 export const takeEvents = (server: Server, handlers: Handlers) => {
   const emit = server.emit.bind(server) as (event: string, ...args: unknown[]) => boolean;
+  // Node answers an `Expect` it cannot meet itself unless someone listens: answered below.
+  server.on("checkExpectation", noop);
   server.emit = ((event: string, ...args: unknown[]) => {
+    if (event === "checkExpectation") {
+      const request = args[0] as IncomingMessage;
+      const response = args[1] as ServerResponse;
+      request.on("error", noop);
+      response.on("error", noop);
+      const failed = new Refused({
+        status: 417,
+        name: "ExpectationFailed",
+        message: "The platform does not meet the expectation this request has.",
+      });
+      refuseAndDrain(request, response, failed, isOpenPath(request) ? refuseOpen : refuse);
+      return true;
+    }
     if (event === "request" || event === "checkContinue") {
       const request = args[0] as IncomingMessage;
       const response = args[1] as ServerResponse;
@@ -585,15 +633,15 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         const query = new URL(request.url ?? "/", "http://platform").searchParams;
         const after = query.get("after") ?? "0";
         const wait = query.get("wait") ?? "0";
-        if (!/^(\d{1,15}|[0-9a-f]{16}\.\d{1,15})$/.test(after) || !/^\d{1,3}$/.test(wait)) {
+        // Read once: a page now, or, if there is none and the backend will wait, after the next.
+        const now = members.removedSince(after);
+        if (now === undefined || !/^\d{1,3}$/.test(wait)) {
           return refuse(
             response,
             invalidInput("`after` must be a cursor the platform gave, and `wait` seconds."),
           );
         }
         const answer = (page = members.removedSince(after)) => send(response, 200, page);
-        // Read once: a page now, or, if there is none and the backend will wait, after the next.
-        const now = members.removedSince(after);
         if (now.removed.length > 0 || wait === "0") return answer(now);
         let done = false;
         const finish = (answered: boolean) => {
@@ -1142,19 +1190,27 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         limits.admit(address) ?? tooManyRequests();
 
       /**
-       * What of a request's headers an open route passes on: as any route's, less the cookie and
-       * anything the platform gave a member or a backend. A bearer token this platform signed
-       * (a frame's or a call's, expired or not) or a backend's `BB_APP_TOKEN` is the
-       * platform's, never the app's own, and never reaches its open routes.
+       * Whether a token is the platform's, never an app's own: one this platform signed (a
+       * frame's or a call's, expired or not) or a backend's `BB_APP_TOKEN`.
        */
-      const openRequestHeaders = (request: IncomingMessage) => {
+      const platformToken = (token: string) =>
+        keys.signedHere(token) || backends.appForToken(token) !== undefined;
+
+      /**
+       * What of a request's headers an open route passes on: as any route's, less the cookie,
+       * an `Authorization` that holds a platform token however it is written, and on a request
+       * that is not an upgrade any WebSocket header. (An upgrade's offer is filtered in
+       * `openUpgrade`.)
+       */
+      const openRequestHeaders = (request: IncomingMessage, upgrade: boolean) => {
         const headers = passHeaders(request.headers, notPassedOpen);
-        const token = bearer(one(headers["authorization"]));
-        if (
-          token !== undefined &&
-          (keys.signedHere(token) || backends.appForToken(token) !== undefined)
-        ) {
+        if (wordsOf(one(headers["authorization"]) ?? "").some(platformToken)) {
           delete headers["authorization"];
+        }
+        if (!upgrade) {
+          for (const name of Object.keys(headers)) {
+            if (name.startsWith("sec-websocket-")) delete headers[name];
+          }
         }
         return headers;
       };
@@ -1212,26 +1268,25 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
           },
         };
         openHeld.add(held);
-        // The place is held until both ways are done: the answer, and the upload.
-        let requestDone = false;
+        // The place is held until both ways are done: the answer, and the upload, which is done
+        // once it is all written to the backend (not merely read from the caller) or cut.
+        let uploadDone = false;
         let responseDone = false;
         const settle = () => {
-          if (!requestDone || !responseDone) return;
+          if (!uploadDone || !responseDone) return;
           openHeld.delete(held);
           release();
         };
-        request.on("close", () => {
-          requestDone = true;
+        const uploaded = () => {
+          uploadDone = true;
           settle();
-        });
+        };
         response.on("close", () => {
           responseDone = true;
           if (!response.writableFinished) upstream?.destroy();
-          // The answer is over with an upload still coming: the upload is stopped.
-          if (!request.complete) {
-            upstream?.destroy();
-            request.destroy();
-          } else requestDone = true;
+          // The answer is over with an upload still coming or still being written: it is stopped.
+          if (!request.complete) request.destroy();
+          if (!request.complete || upstream?.writableFinished !== true) upstream?.destroy();
           settle();
         });
         proceed();
@@ -1241,8 +1296,10 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
           method: request.method,
           path: target.path + queryOf(request),
           // No cookie, nothing that says who is signed in; `Authorization` is the app's own.
-          headers: { ...openRequestHeaders(request), host: `127.0.0.1:${target.port}` },
+          headers: { ...openRequestHeaders(request, false), host: `127.0.0.1:${target.port}` },
         });
+        upstream.once("finish", uploaded);
+        upstream.once("close", uploaded);
         upstream.on(
           "response",
           safe((answer: IncomingMessage) => {
@@ -1287,11 +1344,14 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         if (target instanceof Refused) return refuseOpenUpgrade(socket, target);
         const release = admitOpen(remoteOf(request));
         if (release instanceof Refused) return refuseOpenUpgrade(socket, release);
-        // The platform's own credential subprotocol (a frame token) is never offered on.
-        const offered = (one(request.headers["sec-websocket-protocol"]) ?? "")
+        const passed = openRequestHeaders(request, true);
+        // The platform's credential subprotocols (`bb.token.` is reserved) and any offer that is
+        // a platform token itself are never offered on.
+        const offered = (one(passed["sec-websocket-protocol"]) ?? "")
           .split(",")
           .map((p) => p.trim())
-          .filter((p) => p !== "" && !p.startsWith("bb.token."));
+          .filter((p) => p !== "" && !p.startsWith("bb.token.") && !platformToken(p));
+        delete passed["sec-websocket-protocol"];
         let backend: Socket | undefined;
         const held = { destroy: () => socket.destroy() };
         openHeld.add(held);
@@ -1306,8 +1366,6 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
           "Connection: Upgrade",
           "Upgrade: websocket",
         ];
-        const passed = openRequestHeaders(request);
-        delete passed["sec-websocket-protocol"];
         if (offered.length > 0) lines.push(`Sec-WebSocket-Protocol: ${offered.join(", ")}`);
         for (const [name, value] of Object.entries(passed)) {
           for (const one of Array.isArray(value) ? value : [value]) lines.push(`${name}: ${one}`);
@@ -1451,10 +1509,12 @@ const acceptedHandshake = (head: string, protocolOk: (protocol: string | undefin
   ) {
     return undefined;
   }
-  // Only what the handshake needs goes on: no cookie, nothing else of the backend's.
+  // Only what the handshake needs goes on: no cookie, nothing else of the backend's, and nothing
+  // its `Connection` names, which was for the platform only.
+  const hop = hopHeaders(headers.get("connection"));
   const lines: string[] = [];
   for (const [name, values] of headers) {
-    if (!name.startsWith("sec-websocket-")) continue;
+    if (!name.startsWith("sec-websocket-") || hop.has(name)) continue;
     for (const value of values) lines.push(`${name}: ${value}`);
   }
   return lines;

@@ -60,6 +60,24 @@ test("an IPv6 address counts as its /64", () => {
   expect(limits.admit("2001:db8:1:3::1")).toBeDefined();
 });
 
+test("an address counts the same however it is written", () => {
+  // An IPv4 address mapped into IPv6, in each way it can be written: the IPv4 address.
+  for (const written of [
+    "::ffff:192.0.2.7",
+    "::FFFF:192.0.2.7",
+    "0:0:0:0:0:ffff:192.0.2.7",
+    "::ffff:c000:207",
+    "0000:0000:0000:0000:0000:ffff:c000:0207",
+  ]) {
+    expect(addressKey(written), written).toBe("192.0.2.7");
+  }
+  // A dotted IPv4 tail is two groups, not one.
+  expect(addressKey("1::2:3:4:5:6.7.8.9")).toBe("1:0:2:3::/64");
+  expect(addressKey("1:0:2:3:4:5:6:7")).toBe("1:0:2:3::/64");
+  // A zone is where the address is reached from, not part of it.
+  expect(addressKey("fe80::1%eth0")).toBe("fe80:0:0:0::/64");
+});
+
 test("the platform's own caps", () => {
   expect([maxOpenPerAddress, maxOpenTotal, maxOpenAddresses]).toEqual([50, 256, 10_000]);
 });

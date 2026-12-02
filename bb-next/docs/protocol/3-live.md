@@ -168,21 +168,27 @@ of its keys a member may have, before anything is subscribed or replayed:
   { "key": "th_123" }
   ```
 
-  `200` lets the member subscribe; `403` refuses, as `Forbidden`, with the backend's
-  `error.message` if it gave one (only the first 16 KB of a refusal is read). Anything else, a
-  backend that is not running, or no answer within 5 seconds, is `BackendFailed` or
-  `BackendUnavailable` (`502`): refused for now, not for good, and app-kit tries that
-  subscription again by itself, waiting longer each time (1 second, doubling to 30), while the
-  connection and the others carry on. Every subscribe waits on this answer, so a backend
+  `200` lets the member subscribe, whatever its body (which is not read); `403` refuses, as
+  `Forbidden`, with the backend's `error.message` if it gave one (only the first 16 KB of a
+  refusal is read, and only what has come by the 5 seconds; a refusal whose message does not
+  come in time is still a refusal, with the platform's message). Anything else, a backend that
+  is not running, or no answer within 5 seconds, is `BackendFailed` or `BackendUnavailable`
+  (`502`): refused for now, not for good. When that happens to a subscription app-kit is making
+  again after a reconnect, it tries that subscription again by itself, waiting longer each time
+  (1 second, doubling to 30), while the connection and the others carry on; a first subscribe
+  that is refused rejects to its caller, as any refusal does. An answer that comes for a
+  connection that has since ended changes nothing: the next connection makes the subscription
+  again. Every subscribe waits on this answer, so a backend
   answers from what it holds. The caller token's `app` is the frame's app, which need not be
   the one serving the topic.
 
   While it waits, the subscribe holds a place on its connection as a subscription does (the
   100 count both). The backend's yes is acted on in one step with the checks that can have
   changed meanwhile, and the subscribe is refused if any did: an end from the backend
-  (`Forbidden`), the frame unsubscribing (`409 Unsubscribed`; the backend's answer is no longer
-  waited for), the connection closing (`UnknownConnection`), or the sign-in ending, as a
-  removal or an expiry does (`Unauthenticated`).
+  (`Forbidden`, "Your access to this has ended."), the frame unsubscribing
+  (`409 Unsubscribed`), the connection closing (`UnknownConnection`), or the sign-in ending, as
+  a removal or an expiry does (`Unauthenticated`). After an end, an unsubscribe or a close the
+  backend's answer is no longer waited for, and does not count whatever it is.
 
 A subscribe that is refused gets nothing: no position, and none of the kept events, whatever
 `from` it gives. Nor does it end anything: a subscription to that key already open, on this
@@ -237,7 +243,7 @@ input check. `private` means only that app's own frontend;
 WebSockets) open at once; the next is refused with `429 TooManyConnections`.
 
 Method, path after the prefix, query string, request headers (except `Authorization`, `Cookie`,
-`Host` and `Expect`) and body go through unchanged, and so do the status, headers and body of
+`Host`, `Expect` and every `Tailscale-...` header) and body go through unchanged, and so do the status, headers and body of
 the answer. A response that streams, server-sent events included, is not buffered. Exceptions, all for
 safety:
 
@@ -313,17 +319,22 @@ open route is sent counts as a frame token or a caller token.
 **The path.** A backend gets the path as it came, in plain form as every request's is (page 2:
 no `.` or `..` segment, no `//`, `;` or `\`, no escape of a character that needs none), and the
 platform refuses, with `400 InvalidInput`, a path that holds an escaped `/`, `\` or NUL (`%2F`,
-`%5C`, `%00`, in either case). So a backend that decodes the path before it routes it sees no
-separator the platform did not see. Other escapes (`%20`) are passed as they are. The query is
+`%5C`, `%00`, in either case). So a backend that decodes the path once before it routes it sees
+no separator the platform did not see; one that decodes it twice would (`%252F` is `%2F`, then
+`/`), and must not. Other escapes (`%20`) are passed as they are. The query is
 passed as it is.
 
 **What goes to the backend.** Method, the path after the prefix, the query, the body, and the
 request's headers except `Cookie`, `Host`, `BB-Caller`, `Expect`, every `Tailscale-...` header
 and the hop-by-hop ones (`OPTIONS` too: the platform answers no preflight here).
-`Authorization` does go through: the app checks its own tokens (a daemon's, say), unless it is
-the platform's own, a bearer token the platform signed (a frame token or a caller token,
-expired or not) or a backend's `BB_APP_TOKEN`, which is dropped. Of a WebSocket's subprotocols,
-a `bb.token.<token>` one is dropped. The member's cookie never goes, nor does anything that says
+`Authorization` does go through: the app checks its own tokens (a daemon's, say), unless it
+holds one of the platform's own, however it is written (any scheme, any case, any spacing): a
+token the platform signed (a frame token or a caller token, expired or not) or a backend's
+`BB_APP_TOKEN`; then it is dropped. A WebSocket's subprotocols are filtered the same way (below),
+and on a request that is not a WebSocket handshake no `Sec-WebSocket-*` header goes at all.
+Those are the channels the platform scrubs, because they are where its own tokens travel; it
+cannot know what an app's own header, the query or the body holds, and passes them as they are.
+The member's cookie never goes, nor does anything that says
 who is signed in (`Tailscale-User-Login` and the rest, which `tailscale serve` sets and anyone on
 the machine can forge): the backend must treat every caller as a stranger. A body may be at
 most 1 MB (a larger `Content-Length` is `InvalidInput`; a chunked body that passes 1 MB is cut
@@ -335,11 +346,11 @@ still coming stops the upload.
 `Connection` names) are gone: `Content-Type`, `Content-Length`, `Content-Encoding`,
 `Content-Disposition`, `Content-Language`, `Content-Range`, `Accept-Ranges`, `Cache-Control`,
 `ETag`, `Last-Modified`, `Expires`, `Vary`, `Location`, `Retry-After`, `Content-Security-Policy`,
-`X-Robots-Tag`, `X-Frame-Options`, `X-Request-Id`, and `WWW-Authenticate` when every challenge
-in it is `Bearer`. The list may grow, one named header at a time, when an app needs one; a
+`X-Robots-Tag`, `X-Frame-Options`, `X-Request-Id`, and `WWW-Authenticate` when it is a
+well-formed list of `Bearer` challenges and nothing else. The list may grow, one named header at a time, when an app needs one; a
 header nobody named never passes. `WWW-Authenticate` with any other scheme (`Basic`, `Digest`,
 `Negotiate`) is dropped: the browser would answer it with a sign-in dialog of its own, on the
-platform's name. Every other `X-...` header is dropped too, among them those a proxy in front of
+platform's name; so is one that is not a list of challenges at all. Every other `X-...` header is dropped too, among them those a proxy in front of
 the platform acts on (`X-Accel-Redirect`, `X-Accel-Expires`, `X-Accel-Buffering`,
 `X-Sendfile`). Everything else is dropped: `Set-Cookie` and `Clear-Site-Data` (the
 member's sign-in is the platform's), `Strict-Transport-Security`, `Alt-Svc`, `NEL`, `Report-To`,
@@ -352,7 +363,7 @@ reach a platform that only answers on a private network), `Service-Worker-Allowe
   may do") and no other, as on the wire now: `sandbox allow-scripts allow-forms allow-downloads
   allow-modals allow-pointer-lock allow-popups allow-popups-to-escape-sandbox`. It is a header
   of its own beside any the backend sent (a browser applies every policy it is given, so the
-  backend can only make it stricter). Whatever renders from an open route, an HTML page, an
+  backend can only make it stricter), unless the backend's `Connection` named its policy. Whatever renders from an open route, an HTML page, an
   SVG with a script, a page opened in a tab of its own, runs with an opaque origin: it cannot
   read the platform's cookie, act as the shell, or reach another app. No page served here can
   register a service worker either: only a document of the platform's own origin could.
@@ -371,8 +382,10 @@ downloaded rather than shown.
 at most 200 requests in a burst, refilled at 20 a second. Across every address: at most 256
 open at once (each takes two of the platform's file descriptors, and the members must always
 have theirs), and at most 10,000 addresses remembered, a quiet one forgotten to make room. Past
-any of these, `429 TooManyRequests` with `Retry-After`. A request or WebSocket holds its place
-until both its answer and its body are done.
+any of these, `429 TooManyRequests` with `Retry-After`. A request holds its place until both its
+answer and its body are done (the body written on to the backend, not only received); a
+WebSocket until it closes. A refused handshake is closed by the platform, the caller's side
+too after a second.
 
 The remote address is the connection's. The platform listens on loopback only, so behind a
 proxy every caller is the proxy: then set `BB_NEXT_TRUST_PROXY=1`, and for a connection from
@@ -381,21 +394,25 @@ proxy saw. `tailscale serve` sets the header to the caller's address; Caddy's `r
 and nginx with `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for`, add it at the end.
 Without the setting the header chooses nothing (anyone on the machine could write it). An
 entry that is not an address is ignored. An IPv6 address counts as its `/64`, the block one
-subscriber is usually given. Nothing else is shared with the members' limits.
+subscriber is usually given, however it is written; an IPv4 address mapped into IPv6
+(`::ffff:192.0.2.7`) counts as the IPv4 address. Nothing else is shared with the members' limits.
 
 **WebSockets.** A WebSocket handshake (as for a raw route: `GET`, a key, version 13, no body),
-with no token and any subprotocols, which go to the backend as offered (but `bb.token.<token>`),
-with `Authorization` as for HTTP.
+with no token and any subprotocols, which go to the backend as offered, but for any that is one
+of the platform's tokens itself and any that starts `bb.token.` (that prefix is the platform's:
+an app's own subprotocol never uses it), with `Authorization` as for HTTP.
 Only a `101` whose subprotocol, if any, is one that was offered goes on, and the browser or
-daemon gets a `101` of the platform's making with the backend's `Sec-WebSocket-*` headers and
-nothing else. A backend that answers the handshake with a `4xx` refuses it: the caller gets that
+daemon gets a `101` of the platform's making with the backend's `Sec-WebSocket-*` headers (but
+those its `Connection` names) and nothing else. A backend that answers the handshake with a `4xx` refuses it: the caller gets that
 status with the platform's error body (`Refused`, `from: "app"`); any other answer, or none in
 10 seconds, is `502 BackendFailed`. After the `101`, bytes pass both ways unread.
 
 The platform answers a route it does not know with `404 UnknownOperation`, a backend that is
 not running with `502 BackendUnavailable`, and these refusals carry the same headers as any
-answer here: so do its `400`, `408`, `429` and `500`, on HTTP and on a refused WebSocket
-handshake alike (`429` with `Retry-After`), and none carries `Access-Control-*`.
+answer here: so do its `400`, `408`, `417` (an `Expect` other than `100-continue`), `429` and
+`500`, on HTTP and on a refused WebSocket handshake alike (`429` with `Retry-After`), and none
+carries `Access-Control-*`. (The `100 Continue` and `101` that open the way are the platform's
+own, with nothing of the backend's but, on a `101`, its `Sec-WebSocket-*` lines.)
 
 What an open route is not: a way to serve the app's frontend (that is `/apps/<app-id>/`), or a
 place for a member's own calls (those carry a frame token and the seven checks).

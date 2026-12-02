@@ -352,6 +352,9 @@ for (const engine of engines) {
       try {
         await page.addInitScript(() => {
           const fetchReal = window.fetch.bind(window);
+          // One controller, held by the listener, and the page's own signal forwarded to it.
+          // Not AbortSignal.any: WebKit can collect that combined signal while the fetch
+          // runs, and then the cut never reaches the stream.
           const firstStream = new AbortController();
           let opened = false;
           window.addEventListener("test-cut-events", () => firstStream.abort(), { once: true });
@@ -359,13 +362,11 @@ for (const engine of engines) {
             if (opened || typeof url !== "string" || !url.endsWith("/events"))
               return fetchReal(url, init);
             opened = true;
-            const signal = init?.signal
-              ? AbortSignal.any([init.signal, firstStream.signal])
-              : firstStream.signal;
-            // WebKit may collect a signal made by AbortSignal.any while the fetch is open, and
-            // then the cut never reaches the stream: it is kept here.
-            (window as unknown as { cutSignal: AbortSignal }).cutSignal = signal;
-            return fetchReal(url, { ...init, signal });
+            const own = init?.signal;
+            if (own?.aborted) firstStream.abort(own.reason);
+            else
+              own?.addEventListener("abort", () => firstStream.abort(own.reason), { once: true });
+            return fetchReal(url, { ...init, signal: firstStream.signal });
           };
         });
         await page.route("**/subscribe", async (route) => {
