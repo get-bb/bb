@@ -8,7 +8,8 @@
  * listens on `PORT` (127.0.0.1), answers `GET /bb/health`, and for `POST /bb/op/<operation>`
  * verifies the caller token before the handler runs: signed by a key from `BB_JWKS_URL`, not
  * expired, `aud` equal to `BB_APP`, `op` equal to the operation asked for. Anything else is
- * answered `401` and the handler never runs. Raw routes (docs/protocol/3-live.md) are served
+ * answered `401` and the handler never runs. As it loads, it takes `BB_APP_TOKEN` out of the
+ * environment (`appToken()` has it), so no process the backend starts inherits it. Raw routes (docs/protocol/3-live.md) are served
  * under `/bb/raw/<prefix>/...`, HTTP or WebSocket, verified the same way with `op` `raw:<prefix>`.
  */
 import { createPublicKey, type KeyObject, verify } from "node:crypto";
@@ -65,6 +66,20 @@ export interface ServeOptions<A extends Api = Api> {
   readonly raw?: { [P in keyof NonNullable<A["raw"]>]?: RawHandlers };
 }
 
+/**
+ * The app token (docs/protocol/2-calls.md), taken out of the environment as app-kit loads, so that
+ * no process the backend starts inherits it.
+ */
+const takenAppToken = process.env["BB_APP_TOKEN"];
+delete process.env["BB_APP_TOKEN"];
+
+/** This start's `BB_APP_TOKEN`, for a backend that calls the platform itself. */
+export const appToken = () => {
+  if (takenAppToken === undefined || takenAppToken === "")
+    throw new Error("BB_APP_TOKEN is not set; the platform sets it.");
+  return takenAppToken;
+};
+
 const env = (name: string) => {
   const value = process.env[name];
   if (value === undefined || value === "")
@@ -108,7 +123,7 @@ export const publish = async <A extends Api, T extends TopicName<A>>(
     response = await fetch(`${env("BB_PLATFORM_URL")}/bb/publish`, {
       method: "POST",
       headers: {
-        authorization: `Bearer ${env("BB_APP_TOKEN")}`,
+        authorization: `Bearer ${appToken()}`,
         "content-type": "application/json",
       },
       body: JSON.stringify({ topic, ...(key === undefined ? {} : { key }), event }),

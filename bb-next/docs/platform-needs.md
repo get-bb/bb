@@ -10,7 +10,6 @@ So far every entry comes from porting Do Code ([do-code-port.md](do-code-port.md
 
 | Addition | What needed it |
 |---|---|
-| The app token out of a backend's environment, and a rule for what of the platform's environment a backend is given | Do Code's agent runs shell commands with the backend's environment, so the token (and anything else there) would reach the agent |
 | Routes open to callers who are not a member, and the platform's public address for backends | A paired computer's daemon (installer, pairing, a WebSocket with its own token); pictures, files and nested frames loaded by `<img>`, `<video>` and `<iframe>`, which cannot carry a frame's token; the return from another site's OAuth |
 | A check per key on subscribing, and a way for a backend to end one member's subscription | Private threads: today anyone with a topic's permission may subscribe to any key |
 | The members list for a backend, and word when a member is removed | Names of people who are not the caller; ending a removed person's machines, credentials and threads |
@@ -32,7 +31,7 @@ So far every entry comes from porting Do Code ([do-code-port.md](do-code-port.md
 | Roles beyond owner and member | Do Code's admins | Admins are the owner |
 | Callers that are not a browser | A command line, API tokens, webhooks in, an MCP server | None |
 | One backend calling another, and following another's topics | Splitting machines or credentials out of Do Code into apps of their own | One backend app |
-| Secrets and settings per app, set somewhere other than the command line | Model keys and provider settings: every backend sees the platform's environment today | The environment |
+| Secrets and settings per app, set somewhere other than the command line | Model keys and provider settings: a backend gets the variables its manifest names (`backend.env`), set where the platform starts | The environment |
 | Counts on rail entries | An inbox count | None, by choice |
 | Data migrations for the platform's own store and a rule for apps' | Any change of schema after people have data | An app refuses a store it cannot read |
 

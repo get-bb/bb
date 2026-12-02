@@ -73,6 +73,10 @@ serve(helloApi, handlers, {
 });
 ```
 
+As it loads, app-kit takes `BB_APP_TOKEN` out of `process.env`, so that no process the backend
+starts (an agent's shell, say) inherits it; `publish` uses it, and `appToken()` gives it to a
+backend that calls the platform itself.
+
 It listens on `PORT` (127.0.0.1), answers `GET /bb/health`, and verifies the caller token of
 every call before the handler runs (signed by a key from `BB_JWKS_URL`, not expired, `aud` is
 `BB_APP`, `op` is this operation); anything else is answered `401`. Handlers get a typed input

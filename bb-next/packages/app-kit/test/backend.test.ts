@@ -2,9 +2,25 @@
 import { generateKeyPairSync, type KeyObject, sign } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { execFileSync } from "node:child_process";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { publishTimeoutMs } from "../src/backend.ts";
-import { AppError, defineApi, mutation, publish, query, s, serve, topic } from "../src/index.ts";
+import {
+  AppError,
+  appToken,
+  defineApi,
+  mutation,
+  publish,
+  query,
+  s,
+  serve,
+  topic,
+} from "../src/index.ts";
+
+// As the platform starts a backend: the token is in the environment before app-kit loads.
+vi.hoisted(() => {
+  process.env["BB_APP_TOKEN"] = "the-app-token";
+});
 
 const api = defineApi({
   name: "test.bb.kit",
@@ -132,11 +148,22 @@ test("a publish the platform does not answer rejects after its time limit", asyn
     topics: { counter: topic({ permission: "read", keyed: false, events: { n: s.object({}) } }) },
   });
   process.env["BB_PLATFORM_URL"] = `http://127.0.0.1:${portBase + 55}`;
-  process.env["BB_APP_TOKEN"] = "t";
   const started = Date.now();
   await expect(
     publish(api, "counter", undefined, { type: "n" }, { timeoutMs: 300 }),
   ).rejects.toThrow("Publishing on test.bb.kit/counter failed: no answer within 0.3 s");
   expect(Date.now() - started).toBeLessThan(2000);
   expect(publishTimeoutMs).toBe(10_000);
+});
+
+test("the app token is taken out of the environment as app-kit loads", () => {
+  expect(process.env["BB_APP_TOKEN"]).toBeUndefined();
+  expect(appToken()).toBe("the-app-token");
+  // So a process the backend starts, with its environment, does not have it.
+  const seen = execFileSync(
+    process.execPath,
+    ["-e", "process.stdout.write(process.env.BB_APP_TOKEN ?? 'none')"],
+    { encoding: "utf8" },
+  );
+  expect(seen).toBe("none");
 });

@@ -20,6 +20,7 @@
  * that waits for its turn, holds no events: only a wake-up, and its marks are read from the store,
  * a page at a time, when it is sent to again.
  */
+import { appToken } from "@bb-next/app-kit";
 import { agentsApi } from "./api.ts";
 import { makeSleeper } from "./sleep.ts";
 import type { Message, Store } from "./store.ts";
@@ -85,7 +86,7 @@ const platformPublish: Publish = async (topic, key, event, signal) => {
   const response = await fetch(`${process.env["BB_PLATFORM_URL"]}/bb/publish`, {
     method: "POST",
     headers: {
-      authorization: `Bearer ${process.env["BB_APP_TOKEN"]}`,
+      authorization: `Bearer ${appToken()}`,
       "content-type": "application/json",
     },
     body: JSON.stringify({ topic, ...(key === undefined ? {} : { key }), event }),

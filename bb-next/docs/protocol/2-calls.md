@@ -84,7 +84,7 @@ Anything else answers with a status and this body:
 
 ## Hop 2: platform to backend
 
-The platform starts each backend with this environment:
+The platform starts each backend with this environment, and nothing else:
 
 | Variable | Value |
 |---|---|
@@ -94,7 +94,36 @@ The platform starts each backend with this environment:
 | `BB_PLATFORM_URL` | The platform's address, as the backend should reach it |
 | `BB_JWKS_URL` | Where the platform's public keys are |
 | `BB_DATA_DIR` | A directory of the app's own that survives restarts |
-| `BB_APP_TOKEN` | A secret for this start of this backend. It proves which app is calling when the backend calls the platform, which in this slice is only to publish (page 3). It is in the backend's environment, so every process the backend starts sees it too. |
+| `BB_APP_TOKEN` | A secret for this start of this backend. It proves which app is calling when the backend calls the platform (page 3). |
+
+and, from the platform's own environment, only these, when they are set:
+
+- what any program needs: `PATH` (with the platform's own Node first, so `node` is the Node the
+  platform runs on), `HOME`, `USER`, `LOGNAME`, `SHELL`, `TMPDIR`, `TZ`, `LANG`, `LANGUAGE`,
+  `LC_*` and `XDG_*`;
+- how the machine reaches the network: `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`
+  (and the same in lowercase), `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE` and `SSL_CERT_DIR`;
+- the variables named for the app: `BB_<APP>_...`, where `<APP>` is the app's id in capitals
+  with `_` for `-` (`BB_AGENTS_MODEL` for `agents`, `BB_DO_CODE_...` for `do-code`), except
+  `BB_NEXT_...`, which are the platform's own settings;
+- the variables the app names in its manifest's `backend.env` (page 1): a name, or a prefix
+  ending in `*` (`DOCODE_*`).
+
+That is how a person's settings reach an app on purpose (a model key, say): set it where the
+platform starts, and the app that is meant to have it gets it.
+
+Nothing else of the platform's environment reaches a backend: not the platform's own settings,
+not a variable the person happened to have set for something else. A variable the manifest names
+that the platform also sets is refused when the app is loaded.
+
+**The app token must not reach what the backend starts.** A backend reads `BB_APP_TOKEN` at
+start and removes it from its environment before it starts any process, so that a command it
+runs (an agent's shell, say) cannot publish as the app. app-kit does this as it loads, and
+`appToken()` gives the token to the backend's own code (page 3). A backend in another language
+does the same first thing (in Python, `token = os.environ.pop("BB_APP_TOKEN")`). Removing it
+stops it being passed on; it does not hide it from a process running as the same user, which can
+read the backend's starting environment (`/proc/<pid>/environ` on Linux), as it can read every
+other file the platform's user can (below).
 
 The backend is ready when `GET /bb/health` answers `200`. The platform restarts a backend that
 exits, waiting longer after each quick failure.
@@ -137,14 +166,15 @@ from `/bb/health` taken as healthy.
 
 ### What a backend is trusted with
 
-A backend is trusted local code, like any program you run. It runs as the platform's user with
-the platform's environment, so it can read the platform's signing key, its database and every
-other file the platform can, and it sees every environment variable the platform has. The
+A backend is trusted local code, like any program you run. It runs as the platform's user, so
+it can read the platform's signing key, its database and every other file the platform can. The
 caller-token check protects a backend only from processes that cannot do that; a backend that
 reads the key can forge any caller token. A process a backend starts in a session of its own
 (`setsid`) is not ended with it, and outlives the platform. Installing an app means trusting its
 backend; only frontends are sandboxed. Separating backends (another user, or a sandbox) is later
-work.
+work. What a backend runs on someone's behalf (an agent's commands) is not trusted by the
+platform's rules either way: the environment above is all it can inherit, and keeping it from
+the rest is the backend's to do.
 
 ## Retries
 

@@ -11,11 +11,12 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { createServer } from "node:net";
-import { delimiter, dirname, join } from "node:path";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { type App, Apps } from "./apps.ts";
 import { Db } from "./db.ts";
+import { backendEnvironment } from "./environment.ts";
 import { privateDir } from "./files.ts";
 import { Settings } from "./settings.ts";
 
@@ -117,14 +118,12 @@ class Backend {
     this.appToken = appToken;
     const child = spawn(process.execPath, [supervisor, "--", this.app.backend!.start], {
       cwd: this.app.dir,
-      env: {
-        ...process.env,
+      // Only what page 2 allows of the platform's own environment.
+      env: backendEnvironment(process.env, this.app.id, this.app.backend!.env, {
         ...this.env,
-        // `node` in a start command is the Node the platform runs on.
-        PATH: [dirname(process.execPath), process.env["PATH"]].filter(Boolean).join(delimiter),
         PORT: String(port),
         BB_APP_TOKEN: appToken,
-      },
+      }),
       stdio: ["pipe", "pipe", "pipe"],
     });
     this.child = child;

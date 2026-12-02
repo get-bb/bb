@@ -6,6 +6,7 @@
 import { Context, Effect, Layer } from "effect";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
+import { envProblem } from "./environment.ts";
 import { checkSchema, type JsonSchema, refCycle } from "./schema.ts";
 import { Settings } from "./settings.ts";
 
@@ -51,11 +52,18 @@ export interface App {
   readonly dir: string;
   /** `dir` with links resolved: no file outside it is ever read or served. */
   readonly realDir: string;
-  readonly backend: { readonly start: string } | undefined;
+  readonly backend: Backend | undefined;
   /** The absolute folder of the frontend's files. */
   readonly frontend: string | undefined;
   readonly api: Catalog | undefined;
   readonly uses: ReadonlyArray<string>;
+}
+
+/** How the app's backend is run (docs/protocol/1-manifest.md, `backend`). */
+export interface Backend {
+  readonly start: string;
+  /** The variables of the platform's environment it is given, beside the usual few. */
+  readonly env: ReadonlyArray<string>;
 }
 
 export interface AppsShape {
@@ -193,16 +201,16 @@ const checkManifest = (
   }
   if (typeof m["name"] !== "string" || m["name"].trim() === "")
     throw bad(`"name" must be a name to show.`);
-  let backend: { start: string } | undefined;
+  let backend: Backend | undefined;
   if (m["backend"] !== undefined) {
-    if (
-      !isObject(m["backend"]) ||
-      typeof m["backend"]["start"] !== "string" ||
-      m["backend"]["start"] === ""
-    ) {
+    const b = m["backend"];
+    if (!isObject(b) || typeof b["start"] !== "string" || b["start"] === "") {
       throw bad(`"backend" must be { "start": "<a command>" }.`);
     }
-    backend = { start: m["backend"]["start"] };
+    const env = b["env"] ?? [];
+    const envRefused = envProblem(env);
+    if (envRefused !== undefined) throw bad(envRefused);
+    backend = { start: b["start"], env: env as string[] };
   }
   let frontend: string | undefined;
   if (m["frontend"] !== undefined) {

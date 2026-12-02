@@ -28,8 +28,8 @@ Content-Type: application/json
 ```
 
 - `BB_APP_TOKEN` is a secret the platform gives a backend in its environment at start, new on
-  every start. It says which app is publishing; an app can publish only to topics of the API it
-  serves.
+  every start, which the backend takes out of its environment at once (page 2). It says which
+  app is publishing; an app can publish only to topics of the API it serves.
 - `/bb/publish` is answered only on the address backends are given: the request's `Host` must be
   exactly `127.0.0.1:<port>` and carry no `X-Forwarded-For` or `Forwarded` (`403` otherwise).
   That keeps out a proxy that says it is one, not one that dials the loopback address, rewrites

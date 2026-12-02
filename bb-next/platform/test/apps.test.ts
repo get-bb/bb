@@ -95,6 +95,25 @@ describe("loading", () => {
     ).toEqual([]);
   });
 
+  test("a backend's env names variables, and none the platform sets itself", () => {
+    const withEnv = (env: unknown) =>
+      oneApp({ "app.json": { id: "x", name: "X", backend: { start: "true", env } } });
+    expect(withEnv(["ANTHROPIC_API_KEY", "DOCODE_*"]).apps[0]?.backend?.env).toEqual([
+      "ANTHROPIC_API_KEY",
+      "DOCODE_*",
+    ]);
+    for (const [env, problem] of [
+      ["ANTHROPIC_API_KEY", "must be a list of variable names"],
+      [["*"], "must be a list of variable names"],
+      [["A-B"], "must be a list of variable names"],
+      [["BB_APP_TOKEN"], "names BB_APP_TOKEN, but the platform sets BB_APP_TOKEN itself."],
+      [["BB_*"], "names BB_*, but the platform sets BB_APP itself."],
+      [["PORT"], "names PORT, but the platform sets PORT itself."],
+    ] as const) {
+      expect(withEnv(env).refused[0], JSON.stringify(env)).toContain(problem);
+    }
+  });
+
   test("names inherited from Object are not permissions, defs or names", () => {
     const refusedFor = (files: Record<string, unknown>) => oneApp(files).refused[0];
     expect(refusedFor(catalog({ permission: "constructor" }))).toBe(

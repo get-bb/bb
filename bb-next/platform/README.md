@@ -51,7 +51,9 @@ exit code 1. The same code, built, is in the npm package
 - The data directory (0700) holds `platform.sqlite` (people, sessions, invitations),
   `auth-secret`, `signing-key.json` (the Ed25519 key that signs tokens), the setup token's hash
   while there is no owner, and `apps/<app-id>/` for each backend's own data.
-- Each backend gets a free port above the platform's own and the environment of page 2. Its
+- Each backend gets a free port above the platform's own and the environment of page 2: the
+  platform's own variables for it, the few every program needs, and from the platform's
+  environment only its own `BB_<APP>_...` and what its manifest names in `backend.env`. Its
   output is printed with its id in front. A backend that exits is started again, waiting longer
   after each quick failure.
 
