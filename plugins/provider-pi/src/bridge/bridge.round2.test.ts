@@ -541,3 +541,79 @@ it("reports a bash call's cwd as the thread's working directory, never an empty 
   });
   expect(JSON.stringify(harness.deltasOf(threadId))).not.toContain('"cwd":""');
 }, 90_000);
+
+it("after an idle pi child exits cleanly (extension shutdown), the next turn runs in a rebuilt session", async () => {
+  const threadId = "thr_r2_idle_shutdown";
+  await harness.startThread(threadId);
+  const providerThreadId = providerThreadIdFor(threadId);
+  const first = await harness.request((nextId += 1), "turn/start", {
+    threadId,
+    providerThreadId,
+    clientRequestId: "creq_ab23456789",
+    input: [{ type: "text", text: "hello", mentions: [] }],
+    options: FULL_PERMISSION_OPTIONS,
+  });
+  expect(first.error).toBeUndefined();
+  const firstBoundary = await harness.waitForTurnBoundary(threadId);
+  const [pid] = harness.runningChildPids();
+  expect(pid).toBeDefined();
+  process.kill(pid!, "SIGTERM");
+  await harness.waitFor(
+    () => harness.readProcessLog().exited.includes(pid!),
+    "idle child exit",
+  );
+  await harness.waitForMessage(
+    (message) =>
+      message.method === "error" &&
+      (message.params as { threadId?: unknown }).threadId === threadId,
+    "session exit error",
+  );
+  const next = await harness.request((nextId += 1), "turn/start", {
+    threadId,
+    providerThreadId,
+    clientRequestId: "creq_cd23456789",
+    input: [{ type: "text", text: "after shutdown", mentions: [] }],
+    options: FULL_PERMISSION_OPTIONS,
+  });
+  expect(next.error).toBeUndefined();
+  await harness.waitForTurnBoundary(threadId, firstBoundary);
+  expect(providerThreadIdFor(threadId)).toBe(providerThreadId);
+}, 90_000);
+
+it("after pi receives SIGTERM during a tool call, the next turn runs in a rebuilt session", async () => {
+  const threadId = "thr_r2_sigterm_tool";
+  await harness.startThread(threadId, {
+    dynamicTools: [
+      {
+        name: "bb_echo",
+        description: "echo",
+        inputSchema: {
+          type: "object",
+          properties: { text: { type: "string" } },
+        },
+      },
+    ],
+  });
+  const providerThreadId = providerThreadIdFor(threadId);
+  turnStart(threadId, '/tool bb_echo {"text":"hi"}', "creq_ab23456789");
+  await harness.waitForMessage(
+    (message) =>
+      message.method === "item/tool/call" &&
+      (message.params as { threadId?: unknown }).threadId === threadId,
+    "forwarded item/tool/call",
+  );
+  const [pid] = harness.runningChildPids();
+  expect(pid).toBeDefined();
+  process.kill(pid!, "SIGTERM");
+  const failedBoundary = await harness.waitForTurnBoundary(threadId);
+  const next = await harness.request((nextId += 1), "turn/start", {
+    threadId,
+    providerThreadId,
+    clientRequestId: "creq_cd23456789",
+    input: [{ type: "text", text: "after sigterm", mentions: [] }],
+    options: FULL_PERMISSION_OPTIONS,
+  });
+  expect(next.error).toBeUndefined();
+  await harness.waitForTurnBoundary(threadId, failedBoundary);
+  expect(providerThreadIdFor(threadId)).toBe(providerThreadId);
+}, 90_000);

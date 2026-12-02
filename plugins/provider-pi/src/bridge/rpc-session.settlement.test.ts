@@ -703,6 +703,7 @@ it.each(["start", "settlement"])(
       h.leaf("agent-settled-leaf", "late-A", 1);
       await h.control.deliveryChain;
       expect(h.events.some((event) => event.settlementOnly)).toBe(false);
+      expect(h.session.hasExited()).toBe(true);
       await expect(h.session.prompt("B").consumed).rejects.toThrow(
         "No active Pi session",
       );
