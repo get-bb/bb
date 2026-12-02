@@ -54,9 +54,9 @@ Settings → Machines → How devices reach this server (or run
 
 ### Local network
 
-With the **Reach bb from other machines and devices** experiment
-(`serverRoutes`, on for early adopters), add **Local network** from **Add a route** in
-Settings → Machines → How devices reach this server (or run
+With the **Multiple server routes and device sign-in** experiment
+(`serverRoutes`, on for early adopters), add **Local network** from
+**Add a route** in Settings → Machines → How devices reach this server (or run
 `bb server access add local-network`) and bb also listens on this
 computer's private LAN addresses, without a restart. Devices and machines on
 that network then reach bb at `http://<LAN address>:38886`; the address is
@@ -90,7 +90,7 @@ access.
 
 ### Sign in
 
-Device sign-in is part of the **Reach bb from other machines and devices**
+Device sign-in is part of the **Multiple server routes and device sign-in**
 experiment (`serverRoutes`), which is on for early adopters. Turn it on in
 Settings → Experiments (or `bb settings experiment serverRoutes true`) to add
 Settings → Devices. There, **Require sign-in** (or

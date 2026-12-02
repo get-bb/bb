@@ -1179,7 +1179,7 @@ const EXPERIMENT_DEFINITIONS: Record<
       "List plugins with updates on the Updates page, update them one by one or all at once, and count them in the sidebar updates badge.",
   },
   serverRoutes: {
-    label: "Reach bb from other machines and devices",
+    label: "Multiple server routes and device sign-in",
     description:
       "Machines learn every route in Settings → Machines (such as bb connect, Tailscale, the local network or your own address) and connect over the highest one in your order that answers. Adds Settings → Devices, where you sign in other browsers, phones and computers and can require sign-in, which the Local network route needs. Turning this off also turns off Require sign-in.",
   },

@@ -151,7 +151,7 @@ function setAccessCookie(
 }
 
 export const SERVER_ROUTES_EXPERIMENT_DISABLED_MESSAGE =
-  'Require sign-in needs the "Reach bb from other machines and devices" experiment. Turn it on in Settings → Experiments, or run bb settings experiment serverRoutes true, then try again.';
+  'Require sign-in needs the "Multiple server routes and device sign-in" experiment. Turn it on in Settings → Experiments, or run bb settings experiment serverRoutes true, then try again.';
 
 export function changeRequireSignIn(
   context: RequestAccessReader,
