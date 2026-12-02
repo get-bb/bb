@@ -56,7 +56,9 @@ exit code 1. The same code, built, is in the npm package
   platform's own variables for it, the few every program needs, and from the platform's
   environment only its own `BB_<APP>_...` and what its manifest names in `backend.env`. Its
   output is printed with its id in front. A backend that exits is started again, waiting longer
-  after each quick failure.
+  after each quick failure. When the platform stops, each backend gets `SIGTERM` and the time its
+  manifest asks for (`backend.stopSeconds`, 3 seconds unless it asks, at most 60) before
+  `SIGKILL`; the platform says whom it is waiting for, and a second Ctrl-C stops them at once.
 
 ## Addresses
 

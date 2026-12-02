@@ -1,0 +1,1 @@
+{ "id": "stubborn", "name": "Stubborn", "backend": { "start": "node main.mjs" } }

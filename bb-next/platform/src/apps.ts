@@ -71,6 +71,8 @@ export interface Backend {
   readonly env: ReadonlyArray<string>;
   /** Prefixes of its open routes, served to callers that are not a member. */
   readonly open: ReadonlyArray<string>;
+  /** How long it is given between SIGTERM and SIGKILL when it is stopped. */
+  readonly stopSeconds: number;
 }
 
 export interface AppsShape {
@@ -97,6 +99,10 @@ export class Apps extends Context.Service<Apps, AppsShape>()("bb-next/Apps") {
 }
 
 class Bad extends Error {}
+
+/** A backend's time between SIGTERM and SIGKILL, unless its manifest asks for more, up to the cap. */
+export const defaultStopSeconds = 3;
+export const maxStopSeconds = 60;
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -227,7 +233,18 @@ const checkManifest = (
     if (!Array.isArray(open) || !open.every(isPrefix) || new Set(open).size !== open.length) {
       throw bad(`"backend.open" must be a list of different path prefixes like "/computers".`);
     }
-    backend = { start: b["start"], env: env as string[], open: open as string[] };
+    const stopSeconds = b["stopSeconds"] ?? defaultStopSeconds;
+    if (
+      typeof stopSeconds !== "number" ||
+      !Number.isInteger(stopSeconds) ||
+      stopSeconds < 1 ||
+      stopSeconds > maxStopSeconds
+    ) {
+      throw bad(
+        `"backend.stopSeconds" must be a whole number of seconds from 1 to ${maxStopSeconds}.`,
+      );
+    }
+    backend = { start: b["start"], env: env as string[], open: open as string[], stopSeconds };
   }
   let frontend: string | undefined;
   if (m["frontend"] !== undefined) {

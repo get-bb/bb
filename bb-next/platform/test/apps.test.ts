@@ -128,6 +128,18 @@ describe("loading", () => {
     }
   });
 
+  test("a backend may ask for up to 60 seconds to stop; 3 unless it asks", () => {
+    const withStop = (stopSeconds: unknown) =>
+      oneApp({ "app.json": { id: "x", name: "X", backend: { start: "true", stopSeconds } } });
+    expect(withStop(undefined).apps[0]?.backend?.stopSeconds).toBe(3);
+    expect(withStop(25).apps[0]?.backend?.stopSeconds).toBe(25);
+    for (const stopSeconds of [0, 61, 2.5, "25"]) {
+      expect(withStop(stopSeconds).refused[0], String(stopSeconds)).toBe(
+        'apps/x/app.json: "backend.stopSeconds" must be a whole number of seconds from 1 to 60.',
+      );
+    }
+  });
+
   test("names inherited from Object are not permissions, defs or names", () => {
     const refusedFor = (files: Record<string, unknown>) => oneApp(files).refused[0];
     expect(refusedFor(catalog({ permission: "constructor" }))).toBe(

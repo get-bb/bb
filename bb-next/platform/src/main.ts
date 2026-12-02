@@ -1,6 +1,7 @@
 /**
  * Starts the platform: `node src/main.ts [--port <n>]`. Settings are in settings.ts.
- * SIGINT or SIGTERM stops it cleanly, backends included.
+ * SIGINT or SIGTERM stops it cleanly, backends included, each given the time its app asked for
+ * (`backend.stopSeconds`); a second one stops them at once.
  *
  * A bad setting, a data folder another platform is using, or a port that is taken is one sentence
  * and exit code 1, before anything starts.
@@ -10,6 +11,7 @@ import { Cause, Context, Effect, Exit, Layer } from "effect";
 import { createServer } from "node:net";
 import { Auth } from "./auth.ts";
 import { CannotStart } from "./errors.ts";
+import { stopNow } from "./backends.ts";
 import { claimDataDir, inUse } from "./lock.ts";
 import { Platform } from "./server.ts";
 import { readSettings, Settings, type SettingsShape } from "./settings.ts";
@@ -79,6 +81,18 @@ let cannotStart = false;
 
 // A closed terminal stops it as Ctrl-C does, so the lock and the backends are freed.
 process.on("SIGHUP", () => process.kill(process.pid, "SIGTERM"));
+
+// The first Ctrl-C (or SIGTERM) stops it, giving each backend the time its app asked for; the
+// next stops the backends at once.
+let signals = 0;
+const again = () => {
+  signals++;
+  if (signals < 2) return;
+  process.stdout.write("Stopping now.\n");
+  stopNow();
+};
+process.on("SIGINT", again);
+process.on("SIGTERM", again);
 
 NodeRuntime.runMain(program, {
   teardown: (exit, onExit) =>
