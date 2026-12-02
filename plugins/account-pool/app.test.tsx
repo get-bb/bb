@@ -553,7 +553,6 @@ describe("Account Pool settings", () => {
       expect(anthropic.value).toBe("https://api.anthropic.com"),
     );
     expect(slot.getByLabelText("Codex upstream base URL")).toBeTruthy();
-    expect(slot.getByLabelText("Quota switch threshold")).toBeTruthy();
 
     fireEvent.change(anthropic, { target: { value: "ftp://invalid.example" } });
     fireEvent.blur(anthropic);
@@ -570,6 +569,25 @@ describe("Account Pool settings", () => {
       expect(slot.rpcCalls).toContainEqual({
         method: "config.set",
         input: { anthropicUpstreamBaseUrl: "https://proxy.example.com" },
+      }),
+    );
+
+    const threshold = slot.getByLabelText("Quota switch threshold");
+    if (!(threshold instanceof HTMLInputElement)) {
+      throw new Error("Expected the threshold config field to be an input.");
+    }
+    expect(threshold.value).toBe("98");
+    fireEvent.change(threshold, { target: { value: "150" } });
+    fireEvent.blur(threshold);
+    expect(
+      await slot.findByText("Must be above 0% and at most 100%."),
+    ).toBeTruthy();
+    fireEvent.change(threshold, { target: { value: "90" } });
+    fireEvent.blur(threshold);
+    await waitFor(() =>
+      expect(slot.rpcCalls).toContainEqual({
+        method: "config.set",
+        input: { switchThreshold: 0.9 },
       }),
     );
   });

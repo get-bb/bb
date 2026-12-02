@@ -163,7 +163,7 @@ function configDrafts(config: AccountPoolConfig): Record<ConfigField, string> {
   return {
     anthropicUpstreamBaseUrl: config.anthropicUpstreamBaseUrl,
     codexUpstreamBaseUrl: config.codexUpstreamBaseUrl,
-    switchThreshold: String(config.switchThreshold),
+    switchThreshold: String(Number((config.switchThreshold * 100).toFixed(2))),
   };
 }
 function parentHost(baseUrl: string): string {
@@ -1109,19 +1109,20 @@ export function AccountPoolSettings() {
     let update: AccountPoolConfigSetInput;
     if (field === "switchThreshold") {
       const raw = drafts.switchThreshold.trim();
-      const value = Number(raw);
+      const percent = Number(raw);
       if (
         raw.length === 0 ||
-        !Number.isFinite(value) ||
-        value <= 0 ||
-        value > 1
+        !Number.isFinite(percent) ||
+        percent <= 0 ||
+        percent > 100
       ) {
         setConfigErrors((current) => ({
           ...current,
-          switchThreshold: "Must be greater than 0 and at most 1.",
+          switchThreshold: "Must be above 0% and at most 100%.",
         }));
         return;
       }
+      const value = percent / 100;
       if (value === config.switchThreshold) return;
       update = { switchThreshold: value };
     } else {
@@ -1365,34 +1366,43 @@ export function AccountPoolSettings() {
                   <div className="py-3 last:pb-0">
                     <ConfigFieldRow
                       label="Quota switch threshold"
-                      description="Prefer accounts below this quota fraction. Accounts above it still serve while the provider accepts them."
+                      description="How much of any usage limit an account can use before new conversations prefer other accounts. Past it, the account keeps serving its conversations until the provider refuses it."
                       error={configErrors.switchThreshold}
                     >
-                      <Input
-                        type="number"
-                        min="0.01"
-                        max="1"
-                        step="0.01"
-                        aria-label="Quota switch threshold"
-                        aria-invalid={
-                          configErrors.switchThreshold === null
-                            ? undefined
-                            : true
-                        }
-                        disabled={config === null || configSaving}
-                        value={drafts.switchThreshold}
-                        onChange={(event) =>
-                          updateConfigDraft(
-                            "switchThreshold",
-                            event.target.value,
-                          )
-                        }
-                        onBlur={() => void saveConfigField("switchThreshold")}
-                        onKeyDown={(event) => {
-                          if (isNonImeKey(event, "Enter"))
-                            event.currentTarget.blur();
-                        }}
-                      />
+                      <div className="relative w-24 @min-[36rem]/settings:ml-auto">
+                        <Input
+                          type="number"
+                          min="1"
+                          max="100"
+                          step="any"
+                          className="pr-7"
+                          aria-label="Quota switch threshold"
+                          aria-invalid={
+                            configErrors.switchThreshold === null
+                              ? undefined
+                              : true
+                          }
+                          disabled={config === null || configSaving}
+                          value={drafts.switchThreshold}
+                          onChange={(event) =>
+                            updateConfigDraft(
+                              "switchThreshold",
+                              event.target.value,
+                            )
+                          }
+                          onBlur={() => void saveConfigField("switchThreshold")}
+                          onKeyDown={(event) => {
+                            if (isNonImeKey(event, "Enter"))
+                              event.currentTarget.blur();
+                          }}
+                        />
+                        <span
+                          aria-hidden
+                          className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground"
+                        >
+                          %
+                        </span>
+                      </div>
                     </ConfigFieldRow>
                   </div>
                   <div className="py-3 last:pb-0">
@@ -1460,7 +1470,7 @@ export function AccountPoolSettings() {
                   <div className="py-3 last:pb-0">
                     <SettingsWithControl
                       label="Machine tokens"
-                      description={hubHosts}
+                      description="Each machine reaches the pool with its own token. Rotate one if it may have leaked; the old token keeps working for ten minutes."
                     >
                       <div className="flex flex-wrap justify-start gap-2 @min-[36rem]/settings:justify-end">
                         {status?.hosts.map((host) => (
