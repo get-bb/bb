@@ -9,6 +9,10 @@
     <meta name="theme-color" content="#0a0a0a" />
     <script>
       (() => {
+        // do-code: what the page keeps lives in memory for the life of the frame
+        // (@do-code/client/frameStorage), so at this point nothing is kept: every read below
+        // finds nothing and the defaults are drawn. A frame cannot read the browser's storage.
+        const kept = { getItem: () => null };
         const LIGHT_BACKGROUND = "#ffffff";
         const DARK_BACKGROUND = "#0a0a0a";
         const CUSTOM_THEMES_STORAGE_KEY = "do-code:themes:v1";
@@ -197,7 +201,7 @@
           if (RESERVED_THEME_IDS.includes(themeId)) return null;
           try {
             const parsed = JSON.parse(
-              window.localStorage.getItem(CUSTOM_THEMES_STORAGE_KEY) ?? "null",
+              kept.getItem(CUSTOM_THEMES_STORAGE_KEY) ?? "null",
             );
             if (!Array.isArray(parsed)) return null;
             return (
@@ -209,7 +213,7 @@
         };
 
         try {
-          const storedTheme = window.localStorage.getItem("do-code:theme");
+          const storedTheme = kept.getItem("do-code:theme");
           const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
           const themeId = storedTheme ?? "";
           const builtInModes = BUILT_IN_THEME_MODES[themeId] ?? null;
@@ -231,10 +235,10 @@
           const isThemed = isKnownTheme && themeModes !== null;
           const baseAppearance = customTheme ? customTheme.appearance : "light";
           const systemMode = prefersDark ? "dark" : "light";
-          const storedAppearanceMode = window.localStorage.getItem(
+          const storedAppearanceMode = kept.getItem(
             THEME_APPEARANCE_MODE_STORAGE_KEY,
           );
-          const storedFollowSystem = window.localStorage.getItem(THEME_FOLLOW_SYSTEM_STORAGE_KEY);
+          const storedFollowSystem = kept.getItem(THEME_FOLLOW_SYSTEM_STORAGE_KEY);
           // Mirrors the runtime's getThemePreferenceMode fallback: a bare
           // "light"/"dark" preference names its own mode.
           const preferenceMode = theme === "light" || theme === "dark" ? theme : baseAppearance;
@@ -255,7 +259,7 @@
           let halfCustomTheme = null;
           try {
             const halvesRaw = JSON.parse(
-              window.localStorage.getItem(THEME_HALVES_STORAGE_KEY) ?? "null",
+              kept.getItem(THEME_HALVES_STORAGE_KEY) ?? "null",
             );
             const candidate = isRecord(halvesRaw) ? halvesRaw[wantedMode] : null;
             if (typeof candidate === "string") {
@@ -382,31 +386,10 @@
       })();
     </script>
     <script>
-      // do-code: which view the loading skeleton draws, and the threads list's kept width.
-      (() => {
-        const path = location.pathname;
-        const root = document.documentElement;
-        root.dataset.bootView =
-          path === "/login" ||
-          path === "/welcome" ||
-          path === "/pair" ||
-          path === "/connect-agent" ||
-          path.startsWith("/invite/")
-            ? "bare"
-            : path === "/" || path === "/new" || path.startsWith("/draft/")
-              ? "landing"
-              : "thread";
-        try {
-          const stored = Number(localStorage.getItem("chat_thread_sidebar_width"));
-          if (Number.isFinite(stored) && stored > 0) {
-            const widest = Math.max(208, window.innerWidth - 640);
-            const width = Math.min(Math.max(208, stored), widest);
-            root.style.setProperty("--boot-sidebar-width", `${width}px`);
-          }
-        } catch {
-          // The default width is drawn.
-        }
-      })();
+      // do-code: which view the loading skeleton draws. The frame's own address is its files'
+      // (/apps/<app-id>/), not the app's place, which the shell says only once the app has
+      // loaded: the skeleton is the landing's, at the threads list's default width.
+      document.documentElement.dataset.bootView = "landing";
     </script>
     <style>
       html,

@@ -1,3 +1,4 @@
+import { frameStorage } from "@do-code/client/frameStorage";
 import * as Schema from "effect/Schema";
 import * as Record from "effect/Record";
 import { useSyncExternalStore } from "react";
@@ -29,8 +30,8 @@ const fallbackStorage: Storage = (() => {
   };
 })();
 
-const getStorage = (): Storage =>
-  typeof window !== "undefined" ? window.localStorage : fallbackStorage;
+// do-code: what the page keeps lasts for the life of the frame (frameStorage).
+const getStorage = (): Storage => (typeof window !== "undefined" ? frameStorage : fallbackStorage);
 
 const read = (key: string) => {
   try {

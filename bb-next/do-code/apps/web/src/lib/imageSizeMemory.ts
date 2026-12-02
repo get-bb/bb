@@ -2,6 +2,7 @@
 // path and nothing says how big it is until its bytes arrive, so a chat that loads would lay each
 // one out as a guess and move everything below it when the picture came. What was seen once is
 // laid out at its real size from the first paint.
+import { frameStorage } from "@do-code/client/frameStorage";
 
 export type ImageSize = { readonly width: number; readonly height: number };
 
@@ -39,7 +40,7 @@ function load(): Map<string, ImageSize> {
   if (sizes) return sizes;
   sizes = new Map();
   try {
-    const stored: unknown = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "[]");
+    const stored: unknown = JSON.parse(frameStorage.getItem(STORAGE_KEY) ?? "[]");
     if (Array.isArray(stored)) {
       for (const entry of stored) {
         if (!Array.isArray(entry)) continue;
@@ -75,7 +76,7 @@ export function rememberImageSize(key: string, size: ImageSize): void {
     all.delete(oldest.value);
   }
   try {
-    window.localStorage.setItem(
+    frameStorage.setItem(
       STORAGE_KEY,
       JSON.stringify(Array.from(all, ([entry, { width, height }]) => [entry, width, height])),
     );

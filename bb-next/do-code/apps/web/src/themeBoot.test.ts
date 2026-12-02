@@ -24,7 +24,11 @@ const DEFAULT_DARK_CHROME = getDefaultThemeColors("dark").chrome;
 const bootScript = (() => {
   const match = indexHtml.match(/<script>([\s\S]*?)<\/script>/);
   if (!match?.[1]) throw new Error("Could not find the inline boot script in index.html");
-  return match[1];
+  // do-code: in the frame the script finds nothing kept (frameStorage lives in memory); here
+  // it reads the test's storage, so that what it would draw from kept choices stays checked.
+  const kept = "const kept = { getItem: () => null };";
+  if (!match[1].includes(kept)) throw new Error("The boot script no longer says what it keeps");
+  return match[1].replace(kept, "const kept = window.localStorage;");
 })();
 
 type BootResult = {

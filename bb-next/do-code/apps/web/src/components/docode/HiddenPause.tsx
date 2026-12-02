@@ -4,6 +4,7 @@
 // desktop app left open in the background kept one awake around the clock. Push notifications,
 // where they are on, arrive all the same; what the page itself would have shown or sounded
 // while it was away does not.
+import { frameStorage } from "@do-code/client/frameStorage";
 import { useEffect } from "react";
 
 import { setConnectionPaused } from "../../state/connection";
@@ -16,7 +17,7 @@ const AFTER_KEY = "do-code:hidden-pause-ms";
 
 function pauseAfterMs(): number {
   try {
-    const given = Number(window.localStorage.getItem(AFTER_KEY));
+    const given = Number(frameStorage.getItem(AFTER_KEY));
     return Number.isFinite(given) && given > 0 ? given : HIDDEN_PAUSE_MS;
   } catch {
     return HIDDEN_PAUSE_MS;

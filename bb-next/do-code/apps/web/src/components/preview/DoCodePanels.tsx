@@ -6,6 +6,7 @@
 // the app already knows how to keep, order and close. The page is shown in the app's own frame for
 // an agent's page (sandboxed, no origin of the app's, in the app's theme). A tab a person closed
 // is offered again in the right panel's launcher and "+" menu (`useDoCodeClosedTabs`).
+import { frameStorage } from "@do-code/client/frameStorage";
 import type { ScopedThreadRef } from "@do-code/shared/types";
 import { XIcon } from "~/lib/icons";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -77,7 +78,7 @@ const SEEN_KEY = "do-code:panel-tabs:v1";
 const seenByThread = new Map<string, Set<string>>();
 function readSeen(): Record<string, string[]> {
   try {
-    const kept: unknown = JSON.parse(window.localStorage.getItem(SEEN_KEY) ?? "{}");
+    const kept: unknown = JSON.parse(frameStorage.getItem(SEEN_KEY) ?? "{}");
     return kept !== null && typeof kept === "object" ? (kept as Record<string, string[]>) : {};
   } catch {
     return {};
@@ -99,7 +100,7 @@ function keepSeen(threadId: string, seen: ReadonlySet<string>) {
     if (JSON.stringify(kept[threadId] ?? []) === JSON.stringify(panels)) return;
     if (panels.length === 0) delete kept[threadId];
     else kept[threadId] = panels;
-    window.localStorage.setItem(SEEN_KEY, JSON.stringify(kept));
+    frameStorage.setItem(SEEN_KEY, JSON.stringify(kept));
   } catch {
     // Storage that cannot be written: closed tabs are remembered for this page load.
   }

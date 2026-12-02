@@ -1,3 +1,4 @@
+import { frameStorage } from "@do-code/client/frameStorage";
 import { scopedThreadKey } from "~/model/environment";
 import {
   ChatFileAttachment,
@@ -105,7 +106,7 @@ export const useClosedViewStore = create<ClosedViewStoreState>()(
     {
       name: "do-code:closed-views:v2",
       storage: createJSONStorage(() =>
-        resolveStorage(typeof window !== "undefined" ? window.localStorage : undefined),
+        resolveStorage(frameStorage),
       ),
       version: 2,
       migrate: (persisted) => {

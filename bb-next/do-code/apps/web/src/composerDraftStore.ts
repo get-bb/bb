@@ -1,3 +1,4 @@
+import { frameStorage } from "@do-code/client/frameStorage";
 import { withoutLegacyEnvironment, withoutLegacyEnvironmentKeys } from "./legacyEnvironmentKeys";
 import { stripInlineContextReferences } from "./lib/composerContextReferences";
 import { elementContextToPreviewAnnotation } from "./lib/elementContext";
@@ -51,7 +52,7 @@ import {
 } from "./lib/composerContextRecords";
 import { create } from "zustand";
 import { persist, type PersistStorage, type StorageValue } from "zustand/middleware";
-import { createDeferredStorage, createMemoryStorage } from "./lib/storage";
+import { createDeferredStorage } from "./lib/storage";
 import {
   replaceComposerContextReferences,
   toComposerContextId,
@@ -83,7 +84,7 @@ type ComposerPersistState =
   { capturedState: ComposerDraftStoreState } | PersistedComposerDraftStoreState;
 
 const composerDebouncedStorage = createDeferredStorage<StorageValue<ComposerPersistState>>(
-  typeof localStorage !== "undefined" ? localStorage : createMemoryStorage(),
+  frameStorage,
   (value) =>
     JSON.stringify({
       state:
@@ -1362,9 +1363,9 @@ export function partializeComposerDraftStoreState(
         ? {
             previewAnnotations: draft.previewAnnotations.map(
               (annotation) =>
-                ({
-                  ...annotation,
-                }) as DeepMutable<PreviewAnnotationPayload>,
+                (({
+                  ...annotation
+                }) as DeepMutable<PreviewAnnotationPayload>),
             ),
           }
         : {}),

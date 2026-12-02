@@ -71,7 +71,7 @@ const unitTestProject = {
     exclude: ["src/**/*.browser.test.{ts,tsx}", ...sharedUnitTestFiles],
     hookTimeout: 15_000,
     testTimeout: 15_000,
-    setupFiles: ["../../packages/shared/src/testing/longTempDir.ts"],
+    setupFiles: ["../../packages/shared/src/testing/longTempDir.ts", "./test/frameStorage.ts"],
   },
 } satisfies TestProjectInlineConfiguration;
 
@@ -84,7 +84,7 @@ const sharedUnitTestProject = {
     isolate: false,
     hookTimeout: 15_000,
     testTimeout: 15_000,
-    setupFiles: ["../../packages/shared/src/testing/longTempDir.ts"],
+    setupFiles: ["../../packages/shared/src/testing/longTempDir.ts", "./test/frameStorage.ts"],
   },
 } satisfies TestProjectInlineConfiguration;
 
@@ -103,6 +103,7 @@ const browserTestProject = {
   test: {
     name: "browser",
     include: ["src/**/*.browser.test.{ts,tsx}"],
+    setupFiles: ["./test/frameStorage.ts"],
     hookTimeout: 15_000,
     testTimeout: 15_000,
     api: { port: browserTestApiPort, strictPort: false },

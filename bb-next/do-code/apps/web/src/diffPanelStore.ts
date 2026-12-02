@@ -1,3 +1,4 @@
+import { frameStorage } from "@do-code/client/frameStorage";
 import { withoutLegacyEnvironmentKeys } from "./legacyEnvironmentKeys";
 import { scopedThreadKey } from "~/model/environment";
 import type { RunId, ScopedThreadRef } from "@do-code/shared/types";
@@ -133,7 +134,7 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
         };
       },
       storage: createJSONStorage(() =>
-        resolveStorage(typeof window !== "undefined" ? window.localStorage : undefined),
+        resolveStorage(frameStorage),
       ),
       partialize: (state) => ({
         byThreadKey: state.byThreadKey,

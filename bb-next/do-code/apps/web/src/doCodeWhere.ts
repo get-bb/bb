@@ -4,6 +4,7 @@
 // in a sentence, and the thread's row still fills in only once the agent really works
 // somewhere. What is offered is read from the threads this browser already has; nothing is
 // asked of the server for it. The choice is kept by the browser for the next new thread.
+import { frameStorage } from "@do-code/client/frameStorage";
 import type { DoCodeWhereHint } from "@do-code/shared/types";
 
 import { parseDoCodePlace } from "./doCodePlace";
@@ -190,13 +191,7 @@ export function whereFromStored(raw: string | null): WhereHint | null {
   };
 }
 
-const storage = (): Storage | null => {
-  try {
-    return typeof window === "undefined" ? null : window.localStorage;
-  } catch {
-    return null;
-  }
-};
+const storage = (): Storage | null => frameStorage;
 
 /** The choice as it stands: what the next new thread is sent with. Null: the agent decides. */
 export function readWhereHint(): WhereHint | null {
@@ -218,12 +213,7 @@ export function writeWhereHint(next: WhereHint | null): void {
 
 export function subscribeWhereHint(listener: () => void): () => void {
   listeners.add(listener);
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === STORAGE_KEY) listener();
-  };
-  window.addEventListener("storage", onStorage);
   return () => {
     listeners.delete(listener);
-    window.removeEventListener("storage", onStorage);
   };
 }

@@ -1,3 +1,4 @@
+import { frameStorage } from "@do-code/client/frameStorage";
 import { withoutLegacyEnvironmentKeys } from "./legacyEnvironmentKeys";
 import { scopedThreadKey } from "~/model/environment";
 import { type ScopedThreadRef } from "@do-code/shared/types";
@@ -45,7 +46,7 @@ export function migratePersistedTerminalUiStateStoreState(
 }
 
 function createTerminalUiStateStorage() {
-  return resolveStorage(typeof window !== "undefined" ? window.localStorage : undefined);
+  return resolveStorage(frameStorage);
 }
 
 function normalizeTerminalIds(terminalIds: string[]): string[] {

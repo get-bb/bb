@@ -1,3 +1,4 @@
+import { frameStorage } from "@do-code/client/frameStorage";
 import { withoutLegacyEnvironmentKeys } from "./legacyEnvironmentKeys";
 import { Debouncer } from "@tanstack/react-pacer";
 import type { PullRequestMergeMethod } from "@do-code/shared/types";
@@ -82,7 +83,7 @@ function readPersistedState(): UiState {
     return initialState;
   }
   try {
-    const raw = window.localStorage.getItem(PERSISTED_STATE_KEY);
+    const raw = frameStorage.getItem(PERSISTED_STATE_KEY);
     if (!raw) {
       return initialState;
     }
@@ -125,7 +126,7 @@ export function persistState(state: UiState): void {
     return;
   }
   try {
-    window.localStorage.setItem(
+    frameStorage.setItem(
       PERSISTED_STATE_KEY,
       JSON.stringify({
         threadLastVisitedAtById: state.threadLastVisitedAtById,

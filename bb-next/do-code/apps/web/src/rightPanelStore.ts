@@ -1,3 +1,4 @@
+import { frameStorage } from "@do-code/client/frameStorage";
 import { withoutLegacyEnvironmentKeys } from "./legacyEnvironmentKeys";
 import { parseScopedThreadKey, scopedThreadKey } from "~/model/environment";
 import { RunId, type ScopedThreadRef } from "@do-code/shared/types";
@@ -943,7 +944,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
       name: RIGHT_PANEL_STORAGE_KEY,
       version: RIGHT_PANEL_STORAGE_VERSION,
       storage: createJSONStorage(() =>
-        resolveStorage(typeof window !== "undefined" ? window.localStorage : undefined),
+        resolveStorage(frameStorage),
       ),
       partialize: (state) => ({
         byThreadKey: Object.fromEntries(

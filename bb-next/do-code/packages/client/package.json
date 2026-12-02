@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./frameStorage": "./src/frameStorage.ts",
     "./threadRows": "./src/threadRows.ts",
     "./thread": "./src/thread.ts",
     "./runs": "./src/runs.ts",

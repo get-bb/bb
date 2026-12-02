@@ -1,3 +1,4 @@
+import { frameStorage } from "@do-code/client/frameStorage";
 import { ComposerContextRecord, ForwardCompatibleArray } from "@do-code/shared/types";
 import * as Schema from "effect/Schema";
 import { create } from "zustand";
@@ -6,7 +7,7 @@ import {
   PersistedComposerFileAttachment,
   PersistedComposerImageAttachment,
 } from "./composerDraftStore";
-import { createMemoryStorage, type StateStorage } from "./lib/storage";
+import { type StateStorage } from "./lib/storage";
 
 export const PROMPT_STASH_STORAGE_KEY = "do-code:prompt-stash:v2";
 const PROMPT_STASH_STORAGE_VERSION = 2;
@@ -86,21 +87,10 @@ export function partitionStashAttachments(
   return { kept, droppedNames };
 }
 
-/**
- * Reading the `localStorage` property itself can throw `SecurityError` when
- * storage is blocked by policy or the page is a sandboxed iframe — so the
- * access has to be guarded, not just the get/set calls on it.
- */
-function resolveBaseStorage(): { storage: StateStorage; durable: boolean } {
-  try {
-    if (typeof localStorage !== "undefined") {
-      return { storage: localStorage, durable: true };
-    }
-  } catch {}
-  return { storage: createMemoryStorage(), durable: false };
-}
-
-const { storage: baseStashStorage, durable: storageIsDurable } = resolveBaseStorage();
+// do-code: what the page keeps lasts for the life of the frame (frameStorage), so nothing written
+// here survives a reload.
+const baseStashStorage: StateStorage = frameStorage;
+const storageIsDurable = false;
 
 /**
  * Persists the queue, immediately rather than debounced. Stashing is a
