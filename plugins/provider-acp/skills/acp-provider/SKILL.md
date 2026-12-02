@@ -24,6 +24,17 @@ runs `npx -y <package>` or `uvx <package>` on the thread's host, so the host
 needs Node.js or uv. The list is cached for six hours; when the registry cannot
 be reached the saved copy is shown with the reason.
 
+Qoder CLI is the registry's agent `qoder`; `bb acp add qoder` registers provider
+`acp-qoder` from `npx -y @qoder-ai/qodercli --acp`. bb merges details the
+registry does not carry: sign in with `qoder login` (or set
+`QODER_PERSONAL_ACCESS_TOKEN` on the host), open
+https://docs.qoder.com/cli/acp, fork from a thread's session (Qoder advertises
+session fork), and list native skills from `~/.qoder/skills`, `.qoder/skills`,
+and the shared `.agents/skills` folder, including ancestor directories. Qoder
+supports context compression in ACP. bb does not pass Qoder permission-mode
+launch flags, because they have not been verified against a real account;
+permission modes work through the ACP permission requests.
+
 To hide a detected ACP agent, use `bb provider disable acp-opencode`, or Disable
 on Settings → Providers. Restore it with `bb provider enable acp-opencode`.
 This leaves other ACP agents and the host CLI intact. Disabled agents skip

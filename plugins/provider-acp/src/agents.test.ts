@@ -218,6 +218,104 @@ describe("customAcpAgentDefinition", () => {
   });
 });
 
+describe("ACP registry agent hints", () => {
+  const definitionFor = (id: string): AcpAgentDefinition => {
+    const [agent] = parseCustomAcpAgents({
+      entries: [
+        {
+          id,
+          displayName: "Qoder CLI",
+          command: "npx",
+          args: ["-y", "@qoder-ai/qodercli@1.1.104", "--acp"],
+        },
+      ],
+      reservedProviderIds: reserved,
+    }).agents;
+    if (agent === undefined) throw new Error(`agent ${id} did not parse`);
+    return customAcpAgentDefinition(agent);
+  };
+
+  it("merges Qoder's sign-in, install, fork and skill roots into a configured agent", () => {
+    expect(definitionFor("qoder")).toEqual({
+      id: "acp-qoder",
+      displayName: "Qoder CLI",
+      icon: "provider-acp/registry-qoder",
+      launch: {
+        displayName: "Qoder CLI",
+        command: "npx",
+        args: ["-y", "@qoder-ai/qodercli@1.1.104", "--acp"],
+        env: {},
+        nativeSkillRoots: {
+          user: [".qoder/skills"],
+          project: [
+            ".qoder/skills",
+            { path: ".agents/skills", ancestors: true },
+          ],
+        },
+      },
+      signInCommand: "qoder login",
+      installUrl: "https://docs.qoder.com/cli/acp",
+      visibility: "always",
+      fork: "tip",
+      supportsManualCompaction: false,
+    });
+  });
+
+  it("declares Qoder's hints through the provider declaration", () => {
+    const declaration = acpProviderDeclaration(definitionFor("qoder"));
+
+    expect(declaration.id).toBe("acp-qoder");
+    expect(declaration.strings?.signInHint).toBe(
+      "Run `qoder login` on the machine to sign in.",
+    );
+    expect(declaration.strings?.expiredHint).toBe(
+      "Your Qoder CLI session expired. Run `qoder login`, then reload.",
+    );
+    expect(declaration.strings?.installUrl).toBe(
+      "https://docs.qoder.com/cli/acp",
+    );
+    expect(declaration.capabilities.fork).toBe("tip");
+    expect(declaration.experimental_nativeSkillRoots).toEqual({
+      user: [".qoder/skills"],
+      project: [".qoder/skills", { path: ".agents/skills", ancestors: true }],
+    });
+  });
+
+  it("lets a configured agent's own skill roots win over the Qoder hint", () => {
+    const definition = customAcpAgentDefinition({
+      id: "qoder",
+      displayName: "Qoder CLI (custom)",
+      command: "qoder-custom",
+      args: ["--acp"],
+      env: {},
+      nativeSkillRoots: { user: [".private/skills"], project: [] },
+      supportsManualCompaction: false,
+    });
+
+    expect(definition.launch.nativeSkillRoots).toEqual({
+      user: [".private/skills"],
+      project: [],
+    });
+    expect(definition.signInCommand).toBe("qoder login");
+  });
+
+  it("leaves an agent without a hint alone", () => {
+    const definition = customAcpAgentDefinition({
+      id: "amp",
+      displayName: "Amp",
+      command: "amp",
+      args: ["acp"],
+      env: {},
+      supportsManualCompaction: false,
+    });
+
+    expect(definition.signInCommand).toBeUndefined();
+    expect(definition.installUrl).toBeUndefined();
+    expect(definition.launch.nativeSkillRoots).toBeUndefined();
+    expect(definition.fork).toBe("none");
+  });
+});
+
 describe("custom agents that report usage", () => {
   const parse = (entry: Record<string, unknown>) => {
     const [agent] = parseCustomAcpAgents({

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseCustomAcpAgents } from "./agents.js";
+import { customAcpAgentDefinition, parseCustomAcpAgents } from "./agents.js";
+import { acpProviderDeclaration } from "./declaration.js";
 import {
   describeRegistryAgents,
   parseAcpRegistry,
@@ -222,5 +223,64 @@ describe("ACP registry", () => {
     expect(() => settingWithoutAgent("[]", "claude-acp")).toThrow(
       'No configured agent has the id "claude-acp"',
     );
+  });
+
+  it("adds the registry's Qoder CLI with its hint-derived declaration", () => {
+    const registry = parseAcpRegistry({
+      version: "1.0.0",
+      agents: [
+        {
+          id: "qoder",
+          name: "Qoder CLI",
+          version: "1.1.104",
+          license: "proprietary",
+          distribution: {
+            npx: {
+              package: "@qoder-ai/qodercli@1.1.104",
+              args: ["--acp"],
+            },
+          },
+        },
+      ],
+    });
+    const [qoder] = describeRegistryAgents({
+      agents: registry.agents,
+      settingValue: "",
+      reservedProviderIds: new Set(),
+    });
+    expect(qoder).toMatchObject({
+      id: "qoder",
+      providerId: "acp-qoder",
+      status: "available",
+      command: "npx -y @qoder-ai/qodercli@1.1.104 --acp",
+      icon: "provider-acp/registry-qoder",
+    });
+
+    const entry = registryAgentCustomEntry(registry.agents[0]!);
+    if (entry === null) throw new Error("Qoder should have a package entry");
+    const parsed = parseCustomAcpAgents({
+      entries: [entry],
+      reservedProviderIds: new Set(),
+    });
+    expect(parsed.problems).toEqual([]);
+    const declaration = acpProviderDeclaration(
+      customAcpAgentDefinition(parsed.agents[0]!),
+    );
+
+    expect(declaration.id).toBe("acp-qoder");
+    expect(declaration.strings?.signInHint).toBe(
+      "Run `qoder login` on the machine to sign in.",
+    );
+    expect(declaration.strings?.expiredHint).toBe(
+      "Your Qoder CLI session expired. Run `qoder login`, then reload.",
+    );
+    expect(declaration.strings?.installUrl).toBe(
+      "https://docs.qoder.com/cli/acp",
+    );
+    expect(declaration.capabilities.fork).toBe("tip");
+    expect(declaration.experimental_nativeSkillRoots).toEqual({
+      user: [".qoder/skills"],
+      project: [".qoder/skills", { path: ".agents/skills", ancestors: true }],
+    });
   });
 });

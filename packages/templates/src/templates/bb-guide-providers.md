@@ -116,11 +116,17 @@ PATH appears as provider acp-opencode, acp-omp, acp-hermes-agent,
 acp-antigravity, or acp-fx. The acp-provider skill covers OpenCode launch settings,
 OpenCode Go usage, and per-agent compaction support.
 
+Qoder CLI is available from the official ACP registry rather than discovered on
+PATH. `bb acp add qoder` registers provider acp-qoder from
+`npx -y @qoder-ai/qodercli --acp`, with bb's sign-in hint `qoder login`, the
+https://docs.qoder.com/cli/acp link, session fork, and Qoder's skill roots.
+
 bb indexes the native user and project skill roots for Codex, Claude Code, Pi,
 OpenCode, omp, Grok Build, and Hermes Agent. This includes compatibility
 roots such as .agents/skills and .claude/skills when the provider supports them.
 It also includes project ancestor roots for providers that search to the Git
 repository root. Configured Pi, omp, Grok, and Hermes directories are included.
+Registry-added Qoder adds ~/.qoder/skills, .qoder/skills, and .agents/skills.
 Enabled provider plugins also contribute skills to the selected provider's `/`
 command menu. `bb skill list` shows the native skills of every enabled,
 installed provider that declares skill roots. Each skill's providers field names

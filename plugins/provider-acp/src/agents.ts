@@ -3,6 +3,7 @@ import type { PluginProviderReasoningLevel } from "@get-bb/plugin-sdk";
 import { experimental_acpLaunchSpecSchema } from "@get-bb/plugin-sdk/provider-bridge/acp";
 import type { AcpLaunchSpec } from "@get-bb/plugin-sdk/provider-bridge/acp";
 import type { AcpNativeRootsResolver } from "./native-roots/resolver.js";
+import { ACP_REGISTRY_AGENT_HINTS } from "./registry-agent-hints.js";
 import { registryAgentIcon } from "./registry-icons.js";
 
 export const ACP_FAMILY = "acp";
@@ -63,8 +64,13 @@ export function customAcpAgentDefinition(
   agent: CustomAcpAgent,
   shipped?: AcpAgentDefinition,
 ): AcpAgentDefinition {
+  const hint = ACP_REGISTRY_AGENT_HINTS[agent.id];
   const nativeSkillRoots =
-    agent.nativeSkillRoots ?? shipped?.launch.nativeSkillRoots;
+    agent.nativeSkillRoots ??
+    shipped?.launch.nativeSkillRoots ??
+    hint?.nativeSkillRoots;
+  const signInCommand = shipped?.signInCommand ?? hint?.signInCommand;
+  const installUrl = shipped?.installUrl ?? hint?.installUrl;
   return {
     id: formatCustomAcpProviderId(agent.id),
     displayName: agent.displayName,
@@ -87,6 +93,8 @@ export function customAcpAgentDefinition(
         ? {}
         : { permissionCli: agent.permissionCli }),
     },
+    ...(signInCommand === undefined ? {} : { signInCommand }),
+    ...(installUrl === undefined ? {} : { installUrl }),
     ...(agent.providerUsage ? { providerUsage: true } : {}),
     ...(agent.dialect === undefined ? {} : { dialect: agent.dialect }),
     ...(shipped?.nativeRootsResolver === undefined
@@ -97,7 +105,7 @@ export function customAcpAgentDefinition(
       ? { modelCatalogScope: "workspace" as const }
       : {}),
     visibility: "always",
-    fork: "none",
+    fork: shipped?.fork ?? hint?.fork ?? "none",
     supportsManualCompaction: agent.supportsManualCompaction,
   };
 }
