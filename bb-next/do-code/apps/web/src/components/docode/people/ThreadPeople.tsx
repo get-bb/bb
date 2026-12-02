@@ -6,6 +6,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Popover } from "@astryxdesign/core/Popover";
 import { CheckIcon, LinkIcon, LockIcon, UsersIcon, XIcon } from "~/lib/icons";
+import { useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Initials, InitialsStack } from "./marks";
 import {
@@ -32,6 +33,7 @@ function SharePanel({
   reload: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const run = (work: () => Promise<unknown>) => {
     setError(null);
@@ -109,7 +111,9 @@ function SharePanel({
         label={copied ? "Link copied" : "Copy link"}
         icon={copied ? <CheckIcon className="size-4" /> : <LinkIcon className="size-4" />}
         onClick={() => {
-          void navigator.clipboard?.writeText(location.href).then(
+          // The shell's address for the thread: the frame's own is its files'.
+          const href = router.history.createHref(router.state.location.href);
+          void navigator.clipboard?.writeText(new URL(href, location.href).href).then(
             () => setCopied(true),
             () => {},
           );

@@ -11,6 +11,7 @@ import { useEffect } from "react";
 // do-code: the title no longer needs APP_BASE_NAME, APP_STAGE_LABEL or branding.logic.
 import { APP_DISPLAY_NAME, APP_VERSION } from "../branding";
 import { DO_CODE_APP_NAME } from "../doCode";
+import { frame } from "../frame";
 import { AppSidebarLayout } from "../components/AppSidebarLayout";
 import { CommandPalette } from "../components/CommandPalette";
 import { CustomSnoozeDialogHost } from "../components/CustomSnoozeDialog";
@@ -171,11 +172,12 @@ function BrowserChromeThemeSync() {
 }
 
 function DocumentTitleSync() {
-  // do-code: the tab is titled with the product's name alone.
+  // do-code: the tab is titled with the product's name alone, by the shell, which owns the tab.
   const title = DO_CODE_APP_NAME;
 
   useEffect(() => {
     document.title = title;
+    frame().setTitle(title);
   }, [title]);
 
   return null;
