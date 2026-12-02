@@ -592,6 +592,36 @@ describe("Account Pool settings", () => {
     );
   });
 
+  it("rotates the token of the machine whose row was clicked", async () => {
+    const slot = render([account()], {
+      "status.get": () => ({
+        ...status(),
+        hosts: [
+          { hostId: "host-one", hostName: "bee", mintedAt: 1, lastUsedAt: 2 },
+          { hostId: "host-two", hostName: null, mintedAt: 1, lastUsedAt: null },
+        ],
+      }),
+      "token.rotate": () => ({
+        hostId: "host-two",
+        hostName: null,
+        mintedAt: 3,
+        lastUsedAt: null,
+      }),
+    });
+    fireEvent.click(await slot.findByRole("button", { name: "Advanced" }));
+    fireEvent.click(
+      await slot.findByRole("button", {
+        name: "Rotate the token for host-two",
+      }),
+    );
+    await waitFor(() =>
+      expect(slot.rpcCalls).toContainEqual({
+        method: "token.rotate",
+        input: { machine: "host-two" },
+      }),
+    );
+  });
+
   it("shows every observed family bucket in the detail dialog", async () => {
     const fable = {
       utilization: 0.91,
