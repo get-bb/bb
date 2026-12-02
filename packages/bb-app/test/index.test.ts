@@ -2374,8 +2374,13 @@ describe("managed process networking", () => {
     "%s uses the environment proxy and keeps loopback direct",
     async (kind) => {
       if (!process.allowedNodeEnvironmentFlags.has("--use-env-proxy")) return;
-      const proxy = createServer();
-      proxy.on("connect", (_request, socket) => {
+      const proxyTargets: Array<string | undefined> = [];
+      const proxy = createServer((request, response) => {
+        proxyTargets.push(request.url);
+        response.end("proxied");
+      });
+      proxy.on("connect", (request, socket) => {
+        proxyTargets.push(request.url);
         socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
         socket.once("data", () => {
           socket.end(
@@ -2431,6 +2436,10 @@ describe("managed process networking", () => {
           { env: launchEnv, timeout: 10000 },
         );
         expect(result.stdout.trim().split("\n")).toEqual(["proxied", "direct"]);
+        expect([
+          ["bb-proxy-test.invalid:80"],
+          ["http://bb-proxy-test.invalid/"],
+        ]).toContainEqual(proxyTargets);
         expect(nodeNetworkArgs(launchEnv)).toEqual([
           "--use-system-ca",
           "--use-env-proxy",
