@@ -1024,7 +1024,8 @@ browser profile.
 
 `node scripts/check-provider-literal-ratchet.mjs` counts provider-id literals
 (`"codex"`, `"claude-code"`, `"acp-…"`, `providerId === "…"`, `isAcpProviderId`, …)
-in core (everything outside `plugins/provider-*` and `examples/`) and compares a
+in the git-tracked files of core (everything outside `plugins/provider-*` and
+`examples/`), so a new file counts only after `git add`. It compares a
 per-file count against `scripts/provider-literal-baseline.json`. The count may
 only go down, so adding a provider-id branch to core fails CI. After removing
 literals, regenerate the baseline with `--write` and commit it. `--list` prints
