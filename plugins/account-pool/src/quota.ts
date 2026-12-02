@@ -78,11 +78,19 @@ function scopedHeaderValues(headers: Headers): ScopedHeaderValues | null {
   return [...buckets.values()][0] ?? null;
 }
 
+function hasUnifiedRateLimitHeaders(headers: Headers): boolean {
+  for (const [name] of headers) {
+    if (name.toLowerCase().startsWith(PREFIX)) return true;
+  }
+  return false;
+}
+
 function windowFromHeaders(
   headers: Headers,
   slot: LimitWindowSlot,
   previous: AccountQuota,
   now: number,
+  hasUnifiedHeaders: boolean,
 ): LimitWindow | null {
   const { minutes, header } = CLAUDE_WINDOWS[slot];
   const utilization = parseNumber(
@@ -92,7 +100,9 @@ function windowFromHeaders(
   const status = headers.get(`${PREFIX}${header}-status`);
   const prior =
     previous.limitWindows.find((window) => window.slot === slot) ?? null;
-  if (utilization === null && resetAt === null && status === null) return prior;
+  if (utilization === null && resetAt === null && status === null) {
+    return hasUnifiedHeaders ? null : prior;
+  }
   return {
     slot,
     windowMinutes: minutes,
@@ -111,8 +121,21 @@ export function quotaFromHeaders(
   family: ModelFamily,
   now: number,
 ): AccountQuota {
-  const primary = windowFromHeaders(headers, "primary", previous, now);
-  const secondary = windowFromHeaders(headers, "secondary", previous, now);
+  const hasUnifiedHeaders = hasUnifiedRateLimitHeaders(headers);
+  const primary = windowFromHeaders(
+    headers,
+    "primary",
+    previous,
+    now,
+    hasUnifiedHeaders,
+  );
+  const secondary = windowFromHeaders(
+    headers,
+    "secondary",
+    previous,
+    now,
+    hasUnifiedHeaders,
+  );
   const limitWindows = [primary, secondary].filter(
     (window): window is LimitWindow => window !== null,
   );
@@ -143,11 +166,6 @@ export function quotaFromHeaders(
             source: "header",
           },
         };
-  const observed =
-    limitWindows.some((window) => !previous.limitWindows.includes(window)) ||
-    representativeClaim !== null ||
-    extraUsage !== previous.extraUsage ||
-    scoped !== null;
   return {
     accountId,
     usageRestriction: previous.usageRestriction,
@@ -155,7 +173,7 @@ export function quotaFromHeaders(
     representativeClaim: representativeClaim ?? previous.representativeClaim,
     familyWeekly,
     limitWindows,
-    observedAt: observed ? now : previous.observedAt,
+    observedAt: hasUnifiedHeaders ? now : previous.observedAt,
     heldUntil: previous.heldUntil,
     error: previous.error,
   };
