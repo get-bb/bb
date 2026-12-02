@@ -3,8 +3,10 @@
  * environment on a free port, waits for `GET /bb/health`, starts it again when it exits (waiting
  * longer after each quick failure), and prefixes its output with the app's id.
  *
- * Each backend runs under supervise.ts, which ends the backend's whole process group when the
- * platform stops it or when the platform dies, however it dies.
+ * Each backend runs under supervise.ts, which ends the backend and all it started when the
+ * platform stops it or when the platform dies, however it dies. The supervisor leads the process
+ * group they all run in, so the platform knows the group from the start and kills it itself
+ * whenever the supervisor stops answering or is gone.
  */
 import { Context, Effect, Layer } from "effect";
 import { type ChildProcess, spawn } from "node:child_process";
@@ -123,8 +125,6 @@ class Backend {
   /** `BB_APP_TOKEN` for the current start: new on every start (docs/protocol/3-live.md). */
   appToken: string | undefined;
   private child: ChildProcess | undefined;
-  /** The backend's process group, as its supervisor said: ended here as a last resort. */
-  private group: number | undefined;
   private stopped = false;
   private delay = 500;
   private timer: NodeJS.Timeout | undefined;
@@ -177,29 +177,26 @@ class Backend {
           { ...this.env, PORT: String(port), BB_APP_TOKEN: appToken },
           this.installed,
         ),
-        // The IPC channel carries one message: the backend's process group.
-        stdio: ["pipe", "pipe", "pipe", "ipc"],
+        stdio: ["pipe", "pipe", "pipe"],
+        // The supervisor leads a process group of its own, which the backend joins: its id is
+        // the supervisor's, known now, before the backend runs.
+        detached: true,
       },
     );
     this.child = child;
-    this.group = undefined;
-    child.on("message", (message: unknown) => {
-      const group = (message as { group?: unknown } | null)?.group;
-      if (this.child === child && Number.isInteger(group) && (group as number) > 1) {
-        this.group = group as number;
-      }
-    });
     prefix(child.stdout!, process.stdout, this.app.id);
     prefix(child.stderr!, process.stderr, this.app.id);
     let exited = false;
     const gone = (code: number | null) => {
       if (exited) return;
       exited = true;
+      // The supervisor is gone, however it went: nothing it ran outlives it, and the backend is
+      // never started again beside an earlier one.
+      killGroup(child);
       this.readyPort = undefined;
       if (this.appToken === appToken) this.appToken = undefined;
       this.taken.delete(port);
       this.child = undefined;
-      this.group = undefined;
       if (this.stopped) return;
       this.delay = Date.now() - startedAt > 30_000 ? 500 : Math.min(this.delay * 2, 30_000);
       log(this.app.id, `exited (code ${code}); starting it again in ${this.delay / 1000}s`);
@@ -232,18 +229,6 @@ class Backend {
     this.child?.kill("SIGTERM");
   }
 
-  /** The last resort: the backend's whole group, then its supervisor, at once. */
-  private killAll(child: ChildProcess) {
-    if (this.group !== undefined) {
-      try {
-        process.kill(-this.group, "SIGKILL");
-      } catch {
-        // The group is already gone.
-      }
-    }
-    child.kill("SIGKILL");
-  }
-
   /** Whether its process is still running. */
   get running() {
     return this.child !== undefined && this.child.exitCode === null;
@@ -269,7 +254,7 @@ class Backend {
       const grace = this.app.backend!.stopSeconds * 1000 + 2000;
       const now = setTimeout(() => child.stdin?.write("now\n"), grace);
       // The supervisor did not end the group in time (it is wedged, say): the group itself.
-      const force = setTimeout(() => this.killAll(child), grace + 1000);
+      const force = setTimeout(() => killGroup(child), grace + 1000);
       child.once("exit", () => {
         clearTimeout(now);
         clearTimeout(force);
@@ -279,6 +264,19 @@ class Backend {
     });
   }
 }
+
+/**
+ * The last resort: the supervisor's whole group, the supervisor too, at once. Its id stays the
+ * group's while anything is in it, even once the supervisor has exited.
+ */
+const killGroup = (child: ChildProcess) => {
+  if (child.pid === undefined) return;
+  try {
+    process.kill(-child.pid, "SIGKILL");
+  } catch {
+    // Nothing is left in it.
+  }
+};
 
 const log = (id: string, line: string) => process.stdout.write(`[${id}] ${line}\n`);
 

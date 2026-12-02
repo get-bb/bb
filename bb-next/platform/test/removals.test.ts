@@ -84,7 +84,7 @@ test("the deletion of the member itself records the removal, whoever deletes it"
       const [bea] = yield* people(1);
       // Not through `remove`: the account deleted as a crash would leave it, the record and all.
       yield* auth.deleteUser(bea!);
-      expect(members.removedSince("0").removed.map((r) => r.id)).toEqual([bea]);
+      expect(members.removedSince("0")!.removed.map((r) => r.id)).toEqual([bea]);
     }),
   );
 });
@@ -99,7 +99,7 @@ test("two removals of the same member at once record it once", async () => {
         { concurrency: "unbounded" },
       );
       expect(results.some((result) => result._tag === "Success")).toBe(true);
-      expect(members.removedSince("0").removed.map((r) => r.id)).toEqual([bea]);
+      expect(members.removedSince("0")!.removed.map((r) => r.id)).toEqual([bea]);
     }),
   );
 });
@@ -118,7 +118,7 @@ test("removals are read a page at a time, from the last one given", async () => 
       let cursor = "0";
       let pages = 0;
       for (;;) {
-        const page = members.removedSince(cursor);
+        const page = members.removedSince(cursor)!;
         expect(page.removed.length).toBeLessThanOrEqual(100);
         cursor = page.cursor;
         if (page.removed.length === 0) break;
@@ -138,7 +138,7 @@ test("a cursor from another database reads this one from the start", async () =>
       Effect.gen(function* () {
         const members = yield* Members;
         for (const id of yield* people(n)) yield* members.remove(id);
-        return members.removedSince("0");
+        return members.removedSince("0")!;
       }),
     );
   const first = await cursorOf(2);
@@ -148,10 +148,56 @@ test("a cursor from another database reads this one from the start", async () =>
     Effect.gen(function* () {
       const members = yield* Members;
       for (const id of yield* people(3)) yield* members.remove(id);
-      expect(members.removedSince(first.cursor).removed).toHaveLength(3);
+      expect(members.removedSince(first.cursor)!.removed).toHaveLength(3);
       // Its own cursor still works.
-      const own = members.removedSince("0");
-      expect(members.removedSince(own.cursor).removed).toHaveLength(0);
+      const own = members.removedSince("0")!;
+      expect(members.removedSince(own.cursor)!.removed).toHaveLength(0);
+    }),
+  );
+});
+
+test("a cursor is read whole: one not of the platform's making is refused, one of another's restarts", async () => {
+  await run(
+    Effect.gen(function* () {
+      const members = yield* Members;
+      for (const id of yield* people(2)) yield* members.remove(id);
+      const { cursor } = members.removedSince("0")!;
+      const database = cursor.split(".")[0]!;
+      for (const malformed of [
+        "",
+        "x",
+        `${database}.`,
+        `${database}.1.2`,
+        `${database}.1x`,
+        `${database}.-1`,
+        `${database.toUpperCase()}.1`,
+        `${database}.${"9".repeat(20)}`,
+      ]) {
+        expect(members.removedSince(malformed), malformed).toBeUndefined();
+      }
+      // The start, a number from before cursors named their database, and another database's.
+      for (const foreign of ["0", "57", `${"0".repeat(16)}.1`]) {
+        expect(members.removedSince(foreign)!.removed, foreign).toHaveLength(2);
+      }
+    }),
+  );
+});
+
+test("a removal's number past what a double holds is read and given back as it is", async () => {
+  await run(
+    Effect.gen(function* () {
+      const members = yield* Members;
+      const { dataDir } = yield* Settings;
+      yield* people(0);
+      const db = new DatabaseSync(join(dataDir, "platform.sqlite"), { timeout: 5000 });
+      db.exec(
+        "insert into member_removed (seq, member_id, removed_at) values (9007199254740993, 'mem_far', 1)",
+      );
+      db.close();
+      const page = members.removedSince("0")!;
+      expect(page.removed.map((r) => r.id)).toEqual(["mem_far"]);
+      expect(page.cursor).toMatch(/\.9007199254740993$/);
+      expect(members.removedSince(page.cursor)!.removed).toEqual([]);
     }),
   );
 });

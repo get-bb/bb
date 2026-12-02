@@ -10,6 +10,7 @@
  */
 import { type ChildProcess, spawn } from "node:child_process";
 import { request as httpRequest } from "node:http";
+import { createServer } from "node:net";
 import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -83,13 +84,46 @@ export interface StartOptions {
   readonly dataDir?: string;
   readonly apps?: string;
   readonly env?: Record<string, string>;
-  /** How many taken ports to try (default 40, about 30 seconds). */
-  readonly attempts?: number;
   /** Start on this port (again and again, until it is free), not on one picked at random. */
   readonly port?: number;
 }
 
-/** Starts the platform; tries other ports while the one it picked is taken. */
+/**
+ * How long a start waits for a block of ports: other files' platforms hold theirs for as long as
+ * their tests run, and the platform's and the apps' suites run at once on the same blocks. Every
+ * test's time allowed (vitest.config.ts) counts this wait and the test's own work.
+ */
+export const startWaitMs = 120_000;
+
+/** Whether nothing listens on this port of 127.0.0.1 right now. */
+const portFree = (port: number) =>
+  new Promise<boolean>((resolve) => {
+    const server = createServer();
+    server.once("error", () => resolve(false));
+    server.listen(port, "127.0.0.1", () => server.close(() => resolve(true)));
+  });
+
+/**
+ * A port for a platform: the first of a block nobody is on, tried in random order, or the one
+ * asked for once it is free. Looking costs no start, so waiting for one does not load the machine.
+ */
+const freeStartPort = async (wanted: number | undefined, until: number) => {
+  // The packed package's check has thirty ports (`portBase` 20960): four blocks of six.
+  const blocks = packageDir === undefined ? 8 : 4;
+  while (Date.now() < until) {
+    const candidates =
+      wanted !== undefined
+        ? [wanted]
+        : Array.from({ length: blocks }, (_, i) => portBase + 6 * i).sort(
+            () => Math.random() - 0.5,
+          );
+    for (const port of candidates) if (await portFree(port)) return port;
+    await new Promise((resolve) => setTimeout(resolve, 250 + Math.random() * 250));
+  }
+  return undefined;
+};
+
+/** Starts the platform; waits for a block of ports nobody is on, and tries again if one is taken. */
 export async function startPlatform(options: StartOptions = {}): Promise<Running> {
   const dataDir = options.dataDir ?? tempDir("data");
   // The package runs its own apps unless it is given others.
@@ -98,16 +132,15 @@ export async function startPlatform(options: StartOptions = {}): Promise<Running
       ? undefined
       : (options.apps ?? appsDir());
   let lastOutput = "";
-  for (let attempt = 0; attempt < (options.attempts ?? 40); attempt++) {
+  const until = Date.now() + startWaitMs;
+  for (;;) {
     // Ports come in blocks of six (base, base + 6, ... base + 42): the platform takes the first and
     // its backends the ones above, so two platforms running at once do not take each other's.
     // base + 48 is kept for a platform that must come back on its own port (`restartPort`), and
     // base + 54 to base + 59 for the tests' own listeners.
-    // The packed package's check has thirty ports (`portBase` 20960): four blocks of six.
-    const blocks = packageDir === undefined ? 8 : 4;
-    const port = options.port ?? portBase + 6 * Math.floor(Math.random() * blocks);
-    if (options.port !== undefined && attempt > 0) {
-      await new Promise((resolve) => setTimeout(resolve, 250));
+    const port = await freeStartPort(options.port, until);
+    if (port === undefined) {
+      throw new Error(`No block of ports was free for ${startWaitMs / 1000} s:\n${lastOutput}`);
     }
     const env: Record<string, string | undefined> = {
       ...process.env,
@@ -176,10 +209,9 @@ export async function startPlatform(options: StartOptions = {}): Promise<Running
     ]).catch(() => false);
     if (!started) {
       await stopChild();
-      // Only a taken port is worth another try; any other failure is the answer. Other tests'
-      // platforms hold the blocks while they run, so the next try waits a little for one to end.
+      // Only a port taken since it was looked at is worth another try; any other failure is the
+      // answer.
       if (!/is in use by another program|EADDRINUSE/.test(output)) break;
-      await new Promise((resolve) => setTimeout(resolve, 250 + Math.random() * 500));
       continue;
     }
     const platform: Running = {

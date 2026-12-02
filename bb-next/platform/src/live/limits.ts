@@ -25,23 +25,42 @@ interface Entry {
   at: number;
 }
 
+/** An IPv6 address as its eight 16-bit groups, or undefined. */
+const ipv6Groups = (address: string): number[] | undefined => {
+  // A zone (`%eth0`) says where the address is reached from, not which it is.
+  const bare = address.split("%")[0]!;
+  if (!isIPv6(bare)) return undefined;
+  const halves = bare.toLowerCase().split("::");
+  const groupsOf = (part: string) =>
+    part === ""
+      ? []
+      : part.split(":").flatMap((group) => {
+          // A dotted IPv4 tail is the last two groups.
+          if (!group.includes(".")) return [parseInt(group, 16)];
+          const [a, b, c, d] = group.split(".").map(Number) as [number, number, number, number];
+          return [(a << 8) | b, (c << 8) | d];
+        });
+  const front = groupsOf(halves[0]!);
+  const back = halves.length === 2 ? groupsOf(halves[1]!) : [];
+  return [...front, ...Array<number>(8 - front.length - back.length).fill(0), ...back];
+};
+
 /**
- * The key an address counts under: an IPv4 address as itself, an IPv6 one as its first four
- * groups, anything else (it should not happen) as itself.
+ * The key an address counts under: an IPv4 address as itself, also when it is mapped into IPv6
+ * (`::ffff:192.0.2.7`, however written); another IPv6 address as its first four groups, from
+ * its eight in binary, so that every way of writing it counts the same; anything else (it should
+ * not happen) as itself.
  */
 export const addressKey = (address: string) => {
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
-  if (mapped !== null) return mapped[1]!;
-  if (isIPv4(address) || !isIPv6(address)) return address;
-  const [head = "", tail = ""] = address.toLowerCase().split("::");
-  const front = head === "" ? [] : head.split(":");
-  const back = tail === "" ? [] : tail.split(":");
-  const groups = address.includes("::")
-    ? [...front, ...Array<string>(8 - front.length - back.length).fill("0"), ...back]
-    : front;
+  if (isIPv4(address)) return address;
+  const groups = ipv6Groups(address);
+  if (groups === undefined) return address;
+  if (groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff) {
+    return [groups[6]! >> 8, groups[6]! & 255, groups[7]! >> 8, groups[7]! & 255].join(".");
+  }
   return `${groups
     .slice(0, 4)
-    .map((group) => group.replace(/^0+(?=.)/, ""))
+    .map((group) => group.toString(16))
     .join(":")}::/64`;
 };
 

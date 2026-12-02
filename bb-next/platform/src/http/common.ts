@@ -76,7 +76,9 @@ export const readJsonBytes = (
   Effect.flatMap(readBody(request, limitBytes), (bytes) => {
     let value: unknown;
     try {
-      value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+      // A byte order mark is kept (`ignoreBOM`), so JSON.parse refuses it here as a backend
+      // reading the same bytes would.
+      value = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes));
     } catch {
       return Effect.fail(invalidInput("The body must be JSON."));
     }

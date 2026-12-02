@@ -58,8 +58,9 @@ test("a removal reaches a following backend at once; one made while it was not f
   const beaId = await idOf(bea);
   const removedAt = Date.now();
   expect((await ada.call("DELETE", `/shell/members/${beaId}`)).status).toBe(200);
-  await waitUntil(async () => (await roster("seen")).removed.includes(beaId), 5000);
-  expect(Date.now() - removedAt).toBeLessThan(2000);
+  await waitUntil(async () => (await roster("seen")).removed.includes(beaId), 30_000);
+  // At once, not when the backend's wait of 25 s would have ended without word of it.
+  expect(Date.now() - removedAt).toBeLessThan(12_500);
   // Not following (a backend that is down, say): a removal meanwhile is still learned after.
   await roster("follow", { stop: true });
   const cy = await join();
@@ -68,7 +69,7 @@ test("a removal reaches a following backend at once; one made while it was not f
   await new Promise((resolve) => setTimeout(resolve, 300));
   expect((await roster("seen")).removed).toEqual([beaId]);
   await roster("follow", {});
-  await waitUntil(async () => (await roster("seen")).removed.includes(cyId), 5000);
+  await waitUntil(async () => (await roster("seen")).removed.includes(cyId), 30_000);
   // Each once: the cursor it kept moved past Bea.
   expect((await roster("seen")).removed).toEqual([beaId, cyId]);
   await roster("follow", { stop: true });

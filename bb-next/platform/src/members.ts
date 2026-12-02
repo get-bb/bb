@@ -47,14 +47,17 @@ export interface MembersShape {
   readonly removedFrom: (cookie: string | undefined) => string | undefined;
   /**
    * The members removed after `after` (a cursor this gave earlier; "0" for the start), oldest
-   * first, at most `removalsPage` of them, and the cursor to ask from next time. A cursor this
-   * database never gave (one from before its data folder was started again, say) reads from
-   * the start.
+   * first, at most `removalsPage` of them, and the cursor to ask from next time. A cursor of
+   * another database (one from before its data folder was started again, say), a bare number
+   * from before cursors named their database, or one past the last removal reads from the
+   * start; anything that is not a cursor at all is undefined.
    */
-  readonly removedSince: (after: string) => {
-    readonly removed: ReadonlyArray<{ readonly id: string; readonly at: number }>;
-    readonly cursor: string;
-  };
+  readonly removedSince: (after: string) =>
+    | {
+        readonly removed: ReadonlyArray<{ readonly id: string; readonly at: number }>;
+        readonly cursor: string;
+      }
+    | undefined;
   /** Runs `listener` after each removal; the function it returns stops it. */
   readonly onRemoved: (listener: () => void) => () => void;
 }
@@ -175,21 +178,26 @@ export class Members extends Context.Service<Members, MembersShape>()("bb-next/M
       const database = db.get<{ value: string }>(
         "select value from platform_meta where name = 'database'",
       )!.value;
+      // Sequence numbers are SQLite's 64-bit integers, read as text and compared as BigInt:
+      // past 2^53 a double would round them.
       const removedSince = (after: string) => {
-        const [named, seq] = after.split(".");
-        const last =
-          db.get<{ seq: number | null }>("select max(seq) as seq from member_removed")?.seq ?? 0;
-        // A cursor this database never gave reads from the start.
-        const given = named === database && /^\d{1,15}$/.test(seq ?? "") ? Number(seq) : 0;
-        const from = given > last ? 0 : given;
-        const rows = db.all<{ seq: number; member_id: string; removed_at: number }>(
-          "select seq, member_id, removed_at from member_removed where seq > ? order by seq limit ?",
+        const cursor = /^(?:(\d{1,19})|([0-9a-f]{16})\.(\d{1,19}))$/.exec(after);
+        if (cursor === null) return undefined;
+        const last = BigInt(
+          db.get<{ seq: string | null }>("select cast(max(seq) as text) as seq from member_removed")
+            ?.seq ?? "0",
+        );
+        // Only a cursor this database gave goes on from where it was.
+        const given = cursor[2] === database ? BigInt(cursor[3]!) : 0n;
+        const from = given > last ? 0n : given;
+        const rows = db.all<{ number: string; member_id: string; removed_at: number }>(
+          "select cast(seq as text) as number, member_id, removed_at from member_removed where seq > ? order by seq limit ?",
           from,
           removalsPage,
         );
         return {
           removed: rows.map((row) => ({ id: row.member_id, at: row.removed_at })),
-          cursor: `${database}.${rows.at(-1)?.seq ?? from}`,
+          cursor: `${database}.${rows.at(-1)?.number ?? from}`,
         };
       };
 

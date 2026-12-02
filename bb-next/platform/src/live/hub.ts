@@ -154,7 +154,8 @@ export class Hub extends Context.Service<Hub, HubShape>()("bb-next/Hub") {
         for (const item of pending.get(address) ?? []) {
           if (item.state !== "asking" || !match(item)) continue;
           item.state = state;
-          if (state !== "Ended") item.abort.abort();
+          // The backend's answer no longer counts, whatever it would be: it is not waited for.
+          item.abort.abort();
         }
       };
 

@@ -9,7 +9,7 @@
  * - `/oauth/provider` stands for another site's sign-in (the tests reach it at another host
  *   name), and `/oauth/return` is where that site sends the browser back.
  */
-import { serve } from "@bb-next/app-kit";
+import { appToken, serve } from "@bb-next/app-kit";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import { doorApi } from "./api.ts";
@@ -164,11 +164,16 @@ serve(
             "/basic": 'Basic realm="door"',
             "/mixed": 'Bearer realm="door", Basic realm="door"',
             "/twice": ['Bearer realm="door"', "Negotiate"],
+            // Not a list of challenges at all: no scheme, or something after the parameters.
+            "/schemeless": 'realm="door"',
+            "/trailing": 'Bearer realm="door" Basic',
           };
           if (Object.hasOwn(challenges, path)) {
             response.writeHead(401, { "www-authenticate": challenges[path]! });
             return void response.end();
           }
+          // Its own BB_APP_TOKEN, for the test that it never comes back in to an open route.
+          if (path === "/own-token") return answer(response, 200, "text/plain", appToken());
           // What reached it, for the tests of what is passed on.
           if (path === "/headers") {
             return answer(response, 200, "application/json", JSON.stringify(request.headers));
