@@ -34,6 +34,10 @@ It keeps nothing in the browser: no cookies, no `localStorage`, no IndexedDB, no
 These throw in a sandboxed document. Anything worth keeping goes to a backend. An app written to
 this rule also works unchanged if a server later gives each app a hostname of its own.
 
+It does not change its own address either: WebKit refuses `history.pushState` in a sandboxed
+document (Chromium and Firefox allow it). A frontend keeps its route in memory, tells the shell
+with `navigate`, and follows the shell's `navigate` for back and forward.
+
 ## Messages
 
 All messages are `postMessage` with a plain object that has `bb: 1` and a `type`. The shell

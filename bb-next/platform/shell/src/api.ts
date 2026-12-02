@@ -12,9 +12,25 @@ export interface Me {
   workspace: { id: string; name: string };
 }
 export type SignUp =
-  | { signUp: "first-run" }
+  | { signUp: "setup" }
+  | { signUp: "needs-setup" }
   | { signUp: "invitation"; workspace: string }
   | { signUp: "closed" };
+export interface AppInfo {
+  id: string;
+  name: string;
+}
+export interface FrameToken {
+  token: string;
+  expiresAt: number;
+  workspaces: unknown[];
+}
+
+/** A setup link (`/setup/<token>`) or an invitation link (`/join/<token>`). */
+export interface Link {
+  kind: "setup" | "invitation";
+  token: string;
+}
 
 export class CallFailed extends Error {
   readonly status: number;
@@ -39,17 +55,17 @@ async function call<T>(method: string, path: string, body?: unknown, headers?: H
 }
 
 export const api = {
-  signUpState: (invitation?: string) =>
+  signUpState: (link: Link | undefined) =>
     call<SignUp>(
       "GET",
-      `/shell/sign-up${invitation ? `?invitation=${encodeURIComponent(invitation)}` : ""}`,
+      `/shell/sign-up${link ? `?${link.kind}=${encodeURIComponent(link.token)}` : ""}`,
     ),
-  signUp: (input: { name: string; email: string; password: string }, invitation?: string) =>
+  signUp: (input: { name: string; email: string; password: string }, link: Link | undefined) =>
     call(
       "POST",
       "/shell/auth/sign-up/email",
       input,
-      invitation ? { "bb-invitation": invitation } : {},
+      link ? { [`bb-${link.kind}`]: link.token } : {},
     ),
   signIn: (input: { email: string; password: string }) =>
     call("POST", "/shell/auth/sign-in/email", input),
@@ -58,4 +74,6 @@ export const api = {
   members: () => call<{ members: Person[] }>("GET", "/shell/members"),
   invite: () => call<{ token: string; path: string }>("POST", "/shell/invitations"),
   remove: (id: string) => call("DELETE", `/shell/members/${encodeURIComponent(id)}`),
+  apps: () => call<{ apps: AppInfo[] }>("GET", "/shell/apps"),
+  frameToken: (app: string) => call<FrameToken>("POST", "/shell/token", { app }),
 };

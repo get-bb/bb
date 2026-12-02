@@ -1,0 +1,1 @@
+{ "id": "bad-schema", "name": "Bad schema", "backend": { "start": "node -e 0" }, "api": "api.json" }

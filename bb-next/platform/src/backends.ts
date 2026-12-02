@@ -1,0 +1,194 @@
+/**
+ * Runs every installed app's backend (docs/protocol/2-calls.md, hop 2): starts it with its
+ * environment on a free port, waits for `GET /bb/health`, starts it again when it exits (waiting
+ * longer after each quick failure), and prefixes its output with the app's id.
+ *
+ * Each backend runs under supervise.ts, which ends the backend's whole process group when the
+ * platform stops it or when the platform dies, however it dies.
+ */
+import { Context, Effect, Layer } from "effect";
+import { type ChildProcess, spawn } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import { createServer } from "node:net";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
+import { type App, Apps } from "./apps.ts";
+import { Db } from "./db.ts";
+import { privateDir } from "./files.ts";
+import { Settings } from "./settings.ts";
+
+const supervisor = fileURLToPath(new URL("./supervise.ts", import.meta.url));
+
+export interface BackendsShape {
+  /** The port of the app's backend while it is running and healthy. */
+  readonly port: (appId: string) => number | undefined;
+}
+
+export class Backends extends Context.Service<Backends, BackendsShape>()("bb-next/Backends") {
+  static readonly layer = Layer.effect(
+    Backends,
+    Effect.gen(function* () {
+      const settings = yield* Settings;
+      const apps = yield* Apps;
+      const db = yield* Db;
+      const workspace = db.get<{ id: string }>("select id from workspace")!.id;
+      const taken = new Set<number>();
+      const backends = yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          apps.all
+            .filter((app) => app.backend !== undefined)
+            .map((app) => {
+              const dataDir = join(settings.dataDir, "apps", app.id);
+              privateDir(join(settings.dataDir, "apps"));
+              mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+              const backend = new Backend(app, taken, settings.port, {
+                BB_APP: app.id,
+                BB_WORKSPACE: workspace,
+                BB_PLATFORM_URL: settings.loopbackUrl,
+                BB_JWKS_URL: `${settings.loopbackUrl}/.well-known/jwks.json`,
+                BB_DATA_DIR: dataDir,
+              });
+              void backend.start();
+              return backend;
+            }),
+        ),
+        (all) => Effect.promise(() => Promise.all(all.map((backend) => backend.stop()))),
+      );
+      // A last resort if the process exits without the scope closing: the supervisors also
+      // notice their stdin closing.
+      const onExit = () => backends.forEach((backend) => backend.kill());
+      process.on("exit", onExit);
+      yield* Effect.addFinalizer(() => Effect.sync(() => process.off("exit", onExit)));
+      return Backends.of({
+        port: (id) => backends.find((backend) => backend.app.id === id)?.readyPort,
+      });
+    }),
+  );
+}
+
+class Backend {
+  readyPort: number | undefined;
+  private child: ChildProcess | undefined;
+  private stopped = false;
+  private delay = 500;
+  private timer: NodeJS.Timeout | undefined;
+  readonly app: App;
+  private readonly taken: Set<number>;
+  private readonly platformPort: number;
+  private readonly env: Record<string, string>;
+
+  constructor(app: App, taken: Set<number>, platformPort: number, env: Record<string, string>) {
+    this.app = app;
+    this.taken = taken;
+    this.platformPort = platformPort;
+    this.env = env;
+  }
+
+  async start() {
+    if (this.stopped) return;
+    let port: number;
+    try {
+      port = await freePort(this.platformPort + 1, this.taken);
+    } catch (error) {
+      log(this.app.id, `${(error as Error).message} Trying again in 5s.`);
+      this.timer = setTimeout(() => void this.start(), 5000);
+      return;
+    }
+    if (this.stopped) return this.taken.delete(port) && undefined;
+    const startedAt = Date.now();
+    const child = spawn(process.execPath, [supervisor, "--", this.app.backend!.start], {
+      cwd: this.app.dir,
+      env: { ...process.env, ...this.env, PORT: String(port) },
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    this.child = child;
+    prefix(child.stdout!, process.stdout, this.app.id);
+    prefix(child.stderr!, process.stderr, this.app.id);
+    let exited = false;
+    child.on("exit", (code) => {
+      exited = true;
+      this.readyPort = undefined;
+      this.taken.delete(port);
+      this.child = undefined;
+      if (this.stopped) return;
+      this.delay = Date.now() - startedAt > 30_000 ? 500 : Math.min(this.delay * 2, 30_000);
+      log(this.app.id, `exited (code ${code}); starting it again in ${this.delay / 1000}s`);
+      this.timer = setTimeout(() => void this.start(), this.delay);
+    });
+    const deadline = Date.now() + 30_000;
+    while (!exited && !this.stopped && Date.now() < deadline) {
+      if (await healthy(port)) {
+        this.readyPort = port;
+        log(this.app.id, `ready on 127.0.0.1:${port}`);
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    if (!exited && !this.stopped) {
+      log(this.app.id, "did not answer /bb/health within 30s; stopping it");
+      child.kill("SIGTERM");
+    }
+  }
+
+  kill() {
+    this.child?.kill("SIGTERM");
+  }
+
+  async stop() {
+    this.stopped = true;
+    clearTimeout(this.timer);
+    const child = this.child;
+    if (child === undefined || child.exitCode !== null) return;
+    await new Promise<void>((resolve) => {
+      const force = setTimeout(() => child.kill("SIGKILL"), 5000);
+      child.once("exit", () => {
+        clearTimeout(force);
+        resolve();
+      });
+      child.kill("SIGTERM");
+    });
+  }
+}
+
+const log = (id: string, line: string) => process.stdout.write(`[${id}] ${line}\n`);
+
+const prefix = (from: NodeJS.ReadableStream, to: NodeJS.WritableStream, id: string) =>
+  createInterface({ input: from }).on("line", (line) => to.write(`[${id}] ${line}\n`));
+
+const healthy = async (port: number) => {
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/bb/health`, {
+      signal: AbortSignal.timeout(1000),
+    });
+    await response.body?.cancel();
+    return response.status === 200;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * The first port from `from` that nothing listens on and no other backend of ours holds, marked
+ * as held. One search at a time, so two backends starting together do not pick the same port.
+ */
+let searching: Promise<unknown> = Promise.resolve();
+const freePort = (from: number, taken: Set<number>) => {
+  const search = searching.then(async () => {
+    for (let port = from; port < Math.min(from + 200, 65536); port++) {
+      if (taken.has(port)) continue;
+      const free = await new Promise<boolean>((resolve) => {
+        const server = createServer();
+        server.once("error", () => resolve(false));
+        server.listen(port, "127.0.0.1", () => server.close(() => resolve(true)));
+      });
+      if (free) {
+        taken.add(port);
+        return port;
+      }
+    }
+    throw new Error(`No free port from ${from}.`);
+  });
+  searching = search.catch(() => undefined);
+  return search;
+};

@@ -2,7 +2,8 @@
  * The one place that ends everything a member has open. Removing a member calls it, so their
  * very next request is refused.
  *
- * In this step a member has only sign-in sessions open. Event connections, raw responses and
+ * In this step a member has only sign-in sessions open (frame tokens are checked against the
+ * session on every call, so ending the sessions ends them too). Event connections, raw responses and
  * WebSockets (docs/protocol/3-live.md, "When access is taken away") are closed here too, when
  * they exist.
  */

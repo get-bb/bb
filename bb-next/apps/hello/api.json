@@ -1,0 +1,144 @@
+{
+  "name": "app.bb.hello",
+  "permissions": {
+    "read": {
+      "title": "Read greetings",
+      "grantedTo": "member"
+    },
+    "admin": {
+      "title": "Change the greeting",
+      "grantedTo": "owner"
+    }
+  },
+  "operations": {
+    "whoami": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "owner",
+              "member"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "role"
+        ]
+      },
+      "errors": []
+    },
+    "greeting": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "greeting": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "greeting"
+        ]
+      },
+      "errors": []
+    },
+    "greet": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "admin",
+      "input": {
+        "type": "object",
+        "properties": {
+          "greeting": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "greeting"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "greeting": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "greeting"
+        ]
+      },
+      "errors": [
+        "TooRude"
+      ]
+    },
+    "internal.stats": {
+      "kind": "query",
+      "visibility": "private",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "pid": {
+            "type": "integer"
+          },
+          "calls": {
+            "type": "object",
+            "properties": {
+              "whoami": {
+                "type": "integer"
+              },
+              "greeting": {
+                "type": "integer"
+              },
+              "greet": {
+                "type": "integer"
+              },
+              "internal.stats": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "whoami",
+              "greeting",
+              "greet",
+              "internal.stats"
+            ]
+          }
+        },
+        "required": [
+          "pid",
+          "calls"
+        ]
+      },
+      "errors": []
+    }
+  }
+}

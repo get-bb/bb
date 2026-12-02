@@ -1,0 +1,30 @@
+{
+  "name": "test.bb.whoamipy",
+  "permissions": { "read": { "title": "See who you are", "grantedTo": "member" } },
+  "operations": {
+    "whoami": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "read",
+      "input": { "type": "object", "properties": {} },
+      "output": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "role": { "type": "string" },
+          "pid": { "type": "integer" }
+        },
+        "required": ["name", "role"]
+      },
+      "errors": []
+    },
+    "broken": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "read",
+      "input": { "type": "object", "properties": {} },
+      "output": { "type": "object", "properties": {} },
+      "errors": []
+    }
+  }
+}

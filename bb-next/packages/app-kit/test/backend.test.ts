@@ -1,0 +1,108 @@
+/** `serve` verifies the caller token before any handler runs (docs/protocol/2-calls.md). */
+import { generateKeyPairSync, type KeyObject, sign } from "node:crypto";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { AppError, defineApi, mutation, query, s, serve } from "../src/index.ts";
+
+const api = defineApi({
+  name: "test.bb.kit",
+  permissions: { read: { title: "Read", grantedTo: "member" } },
+  operations: {
+    whoami: query({
+      permission: "read",
+      input: s.object({}),
+      output: s.object({ name: s.string() }),
+    }),
+    fail: mutation({
+      permission: "read",
+      input: s.object({ declared: s.boolean() }),
+      output: s.object({}),
+      errors: ["Nope"],
+    }),
+  },
+});
+
+const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+let jwks: Server;
+let backend: Server;
+let base: string;
+let handled = 0;
+
+const token = (claims: Record<string, unknown>, key: KeyObject = privateKey) => {
+  const encode = (v: unknown) => Buffer.from(JSON.stringify(v)).toString("base64url");
+  const now = Math.floor(Date.now() / 1000);
+  const head = `${encode({ alg: "EdDSA", kid: "k1" })}.${encode({ aud: "kit", op: "test.bb.kit/whoami", sub: "mem_1", name: "Ada", role: "owner", exp: now + 60, ...claims })}`;
+  return `${head}.${sign(null, Buffer.from(head), key).toString("base64url")}`;
+};
+
+const call = (op: string, caller: string | undefined, body: unknown = {}) =>
+  fetch(`${base}/bb/op/${op}`, {
+    method: "POST",
+    headers: caller === undefined ? {} : { "bb-caller": caller },
+    body: JSON.stringify(body),
+  });
+
+beforeAll(async () => {
+  jwks = createServer((_, response) => {
+    response.end(JSON.stringify({ keys: [{ ...publicKey.export({ format: "jwk" }), kid: "k1" }] }));
+  });
+  await new Promise<void>((resolve) => jwks.listen(20998, "127.0.0.1", resolve));
+  backend = serve(
+    api,
+    {
+      whoami: (_, caller) => {
+        handled++;
+        return { name: caller.name };
+      },
+      fail: ({ declared }) => {
+        throw declared ? new AppError("Nope", "Not this time.") : new Error("boom");
+      },
+    },
+    {
+      port: 20997,
+      app: "kit",
+      jwksUrl: `http://127.0.0.1:${(jwks.address() as AddressInfo).port}/`,
+    },
+  );
+  await new Promise((resolve) => backend.once("listening", resolve));
+  base = "http://127.0.0.1:20997";
+});
+afterAll(() => {
+  backend.close();
+  jwks.close();
+});
+
+test("calls that arrive together before the keys are fetched all verify", async () => {
+  const answers = await Promise.all([1, 2, 3].map(() => call("whoami", token({}))));
+  expect(answers.map((a) => a.status)).toEqual([200, 200, 200]);
+  expect(await answers[0]!.json()).toEqual({ name: "Ada" });
+});
+
+test("a call without a good caller token is refused before the handler runs", async () => {
+  const before = handled;
+  const otherKey = generateKeyPairSync("ed25519").privateKey;
+  for (const caller of [
+    undefined,
+    "x.y.z",
+    token({}, otherKey),
+    token({ aud: "other" }),
+    token({ op: "test.bb.kit/fail" }),
+    token({ exp: Math.floor(Date.now() / 1000) - 1 }),
+  ]) {
+    const answer = await call("whoami", caller);
+    expect(answer.status).toBe(401);
+    expect((await answer.json()).error.name).toBe("Unauthenticated");
+  }
+  expect(handled).toBe(before);
+});
+
+test("a declared error is 422, anything else 500, an unknown operation 404", async () => {
+  const declared = await call("fail", token({ op: "test.bb.kit/fail" }), { declared: true });
+  expect(declared.status).toBe(422);
+  expect(await declared.json()).toEqual({ error: { name: "Nope", message: "Not this time." } });
+  const thrown = await call("fail", token({ op: "test.bb.kit/fail" }), { declared: false });
+  expect(thrown.status).toBe(500);
+  expect((await call("nope", token({ op: "test.bb.kit/nope" }))).status).toBe(404);
+  expect((await fetch(`${base}/bb/health`)).status).toBe(200);
+});

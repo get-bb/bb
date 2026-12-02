@@ -1,19 +1,23 @@
 /**
  * Starts the platform: `node src/main.ts [--port <n>]`. Settings are in settings.ts.
- * SIGINT or SIGTERM stops it cleanly.
+ * SIGINT or SIGTERM stops it cleanly, backends included.
  */
 import { NodeRuntime } from "@effect/platform-node";
-import { Cause, Effect, Exit, Layer } from "effect";
+import { Cause, Context, Effect, Exit, Layer } from "effect";
+import { Auth } from "./auth.ts";
 import { Platform } from "./server.ts";
 import { readSettings, Settings } from "./settings.ts";
 
 const settings = readSettings(process.argv.slice(2), process.env);
 
 const program = Effect.gen(function* () {
-  yield* Layer.build(Platform);
+  const context = yield* Layer.build(Platform);
+  const { setupLink } = Context.get(context, Auth);
+  // One write, so that whoever reads the first line also has the setup address.
   yield* Effect.sync(() =>
-    console.log(
-      `bb next platform at http://${settings.host}:${settings.port} (data in ${settings.dataDir})`,
+    process.stdout.write(
+      `bb next platform at ${settings.publicUrl} (data in ${settings.dataDir})\n` +
+        (setupLink === undefined ? "" : `Open ${setupLink} to make the owner's account.\n`),
     ),
   );
   return yield* Effect.never;

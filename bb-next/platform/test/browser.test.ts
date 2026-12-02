@@ -1,23 +1,14 @@
 /**
- * The shell in a real browser against a real platform: the owner signs up and makes a link, a
- * second person joins with it in a second browser context, both are listed, the owner removes
- * the second person, and the second context is refused.
+ * The shell and hello in real browsers, against a real platform: sign up, open hello from the
+ * rail, see the greeting and your name, change it as the owner, be refused as a member, and
+ * reload on hello's own route. In Chromium, Firefox and WebKit.
  */
-import { type Browser, chromium, type Page } from "playwright-core";
-import { afterAll, beforeAll, expect, test } from "vitest";
-import { type Running, startPlatform } from "./platform.ts";
+import type { Browser, Page } from "playwright-core";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { engines, launch } from "./browsers.ts";
+import { appsDir, cleanUp, helloApp, type Running, startPlatform } from "./platform.ts";
 
-let platform: Running;
-let browser: Browser;
-
-beforeAll(async () => {
-  platform = await startPlatform();
-  browser = await chromium.launch();
-});
-afterAll(async () => {
-  await browser?.close();
-  await platform?.stop();
-});
+afterAll(cleanUp);
 
 const fillAndSubmit = async (page: Page, name: string, email: string) => {
   await page.getByLabel("Name").fill(name);
@@ -26,42 +17,94 @@ const fillAndSubmit = async (page: Page, name: string, email: string) => {
   await page.getByRole("button", { name: "Create account" }).click();
 };
 
-const memberNames = (page: Page) => page.locator(".members li").allInnerTexts();
+for (const engine of engines) {
+  describe(engine, () => {
+    let platform: Running;
+    let browser: Browser;
 
-test("sign up, invite, join, remove", async () => {
-  const ada = await (await browser.newContext()).newPage();
-  await ada.goto(platform.url);
-  await ada.getByRole("heading", { name: "Create the owner account" }).waitFor();
-  await fillAndSubmit(ada, "Ada", "ada@example.com");
-  await ada.getByText("Ada (owner)").waitFor();
-  await ada.getByText("Ada's workspace").waitFor();
+    beforeAll(async () => {
+      platform = await startPlatform({ apps: appsDir(helloApp) });
+      await platform.waitFor(/\[hello\] ready/);
+      browser = await launch(engine);
+    });
+    afterAll(async () => {
+      await browser?.close();
+    });
 
-  await ada.getByRole("button", { name: "Create an invitation link" }).click();
-  const link = await ada.getByLabel("Invitation link").inputValue();
-  expect(link).toMatch(new RegExp(`^${platform.url}/join/`));
+    test("sign up, open hello, greet as owner, be refused as member, reload on a route", async () => {
+      const ada = await (await browser.newContext()).newPage();
+      await ada.goto(`${platform.url}/`);
+      await ada.getByRole("heading", { name: "Set up this workspace" }).waitFor();
+      await ada.goto(`${platform.url}/setup/${platform.setupToken}`);
+      await ada.getByRole("heading", { name: "Create the owner account" }).waitFor();
+      await fillAndSubmit(ada, "Ada", "ada@example.com");
+      await ada.getByText("Ada (owner)").waitFor();
 
-  const bea = await (await browser.newContext()).newPage();
-  await bea.goto(link);
-  await bea.getByRole("heading", { name: "Join Ada's workspace" }).waitFor();
-  await fillAndSubmit(bea, "Bea", "bea@example.com");
-  await bea.getByText("Bea (member)").waitFor();
-  expect(new URL(bea.url()).pathname).toBe("/");
-  await expect.poll(() => memberNames(bea)).toHaveLength(2);
-  expect(await bea.getByRole("button", { name: /Remove/ }).count()).toBe(0);
+      // Open hello from the rail.
+      await ada
+        .getByRole("navigation", { name: "Apps" })
+        .getByRole("link", { name: "Hello" })
+        .click();
+      expect(new URL(ada.url()).pathname).toBe("/a/hello/");
+      const frame = ada.frameLocator("iframe.app-frame");
+      await frame.getByText("You are Ada (owner).").waitFor();
+      expect(await frame.locator("#greeting").textContent()).toBe("Hello");
 
-  await ada.reload();
-  await expect.poll(() => memberNames(ada)).toHaveLength(2);
-  const names = (await memberNames(ada)).join("\n");
-  expect(names).toContain("Ada");
-  expect(names).toContain("Bea");
+      // Change the greeting; a rude one is refused by hello itself.
+      await frame.getByLabel("New greeting").fill("Good morning");
+      await frame.getByRole("button", { name: "Change the greeting" }).click();
+      await expect.poll(() => frame.locator("#greeting").textContent()).toBe("Good morning");
+      await frame.getByLabel("New greeting").fill("Shut up");
+      await frame.getByRole("button", { name: "Change the greeting" }).click();
+      await frame.getByText("TooRude: That greeting is too rude.").waitFor();
 
-  await ada.getByRole("button", { name: "Remove Bea" }).click();
-  await expect.poll(() => memberNames(ada)).toHaveLength(1);
+      // hello's own route: the shell's address follows it, and a reload lands on it again.
+      await frame.getByRole("link", { name: "Sandbox" }).click();
+      await frame.getByText("Origin: null").waitFor();
+      await frame.getByText(/localStorage: blocked \(SecurityError\)/).waitFor();
+      await expect.poll(() => new URL(ada.url()).pathname).toBe("/a/hello/sandbox");
+      await expect.poll(() => ada.title()).toBe("Hello: sandbox");
+      await ada.reload();
+      await ada.frameLocator("iframe.app-frame").getByText("Origin: null").waitFor();
+      // Back goes to the greeting, inside the same frame.
+      await ada
+        .getByRole("navigation", { name: "Apps" })
+        .getByRole("link", { name: "Hello" })
+        .click();
+      await ada.frameLocator("iframe.app-frame").locator("#greeting").waitFor();
+      await ada.goBack();
+      await expect.poll(() => new URL(ada.url()).pathname).toBe("/a/hello/sandbox");
+      await ada.frameLocator("iframe.app-frame").getByText("Origin: null").waitFor();
 
-  // Bea's very next request is refused, and her shell goes back to sign-in.
-  expect(await bea.evaluate(() => fetch("/shell/me").then((response) => response.status))).toBe(
-    401,
-  );
-  await bea.reload();
-  await bea.getByRole("heading", { name: "Sign in" }).waitFor();
-});
+      // An app's page opened outside a frame goes to the shell.
+      const tab = await ada.context().newPage();
+      await tab.goto(`${platform.url}/apps/hello/sandbox`);
+      expect(new URL(tab.url()).pathname).toBe("/a/hello/sandbox");
+      await tab.frameLocator("iframe.app-frame").getByText("Origin: null").waitFor();
+      await tab.close();
+
+      // A member joins with a link and is refused when changing the greeting.
+      await ada
+        .getByRole("navigation", { name: "Apps" })
+        .getByRole("link", { name: "Members" })
+        .click();
+      await ada.getByRole("button", { name: "Create an invitation link" }).click();
+      const link = await ada.getByLabel("Invitation link").inputValue();
+      const bea = await (await browser.newContext()).newPage();
+      await bea.goto(link);
+      await bea.getByRole("heading", { name: "Join Ada's workspace" }).waitFor();
+      await fillAndSubmit(bea, "Bea", "bea@example.com");
+      await bea.getByText("Bea (member)").waitFor();
+      await bea
+        .getByRole("navigation", { name: "Apps" })
+        .getByRole("link", { name: "Hello" })
+        .click();
+      const beaFrame = bea.frameLocator("iframe.app-frame");
+      await beaFrame.getByText("You are Bea (member).").waitFor();
+      expect(await beaFrame.locator("#greeting").textContent()).toBe("Good morning");
+      await beaFrame.getByLabel("New greeting").fill("Hi");
+      await beaFrame.getByRole("button", { name: "Change the greeting" }).click();
+      await beaFrame.getByText('Forbidden: You need "Change the greeting" for this.').waitFor();
+    });
+  });
+}

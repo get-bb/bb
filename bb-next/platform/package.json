@@ -6,7 +6,7 @@
     "start": "node src/main.ts",
     "build": "vite build shell",
     "typecheck": "tsc -p tsconfig.json && tsc -p shell/tsconfig.json",
-    "test": "vite build shell && vitest run"
+    "test": "vitest run"
   },
   "dependencies": {
     "@effect/platform-node": "4.1.7",
@@ -14,11 +14,13 @@
     "effect": "4.1.7"
   },
   "devDependencies": {
+    "@bb-next/app-kit": "workspace:*",
     "@types/node": "^24",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
     "playwright-core": "1.65.1",
+    "playwright-core-for-webkit": "npm:playwright-core@1.61.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "typescript": "7.0.2",

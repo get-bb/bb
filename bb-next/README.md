@@ -4,8 +4,9 @@ A new architecture for bb, started beside the current one. A workspace is a serv
 apps; an app is a backend with a declared API and an optional frontend; apps use each other's
 public APIs, and agents are one more caller of them. Agents itself is the first app.
 
-This folder holds the design, the plan for the first slice, and what is built of it so far:
-the platform with sign-in ([platform/](platform/)).
+This folder holds the design, the plan for the first slice, and what is built of it so far: the
+platform with sign-in and one app end to end ([platform/](platform/)), the kit apps are written
+with ([packages/app-kit/](packages/app-kit/)), and the `hello` proof app ([apps/hello/](apps/hello/)).
 
 - [docs/design.md](docs/design.md): the rule, the API format, what each thing becomes, prior art
 - [docs/layers.md](docs/layers.md): the layers of one workspace, and two workspaces side by side
@@ -32,7 +33,7 @@ own lockfile. It needs Node 24 and pnpm 11. Run pnpm only from inside this folde
 
 ```
 pnpm install
-pnpm check    # oxfmt check, oxlint, typecheck, tests
+pnpm check    # oxfmt check, oxlint, typecheck, build, tests
 pnpm format   # oxfmt, in place
 ```
 

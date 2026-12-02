@@ -1,0 +1,6 @@
+{
+  "id": "peer",
+  "name": "Peer",
+  "frontend": { "dir": "public" },
+  "uses": ["app.bb.hello", "test.bb.whoamipy", "test.bb.down"]
+}
