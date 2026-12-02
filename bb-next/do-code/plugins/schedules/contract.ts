@@ -1,58 +1,58 @@
-import { contract, op, Type } from "@do-code/plugin"
+import { contract, op, Type } from "@do-code/plugin";
 
 /** A command that is run first, with no model, to see whether a run has anything to do. */
 export type ScheduleCheck = {
-  command: string
+  command: string;
   /** The machine it runs on, by name. Null: the one the thread that asked is working on. */
-  computer: string | null
+  computer: string | null;
   /** What starts the agent: the check printing anything, or printing something new. */
-  wake: "output" | "change"
-}
+  wake: "output" | "change";
+};
 
-export type ScheduleOutcome = "delivered" | "silent" | "failed" | "skipped" | "check-failed"
+export type ScheduleOutcome = "delivered" | "silent" | "failed" | "skipped" | "check-failed";
 
 export type ScheduleSummary = {
-  id: string
-  title: string
-  prompt: string
-  schedule: string
-  timezone: string | null
-  enabled: boolean
-  nextRunAt: number | null
-  createdAt: number
+  id: string;
+  title: string;
+  prompt: string;
+  schedule: string;
+  timezone: string | null;
+  enabled: boolean;
+  nextRunAt: number | null;
+  createdAt: number;
   /** The thread that asked, which runs report to and checks run in. */
-  threadId: string
+  threadId: string;
   /** The person it was asked for. */
-  createdBy: string | null
-  running: boolean
+  createdBy: string | null;
+  running: boolean;
   lastRun: {
-    at: number
+    at: number;
     /** The thread the run happened in. Null where its check started none. */
-    threadId: string | null
-    outcome: ScheduleOutcome
+    threadId: string | null;
+    outcome: ScheduleOutcome;
     /** What it reported, kept here as well for when the thread that asked is gone. */
-    text?: string
+    text?: string;
     /** Why it failed or could not be checked. */
-    reason?: string
-  } | null
-  runCount: number
-  check: ScheduleCheck | null
+    reason?: string;
+  } | null;
+  runCount: number;
+  check: ScheduleCheck | null;
   /** How many times its check found nothing to do. */
-  skipCount: number
-}
+  skipCount: number;
+};
 
-const Summary = Type.Unsafe<ScheduleSummary>(Type.Object({}, { additionalProperties: true }))
+const Summary = Type.Unsafe<ScheduleSummary>(Type.Object({}, { additionalProperties: true }));
 /** Which workspace's schedules, for a call from outside a thread. Absent: the caller's own. */
-const workspaceId = Type.Optional(Type.String())
-const Id = Type.Object({ id: Type.String(), workspaceId })
-const WakeOn = Type.Union([Type.Literal("output"), Type.Literal("change")])
+const workspaceId = Type.Optional(Type.String());
+const Id = Type.Object({ id: Type.String(), workspaceId });
+const WakeOn = Type.Union([Type.Literal("output"), Type.Literal("change")]);
 
 /** What can be said about a schedule's check. An empty `check` takes it away. */
 const CheckFields = {
   check: Type.Optional(Type.String()),
   wakeOn: Type.Optional(WakeOn),
   computer: Type.Optional(Type.String()),
-}
+};
 
 export const schedules = contract("schedules", {
   list: op({
@@ -138,4 +138,4 @@ export const schedules = contract("schedules", {
     }),
     output: Type.Object({ ok: Type.Boolean() }),
   }),
-})
+});

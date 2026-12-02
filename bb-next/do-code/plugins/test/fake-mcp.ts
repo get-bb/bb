@@ -1,5 +1,5 @@
-import { createServer } from "node:http"
-import type { AddressInfo } from "node:net"
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 
 /**
  * A remote MCP server, and the OAuth authorization server in front of it, listening on a local
@@ -8,20 +8,20 @@ import type { AddressInfo } from "node:net"
  */
 export type FakeMcpOptions = {
   /** Require this fixed bearer token. */
-  token?: string
+  token?: string;
   /** Require an OAuth access token, issued by the fake authorization server. */
-  oauth?: boolean
+  oauth?: boolean;
   /**
    * The one app the authorization server knows. It then lets no app register itself, as Slack's
    * does not, and gives a token only to this id and secret.
    */
-  client?: { id: string; secret: string }
+  client?: { id: string; secret: string };
   /** Offer a tool with an MCP App: a `ui://` page that shows its result. */
-  app?: boolean
-}
+  app?: boolean;
+};
 
-const ACCESS_TOKEN = "access-token-1"
-export const GOOD_CODE = "good-code"
+const ACCESS_TOKEN = "access-token-1";
+export const GOOD_CODE = "good-code";
 
 const TOOLS = [
   {
@@ -39,9 +39,9 @@ const TOOLS = [
     description: "A tool that reports failure",
     inputSchema: { type: "object" },
   },
-]
+];
 
-export const APP_URI = "ui://fake/chart.html"
+export const APP_URI = "ui://fake/chart.html";
 /**
  * A small MCP App: it greets its host, shows the tool input and result it is told about, and
  * has a button that calls another tool of the same server.
@@ -77,9 +77,9 @@ document.getElementById("add").onclick = () =>
     out.dataset.called = JSON.stringify(result)
   })
 window.unknown = () => ask("ui/nope", {}).then(() => "answered", (error) => "error: " + error.message)
-</script>`
+</script>`;
 /** A resource that is too large to be shown as an app. */
-export const BIG_APP_URI = "ui://fake/big.html"
+export const BIG_APP_URI = "ui://fake/big.html";
 
 const APP_TOOLS = [
   {
@@ -94,29 +94,29 @@ const APP_TOOLS = [
     inputSchema: { type: "object" },
     _meta: { ui: { visibility: ["model"] } },
   },
-]
+];
 
 export async function fakeMcp(options: FakeMcpOptions = {}) {
-  const calls: { tool: string; args: unknown; authorization: string | null }[] = []
-  const requests: string[] = []
-  let down = false
+  const calls: { tool: string; args: unknown; authorization: string | null }[] = [];
+  const requests: string[] = [];
+  let down = false;
 
   const json = (value: unknown, status = 200, headers: Record<string, string> = {}) =>
     new Response(JSON.stringify(value), {
       status,
       headers: { "content-type": "application/json", ...headers },
-    })
+    });
 
-  let ISSUER = ""
-  let MCP_URL = ""
+  let ISSUER = "";
+  let MCP_URL = "";
 
   const answer = async (
     url: URL,
     init: { method: string; headers: Headers; body: string },
   ): Promise<Response> => {
-    const { method, headers } = init
-    requests.push(`${method} ${url.pathname}`)
-    if (down) return json({ error: "down" }, 503)
+    const { method, headers } = init;
+    requests.push(`${method} ${url.pathname}`);
+    if (down) return json({ error: "down" }, 503);
 
     if (!url.pathname.startsWith("/mcp") && !url.pathname.includes("oauth-protected-resource")) {
       if (url.pathname === "/.well-known/oauth-authorization-server") {
@@ -131,127 +131,127 @@ export async function fakeMcp(options: FakeMcpOptions = {}) {
           token_endpoint_auth_methods_supported: [
             options.client === undefined ? "none" : "client_secret_post",
           ],
-        })
+        });
       }
       if (url.pathname === "/register" && method === "POST" && options.client === undefined) {
-        const metadata = JSON.parse(init.body)
-        return json({ ...metadata, client_id: "client-1", client_id_issued_at: 1 }, 201)
+        const metadata = JSON.parse(init.body);
+        return json({ ...metadata, client_id: "client-1", client_id_issued_at: 1 }, 201);
       }
       if (url.pathname === "/token" && method === "POST") {
-        const form = new URLSearchParams(init.body)
+        const form = new URLSearchParams(init.body);
         if (form.get("code") !== GOOD_CODE || !form.get("code_verifier")) {
-          return json({ error: "invalid_grant" }, 400)
+          return json({ error: "invalid_grant" }, 400);
         }
         if (
           options.client !== undefined &&
           (form.get("client_id") !== options.client.id ||
             form.get("client_secret") !== options.client.secret)
         ) {
-          return json({ error: "invalid_client" }, 401)
+          return json({ error: "invalid_client" }, 401);
         }
         return json({
           access_token: ACCESS_TOKEN,
           token_type: "Bearer",
           expires_in: 3600,
           refresh_token: "refresh-1",
-        })
+        });
       }
-      return json({ error: "not_found" }, 404)
+      return json({ error: "not_found" }, 404);
     }
 
     if (url.pathname.startsWith("/.well-known/oauth-protected-resource")) {
       return options.oauth
         ? json({ resource: MCP_URL, authorization_servers: [ISSUER] })
-        : json({ error: "not_found" }, 404)
+        : json({ error: "not_found" }, 404);
     }
-    if (url.pathname !== "/mcp") return json({ error: "not_found" }, 404)
+    if (url.pathname !== "/mcp") return json({ error: "not_found" }, 404);
 
-    const authorization = headers.get("authorization")
+    const authorization = headers.get("authorization");
     if (options.token !== undefined && authorization !== `Bearer ${options.token}`) {
-      return json({ error: "unauthorized" }, 401)
+      return json({ error: "unauthorized" }, 401);
     }
     if (options.oauth && authorization !== `Bearer ${ACCESS_TOKEN}`) {
       return json({ error: "unauthorized" }, 401, {
         "www-authenticate": `Bearer resource_metadata="${ISSUER}/.well-known/oauth-protected-resource/mcp"`,
-      })
+      });
     }
-    if (method === "DELETE") return new Response(null, { status: 200 })
-    if (method !== "POST") return new Response(null, { status: 405 })
+    if (method === "DELETE") return new Response(null, { status: 200 });
+    if (method !== "POST") return new Response(null, { status: 405 });
 
     const message = JSON.parse(init.body) as {
-      id?: number | string
-      method: string
+      id?: number | string;
+      method: string;
       params?: {
-        name?: string
-        arguments?: Record<string, number>
-        protocolVersion?: string
-        uri?: string
-      }
-    }
-    const result = (value: unknown) => json({ jsonrpc: "2.0", id: message.id, result: value })
+        name?: string;
+        arguments?: Record<string, number>;
+        protocolVersion?: string;
+        uri?: string;
+      };
+    };
+    const result = (value: unknown) => json({ jsonrpc: "2.0", id: message.id, result: value });
     switch (message.method) {
       case "initialize":
         return result({
           protocolVersion: message.params?.protocolVersion ?? "2025-06-18",
           capabilities: { tools: {} },
           serverInfo: { name: "fake-mcp", version: "1.0.0" },
-        })
+        });
       case "notifications/initialized":
-        return new Response(null, { status: 202 })
+        return new Response(null, { status: 202 });
       case "ping":
-        return result({})
+        return result({});
       case "tools/list":
-        return result({ tools: options.app ? [...TOOLS, ...APP_TOOLS] : TOOLS })
+        return result({ tools: options.app ? [...TOOLS, ...APP_TOOLS] : TOOLS });
       case "resources/read": {
-        const uri = message.params?.uri ?? ""
+        const uri = message.params?.uri ?? "";
         const text =
-          uri === APP_URI ? APP_HTML : uri === BIG_APP_URI ? "x".repeat(600 * 1024) : undefined
+          uri === APP_URI ? APP_HTML : uri === BIG_APP_URI ? "x".repeat(600 * 1024) : undefined;
         if (!options.app || text === undefined)
           return json({
             jsonrpc: "2.0",
             id: message.id,
             error: { code: -32002, message: "Resource not found" },
-          })
-        return result({ contents: [{ uri, mimeType: "text/html;profile=mcp-app", text }] })
+          });
+        return result({ contents: [{ uri, mimeType: "text/html;profile=mcp-app", text }] });
       }
       case "tools/call": {
-        const { name, arguments: args = {} } = message.params ?? {}
-        calls.push({ tool: name ?? "", args, authorization })
+        const { name, arguments: args = {} } = message.params ?? {};
+        calls.push({ tool: name ?? "", args, authorization });
         if (name === "add")
-          return result({ content: [{ type: "text", text: String(args.a! + args.b!) }] })
+          return result({ content: [{ type: "text", text: String(args.a! + args.b!) }] });
         if (name === "whoami")
           return result({
             content: [{ type: "text", text: `caller with ${authorization ?? "no credentials"}` }],
-          })
+          });
         if (name === "chart" && options.app)
           return result({
             content: [{ type: "text", text: "A chart of 3 values" }],
             structuredContent: { points: 3 },
-          })
+          });
         if (name === "always.fails")
-          return result({ isError: true, content: [{ type: "text", text: "It broke." }] })
+          return result({ isError: true, content: [{ type: "text", text: "It broke." }] });
         return json({
           jsonrpc: "2.0",
           id: message.id,
           error: { code: -32602, message: "Unknown tool" },
-        })
+        });
       }
       default:
         return json({
           jsonrpc: "2.0",
           id: message.id,
           error: { code: -32601, message: "Method not found" },
-        })
+        });
     }
-  }
+  };
 
   const server = createServer((request, response) => {
-    const chunks: Buffer[] = []
-    request.on("data", (chunk: Buffer) => chunks.push(chunk))
+    const chunks: Buffer[] = [];
+    request.on("data", (chunk: Buffer) => chunks.push(chunk));
     request.on("end", () => {
-      const headers = new Headers()
+      const headers = new Headers();
       for (const [name, value] of Object.entries(request.headers)) {
-        if (typeof value === "string") headers.set(name, value)
+        if (typeof value === "string") headers.set(name, value);
       }
       void answer(new URL(request.url ?? "/", ISSUER), {
         method: request.method ?? "GET",
@@ -260,14 +260,14 @@ export async function fakeMcp(options: FakeMcpOptions = {}) {
       })
         .catch((error: unknown) => json({ error: String(error) }, 500))
         .then(async (made) => {
-          response.writeHead(made.status, Object.fromEntries(made.headers))
-          response.end(Buffer.from(await made.arrayBuffer()))
-        })
-    })
-  })
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
-  ISSUER = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-  MCP_URL = `${ISSUER}/mcp`
+          response.writeHead(made.status, Object.fromEntries(made.headers));
+          response.end(Buffer.from(await made.arrayBuffer()));
+        });
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  ISSUER = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  MCP_URL = `${ISSUER}/mcp`;
 
   return {
     url: MCP_URL,
@@ -275,12 +275,12 @@ export async function fakeMcp(options: FakeMcpOptions = {}) {
     code: GOOD_CODE,
     close: () =>
       new Promise<void>((resolve) => {
-        server.closeAllConnections()
-        server.close(() => resolve())
+        server.closeAllConnections();
+        server.close(() => resolve());
       }),
     calls,
     requests,
     /** Make every request fail as if the service were down, or restore it. */
     setDown: (value: boolean) => void (down = value),
-  }
+  };
 }

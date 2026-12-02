@@ -31,7 +31,9 @@ const chromium = (() => {
   const found = (existsSync(cache) ? readdirSync(cache) : [])
     .filter((name) => /^chromium-\d+$/.test(name))
     .sort()
-    .flatMap((name) => ["chrome-linux64", "chrome-linux"].map((dir) => join(cache, name, dir, "chrome")))
+    .flatMap((name) =>
+      ["chrome-linux64", "chrome-linux"].map((dir) => join(cache, name, dir, "chrome")),
+    )
     .filter((path) => existsSync(path));
   return process.env["PLAYWRIGHT_CHROMIUM_PATH"] ?? found.at(-1);
 })();
@@ -40,12 +42,17 @@ const run = (what: string, command: string, args: string[], cwd: string, env = p
   const started = Date.now();
   const result = spawnSync(command, args, { cwd, env, stdio: "inherit" });
   const seconds = ((Date.now() - started) / 1000).toFixed(1);
-  console.log(`[check:do-code] ${what}: ${result.status === 0 ? "passed" : "FAILED"} in ${seconds} s`);
+  console.log(
+    `[check:do-code] ${what}: ${result.status === 0 ? "passed" : "FAILED"} in ${seconds} s`,
+  );
   if (result.status !== 0) process.exit(result.status ?? 1);
 };
 
 const home = mkdtempSync(join(tmpdir(), "do-code-check-home-"));
-writeFileSync(join(home, ".gitconfig"), "[user]\n\tname = Do Code test\n\temail = test@do-code.invalid\n");
+writeFileSync(
+  join(home, ".gitconfig"),
+  "[user]\n\tname = Do Code test\n\temail = test@do-code.invalid\n",
+);
 try {
   run("daemon build", "pnpm", ["run", "build"], join(here, "apps/daemon"));
   for (const dir of packages) run(`${dir} types`, "pnpm", ["run", "typecheck"], join(here, dir));

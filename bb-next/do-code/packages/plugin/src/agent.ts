@@ -5,8 +5,8 @@
  */
 // pi-ai no longer re-exports TypeBox: its tools take any JSON Schema, and TypeBox's schemas are
 // that. TypeBox stays the schema builder plugins are written with.
-export { Type } from "typebox"
-export type { Static, TSchema } from "typebox"
+export { Type } from "typebox";
+export type { Static, TSchema } from "typebox";
 export {
   AssistantEntry,
   CompactionTask,
@@ -24,7 +24,7 @@ export {
   UserEntry,
   wrapSection,
   wrapTool,
-} from "@earendil-works/pi-durable"
+} from "@earendil-works/pi-durable";
 export type {
   Agent,
   CompactionHooks,
@@ -41,4 +41,4 @@ export type {
   ToolRegistration,
   Tx,
   Wrap,
-} from "@earendil-works/pi-durable"
+} from "@earendil-works/pi-durable";

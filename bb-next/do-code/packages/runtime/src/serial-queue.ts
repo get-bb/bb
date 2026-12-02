@@ -1,4 +1,4 @@
-const ignore = () => {}
+const ignore = () => {};
 
 /**
  * Runs operations in call order. An operation starts at once when nothing is running or waiting;
@@ -6,42 +6,42 @@ const ignore = () => {}
  * holds the queue until it settles, which is what a transaction needs.
  */
 export class SerialQueue {
-  private tail: Promise<unknown> = Promise.resolve()
-  private pending = 0
+  private tail: Promise<unknown> = Promise.resolve();
+  private pending = 0;
 
   run<T>(operation: () => T | Promise<T>): Promise<T> {
-    if (this.pending > 0) return this.enqueue(operation)
+    if (this.pending > 0) return this.enqueue(operation);
     try {
-      return Promise.resolve(operation())
+      return Promise.resolve(operation());
     } catch (error) {
-      return Promise.reject(error)
+      return Promise.reject(error);
     }
   }
 
   runAsync<T>(operation: () => Promise<T>): Promise<T> {
-    if (this.pending > 0) return this.enqueue(operation)
-    this.pending++
+    if (this.pending > 0) return this.enqueue(operation);
+    this.pending++;
     // Publish the barrier before the operation starts, so calls it makes synchronously wait behind it.
-    const { promise: barrier, resolve: release } = Promise.withResolvers<void>()
-    this.tail = barrier
-    let started: Promise<T>
+    const { promise: barrier, resolve: release } = Promise.withResolvers<void>();
+    this.tail = barrier;
+    let started: Promise<T>;
     try {
-      started = operation()
+      started = operation();
     } catch (error) {
-      started = Promise.reject(error)
+      started = Promise.reject(error);
     }
     return started.finally(() => {
-      this.pending--
-      release()
-    })
+      this.pending--;
+      release();
+    });
   }
 
   private enqueue<T>(operation: () => T | Promise<T>): Promise<T> {
-    this.pending++
+    this.pending++;
     const settled = this.tail.then(operation).finally(() => {
-      this.pending--
-    })
-    this.tail = settled.then(ignore, ignore)
-    return settled
+      this.pending--;
+    });
+    this.tail = settled.then(ignore, ignore);
+    return settled;
   }
 }

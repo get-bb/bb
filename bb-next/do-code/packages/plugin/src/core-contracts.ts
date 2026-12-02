@@ -19,15 +19,15 @@ import type {
   WorkspacesState,
   WorkspaceSummary,
   WhereHint,
-} from "@do-code/protocol"
-import { Type } from "typebox"
-import { contract, event, op, slot } from "./contract.ts"
-import type { Context } from "@earendil-works/chord/context"
-import type { Credential } from "@earendil-works/pi-ai"
-import type { Provider } from "@earendil-works/pi-ai/models"
-import type { ExecutionEnv } from "@earendil-works/pi-durable/env"
-import { service } from "./contract.ts"
-import type { AuditRecord } from "./kernel.ts"
+} from "@do-code/protocol";
+import { Type } from "typebox";
+import { contract, event, op, slot } from "./contract.ts";
+import type { Context } from "@earendil-works/chord/context";
+import type { Credential } from "@earendil-works/pi-ai";
+import type { Provider } from "@earendil-works/pi-ai/models";
+import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
+import { service } from "./contract.ts";
+import type { AuditRecord } from "./kernel.ts";
 
 /**
  * What core offers. Core has no private API: the gateway, the workspace's actor and the thread's
@@ -35,10 +35,10 @@ import type { AuditRecord } from "./kernel.ts"
  */
 
 /** An output our own code produces, whose shape the types already hold it to. */
-const shaped = <T>() => Type.Unsafe<T>(Type.Any())
+const shaped = <T>() => Type.Unsafe<T>(Type.Any());
 
-const Ok = Type.Object({ ok: Type.Literal(true) })
-const InteractionModeSchema = Type.Union([Type.Literal("default"), Type.Literal("plan")])
+const Ok = Type.Object({ ok: Type.Literal(true) });
+const InteractionModeSchema = Type.Union([Type.Literal("default"), Type.Literal("plan")]);
 const Thinking = Type.Union([
   Type.Literal("off"),
   Type.Literal("minimal"),
@@ -47,15 +47,15 @@ const Thinking = Type.Union([
   Type.Literal("high"),
   Type.Literal("xhigh"),
   Type.Literal("max"),
-])
-const Role = Type.Union([Type.Literal("admin"), Type.Literal("member")])
-const WorkspaceId = Type.Object({ workspaceId: Type.String() })
-const ThreadId = Type.Object({ threadId: Type.String() })
+]);
+const Role = Type.Union([Type.Literal("admin"), Type.Literal("member")]);
+const WorkspaceId = Type.Object({ workspaceId: Type.String() });
+const ThreadId = Type.Object({ threadId: Type.String() });
 /**
  * An id the caller chose: for a thread, for a message. A client that mints its own ids (UUIDs,
  * say) has them kept as they are, so it is held to what is safe in a path and a file name.
  */
-const ClientId = Type.String({ minLength: 1, maxLength: 128, pattern: "^[A-Za-z0-9_.:-]+$" })
+const ClientId = Type.String({ minLength: 1, maxLength: 128, pattern: "^[A-Za-z0-9_.:-]+$" });
 
 export const workspaces = contract("workspaces", {
   list: op({
@@ -201,19 +201,19 @@ export const workspaces = contract("workspaces", {
     doors: { http: { method: "PATCH", path: "/workspaces/:workspaceId/settings" } },
   }),
   changed: event(Type.Object({ workspaceId: Type.String() })),
-})
+});
 
 /** A place in a hand-made order: a key the client works out, kept as given. */
-const OrderKey = Type.String({ pattern: "^[a-z]{1,64}$" })
+const OrderKey = Type.String({ pattern: "^[a-z]{1,64}$" });
 
-const Image = Type.Object({ mimeType: Type.String(), data: Type.String() })
+const Image = Type.Object({ mimeType: Type.String(), data: Type.String() });
 /** A file uploaded for a message: see the protocol's `MessageFile`. */
 const AttachedFile = Type.Object({
   id: Type.String({ pattern: "^[A-Za-z0-9_-]{1,64}$" }),
   name: Type.String({ minLength: 1, maxLength: 255 }),
   mimeType: Type.String({ maxLength: 100 }),
   size: Type.Number({ minimum: 0 }),
-})
+});
 
 /**
  * A thread's unfinished work and how its latest tasks ended, as its store has them. For finding
@@ -222,93 +222,93 @@ const AttachedFile = Type.Object({
  */
 export type ThreadFlight = {
   /** Whether the thread's scheduler is taking tasks up. */
-  scheduling: string
+  scheduling: string;
   /** Whether there is unfinished work, and whether any of it is running in the thread now. */
-  live: boolean
-  running: boolean
+  live: boolean;
+  running: boolean;
   /** Each unfinished task, as one line: its id, kind and state. */
-  tasks: string[]
+  tasks: string[];
   /** Inputs that are queued or in a run. */
-  submissions: { id: number; status: string; type: string }[]
+  submissions: { id: number; status: string; type: string }[];
   /** What the watchdog has noted of a stall that is being waited out, if any. */
-  stall: { mark: string; since: number; resumedAt: number | null } | null
+  stall: { mark: string; since: number; resumedAt: number | null } | null;
   /** The newest tasks, newest first, finished ones included. */
   recent: {
-    id: number
-    kind: string
-    status: string
-    abortRequested: boolean
-    background: boolean
+    id: number;
+    kind: string;
+    status: string;
+    abortRequested: boolean;
+    background: boolean;
     /** The checkpoint's phase, for a task that has phases. */
-    phase: string | null
+    phase: string | null;
     /** The ids it waits on. */
-    on: number[]
+    on: number[];
     /** How it ended, with the error's sentence where it failed. */
-    outcome: string | null
-    error: string | null
-  }[]
+    outcome: string | null;
+    error: string | null;
+  }[];
   /** The newest inputs, newest first, settled ones included. */
-  inputs: { id: number; status: string; type: string; reason: string | null; placed: boolean }[]
+  inputs: { id: number; status: string; type: string; reason: string | null; placed: boolean }[];
   /** The newest stalls the watchdog ended, with what was stuck then. */
-  stalls: { at: number; tasks: string[]; submissions: number[] }[]
+  stalls: { at: number; tasks: string[]; submissions: number[] }[];
   /**
    * The newest compactions whose summary was asked for from the provider's cache, newest last:
    * of the thread at rest (`idle`) or at pi-durable's own threshold (`threshold`).
    */
-  compactions: CompactionFact[]
-  now: number
-}
+  compactions: CompactionFact[];
+  now: number;
+};
 
 /** One compaction whose summary was asked for from the provider's cache, as it was recorded. */
 export type CompactionFact = {
   /** The compaction task, which a record is kept once for. */
-  taskId: string
+  taskId: string;
   /**
    * What started it: a thread that was at rest a while holding a large context (`idle`), or
    * pi-durable's own compaction of a thread whose next request would come near the model's
    * window (`threshold`).
    */
-  reason: "idle" | "threshold"
-  at: number
+  reason: "idle" | "threshold";
+  at: number;
   /** `provider/model` that wrote the summary. */
-  model: string
+  model: string;
   /** The input of the thread's last request before it, in tokens. */
-  before: number
+  before: number;
   /**
    * An estimate of the thread's context after it, in tokens: its system messages, the summary,
    * and what was kept word for word. Null where no summary came of the request.
    */
-  after: number | null
+  after: number | null;
   /** The summary request's tokens: input not cached, read from the cache, written to it, output. */
-  input: number
-  cacheRead: number
-  cacheWrite: number
-  output: number
+  input: number;
+  cacheRead: number;
+  cacheWrite: number;
+  output: number;
   /** The part of the summary request's input read from the cache, from 0 to 1. */
-  cacheReadShare: number
+  cacheReadShare: number;
   /** What the summary request cost, in dollars; each time it was asked, where that was more than once. */
-  cost: number
+  cost: number;
   /**
    * Whether it gave a summary. An idle compaction that got none was left undone; a threshold one
    * was left to pi-durable's own summarizer.
    */
-  summarized: boolean
+  summarized: boolean;
   /** Why it gave none, where it did not. */
-  failure?: string
+  failure?: string;
   /**
    * The thread's first request after it: how long after the summary was asked for it came, and
    * what it read from and wrote to the cache. Absent until there is one.
    */
-  next?: { afterMs: number; input: number; cacheRead: number; cacheWrite: number }
-}
+  next?: { afterMs: number; input: number; cacheRead: number; cacheWrite: number };
+};
 
 /** Where a new thread is started. `workspaceId` null: the person's own workspace. */
-export type NewThreadHome = { workspaceId: string | null; private: boolean }
+export type NewThreadHome = { workspaceId: string | null; private: boolean };
 const HomeInput = Type.Object({
   workspaceId: Type.Optional(Type.Union([Type.String(), Type.Null()])),
   /** Only means something in a team. */
   private: Type.Optional(Type.Boolean()),
-})
+});
 
 export const threads = contract("threads", {
   list: op({
@@ -560,7 +560,7 @@ export const threads = contract("threads", {
     scope: "app",
     input: ThreadId,
     output: shaped<{
-      people: { userId: string; name: string; role: Exclude<ThreadPart, "watcher"> }[]
+      people: { userId: string; name: string; role: Exclude<ThreadPart, "watcher"> }[];
     }>(),
     description: "The thread's owner and the people invited to write in it",
     doors: { http: { method: "GET", path: "/threads/:threadId/collaborators" } },
@@ -866,11 +866,7 @@ export const threads = contract("threads", {
     input: Type.Object({
       threadId: Type.String(),
       workspaceId: Type.String(),
-      kind: Type.Union([
-        Type.Literal("chat"),
-        Type.Literal("sub"),
-        Type.Literal("schedule"),
-      ]),
+      kind: Type.Union([Type.Literal("chat"), Type.Literal("sub"), Type.Literal("schedule")]),
       createdBy: Type.Union([Type.String(), Type.Null()]),
       parentId: Type.Union([Type.String(), Type.Null()]),
       private: Type.Boolean(),
@@ -911,7 +907,7 @@ export const threads = contract("threads", {
     }),
   ),
   deleted: event(Type.Object({ threadId: Type.String(), workspaceId: Type.String() })),
-})
+});
 
 export const models = contract("models", {
   list: op({
@@ -929,19 +925,19 @@ export const models = contract("models", {
     output: shaped<{ models: ModelOption[]; default: string }>(),
     doors: { http: { method: "GET", path: "/models" } },
   }),
-})
+});
 
 export type CurrentUser = {
-  id: string
-  name: string
-  email: string
+  id: string;
+  name: string;
+  email: string;
   /** Their picture's address: their own, their GitHub account's, or null for none. */
-  image: string | null
+  image: string | null;
   /** Their linked GitHub account's picture, which `setPicture` can go back to; null with none. */
-  githubImage: string | null
+  githubImage: string | null;
   /** What this person chose for threads they start. */
-  defaults: { model: string | null; thinking: string | null }
-}
+  defaults: { model: string | null; thinking: string | null };
+};
 
 /**
  * How many messages a person wrote themselves, by the hour they wrote them in: `[hour, count]`,
@@ -949,9 +945,9 @@ export type CurrentUser = {
  * Counted from when the count began; nothing before it is known.
  */
 export type UserActivity = {
-  since: number
-  hours: Array<[number, number]>
-}
+  since: number;
+  hours: Array<[number, number]>;
+};
 
 export const users = contract("users", {
   current: op({
@@ -998,7 +994,8 @@ export const users = contract("users", {
     scope: "app",
     input: Type.Object({}),
     output: shaped<{ home: NewThreadHome }>(),
-    description: "Where the caller's next thread is started: a workspace of theirs, and whether it is private",
+    description:
+      "Where the caller's next thread is started: a workspace of theirs, and whether it is private",
     doors: { http: { method: "GET", path: "/users/me/home" } },
   }),
   setHome: op({
@@ -1039,24 +1036,24 @@ export const users = contract("users", {
     description: "How many messages the caller wrote themselves, counted by the hour",
     doors: { http: { method: "GET", path: "/users/me/activity" } },
   }),
-})
+});
 
 /** A panel as an app is told of it: with a link to its page, good until `expiresAt`. */
 export type PanelRow = ThreadPanel & {
   /** Its page on this origin (`/api/v1/pages/panel/...`); null where no link could be signed. */
-  url: string | null
-  expiresAt: number
-}
+  url: string | null;
+  expiresAt: number;
+};
 
 /** A preview a thread tracked, with the address a browser loads it at, or why there is none. */
 export type PreviewRow = {
-  id: string
-  title: string
-  port: number
-  machine: string
-  url: string | null
-  problem: string | null
-}
+  id: string;
+  title: string;
+  port: number;
+  machine: string;
+  url: string | null;
+  problem: string | null;
+};
 
 /**
  * What an app frames: the panels beside a thread, and a thread's previews. Each page comes with a link signed for the caller, which serves it with no
@@ -1104,7 +1101,7 @@ export const pages = contract("pages", {
     output: Type.Object({ url: Type.String(), expiresAt: Type.Number() }),
     description: "A link signed for the caller to a picture, a file or a visual of a thread",
   }),
-})
+});
 
 /**
  * Push notifications to a person's own devices: a browser, or the app on a phone's home
@@ -1166,15 +1163,18 @@ export const push = contract("push", {
     kind: "write",
     person: true,
     audit: false,
-    input: Type.Object({ looking: Type.Boolean(), holder: Type.String({ minLength: 1, maxLength: 64 }) }),
+    input: Type.Object({
+      looking: Type.Boolean(),
+      holder: Type.String({ minLength: 1, maxLength: 64 }),
+    }),
     output: Type.Object({ devices: Type.Boolean() }),
     description: "Say whether a tab of the caller's is in front of them",
     doors: { http: { method: "POST", path: "/push/attention" } },
   }),
-})
+});
 
 /** An upload of a person's waiting for its message, as it is kept. */
-export type UploadAbout = { size: number; contentType: string | null; uploadedAt: number }
+export type UploadAbout = { size: number; contentType: string | null; uploadedAt: number };
 
 /**
  * What a person attaches, uploaded before the message that carries it: a place to post the
@@ -1196,7 +1196,9 @@ export const uploads = contract("uploads", {
     scope: "app",
     audit: false,
     input: Type.Object({ id: Type.String() }),
-    output: Type.Object({ upload: Type.Union([Type.Unsafe<UploadAbout>(Type.Any()), Type.Null()]) }),
+    output: Type.Object({
+      upload: Type.Union([Type.Unsafe<UploadAbout>(Type.Any()), Type.Null()]),
+    }),
     description: "An upload of the caller's, or null",
   }),
   /** An upload with its bytes in base64: for a picture, which a message carries whole. */
@@ -1217,9 +1219,9 @@ export const uploads = contract("uploads", {
     output: Type.Object({ ok: Type.Literal(true) }),
     description: "Forget an upload of the caller's",
   }),
-})
+});
 
-export type StoredAuditRecord = AuditRecord & { id: number }
+export type StoredAuditRecord = AuditRecord & { id: number };
 
 export const audit = contract("audit", {
   list: op({
@@ -1245,27 +1247,27 @@ export const audit = contract("audit", {
   mask: service<() => Promise<(text: string) => string>>({
     description: "Replaces stored values in a line of the audit log with their names",
   }),
-})
+});
 
 /**
  * A row a plugin's entry becomes in a thread's timeline: a template the host draws. Keyed by
  * the entry's kind, `<plugin id>.<kind>`.
  */
 export type TimelineRow = {
-  kind: string
+  kind: string;
   render(data: unknown): {
-    title: string
-    detail?: string
-    status?: "pending" | "done" | "error"
-    fields?: { label: string; value: string }[]
-  }
-}
+    title: string;
+    detail?: string;
+    status?: "pending" | "done" | "error";
+    fields?: { label: string; value: string }[];
+  };
+};
 
 export const timeline = contract("timeline", {
   row: slot<TimelineRow>({ key: "kind", description: "How a plugin's own entries are shown" }),
-})
+});
 
-type Stop = () => void
+type Stop = () => void;
 
 /**
  * What a thread's host asks its plugins for. Each is a slot in the thread's own kernel, so the
@@ -1286,7 +1288,7 @@ export const threadHost = contract("threadHost", {
    */
   modelAccess: service<{
     /** The providers a sign-in can make available, for the thread's model catalog. */
-    providers(): readonly Provider[]
+    providers(): readonly Provider[];
     /**
      * The credential a request to this provider is made with now, or none: then the
      * deployment's key is used if it has one for the provider, and otherwise the request fails
@@ -1295,24 +1297,24 @@ export const threadHost = contract("threadHost", {
     resolve(
       providerId: string,
       signal?: AbortSignal,
-    ): Promise<{ credential?: Credential; missing: string }>
+    ): Promise<{ credential?: Credential; missing: string }>;
   }>({ description: "What a thread's runs sign in to model providers with" }),
   /** The thread's list of resources, and word when it changes. */
   resources: service<{
-    list(): Promise<Resource[]>
-    watch(listener: () => void): Promise<Stop>
+    list(): Promise<Resource[]>;
+    watch(listener: () => void): Promise<Stop>;
   }>({ description: "What a thread is working on" }),
   /** What the thread's agent has planned, and what becomes of it as the thread goes on. */
   plans: service<{
-    list(): Promise<StoredPlan[]>
-    watch(listener: () => void): Promise<Stop>
+    list(): Promise<StoredPlan[]>;
+    watch(listener: () => void): Promise<Stop>;
     /** Mark an active proposed plan completed and return it. Null if it is not one. */
-    implement(planId: string): Promise<(StoredPlan & { kind: "proposed" }) | null>
+    implement(planId: string): Promise<(StoredPlan & { kind: "proposed" }) | null>;
   }>({ description: "The thread's proposed plans and to-do lists" }),
   /** The pages pinned beside the thread, and word when they change. */
   panels: service<{
-    list(): Promise<ThreadPanel[]>
-    watch(listener: () => void): Promise<Stop>
+    list(): Promise<ThreadPanel[]>;
+    watch(listener: () => void): Promise<Stop>;
   }>({ description: "The pages an agent pinned beside a thread" }),
   /**
    * The tools that are not to be offered to the model, by name. Asked before each message is
@@ -1323,8 +1325,8 @@ export const threadHost = contract("threadHost", {
   }),
   /** Requests that wait for a person, and word when they change. */
   requests: slot<{
-    id: string
-    list(): Promise<PendingRequest[]>
-    watch(listener: () => void): Promise<Stop>
+    id: string;
+    list(): Promise<PendingRequest[]>;
+    watch(listener: () => void): Promise<Stop>;
   }>({ key: "id", description: "What a thread is waiting on a person for" }),
-})
+});

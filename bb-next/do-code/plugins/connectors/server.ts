@@ -7,32 +7,32 @@ import {
   threadHost,
   threads,
   timeline,
-} from "@do-code/plugin"
-import { defineTool, section, type ToolRegistration, Type } from "@do-code/plugin/agent"
-import type { TrustedServerApi } from "@do-code/plugin/trusted"
+} from "@do-code/plugin";
+import { defineTool, section, type ToolRegistration, Type } from "@do-code/plugin/agent";
+import type { TrustedServerApi } from "@do-code/plugin/trusted";
 import {
   type Json,
   MAX_SECRET_CHARS,
   type PendingRequest,
   personalWorkspaceId,
-} from "@do-code/protocol"
-import { BlockedAddressError, checkAddress, guardedFetch } from "@do-code/runtime"
-import { readConfig } from "@do-code/server"
+} from "@do-code/protocol";
+import { BlockedAddressError, checkAddress, guardedFetch } from "@do-code/runtime";
+import { readConfig } from "@do-code/server";
 import {
   McpClient,
   type McpFetch,
   StreamableHttpTransport,
   type Tool as McpTool,
   toLlmContent,
-} from "@earendil-works/pi-mcp"
+} from "@earendil-works/pi-mcp";
 import {
   adaptOAuthProvider,
   authorizeMcp,
   McpOAuthAuthorizationRequiredError,
   McpOAuthProvider,
   type McpOAuthState,
-} from "@earendil-works/pi-mcp/oauth"
-import { approvals } from "../approvals/contract.ts"
+} from "@earendil-works/pi-mcp/oauth";
+import { approvals } from "../approvals/contract.ts";
 import {
   type Connector,
   type ConnectorAppDetail,
@@ -44,27 +44,27 @@ import {
   MAX_CONNECTORS,
   MAX_RESULT_CHARS,
   MAX_TOOLS_PER_CONNECTOR,
-} from "./contract.ts"
+} from "./contract.ts";
 
-const CLIENT = { name: "do-code", version: "0.1.0" }
+const CLIENT = { name: "do-code", version: "0.1.0" };
 /** Where a service sends a person's browser back to after they sign in, under the app's origin. */
-const CALLBACK_PATH = "/api/v1/connectors/callback"
+const CALLBACK_PATH = "/api/v1/connectors/callback";
 /**
  * How long a thread trusts the list it read while it renders its prompt, which happens before
  * every model request. A message sent to the thread always reads it anew.
  */
-const TOOLS_FRESH_MS = 2000
+const TOOLS_FRESH_MS = 2000;
 
 /** The agent's tool for adding and managing connectors. */
-const MANAGE_TOOL = "connectors"
+const MANAGE_TOOL = "connectors";
 /** How many of a connector's tools are named to the agent. */
-const MAX_TOOLS_NAMED = 12
+const MAX_TOOLS_NAMED = 12;
 /** The field of the form a person types a connector's access token into. */
-const TOKEN_FIELD = "ACCESS_TOKEN"
+const TOKEN_FIELD = "ACCESS_TOKEN";
 /** The row a thread shows for how something the agent asked about a connector was answered. */
-const ANSWERED_ROW = "connectors.answered"
+const ANSWERED_ROW = "connectors.answered";
 /** Ids of asks that are no longer open, kept to say "already answered" and not "no such". */
-const MAX_CLOSED = 50
+const MAX_CLOSED = 50;
 
 /**
  * What the agent asked a person for about a connector, in a thread: to sign in to the service,
@@ -72,24 +72,24 @@ const MAX_CLOSED = 50
  * Holds no secret: the sign-in address carries only the PKCE challenge and the state.
  */
 type Ask = {
-  kind: "sign_in" | "token"
-  name: string
-  url: string
+  kind: "sign_in" | "token";
+  name: string;
+  url: string;
   /** The connector that waits for the sign-in. A token's connector is added once it is given. */
-  connectorId?: string
-  authorizationUrl?: string
-  createdAt: number
-}
+  connectorId?: string;
+  authorizationUrl?: string;
+  createdAt: number;
+};
 const AsksDoc = doc<{ asks: Record<string, Ask>; closed: string[] }>("connectors.asks", () => ({
   asks: {},
   closed: [],
-}))
+}));
 
-type ConnectorRecord = Omit<Connector, "id">
-type ConnectorsState = { connectors: Record<string, ConnectorRecord> }
+type ConnectorRecord = Omit<Connector, "id">;
+type ConnectorsState = { connectors: Record<string, ConnectorRecord> };
 
 /** What connectors a workspace has and how they are doing. Holds nothing secret. */
-const ConnectorsDoc = doc<ConnectorsState>("connectors.list", () => ({ connectors: {} }))
+const ConnectorsDoc = doc<ConnectorsState>("connectors.list", () => ({ connectors: {} }));
 
 /**
  * Credentials and cached tool definitions. Kept in a table of the workspace actor's own
@@ -97,20 +97,20 @@ const ConnectorsDoc = doc<ConnectorsState>("connectors.list", () => ({ connector
  */
 type Secrets = {
   /** Sent with every request, for a service that issued a fixed token. */
-  headers?: Record<string, string>
-  oauth?: McpOAuthState
+  headers?: Record<string, string>;
+  oauth?: McpOAuthState;
   /** Where the service sends the user back after they sign in; fixed for a sign-in attempt. */
-  redirectUrl?: string
+  redirectUrl?: string;
   /** An app registered with the service by hand, for one that does not let an app register itself. */
-  client?: { id: string; secret?: string }
+  client?: { id: string; secret?: string };
   /**
    * A sign-in under way: the value the service hands back with the person, and who started it.
    * Only that person may finish it, because the return from the service cannot say who is a
    * member of what.
    */
-  pending?: { state: string; user: string | null; askedIn?: string }
-  tools?: McpTool[]
-}
+  pending?: { state: string; user: string | null; askedIn?: string };
+  tools?: McpTool[];
+};
 
 /** Something wrong with what was asked, to be said to whoever asked. */
 class ConnectorError extends Error {}
@@ -120,77 +120,77 @@ const slug = (value: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "")
-    .slice(0, 24) || "service"
+    .slice(0, 24) || "service";
 
 /** A provider-safe tool name, at most 64 characters, that says which connector a tool is from. */
 export function connectorToolName(connector: string, tool: string): string {
-  return `${slug(connector)}__${tool.replace(/[^A-Za-z0-9_-]/g, "_")}`.slice(0, 64)
+  return `${slug(connector)}__${tool.replace(/[^A-Za-z0-9_-]/g, "_")}`.slice(0, 64);
 }
 
 /** How a connector is doing, in a few words. */
 function stateOf(connector: ConnectorRecord): string {
-  if (!connector.enabled) return "turned off"
-  if (connector.status === "needs_auth") return "waiting for someone to sign in"
-  if (connector.status === "error") return `not connected: ${connector.error ?? "no answer"}`
-  return `connected, ${connector.tools.length} tool${connector.tools.length === 1 ? "" : "s"}`
+  if (!connector.enabled) return "turned off";
+  if (connector.status === "needs_auth") return "waiting for someone to sign in";
+  if (connector.status === "error") return `not connected: ${connector.error ?? "no answer"}`;
+  return `connected, ${connector.tools.length} tool${connector.tools.length === 1 ? "" : "s"}`;
 }
 
-const reason = (error: unknown) => (error instanceof Error ? error.message : String(error))
+const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** A call that failed, as the operations answer it: the shape of an MCP tool result. */
 const problem = (text: string) => ({
   isError: true,
   content: [{ type: "text" as const, text }],
-})
+});
 
 /** What MCP Apps calls the page of an app: HTML, of this profile. */
-const APP_SCHEME = "ui://"
+const APP_SCHEME = "ui://";
 
 const uiOf = (tool: McpTool): Record<string, unknown> => {
-  const ui = tool._meta?.ui
-  return ui !== null && typeof ui === "object" ? (ui as Record<string, unknown>) : {}
-}
+  const ui = tool._meta?.ui;
+  return ui !== null && typeof ui === "object" ? (ui as Record<string, unknown>) : {};
+};
 
 /**
  * The MCP App a tool declares for its results: `_meta.ui.resourceUri`, or the flat
  * `_meta["ui/resourceUri"]` that earlier servers wrote. Only a `ui://` address is one.
  */
 function appUriOf(tool: McpTool): string | undefined {
-  const uri = uiOf(tool).resourceUri ?? tool._meta?.["ui/resourceUri"]
-  return typeof uri === "string" && uri.startsWith(APP_SCHEME) ? uri : undefined
+  const uri = uiOf(tool).resourceUri ?? tool._meta?.["ui/resourceUri"];
+  return typeof uri === "string" && uri.startsWith(APP_SCHEME) ? uri : undefined;
 }
 
 /** Whether a tool's app may call it. A tool that says who it is for and leaves apps out is not. */
 function appMayCall(tool: McpTool): boolean {
-  const visibility = uiOf(tool).visibility
-  return !Array.isArray(visibility) || visibility.includes("app")
+  const visibility = uiOf(tool).visibility;
+  return !Array.isArray(visibility) || visibility.includes("app");
 }
 
 /** A tool's result, cut to what one call may put into a thread's context. */
 function capped(content: unknown[]): unknown[] {
-  let left = MAX_RESULT_CHARS
-  let cut = false
-  const kept: unknown[] = []
+  let left = MAX_RESULT_CHARS;
+  let cut = false;
+  const kept: unknown[] = [];
   for (const block of content as { type?: string; text?: string; data?: string }[]) {
-    const size = (block.text ?? block.data ?? "").length
+    const size = (block.text ?? block.data ?? "").length;
     if (size <= left) {
-      kept.push(block)
-      left -= size
+      kept.push(block);
+      left -= size;
     } else {
-      cut = true
+      cut = true;
       // Half an image is no image; text is worth having as far as it goes.
       if (block.type === "text" && left > 0)
-        kept.push({ ...block, text: block.text!.slice(0, left) })
-      left = 0
+        kept.push({ ...block, text: block.text!.slice(0, left) });
+      left = 0;
     }
   }
   if (cut) {
     kept.push({
       type: "text",
       text: `[The result was longer than ${MAX_RESULT_CHARS} characters and was cut.]`,
-    })
+    });
   }
-  return kept
+  return kept;
 }
 
 /**
@@ -209,49 +209,49 @@ export const connectorsPlugin = definePlugin({
   },
   contracts: [connectors],
   server(bb: TrustedServerApi) {
-    const config = readConfig(bb.env)
+    const config = readConfig(bb.env);
 
     bb.add(timeline.row, {
       kind: ANSWERED_ROW,
       render(data) {
-        const { name, ok } = data as { name: string; ok: boolean }
+        const { name, ok } = data as { name: string; ok: boolean };
         return {
           title: ok ? `Connected ${name}` : `${name} not connected`,
           status: ok ? ("done" as const) : ("error" as const),
-        }
+        };
       },
-    })
+    });
 
     if (bb.realm === "app") {
       // The service's redirect cannot say which workspace it is for, so the `state` it carries
       // back does: `<workspace>.<what the workspace is waiting for>`. The workspace checks the
       // rest, and that whoever comes back is who set out.
       bb.implement(connectors.callback, ({ code, state, workspaceId }) => {
-        const dot = state.lastIndexOf(".")
-        if (dot <= 0) return fail("invalid", "That sign-in is not one this app started.")
+        const dot = state.lastIndexOf(".");
+        if (dot <= 0) return fail("invalid", "That sign-in is not one this app started.");
         // The call goes to the workspace the gateway admitted the caller to, whatever is said
         // here: one that is not the workspace in `state` finds nothing waiting.
         return bb.call(connectors.authorize, {
           workspaceId: workspaceId ?? state.slice(0, dot),
           code,
           state,
-        })
-      })
-      return
+        });
+      });
+      return;
     }
 
-    const workspace = bb.workspace
-    const actor = bb.actor
+    const workspace = bb.workspace;
+    const actor = bb.actor;
     if (bb.realm === "workspace" && workspace !== null && actor !== null) {
-      const sql = actor.sql
-      const list = workspace.doc(ConnectorsDoc)
+      const sql = actor.sql;
+      const list = workspace.doc(ConnectorsDoc);
       const mcpFetch: McpFetch = guardedFetch(
         (input, init) => fetch(input, init),
         config.allowPrivateHosts,
-      )
+      );
       // Connections are only kept to save a handshake per call. An actor that was unloaded
       // starts with none and opens them again from the stored credentials.
-      const clients = new Map<string, Promise<McpClient>>()
+      const clients = new Map<string, Promise<McpClient>>();
       /**
        * Where the service sends a person back to. An app-scoped call is carried on to the
        * workspace the gateway found for its caller, which is their personal one unless the
@@ -259,38 +259,38 @@ export const connectorsPlugin = definePlugin({
        * checks the person coming back is a member of it.
        */
       const redirectUrl = (user: string | null) => {
-        if (config.baseUrl === undefined) return undefined
-        const url = new URL(CALLBACK_PATH, config.baseUrl)
+        if (config.baseUrl === undefined) return undefined;
+        const url = new URL(CALLBACK_PATH, config.baseUrl);
         if (user === null || workspace.id !== personalWorkspaceId(user))
-          url.searchParams.set("workspaceId", workspace.id)
-        return url.toString()
-      }
+          url.searchParams.set("workspaceId", workspace.id);
+        return url.toString();
+      };
 
-      let ready: Promise<void> | undefined
+      let ready: Promise<void> | undefined;
       const prepare = () =>
         (ready ??= Promise.resolve(
           sql.exec(
             "CREATE TABLE IF NOT EXISTS connectors_secrets (id TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT",
           ),
-        ).then(() => undefined))
+        ).then(() => undefined));
 
       const secretsOf = async (id: string): Promise<Secrets> => {
-        await prepare()
+        await prepare();
         const row = await sql.get<{ value: string }>(
           "SELECT value FROM connectors_secrets WHERE id = ?",
           id,
-        )
-        return row === undefined ? {} : (JSON.parse(row.value) as Secrets)
-      }
+        );
+        return row === undefined ? {} : (JSON.parse(row.value) as Secrets);
+      };
 
       const saveSecrets = async (id: string, change: (secrets: Secrets) => Secrets) => {
-        const next = change(await secretsOf(id))
+        const next = change(await secretsOf(id));
         await sql.run(
           "INSERT INTO connectors_secrets (id, value) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET value = excluded.value",
           id,
           JSON.stringify(next),
-        )
-      }
+        );
+      };
 
       const oauth = (
         id: string,
@@ -314,7 +314,7 @@ export const connectorsPlugin = definePlugin({
             save: (state) => saveSecrets(id, (secrets) => ({ ...secrets, oauth: state })),
           },
           onRedirect,
-        })
+        });
 
       /** Open a connection. Rejects with `McpOAuthAuthorizationRequiredError` when someone must sign in. */
       const open = async (
@@ -322,8 +322,8 @@ export const connectorsPlugin = definePlugin({
         url: string,
         onRedirect: (url: URL) => void = () => {},
       ): Promise<McpClient> => {
-        const secrets = await secretsOf(id)
-        const client = new McpClient(CLIENT)
+        const secrets = await secretsOf(id);
+        const client = new McpClient(CLIENT);
         await client.connect(
           new StreamableHttpTransport({
             url,
@@ -338,33 +338,33 @@ export const connectorsPlugin = definePlugin({
                   )
                 : undefined,
           }),
-        )
-        return client
-      }
+        );
+        return client;
+      };
 
       /** A connection for calling tools, shared between calls and reopened if it was lost. */
       const clientOf = (id: string, url: string): Promise<McpClient> => {
-        let client = clients.get(id)
+        let client = clients.get(id);
         if (client === undefined) {
-          client = open(id, url)
-          clients.set(id, client)
+          client = open(id, url);
+          clients.set(id, client);
           client.then(
             (opened) => opened.onClose(() => clients.delete(id)),
             () => clients.delete(id),
-          )
+          );
         }
-        return client
-      }
+        return client;
+      };
 
       const drop = (id: string) => {
-        const client = clients.get(id)
-        clients.delete(id)
-        void client?.then((opened) => opened.close()).catch(() => {})
-      }
+        const client = clients.get(id);
+        clients.delete(id);
+        void client?.then((opened) => opened.close()).catch(() => {});
+      };
 
       bb.onDispose(() => {
-        for (const id of [...clients.keys()]) drop(id)
-      })
+        for (const id of [...clients.keys()]) drop(id);
+      });
 
       const all = async (): Promise<Connector[]> =>
         Object.entries((await list.get()).connectors)
@@ -373,18 +373,18 @@ export const connectorsPlugin = definePlugin({
             ...record,
             tools: record.tools.map((tool) => ({ ...tool })),
           }))
-          .sort((a, b) => a.addedAt - b.addedAt)
+          .sort((a, b) => a.addedAt - b.addedAt);
 
       const get = async (id: string): Promise<Connector> => {
-        const found = (await all()).find((connector) => connector.id === id)
-        if (found === undefined) throw new ConnectorError("There is no such connector.")
-        return found
-      }
+        const found = (await all()).find((connector) => connector.id === id);
+        if (found === undefined) throw new ConnectorError("There is no such connector.");
+        return found;
+      };
 
       const told = () => {
-        bb.emit(connectors.changed, { workspaceId: workspace.id })
-        bb.changed(connectors.list)
-      }
+        bb.emit(connectors.changed, { workspaceId: workspace.id });
+        bb.changed(connectors.list);
+      };
 
       /**
        * Connect, or reconnect, and refresh the tools. Says where to send the person if they must
@@ -396,110 +396,110 @@ export const connectorsPlugin = definePlugin({
         user: string | null,
         askedIn?: string | null,
       ): Promise<ConnectorOutcome> => {
-        const connector = await get(id)
-        drop(id)
-        const redirect = redirectUrl(user)
+        const connector = await get(id);
+        drop(id);
+        const redirect = redirectUrl(user);
         await saveSecrets(id, ({ pending: _pending, ...secrets }) =>
           secrets.headers || redirect === undefined
             ? secrets
             : { ...secrets, redirectUrl: redirect },
-        )
-        let authorization: URL | undefined
-        let outcome: Pick<ConnectorRecord, "status" | "error">
-        let tools: McpTool[] = []
+        );
+        let authorization: URL | undefined;
+        let outcome: Pick<ConnectorRecord, "status" | "error">;
+        let tools: McpTool[] = [];
         try {
-          const client = await open(id, connector.url, (url) => void (authorization = url))
+          const client = await open(id, connector.url, (url) => void (authorization = url));
           try {
-            tools = (await client.listTools()).slice(0, MAX_TOOLS_PER_CONNECTOR)
+            tools = (await client.listTools()).slice(0, MAX_TOOLS_PER_CONNECTOR);
           } finally {
-            await client.close().catch(() => {})
+            await client.close().catch(() => {});
           }
-          outcome = { status: "connected", error: null }
+          outcome = { status: "connected", error: null };
         } catch (error) {
           if (error instanceof McpOAuthAuthorizationRequiredError && authorization !== undefined) {
-            outcome = { status: "needs_auth", error: null }
+            outcome = { status: "needs_auth", error: null };
           } else {
-            const secrets = await secretsOf(id)
+            const secrets = await secretsOf(id);
             outcome = {
               status: "error",
               error:
                 secrets.headers === undefined && redirect === undefined
                   ? `${reason(error)} (If the service has people sign in: that needs DOCODE_BASE_URL set to the app's address.)`
                   : reason(error),
-            }
+            };
           }
         }
-        let authorizationUrl: string | undefined
+        let authorizationUrl: string | undefined;
         if (outcome.status === "needs_auth" && authorization !== undefined) {
           // The service hands `state` back untouched. The workspace's id goes in front of the
           // value the sign-in was started with, so that the app can tell whose return it is.
-          const state = authorization.searchParams.get("state") ?? ""
-          authorization.searchParams.set("state", `${workspace.id}.${state}`)
-          authorizationUrl = authorization.toString()
+          const state = authorization.searchParams.get("state") ?? "";
+          authorization.searchParams.set("state", `${workspace.id}.${state}`);
+          authorizationUrl = authorization.toString();
           await saveSecrets(id, (secrets) => ({
             ...secrets,
             pending: { state, user, ...(askedIn ? { askedIn } : {}) },
-          }))
+          }));
         }
-        await saveSecrets(id, (secrets) => ({ ...secrets, tools }))
+        await saveSecrets(id, (secrets) => ({ ...secrets, tools }));
         const shown = tools.map((tool) => ({
           name: tool.name,
           description: (tool.description ?? tool.title ?? "").slice(0, 300),
-        }))
+        }));
         await list.update((state) => {
-          if (!Object.hasOwn(state.connectors, id)) return
-          const record = state.connectors[id]!
-          record.status = outcome.status
-          record.error = outcome.error
-          record.tools = shown
-        })
-        told()
+          if (!Object.hasOwn(state.connectors, id)) return;
+          const record = state.connectors[id]!;
+          record.status = outcome.status;
+          record.error = outcome.error;
+          record.tools = shown;
+        });
+        told();
         return {
           connector: await get(id),
           ...(authorizationUrl === undefined ? {} : { authorizationUrl }),
-        }
-      }
+        };
+      };
 
       /** The thread whose agent made a call, which is told how a sign-in it asked for went. */
       const askedIn = (caller: { door: string; thread: string | null }) =>
-        caller.door === "agent" ? caller.thread : null
+        caller.door === "agent" ? caller.thread : null;
 
       /** Run an operation, saying what was wrong with the request as a refusal of it. */
       const answer = async <T>(work: () => Promise<T>): Promise<T> => {
         try {
-          return await work()
+          return await work();
         } catch (error) {
-          if (error instanceof ConnectorError) return fail("invalid", error.message)
-          throw error
+          if (error instanceof ConnectorError) return fail("invalid", error.message);
+          throw error;
         }
-      }
+      };
 
-      bb.implement(connectors.list, async () => ({ connectors: await all() }))
+      bb.implement(connectors.list, async () => ({ connectors: await all() }));
 
       bb.implement(connectors.add, (input, { caller }) =>
         answer(async () => {
-          const name = input.name.trim()
+          const name = input.name.trim();
           if (!name || name.length > 60)
-            throw new ConnectorError("Give the connector a name of up to 60 characters.")
-          let url: URL
+            throw new ConnectorError("Give the connector a name of up to 60 characters.");
+          let url: URL;
           try {
-            url = checkAddress(input.url.trim(), config.allowPrivateHosts)
+            url = checkAddress(input.url.trim(), config.allowPrivateHosts);
           } catch (error) {
             throw new ConnectorError(
               error instanceof BlockedAddressError ? error.message : `"${input.url}" is not a URL.`,
-            )
+            );
           }
           // Starts with a letter so that it is never mistaken for a number, as "12345678" or
           // "1e234567" would be by anything that parses a URL's query the way JSON is parsed.
-          const id = `c${crypto.randomUUID().slice(0, 8)}`
-          const address = url.toString()
-          const addedAt = bb.now()
+          const id = `c${crypto.randomUUID().slice(0, 8)}`;
+          const address = url.toString();
+          const addedAt = bb.now();
           const refused = await list.update((state): string | undefined => {
-            if (Object.hasOwn(state.connectors, id)) return undefined
+            if (Object.hasOwn(state.connectors, id)) return undefined;
             if (Object.keys(state.connectors).length >= MAX_CONNECTORS)
-              return `There are already ${MAX_CONNECTORS} connectors. Remove one first.`
+              return `There are already ${MAX_CONNECTORS} connectors. Remove one first.`;
             if (Object.values(state.connectors).some((other) => slug(other.name) === slug(name)))
-              return `There is already a connector called "${name}".`
+              return `There is already a connector called "${name}".`;
             state.connectors[id] = {
               name,
               url: address,
@@ -508,56 +508,56 @@ export const connectorsPlugin = definePlugin({
               error: "Not connected yet.",
               tools: [],
               addedAt,
-            }
-            return undefined
-          })
-          if (refused !== undefined) throw new ConnectorError(refused)
-          const token = input.token?.trim()
-          const clientId = input.clientId?.trim()
-          const clientSecret = input.clientSecret?.trim()
+            };
+            return undefined;
+          });
+          if (refused !== undefined) throw new ConnectorError(refused);
+          const token = input.token?.trim();
+          const clientId = input.clientId?.trim();
+          const clientSecret = input.clientSecret?.trim();
           await saveSecrets(id, () =>
             token
               ? { headers: { authorization: `Bearer ${token}` } }
               : clientId
                 ? { client: { id: clientId, ...(clientSecret ? { secret: clientSecret } : {}) } }
                 : {},
-          )
-          return connect(id, caller.user, askedIn(caller))
+          );
+          return connect(id, caller.user, askedIn(caller));
         }),
-      )
+      );
 
       bb.implement(connectors.connect, ({ connectorId }, { caller }) =>
         answer(() => connect(connectorId, caller.user, askedIn(caller))),
-      )
+      );
 
       bb.implement(connectors.authorize, ({ code, state }, { caller }) =>
         answer(async () => {
-          const dot = state.lastIndexOf(".")
-          const waiting = new ConnectorError("No connector is waiting for that sign-in.")
-          if (dot <= 0 || state.slice(0, dot) !== workspace.id) throw waiting
-          const value = state.slice(dot + 1)
-          let found: { connector: Connector; secrets: Secrets } | undefined
+          const dot = state.lastIndexOf(".");
+          const waiting = new ConnectorError("No connector is waiting for that sign-in.");
+          if (dot <= 0 || state.slice(0, dot) !== workspace.id) throw waiting;
+          const value = state.slice(dot + 1);
+          let found: { connector: Connector; secrets: Secrets } | undefined;
           for (const connector of await all()) {
-            const secrets = await secretsOf(connector.id)
-            if (value !== "" && secrets.pending?.state === value) found = { connector, secrets }
+            const secrets = await secretsOf(connector.id);
+            if (value !== "" && secrets.pending?.state === value) found = { connector, secrets };
           }
-          if (found === undefined || found.secrets.redirectUrl === undefined) throw waiting
-          const { connector, secrets } = found
+          if (found === undefined || found.secrets.redirectUrl === undefined) throw waiting;
+          const { connector, secrets } = found;
           // This call may have come through the app's callback, which checks nothing about who
           // is a member of what. Whoever started the sign-in was one, so it has to be them.
           if (caller.user === null || caller.user !== secrets.pending?.user)
-            return deny("Only the person who started this sign-in can finish it.")
+            return deny("Only the person who started this sign-in can finish it.");
           try {
             await authorizeMcp(
               oauth(connector.id, connector.url, secrets.redirectUrl!, secrets.client, () => {}),
               { serverUrl: connector.url, authorizationCode: code, fetch: mcpFetch },
-            )
+            );
           } catch (error) {
-            throw new ConnectorError(`The sign-in could not be completed: ${reason(error)}`)
+            throw new ConnectorError(`The sign-in could not be completed: ${reason(error)}`);
           }
-          const outcome = await connect(connector.id, caller.user)
+          const outcome = await connect(connector.id, caller.user);
           // The agent that asked for this sign-in is told, in its thread, how it went.
-          const thread = secrets.pending?.askedIn
+          const thread = secrets.pending?.askedIn;
           if (thread !== undefined) {
             await bb
               .call(connectors.signedIn, { threadId: thread, connector: outcome.connector })
@@ -565,42 +565,42 @@ export const connectorsPlugin = definePlugin({
                 bb.log.warn("The thread that asked for a sign-in could not be told", {
                   reason: reason(error),
                 }),
-              )
+              );
           }
-          return outcome
+          return outcome;
         }),
-      )
+      );
 
       bb.implement(connectors.setEnabled, ({ connectorId, enabled }) =>
         answer(async () => {
           const found = await list.update((state) => {
-            if (!Object.hasOwn(state.connectors, connectorId)) return false
-            state.connectors[connectorId]!.enabled = enabled
-            return true
-          })
-          if (!found) throw new ConnectorError("There is no such connector.")
-          told()
-          return get(connectorId)
+            if (!Object.hasOwn(state.connectors, connectorId)) return false;
+            state.connectors[connectorId]!.enabled = enabled;
+            return true;
+          });
+          if (!found) throw new ConnectorError("There is no such connector.");
+          told();
+          return get(connectorId);
         }),
-      )
+      );
 
       bb.implement(connectors.remove, ({ connectorId }) =>
         answer(async () => {
-          await get(connectorId)
-          await list.update((state) => void delete state.connectors[connectorId])
-          drop(connectorId)
-          await prepare()
-          await sql.run("DELETE FROM connectors_secrets WHERE id = ?", connectorId)
-          told()
-          return { removed: true }
+          await get(connectorId);
+          await list.update((state) => void delete state.connectors[connectorId]);
+          drop(connectorId);
+          await prepare();
+          await sql.run("DELETE FROM connectors_secrets WHERE id = ?", connectorId);
+          told();
+          return { removed: true };
         }),
-      )
+      );
 
       bb.implement(connectors.tools, async () => {
-        const every = await all()
-        const tools: ConnectorTool[] = []
+        const every = await all();
+        const tools: ConnectorTool[] = [];
         for (const connector of every) {
-          if (!connector.enabled || connector.status !== "connected") continue
+          if (!connector.enabled || connector.status !== "connected") continue;
           for (const tool of (await secretsOf(connector.id)).tools ?? []) {
             tools.push({
               connectorId: connector.id,
@@ -615,31 +615,31 @@ export const connectorsPlugin = definePlugin({
                 type: "object",
                 properties: (tool.inputSchema.properties as object | undefined) ?? {},
               },
-            })
+            });
           }
         }
-        return { tools, connectors: every }
-      })
+        return { tools, connectors: every };
+      });
 
       /** Something asked of a connector's service, tried once more if the connection had gone stale. */
       const reach = async <T>(
         connector: Connector,
         work: (client: McpClient) => Promise<T>,
       ): Promise<T> => {
-        const attempt = async () => work(await clientOf(connector.id, connector.url))
+        const attempt = async () => work(await clientOf(connector.id, connector.url));
         try {
-          return await attempt()
+          return await attempt();
         } catch (error) {
-          if (error instanceof McpOAuthAuthorizationRequiredError) throw error
-          drop(connector.id)
-          return attempt()
+          if (error instanceof McpOAuthAuthorizationRequiredError) throw error;
+          drop(connector.id);
+          return attempt();
         }
-      }
+      };
 
       const unreachable = (connector: Connector, error: unknown) =>
         error instanceof McpOAuthAuthorizationRequiredError
           ? `${connector.name} needs someone to sign in again. Ask the person to reconnect it under Connectors.`
-          : `${connector.name} could not be reached: ${reason(error)}`
+          : `${connector.name} could not be reached: ${reason(error)}`;
 
       /** Call a connector's tool. What goes wrong is said in the result, as MCP says a failure. */
       const callTool = async (
@@ -648,12 +648,14 @@ export const connectorsPlugin = definePlugin({
         args: Record<string, unknown>,
         signal: AbortSignal | undefined,
       ) => {
-        const connector = (await all()).find((other) => other.id === connectorId)
-        if (connector === undefined) return problem("That connector has been removed.")
+        const connector = (await all()).find((other) => other.id === connectorId);
+        if (connector === undefined) return problem("That connector has been removed.");
         if (!connector.enabled)
-          return problem(`${connector.name} is turned off. Its tools are not yours for now.`)
+          return problem(`${connector.name} is turned off. Its tools are not yours for now.`);
         try {
-          const result = await reach(connector, (client) => client.callTool(tool, args, { signal }))
+          const result = await reach(connector, (client) =>
+            client.callTool(tool, args, { signal }),
+          );
           // MCP reports a failing tool in its result, not as a protocol error.
           return {
             content: capped(toLlmContent(result)),
@@ -661,47 +663,47 @@ export const connectorsPlugin = definePlugin({
             ...(result.structuredContent === undefined
               ? {}
               : { structuredContent: result.structuredContent as unknown }),
-          }
+          };
         } catch (error) {
-          return problem(unreachable(connector, error))
+          return problem(unreachable(connector, error));
         }
-      }
+      };
 
       bb.implement(connectors.callTool, ({ connectorId, tool, arguments: args }, { signal }) =>
         callTool(connectorId, tool, args, signal),
-      )
+      );
 
       bb.implement(connectors.appResource, ({ connectorId, uri }, { signal }) =>
         answer(async () => {
           // Any other address is a resource of the service that nobody asked to be shown.
           if (!uri.startsWith(APP_SCHEME))
-            throw new ConnectorError("Only a ui:// resource can be shown as an app.")
-          const connector = await get(connectorId)
-          if (!connector.enabled) throw new ConnectorError(`${connector.name} is turned off.`)
-          let contents
+            throw new ConnectorError("Only a ui:// resource can be shown as an app.");
+          const connector = await get(connectorId);
+          if (!connector.enabled) throw new ConnectorError(`${connector.name} is turned off.`);
+          let contents;
           try {
             contents = (await reach(connector, (client) => client.readResource(uri, { signal })))
-              .contents
+              .contents;
           } catch (error) {
-            throw new ConnectorError(unreachable(connector, error))
+            throw new ConnectorError(unreachable(connector, error));
           }
           const page = contents.find((content) =>
             (content.mimeType ?? "").toLowerCase().startsWith("text/html"),
-          )
+          );
           if (page === undefined)
-            throw new ConnectorError(`${connector.name} has no HTML page at that address.`)
+            throw new ConnectorError(`${connector.name} has no HTML page at that address.`);
           // Measured before a blob is decoded: base64 is four characters for every three bytes.
           const size =
-            "text" in page ? new TextEncoder().encode(page.text).length : page.blob.length * 0.75
+            "text" in page ? new TextEncoder().encode(page.text).length : page.blob.length * 0.75;
           if (size > MAX_APP_HTML_BYTES)
             throw new ConnectorError(
               `That app is larger than ${MAX_APP_HTML_BYTES / 1024} KB and is not shown.`,
-            )
-          if ("text" in page) return { html: page.text }
-          const bytes = Uint8Array.from(atob(page.blob), (char) => char.charCodeAt(0))
-          return { html: new TextDecoder().decode(bytes) }
+            );
+          if ("text" in page) return { html: page.text };
+          const bytes = Uint8Array.from(atob(page.blob), (char) => char.charCodeAt(0));
+          return { html: new TextDecoder().decode(bytes) };
         }),
-      )
+      );
 
       /**
        * Why the workspace's permissions keep an app from making a call, if they do. The agent's
@@ -713,13 +715,13 @@ export const connectorsPlugin = definePlugin({
         name: string,
         args: Record<string, unknown>,
       ): Promise<string | undefined> => {
-        let rules: Record<string, string>
+        let rules: Record<string, string>;
         try {
-          rules = (await bb.call(approvals.rules, { workspaceId: workspace.id })).rules
+          rules = (await bb.call(approvals.rules, { workspaceId: workspace.id })).rules;
         } catch (error) {
           // A deployment without approvals has no rules, for the agent either.
-          if (error instanceof OpError && error.code === "unimplemented") return undefined
-          return "This could not be checked against the workspace's permissions, so it was not done."
+          if (error instanceof OpError && error.code === "unimplemented") return undefined;
+          return "This could not be checked against the workspace's permissions, so it was not done.";
         }
         const abilities = bb
           .read(approvals.ability)
@@ -729,53 +731,53 @@ export const connectorsPlugin = definePlugin({
               (ability.actions === undefined ||
                 (typeof args.action === "string" && ability.actions.includes(args.action))),
           )
-          .map((ability) => ability.id)
-        const subjects = abilities.length > 0 ? abilities : [`tool:${name}`]
+          .map((ability) => ability.id);
+        const subjects = abilities.length > 0 ? abilities : [`tool:${name}`];
         if (typeof args.machine === "string" && args.machine.trim() !== "")
-          subjects.push(`machine:${args.machine.trim()}`)
+          subjects.push(`machine:${args.machine.trim()}`);
         // Only rules that are not "allow" are listed, the defaults that ask among them.
-        const held = subjects.map((subject) => rules[subject] ?? "allow")
-        if (held.includes("deny")) return `${name} has been switched off for this workspace.`
+        const held = subjects.map((subject) => rules[subject] ?? "allow");
+        if (held.includes("deny")) return `${name} has been switched off for this workspace.`;
         if (held.some((rule) => rule !== "allow"))
-          return `${name} needs approval in this workspace, and an app cannot ask for it. Ask the agent to do it, or allow the tool in the workspace's Tools settings.`
-        return undefined
-      }
+          return `${name} needs approval in this workspace, and an app cannot ask for it. Ask the agent to do it, or allow the tool in the workspace's Tools settings.`;
+        return undefined;
+      };
 
       bb.implement(connectors.appCallTool, ({ connectorId, tool, arguments: args }, { signal }) =>
         answer(async () => {
-          const connector = await get(connectorId)
+          const connector = await get(connectorId);
           // Only what the agent is offered: the tools listed when the connector last connected.
           const known = ((await secretsOf(connectorId)).tools ?? []).find(
             (other) => other.name === tool,
-          )
+          );
           if (known === undefined)
-            throw new ConnectorError(`${connector.name} has no tool called "${tool}".`)
+            throw new ConnectorError(`${connector.name} has no tool called "${tool}".`);
           if (!appMayCall(known))
-            throw new ConnectorError(`"${tool}" is not a tool its app may call.`)
-          const refusal = await withheld(connectorToolName(connector.name, tool), args)
-          if (refusal !== undefined) return deny(refusal)
-          return callTool(connectorId, tool, args, signal)
+            throw new ConnectorError(`"${tool}" is not a tool its app may call.`);
+          const refusal = await withheld(connectorToolName(connector.name, tool), args);
+          if (refusal !== undefined) return deny(refusal);
+          return callTool(connectorId, tool, args, signal);
         }),
-      )
+      );
     }
 
-    const thread = bb.thread
-    if (bb.realm !== "thread" || thread === null) return
+    const thread = bb.thread;
+    if (bb.realm !== "thread" || thread === null) return;
 
     // Where a thread lives never changes, so it is asked once. It is asked of `info()` and not
     // read from `thread.workspaceId`, which is still empty in the copy that was loaded before
     // the thread was set up.
-    let home: Promise<string> | undefined
+    let home: Promise<string> | undefined;
     const where = () => {
-      home ??= thread.info().then((info) => info.workspaceId)
+      home ??= thread.info().then((info) => info.workspaceId);
       return home.catch((error) => {
-        home = undefined
-        throw error
-      })
-    }
+        home = undefined;
+        throw error;
+      });
+    };
 
-    type Offered = { tools: ConnectorTool[]; connectors: Connector[] }
-    let read: { at: number; value: Offered; key: string } | undefined
+    type Offered = { tools: ConnectorTool[]; connectors: Connector[] };
+    let read: { at: number; value: Offered; key: string } | undefined;
 
     const toolOf = (tool: ConnectorTool): ToolRegistration => ({
       name: tool.name,
@@ -783,19 +785,19 @@ export const connectorsPlugin = definePlugin({
       parameters: Type.Unsafe(tool.parameters),
       execute: async (args) => {
         try {
-          const workspaceId = await where()
-          const input = (args ?? {}) as Record<string, unknown>
+          const workspaceId = await where();
+          const input = (args ?? {}) as Record<string, unknown>;
           const result = await bb.call(connectors.callTool, {
             workspaceId,
             connectorId: tool.connectorId,
             tool: tool.tool,
             arguments: input,
-          })
+          });
           const answered = {
             output: result.content as { type: "text"; text: string }[],
             isError: result.isError,
-          }
-          if (tool.app === undefined) return answered
+          };
+          if (tool.app === undefined) return answered;
           // The tool has a page of its own for its results. The result says so, with what the
           // page is told when someone opens it; the page is not fetched until then.
           const app: ConnectorAppDetail = {
@@ -805,9 +807,9 @@ export const connectorsPlugin = definePlugin({
             tool: tool.tool,
             input,
             ...(JSON.stringify(result).length > MAX_APP_RESULT_CHARS ? {} : { result }),
-          }
+          };
           // Arguments and results are JSON by the time they are here; their types do not say so.
-          return { ...answered, details: { app: app as unknown as Json } }
+          return { ...answered, details: { app: app as unknown as Json } };
         } catch (error) {
           return {
             isError: true,
@@ -817,56 +819,56 @@ export const connectorsPlugin = definePlugin({
                 text: `${tool.connector} could not be reached: ${reason(error)}`,
               },
             ],
-          }
+          };
         }
       },
-    })
+    });
 
     const about = section("connectors", async () => {
-      const { connectors: every } = await current()
+      const { connectors: every } = await current();
       // Nothing is said in a workspace without connectors: the tool names itself among the
       // deferred ones.
-      if (every.length === 0) return ""
+      if (every.length === 0) return "";
       return `Connectors are other services whose tools are yours, named after the service. The \`${MANAGE_TOOL}\` tool adds, signs in to and removes them; people can also add them in Settings.\n${every
         .map((connector) => `- ${connector.name}: ${stateOf(connector)}`)
-        .join("\n")}`
-    })
+        .join("\n")}`;
+    });
 
-    const asks = thread.doc(AsksDoc)
-    const reply = (text: string) => ({ output: [{ type: "text" as const, text }] })
-    const refuse = (text: string) => ({ ...reply(text), isError: true })
+    const asks = thread.doc(AsksDoc);
+    const reply = (text: string) => ({ output: [{ type: "text" as const, text }] });
+    const refuse = (text: string) => ({ ...reply(text), isError: true });
 
     /** Whether there is a person in the conversation to sign in or type a token. */
     const hasPerson = async () => {
-      const info = await thread.info()
-      return info.parentId === null && (info.createdBy !== null || info.answering !== null)
-    }
+      const info = await thread.info();
+      return info.parentId === null && (info.createdBy !== null || info.answering !== null);
+    };
 
     /** Ask the person something about a connector. The same ask made again is the one there is. */
     const ask = async (wanted: Ask): Promise<{ id: string; fresh: boolean }> => {
-      const newId = `k${crypto.randomUUID().slice(0, 8)}`
+      const newId = `k${crypto.randomUUID().slice(0, 8)}`;
       return asks.update((state) => {
         for (const [id, open] of Object.entries(state.asks)) {
           if (open.kind === wanted.kind && slug(open.name) === slug(wanted.name)) {
             // A new sign-in replaces the address of the old one: only the newest one works.
-            state.asks[id] = { ...wanted, createdAt: open.createdAt }
-            return { id, fresh: false }
+            state.asks[id] = { ...wanted, createdAt: open.createdAt };
+            return { id, fresh: false };
           }
         }
-        state.asks[newId] = wanted
-        return { id: newId, fresh: true }
-      })
-    }
+        state.asks[newId] = wanted;
+        return { id: newId, fresh: true };
+      });
+    };
 
     /** Take an ask off the list. Returns it, or undefined when it was not open. */
     const settle = (where: (id: string, open: Ask) => boolean) =>
       asks.update((state): (Ask & { id: string }) | undefined => {
-        const found = Object.entries(state.asks).find(([id, open]) => where(id, open))
-        if (found === undefined) return undefined
-        delete state.asks[found[0]]
-        state.closed = [...(state.closed ?? []), found[0]].slice(-MAX_CLOSED)
-        return { id: found[0], ...found[1] }
-      })
+        const found = Object.entries(state.asks).find(([id, open]) => where(id, open));
+        if (found === undefined) return undefined;
+        delete state.asks[found[0]];
+        state.closed = [...(state.closed ?? []), found[0]].slice(-MAX_CLOSED);
+        return { id: found[0], ...found[1] };
+      });
 
     const pending = async (): Promise<PendingRequest[]> =>
       Object.entries((await asks.get()).asks)
@@ -879,7 +881,7 @@ export const connectorsPlugin = definePlugin({
               { id: "decline", label: open.kind === "sign_in" ? "Not now" : "Don't give it" },
             ],
             createdAt: open.createdAt,
-          }
+          };
           if (open.kind === "sign_in") {
             return {
               ...common,
@@ -887,7 +889,7 @@ export const connectorsPlugin = definePlugin({
               title: `Sign in to ${open.name}`,
               detail: `The agent added the connector "${open.name}" (${open.url}). Sign in to the service so that its tools can be used.`,
               link: { url: open.authorizationUrl!, label: `Sign in to ${open.name}` },
-            }
+            };
           }
           const data: Json = {
             fields: [
@@ -900,22 +902,22 @@ export const connectorsPlugin = definePlugin({
             file: null,
             machine: null,
             keep: false,
-          }
+          };
           return {
             ...common,
             kind: "secret",
             title: `The agent asks for the access token of ${open.name}`,
             detail: `It is kept with the workspace's connectors and is not shown to the agent or kept in the conversation.`,
             data,
-          }
+          };
         })
-        .sort((a, b) => a.createdAt - b.createdAt)
+        .sort((a, b) => a.createdAt - b.createdAt);
 
     bb.add(threadHost.requests, {
       id: "connectors",
       list: pending,
       watch: async (listener) => (await asks.watch?.(listener)) ?? (() => {}),
-    })
+    });
 
     /** Tell the agent how a connector it asked for got on, and give it a turn. */
     const tell = (key: string, name: string, text: string, ok: boolean) =>
@@ -924,51 +926,51 @@ export const connectorsPlugin = definePlugin({
         data: { name, text, ok },
         note: text,
         key,
-      })
+      });
 
     /** How a connector is doing, as the agent is told it once it was added or signed in to. */
     const outcomeOf = (connector: Connector) => {
       if (connector.status === "connected") {
-        const names = connector.tools.slice(0, MAX_TOOLS_NAMED).map((tool) => tool.name)
-        const more = connector.tools.length - names.length
-        return `"${connector.name}" is connected, with ${connector.tools.length} tool${connector.tools.length === 1 ? "" : "s"}${names.length > 0 ? `: ${names.join(", ")}${more > 0 ? ` and ${more} more` : ""}` : ""}. They are yours, named ${slug(connector.name)}__<tool>, from your next call.`
+        const names = connector.tools.slice(0, MAX_TOOLS_NAMED).map((tool) => tool.name);
+        const more = connector.tools.length - names.length;
+        return `"${connector.name}" is connected, with ${connector.tools.length} tool${connector.tools.length === 1 ? "" : "s"}${names.length > 0 ? `: ${names.join(", ")}${more > 0 ? ` and ${more} more` : ""}` : ""}. They are yours, named ${slug(connector.name)}__<tool>, from your next call.`;
       }
       if (connector.status === "needs_auth")
-        return `"${connector.name}" still waits for someone to sign in to the service.`
-      return `"${connector.name}" could not connect: ${connector.error ?? "the service did not answer"}.`
-    }
+        return `"${connector.name}" still waits for someone to sign in to the service.`;
+      return `"${connector.name}" could not connect: ${connector.error ?? "the service did not answer"}.`;
+    };
 
     bb.implement(connectors.signedIn, async ({ connector }) => {
       const asked = await settle(
         (_, open) => open.kind === "sign_in" && open.connectorId === connector.id,
-      )
+      );
       if (asked !== undefined) {
-        await current(true)
+        await current(true);
         await tell(
           asked.id,
           connector.name,
           `The person signed in to ${connector.name}. ${outcomeOf(connector)} Carry on with what you wanted it for.`,
           connector.status === "connected",
-        )
+        );
       }
-      return { ok: true as const }
-    })
+      return { ok: true as const };
+    });
 
     bb.implement(connectors.answer, async ({ requestId, action, values }, { caller }) => {
       if (caller.door === "agent" || caller.user === null)
-        deny("Only a person can answer what the agent asked.")
-      const state = await asks.get()
-      const open = Object.hasOwn(state.asks, requestId) ? state.asks[requestId] : undefined
+        deny("Only a person can answer what the agent asked.");
+      const state = await asks.get();
+      const open = Object.hasOwn(state.asks, requestId) ? state.asks[requestId] : undefined;
       if (open === undefined) {
         if ((state.closed ?? []).includes(requestId))
-          fail("conflict", "That request is no longer open.")
-        fail("not_found", "There is no such request in this thread.")
-        throw new Error("unreachable")
+          fail("conflict", "That request is no longer open.");
+        fail("not_found", "There is no such request in this thread.");
+        throw new Error("unreachable");
       }
-      const who = (await bb.person(caller.user!))?.name ?? "A person in this workspace"
+      const who = (await bb.person(caller.user!))?.name ?? "A person in this workspace";
       if (action === "decline") {
         if ((await settle((id) => id === requestId)) === undefined)
-          fail("conflict", "That request is no longer open.")
+          fail("conflict", "That request is no longer open.");
         await tell(
           requestId,
           open.name,
@@ -976,78 +978,81 @@ export const connectorsPlugin = definePlugin({
             ? `${who} chose not to sign in to ${open.name} for now. The connector stays added and is not connected. Do not ask again unless they bring it up; carry on without it.`
             : `${who} chose not to give the access token of ${open.name}. Nothing was added. Do not ask again: carry on without it, or say what cannot be done without it.`,
           false,
-        )
-        return { ok: true as const }
+        );
+        return { ok: true as const };
       }
-      if (open.kind !== "token") fail("invalid", "A sign-in is finished on the service's own page.")
+      if (open.kind !== "token")
+        fail("invalid", "A sign-in is finished on the service's own page.");
       const token =
-        values !== undefined && Object.hasOwn(values, TOKEN_FIELD) ? values[TOKEN_FIELD] : undefined
+        values !== undefined && Object.hasOwn(values, TOKEN_FIELD)
+          ? values[TOKEN_FIELD]
+          : undefined;
       if (typeof token !== "string" || token.trim() === "")
-        fail("invalid", `Give a value for ${TOKEN_FIELD}.`)
+        fail("invalid", `Give a value for ${TOKEN_FIELD}.`);
       if (token!.length > MAX_SECRET_CHARS || /[\r\n\0]/.test(token!))
         fail(
           "invalid",
           `${TOKEN_FIELD} must be one line of at most ${MAX_SECRET_CHARS / 1024} KiB.`,
-        )
-      let outcome: ConnectorOutcome
+        );
+      let outcome: ConnectorOutcome;
       try {
         outcome = await bb.call(connectors.add, {
           workspaceId: await where(),
           name: open.name,
           url: open.url,
           token: token!.trim(),
-        })
+        });
       } catch (error) {
         // The workspace's refusals name a connector or an address, never the token.
-        const text = error instanceof OpError ? error.message : "The connector could not be added."
-        return fail("invalid", text)
+        const text = error instanceof OpError ? error.message : "The connector could not be added.";
+        return fail("invalid", text);
       }
-      await settle((id) => id === requestId)
-      await current(true)
+      await settle((id) => id === requestId);
+      await current(true);
       await tell(
         requestId,
         open.name,
         `${who} gave the access token of ${open.name}, and the connector was added. The token was not shown to you. ${outcomeOf(outcome.connector)}`,
         outcome.connector.status === "connected",
-      )
-      return { ok: true as const }
-    })
+      );
+      return { ok: true as const };
+    });
 
     // Take back what the thread asked for and was not given, when its work has been stopped.
     bb.on(threads.stop, async (input, next) => {
-      const result = await next(input)
+      const result = await next(input);
       await asks
         .update((state) => {
-          const open = Object.keys(state.asks)
-          for (const id of open) delete state.asks[id]
-          state.closed = [...(state.closed ?? []), ...open].slice(-MAX_CLOSED)
+          const open = Object.keys(state.asks);
+          for (const id of open) delete state.asks[id];
+          state.closed = [...(state.closed ?? []), ...open].slice(-MAX_CLOSED);
         })
-        .catch((error: unknown) => bb.log.warn("Requests could not be withdrawn", { error }))
-      return result
-    })
+        .catch((error: unknown) => bb.log.warn("Requests could not be withdrawn", { error }));
+      return result;
+    });
 
     /** The workspace's connector of a name or id, from what it lists now. */
     const find = async (wanted: string): Promise<Connector | undefined> => {
-      const every = (await bb.call(connectors.list, { workspaceId: await where() })).connectors
+      const every = (await bb.call(connectors.list, { workspaceId: await where() })).connectors;
       return (
         every.find((one) => one.id === wanted) ??
         every.find((one) => one.name.toLowerCase() === wanted.toLowerCase()) ??
         every.find((one) => slug(one.name) === slug(wanted))
-      )
-    }
+      );
+    };
 
     /** What happened when a connector was added or connected again, for the agent. */
     const connected = async (outcome: ConnectorOutcome, again: boolean) => {
-      const { connector, authorizationUrl } = outcome
-      await current(true)
+      const { connector, authorizationUrl } = outcome;
+      await current(true);
       if (connector.status !== "needs_auth" || authorizationUrl === undefined)
         return connector.status === "error"
           ? refuse(outcomeOf(connector))
-          : reply(outcomeOf(connector))
+          : reply(outcomeOf(connector));
       if (!(await hasPerson()))
         return reply(
           `"${connector.name}" was ${again ? "tried again" : "added"}, and the service wants someone to sign in. There is no person in this conversation to do it: say in your answer that someone has to sign in to it under Settings, Connectors.`,
-        )
+        );
       const { fresh } = await ask({
         kind: "sign_in",
         name: connector.name,
@@ -1055,11 +1060,11 @@ export const connectorsPlugin = definePlugin({
         connectorId: connector.id,
         authorizationUrl,
         createdAt: bb.now(),
-      })
+      });
       return reply(
         `"${connector.name}" was ${again ? "tried again" : "added"}, and the service wants the person to sign in. ${fresh ? "A Sign in button is in front of them" : "The Sign in button in front of them now opens a fresh sign-in"}, above their message box; you are told here once they have signed in. Say in a sentence that they need to sign in, then stop and wait. Do not paste the sign-in address into the chat.`,
-      )
-    }
+      );
+    };
 
     const manage = defineTool({
       name: MANAGE_TOOL,
@@ -1091,117 +1096,122 @@ export const connectorsPlugin = definePlugin({
       }),
       execute: async (args) => {
         try {
-          const workspaceId = await where()
+          const workspaceId = await where();
           if (args.action === "list") {
-            const every = (await bb.call(connectors.list, { workspaceId })).connectors
-            if (every.length === 0) return reply("This workspace has no connectors.")
+            const every = (await bb.call(connectors.list, { workspaceId })).connectors;
+            if (every.length === 0) return reply("This workspace has no connectors.");
             return reply(
               every
                 .map((one) => {
-                  const names = one.tools.slice(0, MAX_TOOLS_NAMED).map((tool) => tool.name)
-                  const more = one.tools.length - names.length
-                  return `- ${one.name} (${one.url}): ${stateOf(one)}${names.length > 0 ? `. Tools: ${names.join(", ")}${more > 0 ? ` and ${more} more` : ""}` : ""}`
+                  const names = one.tools.slice(0, MAX_TOOLS_NAMED).map((tool) => tool.name);
+                  const more = one.tools.length - names.length;
+                  return `- ${one.name} (${one.url}): ${stateOf(one)}${names.length > 0 ? `. Tools: ${names.join(", ")}${more > 0 ? ` and ${more} more` : ""}` : ""}`;
                 })
                 .join("\n"),
-            )
+            );
           }
-          const wanted = (args.name ?? "").trim()
-          if (wanted === "") return refuse(`"${args.action}" needs \`name\`.`)
+          const wanted = (args.name ?? "").trim();
+          if (wanted === "") return refuse(`"${args.action}" needs \`name\`.`);
           if (args.action === "add") {
-            const url = (args.url ?? "").trim()
-            if (url === "") return refuse('"add" needs `url`, the address of its MCP server.')
-            const existing = await find(wanted)
+            const url = (args.url ?? "").trim();
+            if (url === "") return refuse('"add" needs `url`, the address of its MCP server.');
+            const existing = await find(wanted);
             if (existing !== undefined && existing.url === url && args.needs_token !== true)
               return connected(
                 await bb.call(connectors.connect, { workspaceId, connectorId: existing.id }),
                 true,
-              )
+              );
             if (existing !== undefined)
               return refuse(
                 `There is already a connector called "${existing.name}" (${existing.url}). Pick another name, or remove that one first.`,
-              )
+              );
             if (args.needs_token === true) {
               try {
-                checkAddress(url, config.allowPrivateHosts)
+                checkAddress(url, config.allowPrivateHosts);
               } catch (error) {
                 return refuse(
                   error instanceof BlockedAddressError ? error.message : `"${url}" is not a URL.`,
-                )
+                );
               }
               if (!(await hasPerson()))
                 return refuse(
                   "Only a conversation with a person can ask for an access token: there has to be someone to type it. Say in your answer what you needed.",
-                )
-              const { fresh } = await ask({ kind: "token", name: wanted, url, createdAt: bb.now() })
+                );
+              const { fresh } = await ask({
+                kind: "token",
+                name: wanted,
+                url,
+                createdAt: bb.now(),
+              });
               return reply(
                 fresh
                   ? `Asked the person for the access token of "${wanted}". A form is in front of them; the connector is added once they fill it in, and you are told here. Do not wait for it or ask again, and do not ask them to paste the token into the chat.`
                   : `You have already asked for the access token of "${wanted}", and the person has not answered yet. Do not ask again.`,
-              )
+              );
             }
             return connected(
               await bb.call(connectors.add, { workspaceId, name: wanted, url }),
               false,
-            )
+            );
           }
-          const connector = await find(wanted)
+          const connector = await find(wanted);
           if (connector === undefined)
-            return refuse(`There is no connector called "${wanted}". action "list" shows them.`)
+            return refuse(`There is no connector called "${wanted}". action "list" shows them.`);
           if (args.action === "reconnect")
             return connected(
               await bb.call(connectors.connect, { workspaceId, connectorId: connector.id }),
               true,
-            )
+            );
           if (args.action === "remove") {
-            await bb.call(connectors.remove, { workspaceId, connectorId: connector.id })
-            await settle((_, open) => open.connectorId === connector.id)
-            await current(true)
-            return reply(`Removed "${connector.name}", and its credentials with it.`)
+            await bb.call(connectors.remove, { workspaceId, connectorId: connector.id });
+            await settle((_, open) => open.connectorId === connector.id);
+            await current(true);
+            return reply(`Removed "${connector.name}", and its credentials with it.`);
           }
-          const enabled = args.action === "enable"
+          const enabled = args.action === "enable";
           const changed = await bb.call(connectors.setEnabled, {
             workspaceId,
             connectorId: connector.id,
             enabled,
-          })
-          await current(true)
-          return reply(`"${changed.name}" is ${stateOf(changed)}.`)
+          });
+          await current(true);
+          return reply(`"${changed.name}" is ${stateOf(changed)}.`);
         } catch (error) {
-          return refuse(reason(error))
+          return refuse(reason(error));
         }
       },
-    })
+    });
 
     /**
      * The workspace's connectors as this thread last read them. The tools offered to the agent
      * are replaced whenever what was read differs from what is offered.
      */
     const current = async (fresh = false): Promise<Offered> => {
-      if (!fresh && read !== undefined && bb.now() - read.at < TOOLS_FRESH_MS) return read.value
-      let value: Offered
+      if (!fresh && read !== undefined && bb.now() - read.at < TOOLS_FRESH_MS) return read.value;
+      let value: Offered;
       try {
-        value = await bb.call(connectors.tools, { workspaceId: await where() })
+        value = await bb.call(connectors.tools, { workspaceId: await where() });
       } catch (error) {
-        bb.log.warn("Connectors could not be read", { reason: reason(error) })
+        bb.log.warn("Connectors could not be read", { reason: reason(error) });
         // What was offered stands: a workspace that is slow to answer takes no tool away.
-        return read?.value ?? { tools: [], connectors: [] }
+        return read?.value ?? { tools: [], connectors: [] };
       }
-      const key = JSON.stringify(value.tools)
-      const changed = key !== (read?.key ?? "[]")
-      read = { at: bb.now(), value, key }
+      const key = JSON.stringify(value.tools);
+      const changed = key !== (read?.key ?? "[]");
+      read = { at: bb.now(), value, key };
       if (changed)
-        bb.agent.extend({ sections: [about], tools: [manage, ...value.tools.map(toolOf)] })
-      return value
-    }
+        bb.agent.extend({ sections: [about], tools: [manage, ...value.tools.map(toolOf)] });
+      return value;
+    };
 
-    bb.agent.extend({ sections: [about], tools: [manage] })
+    bb.agent.extend({ sections: [about], tools: [manage] });
     // The tools of a request are fixed before its prompt sections are rendered, so reading the
     // list there is one request late for a tool that has just appeared. Whatever gives the agent
     // a turn is a message sent to the thread: the list is brought up to date before it goes in.
     bb.on(threads.send, async (input, next) => {
-      await current(true)
-      return next(input)
-    })
+      await current(true);
+      return next(input);
+    });
     // A thread that was loaded again offers its tools from the start. One that is being made has
     // no workspace to ask yet, and reads the list with its first message.
     bb.onStart(
@@ -1210,6 +1220,6 @@ export const connectorsPlugin = definePlugin({
           () => current(),
           () => {},
         ),
-    )
+    );
   },
-})
+});

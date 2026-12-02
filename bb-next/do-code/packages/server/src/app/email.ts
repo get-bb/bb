@@ -1,10 +1,10 @@
-import type { Config } from "../config.ts"
+import type { Config } from "../config.ts";
 
-const RESEND_URL = "https://api.resend.com/emails"
+const RESEND_URL = "https://api.resend.com/emails";
 
 /** Whether this deployment can send mail: it needs a Resend key and an address to send from. */
 export const canSendEmail = (config: Config) =>
-  config.email.resendApiKey !== undefined && config.email.from !== undefined
+  config.email.resendApiKey !== undefined && config.email.from !== undefined;
 
 /**
  * Send one plain email through Resend. Resolves false when the deployment has no mail set up or
@@ -16,8 +16,8 @@ export async function sendEmail(
   message: { to: string; subject: string; text: string },
   fetcher: typeof fetch = fetch,
 ): Promise<boolean> {
-  const { resendApiKey, from } = config.email
-  if (resendApiKey === undefined || from === undefined) return false
+  const { resendApiKey, from } = config.email;
+  if (resendApiKey === undefined || from === undefined) return false;
   try {
     const response = await fetcher(RESEND_URL, {
       method: "POST",
@@ -28,9 +28,9 @@ export async function sendEmail(
         subject: message.subject,
         text: message.text,
       }),
-    })
-    return response.ok
+    });
+    return response.ok;
   } catch {
-    return false
+    return false;
   }
 }

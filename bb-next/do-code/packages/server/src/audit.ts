@@ -1,8 +1,8 @@
-import { audit, type AuditRecord } from "@do-code/plugin"
-import type { RealmHost } from "./realm.ts"
+import { audit, type AuditRecord } from "@do-code/plugin";
+import type { RealmHost } from "./realm.ts";
 
 /** What a line keeps in place of what could not be masked. */
-export const WITHHELD = "[not kept: the stored values in it could not be masked]"
+export const WITHHELD = "[not kept: the stored values in it could not be masked]";
 
 /**
  * A line of the audit log as it may be kept: with the values of stored credentials replaced by
@@ -20,22 +20,22 @@ export async function maskedRecord(
   realm: RealmHost | undefined,
   report: (error: unknown) => void,
 ): Promise<AuditRecord> {
-  if (entry.input === null && entry.detail === null) return entry
-  const provider = realm?.kernel.pick(audit.mask) ?? null
-  if (provider === null) return entry
+  if (entry.input === null && entry.detail === null) return entry;
+  const provider = realm?.kernel.pick(audit.mask) ?? null;
+  if (provider === null) return entry;
   try {
-    const mask = await provider()
+    const mask = await provider();
     return {
       ...entry,
       input: entry.input === null ? null : mask(entry.input),
       detail: entry.detail === null ? null : mask(entry.detail),
-    }
+    };
   } catch (error) {
-    report(error)
+    report(error);
     return {
       ...entry,
       input: entry.input === null ? null : WITHHELD,
       detail: entry.detail === null ? null : WITHHELD,
-    }
+    };
   }
 }

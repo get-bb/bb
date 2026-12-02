@@ -2,10 +2,10 @@
   "name": "@do-code/daemon",
   "version": "0.1.0",
   "private": true,
-  "type": "module",
   "bin": {
     "do-code-daemon": "./dist/daemon.cjs"
   },
+  "type": "module",
   "scripts": {
     "build": "node build.mjs",
     "test": "vitest run",

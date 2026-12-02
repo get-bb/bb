@@ -1,25 +1,25 @@
-import type { GitFile, GitState } from "./contract.ts"
+import type { GitFile, GitState } from "./contract.ts";
 
 /** Quote one argument for a POSIX shell, whatever is in it. */
-export const q = (value: string): string => `'${value.replaceAll("'", `'\\''`)}'`
+export const q = (value: string): string => `'${value.replaceAll("'", `'\\''`)}'`;
 
 /** A path on a machine, made absolute against `base`. Machines are POSIX: no node `path` here. */
 export function resolvePath(base: string, path: string): string {
-  const parts: string[] = []
+  const parts: string[] = [];
   for (const part of (path.startsWith("/") ? path : `${base}/${path}`).split("/")) {
-    if (part === "" || part === ".") continue
-    if (part === "..") parts.pop()
-    else parts.push(part)
+    if (part === "" || part === ".") continue;
+    if (part === "..") parts.pop();
+    else parts.push(part);
   }
-  return `/${parts.join("/")}`
+  return `/${parts.join("/")}`;
 }
 
-export const dirname = (path: string): string => resolvePath(path, "..")
-export const basename = (path: string): string => path.split("/").filter(Boolean).at(-1) ?? ""
+export const dirname = (path: string): string => resolvePath(path, "..");
+export const basename = (path: string): string => path.split("/").filter(Boolean).at(-1) ?? "";
 
 /** Whether `repository` is somewhere to clone from, as opposed to a path on the machine. */
 export const isAddress = (repository: string): boolean =>
-  /^[a-z][a-z0-9+.-]*:\/\//i.test(repository) || /^[\w.-]+@[\w.-]+:/.test(repository)
+  /^[a-z][a-z0-9+.-]*:\/\//i.test(repository) || /^[\w.-]+@[\w.-]+:/.test(repository);
 
 /** What a clone of `address` is called: its last segment without `.git`. */
 export function nameOfAddress(address: string): string {
@@ -27,8 +27,8 @@ export function nameOfAddress(address: string): string {
     address
       .replace(/[/:]+$/, "")
       .split(/[/:]/)
-      .at(-1) ?? ""
-  return slug(last.replace(/\.git$/, ""), 60) || "repository"
+      .at(-1) ?? "";
+  return slug(last.replace(/\.git$/, ""), 60) || "repository";
 }
 
 export function slug(text: string, max: number): string {
@@ -37,11 +37,11 @@ export function slug(text: string, max: number): string {
     .replace(/[^a-z0-9._]+/g, "-")
     .replace(/^[-.]+|[-.]+$/g, "")
     .slice(0, max)
-    .replace(/[-.]+$/, "")
+    .replace(/[-.]+$/, "");
 }
 
 /** The tree with nothing in it: what a repository without a commit is compared against. */
-const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 /**
  * Shell that works out what to compare against, and sets `$mb` to it: where the branch left its
@@ -57,7 +57,7 @@ const findBase = (base: string | undefined): string =>
     `  mb=$(git merge-base "$base" HEAD); counts=$(git rev-list --left-right --count "$base...HEAD")`,
     `else base=""; fi`,
     `[ -n "$mb" ] || mb=$(git rev-parse -q --verify HEAD || echo ${EMPTY_TREE})`,
-  ].join("\n")
+  ].join("\n");
 
 /**
  * Shell that stages everything into a copy of the index, so new files show in a diff against
@@ -69,13 +69,13 @@ const copyIndex = [
   `cp "$(git rev-parse --git-path index)" "$idx" || rm -f "$idx"`,
   `export GIT_INDEX_FILE="$idx"`,
   `git add -A >/dev/null`,
-].join("\n")
-const dropIndex = `rm -f "$idx"`
+].join("\n");
+const dropIndex = `rm -f "$idx"`;
 /**
  * The prefixes are fixed so that a person's `diff.mnemonicPrefix` or `diff.noprefix` (Omarchy
  * turns on the first for every user) does not change what the patch looks like.
  */
-const against = `git -c core.quotepath=off diff --cached --no-renames --no-color --src-prefix=a/ --dst-prefix=b/`
+const against = `git -c core.quotepath=off diff --cached --no-renames --no-color --src-prefix=a/ --dst-prefix=b/`;
 
 /** One script that prints everything `parseInspection` reads. `files` adds the list of files. */
 export function inspectScript(base: string | undefined, files: boolean): string {
@@ -109,7 +109,7 @@ export function inspectScript(base: string | undefined, files: boolean): string 
           `echo "changed=$({ git diff --no-renames --name-only "$mb"; git ls-files --others --exclude-standard; } | sort -u | wc -l)"`,
         ]),
     `} 2>/dev/null`,
-  ].join("\n")
+  ].join("\n");
 }
 
 /** The patch against the base, cut after `limit` bytes (one more is printed, to tell it was cut). */
@@ -119,11 +119,11 @@ export function diffScript(
   limit: number,
   versus: "base" | "head" | "staged" = "base",
 ) {
-  const only = path === undefined ? "" : `-- ${q(path)}`
-  const head = `$(git rev-parse -q --verify HEAD || echo ${EMPTY_TREE})`
+  const only = path === undefined ? "" : `-- ${q(path)}`;
+  const head = `$(git rev-parse -q --verify HEAD || echo ${EMPTY_TREE})`;
   if (versus === "staged") {
     // The real index, as it stands: what the next commit would take.
-    return `{\ngit rev-parse --is-inside-work-tree >/dev/null || exit 0\n${against} ${head} ${only} | head -c ${limit + 1}\n} 2>/dev/null`
+    return `{\ngit rev-parse --is-inside-work-tree >/dev/null || exit 0\n${against} ${head} ${only} | head -c ${limit + 1}\n} 2>/dev/null`;
   }
   if (versus === "head") {
     return [
@@ -133,7 +133,7 @@ export function diffScript(
       `${against} ${head} ${only} | head -c ${limit + 1}`,
       dropIndex,
       `} 2>/dev/null`,
-    ].join("\n")
+    ].join("\n");
   }
   return [
     `{`,
@@ -143,7 +143,7 @@ export function diffScript(
     `${against} "$mb" ${path === undefined ? "" : `-- ${q(path)}`} | head -c ${limit + 1}`,
     dropIndex,
     `} 2>/dev/null`,
-  ].join("\n")
+  ].join("\n");
 }
 
 /**
@@ -158,7 +158,7 @@ export function fileAtScript(base: string | undefined, path: string, rev: string
         ? `git show ${q(`:${path}`)}`
         : rev === "base"
           ? `git show "$mb":${q(path)}`
-          : `git show ${q(`${rev === "head" ? "HEAD" : rev}:${path}`)}`
+          : `git show ${q(`${rev === "head" ? "HEAD" : rev}:${path}`)}`;
   return [
     `{`,
     `git rev-parse --is-inside-work-tree >/dev/null || { echo "exists=0"; exit 0; }`,
@@ -170,10 +170,10 @@ export function fileAtScript(base: string | undefined, path: string, rev: string
     `echo "size=$(wc -c < "$tmp")"`,
     `echo "--content"; head -c ${limit} "$tmp"; rm -f "$tmp"`,
     `} 2>/dev/null`,
-  ].join("\n")
+  ].join("\n");
 }
 
-const STATUS: Record<string, GitFile["status"]> = { A: "added", D: "deleted" }
+const STATUS: Record<string, GitFile["status"]> = { A: "added", D: "deleted" };
 
 /** A name as a person reads it: no control characters, and not without end. */
 const named = (text: string): string | null =>
@@ -181,7 +181,7 @@ const named = (text: string): string | null =>
     .replace(/[\u0000-\u001f\u007f]/g, "")
     .trim()
     .slice(0, 100)
-    .trim() || null
+    .trim() || null;
 
 /**
  * A repository's name, from what `inspectScript` printed of it: the last part of the address
@@ -189,39 +189,39 @@ const named = (text: string): string | null =>
  * `<checkout>/.git` for a clone and for every worktree of it, or the bare repository itself.
  */
 export function repositoryName(origin: string | null, common: string | null): string | null {
-  const cloned = origin === null ? null : named(origin)
-  if (cloned !== null) return cloned
-  if (common === null || !common.startsWith("/")) return null
-  const own = basename(common)
+  const cloned = origin === null ? null : named(origin);
+  if (cloned !== null) return cloned;
+  if (common === null || !common.startsWith("/")) return null;
+  const own = basename(common);
   if (own !== ".git") {
     // A bare repository: `thing.git`. One kept under a dot (`.bare`) is named by what holds it.
-    const bare = own.replace(/\.git$/, "")
-    if (bare !== "" && !bare.startsWith(".")) return named(bare)
+    const bare = own.replace(/\.git$/, "");
+    if (bare !== "" && !bare.startsWith(".")) return named(bare);
   }
-  return named(basename(dirname(common)))
+  return named(basename(dirname(common)));
 }
 
 export function parseInspection(output: string): { state: GitState; files: GitFile[] } {
-  const fields = new Map<string, string>()
-  const numstat: string[] = []
-  const statuses = new Map<string, GitFile["status"]>()
-  let section: "fields" | "numstat" | "status" = "fields"
+  const fields = new Map<string, string>();
+  const numstat: string[] = [];
+  const statuses = new Map<string, GitFile["status"]>();
+  let section: "fields" | "numstat" | "status" = "fields";
   for (const line of output.split("\n")) {
-    if (line === "--numstat") section = "numstat"
-    else if (line === "--status") section = "status"
-    else if (line === "") continue
-    else if (section === "numstat") numstat.push(line)
+    if (line === "--numstat") section = "numstat";
+    else if (line === "--status") section = "status";
+    else if (line === "") continue;
+    else if (section === "numstat") numstat.push(line);
     else if (section === "status") {
-      const [letter = "", ...path] = line.split("\t")
-      statuses.set(path.join("\t"), STATUS[letter[0] ?? ""] ?? "modified")
+      const [letter = "", ...path] = line.split("\t");
+      statuses.set(path.join("\t"), STATUS[letter[0] ?? ""] ?? "modified");
     } else {
-      const at = line.indexOf("=")
-      if (at > 0) fields.set(line.slice(0, at), line.slice(at + 1).trim())
+      const at = line.indexOf("=");
+      if (at > 0) fields.set(line.slice(0, at), line.slice(at + 1).trim());
     }
   }
   const files = numstat.map((line): GitFile => {
-    const [added = "-", removed = "-", ...rest] = line.split("\t")
-    const path = rest.join("\t")
+    const [added = "-", removed = "-", ...rest] = line.split("\t");
+    const path = rest.join("\t");
     return {
       path,
       status: statuses.get(path) ?? "modified",
@@ -230,14 +230,14 @@ export function parseInspection(output: string): { state: GitState; files: GitFi
       ],
       added: added === "-" ? null : Number(added),
       removed: removed === "-" ? null : Number(removed),
-    }
-  })
-  const text = (name: string) => fields.get(name) || null
+    };
+  });
+  const text = (name: string) => fields.get(name) || null;
   // `rev-list --left-right --count base...HEAD` counts the base's side first.
   const [behind = 0, ahead = 0] = (fields.get("counts") ?? "")
     .split(/\s+/)
     .filter(Boolean)
-    .map(Number)
+    .map(Number);
   const state: GitState = {
     missing: fields.has("missing"),
     repository: fields.has("missing") ? null : repositoryName(text("origin"), text("common")),
@@ -249,20 +249,20 @@ export function parseInspection(output: string): { state: GitState; files: GitFi
     behind,
     changed: fields.has("changed") ? Number(fields.get("changed")) : files.length,
     dirty: Number(fields.get("dirty") ?? 0) > 0,
-  }
-  return { state, files }
+  };
+  return { state, files };
 }
 
 /** How taking one worktree off its machine went. Nothing is lost on `kept` or `failed`. */
 export type Removal = {
-  outcome: "removed" | "kept" | "failed"
+  outcome: "removed" | "kept" | "failed";
   /** Why it was kept or failed; empty when it was removed. */
-  reason: string
+  reason: string;
   /** Whether its branch is still there: it is, unless it had no commit the base lacks. */
-  branchKept: boolean
+  branchKept: boolean;
   /** What it took on disk, for one removed where that was asked for. */
-  bytes?: number
-}
+  bytes?: number;
+};
 
 /**
  * Shell that takes a worktree off its machine only where nothing in it would be lost: never
@@ -273,19 +273,19 @@ export type Removal = {
  */
 export function removeScript(
   worktree: {
-    path: string
-    repository?: string | null
-    branch?: string | null
-    base?: string | null
+    path: string;
+    repository?: string | null;
+    branch?: string | null;
+    base?: string | null;
   },
   measure = false,
 ): string {
-  const { path } = worktree
-  const repository = worktree.repository ?? undefined
-  const branch = worktree.branch ?? undefined
-  const base = worktree.base ?? undefined
+  const { path } = worktree;
+  const repository = worktree.repository ?? undefined;
+  const branch = worktree.branch ?? undefined;
+  const base = worktree.base ?? undefined;
   const say = (outcome: Removal["outcome"], reason: string) =>
-    `{ echo "outcome=${outcome}"; echo ${q(`reason=${reason}`)}; exit 0; }`
+    `{ echo "outcome=${outcome}"; echo ${q(`reason=${reason}`)}; exit 0; }`;
   return [
     `p=${q(path)}`,
     `if [ ! -e "$p" ]; then`,
@@ -322,16 +322,16 @@ export function removeScript(
       ? ``
       : `if [ "$(git rev-list --count ${q(`${base}..${branch}`)} 2>/dev/null)" = "0" ] && git branch -D ${q(branch)} >/dev/null 2>&1; then echo "branch=deleted"; fi`,
     `echo "outcome=removed"`,
-  ].join("\n")
+  ].join("\n");
 }
 
 export function parseRemoval(output: string): Removal {
-  const fields = new Map<string, string>()
+  const fields = new Map<string, string>();
   for (const line of output.split("\n")) {
-    const at = line.indexOf("=")
-    if (at > 0) fields.set(line.slice(0, at), line.slice(at + 1).trim())
+    const at = line.indexOf("=");
+    if (at > 0) fields.set(line.slice(0, at), line.slice(at + 1).trim());
   }
-  const outcome = fields.get("outcome")
+  const outcome = fields.get("outcome");
   return {
     outcome: outcome === "removed" || outcome === "kept" ? outcome : "failed",
     reason:
@@ -344,22 +344,22 @@ export function parseRemoval(output: string): Removal {
     ...(outcome === "removed" && /^\d+$/.test(fields.get("kb") ?? "")
       ? { bytes: Number(fields.get("kb")) * 1024 }
       : {}),
-  }
+  };
 }
 
 /** What `surveyScript` says of one worktree. */
 export type Survey = {
-  path: string
-  missing: boolean
-  repository: string | null
-  branch: string | null
-  dirty: number
-  ahead: number | null
-  size: number | null
+  path: string;
+  missing: boolean;
+  repository: string | null;
+  branch: string | null;
+  dirty: number;
+  ahead: number | null;
+  size: number | null;
   /** Seconds since the epoch: its last commit, and the last change to its index. */
-  lastActivity: number | null
-  inUse: boolean
-}
+  lastActivity: number | null;
+  inUse: boolean;
+};
 
 /**
  * Shell that looks at worktrees on one machine: the ones given, and with `discover` every
@@ -370,7 +370,7 @@ export function surveyScript(
   given: readonly { path: string; base?: string | null }[],
   options: { discover: boolean; sizes: boolean },
 ): string {
-  const lines = given.map(({ path, base }) => `printf '%s\\t%s\\n' ${q(path)} ${q(base ?? "")}`)
+  const lines = given.map(({ path, base }) => `printf '%s\\t%s\\n' ${q(path)} ${q(base ?? "")}`);
   return [
     `cwds=""`,
     `if [ -r /proc/self/cwd ]; then cwds=$(for d in /proc/[0-9]*; do readlink "$d/cwd" 2>/dev/null; done)`,
@@ -396,20 +396,20 @@ export function surveyScript(
       ? `for d in "$HOME"/worktrees/*/*; do [ -f "$d/.git" ] && printf '%s\t\n' "$(cd "$d" && pwd -P)"; done`
       : ``,
     `} | awk -F '\t' '!seen[$1]++' | while IFS=$(printf '\t') read -r p b; do (look "$p" "$b"); done`,
-  ].join("\n")
+  ].join("\n");
 }
 
 export function parseSurvey(output: string): Survey[] {
-  const found: Survey[] = []
-  let fields = new Map<string, string>()
-  let path: string | null = null
+  const found: Survey[] = [];
+  let fields = new Map<string, string>();
+  let path: string | null = null;
   const finish = () => {
-    if (path === null) return
+    if (path === null) return;
     const number = (name: string) => {
-      const text = fields.get(name) ?? ""
-      return /^\d+$/.test(text) ? Number(text) : null
-    }
-    const times = [number("commit"), number("index")].filter((one): one is number => one !== null)
+      const text = fields.get(name) ?? "";
+      return /^\d+$/.test(text) ? Number(text) : null;
+    };
+    const times = [number("commit"), number("index")].filter((one): one is number => one !== null);
     found.push({
       path,
       missing: fields.has("missing"),
@@ -420,18 +420,18 @@ export function parseSurvey(output: string): Survey[] {
       size: number("kb") === null ? null : number("kb")! * 1024,
       lastActivity: times.length === 0 ? null : Math.max(...times),
       inUse: fields.has("busy"),
-    })
-  }
+    });
+  };
   for (const line of output.split("\n")) {
     if (line.startsWith("@@")) {
-      finish()
-      path = line.slice(2)
-      fields = new Map()
-      continue
+      finish();
+      path = line.slice(2);
+      fields = new Map();
+      continue;
     }
-    const at = line.indexOf("=")
-    if (at > 0) fields.set(line.slice(0, at), line.slice(at + 1).trim())
+    const at = line.indexOf("=");
+    if (at > 0) fields.set(line.slice(0, at), line.slice(at + 1).trim());
   }
-  finish()
-  return found
+  finish();
+  return found;
 }

@@ -1,20 +1,20 @@
-import type { Static, TSchema } from "typebox"
+import type { Static, TSchema } from "typebox";
 
-export type OpKind = "read" | "write"
-export type HookPower = "observe" | "rewrite" | "answer"
+export type OpKind = "read" | "write";
+export type HookPower = "observe" | "rewrite" | "answer";
 
 /**
  * Who may call an operation: any member of the workspace, an admin, or its owner. Checked against
  * the caller's role, which the gateway reads from the app database on every request.
  */
-export type Allow = "member" | "admin" | "owner"
+export type Allow = "member" | "admin" | "owner";
 
 /**
  * Where an operation's implementation runs. `app` is the gateway, beside the app database;
  * `workspace` is the workspace's actor; `thread` is the thread's actor, and such an operation's
  * input names the thread in `threadId`. A call made anywhere else is carried to the right place.
  */
-export type OpScope = "app" | "workspace" | "thread"
+export type OpScope = "app" | "workspace" | "thread";
 
 /**
  * What a person must be in the thread an operation's input names. `read`: anyone who may read
@@ -22,151 +22,151 @@ export type OpScope = "app" | "workspace" | "thread"
  * workspace. An operation that says nothing needs what its kind is, so a write to a thread is
  * its owner's and collaborators' unless it says it is about the caller's own row.
  */
-export type ThreadNeed = "read" | "write" | "manage"
+export type ThreadNeed = "read" | "write" | "manage";
 
 export const threadNeed = (op: Pick<Op, "kind" | "thread">): ThreadNeed =>
-  op.thread ?? (op.kind === "write" ? "write" : "read")
+  op.thread ?? (op.kind === "write" ? "write" : "read");
 
 /** What a door's `enabledFor` and an implementation's `offered` are told about the thread. */
 export interface DoorContext {
-  threadId: string
-  workspaceId: string
+  threadId: string;
+  workspaceId: string;
 }
 
 export interface AgentDoor {
   /** The tool's name as the model sees it. */
-  name: string
-  description: string
-  enabledFor?(context: DoorContext): boolean
+  name: string;
+  description: string;
+  enabledFor?(context: DoorContext): boolean;
 }
 
-export type CliContextField = "cwd" | "workspaceId" | "threadId"
+export type CliContextField = "cwd" | "workspaceId" | "threadId";
 
 export interface CliDoor<Input = unknown, Output = unknown> {
   /** The words after the program's name, for example `thread list`. */
-  path: string
-  summary: string
-  description?: string
+  path: string;
+  summary: string;
+  description?: string;
   /** Input fields taken by position, in order. The rest are flags. */
-  positionals?: readonly (keyof Input & string)[]
+  positionals?: readonly (keyof Input & string)[];
   /** Input fields filled from where the command is run. */
-  from?: { readonly [Field in keyof Input & string]?: CliContextField }
-  print?(output: Output, input: Input): string
+  from?: { readonly [Field in keyof Input & string]?: CliContextField };
+  print?(output: Output, input: Input): string;
 }
 
-export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
+export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 export interface HttpDoor {
-  method: HttpMethod
+  method: HttpMethod;
   /** Under `/api/v1`. Its first segment is the contract's name; `:name` segments are input fields. */
-  path: string
-  status?: 200 | 201 | 202
+  path: string;
+  status?: 200 | 201 | 202;
   /** Answer `null` with 204 and no body. */
-  empty?: 204
+  empty?: 204;
 }
 
 export interface Doors<Input = unknown, Output = unknown> {
-  agent?: AgentDoor
-  cli?: CliDoor<Input, Output>
-  http?: HttpDoor
+  agent?: AgentDoor;
+  cli?: CliDoor<Input, Output>;
+  http?: HttpDoor;
 }
 
 export interface Op<Input extends TSchema = TSchema, Output extends TSchema = TSchema> {
-  readonly type: "op"
-  readonly name: string
-  readonly input: Input
-  readonly output: Output
-  readonly kind: OpKind
-  readonly scope: OpScope
-  readonly hooks: HookPower
-  readonly allow: Allow
+  readonly type: "op";
+  readonly name: string;
+  readonly input: Input;
+  readonly output: Output;
+  readonly kind: OpKind;
+  readonly scope: OpScope;
+  readonly hooks: HookPower;
+  readonly allow: Allow;
   /** What the caller must be in the thread it names, where that is not what its kind says. */
-  readonly thread?: ThreadNeed
+  readonly thread?: ThreadNeed;
   /**
    * Refuse a caller that is not a person in a conversation: a schedule, a sub-agent, or a
    * plugin's own background work. For what costs money or widens what the agent can reach.
    */
-  readonly person: boolean
+  readonly person: boolean;
   /** Input fields kept out of the audit log. */
-  readonly secret: readonly string[]
+  readonly secret: readonly string[];
   /** Not callable from outside the server. */
-  readonly internal: boolean
-  readonly audit: boolean
-  readonly doors: Doors
-  readonly description?: string
+  readonly internal: boolean;
+  readonly audit: boolean;
+  readonly doors: Doors;
+  readonly description?: string;
 }
 
 export interface EventDef<Payload extends TSchema = TSchema> {
-  readonly type: "event"
-  readonly name: string
-  readonly payload: Payload
-  readonly description?: string
+  readonly type: "event";
+  readonly name: string;
+  readonly payload: Payload;
+  readonly description?: string;
 }
 
-export type EventPayload<Event extends EventDef> = Static<Event["payload"]>
+export type EventPayload<Event extends EventDef> = Static<Event["payload"]>;
 
-export type SlotCheck<Item> = (item: Item, mine: readonly Item[]) => string | null
+export type SlotCheck<Item> = (item: Item, mine: readonly Item[]) => string | null;
 
 export interface Slot<Item = unknown> {
-  readonly type: "slot"
-  readonly name: string
-  readonly key: string | null
-  readonly pick: "one" | "many"
-  readonly check: SlotCheck<Item> | null
-  readonly item?: Item
-  readonly description?: string
+  readonly type: "slot";
+  readonly name: string;
+  readonly key: string | null;
+  readonly pick: "one" | "many";
+  readonly check: SlotCheck<Item> | null;
+  readonly item?: Item;
+  readonly description?: string;
 }
 
 export interface Live<Value extends TSchema = TSchema> {
-  readonly type: "live"
-  readonly name: string
-  readonly value: Value
-  readonly description?: string
+  readonly type: "live";
+  readonly name: string;
+  readonly value: Value;
+  readonly description?: string;
 }
 
 /** A slot with its item type erased, as a contract holds it. */
 export interface SlotShape {
-  readonly type: "slot"
-  readonly name: string
-  readonly key: string | null
-  readonly pick: "one" | "many"
-  readonly check: SlotCheck<never> | null
-  readonly description?: string
+  readonly type: "slot";
+  readonly name: string;
+  readonly key: string | null;
+  readonly pick: "one" | "many";
+  readonly check: SlotCheck<never> | null;
+  readonly description?: string;
 }
 
 export interface Described {
-  description?: string
+  description?: string;
 }
 
 function told({ description }: Described): Described {
-  return description === undefined ? {} : { description }
+  return description === undefined ? {} : { description };
 }
 
-export type ContractMember = Op | EventDef | SlotShape | Live
+export type ContractMember = Op | EventDef | SlotShape | Live;
 
 export interface OpOptions<Input extends TSchema, Output extends TSchema> {
-  input: Input
-  output: Output
-  kind?: OpKind
-  scope?: OpScope
-  hooks?: HookPower
-  allow?: Allow
-  thread?: ThreadNeed
-  person?: boolean
-  secret?: readonly string[]
-  internal?: boolean
-  audit?: boolean
-  description?: string
-  doors?: Doors<Static<Input>, Static<Output>>
+  input: Input;
+  output: Output;
+  kind?: OpKind;
+  scope?: OpScope;
+  hooks?: HookPower;
+  allow?: Allow;
+  thread?: ThreadNeed;
+  person?: boolean;
+  secret?: readonly string[];
+  internal?: boolean;
+  audit?: boolean;
+  description?: string;
+  doors?: Doors<Static<Input>, Static<Output>>;
 }
 
 export function op<Input extends TSchema, Output extends TSchema>(
   options: OpOptions<Input, Output>,
 ): Op<Input, Output> {
-  const { input, output } = options
-  const { kind = "read", scope = "workspace", hooks = "rewrite", allow = "member" } = options
-  const { person = false, secret = [], internal = false, audit = true } = options
-  const doors = (options.doors ?? {}) as Doors
+  const { input, output } = options;
+  const { kind = "read", scope = "workspace", hooks = "rewrite", allow = "member" } = options;
+  const { person = false, secret = [], internal = false, audit = true } = options;
+  const doors = (options.doors ?? {}) as Doors;
   return {
     type: "op",
     name: "",
@@ -183,40 +183,40 @@ export function op<Input extends TSchema, Output extends TSchema>(
     audit,
     doors,
     ...told(options),
-  }
+  };
 }
 
 export function event<Payload extends TSchema>(
   payload: Payload,
   about: Described = {},
 ): EventDef<Payload> {
-  return { type: "event", name: "", payload, ...told(about) }
+  return { type: "event", name: "", payload, ...told(about) };
 }
 
 export function slot<Item>(
   options: {
-    key?: keyof Item & string
-    pick?: "one" | "many"
-    check?: SlotCheck<Item>
-    description?: string
+    key?: keyof Item & string;
+    pick?: "one" | "many";
+    check?: SlotCheck<Item>;
+    description?: string;
   } = {},
 ): Slot<Item> {
-  const { key = null, pick = "many", check = null } = options
-  return { type: "slot", name: "", key, pick, check, ...told(options) }
+  const { key = null, pick = "many", check = null } = options;
+  return { type: "slot", name: "", key, pick, check, ...told(options) };
 }
 
 /** A pick-one slot that holds an object: the one thing that provides an interface. */
 export function service<Interface>(about: Described = {}): Slot<Interface> {
-  return { type: "slot", name: "", key: null, pick: "one", check: null, ...told(about) }
+  return { type: "slot", name: "", key: null, pick: "one", check: null, ...told(about) };
 }
 
 /** A value the server holds and pushes to the apps that show it. */
 export function live<Value extends TSchema>(value: Value, about: Described = {}): Live<Value> {
-  return { type: "live", name: "", value, ...told(about) }
+  return { type: "live", name: "", value, ...told(about) };
 }
 
-type Members = Readonly<Record<string, ContractMember>>
-const homes = new WeakMap<object, Members>()
+type Members = Readonly<Record<string, ContractMember>>;
+const homes = new WeakMap<object, Members>();
 
 /**
  * Name what a feature offers. Each member is given the name `<id>.<key>`, which is how the
@@ -229,13 +229,13 @@ export function contract<const Members extends Record<string, ContractMember>>(
   const named = Object.entries(members).map(([key, member]) => [
     key,
     Object.freeze({ ...member, name: `${id}.${key}` }),
-  ])
-  const whole = Object.freeze(Object.fromEntries(named)) as Members
-  for (const member of Object.values(whole)) homes.set(member, whole)
-  return whole
+  ]);
+  const whole = Object.freeze(Object.fromEntries(named)) as Members;
+  for (const member of Object.values(whole)) homes.set(member, whole);
+  return whole;
 }
 
 /** The contract a member was declared in. */
 export function contractOf(member: object): Members | null {
-  return homes.get(member) ?? null
+  return homes.get(member) ?? null;
 }

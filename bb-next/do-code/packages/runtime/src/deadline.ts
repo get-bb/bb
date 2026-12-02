@@ -1,6 +1,6 @@
 /** Something that was waited for did not come in time. Its message is written to be read. */
 export class DeadlineError extends Error {
-  override readonly name = "DeadlineError"
+  override readonly name = "DeadlineError";
 }
 
 /**
@@ -14,22 +14,22 @@ export async function within<T>(
   late: string,
   work: Promise<T> | ((signal: AbortSignal) => Promise<T>),
 ): Promise<T> {
-  const stop = new AbortController()
-  let timer: ReturnType<typeof setTimeout> | undefined
+  const stop = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const expired = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => {
-      const error = new DeadlineError(late)
-      reject(error)
-      stop.abort(error)
-    }, ms)
-  })
+      const error = new DeadlineError(late);
+      reject(error);
+      stop.abort(error);
+    }, ms);
+  });
   try {
-    const waited = typeof work === "function" ? work(stop.signal) : work
+    const waited = typeof work === "function" ? work(stop.signal) : work;
     // What is given up on may still fail later, with nobody waiting for it.
-    waited.catch(() => undefined)
-    return await Promise.race([waited, expired])
+    waited.catch(() => undefined);
+    return await Promise.race([waited, expired]);
   } finally {
-    clearTimeout(timer)
+    clearTimeout(timer);
   }
 }
 
@@ -50,21 +50,21 @@ export async function withTimeout<T>(
   work: (signal: AbortSignal) => Promise<T>,
   also?: AbortSignal,
 ): Promise<T> {
-  const stop = new AbortController()
-  const forward = () => stop.abort(also?.reason)
-  if (also?.aborted === true) forward()
-  else also?.addEventListener("abort", forward, { once: true })
+  const stop = new AbortController();
+  const forward = () => stop.abort(also?.reason);
+  if (also?.aborted === true) forward();
+  else also?.addEventListener("abort", forward, { once: true });
   const timer =
     ms === undefined
       ? undefined
       : setTimeout(
           () => stop.abort(new DOMException("The operation timed out", "TimeoutError")),
           ms,
-        )
+        );
   try {
-    return await work(stop.signal)
+    return await work(stop.signal);
   } finally {
-    clearTimeout(timer)
-    also?.removeEventListener("abort", forward)
+    clearTimeout(timer);
+    also?.removeEventListener("abort", forward);
   }
 }

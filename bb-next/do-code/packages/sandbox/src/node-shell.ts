@@ -1,6 +1,6 @@
-import { type ChildProcess, type SpawnOptions, spawn } from "node:child_process"
-import { stat } from "node:fs/promises"
-import type { Writable } from "node:stream"
+import { type ChildProcess, type SpawnOptions, spawn } from "node:child_process";
+import { stat } from "node:fs/promises";
+import type { Writable } from "node:stream";
 
 /**
  * The script a shell is given to run the command it is handed on fd 3: read whole, then run by
@@ -9,12 +9,12 @@ import type { Writable } from "node:stream"
  * the command's text is in no process's arguments: those are what `pkill -f` and `pgrep -f`
  * match, and `pkill -f "vite"` run as `bash -c` killed the shell running it, with 143.
  */
-export const RUN_FROM_FD3 = 'eval "$(cat <&3)" 3<&-'
+export const RUN_FROM_FD3 = 'eval "$(cat <&3)" 3<&-';
 
 export type ShellSpawnOptions = Omit<SpawnOptions, "stdio"> & {
   /** stdin, stdout and stderr, as `spawn` takes them. Default: three pipes. */
-  readonly stdio?: readonly ("pipe" | "ignore" | "inherit" | number)[]
-}
+  readonly stdio?: readonly ("pipe" | "ignore" | "inherit" | number)[];
+};
 
 /**
  * `shell -c command` with the command out of the arguments (`RUN_FROM_FD3`). On Windows, where
@@ -25,16 +25,16 @@ export function spawnShell(
   command: string,
   options: ShellSpawnOptions = {},
 ): ChildProcess {
-  const stdio = [...(options.stdio ?? ["pipe", "pipe", "pipe"])].slice(0, 3)
-  if (process.platform === "win32") return spawn(shell, ["-c", command], { ...options, stdio })
-  const child = spawn(shell, ["-c", RUN_FROM_FD3], { ...options, stdio: [...stdio, "pipe"] })
-  const script = child.stdio[3] as Writable | null | undefined
+  const stdio = [...(options.stdio ?? ["pipe", "pipe", "pipe"])].slice(0, 3);
+  if (process.platform === "win32") return spawn(shell, ["-c", command], { ...options, stdio });
+  const child = spawn(shell, ["-c", RUN_FROM_FD3], { ...options, stdio: [...stdio, "pipe"] });
+  const script = child.stdio[3] as Writable | null | undefined;
   if (script) {
     // A shell that is gone before it read the command closes the pipe: that is its exit to report.
-    script.on("error", () => {})
-    script.end(command)
+    script.on("error", () => {});
+    script.end(command);
   }
-  return child
+  return child;
 }
 
 /**
@@ -43,16 +43,16 @@ export function spawnShell(
  */
 export async function workingDirectoryProblem(cwd: string): Promise<string | undefined> {
   try {
-    const stats = await stat(cwd)
-    return stats.isDirectory() ? undefined : `The working directory ${cwd} is not a directory.`
+    const stats = await stat(cwd);
+    return stats.isDirectory() ? undefined : `The working directory ${cwd} is not a directory.`;
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code
+    const code = (error as NodeJS.ErrnoException).code;
     if (code === "ENOENT" || code === "ENOTDIR") {
-      return `The working directory ${cwd} does not exist.`
+      return `The working directory ${cwd} does not exist.`;
     }
     if (code === "EACCES")
-      return `The working directory ${cwd} cannot be entered: permission denied.`
-    return undefined
+      return `The working directory ${cwd} cannot be entered: permission denied.`;
+    return undefined;
   }
 }
 
@@ -61,5 +61,5 @@ export async function startFailure(error: Error, cwd: string): Promise<string> {
   return (
     (await workingDirectoryProblem(cwd).catch(() => undefined)) ??
     `Could not start the command: ${error.message}`
-  )
+  );
 }

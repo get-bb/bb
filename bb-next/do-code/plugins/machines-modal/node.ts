@@ -1,11 +1,11 @@
-import { definePlugin } from "@do-code/plugin"
-import type { TrustedServerApi } from "@do-code/plugin/trusted"
-import { modalSandbox } from "@do-code/sandbox/modal"
-import { type Config, readConfig } from "@do-code/server"
-import type { MachineConnector } from "../machines/connector.ts"
-import { machines } from "../machines/contract.ts"
-import { DIRECT_SANDBOX } from "../machines/providers.ts"
-import { type ModalConfig, readModalConfig } from "./config.ts"
+import { definePlugin } from "@do-code/plugin";
+import type { TrustedServerApi } from "@do-code/plugin/trusted";
+import { modalSandbox } from "@do-code/sandbox/modal";
+import { type Config, readConfig } from "@do-code/server";
+import type { MachineConnector } from "../machines/connector.ts";
+import { machines } from "../machines/contract.ts";
+import { DIRECT_SANDBOX } from "../machines/providers.ts";
+import { type ModalConfig, readModalConfig } from "./config.ts";
 
 /**
  * Machines from Modal, driven through Modal's SDK. Loaded by the Node entry, after the machines
@@ -20,9 +20,9 @@ export const modalMachinesPlugin = definePlugin({
     core: true,
   },
   server(bb: TrustedServerApi) {
-    bb.add(machines.connector, modalConnector(readConfig(bb.env), readModalConfig(bb.env)))
+    bb.add(machines.connector, modalConnector(readConfig(bb.env), readModalConfig(bb.env)));
   },
-})
+});
 
 export function modalConnector(config: Config, modal: ModalConfig): MachineConnector {
   return {
@@ -37,8 +37,8 @@ export function modalConnector(config: Config, modal: ModalConfig): MachineConne
         ? "needs MODAL_TOKEN_ID and MODAL_TOKEN_SECRET"
         : undefined,
     open: (key) => {
-      const { tokenId, tokenSecret, app, image, environment } = modal
-      if (tokenId === undefined || tokenSecret === undefined) return undefined
+      const { tokenId, tokenSecret, app, image, environment } = modal;
+      if (tokenId === undefined || tokenSecret === undefined) return undefined;
       return modalSandbox({
         id: key,
         tokenId,
@@ -47,7 +47,7 @@ export function modalConnector(config: Config, modal: ModalConfig): MachineConne
         image,
         environment,
         network: config.sandboxNetwork,
-      })
+      });
     },
-  }
+  };
 }

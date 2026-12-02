@@ -1,14 +1,14 @@
-import { contract, event, op, type Static, Type } from "@do-code/plugin"
+import { contract, event, op, type Static, Type } from "@do-code/plugin";
 
-export const MAX_CONNECTORS = 20
+export const MAX_CONNECTORS = 20;
 /** Tools past this many per connector are not offered: every tool costs prompt space each turn. */
-export const MAX_TOOLS_PER_CONNECTOR = 60
+export const MAX_TOOLS_PER_CONNECTOR = 60;
 /** How much text one tool call may hand back to a thread; the rest is cut and said to be. */
-export const MAX_RESULT_CHARS = 100_000
+export const MAX_RESULT_CHARS = 100_000;
 /** The most of an MCP App's page that is handed to a browser. */
-export const MAX_APP_HTML_BYTES = 512 * 1024
+export const MAX_APP_HTML_BYTES = 512 * 1024;
 /** A result larger than this is not kept a second time for a tool's app: the app gets its text. */
-export const MAX_APP_RESULT_CHARS = 64_000
+export const MAX_APP_RESULT_CHARS = 64_000;
 
 /**
  * What a tool's result carries, as `details.app`, when the tool has an MCP App: a page of the
@@ -16,17 +16,17 @@ export const MAX_APP_RESULT_CHARS = 64_000
  * happened; the page itself is read with `connectors.appResource` when someone asks to see it.
  */
 export type ConnectorAppDetail = {
-  workspaceId: string
-  connectorId: string
+  workspaceId: string;
+  connectorId: string;
   /** The `ui://` address of the page, as the tool declared it. */
-  uri: string
+  uri: string;
   /** The name the service knows the tool by. */
-  tool: string
+  tool: string;
   /** What the tool was called with. */
-  input: Record<string, unknown>
+  input: Record<string, unknown>;
   /** What it answered, as MCP has it. Absent when it was too long to keep twice. */
-  result?: { content: unknown[]; isError: boolean; structuredContent?: unknown }
-}
+  result?: { content: unknown[]; isError: boolean; structuredContent?: unknown };
+};
 
 /** A connector as it is listed: what it is and how it is doing. Holds nothing secret. */
 export const ConnectorShape = Type.Object({
@@ -45,15 +45,15 @@ export const ConnectorShape = Type.Object({
   /** The tools it offers, as the agent sees them. */
   tools: Type.Array(Type.Object({ name: Type.String(), description: Type.String() })),
   addedAt: Type.Number(),
-})
-export type Connector = Static<typeof ConnectorShape>
+});
+export type Connector = Static<typeof ConnectorShape>;
 
 /** A connector, and where to send the person if they must sign in to the service. */
 export const ConnectorResultShape = Type.Object({
   connector: ConnectorShape,
   authorizationUrl: Type.Optional(Type.String()),
-})
-export type ConnectorOutcome = Static<typeof ConnectorResultShape>
+});
+export type ConnectorOutcome = Static<typeof ConnectorResultShape>;
 
 /** A connector's tool as a thread offers it to its agent. */
 export const ConnectorToolShape = Type.Object({
@@ -68,12 +68,12 @@ export const ConnectorToolShape = Type.Object({
   parameters: Type.Record(Type.String(), Type.Unknown()),
   /** The MCP App the tool declares for its results: a `ui://` resource of the connector. */
   app: Type.Optional(Type.Object({ uri: Type.String() })),
-})
-export type ConnectorTool = Static<typeof ConnectorToolShape>
+});
+export type ConnectorTool = Static<typeof ConnectorToolShape>;
 
 // Absent, it is the workspace the call is made in: a thread's own, or the caller's personal one.
-const workspaceId = Type.Optional(Type.String())
-const connectorId = Type.String()
+const workspaceId = Type.Optional(Type.String());
+const connectorId = Type.String();
 
 export const connectors = contract("connectors", {
   list: op({
@@ -254,4 +254,4 @@ export const connectors = contract("connectors", {
     output: Type.Object({ ok: Type.Literal(true) }),
   }),
   changed: event(Type.Object({ workspaceId: Type.String() })),
-})
+});

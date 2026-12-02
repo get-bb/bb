@@ -1,8 +1,8 @@
-import type { AppDatabase } from "@do-code/runtime"
+import type { AppDatabase } from "@do-code/runtime";
 
 /** Ordered schema history of the app database. Append; never edit a shipped entry. */
 /** How many migrations there are: the version the app tables are brought up to. */
-export const schemaVersion = (): number => MIGRATIONS.length
+export const schemaVersion = (): number => MIGRATIONS.length;
 
 export const MIGRATIONS: readonly (readonly string[])[] = [
   [
@@ -366,13 +366,13 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
       updated_at INTEGER NOT NULL
     )`,
   ],
-]
+];
 
-const VERSION_KEY = "schema_version"
+const VERSION_KEY = "schema_version";
 
 export async function readMeta(db: AppDatabase, key: string): Promise<string | undefined> {
   return (await db.get<{ value: string }>("SELECT value FROM docode_meta WHERE key = ?", key))
-    ?.value
+    ?.value;
 }
 
 export async function writeMeta(db: AppDatabase, key: string, value: string): Promise<void> {
@@ -380,7 +380,7 @@ export async function writeMeta(db: AppDatabase, key: string, value: string): Pr
     "INSERT INTO docode_meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
     key,
     value,
-  )
+  );
 }
 
 /**
@@ -395,19 +395,21 @@ export async function writeMeta(db: AppDatabase, key: string, value: string): Pr
 export function migrateAppDatabase(db: AppDatabase, upTo = MIGRATIONS.length): Promise<void> {
   const next = (migrating.get(db) ?? Promise.resolve())
     .catch(() => undefined)
-    .then(() => migrateNow(db, upTo))
-  migrating.set(db, next)
-  return next
+    .then(() => migrateNow(db, upTo));
+  migrating.set(db, next);
+  return next;
 }
 
 /** The migration each database is having now, which the next one waits for. */
-const migrating = new WeakMap<AppDatabase, Promise<void>>()
+const migrating = new WeakMap<AppDatabase, Promise<void>>();
 
 async function migrateNow(db: AppDatabase, upTo: number): Promise<void> {
-  await db.run("CREATE TABLE IF NOT EXISTS docode_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
-  const version = async () => Number((await readMeta(db, VERSION_KEY)) ?? "0")
-  const target = Math.min(upTo, MIGRATIONS.length)
-  let current = await version()
+  await db.run(
+    "CREATE TABLE IF NOT EXISTS docode_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+  );
+  const version = async () => Number((await readMeta(db, VERSION_KEY)) ?? "0");
+  const target = Math.min(upTo, MIGRATIONS.length);
+  let current = await version();
   while (current < target) {
     try {
       await db.batch([
@@ -416,12 +418,12 @@ async function migrateNow(db: AppDatabase, upTo: number): Promise<void> {
           sql: "INSERT INTO docode_meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
           params: [VERSION_KEY, String(current + 1)],
         },
-      ])
-      current++
+      ]);
+      current++;
     } catch (error) {
-      const reached = await version()
-      if (reached <= current) throw error
-      current = reached
+      const reached = await version();
+      if (reached <= current) throw error;
+      current = reached;
     }
   }
 }

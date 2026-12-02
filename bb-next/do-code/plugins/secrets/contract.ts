@@ -1,27 +1,27 @@
-import { contract, op, service, Type } from "@do-code/plugin"
-import type { SecretField } from "@do-code/protocol"
+import { contract, op, service, Type } from "@do-code/plugin";
+import type { SecretField } from "@do-code/protocol";
 
-export type { SecretField }
+export type { SecretField };
 
 /** The action that answers a request for secrets by not giving them. */
-export const DECLINE = "decline"
+export const DECLINE = "decline";
 
 /** What a request for secrets carries in `data`: everything the form is drawn from. */
 export type SecretRequestData = {
   /** One input per field, in order. `name` is the key of its value in the answer's `values`. */
-  fields: SecretField[]
+  fields: SecretField[];
   /** The dotenv file the values are saved to, as an absolute path on the machine. */
-  file: string
+  file: string;
   /** The machine that file is on, by name. */
-  machine: string
+  machine: string;
   /** What the secrets are for, in the agent's words. */
-  purpose: string | null
+  purpose: string | null;
   /**
    * Whether the form offers "keep in my credentials": there is a store to keep them in. It is
    * offered to the thread's owner, on unless they switch it off, and to nobody else.
    */
-  keep: boolean
-}
+  keep: boolean;
+};
 
 export const secrets = contract("secrets", {
   answer: op({
@@ -56,4 +56,4 @@ export const secrets = contract("secrets", {
   keeper: service<
     (given: { by: string; values: Readonly<Record<string, string>> }) => Promise<string[]>
   >({ description: "Keeps a typed secret in its person's stored credentials" }),
-})
+});

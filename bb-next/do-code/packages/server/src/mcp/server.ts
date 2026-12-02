@@ -1,7 +1,7 @@
-import { BodyTooLarge, readLimited } from "@do-code/protocol"
-import { type Op, OpError } from "@do-code/plugin"
-import { CORS } from "./oauth.ts"
-import { ArgumentError, runTool, type ToolContext, toolError, toolsFor } from "./tools.ts"
+import { BodyTooLarge, readLimited } from "@do-code/protocol";
+import { type Op, OpError } from "@do-code/plugin";
+import { CORS } from "./oauth.ts";
+import { ArgumentError, runTool, type ToolContext, toolError, toolsFor } from "./tools.ts";
 
 /**
  * Do Code's MCP server: the Model Context Protocol's Streamable HTTP transport at `/mcp`,
@@ -10,34 +10,34 @@ import { ArgumentError, runTool, type ToolContext, toolError, toolsFor } from ".
  * is the bearer token alone, checked on every request.
  */
 
-const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
-const LATEST = VERSIONS[0]!
-const MAX_BODY_BYTES = 1024 * 1024
+const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+const LATEST = VERSIONS[0]!;
+const MAX_BODY_BYTES = 1024 * 1024;
 
 const INSTRUCTIONS = `Do Code runs coding agents in threads, each with its own machines, tools and memory.
 Use start_thread to hand a task to a new Do Code agent (write the message so it stands on its own), send_message to talk to one, and wait_for_thread or read_thread to see what it did. When a thread waits on a person, read_thread shows the request and answer_request answers it.
-The workspace's memory (notes and places), skills, schedules and history are the same ones Do Code's own agents use.`
+The workspace's memory (notes and places), skills, schedules and history are the same ones Do Code's own agents use.`;
 
-type Message = { jsonrpc?: unknown; id?: unknown; method?: unknown; params?: unknown }
+type Message = { jsonrpc?: unknown; id?: unknown; method?: unknown; params?: unknown };
 
 /** What the server needs of the deployment for one request. */
 export type McpDeps = {
   /** The deployment's operations, by name. */
-  ops(): Promise<ReadonlyMap<string, Op>>
+  ops(): Promise<ReadonlyMap<string, Op>>;
   /** Call an operation as the signed-in agent: the same checks as an API token's call. */
-  call(name: string, input: Record<string, unknown>, signal?: AbortSignal): Promise<unknown>
+  call(name: string, input: Record<string, unknown>, signal?: AbortSignal): Promise<unknown>;
   /** What the sign-in allows: `read-only` or a permission mode. */
-  access: string
+  access: string;
   /** The server's version, as it introduces itself. */
-  version: string
-}
+  version: string;
+};
 
-const reply = (id: unknown, result: unknown) => ({ jsonrpc: "2.0", id, result })
+const reply = (id: unknown, result: unknown) => ({ jsonrpc: "2.0", id, result });
 const failure = (id: unknown, code: number, message: string) => ({
   jsonrpc: "2.0",
   id: id ?? null,
   error: { code, message },
-})
+});
 
 const respond = (body: unknown, status = 200) =>
   new Response(body === null ? null : JSON.stringify(body), {
@@ -47,41 +47,41 @@ const respond = (body: unknown, status = 200) =>
       "cache-control": "no-store",
       ...CORS,
     },
-  })
+  });
 
 /** What an operation's refusal says to the agent. */
 function errorText(error: unknown): string {
-  if (error instanceof ArgumentError) return error.message
+  if (error instanceof ArgumentError) return error.message;
   if (error instanceof OpError) {
-    const hint = error.hint ? ` ${error.hint}` : ""
-    return `${error.message}${hint}`
+    const hint = error.hint ? ` ${error.hint}` : "";
+    return `${error.message}${hint}`;
   }
-  return error instanceof Error ? error.message : String(error)
+  return error instanceof Error ? error.message : String(error);
 }
 
 async function handle(message: Message, deps: McpDeps, signal: AbortSignal): Promise<unknown> {
-  const { id, method } = message
-  const isRequest = id !== undefined && id !== null
+  const { id, method } = message;
+  const isRequest = id !== undefined && id !== null;
   if (message.jsonrpc !== "2.0" || typeof method !== "string") {
-    return failure(id, -32600, "Not a JSON-RPC 2.0 request")
+    return failure(id, -32600, "Not a JSON-RPC 2.0 request");
   }
   // A notification (initialized, cancelled) or a client's answer is taken, and needs none.
-  if (!isRequest) return undefined
+  if (!isRequest) return undefined;
   const params = (
     typeof message.params === "object" && message.params !== null ? message.params : {}
-  ) as Record<string, unknown>
+  ) as Record<string, unknown>;
   switch (method) {
     case "initialize": {
-      const asked = typeof params.protocolVersion === "string" ? params.protocolVersion : LATEST
+      const asked = typeof params.protocolVersion === "string" ? params.protocolVersion : LATEST;
       return reply(id, {
         protocolVersion: VERSIONS.includes(asked) ? asked : LATEST,
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "do-code", title: "Do Code", version: deps.version },
         instructions: INSTRUCTIONS,
-      })
+      });
     }
     case "ping":
-      return reply(id, {})
+      return reply(id, {});
     case "tools/list": {
       const tools = toolsFor(await deps.ops(), deps.access).map((tool) => ({
         name: tool.name,
@@ -89,66 +89,66 @@ async function handle(message: Message, deps: McpDeps, signal: AbortSignal): Pro
         description: tool.description,
         inputSchema: tool.inputSchema,
         annotations: { title: tool.title, ...tool.annotations },
-      }))
-      return reply(id, { tools })
+      }));
+      return reply(id, { tools });
     }
     case "tools/call": {
-      const name = params.name
-      const ops = await deps.ops()
-      const tool = toolsFor(ops, deps.access).find((one) => one.name === name)
-      if (tool === undefined) return failure(id, -32602, `There is no tool ${String(name)}`)
-      const context: ToolContext = { call: deps.call, access: deps.access, ops, signal }
+      const name = params.name;
+      const ops = await deps.ops();
+      const tool = toolsFor(ops, deps.access).find((one) => one.name === name);
+      if (tool === undefined) return failure(id, -32602, `There is no tool ${String(name)}`);
+      const context: ToolContext = { call: deps.call, access: deps.access, ops, signal };
       try {
-        return reply(id, await runTool(tool, params.arguments, context))
+        return reply(id, await runTool(tool, params.arguments, context));
       } catch (error) {
-        return reply(id, toolError(errorText(error)))
+        return reply(id, toolError(errorText(error)));
       }
     }
     case "resources/list":
-      return reply(id, { resources: [] })
+      return reply(id, { resources: [] });
     case "resources/templates/list":
-      return reply(id, { resourceTemplates: [] })
+      return reply(id, { resourceTemplates: [] });
     case "prompts/list":
-      return reply(id, { prompts: [] })
+      return reply(id, { prompts: [] });
     default:
-      return failure(id, -32601, `There is no method ${method}`)
+      return failure(id, -32601, `There is no method ${method}`);
   }
 }
 
 /** Answer one request to `/mcp`, from an agent whose sign-in was checked. */
 export async function serveMcp(request: Request, deps: McpDeps): Promise<Response> {
-  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS })
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   // Nothing is ever pushed, and there is no session to end.
   if (request.method !== "POST") {
-    return new Response(null, { status: 405, headers: { allow: "POST, OPTIONS", ...CORS } })
+    return new Response(null, { status: 405, headers: { allow: "POST, OPTIONS", ...CORS } });
   }
-  const length = Number(request.headers.get("content-length") ?? "0")
+  const length = Number(request.headers.get("content-length") ?? "0");
   if (length > MAX_BODY_BYTES)
-    return respond(failure(null, -32600, "That request is too large"), 413)
-  let body: unknown
+    return respond(failure(null, -32600, "That request is too large"), 413);
+  let body: unknown;
   try {
-    let raw: Uint8Array
+    let raw: Uint8Array;
     try {
       // Counted as it arrives, so a body without a length is not held past the limit.
-      raw = await readLimited(request.body, MAX_BODY_BYTES)
+      raw = await readLimited(request.body, MAX_BODY_BYTES);
     } catch (error) {
       if (error instanceof BodyTooLarge)
-        return respond(failure(null, -32600, "That request is too large"), 413)
-      throw error
+        return respond(failure(null, -32600, "That request is too large"), 413);
+      throw error;
     }
-    body = JSON.parse(new TextDecoder().decode(raw))
+    body = JSON.parse(new TextDecoder().decode(raw));
   } catch {
-    return respond(failure(null, -32700, "The body is not JSON"), 400)
+    return respond(failure(null, -32700, "The body is not JSON"), 400);
   }
   if (Array.isArray(body)) {
     const answers = (
       await Promise.all(body.map((one) => handle(one as Message, deps, request.signal)))
-    ).filter((answer) => answer !== undefined)
-    return answers.length === 0 ? respond(null, 202) : respond(answers)
+    ).filter((answer) => answer !== undefined);
+    return answers.length === 0 ? respond(null, 202) : respond(answers);
   }
   if (typeof body !== "object" || body === null) {
-    return respond(failure(null, -32600, "Not a JSON-RPC 2.0 request"), 400)
+    return respond(failure(null, -32600, "Not a JSON-RPC 2.0 request"), 400);
   }
-  const answer = await handle(body as Message, deps, request.signal)
-  return answer === undefined ? respond(null, 202) : respond(answer)
+  const answer = await handle(body as Message, deps, request.signal);
+  return answer === undefined ? respond(null, 202) : respond(answer);
 }

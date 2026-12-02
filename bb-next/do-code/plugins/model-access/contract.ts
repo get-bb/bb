@@ -1,13 +1,13 @@
-import type { ModelOption, ModelSource } from "@do-code/protocol"
-import { contract, op, service, type Static, Type } from "@do-code/plugin"
+import type { ModelOption, ModelSource } from "@do-code/protocol";
+import { contract, op, service, type Static, Type } from "@do-code/plugin";
 
 /** Whose sign-in: the caller's own, or a workspace's, for everyone in it. */
-const Scope = Type.Union([Type.Literal("personal"), Type.Literal("workspace")])
-export type Scope = Static<typeof Scope>
-const Kind = Type.Union([Type.Literal("subscription"), Type.Literal("key")])
+const Scope = Type.Union([Type.Literal("personal"), Type.Literal("workspace")]);
+export type Scope = Static<typeof Scope>;
+const Kind = Type.Union([Type.Literal("subscription"), Type.Literal("key")]);
 
 /** `scope` and, for a workspace's sign-ins, which workspace. Default: the caller's current one. */
-const Holder = { scope: Scope, workspaceId: Type.Optional(Type.String()) }
+const Holder = { scope: Scope, workspaceId: Type.Optional(Type.String()) };
 
 /**
  * One account: a holder's sign-in to a provider. A holder may be signed in to one provider with
@@ -19,8 +19,8 @@ const AccountRef = Type.Object({
   /** For a workspace's account outside the thread's own workspace: which workspace. */
   workspaceId: Type.Optional(Type.String()),
   accountId: Type.String(),
-})
-export type AccountRef = Static<typeof AccountRef>
+});
+export type AccountRef = Static<typeof AccountRef>;
 
 /** An account as the composer offers it. */
 export const AccountShape = Type.Object({
@@ -31,8 +31,8 @@ export const AccountShape = Type.Object({
   subscription: Type.Boolean(),
   /** Its holder's default for the provider. */
   default: Type.Boolean(),
-})
-export type Account = Static<typeof AccountShape>
+});
+export type Account = Static<typeof AccountShape>;
 
 /** A sign-in as anyone may see it. The credential is in none of it. */
 export const SignInShape = Type.Object({
@@ -56,8 +56,8 @@ export const SignInShape = Type.Object({
   expiresAt: Type.Optional(Type.Number()),
   /** How many models it offers. */
   models: Type.Number(),
-})
-export type SignIn = Static<typeof SignInShape>
+});
+export type SignIn = Static<typeof SignInShape>;
 
 export const ProviderShape = Type.Object({
   id: Type.String(),
@@ -68,10 +68,10 @@ export const ProviderShape = Type.Object({
   methods: Type.Array(
     Type.Object({ kind: Kind, label: Type.String(), subscription: Type.Boolean() }),
   ),
-})
-export type ProviderInfo = Static<typeof ProviderShape>
+});
+export type ProviderInfo = Static<typeof ProviderShape>;
 
-const Link = Type.Object({ url: Type.String(), label: Type.Optional(Type.String()) })
+const Link = Type.Object({ url: Type.String(), label: Type.Optional(Type.String()) });
 
 /**
  * Where a sign-in under way stands, as data to draw. Any of `authUrl` (a page to open),
@@ -144,27 +144,27 @@ export const StepShape = Type.Object({
   error: Type.Union([Type.String(), Type.Null()]),
   /** The sign-in it came to, once `status` is `done`. */
   signIn: Type.Optional(SignInShape),
-})
-export type Step = Static<typeof StepShape>
+});
+export type Step = Static<typeof StepShape>;
 
-const By = Type.Object({ id: Type.Union([Type.String(), Type.Null()]), name: Type.String() })
+const By = Type.Object({ id: Type.Union([Type.String(), Type.Null()]), name: Type.String() });
 
 /** What a thread is told when it asks what a provider's requests are made with. */
 export type Resolved = {
-  source: Exclude<ModelSource, "deployment"> | null
+  source: Exclude<ModelSource, "deployment"> | null;
   /** The credential, sealed for the holder it is kept with. Opened only in the thread's actor. */
-  sealed?: string
+  sealed?: string;
   /** Which account it is. */
-  account?: AccountRef
-  holder?: string
-  subscription?: boolean
+  account?: AccountRef;
+  holder?: string;
+  subscription?: boolean;
   /** Who the thread is its owner's, for the words of a missing sign-in. */
-  owner: string | null
-  providerName: string
-}
+  owner: string | null;
+  providerName: string;
+};
 
 /** Who pays for what a thread's model spends. */
-export type Payer = { paidBy: ModelSource; subscription: boolean }
+export type Payer = { paidBy: ModelSource; subscription: boolean };
 
 export const modelAccess = contract("model-access", {
   providers: op({
@@ -392,6 +392,6 @@ export const modelAccess = contract("model-access", {
   payer: service<(model: string) => Promise<Payer>>({
     description: "Who pays for a thread's model",
   }),
-})
+});
 
-export type Offered = { models: ModelOption[] }
+export type Offered = { models: ModelOption[] };

@@ -1,11 +1,11 @@
-import type { Op } from "@do-code/plugin"
+import type { Op } from "@do-code/plugin";
 import type {
   ChatHistoryPage,
   ChatMessage,
   PendingRequest,
   ThreadState,
   ThreadSummary,
-} from "@do-code/protocol"
+} from "@do-code/protocol";
 
 /**
  * The tools an agent outside Do Code is offered over MCP. They are Do Code's own operations,
@@ -19,96 +19,96 @@ import type {
 
 export type ToolContext = {
   /** Call one of the deployment's operations as the signed-in agent. */
-  call(name: string, input: Record<string, unknown>, signal?: AbortSignal): Promise<unknown>
+  call(name: string, input: Record<string, unknown>, signal?: AbortSignal): Promise<unknown>;
   /** What the person let the agent do: `read-only`, or the most permissive mode it may use. */
-  access: string
+  access: string;
   /** The deployment's operations, by name: those a tool is built from. */
-  ops: ReadonlyMap<string, Op>
-  signal?: AbortSignal
+  ops: ReadonlyMap<string, Op>;
+  signal?: AbortSignal;
   /** The clock, for the waits. */
-  sleep?(ms: number): Promise<void>
-}
+  sleep?(ms: number): Promise<void>;
+};
 
 export type ToolResult = {
-  content: { type: "text"; text: string }[]
-  isError?: boolean
-}
+  content: { type: "text"; text: string }[];
+  isError?: boolean;
+};
 
-type JsonSchema = Record<string, unknown>
+type JsonSchema = Record<string, unknown>;
 
 export type McpTool = {
-  name: string
-  title: string
-  description: string
-  inputSchema: JsonSchema
+  name: string;
+  title: string;
+  description: string;
+  inputSchema: JsonSchema;
   annotations: {
-    readOnlyHint?: boolean
-    destructiveHint?: boolean
-    idempotentHint?: boolean
-    openWorldHint?: boolean
-  }
+    readOnlyHint?: boolean;
+    destructiveHint?: boolean;
+    idempotentHint?: boolean;
+    openWorldHint?: boolean;
+  };
   /** Whether a read-only sign-in is offered it. */
-  writes: boolean
+  writes: boolean;
   /** The operations it calls, all of which a deployment must have for it to be offered. */
-  needs: readonly string[]
-  run(args: Record<string, unknown>, context: ToolContext): Promise<ToolResult | string>
-}
+  needs: readonly string[];
+  run(args: Record<string, unknown>, context: ToolContext): Promise<ToolResult | string>;
+};
 
 /** The longest an answer is. An agent asks for less, or for the next page, past this. */
-const MAX_TEXT = 60_000
+const MAX_TEXT = 60_000;
 /** How long one call waits for a thread at most: under what MCP clients give a call. */
-const MAX_WAIT_S = 120
-const DEFAULT_WAIT_S = 50
-const POLL_MS = 1_500
+const MAX_WAIT_S = 120;
+const DEFAULT_WAIT_S = 50;
+const POLL_MS = 1_500;
 
-const THINKING = ["off", "minimal", "low", "medium", "high", "xhigh"] as const
+const THINKING = ["off", "minimal", "low", "medium", "high", "xhigh"] as const;
 
 const text = (value: string): ToolResult => ({
   content: [
     { type: "text", text: value.length > MAX_TEXT ? `${value.slice(0, MAX_TEXT)}\n…(cut)` : value },
   ],
-})
+});
 export const toolError = (value: string): ToolResult => ({
   content: [{ type: "text", text: value }],
   isError: true,
-})
+});
 
 const str = (description: string, extra: JsonSchema = {}): JsonSchema => ({
   type: "string",
   description,
   ...extra,
-})
-const bool = (description: string): JsonSchema => ({ type: "boolean", description })
+});
+const bool = (description: string): JsonSchema => ({ type: "boolean", description });
 const num = (description: string, extra: JsonSchema = {}): JsonSchema => ({
   type: "number",
   description,
   ...extra,
-})
+});
 const object = (properties: Record<string, JsonSchema>, required: string[] = []): JsonSchema => ({
   type: "object",
   properties,
   ...(required.length === 0 ? {} : { required }),
   additionalProperties: false,
-})
+});
 
 const stringArg = (args: Record<string, unknown>, name: string): string => {
-  const value = args[name]
+  const value = args[name];
   if (typeof value !== "string" || value.trim() === "")
-    throw new ArgumentError(`${name} is required`)
-  return value
-}
+    throw new ArgumentError(`${name} is required`);
+  return value;
+};
 const optionalString = (args: Record<string, unknown>, name: string): string | undefined =>
-  typeof args[name] === "string" && args[name] !== "" ? (args[name] as string) : undefined
+  typeof args[name] === "string" && args[name] !== "" ? (args[name] as string) : undefined;
 
 export class ArgumentError extends Error {}
 
 const randomId = (prefix: string) => {
-  const bytes = crypto.getRandomValues(new Uint8Array(12))
-  return `${prefix}-${[...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`
-}
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  return `${prefix}-${[...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+};
 
 const when = (ms: number | null | undefined) =>
-  ms === null || ms === undefined ? "" : new Date(ms).toISOString().replace(/\.\d+Z$/, "Z")
+  ms === null || ms === undefined ? "" : new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
 
 /** One line about a thread, for a list. */
 function threadLine(thread: ThreadSummary): string {
@@ -121,106 +121,106 @@ function threadLine(thread: ThreadSummary): string {
     ...(thread.kind !== "chat" ? [thread.kind] : []),
     ...(thread.archivedAt !== null ? ["archived"] : []),
     `updated ${when(thread.updatedAt)}`,
-  ]
-  return `- ${bits.join(" · ")}`
+  ];
+  return `- ${bits.join(" · ")}`;
 }
 
 /** What a thread is doing now, in a few lines. */
 function threadHead(thread: ThreadSummary): string {
-  const facts = thread.facts
+  const facts = thread.facts;
   const lines = [
     `Thread ${thread.id}: "${thread.title || "(untitled)"}"`,
     `Status: ${thread.status}${facts?.queued ? ` (${facts.queued} queued${facts.queueHeld ? ", held" : ""})` : ""}`,
     `Model: ${thread.model} · thinking ${thread.thinking}${thread.interactionMode === "plan" ? " · planning" : ""}`,
-  ]
-  if (thread.place) lines.push(`Place: ${thread.place}`)
-  if (facts?.lastError) lines.push(`Last error: ${facts.lastError.message}`)
-  if (facts?.hasPlan) lines.push("A proposed plan waits to be acted on.")
+  ];
+  if (thread.place) lines.push(`Place: ${thread.place}`);
+  if (facts?.lastError) lines.push(`Last error: ${facts.lastError.message}`);
+  if (facts?.hasPlan) lines.push("A proposed plan waits to be acted on.");
   for (const pr of facts?.pullRequests ?? []) {
-    const fact = pr as { url?: string; state?: string; title?: string }
-    if (fact.url) lines.push(`Pull request: ${fact.url}${fact.state ? ` (${fact.state})` : ""}`)
+    const fact = pr as { url?: string; state?: string; title?: string };
+    if (fact.url) lines.push(`Pull request: ${fact.url}${fact.state ? ` (${fact.state})` : ""}`);
   }
-  return lines.join("\n")
+  return lines.join("\n");
 }
 
 function requestLines(requests: readonly PendingRequest[]): string {
-  if (requests.length === 0) return ""
-  const lines = ["Waiting on you (answer with answer_request):"]
+  if (requests.length === 0) return "";
+  const lines = ["Waiting on you (answer with answer_request):"];
   for (const request of requests) {
     lines.push(
       `- request ${request.id}${request.threadId ? ` in thread ${request.threadId}` : ""}: [${request.kind}] ${request.title}`,
-    )
-    if (request.detail) lines.push(`  ${request.detail.replace(/\n/g, "\n  ")}`)
+    );
+    if (request.detail) lines.push(`  ${request.detail.replace(/\n/g, "\n  ")}`);
     if (request.actions?.length) {
       lines.push(
         `  actions: ${request.actions.map((action) => `${action.id} (${action.label})`).join(", ")}`,
-      )
+      );
     }
   }
-  return lines.join("\n")
+  return lines.join("\n");
 }
 
 function messageText(message: ChatMessage, withTools: boolean): string {
-  const out: string[] = []
+  const out: string[] = [];
   for (const part of message.parts) {
-    if (part.type === "text") out.push(part.text)
-    else if (part.type === "notice") out.push(`[${part.kind}] ${part.text}`)
-    else if (part.type === "image") out.push("[image]")
+    if (part.type === "text") out.push(part.text);
+    else if (part.type === "notice") out.push(`[${part.kind}] ${part.text}`);
+    else if (part.type === "image") out.push("[image]");
     else if (part.type === "tool" && withTools) {
-      const args = JSON.stringify(part.args)
-      const output = part.output === undefined ? "" : part.output.trim()
+      const args = JSON.stringify(part.args);
+      const output = part.output === undefined ? "" : part.output.trim();
       out.push(
         `[tool ${part.name} ${args.length > 300 ? `${args.slice(0, 300)}…` : args} → ${part.status}]${
           output === "" ? "" : `\n${output.length > 800 ? `${output.slice(0, 800)}…` : output}`
         }`,
-      )
+      );
     } else if (part.type === "row") {
-      const row = part as { title?: string; text?: string }
-      if (row.title || row.text) out.push(`[${row.title ?? ""}${row.text ? `: ${row.text}` : ""}]`)
+      const row = part as { title?: string; text?: string };
+      if (row.title || row.text) out.push(`[${row.title ?? ""}${row.text ? `: ${row.text}` : ""}]`);
     }
   }
-  if (message.error) out.push(`[error] ${message.error}`)
-  return out.join("\n\n").trim()
+  if (message.error) out.push(`[error] ${message.error}`);
+  return out.join("\n\n").trim();
 }
 
 function transcript(messages: readonly ChatMessage[], withTools: boolean): string {
   return messages
     .map((message) => {
-      const body = messageText(message, withTools)
-      if (body === "" && message.role === "assistant") return null
+      const body = messageText(message, withTools);
+      if (body === "" && message.role === "assistant") return null;
       const who =
-        message.role === "user" ? "User" : message.role === "assistant" ? "Agent" : "Notice"
-      const status = message.status === "done" ? "" : ` (${message.status})`
-      return `### ${who}${status} · ${when(message.createdAt)} · ${message.id}\n${body}`
+        message.role === "user" ? "User" : message.role === "assistant" ? "Agent" : "Notice";
+      const status = message.status === "done" ? "" : ` (${message.status})`;
+      return `### ${who}${status} · ${when(message.createdAt)} · ${message.id}\n${body}`;
     })
     .filter((entry): entry is string => entry !== null)
-    .join("\n\n")
+    .join("\n\n");
 }
 
 /** The agent's last answer: the text of the newest reply. */
 function lastReply(messages: readonly ChatMessage[]): string | null {
   for (let i = messages.length - 1; i >= 0; i--) {
-    const message = messages[i]!
-    if (message.role === "user") return null
-    if (message.role !== "assistant") continue
-    const body = messageText(message, false)
-    if (body !== "") return body
+    const message = messages[i]!;
+    if (message.role === "user") return null;
+    if (message.role !== "assistant") continue;
+    const body = messageText(message, false);
+    if (body !== "") return body;
   }
-  return null
+  return null;
 }
 
 const getThread = (context: ToolContext, threadId: string) =>
-  context.call("threads.get", { threadId }, context.signal) as Promise<ThreadSummary>
+  context.call("threads.get", { threadId }, context.signal) as Promise<ThreadSummary>;
 
 /** The thread's pending requests, read from its state only when it says it has one. */
 async function requestsOf(context: ToolContext, thread: ThreadSummary): Promise<PendingRequest[]> {
-  if (thread.facts?.pending === null && thread.status !== "waiting") return []
+  if (thread.facts?.pending === null && thread.status !== "waiting") return [];
   const state = (await context.call(
     "threads.state",
     { threadId: thread.id },
     context.signal,
-  )) as ThreadState
-  return state.requests
+  )) as ThreadState;
+  return state.requests;
 }
 
 /**
@@ -232,16 +232,17 @@ async function waitFor(
   threadId: string,
   seconds: number,
 ): Promise<{ thread: ThreadSummary; timedOut: boolean }> {
-  const sleep = context.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)))
-  const end = Date.now() + Math.min(Math.max(seconds, 0), MAX_WAIT_S) * 1000
+  const sleep =
+    context.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const end = Date.now() + Math.min(Math.max(seconds, 0), MAX_WAIT_S) * 1000;
   // A message just sent may not have begun its run yet: a look or two before it has is not an end.
-  let thread = await getThread(context, threadId)
+  let thread = await getThread(context, threadId);
   for (;;) {
     if (thread.status !== "working" && !(thread.facts?.queued ?? 0))
-      return { thread, timedOut: false }
-    if (Date.now() >= end || context.signal?.aborted) return { thread, timedOut: true }
-    await sleep(Math.min(POLL_MS, Math.max(0, end - Date.now())))
-    thread = await getThread(context, threadId)
+      return { thread, timedOut: false };
+    if (Date.now() >= end || context.signal?.aborted) return { thread, timedOut: true };
+    await sleep(Math.min(POLL_MS, Math.max(0, end - Date.now())));
+    thread = await getThread(context, threadId);
   }
 }
 
@@ -252,31 +253,31 @@ async function report(
   seconds: number,
   lead: string,
 ): Promise<ToolResult> {
-  const { thread, timedOut } = await waitFor(context, threadId, seconds)
-  const lines = [lead, threadHead(thread)]
+  const { thread, timedOut } = await waitFor(context, threadId, seconds);
+  const lines = [lead, threadHead(thread)];
   if (timedOut) {
     lines.push(
       `It is still working after ${seconds}s. Call wait_for_thread to keep waiting, or read_thread to see what it has done so far.`,
-    )
-    return text(lines.join("\n\n"))
+    );
+    return text(lines.join("\n\n"));
   }
   const page = (await context.call(
     "threads.history",
     { threadId, limit: 6 },
     context.signal,
-  )) as ChatHistoryPage
-  const reply = lastReply(page.messages)
-  lines.push(reply === null ? "It has not answered." : `Its answer:\n\n${reply}`)
-  const requests = requestLines(await requestsOf(context, thread))
-  if (requests !== "") lines.push(requests)
-  return text(lines.join("\n\n"))
+  )) as ChatHistoryPage;
+  const reply = lastReply(page.messages);
+  lines.push(reply === null ? "It has not answered." : `Its answer:\n\n${reply}`);
+  const requests = requestLines(await requestsOf(context, thread));
+  if (requests !== "") lines.push(requests);
+  return text(lines.join("\n\n"));
 }
 
-const THREAD_ID = str("The thread's id, as list_threads or start_thread gave it.")
+const THREAD_ID = str("The thread's id, as list_threads or start_thread gave it.");
 const WAIT = num(
   `Seconds to wait for the thread to finish before answering (0 to not wait; at most ${MAX_WAIT_S}). It answers as soon as the thread stops working.`,
   { minimum: 0, maximum: MAX_WAIT_S },
-)
+);
 
 const threadTools: McpTool[] = [
   {
@@ -308,13 +309,13 @@ const threadTools: McpTool[] = [
           ...(args.archived === true ? { archived: true } : {}),
         },
         context.signal,
-      )) as { threads: ThreadSummary[] }
-      const limit = typeof args.limit === "number" ? args.limit : 30
+      )) as { threads: ThreadSummary[] };
+      const limit = typeof args.limit === "number" ? args.limit : 30;
       const shown = threads
         .filter((thread) => args.status === undefined || thread.status === args.status)
-        .slice(0, limit)
-      if (shown.length === 0) return "No threads."
-      return `${shown.map(threadLine).join("\n")}${threads.length > shown.length ? `\n(${threads.length - shown.length} more)` : ""}`
+        .slice(0, limit);
+      if (shown.length === 0) return "No threads.";
+      return `${shown.map(threadLine).join("\n")}${threads.length > shown.length ? `\n(${threads.length - shown.length} more)` : ""}`;
     },
   },
   {
@@ -337,7 +338,7 @@ const threadTools: McpTool[] = [
     writes: true,
     needs: ["threads.create", "threads.get", "threads.history"],
     async run(args, context) {
-      const message = stringArg(args, "message")
+      const message = stringArg(args, "message");
       const created = (await context.call(
         "threads.create",
         {
@@ -349,11 +350,11 @@ const threadTools: McpTool[] = [
           ...(args.private === true ? { private: true } : {}),
         },
         context.signal,
-      )) as ThreadSummary
-      const seconds = typeof args.wait === "number" ? args.wait : DEFAULT_WAIT_S
-      const lead = `Started thread ${created.id}.`
-      if (seconds <= 0) return `${lead}\n\n${threadHead(created)}`
-      return report(context, created.id, seconds, lead)
+      )) as ThreadSummary;
+      const seconds = typeof args.wait === "number" ? args.wait : DEFAULT_WAIT_S;
+      const lead = `Started thread ${created.id}.`;
+      if (seconds <= 0) return `${lead}\n\n${threadHead(created)}`;
+      return report(context, created.id, seconds, lead);
     },
   },
   {
@@ -379,7 +380,7 @@ const threadTools: McpTool[] = [
     writes: true,
     needs: ["threads.send", "threads.get", "threads.history"],
     async run(args, context) {
-      const threadId = stringArg(args, "threadId")
+      const threadId = stringArg(args, "threadId");
       await context.call(
         "threads.send",
         {
@@ -389,11 +390,11 @@ const threadTools: McpTool[] = [
           ...(optionalString(args, "delivery") ? { delivery: args.delivery } : {}),
         },
         context.signal,
-      )
-      const seconds = typeof args.wait === "number" ? args.wait : DEFAULT_WAIT_S
-      const lead = `Sent to thread ${threadId}.`
-      if (seconds <= 0) return lead
-      return report(context, threadId, seconds, lead)
+      );
+      const seconds = typeof args.wait === "number" ? args.wait : DEFAULT_WAIT_S;
+      const lead = `Sent to thread ${threadId}.`;
+      if (seconds <= 0) return lead;
+      return report(context, threadId, seconds, lead);
     },
   },
   {
@@ -406,8 +407,8 @@ const threadTools: McpTool[] = [
     writes: false,
     needs: ["threads.get", "threads.history"],
     async run(args, context) {
-      const seconds = typeof args.seconds === "number" ? args.seconds : DEFAULT_WAIT_S
-      return report(context, stringArg(args, "threadId"), seconds, "")
+      const seconds = typeof args.seconds === "number" ? args.seconds : DEFAULT_WAIT_S;
+      return report(context, stringArg(args, "threadId"), seconds, "");
     },
   },
   {
@@ -428,8 +429,8 @@ const threadTools: McpTool[] = [
     writes: false,
     needs: ["threads.get", "threads.history"],
     async run(args, context) {
-      const threadId = stringArg(args, "threadId")
-      const thread = await getThread(context, threadId)
+      const threadId = stringArg(args, "threadId");
+      const thread = await getThread(context, threadId);
       const page = (await context.call(
         "threads.history",
         {
@@ -438,14 +439,14 @@ const threadTools: McpTool[] = [
           ...(optionalString(args, "before") ? { before: args.before } : {}),
         },
         context.signal,
-      )) as ChatHistoryPage
-      const parts = [threadHead(thread)]
-      const requests = requestLines(await requestsOf(context, thread))
-      if (requests !== "") parts.push(requests)
-      parts.push(transcript(page.messages, args.tools === true) || "No messages.")
+      )) as ChatHistoryPage;
+      const parts = [threadHead(thread)];
+      const requests = requestLines(await requestsOf(context, thread));
+      if (requests !== "") parts.push(requests);
+      parts.push(transcript(page.messages, args.tools === true) || "No messages.");
       if (page.before !== null)
-        parts.push(`Earlier messages: read_thread with before "${page.before}".`)
-      return parts.join("\n\n")
+        parts.push(`Earlier messages: read_thread with before "${page.before}".`);
+      return parts.join("\n\n");
     },
   },
   {
@@ -466,27 +467,27 @@ const threadTools: McpTool[] = [
     writes: true,
     needs: ["threads.state"],
     async run(args, context) {
-      const threadId = stringArg(args, "threadId")
-      const requestId = stringArg(args, "requestId")
+      const threadId = stringArg(args, "threadId");
+      const requestId = stringArg(args, "requestId");
       const state = (await context.call(
         "threads.state",
         { threadId },
         context.signal,
-      )) as ThreadState
-      const request = state.requests.find((one) => one.id === requestId)
+      )) as ThreadState;
+      const request = state.requests.find((one) => one.id === requestId);
       if (request === undefined)
-        return toolError(`Thread ${threadId} waits on no request ${requestId}.`)
+        return toolError(`Thread ${threadId} waits on no request ${requestId}.`);
       if (request.answer === undefined) {
-        return toolError("That request cannot be answered from here. Open the thread in Do Code.")
+        return toolError("That request cannot be answered from here. Open the thread in Do Code.");
       }
-      const op = context.ops.get(request.answer)
+      const op = context.ops.get(request.answer);
       if (op === undefined || op.internal) {
-        return toolError("That request cannot be answered from here. Open the thread in Do Code.")
+        return toolError("That request cannot be answered from here. Open the thread in Do Code.");
       }
-      const action = optionalString(args, "action")
-      const answer = optionalString(args, "text")
+      const action = optionalString(args, "action");
+      const answer = optionalString(args, "text");
       const takes = (field: string) =>
-        Object.hasOwn((op.input as { properties?: object }).properties ?? {}, field)
+        Object.hasOwn((op.input as { properties?: object }).properties ?? {}, field);
       await context.call(
         request.answer,
         {
@@ -496,8 +497,8 @@ const threadTools: McpTool[] = [
           ...(answer !== undefined && takes("text") ? { text: answer } : {}),
         },
         context.signal,
-      )
-      return `Answered request ${requestId}.`
+      );
+      return `Answered request ${requestId}.`;
     },
   },
   {
@@ -513,13 +514,13 @@ const threadTools: McpTool[] = [
     writes: true,
     needs: ["threads.stop"],
     async run(args, context) {
-      const threadId = stringArg(args, "threadId")
+      const threadId = stringArg(args, "threadId");
       await context.call(
         "threads.stop",
         { threadId, ...(args.holdQueue === true ? { holdQueue: true } : {}) },
         context.signal,
-      )
-      return `Stopped thread ${threadId}.`
+      );
+      return `Stopped thread ${threadId}.`;
     },
   },
   {
@@ -540,7 +541,7 @@ const threadTools: McpTool[] = [
     writes: true,
     needs: ["threads.configure"],
     async run(args, context) {
-      const threadId = stringArg(args, "threadId")
+      const threadId = stringArg(args, "threadId");
       await context.call(
         "threads.configure",
         {
@@ -552,8 +553,8 @@ const threadTools: McpTool[] = [
             : {}),
         },
         context.signal,
-      )
-      return `Changed thread ${threadId}.`
+      );
+      return `Changed thread ${threadId}.`;
     },
   },
   {
@@ -573,22 +574,22 @@ const threadTools: McpTool[] = [
     writes: true,
     needs: ["threads.update", "threads.archive", "threads.unarchive"],
     async run(args, context) {
-      const threadId = stringArg(args, "threadId")
-      const done: string[] = []
-      const title = optionalString(args, "title")
+      const threadId = stringArg(args, "threadId");
+      const done: string[] = [];
+      const title = optionalString(args, "title");
       if (title !== undefined) {
-        await context.call("threads.update", { threadId, title }, context.signal)
-        done.push(`renamed it "${title}"`)
+        await context.call("threads.update", { threadId, title }, context.signal);
+        done.push(`renamed it "${title}"`);
       }
       if (typeof args.archived === "boolean") {
         await context.call(
           args.archived ? "threads.archive" : "threads.unarchive",
           { threadId },
           context.signal,
-        )
-        done.push(args.archived ? "archived it" : "brought it back")
+        );
+        done.push(args.archived ? "archived it" : "brought it back");
       }
-      return done.length === 0 ? "Nothing to change." : `Thread ${threadId}: ${done.join(", ")}.`
+      return done.length === 0 ? "Nothing to change." : `Thread ${threadId}: ${done.join(", ")}.`;
     },
   },
   {
@@ -601,28 +602,28 @@ const threadTools: McpTool[] = [
     needs: ["models.list"],
     async run(_args, context) {
       const found = (await context.call("models.list", {}, context.signal)) as {
-        models: { id?: string; value?: string; name?: string; label?: string }[]
-        default: string
-      }
+        models: { id?: string; value?: string; name?: string; label?: string }[];
+        default: string;
+      };
       const lines = found.models.map((model) => {
-        const id = model.id ?? model.value ?? JSON.stringify(model)
-        const name = model.name ?? model.label
-        return `- ${id}${name && name !== id ? ` (${name})` : ""}`
-      })
-      return `Default: ${found.default}\n${lines.join("\n")}`
+        const id = model.id ?? model.value ?? JSON.stringify(model);
+        const name = model.name ?? model.label;
+        return `- ${id}${name && name !== id ? ` (${name})` : ""}`;
+      });
+      return `Default: ${found.default}\n${lines.join("\n")}`;
     },
   },
-]
+];
 
 /**
  * What Do Code's own agents keep and look up between threads, offered as the operations they
  * are. The workspace is the one the agent signed in to, so it is never asked for.
  */
 const OPERATION_TOOLS: readonly {
-  name: string
-  op: string
-  title: string
-  description?: string
+  name: string;
+  op: string;
+  title: string;
+  description?: string;
 }[] = [
   { name: "search_history", op: "history.search", title: "Search history" },
   {
@@ -656,24 +657,24 @@ const OPERATION_TOOLS: readonly {
   { name: "remove_schedule", op: "schedules.remove", title: "Remove a schedule" },
   { name: "run_schedule", op: "schedules.run", title: "Run a schedule now" },
   { name: "list_machines", op: "machines.list", title: "List machines" },
-]
+];
 
 /** An operation's input as a tool's: its JSON Schema, without the workspace. */
 function inputOf(op: Op): JsonSchema {
   const schema = JSON.parse(JSON.stringify(op.input)) as JsonSchema & {
-    properties?: Record<string, unknown>
-    required?: string[]
-  }
-  if (schema.properties !== undefined) delete schema.properties.workspaceId
+    properties?: Record<string, unknown>;
+    required?: string[];
+  };
+  if (schema.properties !== undefined) delete schema.properties.workspaceId;
   if (schema.required !== undefined) {
-    schema.required = schema.required.filter((field) => field !== "workspaceId")
-    if (schema.required.length === 0) delete schema.required
+    schema.required = schema.required.filter((field) => field !== "workspaceId");
+    if (schema.required.length === 0) delete schema.required;
   }
-  return { ...schema, type: "object" }
+  return { ...schema, type: "object" };
 }
 
 function operationTool(entry: (typeof OPERATION_TOOLS)[number], op: Op): McpTool {
-  const writes = op.kind === "write"
+  const writes = op.kind === "write";
   return {
     name: entry.name,
     title: entry.title,
@@ -683,28 +684,28 @@ function operationTool(entry: (typeof OPERATION_TOOLS)[number], op: Op): McpTool
     writes,
     needs: [op.name],
     async run(args, context) {
-      const { workspaceId: _ignored, ...input } = args
-      const result = await context.call(op.name, input, context.signal)
-      return JSON.stringify(result, null, 2)
+      const { workspaceId: _ignored, ...input } = args;
+      const result = await context.call(op.name, input, context.signal);
+      return JSON.stringify(result, null, 2);
     },
-  }
+  };
 }
 
 /** The tools a sign-in is offered: those the deployment can serve and the access allows. */
 export function toolsFor(ops: ReadonlyMap<string, Op>, access: string): McpTool[] {
   const usable = (op: Op | undefined): op is Op =>
-    op !== undefined && !op.internal && op.allow !== "owner"
+    op !== undefined && !op.internal && op.allow !== "owner";
   const tools = [
     ...threadTools,
     ...OPERATION_TOOLS.flatMap((entry) => {
-      const op = ops.get(entry.op)
-      return usable(op) ? [operationTool(entry, op)] : []
+      const op = ops.get(entry.op);
+      return usable(op) ? [operationTool(entry, op)] : [];
     }),
-  ]
+  ];
   return tools.filter(
     (tool) =>
       tool.needs.every((name) => usable(ops.get(name))) && (access !== "read-only" || !tool.writes),
-  )
+  );
 }
 
 export async function runTool(
@@ -715,7 +716,7 @@ export async function runTool(
   const given =
     typeof args === "object" && args !== null && !Array.isArray(args)
       ? (args as Record<string, unknown>)
-      : {}
-  const result = await tool.run(given, context)
-  return typeof result === "string" ? text(result) : result
+      : {};
+  const result = await tool.run(given, context);
+  return typeof result === "string" ? text(result) : result;
 }

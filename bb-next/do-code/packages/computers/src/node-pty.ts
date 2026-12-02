@@ -1,5 +1,5 @@
-import { spawn, spawnSync } from "node:child_process"
-import type { Pty, PtyOptions } from "./terminals.ts"
+import { spawn, spawnSync } from "node:child_process";
+import type { Pty, PtyOptions } from "./terminals.ts";
 
 /**
  * A real tty without a native module, so that the daemon stays one file. Python's `pty` forks
@@ -76,48 +76,48 @@ if status < 0:
     os.kill(os.getpid(), -status)
     time.sleep(1)
 sys.exit(status)
-`
+`;
 
-export type PtyBacking = "python" | "script" | "none"
+export type PtyBacking = "python" | "script" | "none";
 
-let found: PtyBacking | undefined
+let found: PtyBacking | undefined;
 /**
  * What a terminal can be built on here. `python`: full, with resizing. `script`: a tty whose
  * size is set once, when it opens, and cannot be changed after. `none`: Windows, or neither.
  */
 export function ptyBacking(): PtyBacking {
-  if (found !== undefined) return found
-  if (process.platform === "win32") return (found = "none")
+  if (found !== undefined) return found;
+  if (process.platform === "win32") return (found = "none");
   const has = (command: string, args: string[]) =>
-    spawnSync(command, args, { stdio: "ignore", timeout: 10_000 }).status === 0
+    spawnSync(command, args, { stdio: "ignore", timeout: 10_000 }).status === 0;
   if (
     has("python3", [
       "-c",
       "import pty, termios, fcntl, select; import os; os.waitstatus_to_exitcode",
     ])
   ) {
-    return (found = "python")
+    return (found = "python");
   }
-  return (found = has("sh", ["-c", "command -v script"]) ? "script" : "none")
+  return (found = has("sh", ["-c", "command -v script"]) ? "script" : "none");
 }
 
-const quote = (word: string) => `'${word.replace(/'/g, `'\\''`)}'`
+const quote = (word: string) => `'${word.replace(/'/g, `'\\''`)}'`;
 
 /** Start a shell on a tty of its own. */
 export function nodePty(options: PtyOptions & { home: string }): Pty {
-  const backing = ptyBacking()
-  if (backing === "none") throw new Error("This computer cannot open a terminal.")
-  const shell = options.shell ?? process.env.SHELL ?? "bash"
-  const size = [String(options.cols), String(options.rows)]
+  const backing = ptyBacking();
+  if (backing === "none") throw new Error("This computer cannot open a terminal.");
+  const shell = options.shell ?? process.env.SHELL ?? "bash";
+  const size = [String(options.cols), String(options.rows)];
   const [command, args] =
     backing === "python"
       ? ["python3", ["-c", HELPER, ...size, shell]]
       : ((() => {
-          const inner = `stty cols ${size[0]} rows ${size[1]} 2>/dev/null; exec ${quote(shell)}`
+          const inner = `stty cols ${size[0]} rows ${size[1]} 2>/dev/null; exec ${quote(shell)}`;
           return process.platform === "darwin"
             ? ["script", ["-q", "/dev/null", "sh", "-c", inner]]
-            : ["script", ["-qfc", inner, "/dev/null"]]
-        })() as [string, string[]])
+            : ["script", ["-qfc", inner, "/dev/null"]];
+        })() as [string, string[]]);
   const child = spawn(command as string, args as string[], {
     cwd: options.cwd ?? options.home,
     env: {
@@ -127,32 +127,32 @@ export function nodePty(options: PtyOptions & { home: string }): Pty {
       ...options.env,
     },
     stdio: ["pipe", "pipe", "ignore", "pipe"],
-  })
-  const control = child.stdio[3] as import("node:stream").Writable | null
-  for (const stream of [child.stdin, control]) stream?.on("error", () => {})
-  let ended = false
+  });
+  const control = child.stdio[3] as import("node:stream").Writable | null;
+  for (const stream of [child.stdin, control]) stream?.on("error", () => {});
+  let ended = false;
   return {
     write(bytes) {
-      if (!ended) child.stdin!.write(bytes)
+      if (!ended) child.stdin!.write(bytes);
     },
     resize(cols, rows) {
-      if (!ended && backing === "python") control?.write(`${cols} ${rows}\n`)
+      if (!ended && backing === "python") control?.write(`${cols} ${rows}\n`);
     },
     kill() {
-      if (!ended) child.kill("SIGHUP")
+      if (!ended) child.kill("SIGHUP");
     },
     onData(listener) {
-      child.stdout!.on("data", (chunk: Buffer) => listener(new Uint8Array(chunk)))
+      child.stdout!.on("data", (chunk: Buffer) => listener(new Uint8Array(chunk)));
     },
     onExit(listener) {
       const done = (code: number | null, signal: string | null) => {
-        if (ended) return
-        ended = true
-        listener({ code, signal })
-      }
+        if (ended) return;
+        ended = true;
+        listener({ code, signal });
+      };
       // `close` and not `exit`: what it printed last has been read by then.
-      child.on("close", done)
-      child.on("error", () => done(127, null))
+      child.on("close", done);
+      child.on("error", () => done(127, null));
     },
-  }
+  };
 }

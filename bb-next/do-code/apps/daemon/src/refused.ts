@@ -14,17 +14,17 @@
  * refusals in a row, over at least this long. Anything else in between (a connection that
  * opened, a server that was down, any other answer) starts the count again.
  */
-export const REFUSALS_TO_BELIEVE = 6
-export const REFUSED_FOR_MS = 10 * 60_000
+export const REFUSALS_TO_BELIEVE = 6;
+export const REFUSED_FOR_MS = 10 * 60_000;
 
-export type Refusals = { count: number; since: number | undefined }
+export type Refusals = { count: number; since: number | undefined };
 
-export const noRefusals = (): Refusals => ({ count: 0, since: undefined })
+export const noRefusals = (): Refusals => ({ count: 0, since: undefined });
 
 /** The count after one more try: `refused` when the upgrade was answered 401. */
 export function afterTry(before: Refusals, refused: boolean, now: number): Refusals {
-  if (!refused) return noRefusals()
-  return { count: before.count + 1, since: before.since ?? now }
+  if (!refused) return noRefusals();
+  return { count: before.count + 1, since: before.since ?? now };
 }
 
 /** Whether the refusals so far are to be believed: the computer was removed. */
@@ -33,5 +33,5 @@ export function believed(refusals: Refusals, now: number): boolean {
     refusals.since !== undefined &&
     refusals.count >= REFUSALS_TO_BELIEVE &&
     now - refusals.since >= REFUSED_FOR_MS
-  )
+  );
 }

@@ -1,21 +1,21 @@
-import type { TSchema } from "typebox"
-import { Value } from "typebox/value"
+import type { TSchema } from "typebox";
+import { Value } from "typebox/value";
 
-export type Accepted<T> = { ok: true; value: T } | { ok: false; message: string }
+export type Accepted<T> = { ok: true; value: T } | { ok: false; message: string };
 
 /** Whether a schema fills anything in: a `default` anywhere in it. Worked out once per schema. */
-const fills = new WeakMap<TSchema, boolean>()
+const fills = new WeakMap<TSchema, boolean>();
 function hasDefaults(schema: TSchema): boolean {
-  let known = fills.get(schema)
+  let known = fills.get(schema);
   if (known === undefined) {
     try {
-      known = JSON.stringify(schema).includes('"default"')
+      known = JSON.stringify(schema).includes('"default"');
     } catch {
-      known = true
+      known = true;
     }
-    fills.set(schema, known)
+    fills.set(schema, known);
   }
-  return known
+  return known;
 }
 
 /**
@@ -26,20 +26,20 @@ function hasDefaults(schema: TSchema): boolean {
  * whole thread's state is not copied to be checked against "anything".
  */
 export function accept<T = unknown>(schema: TSchema, value: unknown, own = false): Accepted<T> {
-  let candidate: unknown
-  if (own && !hasDefaults(schema)) candidate = value
+  let candidate: unknown;
+  if (own && !hasDefaults(schema)) candidate = value;
   else {
     try {
-      candidate = Value.Default(schema, Value.Clone(value))
+      candidate = Value.Default(schema, Value.Clone(value));
     } catch {
-      candidate = value
+      candidate = value;
     }
   }
-  if (Value.Check(schema, candidate)) return { ok: true, value: candidate as T }
-  const [first] = Value.Errors(schema, candidate)
-  if (first === undefined) return { ok: false, message: "Invalid value" }
-  const path = first.instancePath.replace(/^\//, "").replaceAll("/", ".")
-  return { ok: false, message: path === "" ? first.message : `${path}: ${first.message}` }
+  if (Value.Check(schema, candidate)) return { ok: true, value: candidate as T };
+  const [first] = Value.Errors(schema, candidate);
+  if (first === undefined) return { ok: false, message: "Invalid value" };
+  const path = first.instancePath.replace(/^\//, "").replaceAll("/", ".");
+  return { ok: false, message: path === "" ? first.message : `${path}: ${first.message}` };
 }
 
 /**
@@ -48,8 +48,8 @@ export function accept<T = unknown>(schema: TSchema, value: unknown, own = false
  */
 export function coerce(schema: TSchema, value: unknown): unknown {
   try {
-    return Value.Convert(schema, Value.Clone(value))
+    return Value.Convert(schema, Value.Clone(value));
   } catch {
-    return value
+    return value;
   }
 }

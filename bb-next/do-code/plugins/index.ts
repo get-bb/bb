@@ -1,30 +1,30 @@
-import type { PluginDefinition } from "@do-code/plugin"
-import { approvalsPlugin } from "./approvals/server.ts"
-import { askPlugin } from "./ask/server.ts"
-import { codingToolsPlugin } from "./coding-tools/server.ts"
-import { commandsPlugin } from "./commands/server.ts"
-import { connectorsPlugin } from "./connectors/server.ts"
-import { credentialsPlugin } from "./credentials/server.ts"
-import { gitPlugin } from "./git/server.ts"
-import { githubPlugin } from "./github/server.ts"
-import { historyPlugin } from "./history/server.ts"
-import { instructionsPlugin } from "./instructions/server.ts"
-import { keepGoingPlugin } from "./keep-going/server.ts"
-import { machinesPlugin } from "./machines/server.ts"
-import { daytonaMachinesPlugin } from "./machines-daytona/server.ts"
-import { mcpPlugin } from "./mcp/server.ts"
-import { memoryPlugin } from "./memory/server.ts"
-import { remotePlugin } from "./remote/server.ts"
-import { resourcesPlugin } from "./resources/server.ts"
-import { schedulesPlugin } from "./schedules/server.ts"
-import { secretsPlugin } from "./secrets/server.ts"
-import { skillsPlugin } from "./skills/server.ts"
-import { subthreadsPlugin } from "./subthreads/server.ts"
-import { modelAccessPlugin } from "./model-access/server.ts"
-import { plansPlugin } from "./plans/server.ts"
-import { pagesPlugin } from "./pages/server.ts"
-import { usagePlugin } from "./usage/server.ts"
-import { webSearchPlugin } from "./web-search/server.ts"
+import type { PluginDefinition } from "@do-code/plugin";
+import { approvalsPlugin } from "./approvals/server.ts";
+import { askPlugin } from "./ask/server.ts";
+import { codingToolsPlugin } from "./coding-tools/server.ts";
+import { commandsPlugin } from "./commands/server.ts";
+import { connectorsPlugin } from "./connectors/server.ts";
+import { credentialsPlugin } from "./credentials/server.ts";
+import { gitPlugin } from "./git/server.ts";
+import { githubPlugin } from "./github/server.ts";
+import { historyPlugin } from "./history/server.ts";
+import { instructionsPlugin } from "./instructions/server.ts";
+import { keepGoingPlugin } from "./keep-going/server.ts";
+import { machinesPlugin } from "./machines/server.ts";
+import { daytonaMachinesPlugin } from "./machines-daytona/server.ts";
+import { mcpPlugin } from "./mcp/server.ts";
+import { memoryPlugin } from "./memory/server.ts";
+import { remotePlugin } from "./remote/server.ts";
+import { resourcesPlugin } from "./resources/server.ts";
+import { schedulesPlugin } from "./schedules/server.ts";
+import { secretsPlugin } from "./secrets/server.ts";
+import { skillsPlugin } from "./skills/server.ts";
+import { subthreadsPlugin } from "./subthreads/server.ts";
+import { modelAccessPlugin } from "./model-access/server.ts";
+import { plansPlugin } from "./plans/server.ts";
+import { pagesPlugin } from "./pages/server.ts";
+import { usagePlugin } from "./usage/server.ts";
+import { webSearchPlugin } from "./web-search/server.ts";
 
 /**
  * The plugins compiled into a deployment, in the order they are loaded. The order matters and
@@ -71,4 +71,4 @@ export const builtinPlugins: readonly PluginDefinition[] = [
   remotePlugin,
   // Agents outside Do Code, signed in with OAuth to the MCP server the gateway serves at /mcp.
   mcpPlugin,
-]
+];

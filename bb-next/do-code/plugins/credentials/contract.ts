@@ -1,60 +1,60 @@
-import { contract, op, service, slot, Type } from "@do-code/plugin"
-import type { ConnectorTraits, MachineOwner } from "../machines/connector.ts"
-import type { Sealed } from "./crypto.ts"
-import type { Masker, Secret } from "./mask.ts"
+import { contract, op, service, slot, Type } from "@do-code/plugin";
+import type { ConnectorTraits, MachineOwner } from "../machines/connector.ts";
+import type { Sealed } from "./crypto.ts";
+import type { Masker, Secret } from "./mask.ts";
 
 /** When an item is on a sandbox: on every one its threads use, or only where its owner says. */
-export type Inject = "always" | "ask"
+export type Inject = "always" | "ask";
 /** Whose store: a person's own, or a workspace's, which its admins keep. */
-export type Scope = "personal" | "workspace"
+export type Scope = "personal" | "workspace";
 
 /** What a file item's content may be at most, in bytes of UTF-8. */
-export const MAX_FILE_BYTES = 256 * 1024
+export const MAX_FILE_BYTES = 256 * 1024;
 /** What an env item's value may be at most. */
-export const MAX_ENV_CHARS = 16 * 1024
-export const MAX_ITEMS = 100
-export const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/
+export const MAX_ENV_CHARS = 16 * 1024;
+export const MAX_ITEMS = 100;
+export const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 /** The daemon's own folder under a machine's home, which holds the token it is that machine by. */
-export const DAEMON_FOLDER = ".do-code"
+export const DAEMON_FOLDER = ".do-code";
 
 /** An item as every operation gives it: what it is called and when it is used. Never its value. */
 export type CredentialItem = {
-  id: string
-  kind: "env" | "file"
+  id: string;
+  kind: "env" | "file";
   /** An env item's variable. */
-  name?: string
+  name?: string;
   /** A file item's place, as `~/…`. */
-  path?: string
+  path?: string;
   /** A file item's mode, as a number: 0o600 unless it was given. */
-  mode?: number
-  label?: string
-  inject: Inject
-  createdAt: number
-  updatedAt: number
+  mode?: number;
+  label?: string;
+  inject: Inject;
+  createdAt: number;
+  updatedAt: number;
   /** The id of the person who put it there. */
-  createdBy: string
-}
+  createdBy: string;
+};
 
 /** An item as it is kept: what is listed, and its value sealed. */
-export type StoredItem = CredentialItem & Sealed
+export type StoredItem = CredentialItem & Sealed;
 
 /** A store as it is kept. There is no value in it that can be read without the deployment's key. */
-export type StoredCredentials = { salt: string; items: StoredItem[] }
+export type StoredCredentials = { salt: string; items: StoredItem[] };
 
 /** What a request to use items carries in `data`: the items asked about, by name. */
 export type CredentialsRequestData = {
-  machine: string
-  items: { id: string; kind: "env" | "file"; name: string; label?: string; scope: Scope }[]
-}
+  machine: string;
+  items: { id: string; kind: "env" | "file"; name: string; label?: string; scope: Scope }[];
+};
 
 /** What goes onto a sandbox for one thread. The values are here: this never leaves the server. */
 export type Given = {
-  env: Record<string, string>
-  files: { path: string; content: string; mode: number }[]
-}
+  env: Record<string, string>;
+  files: { path: string; content: string; mode: number }[];
+};
 
 /** The machine a thread is about to use, as whatever gives credentials is told of it. */
-export type GivenTo = { id: string; name: string; traits: ConnectorTraits; owner: MachineOwner }
+export type GivenTo = { id: string; name: string; traits: ConnectorTraits; owner: MachineOwner };
 
 /**
  * Something other than the store that has credentials for a thread: a plugin that holds a
@@ -63,18 +63,18 @@ export type GivenTo = { id: string; name: string; traits: ConnectorTraits; owner
  * its environment where both set the same name.
  */
 export type CredentialSource = {
-  id: string
+  id: string;
   /** What goes onto this machine for the thread this is asked in. */
-  give(machine: GivenTo): Promise<Given>
+  give(machine: GivenTo): Promise<Given>;
   /** Every value of its that the thread could come to hold, to be masked wherever it is read. */
-  secrets(): Promise<Secret[]>
-}
+  secrets(): Promise<Secret[]>;
+};
 
-const workspaceId = Type.Optional(Type.String())
-const ScopeShape = Type.Union([Type.Literal("personal"), Type.Literal("workspace")])
-const InjectShape = Type.Union([Type.Literal("always"), Type.Literal("ask")])
-const ItemShape = Type.Unsafe<CredentialItem>(Type.Any())
-const Listed = Type.Object({ items: Type.Array(ItemShape) })
+const workspaceId = Type.Optional(Type.String());
+const ScopeShape = Type.Union([Type.Literal("personal"), Type.Literal("workspace")]);
+const InjectShape = Type.Union([Type.Literal("always"), Type.Literal("ask")]);
+const ItemShape = Type.Unsafe<CredentialItem>(Type.Any());
+const Listed = Type.Object({ items: Type.Array(ItemShape) });
 
 /**
  * A path a file item may have, as `~/…`, or null. Only a place under the home directory is
@@ -82,11 +82,11 @@ const Listed = Type.Object({ items: Type.Array(ItemShape) })
  * The daemon's own folder is refused, since a file there could make the machine someone else's.
  */
 export function homePath(path: string): string | null {
-  if (path.includes("\0") || path.length > 1024 || !path.startsWith("~/")) return null
-  const parts = path.slice(2).split("/")
-  if (parts.some((part) => part === "" || part === "." || part === "..")) return null
-  if (parts[0]!.toLowerCase() === DAEMON_FOLDER) return null
-  return `~/${parts.join("/")}`
+  if (path.includes("\0") || path.length > 1024 || !path.startsWith("~/")) return null;
+  const parts = path.slice(2).split("/");
+  if (parts.some((part) => part === "" || part === "." || part === "..")) return null;
+  if (parts[0]!.toLowerCase() === DAEMON_FOLDER) return null;
+  return `~/${parts.join("/")}`;
 }
 
 export const credentials = contract("credentials", {
@@ -207,10 +207,10 @@ export const credentials = contract("credentials", {
    */
   forThread: service<
     (machine: {
-      id: string
-      name: string
-      traits: ConnectorTraits
-      owner: MachineOwner
+      id: string;
+      name: string;
+      traits: ConnectorTraits;
+      owner: MachineOwner;
     }) => Promise<Given>
   >({ description: "The stored credentials a thread may use on a machine" }),
   /** What other plugins add to `forThread` and to `mask`: one entry per plugin that has any. */
@@ -222,4 +222,4 @@ export const credentials = contract("credentials", {
   mask: service<(threadId?: string) => Promise<Masker>>({
     description: "Replaces stored values in text with their names",
   }),
-})
+});

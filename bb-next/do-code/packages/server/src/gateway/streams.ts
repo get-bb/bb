@@ -1,8 +1,8 @@
-import type { Caller } from "@do-code/plugin"
-import { readSse } from "@do-code/protocol"
-import { threadAccess } from "../app/teams.ts"
-import { CALLER_HEADER, encodeCaller } from "../caller.ts"
-import type { Platform } from "../platform.ts"
+import type { Caller } from "@do-code/plugin";
+import { readSse } from "@do-code/protocol";
+import { threadAccess } from "../app/teams.ts";
+import { CALLER_HEADER, encodeCaller } from "../caller.ts";
+import type { Platform } from "../platform.ts";
 
 /**
  * Losing access ends what is already open. A thread's actor holds the streams people have of it
@@ -17,26 +17,26 @@ export type StreamScope =
   /** These threads: who reads them changed. */
   | { threadIds: readonly string[] }
   /** Every thread of a workspace, for one person: what they are in it changed. */
-  | { workspaceId: string; userId: string }
+  | { workspaceId: string; userId: string };
 
-type StreamRow = { thread_id: string; user_id: string }
+type StreamRow = { thread_id: string; user_id: string };
 
 /** How many ids one question names. */
-const CHUNK = 50
+const CHUNK = 50;
 
 export async function endStreams(platform: Platform, scope: StreamScope): Promise<void> {
-  const { db } = platform
-  const rows: StreamRow[] = []
+  const { db } = platform;
+  const rows: StreamRow[] = [];
   if ("threadIds" in scope) {
     for (let at = 0; at < scope.threadIds.length; at += CHUNK) {
-      const ids = scope.threadIds.slice(at, at + CHUNK)
+      const ids = scope.threadIds.slice(at, at + CHUNK);
       rows.push(
         ...(await db.all<StreamRow>(
           `SELECT thread_id, user_id FROM docode_thread_streams
             WHERE thread_id IN (${ids.map(() => "?").join(", ")})`,
           ...ids,
         )),
-      )
+      );
     }
   } else {
     rows.push(
@@ -47,12 +47,12 @@ export async function endStreams(platform: Platform, scope: StreamScope): Promis
         scope.userId,
         scope.workspaceId,
       )),
-    )
+    );
   }
-  const drop = new Map<string, string[]>()
+  const drop = new Map<string, string[]>();
   for (const row of rows) {
-    if ((await threadAccess(db, row.user_id, row.thread_id)) !== undefined) continue
-    drop.set(row.thread_id, [...(drop.get(row.thread_id) ?? []), row.user_id])
+    if ((await threadAccess(db, row.user_id, row.thread_id)) !== undefined) continue;
+    drop.set(row.thread_id, [...(drop.get(row.thread_id) ?? []), row.user_id]);
   }
   await Promise.all(
     [...drop].map(async ([threadId, userIds]) => {
@@ -63,24 +63,24 @@ export async function endStreams(platform: Platform, scope: StreamScope): Promis
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ drop: userIds }),
           }),
-        )
-        const { ended } = (await response.json()) as { ended?: number }
-        if (!response.ok) throw new Error(`/cut answered ${response.status}`)
+        );
+        const { ended } = (await response.json()) as { ended?: number };
+        if (!response.ok) throw new Error(`/cut answered ${response.status}`);
         // Rows nothing answered to were left by an actor that is gone: the thread takes out
         // its own as its streams end.
-        if (ended !== 0) return
+        if (ended !== 0) return;
         for (const userId of userIds) {
           await db.run(
             "DELETE FROM docode_thread_streams WHERE thread_id = ? AND user_id = ?",
             threadId,
             userId,
-          )
+          );
         }
       } catch (error) {
-        platform.onReport?.(error)
+        platform.onReport?.(error);
       }
     }),
-  )
+  );
 }
 
 /** A thread and every thread under it, however deep. */
@@ -93,11 +93,11 @@ export async function threadAndBelow(platform: Platform, threadId: string): Prom
      )
      SELECT id FROM below`,
     threadId,
-  )
-  return [threadId, ...rows.map((row) => row.id).filter((id) => id !== threadId)]
+  );
+  return [threadId, ...rows.map((row) => row.id).filter((id) => id !== threadId)];
 }
 
-const LEASH_RETRY_MS = 1000
+const LEASH_RETRY_MS = 1000;
 
 /**
  * Resolves once the person may no longer read the thread, for a stream the gateway feeds itself.
@@ -111,40 +111,41 @@ export async function accessEnded(
   threadId: string,
   signal: AbortSignal,
 ): Promise<void> {
-  const never = new Promise<void>(() => {})
-  const userId = caller.user
-  if (userId === null) return never
+  const never = new Promise<void>(() => {});
+  const userId = caller.user;
+  if (userId === null) return never;
   while (!signal.aborted) {
-    let cut = false
+    let cut = false;
     try {
       const response = await platform.threads.get(threadId).fetch(
         new Request("http://thread/leash", {
           headers: { [CALLER_HEADER]: encodeCaller(caller) },
           signal,
         }),
-      )
+      );
       // Asked once the leash is held: a change before this is seen here, one after ends it.
       if ((await threadAccess(platform.db, userId, threadId)) === undefined) {
-        await response.body?.cancel().catch(() => undefined)
-        return
+        await response.body?.cancel().catch(() => undefined);
+        return;
       }
       if (response.ok && response.body !== null) {
         // Piped under the signal, so that letting go of the stream lets go of the leash too,
         // whether or not the runtime ends a response when its request is aborted.
         const body = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>(), {
           signal,
-        })
+        });
         for await (const event of readSse<{ type?: string }>(body)) {
-          if (event.type === "closed") cut = true
+          if (event.type === "closed") cut = true;
         }
       }
     } catch {
       // Aborted, or the actor could not be reached: asked again below.
     }
-    if (cut) return
-    if (signal.aborted) break
-    await new Promise((resolve) => setTimeout(resolve, LEASH_RETRY_MS))
-    if (!signal.aborted && (await threadAccess(platform.db, userId, threadId)) === undefined) return
+    if (cut) return;
+    if (signal.aborted) break;
+    await new Promise((resolve) => setTimeout(resolve, LEASH_RETRY_MS));
+    if (!signal.aborted && (await threadAccess(platform.db, userId, threadId)) === undefined)
+      return;
   }
-  return never
+  return never;
 }

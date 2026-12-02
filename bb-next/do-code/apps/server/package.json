@@ -18,12 +18,12 @@
     "ws": "8.23.1"
   },
   "devDependencies": {
-    "@types/node": "catalog:backend",
-    "@types/ws": "8.18.2",
-    "typescript": "catalog:backend",
-    "vitest": "catalog:backend",
     "@earendil-works/chord": "catalog:backend",
     "@earendil-works/pi-durable": "catalog:backend",
-    "playwright-core": "1.65.1"
+    "@types/node": "catalog:backend",
+    "@types/ws": "8.18.2",
+    "playwright-core": "1.65.1",
+    "typescript": "catalog:backend",
+    "vitest": "catalog:backend"
   }
 }

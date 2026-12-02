@@ -1,36 +1,36 @@
-import type { Caller } from "@do-code/plugin"
+import type { Caller } from "@do-code/plugin";
 
 /**
  * Who a request is from, as it travels from the gateway to an actor. An actor trusts its
  * gateway, which has checked the session and the app database, so this is only ever what the
  * gateway wrote: a client cannot set it.
  */
-export type WireCaller = Caller
+export type WireCaller = Caller;
 
 /** Header in which the gateway tells an actor who a request is from. */
-export const CALLER_HEADER = "x-docode-caller"
+export const CALLER_HEADER = "x-docode-caller";
 /** Header in which the gateway tells an actor the address the app was reached at. */
-export const APP_ORIGIN_HEADER = "x-docode-origin"
+export const APP_ORIGIN_HEADER = "x-docode-origin";
 
 /** Header values are ASCII, and a name is not. */
 export const encodeCaller = (caller: WireCaller): string =>
-  encodeURIComponent(JSON.stringify(caller))
+  encodeURIComponent(JSON.stringify(caller));
 
-const ROLES = ["owner", "admin", "member", "system"]
-const DOORS = ["app", "cli", "agent", "http", "webhook", "system"]
+const ROLES = ["owner", "admin", "member", "system"];
+const DOORS = ["app", "cli", "agent", "http", "webhook", "system"];
 
 /** The caller of a request, or undefined when the gateway named none or it cannot be read. */
 export function readCaller(request: Request): WireCaller | undefined {
-  const value = request.headers.get(CALLER_HEADER)
-  if (value === null) return undefined
+  const value = request.headers.get(CALLER_HEADER);
+  if (value === null) return undefined;
   try {
-    const parsed = JSON.parse(decodeURIComponent(value)) as Partial<WireCaller> | null
-    if (parsed === null || typeof parsed !== "object") return undefined
+    const parsed = JSON.parse(decodeURIComponent(value)) as Partial<WireCaller> | null;
+    if (parsed === null || typeof parsed !== "object") return undefined;
     if (!ROLES.includes(parsed.role as string) || !DOORS.includes(parsed.door as string)) {
-      return undefined
+      return undefined;
     }
-    const text = (field: unknown) => (typeof field === "string" && field !== "" ? field : null)
-    const token = parsed.token
+    const text = (field: unknown) => (typeof field === "string" && field !== "" ? field : null);
+    const token = parsed.token;
     return {
       // An API token stays with the call wherever it is carried, so a write it sets off in an
       // actor is still known to have come through it.
@@ -50,26 +50,26 @@ export function readCaller(request: Request): WireCaller | undefined {
       via: Array.isArray(parsed.via)
         ? parsed.via.filter((id): id is string => typeof id === "string")
         : [],
-    }
+    };
   } catch {
-    return undefined
+    return undefined;
   }
 }
 
-export type Sender = { id: string; name: string }
+export type Sender = { id: string; name: string };
 
 const escapeAttribute = (value: string) =>
   value
     .replaceAll("&", "&amp;")
     .replaceAll('"', "&quot;")
     .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
+    .replaceAll(">", "&gt;");
 const unescapeAttribute = (value: string) =>
   value
     .replaceAll("&quot;", '"')
     .replaceAll("&lt;", "<")
     .replaceAll("&gt;", ">")
-    .replaceAll("&amp;", "&")
+    .replaceAll("&amp;", "&");
 
 /**
  * The note that travels with a sent message, for the model: when it was sent and, where the
@@ -80,17 +80,17 @@ export function sentMeta(sentAt: string, from: Sender | undefined): string {
   const who =
     from === undefined
       ? ""
-      : ` from="${escapeAttribute(from.name.replace(/\s+/g, " ").trim().slice(0, 80))}" from_id="${escapeAttribute(from.id)}"`
-  return `<meta sent_at="${escapeAttribute(sentAt)}"${who}/>`
+      : ` from="${escapeAttribute(from.name.replace(/\s+/g, " ").trim().slice(0, 80))}" from_id="${escapeAttribute(from.id)}"`;
+  return `<meta sent_at="${escapeAttribute(sentAt)}"${who}/>`;
 }
 
 /** Who sent a message, read back out of the note that travelled with it. */
 export function senderOf(meta: string): Sender | undefined {
-  if (!meta.startsWith("<meta sent_at=")) return undefined
-  const id = / from_id="([^"]*)"/.exec(meta)?.[1]
-  const name = / from="([^"]*)"/.exec(meta)?.[1]
-  if (id === undefined || name === undefined) return undefined
-  return { id: unescapeAttribute(id), name: unescapeAttribute(name) }
+  if (!meta.startsWith("<meta sent_at=")) return undefined;
+  const id = / from_id="([^"]*)"/.exec(meta)?.[1];
+  const name = / from="([^"]*)"/.exec(meta)?.[1];
+  if (id === undefined || name === undefined) return undefined;
+  return { id: unescapeAttribute(id), name: unescapeAttribute(name) };
 }
 
 /**
@@ -98,15 +98,15 @@ export function senderOf(meta: string): Sender | undefined {
  * from, and what to make of it.
  */
 export function threadMeta(from: Sender, note: string): string {
-  return `<meta kind="thread" from="${escapeAttribute(from.name)}" from_thread="${escapeAttribute(from.id)}">${note}</meta>`
+  return `<meta kind="thread" from="${escapeAttribute(from.name)}" from_thread="${escapeAttribute(from.id)}">${note}</meta>`;
 }
 
 /** Which thread sent a message, read back out of the note that travelled with it. */
 export function threadSenderOf(meta: string): Sender | undefined {
-  if (!meta.startsWith('<meta kind="thread" from="')) return undefined
-  const head = meta.slice(0, meta.indexOf(">"))
-  const id = / from_thread="([^"]*)"/.exec(head)?.[1]
-  const name = / from="([^"]*)"/.exec(head)?.[1]
-  if (id === undefined || name === undefined) return undefined
-  return { id: unescapeAttribute(id), name: unescapeAttribute(name) }
+  if (!meta.startsWith('<meta kind="thread" from="')) return undefined;
+  const head = meta.slice(0, meta.indexOf(">"));
+  const id = / from_thread="([^"]*)"/.exec(head)?.[1];
+  const name = / from="([^"]*)"/.exec(head)?.[1];
+  if (id === undefined || name === undefined) return undefined;
+  return { id: unescapeAttribute(id), name: unescapeAttribute(name) };
 }

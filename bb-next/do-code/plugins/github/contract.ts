@@ -1,85 +1,85 @@
-import { contract, op, Type } from "@do-code/plugin"
-import type { Resource } from "@do-code/protocol"
+import { contract, op, Type } from "@do-code/plugin";
+import type { Resource } from "@do-code/protocol";
 
 /** A person's connection to GitHub as every operation gives it. Never the token. */
 export type GithubConnection = {
-  connected: boolean
-  login?: string
-  name?: string
-  avatarUrl?: string
+  connected: boolean;
+  login?: string;
+  name?: string;
+  avatarUrl?: string;
   /** What the token may do, where GitHub says: a classic token's or an OAuth token's scopes. */
-  scopes?: string[]
+  scopes?: string[];
   /** When the token stops working, where GitHub says. */
-  expiresAt?: number
-  connectedAt?: number
+  expiresAt?: number;
+  connectedAt?: number;
   /**
    * Whether this server can connect by a code typed in at GitHub (`startConnect`), which
    * needs an OAuth app's client id. Where it is false, a token is the only way in.
    */
-  deviceFlow?: boolean
-}
+  deviceFlow?: boolean;
+};
 
 /** What a `pull-request` resource carries so it can be read again. */
 export type PullRequestData = {
-  host: string
-  owner: string
-  repo: string
-  number: number
-  url: string
+  host: string;
+  owner: string;
+  repo: string;
+  number: number;
+  url: string;
   /** Who put it on the thread's list: a person who linked it, else the agent's tools. */
-  linkedBy?: "user" | "agent"
-}
+  linkedBy?: "user" | "agent";
+};
 
 /** What was last read of a pull request. Times are milliseconds since the epoch. */
 export type PullRequestState = {
-  title: string
-  state: "open" | "closed" | "merged"
-  draft: boolean
-  mergeable: "mergeable" | "conflicting" | "unknown"
-  review: "approved" | "changes_requested" | "review_required" | null
+  title: string;
+  state: "open" | "closed" | "merged";
+  draft: boolean;
+  mergeable: "mergeable" | "conflicting" | "unknown";
+  review: "approved" | "changes_requested" | "review_required" | null;
   /** The head commit's commit statuses and check runs, counted together. */
   checks: {
-    state: "passing" | "failing" | "pending" | "none"
-    passing: number
-    failing: number
-    pending: number
-  }
-  head: string
-  base: string
-  headSha: string
-  author: string | null
-  updatedAt: number
-  mergedAt: number | null
-  closedAt: number | null
+    state: "passing" | "failing" | "pending" | "none";
+    passing: number;
+    failing: number;
+    pending: number;
+  };
+  head: string;
+  base: string;
+  headSha: string;
+  author: string | null;
+  updatedAt: number;
+  mergedAt: number | null;
+  closedAt: number | null;
   /** When it was last read. */
-  syncedAt: number
-}
+  syncedAt: number;
+};
 
 /** One of the caller's own pull requests, as the new thread page lists it. */
 export type MyPullRequest = {
-  owner: string
-  repo: string
-  number: number
-  title: string
-  state: "open" | "draft" | "merged" | "closed"
-  url: string
+  owner: string;
+  repo: string;
+  number: number;
+  title: string;
+  state: "open" | "draft" | "merged" | "closed";
+  url: string;
   /** Milliseconds since the epoch. */
-  updatedAt: number
-  mergedAt: number | null
-}
+  updatedAt: number;
+  mergedAt: number | null;
+};
 
 /** A page of the caller's pull requests, newest change first. */
 export type MyPullRequests = {
-  connected: boolean
-  items: MyPullRequest[]
+  connected: boolean;
+  items: MyPullRequest[];
   /** The page to ask for next; null at the end. */
-  nextPage: number | null
+  nextPage: number | null;
   /** How many of them were merged from `mergedSince` on, where it was asked. */
-  mergedSinceCount?: number
-}
+  mergedSinceCount?: number;
+};
 
-const ConnectionShape = Type.Unsafe<GithubConnection>(Type.Any())
-const OnWork = { threadId: Type.String(), resourceId: Type.Optional(Type.String()) }
+const ConnectionShape = Type.Unsafe<GithubConnection>(Type.Any());
+const OnWork = { threadId: Type.String(), resourceId: Type.Optional(Type.String()) };
 const Opened = Type.Object({
   resourceId: Type.String(),
   url: Type.String(),
@@ -87,7 +87,7 @@ const Opened = Type.Object({
   /** False when the branch already had an open pull request, which is the one tracked. */
   created: Type.Boolean(),
   message: Type.String(),
-})
+});
 
 export const github = contract("github", {
   connection: op({
@@ -251,4 +251,4 @@ export const github = contract("github", {
     description: "Read a thread's open pull requests again",
     doors: { http: { method: "POST", path: "/github/:threadId/refresh" } },
   }),
-})
+});

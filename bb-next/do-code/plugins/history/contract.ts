@@ -1,9 +1,9 @@
-import { contract, op, type Static, Type } from "@do-code/plugin"
+import { contract, op, type Static, Type } from "@do-code/plugin";
 
 /** How many threads one search asks. The most recently updated ones; the rest are not looked at. */
-export const THREADS_SEARCHED = 30
-export const DEFAULT_HITS = 20
-export const MAX_HITS = 50
+export const THREADS_SEARCHED = 30;
+export const DEFAULT_HITS = 20;
+export const MAX_HITS = 50;
 
 /** One message that matched, and where it is. */
 export const HitShape = Type.Object({
@@ -17,8 +17,8 @@ export const HitShape = Type.Object({
   snippet: Type.String(),
   /** How many of the query's words the message has. */
   matched: Type.Number(),
-})
-export type Hit = Static<typeof HitShape>
+});
+export type Hit = Static<typeof HitShape>;
 
 const result = {
   hits: Type.Array(HitShape),
@@ -26,10 +26,10 @@ const result = {
   complete: Type.Boolean(),
   /** True when no message had every word, and these are the ones with the most of them. */
   partial: Type.Boolean(),
-}
+};
 
-export const ThreadSearchShape = Type.Object(result)
-export type ThreadSearch = Static<typeof ThreadSearchShape>
+export const ThreadSearchShape = Type.Object(result);
+export type ThreadSearch = Static<typeof ThreadSearchShape>;
 
 export const SearchShape = Type.Object({
   ...result,
@@ -37,12 +37,12 @@ export const SearchShape = Type.Object({
   searched: Type.Number(),
   /** How many threads the caller may see that were not asked: the less recently updated ones. */
   skipped: Type.Number(),
-})
-export type Search = Static<typeof SearchShape>
+});
+export type Search = Static<typeof SearchShape>;
 
-const query = Type.String({ description: 'Words to find. Quote a "whole phrase".' })
+const query = Type.String({ description: 'Words to find. Quote a "whole phrase".' });
 // A query string can only say a number as text; the host turns it back into one for a GET.
-const limit = Type.Optional(Type.Number({ minimum: 1, maximum: MAX_HITS }))
+const limit = Type.Optional(Type.Number({ minimum: 1, maximum: MAX_HITS }));
 
 export const history = contract("history", {
   search: op({
@@ -59,4 +59,4 @@ export const history = contract("history", {
     description: "Search what was said in one thread",
     doors: { http: { method: "GET", path: "/history/:threadId/search" } },
   }),
-})
+});

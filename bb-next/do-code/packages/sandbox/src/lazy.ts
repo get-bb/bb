@@ -1,9 +1,9 @@
-import type { Sandbox } from "./index.ts"
+import type { Sandbox } from "./index.ts";
 
 export type LazySandboxOptions = Pick<Sandbox, "id" | "home" | "capabilities" | "destroy"> & {
   /** Start or attach to the real sandbox. Called on first use; a failure is retried on the next. */
-  readonly acquire: () => Promise<Sandbox>
-}
+  readonly acquire: () => Promise<Sandbox>;
+};
 
 /**
  * A sandbox that costs nothing until something runs in it. An agent's environment is built for
@@ -11,34 +11,34 @@ export type LazySandboxOptions = Pick<Sandbox, "id" | "home" | "capabilities" | 
  * from being started just to describe it.
  */
 export function lazySandbox(options: LazySandboxOptions): Sandbox & { readonly started: boolean } {
-  let acquired: Promise<Sandbox> | undefined
-  let started = false
+  let acquired: Promise<Sandbox> | undefined;
+  let started = false;
   const real = () => {
     acquired ??= options.acquire().then(
       (sandbox) => {
-        started = true
-        return sandbox
+        started = true;
+        return sandbox;
       },
       (error) => {
-        acquired = undefined
-        throw error
+        acquired = undefined;
+        throw error;
       },
-    )
-    return acquired
-  }
+    );
+    return acquired;
+  };
   return {
     id: options.id,
     home: options.home,
     capabilities: options.capabilities,
     get started() {
-      return started
+      return started;
     },
     // Deleting does not start anything: the machine may exist from an earlier process.
     ...(options.destroy === undefined ? {} : { destroy: options.destroy }),
     exec: async (command, execOptions) => (await real()).exec(command, execOptions),
     // Nothing was written if nothing was ever started.
     flush: async () => {
-      if (acquired !== undefined) await (await acquired).flush()
+      if (acquired !== undefined) await (await acquired).flush();
     },
     fs: {
       stat: async (path) => (await real()).fs.stat(path),
@@ -50,5 +50,5 @@ export function lazySandbox(options: LazySandboxOptions): Sandbox & { readonly s
       rename: async (from, to) => (await real()).fs.rename(from, to),
       realpath: async (path) => (await real()).fs.realpath(path),
     },
-  }
+  };
 }

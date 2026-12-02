@@ -1,7 +1,7 @@
-import { contract, event, op, slot, Type } from "@do-code/plugin"
-import type { ApprovalDecision, ApprovalRule } from "@do-code/protocol"
+import { contract, event, op, slot, Type } from "@do-code/plugin";
+import type { ApprovalDecision, ApprovalRule } from "@do-code/protocol";
 
-export type { ApprovalDecision, ApprovalRule }
+export type { ApprovalDecision, ApprovalRule };
 
 /**
  * Something the agent can do that a rule can be set for, and the tools it is made of. A rule is
@@ -10,86 +10,86 @@ export type { ApprovalDecision, ApprovalRule }
  */
 export type Ability = {
   /** The subject's id, `tool:<name>`. */
-  id: string
+  id: string;
   /** What it lets the agent do, in a few words, such as "Run commands". */
-  label: string
+  label: string;
   /** What else the rule reaches, when that is not obvious from the label. */
-  description: string
-  tools: string[]
+  description: string;
+  tools: string[];
   /** The actions of those tools it covers, by the call's `action` argument. Absent: all of them. */
-  actions?: string[]
+  actions?: string[];
   /** Which of those calls it covers, where the action alone does not say. Absent: all of them. */
-  when?(args: Record<string, unknown>): boolean
+  when?(args: Record<string, unknown>): boolean;
   /**
    * The rule until someone sets one. `ask` is for what spends money or gives the agent more reach
    * than it had; everything else is allowed until someone says otherwise.
    */
-  default: ApprovalRule
-}
+  default: ApprovalRule;
+};
 
 /** Something a rule can be set for: an ability, or one of the workspace's machines. */
 export type Subject = {
   /** `tool:<name>` or `machine:<name>`. */
-  id: string
-  label: string
-  description?: string
-  kind: "tool" | "machine"
+  id: string;
+  label: string;
+  description?: string;
+  kind: "tool" | "machine";
   /** The rule it answers to with none set. */
-  default: ApprovalRule
-}
+  default: ApprovalRule;
+};
 
 /** Whose rules: the workspace's, or a person's own for the threads they own. */
-export type RulesScope = "workspace" | "personal"
+export type RulesScope = "workspace" | "personal";
 
 export type RulesState = {
-  scope: RulesScope
+  scope: RulesScope;
   /**
    * The rules that hold and are not "allow", by subject id. Everything else is allowed. A
    * person's own rules are only the ones they set: what they have not set, they leave to the
    * workspace.
    */
-  rules: Record<string, ApprovalRule>
+  rules: Record<string, ApprovalRule>;
   /** The subjects whose workspace rule is decided there: a person's own rule for one is ignored. */
-  locked: string[]
-  subjects: Subject[]
-}
+  locked: string[];
+  subjects: Subject[];
+};
 
 /** One tool as a thread's agent has it, and the rule it answers to. */
 export type ListedTool = {
-  name: string
-  description: string
+  name: string;
+  description: string;
   /** The subject a rule is set for to govern this tool, such as `tool:bash`. */
-  ability: string
+  ability: string;
   /** Every subject the whole tool answers to: `bash` answers to `tool:files` as well. */
-  abilities: string[]
-  workspaceRule: ApprovalRule
+  abilities: string[];
+  workspaceRule: ApprovalRule;
   /** The person's own rule, where they set one. It is ignored where the workspace's is locked. */
-  personalRule: ApprovalRule | null
+  personalRule: ApprovalRule | null;
   /** What holds: the stricter of the two, then the thread's modes where a thread was named. */
-  effective: ApprovalRule
-  locked: boolean
-}
+  effective: ApprovalRule;
+  locked: boolean;
+};
 
 export type ToolSource = {
-  kind: "builtin" | "plugin" | "connector"
-  id: string
-  name: string
-}
+  kind: "builtin" | "plugin" | "connector";
+  id: string;
+  name: string;
+};
 
 export type ToolsList = {
   /** The thread the tools were read from: the one named, or the caller's latest. Null: none. */
-  threadId: string | null
-  groups: { source: ToolSource; tools: ListedTool[] }[]
-}
+  threadId: string | null;
+  groups: { source: ToolSource; tools: ListedTool[] }[];
+};
 
 const Rule = Type.Union([
   Type.Literal("allow"),
   Type.Literal("ask"),
   Type.Literal("deny"),
   Type.Literal("off"),
-])
-const Scope = Type.Optional(Type.Union([Type.Literal("workspace"), Type.Literal("personal")]))
-const State = Type.Unsafe<RulesState>(Type.Any())
+]);
+const Scope = Type.Optional(Type.Union([Type.Literal("workspace"), Type.Literal("personal")]));
+const State = Type.Unsafe<RulesState>(Type.Any());
 
 export const approvals = contract("approvals", {
   rules: op({
@@ -145,7 +145,7 @@ export const approvals = contract("approvals", {
     description: "Something the agent can do, to set a rule for",
   }),
   changed: event(Type.Object({ workspaceId: Type.String() })),
-})
+});
 
 export const tools = contract("tools", {
   list: op({
@@ -166,4 +166,4 @@ export const tools = contract("tools", {
     description: "Every tool a thread's agent has, with the rules and modes that hold in it",
     doors: { http: { method: "GET", path: "/threads/:threadId/tools" } },
   }),
-})
+});

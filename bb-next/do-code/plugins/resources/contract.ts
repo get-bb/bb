@@ -1,11 +1,11 @@
-import { contract, event, op, slot, Type } from "@do-code/plugin"
-import type { Json, Resource } from "@do-code/protocol"
+import { contract, event, op, slot, Type } from "@do-code/plugin";
+import type { Json, Resource } from "@do-code/protocol";
 
-const ResourceShape = Type.Unsafe<Resource>(Type.Any())
-const JsonShape = Type.Unsafe<Json>(Type.Any())
+const ResourceShape = Type.Unsafe<Resource>(Type.Any());
+const JsonShape = Type.Unsafe<Json>(Type.Any());
 
 /** What a kind's code is told about the resource it is asked about. */
-export type ResourceContext = { threadId: string }
+export type ResourceContext = { threadId: string };
 
 /**
  * A kind of resource. It says four things: how a resource of the kind is told apart from
@@ -13,21 +13,21 @@ export type ResourceContext = { threadId: string }
  * thread made when the thread is archived. How it is shown is the app's, from what is here.
  */
 export type ResourceKind = {
-  kind: string
+  kind: string;
   /** What one of these is called, for a heading: "Git worktree". */
-  label: string
+  label: string;
   /**
    * What its kind last learned about it: ahead and behind, running or ended. Called when the
    * list is refreshed. Undefined leaves what was there.
    */
-  derive?(resource: Resource, context: ResourceContext): Promise<Json | undefined>
+  derive?(resource: Resource, context: ResourceContext): Promise<Json | undefined>;
   /** What can be done to it, by a person in the info sidebar or by the agent. */
-  actions?: readonly { id: string; label: string; confirm?: string }[]
+  actions?: readonly { id: string; label: string; confirm?: string }[];
   /** Do one of `actions`. May resolve with a line to show for it. */
-  act?(resource: Resource, action: string, context: ResourceContext): Promise<string | void>
+  act?(resource: Resource, action: string, context: ResourceContext): Promise<string | void>;
   /** Undo a resource this thread made, when the thread is archived and a person said to. */
-  cleanup?(resource: Resource, context: ResourceContext): Promise<void>
-}
+  cleanup?(resource: Resource, context: ResourceContext): Promise<void>;
+};
 
 export const resources = contract("resources", {
   list: op({
@@ -132,4 +132,4 @@ export const resources = contract("resources", {
   }),
   kind: slot<ResourceKind>({ key: "kind", description: "A kind of resource" }),
   changed: event(Type.Object({ threadId: Type.String() })),
-})
+});

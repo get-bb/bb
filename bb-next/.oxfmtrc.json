@@ -1,12 +1,5 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
   "printWidth": 100,
-  "ignorePatterns": [
-    "**/*.md",
-    "pnpm-lock.yaml",
-    "node_modules/",
-    "dist/",
-    "apps/*/api.json",
-    "do-code/"
-  ]
+  "ignorePatterns": ["**/*.md", "pnpm-lock.yaml", "node_modules/", "dist/", "apps/*/api.json"]
 }

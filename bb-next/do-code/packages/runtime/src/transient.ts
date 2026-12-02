@@ -6,6 +6,6 @@
  * arrives as its sentence alone.
  */
 export function isTransientError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error)
-  return /did not answer within|was not answered within/i.test(message)
+  const message = error instanceof Error ? error.message : String(error);
+  return /did not answer within|was not answered within/i.test(message);
 }

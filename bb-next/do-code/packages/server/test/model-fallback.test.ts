@@ -3,17 +3,17 @@
 // stream; pi-ai 1.2.0 failed such a reply ("unsupported mid-output model fallback"), which is
 // what `patches/@earendil-works__pi-ai@1.3.0.patch` changes. The stream here is the wire shape
 // the API documents, served by a `fetch` of the test's own: no request leaves the machine.
-import { createModels } from "@earendil-works/pi-ai/models"
-import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic"
-import { describe, expect, it } from "vitest"
+import { createModels } from "@earendil-works/pi-ai/models";
+import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
+import { describe, expect, it } from "vitest";
 
-type Wire = Record<string, unknown> & { type: string }
+type Wire = Record<string, unknown> & { type: string };
 const served = (events: Wire[]) =>
   (async () =>
     new Response(
       events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(""),
       { status: 200, headers: { "content-type": "text/event-stream" } },
-    )) as unknown as typeof fetch
+    )) as unknown as typeof fetch;
 
 const start: Wire = {
   type: "message_start",
@@ -26,7 +26,7 @@ const start: Wire = {
     stop_reason: null,
     usage: { input_tokens: 10, output_tokens: 0 },
   },
-}
+};
 const fallback = (index: number): Wire[] => [
   {
     type: "content_block_start",
@@ -38,12 +38,12 @@ const fallback = (index: number): Wire[] => [
     },
   },
   { type: "content_block_stop", index },
-]
+];
 const text = (index: number, said: string): Wire[] => [
   { type: "content_block_start", index, content_block: { type: "text", text: "" } },
   { type: "content_block_delta", index, delta: { type: "text_delta", text: said } },
   { type: "content_block_stop", index },
-]
+];
 const end = (reason: string): Wire[] => [
   {
     type: "message_delta",
@@ -51,20 +51,20 @@ const end = (reason: string): Wire[] => [
     usage: { output_tokens: 12 },
   },
   { type: "message_stop" },
-]
+];
 
 async function reply(events: Wire[]) {
-  const models = createModels()
-  models.setProvider(anthropicProvider())
-  const model = models.getModel("anthropic", "claude-fable-5")!
+  const models = createModels();
+  models.setProvider(anthropicProvider());
+  const model = models.getModel("anthropic", "claude-fable-5")!;
   const stream = models.streamSimple(
     model,
     { messages: [{ role: "user", content: "hello", timestamp: 0 }] },
     { apiKey: "test-key", fetch: served(events) } as never,
-  )
-  const seen: string[] = []
-  for await (const event of stream) seen.push(event.type)
-  return { message: await stream.result(), seen }
+  );
+  const seen: string[] = [];
+  for await (const event of stream) seen.push(event.type);
+  return { message: await stream.result(), seen };
 }
 
 describe("a model fallback after output has started", () => {
@@ -84,13 +84,13 @@ describe("a model fallback after output has started", () => {
       ...fallback(1),
       ...text(2, "Here is the answer."),
       ...end("end_turn"),
-    ])
-    expect(message.errorMessage).toBeUndefined()
-    expect(message.stopReason).toBe("stop")
-    expect(message.content).toEqual([{ type: "text", text: "Here is the answer." }])
-    expect(message.responseModel).toBe("claude-opus-4-8")
-    expect(seen).not.toContain("error")
-  })
+    ]);
+    expect(message.errorMessage).toBeUndefined();
+    expect(message.stopReason).toBe("stop");
+    expect(message.content).toEqual([{ type: "text", text: "Here is the answer." }]);
+    expect(message.responseModel).toBe("claude-opus-4-8");
+    expect(seen).not.toContain("error");
+  });
 
   it("keeps text from before the boundary and drops a tool call from before it; a call after it is the reply's", async () => {
     const { message } = await reply([
@@ -120,19 +120,19 @@ describe("a model fallback after output has started", () => {
       },
       { type: "content_block_stop", index: 4 },
       ...end("tool_use"),
-    ])
-    expect(message.errorMessage).toBeUndefined()
-    expect(message.stopReason).toBe("toolUse")
+    ]);
+    expect(message.errorMessage).toBeUndefined();
+    expect(message.stopReason).toBe("toolUse");
     expect(message.content).toMatchObject([
       { type: "text", text: "I will look. " },
       { type: "text", text: "Continuing." },
       { type: "toolCall", id: "toolu_after", name: "bash", arguments: { command: "pwd" } },
-    ])
-    expect(message.content).toHaveLength(3)
+    ]);
+    expect(message.content).toHaveLength(3);
     // Nothing of the stream's own bookkeeping is left on what is kept.
-    expect(JSON.stringify(message.content)).not.toContain("partialJson")
-    expect(message.content.every((block) => !("index" in block))).toBe(true)
-  })
+    expect(JSON.stringify(message.content)).not.toContain("partialJson");
+    expect(message.content.every((block) => !("index" in block))).toBe(true);
+  });
 
   it("is as before when the fallback comes first: nothing is dropped", async () => {
     const { message } = await reply([
@@ -140,8 +140,8 @@ describe("a model fallback after output has started", () => {
       ...fallback(0),
       ...text(1, "From the start."),
       ...end("end_turn"),
-    ])
-    expect(message.errorMessage).toBeUndefined()
-    expect(message.content).toEqual([{ type: "text", text: "From the start." }])
-  })
-})
+    ]);
+    expect(message.errorMessage).toBeUndefined();
+    expect(message.content).toEqual([{ type: "text", text: "From the start." }]);
+  });
+});

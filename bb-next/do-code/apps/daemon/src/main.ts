@@ -8,8 +8,8 @@
  * Everything it does is printed and appended to an audit log. Stop the daemon to cut it off, or
  * remove the computer in the app.
  */
-import { type ChildProcess, execFileSync, spawn } from "node:child_process"
-import { createHash } from "node:crypto"
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   appendFileSync,
   chmodSync,
@@ -18,90 +18,90 @@ import {
   realpathSync,
   rmSync,
   writeFileSync,
-} from "node:fs"
-import * as os from "node:os"
-import * as path from "node:path"
+} from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
 import {
   DaemonCore,
   type DaemonIO,
   type TunnelSocket,
   type TunnelSocketRequest,
-} from "@do-code/computers/daemon"
-import { joinedPath, loginPath, nodeDaemonIO, ptyBacking } from "@do-code/computers/node"
-import { TUNNEL_MESSAGE_CAP } from "@do-code/protocol"
-import WebSocket from "ws"
-import { parseArguments } from "./args.ts"
-import { keepConnected } from "./connection.ts"
-import { serviceFile } from "./service.ts"
-import { supervise } from "./supervisor.ts"
-import { RESTART_EXIT_CODE, restorePrevious, update } from "./update.ts"
+} from "@do-code/computers/daemon";
+import { joinedPath, loginPath, nodeDaemonIO, ptyBacking } from "@do-code/computers/node";
+import { TUNNEL_MESSAGE_CAP } from "@do-code/protocol";
+import WebSocket from "ws";
+import { parseArguments } from "./args.ts";
+import { keepConnected } from "./connection.ts";
+import { serviceFile } from "./service.ts";
+import { supervise } from "./supervisor.ts";
+import { RESTART_EXIT_CODE, restorePrevious, update } from "./update.ts";
 
-declare const DAEMON_VERSION: string
-const VERSION = typeof DAEMON_VERSION === "string" ? DAEMON_VERSION : "dev"
+declare const DAEMON_VERSION: string;
+const VERSION = typeof DAEMON_VERSION === "string" ? DAEMON_VERSION : "dev";
 
-const HOME = os.homedir()
-const CONFIG_DIR = process.env.DOCODE_DAEMON_DIR ?? path.join(HOME, ".do-code")
-const CONFIG_PATH = path.join(CONFIG_DIR, "daemon.json")
-const AUDIT_PATH = path.join(CONFIG_DIR, "audit.log")
-const LOG_PATH = path.join(CONFIG_DIR, "daemon.log")
-const UPDATE_PATH = path.join(CONFIG_DIR, "update.json")
+const HOME = os.homedir();
+const CONFIG_DIR = process.env.DOCODE_DAEMON_DIR ?? path.join(HOME, ".do-code");
+const CONFIG_PATH = path.join(CONFIG_DIR, "daemon.json");
+const AUDIT_PATH = path.join(CONFIG_DIR, "audit.log");
+const LOG_PATH = path.join(CONFIG_DIR, "daemon.log");
+const UPDATE_PATH = path.join(CONFIG_DIR, "update.json");
 
-const POLL_INTERVAL_MS = Number(process.env.DOCODE_DAEMON_POLL_MS ?? 3_000)
+const POLL_INTERVAL_MS = Number(process.env.DOCODE_DAEMON_POLL_MS ?? 3_000);
 /** How often a connected daemon asks whether there is a newer one. It also asks on connecting. */
-const UPDATE_EVERY_MS = Number(process.env.DOCODE_DAEMON_UPDATE_MS ?? 6 * 60 * 60_000)
+const UPDATE_EVERY_MS = Number(process.env.DOCODE_DAEMON_UPDATE_MS ?? 6 * 60 * 60_000);
 /** How long a new daemon waits for what the agent is doing here to end before it takes over. */
-const UPDATE_IDLE_WAIT_MS = 15 * 60_000
+const UPDATE_IDLE_WAIT_MS = 15 * 60_000;
 
 type Config = {
-  server: string
-  computerId: string
-  name: string
-  token: string
-  readOnly: boolean
+  server: string;
+  computerId: string;
+  name: string;
+  token: string;
+  readOnly: boolean;
   /** False when the owner switched updating off. Absent: it keeps itself up to date. */
-  autoUpdate?: boolean
+  autoUpdate?: boolean;
   /** The hash of the token it enrolled with, so that a restart does not spend it twice. */
-  enrolledWith?: string
-}
+  enrolledWith?: string;
+};
 
 /** A refusal that trying again will not change. */
 class Refused extends Error {}
 
 /** What is remembered about updating: the version last installed, and one that would not start. */
-type UpdateState = { installed?: string; bad?: string }
+type UpdateState = { installed?: string; bad?: string };
 
 function loadUpdateState(): UpdateState {
   try {
-    return JSON.parse(readFileSync(UPDATE_PATH, "utf8")) as UpdateState
+    return JSON.parse(readFileSync(UPDATE_PATH, "utf8")) as UpdateState;
   } catch {
-    return {}
+    return {};
   }
 }
 
 function saveUpdateState(state: UpdateState): void {
-  mkdirSync(CONFIG_DIR, { recursive: true })
-  writeFileSync(UPDATE_PATH, `${JSON.stringify(state)}\n`)
+  mkdirSync(CONFIG_DIR, { recursive: true });
+  writeFileSync(UPDATE_PATH, `${JSON.stringify(state)}\n`);
 }
 
-const log = (message: string) => console.log(`[${new Date().toISOString()}] ${message}`)
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+const log = (message: string) => console.log(`[${new Date().toISOString()}] ${message}`);
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function loadConfig(): Config | undefined {
   try {
-    const parsed = JSON.parse(readFileSync(CONFIG_PATH, "utf8")) as Partial<Config>
+    const parsed = JSON.parse(readFileSync(CONFIG_PATH, "utf8")) as Partial<Config>;
     if (parsed.server && parsed.computerId && parsed.token && parsed.name) {
-      return { readOnly: false, ...parsed } as Config
+      return { readOnly: false, ...parsed } as Config;
     }
   } catch {
     // Missing or unreadable: not paired.
   }
-  return undefined
+  return undefined;
 }
 
 function saveConfig(config: Config): void {
-  mkdirSync(CONFIG_DIR, { recursive: true })
-  writeFileSync(CONFIG_PATH, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 })
-  chmodSync(CONFIG_PATH, 0o600)
+  mkdirSync(CONFIG_DIR, { recursive: true });
+  writeFileSync(CONFIG_PATH, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
+  chmodSync(CONFIG_PATH, 0o600);
 }
 
 async function post<T>(server: string, route: string, body: unknown): Promise<T> {
@@ -109,12 +109,12 @@ async function post<T>(server: string, route: string, body: unknown): Promise<T>
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
-  })
+  });
   if (!response.ok) {
-    const failure = (await response.json().catch(() => ({}))) as { error?: string }
-    throw new Error(failure.error ?? `${route} answered ${response.status}`)
+    const failure = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new Error(failure.error ?? `${route} answered ${response.status}`);
   }
-  return (await response.json()) as T
+  return (await response.json()) as T;
 }
 
 async function pair(server: string, readOnly: boolean, name: string | undefined): Promise<Config> {
@@ -123,24 +123,24 @@ async function pair(server: string, readOnly: boolean, name: string | undefined)
       server,
       "/api/computers/pair/start",
       { name, hostname: os.hostname(), platform: process.platform, home: HOME, readOnly },
-    )
-    log("This computer is not paired yet.")
-    log(`Open ${started.verifyUrl}`)
-    log(`and confirm the code ${started.code} while signed in. Waiting…`)
+    );
+    log("This computer is not paired yet.");
+    log(`Open ${started.verifyUrl}`);
+    log(`and confirm the code ${started.code} while signed in. Waiting…`);
     for (;;) {
-      await sleep(POLL_INTERVAL_MS)
+      await sleep(POLL_INTERVAL_MS);
       const result = await post<{
-        status: "pending" | "approved" | "expired"
-        computerId?: string
-        name?: string
-        token?: string
+        status: "pending" | "approved" | "expired";
+        computerId?: string;
+        name?: string;
+        token?: string;
       }>(server, "/api/computers/pair/poll", { pollToken: started.pollToken }).catch(
         () => undefined,
-      )
-      if (result === undefined || result.status === "pending") continue
+      );
+      if (result === undefined || result.status === "pending") continue;
       if (result.status === "expired") {
-        log("That code expired. Starting over.")
-        break
+        log("That code expired. Starting over.");
+        break;
       }
       const config: Config = {
         server,
@@ -148,10 +148,10 @@ async function pair(server: string, readOnly: boolean, name: string | undefined)
         name: result.name!,
         token: result.token!,
         readOnly,
-      }
-      saveConfig(config)
-      log(`Paired as "${config.name}"${readOnly ? " (read-only)" : ""}.`)
-      return config
+      };
+      saveConfig(config);
+      log(`Paired as "${config.name}"${readOnly ? " (read-only)" : ""}.`);
+      return config;
     }
   }
 }
@@ -166,7 +166,7 @@ function capabilities() {
     ports: true,
     screen: false,
     browser: false,
-  }
+  };
 }
 
 /**
@@ -175,8 +175,8 @@ function capabilities() {
  * answers is kept, and a daemon started again with the same token carries on as that machine.
  */
 async function enroll(server: string, token: string, saved: Config | undefined): Promise<Config> {
-  const enrolledWith = createHash("sha256").update(token).digest("hex")
-  if (saved !== undefined && saved.enrolledWith === enrolledWith) return saved
+  const enrolledWith = createHash("sha256").update(token).digest("hex");
+  if (saved !== undefined && saved.enrolledWith === enrolledWith) return saved;
   const response = await fetch(`${server}/api/computers/enroll`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -188,14 +188,14 @@ async function enroll(server: string, token: string, saved: Config | undefined):
       home: HOME,
       capabilities: capabilities(),
     }),
-  })
+  });
   if (!response.ok) {
-    const failure = (await response.json().catch(() => ({}))) as { error?: string }
-    const reason = failure.error ?? `the server answered ${response.status}`
-    if (response.status >= 400 && response.status < 500) throw new Refused(reason)
-    throw new Error(reason)
+    const failure = (await response.json().catch(() => ({}))) as { error?: string };
+    const reason = failure.error ?? `the server answered ${response.status}`;
+    if (response.status >= 400 && response.status < 500) throw new Refused(reason);
+    throw new Error(reason);
   }
-  const result = (await response.json()) as { computerId: string; name: string; token: string }
+  const result = (await response.json()) as { computerId: string; name: string; token: string };
   const config: Config = {
     server,
     computerId: result.computerId,
@@ -203,16 +203,16 @@ async function enroll(server: string, token: string, saved: Config | undefined):
     token: result.token,
     readOnly: false,
     enrolledWith,
-  }
-  saveConfig(config)
-  log(`Enrolled as "${config.name}".`)
-  return config
+  };
+  saveConfig(config);
+  log(`Enrolled as "${config.name}".`);
+  return config;
 }
 
 function audit(entry: Record<string, unknown>): void {
   try {
-    mkdirSync(CONFIG_DIR, { recursive: true })
-    appendFileSync(AUDIT_PATH, `${JSON.stringify(entry)}\n`)
+    mkdirSync(CONFIG_DIR, { recursive: true });
+    appendFileSync(AUDIT_PATH, `${JSON.stringify(entry)}\n`);
   } catch {
     // The audit log must never stop the work it records.
   }
@@ -225,8 +225,8 @@ function audit(entry: Record<string, unknown>): void {
           ? `started: ${String(entry.command).slice(0, 200)}`
           : entry.kind === "job_stop"
             ? "stopped a command it had started"
-            : `${String(entry.kind)} ${String(entry.path ?? "")}`
-  log(what)
+            : `${String(entry.kind)} ${String(entry.path ?? "")}`;
+  log(what);
 }
 
 /** Open a WebSocket to a port of this machine, as a program on it would. */
@@ -241,91 +241,91 @@ function dialPort(request: TunnelSocketRequest): Promise<TunnelSocket> {
         maxPayload: TUNNEL_MESSAGE_CAP,
         handshakeTimeout: 30_000,
       },
-    )
-    let opened = false
-    let closed = false
+    );
+    let opened = false;
+    let closed = false;
     const close = (code: number, reason: string) => {
-      if (closed) return
-      closed = true
-      if (opened) request.onClose(code, reason)
-    }
+      if (closed) return;
+      closed = true;
+      if (opened) request.onClose(code, reason);
+    };
     socket.on("open", () => {
-      opened = true
+      opened = true;
       done({
         protocol: socket.protocol,
         send: (data) => socket.send(data, { binary: typeof data !== "string" }),
         close: (code, reason) => socket.close(code, reason),
-      })
-    })
+      });
+    });
     socket.on("message", (data, isBinary) => {
-      const bytes = Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data as ArrayBuffer)
-      request.onMessage(isBinary ? new Uint8Array(bytes) : bytes.toString("utf8"))
-    })
-    socket.on("close", (code, reason) => close(code, reason.toString("utf8")))
+      const bytes = Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data as ArrayBuffer);
+      request.onMessage(isBinary ? new Uint8Array(bytes) : bytes.toString("utf8"));
+    });
+    socket.on("close", (code, reason) => close(code, reason.toString("utf8")));
     socket.on("unexpected-response", (_request, response) => {
-      response.resume()
-      failed(new Error(`the server answered ${response.statusCode}`))
-      socket.terminate()
-    })
+      response.resume();
+      failed(new Error(`the server answered ${response.statusCode}`));
+      socket.terminate();
+    });
     socket.on("error", (error) => {
-      if (!opened) failed(error)
-      close(1011, "The connection broke")
-    })
-  })
+      if (!opened) failed(error);
+      close(1011, "The connection broke");
+    });
+  });
 }
 
 /** Keep one connection open for as long as the process lives. Resolves when it should exit. */
 async function run(config: Config): Promise<void> {
-  let socket: WebSocket | undefined
-  const io: DaemonIO = { ...nodeDaemonIO({ home: HOME, audit }), ws: dialPort }
+  let socket: WebSocket | undefined;
+  const io: DaemonIO = { ...nodeDaemonIO({ home: HOME, audit }), ws: dialPort };
   // Terminals do not outlive the daemon. One killed outright leaves them their closed input,
   // which ends them as well.
-  process.on("exit", () => io.terminals?.closeAll())
+  process.on("exit", () => io.terminals?.closeAll());
   const core = new DaemonCore(
     io,
     (frame) => {
-      if (socket?.readyState !== WebSocket.OPEN) return false
-      socket.send(frame)
-      return true
+      if (socket?.readyState !== WebSocket.OPEN) return false;
+      socket.send(frame);
+      return true;
     },
     // The server says there may be a newer daemon: look now, not at the next look.
     { readOnly: config.readOnly, onUpdate: () => void checkForUpdate() },
-  )
+  );
 
   // A daemon run from its source has no version to compare, and nothing on disk to replace.
-  const updating = config.autoUpdate !== false && VERSION !== "dev"
-  let checking = false
-  let passedOver = false
+  const updating = config.autoUpdate !== false && VERSION !== "dev";
+  let checking = false;
+  let passedOver = false;
   const checkForUpdate = async () => {
-    if (!updating || checking) return
-    checking = true
+    if (!updating || checking) return;
+    checking = true;
     try {
-      const state = loadUpdateState()
+      const state = loadUpdateState();
       const result = await update({
         server: config.server,
         current: VERSION,
         script: realpathSync(process.argv[1]!),
         node: process.execPath,
         bad: state.bad,
-      })
+      });
       if (result.outcome === "skipped" && !passedOver) {
-        passedOver = true
-        log(`Staying on daemon ${VERSION}: the server's, ${result.version}, would not start here.`)
+        passedOver = true;
+        log(`Staying on daemon ${VERSION}: the server's, ${result.version}, would not start here.`);
       }
-      if (result.outcome !== "installed") return
-      saveUpdateState({ ...state, installed: result.version })
-      log(`Downloaded daemon ${result.version}, to replace ${result.from}.`)
+      if (result.outcome !== "installed") return;
+      saveUpdateState({ ...state, installed: result.version });
+      log(`Downloaded daemon ${result.version}, to replace ${result.from}.`);
       // Commands left running carry on by themselves. One the agent is waiting for would not.
-      const until = Date.now() + UPDATE_IDLE_WAIT_MS
-      while (core.busy && Date.now() < until) await sleep(1_000)
-      process.exit(RESTART_EXIT_CODE)
+      const until = Date.now() + UPDATE_IDLE_WAIT_MS;
+      while (core.busy && Date.now() < until) await sleep(1_000);
+      process.exit(RESTART_EXIT_CODE);
     } catch (error) {
-      log(`Could not update the daemon: ${(error as Error)?.message ?? error}`)
+      log(`Could not update the daemon: ${(error as Error)?.message ?? error}`);
     } finally {
-      checking = false
+      checking = false;
     }
-  }
-  if (updating) setInterval(() => void checkForUpdate(), UPDATE_EVERY_MS).unref()
+  };
+  if (updating) setInterval(() => void checkForUpdate(), UPDATE_EVERY_MS).unref();
 
   const ended = await keepConnected({
     server: config.server,
@@ -350,26 +350,26 @@ async function run(config: Config): Promise<void> {
       updates: updating,
     }),
     onSocket: (dialled) => {
-      socket = dialled
+      socket = dialled;
     },
     onOpen: () => {
-      core.onOpen()
+      core.onOpen();
       // A deployment that changed dropped this connection, so this is when to ask.
-      void checkForUpdate()
+      void checkForUpdate();
     },
     onFrame: (frame) => core.onFrame(frame),
-  })
+  });
   if (ended === "revoked") {
-    log("This computer was removed from your account. Forgetting its credentials.")
-    rmSync(CONFIG_PATH, { force: true })
+    log("This computer was removed from your account. Forgetting its credentials.");
+    rmSync(CONFIG_PATH, { force: true });
   }
   if (ended === "superseded") {
-    log("Another daemon connected as this computer. Exiting so the two do not fight.")
+    log("Another daemon connected as this computer. Exiting so the two do not fight.");
   }
 }
 
 function installService(args: string[]): void {
-  const script = path.resolve(process.argv[1]!)
+  const script = path.resolve(process.argv[1]!);
   const service = serviceFile({
     platform: process.platform,
     home: HOME,
@@ -377,22 +377,22 @@ function installService(args: string[]): void {
     script,
     args,
     logFile: LOG_PATH,
-  })
+  });
   if (service === undefined) {
-    log("Running as a service is supported on Linux (systemd) and macOS (launchd).")
-    process.exitCode = 1
-    return
+    log("Running as a service is supported on Linux (systemd) and macOS (launchd).");
+    process.exitCode = 1;
+    return;
   }
-  mkdirSync(path.dirname(service.path), { recursive: true })
-  writeFileSync(service.path, service.content)
+  mkdirSync(path.dirname(service.path), { recursive: true });
+  writeFileSync(service.path, service.content);
   for (const command of service.enable) {
     try {
-      execFileSync(command[0]!, command.slice(1), { stdio: "ignore" })
+      execFileSync(command[0]!, command.slice(1), { stdio: "ignore" });
     } catch {
       // `launchctl unload` fails the first time; the load after it is what matters.
     }
   }
-  log(`Installed ${service.path}. The daemon now starts by itself.`)
+  log(`Installed ${service.path}. The daemon now starts by itself.`);
 }
 
 const USAGE = `Usage: do-code-daemon <server-url> [options]
@@ -410,21 +410,21 @@ const USAGE = `Usage: do-code-daemon <server-url> [options]
 
 The daemon keeps itself up to date: it asks the server it is paired with for a newer daemon
 when it connects and every few hours, and restarts as that one.
-`
+`;
 
 /**
  * Run the daemon proper as a second process, and start it again when it has replaced itself.
  * This one stays as it was started, which is why it does so little.
  */
 async function superviseSelf(): Promise<void> {
-  const script = realpathSync(process.argv[1]!)
-  let worker: ChildProcess | undefined
-  let stopping = false
+  const script = realpathSync(process.argv[1]!);
+  let worker: ChildProcess | undefined;
+  let stopping = false;
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
     process.on(signal, () => {
-      stopping = true
-      worker?.kill(signal)
-    })
+      stopping = true;
+      worker?.kill(signal);
+    });
   }
   process.exitCode = await supervise({
     work: () =>
@@ -432,81 +432,81 @@ async function superviseSelf(): Promise<void> {
         worker = spawn(process.execPath, [script, ...process.argv.slice(2)], {
           stdio: "inherit",
           env: { ...process.env, DOCODE_DAEMON_WORKER: "1" },
-        })
-        worker.on("error", () => resolve(1))
+        });
+        worker.on("error", () => resolve(1));
         worker.on("exit", (code, signal) =>
           resolve(code ?? 128 + (signal === null ? 0 : (os.constants.signals[signal] ?? 0))),
-        )
+        );
       }),
     stopping: () => stopping,
     restore: () => restorePrevious(script),
     onBad: () => {
-      const state = loadUpdateState()
-      if (state.installed !== undefined) saveUpdateState({ ...state, bad: state.installed })
+      const state = loadUpdateState();
+      if (state.installed !== undefined) saveUpdateState({ ...state, bad: state.installed });
     },
     log,
-  })
+  });
 }
 
 async function main(): Promise<void> {
-  const asked = parseArguments(process.argv.slice(2))
-  if (asked.version) return void console.log(VERSION)
-  if (asked.help) return void console.log(USAGE)
+  const asked = parseArguments(process.argv.slice(2));
+  if (asked.version) return void console.log(VERSION);
+  if (asked.help) return void console.log(USAGE);
   if (asked.unpair) {
-    rmSync(CONFIG_PATH, { force: true })
-    return log("Forgot this computer's credentials. Remove it in the app to finish.")
+    rmSync(CONFIG_PATH, { force: true });
+    return log("Forgot this computer's credentials. Remove it in the app to finish.");
   }
 
-  if (process.env.DOCODE_DAEMON_WORKER !== "1" && VERSION !== "dev") return superviseSelf()
+  if (process.env.DOCODE_DAEMON_WORKER !== "1" && VERSION !== "dev") return superviseSelf();
   // What the agent runs here inherits the daemon's environment, and is no worker of anything.
-  delete process.env.DOCODE_DAEMON_WORKER
+  delete process.env.DOCODE_DAEMON_WORKER;
 
-  let config = loadConfig()
-  const token = asked.enroll ?? process.env.DOCODE_ENROLL_TOKEN
+  let config = loadConfig();
+  const token = asked.enroll ?? process.env.DOCODE_ENROLL_TOKEN;
   if (token !== undefined && token !== "") {
-    const server = asked.server ?? process.env.DOCODE_SERVER?.replace(/\/+$/, "")
+    const server = asked.server ?? process.env.DOCODE_SERVER?.replace(/\/+$/, "");
     if (server === undefined || server === "") {
-      throw new Refused("Enrolling needs the server's address: pass it, or set DOCODE_SERVER.")
+      throw new Refused("Enrolling needs the server's address: pass it, or set DOCODE_SERVER.");
     }
     // The token is this machine's alone. What the agent runs here has no use for it.
-    delete process.env.DOCODE_ENROLL_TOKEN
-    config = await enroll(server, token, config)
+    delete process.env.DOCODE_ENROLL_TOKEN;
+    config = await enroll(server, token, config);
   } else if (config === undefined) {
-    if (asked.server === undefined) return void console.log(USAGE)
-    config = await pair(asked.server, asked.readOnly, asked.name)
+    if (asked.server === undefined) return void console.log(USAGE);
+    config = await pair(asked.server, asked.readOnly, asked.name);
   } else if (asked.readOnly && !config.readOnly) {
     // The owner tightened access since pairing; honor it from now on.
-    config = { ...config, readOnly: true }
-    saveConfig(config)
+    config = { ...config, readOnly: true };
+    saveConfig(config);
   }
   if (asked.autoUpdate !== undefined && asked.autoUpdate !== (config.autoUpdate !== false)) {
     // Said once, it holds until the owner says otherwise.
-    config = { ...config, autoUpdate: asked.autoUpdate }
-    saveConfig(config)
+    config = { ...config, autoUpdate: asked.autoUpdate };
+    saveConfig(config);
     log(
       asked.autoUpdate
         ? "The daemon keeps itself up to date."
         : "The daemon no longer updates itself.",
-    )
+    );
   }
-  if (asked.installService) return installService([config.server])
+  if (asked.installService) return installService([config.server]);
   // A machine its owner paired is their own: what an agent runs here should find the programs
   // a terminal of theirs finds. A service is started with a bare PATH, without a version
   // manager's directory or `~/.local/bin`. A machine the app made keeps the PATH it was
   // started with, which is whatever made it meant it to have.
   if (config.enrolledWith === undefined && process.platform !== "win32") {
-    const found = await loginPath()
-    if (found !== undefined) process.env.PATH = joinedPath(found, process.env.PATH)
+    const found = await loginPath();
+    if (found !== undefined) process.env.PATH = joinedPath(found, process.env.PATH);
     log(
       found === undefined
         ? "Could not read the PATH of your login shell. Commands run with the daemon's own."
         : "Commands run with the PATH of your login shell.",
-    )
+    );
   }
-  await run(config)
+  await run(config);
 }
 
 main().catch((error) => {
-  log(`Stopped: ${(error as Error)?.message ?? error}`)
-  process.exitCode = 1
-})
+  log(`Stopped: ${(error as Error)?.message ?? error}`);
+  process.exitCode = 1;
+});

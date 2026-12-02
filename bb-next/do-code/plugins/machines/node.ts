@@ -1,11 +1,11 @@
-import { join, resolve } from "node:path"
-import { definePlugin } from "@do-code/plugin"
-import type { TrustedServerApi } from "@do-code/plugin/trusted"
-import { localSandbox } from "@do-code/sandbox/local"
-import { readConfig } from "@do-code/server"
-import { machines } from "./contract.ts"
-import { processConnector, stopProcessSandboxes } from "./process.ts"
-import { DIRECT_SANDBOX } from "./providers.ts"
+import { join, resolve } from "node:path";
+import { definePlugin } from "@do-code/plugin";
+import type { TrustedServerApi } from "@do-code/plugin/trusted";
+import { localSandbox } from "@do-code/sandbox/local";
+import { readConfig } from "@do-code/server";
+import { machines } from "./contract.ts";
+import { processConnector, stopProcessSandboxes } from "./process.ts";
+import { DIRECT_SANDBOX } from "./providers.ts";
 
 /**
  * The connectors that run on the server's own computer: this computer itself, as it is or as a
@@ -20,15 +20,15 @@ export const nodeMachinesPlugin = definePlugin({
     core: true,
   },
   server(bb: TrustedServerApi) {
-    const config = readConfig(bb.env)
+    const config = readConfig(bb.env);
     const root = resolve(
       bb.env.DOCODE_LOCAL_MACHINES ?? join(bb.env.DOCODE_DATA_DIR ?? ".data", "machines"),
-    )
+    );
     const names = (id: string) =>
-      config.sandbox === id || config.sandboxKinds?.includes(id) === true
+      config.sandbox === id || config.sandboxKinds?.includes(id) === true;
     const sandboxes = resolve(
       bb.env.DOCODE_PROCESS_MACHINES ?? join(bb.env.DOCODE_DATA_DIR ?? ".data", "sandboxes"),
-    )
+    );
     bb.add(
       machines.connector,
       processConnector({
@@ -38,10 +38,10 @@ export const nodeMachinesPlugin = definePlugin({
           : { daemonPath: resolve(bb.env.DOCODE_DAEMON_PATH) }),
         named: names("process"),
       }),
-    )
+    );
     // The daemons are processes of this server's, with nothing to dial once it has closed: they
     // end with the deployment. Only there, and not when a thread or a workspace is unloaded.
-    if (bb.realm === "app") bb.onDispose(() => stopProcessSandboxes(sandboxes))
+    if (bb.realm === "app") bb.onDispose(() => stopProcessSandboxes(sandboxes));
     bb.add(machines.connector, {
       id: "local",
       label: "This server",
@@ -59,6 +59,6 @@ export const nodeMachinesPlugin = definePlugin({
           home: join(root, key.replace(/[^A-Za-z0-9_.-]/g, "_")),
           id: `local:${key}`,
         }),
-    })
+    });
   },
-})
+});

@@ -3,36 +3,36 @@ import {
   type MessageImage,
   messageFilesOf,
   type QueuedInput,
-} from "@do-code/protocol"
-import type { ActorHost } from "@do-code/runtime"
+} from "@do-code/protocol";
+import type { ActorHost } from "@do-code/runtime";
 
 /** A message that waits in a thread's queue: everything needed to send it when its turn comes. */
 export type QueuedMessage = {
   /** The id its sender gave it, else one made up here. Its message carries it as `clientId`. */
-  id: string
-  text: string
-  images: MessageImage[]
+  id: string;
+  text: string;
+  images: MessageImage[];
   /** The files sent with it that are not pictures: already among the thread's blobs. */
-  files: MessageFile[]
+  files: MessageFile[];
   /** Who sent it. Null for the host or another thread. */
-  userId: string | null
-  author?: { id: string; name: string }
-  timezone: string | null
-  createdAt: number
-  held: boolean
-}
+  userId: string | null;
+  author?: { id: string; name: string };
+  timezone: string | null;
+  createdAt: number;
+  held: boolean;
+};
 
 type Row = {
-  id: string
-  text: string
-  images: string
-  files: string | null
-  user_id: string | null
-  author: string | null
-  timezone: string | null
-  created_at: number
-  held: number
-}
+  id: string;
+  text: string;
+  images: string;
+  files: string | null;
+  user_id: string | null;
+  author: string | null;
+  timezone: string | null;
+  created_at: number;
+  held: number;
+};
 
 /** A row of the queue as the message it is. */
 function messageOf(row: Row): QueuedMessage {
@@ -48,7 +48,7 @@ function messageOf(row: Row): QueuedMessage {
     timezone: row.timezone,
     createdAt: Number(row.created_at),
     held: Number(row.held) === 1,
-  }
+  };
 }
 
 /**
@@ -60,10 +60,10 @@ function messageOf(row: Row): QueuedMessage {
  * message's, so that a message sent twice is taken once however it was delivered.
  */
 export class ThreadQueue {
-  readonly #sql: ActorHost["sql"]
+  readonly #sql: ActorHost["sql"];
 
   constructor(sql: ActorHost["sql"]) {
-    this.#sql = sql
+    this.#sql = sql;
   }
 
   async open(): Promise<void> {
@@ -79,16 +79,16 @@ export class ThreadQueue {
          created_at INTEGER NOT NULL,
          held INTEGER NOT NULL DEFAULT 0
        )`,
-    )
+    );
     await this.#sql.exec(
       "CREATE TABLE IF NOT EXISTS docode_sent (key TEXT PRIMARY KEY, result TEXT NOT NULL)",
-    )
+    );
     // A queue made before messages carried files has no column for them.
     const columns = await this.#sql.all<{ name: string }>(
       "SELECT name FROM pragma_table_info('docode_queue')",
-    )
+    );
     if (!columns.some((column) => column.name === "files")) {
-      await this.#sql.exec("ALTER TABLE docode_queue ADD COLUMN files TEXT")
+      await this.#sql.exec("ALTER TABLE docode_queue ADD COLUMN files TEXT");
     }
   }
 
@@ -99,7 +99,7 @@ export class ThreadQueue {
         "SELECT result FROM docode_sent WHERE key = ?",
         `note:${key}`,
       )
-    )?.result
+    )?.result;
   }
 
   async setNote(key: string, value: string): Promise<void> {
@@ -107,15 +107,15 @@ export class ThreadQueue {
       "INSERT INTO docode_sent (key, result) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET result = excluded.result",
       `note:${key}`,
       value,
-    )
+    );
   }
 
   /** What waits, first to go first. */
   async list(): Promise<QueuedMessage[]> {
     const rows = await this.#sql.all<Row>(
       "SELECT id, text, images, files, user_id, author, timezone, created_at, held FROM docode_queue ORDER BY position, created_at",
-    )
-    return rows.map(messageOf)
+    );
+    return rows.map(messageOf);
   }
 
   /**
@@ -125,8 +125,8 @@ export class ThreadQueue {
   async first(): Promise<QueuedMessage | undefined> {
     const row = await this.#sql.get<Row>(
       "SELECT id, text, images, files, user_id, author, timezone, created_at, held FROM docode_queue ORDER BY position, created_at LIMIT 1",
-    )
-    return row === undefined ? undefined : messageOf(row)
+    );
+    return row === undefined ? undefined : messageOf(row);
   }
 
   /** One message that waits, by its id. */
@@ -134,8 +134,8 @@ export class ThreadQueue {
     const row = await this.#sql.get<Row>(
       "SELECT id, text, images, files, user_id, author, timezone, created_at, held FROM docode_queue WHERE id = ?",
       id,
-    )
-    return row === undefined ? undefined : messageOf(row)
+    );
+    return row === undefined ? undefined : messageOf(row);
   }
 
   /** Whether anything waits, without reading what. */
@@ -143,7 +143,7 @@ export class ThreadQueue {
     return (
       (await this.#sql.get<{ one: number }>("SELECT 1 AS one FROM docode_queue LIMIT 1")) !==
       undefined
-    )
+    );
   }
 
   /** Put a message last. In a queue that is held it is held too: the hold is the queue's. */
@@ -160,38 +160,38 @@ export class ThreadQueue {
       message.author === undefined ? null : JSON.stringify(message.author),
       message.timezone,
       message.createdAt,
-    )
+    );
   }
 
   async has(id: string): Promise<boolean> {
     return (
       (await this.#sql.get<{ id: string }>("SELECT id FROM docode_queue WHERE id = ?", id)) !==
       undefined
-    )
+    );
   }
 
   async edit(id: string, text: string): Promise<void> {
-    await this.#sql.run("UPDATE docode_queue SET text = ? WHERE id = ?", text, id)
+    await this.#sql.run("UPDATE docode_queue SET text = ? WHERE id = ?", text, id);
   }
 
   async remove(id: string): Promise<void> {
-    await this.#sql.run("DELETE FROM docode_queue WHERE id = ?", id)
+    await this.#sql.run("DELETE FROM docode_queue WHERE id = ?", id);
   }
 
   /** Move a message to just before another, or to the end. Both must be in the queue. */
   async move(id: string, beforeId: string | null): Promise<void> {
-    const order = (await this.list()).map((message) => message.id).filter((one) => one !== id)
-    order.splice(beforeId === null ? order.length : order.indexOf(beforeId), 0, id)
+    const order = (await this.list()).map((message) => message.id).filter((one) => one !== id);
+    order.splice(beforeId === null ? order.length : order.indexOf(beforeId), 0, id);
     await this.#sql.transaction(async (tx) => {
       for (const [position, one] of order.entries()) {
-        await tx.run("UPDATE docode_queue SET position = ? WHERE id = ?", position, one)
+        await tx.run("UPDATE docode_queue SET position = ? WHERE id = ?", position, one);
       }
-    })
+    });
   }
 
   /** Hold everything that waits, or let it go again. */
   async hold(held: boolean): Promise<void> {
-    await this.#sql.run("UPDATE docode_queue SET held = ?", held ? 1 : 0)
+    await this.#sql.run("UPDATE docode_queue SET held = ?", held ? 1 : 0);
   }
 
   /** What `threads.send` answered when it first took a message by one of these keys. */
@@ -200,10 +200,10 @@ export class ThreadQueue {
       const row = await this.#sql.get<{ result: string }>(
         "SELECT result FROM docode_sent WHERE key = ?",
         key,
-      )
-      if (row !== undefined) return JSON.parse(row.result) as T
+      );
+      if (row !== undefined) return JSON.parse(row.result) as T;
     }
-    return undefined
+    return undefined;
   }
 
   async accept(keys: readonly string[], result: unknown): Promise<void> {
@@ -212,7 +212,7 @@ export class ThreadQueue {
         "INSERT OR IGNORE INTO docode_sent (key, result) VALUES (?, ?)",
         key,
         JSON.stringify(result),
-      )
+      );
     }
   }
 }
@@ -228,5 +228,5 @@ export function queuedInputs(queue: readonly QueuedMessage[], after: number): Qu
     ...(message.files.length === 0 ? {} : { files: message.files }),
     position: after + index,
     ...(message.held ? { held: true } : {}),
-  }))
+  }));
 }

@@ -8,9 +8,9 @@ const ADDRESS_HEADERS = [
   "cf-connecting-ip",
   "true-client-ip",
   "forwarded",
-]
+];
 
-const plain = (address: string) => address.trim().replace(/^::ffff:/, "")
+const plain = (address: string) => address.trim().replace(/^::ffff:/, "");
 
 /** The proxies this server is behind (`DOCODE_TRUSTED_PROXIES`): addresses, separated by commas. */
 export function trustedProxies(value: string | undefined): ReadonlySet<string> {
@@ -19,7 +19,7 @@ export function trustedProxies(value: string | undefined): ReadonlySet<string> {
       .split(",")
       .map(plain)
       .filter((address) => address !== ""),
-  )
+  );
 }
 
 /**
@@ -35,13 +35,13 @@ export function sayClientAddress(
   peer: string | undefined,
   trusted: ReadonlySet<string>,
 ): void {
-  const from = peer === undefined ? undefined : plain(peer)
+  const from = peer === undefined ? undefined : plain(peer);
   if (from !== undefined && trusted.has(from)) {
-    if (!headers.has("x-forwarded-for")) headers.set("x-forwarded-for", from)
-    return
+    if (!headers.has("x-forwarded-for")) headers.set("x-forwarded-for", from);
+    return;
   }
-  for (const name of ADDRESS_HEADERS) headers.delete(name)
-  if (from !== undefined) headers.set("x-forwarded-for", from)
+  for (const name of ADDRESS_HEADERS) headers.delete(name);
+  if (from !== undefined) headers.set("x-forwarded-for", from);
 }
 
 /**
@@ -51,7 +51,7 @@ export function sayClientAddress(
  * private to its reader is left as it is.
  */
 export function unshared(cacheControl: string | null): string {
-  if (cacheControl === null) return "no-store"
-  const said = cacheControl.toLowerCase()
-  return said.includes("no-store") || said.includes("private") ? cacheControl : "no-store"
+  if (cacheControl === null) return "no-store";
+  const said = cacheControl.toLowerCase();
+  return said.includes("no-store") || said.includes("private") ? cacheControl : "no-store";
 }

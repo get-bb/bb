@@ -1,47 +1,47 @@
-import { contract, event, op, Type } from "@do-code/plugin"
+import { contract, event, op, Type } from "@do-code/plugin";
 
 /**
  * How a sub-thread is getting on, as the thread that started it knows it. `working` and
  * `waiting` (on a person, for an approval) are live; the rest are how it came to rest.
  */
-export type SubThreadStatus = "working" | "waiting" | "done" | "failed" | "stopped"
+export type SubThreadStatus = "working" | "waiting" | "done" | "failed" | "stopped";
 
 /** How a sub-thread's word reached its parent. */
-export type SubThreadOutcome = "reported" | "failed" | "stopped"
+export type SubThreadOutcome = "reported" | "failed" | "stopped";
 
 /** A sub-thread, as the thread that started it lists it. */
 export type SubThread = {
   /** The sub-thread's own thread id. */
-  id: string
-  title: string
+  id: string;
+  title: string;
   /** What it was last asked to do. */
-  task: string
-  status: SubThreadStatus
-  startedAt: number
+  task: string;
+  status: SubThreadStatus;
+  startedAt: number;
   /** When it last came to rest. */
-  endedAt: number | null
+  endedAt: number | null;
   /** How many times it has reported back. */
-  reports: number
+  reports: number;
   /** Its entry on the parent's list of resources. */
-  resourceId: string | null
-}
+  resourceId: string | null;
+};
 
 /** What a `subthreads.reported` row holds. */
 export type SubThreadReport = {
-  childId: string
-  title: string
-  outcome: SubThreadOutcome
+  childId: string;
+  title: string;
+  outcome: SubThreadOutcome;
   /** The report, or why there is none. */
-  text: string
+  text: string;
   /**
    * When it came to rest. A row has no time of its own in the transcript (it reads as old as
    * the message before it), and this is what says how long the sub-thread worked. Rows written
    * before this was kept have none.
    */
-  at?: number
-}
+  at?: number;
+};
 
-const SubThreadShape = Type.Unsafe<SubThread>(Type.Any())
+const SubThreadShape = Type.Unsafe<SubThread>(Type.Any());
 
 export const subthreads = contract("subthreads", {
   list: op({
@@ -90,4 +90,4 @@ export const subthreads = contract("subthreads", {
     input: Type.Object({ threadId: Type.String(), messageId: Type.String() }),
     output: Type.Object({ text: Type.Union([Type.String(), Type.Null()]) }),
   }),
-})
+});

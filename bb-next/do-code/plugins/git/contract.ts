@@ -1,23 +1,23 @@
-import type { GitFile, GitState } from "@do-code/protocol"
-import { contract, op, Type } from "@do-code/plugin"
+import type { GitFile, GitState } from "@do-code/protocol";
+import { contract, op, Type } from "@do-code/plugin";
 
 /**
  * What a worktree or a repository resource carries so its kind can find it again. `base` is the
  * ref the work is compared against; a repository somebody already had may have none.
  */
 export type GitData = {
-  machine: string
+  machine: string;
   /** The working directory: the worktree's, or the repository's top level. */
-  path: string
+  path: string;
   /** For a worktree: the top level of the clone it was added to. */
-  repository?: string
-  branch?: string
-  base?: string
+  repository?: string;
+  branch?: string;
+  base?: string;
   /** The setup command that has been run in it, so a repeated call does not run it again. */
-  setup?: string
-}
+  setup?: string;
+};
 
-export type { GitFile, GitState } from "@do-code/protocol"
+export type { GitFile, GitState } from "@do-code/protocol";
 
 /**
  * When the hourly sweep removes a worktree on its own. All off by default. It only ever removes
@@ -25,16 +25,16 @@ export type { GitFile, GitState } from "@do-code/protocol"
  */
 export type WorktreeRules = {
   /** Its thread was deleted. */
-  threadDeleted: boolean
+  threadDeleted: boolean;
   /** Days after its thread was archived or settled. Null: never. */
-  archivedDays: number | null
+  archivedDays: number | null;
   /** Its branch's pull request was merged. */
-  prMerged: boolean
+  prMerged: boolean;
   /** Days nothing happened in it or its thread. Null: never. */
-  idleDays: number | null
+  idleDays: number | null;
   /** The most to keep on one machine; the least recently used beyond that go. Null: no cap. */
-  keepAtMost: number | null
-}
+  keepAtMost: number | null;
+};
 
 export const NO_RULES: WorktreeRules = {
   threadDeleted: false,
@@ -42,80 +42,80 @@ export const NO_RULES: WorktreeRules = {
   prMerged: false,
   idleDays: null,
   keepAtMost: null,
-}
+};
 
 /** What the workspace knows of a worktree a thread made, kept after the thread is gone. */
 export type IndexedWorktree = {
-  machineId: string
-  machine: string
-  path: string
-  repository: string | null
-  branch: string | null
-  base: string | null
+  machineId: string;
+  machine: string;
+  path: string;
+  repository: string | null;
+  branch: string | null;
+  base: string | null;
   /** The thread that made it. Null for one found on a machine that no thread said it made. */
-  threadId: string | null
-  createdAt: number
+  threadId: string | null;
+  createdAt: number;
   /** When its thread was first found gone. */
-  threadGoneAt?: number
+  threadGoneAt?: number;
   /** Taken off its thread's list before the thread was deleted: kept, never swept. */
-  kept?: boolean
+  kept?: boolean;
   /** Its branch's pull request, as its thread last saw it. */
-  pr?: { url: string; number: number; state: "open" | "closed" | "merged" }
-}
+  pr?: { url: string; number: number; state: "open" | "closed" | "merged" };
+};
 
 /** A worktree as the Worktrees page shows it: what the index knows and what its machine says. */
 export type ListedWorktree = IndexedWorktree & {
   /** Its thread, where there is one: null when none made it or it was deleted. */
   thread: {
-    id: string
+    id: string;
     /** Null for a private thread of somebody else's. */
-    title: string | null
-    status: string
-    archivedAt: number | null
-    settledAt: number | null
-    updatedAt: number
-  } | null
+    title: string | null;
+    status: string;
+    archivedAt: number | null;
+    settledAt: number | null;
+    updatedAt: number;
+  } | null;
   /** The directory is gone. */
-  missing: boolean
+  missing: boolean;
   /** Files with changes that are not committed. */
-  dirty: number
+  dirty: number;
   /** Commits its branch has that its base lacks. */
-  ahead: number | null
+  ahead: number | null;
   /** Bytes on disk, where asked for. */
-  size: number | null
+  size: number | null;
   /** The last commit or index change in it, or in its thread. */
-  lastActivity: number | null
+  lastActivity: number | null;
   /** A process is working in it. */
-  inUse: boolean
-}
+  inUse: boolean;
+};
 
 export type WorktreeOutcome = {
-  machineId: string
-  machine: string
-  path: string
-  branch: string | null
-  outcome: "removed" | "kept" | "failed"
-  reason: string
+  machineId: string;
+  machine: string;
+  path: string;
+  branch: string | null;
+  outcome: "removed" | "kept" | "failed";
+  reason: string;
   /** Bytes freed, for one removed. */
-  bytes?: number
-}
+  bytes?: number;
+};
 
 export type WorktreeReport = {
-  at: number
+  at: number;
   /** `sweep` for the hourly one, `now` for one a person asked for. */
-  by: "sweep" | "now"
-  results: WorktreeOutcome[]
-}
+  by: "sweep" | "now";
+  results: WorktreeOutcome[];
+};
 
-const StateShape = Type.Unsafe<GitState>(Type.Any())
+const StateShape = Type.Unsafe<GitState>(Type.Any());
 
 /** Every operation on a resource names it the same way, as push and pull requests will. */
-const OnResource = { threadId: Type.String(), resourceId: Type.String() }
+const OnResource = { threadId: Type.String(), resourceId: Type.String() };
 /**
  * For what looks at a thread's work without having picked a resource: without `resourceId` it
  * is the worktree or repository the thread is standing in, else the one it made last.
  */
-const OnWork = { threadId: Type.String(), resourceId: Type.Optional(Type.String()) }
+const OnWork = { threadId: Type.String(), resourceId: Type.Optional(Type.String()) };
 
 export const git = contract("git", {
   worktree: op({
@@ -366,4 +366,4 @@ export const git = contract("git", {
   }),
   // Push and pull requests are the GitHub plugin's (`github.push`, `github.openPullRequest`):
   // they are done as a person, with that person's connection.
-})
+});

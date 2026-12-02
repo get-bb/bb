@@ -1,26 +1,26 @@
-import * as path from "node:path"
+import * as path from "node:path";
 
-const LABEL = "com.do-code.daemon"
+const LABEL = "com.do-code.daemon";
 
-export type ServiceFile = { path: string; content: string; enable: string[][] }
+export type ServiceFile = { path: string; content: string; enable: string[][] };
 
-const quote = (value: string) => `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`
+const quote = (value: string) => `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
 
 /**
  * What it takes to keep the daemon running across logins and restarts: a unit file and the
  * commands that load it. Nothing here touches the machine; the caller writes and runs.
  */
 export function serviceFile(options: {
-  platform: NodeJS.Platform
-  home: string
-  node: string
-  script: string
-  args: string[]
-  logFile: string
+  platform: NodeJS.Platform;
+  home: string;
+  node: string;
+  script: string;
+  args: string[];
+  logFile: string;
 }): ServiceFile | undefined {
-  const command = [options.node, options.script, ...options.args]
+  const command = [options.node, options.script, ...options.args];
   if (options.platform === "linux") {
-    const unit = path.join(options.home, ".config/systemd/user/do-code-daemon.service")
+    const unit = path.join(options.home, ".config/systemd/user/do-code-daemon.service");
     return {
       path: unit,
       content: `[Unit]
@@ -39,12 +39,12 @@ WantedBy=default.target
         ["systemctl", "--user", "daemon-reload"],
         ["systemctl", "--user", "enable", "--now", "do-code-daemon.service"],
       ],
-    }
+    };
   }
   if (options.platform === "darwin") {
-    const plist = path.join(options.home, `Library/LaunchAgents/${LABEL}.plist`)
+    const plist = path.join(options.home, `Library/LaunchAgents/${LABEL}.plist`);
     const escape = (value: string) =>
-      value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+      value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
     return {
       path: plist,
       content: `<?xml version="1.0" encoding="UTF-8"?>
@@ -67,7 +67,7 @@ ${command.map((part) => `    <string>${escape(part)}</string>`).join("\n")}
         ["launchctl", "unload", plist],
         ["launchctl", "load", plist],
       ],
-    }
+    };
   }
-  return undefined
+  return undefined;
 }

@@ -1,6 +1,6 @@
-import { contract, op, service, slot, Type } from "@do-code/plugin"
-import type { DirEntry, Terminal, TerminalOutput } from "@do-code/protocol"
-import type { MachineTarget } from "./env.ts"
+import { contract, op, service, slot, Type } from "@do-code/plugin";
+import type { DirEntry, Terminal, TerminalOutput } from "@do-code/protocol";
+import type { MachineTarget } from "./env.ts";
 
 import type {
   ConnectorTraits,
@@ -8,7 +8,7 @@ import type {
   MachineOwner,
   MachineProvider,
   MachineReport,
-} from "./connector.ts"
+} from "./connector.ts";
 
 export type {
   Boot,
@@ -22,20 +22,20 @@ export type {
   MachineReport,
   MachineSpec,
   ProvisionedConnector,
-} from "./connector.ts"
+} from "./connector.ts";
 
 /** A connector a deployment offers, as it is put to whoever is choosing one. */
 export type MachineKind = {
-  id: string
-  label: string
-  description: string
-  traits: ConnectorTraits
+  id: string;
+  label: string;
+  description: string;
+  traits: ConnectorTraits;
   /**
    * Whether a workspace can add one with `machines.create`. Not so for a kind that is one
    * thread's alone, such as the built-in shell: every thread already has its own.
    */
-  addable: boolean
-}
+  addable: boolean;
+};
 
 /**
  * A machine a thread can work on: a sandbox the app started, or a computer somebody enrolled.
@@ -43,102 +43,102 @@ export type MachineKind = {
  * its resources.
  */
 export type Machine = {
-  id: string
+  id: string;
   /** What the agent calls it. Unique among the machines a thread may use. */
-  name: string
+  name: string;
   /** The id of the connector it came through. `kind` is the same, under its older name. */
-  connector: string
-  kind: string
+  connector: string;
+  kind: string;
   /** The connector's traits as they were when the machine was made: the rules go by these. */
-  traits: ConnectorTraits
+  traits: ConnectorTraits;
   /** The thread that started it, the person who enrolled it, or the workspace. */
-  owner: MachineOwner
+  owner: MachineOwner;
   /** What its provider knows it as, where it has one. */
-  externalId?: string
-  workspaceId: string
+  externalId?: string;
+  workspaceId: string;
   /** Whoever added or enrolled it. */
-  ownerId: string | null
+  ownerId: string | null;
   /**
    * Somebody's own computer, for what shows machines. It says no more than the traits and the
    * owner do (`lived-in`, owned by a person), and no rule is written against it.
    */
-  personal: boolean
+  personal: boolean;
   /** Whether it has real programs: git, a package manager, a compiler. */
-  realPrograms: boolean
-  readOnly: boolean
+  realPrograms: boolean;
+  readOnly: boolean;
   /**
    * Whether the threads of its workspace may use it. A machine of the workspace always is. A
    * person's machine that is not serves only the threads its owner starts.
    */
-  shared: boolean
+  shared: boolean;
   /** A machine reached through its daemon: whether the daemon is connected right now. */
-  online?: boolean
+  online?: boolean;
   /** What it said of itself when it connected. */
-  report?: MachineReport
+  report?: MachineReport;
   /**
    * A machine reached through its daemon, where the deployment serves one to compare with:
    * `current` when its daemon is that one, `updating` when it is not and keeps itself up to
    * date, `outdated` when it is not and someone has to run the install command there again.
    */
-  daemon?: "current" | "updating" | "outdated"
-  createdAt: number
-}
+  daemon?: "current" | "updating" | "outdated";
+  createdAt: number;
+};
 
 /** A computer asking to be paired, as it is shown to the person about to agree. */
 export type Pairing = {
-  code: string
-  name: string
-  platform: string
-  hostname: string
-  home: string
-  readOnly: boolean
-}
+  code: string;
+  name: string;
+  platform: string;
+  hostname: string;
+  home: string;
+  readOnly: boolean;
+};
 
-const MachineShape = Type.Unsafe<Machine>(Type.Any())
+const MachineShape = Type.Unsafe<Machine>(Type.Any());
 
 /** A machine as the agent's `machines` tool lists it. */
 export type ListedMachine = {
-  name: string
-  connector: string
-  traits: string
-  up: boolean | null
-  own: boolean
-  usable: boolean
+  name: string;
+  connector: string;
+  traits: string;
+  up: boolean | null;
+  own: boolean;
+  usable: boolean;
   /** Other live threads with a folder or a worktree on it. */
-  working: { thread: string; title: string; where: string[] }[]
-}
+  working: { thread: string; title: string; where: string[] }[];
+};
 
-export type { DirEntry, Terminal, TerminalOutput } from "@do-code/protocol"
+export type { DirEntry, Terminal, TerminalOutput } from "@do-code/protocol";
 /** The most entries one listing answers with. */
-export const MAX_DIR_ENTRIES = 2000
+export const MAX_DIR_ENTRIES = 2000;
 /** The largest file `readFile` answers with. */
-export const MAX_READ_BYTES = 1024 * 1024
+export const MAX_READ_BYTES = 1024 * 1024;
 /** The largest picture `readMedia` answers with. */
-export const MAX_MEDIA_BYTES = 10 * 1024 * 1024
+export const MAX_MEDIA_BYTES = 10 * 1024 * 1024;
 /** The pictures `readMedia` answers with, by the end of the file's name: ones that cannot run anything. */
 // What kind of picture a path names: shared with the page, which asks for links to them.
-export { MEDIA_TYPES, mediaTypeOf } from "@do-code/protocol"
+export { MEDIA_TYPES, mediaTypeOf } from "@do-code/protocol";
 /** What a `preview` resource carries: a port of a machine that a person can open. */
-export type PreviewData = { machine: string; port: number; title?: string }
+export type PreviewData = { machine: string; port: number; title?: string };
 /** A preview that is open: where it is loaded, and until when unless it is used. */
 export type OpenPreview = {
-  previewId: string
-  url: string
-  expiresAt: number
-  machine: string
-  port: number
-}
+  previewId: string;
+  url: string;
+  expiresAt: number;
+  machine: string;
+  port: number;
+};
 
 export const machines = contract("machines", {
   kinds: op({
     scope: "app",
     input: Type.Object({ workspaceId: Type.Optional(Type.String()) }),
     output: Type.Unsafe<{
-      kinds: MachineKind[]
-      default: string
-      deploymentDefault: string
+      kinds: MachineKind[];
+      default: string;
+      deploymentDefault: string;
       /** What the deployment names that no connector is called, in a sentence. */
-      misnamed?: string
+      misnamed?: string;
     }>(Type.Any()),
     description:
       "The connectors this deployment offers, and the one a thread's own sandbox is started from: the workspace's choice where one is named and has chosen, the deployment's otherwise",
@@ -817,4 +817,4 @@ export const machines = contract("machines", {
     }),
     output: Type.Object({ ok: Type.Literal(true) }),
   }),
-})
+});

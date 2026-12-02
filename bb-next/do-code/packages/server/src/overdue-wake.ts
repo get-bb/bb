@@ -2,7 +2,7 @@
  * How long an actor waits before waking a plugin that was just woken and wants to be woken
  * again at once.
  */
-export const OVERDUE_WAKE_MS = 30_000
+export const OVERDUE_WAKE_MS = 30_000;
 
 /**
  * The time a plugin asked to be woken at, as an actor that has just woken that plugin should
@@ -13,5 +13,5 @@ export const OVERDUE_WAKE_MS = 30_000
  * waits a while before it tries again.
  */
 export function afterTick(next: number | null, now: number): number | null {
-  return next !== null && next <= now ? now + OVERDUE_WAKE_MS : next
+  return next !== null && next <= now ? now + OVERDUE_WAKE_MS : next;
 }

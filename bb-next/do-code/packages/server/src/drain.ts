@@ -7,7 +7,7 @@
 // intent is stored, after which a cut call is "interrupted"). A Harness that is closed leaves a
 // task it stopped `pending`, not cut off (pi-durable 1.5: "a close is not a crash"), so a held
 // request or call is simply made when the thread runs again. `test/drain.test.ts` pins both.
-import type { Context } from "@earendil-works/chord/context"
+import type { Context } from "@earendil-works/chord/context";
 import {
   defineExtension,
   type Extension,
@@ -15,42 +15,42 @@ import {
   type Harness,
   hook,
   ToolTask,
-} from "@earendil-works/pi-durable"
+} from "@earendil-works/pi-durable";
 
 /** What a drain did, for the line it logs. */
 export type DrainReport = {
   /** How long it waited. */
-  readonly ms: number
+  readonly ms: number;
   /** Requests and calls under way when it began. */
-  readonly inFlight: number
+  readonly inFlight: number;
   /** Of those, the ones still under way when it stopped waiting: a close cuts them. */
-  readonly cut: number
+  readonly cut: number;
   /** New requests and calls held at their start: made after the restart. */
-  readonly held: number
+  readonly held: number;
   /** Threads with something under way, or held, when it began. */
-  readonly threads: number
-}
+  readonly threads: number;
+};
 
 type Member = {
-  readonly harness: Harness
-  readonly context: Context
+  readonly harness: Harness;
+  readonly context: Context;
   /** Tasks held at a hook, by id. */
-  readonly held: Set<number>
-}
+  readonly held: Set<number>;
+};
 
-const POLL_MS = 50
+const POLL_MS = 50;
 
 /**
  * The drain of one server: each thread's Harness joins it with the extension it returns, and
  * `drain()` holds what starts from then on and waits for what was under way.
  */
 export class Drain {
-  #draining = false
-  readonly #members = new Set<Member>()
-  #heldTotal = 0
+  #draining = false;
+  readonly #members = new Set<Member>();
+  #heldTotal = 0;
 
   get draining(): boolean {
-    return this.#draining
+    return this.#draining;
   }
 
   /**
@@ -58,59 +58,59 @@ export class Drain {
    * deadline a plugin's hook is given), and `leave()` when it closes.
    */
   join(harness: Harness, context: Context): { extension: Extension; leave(): void } {
-    const member: Member = { harness, context, held: new Set() }
-    this.#members.add(member)
+    const member: Member = { harness, context, held: new Set() };
+    this.#members.add(member);
     const hold = (taskId: number, signal: AbortSignal | undefined) =>
-      this.#hold(member, taskId, signal)
+      this.#hold(member, taskId, signal);
     return {
       extension: defineExtension({
         name: "do-code-drain",
         hooks: [
           hook(GenerationTask, {
             beforeRequest: async (_request, api, context) => {
-              await hold(api.taskId, context.abortSignal)
-              return undefined
+              await hold(api.taskId, context.abortSignal);
+              return undefined;
             },
           }),
           hook(ToolTask, {
             beforeTool: async (_call, api, context) => {
-              await hold(api.taskId, context.abortSignal)
-              return undefined
+              await hold(api.taskId, context.abortSignal);
+              return undefined;
             },
           }),
         ],
       }),
       leave: () => {
-        this.#members.delete(member)
+        this.#members.delete(member);
       },
-    }
+    };
   }
 
   /** Resolves at once, or while draining never: it fails when the Harness closes under it. */
   #hold(member: Member, taskId: number, signal: AbortSignal | undefined): Promise<void> {
-    if (!this.#draining) return Promise.resolve()
-    member.held.add(taskId)
-    this.#heldTotal++
+    if (!this.#draining) return Promise.resolve();
+    member.held.add(taskId);
+    this.#heldTotal++;
     return new Promise<void>((_, reject) => {
       const stop = () => {
-        member.held.delete(taskId)
-        reject(signal?.reason ?? new Error("The server is stopping"))
-      }
-      if (signal?.aborted) stop()
-      else signal?.addEventListener("abort", stop, { once: true })
-    })
+        member.held.delete(taskId);
+        reject(signal?.reason ?? new Error("The server is stopping"));
+      };
+      if (signal?.aborted) stop();
+      else signal?.addEventListener("abort", stop, { once: true });
+    });
   }
 
   /** The tasks of a member that are running and not held. */
   async #running(member: Member): Promise<number[]> {
     try {
-      const { tasks } = await member.harness.inspect(member.context)
+      const { tasks } = await member.harness.inspect(member.context);
       return tasks
         .filter(({ record, state }) => state.kind === "running" && !member.held.has(record.id))
-        .map(({ record }) => record.id)
+        .map(({ record }) => record.id);
     } catch {
       // Closed meanwhile: nothing of it is waited for.
-      return []
+      return [];
     }
   }
 
@@ -119,36 +119,36 @@ export class Drain {
    * under way to end. One way: a server that drained is closed next.
    */
   async drain(withinMs: number): Promise<DrainReport> {
-    this.#draining = true
-    const began = performance.now()
+    this.#draining = true;
+    const began = performance.now();
     const look = async () =>
       new Map(
         await Promise.all(
           [...this.#members].map(async (member) => [member, await this.#running(member)] as const),
         ),
-      )
-    const first = await look()
-    const inFlight = count(first)
+      );
+    const first = await look();
+    const inFlight = count(first);
     const threads = [...first].filter(
       ([member, ids]) => ids.length > 0 || member.held.size > 0,
-    ).length
-    let now = first
+    ).length;
+    let now = first;
     while (count(now) > 0 && performance.now() - began < withinMs) {
-      await new Promise((resolve) => setTimeout(resolve, POLL_MS))
-      now = await look()
+      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+      now = await look();
     }
     // What runs still, held at nothing, is cut by the close: a request or call under way since
     // before the drain, or a task that began during it and has no hold (a compaction, say).
-    const cut = count(now)
+    const cut = count(now);
     return {
       ms: Math.round(performance.now() - began),
       inFlight,
       cut,
       held: this.#heldTotal,
       threads,
-    }
+    };
   }
 }
 
 const count = (running: Map<Member, number[]>) =>
-  [...running.values()].reduce((sum, ids) => sum + ids.length, 0)
+  [...running.values()].reduce((sum, ids) => sum + ids.length, 0);

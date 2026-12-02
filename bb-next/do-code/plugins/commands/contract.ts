@@ -1,22 +1,22 @@
-import { contract, op, Type } from "@do-code/plugin"
-import type { JobStatus, JobSummary } from "@do-code/protocol"
+import { contract, op, Type } from "@do-code/plugin";
+import type { JobStatus, JobSummary } from "@do-code/protocol";
 
-const JobShape = Type.Unsafe<JobSummary>(Type.Any())
+const JobShape = Type.Unsafe<JobSummary>(Type.Any());
 
 /** What a `commands.ended` row is given to show: how a command left running came to its end. */
 export type CommandEnded = {
   /** What the agent calls it, such as `b3`. */
-  id: string
+  id: string;
   /** The name of the machine it ran on. */
-  machine: string
-  command: string
-  status: JobStatus
-  exitCode?: number
+  machine: string;
+  command: string;
+  status: JobStatus;
+  exitCode?: number;
   /** How long it ran. */
-  ms: number
+  ms: number;
   /** The last of what it printed. */
-  output: string
-}
+  output: string;
+};
 
 /**
  * Background commands: the commands a thread's agent left running with `bash`, for people and
@@ -114,4 +114,4 @@ export const commands = contract("commands", {
     description: "Stop a background command and everything it started",
     doors: { http: { method: "POST", path: "/commands/:threadId/:jobId/stop" } },
   }),
-})
+});

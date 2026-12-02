@@ -1,12 +1,12 @@
-import { definePlugin, fail, OpError, type ServerApi, threads, timeline } from "@do-code/plugin"
-import { GenerationTask, hook, section, ToolTask } from "@do-code/plugin/agent"
-import { type Json, personalWorkspaceId, type Resource } from "@do-code/protocol"
-import { commands } from "../commands/contract.ts"
-import { machines } from "../machines/contract.ts"
-import { memory } from "../memory/contract.ts"
-import { resources } from "../resources/contract.ts"
-import { github } from "../github/contract.ts"
-import { git, type GitData } from "./contract.ts"
+import { definePlugin, fail, OpError, type ServerApi, threads, timeline } from "@do-code/plugin";
+import { GenerationTask, hook, section, ToolTask } from "@do-code/plugin/agent";
+import { type Json, personalWorkspaceId, type Resource } from "@do-code/protocol";
+import { commands } from "../commands/contract.ts";
+import { machines } from "../machines/contract.ts";
+import { memory } from "../memory/contract.ts";
+import { resources } from "../resources/contract.ts";
+import { github } from "../github/contract.ts";
+import { git, type GitData } from "./contract.ts";
 import {
   basename,
   diffScript,
@@ -22,33 +22,39 @@ import {
   removeScript,
   resolvePath,
   slug,
-} from "./shell.ts"
-import { implementWorktreeIndex } from "./worktrees.ts"
+} from "./shell.ts";
+import { implementWorktreeIndex } from "./worktrees.ts";
 
 /** A patch longer than this is cut: the app shows a diff, it does not store a repository. */
-const MAX_PATCH_BYTES = 400_000
+const MAX_PATCH_BYTES = 400_000;
 /** The most of one file `fileAt` answers with. */
-const MAX_FILE_BYTES = 200_000
-const QUICK_MS = 5_000
-const GIT_MS = 60_000
+const MAX_FILE_BYTES = 200_000;
+const QUICK_MS = 5_000;
+const GIT_MS = 60_000;
 /** Cloning, fetching and a setup command wait on a network and a package manager. */
-const SLOW_MS = 10 * 60_000
+const SLOW_MS = 10 * 60_000;
 
-const GIT_KINDS = ["worktree", "repository"]
-const isGit = (resource: Resource) => GIT_KINDS.includes(resource.kind)
+const GIT_KINDS = ["worktree", "repository"];
+const isGit = (resource: Resource) => GIT_KINDS.includes(resource.kind);
 
 function dataOf(resource: Resource): GitData | null {
-  const data = resource.data as Partial<GitData> | null
-  if (data === null || typeof data !== "object") return null
-  if (typeof data.machine !== "string" || typeof data.path !== "string") return null
-  return data as GitData
+  const data = resource.data as Partial<GitData> | null;
+  if (data === null || typeof data !== "object") return null;
+  if (typeof data.machine !== "string" || typeof data.path !== "string") return null;
+  return data as GitData;
 }
 
 /** The end of what a command printed, which is where it says what went wrong. */
 const tail = (output: string, max = 1_500) =>
-  output.trim().length > max ? `…${output.trim().slice(-max)}` : output.trim()
+  output.trim().length > max ? `…${output.trim().slice(-max)}` : output.trim();
 
-type WorkingIn = { repository: string; machine: string; path: string; branch: string; base: string }
+type WorkingIn = {
+  repository: string;
+  machine: string;
+  path: string;
+  branch: string;
+  base: string;
+};
 
 /**
  * Git: where a thread's work on a repository happens and what people see of it. The agent
@@ -68,7 +74,7 @@ export const gitPlugin = definePlugin({
     bb.add(timeline.row, {
       kind: "git.working-in",
       render(data) {
-        const { repository, machine, branch, base, path } = data as WorkingIn
+        const { repository, machine, branch, base, path } = data as WorkingIn;
         return {
           title: `Working in ${repository} on ${machine}, in a new worktree`,
           detail: branch,
@@ -78,15 +84,15 @@ export const gitPlugin = definePlugin({
             { label: "Base", value: base },
             { label: "Path", value: path },
           ],
-        }
+        };
       },
-    })
+    });
 
-    const thread = bb.thread
-    const threadId = thread?.id ?? ""
+    const thread = bb.thread;
+    const threadId = thread?.id ?? "";
 
     const exec = (machine: string, cwd: string, command: string, timeoutMs = GIT_MS) =>
-      bb.call(machines.exec, { threadId, machine, cwd, command, timeoutMs })
+      bb.call(machines.exec, { threadId, machine, cwd, command, timeoutMs });
 
     /** Run something that has to work, and say what it printed when it does not. */
     const must = async (
@@ -96,20 +102,20 @@ export const gitPlugin = definePlugin({
       command: string,
       timeoutMs = GIT_MS,
     ): Promise<string> => {
-      const outcome = await exec(machine, cwd, command, timeoutMs)
+      const outcome = await exec(machine, cwd, command, timeoutMs);
       if (outcome.exitCode !== 0) {
-        const why = outcome.timedOut ? "it took too long" : tail(outcome.output) || "no output"
-        fail("conflict", `${what} failed: ${why}`)
+        const why = outcome.timedOut ? "it took too long" : tail(outcome.output) || "no output";
+        fail("conflict", `${what} failed: ${why}`);
       }
-      return outcome.output.trim()
-    }
+      return outcome.output.trim();
+    };
 
     /**
      * Look at a working directory. The script changes directory itself, from a place that is
      * always there, so a worktree that was deleted is "missing" and not a failed call.
      */
     const inspect = async (data: GitData, files: boolean, wake = true) => {
-      const script = `cd ${q(data.path)} 2>/dev/null || { echo "missing=1"; exit 0; }\n${inspectScript(data.base, files)}`
+      const script = `cd ${q(data.path)} 2>/dev/null || { echo "missing=1"; exit 0; }\n${inspectScript(data.base, files)}`;
       const outcome = await bb.call(machines.exec, {
         threadId,
         machine: data.machine,
@@ -117,21 +123,21 @@ export const gitPlugin = definePlugin({
         command: script,
         timeoutMs: GIT_MS,
         wake,
-      })
-      return parseInspection(outcome.output)
-    }
+      });
+      return parseInspection(outcome.output);
+    };
 
     const derive = async (resource: Resource): Promise<Json | undefined> => {
-      const data = dataOf(resource)
-      if (data === null) return undefined
+      const data = dataOf(resource);
+      if (data === null) return undefined;
       try {
         // Keeping the list fresh is no reason to start a sandbox that was stopped.
-        return (await inspect(data, false, false)).state as unknown as Json
+        return (await inspect(data, false, false)).state as unknown as Json;
       } catch (error) {
-        if (error instanceof OpError && error.code === "unavailable") return undefined
-        throw error
+        if (error instanceof OpError && error.code === "unavailable") return undefined;
+        throw error;
       }
-    }
+    };
 
     /**
      * Take an owned worktree off its machine, where nothing in it would be lost: one with
@@ -139,15 +145,15 @@ export const gitPlugin = definePlugin({
      * lacks. See `removeScript` for every check.
      */
     const removeWorktree = async (resource: Resource): Promise<Removal> => {
-      const data = dataOf(resource)
+      const data = dataOf(resource);
       if (resource.kind !== "worktree" || resource.ownership !== "owned" || !data?.repository) {
-        fail("invalid", "Only a worktree this thread made can be removed")
+        fail("invalid", "Only a worktree this thread made can be removed");
       }
-      const outcome = await exec(data!.machine, "/", removeScript(data!), GIT_MS)
+      const outcome = await exec(data!.machine, "/", removeScript(data!), GIT_MS);
       if (outcome.timedOut)
-        return { outcome: "failed", reason: "it took too long", branchKept: true }
-      return parseRemoval(outcome.output)
-    }
+        return { outcome: "failed", reason: "it took too long", branchKept: true };
+      return parseRemoval(outcome.output);
+    };
     const removalMessage = (data: GitData, removal: Removal): string =>
       removal.outcome === "removed"
         ? `Removed the worktree at ${data.path}.${
@@ -155,30 +161,30 @@ export const gitPlugin = definePlugin({
               ? ` Its branch ${data.branch} was kept.`
               : ""
           }`
-        : `Kept the worktree at ${data.path}: ${removal.reason}.`
+        : `Kept the worktree at ${data.path}: ${removal.reason}.`;
 
     /**
      * A thread left standing in a directory that is gone would fail every call after this:
      * it steps back to the machine's home.
      */
     const stepOut = async (resource: Resource, context: { threadId: string }) => {
-      const data = dataOf(resource)!
-      const current = await bb.call(machines.current, context)
-      if (current.machine?.name !== data.machine || !current.cwd?.startsWith(data.path)) return
-      await bb.call(machines.setCurrent, { ...context, machine: data.machine })
-    }
+      const data = dataOf(resource)!;
+      const current = await bb.call(machines.current, context);
+      if (current.machine?.name !== data.machine || !current.cwd?.startsWith(data.path)) return;
+      await bb.call(machines.setCurrent, { ...context, machine: data.machine });
+    };
 
     /** Tell the workspace's index that a worktree is gone. Never a reason to fail. */
     const forget = async (data: GitData) => {
-      if (thread === null) return
+      if (thread === null) return;
       await bb
         .call(git.forgetWorktree, {
           workspaceId: thread.workspaceId,
           machine: data.machine,
           path: data.path,
         })
-        .catch((error) => bb.log.warn("git: the index was not told", { reason: String(error) }))
-    }
+        .catch((error) => bb.log.warn("git: the index was not told", { reason: String(error) }));
+    };
 
     bb.add(resources.kind, {
       kind: "worktree",
@@ -197,42 +203,42 @@ export const gitPlugin = definePlugin({
       ],
       async act(resource, action, context) {
         if (action === "push") {
-          return (await bb.call(github.push, { ...context, resourceId: resource.id })).message
+          return (await bb.call(github.push, { ...context, resourceId: resource.id })).message;
         }
         if (action === "pull-request") {
           const opened = await bb.call(github.openPullRequest, {
             ...context,
             resourceId: resource.id,
-          })
-          return opened.message
+          });
+          return opened.message;
         }
-        if (action !== "remove") return
-        const removal = await removeWorktree(resource)
-        const message = removalMessage(dataOf(resource)!, removal)
-        if (removal.outcome !== "removed") fail("conflict", message)
-        await forget(dataOf(resource)!)
-        await stepOut(resource, context)
-        await bb.call(resources.untrack, { ...context, resourceId: resource.id })
-        return message
+        if (action !== "remove") return;
+        const removal = await removeWorktree(resource);
+        const message = removalMessage(dataOf(resource)!, removal);
+        if (removal.outcome !== "removed") fail("conflict", message);
+        await forget(dataOf(resource)!);
+        await stepOut(resource, context);
+        await bb.call(resources.untrack, { ...context, resourceId: resource.id });
+        return message;
       },
       async cleanup(resource, context) {
         // What the thread only found is somebody's own, and is left as it is.
-        if (resource.ownership !== "owned") return
-        const removal = await removeWorktree(resource)
+        if (resource.ownership !== "owned") return;
+        const removal = await removeWorktree(resource);
         // Kept or failed, it stays on the list, and the reason is what the person sees.
-        if (removal.outcome !== "removed") fail("conflict", removal.reason)
-        await forget(dataOf(resource)!)
-        await stepOut(resource, context)
+        if (removal.outcome !== "removed") fail("conflict", removal.reason);
+        await forget(dataOf(resource)!);
+        await stepOut(resource, context);
       },
-    })
-    bb.add(resources.kind, { kind: "repository", label: "Git repository", derive })
+    });
+    bb.add(resources.kind, { kind: "repository", label: "Git repository", derive });
 
-    implementWorktreeIndex(bb)
+    implementWorktreeIndex(bb);
 
-    if (bb.realm !== "thread" || thread === null) return
+    if (bb.realm !== "thread" || thread === null) return;
 
     const tracked = async (): Promise<Resource[]> =>
-      (await bb.call(resources.list, { threadId })).resources.filter(isGit)
+      (await bb.call(resources.list, { threadId })).resources.filter(isGit);
 
     // A thread that is deleted takes the worktrees it made with it, before its list is gone and
     // nothing could find them again: each one only where nothing in it would be lost. Never a
@@ -241,37 +247,37 @@ export const gitPlugin = definePlugin({
       try {
         const owned = (await tracked()).filter(
           (one) => one.kind === "worktree" && one.ownership === "owned",
-        )
-        const kept: string[] = []
+        );
+        const kept: string[] = [];
         await Promise.all(
           owned.map(async (resource) => {
             const removal = await removeWorktree(resource).catch((error): Removal => ({
               outcome: "failed",
               reason: String(error),
               branchKept: true,
-            }))
-            if (removal.outcome === "removed") return forget(dataOf(resource)!)
-            kept.push(dataOf(resource)?.path ?? "")
+            }));
+            if (removal.outcome === "removed") return forget(dataOf(resource)!);
+            kept.push(dataOf(resource)?.path ?? "");
             bb.log.info("git: a deleted thread's worktree was kept", {
               path: dataOf(resource)?.path,
               reason: removal.reason,
-            })
+            });
           }),
-        )
+        );
         // The index keeps the rest, as a deleted thread's; any it made and took off its list
         // before, a person kept.
         await bb.call(git.forgetWorktree, {
           workspaceId: thread.workspaceId,
           threadId,
           tracked: kept,
-        })
+        });
       } catch (error) {
         bb.log.warn("git: a deleted thread's worktrees were not looked at", {
           reason: String(error),
-        })
+        });
       }
-      return next()
-    })
+      return next();
+    });
 
     /**
      * The places memory holds for a repository work is starting in: those whose path or clone
@@ -290,25 +296,28 @@ export const gitPlugin = definePlugin({
         text
           .trim()
           .replace(/^file:\/\//, "")
-          .replace(/(\.git)?\/*$/, "")
-      let setup: string | undefined
+          .replace(/(\.git)?\/*$/, "");
+      let setup: string | undefined;
       try {
-        const info = await thread.info()
-        const own = info.createdBy === null ? null : personalWorkspaceId(info.createdBy)
-        const homes = [info.workspaceId, ...(own === null || own === info.workspaceId ? [] : [own])]
+        const info = await thread.info();
+        const own = info.createdBy === null ? null : personalWorkspaceId(info.createdBy);
+        const homes = [
+          info.workspaceId,
+          ...(own === null || own === info.workspaceId ? [] : [own]),
+        ];
         for (const home of homes) {
           try {
-            const { places } = await bb.call(memory.read, { workspaceId: home })
+            const { places } = await bb.call(memory.read, { workspaceId: home });
             const matching = places.filter(
               (one) =>
                 (one.machine === undefined || one.machine === machine) &&
                 ((one.path !== undefined && same(one.path) === same(repository)) ||
                   (one.clone !== undefined && same(one.clone) === same(given))),
-            )
-            setup ??= matching.find((one) => one.setup !== undefined)?.setup
-            if (info.private && home !== own) continue
+            );
+            setup ??= matching.find((one) => one.setup !== undefined)?.setup;
+            if (info.private && home !== own) continue;
             for (const one of matching) {
-              await bb.call(memory.usePlace, { workspaceId: home, name: one.name })
+              await bb.call(memory.usePlace, { workspaceId: home, name: one.name });
             }
           } catch {
             // No memory to ask here, or none to write.
@@ -317,8 +326,8 @@ export const gitPlugin = definePlugin({
       } catch {
         // No thread to ask of.
       }
-      return setup
-    }
+      return setup;
+    };
 
     /**
      * Run a worktree's setup command: in the background where there is one, so the call that
@@ -341,62 +350,62 @@ export const gitPlugin = definePlugin({
           command,
           about: `the setup command of the worktree at ${path}`,
           lifeMs: SLOW_MS,
-        })
+        });
         if (started.outcome === "running" && started.job !== undefined) {
-          return { outcome: "running", job: started.job.id }
+          return { outcome: "running", job: started.job.id };
         }
         if (started.outcome === "ended") {
           return {
             outcome: "ended",
             exitCode: started.exitCode ?? 1,
             output: started.output ?? "",
-          }
+          };
         }
       } catch (error) {
         // Nothing implements the operation: the commands plugin is not in this deployment.
-        if (!(error instanceof OpError) || error.code !== "unimplemented") throw error
+        if (!(error instanceof OpError) || error.code !== "unimplemented") throw error;
       }
-      const outcome = await exec(machine, path, command, SLOW_MS)
-      return { outcome: "ended", exitCode: outcome.exitCode, output: outcome.output }
-    }
+      const outcome = await exec(machine, path, command, SLOW_MS);
+      return { outcome: "ended", exitCode: outcome.exitCode, output: outcome.output };
+    };
 
     const noGit = (machine: string) =>
-      `The machine "${machine}" has no git and no other real programs, so there can be no worktree on it. Git needs a machine with real programs: start a sandbox with the machines tool where the deployment has one, or a person can add a machine to the workspace or pair a computer of their own.`
+      `The machine "${machine}" has no git and no other real programs, so there can be no worktree on it. Git needs a machine with real programs: start a sandbox with the machines tool where the deployment has one, or a person can add a machine to the workspace or pair a computer of their own.`;
 
     /** The machine a call is for, where its home is, and where the thread is standing on it. */
     const where = async (name: string | undefined) => {
-      const current = await bb.call(machines.current, { threadId })
-      let machine = current.machine
-      let home = current.home
-      let cwd = current.cwd
-      const wanted = name?.trim().toLowerCase() ?? ""
+      const current = await bb.call(machines.current, { threadId });
+      let machine = current.machine;
+      let home = current.home;
+      let cwd = current.cwd;
+      const wanted = name?.trim().toLowerCase() ?? "";
       if (wanted !== "" && wanted !== machine?.name.toLowerCase()) {
-        const { machines: usable } = await bb.call(machines.usable, { threadId })
-        const named = usable.find((one) => one.name.toLowerCase() === wanted)
+        const { machines: usable } = await bb.call(machines.usable, { threadId });
+        const named = usable.find((one) => one.name.toLowerCase() === wanted);
         if (named === undefined) {
-          const names = usable.map((one) => one.name).join(", ")
-          fail("unavailable", `There is no machine called "${name}". The machines: ${names}.`)
+          const names = usable.map((one) => one.name).join(", ");
+          fail("unavailable", `There is no machine called "${name}". The machines: ${names}.`);
         }
-        machine = named!
-        home = cwd = null
+        machine = named!;
+        home = cwd = null;
       }
-      if (machine === null) fail("unavailable", "This thread has no machine to work on.")
-      if (!machine!.realPrograms) fail("unavailable", noGit(machine!.name))
+      if (machine === null) fail("unavailable", "This thread has no machine to work on.");
+      if (!machine!.realPrograms) fail("unavailable", noGit(machine!.name));
       // A machine the thread is not standing on runs a command in its home.
-      home ??= await must("Finding the machine's home", machine!.name, "/", "cd && pwd", QUICK_MS)
-      return { machine: machine!.name, machineId: machine!.id, home, cwd: cwd ?? home }
-    }
+      home ??= await must("Finding the machine's home", machine!.name, "/", "cd && pwd", QUICK_MS);
+      return { machine: machine!.name, machineId: machine!.id, home, cwd: cwd ?? home };
+    };
 
     const resourceOf = async (
       resourceId: string,
     ): Promise<{ resource: Resource; data: GitData }> => {
-      const resource = (await tracked()).find((one) => one.id === resourceId)
-      const data = resource === undefined ? null : dataOf(resource)
+      const resource = (await tracked()).find((one) => one.id === resourceId);
+      const data = resource === undefined ? null : dataOf(resource);
       if (resource === undefined || data === null) {
-        fail("not_found", "That is not a worktree or repository on this thread's list")
+        fail("not_found", "That is not a worktree or repository on this thread's list");
       }
-      return { resource: resource!, data: data! }
-    }
+      return { resource: resource!, data: data! };
+    };
 
     /**
      * Tell the workspace's index of a worktree this thread made, which it keeps after the
@@ -417,62 +426,62 @@ export const gitPlugin = definePlugin({
             createdAt: bb.now(),
           },
         })
-        .catch((error) => bb.log.warn("git: the index was not told", { reason: String(error) }))
-    }
+        .catch((error) => bb.log.warn("git: the index was not told", { reason: String(error) }));
+    };
     /**
      * Once each time the thread is loaded: the worktrees it made before the index was kept are
      * written down too.
      */
-    let noted = false
+    let noted = false;
     const noteOwned = async () => {
-      if (noted) return
-      noted = true
+      if (noted) return;
+      noted = true;
       const owned = (await tracked()).filter(
         (one) => one.kind === "worktree" && one.ownership === "owned",
-      )
-      if (owned.length === 0) return
-      const { machines: usable } = await bb.call(machines.usable, { threadId })
+      );
+      if (owned.length === 0) return;
+      const { machines: usable } = await bb.call(machines.usable, { threadId });
       for (const resource of owned) {
-        const data = dataOf(resource)
-        const machine = usable.find((one) => one.name === data?.machine)
-        if (data !== null && machine !== undefined) await note(machine.id, data)
+        const data = dataOf(resource);
+        const machine = usable.find((one) => one.name === data?.machine);
+        if (data !== null && machine !== undefined) await note(machine.id, data);
       }
-    }
+    };
 
     bb.implement(git.worktree, async (input) => {
-      const { machine, machineId, home, cwd } = await where(input.machine)
-      const has = async (command: string) => (await exec(machine, "/", command)).exitCode === 0
-      const given = input.repository.trim()
+      const { machine, machineId, home, cwd } = await where(input.machine);
+      const has = async (command: string) => (await exec(machine, "/", command)).exitCode === 0;
+      const given = input.repository.trim();
 
       // 1. The clone. An address is cloned once, to the same place for every thread.
-      let clone: string
+      let clone: string;
       if (isAddress(given)) {
-        clone = `${home}/repos/${nameOfAddress(given)}`
+        clone = `${home}/repos/${nameOfAddress(given)}`;
         if (await has(`[ -e ${q(`${clone}/.git`)} ]`)) {
           // Two addresses can end in the same name. Work in a clone of another repository
           // would be the wrong guess made silently, so it is refused instead.
-          const same = (address: string) => address.trim().replace(/(\.git)?\/*$/, "")
-          const origin = await exec(machine, clone, "git remote get-url origin", QUICK_MS)
+          const same = (address: string) => address.trim().replace(/(\.git)?\/*$/, "");
+          const origin = await exec(machine, clone, "git remote get-url origin", QUICK_MS);
           if (origin.exitCode !== 0 || same(origin.output) !== same(given)) {
             fail(
               "conflict",
               `${clone} on ${machine} is a clone of ${origin.output.trim() || "something else"}, not of ${given}. Give the path of the clone to use instead of an address.`,
-            )
+            );
           }
         } else {
           // Cloned beside its place and moved there whole, so a clone that was cut short is
           // never mistaken for the repository.
-          const partial = `${clone}.partial`
+          const partial = `${clone}.partial`;
           await must(
             `Cloning ${given}`,
             machine,
             "/",
             `mkdir -p ${q(`${home}/repos`)} && rm -rf ${q(partial)} && git clone ${q(given)} ${q(partial)} 2>&1 && mv ${q(partial)} ${q(clone)}`,
             SLOW_MS,
-          )
+          );
         }
       } else {
-        clone = resolvePath(cwd, given.replace(/^~(?=\/|$)/, home))
+        clone = resolvePath(cwd, given.replace(/^~(?=\/|$)/, home));
       }
       // The main working tree, even when the path given is one of its worktrees.
       const top = await exec(
@@ -480,47 +489,47 @@ export const gitPlugin = definePlugin({
         "/",
         `cd ${q(clone)} 2>/dev/null && git rev-parse --path-format=absolute --git-common-dir --show-toplevel 2>/dev/null`,
         QUICK_MS,
-      )
-      const [common = "", toplevel = ""] = top.output.trim().split("\n")
+      );
+      const [common = "", toplevel = ""] = top.output.trim().split("\n");
       if (top.exitCode !== 0 || toplevel === "") {
         fail(
           "invalid",
           `There is no git repository at ${clone} on ${machine}. Give a path to one, or an address to clone from.`,
-        )
+        );
       }
-      const repository = common.endsWith("/.git") ? dirname(common) : toplevel
-      const name = basename(repository)
+      const repository = common.endsWith("/.git") ? dirname(common) : toplevel;
+      const name = basename(repository);
 
       // A worktree this thread already made of this repository is the one that is meant.
       const before = (await tracked()).find((one) => {
-        const data = dataOf(one)
+        const data = dataOf(one);
         return (
           one.kind === "worktree" &&
           one.ownership === "owned" &&
           data?.machine === machine &&
           data.repository === repository &&
           (input.branch === undefined || data.branch === input.branch)
-        )
-      })
-      const known = before === undefined ? null : dataOf(before)
+        );
+      });
+      const known = before === undefined ? null : dataOf(before);
 
       // 2. Fetch, so the base is what the remote has now. A remote that cannot be reached
       // (no network, no credentials) does not stop work on what is here.
-      let fetched = true
+      let fetched = true;
       if (known === null && (await has(`git -C ${q(repository)} remote get-url origin`))) {
-        const fetch = `git -C ${q(repository)} fetch --quiet origin 2>&1`
-        fetched = (await exec(machine, "/", fetch, SLOW_MS)).exitCode === 0
+        const fetch = `git -C ${q(repository)} fetch --quiet origin 2>&1`;
+        fetched = (await exec(machine, "/", fetch, SLOW_MS)).exitCode === 0;
       }
 
       // 3. The base: what was asked for as the remote has it, else the default branch.
       const verify = (ref: string) =>
-        has(`git -C ${q(repository)} rev-parse -q --verify ${q(`${ref}^{commit}`)}`)
-      let base = known?.base
+        has(`git -C ${q(repository)} rev-parse -q --verify ${q(`${ref}^{commit}`)}`);
+      let base = known?.base;
       if (base === undefined && input.base !== undefined) {
-        const asked = input.base.trim()
-        if (await verify(`origin/${asked}`)) base = `origin/${asked}`
-        else if (await verify(asked)) base = asked
-        else fail("invalid", `${name} has no branch or commit called "${asked}"`)
+        const asked = input.base.trim();
+        if (await verify(`origin/${asked}`)) base = `origin/${asked}`;
+        else if (await verify(asked)) base = asked;
+        else fail("invalid", `${name} has no branch or commit called "${asked}"`);
       }
       if (base === undefined) {
         const head = await exec(
@@ -528,42 +537,42 @@ export const gitPlugin = definePlugin({
           repository,
           `git symbolic-ref --short -q refs/remotes/origin/HEAD || git symbolic-ref --short -q HEAD`,
           QUICK_MS,
-        )
-        base = head.output.trim().split("\n")[0] ?? ""
+        );
+        base = head.output.trim().split("\n")[0] ?? "";
         if (base === "" || !(await verify(base))) {
-          fail("invalid", `${name} has no commit to start from yet. Say which base to use.`)
+          fail("invalid", `${name} has no commit to start from yet. Say which base to use.`);
         }
       }
 
       // 4. The branch and the worktree. Each is made only if it is not there.
-      const info = await thread.info()
+      const info = await thread.info();
       const short = slug(threadId, 200)
         .replaceAll(/[^a-z0-9]/g, "")
-        .slice(-6)
-      const titled = slug(info.title, 32)
+        .slice(-6);
+      const titled = slug(info.title, 32);
       const branch =
-        known?.branch ?? input.branch?.trim() ?? `bb/${titled === "" ? "" : `${titled}-`}${short}`
-      const wanted = known?.path ?? `${home}/worktrees/${name}/${slug(branch, 80) || short}`
-      const created = !(await has(`[ -e ${q(`${wanted}/.git`)} ]`))
+        known?.branch ?? input.branch?.trim() ?? `bb/${titled === "" ? "" : `${titled}-`}${short}`;
+      const wanted = known?.path ?? `${home}/worktrees/${name}/${slug(branch, 80) || short}`;
+      const created = !(await has(`[ -e ${q(`${wanted}/.git`)} ]`));
       if (created) {
         const add = (await verify(`refs/heads/${branch}`))
           ? `git worktree add ${q(wanted)} ${q(branch)}`
-          : `git worktree add --no-track -b ${q(branch)} ${q(wanted)} ${q(base!)}`
+          : `git worktree add --no-track -b ${q(branch)} ${q(wanted)} ${q(base!)}`;
         await must(
           "Adding the worktree",
           machine,
           repository,
           `mkdir -p ${q(dirname(wanted))} && git worktree prune && ${add} 2>&1`,
-        )
+        );
       }
       // As git names it, which is how a tool's directory is later matched to it.
       const path =
         (await must("Finding the worktree", machine, wanted, "git rev-parse --show-toplevel")) ||
-        wanted
+        wanted;
 
       // 5. On the list before setup runs, so a call cut short there finds it again.
-      const data: GitData = { machine, path, repository, branch, base: base! }
-      const key = `${machine}:${path}`
+      const data: GitData = { machine, path, repository, branch, base: base! };
+      const key = `${machine}:${path}`;
       const track = (setup?: string) =>
         bb.call(resources.track, {
           threadId,
@@ -573,51 +582,51 @@ export const gitPlugin = definePlugin({
           ownership: "owned",
           key,
           data: { ...data, ...(setup === undefined ? {} : { setup }) },
-        })
-      let resource = await track(known?.setup)
-      await note(machineId, data)
+        });
+      let resource = await track(known?.setup);
+      await note(machineId, data);
 
       // 6. Setup, once, and not waited for: an install can take minutes, and the agent can
       // read code meanwhile. It is handed to the commands plugin, which keeps it running after
       // this call, shows it on the thread's list and tells the agent when and how it ended.
       // What the call says, or else what memory says of the place this repository is: an
       // agent that forgets to pass a place's setup along still gets a copy that was set up.
-      const remembered = await usePlaces(machine, repository, given)
-      const command = input.setup ?? remembered
-      let setup: { exitCode: number; output: string } | undefined
-      let setupJob: string | undefined
-      let setupNote = ""
+      const remembered = await usePlaces(machine, repository, given);
+      const command = input.setup ?? remembered;
+      let setup: { exitCode: number; output: string } | undefined;
+      let setupJob: string | undefined;
+      let setupNote = "";
       if (command !== undefined && command.trim() !== "" && known?.setup !== command) {
-        let started: Awaited<ReturnType<typeof startSetup>> | null = null
+        let started: Awaited<ReturnType<typeof startSetup>> | null = null;
         try {
-          started = await startSetup(machine, path, command)
+          started = await startSetup(machine, path, command);
         } catch (error) {
           // A setup that could not be started is told to the agent and leaves the worktree
           // usable. It is not written down as run, so calling again tries again.
-          setupNote = `The setup command could not be started: ${error instanceof Error ? error.message : String(error)} Run it yourself with bash: ${command}`
+          setupNote = `The setup command could not be started: ${error instanceof Error ? error.message : String(error)} Run it yourself with bash: ${command}`;
         }
         if (started?.outcome === "running") {
           // Written down as soon as it is running: a second call while it runs, or after it
           // failed, must not start it again. How it ended is in the word the thread is sent.
-          setupJob = started.job
-          resource = await track(command)
-          setupNote = `The setup command is running in the background as command ${setupJob} and was not waited for. You will get a message when it ends, saying whether it worked. Start reading code meanwhile, but wait for that message before running anything that needs installed dependencies (a build, tests, a dev server). It will not be run again by calling worktree again: if it fails, fix what it says and run it yourself with bash.`
+          setupJob = started.job;
+          resource = await track(command);
+          setupNote = `The setup command is running in the background as command ${setupJob} and was not waited for. You will get a message when it ends, saying whether it worked. Start reading code meanwhile, but wait for that message before running anything that needs installed dependencies (a build, tests, a dev server). It will not be run again by calling worktree again: if it fails, fix what it says and run it yourself with bash.`;
         } else if (started !== null) {
           // It is over: it ended at once, or this machine has no background and it was waited
           // for. Only one that worked is written down, so one that failed is tried again.
-          setup = { exitCode: started.exitCode, output: tail(started.output) }
-          if (started.exitCode === 0) resource = await track(command)
+          setup = { exitCode: started.exitCode, output: tail(started.output) };
+          if (started.exitCode === 0) resource = await track(command);
           setupNote =
             started.exitCode === 0
               ? "The setup command ran and finished with exit code 0."
-              : `The setup command failed with exit code ${started.exitCode}.`
+              : `The setup command failed with exit code ${started.exitCode}.`;
         }
       }
 
       // 7. This is where the thread works from now on, and everyone in it is shown so.
-      const standing = await bb.call(machines.current, { threadId })
+      const standing = await bb.call(machines.current, { threadId });
       if (standing.machine?.name !== machine || standing.cwd !== path) {
-        await bb.call(machines.setCurrent, { threadId, machine, cwd: path })
+        await bb.call(machines.setCurrent, { threadId, machine, cwd: path });
       }
       // The thread list groups threads by where they mainly work: a thread's first worktree
       // says that. A courtesy, so it never fails the tool.
@@ -625,10 +634,10 @@ export const gitPlugin = definePlugin({
         bb.log.warn("The thread's place could not be set", {
           reason: error instanceof Error ? error.message : String(error),
         }),
-      )
-      const working: WorkingIn = { repository: name, machine, path, branch, base: base! }
-      await thread.report({ kind: "git.working-in", data: working, key: `git.working-in:${key}` })
-      await bb.call(resources.refresh, { threadId, resourceId: resource.id })
+      );
+      const working: WorkingIn = { repository: name, machine, path, branch, base: base! };
+      await thread.report({ kind: "git.working-in", data: working, key: `git.working-in:${key}` });
+      await bb.call(resources.refresh, { threadId, resourceId: resource.id });
 
       const message = [
         created
@@ -639,7 +648,7 @@ export const gitPlugin = definePlugin({
         setupNote,
       ]
         .filter(Boolean)
-        .join(" ")
+        .join(" ");
       return {
         resourceId: resource.id,
         machine,
@@ -651,8 +660,8 @@ export const gitPlugin = definePlugin({
         message,
         ...(setup === undefined ? {} : { setup }),
         ...(setupJob === undefined ? {} : { setupJob }),
-      }
-    })
+      };
+    });
 
     /**
      * The work a call means. Named, it is that resource. Otherwise it is the worktree or
@@ -662,12 +671,12 @@ export const gitPlugin = definePlugin({
     const workOf = async (
       resourceId: string | undefined,
     ): Promise<{ resource: Resource; data: GitData }> => {
-      if (resourceId !== undefined) return resourceOf(resourceId)
+      if (resourceId !== undefined) return resourceOf(resourceId);
       const all = (await tracked()).flatMap((resource) => {
-        const data = dataOf(resource)
-        return data === null ? [] : [{ resource, data }]
-      })
-      const standing = await bb.call(machines.current, { threadId })
+        const data = dataOf(resource);
+        return data === null ? [] : [{ resource, data }];
+      });
+      const standing = await bb.call(machines.current, { threadId });
       const inside = all
         .filter(
           ({ data }) =>
@@ -676,63 +685,63 @@ export const gitPlugin = definePlugin({
             (standing.cwd === data.path ||
               standing.cwd.startsWith(`${data.path.replace(/\/$/, "")}/`)),
         )
-        .sort((a, b) => b.data.path.length - a.data.path.length)
+        .sort((a, b) => b.data.path.length - a.data.path.length);
       const found =
         inside[0] ??
         all.filter(({ resource }) => resource.kind === "worktree").at(-1) ??
-        (all.length === 1 ? all[0] : undefined)
+        (all.length === 1 ? all[0] : undefined);
       if (found === undefined) {
         return fail(
           "not_found",
           all.length === 0
             ? "This thread has no worktree or repository on its list"
             : "This thread has several repositories and is standing in none: say which with resourceId",
-        )
+        );
       }
-      return found
-    }
+      return found;
+    };
 
     bb.implement(git.status, async ({ resourceId, wake }) => {
-      const { resource, data } = await workOf(resourceId)
-      const looked = await inspect(data, true, wake !== false)
-      return { resourceId: resource.id, machine: data.machine, path: data.path, ...looked }
-    })
+      const { resource, data } = await workOf(resourceId);
+      const looked = await inspect(data, true, wake !== false);
+      return { resourceId: resource.id, machine: data.machine, path: data.path, ...looked };
+    });
 
     bb.implement(git.diff, async ({ resourceId, path, against }) => {
-      const { data } = await workOf(resourceId)
-      const script = `cd ${q(data.path)} 2>/dev/null || exit 0\n${diffScript(data.base, path, MAX_PATCH_BYTES, against ?? "base")}`
-      const { output } = await exec(data.machine, "/", script)
-      const truncated = output.length > MAX_PATCH_BYTES
-      return { patch: truncated ? output.slice(0, MAX_PATCH_BYTES) : output, truncated }
-    })
+      const { data } = await workOf(resourceId);
+      const script = `cd ${q(data.path)} 2>/dev/null || exit 0\n${diffScript(data.base, path, MAX_PATCH_BYTES, against ?? "base")}`;
+      const { output } = await exec(data.machine, "/", script);
+      const truncated = output.length > MAX_PATCH_BYTES;
+      return { patch: truncated ? output.slice(0, MAX_PATCH_BYTES) : output, truncated };
+    });
 
     bb.implement(git.fileAt, async ({ resourceId, path, rev }) => {
-      const { data } = await workOf(resourceId)
-      if (rev.startsWith("-")) fail("invalid", "That is not a revision")
-      const script = `cd ${q(data.path)} 2>/dev/null || { echo "exists=0"; exit 0; }\n${fileAtScript(data.base, path, rev, MAX_FILE_BYTES)}`
-      const { output } = await exec(data.machine, "/", script)
-      const mark = output.indexOf("--content\n")
-      const head = mark === -1 ? output : output.slice(0, mark)
-      const field = (name: string) => new RegExp(`^${name}=(\\d+)$`, "m").exec(head)?.[1]
-      const exists = field("exists") === "1"
-      const binary = field("binary") === "1"
+      const { data } = await workOf(resourceId);
+      if (rev.startsWith("-")) fail("invalid", "That is not a revision");
+      const script = `cd ${q(data.path)} 2>/dev/null || { echo "exists=0"; exit 0; }\n${fileAtScript(data.base, path, rev, MAX_FILE_BYTES)}`;
+      const { output } = await exec(data.machine, "/", script);
+      const mark = output.indexOf("--content\n");
+      const head = mark === -1 ? output : output.slice(0, mark);
+      const field = (name: string) => new RegExp(`^${name}=(\\d+)$`, "m").exec(head)?.[1];
+      const exists = field("exists") === "1";
+      const binary = field("binary") === "1";
       return {
         text: !exists || binary || mark === -1 ? null : output.slice(mark + "--content\n".length),
         exists,
         binary,
         truncated: Number(field("size") ?? 0) > MAX_FILE_BYTES,
-      }
-    })
+      };
+    });
 
     bb.implement(git.commit, async ({ resourceId, message }, { caller }) => {
-      const { resource, data } = await resourceOf(resourceId)
+      const { resource, data } = await resourceOf(resourceId);
       // Who the commit is by: whoever asked for it, which for the agent is the person the
       // thread is answering.
-      const person = caller.user === null ? null : await bb.person(caller.user).catch(() => null)
+      const person = caller.user === null ? null : await bb.person(caller.user).catch(() => null);
       const who =
         person === null || person.email === undefined || person.email === ""
           ? null
-          : { name: person.name.replace(/[<>\n]/g, " ").trim() || "bb", email: person.email }
+          : { name: person.name.replace(/[<>\n]/g, " ").trim() || "bb", email: person.email };
       const script = [
         `git add -A 2>&1 || exit 1`,
         `if git diff --cached --quiet; then echo "nothing-to-commit"; exit 0; fi`,
@@ -748,63 +757,63 @@ export const gitPlugin = definePlugin({
         `[ -n "$(git config user.email)" ] || export GIT_COMMITTER_NAME=${q(who?.name ?? "bb")} GIT_COMMITTER_EMAIL=${q(who?.email ?? "bb@localhost")} GIT_AUTHOR_NAME="\${GIT_AUTHOR_NAME:-bb}" GIT_AUTHOR_EMAIL="\${GIT_AUTHOR_EMAIL:-bb@localhost}"`,
         `git commit -q -m ${q(message)} 2>&1 || exit 1`,
         `echo "commit=$(git rev-parse --short HEAD)"`,
-      ].join("\n")
-      const output = await must("The commit", data.machine, data.path, script)
-      await bb.call(resources.refresh, { threadId, resourceId: resource.id })
+      ].join("\n");
+      const output = await must("The commit", data.machine, data.path, script);
+      await bb.call(resources.refresh, { threadId, resourceId: resource.id });
       if (output.includes("nothing-to-commit")) {
-        return { committed: false, commit: null, message: "There was nothing to commit." }
+        return { committed: false, commit: null, message: "There was nothing to commit." };
       }
-      const commit = /commit=(\S+)/.exec(output)?.[1] ?? null
-      return { committed: true, commit, message: `Committed ${commit ?? ""} in ${data.path}.` }
-    })
+      const commit = /commit=(\S+)/.exec(output)?.[1] ?? null;
+      return { committed: true, commit, message: `Committed ${commit ?? ""} in ${data.path}.` };
+    });
 
     /**
      * Directories already asked about, by machine and path: the repository each is in, or null
      * for none. A cache and nothing more: losing it costs one `git rev-parse` per directory.
      */
-    const asked = new Map<string, string | null>()
+    const asked = new Map<string, string | null>();
 
     /** Put the repository a tool call worked in on the list, if nobody has. */
     const noticeTouched = async (tool: string, args: Record<string, unknown>) => {
-      const current = await bb.call(machines.current, { threadId })
-      const named = typeof args.machine === "string" ? args.machine.trim().toLowerCase() : ""
+      const current = await bb.call(machines.current, { threadId });
+      const named = typeof args.machine === "string" ? args.machine.trim().toLowerCase() : "";
       // A call on another machine than the thread's is rare, and not worth a lookup per call.
-      if (current.machine === null || !current.machine.realPrograms) return
-      if (named !== "" && named !== current.machine.name.toLowerCase()) return
-      const machine = current.machine.name
-      const cwd = current.cwd ?? current.home ?? "/"
-      const path = typeof args.path === "string" ? args.path : null
-      if (tool !== "bash" && path === null) return
-      const dir = tool === "bash" || path === null ? cwd : dirname(resolvePath(cwd, path))
-      const command = typeof args.command === "string" ? args.command : ""
+      if (current.machine === null || !current.machine.realPrograms) return;
+      if (named !== "" && named !== current.machine.name.toLowerCase()) return;
+      const machine = current.machine.name;
+      const cwd = current.cwd ?? current.home ?? "/";
+      const path = typeof args.path === "string" ? args.path : null;
+      if (tool !== "bash" && path === null) return;
+      const dir = tool === "bash" || path === null ? cwd : dirname(resolvePath(cwd, path));
+      const command = typeof args.command === "string" ? args.command : "";
       // `git init` and `git clone` make a repository where there was none.
       if (tool === "bash" && /\bgit\b/.test(command)) {
-        for (const [key, top] of asked) if (top === null) asked.delete(key)
+        for (const [key, top] of asked) if (top === null) asked.delete(key);
       }
-      const key = `${machine}:${dir}`
-      let top = asked.get(key)
+      const key = `${machine}:${dir}`;
+      let top = asked.get(key);
       if (top === undefined) {
         const found = await exec(
           machine,
           "/",
           `cd ${q(dir)} 2>/dev/null && git rev-parse --show-toplevel 2>/dev/null`,
           QUICK_MS,
-        )
+        );
         top =
-          found.exitCode === 0 && found.output.trim().startsWith("/") ? found.output.trim() : null
+          found.exitCode === 0 && found.output.trim().startsWith("/") ? found.output.trim() : null;
         // A repository the machine's whole home sits inside is where the machine was put, not
         // what the thread is working on: a machine that is a folder in somebody's checkout.
-        const home = current.home
+        const home = current.home;
         if (top !== null && home !== null && (home === top || home.startsWith(`${top}/`))) {
-          top = null
+          top = null;
         }
-        asked.set(key, top)
-        if (top === null) return
+        asked.set(key, top);
+        if (top === null) return;
         const listed = (await tracked()).some((one) => {
-          const data = dataOf(one)
-          return data?.machine === machine && data.path === top
-        })
-        if (listed) return
+          const data = dataOf(one);
+          return data?.machine === machine && data.path === top;
+        });
+        if (listed) return;
         await bb.call(resources.track, {
           threadId,
           kind: "repository",
@@ -813,9 +822,9 @@ export const gitPlugin = definePlugin({
           ownership: "referenced",
           key: `${machine}:${top}`,
           data: { machine, path: top },
-        })
+        });
       }
-    }
+    };
 
     bb.agent.extend({
       sections: [
@@ -833,7 +842,7 @@ export const gitPlugin = definePlugin({
           async afterTools() {
             await noteOwned().catch((error) =>
               bb.log.debug("git: worktrees were not written down", { reason: String(error) }),
-            )
+            );
             try {
               // Each is a look at a machine, and they are independent: looked at together, the
               // next turn waits for the slowest rather than for all of them one after another.
@@ -841,25 +850,27 @@ export const gitPlugin = definePlugin({
                 (await tracked()).map((resource) =>
                   bb.call(resources.refresh, { threadId, resourceId: resource.id }),
                 ),
-              )
+              );
             } catch (error) {
-              bb.log.warn("Git resources could not be refreshed", { reason: String(error) })
+              bb.log.warn("Git resources could not be refreshed", { reason: String(error) });
             }
           },
         }),
         hook(ToolTask, {
           // Never the tool call's problem: whatever goes wrong here, its result stands.
           async afterTool(call) {
-            if (!["write", "edit", "bash"].includes(call.name)) return undefined
+            if (!["write", "edit", "bash"].includes(call.name)) return undefined;
             try {
-              await noticeTouched(call.name, call.arguments)
+              await noticeTouched(call.name, call.arguments);
             } catch (error) {
-              bb.log.debug("A tool's repository could not be looked for", { reason: String(error) })
+              bb.log.debug("A tool's repository could not be looked for", {
+                reason: String(error),
+              });
             }
-            return undefined
+            return undefined;
           },
         }),
       ],
-    })
+    });
   },
-})
+});

@@ -1,16 +1,16 @@
-import { contract, event, op, type Static, Type } from "@do-code/plugin"
+import { contract, event, op, type Static, Type } from "@do-code/plugin";
 
 /**
  * The notes are put into every prompt of every thread, so they have a hard cap, and a write over
  * it is refused instead of cut: whoever writes has to make room.
  */
-export const NOTES_LIMIT = 2200
+export const NOTES_LIMIT = 2200;
 /**
  * Places have no cap. A prompt shows only this many of them, the ones saved or used most lately
  * across the memories it reads (`shownPlaces` in prompt.ts); the rest are found with the
  * `places` tool's search.
  */
-export const PLACES_SHOWN = 20
+export const PLACES_SHOWN = 20;
 export const PLACE_FIELD_LIMITS = {
   name: 60,
   machine: 60,
@@ -19,10 +19,10 @@ export const PLACE_FIELD_LIMITS = {
   base: 120,
   setup: 300,
   notes: 300,
-} as const
+} as const;
 
 const field = (name: keyof typeof PLACE_FIELD_LIMITS, description: string) =>
-  Type.String({ maxLength: PLACE_FIELD_LIMITS[name], description })
+  Type.String({ maxLength: PLACE_FIELD_LIMITS[name], description });
 
 /**
  * A place: what a project was, learned instead of configured. It is told apart from another by
@@ -40,8 +40,8 @@ export const PlaceShape = Type.Object({
   base: Type.Optional(field("base", "The branch to start work from")),
   setup: Type.Optional(field("setup", "How to set up a fresh copy, for example pnpm install")),
   notes: Type.Optional(field("notes", "One line worth knowing before working there")),
-})
-export type Place = Static<typeof PlaceShape>
+});
+export type Place = Static<typeof PlaceShape>;
 
 /**
  * A place as it is kept: with when it was last saved, changed or used to start work (a worktree
@@ -56,13 +56,13 @@ export const KeptPlaceShape = Type.Object({
       description: "When it was last saved, changed or used to start work, in ms since the epoch",
     }),
   ),
-})
-export type KeptPlace = Static<typeof KeptPlaceShape>
+});
+export type KeptPlace = Static<typeof KeptPlaceShape>;
 
 /** The document: one per workspace, and a person's is the one of their personal workspace. */
-export type MemoryDoc = { notes: string; places: KeptPlace[] }
+export type MemoryDoc = { notes: string; places: KeptPlace[] };
 
-const Limits = Type.Object({ notes: Type.Number() })
+const Limits = Type.Object({ notes: Type.Number() });
 
 /** What every operation answers with: the document as it now is, and how much it may hold. */
 export const MemoryShape = Type.Object({
@@ -70,11 +70,11 @@ export const MemoryShape = Type.Object({
   notes: Type.String(),
   places: Type.Array(KeptPlaceShape),
   limits: Limits,
-})
-export type Memory = Static<typeof MemoryShape>
+});
+export type Memory = Static<typeof MemoryShape>;
 
 // Absent, it is the workspace the call is made in: a thread's own, or the caller's personal one.
-const workspaceId = Type.Optional(Type.String())
+const workspaceId = Type.Optional(Type.String());
 
 export const memory = contract("memory", {
   read: op({
@@ -149,4 +149,4 @@ export const memory = contract("memory", {
   }),
   /** A workspace's notes or places changed, so whatever shows them can read them again. */
   changed: event(Type.Object({ workspaceId: Type.String() })),
-})
+});

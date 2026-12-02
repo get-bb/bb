@@ -1,6 +1,6 @@
-import { definePlugin, doc, fail, type FailureCode, type ServerApi } from "@do-code/plugin"
-import { defineTool, section, Type } from "@do-code/plugin/agent"
-import { personalWorkspaceId } from "@do-code/protocol"
+import { definePlugin, doc, fail, type FailureCode, type ServerApi } from "@do-code/plugin";
+import { defineTool, section, Type } from "@do-code/plugin/agent";
+import { personalWorkspaceId } from "@do-code/protocol";
 import {
   type KeptPlace,
   type Memory,
@@ -9,7 +9,7 @@ import {
   NOTES_LIMIT,
   type Place,
   PLACE_FIELD_LIMITS,
-} from "./contract.ts"
+} from "./contract.ts";
 import {
   byRecency,
   memoryText,
@@ -17,138 +17,138 @@ import {
   type Scope,
   type ScopedPlace,
   searchPlaces,
-} from "./prompt.ts"
+} from "./prompt.ts";
 
 /**
  * One per workspace. A person's memory is this document in their personal workspace, which is
  * why there is one definition and no second store.
  */
-const NotesDoc = doc<MemoryDoc>("memory.notes", () => ({ notes: "", places: [] }))
+const NotesDoc = doc<MemoryDoc>("memory.notes", () => ({ notes: "", places: [] }));
 
 /** How long a thread trusts what it read, so that a prompt is not a read of two documents. */
-const FRESH_MS = 5_000
+const FRESH_MS = 5_000;
 
-type Problem = { code: FailureCode; message: string }
+type Problem = { code: FailureCode; message: string };
 /** What a change says of itself. It cannot throw: it may be run more than once, on a copy. */
-type Outcome = { problem: Problem } | { saved: MemoryDoc }
+type Outcome = { problem: Problem } | { saved: MemoryDoc };
 
-const problem = (code: FailureCode, message: string): Outcome => ({ problem: { code, message } })
+const problem = (code: FailureCode, message: string): Outcome => ({ problem: { code, message } });
 // Copied out of the draft, which cannot be read once the change has settled.
 const saved = (state: MemoryDoc): Outcome => ({
   saved: { notes: state.notes, places: state.places.map((place) => ({ ...place })) },
-})
+});
 
-const lines = (text: string) => text.split("\n").filter((line) => line.trim() !== "")
-const oneLine = (text: string) => text.replace(/\s+/g, " ").trim()
+const lines = (text: string) => text.split("\n").filter((line) => line.trim() !== "");
+const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 const sameName = (name: string) => {
-  const wanted = name.trim().toLowerCase()
-  return (place: Place) => place.name.toLowerCase() === wanted
-}
+  const wanted = name.trim().toLowerCase();
+  return (place: Place) => place.name.toLowerCase() === wanted;
+};
 
 const full = (length: number) =>
-  `That would make the notes ${length} characters; the limit is ${NOTES_LIMIT}. Shorten, merge or remove lines first.`
+  `That would make the notes ${length} characters; the limit is ${NOTES_LIMIT}. Shorten, merge or remove lines first.`;
 
 function setNotes(state: MemoryDoc, text: string): Outcome {
-  const next = text.replace(/\r\n?/g, "\n").trim()
-  if (next.length > NOTES_LIMIT) return problem("conflict", full(next.length))
-  state.notes = next
-  return saved(state)
+  const next = text.replace(/\r\n?/g, "\n").trim();
+  if (next.length > NOTES_LIMIT) return problem("conflict", full(next.length));
+  state.notes = next;
+  return saved(state);
 }
 
 function editNotes(
   state: MemoryDoc,
   edit: { action: "add" | "replace" | "remove"; content?: string; match?: string },
 ): Outcome {
-  const content = edit.content === undefined ? "" : oneLine(edit.content)
+  const content = edit.content === undefined ? "" : oneLine(edit.content);
   if (edit.action !== "remove" && content === "") {
-    return problem("invalid", `"${edit.action}" needs content.`)
+    return problem("invalid", `"${edit.action}" needs content.`);
   }
-  const match = edit.match ?? ""
+  const match = edit.match ?? "";
   if (edit.action !== "add" && match === "") {
-    return problem("invalid", `"${edit.action}" needs match.`)
+    return problem("invalid", `"${edit.action}" needs match.`);
   }
-  const kept = lines(state.notes)
+  const kept = lines(state.notes);
   if (edit.action === "add") {
-    if (kept.includes(content)) return saved(state)
-    kept.push(content)
+    if (kept.includes(content)) return saved(state);
+    kept.push(content);
   } else {
-    const found = kept.flatMap((line, index) => (line.includes(match) ? [index] : []))
-    if (found.length === 0) return problem("not_found", `No line contains "${match}".`)
+    const found = kept.flatMap((line, index) => (line.includes(match) ? [index] : []));
+    if (found.length === 0) return problem("not_found", `No line contains "${match}".`);
     if (found.length > 1) {
-      return problem("conflict", `${found.length} lines contain "${match}"; be more specific.`)
+      return problem("conflict", `${found.length} lines contain "${match}"; be more specific.`);
     }
-    if (edit.action === "replace") kept[found[0]!] = content
-    else kept.splice(found[0]!, 1)
+    if (edit.action === "replace") kept[found[0]!] = content;
+    else kept.splice(found[0]!, 1);
   }
-  const next = kept.join("\n")
+  const next = kept.join("\n");
   // Taking a line out is how room is made, so it is never what the cap refuses.
   if (edit.action !== "remove" && next.length > NOTES_LIMIT) {
-    return problem("conflict", full(next.length))
+    return problem("conflict", full(next.length));
   }
-  state.notes = next
-  return saved(state)
+  state.notes = next;
+  return saved(state);
 }
 
-const FIELDS = ["machine", "path", "clone", "base", "setup", "notes"] as const
+const FIELDS = ["machine", "path", "clone", "base", "setup", "notes"] as const;
 
 /** Save a place, which makes it the most recent: \`at\` is when, taken outside the change. */
 function setPlace(state: MemoryDoc, input: Place, at: number): Outcome {
   // Every field is one line: the list in the prompt has a place on each line.
-  const name = oneLine(input.name)
-  if (name === "") return problem("invalid", "A place needs a name.")
-  const index = state.places.findIndex(sameName(name))
-  const place: KeptPlace = { ...state.places[index], name, touchedAt: at }
+  const name = oneLine(input.name);
+  if (name === "") return problem("invalid", "A place needs a name.");
+  const index = state.places.findIndex(sameName(name));
+  const place: KeptPlace = { ...state.places[index], name, touchedAt: at };
   for (const key of FIELDS) {
-    const given = input[key]
-    if (given === undefined) continue
-    const value = oneLine(given)
+    const given = input[key];
+    if (given === undefined) continue;
+    const value = oneLine(given);
     // An empty field is how one is cleared.
-    if (value === "") delete place[key]
-    else place[key] = value
+    if (value === "") delete place[key];
+    else place[key] = value;
   }
   if (place.path === undefined && place.clone === undefined) {
     return problem(
       "invalid",
       `A place has to say where it is: give "${name}" a path, or an address to clone from.`,
-    )
+    );
   }
   if (index === -1) {
-    state.places.push(place)
+    state.places.push(place);
   } else {
-    state.places[index] = place
+    state.places[index] = place;
   }
-  return saved(state)
+  return saved(state);
 }
 
 /** Say a place was used to start work just now (\`at\`), so that it counts as recent. */
 function usePlace(state: MemoryDoc, name: string, at: number): Outcome {
-  const place = state.places.find(sameName(name))
-  if (place === undefined) return problem("not_found", `There is no place called "${name}".`)
-  place.touchedAt = at
-  return saved(state)
+  const place = state.places.find(sameName(name));
+  if (place === undefined) return problem("not_found", `There is no place called "${name}".`);
+  place.touchedAt = at;
+  return saved(state);
 }
 
 function removePlace(state: MemoryDoc, name: string): Outcome {
-  const index = state.places.findIndex(sameName(name))
-  if (index === -1) return problem("not_found", `There is no place called "${name}".`)
-  state.places.splice(index, 1)
-  return saved(state)
+  const index = state.places.findIndex(sameName(name));
+  if (index === -1) return problem("not_found", `There is no place called "${name}".`);
+  state.places.splice(index, 1);
+  return saved(state);
 }
 
 /** Said by a private thread's tools whenever the workspace's memory was what they were asked to write. */
 export const NOT_SHARED =
-  "This thread is private, so nothing is written from it to the workspace's memory, which everyone in the workspace reads."
+  "This thread is private, so nothing is written from it to the workspace's memory, which everyone in the workspace reads.";
 /** Said after what was meant for the workspace's memory was saved for the thread's owner instead. */
-export const MOVED = `${NOT_SHARED} It was saved to the memory of the person who started this thread instead, which only the threads they start read.`
+export const MOVED = `${NOT_SHARED} It was saved to the memory of the person who started this thread instead, which only the threads they start read.`;
 
-const text = (value: string) => ({ output: [{ type: "text" as const, text: value }] })
-const refused = (value: string) => ({ ...text(value), isError: true })
-const reason = (error: unknown) => (error instanceof Error ? error.message : String(error))
+const text = (value: string) => ({ output: [{ type: "text" as const, text: value }] });
+const refused = (value: string) => ({ ...text(value), isError: true });
+const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 const ScopeParam = Type.Union([Type.Literal("person"), Type.Literal("workspace")], {
   description:
     '"person": the memory of whoever started this thread, which goes with every thread they start; "workspace": shared by everyone in the workspace. Needed in a team workspace; leave it out where only one memory can be written (a personal workspace, a private thread, a thread no person started).',
-})
+});
 
 /**
  * The scope a write means when none was given, where only one memory can be meant: in a
@@ -157,14 +157,14 @@ const ScopeParam = Type.Union([Type.Literal("person"), Type.Literal("workspace")
  * reads there are two, and guessing would put a note where it was not meant, so it is asked.
  */
 function implied(where: {
-  personal: boolean
-  private: boolean
-  person: string | null
+  personal: boolean;
+  private: boolean;
+  person: string | null;
 }): Scope | undefined {
-  if (where.personal) return "person"
-  if (where.person === null) return "workspace"
-  if (where.private) return "person"
-  return undefined
+  if (where.personal) return "person";
+  if (where.person === null) return "workspace";
+  if (where.private) return "person";
+  return undefined;
 }
 
 /**
@@ -184,73 +184,75 @@ export const memoryPlugin = definePlugin({
   },
   contracts: [memory],
   server(bb: ServerApi) {
-    const workspace = bb.workspace
+    const workspace = bb.workspace;
     if (bb.realm === "workspace" && workspace !== null) {
-      const notes = workspace.doc(NotesDoc)
+      const notes = workspace.doc(NotesDoc);
       const view = (state: MemoryDoc): Memory => ({
         workspaceId: workspace.id,
         notes: state.notes,
         places: state.places.map((place) => ({ ...place })),
         limits: { notes: NOTES_LIMIT },
-      })
+      });
       const change = async (edit: (state: MemoryDoc) => Outcome): Promise<Memory> => {
-        const outcome = await notes.update(edit)
-        if ("problem" in outcome) return fail(outcome.problem.code, outcome.problem.message)
-        bb.emit(memory.changed, { workspaceId: workspace.id })
-        return view(outcome.saved)
-      }
+        const outcome = await notes.update(edit);
+        if ("problem" in outcome) return fail(outcome.problem.code, outcome.problem.message);
+        bb.emit(memory.changed, { workspaceId: workspace.id });
+        return view(outcome.saved);
+      };
 
-      bb.implement(memory.read, async () => view(await notes.get()))
-      bb.implement(memory.setNotes, (input) => change((state) => setNotes(state, input.notes)))
-      bb.implement(memory.editNotes, (input) => change((state) => editNotes(state, input)))
+      bb.implement(memory.read, async () => view(await notes.get()));
+      bb.implement(memory.setNotes, (input) => change((state) => setNotes(state, input.notes)));
+      bb.implement(memory.editNotes, (input) => change((state) => editNotes(state, input)));
       bb.implement(memory.setPlace, ({ workspaceId: _workspaceId, ...place }) => {
-        const at = bb.now()
-        return change((state) => setPlace(state, place, at))
-      })
+        const at = bb.now();
+        return change((state) => setPlace(state, place, at));
+      });
       bb.implement(memory.usePlace, async (input) => {
-        const at = bb.now()
-        const outcome = await notes.update((state) => usePlace(state, input.name, at))
-        if ("problem" in outcome) return { used: false }
-        bb.emit(memory.changed, { workspaceId: workspace.id })
-        return { used: true }
-      })
-      bb.implement(memory.removePlace, (input) => change((state) => removePlace(state, input.name)))
+        const at = bb.now();
+        const outcome = await notes.update((state) => usePlace(state, input.name, at));
+        if ("problem" in outcome) return { used: false };
+        bb.emit(memory.changed, { workspaceId: workspace.id });
+        return { used: true };
+      });
+      bb.implement(memory.removePlace, (input) =>
+        change((state) => removePlace(state, input.name)),
+      );
     }
 
-    const thread = bb.thread
-    if (bb.realm !== "thread" || thread === null) return
+    const thread = bb.thread;
+    if (bb.realm !== "thread" || thread === null) return;
 
     // Where a thread lives and who started it never change, so they are asked once. They are
     // asked of `info()` and not read from `thread.workspaceId`, which is still empty in the
     // copy that was loaded before the thread was set up.
-    let asked: Promise<{ home: string; createdBy: string | null }> | undefined
+    let asked: Promise<{ home: string; createdBy: string | null }> | undefined;
     const where = async () => {
       asked ??= thread
         .info()
-        .then((info) => ({ home: info.workspaceId, createdBy: info.createdBy }))
+        .then((info) => ({ home: info.workspaceId, createdBy: info.createdBy }));
       const { home, createdBy } = await asked.catch((error) => {
-        asked = undefined
-        throw error
-      })
-      const person = createdBy === null ? null : personalWorkspaceId(createdBy)
-      return { home, createdBy, person, personal: person === home }
-    }
+        asked = undefined;
+        throw error;
+      });
+      const person = createdBy === null ? null : personalWorkspaceId(createdBy);
+      return { home, createdBy, person, personal: person === home };
+    };
 
     // Sections are rendered before every model request: what was read is kept a few seconds.
-    const read = new Map<string, { at: number; value: Memory }>()
+    const read = new Map<string, { at: number; value: Memory }>();
     const keep = (value: Memory) => {
-      read.set(value.workspaceId, { at: bb.now(), value })
-      return value
-    }
+      read.set(value.workspaceId, { at: bb.now(), value });
+      return value;
+    };
     const load = async (workspaceId: string): Promise<Memory> => {
-      const had = read.get(workspaceId)
-      if (had !== undefined && bb.now() - had.at < FRESH_MS) return had.value
+      const had = read.get(workspaceId);
+      if (had !== undefined && bb.now() - had.at < FRESH_MS) return had.value;
       try {
-        const value = await bb.call(memory.read, { workspaceId })
-        return keep({ ...value, workspaceId })
+        const value = await bb.call(memory.read, { workspaceId });
+        return keep({ ...value, workspaceId });
       } catch (error) {
         // A prompt is not worth failing a turn for: say what was known last, or nothing.
-        bb.log.warn("Memory could not be read", { workspaceId, reason: reason(error) })
+        bb.log.warn("Memory could not be read", { workspaceId, reason: reason(error) });
         return (
           had?.value ?? {
             workspaceId,
@@ -258,9 +260,9 @@ export const memoryPlugin = definePlugin({
             places: [],
             limits: { notes: NOTES_LIMIT },
           }
-        )
+        );
       }
-    }
+    };
 
     /**
      * The document a scope means in this thread, or why there is none to write.
@@ -279,31 +281,31 @@ export const memoryPlugin = definePlugin({
       adds: boolean,
       action: string,
     ): Promise<{ workspaceId: string; label: string; moved: string } | { error: string }> => {
-      const { home, createdBy, person, personal } = await where()
-      const info = await thread.info()
-      const scope = given ?? implied({ personal, private: info.private, person })
+      const { home, createdBy, person, personal } = await where();
+      const info = await thread.info();
+      const scope = given ?? implied({ personal, private: info.private, person });
       if (scope === undefined) {
         return {
           error: `"${action}" needs a scope in this workspace, which has two memories: "person" for the memory of the person who started this thread, or "workspace" for the one everyone in the workspace shares.`,
-        }
+        };
       }
-      const shared = scope === "workspace" && !personal
+      const shared = scope === "workspace" && !personal;
       if (shared && !info.private) {
-        return { workspaceId: home, label: "the workspace's memory", moved: "" }
+        return { workspaceId: home, label: "the workspace's memory", moved: "" };
       }
       // From here on it is a person's memory that would be written, asked for or not.
-      const kept = shared ? `${NOT_SHARED} ` : ""
+      const kept = shared ? `${NOT_SHARED} ` : "";
       if (shared && !adds) {
         return {
           error: `${kept}What is already there cannot be changed or removed from here. Use scope "person" for the memory of the person who started this thread, or leave it.`,
-        }
+        };
       }
       if (person === null) {
         return {
           error: shared
             ? `${kept}No person started this thread, so there is no personal memory to save it to instead. Nothing was saved.`
             : 'No person started this thread, so there is no personal memory here. Use scope "workspace".',
-        }
+        };
       }
       // A person's memory is theirs: someone else writing in their thread cannot have it changed,
       // or they could name that person's computer as a place and so have it used.
@@ -312,29 +314,29 @@ export const memoryPlugin = definePlugin({
           error: shared
             ? `${kept}The personal memory here belongs to the person who started this thread, and someone else is asking. Nothing was saved.`
             : 'The personal memory here belongs to the person who started this thread, and someone else is asking. Use scope "workspace", or leave it.',
-        }
+        };
       }
       return {
         workspaceId: person,
         label: "the person's memory",
         moved: shared ? ` ${MOVED}` : "",
-      }
-    }
+      };
+    };
 
-    const used = (value: Memory) => `${value.notes.length}/${value.limits.notes} characters`
+    const used = (value: Memory) => `${value.notes.length}/${value.limits.notes} characters`;
 
     bb.agent.extend({
       sections: [
         section("memory", async () => {
-          const { home, person, personal } = await where()
-          const shared = await load(home)
+          const { home, person, personal } = await where();
+          const shared = await load(home);
           return memoryText({
             workspace: shared,
             person: person === null || personal ? null : await load(person),
             personal,
             // Asked each time: a thread can be made private, or stop being it.
             private: !personal && (await thread.info()).private,
-          })
+          });
         }),
       ],
       tools: [
@@ -360,16 +362,16 @@ export const memoryPlugin = definePlugin({
           }),
           replay: "safe",
           execute: async (args) => {
-            const to = await target(args.scope, args.action === "add", args.action)
-            if ("error" in to) return refused(to.error)
-            const { workspaceId } = to
+            const to = await target(args.scope, args.action === "add", args.action);
+            if ("error" in to) return refused(to.error);
+            const { workspaceId } = to;
             try {
               if (args.action === "rewrite") {
-                if (args.content === undefined) return refused('"rewrite" needs content.')
+                if (args.content === undefined) return refused('"rewrite" needs content.');
                 const now = keep(
                   await bb.call(memory.setNotes, { workspaceId, notes: args.content }),
-                )
-                return text(`Saved. All of ${to.label} was replaced: ${used(now)}.`)
+                );
+                return text(`Saved. All of ${to.label} was replaced: ${used(now)}.`);
               }
               const now = keep(
                 await bb.call(memory.editNotes, {
@@ -378,10 +380,10 @@ export const memoryPlugin = definePlugin({
                   ...(args.content === undefined ? {} : { content: args.content }),
                   ...(args.match === undefined ? {} : { match: args.match }),
                 }),
-              )
-              return text(`Saved to ${to.label}: ${used(now)}.${to.moved}`)
+              );
+              return text(`Saved to ${to.label}: ${used(now)}.${to.moved}`);
             } catch (error) {
-              return refused(reason(error))
+              return refused(reason(error));
             }
           },
         }),
@@ -448,58 +450,58 @@ export const memoryPlugin = definePlugin({
           replay: "safe",
           execute: async (args) => {
             if (args.action === "list" || args.action === "search") {
-              const { home, person, personal } = await where()
+              const { home, person, personal } = await where();
               // Asked for, so read now: another thread may have saved one a moment ago.
-              read.clear()
-              const shared = await load(home)
-              const own = person === null || personal ? null : await load(person)
+              read.clear();
+              const shared = await load(home);
+              const own = person === null || personal ? null : await load(person);
               const known: ScopedPlace[] = [
                 ...shared.places.map((one): ScopedPlace =>
                   own === null ? { place: one } : { place: one, scope: "workspace" },
                 ),
                 ...(own?.places ?? []).map((one): ScopedPlace => ({ place: one, scope: "person" })),
-              ]
+              ];
               const lines = (found: ScopedPlace[]) =>
-                found.map((one) => placeLine(one.place, one.scope)).join("\n")
-              if (known.length === 0) return text("No places are saved yet.")
-              if (args.action === "list") return text(lines(byRecency(known)))
+                found.map((one) => placeLine(one.place, one.scope)).join("\n");
+              if (known.length === 0) return text("No places are saved yet.");
+              if (args.action === "list") return text(lines(byRecency(known)));
               if (args.query === undefined || args.query.trim() === "") {
-                return refused('"search" needs a query: words to find in a place.')
+                return refused('"search" needs a query: words to find in a place.');
               }
-              const found = searchPlaces(known, args.query)
+              const found = searchPlaces(known, args.query);
               return text(
                 found.length === 0
                   ? `No place has any of those words, out of ${known.length}. Try other words, or "list" to see them all.`
                   : `${found.length} of ${known.length} places match:\n${lines(found)}`,
-              )
+              );
             }
-            if (args.name === undefined) return refused(`"${args.action}" needs a name.`)
-            const to = await target(args.scope, args.action === "save", args.action)
-            if ("error" in to) return refused(to.error)
-            const { workspaceId } = to
+            if (args.name === undefined) return refused(`"${args.action}" needs a name.`);
+            const to = await target(args.scope, args.action === "save", args.action);
+            if ("error" in to) return refused(to.error);
+            const { workspaceId } = to;
             try {
               if (args.action === "remove") {
                 const now = keep(
                   await bb.call(memory.removePlace, { workspaceId, name: args.name }),
-                )
+                );
                 return text(
                   `Removed "${args.name}" from ${to.label}, which now holds ${now.places.length} ${now.places.length === 1 ? "place" : "places"}.`,
-                )
+                );
               }
-              const { action: _action, scope: _scope, query: _query, name, ...fields } = args
-              const now = keep(await bb.call(memory.setPlace, { workspaceId, name, ...fields }))
-              const place = now.places.find(sameName(name!))
+              const { action: _action, scope: _scope, query: _query, name, ...fields } = args;
+              const now = keep(await bb.call(memory.setPlace, { workspaceId, name, ...fields }));
+              const place = now.places.find(sameName(name!));
               return text(
                 `Saved to ${to.label} (${now.places.length} ${now.places.length === 1 ? "place" : "places"}):\n${
                   place === undefined ? name : placeLine(place)
                 }${to.moved === "" ? "" : `\n${to.moved.trim()}`}`,
-              )
+              );
             } catch (error) {
-              return refused(reason(error))
+              return refused(reason(error));
             }
           },
         }),
       ],
-    })
+    });
   },
-})
+});

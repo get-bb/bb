@@ -1,37 +1,37 @@
-import type { ChatMessage, ChatState } from "./chat.ts"
-import { resetAtOf } from "./chat-error.ts"
-import { activeProposedPlan, type InteractionMode, type Plan } from "./modes.ts"
-import type { PendingRequest, Resource } from "./thread.ts"
+import type { ChatMessage, ChatState } from "./chat.ts";
+import { resetAtOf } from "./chat-error.ts";
+import { activeProposedPlan, type InteractionMode, type Plan } from "./modes.ts";
+import type { PendingRequest, Resource } from "./thread.ts";
 
 /** The kind of resource a tracked pull request is. */
-export const PULL_REQUEST_KIND = "pull-request"
+export const PULL_REQUEST_KIND = "pull-request";
 /** How many pull requests a thread's facts carry at most: the ones tracked last. */
-export const FACTS_PULL_REQUESTS = 5
+export const FACTS_PULL_REQUESTS = 5;
 
 /** A pull request a thread tracks, as a list shows it. Times are milliseconds since the epoch. */
 export type PullRequestFact = {
-  url: string
-  host: string
-  owner: string
-  repo: string
-  number: number
-  title: string
-  state: "open" | "closed" | "merged"
-  draft: boolean
-  checks?: "passing" | "failing" | "pending" | "none"
-  review?: "approved" | "changes_requested" | "review_required" | null
-  updatedAt: number
-  mergedAt?: number | null
-  closedAt?: number | null
+  url: string;
+  host: string;
+  owner: string;
+  repo: string;
+  number: number;
+  title: string;
+  state: "open" | "closed" | "merged";
+  draft: boolean;
+  checks?: "passing" | "failing" | "pending" | "none";
+  review?: "approved" | "changes_requested" | "review_required" | null;
+  updatedAt: number;
+  mergedAt?: number | null;
+  closedAt?: number | null;
   /** The branch it is from and the one it is to, once it has been read. */
-  head?: string
-  base?: string
+  head?: string;
+  base?: string;
   /** When the thread began to track it. */
-  trackedAt?: number
+  trackedAt?: number;
   /** Said only where a person linked it; absent, the agent's tools did. */
-  trackedBy?: "user"
-}
-import { workplaceOf, type Workplace } from "./workplace.ts"
+  trackedBy?: "user";
+};
+import { workplaceOf, type Workplace } from "./workplace.ts";
 
 /**
  * What a list shows of a thread without opening it. The thread's actor works it out from the
@@ -40,57 +40,57 @@ import { workplaceOf, type Workplace } from "./workplace.ts"
 export type ThreadFacts = {
   /** The latest run: the id is the id (clientId if it has one, else id) of the user message that began it. */
   latestRun: {
-    id: string
-    status: "running" | "completed" | "failed" | "interrupted"
-    requestedAt: number
-    startedAt: number | null
-    endedAt: number | null
-  } | null
+    id: string;
+    status: "running" | "completed" | "failed" | "interrupted";
+    requestedAt: number;
+    startedAt: number | null;
+    endedAt: number | null;
+  } | null;
   /** What it is waiting on a person for, if anything: the oldest pending request. */
   pending: {
-    id: string
-    kind: "approval" | "question" | "secret" | "other"
-    createdAt: number
-  } | null
+    id: string;
+    kind: "approval" | "question" | "secret" | "other";
+    createdAt: number;
+  } | null;
   /** When a person last wrote in it. */
-  lastUserMessageAt: number | null
+  lastUserMessageAt: number | null;
   /** The latest thing said, for a preview line. Text cut to 240 characters. */
-  latestMessage: { id: string; role: "user" | "assistant"; text: string; at: number } | null
+  latestMessage: { id: string; role: "user" | "assistant"; text: string; at: number } | null;
   /** How many messages wait in the queue, and whether the queue is held. */
-  queued: number
-  queueHeld: boolean
+  queued: number;
+  queueHeld: boolean;
   /**
    * The last failure, if the latest run failed. `resetAt` is when a usage or rate limit is over
    * (milliseconds since the epoch), where the provider said.
    */
-  lastError: { message: string; class?: string; resetAt?: number } | null
+  lastError: { message: string; class?: string; resetAt?: number } | null;
   /**
    * A plan is ready to be carried out: the thread is in plan mode, at rest, and has a proposed
    * plan nobody has acted on. Facts stored before threads had plans lack it, so what reads
    * stored facts takes absent for false.
    */
-  hasPlan: boolean
+  hasPlan: boolean;
   /**
    * The pull requests the thread tracks, in the order they were tracked, the last few of them.
    * Facts stored before there were any lack it, so what reads stored facts uses `?? []`.
    */
-  pullRequests: PullRequestFact[]
+  pullRequests: PullRequestFact[];
   /**
    * Where the thread works, from its resources: see `workplaceOf`. Absent for a thread with no
    * machine, and where the facts were worked out without the resources.
    */
-  workplace?: Workplace
+  workplace?: Workplace;
   /** A new title is being written by a model because someone asked for one, since when. */
-  retitling?: { startedAt: number }
-}
+  retitling?: { startedAt: number };
+};
 
-type Dict = Record<string, unknown>
+type Dict = Record<string, unknown>;
 const dict = (value: unknown): Dict =>
-  value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Dict) : {}
+  value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Dict) : {};
 const text = (value: unknown): string | undefined =>
-  typeof value === "string" && value !== "" ? value : undefined
+  typeof value === "string" && value !== "" ? value : undefined;
 const time = (value: unknown): number | null | undefined =>
-  typeof value === "number" || value === null ? value : undefined
+  typeof value === "number" || value === null ? value : undefined;
 
 /**
  * The tracked pull requests of a thread, from its list of resources: what the kind keeps in
@@ -99,16 +99,16 @@ const time = (value: unknown): number | null | undefined =>
 export function pullRequestFacts(resources: readonly Resource[]): PullRequestFact[] {
   return resources
     .flatMap((resource): PullRequestFact[] => {
-      if (resource.kind !== PULL_REQUEST_KIND) return []
-      const data = dict(resource.data)
-      const state = dict(resource.state)
-      const { url, host, owner, repo } = data
-      if (typeof url !== "string" || typeof host !== "string") return []
-      if (typeof owner !== "string" || typeof repo !== "string") return []
-      if (typeof data.number !== "number") return []
-      const checks = text(dict(state.checks).state) as PullRequestFact["checks"]
-      const mergedAt = time(state.mergedAt)
-      const closedAt = time(state.closedAt)
+      if (resource.kind !== PULL_REQUEST_KIND) return [];
+      const data = dict(resource.data);
+      const state = dict(resource.state);
+      const { url, host, owner, repo } = data;
+      if (typeof url !== "string" || typeof host !== "string") return [];
+      if (typeof owner !== "string" || typeof repo !== "string") return [];
+      if (typeof data.number !== "number") return [];
+      const checks = text(dict(state.checks).state) as PullRequestFact["checks"];
+      const mergedAt = time(state.mergedAt);
+      const closedAt = time(state.closedAt);
       return [
         {
           url,
@@ -131,14 +131,14 @@ export function pullRequestFacts(resources: readonly Resource[]): PullRequestFac
           trackedAt: resource.addedAt,
           ...(data.linkedBy === "user" ? { trackedBy: "user" as const } : {}),
         },
-      ]
+      ];
     })
-    .slice(-FACTS_PULL_REQUESTS)
+    .slice(-FACTS_PULL_REQUESTS);
 }
 
 /** The one a list shows: the last tracked that is still open, else the last. */
 export const shownPullRequest = (all: readonly PullRequestFact[]): PullRequestFact | null =>
-  all.findLast((one) => one.state === "open") ?? all.at(-1) ?? null
+  all.findLast((one) => one.state === "open") ?? all.at(-1) ?? null;
 
 /**
  * When every pull request a thread tracks was merged or closed, if each was after `since` (the
@@ -149,27 +149,27 @@ export function pullRequestsOverAt(
   all: readonly PullRequestFact[] | undefined,
   since: number,
 ): number | null {
-  if (all === undefined || all.length === 0) return null
-  let last = 0
+  if (all === undefined || all.length === 0) return null;
+  let last = 0;
   for (const one of all) {
-    if (one.state === "open") return null
-    const at = one.mergedAt ?? one.closedAt ?? null
-    if (at === null || at <= since) return null
-    last = Math.max(last, at)
+    if (one.state === "open") return null;
+    const at = one.mergedAt ?? one.closedAt ?? null;
+    if (at === null || at <= since) return null;
+    last = Math.max(last, at);
   }
-  return last
+  return last;
 }
 
-export const FACTS_PREVIEW_CHARS = 240
+export const FACTS_PREVIEW_CHARS = 240;
 
 const said = (message: ChatMessage) =>
   message.parts
     .flatMap((part) => (part.type === "text" ? [part.text] : []))
     .join("\n")
-    .trim()
+    .trim();
 
 /** The id a message is known by outside the thread: the one its sender gave it, where it has one. */
-export const messageKey = (message: ChatMessage) => message.clientId ?? message.id
+export const messageKey = (message: ChatMessage) => message.clientId ?? message.id;
 
 /**
  * The facts of a thread, from what a client would draw of it. Pure, so the same thread gives
@@ -177,23 +177,23 @@ export const messageKey = (message: ChatMessage) => message.clientId ?? message.
  */
 export function threadFacts(
   state: Pick<ChatState, "messages" | "busy" | "queued"> & {
-    requests: PendingRequest[]
-    plans?: readonly Plan[]
-    interactionMode?: InteractionMode
-    resources?: readonly Resource[]
+    requests: PendingRequest[];
+    plans?: readonly Plan[];
+    interactionMode?: InteractionMode;
+    resources?: readonly Resource[];
   },
 ): ThreadFacts {
-  const { messages } = state
+  const { messages } = state;
   // A run begins with a message that was not a steer into one already going.
   const beganAt = messages.findLastIndex(
     (message) => message.role === "user" && message.intent !== "steer",
-  )
-  let latestRun: ThreadFacts["latestRun"] = null
-  let lastError: ThreadFacts["lastError"] = null
+  );
+  let latestRun: ThreadFacts["latestRun"] = null;
+  let lastError: ThreadFacts["lastError"] = null;
   if (beganAt !== -1) {
-    const began = messages[beganAt]!
-    const reply = messages.slice(beganAt + 1).findLast((message) => message.role === "assistant")
-    const last = messages.at(-1)!
+    const began = messages[beganAt]!;
+    const reply = messages.slice(beganAt + 1).findLast((message) => message.role === "assistant");
+    const last = messages.at(-1)!;
     const status = state.busy
       ? "running"
       : reply?.status === "error"
@@ -201,8 +201,8 @@ export function threadFacts(
         : // Stopped, or cut off before the model said anything.
           reply === undefined || reply.status === "aborted"
           ? "interrupted"
-          : "completed"
-    const startedAt = began.createdAt ?? 0
+          : "completed";
+    const startedAt = began.createdAt ?? 0;
     latestRun = {
       id: messageKey(began),
       status,
@@ -213,23 +213,23 @@ export function threadFacts(
       endedAt: state.busy
         ? null
         : Math.max(last.endedAt ?? last.createdAt ?? startedAt, reply?.endedAt ?? 0),
-    }
+    };
     if (status === "failed") {
-      const resetAt = resetAtOf(reply?.error, reply?.endedAt ?? reply?.createdAt ?? startedAt)
+      const resetAt = resetAtOf(reply?.error, reply?.endedAt ?? reply?.createdAt ?? startedAt);
       lastError = {
         message: reply?.error ?? "",
         ...(reply?.errorClass === undefined ? {} : { class: reply.errorClass }),
         ...(resetAt === undefined ? {} : { resetAt }),
-      }
+      };
     }
   }
   const request = state.requests.reduce<PendingRequest | undefined>(
     (oldest, one) => (oldest === undefined || one.createdAt < oldest.createdAt ? one : oldest),
     undefined,
-  )
-  const spoken = messages.findLast((message) => message.role !== "notice" && said(message) !== "")
-  const ours = state.queued.filter((item) => item.mode === "followUp")
-  const workplace = state.resources === undefined ? null : workplaceOf(state.resources)
+  );
+  const spoken = messages.findLast((message) => message.role !== "notice" && said(message) !== "");
+  const ours = state.queued.filter((item) => item.mode === "followUp");
+  const workplace = state.resources === undefined ? null : workplaceOf(state.resources);
   return {
     latestRun,
     pending:
@@ -266,5 +266,5 @@ export function threadFacts(
       activeProposedPlan(state.plans ?? []) !== undefined,
     pullRequests: pullRequestFacts(state.resources ?? []),
     ...(workplace === null ? {} : { workplace }),
-  }
+  };
 }

@@ -1,20 +1,20 @@
-import { contract, event, op, Type } from "@do-code/plugin"
-import type { ThreadPanel } from "@do-code/protocol"
+import { contract, event, op, Type } from "@do-code/plugin";
+import type { ThreadPanel } from "@do-code/protocol";
 
 /** The most a page may weigh, as UTF-8: a visual in the timeline, or a panel beside the thread. */
-export const MAX_PAGE_BYTES = 512 * 1024
-export const MAX_PAGE_TITLE = 120
+export const MAX_PAGE_BYTES = 512 * 1024;
+export const MAX_PAGE_TITLE = 120;
 /** How many visuals a thread keeps. One more is refused, with a reason the model can act on. */
-export const MAX_VISUALS = 200
+export const MAX_VISUALS = 200;
 /** How many panels can be pinned beside one thread at a time. */
-export const MAX_PANELS = 8
+export const MAX_PANELS = 8;
 /** A panel's id: the agent's own name for it. */
-export const PANEL_ID = "^[a-z][a-z0-9-]{0,39}$"
+export const PANEL_ID = "^[a-z][a-z0-9-]{0,39}$";
 
 /** The frame a visual gets where the agent names no height, and the limits on one it names. */
-export const VISUAL_DEFAULT_HEIGHT = 480
-export const VISUAL_MIN_HEIGHT = 80
-export const VISUAL_MAX_HEIGHT = 2000
+export const VISUAL_DEFAULT_HEIGHT = 480;
+export const VISUAL_MIN_HEIGHT = 80;
+export const VISUAL_MAX_HEIGHT = 2000;
 
 /**
  * What a page the agent wrote is served under, wherever it is served: its scripts and styles
@@ -32,20 +32,20 @@ export const PAGE_CONTENT_POLICY = [
   "media-src data: blob:",
   "form-action 'none'",
   "base-uri 'none'",
-].join("; ")
+].join("; ");
 
 /** A visual as lists and the tool's result tell of it: everything but the page. */
 export type VisualSummary = {
-  id: string
-  title: string
+  id: string;
+  title: string;
   /** The frame's height in CSS pixels: the page is fitted up to it and scrolls past it. */
-  height: number
-  bytes: number
-  createdAt: number
-}
+  height: number;
+  bytes: number;
+  createdAt: number;
+};
 
-const VisualShape = Type.Unsafe<VisualSummary>(Type.Any())
-const PanelShape = Type.Unsafe<ThreadPanel>(Type.Any())
+const VisualShape = Type.Unsafe<VisualSummary>(Type.Any());
+const PanelShape = Type.Unsafe<ThreadPanel>(Type.Any());
 
 /** Pages in the timeline: each one HTML document the agent wrote, kept with its thread. */
 export const visuals = contract("visuals", {
@@ -75,7 +75,7 @@ export const visuals = contract("visuals", {
     description: "A page a thread's agent drew, to show in a frame that can reach nothing",
     doors: { http: { method: "GET", path: "/visuals/:threadId/:id" } },
   }),
-})
+});
 
 /** Pages pinned beside a thread: the thread's own, the same for everyone in it. */
 export const panels = contract("panels", {
@@ -121,4 +121,4 @@ export const panels = contract("panels", {
     doors: { http: { method: "DELETE", path: "/panels/:threadId/:panelId" } },
   }),
   changed: event(Type.Object({ threadId: Type.String() })),
-})
+});

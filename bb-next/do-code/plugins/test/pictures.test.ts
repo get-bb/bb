@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest"
-import { MAX_PICTURES_PER_REPLY, pictureKey, picturesNamedIn } from "../machines/pictures.ts"
+import { describe, expect, it } from "vitest";
+import { MAX_PICTURES_PER_REPLY, pictureKey, picturesNamedIn } from "../machines/pictures.ts";
 
 describe("the pictures a reply shows", () => {
   it("are the files its Markdown images name, each once", () => {
@@ -20,23 +20,26 @@ describe("the pictures a reply shows", () => {
       "/tmp/my shots/two.gif",
       "/tmp/three.png",
       "shots/four.png",
-    ])
-  })
+    ]);
+  });
 
   it("are not what a browser loads itself, or a file that is not a picture", () => {
     expect(
       picturesNamedIn(
         "![a](https://example.com/a.png) ![b](data:image/png;base64,AAAA) ![c](//cdn.example.com/c.png) ![d](/tmp/page.html) ![e](/tmp/drawing.svg) [not an image](/tmp/f.png)",
       ),
-    ).toEqual([])
-  })
+    ).toEqual([]);
+  });
 
   it("are only so many of one reply", () => {
-    const many = Array.from({ length: MAX_PICTURES_PER_REPLY + 5 }, (_, at) => `![${at}](/tmp/${at}.png)`).join(" ")
-    expect(picturesNamedIn(many)).toHaveLength(MAX_PICTURES_PER_REPLY)
-  })
+    const many = Array.from(
+      { length: MAX_PICTURES_PER_REPLY + 5 },
+      (_, at) => `![${at}](/tmp/${at}.png)`,
+    ).join(" ");
+    expect(picturesNamedIn(many)).toHaveLength(MAX_PICTURES_PER_REPLY);
+  });
 
   it("are kept under their path", () => {
-    expect(pictureKey("/tmp/my shots/one.png")).toBe("media/%2Ftmp%2Fmy%20shots%2Fone.png")
-  })
-})
+    expect(pictureKey("/tmp/my shots/one.png")).toBe("media/%2Ftmp%2Fmy%20shots%2Fone.png");
+  });
+});

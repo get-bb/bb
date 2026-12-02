@@ -1,17 +1,17 @@
-import { BROWSE_SCRIPT } from "./bundled/browse.mjs.ts"
-import type { ShippedSkill } from "./contract.ts"
-import { renderSkill, SKILL_FILE } from "./skill-format.ts"
+import { BROWSE_SCRIPT } from "./bundled/browse.mjs.ts";
+import type { ShippedSkill } from "./contract.ts";
+import { renderSkill, SKILL_FILE } from "./skill-format.ts";
 
 /** Skills every workspace starts with. Kept short: each is read in full when loaded. */
 export type BundledSkill = {
-  name: string
-  description: string
-  body: string
+  name: string;
+  description: string;
+  body: string;
   /** Other files of the skill, by path, such as a script it tells the agent to run. */
-  files?: Record<string, string>
+  files?: Record<string, string>;
   /** Offered only to a thread whose machine runs real programs. */
-  needsRealPrograms?: boolean
-}
+  needsRealPrograms?: boolean;
+};
 
 export const BUNDLED_SKILLS: readonly BundledSkill[] = [
   {
@@ -96,7 +96,7 @@ browse.mjs opens one page and exits. For logging in, filling a form or clicking 
 - A long page is long output. Use \`| head -c 20000\` or grep, and fetch the rest only if you need it.
 `,
   },
-]
+];
 
 /** The bundled skills as the skills a plugin ships: this plugin is one source among others. */
 export function bundledSkills(skills: readonly BundledSkill[] = BUNDLED_SKILLS): ShippedSkill[] {
@@ -113,5 +113,5 @@ export function bundledSkills(skills: readonly BundledSkill[] = BUNDLED_SKILLS):
       ...skill.files,
     },
     ...(skill.needsRealPrograms === true ? { needsRealPrograms: true } : {}),
-  }))
+  }));
 }

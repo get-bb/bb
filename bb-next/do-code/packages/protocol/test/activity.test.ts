@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it } from "vitest";
 import {
   type ChatMessage,
   type ChatState,
@@ -11,13 +11,13 @@ import {
   toolKind,
   type ToolPart,
   toolSummary,
-} from "../src/index.ts"
+} from "../src/index.ts";
 
 const tool = (
   name: string,
   args: Record<string, unknown>,
   status: ToolPart["status"] = "running",
-) => ({ type: "tool", toolCallId: `${name}-1`, name, args, status }) as ToolPart
+) => ({ type: "tool", toolCallId: `${name}-1`, name, args, status }) as ToolPart;
 
 describe("toolActivity", () => {
   it.each([
@@ -45,17 +45,17 @@ describe("toolActivity", () => {
     [tool("deepwiki__read_wiki_structure", {}), "Using deepwiki: read wiki structure"],
     [tool("something_else", {}), "Using something else"],
   ])("describes %j", (part, expected) => {
-    expect(toolActivity(part)).toBe(expected)
-  })
+    expect(toolActivity(part)).toBe(expected);
+  });
 
   it("keeps a long command to one short line, and copes with arguments still arriving", () => {
-    const long = toolActivity(tool("bash", { command: `echo ${"x".repeat(300)}` }))
-    expect(long.length).toBeLessThan(90)
-    expect(long.endsWith("…")).toBe(true)
-    expect(toolActivity({ name: "bash", args: null })).toBe("Running a command")
-    expect(toolActivity({ name: "web_search", args: "partial" })).toBe("Searching the web")
-  })
-})
+    const long = toolActivity(tool("bash", { command: `echo ${"x".repeat(300)}` }));
+    expect(long.length).toBeLessThan(90);
+    expect(long.endsWith("…")).toBe(true);
+    expect(toolActivity({ name: "bash", args: null })).toBe("Running a command");
+    expect(toolActivity({ name: "web_search", args: "partial" })).toBe("Searching the web");
+  });
+});
 
 describe("toolSummary", () => {
   it.each([
@@ -73,9 +73,9 @@ describe("toolSummary", () => {
     [tool("library", { action: "get", file: "a.csv" }), "Got a file from your library: a.csv"],
     [tool("deepwiki__ask_question", {}), "Used deepwiki: ask question"],
   ])("says what %j did", (part, expected) => {
-    expect(toolSummary(part)).toBe(expected)
-  })
-})
+    expect(toolSummary(part)).toBe(expected);
+  });
+});
 
 describe("chatActivity", () => {
   const user: ChatMessage = {
@@ -83,7 +83,7 @@ describe("chatActivity", () => {
     role: "user",
     parts: [{ type: "text", text: "hi" }],
     status: "done",
-  }
+  };
   const assistant = (
     parts: MessagePart[],
     status: ChatMessage["status"] = "streaming",
@@ -92,27 +92,27 @@ describe("chatActivity", () => {
     role: "assistant",
     parts,
     status,
-  })
+  });
   const chat = (messages: ChatMessage[], busy = true): ChatState => ({
     ...EMPTY_CHAT,
     messages,
     busy,
-  })
+  });
 
   it("says nothing when the agent is idle", () => {
     expect(
       chatActivity(chat([user, assistant([{ type: "text", text: "hello" }], "done")], false)),
-    ).toBe(null)
-    expect(chatActivity(EMPTY_CHAT)).toBe(null)
-  })
+    ).toBe(null);
+    expect(chatActivity(EMPTY_CHAT)).toBe(null);
+  });
 
   it("is thinking until something comes back", () => {
-    expect(chatActivity(chat([user]))).toBe("Thinking")
-    expect(chatActivity(chat([user, assistant([])]))).toBe("Thinking")
+    expect(chatActivity(chat([user]))).toBe("Thinking");
+    expect(chatActivity(chat([user, assistant([])]))).toBe("Thinking");
     expect(chatActivity(chat([user, assistant([{ type: "thinking", text: "hmm" }])]))).toBe(
       "Thinking",
-    )
-  })
+    );
+  });
 
   it("says what the running tool is doing, the latest one when there are several", () => {
     expect(
@@ -126,16 +126,16 @@ describe("chatActivity", () => {
           ]),
         ]),
       ),
-    ).toBe("Searching the web: why")
-  })
+    ).toBe("Searching the web: why");
+  });
 
   it("stays quiet while the answer is being written, and is working between steps", () => {
-    expect(chatActivity(chat([user, assistant([{ type: "text", text: "Here is" }])]))).toBe(null)
+    expect(chatActivity(chat([user, assistant([{ type: "text", text: "Here is" }])]))).toBe(null);
     expect(
       chatActivity(chat([user, assistant([tool("bash", { command: "ls" }, "done")], "done")])),
-    ).toBe("Working")
-  })
-})
+    ).toBe("Working");
+  });
+});
 
 describe("chatMood", () => {
   const user: ChatMessage = {
@@ -143,61 +143,61 @@ describe("chatMood", () => {
     role: "user",
     parts: [{ type: "text", text: "hi" }],
     status: "done",
-  }
+  };
   const assistant = (
     parts: MessagePart[],
     status: ChatMessage["status"] = "streaming",
-  ): ChatMessage => ({ id: "live:1", role: "assistant", parts, status })
+  ): ChatMessage => ({ id: "live:1", role: "assistant", parts, status });
   const chat = (messages: ChatMessage[], busy = true): ChatState => ({
     ...EMPTY_CHAT,
     messages,
     busy,
-  })
+  });
 
   it("is idle when nothing is running, and troubled when the last answer failed", () => {
-    expect(chatMood(EMPTY_CHAT)).toEqual({ state: "idle" })
+    expect(chatMood(EMPTY_CHAT)).toEqual({ state: "idle" });
     expect(
       chatMood(chat([user, assistant([{ type: "text", text: "hello" }], "done")], false)),
-    ).toEqual({ state: "idle" })
-    expect(chatMood(chat([user, assistant([], "error")], false))).toEqual({ state: "error" })
-  })
+    ).toEqual({ state: "idle" });
+    expect(chatMood(chat([user, assistant([], "error")], false))).toEqual({ state: "error" });
+  });
 
   it("thinks until something comes back, and speaks while its answer is written", () => {
-    expect(chatMood(chat([user]))).toEqual({ state: "thinking" })
+    expect(chatMood(chat([user]))).toEqual({ state: "thinking" });
     expect(chatMood(chat([user, assistant([{ type: "thinking", text: "hmm" }])]))).toEqual({
       state: "thinking",
-    })
+    });
     expect(chatMood(chat([user, assistant([{ type: "text", text: "Here is" }])]))).toEqual({
       state: "speaking",
-    })
-  })
+    });
+  });
 
   it("works at the kind of thing its tool does, and stays at it between steps", () => {
-    const working = (part: ToolPart) => chatMood(chat([user, assistant([part])]))
+    const working = (part: ToolPart) => chatMood(chat([user, assistant([part])]));
     expect(working(tool("bash", { command: "ls" }))).toEqual({
       state: "working",
       variant: "command",
-    })
-    expect(working(tool("edit", { path: "a.md" }))).toEqual({ state: "working", variant: "file" })
+    });
+    expect(working(tool("edit", { path: "a.md" }))).toEqual({ state: "working", variant: "file" });
     expect(working(tool("web_search", { query: "x" }, "pending"))).toEqual({
       state: "working",
       variant: "search",
-    })
+    });
     expect(working(tool("memory", { action: "add" }, "done"))).toEqual({
       state: "working",
       variant: "memory",
-    })
-  })
+    });
+  });
 
   it("sorts every tool into a kind of work", () => {
     expect(["read", "write", "send_file", "library", "skill"].map(toolKind)).toEqual(
       Array(5).fill("file"),
-    )
-    expect(["history", "deepwiki__ask_question"].map(toolKind)).toEqual(["search", "search"])
-    expect(["set_identity", "schedule"].map(toolKind)).toEqual(["memory", "memory"])
-    expect(toolKind("something_new")).toBe("command")
-  })
-})
+    );
+    expect(["history", "deepwiki__ask_question"].map(toolKind)).toEqual(["search", "search"]);
+    expect(["set_identity", "schedule"].map(toolKind)).toEqual(["memory", "memory"]);
+    expect(toolKind("something_new")).toBe("command");
+  });
+});
 
 describe("sentFiles", () => {
   const sent = (id: string, name: string, status: ToolPart["status"] = "done"): ToolPart => ({
@@ -207,13 +207,13 @@ describe("sentFiles", () => {
     args: { path: `library/${name}` },
     status,
     ...(status === "done" ? { details: { id, name, path: name } } : {}),
-  })
+  });
   const says = (id: string, parts: MessagePart[]): ChatMessage => ({
     id,
     role: "assistant",
     parts,
     status: "done",
-  })
+  });
 
   it("lists what was delivered, newest first, and nothing that was not", () => {
     const state: ChatState = {
@@ -226,10 +226,10 @@ describe("sentFiles", () => {
         ]),
         says("3", [sent("d", "chart.png")]),
       ],
-    }
-    expect(sentFiles(state).map((file) => file.name)).toEqual(["chart.png", "data.csv", "plan.md"])
-    expect(sentFiles(EMPTY_CHAT)).toEqual([])
-  })
+    };
+    expect(sentFiles(state).map((file) => file.name)).toEqual(["chart.png", "data.csv", "plan.md"]);
+    expect(sentFiles(EMPTY_CHAT)).toEqual([]);
+  });
 
   it("lists a file sent again once, where it was last sent and as it then was", () => {
     const state: ChatState = {
@@ -238,7 +238,7 @@ describe("sentFiles", () => {
         says("1", [sent("a", "plan.md"), sent("b", "data.csv")]),
         says("2", [sent("a", "the-plan.md")]),
       ],
-    }
-    expect(sentFiles(state).map((file) => file.name)).toEqual(["the-plan.md", "data.csv"])
-  })
-})
+    };
+    expect(sentFiles(state).map((file) => file.name)).toEqual(["the-plan.md", "data.csv"]);
+  });
+});

@@ -1,17 +1,17 @@
-import { contract, event, op, type Static, Type } from "@do-code/plugin"
+import { contract, event, op, type Static, Type } from "@do-code/plugin";
 
 /** How many threads a month keeps by name. The rest are folded into "other", cheapest first. */
-export const THREADS_KEPT = 50
+export const THREADS_KEPT = 50;
 /** How many months a workspace keeps. Older ones are dropped, oldest first. */
-export const MONTHS_KEPT = 36
+export const MONTHS_KEPT = 36;
 
 /**
  * What was spent: tokens in (cached ones included, since they are paid for too), tokens out, and
  * US dollars.
  */
-const tally = { input: Type.Number(), output: Type.Number(), cost: Type.Number() }
-export const TallyShape = Type.Object(tally)
-export type Tally = Static<typeof TallyShape>
+const tally = { input: Type.Number(), output: Type.Number(), cost: Type.Number() };
+export const TallyShape = Type.Object(tally);
+export type Tally = Static<typeof TallyShape>;
 
 /** One model's share of a report: what a thread spent on it since it last reported. */
 export const ModelDeltaShape = Type.Object({
@@ -27,8 +27,8 @@ export const ModelDeltaShape = Type.Object({
   paidBy: Type.Optional(
     Type.Union([Type.Literal("personal"), Type.Literal("workspace"), Type.Literal("deployment")]),
   ),
-})
-export type ModelDelta = Static<typeof ModelDeltaShape>
+});
+export type ModelDelta = Static<typeof ModelDeltaShape>;
 
 /** The limit that holds for a workspace, where it comes from, and how the month stands against it. */
 export const BudgetShape = Type.Object({
@@ -41,15 +41,15 @@ export const BudgetShape = Type.Object({
   remainingUsd: Type.Union([Type.Number(), Type.Null()]),
   /** The month's spend has reached the limit: new work is refused. */
   reached: Type.Boolean(),
-})
-export type Budget = Static<typeof BudgetShape>
+});
+export type Budget = Static<typeof BudgetShape>;
 
-const dollarsOrNone = Type.Union([Type.Number(), Type.Null()])
+const dollarsOrNone = Type.Union([Type.Number(), Type.Null()]);
 const source = Type.Union([
   Type.Literal("workspace"),
   Type.Literal("default"),
   Type.Literal("none"),
-])
+]);
 
 /**
  * What one piece of work may cost, where the month's budget says what all of it may. A round is
@@ -62,8 +62,8 @@ export const LimitsShape = Type.Object({
   /** US dollars a thread may cost in all. Reaching it stops the round and refuses new messages. */
   perThreadUsd: dollarsOrNone,
   perThreadSource: source,
-})
-export type Limits = Static<typeof LimitsShape>
+});
+export type Limits = Static<typeof LimitsShape>;
 
 const Left = Type.Object({
   workspaceId: Type.String(),
@@ -71,8 +71,8 @@ const Left = Type.Object({
   month: Type.String(),
   budget: BudgetShape,
   limits: LimitsShape,
-})
-export type Left = Static<typeof Left>
+});
+export type Left = Static<typeof Left>;
 
 export const SummaryShape = Type.Object({
   workspaceId: Type.String(),
@@ -110,11 +110,11 @@ export const SummaryShape = Type.Object({
   signIns: Type.Object({ personal: TallyShape, workspace: TallyShape }),
   budget: BudgetShape,
   limits: LimitsShape,
-})
-export type Summary = Static<typeof SummaryShape>
+});
+export type Summary = Static<typeof SummaryShape>;
 
 // Absent, it is the workspace the call is made in: a thread's own, or the caller's personal one.
-const workspaceId = Type.Optional(Type.String())
+const workspaceId = Type.Optional(Type.String());
 
 export const usage = contract("usage", {
   summary: op({
@@ -192,4 +192,4 @@ export const usage = contract("usage", {
   }),
   /** A workspace's totals or its budget changed, so whatever shows them can read them again. */
   changed: event(Type.Object({ workspaceId: Type.String() })),
-})
+});

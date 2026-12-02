@@ -1,8 +1,8 @@
-import type { ActorHost } from "@do-code/runtime"
-import type { GenerationHooks } from "@earendil-works/pi-durable"
+import type { ActorHost } from "@do-code/runtime";
+import type { GenerationHooks } from "@earendil-works/pi-durable";
 
 /** One message of a request to the model, as a `beforeRequest` hook is given it. */
-export type SentMessage = Parameters<GenerationHooks["beforeRequest"]>[0]["messages"][number]
+export type SentMessage = Parameters<GenerationHooks["beforeRequest"]>[0]["messages"][number];
 
 /**
  * How much of what a thread has seen as pictures one request to the model carries.
@@ -20,37 +20,37 @@ export type SentMessage = Parameters<GenerationHooks["beforeRequest"]>[0]["messa
  * request. The words around a picture, and what the model said of it, all stay.
  */
 export type ImageLimits = {
-  readonly highBytes: number
-  readonly lowBytes: number
-  readonly highCount: number
-  readonly lowCount: number
-}
+  readonly highBytes: number;
+  readonly lowBytes: number;
+  readonly highCount: number;
+  readonly lowCount: number;
+};
 
 export const IMAGE_LIMITS: ImageLimits = {
   highBytes: 12_000_000,
   lowBytes: 4_000_000,
   highCount: 80,
   lowCount: 40,
-}
+};
 
-type Content = { type: string; data?: unknown; mimeType?: unknown }
+type Content = { type: string; data?: unknown; mimeType?: unknown };
 
 /** Where a picture is: which message, which block of it, and how much of the request it is. */
-type Picture = { message: number; block: number; size: number }
+type Picture = { message: number; block: number; size: number };
 
 function pictures(messages: readonly SentMessage[]): Picture[] {
-  const found: Picture[] = []
+  const found: Picture[] = [];
   messages.forEach((message, index) => {
-    if (message.role !== "user" && message.role !== "toolResult") return
-    const content: unknown = message.content
-    if (!Array.isArray(content)) return
+    if (message.role !== "user" && message.role !== "toolResult") return;
+    const content: unknown = message.content;
+    if (!Array.isArray(content)) return;
     content.forEach((block: Content, at) => {
       if (block.type === "image" && typeof block.data === "string") {
-        found.push({ message: index, block: at, size: block.data.length })
+        found.push({ message: index, block: at, size: block.data.length });
       }
-    })
-  })
-  return found
+    });
+  });
+  return found;
 }
 
 /**
@@ -59,27 +59,27 @@ function pictures(messages: readonly SentMessage[]): Picture[] {
  * earlier part of it, or more. The newest picture is never left out.
  */
 export function picturesLeftOut(sizes: readonly number[], limits: ImageLimits = IMAGE_LIMITS) {
-  let from = 0
-  let bytes = 0
+  let from = 0;
+  let bytes = 0;
   for (let index = 0; index < sizes.length; index++) {
-    bytes += sizes[index]!
-    if (bytes <= limits.highBytes && index - from + 1 <= limits.highCount) continue
+    bytes += sizes[index]!;
+    if (bytes <= limits.highBytes && index - from + 1 <= limits.highCount) continue;
     while (from < index && (bytes > limits.lowBytes || index - from + 1 > limits.lowCount)) {
-      bytes -= sizes[from]!
-      from++
+      bytes -= sizes[from]!;
+      from++;
     }
   }
-  return from
+  return from;
 }
 
 /** What the model reads where a picture was left out. */
 export function leftOutText(mimeType: unknown, size: number): string {
-  const kind = typeof mimeType === "string" && mimeType.length > 0 ? `${mimeType}, ` : ""
-  const megabytes = ((size * 3) / 4 / 1_000_000).toFixed(1)
+  const kind = typeof mimeType === "string" && mimeType.length > 0 ? `${mimeType}, ` : "";
+  const megabytes = ((size * 3) / 4 / 1_000_000).toFixed(1);
   return (
     `[A picture (${kind}${megabytes} MB) was here. It is left out of this request to keep the ` +
     "request small; what was said about it still stands. Read the file again to see it.]"
-  )
+  );
 }
 
 /** The messages with their oldest pictures left out, or the same array when none need be. */
@@ -87,28 +87,28 @@ export function keepPicturesSmall(
   messages: readonly SentMessage[],
   limits: ImageLimits = IMAGE_LIMITS,
 ): readonly SentMessage[] {
-  const found = pictures(messages)
+  const found = pictures(messages);
   const leftOut = picturesLeftOut(
     found.map((picture) => picture.size),
     limits,
-  )
-  if (leftOut === 0) return messages
-  const dropped = new Map<number, Set<number>>()
+  );
+  if (leftOut === 0) return messages;
+  const dropped = new Map<number, Set<number>>();
   for (const picture of found.slice(0, leftOut)) {
-    const blocks = dropped.get(picture.message) ?? new Set<number>()
-    blocks.add(picture.block)
-    dropped.set(picture.message, blocks)
+    const blocks = dropped.get(picture.message) ?? new Set<number>();
+    blocks.add(picture.block);
+    dropped.set(picture.message, blocks);
   }
   return messages.map((message, index) => {
-    const blocks = dropped.get(index)
-    if (blocks === undefined) return message
+    const blocks = dropped.get(index);
+    if (blocks === undefined) return message;
     const content = (message.content as Content[]).map((block, at) =>
       blocks.has(at)
         ? { type: "text" as const, text: leftOutText(block.mimeType, String(block.data).length) }
         : block,
-    )
-    return { ...message, content } as SentMessage
-  })
+    );
+    return { ...message, content } as SentMessage;
+  });
 }
 
 /**
@@ -120,22 +120,22 @@ export function withholdTools(
   messages: readonly SentMessage[],
   withheld: readonly string[],
 ): readonly SentMessage[] {
-  if (withheld.length === 0) return messages
-  let changed = false
+  if (withheld.length === 0) return messages;
+  let changed = false;
   const shaped = messages.map((message) => {
     if (
       message.role !== "system" ||
       message.toolsAdded?.some((tool) => withheld.includes(tool.name)) !== true
     ) {
-      return message
+      return message;
     }
-    changed = true
+    changed = true;
     return {
       ...message,
       toolsAdded: message.toolsAdded.filter((tool) => !withheld.includes(tool.name)),
-    }
-  })
-  return changed ? shaped : messages
+    };
+  });
+  return changed ? shaped : messages;
 }
 
 /**
@@ -151,7 +151,7 @@ export function shapeRequest(
   withheld: readonly string[],
   limits: ImageLimits = IMAGE_LIMITS,
 ): readonly SentMessage[] {
-  return keepPicturesSmall(withholdTools(messages, withheld), limits)
+  return keepPicturesSmall(withholdTools(messages, withheld), limits);
 }
 
 /**
@@ -162,17 +162,17 @@ export function shapeRequest(
  * server's memory does, would be started again forever, and the thread would say it is working
  * for as long as anybody let it, spending a request's worth of the person's model each time.
  */
-export const REQUEST_TRIES = 3
+export const REQUEST_TRIES = 3;
 
 /** What the run says when it was ended for that. */
 export const CUT_OFF_TEXT =
   "This run was ended: its request to the model was cut off several times before it could be " +
   "sent, which happens when what the thread holds is too large for the server. Send a message " +
-  "to try again, or start a new thread if it happens again."
+  "to try again, or start a new thread if it happens again.";
 
 /** Whether a request that is starting should be started, from how many times it has been. */
 export function shouldStart(starts: number, tries: number = REQUEST_TRIES): boolean {
-  return starts <= tries
+  return starts <= tries;
 }
 
 /**
@@ -181,11 +181,11 @@ export function shouldStart(starts: number, tries: number = REQUEST_TRIES): bool
  * request by another task starts the count again.
  */
 export class RequestStarts {
-  readonly #sql: ActorHost["sql"]
-  #ready: Promise<void> | undefined
+  readonly #sql: ActorHost["sql"];
+  #ready: Promise<void> | undefined;
 
   constructor(sql: ActorHost["sql"]) {
-    this.#sql = sql
+    this.#sql = sql;
   }
 
   #open(): Promise<void> {
@@ -197,32 +197,32 @@ export class RequestStarts {
           starts INTEGER NOT NULL
         ) STRICT`,
       )
-      .then(() => undefined)
+      .then(() => undefined);
     this.#ready.catch(() => {
-      this.#ready = undefined
-    })
-    return this.#ready
+      this.#ready = undefined;
+    });
+    return this.#ready;
   }
 
   /** Count a start of the request `taskId` is making, and say how many there have been. */
   async start(taskId: string): Promise<number> {
-    await this.#open()
+    await this.#open();
     const row = await this.#sql.get<{ task_id: string; starts: number }>(
       "SELECT task_id, starts FROM docode_request_starts WHERE id = 1",
-    )
-    const starts = row?.task_id === taskId ? row.starts + 1 : 1
+    );
+    const starts = row?.task_id === taskId ? row.starts + 1 : 1;
     await this.#sql.run(
       `INSERT INTO docode_request_starts (id, task_id, starts) VALUES (1, ?, ?)
        ON CONFLICT (id) DO UPDATE SET task_id = excluded.task_id, starts = excluded.starts`,
       taskId,
       starts,
-    )
-    return starts
+    );
+    return starts;
   }
 
   /** The request came to an answer, or will not be made again: the next one starts from none. */
   async clear(): Promise<void> {
-    await this.#open()
-    await this.#sql.run("DELETE FROM docode_request_starts WHERE id = 1")
+    await this.#open();
+    await this.#sql.run("DELETE FROM docode_request_starts WHERE id = 1");
   }
 }

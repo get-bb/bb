@@ -1,5 +1,5 @@
-import { within } from "@do-code/runtime"
-import { type Extension, GenerationTask } from "@earendil-works/pi-durable"
+import { within } from "@do-code/runtime";
+import { type Extension, GenerationTask } from "@earendil-works/pi-durable";
 
 /**
  * How long what a plugin does for a run, between one request to the model and the next, is
@@ -15,16 +15,16 @@ import { type Extension, GenerationTask } from "@earendil-works/pi-durable"
  */
 export type PrepareWaits = {
   /** A plugin's section of the prompt, rendered before each request. */
-  readonly sectionMs: number
+  readonly sectionMs: number;
   /** A plugin's hook of the run's generation: before and after a request, after a round of tools. */
-  readonly hookMs: number
+  readonly hookMs: number;
   /** The environment (a machine) a request's prompt and a tool's call are given. */
-  readonly envMs: number
-}
+  readonly envMs: number;
+};
 
-export const PREPARE_WAITS: PrepareWaits = { sectionMs: 30_000, hookMs: 60_000, envMs: 60_000 }
+export const PREPARE_WAITS: PrepareWaits = { sectionMs: 30_000, hookMs: 60_000, envMs: 60_000 };
 
-const seconds = (ms: number) => (ms >= 1_000 ? `${Math.round(ms / 1000)} s` : `${ms} ms`)
+const seconds = (ms: number) => (ms >= 1_000 ? `${Math.round(ms / 1000)} s` : `${ms} ms`);
 
 /**
  * The extension with a limit on how long each of its prompt sections and each of its hooks of
@@ -32,9 +32,9 @@ const seconds = (ms: number) => (ms >= 1_000 ? `${Math.round(ms / 1000)} s` : `$
  * a tool's call takes as long as it takes, and Stop is what ends one.
  */
 export function withDeadlines(extension: Extension, waits: PrepareWaits): Extension {
-  const generation = GenerationTask.definition.name
-  const hooked = extension.hooks?.some((one) => one.task === generation) === true
-  if ((extension.sections?.length ?? 0) === 0 && !hooked) return extension
+  const generation = GenerationTask.definition.name;
+  const hooked = extension.hooks?.some((one) => one.task === generation) === true;
+  if ((extension.sections?.length ?? 0) === 0 && !hooked) return extension;
   return {
     ...extension,
     ...(extension.sections === undefined
@@ -54,8 +54,8 @@ export function withDeadlines(extension: Extension, waits: PrepareWaits): Extens
       ? {}
       : {
           hooks: extension.hooks.map((registration) => {
-            if (registration.task !== generation) return registration
-            const handlers = registration.handlers as Record<string, unknown>
+            if (registration.task !== generation) return registration;
+            const handlers = registration.handlers as Record<string, unknown>;
             return {
               ...registration,
               handlers: Object.fromEntries(
@@ -73,13 +73,13 @@ export function withDeadlines(extension: Extension, waits: PrepareWaits): Extens
                         ),
                 ]),
               ),
-            }
+            };
           }),
         }),
-  }
+  };
 }
 
 /** The environment, waited for no longer than `ms`. */
 export function envWithin<T>(ms: number, work: Promise<T>): Promise<T> {
-  return within(ms, `The environment was not ready within ${seconds(ms)}.`, work)
+  return within(ms, `The environment was not ready within ${seconds(ms)}.`, work);
 }

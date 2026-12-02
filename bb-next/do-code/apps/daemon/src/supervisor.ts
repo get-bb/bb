@@ -1,20 +1,20 @@
-import { RESTART_EXIT_CODE } from "./update.ts"
+import { RESTART_EXIT_CODE } from "./update.ts";
 
 /** A new daemon that stops this soon after it was installed is taken not to work. */
-const SETTLED_AFTER_MS = 30_000
+const SETTLED_AFTER_MS = 30_000;
 
 export type SupervisorOptions = {
   /** Run the daemon itself and resolve with its exit code when it ends. */
-  readonly work: () => Promise<number>
+  readonly work: () => Promise<number>;
   /** Whether this process was told to stop, which the worker ending then is not a failure of. */
-  readonly stopping?: () => boolean
+  readonly stopping?: () => boolean;
   /** Put back the daemon that was replaced. Resolves with whether there was one to put back. */
-  readonly restore: () => Promise<boolean>
+  readonly restore: () => Promise<boolean>;
   /** Called when a new daemon was put back for not starting, so that it is not installed again. */
-  readonly onBad: () => void | Promise<void>
-  readonly log: (message: string) => void
-  readonly now?: () => number
-}
+  readonly onBad: () => void | Promise<void>;
+  readonly log: (message: string) => void;
+  readonly now?: () => number;
+};
 
 /**
  * Keeps the daemon running across its own updates. The daemon proper is a second process, the
@@ -26,25 +26,25 @@ export type SupervisorOptions = {
  * end with, when the worker ended for any other reason.
  */
 export async function supervise(options: SupervisorOptions): Promise<number> {
-  const now = options.now ?? Date.now
-  let fresh = false
+  const now = options.now ?? Date.now;
+  let fresh = false;
   for (;;) {
-    const startedAt = now()
-    const code = await options.work()
-    if (options.stopping?.() === true) return code
+    const startedAt = now();
+    const code = await options.work();
+    if (options.stopping?.() === true) return code;
     if (code === RESTART_EXIT_CODE) {
-      options.log("Updated. Starting the new daemon.")
-      fresh = true
-      continue
+      options.log("Updated. Starting the new daemon.");
+      fresh = true;
+      continue;
     }
     if (fresh && code !== 0 && now() - startedAt < SETTLED_AFTER_MS) {
-      fresh = false
+      fresh = false;
       if (await options.restore()) {
-        await options.onBad()
-        options.log("The new daemon would not start, so the one before it is back.")
-        continue
+        await options.onBad();
+        options.log("The new daemon would not start, so the one before it is back.");
+        continue;
       }
     }
-    return code
+    return code;
   }
 }

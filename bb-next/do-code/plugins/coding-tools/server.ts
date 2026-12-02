@@ -1,5 +1,5 @@
-import { definePlugin, type ServerApi } from "@do-code/plugin"
-import { CodingTools } from "@earendil-works/pi-durable/tools"
+import { definePlugin, type ServerApi } from "@do-code/plugin";
+import { CodingTools } from "@earendil-works/pi-durable/tools";
 
 /**
  * The tools that do the same thing when run again: a call cut by a restart of the server is run
@@ -7,7 +7,7 @@ import { CodingTools } from "@earendil-works/pi-durable/tools"
  * `write` writes the same content to the same file. `edit` is not among them: run again after it
  * was applied, it would apply to its own result. `bash` is the commands plugin's.
  */
-const REPLAY_SAFE = new Set(["read", "write"])
+const REPLAY_SAFE = new Set(["read", "write"]);
 
 /**
  * The tools a coding agent starts with: read, write, edit and bash, as pi-durable ships them.
@@ -27,6 +27,6 @@ export const codingToolsPlugin = definePlugin({
       tools: (CodingTools.tools ?? []).map((tool) =>
         REPLAY_SAFE.has(tool.name) ? { ...tool, replay: "safe" as const } : tool,
       ),
-    })
+    });
   },
-})
+});

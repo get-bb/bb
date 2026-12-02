@@ -13,12 +13,12 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@earendil-works/pi-durable": "catalog:backend",
-    "@earendil-works/chord": "catalog:backend"
+    "@earendil-works/chord": "catalog:backend",
+    "@earendil-works/pi-durable": "catalog:backend"
   },
   "devDependencies": {
     "@types/node": "catalog:backend",
-    "vitest": "catalog:backend",
-    "typescript": "catalog:backend"
+    "typescript": "catalog:backend",
+    "vitest": "catalog:backend"
   }
 }

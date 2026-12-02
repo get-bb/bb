@@ -1,53 +1,53 @@
-import { JOB_LOG_CAP_BYTES } from "@do-code/protocol"
-import type { ExecOptions, ExecOutcome } from "./index.ts"
-import { base64Text, quote } from "./shell-fs.ts"
+import { JOB_LOG_CAP_BYTES } from "@do-code/protocol";
+import type { ExecOptions, ExecOutcome } from "./index.ts";
+import { base64Text, quote } from "./shell-fs.ts";
 
 /** How a job stands: still going, ended, or gone with nothing to say how it ended. */
 export type JobState =
   | { readonly state: "running" }
   | {
-      readonly state: "exited"
-      readonly exitCode: number
+      readonly state: "exited";
+      readonly exitCode: number;
       /** Its time limit stopped it. */
-      readonly timedOut: boolean
+      readonly timedOut: boolean;
       /** How long it ran, as the computer it ran on measured it, where it said. */
-      readonly ranMs?: number
+      readonly ranMs?: number;
     }
   /** Neither running nor ended: the machine stopped under it, or its folder was removed. */
-  | { readonly state: "lost" }
+  | { readonly state: "lost" };
 
 /** What following a job for a while came to. */
 export type JobFollowed = JobState & {
   /** What it printed while it was followed. */
-  readonly output: string
+  readonly output: string;
   /** How many bytes of its log have been read so far: where the next look starts. */
-  readonly next: number
+  readonly next: number;
   /** Whether its folder is still there. A short job that ended while followed leaves none. */
-  readonly kept: boolean
-}
+  readonly kept: boolean;
+};
 
 export type JobFollowOptions = {
   /** How long to wait for it to end. Zero looks once. */
-  readonly waitMs: number
-  readonly signal?: AbortSignal
+  readonly waitMs: number;
+  readonly signal?: AbortSignal;
   /** Receives what it prints as it arrives, where the machine can say so before the wait ends. */
-  readonly onOutput?: (text: string) => void
+  readonly onOutput?: (text: string) => void;
   /**
    * Remove the job's folder if it ended while followed and printed no more than this. For a
    * command somebody waited for, whose output they then have.
    */
-  readonly removeUnder?: { readonly bytes: number; readonly lines: number }
-}
+  readonly removeUnder?: { readonly bytes: number; readonly lines: number };
+};
 
 export type JobStart = {
   /** Names its folder. Letters, digits, `-` and `_`. */
-  readonly id: string
-  readonly command: string
-  readonly cwd?: string
-  readonly env?: Readonly<Record<string, string>>
+  readonly id: string;
+  readonly command: string;
+  readonly cwd?: string;
+  readonly env?: Readonly<Record<string, string>>;
   /** How long it may run before it is stopped. */
-  readonly lifeMs: number
-}
+  readonly lifeMs: number;
+};
 
 /** The computer cannot keep a command going by itself, where one of its kind usually can. */
 export class JobsUnsupported extends Error {}
@@ -64,32 +64,32 @@ export class JobConnectionLost extends Error {}
  */
 export interface SandboxJobs {
   /** Start a job and follow it. It carries on when the wait ends first. */
-  start(job: JobStart, follow: JobFollowOptions): Promise<JobFollowed>
+  start(job: JobStart, follow: JobFollowOptions): Promise<JobFollowed>;
   /** Follow a job from `from` bytes into its log. */
-  follow(id: string, options: JobFollowOptions & { readonly from: number }): Promise<JobFollowed>
+  follow(id: string, options: JobFollowOptions & { readonly from: number }): Promise<JobFollowed>;
   /** Ask a job and everything it started to stop; they are killed a few seconds later. */
-  stop(id: string): Promise<void>
+  stop(id: string): Promise<void>;
   /** How each job stands and how much it has printed, in one look. */
-  check(ids: readonly string[]): Promise<Record<string, JobState & { readonly size: number }>>
+  check(ids: readonly string[]): Promise<Record<string, JobState & { readonly size: number }>>;
   /** Remove the folders of jobs that are over. */
-  remove(ids: readonly string[]): Promise<void>
+  remove(ids: readonly string[]): Promise<void>;
   /**
    * Ask for the scope's thread to be told when each of `ids` ends, without asking again.
    * Resolves with whether it will be; absent, or false, where the machine cannot say (the thread
    * then looks at its jobs now and then, as before).
    */
-  watch?(ids: readonly string[]): Promise<boolean>
+  watch?(ids: readonly string[]): Promise<boolean>;
   /** The file a job's output is written to. */
-  log(id: string): string
+  log(id: string): string;
 }
 
 /** A folder left behind is removed this long after its job ended. */
-const KEEP_DAYS = 7
+const KEEP_DAYS = 7;
 /** Past this much unread output, only the end of it is sent. */
-const MAX_STEP_BYTES = 1024 * 1024
-const STEP_TAIL_BYTES = 256 * 1024
+const MAX_STEP_BYTES = 1024 * 1024;
+const STEP_TAIL_BYTES = 256 * 1024;
 /** How long past the wait the call itself is given, for the machine to answer. */
-const ANSWER_GRACE_MS = 20_000
+const ANSWER_GRACE_MS = 20_000;
 
 /**
  * Starts the command in its own session. `timeout` puts it in a process group and stops the
@@ -117,7 +117,7 @@ if [ "$code" = 124 ] || { [ "$code" = 137 ] && [ "$ran" -ge "$(( $3 * 1000 ))" ]
 echo "$code $late $ran" > "$2/exit.tmp" && mv "$2/exit.tmp" "$2/exit"
 ' job "$run" "$d" "$3" "$4" > /dev/null 2>&1 < /dev/null &
 echo $! > "$d/pid"
-`
+`;
 
 /**
  * Prints `running`, `exited <code> <late> <milliseconds it ran>` or `lost` for the job in "$1".
@@ -128,7 +128,7 @@ const STATE = `state() {
   elif pid=$(cat "$1/pid" 2>/dev/null) && [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then echo running
   elif [ -e "$1/exit" ]; then echo "exited $(cat "$1/exit")"
   else echo lost; fi
-}`
+}`;
 
 /**
  * Prints what the job in "$1" wrote from byte "$2" on, as it arrives, for up to "$3"
@@ -160,7 +160,7 @@ case $st in exited*)
   if [ "$5" -gt 0 ] && [ "$pos" -le "$5" ] && [ "$(wc -l < "$d/output.log")" -le "$6" ]; then rm -rf "$d"; kept=0; fi;;
 esac
 printf '\\n%s %s %s %s\\n' "$4" "$pos" "$kept" "$st"
-`
+`;
 
 const STOP = `d=$1
 [ -e "$d/exit" ] && exit 0
@@ -168,24 +168,24 @@ i=0
 while [ ! -s "$d/tpid" ] && [ $i -lt 20 ]; do sleep 0.05; i=$((i + 1)); done
 kill -TERM "$(cat "$d/tpid" 2>/dev/null)" 2>/dev/null
 exit 0
-`
+`;
 
 const script = (body: string, args: readonly (string | number)[]) =>
-  `sh -c ${quote(body)} sh ${args.map((arg) => quote(String(arg))).join(" ")}`
+  `sh -c ${quote(body)} sh ${args.map((arg) => quote(String(arg))).join(" ")}`;
 
 function parseState(words: readonly string[]): JobState {
-  if (words[0] === "running") return { state: "running" }
+  if (words[0] === "running") return { state: "running" };
   if (words[0] === "exited") {
-    const exitCode = Number(words[1])
-    const ranMs = Number(words[3])
+    const exitCode = Number(words[1]);
+    const ranMs = Number(words[3]);
     return {
       state: "exited",
       exitCode: Number.isInteger(exitCode) ? exitCode : 1,
       timedOut: words[2] === "1",
       ...(words[3] !== undefined && Number.isFinite(ranMs) && ranMs >= 0 ? { ranMs } : {}),
-    }
+    };
   }
-  return { state: "lost" }
+  return { state: "lost" };
 }
 
 /**
@@ -193,26 +193,26 @@ function parseState(words: readonly string[]): JobState {
  * arrive in pieces, so the end of what has come is held back while it could be its beginning.
  */
 function withoutTrailer(marker: string, onOutput: ((text: string) => void) | undefined) {
-  const start = `\n${marker} `
-  let held = ""
+  const start = `\n${marker} `;
+  let held = "";
   return (text: string) => {
-    if (onOutput === undefined) return
-    held += text
-    const at = held.indexOf(start)
+    if (onOutput === undefined) return;
+    held += text;
+    const at = held.indexOf(start);
     if (at !== -1) {
-      if (at > 0) onOutput(held.slice(0, at))
-      held = held.slice(at)
-      return
+      if (at > 0) onOutput(held.slice(0, at));
+      held = held.slice(at);
+      return;
     }
     // The longest ending that the trailer could begin with.
-    let keep = Math.min(held.length, start.length - 1)
-    while (keep > 0 && !start.startsWith(held.slice(held.length - keep))) keep--
-    if (held.length > keep) onOutput(held.slice(0, held.length - keep))
-    held = held.slice(held.length - keep)
-  }
+    let keep = Math.min(held.length, start.length - 1);
+    while (keep > 0 && !start.startsWith(held.slice(held.length - keep))) keep--;
+    if (held.length > keep) onOutput(held.slice(0, held.length - keep));
+    held = held.slice(held.length - keep);
+  };
 }
 
-type Exec = (command: string, options?: ExecOptions) => Promise<ExecOutcome>
+type Exec = (command: string, options?: ExecOptions) => Promise<ExecOutcome>;
 
 /**
  * Jobs on a Linux machine that offers a shell, which is every machine the app makes. Each lives
@@ -220,24 +220,24 @@ type Exec = (command: string, options?: ExecOptions) => Promise<ExecOutcome>
  * own. Uses `setsid`, GNU `timeout` and coreutils.
  */
 export function shellJobs(sandbox: { exec: Exec; home: string }, scope: string): SandboxJobs {
-  const base = `${sandbox.home}/.do-code/jobs/${scope.replace(/[^A-Za-z0-9_-]/g, "_")}`
+  const base = `${sandbox.home}/.do-code/jobs/${scope.replace(/[^A-Za-z0-9_-]/g, "_")}`;
   const dir = (id: string) => {
-    if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new Error(`"${id}" cannot name a job`)
-    return `${base}/${id}`
-  }
+    if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new Error(`"${id}" cannot name a job`);
+    return `${base}/${id}`;
+  };
 
   const follow = async (
     id: string,
     prelude: string,
     options: JobFollowOptions & {
-      from: number
-      cwd?: string
-      env?: Readonly<Record<string, string>>
+      from: number;
+      cwd?: string;
+      env?: Readonly<Record<string, string>>;
     },
   ): Promise<JobFollowed> => {
-    const marker = `<<job:${crypto.randomUUID()}>>`
-    const waitMs = Math.max(0, Math.round(options.waitMs))
-    const onOutput = withoutTrailer(marker, options.onOutput)
+    const marker = `<<job:${crypto.randomUUID()}>>`;
+    const waitMs = Math.max(0, Math.round(options.waitMs));
+    const onOutput = withoutTrailer(marker, options.onOutput);
     // Stopping the call that follows a job does not stop the job, which is the caller's to do.
     const outcome = await sandbox.exec(
       prelude +
@@ -256,27 +256,27 @@ export function shellJobs(sandbox: { exec: Exec; home: string }, scope: string):
         signal: options.signal,
         onOutput,
       },
-    )
-    const at = outcome.output.lastIndexOf(`\n${marker} `)
+    );
+    const at = outcome.output.lastIndexOf(`\n${marker} `);
     if (at === -1) {
       // The follower was cut short, or the job could not be started at all.
-      const stands = (await check([id]))[id] ?? { state: "lost" as const, size: options.from }
-      return { ...stands, output: outcome.output, next: stands.size, kept: true }
+      const stands = (await check([id]))[id] ?? { state: "lost" as const, size: options.from };
+      return { ...stands, output: outcome.output, next: stands.size, kept: true };
     }
     const [next, kept, ...state] = outcome.output
       .slice(at + marker.length + 2)
       .trim()
-      .split(" ")
+      .split(" ");
     return {
       ...parseState(state),
       output: outcome.output.slice(0, at),
       next: Number(next) || options.from,
       kept: kept !== "0",
-    }
-  }
+    };
+  };
 
   const check: SandboxJobs["check"] = async (ids) => {
-    if (ids.length === 0) return {}
+    if (ids.length === 0) return {};
     const outcome = await sandbox.exec(
       `${script(
         `${STATE}
@@ -287,15 +287,15 @@ done`,
       )}
 find ${quote(base)} -mindepth 1 -maxdepth 1 -type d -mtime +${KEEP_DAYS} -exec rm -rf {} + 2>/dev/null`,
       { timeoutMs: 60_000 },
-    )
-    const found: Record<string, JobState & { size: number }> = {}
+    );
+    const found: Record<string, JobState & { size: number }> = {};
     for (const line of outcome.output.split("\n")) {
-      const [id, size, ...state] = line.trim().split(" ")
-      if (id === undefined || !ids.includes(id)) continue
-      found[id] = { ...parseState(state), size: Number(size) || 0 }
+      const [id, size, ...state] = line.trim().split(" ");
+      if (id === undefined || !ids.includes(id)) continue;
+      found[id] = { ...parseState(state), size: Number(size) || 0 };
     }
-    return found
-  }
+    return found;
+  };
 
   return {
     start: (job, options) =>
@@ -306,15 +306,15 @@ find ${quote(base)} -mindepth 1 -maxdepth 1 -type d -mtime +${KEEP_DAYS} -exec r
       ),
     follow: (id, options) => follow(id, "", options),
     stop: async (id) => {
-      await sandbox.exec(script(STOP, [dir(id)]), { timeoutMs: 30_000 })
+      await sandbox.exec(script(STOP, [dir(id)]), { timeoutMs: 30_000 });
     },
     check,
     remove: async (ids) => {
-      if (ids.length === 0) return
+      if (ids.length === 0) return;
       await sandbox.exec(`rm -rf -- ${ids.map((id) => quote(dir(id))).join(" ")}`, {
         timeoutMs: 60_000,
-      })
+      });
     },
     log: (id) => `${dir(id)}/output.log`,
-  }
+  };
 }

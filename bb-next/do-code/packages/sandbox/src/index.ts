@@ -1,9 +1,9 @@
-import type { ImageLimits, PreparedImage } from "@do-code/protocol"
-import type { SandboxJobs } from "./jobs.ts"
+import type { ImageLimits, PreparedImage } from "@do-code/protocol";
+import type { SandboxJobs } from "./jobs.ts";
 
-export { SandboxEnv } from "./env.ts"
-export { createJustBashSandbox, type JustBashOptions, justBashSandbox } from "./just-bash/index.ts"
-export { JOB_LOG_CAP_BYTES } from "@do-code/protocol"
+export { SandboxEnv } from "./env.ts";
+export { createJustBashSandbox, type JustBashOptions, justBashSandbox } from "./just-bash/index.ts";
+export { JOB_LOG_CAP_BYTES } from "@do-code/protocol";
 export {
   type JobFollowed,
   type JobFollowOptions,
@@ -13,22 +13,27 @@ export {
   JobsUnsupported,
   type SandboxJobs,
   shellJobs,
-} from "./jobs.ts"
-export { lazySandbox, type LazySandboxOptions } from "./lazy.ts"
-export { shellFs } from "./shell-fs.ts"
+} from "./jobs.ts";
+export { lazySandbox, type LazySandboxOptions } from "./lazy.ts";
+export { shellFs } from "./shell-fs.ts";
 
-export type FileKind = "file" | "directory" | "symlink"
+export type FileKind = "file" | "directory" | "symlink";
 
 export type FileStat = {
-  readonly kind: FileKind
-  readonly size: number
-  readonly mtimeMs: number
-}
+  readonly kind: FileKind;
+  readonly size: number;
+  readonly mtimeMs: number;
+};
 
-export type DirectoryEntry = FileStat & { readonly name: string }
+export type DirectoryEntry = FileStat & { readonly name: string };
 
 export type SandboxErrorCode =
-  "not_found" | "not_directory" | "is_directory" | "permission_denied" | "invalid" | "unknown"
+  | "not_found"
+  | "not_directory"
+  | "is_directory"
+  | "permission_denied"
+  | "invalid"
+  | "unknown";
 
 /** A file operation that failed for a reason the caller can act on. */
 export class SandboxError extends Error {
@@ -37,7 +42,7 @@ export class SandboxError extends Error {
     message: string,
     readonly path?: string,
   ) {
-    super(message)
+    super(message);
   }
 }
 
@@ -47,39 +52,39 @@ export class SandboxError extends Error {
  */
 export interface SandboxFs {
   /** The entry at `path` without following a final symlink, or undefined when there is none. */
-  stat(path: string): Promise<FileStat | undefined>
-  list(path: string): Promise<DirectoryEntry[]>
-  readFile(path: string): Promise<Uint8Array>
+  stat(path: string): Promise<FileStat | undefined>;
+  list(path: string): Promise<DirectoryEntry[]>;
+  readFile(path: string): Promise<Uint8Array>;
   /** Create or replace a file. The parent directory must exist. */
-  writeFile(path: string, data: Uint8Array): Promise<void>
-  mkdir(path: string, options: { recursive: boolean }): Promise<void>
-  remove(path: string, options: { recursive: boolean; force: boolean }): Promise<void>
-  rename(from: string, to: string): Promise<void>
+  writeFile(path: string, data: Uint8Array): Promise<void>;
+  mkdir(path: string, options: { recursive: boolean }): Promise<void>;
+  remove(path: string, options: { recursive: boolean; force: boolean }): Promise<void>;
+  rename(from: string, to: string): Promise<void>;
   /** The path with every symlink resolved. */
-  realpath(path: string): Promise<string>
+  realpath(path: string): Promise<string>;
   /**
    * The picture at `path` made as small as it can be for a model to look at, on the machine
    * itself: scaled to `limits` and re-encoded. Undefined where it is not a picture the machine
    * can prepare, and absent where the machine prepares none: it is then read as it is.
    */
-  readImage?(path: string, limits: ImageLimits): Promise<PreparedImage | undefined>
+  readImage?(path: string, limits: ImageLimits): Promise<PreparedImage | undefined>;
 }
 
 export type ExecOptions = {
-  readonly cwd?: string
-  readonly env?: Readonly<Record<string, string>>
-  readonly timeoutMs?: number
-  readonly signal?: AbortSignal
+  readonly cwd?: string;
+  readonly env?: Readonly<Record<string, string>>;
+  readonly timeoutMs?: number;
+  readonly signal?: AbortSignal;
   /** Receives combined stdout and stderr as it arrives; providers that cannot stream call it once. */
-  readonly onOutput?: (text: string) => void
-}
+  readonly onOutput?: (text: string) => void;
+};
 
 export type ExecOutcome = {
-  readonly exitCode: number
+  readonly exitCode: number;
   /** Combined stdout and stderr. */
-  readonly output: string
-  readonly timedOut?: boolean
-}
+  readonly output: string;
+  readonly timedOut?: boolean;
+};
 
 /**
  * An agent's computer, reduced to what every provider can do: run a shell command and work with
@@ -87,24 +92,24 @@ export type ExecOutcome = {
  */
 export interface Sandbox {
   /** Equal ids see the same files at the same paths. */
-  readonly id: string
+  readonly id: string;
   /** The durable workspace directory, and the default working directory. */
-  readonly home: string
+  readonly home: string;
   /** What this sandbox can do, so the agent is not told about tools that cannot work. */
-  readonly capabilities: { readonly realBinaries: boolean; readonly network: boolean }
-  readonly fs: SandboxFs
-  exec(command: string, options?: ExecOptions): Promise<ExecOutcome>
+  readonly capabilities: { readonly realBinaries: boolean; readonly network: boolean };
+  readonly fs: SandboxFs;
+  exec(command: string, options?: ExecOptions): Promise<ExecOutcome>;
   /**
    * Commands that outlive the call that started them, kept apart by `scope` for whoever shares
    * the computer. Absent where the computer has no way of its own: a Linux machine with a shell
    * is given one by `shellJobs`.
    */
-  jobs?(scope: string): SandboxJobs
+  jobs?(scope: string): SandboxJobs;
   /** Make everything written so far durable. A no-op where writes already are. */
-  flush(): Promise<void>
+  flush(): Promise<void>;
   /**
    * Delete the machine and everything on it, for good. Absent where the sandbox keeps nothing
    * outside the agent's own storage. Succeeds when there was nothing to delete.
    */
-  destroy?(): Promise<void>
+  destroy?(): Promise<void>;
 }

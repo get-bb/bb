@@ -1,14 +1,14 @@
 /** What a call fails with when the run it is part of was stopped before it had begun its work. */
 export class CallStopped extends Error {
   constructor() {
-    super("Stopped before it began")
-    this.name = "CallStopped"
+    super("Stopped before it began");
+    this.name = "CallStopped";
   }
 }
 
 /** Fail a call whose run has been stopped, at a point where nothing has been started for it yet. */
 export function stopIfAborted(signal: AbortSignal | undefined): void {
-  if (signal?.aborted) throw new CallStopped()
+  if (signal?.aborted) throw new CallStopped();
 }
 
 /**
@@ -19,17 +19,17 @@ export function stopIfAborted(signal: AbortSignal | undefined): void {
  * dropped: there is no one left to tell.
  */
 export function unlessStopped<T>(work: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
-  if (signal === undefined) return work
+  if (signal === undefined) return work;
   if (signal.aborted) {
-    work.catch(() => {})
-    return Promise.reject(new CallStopped())
+    work.catch(() => {});
+    return Promise.reject(new CallStopped());
   }
   return new Promise<T>((resolve, reject) => {
     const stopped = () => {
-      work.catch(() => {})
-      reject(new CallStopped())
-    }
-    signal.addEventListener("abort", stopped, { once: true })
-    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", stopped))
-  })
+      work.catch(() => {});
+      reject(new CallStopped());
+    };
+    signal.addEventListener("abort", stopped, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", stopped));
+  });
 }

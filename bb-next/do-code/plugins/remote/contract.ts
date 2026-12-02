@@ -1,17 +1,17 @@
-import { contract, op, type Static, Type } from "@do-code/plugin"
+import { contract, op, type Static, Type } from "@do-code/plugin";
 
 /**
  * The remote tier: how a program on somebody's own server works with a workspace. It calls in
  * with an API token (`tokens`) and is called back with signed webhooks (`webhooks`).
  */
 
-const InWorkspace = { workspaceId: Type.Optional(Type.String()) }
-const Ok = Type.Object({ ok: Type.Boolean() })
+const InWorkspace = { workspaceId: Type.Optional(Type.String()) };
+const Ok = Type.Object({ ok: Type.Boolean() });
 const Nullable = <T extends Parameters<typeof Type.Union>[0][number]>(schema: T) =>
-  Type.Union([schema, Type.Null()])
+  Type.Union([schema, Type.Null()]);
 
-export const TokenScope = Type.Union([Type.Literal("read"), Type.Literal("write")])
-export type TokenScope = Static<typeof TokenScope>
+export const TokenScope = Type.Union([Type.Literal("read"), Type.Literal("write")]);
+export type TokenScope = Static<typeof TokenScope>;
 
 export const ApiToken = Type.Object({
   id: Type.String(),
@@ -22,13 +22,13 @@ export const ApiToken = Type.Object({
   createdAt: Type.Number(),
   expiresAt: Nullable(Type.Number()),
   lastUsedAt: Nullable(Type.Number()),
-})
-export type ApiToken = Static<typeof ApiToken>
+});
+export type ApiToken = Static<typeof ApiToken>;
 
 /** What every token's secret starts with, which is how the gateway knows one. */
-export const TOKEN_PREFIX = "docode_"
+export const TOKEN_PREFIX = "docode_";
 /** How many tokens one person may have in one workspace. */
-export const MAX_TOKENS = 20
+export const MAX_TOKENS = 20;
 
 export const tokens = contract("tokens", {
   create: op({
@@ -84,13 +84,13 @@ export const tokens = contract("tokens", {
       }),
     ),
   }),
-})
+});
 
 /** Every event a webhook can ask for. `*` in a webhook's list means all of them. */
-export const WEBHOOK_EVENTS = ["thread.created", "thread.status", "ping"] as const
-export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number]
+export const WEBHOOK_EVENTS = ["thread.created", "thread.status", "ping"] as const;
+export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
 /** How many webhooks a workspace may have. */
-export const MAX_WEBHOOKS = 10
+export const MAX_WEBHOOKS = 10;
 
 export const Webhook = Type.Object({
   id: Type.String(),
@@ -103,8 +103,8 @@ export const Webhook = Type.Object({
   disabled: Type.Boolean(),
   /** The last delivery that was sent or given up on. */
   last: Nullable(Type.Object({ at: Type.Number(), status: Type.String() })),
-})
-export type Webhook = Static<typeof Webhook>
+});
+export type Webhook = Static<typeof Webhook>;
 
 export const Delivery = Type.Object({
   id: Type.String(),
@@ -114,10 +114,10 @@ export const Delivery = Type.Object({
   status: Type.Union([Type.Literal("pending"), Type.Literal("delivered"), Type.Literal("failed")]),
   attempts: Type.Number(),
   error: Type.Optional(Type.String()),
-})
-export type Delivery = Static<typeof Delivery>
+});
+export type Delivery = Static<typeof Delivery>;
 
-const WebhookId = Type.Object({ ...InWorkspace, webhookId: Type.String() })
+const WebhookId = Type.Object({ ...InWorkspace, webhookId: Type.String() });
 
 export const webhooks = contract("webhooks", {
   create: op({
@@ -172,4 +172,4 @@ export const webhooks = contract("webhooks", {
     description: "Send a `ping` event to a webhook now, and say how it went.",
     doors: { http: { method: "POST", path: "/webhooks/:webhookId/test" } },
   }),
-})
+});
