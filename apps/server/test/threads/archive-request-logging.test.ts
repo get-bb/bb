@@ -24,7 +24,7 @@ describe("archive request logging", () => {
       const archivedAt = getThread(harness.db, thread.id)?.archivedAt;
       expect(archivedAt).toEqual(expect.any(Number));
 
-      for (const callerHeaders of [
+      const callerHeaderCases: Record<string, string>[] = [
         { "x-bb-caller-thread-token": agentToken },
         {
           "x-bb-caller-thread-token": harness.deps.threadTokens.issue(
@@ -32,7 +32,8 @@ describe("archive request logging", () => {
           ),
         },
         {},
-      ]) {
+      ];
+      for (const callerHeaders of callerHeaderCases) {
         const fromCli = await harness.app.request(
           `/api/v1/threads/${thread.id}/archive-all`,
           {

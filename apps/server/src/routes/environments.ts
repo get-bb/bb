@@ -31,7 +31,7 @@ import {
 } from "../services/environments/git-plugin-reads.js";
 import { ApiError } from "../errors.js";
 import {
-  resolveRequestSource,
+  getRequestSource,
   type ResolvePluginRpcCaller,
 } from "../request-context.js";
 import {
@@ -206,10 +206,7 @@ export function registerEnvironmentRoutes(
       {
         environmentId: environment.id,
         archivedThreadIds,
-        source: resolveRequestSource(context, {
-          resolvePluginCaller: plugins.resolveRpcCaller,
-          threadTokens: deps.threadTokens,
-        }),
+        source: getRequestSource(context),
       },
       "Environment threads archived",
     );
