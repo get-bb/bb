@@ -1,4 +1,5 @@
-import { getExperiments, getOrCreateServerId } from "@bb/db";
+import { getOrCreateServerId } from "@bb/db";
+import { isSignInRequired } from "./services/access/require-sign-in.js";
 import {
   refreshServerAccessOrigins,
   restoreServerAccessOrigins,
@@ -519,7 +520,7 @@ export function createApp(
       context,
       {
         ...deps,
-        requireSignIn: () => getExperiments(deps.db).requireSignIn,
+        requireSignIn: () => isSignInRequired(deps.db),
         isPluginCallerToken: (token) => {
           const resolution = pluginService.resolveRpcCaller(token);
           return resolution.ok && resolution.caller.kind === "plugin";

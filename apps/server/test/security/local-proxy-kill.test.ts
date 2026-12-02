@@ -1,6 +1,6 @@
 import http from "node:http";
 import net from "node:net";
-import { setExperiments } from "@bb/db";
+import { setExperiments, setRequireSignIn } from "@bb/db";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   startTestServer,
@@ -86,7 +86,8 @@ function get(
 
 async function startSignInRequiredServer(): Promise<RunningTestServer> {
   const started = await startTestServer();
-  setExperiments(started.db, { requireSignIn: true });
+  setExperiments(started.db, { deviceSignIn: true });
+  setRequireSignIn(started.db, true);
   return started;
 }
 

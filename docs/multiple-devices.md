@@ -90,11 +90,14 @@ access.
 
 ### Sign in
 
-**Require sign-in** (Settings → Devices, `bb access require-sign-in on|off`,
-or the `requireSignIn` experiment) decides whether other devices must sign in.
-It is off by default, and then bb works as it always has: anyone who can reach
-the server can use it, and a stale or foreign sign-in is ignored rather than
-refused.
+Device sign-in is an experiment. Turn on **Device sign-in** in Settings →
+Experiments (or `bb settings experiment deviceSignIn true`) to add Settings →
+Devices. There, **Require sign-in** (or `bb access require-sign-in on|off`)
+decides whether other devices must sign in. Sign-in is enforced only while both
+are on. Both are off by default, and then bb works as it always has: anyone who
+can reach the server can use it, and a stale or foreign sign-in is ignored
+rather than refused. Turning the experiment off, or on again, also turns
+Require sign-in off, so the experiment alone never starts enforcing sign-in.
 
 Turn it on before you open bb to a network. While it is on, every request needs
 a credential, including requests from the server machine itself. bb never

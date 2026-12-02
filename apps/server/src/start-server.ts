@@ -1,4 +1,5 @@
 import { createDesktopAppUpdateService } from "./services/system/desktop-app-update.js";
+import { isSignInRequired } from "./services/access/require-sign-in.js";
 import {
   AUTO_UPDATE_CHECK_MS,
   createScheduledAppUpdateService,
@@ -21,7 +22,6 @@ import {
   getAppSettings,
   getDisabledProviderIds,
   getAutoAppUpdate,
-  getExperiments,
   getSkippedAppUpdate,
   setAutoAppUpdate,
   setSkippedAppUpdate,
@@ -522,7 +522,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
 
   if (
     !isLoopbackHostname(serverConfig.BB_SERVER_BIND_HOST) &&
-    !getExperiments(db).requireSignIn
+    !isSignInRequired(db)
   ) {
     logger.warn(
       { bindHost: serverConfig.BB_SERVER_BIND_HOST },

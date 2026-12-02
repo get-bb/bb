@@ -12,6 +12,7 @@ import {
   listHostServerAccessGrants,
   upsertHostServerAccessGrant,
 } from "@bb/db";
+import { isSignInRequired } from "../access/require-sign-in.js";
 import {
   LOCAL_NETWORK_SERVER_ACCESS_PROVIDER_ID,
   MANUAL_SERVER_ACCESS_PROVIDER_ID,
@@ -175,7 +176,7 @@ export function isLocalNetworkOn(deps: Pick<Dependencies, "db">): boolean {
   return (
     serverRoutesEnabled(deps) &&
     getAppSettings(deps.db).localNetworkEnabled &&
-    getExperiments(deps.db).requireSignIn
+    isSignInRequired(deps.db)
   );
 }
 

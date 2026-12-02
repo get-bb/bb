@@ -9,6 +9,7 @@ import {
   getThread,
   insertThreadPluginMetadata,
   setExperiments,
+  setRequireSignIn,
   type DbConnection,
 } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
@@ -1017,7 +1018,8 @@ describe("plugin bb.sdk against a running server", () => {
 
   it("tells rpc handlers which plugin called them and treats every other caller as a client", async () => {
     const server = await startTestServer();
-    setExperiments(server.db, { requireSignIn: true });
+    setExperiments(server.db, { deviceSignIn: true });
+    setRequireSignIn(server.db, true);
     const workDir = await mkdtemp(join(tmpdir(), "bb-plugin-rpc-caller-"));
     try {
       server.pluginService.bindSdk({ baseUrl: server.baseUrl });

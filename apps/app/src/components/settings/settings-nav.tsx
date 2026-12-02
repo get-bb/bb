@@ -7,6 +7,7 @@ import {
   type PluginFileOpenerSlot,
 } from "@/lib/plugin-slots";
 import { usePluginList } from "@/hooks/queries/plugin-settings-queries";
+import { useSystemConfig } from "@/hooks/queries/system-queries";
 import {
   SETTINGS_MACHINE_ROUTE_PATH,
   SETTINGS_PLUGIN_ROUTE_PATH,
@@ -36,18 +37,25 @@ export function filterSettingsNavSections({
   hasDaemon,
   accessState,
   fileOpenerCount,
+  deviceSignIn,
 }: {
   hasDaemon: boolean;
   accessState: LocalHostDaemonAccessState;
   fileOpenerCount: number;
+  deviceSignIn: boolean;
 }): readonly SettingsNavSection[] {
-  return SETTINGS_NAV_SECTIONS.filter(
-    (section) =>
-      section.id !== "files" ||
-      hasDaemon ||
-      accessState !== "unavailable" ||
-      fileOpenerCount > 0,
-  );
+  return SETTINGS_NAV_SECTIONS.filter((section) => {
+    switch (section.id) {
+      case "files":
+        return (
+          hasDaemon || accessState !== "unavailable" || fileOpenerCount > 0
+        );
+      case "devices":
+        return deviceSignIn;
+      default:
+        return true;
+    }
+  });
 }
 
 export function resolveSettingsRoute({
@@ -94,6 +102,8 @@ export function useSettingsNavSections(
 ): readonly SettingsNavSection[] {
   const { hasDaemon } = useHostDaemon();
   const { accessState } = useLocalHostDaemonAccess();
+  const deviceSignIn =
+    useSystemConfig().data?.experiments.deviceSignIn ?? false;
 
   return useMemo(
     () =>
@@ -101,8 +111,9 @@ export function useSettingsNavSections(
         hasDaemon,
         accessState,
         fileOpenerCount: fileOpeners.length,
+        deviceSignIn,
       }),
-    [accessState, fileOpeners.length, hasDaemon],
+    [accessState, deviceSignIn, fileOpeners.length, hasDaemon],
   );
 }
 

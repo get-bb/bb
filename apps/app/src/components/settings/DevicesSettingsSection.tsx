@@ -1,5 +1,6 @@
 import type { AccessCredential, AccessPairing } from "@bb/sdk/browser";
 import { Button } from "@bb/shared-ui/button";
+import { Icon } from "@bb/shared-ui/icon";
 import { Pill } from "@bb/shared-ui/pill";
 import { Switch } from "@bb/shared-ui/switch";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -7,7 +8,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { pairingLink } from "@/components/access/pairing-code";
 import { CopyButton } from "@/components/ui/copy-button";
-import { SettingsSection } from "@bb/shared-ui/settings-section";
+import {
+  SettingsRow,
+  SettingsRowList,
+  SettingsSection,
+  SettingsWithControl,
+} from "@bb/shared-ui/settings-section";
 import { getHttpErrorMessage, asHttpError } from "@/lib/http-error";
 import { formatRelativeTime } from "@/lib/relative-time";
 import {
@@ -105,11 +111,11 @@ function PairingPanel({
   const link =
     linkOrigin === null ? null : pairingLink(linkOrigin, pairing.code);
   return (
-    <div className="flex flex-col gap-3 rounded-md border border-border px-3 py-3 sm:flex-row sm:items-start">
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
       {link !== null && (
         <div
           className={cn(
-            "shrink-0 self-center sm:self-start",
+            "shrink-0 self-center",
             expired && "opacity-40 saturate-0",
           )}
         >
@@ -117,13 +123,6 @@ function PairingPanel({
         </div>
       )}
       <div className="min-w-0 flex-1 space-y-2">
-        <p className="text-sm">
-          {expired
-            ? "This code expired. Make a new one."
-            : link === null
-              ? "Open bb on the other device and enter this code."
-              : "Scan this on the other device, open the link there, or open bb there and enter the code."}
-        </p>
         <div className="flex max-w-xs items-center gap-1 rounded-lg border border-border py-1 pl-3.5 pr-1">
           <span
             aria-label="Pairing code"
@@ -138,26 +137,24 @@ function PairingPanel({
             <CopyButton text={pairing.code} label="Copy pairing code" />
           )}
         </div>
-        {link !== null && (
-          <p className="break-all text-xs text-subtle-foreground">{link}</p>
+        {expired ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={minting}
+            onClick={onRenew}
+          >
+            {minting ? "Making a code…" : "New code"}
+          </Button>
+        ) : (
+          <p role="timer" className="text-xs text-subtle-foreground">
+            {link === null
+              ? "Enter it on the other device"
+              : "Scan it or enter it on the other device"}{" "}
+            · expires in {formatRemaining(remainingMs)}
+          </p>
         )}
-        <div className="flex items-center gap-2 text-xs text-subtle-foreground">
-          {expired ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={minting}
-              onClick={onRenew}
-            >
-              {minting ? "Making a code…" : "New code"}
-            </Button>
-          ) : (
-            <span role="timer">
-              Expires in {formatRemaining(remainingMs)} · works once
-            </span>
-          )}
-        </div>
       </div>
     </div>
   );
@@ -175,13 +172,10 @@ function CredentialRow({
   onRevoke: () => void;
 }) {
   return (
-    <li className="flex items-start justify-between gap-3 py-2.5">
-      <div className="min-w-0 space-y-0.5">
+    <li className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+      <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium">{credential.label}</span>
-          <Pill variant="outline" size="sm">
-            {credential.kind === "browser" ? "Browser" : "Device"}
-          </Pill>
+          <span className="text-sm">{credential.label}</span>
           {credential.current && (
             <Pill variant="secondary" size="sm">
               This device
@@ -189,12 +183,8 @@ function CredentialRow({
           )}
         </div>
         <p className="truncate text-xs text-subtle-foreground">
-          {credential.origin}
-        </p>
-        <p className="text-xs text-subtle-foreground">
-          Signed in{" "}
-          {formatRelativeTime({ timestamp: credential.createdAt, now })} · Last
-          used {formatRelativeTime({ timestamp: credential.lastUsedAt, now })}
+          {credential.origin.replace(/^[a-z][a-z0-9+.-]*:\/\//iu, "")} · used{" "}
+          {formatRelativeTime({ timestamp: credential.lastUsedAt, now })}
         </p>
       </div>
       <Button
@@ -210,10 +200,48 @@ function CredentialRow({
   );
 }
 
-function RequireSignInSection() {
+function SignInInfo() {
+  return (
+    <aside
+      aria-label="Why require sign-in?"
+      className="flex items-start gap-3 rounded-lg border border-border bg-muted/40 px-4 py-3"
+    >
+      <Icon
+        name="Info"
+        className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+      />
+      <div className="min-w-0 space-y-2">
+        <h2 className="text-sm font-medium">Why require sign-in?</h2>
+        <p className="text-xs leading-snug text-subtle-foreground/75">
+          Anyone who can reach bb&apos;s address gets full access to your
+          projects and agents. That&apos;s fine while only this computer can
+          reach it. Before you open bb to other devices, through the Local
+          network route, Tailscale or a proxy, turn on Require sign-in. Each
+          browser, phone or computer then signs in once with a pairing code.
+          This computer never has to.
+        </p>
+        <p className="text-xs leading-snug text-subtle-foreground/75">
+          While it&apos;s on, two things need an update:
+        </p>
+        <ul className="list-disc space-y-1 pl-4 text-xs leading-snug text-subtle-foreground/75">
+          <li>
+            Only the latest bb mobile app can connect with a server URL. Older
+            versions still connect through bb connect.
+          </li>
+          <li>
+            Marketplace plugins that call bb&apos;s API directly instead of
+            through the plugin SDK are refused until their authors update them.
+          </li>
+        </ul>
+      </div>
+    </aside>
+  );
+}
+
+export function DevicesSettingsSection() {
   const queryClient = useQueryClient();
-  const requireSignIn =
-    useSystemConfig().data?.experiments.requireSignIn ?? false;
+  const now = useNow(60_000);
+  const requireSignIn = useSystemConfig().data?.requireSignIn ?? false;
   const change = useMutation({
     mutationFn: (enabled: boolean) =>
       sdk.experimental_access.setRequireSignIn({ enabled }),
@@ -224,60 +252,6 @@ function RequireSignInSection() {
     },
   });
   const checked = change.isPending ? change.variables : requireSignIn;
-  return (
-    <SettingsSection
-      title="Require sign-in"
-      description={
-        checked
-          ? "Every browser, phone and computer other than this one signs in with a pairing code before it can use bb."
-          : "Anyone who can reach this bb, on this computer or over the network, can use it without signing in."
-      }
-      action={
-        <Switch
-          checked={checked}
-          aria-label="Require sign-in"
-          onCheckedChange={(enabled) => change.mutate(enabled)}
-        />
-      }
-    >
-      <div className="space-y-2 text-sm text-subtle-foreground">
-        <p>
-          Turn this on before you open bb to a network: it is required for the
-          Local network route, and it stops a proxy or forwarder on this
-          computer from handing strangers full access. Turning it on signs this
-          browser in, so you stay in.
-        </p>
-        <p>While it is on:</p>
-        <ul className="list-disc space-y-1 pl-5">
-          <li>
-            Other browsers, the bb mobile app and other computers&apos; CLIs
-            sign in once with a code from below or <code>bb access pair</code>.
-          </li>
-          <li>
-            bb mobile app versions without device sign-in can&apos;t add this
-            server, and their notifications on iPhone stop until the app is
-            updated.
-          </li>
-          <li>
-            Marketplace plugins that call bb&apos;s API directly instead of
-            through the plugin SDK get refused until they are updated.
-          </li>
-          <li>
-            The bb CLI, agents and the desktop app on this computer keep working
-            without signing in.
-          </li>
-        </ul>
-        {!checked && (
-          <p>Revoking a device below takes effect once this is on.</p>
-        )}
-      </div>
-    </SettingsSection>
-  );
-}
-
-export function DevicesSettingsSection() {
-  const queryClient = useQueryClient();
-  const now = useNow(60_000);
   const credentials = useQuery({
     queryKey: accessCredentialsQueryKey,
     queryFn: ({ signal }) =>
@@ -305,44 +279,65 @@ export function DevicesSettingsSection() {
   const list = credentials.data?.credentials ?? [];
 
   return (
-    <section aria-label="Devices" className="space-y-6">
-      <div>
-        <h2 className="text-base font-semibold">Devices</h2>
-        <p className="mt-1 text-sm text-subtle-foreground">
-          Browsers and apps that reach this bb from another computer or phone
-          sign in once with a pairing code.
-        </p>
-      </div>
-      <RequireSignInSection />
-      <SettingsSection
-        title="Sign in another device"
-        description="Make a one-time code, valid for 10 minutes."
-        action={
-          pairing === null ? (
-            <Button
-              type="button"
-              disabled={mint.isPending}
-              onClick={() => mint.mutate()}
+    <>
+      <SignInInfo />
+      <SettingsSection title="Sign-in">
+        <SettingsRowList>
+          <SettingsRow>
+            <SettingsWithControl
+              label="Require sign-in"
+              description={
+                checked
+                  ? "Other devices sign in with a pairing code."
+                  : "Off: anyone who can reach bb can use it."
+              }
             >
-              {mint.isPending ? "Making a code…" : "Sign in another device"}
-            </Button>
-          ) : undefined
+              <Switch
+                checked={checked}
+                aria-label="Require sign-in"
+                onCheckedChange={(enabled) => change.mutate(enabled)}
+              />
+            </SettingsWithControl>
+          </SettingsRow>
+          <SettingsRow className="block">
+            <SettingsWithControl
+              label="Sign in another device"
+              description="A one-time code, valid for 10 minutes."
+            >
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={mint.isPending}
+                onClick={() => mint.mutate()}
+              >
+                {mint.isPending
+                  ? "Making a code…"
+                  : pairing === null
+                    ? "Get a code"
+                    : "New code"}
+              </Button>
+            </SettingsWithControl>
+            {pairing !== null && (
+              <div className="mt-3">
+                <PairingPanel
+                  pairing={pairing}
+                  minting={mint.isPending}
+                  onRenew={() => mint.mutate()}
+                />
+              </div>
+            )}
+          </SettingsRow>
+        </SettingsRowList>
+      </SettingsSection>
+      <SettingsSection
+        title="Signed-in devices"
+        description={
+          checked
+            ? undefined
+            : "Revoking takes effect once sign-in is required."
         }
       >
-        {pairing === null ? (
-          <p className="text-sm text-subtle-foreground">
-            Open bb on the other browser, phone or computer. It shows a sign-in
-            screen; enter the code there, or scan its QR code.
-          </p>
-        ) : (
-          <PairingPanel
-            pairing={pairing}
-            minting={mint.isPending}
-            onRenew={() => mint.mutate()}
-          />
-        )}
-      </SettingsSection>
-      <SettingsSection title="Signed-in devices">
         {credentials.isPending ? (
           <p className="text-sm text-subtle-foreground" role="status">
             Loading…
@@ -353,8 +348,7 @@ export function DevicesSettingsSection() {
           </p>
         ) : list.length === 0 ? (
           <p className="text-sm text-subtle-foreground">
-            No other devices are signed in. This computer runs bb, so it never
-            needs to sign in.
+            No other devices are signed in.
           </p>
         ) : (
           <ul className="divide-y divide-border">
@@ -372,6 +366,6 @@ export function DevicesSettingsSection() {
           </ul>
         )}
       </SettingsSection>
-    </section>
+    </>
   );
 }

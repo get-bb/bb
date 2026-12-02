@@ -15,12 +15,14 @@ import {
   type RequestAccessReader,
 } from "../request-access.js";
 import { serverAccessOverview } from "../services/machines/server-access.js";
+import { isSignInRequired } from "../services/access/require-sign-in.js";
 import { changeRequireSignIn } from "./access.js";
 import {
   getAppSettings,
   listRunningThreads,
   getAppKeybindingOverrides,
   getExperiments,
+  getRequireSignIn,
   getStoredFaviconColor,
   getStoredThemeId,
   hasActiveThreadAttention,
@@ -229,6 +231,7 @@ export function registerSystemRoutes(
       defaultKeybindings: DEFAULT_APP_KEYBINDINGS,
       keybindingOverrides,
       experiments: getExperiments(deps.db),
+      requireSignIn: isSignInRequired(deps.db),
       performanceDiagnosticsAvailable:
         deps.config.performanceDiagnosticsAvailable,
       appearance: await resolveSelectedTheme(
@@ -390,11 +393,14 @@ export function registerSystemRoutes(
   });
 
   put(routes.experiments, (context, payload) => {
-    const { requireSignIn, ...experiments } = payload;
-    if (requireSignIn !== undefined) {
-      changeRequireSignIn(context, deps, requireSignIn);
+    if (
+      payload.deviceSignIn !== undefined &&
+      payload.deviceSignIn !== getExperiments(deps.db).deviceSignIn &&
+      getRequireSignIn(deps.db)
+    ) {
+      changeRequireSignIn(context, deps, false);
     }
-    setExperiments(deps.db, experiments);
+    setExperiments(deps.db, payload);
     deps.hub.notifySystem(["config-changed"]);
     return context.json(getExperiments(deps.db));
   });

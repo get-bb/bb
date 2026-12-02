@@ -1178,10 +1178,10 @@ const EXPERIMENT_DEFINITIONS: Record<
     description:
       "List plugins with updates on the Updates page, update them one by one or all at once, and count them in the sidebar updates badge.",
   },
-  requireSignIn: {
-    label: "Require sign-in",
+  deviceSignIn: {
+    label: "Device sign-in",
     description:
-      "Every browser, phone and computer other than this one has to sign in with a pairing code before it can use bb, and the Local network route can be added. Turning it on signs this browser in. Older bb mobile app versions and some marketplace plugins that call bb directly stop working until they sign in. Change it in Settings → Devices.",
+      "Adds Settings → Devices, where you can sign in other browsers, phones and computers and require them to sign in. Turning this off also turns off Require sign-in.",
   },
   serverRoutes: {
     label: "Reach machines over several routes",
@@ -1323,6 +1323,12 @@ export function SettingsView() {
     useSettingsNavState();
   useRevealSettingsSearchTarget();
   if (hasUnknownSection) {
+    return <Navigate to={SETTINGS_ROUTE_PATH} replace />;
+  }
+  if (
+    activeSection === "devices" &&
+    systemConfigQuery.data?.experiments.deviceSignIn === false
+  ) {
     return <Navigate to={SETTINGS_ROUTE_PATH} replace />;
   }
 

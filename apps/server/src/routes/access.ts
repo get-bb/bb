@@ -1,6 +1,7 @@
-import { getExperiments, setExperiments } from "@bb/db";
+import { getExperiments, setRequireSignIn } from "@bb/db";
 import {
   ACCESS_CREDENTIAL_LABEL_MAX_LENGTH,
+  ACCESS_DEVICE_SIGN_IN_EXPERIMENT_DISABLED_ERROR_CODE,
   ACCESS_SIGN_IN_THIS_DEVICE_FIRST_ERROR_CODE,
   publicApiRoutes,
   typedRoutes,
@@ -26,6 +27,7 @@ import {
   type TrustedRemoteAddressReader,
 } from "../request-context.js";
 import type { AccessCredential } from "../services/access/access-service.js";
+import { isSignInRequired } from "../services/access/require-sign-in.js";
 import type { ServerAppDeps } from "../types.js";
 
 const ACCESS_COOKIE_MAX_AGE_SECONDS = 400 * 24 * 60 * 60;
@@ -155,6 +157,9 @@ type ChangeRequireSignInContext = Pick<Context, "req" | "header"> &
   RequestAccessReader &
   TrustedRemoteAddressReader;
 
+export const DEVICE_SIGN_IN_EXPERIMENT_DISABLED_MESSAGE =
+  'Device sign-in is off. Turn on the "Device sign-in" experiment in Settings → Experiments, or run bb settings experiment deviceSignIn true, then try again.';
+
 export function changeRequireSignIn(
   context: ChangeRequireSignInContext,
   deps: AccessRouteDeps,
@@ -170,6 +175,13 @@ export function changeRequireSignIn(
   }
   if (access.kind !== "owner") {
     throw new ApiError(401, "unauthenticated", "Sign in to this bb first");
+  }
+  if (enabled && !getExperiments(deps.db).deviceSignIn) {
+    throw new ApiError(
+      409,
+      ACCESS_DEVICE_SIGN_IN_EXPERIMENT_DISABLED_ERROR_CODE,
+      DEVICE_SIGN_IN_EXPERIMENT_DISABLED_MESSAGE,
+    );
   }
   let signedInThisBrowser: AccessCredentialResponse | null = null;
   if (enabled && access.via === "open") {
@@ -198,10 +210,10 @@ export function changeRequireSignIn(
       issued.credential.id,
     );
   }
-  setExperiments(deps.db, { requireSignIn: enabled });
+  setRequireSignIn(deps.db, enabled);
   deps.hub.notifySystem(["config-changed"]);
   return {
-    requireSignIn: getExperiments(deps.db).requireSignIn,
+    requireSignIn: isSignInRequired(deps.db),
     signedInThisBrowser,
   };
 }
@@ -247,10 +259,7 @@ export function registerAccessRoutes(app: Hono, deps: AccessRouteDeps): void {
   get(routes.session, (context) => {
     context.header("cache-control", "no-store");
     return context.json(
-      sessionResponse(
-        getRequestAccess(context),
-        getExperiments(deps.db).requireSignIn,
-      ),
+      sessionResponse(getRequestAccess(context), isSignInRequired(deps.db)),
     );
   });
 

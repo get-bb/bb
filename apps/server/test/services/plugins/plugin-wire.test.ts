@@ -10,7 +10,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { setExperiments } from "@bb/db";
+import { setExperiments, setRequireSignIn } from "@bb/db";
 import WebSocket, { type ClientOptions, type RawData } from "ws";
 import {
   createTestAppHarness,
@@ -254,7 +254,8 @@ describe("plugin wire surfaces (http/rpc dispatcher + realtime)", () => {
 
   beforeEach(async () => {
     harness = await createTestAppHarness({ devAppPort: 5173 });
-    setExperiments(harness.deps.db, { requireSignIn: true });
+    setExperiments(harness.deps.db, { deviceSignIn: true });
+    setRequireSignIn(harness.deps.db, true);
     rootDir = await installWireFixture(harness);
     const entry = await harness.pluginService.installPath(rootDir);
     expect(entry.status).toBe("running");
@@ -1043,7 +1044,8 @@ describe("plugin WebSocket routes", () => {
 
   beforeEach(async () => {
     server = await startTestServer({ devAppPort: 5173 });
-    setExperiments(server.db, { requireSignIn: true });
+    setExperiments(server.db, { deviceSignIn: true });
+    setRequireSignIn(server.db, true);
     rootDir = await installWireFixture(server);
     const entry = await server.pluginService.installPath(rootDir);
     expect(entry.status).toBe("running");

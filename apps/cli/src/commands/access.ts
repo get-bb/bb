@@ -1,6 +1,7 @@
 import { hostname } from "node:os";
 import { BbHttpError, type AccessCredential } from "@bb/sdk";
 import { createNodeDpopSigner, generateDpopPrivateJwk } from "@bb/sdk/node";
+import { ACCESS_SIGN_IN_THIS_DEVICE_FIRST_ERROR_CODE } from "@bb/server-contract";
 import { Command } from "commander";
 import { action } from "../action.js";
 import { createCliBbSdk } from "../client.js";
@@ -12,7 +13,6 @@ import {
   serverOrigin,
 } from "../server-credentials.js";
 import { openUrlInBrowser } from "../open-url.js";
-import { resolveServerAuthorization } from "../server-auth.js";
 import { columnWidths, printBorderlessTable } from "../table.js";
 
 interface JsonOptions {
@@ -200,7 +200,7 @@ export function registerAccessCommands(
   access
     .command("require-sign-in [state]")
     .description(
-      "Show, or turn on or off, whether every device other than the server machine must sign in (on|off). Turning it on from a CLI that isn't signed in signs it in first",
+      "Show, or turn on or off, whether every device other than the server machine must sign in (on|off). Turning it on needs the Device sign-in experiment (bb settings experiment deviceSignIn true), and signs a CLI that isn't signed in in first",
     )
     .option("--json", "Print machine-readable JSON output")
     .action(
@@ -225,21 +225,31 @@ export function registerAccessCommands(
           );
         }
         const enabled = state === "on";
-        const signedInThisCli =
-          enabled && resolveServerAuthorization(serverUrl).kind === "none"
-            ? await signInWithPairingCode(
-                serverUrl,
-                (
-                  await createCliBbSdk(
-                    serverUrl,
-                  ).experimental_access.createPairing()
-                ).code,
-                undefined,
-              )
-            : null;
-        const result = await createCliBbSdk(
-          serverUrl,
-        ).experimental_access.setRequireSignIn({ enabled });
+        const sdk = createCliBbSdk(serverUrl);
+        let signedInThisCli: Awaited<
+          ReturnType<typeof signInWithPairingCode>
+        > | null = null;
+        let result: Awaited<
+          ReturnType<typeof sdk.experimental_access.setRequireSignIn>
+        >;
+        try {
+          result = await sdk.experimental_access.setRequireSignIn({ enabled });
+        } catch (error) {
+          if (
+            !(error instanceof BbHttpError) ||
+            error.code !== ACCESS_SIGN_IN_THIS_DEVICE_FIRST_ERROR_CODE
+          ) {
+            throw error;
+          }
+          signedInThisCli = await signInWithPairingCode(
+            serverUrl,
+            (await sdk.experimental_access.createPairing()).code,
+            undefined,
+          );
+          result = await createCliBbSdk(
+            serverUrl,
+          ).experimental_access.setRequireSignIn({ enabled });
+        }
         if (
           outputJson(opts, {
             server: serverOrigin(serverUrl),

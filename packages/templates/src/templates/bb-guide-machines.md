@@ -348,8 +348,11 @@ dashboard code with `npx -p bb-app@latest bb connect --code <code>`.
 
 ## Sign in other devices
 
-Sign-in is optional until it is turned on: with `requireSignIn` off (the
-default), a request without a credential is let in as it always was, and a
+Sign-in is optional until it is turned on. It needs the `deviceSignIn`
+experiment (`bb settings experiment deviceSignIn true`, or Settings →
+Experiments), which adds Settings → Devices; it is enforced only while that
+experiment and Require sign-in are both on. Turning the experiment off, or on
+again, also turns Require sign-in off. With either off (the default), a request without a credential is let in as it always was, and a
 stale or foreign credential is ignored. With it on, every request needs a
 credential and bb trusts no request for its address, so a reverse proxy or TCP
 forwarder on the server machine cannot hand strangers access. On the server
@@ -359,8 +362,10 @@ machine the CLI, agents and scripts present the local token from
 directory. Without a credential the API then answers 401 `unauthenticated`.
 
 - `bb access require-sign-in [on|off] [--json]` shows or changes the setting
-  (also Settings → Devices → Require sign-in, or the `requireSignIn`
-  experiment). Turning it on never locks out the caller: the server machine's
+  (also Settings → Devices → Require sign-in). Turning it on while the
+  `deviceSignIn` experiment is off is refused with 409
+  `device_sign_in_experiment_disabled`. Turning it on never locks out the
+  caller: the server machine's
   CLI uses the local token, a browser is signed in by the same request, and a
   CLI on another computer that isn't signed in pairs itself first. Machine
   credentials cannot change it. The Local network server route only opens

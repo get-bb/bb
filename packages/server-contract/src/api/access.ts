@@ -153,6 +153,8 @@ export type AccessSignOutResponse = z.infer<typeof accessSignOutResponseSchema>;
 
 export const ACCESS_SIGN_IN_THIS_DEVICE_FIRST_ERROR_CODE =
   "sign_in_this_device_first";
+export const ACCESS_DEVICE_SIGN_IN_EXPERIMENT_DISABLED_ERROR_CODE =
+  "device_sign_in_experiment_disabled";
 
 export const setRequireSignInRequestSchema = z
   .object({ enabled: z.boolean() })
