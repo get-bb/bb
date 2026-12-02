@@ -20,11 +20,6 @@ export const LazyThreadDetailView = defineSplit<
   id: "thread-detail",
   tier: "preload",
   load: () =>
-    Promise.all([
-      import("./ThreadDetailView"),
-      import("@/components/ui/lazy-markdown-html").then((module) =>
-        module.LazyMarkdownHtml.preload(),
-      ),
-    ]).then(([module]) => module.ThreadDetailView),
+    import("./ThreadDetailView").then((module) => module.ThreadDetailView),
   loading: ThreadDetailViewLoading,
 });
