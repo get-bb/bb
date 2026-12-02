@@ -46,7 +46,3 @@ export function getProviderRowLabel(
   }
   return `${providerDisplayName} · ${sub}`;
 }
-
-export function getTriggerDisplayModelName(model: ModelEsque): string {
-  return getDisplayModelName(model, { preferShortName: true });
-}

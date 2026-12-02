@@ -3,7 +3,7 @@
 // events (`thread`, `thread.viewer`, `thread.deleted`). The sidebar draws these rows, and a
 // command on a thread (pin, settle, snooze, archive, ...) is an operation called from here, with
 // what it will change shown at once (`act`). See DESIGN.md, "The sidebar: the page's rows".
-import type { ThreadSummary, ThreadViewer, WorkspaceEvent } from "@do-code/protocol"
+import type { ThreadSummary, WorkspaceEvent } from "@do-code/protocol"
 
 /**
  * `empty`: nothing is known yet. `cached`: rows kept from an earlier visit, or the last list
@@ -454,19 +454,3 @@ export function createThreadRows(options: ThreadRowsOptions) {
     },
   }
 }
-
-/** The person's own row of a thread, or one that says nothing of them. */
-export const viewerOf = (summary: ThreadSummary): ThreadViewer =>
-  summary.viewer ?? {
-    role: null,
-    inboxAt: null,
-    pinnedAt: summary.pinnedAt ?? null,
-    pinOrderKey: null,
-    activeOrderKey: null,
-    snoozedUntil: null,
-    snoozedAt: null,
-    lastSnoozeWakeAt: null,
-    settledAt: null,
-    unsettledAt: null,
-    visitedAt: null,
-  }

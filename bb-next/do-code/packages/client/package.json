@@ -4,7 +4,6 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
     "./threadRows": "./src/threadRows.ts",
     "./thread": "./src/thread.ts",
     "./runs": "./src/runs.ts",

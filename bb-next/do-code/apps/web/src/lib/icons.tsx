@@ -19,7 +19,6 @@ import {
   ChartColumnIcon as ChartColumnGlyph,
   CheckIcon as CheckGlyph,
   CheckmarkCircle02Icon as CheckmarkCircle02Glyph,
-  CpuIcon as CpuGlyph,
   GithubIcon as GithubGlyph,
   ChevronDownIcon as ChevronDownGlyph,
   ChevronLeftIcon as ChevronLeftGlyph,
@@ -67,7 +66,6 @@ import {
   GlobeIcon as GlobeGlyph,
   GripVerticalIcon as GripVerticalGlyph,
   HammerIcon as HammerGlyph,
-  Home01Icon as HomeGlyph,
   ImageIcon as ImageGlyph,
   InfoIcon as InfoGlyph,
   KeyRoundIcon as KeyRoundGlyph,
@@ -110,12 +108,10 @@ import {
   PenLineIcon as PenLineGlyph,
   PencilEdit01Icon as PencilGlyph,
   PictureInPictureOnIcon as PictureInPictureOnGlyph,
-  PilcrowIcon as PilcrowGlyph,
   PinIcon as PinGlyph,
   PinOffIcon as PinOffGlyph,
   PlayIcon as PlayGlyph,
   PlusIcon as PlusGlyph,
-  PlusSignCircleIcon as PlusSignCircleGlyph,
   PresentationIcon as PresentationGlyph,
   QuoteIcon as QuoteGlyph,
   Redo2 as Redo2Glyph,
@@ -146,7 +142,6 @@ import {
   TriangleAlertIcon as TriangleAlertGlyph,
   Undo2 as Undo2Glyph,
   Unlink02Icon as Unlink2Glyph,
-  UnplugIcon as UnplugGlyph,
   UploadIcon as UploadGlyph,
   UserCheckIcon as UserCheckGlyph,
   UserRoundIcon as UserRoundGlyph,
@@ -202,7 +197,6 @@ export const ArrowRightIcon = /* @__PURE__ */ icon(ArrowRightGlyph, "ArrowRightI
 export const ArrowUpLeftIcon = /* @__PURE__ */ icon(ArrowUpLeftGlyph, "ArrowUpLeftIcon");
 export const ArrowUpRightIcon = /* @__PURE__ */ icon(ArrowUpRightGlyph, "ArrowUpRightIcon");
 export const BlocksIcon = /* @__PURE__ */ icon(BlocksGlyph, "BlocksIcon");
-export const CpuIcon = /* @__PURE__ */ icon(CpuGlyph, "CpuIcon");
 /** GitHub's mark in outline, for a row of outline icons (a settings list). */
 export const GithubOutlineIcon = /* @__PURE__ */ icon(GithubGlyph, "GithubOutlineIcon");
 export const BookmarkIcon = /* @__PURE__ */ icon(BookmarkGlyph, "BookmarkIcon");
@@ -254,7 +248,6 @@ export const FilmIcon = /* @__PURE__ */ icon(FilmGlyph, "FilmIcon");
 export const FolderGit2Icon = /* @__PURE__ */ icon(FolderGit2Glyph, "FolderGit2Icon");
 export const FolderIcon = /* @__PURE__ */ icon(FolderGlyph, "FolderIcon");
 export const FolderTree = /* @__PURE__ */ icon(FolderTreeGlyph, "FolderTree");
-export const FolderTreeIcon = /* @__PURE__ */ icon(FolderTreeGlyph, "FolderTreeIcon");
 export const GaugeIcon = /* @__PURE__ */ icon(GaugeGlyph, "GaugeIcon");
 export const GitBranchIcon = /* @__PURE__ */ icon(GitBranchGlyph, "GitBranchIcon");
 export const GitForkIcon = /* @__PURE__ */ icon(GitForkGlyph, "GitForkIcon");
@@ -276,7 +269,6 @@ export const Globe2 = /* @__PURE__ */ icon(Globe02Glyph, "Globe2");
 export const GlobeIcon = /* @__PURE__ */ icon(GlobeGlyph, "GlobeIcon");
 export const GripVerticalIcon = /* @__PURE__ */ icon(GripVerticalGlyph, "GripVerticalIcon");
 export const HammerIcon = /* @__PURE__ */ icon(HammerGlyph, "HammerIcon");
-export const HomeIcon = /* @__PURE__ */ icon(HomeGlyph, "HomeIcon");
 export const ImageIcon = /* @__PURE__ */ icon(ImageGlyph, "ImageIcon");
 export const InfoIcon = /* @__PURE__ */ icon(InfoGlyph, "InfoIcon");
 export const KeyRoundIcon = /* @__PURE__ */ icon(KeyRoundGlyph, "KeyRoundIcon");
@@ -334,13 +326,11 @@ export const PaperclipIcon = /* @__PURE__ */ icon(PaperclipGlyph, "PaperclipIcon
 export const PenLineIcon = /* @__PURE__ */ icon(PenLineGlyph, "PenLineIcon");
 export const PencilIcon = /* @__PURE__ */ icon(PencilGlyph, "PencilIcon");
 export const PictureInPicture2 = /* @__PURE__ */ icon(PictureInPictureOnGlyph, "PictureInPicture2");
-export const PilcrowIcon = /* @__PURE__ */ icon(PilcrowGlyph, "PilcrowIcon");
 export const PinIcon = /* @__PURE__ */ icon(PinGlyph, "PinIcon");
 export const PinOffIcon = /* @__PURE__ */ icon(PinOffGlyph, "PinOffIcon");
 export const PlayIcon = /* @__PURE__ */ icon(PlayGlyph, "PlayIcon");
 export const Plus = /* @__PURE__ */ icon(PlusGlyph, "Plus");
 export const PlusIcon = /* @__PURE__ */ icon(PlusGlyph, "PlusIcon");
-export const CirclePlusIcon = /* @__PURE__ */ icon(PlusSignCircleGlyph, "CirclePlusIcon");
 export const PresentationIcon = /* @__PURE__ */ icon(PresentationGlyph, "PresentationIcon");
 export const QuoteIcon = /* @__PURE__ */ icon(QuoteGlyph, "QuoteIcon");
 export const Redo2Icon = /* @__PURE__ */ icon(Redo2Glyph, "Redo2Icon");
@@ -375,14 +365,12 @@ export const SunIcon = /* @__PURE__ */ icon(SunGlyph, "SunIcon");
 export const TerminalIcon = /* @__PURE__ */ icon(TerminalGlyph, "TerminalIcon");
 export const TerminalSquare = /* @__PURE__ */ icon(CommandLineGlyph, "TerminalSquare");
 export const TextIcon = /* @__PURE__ */ icon(TextGlyph, "TextIcon");
-export const TextWrapIcon = /* @__PURE__ */ icon(TextWrapGlyph, "TextWrapIcon");
 export const TimerIcon = /* @__PURE__ */ icon(TimerGlyph, "TimerIcon");
 export const Trash2 = /* @__PURE__ */ icon(Trash2Glyph, "Trash2");
 export const Trash2Icon = /* @__PURE__ */ icon(Trash2Glyph, "Trash2Icon");
 export const TriangleAlertIcon = /* @__PURE__ */ icon(TriangleAlertGlyph, "TriangleAlertIcon");
 export const Undo2Icon = /* @__PURE__ */ icon(Undo2Glyph, "Undo2Icon");
 export const Unlink2Icon = /* @__PURE__ */ icon(Unlink2Glyph, "Unlink2Icon");
-export const UnplugIcon = /* @__PURE__ */ icon(UnplugGlyph, "UnplugIcon");
 export const UploadIcon = /* @__PURE__ */ icon(UploadGlyph, "UploadIcon");
 export const UserCheckIcon = /* @__PURE__ */ icon(UserCheckGlyph, "UserCheckIcon");
 export const UserRoundIcon = /* @__PURE__ */ icon(UserRoundGlyph, "UserRoundIcon");

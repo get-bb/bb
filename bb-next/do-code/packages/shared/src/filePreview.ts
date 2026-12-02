@@ -81,8 +81,6 @@ export function decodeFilePreviewText(bytes: Uint8Array, truncated = false) {
   }
 }
 
-export const WORKSPACE_BROWSER_PREVIEW_EXTENSIONS = [".htm", ".html", ".pdf"] as const;
-
 export const WORKSPACE_IMAGE_PREVIEW_EXTENSIONS = [
   ".avif",
   ".gif",

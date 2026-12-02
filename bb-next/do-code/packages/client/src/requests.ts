@@ -1,7 +1,7 @@
 // What a thread waits on a person for (`ThreadState.requests`), read the way its views draw it:
 // what each of a request's actions decides, what it is about, the stored credentials it asks
 // about, and the sub-thread that asked. See DESIGN.md, "Translating a thread".
-import type { Json, PendingRequest, ThreadState } from "@do-code/protocol"
+import type { Json, PendingRequest } from "@do-code/protocol"
 
 /** The five decisions an approval is answered with. */
 export type Decision = "accept" | "acceptForSession" | "acceptAlways" | "decline" | "cancel"
@@ -127,12 +127,6 @@ export function raisedRequest(request: PendingRequest): PendingRequest {
         ? whose
         : `${request.detail}\n\n${whose}`,
   }
-}
-
-/** The thread with its sub-threads' requests saying whose they are (`raisedRequest`). */
-export function withRaisedRequests(state: ThreadState): ThreadState {
-  if (!state.requests.some((request) => request.threadId !== undefined)) return state
-  return { ...state, requests: state.requests.map(raisedRequest) }
 }
 
 /** One operation of the gateway to call, by name, with its input. */

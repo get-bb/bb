@@ -1,20 +1,11 @@
-import type {
-  PullRequestActor,
-  PullRequestMergeability,
-  PullRequestState,
-} from "@do-code/shared/types";
+import type { PullRequestMergeability, PullRequestState } from "@do-code/shared/types";
 import type { ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { RelativeTime } from "~/components/RelativeTime";
 
 import { MiddleTruncate } from "~/components/common/MiddleTruncate";
-import { Tooltip } from "@astryxdesign/core/Tooltip";
-import {
-  PullRequestActorAvatar,
-  PullRequestConflictGlyph,
-  PullRequestStateGlyph,
-} from "./pullRequestPresentation";
+import { PullRequestConflictGlyph, PullRequestStateGlyph } from "./pullRequestPresentation";
 
 export const PULL_REQUEST_ROW_CLASS =
   "group/pr-row flex w-full items-center gap-2 rounded-md py-1 pr-1 text-left";
@@ -101,28 +92,6 @@ export function PullRequestRowLines({
         ) : null}
       </span>
     </span>
-  );
-}
-
-export function PullRequestRowAuthor({
-  actor,
-  className,
-  labelClassName,
-}: {
-  actor: PullRequestActor | null;
-  className?: string;
-  labelClassName?: string;
-}) {
-  const login = actor?.login ?? "ghost";
-  return (
-    <Tooltip
-      content={<>{actor?.name && actor.name !== login ? `${actor.name} (@${login})` : login}</>}
-    >
-      <span className={cn("inline-flex min-w-0 items-center gap-1", className)}>
-        <PullRequestActorAvatar actor={actor} className="size-3.5" />
-        <span className={cn("truncate", labelClassName)}>{login}</span>
-      </span>
-    </Tooltip>
   );
 }
 

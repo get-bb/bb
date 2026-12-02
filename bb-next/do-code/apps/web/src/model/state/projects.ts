@@ -1,26 +1,10 @@
 import {
   isExplicitRelativePath,
-  isUncPath,
-  isWindowsDrivePath,
   normalizeProjectPathForComparison,
   normalizeProjectPathForDispatch,
 } from "@do-code/shared/path";
 
 export { normalizeProjectPathForComparison, normalizeProjectPathForDispatch };
-
-function getAbsolutePathKind(value: string): "unix" | "windows" | null {
-  if (isWindowsDrivePath(value) || isUncPath(value)) {
-    return "windows";
-  }
-  if (value.startsWith("/")) {
-    return "unix";
-  }
-  return null;
-}
-
-export function hasTrailingPathSeparator(value: string): boolean {
-  return (getAbsolutePathKind(value) === "unix" ? /\/$/ : /[\\/]$/).test(value);
-}
 
 export { isExplicitRelativePath as isExplicitRelativeProjectPath };
 

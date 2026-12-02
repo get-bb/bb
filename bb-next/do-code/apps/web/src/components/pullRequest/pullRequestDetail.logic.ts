@@ -3,18 +3,11 @@ import {
   type PullRequestComment,
   type PullRequestContextMetadata,
   type PullRequestReaction,
-  type PullRequestMergeMethod,
   type PullRequestReviewThread,
   type PullRequestState,
 } from "@do-code/shared/types";
 
 import { type ReviewCommentContext } from "~/reviewCommentContext";
-
-export const PULL_REQUEST_MERGE_METHOD_LABELS: Record<PullRequestMergeMethod, string> = {
-  merge: "Merge",
-  squash: "Squash and merge",
-  rebase: "Rebase and merge",
-};
 
 export interface PullRequestTimelineEvent {
   readonly id: string;

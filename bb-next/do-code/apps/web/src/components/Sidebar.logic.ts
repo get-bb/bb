@@ -45,18 +45,6 @@ export function resolveSidebarRowAccessibility(input: {
   };
 }
 
-export function useRetainedValue<T>(key: string | null, value: T | null): T | null {
-  const [retained, setRetained] = React.useState<{
-    readonly key: string;
-    readonly value: T;
-  } | null>(null);
-  if (key !== null && value !== null && (retained?.key !== key || retained.value !== value)) {
-    setRetained({ key, value });
-  }
-  if (value !== null) return value;
-  return key !== null && retained?.key === key ? retained.value : null;
-}
-
 // Sidebar.motion handles ordinary section changes. Sortable transforms own
 // dragging; replaying their committed DOM order would animate the drop twice.
 export const animateSidebarLayoutChanges: AnimateLayoutChanges = (args) =>
