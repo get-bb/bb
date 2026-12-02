@@ -486,6 +486,109 @@ describe("settings geometry while data loads", () => {
       });
     });
 
+    it(`never shows a partly checked fleet when statuses arrive in reverse order at ${width}`, async () => {
+      await inContext(options, async (page) => {
+        const statusUrl = `${harness.serverUrl}/api/v1/hosts/${harness.hostId}/provider-clis/status`;
+        const status = withProviderUpdate(
+          await (await fetch(statusUrl)).json(),
+        );
+        await page.route(HOST_LIST, async (route) => {
+          const response = await route.fetch();
+          await route.fulfill({
+            response,
+            json: SECOND_MACHINE(await response.json()),
+          });
+        });
+        let releaseFirst: () => void = () => undefined;
+        const firstReleased = new Promise<void>((resolveRelease) => {
+          releaseFirst = resolveRelease;
+        });
+        await page.route(
+          /\/provider-clis\/status(\?[^/]*)?$/u,
+          async (route) => {
+            const url = new URL(route.request().url());
+            if (url.pathname.includes(`/hosts/${harness.hostId}/`)) {
+              await firstReleased;
+            }
+            await route.fulfill({ json: status });
+          },
+        );
+        await page.addInitScript(() => {
+          const seen: Record<string, number[]> = {};
+          const texts: string[] = [];
+          Object.assign(window, { __rows: seen, __texts: texts });
+          const sample = () => {
+            for (const node of document.querySelectorAll(
+              "[data-updates-machine]",
+            )) {
+              const key = node.getAttribute("data-updates-machine") ?? "";
+              const top = Math.round(node.getBoundingClientRect().top);
+              const tops = (seen[key] ??= []);
+              if (tops.at(-1) !== top) tops.push(top);
+            }
+            const text =
+              document.querySelector('[data-updates-domain="provider-clis"]')
+                ?.textContent ?? "";
+            if (texts.at(-1) !== text) texts.push(text);
+            requestAnimationFrame(sample);
+          };
+          requestAnimationFrame(sample);
+        });
+        await page.goto(`${harness.serverUrl}/settings/updates`);
+        await page
+          .locator('[data-updates-domain="provider-clis"]')
+          .waitFor({ timeout: SETTLE_TIMEOUT_MS });
+        await page.waitForTimeout(1_000);
+        expect(await page.locator("[data-updates-machine]").count()).toBe(0);
+
+        releaseFirst();
+        await expect
+          .poll(() => page.locator("[data-updates-machine]").count(), {
+            timeout: SETTLE_TIMEOUT_MS,
+          })
+          .toBe(2);
+        await page.waitForTimeout(500);
+        const { rows, texts } = await page.evaluate(() => ({
+          rows: (window as unknown as { __rows: Record<string, number[]> })
+            .__rows,
+          texts: (window as unknown as { __texts: string[] }).__texts,
+        }));
+        for (const tops of Object.values(rows)) expect(tops).toHaveLength(1);
+        expect(texts.some((text) => text.includes("nothing to update"))).toBe(
+          false,
+        );
+      });
+    });
+
+    it(`holds lower update sections until the automatic check finishes at ${width}`, async () => {
+      await inContext(options, async (page) => {
+        const cached = {};
+        const refreshed = withProviderUpdate(cached);
+        await page.route(
+          /\/provider-clis\/status(\?[^/]*)?$/u,
+          async (route) => {
+            const refresh = new URL(route.request().url()).searchParams.has(
+              "refresh",
+            );
+            if (refresh) await new Promise((wait) => setTimeout(wait, 1_500));
+            await route.fulfill({ json: refresh ? refreshed : cached });
+          },
+        );
+        const providerClis = '[data-updates-domain="provider-clis"]';
+        const preferences = '[data-settings-anchor="Update preferences"]';
+        await trackTops(page, [providerClis, preferences]);
+        await page.goto(`${harness.serverUrl}/settings/updates`);
+        await page.locator(preferences).waitFor({ timeout: SETTLE_TIMEOUT_MS });
+        expect(
+          await page.locator(`${providerClis} [data-updates-machine]`).count(),
+        ).toBe(1);
+        await page.waitForTimeout(500);
+        const tops = await trackedTops(page);
+        expect(tops[providerClis]).toHaveLength(1);
+        expect(tops[preferences]).toHaveLength(1);
+      });
+    });
+
     it(`never calls the fleet empty while machines load at ${width}`, async () => {
       await inContext(options, async (page) => {
         const hold = await holdResponses(page, HOST_LIST);

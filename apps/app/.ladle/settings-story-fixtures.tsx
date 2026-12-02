@@ -291,6 +291,7 @@ export function SettingsUpdatesStory() {
       <ProviderCliUpdatesSection
         machines={[settingsUpdateMachine]}
         machinesLoading={false}
+        settled
         now={0}
         localDaemonHostId={null}
         serverHostId={null}
