@@ -290,6 +290,14 @@ function SettingsBadge({ children }: { children: ReactNode }) {
   );
 }
 
+function ActiveBadge() {
+  return (
+    <span className="shrink-0 rounded-sm border border-foreground bg-foreground px-1.5 py-0.5 text-2xs font-medium leading-none text-background">
+      Active
+    </span>
+  );
+}
+
 function SettingsSection({
   title,
   description,
@@ -501,7 +509,7 @@ function AccountRow({
                 </span>
               )}
               <SettingsBadge>{tier(account)}</SettingsBadge>
-              {account.active ? <SettingsBadge>Active</SettingsBadge> : null}
+              {account.active ? <ActiveBadge /> : null}
               {account.extraUsage?.status === "allowed" ? (
                 <SettingsBadge>Extra usage available</SettingsBadge>
               ) : null}
@@ -1831,7 +1839,7 @@ function AccountDialog({
     >
       <div className="flex items-center gap-2">
         <SettingsBadge>{tier(account)}</SettingsBadge>
-        {account.active ? <SettingsBadge>Active</SettingsBadge> : null}
+        {account.active ? <ActiveBadge /> : null}
         <SettingsBadge>{statusPresentation(account).label}</SettingsBadge>
       </div>
       <div className="space-y-4">
