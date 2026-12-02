@@ -1928,7 +1928,13 @@ function withholdRowsAfterUnreadCutoff(
   const firstNewIndex = rows.findIndex((row) =>
     isNewRowAfterCutoff(row, cutoffAt),
   );
-  return firstNewIndex === -1 ? rows : rows.slice(0, firstNewIndex);
+  if (
+    firstNewIndex === -1 ||
+    rows.slice(firstNewIndex).some((row) => isOptimisticTimelineRowId(row.id))
+  ) {
+    return rows;
+  }
+  return rows.slice(0, firstNewIndex);
 }
 
 interface TimelineRowKeys {

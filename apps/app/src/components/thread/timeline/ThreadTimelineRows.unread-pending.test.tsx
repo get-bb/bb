@@ -127,6 +127,23 @@ describe("ThreadTimelineRows unread rows awaiting the fresh thread", () => {
     ]);
   });
 
+  it("shows a message sent from this device at once, with the rows before it, while newer rows are withheld", () => {
+    const sent = conversationRow({
+      id: "optimistic-user-sent",
+      role: "user",
+      text: "Sent just now",
+      seq: 0,
+      startedAt: 500,
+    });
+    const view = render(timeline(200, null, { timelineRows: [...rows, sent] }));
+    expect(renderedRowIds(view.container)).toEqual([
+      "user_1",
+      "assistant_1",
+      "assistant_2",
+      "optimistic-user-sent",
+    ]);
+  });
+
   it("waits for withheld rows before deciding a message link has no target", () => {
     const toast = vi.spyOn(appToast, "message").mockReturnValue("toast-1");
     const view = render(timeline(200, null, { messageLink: true }));
