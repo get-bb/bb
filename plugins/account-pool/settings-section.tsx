@@ -55,12 +55,10 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { ResourceRowDetailChevron } from "@/components/ui/resource-list";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+  SETTINGS_CARD_CLASS,
+  SettingsWithControl,
+} from "@/components/ui/settings-section";
+import { COARSE_POINTER_ICON_SIZE_CLASS } from "@/components/ui/coarse-pointer-sizing";
 import { Switch } from "@/components/ui/switch";
 import type {
   AccountSummary,
@@ -866,26 +864,18 @@ function DialogFrame({
   );
 }
 
-function SettingRow({
-  label,
-  description,
-  children,
-}: {
-  label: string;
-  description: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-4 px-4 py-3">
-      <div className="min-w-0">
-        <div className="text-sm text-foreground">{label}</div>
-        <div className="mt-0.5 text-xs leading-snug text-muted-foreground">
-          {description}
-        </div>
-      </div>
-      <div className="shrink-0">{children}</div>
-    </div>
-  );
+const SELECTION_ORDER_TITLES: Record<SelectionOrder, string> = {
+  manual: "Manual order",
+  "earliest-reset": "Earliest reset first",
+};
+
+function selectionOrderDescription(
+  order: SelectionOrder,
+  threshold: number,
+): string {
+  return order === "earliest-reset"
+    ? "The account whose weekly limit resets soonest, so quota about to expire is spent first. Accounts with no known reset come last."
+    : `The Active account until it passes ${Math.round(threshold * 100)}% or fails, then the next account in the list. It stays there even after earlier accounts recover.`;
 }
 
 function ConfigFieldRow({
@@ -1259,66 +1249,92 @@ export function AccountPoolSettings() {
   return (
     <div className="w-full space-y-6">
       <div className="space-y-2">
-        <div className="divide-y divide-border rounded-lg border border-border">
+        <div className={cn(SETTINGS_CARD_CLASS, "divide-y divide-border")}>
           {parent === null ? null : (
-            <SettingRow
-              label={
-                proxying
-                  ? "Using the parent Account Pooler"
-                  : "Parent Account Pooler available"
-              }
-              description={parentBannerBody(parent)}
-            >
-              <Switch
-                checked={switchValue("parent-mode", proxying)}
-                aria-label="Use the parent Account Pooler"
-                onCheckedChange={(enabled) =>
-                  void run(
-                    "parent-mode",
-                    async () => {
-                      await rpc.call("config.set", {
-                        parentMode: enabled ? "proxy" : "isolate",
-                      });
-                    },
-                    enabled,
-                  )
+            <div className="py-3 first:pt-0 last:pb-0">
+              <SettingsWithControl
+                label={
+                  proxying
+                    ? "Using the parent Account Pooler"
+                    : "Parent Account Pooler available"
                 }
-              />
-            </SettingRow>
+                description={parentBannerBody(parent)}
+              >
+                <Switch
+                  checked={switchValue("parent-mode", proxying)}
+                  aria-label="Use the parent Account Pooler"
+                  onCheckedChange={(enabled) =>
+                    void run(
+                      "parent-mode",
+                      async () => {
+                        await rpc.call("config.set", {
+                          parentMode: enabled ? "proxy" : "isolate",
+                        });
+                      },
+                      enabled,
+                    )
+                  }
+                />
+              </SettingsWithControl>
+            </div>
           )}
           <div
-            className={proxying ? "opacity-50" : undefined}
+            className={cn(
+              "py-3 first:pt-0 last:pb-0",
+              proxying && "opacity-50",
+            )}
             inert={proxying ? true : undefined}
           >
-            <SettingRow
+            <SettingsWithControl
               label="Selection order"
-              description={
-                selectionOrder === "earliest-reset"
-                  ? `New conversations go to the account whose weekly limit resets soonest, so quota about to expire is spent first. Accounts with no known reset come last. Ongoing conversations keep their account until the provider refuses it.`
-                  : `New conversations use the Active account until it passes ${Math.round(threshold * 100)}% or fails, then the next account in the list takes over, even after earlier ones recover. Ongoing conversations keep their account until the provider refuses it.`
-              }
+              description="Which account new conversations start on. Ongoing conversations keep their account until the provider refuses it."
             >
-              <Select
-                disabled={config === null}
-                value={selectionOrder}
-                onValueChange={(next) =>
-                  void saveSelectionOrder(selectionOrderSchema.parse(next))
-                }
-              >
-                <SelectTrigger
-                  aria-label="Selection order"
-                  className="h-8 w-44"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent align="end">
-                  <SelectItem value="manual">Manual order</SelectItem>
-                  <SelectItem value="earliest-reset">
-                    Earliest reset first
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </SettingRow>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full justify-between @min-[36rem]/settings:w-44"
+                    aria-label="Selection order"
+                    disabled={config === null}
+                  >
+                    <span className="min-w-0 truncate">
+                      {SELECTION_ORDER_TITLES[selectionOrder]}
+                    </span>
+                    <Icon
+                      name="ChevronDown"
+                      className="size-3.5 text-muted-foreground"
+                    />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-80">
+                  {selectionOrderSchema.options.map((option) => (
+                    <DropdownMenuItem
+                      key={option}
+                      onSelect={() => void saveSelectionOrder(option)}
+                      className="flex items-start gap-2"
+                    >
+                      <span className="flex min-w-0 flex-col">
+                        <span className="truncate">
+                          {SELECTION_ORDER_TITLES[option]}
+                        </span>
+                        <span className="whitespace-normal break-words text-xs text-muted-foreground">
+                          {selectionOrderDescription(option, threshold)}
+                        </span>
+                      </span>
+                      <Icon
+                        name="Check"
+                        className={cn(
+                          "ml-auto mt-0.5",
+                          selectionOrder !== option && "opacity-0",
+                          COARSE_POINTER_ICON_SIZE_CLASS,
+                        )}
+                      />
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </SettingsWithControl>
           </div>
         </div>
         <p
