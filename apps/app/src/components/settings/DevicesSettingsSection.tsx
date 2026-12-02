@@ -217,41 +217,26 @@ function CredentialRow({
   );
 }
 
-function SignInInfo() {
+function SignInNote() {
   return (
-    <aside
-      aria-label="Why require sign-in?"
-      className="flex items-start gap-3 rounded-lg border border-border bg-muted/40 px-4 py-3"
-    >
+    <div className="mt-3 flex items-start gap-2 rounded-md border border-border bg-surface-recessed/50 px-3 py-2.5">
       <Icon
         name="Info"
-        className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+        className="mt-px size-3.5 shrink-0 text-muted-foreground"
       />
-      <div className="min-w-0 space-y-2">
-        <h2 className="text-sm font-medium">Why require sign-in?</h2>
-        <p className="text-xs leading-snug text-subtle-foreground/75">
-          Anyone who can reach bb&apos;s address gets full access to your
-          projects and agents. That&apos;s fine while only this computer can
-          reach it. Before you open bb to other devices, through the Local
-          network route, Tailscale or a proxy, turn on Require sign-in. Each
-          browser, phone or computer then signs in once with a pairing code.
-          This computer never has to.
+      <div className="min-w-0 space-y-1.5 text-xs leading-snug text-subtle-foreground">
+        <p>
+          Turn this on before you open bb to other devices through the Local
+          network route, Tailscale or a proxy. This computer never has to sign
+          in.
         </p>
-        <p className="text-xs leading-snug text-subtle-foreground/75">
-          While it&apos;s on, two things need an update:
+        <p>
+          While it&apos;s on, older mobile apps connect only through bb connect,
+          and plugins that call bb&apos;s API directly are refused until
+          they&apos;re updated.
         </p>
-        <ul className="list-disc space-y-1 pl-4 text-xs leading-snug text-subtle-foreground/75">
-          <li>
-            Only the latest bb mobile app can connect with a server URL. Older
-            versions still connect through bb connect.
-          </li>
-          <li>
-            Marketplace plugins that call bb&apos;s API directly instead of
-            through the plugin SDK are refused until their authors update them.
-          </li>
-        </ul>
       </div>
-    </aside>
+    </div>
   );
 }
 
@@ -297,16 +282,15 @@ export function DevicesSettingsSection() {
 
   return (
     <>
-      <SignInInfo />
       <SettingsSection title="Sign-in">
         <SettingsRowList>
-          <SettingsRow>
+          <SettingsRow className="block">
             <SettingsWithControl
               label="Require sign-in"
               description={
                 checked
-                  ? "Other devices sign in with a pairing code."
-                  : "Off: anyone who can reach bb can use it."
+                  ? "Other devices sign in once with a pairing code."
+                  : "Off: anyone who can reach bb gets full access."
               }
             >
               <Switch
@@ -315,6 +299,7 @@ export function DevicesSettingsSection() {
                 onCheckedChange={(enabled) => change.mutate(enabled)}
               />
             </SettingsWithControl>
+            <SignInNote />
           </SettingsRow>
           <SettingsRow className="block">
             <SettingsWithControl
