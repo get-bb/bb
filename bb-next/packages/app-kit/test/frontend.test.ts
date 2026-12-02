@@ -30,6 +30,10 @@ let tokenRequests: number;
 let acks: number;
 /** When the first token expires, in seconds from now. */
 let firstTokenSeconds: number;
+/** Whether calls and raw requests fail to connect, as fetch does when the platform is down. */
+let down: boolean;
+/** How a call or a raw request is answered when it connects. */
+let answerCall: () => Response;
 
 /** Lets streams, ports and promises run, without moving the (fake) clock. */
 const settle = async () => {
@@ -49,6 +53,8 @@ beforeEach(() => {
   tokenRequests = 0;
   acks = 0;
   firstTokenSeconds = 3600;
+  down = false;
+  answerCall = () => json(200, {});
   answerSubscribe = () => json(200, { position: "x:1" });
   const far = () => Math.floor(Date.now() / 1000) + 3600;
   vi.stubGlobal("location", { href: "http://frame.test/" });
@@ -106,9 +112,11 @@ beforeEach(() => {
       stream.push(sse({ type: "open", connection: `c${streams.length}` }));
       return new Response(body, { status: 200 });
     }
-    if (path.startsWith("/api/w/ws/test.bb.kit/")) {
+    if (path.startsWith("/api/w/ws/test.bb.kit/") || path.startsWith("/api/w/ws/raw/")) {
+      if (init.signal?.aborted) throw new DOMException("This operation was aborted", "AbortError");
+      if (down) throw new TypeError("fetch failed");
       log.push(`call ${new Headers(init.headers).get("authorization")}`);
-      return json(200, {});
+      return answerCall();
     }
     const input = JSON.parse(String(init.body));
     log.push(`${path.split("/").at(-1)} ${input.connection} ${input.from ?? "-"}`);
@@ -281,4 +289,28 @@ test("onState: connecting, live, reconnecting while it is down, live again, sign
   expect(states.at(-1)).toBe("signed-out");
   expect(acks).toBe(1);
   expect(log.filter((line) => line.startsWith("open"))).toHaveLength(3);
+});
+
+test("a call or raw request that cannot reach the platform is Unavailable; an answer keeps its own error", async () => {
+  const bb = await connect();
+  const kit = bb.api<any>("test.bb.kit");
+  down = true;
+  const unavailable = { name: "Unavailable", status: 503, from: "platform" };
+  await expect(kit.call("a", {})).rejects.toMatchObject(unavailable);
+  await expect(bb.raw().fetch("/x")).rejects.toMatchObject(unavailable);
+  // The caller's own abort is still an abort.
+  const abort = new AbortController();
+  abort.abort();
+  await expect(bb.raw().fetch("/x", { signal: abort.signal })).rejects.toMatchObject({
+    name: "AbortError",
+  });
+  down = false;
+  answerCall = () => refusal(502, "BackendUnavailable");
+  await expect(kit.call("b", {})).rejects.toMatchObject({
+    name: "BackendUnavailable",
+    status: 502,
+  });
+  expect((await bb.raw().fetch("/x")).status).toBe(502);
+  // No token was asked for: the one it had was still good.
+  expect(tokenRequests).toBe(0);
 });

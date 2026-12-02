@@ -11,7 +11,8 @@
  * that port; every later message between the frame and the shell uses it. Calls go to the server the
  * frame was loaded from, carry the frame token, ask the shell for a new token when it is within a
  * minute of expiring or a call answers `Unauthenticated`, and fail with a `BbError` named as the
- * platform or the app named it.
+ * platform or the app named it; a call or raw request that cannot reach the platform at all fails
+ * with `Unavailable`.
  *
  * All subscriptions share the frame's one event connection. If it drops, it is opened again
  * (waiting 1 s, then longer after each failed attempt, up to 30 s) and every subscription resumes
@@ -220,7 +221,10 @@ export const connect = (): Promise<Session> =>
       return token;
     };
 
-    /** A request with the token, asked again once with a new token if it answers 401. */
+    /**
+     * A request with the token, asked again once with a new token if it answers 401. One that
+     * cannot reach the platform at all is `Unavailable`; an answer is the platform's.
+     */
     const authorized = async (url: string, init: RequestInit = {}) => {
       const send = async (bearer: string | undefined) => {
         if (bearer === undefined) {
@@ -228,7 +232,13 @@ export const connect = (): Promise<Session> =>
         }
         const headers = new Headers(init.headers);
         headers.set("authorization", `Bearer ${bearer}`);
-        return fetch(url, { ...init, headers });
+        try {
+          return await fetch(url, { ...init, headers });
+        } catch (error) {
+          // The caller's own abort stays an abort; anything else never reached the platform.
+          if (init.signal?.aborted) throw error;
+          throw unavailable();
+        }
       };
       const response = await send(await currentToken());
       return response.status === 401 ? send(await newToken()) : response;
