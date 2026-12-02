@@ -139,7 +139,7 @@ export function useSettingsNavState(): SettingsNavState {
     [settingsSections],
   );
   const sectionOwners =
-    rememberedSettingsSectionOwners.useEntries(liveSectionOwners);
+    rememberedSettingsSectionOwners.useEntries(liveSectionOwners).entries;
 
   const { activePluginId, activeSection, hasUnknownSection } =
     resolveSettingsRoute(location);
