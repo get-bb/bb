@@ -1265,88 +1265,93 @@ export function AccountPoolSettings() {
   return (
     <div className="w-full space-y-6">
       <div className="space-y-2">
-        <div className={cn(SETTINGS_CARD_CLASS, "divide-y divide-border")}>
-          {parent === null ? null : (
-            <CardRow dimmed={false}>
-              <SettingsWithControl
-                label={
-                  proxying
-                    ? "Using the parent Account Pooler"
-                    : "Parent Account Pooler available"
-                }
-                description={parentBannerBody(parent)}
-              >
-                <Switch
-                  checked={switchValue("parent-mode", proxying)}
-                  aria-label="Use the parent Account Pooler"
-                  onCheckedChange={(enabled) =>
-                    void run(
-                      "parent-mode",
-                      async () => {
-                        await rpc.call("config.set", {
-                          parentMode: enabled ? "proxy" : "isolate",
-                        });
-                      },
-                      enabled,
-                    )
+        <div className={SETTINGS_CARD_CLASS}>
+          <div className="divide-y divide-border">
+            {parent === null ? null : (
+              <CardRow dimmed={false}>
+                <SettingsWithControl
+                  label={
+                    proxying
+                      ? "Using the parent Account Pooler"
+                      : "Parent Account Pooler available"
                   }
-                />
-              </SettingsWithControl>
-            </CardRow>
-          )}
-          <CardRow dimmed={proxying}>
-            <SettingsWithControl
-              label="Account selection"
-              description="Which account new conversations start on. Ongoing conversations keep their account until the provider refuses it."
-            >
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="w-full justify-between @min-[36rem]/settings:w-44"
-                    aria-label="Account selection"
-                    disabled={config === null}
-                  >
-                    <span className="min-w-0 truncate">
-                      {ACCOUNT_SELECTION_TITLES[accountSelection]}
-                    </span>
-                    <Icon
-                      name="ChevronDown"
-                      className="size-3.5 text-muted-foreground"
-                    />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-80">
-                  {accountSelectionSchema.options.map((option) => (
-                    <DropdownMenuItem
-                      key={option}
-                      onSelect={() => void saveAccountSelection(option)}
-                      className="flex items-start gap-2"
+                  description={parentBannerBody(parent)}
+                >
+                  <Switch
+                    checked={switchValue("parent-mode", proxying)}
+                    aria-label="Use the parent Account Pooler"
+                    onCheckedChange={(enabled) =>
+                      void run(
+                        "parent-mode",
+                        async () => {
+                          await rpc.call("config.set", {
+                            parentMode: enabled ? "proxy" : "isolate",
+                          });
+                        },
+                        enabled,
+                      )
+                    }
+                  />
+                </SettingsWithControl>
+              </CardRow>
+            )}
+            <CardRow dimmed={proxying}>
+              <SettingsWithControl
+                label="Account selection"
+                description="Which account new conversations start on. Ongoing conversations keep their account until the provider refuses it."
+              >
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="w-full justify-between @min-[36rem]/settings:w-44"
+                      aria-label="Account selection"
+                      disabled={config === null}
                     >
-                      <span className="flex min-w-0 flex-col">
-                        <span className="truncate">
-                          {ACCOUNT_SELECTION_TITLES[option]}
-                        </span>
-                        <span className="whitespace-normal break-words text-xs text-muted-foreground">
-                          {accountSelectionDescription(option)}
-                        </span>
+                      <span className="min-w-0 truncate">
+                        {ACCOUNT_SELECTION_TITLES[accountSelection]}
                       </span>
                       <Icon
-                        name="Check"
-                        className={cn(
-                          "ml-auto mt-0.5",
-                          accountSelection !== option && "opacity-0",
-                          COARSE_POINTER_ICON_SIZE_CLASS,
-                        )}
+                        name="ChevronDown"
+                        className="size-3.5 text-muted-foreground"
                       />
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </SettingsWithControl>
-          </CardRow>
-          <CardRow dimmed={proxying}>
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-80">
+                    {accountSelectionSchema.options.map((option) => (
+                      <DropdownMenuItem
+                        key={option}
+                        onSelect={() => void saveAccountSelection(option)}
+                        className="flex items-start gap-2"
+                      >
+                        <span className="flex min-w-0 flex-col">
+                          <span className="truncate">
+                            {ACCOUNT_SELECTION_TITLES[option]}
+                          </span>
+                          <span className="whitespace-normal break-words text-xs text-muted-foreground">
+                            {accountSelectionDescription(option)}
+                          </span>
+                        </span>
+                        <Icon
+                          name="Check"
+                          className={cn(
+                            "ml-auto mt-0.5",
+                            accountSelection !== option && "opacity-0",
+                            COARSE_POINTER_ICON_SIZE_CLASS,
+                          )}
+                        />
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </SettingsWithControl>
+            </CardRow>
+          </div>
+          <div
+            className={cn("pt-3", proxying && "opacity-50")}
+            inert={proxying ? true : undefined}
+          >
             <Collapsible>
               <CollapsibleTrigger className="flex w-full items-center gap-2 text-sm text-foreground">
                 <Icon
@@ -1480,7 +1485,7 @@ export function AccountPoolSettings() {
                 </div>
               </CollapsibleContent>
             </Collapsible>
-          </CardRow>
+          </div>
         </div>
         <p
           className={cn(
