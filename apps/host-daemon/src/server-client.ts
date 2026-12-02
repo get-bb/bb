@@ -294,10 +294,10 @@ function validateProjectAttachmentContentLength(
   }
 }
 
-async function* emptyBody(): AsyncGenerator<Uint8Array> {}
-
-function responseContent(response: Response): AsyncIterable<Uint8Array> {
-  return response.body ?? emptyBody();
+export async function* responseContent(
+  response: Response,
+): AsyncGenerator<Uint8Array> {
+  if (response.body) yield* response.body;
 }
 
 function assertHostArtifactContentLength(

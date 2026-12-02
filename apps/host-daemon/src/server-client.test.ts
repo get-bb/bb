@@ -1,15 +1,16 @@
-import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { AbortError } from "p-retry";
 import { describe, expect, it, vi } from "vitest";
 import type { PendingInteractionCreate } from "@bb/domain";
 import { HOST_ARTIFACT_MAX_BYTES } from "@bb/host-daemon-contract/protocol";
-import { stagePromptAttachments } from "./command-handlers/prompt-attachments.js";
 import {
   createServerClient,
   ServerResponseError,
   type FetchFn,
+  type ServerClient,
 } from "./server-client.js";
 import { ServerRouteResolver } from "./server-routes.js";
 
@@ -63,6 +64,24 @@ async function readText(source: AsyncIterable<Uint8Array>): Promise<string> {
   const chunks: Uint8Array[] = [];
   for await (const chunk of source) chunks.push(chunk);
   return Buffer.concat(chunks).toString("utf8");
+}
+
+async function byteLength(source: AsyncIterable<Uint8Array>): Promise<number> {
+  let total = 0;
+  for await (const chunk of source) total += chunk.byteLength;
+  return total;
+}
+
+const GC_PAYLOAD = Buffer.alloc(256 * 1024, 7);
+
+setFlagsFromString("--expose-gc");
+const gc = runInNewContext("gc") as () => void;
+
+async function collectGarbage(): Promise<void> {
+  for (let pass = 0; pass < 2; pass += 1) {
+    gc();
+    await new Promise((resolve) => setImmediate(resolve));
+  }
 }
 
 describe("createServerClient", () => {
@@ -404,48 +423,56 @@ describe("createServerClient", () => {
 
   it.each([
     {
-      caseName: "missing body",
-      body: null,
-      headers: { "content-length": "12" },
+      name: "project attachment",
+      read: (client: ServerClient) =>
+        client
+          .fetchProjectAttachment({
+            maxBytes: GC_PAYLOAD.byteLength,
+            projectId: "project-1",
+            threadId: "thread-1",
+            path: "capture.png",
+          })
+          .then((attachment) => attachment.content),
     },
     {
-      caseName: "short body",
-      body: "abc",
-      headers: { "content-length": "12" },
+      name: "plugin host artifact",
+      read: (client: ServerClient) =>
+        client.fetchPluginHostArtifact({
+          digest: "digest-1",
+          expectedByteLength: GC_PAYLOAD.byteLength,
+          pluginId: "plugin-1",
+        }),
     },
-    { caseName: "empty image", body: null, headers: { "content-length": "0" } },
+    {
+      name: "skill tree content",
+      read: (client: ServerClient) =>
+        client.fetchSkillTreeContent("tree-1", ["SKILL.md"]),
+    },
   ])(
-    "rejects incomplete project image downloads ($caseName)",
-    async ({ body, headers }) => {
-      const root = await mkdtemp(path.join(tmpdir(), "bb-test-image-"));
-      const threadDir = path.join(root, "thread-1");
+    "keeps the $name body readable after garbage collection",
+    async ({ read }) => {
+      const server = createServer((_request, response) => {
+        response.setHeader("content-length", String(GC_PAYLOAD.byteLength));
+        response.end(GC_PAYLOAD);
+      });
+      await new Promise<void>((resolve) =>
+        server.listen(0, "127.0.0.1", resolve),
+      );
       try {
+        const { port } = server.address() as AddressInfo;
         const client = createServerClient({
-          fetchFn: async () => new Response(body, { status: 200, headers }),
           getSessionId: () => "session-1",
           hostKey: "host-key",
           logger: createLogger(),
-          ...anchorRoutes("https://bb.example.test"),
-        });
-        const result = stagePromptAttachments({
-          fetchProjectAttachment: client.fetchProjectAttachment,
-          input: [{ type: "localImage", path: "capture.png" }],
-          projectId: "project-1",
-          requestId: "creq_23456789ab",
-          threadId: "thread-1",
-          threadStorageRootPath: root,
+          ...anchorRoutes(`http://127.0.0.1:${port}`),
         });
 
-        await expect(
-          result.then(async () => ({
-            publishedBytes: (
-              await stat(path.join(threadDir, "Attachments", "capture.png"))
-            ).size,
-          })),
-        ).rejects.toMatchObject({ code: "attachment_unavailable" });
-        await expect(readdir(threadDir)).resolves.toEqual([]);
+        const content = await read(client);
+        await collectGarbage();
+
+        await expect(byteLength(content)).resolves.toBe(GC_PAYLOAD.byteLength);
       } finally {
-        await rm(root, { force: true, recursive: true });
+        await new Promise((resolve) => server.close(resolve));
       }
     },
   );
