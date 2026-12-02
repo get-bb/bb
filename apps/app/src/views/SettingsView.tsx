@@ -76,7 +76,11 @@ import { CommunitySettingsSection } from "@/components/settings/CommunitySetting
 import { UpdatesSettingsSection } from "@/components/settings/UpdatesSettingsSection";
 import { KeyboardSettingsSection } from "@/components/settings/KeyboardSettingsSection";
 import { BrowserSettingsSection } from "@/components/settings/BrowserSettingsSection";
-import { MachinesSettingsSection } from "@/components/settings/MachinesSettingsSection";
+import {
+  MachinesSettingsSection,
+  useMachinesSettingsReady,
+} from "@/components/settings/MachinesSettingsSection";
+import { useTopDownReveal } from "@/lib/top-down-reveal";
 import { ProjectsSettingsSection } from "@/components/settings/ProjectsSettingsSection";
 import { ArchivedThreadsSettingsSection } from "@/components/settings/ArchivedThreadsSettingsSection";
 import { CliCommandSettingsSection } from "@/components/settings/CliCommandSettingsSection";
@@ -1457,11 +1461,7 @@ export function SettingsView() {
   } else if (activeSection === "projects") {
     content = <ProjectsSettingsSection />;
   } else if (activeSection === "machines") {
-    content = (
-      <MachinesSettingsSection>
-        <MachineAccessSettings />
-      </MachinesSettingsSection>
-    );
+    content = <MachinesSettingsPage />;
   } else if (activeSection === "environment-variables") {
     content = <MachineEnvironmentSettings />;
   } else if (activeSection === "updates") {
@@ -1607,5 +1607,18 @@ export function SettingsView() {
         )}
       </div>
     </PageShell>
+  );
+}
+
+function MachinesSettingsPage() {
+  const machinesReady = useMachinesSettingsReady();
+  const [, showAccess] = useTopDownReveal([
+    { key: "machines", ready: machinesReady },
+    { key: "machine-access", ready: true },
+  ]);
+  return (
+    <MachinesSettingsSection>
+      {showAccess ? <MachineAccessSettings /> : null}
+    </MachinesSettingsSection>
   );
 }
