@@ -31,7 +31,7 @@ import {
   isPastThreshold,
   isQuotaExhausted,
   isUsageRestricted,
-  highestUtilization,
+  longestWindowPace,
   longestWindowResetAt,
   retryAfterMilliseconds,
 } from "./quota.js";
@@ -1056,7 +1056,7 @@ export class AccountPoolHub {
       if (accountSelection === "balanced")
         return [
           conversations.get(account.id) ?? 0,
-          highestUtilization(quota, family, now),
+          -longestWindowPace(quota, now),
         ];
       return [];
     };

@@ -2775,11 +2775,17 @@ describe("Account Pool plugin", () => {
     expect(active).toEqual([fixture.account.id]);
   });
 
-  it("spreads new conversations by conversation count, then quota used, with balanced order", async () => {
+  it("spreads new conversations by conversation count, then weekly pace, with balanced order", async () => {
+    const nowSeconds = Math.floor(Date.now() / 1000);
     const utilization: Record<string, number> = {
       "sk-one": 0.9,
-      "sk-two": 0.3,
+      "sk-two": 0.4,
       "sk-three": 0.2,
+    };
+    const resetDays: Record<string, number> = {
+      "sk-one": 3,
+      "sk-two": 1,
+      "sk-three": 6,
     };
     const keys: string[] = [];
     const upstream = await startUpstream(async (request, response) => {
@@ -2790,7 +2796,9 @@ describe("Account Pool plugin", () => {
         "content-type": "application/json",
         "anthropic-ratelimit-unified-7d-status": "allowed",
         "anthropic-ratelimit-unified-7d-utilization": String(utilization[key]),
-        "anthropic-ratelimit-unified-7d-reset": "4102444800",
+        "anthropic-ratelimit-unified-7d-reset": String(
+          nowSeconds + resetDays[key] * 86_400,
+        ),
       });
       response.end("{}");
     });
@@ -2836,7 +2844,7 @@ describe("Account Pool plugin", () => {
       "sk-three",
       "sk-two",
       "sk-one",
-      "sk-three",
+      "sk-two",
     ]);
   });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AccountQuota, LimitWindow } from "./contracts.js";
-import { highestUtilization, longestWindowResetAt } from "./quota.js";
+import { longestWindowPace, longestWindowResetAt } from "./quota.js";
 
 const NOW = 1_800_000_000_000;
 
@@ -63,14 +63,29 @@ describe("longestWindowResetAt", () => {
   });
 });
 
-describe("highestUtilization", () => {
-  it("ignores windows that already reset and windows with no reading", () => {
-    const passed = { ...window(10_080, NOW - 1), utilization: 0.95 };
-    const unknown = { ...window(300, NOW + 3_600_000), utilization: null };
-    const current = { ...window(300, NOW + 3_600_000), utilization: 0.4 };
-    expect(highestUtilization(quota([passed, unknown]), null, NOW)).toBe(0);
+describe("longestWindowPace", () => {
+  const DAY = 86_400_000;
+  const weekly = (utilization: number, daysLeft: number) => ({
+    ...window(10_080, NOW + daysLeft * DAY),
+    utilization,
+  });
+
+  it("ranks an account with less used but a distant reset below one that resets soon", () => {
+    const soon = longestWindowPace(quota([weekly(0.4, 1)]), NOW);
+    const distant = longestWindowPace(quota([weekly(0.2, 6)]), NOW);
+    expect(soon).toBeCloseTo(0.6 * 7);
+    expect(distant).toBeCloseTo((0.8 * 7) / 6);
+    expect(soon).toBeGreaterThan(distant);
+  });
+
+  it("treats an unknown, unread or passed weekly window as on pace", () => {
+    expect(longestWindowPace(quota([]), NOW)).toBe(1);
     expect(
-      highestUtilization(quota([passed, unknown, current]), null, NOW),
-    ).toBe(0.4);
+      longestWindowPace(
+        quota([{ ...window(10_080, NOW + DAY), utilization: null }]),
+        NOW,
+      ),
+    ).toBe(1);
+    expect(longestWindowPace(quota([weekly(0.9, -1)]), NOW)).toBe(1);
   });
 });

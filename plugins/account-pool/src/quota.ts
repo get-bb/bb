@@ -212,11 +212,8 @@ export function blockingResetAt(
   return latest;
 }
 
-export function longestWindowResetAt(
-  quota: AccountQuota,
-  now: number,
-): number | null {
-  const longest = quota.limitWindows.reduce<LimitWindow | null>(
+function longestWindow(quota: AccountQuota): LimitWindow | null {
+  return quota.limitWindows.reduce<LimitWindow | null>(
     (current, window) =>
       current === null ||
       (window.windowMinutes ?? 0) > (current.windowMinutes ?? 0)
@@ -224,24 +221,38 @@ export function longestWindowResetAt(
         : current,
     null,
   );
+}
+
+export function longestWindowResetAt(
+  quota: AccountQuota,
+  now: number,
+): number | null {
+  const longest = longestWindow(quota);
   if (longest === null || longest.resetAt === null || longest.resetAt <= now)
     return null;
   return longest.resetAt;
 }
 
-export function highestUtilization(
-  quota: AccountQuota,
-  family: ModelFamily | null,
-  now: number,
-): number {
-  return quotaWindows(quota, family).reduce(
-    (highest, window) =>
-      (window.resetAt !== null && window.resetAt <= now) ||
-      window.utilization === null
-        ? highest
-        : Math.max(highest, window.utilization),
-    0,
+const MIN_PACE_TIME_SHARE = 15 / (7 * 24 * 60);
+
+export function longestWindowPace(quota: AccountQuota, now: number): number {
+  const longest = longestWindow(quota);
+  if (
+    longest === null ||
+    longest.resetAt === null ||
+    longest.resetAt <= now ||
+    longest.windowMinutes === null ||
+    longest.utilization === null
+  )
+    return 1;
+  const timeShare = Math.min(
+    1,
+    Math.max(
+      (longest.resetAt - now) / (longest.windowMinutes * 60_000),
+      MIN_PACE_TIME_SHARE,
+    ),
   );
+  return (1 - Math.min(1, longest.utilization)) / timeShare;
 }
 
 export function isQuotaExhausted(

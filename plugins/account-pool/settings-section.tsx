@@ -862,7 +862,7 @@ function accountSelectionDescription(order: AccountSelection): string {
     case "first-available":
       return "New conversations go to the highest account in the list that isn't near a limit, so the pool returns to your first account as soon as it recovers.";
     case "balanced":
-      return "New conversations go to the account with the fewest ongoing conversations, then the one with the most quota left, spreading load across accounts.";
+      return "New conversations go to the account with the fewest ongoing conversations, then the one with the most weekly quota left for the time until its reset.";
     case "earliest-reset":
       return "Prefer the account whose weekly limit resets soonest, so quota that would reset unused gets spent first. Accounts with no known reset go last.";
   }

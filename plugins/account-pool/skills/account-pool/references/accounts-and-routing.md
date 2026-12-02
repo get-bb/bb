@@ -132,7 +132,8 @@ can replace that rotation for new conversations and failovers:
   conversations return to an earlier account as soon as it is back below the
   switch threshold.
 - `balanced` picks the eligible account with the fewest conversations used in
-  the last hour, then the lowest quota used, to spread load across accounts.
+  the last hour, then the most weekly quota left relative to the time until
+  that window resets (an account with no weekly reading counts as on pace).
 - `earliest-reset` picks the eligible account whose longest limit window (the
   weekly window for Claude and Codex) resets soonest, so quota about to expire
   is spent first. Accounts with no known or an already passed reset sort last.
