@@ -5,6 +5,7 @@
  *
  *   POST /bb/publish                                 a backend publishes (loopback only)
  *   POST /bb/revoke                                  a backend ends subscriptions (loopback only)
+ *   GET  /bb/members, /bb/members/removed            a backend learns the members (loopback only)
  *   POST /api/w/<ws>/events                          a frame's one event connection
  *   ANY  /api/w/<ws>/raw/<app-id>/<prefix>/<rest>    a raw route: HTTP, or a WebSocket upgrade
  *   ANY  /open/<app-id>/<prefix>/<rest>             an open route: no caller, HTTP or WebSocket
@@ -43,6 +44,7 @@ import {
 import { sandboxPolicy } from "../frame.ts";
 import { isPlainPath } from "../http/guard.ts";
 import { originFor, Settings } from "../settings.ts";
+import { Members } from "../members.ts";
 import { type EventConnection, Hub } from "./hub.ts";
 
 export interface FrontDoorShape {
@@ -348,6 +350,9 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
       const backends = yield* Backends;
       const hub = yield* Hub;
       const access = yield* Access;
+      const members = yield* Members;
+      /** Backends waiting for a removal (`/bb/members/removed` with `wait`). */
+      const waiting = new Set<() => void>();
       const publishing = new Set<IncomingMessage>();
 
       /** Which of these routes a request is for, if any. */
@@ -355,6 +360,8 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         const path = (request.url ?? "").split("?")[0]!;
         if (path === "/bb/publish") return { kind: "publish" as const };
         if (path === "/bb/revoke") return { kind: "revoke" as const };
+        if (path === "/bb/members") return { kind: "members" as const };
+        if (path === "/bb/members/removed") return { kind: "removed" as const };
         const open = /^\/open(\/.*)$/.exec(path);
         if (open !== null) return { kind: "open" as const, rest: open[1]! };
         const match = /^\/api\/w\/([^/]+)\/(events|raw)(\/.*)?$/.exec(path);
@@ -464,6 +471,62 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
             then(body as Record<string, unknown>);
           }),
         );
+      };
+
+      // ---- The members, for backends --------------------------------------------------------
+
+      const membersList = (request: IncomingMessage, response: ServerResponse) => {
+        const app = backendCaller(request, "GET", "Ask for the members");
+        if (app instanceof Refused) return refuseAndDrain(request, response, app);
+        request.resume();
+        send(response, 200, {
+          members: members.list().map(({ id, name, email, role }) => ({ id, name, email, role })),
+        });
+      };
+
+      /** Removals after a cursor, waiting up to `wait` seconds (25 at most) for one. */
+      const removedMembers = (
+        request: IncomingMessage,
+        response: ServerResponse,
+        safe: ReturnType<typeof shield>,
+      ) => {
+        const app = backendCaller(request, "GET", "Ask for removals");
+        if (app instanceof Refused) return refuseAndDrain(request, response, app);
+        request.resume();
+        const query = new URL(request.url ?? "/", "http://platform").searchParams;
+        const after = query.get("after") ?? "0";
+        const wait = query.get("wait") ?? "0";
+        if (!/^\d{1,15}$/.test(after) || !/^\d{1,3}$/.test(wait)) {
+          return refuse(
+            response,
+            invalidInput("`after` must be a cursor the platform gave, and `wait` seconds."),
+          );
+        }
+        const answer = () => {
+          const { removed, cursor } = members.removedSince(Number(after));
+          send(response, 200, { removed, cursor: String(cursor) });
+        };
+        if (members.removedSince(Number(after)).removed.length > 0 || wait === "0") {
+          return answer();
+        }
+        let done = false;
+        const finish = (answered: boolean) => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          stop();
+          waiting.delete(end);
+          if (answered) answer();
+          else response.destroy();
+        };
+        const end = () => finish(false);
+        const stop = members.onRemoved(safe(() => finish(true)));
+        const timer = setTimeout(
+          safe(() => finish(true)),
+          Math.min(Number(wait), 25) * 1000,
+        );
+        waiting.add(end);
+        response.on("close", () => finish(false));
       };
 
       // ---- Ending subscriptions ------------------------------------------------------------
@@ -1175,6 +1238,14 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
               revoke(request, response, proceed, safe);
               return true;
             }
+            if (target.kind === "members") {
+              membersList(request, response);
+              return true;
+            }
+            if (target.kind === "removed") {
+              removedMembers(request, response, safe);
+              return true;
+            }
             const refused = guard(request);
             if (refused !== undefined) {
               request.resume();
@@ -1209,6 +1280,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
           access.closeAll();
           for (const request of publishing) request.destroy();
           for (const held of openHeld) held.destroy();
+          for (const end of waiting) end();
           clearInterval(forgetQuiet);
           return close(callback);
         }) as typeof server.close;

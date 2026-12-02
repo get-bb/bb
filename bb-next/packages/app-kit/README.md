@@ -119,6 +119,21 @@ await publish(api, "thread", "th_123", event); // mem_9 does not hear it
 
 The frame hears an ended subscription as `onRefused`, and the rest carry on.
 
+The members, for a backend: the list, and the removals, followed from a cursor the backend keeps,
+so that one made while it was down still reaches it:
+
+```ts
+import { followRemovals, members } from "@bb-next/app-kit";
+const everyone = await members(); // [{ id, name, email, role }]
+followRemovals({
+  after: savedCursor, // "0" the first time
+  onRemoved: async (removed, cursor) => {
+    for (const { id } of removed) await endWhatWasTheirs(id);
+    await saveCursor(cursor); // if this throws, the same removals come again
+  },
+});
+```
+
 ## Call it (frontend in a frame)
 
 ```ts

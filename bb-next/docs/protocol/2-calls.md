@@ -96,7 +96,7 @@ The platform starts each backend with this environment, and nothing else:
 | `BB_OPEN_URL` | Where the backend's open routes are: `<BB_PUBLIC_URL>/open/<app-id>` |
 | `BB_JWKS_URL` | Where the platform's public keys are |
 | `BB_DATA_DIR` | A directory of the app's own that survives restarts |
-| `BB_APP_TOKEN` | A secret for this start of this backend. It proves which app is calling when the backend calls the platform (page 3). |
+| `BB_APP_TOKEN` | A secret for this start of this backend. It proves which app is calling when the backend calls the platform (below, "A backend calling the platform"). |
 
 and, from the platform's own environment, only these, when they are set:
 
@@ -177,6 +177,38 @@ backend; only frontends are sandboxed. Separating backends (another user, or a s
 work. What a backend runs on someone's behalf (an agent's commands) is not trusted by the
 platform's rules either way: the environment above is all it can inherit, and keeping it from
 the rest is the backend's to do.
+
+## A backend calling the platform
+
+A backend calls the platform at `BB_PLATFORM_URL` with `Authorization: Bearer <BB_APP_TOKEN>`.
+These calls are answered only on that loopback address (`Host` exactly `127.0.0.1:<port>`, no
+`X-Forwarded-For` or `Forwarded`: `403` otherwise), and a missing or unknown token is `401`.
+
+| Call | What |
+|---|---|
+| `POST /bb/publish` | Publish an event (page 3) |
+| `POST /bb/revoke` | End members' subscriptions to a key (page 3) |
+| `GET /bb/members` | The workspace's members now |
+| `GET /bb/members/removed?after=<cursor>&wait=<seconds>` | The members removed since a cursor |
+
+`GET /bb/members` answers
+`{ "members": [{ "id": "mem_...", "name": "Ada", "email": "ada@example.com", "role": "owner" }] }`,
+in the order they joined, for names of people who are not the caller, a picker, and the like.
+
+`GET /bb/members/removed` is how a backend learns that a member was removed, so that it can end
+what was theirs (their machines, their stored credentials). It answers
+`{ "removed": [{ "id": "mem_...", "at": <ms since 1970> }], "cursor": "<opaque>" }`: every
+removal after `after`, oldest first, and the cursor to ask from next. `after` is `0` for the
+start, or a cursor this platform gave. The platform keeps every removal, so a removal made while
+the backend was not running (or not asking) is answered the next time it asks from the cursor
+it kept; a backend keeps the cursor with what it has done about the removals, and asks again
+from it when it starts. With `wait` (up to 25 seconds) and no removal yet, the answer waits
+until there is one or the time is up. A cursor the platform never gave (its data was started
+over) reads from the start. app-kit's `followRemovals` does all of this.
+
+The platform does not call a backend about a removal: it ends the member's sessions, event
+connections and raw connections itself (page 3, "When access is taken away"), and the backend
+asks when it is ready.
 
 ## Retries
 

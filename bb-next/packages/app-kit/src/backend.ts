@@ -220,6 +220,78 @@ export const revoke = async <A extends Api, T extends TopicName<A>>(
   return body.ended;
 };
 
+/** A member of the workspace, as the platform lists them. */
+export interface Member {
+  readonly id: string;
+  readonly name: string;
+  readonly email: string;
+  readonly role: "owner" | "member";
+}
+
+/** A call of the backend's own to the platform (`/bb/...`), with its app token. */
+const platformGet = async <T>(path: string, timeoutMs: number): Promise<T> => {
+  const response = await fetch(`${env("BB_PLATFORM_URL")}${path}`, {
+    headers: { authorization: `Bearer ${appToken()}` },
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const body = (await response.json().catch(() => ({}))) as T & { error?: { message?: string } };
+  if (!response.ok) throw new Error(`${path} failed: ${body.error?.message ?? response.status}`);
+  return body;
+};
+
+/** Every member of the workspace now (docs/protocol/2-calls.md, "A backend calling the platform"). */
+export const members = async (): Promise<Member[]> =>
+  (await platformGet<{ members: Member[] }>("/bb/members", publishTimeoutMs)).members;
+
+/**
+ * Follows the members removed from the workspace, so the backend can end what was theirs.
+ * `after` is the cursor the backend kept from its last `onRemoved` ("0", the default, is from
+ * the start): a removal while the backend was not running is still delivered when it follows
+ * again. `onRemoved` gets each batch, oldest first, and the cursor to keep once it has dealt
+ * with it; if it throws, the same batch comes again a little later. Returns a function that
+ * stops following.
+ */
+export const followRemovals = (options: {
+  readonly after?: string;
+  readonly onRemoved: (
+    removed: ReadonlyArray<{ readonly id: string; readonly at: number }>,
+    cursor: string,
+  ) => void | Promise<void>;
+}): (() => void) => {
+  let cursor = options.after ?? "0";
+  let stopped = false;
+  let wake: (() => void) | undefined;
+  void (async () => {
+    let failures = 0;
+    while (!stopped) {
+      try {
+        const answer = await platformGet<{
+          removed: Array<{ id: string; at: number }>;
+          cursor: string;
+        }>(`/bb/members/removed?after=${encodeURIComponent(cursor)}&wait=25`, 35_000);
+        if (stopped) return;
+        if (answer.removed.length > 0) await options.onRemoved(answer.removed, answer.cursor);
+        cursor = answer.cursor;
+        failures = 0;
+      } catch (error) {
+        if (stopped) return;
+        console.error(`Following removals: ${(error as Error).message}`);
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, Math.min(1000 * 2 ** failures++, 30_000));
+          wake = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+        });
+      }
+    }
+  })();
+  return () => {
+    stopped = true;
+    wake?.();
+  };
+};
+
 export const serve = <A extends Api>(
   api: A,
   handlers: Handlers<A>,
