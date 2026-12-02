@@ -94,8 +94,13 @@ export interface Client<A extends Api> {
 
 /** An app's raw routes, called with the frame token (docs/protocol/3-live.md). */
 export interface Raw {
+  /**
+   * A request to `/<prefix>/<rest>` of the app's raw routes, with the token. A path the browser
+   * would read as somewhere else is refused (`InvalidInput`), and a redirect is not followed:
+   * the answer is the redirect itself (in a browser, a response of type `opaqueredirect`).
+   */
   fetch(path: string, init?: RequestInit): Promise<Response>;
-  /** A WebSocket to the route, with the token as a subprotocol. */
+  /** A WebSocket to the route, with the token as a subprotocol; its path is checked as `fetch`'s. */
   socket(path: string): Promise<WebSocket>;
 }
 
@@ -326,11 +331,37 @@ export const connect = (): Promise<Session> =>
         }),
         raw: (appId = (init["app"] as Session["app"]).id) => {
           const base = `/api/w/${encodeURIComponent(home)}/raw/${appId}`;
+          /**
+           * The address of `path` under this app's raw routes, as the browser will read it. The
+           * token goes only there: a path that the browser would read as somewhere else (`..`,
+           * `%2e%2e`, `\`, `//`, no leading `/`) is refused before anything is sent.
+           */
+          const address = (path: string) => {
+            const given = base + path;
+            const url = new URL(given, location.href);
+            if (
+              !path.startsWith("/") ||
+              /\/\/|\\/.test(path.split(/[?#]/)[0]!) ||
+              url.origin !== new URL(location.href).origin ||
+              url.pathname !== given.split(/[?#]/)[0] ||
+              !url.pathname.startsWith(`${base}/`)
+            ) {
+              throw new BbError(
+                "InvalidInput",
+                `${JSON.stringify(path)} is not a path under the raw routes of ${appId}.`,
+                400,
+                "platform",
+              );
+            }
+            return url;
+          };
           return {
-            fetch: (path, request) => authorized(base + path, request),
+            // A redirect is handed back, not followed: it would carry the token with it.
+            fetch: async (path, request = {}) =>
+              authorized(address(path).href, { ...request, redirect: "manual" }),
             socket: async (path) => {
+              const url = address(path);
               const bearer = await currentToken();
-              const url = new URL(base + path, location.href);
               url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
               return new WebSocket(url, ["bb.v1", `bb.token.${bearer}`]);
             },
@@ -371,6 +402,10 @@ interface Subscription {
   mustRead: boolean;
   /** Events held back while subscribing again after `PositionGone`, delivered after `onGone`. */
   held: unknown[] | undefined;
+  /** Failed attempts to make it again in a row, for its own wait before the next. */
+  failures: number;
+  /** The next attempt on the same connection, while one is waiting. */
+  retry: ReturnType<typeof setTimeout> | undefined;
 }
 
 /** The wait before the next attempt to open the event connection: 1 s, doubling to 30 s. */
@@ -437,6 +472,18 @@ const events = (
    */
   const add = async (id: string, subscription: Subscription) => {
     const { address } = subscription;
+    /**
+     * Whether it is still the frontend's subscription to the address: not ended by the backend,
+     * taken back or replaced while the platform was being asked. If not, nothing more of it
+     * happens here, and what the platform made after all is taken back.
+     */
+    const wanted = () => subscriptions.get(address) === subscription;
+    const retire = (response: Response | undefined) => {
+      subscription.held = undefined;
+      if (response?.ok === true && !subscriptions.has(address)) {
+        void post("unsubscribe", { connection: id, topic: address }).catch(() => undefined);
+      }
+    };
     // After `PositionGone`, even one whose fresh subscribe then failed, only a fresh one will do.
     let response = subscription.mustRead
       ? undefined
@@ -445,6 +492,7 @@ const events = (
           topic: address,
           ...(subscription.position === undefined ? {} : { from: subscription.position }),
         });
+    if (!wanted()) return retire(response);
     if (response?.status === 410) {
       subscription.mustRead = true;
       subscription.position = undefined;
@@ -458,11 +506,14 @@ const events = (
         },
       );
     }
+    if (!wanted()) return retire(response);
     if (!response.ok) {
       subscription.held = undefined;
       throw await failure(response);
     }
     const { position } = (await response.json()) as { position: string };
+    if (!wanted()) return retire(response);
+    subscription.failures = 0;
     subscription.position ??= position;
     subscription.established = true;
     if (subscription.mustRead) {
@@ -486,9 +537,22 @@ const events = (
         subscriptions.delete(subscription.address);
         const onRefused = subscription.onRefused;
         if (onRefused !== undefined) run(() => onRefused(error));
+      } else if (error instanceof BbError && error.name === "UnknownConnection") {
+        // The connection itself is gone: a new one resumes everything.
+        if (current === id) cut?.();
       } else if (current === id) {
-        // Try again on a new connection, after the usual wait.
-        cut?.();
+        // Refused for now (its backend is down, say): this one alone is tried again on the
+        // same connection, waiting longer each time; the others carry on as they are.
+        clearTimeout(subscription.retry);
+        subscription.retry = setTimeout(
+          () => {
+            subscription.retry = undefined;
+            if (subscriptions.get(subscription.address) === subscription && current === id) {
+              void resume(id, subscription);
+            }
+          },
+          retryMs(subscription.failures++),
+        );
       }
     }
   };
@@ -531,6 +595,8 @@ const events = (
             waiting = [];
             for (const waiter of waiters) waiter.resolve(current);
             for (const subscription of subscriptions.values()) {
+              clearTimeout(subscription.retry);
+              subscription.retry = undefined;
               if (subscription.established) void resume(current, subscription);
             }
           } else if (message.type === "closed") {
@@ -648,6 +714,8 @@ const events = (
         established: false,
         mustRead: false,
         held: undefined,
+        failures: 0,
+        retry: undefined,
       };
       subscriptions.set(address, subscription);
       try {

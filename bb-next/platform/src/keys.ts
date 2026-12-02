@@ -16,6 +16,8 @@ export interface KeysShape {
   readonly sign: (claims: Record<string, unknown>) => string;
   /** The claims, if this platform signed the token and it has not expired. */
   readonly verify: (token: string) => Record<string, unknown> | undefined;
+  /** Whether this platform signed the token, expired or not. */
+  readonly signedHere: (token: string) => boolean;
   readonly jwks: { readonly keys: ReadonlyArray<Record<string, unknown>> };
 }
 
@@ -31,6 +33,8 @@ export class Keys extends Context.Service<Keys, KeysShape>()("bb-next/Keys") {
       return Keys.of({
         sign: (claims) => signJwt(claims, key, kid),
         verify: (token) => verifyJwt(token, (id) => (id === kid ? key : undefined)),
+        signedHere: (token) =>
+          verifyJwt(token, (id) => (id === kid ? key : undefined), -Infinity) !== undefined,
         jwks,
       });
     }),

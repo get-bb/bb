@@ -68,21 +68,27 @@ const finite = (value: unknown, depth = 0): boolean => {
   return true;
 };
 
-export const readJson = (
+/** The body as JSON, and the bytes it was read from (to send on as they are). */
+export const readJsonBytes = (
   request: HttpServerRequest.HttpServerRequest,
   limitBytes = maxBodyKb * 1024,
 ) =>
   Effect.flatMap(readBody(request, limitBytes), (bytes) => {
     let value: unknown;
     try {
-      value = JSON.parse(new TextDecoder().decode(bytes));
+      value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
     } catch {
       return Effect.fail(invalidInput("The body must be JSON."));
     }
     return finite(value)
-      ? Effect.succeed(value)
+      ? Effect.succeed({ value, bytes: new Uint8Array(bytes) })
       : Effect.fail(invalidInput("Every number must be finite, and nesting at most 256 deep."));
   });
+
+export const readJson = (
+  request: HttpServerRequest.HttpServerRequest,
+  limitBytes = maxBodyKb * 1024,
+) => Effect.map(readJsonBytes(request, limitBytes), ({ value }) => value);
 
 export const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);

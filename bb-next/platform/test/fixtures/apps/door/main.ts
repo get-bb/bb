@@ -133,8 +133,14 @@ serve(
                 refresh: "0; url=https://elsewhere",
                 "x-content-type-options": "sniff-please",
                 "content-security-policy": "img-src 'none'",
-                "x-kept": "kept",
+                "x-kept": "dropped now",
+                "x-robots-tag": "noindex",
                 "x-accel-redirect": "/internal/secret",
+                "x-accel-expires": "3600",
+                "x-accel-buffering": "no",
+                // Named by Connection: a header for the next hop only, never passed.
+                connection: "keep-alive, x-request-id",
+                "x-request-id": "r1",
                 etag: '"e1"',
               },
             );
@@ -150,6 +156,32 @@ serve(
       },
       "/computers": {
         http: (request, response, caller, path) => {
+          // Answers at once, without reading what is being sent.
+          if (path === "/early") return answer(response, 200, "text/plain", "early");
+          // An app's own sign-in, asked for in each way a challenge can be written.
+          const challenges: Record<string, string | string[]> = {
+            "/bearer": 'Bearer realm="door", error="invalid_token", error_description="a, b"',
+            "/basic": 'Basic realm="door"',
+            "/mixed": 'Bearer realm="door", Basic realm="door"',
+            "/twice": ['Bearer realm="door"', "Negotiate"],
+          };
+          if (Object.hasOwn(challenges, path)) {
+            response.writeHead(401, { "www-authenticate": challenges[path]! });
+            return void response.end();
+          }
+          // What reached it, for the tests of what is passed on.
+          if (path === "/headers") {
+            return answer(response, 200, "application/json", JSON.stringify(request.headers));
+          }
+          // Starts its answer and holds it open, reading nothing, for longer than the platform
+          // waits for a body.
+          if (path === "/hold") {
+            response.writeHead(200, { "content-type": "text/plain" });
+            response.write("started\n");
+            const end = setTimeout(() => response.end("ended\n"), 40_000);
+            response.on("close", () => clearTimeout(end));
+            return;
+          }
           if (path !== "/install.sh") return answer(response, 404, "text/plain", "No such thing.");
           answer(response, 200, "text/x-shellscript", `#!/bin/sh\nconnect ${openUrl}/computers\n`);
         },
@@ -157,7 +189,13 @@ serve(
         allow: (request) => request.headers.authorization === "Bearer computer-secret",
         websocket: (socket, caller, path, request) => {
           socket.send(
-            JSON.stringify({ caller, path, cookie: request.headers.cookie ?? null, hello: true }),
+            JSON.stringify({
+              caller,
+              path,
+              cookie: request.headers.cookie ?? null,
+              protocols: request.headers["sec-websocket-protocol"] ?? null,
+              hello: true,
+            }),
           );
           socket.on("message", (data, binary) => socket.send(data, { binary }));
         },

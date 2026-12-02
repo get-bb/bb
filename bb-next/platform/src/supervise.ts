@@ -9,6 +9,10 @@
  * platform holds the other end. A second signal changes nothing (a terminal's Ctrl-C reaches this
  * process and the platform both); only the line `now` on stdin, from the platform, ends the group
  * at once. This process exits with the command's exit code.
+ *
+ * It tells the platform the command's process group as soon as it has one (on the IPC channel
+ * the platform opens, if it does), so that the platform can end the group itself should this
+ * process ever stop answering.
  */
 import { spawn } from "node:child_process";
 
@@ -21,6 +25,11 @@ const child = spawn(command, {
   detached: true,
   stdio: ["ignore", "inherit", "inherit"],
 });
+if (process.send !== undefined && child.pid !== undefined) {
+  process.send({ group: child.pid });
+  // The channel keeps nothing running: this process exits when the command does.
+  process.channel?.unref();
+}
 
 const signalGroup = (signal: NodeJS.Signals) => {
   try {

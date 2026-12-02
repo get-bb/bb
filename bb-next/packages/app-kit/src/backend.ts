@@ -229,10 +229,13 @@ export interface Member {
 }
 
 /** A call of the backend's own to the platform (`/bb/...`), with its app token. */
-const platformGet = async <T>(path: string, timeoutMs: number): Promise<T> => {
+const platformGet = async <T>(path: string, timeoutMs: number, stop?: AbortSignal): Promise<T> => {
   const response = await fetch(`${env("BB_PLATFORM_URL")}${path}`, {
     headers: { authorization: `Bearer ${appToken()}` },
-    signal: AbortSignal.timeout(timeoutMs),
+    signal:
+      stop === undefined
+        ? AbortSignal.timeout(timeoutMs)
+        : AbortSignal.any([stop, AbortSignal.timeout(timeoutMs)]),
   });
   const body = (await response.json().catch(() => ({}))) as T & { error?: { message?: string } };
   if (!response.ok) throw new Error(`${path} failed: ${body.error?.message ?? response.status}`);
@@ -246,10 +249,12 @@ export const members = async (): Promise<Member[]> =>
 /**
  * Follows the members removed from the workspace, so the backend can end what was theirs.
  * `after` is the cursor the backend kept from its last `onRemoved` ("0", the default, is from
- * the start): a removal while the backend was not running is still delivered when it follows
- * again. `onRemoved` gets each batch, oldest first, and the cursor to keep once it has dealt
- * with it; if it throws, the same batch comes again a little later. Returns a function that
- * stops following.
+ * the start; a cursor from another database, as after its data folder was started again, is
+ * read from the start too): a removal while the backend was not running is still delivered
+ * when it follows again. `onRemoved` gets each batch, oldest first, at most 100, and the
+ * cursor to keep once it has dealt with it. Each removal comes at least once: if `onRemoved`
+ * throws, the same batch comes again a little later, with any new removals after it. Returns
+ * a function that stops following, and stops the request waiting on the platform.
  */
 export const followRemovals = (options: {
   readonly after?: string;
@@ -261,6 +266,7 @@ export const followRemovals = (options: {
   let cursor = options.after ?? "0";
   let stopped = false;
   let wake: (() => void) | undefined;
+  const stop = new AbortController();
   void (async () => {
     let failures = 0;
     while (!stopped) {
@@ -268,7 +274,7 @@ export const followRemovals = (options: {
         const answer = await platformGet<{
           removed: Array<{ id: string; at: number }>;
           cursor: string;
-        }>(`/bb/members/removed?after=${encodeURIComponent(cursor)}&wait=25`, 35_000);
+        }>(`/bb/members/removed?after=${encodeURIComponent(cursor)}&wait=25`, 35_000, stop.signal);
         if (stopped) return;
         if (answer.removed.length > 0) await options.onRemoved(answer.removed, answer.cursor);
         cursor = answer.cursor;
@@ -288,6 +294,7 @@ export const followRemovals = (options: {
   })();
   return () => {
     stopped = true;
+    stop.abort();
     wake?.();
   };
 };
@@ -441,26 +448,46 @@ export const serve = <A extends Api>(
   });
 
   server.on("upgrade", async (request: IncomingMessage, socket: Duplex, head: Buffer) => {
-    const refuse = (status: string) =>
-      socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
-    const pathname = new URL(request.url ?? "/", "http://backend").pathname;
-    const open = openRoute(pathname);
-    if (open !== undefined) {
-      const handlers = openHandlers[open.prefix];
-      if (handlers?.websocket === undefined) return refuse("404 Not Found");
-      if (handlers.allow !== undefined && !(await handlers.allow(request, open.rest))) {
-        return refuse("401 Unauthorized");
+    socket.on("error", () => undefined);
+    const refuse = (status: string) => {
+      if (socket.writable) socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
+      else socket.destroy();
+    };
+    /** The app's socket code, run so that what it throws ends that socket, not the backend. */
+    const accepted = (ws: WebSocket, handle: (ws: WebSocket) => void) => {
+      try {
+        handle(ws);
+      } catch (failure) {
+        console.error(failure);
+        ws.close(1011, "Something went wrong.");
       }
-      return openSockets.handleUpgrade(request, socket, head, (ws) =>
-        handlers.websocket!(ws, null, open.rest, request),
+    };
+    // What the app's check throws or rejects refuses this socket, and nothing else.
+    try {
+      const pathname = new URL(request.url ?? "/", "http://backend").pathname;
+      const open = openRoute(pathname);
+      if (open !== undefined) {
+        const handlers = openHandlers[open.prefix];
+        if (handlers?.websocket === undefined) return refuse("404 Not Found");
+        if (handlers.allow !== undefined && !(await handlers.allow(request, open.rest))) {
+          return refuse("401 Unauthorized");
+        }
+        return openSockets.handleUpgrade(request, socket, head, (ws) =>
+          accepted(ws, (ws) => handlers.websocket!(ws, null, open.rest, request)),
+        );
+      }
+      const raw = rawRoute(pathname);
+      const handle = raw === undefined ? undefined : rawHandlers[raw.prefix]?.websocket;
+      if (raw === undefined || handle === undefined) return refuse("404 Not Found");
+      const claims = await verified(request.headers["bb-caller"], `raw:${raw.prefix}`);
+      if (claims === undefined) return refuse("401 Unauthorized");
+      sockets.handleUpgrade(request, socket, head, (ws) =>
+        accepted(ws, (ws) => handle(ws, callerOf(claims), raw.rest)),
       );
+    } catch (failure) {
+      console.error(failure);
+      refuse("500 Internal Server Error");
     }
-    const raw = rawRoute(pathname);
-    const handle = raw === undefined ? undefined : rawHandlers[raw.prefix]?.websocket;
-    if (raw === undefined || handle === undefined) return refuse("404 Not Found");
-    const claims = await verified(request.headers["bb-caller"], `raw:${raw.prefix}`);
-    if (claims === undefined) return refuse("401 Unauthorized");
-    sockets.handleUpgrade(request, socket, head, (ws) => handle(ws, callerOf(claims), raw.rest));
   });
 
   server.listen(port, "127.0.0.1");

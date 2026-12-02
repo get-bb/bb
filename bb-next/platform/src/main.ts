@@ -14,7 +14,7 @@ import { CannotStart } from "./errors.ts";
 import { stopNow } from "./backends.ts";
 import { claimDataDir, inUse } from "./lock.ts";
 import { Platform } from "./server.ts";
-import { readSettings, Settings, type SettingsShape } from "./settings.ts";
+import { insecureAddressWarning, readSettings, Settings, type SettingsShape } from "./settings.ts";
 
 const refuse = (sentence: string): never => {
   process.stderr.write(`${sentence}\n`);
@@ -60,6 +60,7 @@ const program = Effect.gen(function* () {
   yield* Effect.sync(() =>
     process.stdout.write(
       `bb next platform at ${settings.publicUrl} (data in ${settings.dataDir})\n` +
+        insecureAddressWarning(settings) +
         (setupLink === undefined ? "" : `Open ${setupLink} to make the owner's account.\n`),
     ),
   );

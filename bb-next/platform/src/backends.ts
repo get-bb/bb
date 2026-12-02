@@ -51,6 +51,7 @@ export class Backends extends Context.Service<Backends, BackendsShape>()("bb-nex
       const db = yield* Db;
       const workspace = db.get<{ id: string }>("select id from workspace")!.id;
       const taken = new Set<number>();
+      const installed = apps.all.map((app) => app.id);
       const backends = yield* Effect.acquireRelease(
         Effect.sync(() =>
           apps.all
@@ -59,7 +60,7 @@ export class Backends extends Context.Service<Backends, BackendsShape>()("bb-nex
               const dataDir = join(settings.dataDir, "apps", app.id);
               privateDir(join(settings.dataDir, "apps"));
               mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-              const backend = new Backend(app, taken, settings.port, {
+              const backend = new Backend(app, taken, settings.port, installed, {
                 BB_APP: app.id,
                 BB_WORKSPACE: workspace,
                 BB_PLATFORM_URL: settings.loopbackUrl,
@@ -122,18 +123,29 @@ class Backend {
   /** `BB_APP_TOKEN` for the current start: new on every start (docs/protocol/3-live.md). */
   appToken: string | undefined;
   private child: ChildProcess | undefined;
+  /** The backend's process group, as its supervisor said: ended here as a last resort. */
+  private group: number | undefined;
   private stopped = false;
   private delay = 500;
   private timer: NodeJS.Timeout | undefined;
   readonly app: App;
   private readonly taken: Set<number>;
   private readonly platformPort: number;
+  /** Every installed app's id: another app's own variables are not this one's. */
+  private readonly installed: ReadonlyArray<string>;
   private readonly env: Record<string, string>;
 
-  constructor(app: App, taken: Set<number>, platformPort: number, env: Record<string, string>) {
+  constructor(
+    app: App,
+    taken: Set<number>,
+    platformPort: number,
+    installed: ReadonlyArray<string>,
+    env: Record<string, string>,
+  ) {
     this.app = app;
     this.taken = taken;
     this.platformPort = platformPort;
+    this.installed = installed;
     this.env = env;
   }
 
@@ -158,15 +170,25 @@ class Backend {
       {
         cwd: this.app.dir,
         // Only what page 2 allows of the platform's own environment.
-        env: backendEnvironment(process.env, this.app.id, this.app.backend!.env, {
-          ...this.env,
-          PORT: String(port),
-          BB_APP_TOKEN: appToken,
-        }),
-        stdio: ["pipe", "pipe", "pipe"],
+        env: backendEnvironment(
+          process.env,
+          this.app.id,
+          this.app.backend!.env,
+          { ...this.env, PORT: String(port), BB_APP_TOKEN: appToken },
+          this.installed,
+        ),
+        // The IPC channel carries one message: the backend's process group.
+        stdio: ["pipe", "pipe", "pipe", "ipc"],
       },
     );
     this.child = child;
+    this.group = undefined;
+    child.on("message", (message: unknown) => {
+      const group = (message as { group?: unknown } | null)?.group;
+      if (this.child === child && Number.isInteger(group) && (group as number) > 1) {
+        this.group = group as number;
+      }
+    });
     prefix(child.stdout!, process.stdout, this.app.id);
     prefix(child.stderr!, process.stderr, this.app.id);
     let exited = false;
@@ -177,6 +199,7 @@ class Backend {
       if (this.appToken === appToken) this.appToken = undefined;
       this.taken.delete(port);
       this.child = undefined;
+      this.group = undefined;
       if (this.stopped) return;
       this.delay = Date.now() - startedAt > 30_000 ? 500 : Math.min(this.delay * 2, 30_000);
       log(this.app.id, `exited (code ${code}); starting it again in ${this.delay / 1000}s`);
@@ -209,6 +232,18 @@ class Backend {
     this.child?.kill("SIGTERM");
   }
 
+  /** The last resort: the backend's whole group, then its supervisor, at once. */
+  private killAll(child: ChildProcess) {
+    if (this.group !== undefined) {
+      try {
+        process.kill(-this.group, "SIGKILL");
+      } catch {
+        // The group is already gone.
+      }
+    }
+    child.kill("SIGKILL");
+  }
+
   /** Whether its process is still running. */
   get running() {
     return this.child !== undefined && this.child.exitCode === null;
@@ -233,7 +268,8 @@ class Backend {
     await new Promise<void>((resolve) => {
       const grace = this.app.backend!.stopSeconds * 1000 + 2000;
       const now = setTimeout(() => child.stdin?.write("now\n"), grace);
-      const force = setTimeout(() => child.kill("SIGKILL"), grace + 1000);
+      // The supervisor did not end the group in time (it is wedged, say): the group itself.
+      const force = setTimeout(() => this.killAll(child), grace + 1000);
       child.once("exit", () => {
         clearTimeout(now);
         clearTimeout(force);

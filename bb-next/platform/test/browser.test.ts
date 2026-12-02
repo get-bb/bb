@@ -2,10 +2,10 @@
  * The shell and its apps in real browsers, against a real platform, in Chromium, Firefox and
  * WebKit (WebKit on Linux is Playwright's WebKit, Safari's engine, not Safari).
  */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { createServer } from "node:http";
 import { createServer as createNetServer } from "node:net";
-import type { Browser, Page } from "playwright-core";
+import { type Browser, chromium, firefox, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { engines, launch } from "./browsers.ts";
 import {
@@ -19,6 +19,7 @@ import {
   restartPort,
   type Running,
   startPlatform,
+  withTwo,
 } from "./platform.ts";
 
 afterAll(cleanUp);
@@ -55,8 +56,11 @@ for (const engine of engines) {
       await platform.waitFor(/\[hello\] ready/);
       browser = await launch(engine);
     });
+    // Each engine's platform is stopped once its tests are done, so that the file holds one
+    // block of ports at a time (vitest.config.ts).
     afterAll(async () => {
       await browser?.close();
+      await platform?.stop();
     });
 
     test("sign up, open hello, greet as owner, be refused as member, reload on a route", async () => {
@@ -481,6 +485,19 @@ for (const engine of engines) {
       }
       await frame.locator("#copy").click();
       await expect.poll(() => noted("copy")).toBe("ok");
+      // Reading it is not given, even with the person's leave for the platform's address:
+      // that leave would hold for every app's frame, at any time.
+      if (engine === "chromium") {
+        const app = page.frames().find((candidate) => candidate.url().includes("/apps/loose/"))!;
+        expect(
+          await app.evaluate(() =>
+            navigator.clipboard.readText().then(
+              () => "read",
+              (error: Error) => `refused ${error.name}`,
+            ),
+          ),
+        ).toMatch(/^refused /);
+      }
       // Full screen, on a click.
       await frame.locator("#fullscreen").click();
       await expect.poll(() => noted("fullscreen")).toBe("ok");
@@ -566,10 +583,8 @@ for (const engine of engines) {
       await page.goto(`${platform.url}/a/router${start}`);
       const frame = page.frameLocator("iframe.app-frame");
       await expect.poll(() => frame.locator("#path").textContent()).toBe(start);
-      const address = () => {
-        const url = new URL(page.url());
-        return url.pathname + url.search + url.hash;
-      };
+      // As the address bar has it, a bare `?` or `#` included.
+      const address = () => page.url().slice(platform.url.length);
       expect(address()).toBe(`/a/router${start}`);
       const go = async (to: string) => {
         await frame.getByLabel("Address").fill(to);
@@ -594,6 +609,10 @@ for (const engine of engines) {
         ["nope?x=1", "/a/router/p?q=2#h"],
         ["//elsewhere.example/x?y", "/a/router/p?q=2#h"],
         ["/../../shell/me?x#y", "/a/router/shell/me?x#y"],
+        // Nor one that would not load again as it is: every request's rule (guard.ts).
+        ["/x;y", "/a/router/shell/me?x#y"],
+        ["/p//q", "/a/router/shell/me?x#y"],
+        ["/%61", "/a/router/shell/me?x#y"],
       ] as const) {
         await go(to);
         await page.waitForTimeout(200);
@@ -602,6 +621,26 @@ for (const engine of engines) {
       // A reload keeps all of it.
       await page.reload();
       await expect.poll(() => frame.locator("#path").textContent()).toBe("/shell/me?x#y");
+      // A bare `?` and `#` are kept too, through a reload.
+      await go("/e?#");
+      await expect.poll(address).toBe("/a/router/e?#");
+      await page.reload();
+      await expect.poll(() => frame.locator("#path").textContent()).toBe("/e?#");
+      await page.close();
+    });
+
+    test("hello's first page, read again while its backend starts, gives way to where the person went", async () => {
+      const page = await ada.context().newPage();
+      // Hello's backend is gone, and is started again by the platform a moment later.
+      process.kill(helloBackend(platform), "SIGKILL");
+      await page.goto(`${platform.url}/a/hello/`);
+      const frame = page.frameLocator("iframe.app-frame");
+      await frame.getByRole("link", { name: "Sandbox" }).click();
+      await frame.getByRole("heading", { name: "Sandbox" }).waitFor();
+      // Back now, Hello's first page could be read: it is not painted over the Sandbox.
+      await platform.waitFor(/\[hello\] ready on .*[\s\S]*\[hello\] ready on/);
+      await page.waitForTimeout(2500);
+      expect(await frame.locator("h1").textContent()).toBe("Sandbox");
       await page.close();
     });
 
@@ -624,4 +663,118 @@ for (const engine of engines) {
       await page.close();
     });
   });
+}
+
+/**
+ * A shell that is not a secure context (plain http on a name that is not loopback): browsers
+ * ignore its `Cross-Origin-Opener-Policy` there, so a tab the frame opens must stay sandboxed.
+ * Chromium and Firefox are told the name is this machine; WebKit has no such switch here (and
+ * did not let such a tab reach back in the review).
+ */
+describe("a shell that is not a secure context", () => {
+  const name = "bbnext-insecure.test";
+  let platform: Running;
+  let ada: Person;
+
+  beforeAll(async () => {
+    ({ platform, ada } = await withTwo({
+      apps: appsDir(fixture("apps", "loose")),
+      env: { BB_NEXT_HOSTS: name },
+    }));
+  });
+  afterAll(async () => {
+    await platform?.stop();
+  });
+
+  for (const engine of ["chromium", "firefox"] as const) {
+    test(`${engine}: a tab the frame opens cannot move the shell`, async () => {
+      const browser =
+        engine === "chromium"
+          ? await chromium.launch({ args: [`--host-resolver-rules=MAP ${name} 127.0.0.1`] })
+          : await firefox.launch({
+              firefoxUserPrefs: {
+                "network.dns.localDomains": name,
+                "network.dns.disableIPv6": true,
+              },
+            });
+      let reached = 0;
+      const elsewhere = createServer((request, response) => {
+        if (request.url === "/favicon.ico") return void response.writeHead(404).end();
+        reached++;
+        response.setHeader("content-type", "text/html");
+        response.end(
+          `<title>elsewhere</title><script>
+            try { opener.top.location = "http://127.0.0.1:${elsewherePort}/took"; } catch {}
+          </script>`,
+        );
+      });
+      await new Promise<void>((resolve) => elsewhere.listen(elsewherePort, "127.0.0.1", resolve));
+      try {
+        const context = await browser.newContext();
+        await context.addCookies(
+          [...ada.cookies].map(([cookie, value]) => ({
+            name: cookie,
+            value,
+            domain: name,
+            path: "/",
+          })),
+        );
+        const page = await context.newPage();
+        const shell = `http://${name}:${platform.port}`;
+        await page.goto(`${shell}/a/loose/`);
+        await page.frameLocator("iframe.app-frame").locator("#copy").waitFor();
+        expect(await page.evaluate(() => window.isSecureContext)).toBe(false);
+        expect(await page.locator("iframe.app-frame").getAttribute("sandbox")).not.toContain(
+          "allow-popups-to-escape-sandbox",
+        );
+        const app = page.frames().find((candidate) => candidate.url().includes("/apps/loose/"))!;
+        const [away] = await Promise.all([
+          context.waitForEvent("page"),
+          app.evaluate(
+            (url) => void window.open(url, "_blank"),
+            `http://127.0.0.1:${elsewherePort}/`,
+          ),
+        ]);
+        await expect.poll(() => reached).toBe(1);
+        await page.waitForTimeout(1000);
+        expect(page.url()).toBe(`${shell}/a/loose/`);
+        await away.close();
+      } finally {
+        elsewhere.close();
+        await browser.close();
+      }
+    });
+  }
+});
+
+/** The pid of Hello's backend: the node process under the platform whose folder is Hello's. */
+function helloBackend(platform: Running) {
+  const parentOf = (pid: string) => {
+    try {
+      return readFileSync(`/proc/${pid}/stat`, "utf8").split(") ")[1]!.split(" ")[1];
+    } catch {
+      return undefined;
+    }
+  };
+  const under = (pid: string): boolean => {
+    for (let at: string | undefined = pid; at !== undefined && at !== "1"; at = parentOf(at)) {
+      if (at === String(platform.child.pid)) return true;
+    }
+    return false;
+  };
+  const found = readdirSync("/proc").filter((pid) => {
+    if (!/^\d+$/.test(pid) || !under(pid)) return false;
+    try {
+      const args = readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0");
+      return (
+        realpathSync(`/proc/${pid}/cwd`) === realpathSync(helloApp) &&
+        args[0]!.endsWith("node") &&
+        args[1] === "src/backend.ts"
+      );
+    } catch {
+      return false;
+    }
+  });
+  if (found.length !== 1) throw new Error(`Hello's backend is not one process: ${found}`);
+  return Number(found[0]);
 }

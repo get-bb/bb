@@ -50,6 +50,16 @@ const namePattern = /^[A-Za-z_][A-Za-z0-9_]*\*?$/;
 const matches = (pattern: string, name: string) =>
   pattern.endsWith("*") ? name.startsWith(pattern.slice(0, -1)) : name === pattern;
 
+/** The platform's own variables (settings.ts): never given to a backend. */
+const platformPrefix = "BB_NEXT_";
+
+/** Whether a pattern could match a variable of the platform's own (`BB_NEXT_...`). */
+const reachesPlatform = (pattern: string) =>
+  pattern.endsWith("*")
+    ? pattern.slice(0, -1).startsWith(platformPrefix) ||
+      platformPrefix.startsWith(pattern.slice(0, -1))
+    : pattern.startsWith(platformPrefix);
+
 /** Why a manifest's `backend.env` is refused, or undefined if it is fine. */
 export const envProblem = (value: unknown): string | undefined => {
   if (
@@ -59,6 +69,9 @@ export const envProblem = (value: unknown): string | undefined => {
     return `"backend.env" must be a list of variable names, or prefixes ending in "*" ("DOCODE_*").`;
   }
   for (const pattern of value as string[]) {
+    if (reachesPlatform(pattern)) {
+      return `"backend.env" names ${pattern}, which could take the platform's own ${platformPrefix}... variables.`;
+    }
     const taken = platformSets.find((name) => matches(pattern, name));
     if (taken !== undefined) {
       return `"backend.env" names ${pattern}, but the platform sets ${taken} itself.`;
@@ -70,23 +83,38 @@ export const envProblem = (value: unknown): string | undefined => {
 /** The prefix of the variables meant for one app: `BB_DO_CODE_` for `do-code`. */
 export const appPrefix = (appId: string) => `BB_${appId.toUpperCase().replaceAll("-", "_")}_`;
 
+/** Why an app's id is refused for the variables it would be given, or undefined. */
+export const appIdProblem = (appId: string) =>
+  appPrefix(appId).startsWith(platformPrefix)
+    ? `the id "${appId}" would be given the platform's own variables (${platformPrefix}...): choose another.`
+    : undefined;
+
 /**
  * A backend's environment: from `source` (the platform's own), only what page 2 allows, what is
- * named for the app (`BB_<APP>_...`, never the platform's own `BB_NEXT_...`) and what `wanted`
- * names; then `given`, the platform's own variables for it, which nothing overrides.
+ * named for the app and what `wanted` names, and never the platform's own `BB_NEXT_...`; then
+ * `given`, the platform's own variables for it, which nothing overrides.
+ *
+ * What is named for the app is `BB_<APP>_...`, unless a longer prefix of another installed app
+ * (`installed`) also fits: `BB_AGENTS_UI_THEME` is for `agents-ui`, not for `agents` too.
  */
 export const backendEnvironment = (
   source: Record<string, string | undefined>,
   appId: string,
   wanted: ReadonlyArray<string>,
   given: Record<string, string>,
+  installed: ReadonlyArray<string> = [appId],
 ) => {
   const own = appPrefix(appId);
-  const patterns = [...always, ...wanted, ...(own === "BB_NEXT_" ? [] : [`${own}*`])];
+  const longer = installed
+    .map(appPrefix)
+    .filter((prefix) => prefix.length > own.length && prefix.startsWith(own));
+  const isOwn = (name: string) =>
+    name.startsWith(own) && !longer.some((prefix) => name.startsWith(prefix));
+  const patterns = [...always, ...wanted];
   const env: Record<string, string> = {};
   for (const [name, value] of Object.entries(source)) {
-    if (value === undefined) continue;
-    if (patterns.some((pattern) => matches(pattern, name))) env[name] = value;
+    if (value === undefined || name.startsWith(platformPrefix)) continue;
+    if (isOwn(name) || patterns.some((pattern) => matches(pattern, name))) env[name] = value;
   }
   // `node` in a start command is the Node the platform runs on.
   env["PATH"] = [dirname(process.execPath), source["PATH"]].filter(Boolean).join(delimiter);

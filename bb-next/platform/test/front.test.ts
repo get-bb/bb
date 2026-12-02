@@ -11,7 +11,7 @@ import { connect } from "node:net";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import WebSocket from "ws";
 import { catalogOf } from "@bb-next/app-kit";
-import { takeEvents } from "../src/live/front.ts";
+import { openSandbox, takeEvents } from "../src/live/front.ts";
 import { isOpen, openEvents } from "./events.ts";
 import {
   appsDir,
@@ -160,6 +160,33 @@ describe("nothing a request holds stops the platform", () => {
       expect(upgrade).toBe("");
       expect((await raw(port, "GET", "/other")).body).toEqual({ text: "passed on" });
       expect(quiet).toHaveBeenCalledTimes(3);
+    } finally {
+      quiet.mockRestore();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  test("a request to an open route that fails inside the platform gets an open route's 500", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const server: Server = createServer((_, response) => response.end("passed on"));
+    takeEvents(server, {
+      request: () => {
+        throw new Error("thrown at once");
+      },
+      upgrade: () => undefined,
+    });
+    await new Promise<void>((resolve) => server.listen(portBase + 54, "127.0.0.1", resolve));
+    try {
+      const at = `http://127.0.0.1:${portBase + 54}`;
+      const failed = await fetch(`${at}/open/door/pictures/x`);
+      expect(failed.status).toBe(500);
+      expect(failed.headers.get("content-security-policy")).toBe(openSandbox);
+      expect(failed.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(failed.headers.get("access-control-allow-origin")).toBeNull();
+      // Anywhere else, the API's.
+      const other = await fetch(`${at}/api/w/x/raw/y`);
+      expect(other.status).toBe(500);
+      expect(other.headers.get("access-control-allow-origin")).toBe("*");
     } finally {
       quiet.mockRestore();
       await new Promise((resolve) => server.close(resolve));

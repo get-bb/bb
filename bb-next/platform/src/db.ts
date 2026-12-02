@@ -52,6 +52,21 @@ export const schema = `
     member_id text not null,
     removed_at integer not null
   );
+  -- Written by the deletion of the member's row itself, in its statement: whoever deletes it,
+  -- the record is there with it or neither is, and a deletion that finds no row records nothing.
+  create trigger if not exists member_removed_record after delete on "user"
+    when old.role in ('owner', 'member')
+  begin
+    insert into member_removed (member_id, removed_at)
+      values (old.id, cast((julianday('now') - 2440587.5) * 86400000 as integer));
+  end;
+  -- What names this database, made once: a removals cursor carries it, so that a cursor from
+  -- another database (a data folder started again) is not taken for one of this one's.
+  create table if not exists platform_meta (
+    name text primary key,
+    value text not null
+  );
+  insert or ignore into platform_meta (name, value) values ('database', lower(hex(randomblob(8))));
 `;
 
 export const open = (file: string) => {

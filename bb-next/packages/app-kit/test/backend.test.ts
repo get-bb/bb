@@ -4,11 +4,13 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { execFileSync } from "node:child_process";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import WebSocket from "ws";
 import { publishTimeoutMs } from "../src/backend.ts";
 import {
   AppError,
   appToken,
   defineApi,
+  followRemovals,
   mutation,
   publish,
   query,
@@ -51,6 +53,8 @@ let jwks: Server;
 let backend: Server;
 let base: string;
 let handled = 0;
+/** The platform's side of the last `/bb/members/removed` asked, and whether it was given up. */
+let removals: { given: boolean } | undefined;
 
 const token = (claims: Record<string, unknown>, key: KeyObject = privateKey) => {
   const encode = (v: unknown) => Buffer.from(JSON.stringify(v)).toString("base64url");
@@ -78,6 +82,13 @@ beforeAll(async () => {
   jwks = createServer((request, response) => {
     // Also the platform for `publish`: it takes the request and never answers.
     if (request.url === "/bb/publish") return;
+    // And for removals: nothing has been removed, and it waits.
+    if (request.url?.startsWith("/bb/members/removed")) {
+      const asked = { given: false };
+      removals = asked;
+      request.on("close", () => void (asked.given = true));
+      return;
+    }
     response.end(JSON.stringify({ keys: [{ ...publicKey.export({ format: "jwk" }), kid: "k1" }] }));
   });
   await new Promise<void>((resolve) => jwks.listen(portBase + 55, "127.0.0.1", resolve));
@@ -101,6 +112,19 @@ beforeAll(async () => {
         "/public": {
           http: (_request, response, caller, path) =>
             void response.end(JSON.stringify({ caller, path })),
+        },
+        // Each way an app's own check or socket code can fail.
+        "/sockets": {
+          http: (_request, response) => void response.end("sockets"),
+          allow: (request) => {
+            if (request.headers["x-fail"] === "throw") throw new Error("allow threw");
+            if (request.headers["x-fail"] === "reject") return Promise.reject(new Error("no"));
+            return true;
+          },
+          websocket: (socket, _caller, path) => {
+            if (path === "/throw") throw new Error("websocket threw");
+            socket.send("hello");
+          },
         },
       },
       jwksUrl: `http://127.0.0.1:${(jwks.address() as AddressInfo).port}/`,
@@ -209,4 +233,41 @@ test("may a caller subscribe to a key: verified like a call, answered 200 or 403
   expect(() =>
     serve(api, {} as never, { port: portBase + 57, app: "kit", jwksUrl: "http://127.0.0.1:1/" }),
   ).toThrow("topic thread asks about keys, so serve needs maySubscribe.thread");
+});
+
+test("stopping following removals gives up the request waiting on the platform", async () => {
+  process.env["BB_PLATFORM_URL"] = `http://127.0.0.1:${portBase + 55}`;
+  const stop = followRemovals({ onRemoved: () => undefined });
+  await vi.waitFor(() => expect(removals).toBeDefined());
+  stop();
+  await vi.waitFor(() => expect(removals!.given).toBe(true), { timeout: 2000 });
+});
+
+test("an open socket whose app check or handler fails is refused, and the backend carries on", async () => {
+  const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  try {
+    const open = (path: string, fail?: string) =>
+      new Promise<string>((resolve) => {
+        const socket = new WebSocket(
+          `${base.replace("http", "ws")}/bb/open/sockets${path}`,
+          fail === undefined ? {} : { headers: { "x-fail": fail } },
+        );
+        socket.once("message", (data) => {
+          resolve(`message ${String(data)}`);
+          socket.close();
+        });
+        socket.once("unexpected-response", (_request, response) =>
+          resolve(`refused ${response.statusCode}`),
+        );
+        socket.once("close", (code) => resolve(`closed ${code}`));
+        socket.once("error", () => resolve("error"));
+      });
+    expect(await open("/x", "throw")).toBe("refused 500");
+    expect(await open("/x", "reject")).toBe("refused 500");
+    expect(await open("/throw")).toBe("closed 1011");
+    expect(await open("/x")).toBe("message hello");
+    expect((await fetch(`${base}/bb/open/sockets`)).status).toBe(200);
+  } finally {
+    quiet.mockRestore();
+  }
 });

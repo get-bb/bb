@@ -34,13 +34,13 @@ const linkInPath = (): Link | undefined => {
 export const appInPath = (address: string) => {
   const url = new URL(address, "http://shell");
   const match = /^\/a\/([a-z0-9-]+)(\/.*)?$/.exec(url.pathname);
-  return match === null
-    ? undefined
-    : { id: match[1]!, path: `${match[2] ?? "/"}${url.search}${url.hash}` };
+  // The query and fragment as written: a bare `?` or `#` included.
+  const rest = url.href.slice(url.origin.length + url.pathname.length);
+  return match === null ? undefined : { id: match[1]!, path: `${match[2] ?? "/"}${rest}` };
 };
 
-/** Where the shell is: its path, query and fragment. */
-const here = () => location.pathname + location.search + location.hash;
+/** Where the shell is: its path, query and fragment (a bare `?` or `#` included). */
+const here = () => location.href.slice(location.origin.length);
 
 export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);

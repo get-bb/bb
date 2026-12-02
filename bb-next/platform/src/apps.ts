@@ -6,7 +6,7 @@
 import { Context, Effect, Layer } from "effect";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import { envProblem } from "./environment.ts";
+import { appIdProblem, envProblem } from "./environment.ts";
 import { checkSchema, type JsonSchema, refCycle } from "./schema.ts";
 import { Settings } from "./settings.ts";
 
@@ -223,6 +223,8 @@ const checkManifest = (
   if (typeof m["id"] !== "string" || !appId.test(m["id"])) {
     throw bad(`"id" must be lowercase letters, digits and "-".`);
   }
+  const idRefused = appIdProblem(m["id"]);
+  if (idRefused !== undefined) throw bad(idRefused);
   if (typeof m["name"] !== "string" || m["name"].trim() === "")
     throw bad(`"name" must be a name to show.`);
   let backend: Backend | undefined;
@@ -346,11 +348,14 @@ const checkCatalog = (c: Record<string, unknown>, bad: (p: string) => Bad): Cata
     if (!isObject(topic)) throw bad(`${at} must be an object.`);
     checkAccess(topic, at, permissions, bad);
     if (typeof topic["keyed"] !== "boolean") throw bad(`${at}.keyed must be true or false.`);
-    const keys = topic["keys"] ?? "any";
+    // Left out, it is "any"; given, it must be one of the three, and only on a keyed topic.
+    const keys = topic["keys"] === undefined ? "any" : topic["keys"];
     if (keys !== "any" && keys !== "own" && keys !== "ask") {
       throw bad(`${at}.keys must be "any", "own" or "ask".`);
     }
-    if (keys !== "any" && !topic["keyed"]) throw bad(`${at}.keys is only for a keyed topic.`);
+    if (topic["keys"] !== undefined && !topic["keyed"]) {
+      throw bad(`${at}.keys is only for a keyed topic.`);
+    }
     const problem = checkSchema(topic["event"], `${at}.event`, defs);
     if (problem !== undefined) throw bad(problem);
     const shapes = (topic["event"] as Record<string, unknown>)["oneOf"];
