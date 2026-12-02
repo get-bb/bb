@@ -222,6 +222,7 @@ describe("InlineVisDirective", () => {
               threadId: "thr_1",
               file: "demo.html",
               source: "project",
+              embedAssets: false,
             });
             throw new Error(
               'Invalid option: expected "workspace"|"thread-storage"',
@@ -243,6 +244,7 @@ describe("InlineVisDirective", () => {
           threadId: "thr_1",
           file: "demo.html",
           source: "project",
+          embedAssets: false,
         },
       },
     ]);
@@ -253,11 +255,13 @@ describe("InlineVisDirective", () => {
       app.messageDirectives[0]!,
       directiveProps({ file: "charts/demo file.html" }),
       {
+        experiments: ["inlineVisEmbedAssets"],
         rpc: {
           preparePreview: (input) => {
             expect(input).toEqual({
               threadId: "thr_1",
               file: "charts/demo file.html",
+              embedAssets: true,
             });
             return htmlPreview("charts/demo file.html", {
               content: "<h1>Quarterly chart</h1>",
@@ -320,6 +324,7 @@ describe("InlineVisDirective", () => {
         input: {
           threadId: "thr_1",
           file: "charts/demo file.html",
+          embedAssets: true,
         },
       },
     ]);
@@ -339,6 +344,7 @@ describe("InlineVisDirective", () => {
               threadId: "thr_1",
               file: "reports/result file.html",
               source: "thread-storage",
+              embedAssets: false,
             });
             return {
               kind: "html",
@@ -660,6 +666,7 @@ describe("InlineVisDirective", () => {
             expect(input).toEqual({
               threadId: "thr_1",
               file: "reports/notes.md",
+              embedAssets: false,
             });
             return {
               kind: "markdown",
@@ -952,6 +959,7 @@ describe("expanded page opener", () => {
           target.path === "reports/result file.html"
             ? { content: '<h1>Report</h1><img src="chart.png">', url }
             : null,
+        experiments: ["inlineVisEmbedAssets"],
         rpc: {
           inlineAssets: (input) => {
             inlineRequests.push(input);
@@ -982,6 +990,34 @@ describe("expanded page opener", () => {
     expect(srcDoc).toContain(`<base href="${url}">`);
     expect(srcDoc).toContain("<h1>Report</h1>");
     expect(slot.queryByText("Built-in preview")).toBeNull();
+  });
+
+  it("draws the file's own content without embedding while the experiment is off", async () => {
+    const url = `${window.location.origin}/api/v1/threads/thr_1/thread-storage/files/reports/result.html`;
+    const slot = renderSlot(
+      app.fileOpeners[0]!,
+      {
+        path: "reports/result.html",
+        source: {
+          kind: "thread-storage",
+          threadId: "thr_1",
+          environmentId: null,
+          projectId: null,
+        },
+        Original: () => <div>Built-in preview</div>,
+      },
+      {
+        filePreview: () => ({
+          content: '<h1>Report</h1><img src="chart.png">',
+          url,
+        }),
+      },
+    );
+
+    const srcDoc = (await findFrame(slot)).getAttribute("srcdoc") ?? "";
+    expect(srcDoc).toContain('<img src="chart.png">');
+    expect(srcDoc).toContain(`<base href="${url}">`);
+    expect(slot.rpcCalls).toEqual([]);
   });
 
   it("leaves files it cannot address to BB's preview", () => {

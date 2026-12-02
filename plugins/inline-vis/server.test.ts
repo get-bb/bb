@@ -138,6 +138,7 @@ describe("preparePreview rpc", () => {
     await expect(
       harness.callRpc("preparePreview", {
         threadId: "thr_1",
+        embedAssets: false,
         file: "notes.md",
       }),
     ).resolves.toEqual({
@@ -176,6 +177,7 @@ describe("preparePreview rpc", () => {
     await expect(
       harness.callRpc("preparePreview", {
         threadId: "thr_1",
+        embedAssets: false,
         file: "reports/summary.markdown",
         source: "thread-storage",
       }),
@@ -220,6 +222,7 @@ describe("preparePreview rpc", () => {
     await expect(
       harness.callRpc("preparePreview", {
         threadId: "thr_1",
+        embedAssets: false,
         file: "reports/status.md",
         source: "workspace",
       }),
@@ -260,6 +263,7 @@ describe("preparePreview rpc", () => {
     await expect(
       harness.callRpc("preparePreview", {
         threadId: "thr_1",
+        embedAssets: false,
         file: "reports/result.html",
         source: "thread-storage",
       }),
@@ -281,6 +285,7 @@ describe("preparePreview rpc", () => {
     await expect(
       harness.callRpc("preparePreview", {
         threadId: "thr_1",
+        embedAssets: false,
         file: "demo.html",
         extra: true,
       }),
@@ -298,6 +303,7 @@ describe("preparePreview rpc", () => {
     await expect(
       harness.callRpc("preparePreview", {
         threadId: "thr_1",
+        embedAssets: false,
         file: "demo.html",
         source: "project",
       }),
@@ -343,6 +349,7 @@ describe("preparePreview rpc", () => {
     await expect(
       harness.callRpc("preparePreview", {
         threadId: "thr_1",
+        embedAssets: false,
         file: "demo.html",
       }),
     ).rejects.toThrow(/no workspace path/);
@@ -378,6 +385,7 @@ describe("preparePreview rpc", () => {
 
     const result = await harness.callRpc("preparePreview", {
       threadId: "thr_1",
+      embedAssets: false,
       file: "charts/demo.html",
       source: "workspace",
     });
@@ -426,6 +434,7 @@ describe("preparePreview rpc", () => {
 
     const result = await harness.callRpc("preparePreview", {
       threadId: "thr_1",
+      embedAssets: false,
       file: "reports/result.html",
       source: "thread-storage",
     });
@@ -460,18 +469,21 @@ describe("preparePreview rpc", () => {
     await expect(
       harness.callRpc("preparePreview", {
         threadId: "thr_1",
+        embedAssets: false,
         file: "/tmp/x.html",
       }),
     ).rejects.toThrow(/source-relative/);
     await expect(
       harness.callRpc("preparePreview", {
         threadId: "thr_1",
+        embedAssets: false,
         file: "../etc/passwd.html",
       }),
     ).rejects.toThrow(/traversal|escape/);
     await expect(
       harness.callRpc("preparePreview", {
         threadId: "thr_1",
+        embedAssets: false,
         file: "notes.txt",
       }),
     ).rejects.toThrow(/\.html/);
@@ -495,6 +507,7 @@ describe("preparePreview rpc", () => {
     await expect(
       missingHost.harness.callRpc("preparePreview", {
         threadId: "thr_1",
+        embedAssets: false,
         file: "gone.html",
       }),
     ).resolves.toEqual({ kind: "not-found", file: "gone.html" });
@@ -512,6 +525,7 @@ describe("preparePreview rpc", () => {
     await expect(
       binaryHost.harness.callRpc("preparePreview", {
         threadId: "thr_1",
+        embedAssets: false,
         file: "bin.html",
       }),
     ).rejects.toThrow(/UTF-8/);
@@ -529,13 +543,14 @@ describe("preparePreview rpc", () => {
     await expect(
       hugeHost.harness.callRpc("preparePreview", {
         threadId: "thr_1",
+        embedAssets: false,
         file: "big.html",
       }),
     ).rejects.toThrow(/too large/);
   });
 
-  it("inlines sibling assets so the sandboxed frame needs no session to load them", async () => {
-    const { harness } = await load({
+  function pageWithSiblingImage() {
+    return load({
       threads: { get: () => threadWithEnv() },
       files: {
         read: (args) => {
@@ -558,9 +573,14 @@ describe("preparePreview rpc", () => {
         },
       },
     });
+  }
+
+  it("inlines sibling assets so the sandboxed frame needs no session to load them", async () => {
+    const { harness } = await pageWithSiblingImage();
 
     const result = await harness.callRpc("preparePreview", {
       threadId: "thr_1",
+      embedAssets: true,
       file: "demo/index.html",
     });
 
@@ -582,6 +602,22 @@ describe("preparePreview rpc", () => {
         },
       ],
     ]);
+  });
+
+  it("returns the page untouched and reads no assets while embedding is off", async () => {
+    const { harness } = await pageWithSiblingImage();
+
+    const result = await harness.callRpc("preparePreview", {
+      threadId: "thr_1",
+      embedAssets: false,
+      file: "demo/index.html",
+    });
+
+    expect(result).toMatchObject({
+      kind: "html",
+      content: '<img src="shot.png"><img src="../../outside.png">',
+    });
+    expect(harness.sdk.callsTo("files.read")).toHaveLength(1);
   });
 });
 

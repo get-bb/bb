@@ -127,6 +127,7 @@ export const inlineVisRpcContract = defineRpcContract({
           .trim()
           .pipe(z.enum(["workspace", "thread-storage"]))
           .default("workspace"),
+        embedAssets: z.boolean(),
       })
       .strict(),
     output: z.discriminatedUnion("kind", [
@@ -202,7 +203,7 @@ export default async function plugin(bb: BbPluginApi) {
         }),
       };
     },
-    async preparePreview({ threadId, file, source }) {
+    async preparePreview({ threadId, file, source, embedAssets }) {
       let rootPath: string;
       let hostId: string;
       let target: NonNullable<MarkdownProps["experimental_document"]>["target"];
@@ -286,10 +287,12 @@ export default async function plugin(bb: BbPluginApi) {
         target.kind === "thread-storage"
           ? `/api/v1/threads/${encodeURIComponent(threadId)}/thread-storage/files/${encodedFile}`
           : `/api/v1/environments/${encodeURIComponent(target.environmentId)}/files/${encodedFile}`;
-      const content = await inlineLocalAssets(result.content, {
-        file,
-        read: assetReader({ rootPath, hostId }),
-      });
+      const content = embedAssets
+        ? await inlineLocalAssets(result.content, {
+            file,
+            read: assetReader({ rootPath, hostId }),
+          })
+        : result.content;
       const sha256 = createHash("sha256").update(content, "utf8").digest("hex");
       return { kind, file, source, target, url, content, sha256 };
     },

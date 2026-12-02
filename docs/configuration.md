@@ -1219,8 +1219,8 @@ bb stores only the experiments you set; the others follow the shipped default.
 The `earlyAdopter` general setting (the Become an early adopter banner on
 Settings → Experiments, `bb settings general earlyAdopter on`) switches the
 shipped default to the early adopter default: experiments marked Early adopter
-(currently `compactExpiredCache`, `pluginUpdates`, and `serverRoutes`) turn
-on, and the rest stay off. An experiment you set yourself keeps your value
+(currently `compactExpiredCache`, `pluginUpdates`, `serverRoutes`, and
+`inlineVisEmbedAssets`) turn on, and the rest stay off. An experiment you set yourself keeps your value
 either way.
 `/system/config` and `sdk.system.config()` return the resolved values in
 `experiments`.
@@ -1265,6 +1265,13 @@ either way.
   `routes: []`, `local-network` is unavailable, and machines use only the URL
   they were installed with. It applies when each machine next opens a session
   or receives `server-routes.replace`.
+- `inlineVisEmbedAssets` (on for early adopters) makes the inline-vis plugin
+  embed the relative images, media, scripts, stylesheets and stylesheet
+  references of an HTML file it shows as `data:` URLs, up to 16 MiB per page,
+  in the message and in its expanded sidebar page. The page's sandboxed frame
+  never sends the bb connect session cookie, so without embedding those files
+  fail to load remotely. While it is off, they load from the file routes as
+  before.
 
 ## Thread Timeline Window
 
