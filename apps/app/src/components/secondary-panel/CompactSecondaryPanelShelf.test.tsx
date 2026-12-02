@@ -255,7 +255,7 @@ describe("CompactSecondaryPanelShelf", () => {
 
       flickShelfClosed(screen.getByTestId("panel-body"));
       expect(inset.style.translate).toBe("0px");
-      claimPageGesture();
+      claimPageGesture("sidebar");
       inset.style.translate = "0px";
       inset.style.transition = "translate 180ms ease-out";
       vi.advanceTimersByTime(400);
