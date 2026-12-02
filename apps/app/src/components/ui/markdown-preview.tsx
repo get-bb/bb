@@ -130,7 +130,6 @@ import {
 import {
   createMarkdownPieceCache,
   resolveMarkdownPieces,
-  resolveMarkdownPiecesUnlessHtml,
   type MarkdownPieceRenderConfig,
 } from "./markdown-incremental-pieces.js";
 import { normalizePromptBlockquoteBoundaries } from "./markdown-prompt-blockquote-boundaries.js";
@@ -2030,12 +2029,14 @@ function MarkdownPreviewComponent({
     (): MarkdownPieceRenderConfig => ({
       codeFenceRendererRegistry: codeFenceRegistry,
       components: markdownComponents,
+      htmlRenderer: allowHtml ? LazyMarkdownHtml : null,
       messageDirectiveRegistry: messageDirectiveMounts?.registry ?? null,
       rehypePlugins,
       remarkPlugins: baseRemarkPlugins,
       urlTransform: resolvedUrlTransform,
     }),
     [
+      allowHtml,
       codeFenceRegistry,
       markdownComponents,
       messageDirectiveMounts,
@@ -2044,19 +2045,9 @@ function MarkdownPreviewComponent({
       resolvedUrlTransform,
     ],
   );
-  const markdownPieces = !usesIncrementalBlocks
-    ? null
-    : mayRenderHtml
-      ? resolveMarkdownPiecesUnlessHtml(
-          markdownPieceCache,
-          markdownPieceRenderConfig,
-          body,
-        )
-      : resolveMarkdownPieces(
-          markdownPieceCache,
-          markdownPieceRenderConfig,
-          body,
-        );
+  const markdownPieces = usesIncrementalBlocks
+    ? resolveMarkdownPieces(markdownPieceCache, markdownPieceRenderConfig, body)
+    : null;
   const rendersHtml = mayRenderHtml && markdownPieces === null;
 
   const Markdown = rendersHtml ? LazyMarkdownHtml : ReactMarkdown;

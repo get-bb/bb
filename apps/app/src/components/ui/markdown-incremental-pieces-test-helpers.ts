@@ -48,6 +48,7 @@ const registry = buildMessageDirectiveRegistry(
 export const config: MarkdownPieceRenderConfig = {
   codeFenceRendererRegistry: null,
   components: {},
+  htmlRenderer: null,
   messageDirectiveRegistry: registry,
   rehypePlugins: [rehypeKatex],
   remarkPlugins: [
@@ -76,6 +77,24 @@ export function describeMarkdownChildren(
   };
 }
 
+export function wholeDocumentRemarkPlugins(
+  renderConfig: MarkdownPieceRenderConfig,
+  mounts: MountedMessageDirective[],
+): MarkdownPieceRenderConfig["remarkPlugins"] {
+  return [
+    ...renderConfig.remarkPlugins,
+    [
+      remarkMessageDirectives,
+      {
+        indexBase: 0,
+        limit: MESSAGE_DIRECTIVE_MOUNT_LIMIT,
+        mounts,
+        registry,
+      },
+    ],
+  ];
+}
+
 export function renderWholeDocument(
   body: string,
   renderConfig: MarkdownPieceRenderConfig = config,
@@ -85,18 +104,7 @@ export function renderWholeDocument(
     children: body,
     components: renderConfig.components,
     rehypePlugins: renderConfig.rehypePlugins,
-    remarkPlugins: [
-      ...renderConfig.remarkPlugins,
-      [
-        remarkMessageDirectives,
-        {
-          indexBase: 0,
-          limit: MESSAGE_DIRECTIVE_MOUNT_LIMIT,
-          mounts,
-          registry,
-        },
-      ],
-    ],
+    remarkPlugins: wholeDocumentRemarkPlugins(renderConfig, mounts),
     urlTransform: renderConfig.urlTransform,
   });
   const children = (element.props as { children?: ReactNode }).children;

@@ -1,7 +1,9 @@
 import {
   Fragment,
   cloneElement,
+  createElement,
   isValidElement,
+  type ComponentType,
   type ReactElement,
   type ReactNode,
 } from "react";
@@ -11,6 +13,7 @@ import ReactMarkdown, {
   type UrlTransform,
 } from "react-markdown";
 import type { Nodes, Root } from "mdast";
+import type rehypeSanitize from "rehype-sanitize";
 import type { Processor } from "unified";
 import { EXIT, visit } from "unist-util-visit";
 import {
@@ -44,6 +47,7 @@ type MarkdownPluginList = NonNullable<ReactMarkdownOptions["remarkPlugins"]>;
 export interface MarkdownPieceRenderConfig {
   codeFenceRendererRegistry: CodeFenceRendererRegistry | null;
   components: Components;
+  htmlRenderer: ComponentType<ReactMarkdownOptions> | null;
   messageDirectiveRegistry: MessageDirectiveRegistry | null;
   rehypePlugins: MarkdownPluginList;
   remarkPlugins: MarkdownPluginList;
@@ -56,11 +60,11 @@ interface MarkdownPieceSummary {
   hasGlobalConstructs: boolean;
   hasHtml: boolean;
   lastTopLevelType: string | null;
+  openHtmlTagNames: readonly string[];
 }
 
 interface ResolvedMarkdownPieces {
   children: readonly ReactNode[];
-  hasHtml: boolean;
   mounts: readonly MountedMessageDirective[];
 }
 
@@ -75,7 +79,6 @@ interface MarkdownPieceEntry {
 export interface MarkdownPieceCache {
   config: MarkdownPieceRenderConfig | null;
   entries: readonly MarkdownPieceEntry[];
-  htmlPrefix: string | null;
   latchedWholeDocumentPrefix: string | null;
   resolved: { body: string; result: ResolvedMarkdownPieces } | null;
 }
@@ -113,6 +116,25 @@ const MARKDOWN_HTML_RAW_CLOSE_PATTERN = /<\/(?:pre|script|style|textarea)>/iu;
 const MARKDOWN_HTML_DECLARATION_OPEN_PATTERN = /^<![A-Za-z]/u;
 const MARKDOWN_HTML_INDENT_PATTERN = /^ {0,3}/u;
 const MARKDOWN_ROOT_KEY_PATTERN = /^(.+)-(\d+)$/u;
+const MARKDOWN_HTML_COMMENT_PATTERN = /<!--[\s\S]*?(?:-->|$)/gu;
+const MARKDOWN_HTML_TAG_PATTERN =
+  /<(\/?)([A-Za-z][A-Za-z0-9-]*)(?:\s[^<>]*)?>/gu;
+const MARKDOWN_HTML_VOID_TAG_NAMES = new Set([
+  "area",
+  "base",
+  "br",
+  "col",
+  "embed",
+  "hr",
+  "img",
+  "input",
+  "link",
+  "meta",
+  "source",
+  "track",
+  "wbr",
+]);
+const MARKDOWN_HTML_PIECE_KEY = "markdown-html-0";
 const MARKDOWN_LIST_CONTINUATION_TYPES = new Set([
   "footnoteDefinition",
   "list",
@@ -133,6 +155,7 @@ const EMPTY_MARKDOWN_PIECE_SUMMARY: MarkdownPieceSummary = {
   hasGlobalConstructs: false,
   hasHtml: false,
   lastTopLevelType: null,
+  openHtmlTagNames: [],
 };
 
 export function findMarkdownPieceCandidates(body: string): readonly number[] {
@@ -285,13 +308,49 @@ function markdownTreeHasGlobalConstructs(tree: Root): boolean {
   return found;
 }
 
-function markdownTreeHasHtml(tree: Root): boolean {
-  let found = false;
-  visit(tree, "html", () => {
-    found = true;
-    return EXIT;
+function markdownTreeHtmlValues(tree: Root): readonly string[] {
+  const values: string[] = [];
+  visit(tree, "html", (node) => {
+    values.push(node.value);
   });
-  return found;
+  return values;
+}
+
+function openMarkdownHtmlTagNames(values: readonly string[]): string[] {
+  const openCounts = new Map<string, number>();
+  for (const value of values) {
+    const html = value.replace(MARKDOWN_HTML_COMMENT_PATTERN, "");
+    for (const match of html.matchAll(MARKDOWN_HTML_TAG_PATTERN)) {
+      const name = match[2]!.toLowerCase();
+      if (MARKDOWN_HTML_VOID_TAG_NAMES.has(name) || match[0].endsWith("/>")) {
+        continue;
+      }
+      const count = openCounts.get(name) ?? 0;
+      openCounts.set(
+        name,
+        match[1] === "/" ? Math.max(0, count - 1) : count + 1,
+      );
+    }
+  }
+  return [...openCounts].filter(([, count]) => count > 0).map(([name]) => name);
+}
+
+function markdownHtmlCloseOffset(
+  names: readonly string[],
+  body: string,
+  from: number,
+): number {
+  let offset = from;
+  for (const name of names) {
+    const close = new RegExp(`</${name}[\\s>]`, "giu");
+    close.lastIndex = from;
+    const match = close.exec(body);
+    if (match === null) {
+      return body.length;
+    }
+    offset = Math.max(offset, match.index);
+  }
+  return offset;
 }
 
 function endsWithIndentedMarkdownCode(tree: Root, source: string): boolean {
@@ -306,14 +365,16 @@ function endsWithIndentedMarkdownCode(tree: Root, source: string): boolean {
 function remarkMarkdownPieceSummary(target: MarkdownPieceSummaryTarget) {
   return (tree: Root): void => {
     const { source } = target;
+    const htmlValues = source.includes("<") ? markdownTreeHtmlValues(tree) : [];
     target.summary = {
       endsOpen: markdownLastDescendantChainIsOpen(tree, source),
       endsWithIndentedCode: endsWithIndentedMarkdownCode(tree, source),
       hasGlobalConstructs:
         (source.includes("]:") || source.includes("[^")) &&
         markdownTreeHasGlobalConstructs(tree),
-      hasHtml: source.includes("<") && markdownTreeHasHtml(tree),
+      hasHtml: htmlValues.length > 0,
       lastTopLevelType: tree.children[tree.children.length - 1]?.type ?? null,
+      openHtmlTagNames: openMarkdownHtmlTagNames(htmlValues),
     };
   };
 }
@@ -350,6 +411,18 @@ function remarkReuseParsedTree(
       parsedMarkdownSourceLength -= oldest.length;
     }
     return structuredClone(tree);
+  };
+}
+
+type HastRoot = Parameters<ReturnType<typeof rehypeSanitize>>[0];
+
+function rehypeMarkdownImageOffsets(sourceOffset: number) {
+  return (tree: HastRoot): void => {
+    visit(tree, "element", (node) => {
+      const offset = node.position?.start.offset;
+      if (node.tagName !== "img" || offset === undefined) return;
+      node.properties["dataMarkdownImageOffset"] = sourceOffset + offset;
+    });
   };
 }
 
@@ -446,18 +519,31 @@ function parseMarkdownPiece({
       };
     });
   });
-  if (reusesParsedTree) {
+  const mayRenderHtml = config.htmlRenderer !== null && source.includes("<");
+  if (reusesParsedTree || mayRenderHtml) {
     remarkPlugins.push([remarkReuseParsedTree, config]);
   }
-  const element = ReactMarkdown({
+  const options: ReactMarkdownOptions = {
     children: source,
     components: config.components,
     rehypePlugins: config.rehypePlugins,
     remarkPlugins,
     urlTransform: config.urlTransform,
-  });
+  };
+  const element = ReactMarkdown(options);
   const { children, tagCounts } = rekeyMarkdownRootChildren(
-    markdownRootChildren(element),
+    config.htmlRenderer !== null && summaryTarget.summary.hasHtml
+      ? [
+          createElement(config.htmlRenderer, {
+            ...options,
+            key: MARKDOWN_HTML_PIECE_KEY,
+            rehypePlugins: [
+              ...config.rehypePlugins,
+              [rehypeMarkdownImageOffsets, sourceOffset],
+            ],
+          }),
+        ]
+      : markdownRootChildren(element),
     offsets,
   );
   return {
@@ -474,7 +560,11 @@ function markdownPieceNeedsMerge(
   body: string,
   end: number,
 ): boolean {
-  if (summary.endsOpen || summary.endsWithIndentedCode) {
+  if (
+    summary.endsOpen ||
+    summary.endsWithIndentedCode ||
+    summary.openHtmlTagNames.length > 0
+  ) {
     return true;
   }
   if (
@@ -542,7 +632,23 @@ function resolveIncrementalMarkdownPieceEntries(
       markdownPieceNeedsMerge(entry.summary, body, end)
     ) {
       merges += 1;
-      endIndex = merges === 1 ? endIndex + 1 : candidates.length;
+      const { summary } = entry;
+      if (
+        !summary.endsOpen &&
+        !summary.endsWithIndentedCode &&
+        summary.openHtmlTagNames.length > 0
+      ) {
+        const close = markdownHtmlCloseOffset(
+          summary.openHtmlTagNames,
+          body,
+          end,
+        );
+        while (endIndex < candidates.length && candidates[endIndex]! <= close) {
+          endIndex += 1;
+        }
+      } else {
+        endIndex = merges === 1 ? endIndex + 1 : candidates.length;
+      }
       end = candidates[endIndex] ?? body.length;
       entry = parseMarkdownPiece({
         config,
@@ -574,9 +680,7 @@ function buildResolvedMarkdownPieces(
 ): ResolvedMarkdownPieces {
   const children: ReactNode[] = [];
   const mounts: MountedMessageDirective[] = [];
-  let hasHtml = false;
   for (const entry of entries) {
-    hasHtml ||= entry.summary.hasHtml;
     if (entry.children.length > 0) {
       if (children.length > 0) {
         children.push("\n");
@@ -587,7 +691,6 @@ function buildResolvedMarkdownPieces(
   }
   return {
     children,
-    hasHtml,
     mounts: mounts.length === 0 ? EMPTY_MOUNTED_MESSAGE_DIRECTIVES : mounts,
   };
 }
@@ -596,7 +699,6 @@ export function createMarkdownPieceCache(): MarkdownPieceCache {
   return {
     config: null,
     entries: [],
-    htmlPrefix: null,
     latchedWholeDocumentPrefix: null,
     resolved: null,
   };
@@ -610,7 +712,6 @@ export function resolveMarkdownPieces(
   if (cache.config !== config) {
     cache.config = config;
     cache.entries = [];
-    cache.htmlPrefix = null;
     cache.latchedWholeDocumentPrefix = null;
     cache.resolved = null;
   }
@@ -647,25 +748,4 @@ export function resolveMarkdownPieces(
   cache.entries = entries;
   cache.resolved = { body, result };
   return result;
-}
-
-export function resolveMarkdownPiecesUnlessHtml(
-  cache: MarkdownPieceCache,
-  config: MarkdownPieceRenderConfig,
-  body: string,
-): ResolvedMarkdownPieces | null {
-  if (
-    cache.config === config &&
-    cache.htmlPrefix !== null &&
-    body.startsWith(cache.htmlPrefix)
-  ) {
-    return null;
-  }
-  const resolved = resolveMarkdownPieces(cache, config, body);
-  if (!resolved.hasHtml) {
-    cache.htmlPrefix = null;
-    return resolved;
-  }
-  cache.htmlPrefix = body;
-  return null;
 }

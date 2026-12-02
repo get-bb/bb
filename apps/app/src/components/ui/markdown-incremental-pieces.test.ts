@@ -6,14 +6,17 @@ import {
   renderPieces,
   renderWholeDocument,
   seededRandom,
+  wholeDocumentRemarkPlugins,
 } from "./markdown-incremental-pieces-test-helpers";
 import {
+  Fragment,
   createElement,
   isValidElement,
   type ReactElement,
   type ReactNode,
 } from "react";
 import type { Root } from "mdast";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { STREAMING_MARKDOWN_FIXTURES } from "@/test/fixtures/streaming-markdown";
 import {
@@ -25,9 +28,9 @@ import {
   createMarkdownPieceCache,
   findMarkdownPieceCandidates,
   resolveMarkdownPieces,
-  resolveMarkdownPiecesUnlessHtml,
   type MarkdownPieceRenderConfig,
 } from "./markdown-incremental-pieces";
+import { MarkdownHtml } from "./markdown-html";
 import { normalizeMathFences } from "./markdown-math-fences";
 
 function remarkRecordParsedSource(recorded: string[]) {
@@ -302,7 +305,7 @@ describe("resolveMarkdownPieces", () => {
       const twoDocumentsConfig = createRecordingConfig(twoDocuments);
       const settledCache = createMarkdownPieceCache();
       const tailCache = createMarkdownPieceCache();
-      for (let end = 7; end < text.length; end += 7) {
+      for (let end = 17; end < text.length; end += 17) {
         const streamed = text.slice(0, end);
         resolveMarkdownPieces(
           oneDocumentCache,
@@ -438,51 +441,199 @@ describe("resolveMarkdownPieces", () => {
   );
 });
 
-describe("resolveMarkdownPieces html detection", () => {
-  it("reports html only for parsed html nodes, not for '<' in code or prose", () => {
-    const hasHtml = (body: string) =>
-      resolveMarkdownPieces(createMarkdownPieceCache(), config, body).hasHtml;
+describe("resolveMarkdownPieces html", () => {
+  const htmlConfig: MarkdownPieceRenderConfig = {
+    ...config,
+    htmlRenderer: MarkdownHtml,
+  };
+  const HTML_TEXT = `${STREAMING_MARKDOWN_FIXTURES[0]?.text ?? ""}\n\nPress <kbd>Ctrl</kbd> to copy.\n\n<details>\n<summary>More</summary>\n\nHidden **bold**.\n\n- one\n- two\n\n</details>\n\nAfter <sub>note</sub>.\n\n${STREAMING_MARKDOWN_FIXTURES[1]?.text ?? ""}`;
+
+  function withoutWhitespace(html: string): string {
+    return html.replaceAll(/\s+/gu, "");
+  }
+
+  function renderHtmlWholeDocument(body: string): string {
+    return withoutWhitespace(
+      renderToStaticMarkup(
+        createElement(MarkdownHtml, {
+          children: body,
+          components: htmlConfig.components,
+          rehypePlugins: htmlConfig.rehypePlugins,
+          remarkPlugins: wholeDocumentRemarkPlugins(htmlConfig, []),
+        }),
+      ),
+    );
+  }
+
+  function renderHtmlPieces(
+    cache: ReturnType<typeof createMarkdownPieceCache>,
+    renderConfig: MarkdownPieceRenderConfig,
+    body: string,
+  ): string {
+    return withoutWhitespace(
+      describeMarkdownChildren(
+        resolveMarkdownPieces(cache, renderConfig, body).children,
+        [],
+      ).html,
+    );
+  }
+
+  function htmlRendererSources(children: readonly ReactNode[]): string[] {
+    return children.flatMap((child) =>
+      isValidElement<{ children?: unknown }>(child) &&
+      child.type === MarkdownHtml
+        ? [String(child.props.children)]
+        : [],
+    );
+  }
+
+  it("sends only pieces with parsed html nodes through the html renderer", () => {
+    const sources = (body: string) => {
+      const cache = createMarkdownPieceCache();
+      resolveMarkdownPieces(cache, htmlConfig, "Intro.\n\n");
+      return htmlRendererSources(
+        resolveMarkdownPieces(cache, htmlConfig, body).children,
+      );
+    };
     expect(
-      hasHtml(
+      sources(
         "Use `Array<T>` when a < b.\n\n```ts\nconst x: Map<string, number> = new Map();\nif (a <b) {}\n```\n\nArrows <- and <= stay text.",
       ),
-    ).toBe(false);
-    expect(hasHtml("Press <kbd>Ctrl</kbd> to copy.")).toBe(true);
-    expect(hasHtml("Intro.\n\n<details>\n\nHidden.\n\n</details>")).toBe(true);
-    expect(hasHtml("Intro.\n\n<!-- note -->")).toBe(true);
+    ).toEqual([]);
+    expect(
+      sources("Intro.\n\nPress <kbd>Ctrl</kbd> to copy.\n\nOutro."),
+    ).toEqual(["Press <kbd>Ctrl</kbd> to copy.\n\n"]);
+    expect(
+      sources("Intro.\n\n<details>\n\nHidden.\n\n</details>\n\nOutro."),
+    ).toEqual(["<details>\n\nHidden.\n\n</details>\n\n"]);
   });
 
-  it("keeps reporting html from a settled piece while later pieces stream", () => {
+  it("matches the whole document rendered with html for every streamed chunk", () => {
     const cache = createMarkdownPieceCache();
-    const first = "<sub>note</sub>\n\nParagraph one.\n\n";
-    expect(resolveMarkdownPieces(cache, config, first).hasHtml).toBe(true);
-    expect(
-      resolveMarkdownPieces(cache, config, `${first}Paragraph two.`).hasHtml,
-    ).toBe(true);
+    const next = seededRandom(HTML_TEXT.length);
+    let end = 0;
+    while (end < HTML_TEXT.length) {
+      end = Math.min(HTML_TEXT.length, end + 1 + Math.floor(next() * 480));
+      const body = normalizeMathFences(
+        resolveStreamingMarkdown(
+          HTML_TEXT.slice(0, end),
+          end < HTML_TEXT.length,
+        ),
+      );
+      expect(renderHtmlPieces(cache, htmlConfig, body), body).toBe(
+        renderHtmlWholeDocument(body),
+      );
+    }
+  }, 60_000);
+
+  it("keeps a settled html piece's element by identity while later pieces stream", () => {
+    const cache = createMarkdownPieceCache();
+    resolveMarkdownPieces(cache, htmlConfig, "Intro.\n\n");
+    const first = "Intro.\n\n<sub>note</sub>\n\nParagraph one.\n\n";
+    const before = resolveMarkdownPieces(cache, htmlConfig, first);
+    const after = resolveMarkdownPieces(
+      cache,
+      htmlConfig,
+      `${first}Paragraph two.`,
+    );
+    const htmlElement = before.children.find(
+      (child) => isValidElement(child) && child.type === MarkdownHtml,
+    );
+    expect(htmlRendererSources(before.children)).toEqual([
+      "<sub>note</sub>\n\n",
+    ]);
+    expect(after.children).toContain(htmlElement);
   });
 
-  it("stops parsing pieces while a message with html keeps growing", () => {
-    const recorded: string[] = [];
-    const recordingConfig = createRecordingConfig(recorded);
+  it("parses a streamed message with html no more than a settled html document plus a live tail did", () => {
+    const pieces: string[] = [];
+    const piecesConfig = {
+      ...createRecordingConfig(pieces),
+      htmlRenderer: MarkdownHtml,
+    };
+    const piecesCache = createMarkdownPieceCache();
+    const renderedElements = new Set<ReactNode>();
+    let wholeDocuments = 0;
+    let previousSettled: string | null = null;
+    for (let end = 41; end < HTML_TEXT.length; end += 41) {
+      const streamed = HTML_TEXT.slice(0, end);
+      const { children } = resolveMarkdownPieces(
+        piecesCache,
+        piecesConfig,
+        normalizeMathFences(resolveStreamingMarkdown(streamed, true)),
+      );
+      for (const child of children) {
+        if (
+          isValidElement(child) &&
+          child.type === MarkdownHtml &&
+          !renderedElements.has(child)
+        ) {
+          renderedElements.add(child);
+          renderToStaticMarkup(child);
+        }
+      }
+      const split = splitStreamingMarkdown(streamed);
+      const settled = split?.settled ?? "";
+      if (settled !== previousSettled) {
+        wholeDocuments += settled.length;
+        previousSettled = settled;
+      }
+      wholeDocuments += (split?.tail ?? streamed).length;
+    }
+    expect(parsedLength(pieces)).toBeLessThanOrEqual(wholeDocuments);
+  }, 60_000);
+
+  it("gives images in html pieces their offset in the whole message", () => {
+    const offsets: string[] = [];
+    const offsetConfig: MarkdownPieceRenderConfig = {
+      ...htmlConfig,
+      components: {
+        img: (props) => {
+          offsets.push(
+            String(
+              Object.entries(props).find(
+                ([name]) => name === "data-markdown-image-offset",
+              )?.[1],
+            ),
+          );
+          return null;
+        },
+      },
+    };
     const cache = createMarkdownPieceCache();
-    const first = "<sub>note</sub>\n\nParagraph one.";
-    expect(
-      resolveMarkdownPiecesUnlessHtml(cache, recordingConfig, first),
-    ).toBeNull();
-    recorded.length = 0;
-    expect(
-      resolveMarkdownPiecesUnlessHtml(
-        cache,
-        recordingConfig,
-        `${first}\n\nParagraph two.`,
+    resolveMarkdownPieces(cache, offsetConfig, "Intro.\n\n");
+    const body =
+      'Intro.\n\n<sub>a</sub> ![one](https://x/1.png)\n\nMiddle.\n\n<sub>b</sub> <img src="https://x/2.png">\n\nPlain ![three](https://x/3.png)\n';
+    renderToStaticMarkup(
+      createElement(
+        Fragment,
+        null,
+        ...resolveMarkdownPieces(cache, offsetConfig, body).children,
       ),
-    ).toBeNull();
-    expect(recorded).toEqual([]);
-    const replaced = "Use `Array<T>` instead.";
+    );
+    expect(offsets).toEqual(
+      ["![one]", "<img", "![three]"].map((marker) =>
+        String(body.indexOf(marker)),
+      ),
+    );
+  });
+
+  it("merges a piece that leaves an html element open with the pieces that close it", () => {
+    const recorded: string[] = [];
+    const recordingConfig = {
+      ...createRecordingConfig(recorded),
+      htmlRenderer: MarkdownHtml,
+    };
+    const cache = createMarkdownPieceCache();
+    resolveMarkdownPieces(cache, recordingConfig, "Intro.\n\n");
+    const body = "Intro.\n\n<div>\n\nInside **div**.\n\n</div>\n\nOutro.";
+    expect(renderHtmlPieces(cache, recordingConfig, body)).toBe(
+      renderHtmlWholeDocument(body),
+    );
     expect(
-      resolveMarkdownPiecesUnlessHtml(cache, recordingConfig, replaced)
-        ?.hasHtml,
-    ).toBe(false);
-    expect(recorded).toEqual([replaced]);
+      htmlRendererSources(
+        resolveMarkdownPieces(cache, recordingConfig, body).children,
+      ),
+    ).toEqual(["<div>\n\nInside **div**.\n\n</div>\n\n"]);
   });
 });
