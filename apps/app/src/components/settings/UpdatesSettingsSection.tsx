@@ -1793,6 +1793,7 @@ function BulkUpdateProgress({ remainingJobs }: { remainingJobs: number }) {
 
 interface ProviderCliUpdatesSectionProps extends ProviderCliJobState {
   machines: readonly UpdateInventoryMachine[];
+  machinesLoading: boolean;
   now: number;
   localDaemonHostId: string | null;
   serverHostId: string | null;
@@ -1805,6 +1806,7 @@ interface ProviderCliUpdatesSectionProps extends ProviderCliJobState {
 
 export function ProviderCliUpdatesSection({
   machines,
+  machinesLoading,
   now,
   localDaemonHostId,
   serverHostId,
@@ -1884,8 +1886,13 @@ export function ProviderCliUpdatesSection({
       <div aria-hidden data-updates-actions-slot="" className="min-h-7" />
     );
 
-  if (quiet.length > 0 && !footerShown) setFooterShown(true);
-  const summary = quietFleetSummary(quiet);
+  const awaitingMachines = machinesLoading && machines.length === 0;
+  if ((quiet.length > 0 || awaitingMachines) && !footerShown) {
+    setFooterShown(true);
+  }
+  const summary = awaitingMachines
+    ? { message: "Checking for updates…", checking: true }
+    : quietFleetSummary(quiet);
   return (
     <div data-updates-domain="provider-clis" className="space-y-2">
       <SettingsSection
@@ -1894,7 +1901,7 @@ export function ProviderCliUpdatesSection({
         bodyClassName="overflow-hidden p-0"
         title="Provider CLIs"
       >
-        {machines.length === 0 ? (
+        {machines.length === 0 && !awaitingMachines ? (
           <ResourceListState state="empty" message="No machines available." />
         ) : listed.length === 0 ? (
           <div
@@ -2487,6 +2494,7 @@ export function UpdatesSettingsSection() {
 
       <ProviderCliUpdatesSection
         machines={inventory.machines}
+        machinesLoading={inventory.isLoading}
         now={now}
         localDaemonHostId={localDaemonHostId}
         serverHostId={serverPrimaryHostId}

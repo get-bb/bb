@@ -251,6 +251,7 @@ function StoryProviderClis({
   return (
     <ProviderCliUpdatesSection
       machines={machines}
+      machinesLoading={false}
       now={STORY_NOW}
       localDaemonHostId={localDaemonHostId}
       serverHostId={serverHostId}

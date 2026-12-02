@@ -290,6 +290,7 @@ export function SettingsUpdatesStory() {
       </BbUpdatesCard>
       <ProviderCliUpdatesSection
         machines={[settingsUpdateMachine]}
+        machinesLoading={false}
         now={0}
         localDaemonHostId={null}
         serverHostId={null}
