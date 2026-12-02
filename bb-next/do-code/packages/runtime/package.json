@@ -14,7 +14,7 @@
   },
   "scripts": {
     "check": "tsrs --noEmit",
-    "test": "vitest run && vitest run --config vitest.workers.config.ts"
+    "test": "vitest run"
   },
   "dependencies": {
     "@earendil-works/pi-durable": "catalog:backend",

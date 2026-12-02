@@ -12,7 +12,7 @@
   },
   "scripts": {
     "check": "tsrs --noEmit",
-    "test": "vitest run && vitest run --config vitest.workers.config.ts"
+    "test": "vitest run"
   },
   "dependencies": {
     "@do-code/plugin": "workspace:*",

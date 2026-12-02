@@ -11,7 +11,6 @@ import { nodeBuiltinPlugins } from "@do-code/builtin-plugins/node"
 import { DataDirectoryLocked, lockDataDirectory } from "@do-code/runtime/node/lock"
 import { CONNECT_PATH, previewAddress, previewIdOf, VIA_PREVIEW_HEADER } from "@do-code/server"
 import { createNodeDeployment } from "@do-code/server/node"
-import { injectHtmlRenderBootstrap as decoratePage } from "@do-code/shared/htmlRender"
 import { WebSocketServer } from "ws"
 import { sayClientAddress, trustedProxies, unshared } from "./behind-proxy.ts"
 import { enterRehearsal, refused } from "./rehearsal.ts"
@@ -78,8 +77,8 @@ const deployment = createNodeDeployment({
   env: process.env,
   plugins: nodeBuiltinPlugins,
   daemon,
-  // A page under its link is framed by this web app: it is served with the app's bootstrap in.
-  decoratePage,
+  // The web app's bootstrap (packages/shared) is not carried: a page under its link is served as
+  // its agent or plugin wrote it.
 })
 
 /** Paths that are never a page of the app. */
