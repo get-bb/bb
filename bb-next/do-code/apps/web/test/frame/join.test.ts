@@ -6,7 +6,7 @@
 // no request to an old address, no read of browser storage. `pnpm --filter @do-code/web
 // test:frame` (it builds the app first); screenshots with BB_NEXT_WEB_SHOTS=1 (Chromium) to
 // /tmp/bbn-join-*.png.
-import type { Browser, BrowserContext, ConsoleMessage, Frame, Page } from "playwright-core";
+import type { Browser, BrowserContext, ConsoleMessage, Frame, Locator, Page } from "playwright-core";
 import { afterAll, describe, expect, test } from "vite-plus/test";
 
 import { backendPid, doCodeApp } from "../../../../../apps/do-code/test/backend.ts";
@@ -74,6 +74,19 @@ const shown = async (one: Someone, text: string) =>
 /** Waits until the page shows this text exactly `times` times. */
 const showsTimes = async (one: Someone, text: string, times: number, timeout = 30_000) => {
   await expect.poll(() => shown(one, text).catch(() => -1), { timeout }).toBe(times);
+};
+/**
+ * Press a button until what it does shows. A press on a button the page is swapping (Send for
+ * Stop as a reply begins) can land on nothing, however long one waits first; pressed again, it
+ * lands.
+ */
+const pressUntil = async (button: Locator, done: Locator) => {
+  for (let tries = 0; tries < 10; tries++) {
+    if (await done.isVisible()) return;
+    await button.click({ timeout: 10_000 }).catch(() => {});
+    if (await done.waitFor({ timeout: 10_000 }).then(() => true, () => false)) return;
+  }
+  await done.waitFor();
 };
 const composer = (one: Someone) => app(one).getByRole("textbox").first();
 const send = async (one: Someone, text: string) => {
@@ -183,7 +196,8 @@ for (const engine of engines) {
       await ada.page.getByLabel("Email").fill("ada@example.com");
       await ada.page.getByLabel("Password").fill("correct horse");
       await ada.page.getByRole("button", { name: "Create account" }).click();
-      await rail(ada.page, "Members").click();
+      // Members is in bb next's Settings.
+      await rail(ada.page, "Settings").click();
       await ada.page.getByRole("button", { name: "Create an invitation link" }).click();
       const link = await ada.page.getByLabel("Invitation link").inputValue();
       await bea.page.goto(link);
@@ -192,7 +206,8 @@ for (const engine of engines) {
       await bea.page.getByLabel("Email").fill("bea@example.com");
       await bea.page.getByLabel("Password").fill("correct horse");
       await bea.page.getByRole("button", { name: "Create account" }).click();
-      await bea.page.getByText("Bea (member)").waitFor();
+      // The account's entry in the rail is named for who is signed in.
+      await bea.page.getByRole("button", { name: "Bea (member)", exact: true }).waitFor();
       // What the shell said before Do Code was opened is the shell's.
       ada.errors.length = 0;
       bea.errors.length = 0;
@@ -266,13 +281,23 @@ for (const engine of engines) {
         await ada.page.setViewportSize({ width: 390, height: 844 });
         await ada.page.waitForTimeout(800);
         await shot(ada, "4-phone-thread");
+        // Do Code's drawer, over the thread; the shell's row of entries stays at the foot.
+        await app(ada).getByRole("button", { name: "Toggle main sidebar" }).first().click();
+        await app(ada).locator("[data-sidebar-person]").waitFor();
+        await ada.page.mouse.move(200, 400);
+        await shot(ada, "9-phone-drawer");
+        // Back to the wide screen, from the thread's address.
+        await quiet(ada);
         await ada.page.setViewportSize({ width: 1440, height: 900 });
-        await ada.page.waitForTimeout(500);
+        await ada.page.goto(threadAddress);
+        await app(ada).getByText("Ran 1 command").waitFor({ timeout: 30_000 });
+        await idle(ada);
       }
     });
 
     test("the backend goes away in the middle of a reply: both say so, then the reply is finished once", async () => {
-      const text = `Please repeat this, slowly. ${"Every word of it comes back. ".repeat(80)}The end.`;
+      // Long enough (about 15 s of reply) that it is still being written when the backend stops.
+      const text = `Please repeat this, slowly. ${"Every word of it comes back. ".repeat(600)}The end.`;
       await send(ada, text);
       await showsTimes(ada, "You said: Please repeat this, slowly.", 1);
       await showsTimes(bea, "You said: Please repeat this, slowly.", 1);
@@ -283,6 +308,9 @@ for (const engine of engines) {
       try {
         await app(ada).getByText("Do Code is reconnecting").waitFor({ timeout: 20_000 });
         await app(bea).getByText("Do Code is reconnecting").waitFor({ timeout: 20_000 });
+        // The platform is there: the shell's own words over the frame ("Opening", "Cannot reach
+        // the workspace") are not shown with the app's.
+        for (const one of [ada, bea]) expect(await one.page.locator(".frame-state").count()).toBe(0);
         await shot(ada, "6-reconnecting");
       } finally {
         process.kill(pid, "SIGKILL");
@@ -341,27 +369,28 @@ for (const engine of engines) {
     });
 
     test("a second message while the first is answered is taken, once; stop stops", async () => {
-      await send(ada, `Say it back. ${"Word after word comes back. ".repeat(60)}`);
+      // Long enough (about ten seconds of reply) that the second message comes while it is written.
+      await send(ada, `Say it back. ${"Word after word comes back. ".repeat(400)}`);
       await showsTimes(ada, "You said: Say it back.", 1);
       await send(ada, "And one more thing");
       await showsTimes(ada, "You said: And one more thing", 1, 60_000);
       await idle(ada, 60_000);
-      await send(ada, `Say it again. ${"Word after word comes back. ".repeat(400)}`);
+      // Long enough (about half a minute of reply) to be stopped in the middle.
+      await send(ada, `Say it again. ${"Word after word comes back. ".repeat(1200)}`);
       await showsTimes(ada, "You said: Say it again.", 1);
-      // In the middle of the reply, with the composer settled (a press on a button that is being
-      // swapped lands on nothing).
-      await ada.page.waitForTimeout(500);
-      await app(ada).getByRole("button", { name: "Stop generation" }).click();
       // The run is interrupted: the composer offers to resume it. (Its "Run interrupted" line is
       // at the foot of the timeline, which WebKit may leave scrolled above it.)
-      await app(ada).getByRole("button", { name: "Resume thread" }).waitFor({ timeout: 30_000 });
+      await pressUntil(
+        app(ada).getByRole("button", { name: "Stop generation" }),
+        app(ada).getByRole("button", { name: "Resume thread" }),
+      );
       await idle(ada);
     });
 
     test("Ada, the workspace's owner, stops a run in Bea's thread, which she may only read", async () => {
       await app(bea).getByTestId("sidebar-new-thread").click();
       await app(bea).getByText("What should we work on?").waitFor();
-      await send(bea, `Bea asks. ${"Word after word comes back. ".repeat(400)}`);
+      await send(bea, `Bea asks. ${"Word after word comes back. ".repeat(1200)}`);
       await expect
         .poll(() => new URL(bea.page.url()).pathname, { timeout: 30_000 })
         .toMatch(/^\/a\/do-code\/[0-9a-f-]{36}$/);
@@ -371,9 +400,11 @@ for (const engine of engines) {
       await app(ada).locator("[data-people-read-only]").waitFor({ timeout: 30_000 });
       await app(ada).locator("[data-people-stop]").waitFor({ timeout: 30_000 });
       await shot(ada, "8-owner-stop");
-      await app(ada).locator("[data-people-stop]").click();
       // Stopped, with what was waiting held: Bea is offered to resume it.
-      await app(bea).getByRole("button", { name: "Resume thread" }).waitFor({ timeout: 30_000 });
+      await pressUntil(
+        app(ada).locator("[data-people-stop]"),
+        app(bea).getByRole("button", { name: "Resume thread" }),
+      );
       await app(ada).locator("[data-people-stop]").waitFor({ state: "detached" });
       await idle(bea);
     });

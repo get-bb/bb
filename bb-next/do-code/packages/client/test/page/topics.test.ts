@@ -3,7 +3,7 @@
 // wherever it fell around the read; a `reread`, a gap or a new generation reads again; a read the
 // backend cannot answer yet (`Unavailable`) is made again quietly; and a busy thread that goes
 // quiet is taken to be away, without asking.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ThreadEvent, ThreadState } from "@do-code/protocol";
 import { CallError, Unreached } from "../../src/page/calls.ts";
 import type { PageHost, TopicHandlers } from "../../src/page/host.ts";
@@ -191,40 +191,50 @@ describe("a thread followed on its topic", () => {
   });
 
   it("takes the backend to be away when a thread at work goes quiet, without asking, and hears it back", async () => {
-    const thread = backend();
-    let unreached = 0;
-    const followed = await threadEventsByTopic(thread.host, {
-      quietMs: 40,
-      unreachable: () => void unreached++,
-    })(thread.viewer, THREAD, new AbortController().signal);
-    if ("status" in followed) throw new Error("refused");
-    const events = followed[Symbol.asyncIterator]();
-    thread.happen({ type: "busy", busy: true });
-    expect(kinds(await drain(events, 2))).toEqual(["snapshot busy=false", "busy true"]);
-    // At work, and saying it is alive: nothing is said.
-    const reads0 = thread.reads.length;
-    for (let beat = 0; beat < 6; beat++) {
-      thread.say("alive");
-      await new Promise((resolve) => setTimeout(resolve, 20));
+    // On the page's own times (alive each second, away after 3.5 s), on a clock of the test's.
+    vi.useFakeTimers();
+    try {
+      const thread = backend();
+      let unreached = 0;
+      const followed = await threadEventsByTopic(thread.host, {
+        unreachable: () => void unreached++,
+      })(thread.viewer, THREAD, new AbortController().signal);
+      if ("status" in followed) throw new Error("refused");
+      const events = followed[Symbol.asyncIterator]();
+      thread.happen({ type: "busy", busy: true });
+      expect(kinds(await drain(events, 2))).toEqual(["snapshot busy=false", "busy true"]);
+      // At work for a minute, and saying it is alive each second: nothing is said.
+      const reads0 = thread.reads.length;
+      for (let beat = 0; beat < 60; beat++) {
+        await vi.advanceTimersByTimeAsync(1_000);
+        thread.say("alive");
+      }
+      // Not an item: nothing read again, nothing handed out.
+      expect(unreached).toBe(0);
+      expect(thread.reads).toHaveLength(reads0);
+      // Quiet: away once 3.5 s have passed, said once however long it lasts, with nothing asked
+      // of the backend.
+      thread.away(true);
+      const reads = thread.reads.length;
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(unreached).toBe(0);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(unreached).toBe(1);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(unreached).toBe(1);
+      expect(thread.reads).toHaveLength(reads);
+      // Started again, of a new generation, the backend says to read: the follow carries on
+      // from a fresh read.
+      thread.away(false);
+      thread.restart();
+      const back = thread.happen({ type: "busy", busy: false }, false);
+      thread.say("reread", back);
+      expect(kinds(await drain(events, 1))).toEqual(["snapshot busy=false"]);
+      expect(thread.subscribed()).toBe(true);
+      await events.return?.();
+    } finally {
+      vi.useRealTimers();
     }
-    // Not an item: nothing read again, nothing handed out.
-    expect(unreached).toBe(0);
-    expect(thread.reads).toHaveLength(reads0);
-    // Quiet: away, said once, with nothing asked of the backend.
-    thread.away(true);
-    const reads = thread.reads.length;
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    expect(unreached).toBe(1);
-    expect(thread.reads).toHaveLength(reads);
-    // Started again, of a new generation, the backend says to read: the follow carries on from
-    // a fresh read.
-    thread.away(false);
-    thread.restart();
-    const back = thread.happen({ type: "busy", busy: false }, false);
-    thread.say("reread", back);
-    expect(kinds(await drain(events, 1))).toEqual(["snapshot busy=false"]);
-    expect(thread.subscribed()).toBe(true);
-    await events.return?.();
   });
 });
 
