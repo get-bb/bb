@@ -1,0 +1,110 @@
+{
+  "name": "test.bb.door",
+  "permissions": {
+    "read": {
+      "title": "Use the door",
+      "grantedTo": "member"
+    }
+  },
+  "operations": {
+    "links": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "picture": {
+            "type": "string"
+          },
+          "page": {
+            "type": "string"
+          },
+          "script": {
+            "type": "string"
+          },
+          "echo": {
+            "type": "string"
+          },
+          "untyped": {
+            "type": "string"
+          },
+          "unsigned": {
+            "type": "string"
+          },
+          "publicUrl": {
+            "type": "string"
+          },
+          "openUrl": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "picture",
+          "page",
+          "script",
+          "echo",
+          "untyped",
+          "unsigned",
+          "publicUrl",
+          "openUrl"
+        ]
+      },
+      "errors": []
+    },
+    "oauth.start": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          }
+        },
+        "required": ["provider"]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": ["url"]
+      },
+      "errors": []
+    },
+    "oauth.status": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "connected": {
+            "type": "boolean"
+          },
+          "cookieSeen": {
+            "type": "boolean"
+          }
+        },
+        "required": ["connected", "cookieSeen"]
+      },
+      "errors": []
+    }
+  },
+  "topics": {},
+  "raw": []
+}

@@ -27,6 +27,9 @@ export const helloApi = defineApi({
 export type HelloApi = typeof helloApi;
 ```
 
+An operation that takes long text may declare a larger input than the 256 KB every call has, up
+to 2 MB: `mutation({ ..., maxInputBytes: 1024 * 1024 })`. `serve` reads that much too.
+
 Topics and raw routes are declared beside operations:
 
 ```ts
@@ -73,11 +76,66 @@ serve(helloApi, handlers, {
 });
 ```
 
+As it loads, app-kit takes `BB_APP_TOKEN` out of `process.env`, so that no process the backend
+starts (an agent's shell, say) inherits it; `publish` uses it, and `appToken()` gives it to a
+backend that calls the platform itself.
+
 It listens on `PORT` (127.0.0.1), answers `GET /bb/health`, and verifies the caller token of
 every call before the handler runs (signed by a key from `BB_JWKS_URL`, not expired, `aud` is
 `BB_APP`, `op` is this operation); anything else is answered `401`. Handlers get a typed input
 and the caller (`id`, `name`, `email`, `role`, `workspace`, `app`, `via`). A raw route is verified the same way, with `op` `raw:<prefix>`. A thrown `AppError`
 whose name the operation declares is answered `422`; anything else `500`.
+
+Open routes (page 3, "Open routes") are for callers that are not a member: a computer's daemon,
+a picture in an `<img>` by a link the app signed, the return from another site's sign-in. The
+manifest declares them (`"backend": { "open": ["/computers"] }`), and `serve` takes their
+handlers. Nothing is verified, and the handler's `caller` is always `null`: whatever it trusts, it
+checks itself.
+
+```ts
+serve(api, handlers, {
+  open: {
+    "/computers": {
+      http: (request, response, caller, path) => response.end("..."), // caller: null
+      allow: (request) => request.headers.authorization === `Bearer ${token}`, // else 401
+      websocket: (socket, caller, path, request) => socket.send("hello"),
+    },
+  },
+});
+```
+
+The backend's public base for them is `BB_OPEN_URL` (`<BB_PUBLIC_URL>/open/<app-id>`).
+
+A keyed topic may say who may subscribe to which key: `keys: "own"` (only the member's own id,
+checked by the platform) or `keys: "ask"` (the backend is asked each time). `serve` answers the
+asking, and `revoke` ends a member's subscription to a key at once:
+
+```ts
+topics: { thread: topic({ permission: "read", keyed: true, keys: "ask", events }) },
+
+serve(api, handlers, {
+  maySubscribe: { thread: (key, caller) => mayRead(caller.id, key) },
+});
+await revoke(api, "thread", "th_123", { member: "mem_9", message: "This thread is private now." });
+await publish(api, "thread", "th_123", event); // mem_9 does not hear it
+```
+
+The frame hears an ended subscription as `onRefused`, and the rest carry on.
+
+The members, for a backend: the list, and the removals, followed from a cursor the backend keeps,
+so that one made while it was down still reaches it:
+
+```ts
+import { followRemovals, members } from "@bb-next/app-kit";
+const everyone = await members(); // [{ id, name, email, role }]
+followRemovals({
+  after: savedCursor, // "0" the first time
+  onRemoved: async (removed, cursor) => {
+    for (const { id } of removed) await endWhatWasTheirs(id);
+    await saveCursor(cursor); // if this throws, the same removals come again
+  },
+});
+```
 
 ## Call it (frontend in a frame)
 
@@ -93,6 +151,7 @@ try {
   if (error instanceof BbError) console.log(error.name, error.message); // "Forbidden", ...
 }
 bb.navigate("/sandbox"); // the shell's address follows
+bb.navigate("/thread/th_1?tab=files#m_9"); // a query and a fragment are kept too
 bb.onNavigate((path) => show(path)); // back and forward
 bb.setTitle("Hello");
 ```

@@ -24,12 +24,19 @@ export interface Operation<I = unknown, O = unknown, E extends string = string> 
   readonly input: Schema<I>;
   readonly output: Schema<O>;
   readonly errors: ReadonlyArray<E>;
+  /** The largest input it takes, in bytes, if not the platform's 256 KB (at most 2 MB). */
+  readonly maxInputBytes?: number;
 }
 
 export interface Topic<Ev = unknown> {
   readonly visibility: Visibility;
   readonly permission: string;
   readonly keyed: boolean;
+  /**
+   * Which keys a member may subscribe to: any (the default), only their own member id (`own`),
+   * or whichever the backend says when asked (`ask`, answered by `serve`'s `maySubscribe`).
+   */
+  readonly keys?: "any" | "own" | "ask";
   /** The event shapes, by their `type`. */
   readonly events: Record<string, Schema<object>>;
   /** Only carries the type of an event. */
@@ -73,6 +80,7 @@ interface OperationOptions<I, O, E extends string> {
   readonly output: Schema<O>;
   readonly visibility?: Visibility;
   readonly errors?: ReadonlyArray<E>;
+  readonly maxInputBytes?: number;
 }
 
 const operation =
@@ -86,6 +94,7 @@ const operation =
     input: options.input,
     output: options.output,
     errors: options.errors ?? [],
+    ...(options.maxInputBytes === undefined ? {} : { maxInputBytes: options.maxInputBytes }),
   });
 
 /** Reads. No side effects. */
@@ -100,6 +109,7 @@ export const mutation = operation("mutation");
 export const topic = <const Events extends Record<string, Schema<object>>>(options: {
   readonly permission: string;
   readonly keyed: boolean;
+  readonly keys?: "any" | "own" | "ask";
   readonly events: Events;
   readonly visibility?: Visibility;
 }): Topic<
@@ -108,6 +118,7 @@ export const topic = <const Events extends Record<string, Schema<object>>>(optio
   visibility: options.visibility ?? "public",
   permission: options.permission,
   keyed: options.keyed,
+  ...(options.keys === undefined ? {} : { keys: options.keys }),
   events: options.events,
 });
 
@@ -152,6 +163,7 @@ export const catalogOf = (api: Api) => ({
         input: op.input.json as JsonSchema,
         output: op.output.json as JsonSchema,
         errors: op.errors,
+        ...(op.maxInputBytes === undefined ? {} : { maxInputBytes: op.maxInputBytes }),
       },
     ]),
   ),
@@ -162,6 +174,7 @@ export const catalogOf = (api: Api) => ({
         visibility: t.visibility,
         permission: t.permission,
         keyed: t.keyed,
+        ...(t.keys === undefined ? {} : { keys: t.keys }),
         event: {
           oneOf: Object.entries(t.events).map(([type, schema]) => eventShape(type, schema)),
         },

@@ -1,7 +1,7 @@
 {
   "id": "agents",
   "name": "Agents",
-  "backend": { "start": "node src/main.ts" },
+  "backend": { "start": "node src/main.ts", "env": ["ANTHROPIC_API_KEY"] },
   "api": "api.json",
   "uses": ["app.bb.agents"]
 }

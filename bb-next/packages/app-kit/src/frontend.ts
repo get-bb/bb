@@ -83,7 +83,10 @@ export interface Client<A extends Api> {
        * current state again. It runs once the subscription is back, so the read misses nothing.
        */
       onGone?: () => void;
-      /** The platform now refuses this subscription for good; it has ended. */
+      /**
+       * The platform now refuses this subscription for good, or the backend ended it (access to
+       * this key was taken away); it has ended, and nothing more arrives on it.
+       */
       onRefused?: (error: BbError) => void;
     },
   ): Promise<() => void>;
@@ -102,13 +105,16 @@ export interface Session {
   /** The workspace this app was opened in. */
   readonly home: string;
   readonly workspaces: ReadonlyArray<Workspace>;
-  /** Where the app should start, from the shell's address. */
+  /** Where the app should start, from the shell's address: path, query and fragment. */
   readonly path: string;
   /** A client for one API, in the home workspace unless another is named. */
   api<A extends Api>(name: A["name"], options?: { workspace?: string }): Client<A>;
   /** Raw routes of an app (this one unless another is named), in the home workspace. */
   raw(appId?: string): Raw;
-  /** Tells the shell the app's route changed, so the address bar shows it. */
+  /**
+   * Tells the shell the app's route changed (`/path`, with a `?query` and `#fragment` if it has
+   * them), so the address bar shows it.
+   */
   navigate(path: string, options?: { replace?: boolean }): void;
   /** Runs `listener` when the person goes back or forward. Returns a function that stops it. */
   onNavigate(listener: (path: string) => void): () => void;
@@ -530,6 +536,19 @@ const events = (
           } else if (message.type === "closed") {
             // Access was taken away; the shell is asked once the connection has ended.
             closed = true;
+          } else if (message.type === "ended" && typeof message.topic === "string") {
+            // The backend ended this one subscription (access to it was taken away): it is
+            // over, and the rest carry on.
+            const subscription = subscriptions.get(message.topic);
+            if (subscription === undefined) continue;
+            subscriptions.delete(message.topic);
+            const error = new BbError(
+              String(message.error?.name ?? "Forbidden"),
+              String(message.error?.message ?? "Your access to this has ended."),
+              403,
+              "platform",
+            );
+            if (subscription.onRefused !== undefined) run(() => subscription.onRefused!(error));
           } else if (typeof message.topic === "string") {
             const subscription = subscriptions.get(message.topic);
             if (subscription === undefined) continue;

@@ -12,7 +12,14 @@ export type {
   Topic,
   TopicName,
 } from "./api.ts";
-export { AppError, publish, serve } from "./backend.ts";
-export type { Caller, Handlers, RawHandlers, ServeOptions } from "./backend.ts";
+export { AppError, appToken, followRemovals, members, publish, revoke, serve } from "./backend.ts";
+export type {
+  Caller,
+  Handlers,
+  Member,
+  OpenHandlers,
+  RawHandlers,
+  ServeOptions,
+} from "./backend.ts";
 export { s } from "./schema.ts";
 export type { Infer, JsonSchema, Schema } from "./schema.ts";

@@ -40,20 +40,26 @@ exit code 1. The same code, built, is in the npm package
   the names in `BB_NEXT_HOSTS` (say, a tailnet name behind `tailscale serve`). Anything else is
   refused, so a page on another name that resolves here gets nothing.
 - Bounds: 1,000 events, 4 MB or five minutes kept per topic address, quiet addresses forgotten
-  each minute; a keep-alive every 10 seconds; a connection with more than 512 KB unsent is
-  closed; 100 subscriptions per connection; 20 event connections and 100 raw connections per
-  sign-in; an event at most 64 KB; an operation call's body at most 256 KB, any other 64 KB;
-  every body in within 30 seconds (an ndjson publish: a line every 30 seconds); input checked in
-  at most 500,000 steps; 10 sign-in attempts a minute per address and email.
+  each minute; a keep-alive every 10 seconds; a connection with more than 512 KB unsent is closed;
+  100 subscriptions per connection; 20 event connections and 100 raw connections per sign-in; an
+  event at most 64 KB; an operation call's body at most 256 KB (or its own `maxInputBytes`, up to
+  2 MB), any other 64 KB; an open route's body at most 1 MB, 50 open-route requests and WebSockets
+  open at once per remote address and 200 in a burst (20 a second after); every body in within 30
+  seconds (an ndjson publish: a line every 30 seconds); input checked in at most 500,000 steps; 10
+  sign-in attempts a minute per address and email.
 - Nothing a request contains may stop the platform: the front door's handlers, and every
   callback they leave, run inside one boundary (`shield` in `src/live/front.ts`) that logs and
   ends that request.
 - The data directory (0700) holds `platform.sqlite` (people, sessions, invitations),
   `auth-secret`, `signing-key.json` (the Ed25519 key that signs tokens), the setup token's hash
   while there is no owner, and `apps/<app-id>/` for each backend's own data.
-- Each backend gets a free port above the platform's own and the environment of page 2. Its
+- Each backend gets a free port above the platform's own and the environment of page 2: the
+  platform's own variables for it, the few every program needs, and from the platform's
+  environment only its own `BB_<APP>_...` and what its manifest names in `backend.env`. Its
   output is printed with its id in front. A backend that exits is started again, waiting longer
-  after each quick failure.
+  after each quick failure. When the platform stops, each backend gets `SIGTERM` and the time its
+  manifest asks for (`backend.stopSeconds`, 3 seconds unless it asks, at most 60) before
+  `SIGKILL`; the platform says whom it is waiting for, and a second Ctrl-C stops them at once.
 
 ## Addresses
 
@@ -67,7 +73,10 @@ exit code 1. The same code, built, is in the npm package
 | `/api/w/<workspace>/catalog/<api>` | An API's catalog |
 | `/api/w/<workspace>/events`, `.../subscribe`, `.../unsubscribe` | A frame's one event connection and its subscriptions (page 3) |
 | `/api/w/<workspace>/raw/<app-id>/<prefix>/...` | A raw route: HTTP or a WebSocket, passed through (page 3) |
+| `/open/<app-id>/<prefix>/...` | An open route: anyone, passed to the backend with no caller, sandboxed (page 3) |
 | `/bb/publish` | A backend publishes, on `127.0.0.1:<port>` only, with its `BB_APP_TOKEN` |
+| `/bb/revoke` | A backend ends members' subscriptions to a key, the same way |
+| `/bb/members`, `/bb/members/removed` | A backend lists the members, and learns of removals from a cursor, the same way (page 2) |
 | `/.well-known/jwks.json` | The public key backends verify caller tokens with |
 
 ## Code

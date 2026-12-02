@@ -1,0 +1,5 @@
+{
+  "id": "drainer",
+  "name": "Drainer",
+  "backend": { "start": "node main.mjs", "stopSeconds": 8 }
+}

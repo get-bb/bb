@@ -2,13 +2,33 @@
 import { generateKeyPairSync, type KeyObject, sign } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { execFileSync } from "node:child_process";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { publishTimeoutMs } from "../src/backend.ts";
-import { AppError, defineApi, mutation, publish, query, s, serve, topic } from "../src/index.ts";
+import {
+  AppError,
+  appToken,
+  defineApi,
+  mutation,
+  publish,
+  query,
+  s,
+  serve,
+  topic,
+} from "../src/index.ts";
+
+// As the platform starts a backend: the token is in the environment before app-kit loads.
+vi.hoisted(() => {
+  process.env["BB_APP_TOKEN"] = "the-app-token";
+});
 
 const api = defineApi({
   name: "test.bb.kit",
   permissions: { read: { title: "Read", grantedTo: "member" } },
+  raw: { "/private": { permission: "read" } },
+  topics: {
+    thread: topic({ permission: "read", keyed: true, keys: "ask", events: { n: s.object({}) } }),
+  },
   operations: {
     whoami: query({
       permission: "read",
@@ -75,6 +95,14 @@ beforeAll(async () => {
     {
       port: portBase + 56,
       app: "kit",
+      raw: { "/private": { http: (_request, response) => void response.end("private") } },
+      maySubscribe: { thread: (key, caller) => key === `th_${caller.name}` },
+      open: {
+        "/public": {
+          http: (_request, response, caller, path) =>
+            void response.end(JSON.stringify({ caller, path })),
+        },
+      },
       jwksUrl: `http://127.0.0.1:${(jwks.address() as AddressInfo).port}/`,
     },
   );
@@ -132,11 +160,53 @@ test("a publish the platform does not answer rejects after its time limit", asyn
     topics: { counter: topic({ permission: "read", keyed: false, events: { n: s.object({}) } }) },
   });
   process.env["BB_PLATFORM_URL"] = `http://127.0.0.1:${portBase + 55}`;
-  process.env["BB_APP_TOKEN"] = "t";
   const started = Date.now();
   await expect(
     publish(api, "counter", undefined, { type: "n" }, { timeoutMs: 300 }),
   ).rejects.toThrow("Publishing on test.bb.kit/counter failed: no answer within 0.3 s");
   expect(Date.now() - started).toBeLessThan(2000);
   expect(publishTimeoutMs).toBe(10_000);
+});
+
+test("the app token is taken out of the environment as app-kit loads", () => {
+  expect(process.env["BB_APP_TOKEN"]).toBeUndefined();
+  expect(appToken()).toBe("the-app-token");
+  // So a process the backend starts, with its environment, does not have it.
+  const seen = execFileSync(
+    process.execPath,
+    ["-e", "process.stdout.write(process.env.BB_APP_TOKEN ?? 'none')"],
+    { encoding: "utf8" },
+  );
+  expect(seen).toBe("none");
+});
+
+test("an open route is not verified, and its handler is told there is no caller", async () => {
+  const open = await fetch(`${base}/bb/open/public/pictures/1`);
+  expect(open.status).toBe(200);
+  expect(await open.json()).toEqual({ caller: null, path: "/pictures/1" });
+  // A caller token sent along changes nothing: the handler still has no caller.
+  const withToken = await fetch(`${base}/bb/open/public`, { headers: { "bb-caller": token({}) } });
+  expect(await withToken.json()).toEqual({ caller: null, path: "" });
+  // A raw route is verified as before; an open prefix is not one of its paths.
+  expect((await fetch(`${base}/bb/raw/private`)).status).toBe(401);
+  expect((await fetch(`${base}/bb/open/private`)).status).toBe(404);
+  expect((await fetch(`${base}/bb/raw/public`)).status).toBe(404);
+});
+
+test("may a caller subscribe to a key: verified like a call, answered 200 or 403", async () => {
+  const ask = (caller: string | undefined, key: string) =>
+    fetch(`${base}/bb/subscribe/thread`, {
+      method: "POST",
+      headers: caller === undefined ? {} : { "bb-caller": caller },
+      body: JSON.stringify({ key }),
+    });
+  const asThread = token({ op: "subscribe:test.bb.kit/thread" });
+  expect((await ask(asThread, "th_Ada")).status).toBe(200);
+  expect((await ask(asThread, "th_Bea")).status).toBe(403);
+  expect((await ask(undefined, "th_Ada")).status).toBe(401);
+  expect((await ask(token({}), "th_Ada")).status).toBe(401);
+  // A topic that asks needs an answer in serve.
+  expect(() =>
+    serve(api, {} as never, { port: portBase + 57, app: "kit", jwksUrl: "http://127.0.0.1:1/" }),
+  ).toThrow("topic thread asks about keys, so serve needs maySubscribe.thread");
 });

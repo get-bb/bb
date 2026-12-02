@@ -1,0 +1,217 @@
+{
+  "name": "test.bb.keeper",
+  "permissions": {
+    "read": {
+      "title": "Read",
+      "grantedTo": "member"
+    }
+  },
+  "operations": {
+    "allow": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "member": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "allowed": {
+            "type": "boolean"
+          }
+        },
+        "required": ["member", "key", "allowed"]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ended": {
+            "type": "integer"
+          }
+        },
+        "required": ["ended"]
+      },
+      "errors": []
+    },
+    "say": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": ["topic", "key", "text"]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "position": {
+            "type": "string"
+          }
+        },
+        "required": ["position"]
+      },
+      "errors": []
+    },
+    "end": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "member": {
+            "type": "string"
+          }
+        },
+        "required": ["topic", "key"]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ended": {
+            "type": "integer"
+          }
+        },
+        "required": ["ended"]
+      },
+      "errors": []
+    },
+    "long": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": ["text"]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "length": {
+            "type": "integer"
+          }
+        },
+        "required": ["length"]
+      },
+      "errors": [],
+      "maxInputBytes": 1572864
+    },
+    "behave": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "delayMs": {
+            "type": "integer"
+          },
+          "fail": {
+            "type": "boolean"
+          }
+        },
+        "required": ["delayMs", "fail"]
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": []
+    }
+  },
+  "topics": {
+    "mine": {
+      "visibility": "public",
+      "permission": "read",
+      "keyed": true,
+      "keys": "own",
+      "event": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "said"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": ["type", "text"]
+          }
+        ]
+      }
+    },
+    "secret": {
+      "visibility": "public",
+      "permission": "read",
+      "keyed": true,
+      "keys": "ask",
+      "event": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "said"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": ["type", "text"]
+          }
+        ]
+      }
+    },
+    "open": {
+      "visibility": "public",
+      "permission": "read",
+      "keyed": true,
+      "event": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "said"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": ["type", "text"]
+          }
+        ]
+      }
+    }
+  },
+  "raw": []
+}

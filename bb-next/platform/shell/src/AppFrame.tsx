@@ -12,9 +12,8 @@
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { allowAttribute, sandboxAttribute } from "../../src/frame.ts";
 import { api, CallFailed, type AppInfo, type FrameToken, type Me } from "./api.ts";
-
-const sandbox = "allow-scripts allow-forms allow-popups allow-downloads";
 
 /** The wait before asking again for a token the platform could not give: 1 s, doubling to 30 s. */
 const retryMs = (attempt: number) => Math.min(1000 * 2 ** attempt, 30_000);
@@ -28,6 +27,20 @@ interface FirstToken {
   /** The token; undefined once signed out, or when the platform said no for good. */
   readonly token: Promise<FrameToken | undefined>;
 }
+
+/**
+ * An app's own address (`/<path>?<query>#<fragment>`) as the shell keeps it, in plain form, or
+ * undefined if it is not one: it must start with one `/`, and stays inside the app's `/a/<app-id>`
+ * (`/../x` is `/x`).
+ */
+export const appAddress = (text: unknown) => {
+  if (typeof text !== "string" || !text.startsWith("/") || text.startsWith("//")) return undefined;
+  if (text.length > 2048 || [...text].some((c) => c === "\\" || c.charCodeAt(0) < 0x20)) {
+    return undefined;
+  }
+  const url = new URL(text, "http://app");
+  return url.origin === "http://app" ? url.pathname + url.search + url.hash : undefined;
+};
 
 /** How long the shell waits for a frame to say it has seen `signed-out` before replacing it. */
 const signedOutWaitMs = 1000;
@@ -192,13 +205,10 @@ export function AppFrame({
             ? { bb: 1, type: "token-unavailable" }
             : { bb: 1, type: "token", token: issued.token, expiresAt: issued.expiresAt },
         );
-      } else if (
-        message.type === "navigate" &&
-        typeof message.path === "string" &&
-        message.path.startsWith("/")
-      ) {
-        lastPath.current = message.path;
-        onNavigate(`/a/${app.id}${message.path}`, message.replace === true);
+      } else if (message.type === "navigate" && appAddress(message.path) !== undefined) {
+        const address = appAddress(message.path)!;
+        lastPath.current = address;
+        onNavigate(`/a/${app.id}${address}`, message.replace === true);
       } else if (message.type === "title" && typeof message.title === "string") {
         document.title = message.title;
       }
@@ -257,8 +267,11 @@ export function AppFrame({
         ref={frame}
         className="app-frame"
         title={app.name}
-        sandbox={sandbox}
-        src={`/apps/${app.id}${build.path}`}
+        sandbox={sandboxAttribute}
+        allow={allowAttribute}
+        // The files are found by path; the app has its whole address (query and fragment too)
+        // from `init`.
+        src={`/apps/${app.id}${build.path.replace(/[?#].*$/, "")}`}
         onLoad={(event) => {
           if (event.currentTarget === retired.current) return;
           setLoadedBuild(shown);

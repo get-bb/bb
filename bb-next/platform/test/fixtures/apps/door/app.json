@@ -1,0 +1,7 @@
+{
+  "id": "door",
+  "name": "Door",
+  "backend": { "start": "node main.ts", "open": ["/pictures", "/computers", "/oauth"] },
+  "frontend": { "dir": "public" },
+  "api": "api.json"
+}

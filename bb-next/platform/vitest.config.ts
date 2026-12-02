@@ -5,5 +5,8 @@ export default defineConfig({
     include: ["test/**/*.test.ts"],
     testTimeout: 30_000,
     hookTimeout: 30_000,
+    // Platforms take ports in eight blocks (test/platform.ts): more files at once than that
+    // only wait for each other's ports, and a start can run out of time.
+    maxWorkers: 8,
   },
 });

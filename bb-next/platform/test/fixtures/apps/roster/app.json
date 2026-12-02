@@ -1,0 +1,7 @@
+{
+  "id": "roster",
+  "name": "Roster",
+  "backend": { "start": "node main.ts" },
+  "frontend": { "dir": "public" },
+  "api": "api.json"
+}

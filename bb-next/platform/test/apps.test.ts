@@ -95,6 +95,62 @@ describe("loading", () => {
     ).toEqual([]);
   });
 
+  test("a backend's env names variables, and none the platform sets itself", () => {
+    const withEnv = (env: unknown) =>
+      oneApp({ "app.json": { id: "x", name: "X", backend: { start: "true", env } } });
+    expect(withEnv(["ANTHROPIC_API_KEY", "DOCODE_*"]).apps[0]?.backend?.env).toEqual([
+      "ANTHROPIC_API_KEY",
+      "DOCODE_*",
+    ]);
+    for (const [env, problem] of [
+      ["ANTHROPIC_API_KEY", "must be a list of variable names"],
+      [["*"], "must be a list of variable names"],
+      [["A-B"], "must be a list of variable names"],
+      [["BB_APP_TOKEN"], "names BB_APP_TOKEN, but the platform sets BB_APP_TOKEN itself."],
+      [["BB_*"], "names BB_*, but the platform sets BB_APP itself."],
+      [["PORT"], "names PORT, but the platform sets PORT itself."],
+    ] as const) {
+      expect(withEnv(env).refused[0], JSON.stringify(env)).toContain(problem);
+    }
+  });
+
+  test("a backend's open routes are path prefixes, each once", () => {
+    const withOpen = (open: unknown) =>
+      oneApp({ "app.json": { id: "x", name: "X", backend: { start: "true", open } } });
+    expect(withOpen(["/computers", "/pages/files"]).apps[0]?.backend?.open).toEqual([
+      "/computers",
+      "/pages/files",
+    ]);
+    for (const open of ["/computers", ["computers"], ["/a/"], ["/a/.."], ["/a", "/a"], [""]]) {
+      expect(withOpen(open).refused[0], JSON.stringify(open)).toBe(
+        'apps/x/app.json: "backend.open" must be a list of different path prefixes like "/computers".',
+      );
+    }
+  });
+
+  test("a backend may ask for up to 60 seconds to stop; 3 unless it asks", () => {
+    const withStop = (stopSeconds: unknown) =>
+      oneApp({ "app.json": { id: "x", name: "X", backend: { start: "true", stopSeconds } } });
+    expect(withStop(undefined).apps[0]?.backend?.stopSeconds).toBe(3);
+    expect(withStop(25).apps[0]?.backend?.stopSeconds).toBe(25);
+    for (const stopSeconds of [0, 61, 2.5, "25"]) {
+      expect(withStop(stopSeconds).refused[0], String(stopSeconds)).toBe(
+        'apps/x/app.json: "backend.stopSeconds" must be a whole number of seconds from 1 to 60.',
+      );
+    }
+  });
+
+  test("an operation may declare its own input limit, up to 2 MB", () => {
+    const refusedFor = (files: Record<string, unknown>) => oneApp(files).refused[0];
+    expect(refusedFor(catalog({ maxInputBytes: 2 * 1024 * 1024 }))).toBeUndefined();
+    expect(refusedFor(catalog({ maxInputBytes: 1000 }))).toBeUndefined();
+    for (const limit of [0, 2 * 1024 * 1024 + 1, 1.5, "1MB"]) {
+      expect(refusedFor(catalog({ maxInputBytes: limit })), String(limit)).toBe(
+        "apps/x/api.json: operations.go.maxInputBytes must be a whole number of bytes from 1 to 2097152.",
+      );
+    }
+  });
+
   test("names inherited from Object are not permissions, defs or names", () => {
     const refusedFor = (files: Record<string, unknown>) => oneApp(files).refused[0];
     expect(refusedFor(catalog({ permission: "constructor" }))).toBe(
@@ -247,11 +303,11 @@ describe("loading", () => {
       return loadApps(dir);
     };
     const entry = { label: "Settings", icon: "a.svg", path: "/settings" };
-    const fine = app([entry, { ...entry, label: "Search", path: "/search" }]);
+    const fine = app([entry, { ...entry, label: "Search", path: "/?search=1" }]);
     expect(fine.refused).toEqual([]);
     expect(fine.apps[0]!.rail.map(({ label, path }) => [label, path])).toEqual([
       ["Settings", "/settings"],
-      ["Search", "/search"],
+      ["Search", "/?search=1"],
     ]);
     expect(app(undefined).apps[0]!.rail).toEqual([]);
     expect(app(Array(5).fill(entry)).refused).toEqual([
@@ -261,11 +317,14 @@ describe("loading", () => {
       'apps/x/app.json: "rail" must be a list of entries, and needs a frontend.',
     ]);
     const bad = (n: number) =>
-      `apps/x/app.json: rail[${n}] must be { "label": "<a name, 40 characters at most>", "icon": "<an SVG file inside the app's folder>", "path": "/<a path in the app>" }.`;
+      `apps/x/app.json: rail[${n}] must be { "label": "<a name, 40 characters at most>", "icon": "<an SVG file inside the app's folder>", "path": "/<a path in the app, and a query if it needs one>" }.`;
     for (const wrong of [
       { ...entry, label: "" },
       { ...entry, label: "x".repeat(41) },
       { ...entry, path: "settings" },
+      { ...entry, path: "//elsewhere" },
+      { ...entry, path: "/settings#top" },
+      { ...entry, path: "/a/../settings" },
       { ...entry, icon: "missing.svg" },
       { ...entry, icon: "public/index.html" },
       { label: "Settings", path: "/settings" },
@@ -288,9 +347,10 @@ describe("loading", () => {
     expect(icon.status).toBe(200);
     expect(icon.body.text).toBe(readFileSync(fixture("apps", "drawn", "icon.svg"), "utf8"));
     expect(icon.headers["content-type"]).toBe("image/svg+xml");
-    expect(icon.headers["content-security-policy"]).toBe(
-      "sandbox allow-scripts allow-forms allow-popups allow-downloads; frame-ancestors 'self'",
-    );
+    // The headers of every file of the app's: its frontend's page has the same.
+    const page = await raw(platform.port, "GET", "/apps/drawn/", { "sec-fetch-dest": "iframe" });
+    expect(icon.headers["content-security-policy"]).toBe(page.headers["content-security-policy"]);
+    expect(icon.headers["content-security-policy"]).toMatch(/^sandbox allow-scripts/);
     expect(icon.headers["x-content-type-options"]).toBe("nosniff");
     expect(icon.headers["access-control-allow-origin"]).toBe("*");
     expect((await raw(platform.port, "GET", "/icons/nope", {})).status).toBe(404);
@@ -314,7 +374,7 @@ describe("loading", () => {
         name: "Drawn",
         icon: "/icons/drawn",
         rail: [
-          { label: "Search", icon: "/icons/drawn/0", path: "/search" },
+          { label: "Search", icon: "/icons/drawn/0", path: "/?search=1" },
           { label: "Settings", icon: "/icons/drawn/1", path: "/settings" },
         ],
       },

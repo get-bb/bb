@@ -50,8 +50,9 @@ The platform does these checks in order and stops at the first that fails:
 5. The member has the operation's permission bundle. Otherwise `Forbidden`.
 6. The body is JSON and fits the operation's `input` schema. Otherwise `InvalidInput`, with a
    message that names the first field that does not fit. The body of an operation call may be
-   up to 256 KB; every other body the platform reads (the shell's routes, `subscribe`) up to
-   64 KB. Larger is `InvalidInput`.
+   up to 256 KB, or up to the operation's own `maxInputBytes` (page 1, at most 2 MB); every
+   other body the platform reads (the shell's routes, `subscribe`) up to 64 KB. Larger is
+   `InvalidInput`, naming the limit.
 7. The backend is running. Otherwise `BackendUnavailable`.
 
 Then it forwards (hop 2) and passes the answer back unchanged.
@@ -84,7 +85,7 @@ Anything else answers with a status and this body:
 
 ## Hop 2: platform to backend
 
-The platform starts each backend with this environment:
+The platform starts each backend with this environment, and nothing else:
 
 | Variable | Value |
 |---|---|
@@ -92,9 +93,40 @@ The platform starts each backend with this environment:
 | `BB_APP` | The app's id |
 | `BB_WORKSPACE` | The workspace's id |
 | `BB_PLATFORM_URL` | The platform's address, as the backend should reach it |
+| `BB_PUBLIC_URL` | The platform's address as people and other machines reach it (`BB_NEXT_URL`), for links the backend hands out. Only the backend's open routes (page 3) are reached there without a member. |
+| `BB_OPEN_URL` | Where the backend's open routes are: `<BB_PUBLIC_URL>/open/<app-id>` |
 | `BB_JWKS_URL` | Where the platform's public keys are |
 | `BB_DATA_DIR` | A directory of the app's own that survives restarts |
-| `BB_APP_TOKEN` | A secret for this start of this backend. It proves which app is calling when the backend calls the platform, which in this slice is only to publish (page 3). It is in the backend's environment, so every process the backend starts sees it too. |
+| `BB_APP_TOKEN` | A secret for this start of this backend. It proves which app is calling when the backend calls the platform (below, "A backend calling the platform"). |
+
+and, from the platform's own environment, only these, when they are set:
+
+- what any program needs: `PATH` (with the platform's own Node first, so `node` is the Node the
+  platform runs on), `HOME`, `USER`, `LOGNAME`, `SHELL`, `TMPDIR`, `TZ`, `LANG`, `LANGUAGE`,
+  `LC_*` and `XDG_*`;
+- how the machine reaches the network: `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`
+  (and the same in lowercase), `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE` and `SSL_CERT_DIR`;
+- the variables named for the app: `BB_<APP>_...`, where `<APP>` is the app's id in capitals
+  with `_` for `-` (`BB_AGENTS_MODEL` for `agents`, `BB_DO_CODE_...` for `do-code`), except
+  `BB_NEXT_...`, which are the platform's own settings;
+- the variables the app names in its manifest's `backend.env` (page 1): a name, or a prefix
+  ending in `*` (`DOCODE_*`).
+
+That is how a person's settings reach an app on purpose (a model key, say): set it where the
+platform starts, and the app that is meant to have it gets it.
+
+Nothing else of the platform's environment reaches a backend: not the platform's own settings,
+not a variable the person happened to have set for something else. A variable the manifest names
+that the platform also sets is refused when the app is loaded.
+
+**The app token must not reach what the backend starts.** A backend reads `BB_APP_TOKEN` at
+start and removes it from its environment before it starts any process, so that a command it
+runs (an agent's shell, say) cannot publish as the app. app-kit does this as it loads, and
+`appToken()` gives the token to the backend's own code (page 3). A backend in another language
+does the same first thing (in Python, `token = os.environ.pop("BB_APP_TOKEN")`). Removing it
+stops it being passed on; it does not hide it from a process running as the same user, which can
+read the backend's starting environment (`/proc/<pid>/environ` on Linux), as it can read every
+other file the platform's user can (below).
 
 The backend is ready when `GET /bb/health` answers `200`. The platform restarts a backend that
 exits, waiting longer after each quick failure.
@@ -137,14 +169,47 @@ from `/bb/health` taken as healthy.
 
 ### What a backend is trusted with
 
-A backend is trusted local code, like any program you run. It runs as the platform's user with
-the platform's environment, so it can read the platform's signing key, its database and every
-other file the platform can, and it sees every environment variable the platform has. The
+A backend is trusted local code, like any program you run. It runs as the platform's user, so
+it can read the platform's signing key, its database and every other file the platform can. The
 caller-token check protects a backend only from processes that cannot do that; a backend that
 reads the key can forge any caller token. A process a backend starts in a session of its own
 (`setsid`) is not ended with it, and outlives the platform. Installing an app means trusting its
 backend; only frontends are sandboxed. Separating backends (another user, or a sandbox) is later
-work.
+work. What a backend runs on someone's behalf (an agent's commands) is not trusted by the
+platform's rules either way: the environment above is all it can inherit, and keeping it from
+the rest is the backend's to do.
+
+## A backend calling the platform
+
+A backend calls the platform at `BB_PLATFORM_URL` with `Authorization: Bearer <BB_APP_TOKEN>`.
+These calls are answered only on that loopback address (`Host` exactly `127.0.0.1:<port>`, no
+`X-Forwarded-For` or `Forwarded`: `403` otherwise), and a missing or unknown token is `401`.
+
+| Call | What |
+|---|---|
+| `POST /bb/publish` | Publish an event (page 3) |
+| `POST /bb/revoke` | End members' subscriptions to a key (page 3) |
+| `GET /bb/members` | The workspace's members now |
+| `GET /bb/members/removed?after=<cursor>&wait=<seconds>` | The members removed since a cursor |
+
+`GET /bb/members` answers
+`{ "members": [{ "id": "mem_...", "name": "Ada", "email": "ada@example.com", "role": "owner" }] }`,
+in the order they joined, for names of people who are not the caller, a picker, and the like.
+
+`GET /bb/members/removed` is how a backend learns that a member was removed, so that it can end
+what was theirs (their machines, their stored credentials). It answers
+`{ "removed": [{ "id": "mem_...", "at": <ms since 1970> }], "cursor": "<opaque>" }`: every
+removal after `after`, oldest first, and the cursor to ask from next. `after` is `0` for the
+start, or a cursor this platform gave. The platform keeps every removal, so a removal made while
+the backend was not running (or not asking) is answered the next time it asks from the cursor
+it kept; a backend keeps the cursor with what it has done about the removals, and asks again
+from it when it starts. With `wait` (up to 25 seconds) and no removal yet, the answer waits
+until there is one or the time is up. A cursor the platform never gave (its data was started
+over) reads from the start. app-kit's `followRemovals` does all of this.
+
+The platform does not call a backend about a removal: it ends the member's sessions, event
+connections and raw connections itself (page 3, "When access is taken away"), and the backend
+asks when it is ready.
 
 ## Retries
 

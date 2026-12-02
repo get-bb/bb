@@ -71,16 +71,37 @@ export function PhoneBar(props: RailProps) {
   );
 }
 
-/** Whether the app's path is at this entry's place, or under it. */
-const isAt = (entry: AppRailEntry, path: string | undefined) =>
-  path !== undefined &&
-  (path === entry.path ||
-    (entry.path !== "/" &&
-      path.startsWith(entry.path.endsWith("/") ? entry.path : `${entry.path}/`)));
+/**
+ * How closely the app's address (path, query and fragment) is at this entry's place, or 0 when
+ * it is not: the path is the entry's or under it (`/settings/account` for `/settings`), and each
+ * part of the entry's query is in the address's (`/?search=1` while the address is
+ * `/?search=1&q=hinges`). The fragment does not count. The more of the entry that matched, the
+ * higher, so that `/?search=1` is chosen over `/` at `/?search=1`.
+ */
+export const closeness = (entryPath: string, address: string | undefined) => {
+  if (address === undefined) return 0;
+  const entry = new URL(entryPath, "http://app");
+  const at = new URL(address, "http://app");
+  const under =
+    at.pathname === entry.pathname ||
+    (entry.pathname !== "/" &&
+      at.pathname.startsWith(entry.pathname.endsWith("/") ? entry.pathname : `${entry.pathname}/`));
+  if (!under) return 0;
+  const wanted = [...entry.searchParams];
+  if (!wanted.every(([key, value]) => at.searchParams.getAll(key).includes(value))) return 0;
+  return 1 + entry.pathname.length + 1000 * wanted.length;
+};
 
-/** The open app's entry of its own whose place is open, if one is. */
-const openEntryOf = (app: AppInfo | undefined, path: string | undefined) =>
-  app?.rail?.find((entry) => isAt(entry, path));
+/** The open app's entry of its own whose place is open, if one is: the closest. */
+const openEntryOf = (app: AppInfo | undefined, address: string | undefined) => {
+  let best: AppRailEntry | undefined;
+  let bestScore = 0;
+  for (const entry of app?.rail ?? []) {
+    const score = closeness(entry.path, address);
+    if (score > bestScore) [best, bestScore] = [entry, score];
+  }
+  return best;
+};
 
 function AppEntries({ apps, open, openPath, go, placement }: RailProps & { placement: Placement }) {
   // An app is marked while it is open, unless one of its places in the rail is (as Do Code's

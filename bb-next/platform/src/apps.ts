@@ -6,6 +6,7 @@
 import { Context, Effect, Layer } from "effect";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
+import { envProblem } from "./environment.ts";
 import { checkSchema, type JsonSchema, refCycle } from "./schema.ts";
 import { Settings } from "./settings.ts";
 
@@ -16,12 +17,19 @@ export interface Operation {
   readonly input: JsonSchema;
   readonly output: JsonSchema;
   readonly errors: ReadonlyArray<string>;
+  /** A larger (or smaller) input than the platform's 256 KB, up to `maxInputCap`. */
+  readonly maxInputBytes?: number;
 }
 
 export interface Topic {
   readonly visibility: "public" | "private";
   readonly permission: string;
   readonly keyed: boolean;
+  /**
+   * Which keys a member may subscribe to (docs/protocol/3-live.md, "Who may subscribe"): any
+   * (absent), only their own member id, or whichever the backend says when asked.
+   */
+  readonly keys?: "any" | "own" | "ask";
   readonly event: JsonSchema;
 }
 
@@ -51,7 +59,7 @@ export interface App {
   readonly dir: string;
   /** `dir` with links resolved: no file outside it is ever read or served. */
   readonly realDir: string;
-  readonly backend: { readonly start: string } | undefined;
+  readonly backend: Backend | undefined;
   /** The absolute folder of the frontend's files. */
   readonly frontend: string | undefined;
   /** The absolute path of the app's icon, an SVG file in its folder, drawn in the shell's rail. */
@@ -60,6 +68,17 @@ export interface App {
   readonly rail: ReadonlyArray<RailEntry>;
   readonly api: Catalog | undefined;
   readonly uses: ReadonlyArray<string>;
+}
+
+/** How the app's backend is run (docs/protocol/1-manifest.md, `backend`). */
+export interface Backend {
+  readonly start: string;
+  /** The variables of the platform's environment it is given, beside the usual few. */
+  readonly env: ReadonlyArray<string>;
+  /** Prefixes of its open routes, served to callers that are not a member. */
+  readonly open: ReadonlyArray<string>;
+  /** How long it is given between SIGTERM and SIGKILL when it is stopped. */
+  readonly stopSeconds: number;
 }
 
 /** A place inside an app, in the shell's rail while the app is open. */
@@ -73,6 +92,17 @@ export interface RailEntry {
 
 /** How many entries of its own an app may put in the rail. */
 export const railLimit = 4;
+
+/**
+ * Whether this is an address inside an app in plain form (`/<path>?<query>`), as the shell keeps
+ * one (`appAddress` in shell/src/AppFrame.tsx): one `/` first, no fragment, nothing to normalise.
+ */
+const isAppAddress = (path: unknown): path is string => {
+  if (typeof path !== "string" || !path.startsWith("/") || path.startsWith("//")) return false;
+  if (path.length > 2048 || [...path].some((c) => c === "\\" || c === "#" || c < " ")) return false;
+  const url = new URL(path, "http://app");
+  return url.origin === "http://app" && url.pathname + url.search === path;
+};
 
 export interface AppsShape {
   readonly all: ReadonlyArray<App>;
@@ -98,6 +128,13 @@ export class Apps extends Context.Service<Apps, AppsShape>()("bb-next/Apps") {
 }
 
 class Bad extends Error {}
+
+/** The largest input an operation may declare (`maxInputBytes`). */
+export const maxInputCap = 2 * 1024 * 1024;
+
+/** A backend's time between SIGTERM and SIGKILL, unless its manifest asks for more, up to the cap. */
+export const defaultStopSeconds = 3;
+export const maxStopSeconds = 60;
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -164,6 +201,12 @@ export const loadApps = (appsDir: string) => {
   return { apps, refused };
 };
 
+/** A path prefix of a raw or open route: `/<part>...`, no `.` or `..`, no trailing `/`. */
+const isPrefix = (value: unknown): value is string =>
+  typeof value === "string" &&
+  /^(\/[A-Za-z0-9._~-]+)+$/.test(value) &&
+  !value.split("/").some((part) => part === "." || part === "..");
+
 const isInside = (dir: string, file: string) => {
   const rel = relative(dir, file);
   return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
@@ -209,16 +252,31 @@ const checkManifest = (
   }
   if (typeof m["name"] !== "string" || m["name"].trim() === "")
     throw bad(`"name" must be a name to show.`);
-  let backend: { start: string } | undefined;
+  let backend: Backend | undefined;
   if (m["backend"] !== undefined) {
-    if (
-      !isObject(m["backend"]) ||
-      typeof m["backend"]["start"] !== "string" ||
-      m["backend"]["start"] === ""
-    ) {
+    const b = m["backend"];
+    if (!isObject(b) || typeof b["start"] !== "string" || b["start"] === "") {
       throw bad(`"backend" must be { "start": "<a command>" }.`);
     }
-    backend = { start: m["backend"]["start"] };
+    const env = b["env"] ?? [];
+    const envRefused = envProblem(env);
+    if (envRefused !== undefined) throw bad(envRefused);
+    const open = b["open"] ?? [];
+    if (!Array.isArray(open) || !open.every(isPrefix) || new Set(open).size !== open.length) {
+      throw bad(`"backend.open" must be a list of different path prefixes like "/computers".`);
+    }
+    const stopSeconds = b["stopSeconds"] ?? defaultStopSeconds;
+    if (
+      typeof stopSeconds !== "number" ||
+      !Number.isInteger(stopSeconds) ||
+      stopSeconds < 1 ||
+      stopSeconds > maxStopSeconds
+    ) {
+      throw bad(
+        `"backend.stopSeconds" must be a whole number of seconds from 1 to ${maxStopSeconds}.`,
+      );
+    }
+    backend = { start: b["start"], env: env as string[], open: open as string[], stopSeconds };
   }
   let frontend: string | undefined;
   if (m["frontend"] !== undefined) {
@@ -269,15 +327,14 @@ const checkManifest = (
       typeof entry["label"] !== "string" ||
       entry["label"].trim() === "" ||
       entry["label"].length > 40 ||
-      typeof entry["path"] !== "string" ||
-      !entry["path"].startsWith("/") ||
+      !isAppAddress(entry["path"]) ||
       file === undefined
     ) {
       throw bad(
-        `rail[${n}] must be { "label": "<a name, 40 characters at most>", "icon": "<an SVG file inside the app's folder>", "path": "/<a path in the app>" }.`,
+        `rail[${n}] must be { "label": "<a name, 40 characters at most>", "icon": "<an SVG file inside the app's folder>", "path": "/<a path in the app, and a query if it needs one>" }.`,
       );
     }
-    return { label: entry["label"], icon: file, path: entry["path"] };
+    return { label: entry["label"], icon: file, path: entry["path"] as string };
   });
   if (m["api"] !== undefined && (typeof m["api"] !== "string" || backend === undefined)) {
     throw bad(`"api" must be the path of a catalog, and needs a backend.`);
@@ -342,6 +399,13 @@ const checkCatalog = (c: Record<string, unknown>, bad: (p: string) => Bad): Cata
       const problem = checkSchema(op[part], `${at}.${part}`, defs);
       if (problem !== undefined) throw bad(problem);
     }
+    const limit = op["maxInputBytes"];
+    if (
+      limit !== undefined &&
+      (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > maxInputCap)
+    ) {
+      throw bad(`${at}.maxInputBytes must be a whole number of bytes from 1 to ${maxInputCap}.`);
+    }
     if (
       !Array.isArray(op["errors"]) ||
       !op["errors"].every((e) => typeof e === "string" && /^[A-Z][A-Za-z0-9]*$/.test(e))
@@ -360,6 +424,11 @@ const checkCatalog = (c: Record<string, unknown>, bad: (p: string) => Bad): Cata
     if (!isObject(topic)) throw bad(`${at} must be an object.`);
     checkAccess(topic, at, permissions, bad);
     if (typeof topic["keyed"] !== "boolean") throw bad(`${at}.keyed must be true or false.`);
+    const keys = topic["keys"] ?? "any";
+    if (keys !== "any" && keys !== "own" && keys !== "ask") {
+      throw bad(`${at}.keys must be "any", "own" or "ask".`);
+    }
+    if (keys !== "any" && !topic["keyed"]) throw bad(`${at}.keys is only for a keyed topic.`);
     const problem = checkSchema(topic["event"], `${at}.event`, defs);
     if (problem !== undefined) throw bad(problem);
     const shapes = (topic["event"] as Record<string, unknown>)["oneOf"];
@@ -385,12 +454,7 @@ const checkCatalog = (c: Record<string, unknown>, bad: (p: string) => Bad): Cata
   const prefixes = new Set<string>();
   for (const [i, route] of raw.entries()) {
     const at = `raw[${i}]`;
-    if (
-      !isObject(route) ||
-      typeof route["prefix"] !== "string" ||
-      !/^(\/[A-Za-z0-9._~-]+)+$/.test(route["prefix"]) ||
-      route["prefix"].split("/").some((part) => part === "." || part === "..")
-    ) {
+    if (!isObject(route) || !isPrefix(route["prefix"])) {
       throw bad(`${at}.prefix must be a path like "/echo", with no trailing "/".`);
     }
     if (prefixes.has(route["prefix"]))

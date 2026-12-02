@@ -230,6 +230,36 @@ test("a subscription the platform now refuses for good ends with onRefused, and 
   expect(log.filter((line) => line.startsWith("open"))).toHaveLength(2);
 });
 
+test("a subscription the backend ends is over, and the connection and the others carry on", async () => {
+  const refused: string[] = [];
+  const bb = await connect();
+  const kit = bb.api<any>("test.bb.kit");
+  await kit.subscribe("thread", "th_1", (event: any) => void log.push(`th_1 ${event.n}`), {
+    onRefused: (error: BbError) => refused.push(`${error.name} ${error.status} ${error.message}`),
+  });
+  await kit.subscribe("thread", "th_2", (event: any) => void log.push(`th_2 ${event.n}`));
+  streams[0]!.push(
+    sse({
+      type: "ended",
+      topic: "test.bb.kit/thread/th_1",
+      error: { name: "Forbidden", message: "This thread is private now." },
+    }),
+  );
+  await settle();
+  expect(refused).toEqual(["Forbidden 403 This thread is private now."]);
+  // Nothing more arrives on it; the other subscription carries on, on the same connection.
+  streams[0]!.push(sse({ topic: "test.bb.kit/thread/th_1", position: "x:2", event: { n: 2 } }));
+  streams[0]!.push(sse({ topic: "test.bb.kit/thread/th_2", position: "x:3", event: { n: 3 } }));
+  await settle();
+  expect(log.filter((line) => line.startsWith("th_"))).toEqual(["th_2 3"]);
+  expect(bb.workspaces).toEqual([]);
+  // A new connection resumes only th_2, from what it last saw.
+  streams[0]!.end();
+  await later(1000);
+  expect(log.filter((line) => line.startsWith("subscribe c2"))).toEqual(["subscribe c2 x:3"]);
+  expect(tokenRequests).toBe(0);
+});
+
 test("a subscribe that fails for now is tried again on a new connection", async () => {
   await subscribed({});
   let failures = 1;

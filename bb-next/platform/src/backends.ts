@@ -11,11 +11,12 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { createServer } from "node:net";
-import { delimiter, dirname, join } from "node:path";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { type App, Apps } from "./apps.ts";
 import { Db } from "./db.ts";
+import { backendEnvironment } from "./environment.ts";
 import { privateDir } from "./files.ts";
 import { Settings } from "./settings.ts";
 
@@ -23,6 +24,16 @@ import { Settings } from "./settings.ts";
 const supervisor = fileURLToPath(
   new URL(import.meta.url.endsWith(".js") ? "./supervise.js" : "./supervise.ts", import.meta.url),
 );
+
+/** Set by a second Ctrl-C (or SIGTERM): backends are stopped at once, now or when they stop. */
+let atOnce = false;
+const stopNowHooks = new Set<() => void>();
+/** Stops every backend at once, and any that is stopped from now on (main.ts). */
+export const stopNow = () => {
+  atOnce = true;
+  for (const now of stopNowHooks) now();
+  return stopNowHooks.size > 0;
+};
 
 export interface BackendsShape {
   /** The port of the app's backend while it is running and healthy. */
@@ -52,6 +63,8 @@ export class Backends extends Context.Service<Backends, BackendsShape>()("bb-nex
                 BB_APP: app.id,
                 BB_WORKSPACE: workspace,
                 BB_PLATFORM_URL: settings.loopbackUrl,
+                BB_PUBLIC_URL: settings.publicUrl,
+                BB_OPEN_URL: `${settings.publicUrl}/open/${app.id}`,
                 BB_JWKS_URL: `${settings.loopbackUrl}/.well-known/jwks.json`,
                 BB_DATA_DIR: dataDir,
               });
@@ -59,7 +72,30 @@ export class Backends extends Context.Service<Backends, BackendsShape>()("bb-nex
               return backend;
             }),
         ),
-        (all) => Effect.promise(() => Promise.all(all.map((backend) => backend.stop()))),
+        (all) =>
+          Effect.promise(async () => {
+            const stopping = Promise.all(all.map((backend) => backend.stop()));
+            // Ctrl-C (or SIGTERM) again stops them at once.
+            const now = () => all.forEach((backend) => backend.stopNow());
+            stopNowHooks.add(now);
+            if (atOnce) now();
+            // Said once, if any is still stopping after a second: who is being waited for.
+            const said = setTimeout(() => {
+              const left = all.filter((backend) => backend.running);
+              if (left.length === 0) return;
+              const longest = Math.max(...left.map((backend) => backend.app.backend!.stopSeconds));
+              process.stdout.write(
+                `Waiting up to ${longest} s for ${left.map((backend) => backend.app.name).join(", ")} to stop. ` +
+                  `Press Ctrl-C again to stop now.\n`,
+              );
+            }, 1000);
+            try {
+              await stopping;
+            } finally {
+              clearTimeout(said);
+              stopNowHooks.delete(now);
+            }
+          }),
       );
       // A last resort if the process exits without the scope closing: the supervisors also
       // notice their stdin closing.
@@ -115,18 +151,21 @@ class Backend {
     const startedAt = Date.now();
     const appToken = randomBytes(32).toString("base64url");
     this.appToken = appToken;
-    const child = spawn(process.execPath, [supervisor, "--", this.app.backend!.start], {
-      cwd: this.app.dir,
-      env: {
-        ...process.env,
-        ...this.env,
-        // `node` in a start command is the Node the platform runs on.
-        PATH: [dirname(process.execPath), process.env["PATH"]].filter(Boolean).join(delimiter),
-        PORT: String(port),
-        BB_APP_TOKEN: appToken,
+    const stopMs = String(this.app.backend!.stopSeconds * 1000);
+    const child = spawn(
+      process.execPath,
+      [supervisor, "--stop-ms", stopMs, "--", this.app.backend!.start],
+      {
+        cwd: this.app.dir,
+        // Only what page 2 allows of the platform's own environment.
+        env: backendEnvironment(process.env, this.app.id, this.app.backend!.env, {
+          ...this.env,
+          PORT: String(port),
+          BB_APP_TOKEN: appToken,
+        }),
+        stdio: ["pipe", "pipe", "pipe"],
       },
-      stdio: ["pipe", "pipe", "pipe"],
-    });
+    );
     this.child = child;
     prefix(child.stdout!, process.stdout, this.app.id);
     prefix(child.stderr!, process.stderr, this.app.id);
@@ -170,14 +209,33 @@ class Backend {
     this.child?.kill("SIGTERM");
   }
 
+  /** Whether its process is still running. */
+  get running() {
+    return this.child !== undefined && this.child.exitCode === null;
+  }
+
+  /** Ends it at once: the supervisor kills the backend's whole group. */
+  stopNow() {
+    this.stopped = true;
+    clearTimeout(this.timer);
+    this.child?.stdin?.write("now\n");
+  }
+
+  /**
+   * Stops it: SIGTERM, and the app's stop time (`backend.stopSeconds`) before the supervisor
+   * kills it; past that and two seconds more, at once.
+   */
   async stop() {
     this.stopped = true;
     clearTimeout(this.timer);
     const child = this.child;
     if (child === undefined || child.exitCode !== null) return;
     await new Promise<void>((resolve) => {
-      const force = setTimeout(() => child.kill("SIGKILL"), 5000);
+      const grace = this.app.backend!.stopSeconds * 1000 + 2000;
+      const now = setTimeout(() => child.stdin?.write("now\n"), grace);
+      const force = setTimeout(() => child.kill("SIGKILL"), grace + 1000);
       child.once("exit", () => {
+        clearTimeout(now);
         clearTimeout(force);
         resolve();
       });

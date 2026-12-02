@@ -22,6 +22,9 @@ language. `app-kit` writes the catalog for apps in TypeScript.
 | `id` | Unique in a workspace. Lowercase letters, digits and `-`. |
 | `name` | Shown in the shell. |
 | `backend.start` | Optional. A command, run by the shell in the app's folder, with the platform's own Node first on `PATH`, so `node` is the Node the platform runs on. The process must listen on `PORT` (see page 2). |
+| `backend.env` | Optional. The names of the variables of the platform's environment this backend is given, beside the few every program needs and its own `BB_<APP>_...` (page 2): a name (`ANTHROPIC_API_KEY`), or a prefix ending in `*` (`DOCODE_*`). Not one the platform sets itself. |
+| `backend.open` | Optional. Path prefixes (like a raw route's, page 1's `raw`) of the backend's open routes: served at `/open/<app-id>/<prefix>/...` to callers that are not a member, with no check (page 3, "Open routes"). |
+| `backend.stopSeconds` | Optional. How long the backend is given to finish when it is stopped, between `SIGTERM` and `SIGKILL`: a whole number of seconds from 1 to 60, 3 if not given. The signal goes to the backend's whole process group. The platform has stopped answering by then (calls, publishing): what a backend finishes in that time, it finishes on its own. While the platform waits it says for whom, and a second Ctrl-C (or `SIGTERM`) stops every backend at once. |
 | `frontend.dir` | Optional. A folder of static files with an `index.html`. |
 | `api` | Optional, needs a backend. The path of the catalog of the one API this backend serves. |
 | `uses` | The names of the APIs this app's frontend and backend may call. An app that serves an API may always call it; it is listed here for clarity. |
@@ -49,13 +52,16 @@ places inside the app a person goes to often, as Do Code's rail has Search and S
 ```
 
 - **`label`** is the entry's name and tooltip, 40 characters at most. **`icon`** is the path of an
-  SVG file inside the app's folder. **`path`** is a path inside the app, starting with `/`, as the
-  frame's own `navigate` messages have it (page 4).
+  SVG file inside the app's folder. **`path`** is a place inside the app in plain form: a path
+  starting with one `/`, and a query if it needs one (`/?search=1`), no fragment, as the frame's
+  own `navigate` messages have it (page 4).
 - Choosing one is a move inside the app: the shell's address becomes `/a/<app-id><path>`, and the
   shell sends the frame `navigate` with that path, as it does for Back and Forward. The app does
   the rest. An entry does nothing else: it carries no count and runs no action.
 - An entry is shown as open while the app's path is its `path` or under it (`/settings/account`
-  for `/settings`). The app's own entry is shown as open only while none of its places is.
+  for `/settings`) and every part of its query is in the app's (`/?search=1` stays open at
+  `/?search=1&q=hinges`; the fragment does not count). Where two are, the one that matched more
+  is. The app's own entry is shown as open only while none of its places is.
 - At most four entries. A manifest with more, or with an entry that is not as above, is refused
   with a sentence, as any other mistake in it is.
 
@@ -135,9 +141,14 @@ dark)` inside the SVG, as `platform/test/fixtures/apps/drawn` does.
   - `permission`: one of the bundles above.
   - `input`: a schema for the request body. `output`: a schema for the answer.
   - `errors`: the names of the errors this operation can answer with, beside the platform's own.
+  - `maxInputBytes`: optional, the largest body this operation takes, in bytes, in place of the
+    256 KB every call has (page 2, check 6): from 1 to 2 MB (2,097,152). For long text, such as
+    a message; files and pictures go by a raw route, not in an input.
 - **`topics`** are what the backend publishes and others subscribe to (page 3), keyed by name.
   `visibility` and `permission` mean what they mean for an operation. `keyed` says whether the
-  topic takes a key (`thread` with the key `th_123`). `event` is a `oneOf` of objects that each
+  topic takes a key (`thread` with the key `th_123`). A keyed topic's `keys` says which keys a
+  member may subscribe to (page 3, "Who may subscribe"): `any` (the default), `own` (only their
+  own member id) or `ask` (the backend is asked each time). `event` is a `oneOf` of objects that each
   have a required constant `type`. Topic names follow the rule for operation names.
 - **`raw`** routes are path prefixes passed straight through, untyped (page 3). A prefix is one
   or more `/<part>`, each part of letters, digits and `._~-`, never `.` or `..`, with no trailing

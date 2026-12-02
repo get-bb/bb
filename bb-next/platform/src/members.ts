@@ -45,6 +45,16 @@ export interface MembersShape {
    * request with it is an ordinary signed-out one.
    */
   readonly removedFrom: (cookie: string | undefined) => string | undefined;
+  /**
+   * The members removed after `after` (a cursor this gave earlier; "0" for the start), oldest
+   * first, and the cursor to ask from next time.
+   */
+  readonly removedSince: (after: number) => {
+    readonly removed: ReadonlyArray<{ readonly id: string; readonly at: number }>;
+    readonly cursor: number;
+  };
+  /** Runs `listener` after each removal; the function it returns stops it. */
+  readonly onRemoved: (listener: () => void) => () => void;
 }
 
 /** How long a removed member's session is remembered, to tell them once. */
@@ -138,8 +148,22 @@ export class Members extends Context.Service<Members, MembersShape>()("bb-next/M
           // Uninterruptible: a client that goes away mid-request must not leave the account
           // standing with its sessions ended, or the other way round.
           return Effect.uninterruptible(
-            access.endEverything(member.id, auth.deleteUser(member.id)),
-          );
+            access.endEverything(
+              member.id,
+              auth.deleteUser(member.id).pipe(
+                // Kept for backends, with the account: both or neither.
+                Effect.andThen(
+                  Effect.sync(() =>
+                    db.run(
+                      "insert into member_removed (member_id, removed_at) values (?, ?)",
+                      member.id,
+                      Date.now(),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ).pipe(Effect.ensuring(Effect.sync(() => listeners.forEach((listener) => listener()))));
         });
 
       const removedFrom = (cookie: string | undefined) => {
@@ -154,7 +178,35 @@ export class Members extends Context.Service<Members, MembersShape>()("bb-next/M
         return row?.workspace;
       };
 
-      return Members.of({ workspace, signUp, byId, list, invite, remove, removedFrom });
+      const listeners = new Set<() => void>();
+      const removedSince = (after: number) => {
+        const last =
+          db.get<{ seq: number | null }>("select max(seq) as seq from member_removed")?.seq ?? 0;
+        // A cursor this platform never gave (its data was started over) reads from the start.
+        const from = after > last ? 0 : after;
+        const removed = db
+          .all<{ seq: number; member_id: string; removed_at: number }>(
+            "select seq, member_id, removed_at from member_removed where seq > ? order by seq",
+            from,
+          )
+          .map((row) => ({ id: row.member_id, at: row.removed_at }));
+        return { removed, cursor: last };
+      };
+
+      return Members.of({
+        workspace,
+        signUp,
+        byId,
+        list,
+        invite,
+        remove,
+        removedFrom,
+        removedSince,
+        onRemoved: (listener) => {
+          listeners.add(listener);
+          return () => void listeners.delete(listener);
+        },
+      });
     }),
   );
 }

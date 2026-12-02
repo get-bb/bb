@@ -27,19 +27,34 @@ export const urlOf = (request: HttpServerRequest.HttpServerRequest) =>
 export const clientAddress = (request: HttpServerRequest.HttpServerRequest) =>
   Option.getOrElse(request.remoteAddress, () => "unknown");
 
-/** A body may be at most 64 KB, and an operation call's input 256 KB (docs/protocol/2-calls.md). */
+/**
+ * A body may be at most 64 KB, and an operation call's input 256 KB unless the operation declares
+ * its own limit, up to 2 MB (docs/protocol/2-calls.md).
+ */
 export const maxBodyKb = 64;
-export const maxCallBodyKb = 256;
+export const maxCallBytes = 256 * 1024;
 
-/** The body, at most `limitKb` (64 KB unless an operation call asks for its 256). */
-export const readBody = (request: HttpServerRequest.HttpServerRequest, limitKb = maxBodyKb) =>
+/** A size as a person reads it: `2 MB`, `256 KB`, `1000000 bytes`. */
+export const sizeOf = (bytes: number) =>
+  bytes % (1024 * 1024) === 0
+    ? `${bytes / (1024 * 1024)} MB`
+    : bytes % 1024 === 0
+      ? `${bytes / 1024} KB`
+      : `${bytes} bytes`;
+
+/** The body, at most `limitBytes` (64 KB unless an operation call asks for more). */
+export const readBody = (
+  request: HttpServerRequest.HttpServerRequest,
+  limitBytes = maxBodyKb * 1024,
+) =>
   Effect.mapError(
     Effect.provideService(
       request.arrayBuffer,
       HttpIncomingMessage.MaxBodySize,
-      ByteSize.kibibytes(limitKb),
+      ByteSize.bytes(limitBytes),
     ),
-    () => invalidInput(`The request body could not be read, or is larger than ${limitKb} KB.`),
+    () =>
+      invalidInput(`The request body could not be read, or is larger than ${sizeOf(limitBytes)}.`),
   );
 
 /** Whether every number in a parsed JSON value is finite (`1e999` parses to infinity). */
@@ -53,8 +68,11 @@ const finite = (value: unknown, depth = 0): boolean => {
   return true;
 };
 
-export const readJson = (request: HttpServerRequest.HttpServerRequest, limitKb = maxBodyKb) =>
-  Effect.flatMap(readBody(request, limitKb), (bytes) => {
+export const readJson = (
+  request: HttpServerRequest.HttpServerRequest,
+  limitBytes = maxBodyKb * 1024,
+) =>
+  Effect.flatMap(readBody(request, limitBytes), (bytes) => {
     let value: unknown;
     try {
       value = JSON.parse(new TextDecoder().decode(bytes));

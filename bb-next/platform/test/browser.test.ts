@@ -54,7 +54,17 @@ const entries = (page: Page) =>
         open: entry.getAttribute("aria-current") === "page",
       })),
     );
-const appNames = ["Drawn", "Hello", "Hopper", "Leaver", "Pictures", "Spy"];
+const appNames = [
+  "Door",
+  "Drawn",
+  "Hello",
+  "Hopper",
+  "Leaver",
+  "Loose",
+  "Pictures",
+  "Router",
+  "Spy",
+];
 
 /** Another site, for frames to try to reach: it counts the requests it gets. */
 const elsewherePort = portBase + 58;
@@ -70,7 +80,9 @@ for (const engine of engines) {
       platform = await startPlatform({
         apps: appsDir(
           helloApp,
-          ...["leaver", "pictures", "hopper", "spy", "drawn"].map((name) => fixture("apps", name)),
+          ...["leaver", "pictures", "hopper", "spy", "door", "loose", "router", "drawn"].map(
+            (name) => fixture("apps", name),
+          ),
         ),
       });
       await platform.waitFor(/\[hello\] ready/);
@@ -396,6 +408,26 @@ for (const engine of engines) {
       expect((await entries(page)).filter((entry) => entry.open)).toEqual([
         { name: "Drawn", open: true },
       ]);
+      // An entry's place may carry a query (as Do Code's Search would, `/?search=1`): it is
+      // marked while the address has that query, whatever else is in it, and the app is not.
+      await rail(page, "Search").click();
+      await expect
+        .poll(() => new URL(page.url()).pathname + new URL(page.url()).search)
+        .toBe("/a/drawn/?search=1");
+      await frame.getByText("Drawn at /?search=1", { exact: true }).waitFor();
+      expect((await entries(page)).filter((entry) => entry.open)).toEqual([
+        { name: "Search", open: true },
+      ]);
+      await page.goto(`${platform.url}/a/drawn/?q=hinges&search=1#top`);
+      await frame.getByText("Drawn at /?q=hinges&search=1#top", { exact: true }).waitFor();
+      expect((await entries(page)).filter((entry) => entry.open)).toEqual([
+        { name: "Search", open: true },
+      ]);
+      await page.goto(`${platform.url}/a/drawn/?search=2`);
+      await frame.getByText("Drawn at /?search=2", { exact: true }).waitFor();
+      expect((await entries(page)).filter((entry) => entry.open)).toEqual([
+        { name: "Drawn", open: true },
+      ]);
       // Another app open: the entries are gone.
       await rail(page, "Hello").click();
       await page.frameLocator("iframe.app-frame").locator("#greeting").waitFor();
@@ -562,6 +594,221 @@ for (const engine of engines) {
         expect(await page.evaluate(() => document.body.dataset["pwned"]), path).toBeUndefined();
         await page.close();
       }
+    });
+
+    test("open routes: a signed picture and page in the app's frame, an SVG's script opened alone, a return from another site", async () => {
+      const person = new Person(platform.url);
+      await person.signIn("ada@example.com");
+      const ws = (await person.call("GET", "/shell/me")).body.workspace.id;
+      const door = (operation: string, input: unknown = {}) =>
+        person
+          .frameToken("door")
+          .then((token) =>
+            frameCall(platform.url, token, `/api/w/${ws}/test.bb.door/${operation}`, input),
+          );
+      const links = (await door("links")).body as Record<string, string>;
+      const page = await ada.context().newPage();
+      await page.goto(`${platform.url}/a/door/`);
+      await page.frameLocator("iframe.app-frame").locator("p").waitFor();
+      const app = page.frames().find((frame) => frame.url().includes("/apps/door/"))!;
+      // In the app's frame: the picture by its signed link in an <img>, an unsigned one, and a
+      // page in a frame of its own.
+      await app.evaluate((links) => {
+        const add = (tag: string, id: string, src: string) => {
+          const element = document.createElement(tag);
+          element.id = id;
+          element.setAttribute("src", src);
+          document.body.append(element);
+        };
+        add("img", "picture", links["picture"]!);
+        add("img", "unsigned", links["unsigned"]!);
+        add("iframe", "nested", links["page"]!);
+      }, links);
+      const loaded = (id: string) =>
+        app.evaluate((id) => {
+          const image = document.getElementById(id) as HTMLImageElement;
+          return image.complete ? image.naturalWidth : -1;
+        }, id);
+      await expect.poll(() => loaded("picture")).toBe(20);
+      await expect.poll(() => loaded("unsigned")).toBe(0);
+      // The page runs, but with an opaque origin: no cookie, not the shell.
+      await expect
+        .poll(() => page.frames().find((frame) => frame.url().startsWith(links["page"]!)))
+        .toBeDefined();
+      const nested = page.frames().find((frame) => frame.url().startsWith(links["page"]!))!;
+      await expect.poll(() => nested.evaluate(() => document.body.dataset["origin"])).toBe("null");
+      // An SVG with a script, opened on its own at the platform's address: it runs sandboxed,
+      // and its request as the shell gets nothing.
+      const alone = await ada.context().newPage();
+      await alone.goto(links["script"]!);
+      await expect
+        .poll(() => alone.evaluate(() => document.documentElement.getAttribute("data-me")))
+        .not.toBeNull();
+      expect(await alone.evaluate(() => document.documentElement.getAttribute("data-origin"))).toBe(
+        "null",
+      );
+      expect(await alone.evaluate(() => document.documentElement.getAttribute("data-me"))).not.toBe(
+        "200",
+      );
+      await alone.close();
+      // Sign in at "another site" (the platform under another name, so another origin), which
+      // sends the browser back to the open route, which sends it on into the app.
+      const provider = `${platform.url.replace("127.0.0.1", "localhost")}/open/door`;
+      const { url } = (await door("oauth.start", { provider })).body as { url: string };
+      expect(new URL(url).host).not.toBe(new URL(platform.url).host);
+      await page.goto(url);
+      await expect.poll(() => new URL(page.url()).pathname).toBe("/a/door/connected");
+      await page.frameLocator("iframe.app-frame").locator("p").waitFor();
+      expect((await door("oauth.status")).body).toEqual({ connected: true, cookieSeen: false });
+      await page.close();
+    });
+
+    test("the frame may: an alert, a copy, full screen, a new tab that is an ordinary tab", async () => {
+      const page = await ada.context().newPage();
+      await page.goto(`${platform.url}/a/loose/`);
+      const frame = page.frameLocator("iframe.app-frame");
+      const body = frame.locator("body");
+      const noted = (name: string) => body.getAttribute(`data-${name}`);
+      // A modal: the browser shows it (and Playwright answers it).
+      const dialogs: string[] = [];
+      page.on("dialog", (dialog) => {
+        dialogs.push(dialog.message());
+        void dialog.accept();
+      });
+      await frame.locator("#alert").click();
+      await expect.poll(() => dialogs).toEqual(["hello from a frame"]);
+      // The clipboard, on a click. (Headless Chromium asks for the person's leave as a prompt
+      // would; it is given for the platform's address here. Without the frame's permission it
+      // is refused all the same.)
+      if (engine === "chromium") {
+        await page.context().grantPermissions(["clipboard-read", "clipboard-write"], {
+          origin: platform.url,
+        });
+      }
+      await frame.locator("#copy").click();
+      await expect.poll(() => noted("copy")).toBe("ok");
+      // Full screen, on a click.
+      await frame.locator("#fullscreen").click();
+      await expect.poll(() => noted("fullscreen")).toBe("ok");
+      // (Pointer lock is granted too, but headless browsers do not give it to any page.)
+      // A link in a new tab is an ordinary tab: the shell, signed in, not a sandboxed page.
+      const [tab] = await Promise.all([
+        page.context().waitForEvent("page"),
+        frame.locator("#tab").click(),
+      ]);
+      await signedInAs(tab, "Ada (owner)");
+      expect(await tab.evaluate(() => self.origin)).toBe(platform.url);
+      expect(new URL(tab.url()).pathname).toBe("/a/loose/from-a-link");
+      expect(await tab.evaluate(() => window.opener)).toBeNull();
+      await tab.close();
+      // Opened by script, it is opened without an opener: the frame gets no handle on it.
+      const [opened] = await Promise.all([
+        page.context().waitForEvent("page"),
+        frame.locator("#open").click(),
+      ]);
+      await expect.poll(() => noted("opened")).toBe("null");
+      await signedInAs(opened, "Ada (owner)");
+      await opened.close();
+      await page.close();
+    });
+
+    test("the frame still may not: read the shell, act as the person, or move the shell", async () => {
+      const page = await ada.context().newPage();
+      await page.goto(`${platform.url}/a/loose/`);
+      const frame = page.frameLocator("iframe.app-frame");
+      const body = frame.locator("body");
+      await frame.locator("#reach").click();
+      await expect.poll(() => body.getAttribute("data-shell-me")).not.toBeNull();
+      expect(await body.getAttribute("data-parent-document")).toMatch(/^refused /);
+      // Its request to the shell's own route carries no cookie (or cannot be read).
+      expect(await body.getAttribute("data-shell-me")).not.toBe("200");
+      // Nor can a link that targets the whole tab take it.
+      // (WebKit opens it in a new tab instead, now an ordinary one: the shell's tab stays.)
+      const elsewhereTabs: Page[] = [];
+      const onPage = (opened: Page) => void elsewhereTabs.push(opened);
+      page.context().on("page", onPage);
+      await frame.locator("#top").click();
+      await page.waitForTimeout(1000);
+      page.context().off("page", onPage);
+      for (const opened of elsewhereTabs) await opened.close();
+      expect(new URL(page.url()).pathname).toBe("/a/loose/");
+      // A page on another site the frame opens has no opener, so it cannot move the shell either.
+      let reached = 0;
+      const elsewhere = createServer((request, response) => {
+        if (request.url === "/favicon.ico") return void response.writeHead(404).end();
+        reached++;
+        response.setHeader("content-type", "text/html");
+        response.end(
+          `<title>elsewhere</title><script>
+            document.title = window.opener === null ? "no opener" : "opener";
+            try { opener.top.location = "http://127.0.0.1:${elsewherePort}/took"; } catch {}
+          </script>`,
+        );
+      });
+      await new Promise<void>((resolve) => elsewhere.listen(elsewherePort, "127.0.0.1", resolve));
+      try {
+        const app = page.frames().find((candidate) => candidate.url().includes("/apps/loose/"))!;
+        const [away] = await Promise.all([
+          page.context().waitForEvent("page"),
+          app.evaluate(
+            (url) => void window.open(url, "_blank"),
+            `http://127.0.0.1:${elsewherePort}/`,
+          ),
+        ]);
+        await expect.poll(() => away.title()).toBe("no opener");
+        await page.waitForTimeout(500);
+        expect(new URL(page.url()).pathname).toBe("/a/loose/");
+        expect(reached).toBe(1);
+        await away.close();
+      } finally {
+        elsewhere.close();
+      }
+      await page.close();
+    });
+
+    test("an app's address keeps its query and fragment: on load, as the app moves, and on Back", async () => {
+      const page = await ada.context().newPage();
+      const start = "/thread/th_1?tab=files#m_9";
+      await page.goto(`${platform.url}/a/router${start}`);
+      const frame = page.frameLocator("iframe.app-frame");
+      await expect.poll(() => frame.locator("#path").textContent()).toBe(start);
+      const address = () => {
+        const url = new URL(page.url());
+        return url.pathname + url.search + url.hash;
+      };
+      expect(address()).toBe(`/a/router${start}`);
+      const go = async (to: string) => {
+        await frame.getByLabel("Address").fill(to);
+        await frame.getByRole("button", { name: "Go" }).click();
+      };
+      await go("/p?q=2#h");
+      await expect.poll(address).toBe("/a/router/p?q=2#h");
+      // Only the fragment changes: still a step of its own.
+      await go("/p?q=2#other");
+      await expect.poll(address).toBe("/a/router/p?q=2#other");
+      await page.goBack();
+      await expect.poll(address).toBe("/a/router/p?q=2#h");
+      await expect.poll(() => frame.locator("#heard").textContent()).toBe("/p?q=2#h");
+      await page.goBack();
+      await expect.poll(address).toBe(`/a/router${start}`);
+      await expect.poll(() => frame.locator("#heard").textContent()).toBe(start);
+      await page.goForward();
+      await expect.poll(() => frame.locator("#heard").textContent()).toBe("/p?q=2#h");
+      // Checked as the path always was: not one, or one that would leave the app, changes
+      // nothing outside it.
+      for (const [to, expected] of [
+        ["nope?x=1", "/a/router/p?q=2#h"],
+        ["//elsewhere.example/x?y", "/a/router/p?q=2#h"],
+        ["/../../shell/me?x#y", "/a/router/shell/me?x#y"],
+      ] as const) {
+        await go(to);
+        await page.waitForTimeout(200);
+        expect(address(), to).toBe(expected);
+      }
+      // A reload keeps all of it.
+      await page.reload();
+      await expect.poll(() => frame.locator("#path").textContent()).toBe("/shell/me?x#y");
+      await page.close();
     });
 
     test("a frame that navigates itself to another app's page gets no token", async () => {

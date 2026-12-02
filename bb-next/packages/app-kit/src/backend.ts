@@ -8,7 +8,8 @@
  * listens on `PORT` (127.0.0.1), answers `GET /bb/health`, and for `POST /bb/op/<operation>`
  * verifies the caller token before the handler runs: signed by a key from `BB_JWKS_URL`, not
  * expired, `aud` equal to `BB_APP`, `op` equal to the operation asked for. Anything else is
- * answered `401` and the handler never runs. Raw routes (docs/protocol/3-live.md) are served
+ * answered `401` and the handler never runs. As it loads, it takes `BB_APP_TOKEN` out of the
+ * environment (`appToken()` has it), so no process the backend starts inherits it. Raw routes (docs/protocol/3-live.md) are served
  * under `/bb/raw/<prefix>/...`, HTTP or WebSocket, verified the same way with `op` `raw:<prefix>`.
  */
 import { createPublicKey, type KeyObject, verify } from "node:crypto";
@@ -57,13 +58,60 @@ export interface RawHandlers {
   readonly websocket?: (socket: WebSocket, caller: Caller, path: string) => void;
 }
 
+/**
+ * Handlers for one open route (docs/protocol/3-live.md, "Open routes"): anyone who can reach the
+ * platform can call it, and nothing is verified. `caller` is always `null`: there is no member,
+ * and no cookie either; whatever the handler trusts, it checks itself (a signature in the link,
+ * the `Authorization` header's token of its own).
+ */
+export interface OpenHandlers {
+  readonly http?: (
+    request: IncomingMessage,
+    response: ServerResponse,
+    caller: null,
+    path: string,
+  ) => void | Promise<void>;
+  /** Whether to take this WebSocket (its `Authorization`, say); refused with `401` if not. */
+  readonly allow?: (request: IncomingMessage, path: string) => boolean | Promise<boolean>;
+  readonly websocket?: (
+    socket: WebSocket,
+    caller: null,
+    path: string,
+    request: IncomingMessage,
+  ) => void;
+}
+
 export interface ServeOptions<A extends Api = Api> {
   readonly port?: number;
   readonly app?: string;
   readonly jwksUrl?: string;
   /** Handlers for the raw routes the API declares, by prefix. */
   readonly raw?: { [P in keyof NonNullable<A["raw"]>]?: RawHandlers };
+  /**
+   * For each topic whose keys are asked about (`keys: "ask"`): whether this caller may subscribe
+   * to this key. The platform asks on every subscribe and waits at most 5 seconds; answer from
+   * what is at hand.
+   */
+  readonly maySubscribe?: {
+    [T in TopicName<A>]?: (key: string, caller: Caller) => boolean | Promise<boolean>;
+  };
+  /** Handlers for the open routes the manifest declares (`backend.open`), by prefix. */
+  readonly open?: Record<string, OpenHandlers>;
 }
+
+/**
+ * The app token (docs/protocol/2-calls.md), taken out of the environment as app-kit loads, so that
+ * no process the backend starts inherits it.
+ */
+const takenAppToken = process.env["BB_APP_TOKEN"];
+delete process.env["BB_APP_TOKEN"];
+
+/** This start's `BB_APP_TOKEN`, for a backend that calls the platform itself. */
+export const appToken = () => {
+  if (takenAppToken === undefined || takenAppToken === "")
+    throw new Error("BB_APP_TOKEN is not set; the platform sets it.");
+  return takenAppToken;
+};
 
 const env = (name: string) => {
   const value = process.env[name];
@@ -108,7 +156,7 @@ export const publish = async <A extends Api, T extends TopicName<A>>(
     response = await fetch(`${env("BB_PLATFORM_URL")}/bb/publish`, {
       method: "POST",
       headers: {
-        authorization: `Bearer ${env("BB_APP_TOKEN")}`,
+        authorization: `Bearer ${appToken()}`,
         "content-type": "application/json",
       },
       body: JSON.stringify({ topic, ...(key === undefined ? {} : { key }), event }),
@@ -129,6 +177,121 @@ export const publish = async <A extends Api, T extends TopicName<A>>(
   return body.position;
 };
 
+/**
+ * Ends the subscriptions to one key of a topic (`key` undefined for an unkeyed one): of one
+ * member, or of everyone subscribed (docs/protocol/3-live.md, "Ending a subscription"). Each
+ * frame hears it as that subscription ending (`onRefused`), not as being signed out. Answers how
+ * many were ended, once they are: publish after it, and the member hears nothing more.
+ */
+export const revoke = async <A extends Api, T extends TopicName<A>>(
+  api: A,
+  topic: T,
+  key: string | undefined,
+  options: {
+    readonly member?: string;
+    readonly message?: string;
+    readonly timeoutMs?: number;
+  } = {},
+): Promise<number> => {
+  const timeoutMs = options.timeoutMs ?? publishTimeoutMs;
+  const failed = (why: string | number) =>
+    new Error(`Ending subscriptions to ${api.name}/${topic} failed: ${why}`);
+  let response: Response;
+  let body: { ended?: number; error?: { message?: string } };
+  try {
+    response = await fetch(`${env("BB_PLATFORM_URL")}/bb/revoke`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${appToken()}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        topic,
+        ...(key === undefined ? {} : { key }),
+        ...(options.member === undefined ? {} : { member: options.member }),
+        ...(options.message === undefined ? {} : { message: options.message }),
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    body = (await response.json().catch(() => ({}))) as typeof body;
+  } catch (error) {
+    throw failed((error as Error).message);
+  }
+  if (!response.ok || typeof body.ended !== "number") {
+    throw failed(body.error?.message ?? response.status);
+  }
+  return body.ended;
+};
+
+/** A member of the workspace, as the platform lists them. */
+export interface Member {
+  readonly id: string;
+  readonly name: string;
+  readonly email: string;
+  readonly role: "owner" | "member";
+}
+
+/** A call of the backend's own to the platform (`/bb/...`), with its app token. */
+const platformGet = async <T>(path: string, timeoutMs: number): Promise<T> => {
+  const response = await fetch(`${env("BB_PLATFORM_URL")}${path}`, {
+    headers: { authorization: `Bearer ${appToken()}` },
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const body = (await response.json().catch(() => ({}))) as T & { error?: { message?: string } };
+  if (!response.ok) throw new Error(`${path} failed: ${body.error?.message ?? response.status}`);
+  return body;
+};
+
+/** Every member of the workspace now (docs/protocol/2-calls.md, "A backend calling the platform"). */
+export const members = async (): Promise<Member[]> =>
+  (await platformGet<{ members: Member[] }>("/bb/members", publishTimeoutMs)).members;
+
+/**
+ * Follows the members removed from the workspace, so the backend can end what was theirs.
+ * `after` is the cursor the backend kept from its last `onRemoved` ("0", the default, is from
+ * the start): a removal while the backend was not running is still delivered when it follows
+ * again. `onRemoved` gets each batch, oldest first, and the cursor to keep once it has dealt
+ * with it; if it throws, the same batch comes again a little later. Returns a function that
+ * stops following.
+ */
+export const followRemovals = (options: {
+  readonly after?: string;
+  readonly onRemoved: (
+    removed: ReadonlyArray<{ readonly id: string; readonly at: number }>,
+    cursor: string,
+  ) => void | Promise<void>;
+}): (() => void) => {
+  let cursor = options.after ?? "0";
+  let stopped = false;
+  let wake: (() => void) | undefined;
+  void (async () => {
+    let failures = 0;
+    while (!stopped) {
+      try {
+        const answer = await platformGet<{
+          removed: Array<{ id: string; at: number }>;
+          cursor: string;
+        }>(`/bb/members/removed?after=${encodeURIComponent(cursor)}&wait=25`, 35_000);
+        if (stopped) return;
+        if (answer.removed.length > 0) await options.onRemoved(answer.removed, answer.cursor);
+        cursor = answer.cursor;
+        failures = 0;
+      } catch (error) {
+        if (stopped) return;
+        console.error(`Following removals: ${(error as Error).message}`);
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, Math.min(1000 * 2 ** failures++, 30_000));
+          wake = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+        });
+      }
+    }
+  })();
+  return () => {
+    stopped = true;
+    wake?.();
+  };
+};
+
 export const serve = <A extends Api>(
   api: A,
   handlers: Handlers<A>,
@@ -138,9 +301,27 @@ export const serve = <A extends Api>(
   const keys = jwks(options.jwksUrl ?? env("BB_JWKS_URL"));
   const port = options.port ?? Number(env("PORT"));
   const rawHandlers = (options.raw ?? {}) as Record<string, RawHandlers | undefined>;
+  const openHandlers = options.open ?? {};
+  const maySubscribe = (options.maySubscribe ?? {}) as Record<
+    string,
+    ((key: string, caller: Caller) => boolean | Promise<boolean>) | undefined
+  >;
+  // A topic that asks its backend about keys needs an answer here, or nobody could subscribe.
+  for (const [name, declared] of Object.entries(api.topics ?? {})) {
+    if (declared.keys === "ask" && maySubscribe[name] === undefined) {
+      throw new Error(
+        `${api.name}: topic ${name} asks about keys, so serve needs maySubscribe.${name}.`,
+      );
+    }
+  }
   const sockets = new WebSocketServer({
     noServer: true,
     handleProtocols: (offered) => (offered.has("bb.v1") ? "bb.v1" : false),
+  });
+  // An open route's caller offers what it likes: the first is taken.
+  const openSockets = new WebSocketServer({
+    noServer: true,
+    handleProtocols: (offered) => [...offered][0] ?? false,
   });
 
   /** The claims of the caller token, if it may make the call `op`. */
@@ -151,21 +332,30 @@ export const serve = <A extends Api>(
       : undefined;
   };
 
-  /** The raw route a path under `/bb/raw` is for, and what follows its prefix. */
-  const rawRoute = (pathname: string) => {
-    if (!pathname.startsWith("/bb/raw/")) return undefined;
-    const path = pathname.slice("/bb/raw".length);
-    const prefix = Object.keys(api.raw ?? {})
+  /** The route a path under `base` (`/bb/raw`, `/bb/open`) is for, and what follows its prefix. */
+  const routeOf = (pathname: string, base: string, prefixes: ReadonlyArray<string>) => {
+    if (!pathname.startsWith(`${base}/`)) return undefined;
+    const path = pathname.slice(base.length);
+    const prefix = prefixes
       .filter((p) => path === p || path.startsWith(`${p}/`))
       .sort((a, b) => b.length - a.length)[0];
     return prefix === undefined ? undefined : { prefix, rest: path.slice(prefix.length) };
   };
+  const rawRoute = (pathname: string) => routeOf(pathname, "/bb/raw", Object.keys(api.raw ?? {}));
+  const openRoute = (pathname: string) => routeOf(pathname, "/bb/open", Object.keys(openHandlers));
 
   const server: Server = createServer(async (request, response) => {
     try {
       const url = new URL(request.url ?? "/", "http://backend");
       if (request.method === "GET" && url.pathname === "/bb/health")
         return send(response, 200, { ok: true });
+      // An open route: no caller to verify, and the handler is told there is none.
+      const open = openRoute(url.pathname);
+      if (open !== undefined) {
+        const handle = openHandlers[open.prefix]?.http;
+        if (handle === undefined) return send(response, 404, error("NotFound", "Nothing here."));
+        return await handle(request, response, null, open.rest);
+      }
       const raw = rawRoute(url.pathname);
       if (raw !== undefined) {
         const claims = await verified(request.headers["bb-caller"], `raw:${raw.prefix}`);
@@ -179,6 +369,35 @@ export const serve = <A extends Api>(
         const handle = rawHandlers[raw.prefix]?.http;
         if (handle === undefined) return send(response, 404, error("NotFound", "Nothing here."));
         return await handle(request, response, callerOf(claims), raw.rest);
+      }
+      // May the caller subscribe to this key? Verified like a call, with `op` naming the topic.
+      const asked = /^\/bb\/subscribe\/([A-Za-z0-9.]+)$/.exec(url.pathname)?.[1];
+      if (asked !== undefined && request.method === "POST") {
+        const answer = Object.hasOwn(maySubscribe, asked) ? maySubscribe[asked] : undefined;
+        if (answer === undefined) return send(response, 404, error("NotFound", "No such topic."));
+        const claims = await verified(
+          request.headers["bb-caller"],
+          `subscribe:${api.name}/${asked}`,
+        );
+        if (claims === undefined) {
+          return send(
+            response,
+            401,
+            error("Unauthenticated", "The caller token is missing or not for this topic."),
+          );
+        }
+        let key: unknown;
+        try {
+          key = (JSON.parse(await readBody(request)) as { key?: unknown }).key;
+        } catch {
+          return send(response, 400, error("InvalidInput", "The body must be JSON."));
+        }
+        if (typeof key !== "string") {
+          return send(response, 400, error("InvalidInput", "The body must have a key."));
+        }
+        return (await answer(key, callerOf(claims)))
+          ? send(response, 200, {})
+          : send(response, 403, error("Forbidden", "You may not follow this."));
       }
       const match = /^\/bb\/op\/([A-Za-z0-9.]+)$/.exec(url.pathname);
       const name = match?.[1];
@@ -195,7 +414,10 @@ export const serve = <A extends Api>(
       }
       let input: unknown;
       try {
-        input = JSON.parse(await readBody(request));
+        // At least what the platform lets through for this operation.
+        input = JSON.parse(
+          await readBody(request, Math.max(api.operations[name]!.maxInputBytes ?? 0, 1024 * 1024)),
+        );
       } catch {
         return send(response, 400, error("InvalidInput", "The body must be JSON."));
       }
@@ -221,7 +443,19 @@ export const serve = <A extends Api>(
   server.on("upgrade", async (request: IncomingMessage, socket: Duplex, head: Buffer) => {
     const refuse = (status: string) =>
       socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
-    const raw = rawRoute(new URL(request.url ?? "/", "http://backend").pathname);
+    const pathname = new URL(request.url ?? "/", "http://backend").pathname;
+    const open = openRoute(pathname);
+    if (open !== undefined) {
+      const handlers = openHandlers[open.prefix];
+      if (handlers?.websocket === undefined) return refuse("404 Not Found");
+      if (handlers.allow !== undefined && !(await handlers.allow(request, open.rest))) {
+        return refuse("401 Unauthorized");
+      }
+      return openSockets.handleUpgrade(request, socket, head, (ws) =>
+        handlers.websocket!(ws, null, open.rest, request),
+      );
+    }
+    const raw = rawRoute(pathname);
     const handle = raw === undefined ? undefined : rawHandlers[raw.prefix]?.websocket;
     if (raw === undefined || handle === undefined) return refuse("404 Not Found");
     const claims = await verified(request.headers["bb-caller"], `raw:${raw.prefix}`);
@@ -240,13 +474,13 @@ const send = (response: ServerResponse, status: number, body: unknown) => {
   response.end(JSON.stringify(body ?? null));
 };
 
-const readBody = (request: IncomingMessage) =>
+const readBody = (request: IncomingMessage, limit = 1024 * 1024) =>
   new Promise<string>((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
     request.on("data", (chunk: Buffer) => {
       size += chunk.length;
-      if (size > 1024 * 1024) request.destroy(new Error("The body is too large."));
+      if (size > limit) request.destroy(new Error("The body is too large."));
       else chunks.push(chunk);
     });
     request.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));

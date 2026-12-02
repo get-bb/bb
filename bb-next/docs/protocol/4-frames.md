@@ -17,15 +17,18 @@ the shell by messages.
 ## How an app's files are served
 
 - Every answer under `/apps/<app-id>/`, whatever its type, carries
-  `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups allow-downloads;
-  frame-ancestors 'self'`. The browser then gives anything it renders (an HTML page, an SVG with
-  a script) an opaque origin: it cannot read the shell, the platform's cookie, browser storage,
-  or another app. `spikes/sandboxed-frame` has the test.
-- The shell's `<iframe>` carries `sandbox="allow-scripts allow-forms allow-popups
-  allow-downloads"` too (never `allow-same-origin`), so even a document the frame navigates to
-  itself has an opaque origin.
+  `Content-Security-Policy: sandbox <the flags below>; frame-ancestors 'self'`. The browser then
+  gives anything it renders (an HTML page, an SVG with a script) an opaque origin: it cannot
+  read the shell, the platform's cookie, browser storage, or another app.
+  `spikes/sandboxed-frame` has the test.
+- The shell's `<iframe>` carries `sandbox="<the same flags>"` too (never `allow-same-origin`),
+  so even a document the frame navigates to itself has an opaque origin, and
+  `allow="<the permissions below>"`. Both come from one place in the code
+  (`platform/src/frame.ts`), and so does the sandbox of an open route's answers (page 3).
 - The shell's own page carries `Content-Security-Policy: frame-src 'self'; frame-ancestors
-  'none'`: a frame cannot be taken to another site, and the shell is not framed.
+  'none'`: a frame cannot be taken to another site, and the shell is not framed. And
+  `Cross-Origin-Opener-Policy: same-origin`: a tab a frame opens is opened with no `opener`
+  (below).
 - A file is served only if it is inside the app's folder once links are resolved.
 - Every file under `/apps/` is answered with `Access-Control-Allow-Origin: *`, which module
   scripts and fonts need when the page's origin is opaque. So are answers under `/api/`, which
@@ -36,6 +39,46 @@ the shell by messages.
   An app is built to load its files from `/apps/<app-id>/`.
 - A request for an app's HTML that is not coming from a frame (`Sec-Fetch-Dest: document`) is
   redirected to `/a/<app-id>/<path>`, because outside the shell nobody can hand the app a token.
+
+## What a frame may do
+
+**The rule.** An app may be given whatever it needs, as long as it can never read data of the
+platform's own origin (the shell's cookie, storage, pages, or what its routes answer) or reach
+into it freely (script the shell, act as the signed-in person, navigate the shell away).
+
+The sandbox flags, each against the rule:
+
+| Flag | Given | Why |
+|---|---|---|
+| `allow-scripts`, `allow-forms`, `allow-downloads` | yes | An app is a page that runs, posts forms and saves files. |
+| `allow-modals` | yes | `alert`, `confirm`, `prompt`, `print`: they show a dialog, and read nothing. |
+| `allow-pointer-lock` | yes | A terminal or a remote screen; the person leaves it with Escape. |
+| `allow-popups` | yes | Links that open a new tab. |
+| `allow-popups-to-escape-sandbox` | yes | A tab the frame opens is an ordinary tab: another site works there as it does anywhere (its own sign-in, its cookies). On the platform's own address it can only show what the platform serves: the shell (the person's own, signed in), or an app's file or an open route's answer, which are sandboxed by their own header whatever opened them. Because the shell's page has `Cross-Origin-Opener-Policy: same-origin` and the frame is not of its origin, the browser opens every such tab without an `opener`: `window.open` gives the frame `null`, and the page in the tab cannot reach back to navigate the shell's tab. Without that header, a page the frame opened could do `opener.top.location = ...`, outside the sandbox. |
+| `allow-orientation-lock`, `allow-presentation` | no | Inside the rule, and nothing has needed them. |
+| `allow-top-navigation-to-custom-protocols` | no | Inside the rule (it opens another program, not another page), but not needed: a `vscode:` or `mailto:` link opened in a new tab works. Firefox does not know it. |
+| `allow-storage-access-by-user-activation` | no | Storage access is for a document of its own origin; an opaque one has nothing to get. |
+| `allow-same-origin` | never | The frame would be the platform's origin: the shell's cookie, its storage, its pages and every route as the person. |
+| `allow-top-navigation` | never | The app could send the shell's tab anywhere: away from the platform, or to a page that looks like it. A link with `target="_top"` does nothing in Chromium and Firefox; WebKit opens it in a new tab instead, which leaves the shell's tab where it is. |
+| `allow-top-navigation-by-user-activation` | never | The same, after any click in the app, which an app can always get; a link that needs a whole tab opens a new one instead. |
+
+The permissions the frame is granted (`allow`), each for the frame only and used on a click
+where the browser asks for one:
+
+| Permission | Given | Why |
+|---|---|---|
+| `clipboard-write`, `clipboard-read` | yes | Copy, and paste through the clipboard API. The person's clipboard is not the platform's data. Chromium needs this grant; Firefox and WebKit let a click copy without it. |
+| `fullscreen` | yes | A video, a terminal or a document full screen; Escape leaves it. |
+| `camera`, `microphone`, `display-capture`, `geolocation`, `midi`, `usb`, `serial`, `hid`, `bluetooth`, `screen-wake-lock`, `idle-detection`, `local-fonts`, `window-management` and the sensors | no | A browser asks the person once for the platform's address, not for the app: granted to one app's frame, the person's yes would hold for every app. They wait for the shell to ask for each app itself. |
+| `publickey-credentials-get`, `publickey-credentials-create`, `identity-credentials-get`, `otp-credentials`, `payment`, `storage-access` | no | They act for an origin; a frame's opaque origin has none, and the platform's must not be lent. |
+| `autoplay`, `picture-in-picture`, `encrypted-media`, `web-share`, `gamepad` | no | Inside the rule; not needed yet (a muted video plays without `autoplay`). |
+
+**What no flag can give.** Storage (`localStorage`, IndexedDB, cookies), a service worker, a
+worker or shared worker loaded by address, `BroadcastChannel`, and real history in WebKit all
+belong to an origin, and the only flag that gives the frame one gives it the platform's
+(`allow-same-origin`). They need an app's files served from an origin that is not the
+platform's: another host name or port for each app (later). Until then a worker starts from a
+`Blob`, and anything worth keeping goes to the backend.
 
 ## What a frontend may not do
 
@@ -102,14 +145,22 @@ frame is in place, nothing the old one says or loads counts.
       }
     }
   ],
-  "path": "/thread/th_123"
+  "path": "/thread/th_123?tab=files#m_9"
 }
 ```
 
 - `workspaces` is every workspace this person has on this server, with, for each API the app may
   use there, the operations and topics that workspace has. That is how a frontend learns what is available
   without version numbers. In this slice the list has one entry.
-- `path` is where the app should start, taken from the shell's address.
+- `path` is where the app should start, taken from the shell's address: everything after
+  `/a/<app-id>`, its query and fragment included (`/thread/th_123?tab=files#m_9`).
+
+An app's address, in `init`, in `navigate` either way, is `/<path>`, with a `?query` and a
+`#fragment` if it has them, which the shell keeps as they are: in the address bar, in the
+history Back and Forward walk (a change of the fragment alone is a step too), and on a reload.
+The shell takes a `navigate` from the frame only if its `path` starts with one `/`, has no `\`
+or control character, and is at most 2,048 characters; it keeps it in plain form, as the browser
+reads it, so `/../x` is `/x` and the address always stays under `/a/<app-id>`.
 
 The shell asks for a frame's first token as it loads the frame, and gives it in `init` (a new one
 if that one has less than a minute left). If the platform cannot give one (it is down or

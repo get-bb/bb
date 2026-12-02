@@ -45,6 +45,13 @@ export const schema = `
     workspace text not null,
     removed_at integer not null
   );
+  -- Every removal, in order, for backends to learn of (docs/protocol/2-calls.md): a removal
+  -- while a backend was not running is still there when it asks.
+  create table if not exists member_removed (
+    seq integer primary key autoincrement,
+    member_id text not null,
+    removed_at integer not null
+  );
 `;
 
 export const open = (file: string) => {

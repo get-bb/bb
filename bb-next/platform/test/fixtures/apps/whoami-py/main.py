@@ -20,7 +20,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 API = "test.bb.whoamipy"
 PLATFORM = os.environ["BB_PLATFORM_URL"]
-APP_TOKEN = os.environ["BB_APP_TOKEN"]
+# Taken out of the environment, so nothing this backend starts inherits it (page 2).
+APP_TOKEN = os.environ.pop("BB_APP_TOKEN")
 APP = os.environ["BB_APP"]
 JWKS_URL = os.environ["BB_JWKS_URL"]
 keys = {}
