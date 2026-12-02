@@ -11,6 +11,21 @@
         "unicorn/no-thenable": "off",
         "typescript/no-this-alias": "off"
       }
+    },
+    {
+      "files": ["do-code/apps/web/**"],
+      "rules": {
+        "no-unused-vars": [
+          "warn",
+          {
+            "args": "none",
+            "caughtErrors": "none",
+            "varsIgnorePattern": "^_",
+            "destructuredArrayIgnorePattern": "^_",
+            "ignoreRestSiblings": true
+          }
+        ]
+      }
     }
   ]
 }

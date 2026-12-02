@@ -1,0 +1,48 @@
+// The tests' setup. A frame of their own: the page is made over a session that reaches no
+// platform (every call is Unavailable, as a frame's is while the platform is away), so a test
+// that draws something reading the page sees Do Code's server as not reached, as before it saw
+// a gateway that was not there. And what the app keeps (@do-code/client/frameStorage) is kept in whatever
+// `localStorage` the test stands in for the window's, or Chromium's own in a browser test, so
+// that a test can seed it and read it back as it did before the app moved off the browser's
+// storage. Without one (a unit test that stubs nothing), in memory.
+import { BbError, type Session } from "@bb-next/app-kit/frontend";
+import { keepFrameStorageInForTests } from "@do-code/client/frameStorage";
+
+import { setFrameForTests } from "../src/frame";
+
+const away = () =>
+  Promise.reject(new BbError("Unavailable", "No platform in a test.", 503, "platform"));
+setFrameForTests({
+  me: { id: "user_1", name: "Ada", email: "ada@example.com", role: "owner" },
+  app: { id: "do-code", name: "Do Code" },
+  home: "ws_1",
+  workspaces: [{ id: "ws_1", name: "Ada's workspace", apis: {} }],
+  path: "/",
+  api: () => ({ call: away, subscribe: away }),
+  raw: () => ({ fetch: away, socket: away }),
+  navigate: () => {},
+  onNavigate: () => () => {},
+  setTitle: () => {},
+  onState: (listener: (state: "connecting") => void) => {
+    listener("connecting");
+    return () => {};
+  },
+} as unknown as Session);
+
+const memory = new Map<string, string>();
+const fallback: Storage = {
+  get length() {
+    return memory.size;
+  },
+  clear: () => memory.clear(),
+  getItem: (key) => memory.get(key) ?? null,
+  key: (index) => [...memory.keys()][index] ?? null,
+  removeItem: (key) => void memory.delete(key),
+  setItem: (key, value) => void memory.set(key, String(value)),
+};
+
+// A test whose stand-in throws (storage refused) sees the refusal, as the code it drives would.
+keepFrameStorageInForTests(() => {
+  const scope = globalThis as { window?: { localStorage?: Storage }; localStorage?: Storage };
+  return scope.window?.localStorage ?? scope.localStorage ?? fallback;
+});
