@@ -28,7 +28,7 @@ import type {
 import { Button } from "@bb/shared-ui/button";
 import { Icon } from "@bb/shared-ui/icon";
 import { Input } from "@bb/shared-ui/input";
-import { Skeleton } from "@bb/shared-ui/skeleton";
+import { StaticPlaceholder } from "@/components/ui/static-placeholder";
 import { Switch } from "@bb/shared-ui/switch";
 import { COARSE_POINTER_ICON_SIZE_CLASS } from "@bb/shared-ui/coarse-pointer-sizing";
 import {
@@ -450,8 +450,8 @@ function LocalOpenTargetPreferenceControl({
                 data-open-target-pending=""
                 className="flex min-w-0 items-center gap-2"
               >
-                <Skeleton aria-hidden className="size-5 shrink-0 rounded-sm" />
-                <Skeleton aria-hidden className="h-3 w-16 rounded-sm" />
+                <StaticPlaceholder className="size-5 shrink-0 rounded-sm" />
+                <StaticPlaceholder className="h-3 w-16 rounded-sm" />
               </span>
             ) : (
               <span className="flex min-w-0 items-center gap-2">
