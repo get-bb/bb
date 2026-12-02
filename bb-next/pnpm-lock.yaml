@@ -116,6 +116,37 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(yaml@2.9.1))
 
+  apps/do-code:
+    dependencies:
+      '@bb-next/app-kit':
+        specifier: workspace:*
+        version: link:../../packages/app-kit
+      '@do-code/builtin-plugins':
+        specifier: workspace:*
+        version: link:../../do-code/plugins
+      '@do-code/plugin':
+        specifier: workspace:*
+        version: link:../../do-code/packages/plugin
+      '@do-code/protocol':
+        specifier: workspace:*
+        version: link:../../do-code/packages/protocol
+      '@do-code/server':
+        specifier: workspace:*
+        version: link:../../do-code/packages/server
+    devDependencies:
+      '@types/node':
+        specifier: ^24
+        version: 24.19.4
+      typebox:
+        specifier: catalog:backend
+        version: 1.4.7
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(yaml@2.9.1))
+
   apps/hello:
     dependencies:
       '@bb-next/app-kit':

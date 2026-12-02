@@ -356,6 +356,8 @@ describe("a time limit that is cleared", () => {
         (name) => `packages/${name}/src`,
       ),
       "plugins",
+      // Do Code's backend as a bb next app.
+      "../apps/do-code/src",
     ].flatMap((dir) => files(join(root, dir)));
     expect(sources.length).toBeGreaterThan(100);
     const using = sources.filter(
