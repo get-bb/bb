@@ -78,10 +78,26 @@ button:disabled {
   flex-direction: column;
 }
 .connection {
+  flex: none;
   text-align: center;
-  padding: 6px 12px;
-  background: var(--selected);
+  padding: 4px 12px;
+  color: var(--dim);
+  font-size: 12px;
   border-bottom: 1px solid var(--line);
+}
+.live-refusal {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 11px;
+  color: var(--dim);
+  font-size: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.live-refusal button {
+  white-space: nowrap;
 }
 .layout {
   display: grid;
@@ -329,7 +345,8 @@ textarea::placeholder {
   text-align: right;
   margin-top: 6px;
 }
-@media (max-width: 619px) {
+/* Keep one pane when the shell switches from the top rail to the wider side rail. */
+@media (width < 700px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
   }

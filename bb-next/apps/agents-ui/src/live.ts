@@ -1,8 +1,10 @@
 import type { AgentsApi } from "@bb-next/agents/api";
 import type { EventOf, TopicName } from "@bb-next/app-kit";
-import { useEffect, useRef, useState } from "react";
+import type { ConnectionState } from "@bb-next/app-kit/frontend";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   explain,
+  isUnavailable,
   pageSize,
   type Agents,
   type Message,
@@ -20,48 +22,86 @@ function follow<T extends TopicName<AgentsApi>>(
   apply: (event: EventOf<AgentsApi, T>) => void,
   read: (reset: boolean) => void,
   failed: (error: unknown) => void,
+  refused: () => void,
 ) {
   let active = true;
   let stop: (() => void) | undefined;
-  const subscribe = (reset: boolean) => {
-    if (!active) return;
-    // app-kit signals onGone *before* its replacement subscribe is acknowledged. Ask for the
-    // same topic again so the recovery read begins after a fresh subscription is in place.
-    void api
-      .subscribe(
-        topic,
-        key,
-        (event) => {
-          if (active) apply(event);
+  void api
+    .subscribe(
+      topic,
+      key,
+      (event) => {
+        if (active) apply(event);
+      },
+      {
+        onGone: () => {
+          if (active) read(true);
         },
-        { onGone: () => subscribe(true) },
-      )
-      .then(
-        (unsubscribe) => {
-          if (!active) return unsubscribe();
-          stop?.();
-          stop = unsubscribe;
-          read(reset);
+        onRefused: () => {
+          if (active) refused();
         },
-        (error: unknown) => {
-          if (active) failed(error);
-        },
-      );
-  };
-  subscribe(false);
+      },
+    )
+    .then(
+      (unsubscribe) => {
+        if (!active) return unsubscribe();
+        stop = unsubscribe;
+        read(false);
+      },
+      (error: unknown) => {
+        if (active) failed(error);
+      },
+    );
   return () => {
     active = false;
     stop?.();
   };
 }
 
-export function useThreads(api: Agents) {
+// A query can fail before the event connection notices a restart, or just as it comes
+// back. Keep the current rows and retry only the read once the connection is live again.
+function useReadRecovery(connection: ConnectionState) {
+  const [attempt, setAttempt] = useState(0);
+  const [outage, setOutage] = useState<{ recover: () => void }>();
+  const [refused, setRefused] = useState(false);
+  const recovered = useCallback(() => setOutage(undefined), []);
+  const retry = useCallback(() => {
+    setRefused(false);
+    setAttempt((n) => n + 1);
+  }, []);
+  const unavailableRead = useCallback((error: unknown, recover: () => void) => {
+    if (!isUnavailable(error)) return false;
+    setOutage({ recover });
+    return true;
+  }, []);
+  const onRefused = useCallback(() => {
+    recovered();
+    setRefused(true);
+  }, [recovered]);
+  useEffect(() => {
+    if (!outage || refused || connection !== "live") return;
+    const timer = setTimeout(outage.recover, 1000);
+    return () => clearTimeout(timer);
+  }, [connection, outage, refused]);
+  return {
+    attempt,
+    retry,
+    refused,
+    onRefused,
+    unavailableRead,
+    recovered,
+    unavailable: !!outage && !refused,
+  };
+}
+
+export function useThreads(api: Agents, connection: ConnectionState) {
+  const { attempt, retry, refused, onRefused, unavailableRead, recovered, unavailable } =
+    useReadRecovery(connection);
   const [threads, setThreads] = useState<Thread[]>([]);
   const [ready, setReady] = useState(false);
   const [more, setMore] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [attempt, retry] = useState(0);
   const moreRef = useRef<() => void>(() => {});
 
   useEffect(() => {
@@ -74,8 +114,10 @@ export function useThreads(api: Agents) {
     const dirty = new Set<string>();
     const fetching = new Set<string>();
     const show = () => setThreads([...byId.values()].sort(byRecent));
-    const failed = (failure: unknown) => {
-      if (active) setError(explain(failure, "Couldn’t read the threads."));
+    const failed = (failure: unknown, recover: () => void = () => void read(true)) => {
+      if (!active || unavailableRead(failure, recover)) return;
+      recovered();
+      setError(explain(failure, "Couldn’t read the threads."));
     };
 
     const update = async (id: string) => {
@@ -120,6 +162,7 @@ export function useThreads(api: Agents) {
         setMore(cursor !== undefined);
         show();
         setReady(true);
+        if (before === undefined) recovered();
       } catch (failure) {
         failed(failure);
       } finally {
@@ -146,13 +189,14 @@ export function useThreads(api: Agents) {
         if (event.type === "changed") void update(event.thread);
       },
       () => void read(true),
-      failed,
+      (failure) => failed(failure, retry),
+      onRefused,
     );
     return () => {
       active = false;
       stop();
     };
-  }, [api, attempt]);
+  }, [api, attempt, onRefused, recovered, retry, unavailableRead]);
 
   return {
     threads,
@@ -161,7 +205,9 @@ export function useThreads(api: Agents) {
     error,
     loading,
     loadMore: () => moreRef.current(),
-    retry: () => retry((n) => n + 1),
+    refused,
+    unavailable,
+    retry,
   };
 }
 
@@ -175,7 +221,14 @@ type ThreadView = {
   pageError: string;
 };
 
-export function useThread(api: Agents, id: string, liveHeader?: Thread) {
+export function useThread(
+  api: Agents,
+  id: string,
+  connection: ConnectionState,
+  liveHeader?: Thread,
+) {
+  const { attempt, retry, refused, onRefused, unavailableRead, recovered, unavailable } =
+    useReadRecovery(connection);
   const [view, setView] = useState<ThreadView>({
     messages: [],
     ready: false,
@@ -184,7 +237,6 @@ export function useThread(api: Agents, id: string, liveHeader?: Thread) {
     error: "",
     pageError: "",
   });
-  const [attempt, retry] = useState(0);
   const olderRef = useRef<(beforePrepend: () => void) => void>(() => {});
   const repairRef = useRef<(seqs: number[]) => void>(() => {});
   const idleCheck = useRef<{ header?: Thread; checked: Set<string> }>({ checked: new Set() });
@@ -231,12 +283,13 @@ export function useThread(api: Agents, id: string, liveHeader?: Thread) {
     };
     const list = (before?: number, limit = pageSize) =>
       api.call("messages.list", { thread: id, before, limit });
-    const failed = (failure: unknown) => {
-      if (active)
-        setView((previous) => ({
-          ...previous,
-          error: explain(failure, "Couldn’t read this thread."),
-        }));
+    const failed = (failure: unknown, recover: () => void = () => void snapshot(true)) => {
+      if (!active || unavailableRead(failure, recover)) return;
+      recovered();
+      setView((previous) => ({
+        ...previous,
+        error: explain(failure, "Couldn’t read this thread."),
+      }));
     };
 
     // A complete snapshot wins over deltas at the same revision. While it is in flight,
@@ -297,6 +350,7 @@ export function useThread(api: Agents, id: string, liveHeader?: Thread) {
         first = page.messages[0]?.seq;
         older = first !== undefined && first > 1;
         setView((previous) => ({ ...previous, header, error: "", ready: true, pageError: "" }));
+        recovered();
       } catch (failure) {
         failed(failure);
       } finally {
@@ -317,11 +371,13 @@ export function useThread(api: Agents, id: string, liveHeader?: Thread) {
         first = page.messages[0]?.seq ?? first;
         older = page.messages.length > 0 && first > 1;
       } catch (failure) {
-        if (active)
+        if (active && !unavailableRead(failure, () => void snapshot(true))) {
+          recovered();
           setView((previous) => ({
             ...previous,
             pageError: explain(failure, "Couldn’t load older messages."),
           }));
+        }
       } finally {
         loading = undefined;
         if (active) {
@@ -345,13 +401,14 @@ export function useThread(api: Agents, id: string, liveHeader?: Thread) {
         }
       },
       (reset) => void snapshot(reset),
-      failed,
+      (failure) => failed(failure, retry),
+      onRefused,
     );
     return () => {
       active = false;
       stop();
     };
-  }, [api, id, attempt]);
+  }, [api, id, attempt, onRefused, recovered, retry, unavailableRead]);
 
   const header = liveHeader ?? view.header;
   useEffect(() => {
@@ -369,7 +426,11 @@ export function useThread(api: Agents, id: string, liveHeader?: Thread) {
 
   return {
     ...view,
-    retry: () => retry((n) => n + 1),
-    loadOlder: (anchor: () => void) => olderRef.current(anchor),
+    refused,
+    unavailable,
+    retry,
+    loadOlder: (anchor: () => void) => {
+      if (!unavailable) olderRef.current(anchor);
+    },
   };
 }

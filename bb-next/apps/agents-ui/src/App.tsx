@@ -1,5 +1,5 @@
 import type { AgentsApi } from "@bb-next/agents/api";
-import type { Session } from "@bb-next/app-kit/frontend";
+import type { ConnectionState, Session } from "@bb-next/app-kit/frontend";
 import {
   useCallback,
   useEffect,
@@ -9,6 +9,7 @@ import {
   useState,
   type FormEvent,
 } from "react";
+import { flushSync } from "react-dom";
 import { apiName, requestId, titleOf, type Agents, type Message, type Thread } from "./api.ts";
 import { useThread, useThreads } from "./live.ts";
 
@@ -18,14 +19,40 @@ const threadPath = (id: string) => `/t/${encodeURIComponent(id)}`;
 const threadAt = (path: string) => /^\/t\/([.\w~-]{1,200})\/?$/.exec(path)?.[1];
 
 export function App({ bb }: { bb: Session }) {
+  const [connection, setConnection] = useState<ConnectionState>("live");
+  useEffect(() => {
+    let initial = true;
+    const stop = bb.onState((state) => {
+      // app-kit acknowledges sign-out as soon as this listener returns. Replace the
+      // controls before the shell takes the frame away.
+      if (!initial && state === "signed-out") flushSync(() => setConnection(state));
+      else setConnection(state);
+    });
+    initial = false;
+    return stop;
+  }, [bb]);
   const api = useMemo(() => bb.api<AgentsApi>(apiName), [bb]);
   const available = Boolean(bb.workspaces.find((ws) => ws.id === bb.home)?.apis[apiName]);
+  if (connection === "signed-out")
+    return (
+      <p className="notice" role="status">
+        You’re signed out.
+      </p>
+    );
   if (!available)
     return <p className="notice">The Agents backend isn’t available in this workspace.</p>;
-  return <AgentsApp bb={bb} api={api} />;
+  return <AgentsApp bb={bb} api={api} connection={connection} />;
 }
 
-function AgentsApp({ bb, api }: { bb: Session; api: Agents }) {
+function AgentsApp({
+  bb,
+  api,
+  connection,
+}: {
+  bb: Session;
+  api: Agents;
+  connection: ConnectionState;
+}) {
   const [path, setPath] = useState(bb.path);
   const pathRef = useRef(path);
   const [drafting, setDrafting] = useState(false);
@@ -33,8 +60,8 @@ function AgentsApp({ bb, api }: { bb: Session; api: Agents }) {
   const [pending, setPending] = useState<Record<string, Pending>>({});
   const sending = useRef(new Set<string>());
   const [received, setReceived] = useState<Record<string, Message>>({});
-  const [offline, setOffline] = useState(!navigator.onLine);
-  const list = useThreads(api);
+  const [threadUnavailable, setThreadUnavailable] = useState(false);
+  const list = useThreads(api, connection);
   const id = threadAt(path);
   const unknownRoute = id === undefined && path !== "/";
   const header = list.threads.find((thread) => thread.id === id);
@@ -53,16 +80,6 @@ function AgentsApp({ bb, api }: { bb: Session; api: Agents }) {
   useEffect(() => {
     if (!id) bb.setTitle(drafting ? "New thread | Agents" : "Agents");
   }, [bb, drafting, id]);
-  useEffect(() => {
-    const update = () => setOffline(!navigator.onLine);
-    window.addEventListener("online", update);
-    window.addEventListener("offline", update);
-    return () => {
-      window.removeEventListener("online", update);
-      window.removeEventListener("offline", update);
-    };
-  }, []);
-
   const store = (entry: Pending) =>
     setPending((previous) => ({ ...previous, [entry.thread ?? "new"]: entry }));
   // A reply on the topic can settle the send before its HTTP request finishes. Mutate
@@ -118,9 +135,9 @@ function AgentsApp({ bb, api }: { bb: Session; api: Agents }) {
 
   return (
     <div className="app">
-      {offline && (
+      {(connection !== "live" || list.unavailable || threadUnavailable) && (
         <p className="connection" role="status">
-          Connection lost. Reconnecting…
+          Reconnecting…
         </p>
       )}
       <div className="layout" data-pane={id || drafting || unknownRoute ? "thread" : "list"}>
@@ -131,8 +148,9 @@ function AgentsApp({ bb, api }: { bb: Session; api: Agents }) {
               New thread
             </button>
           </header>
+          {list.refused && <LiveRefusal kind="list" reload={list.retry} />}
           <div className="thread-list">
-            {list.error ? (
+            {list.refused ? null : list.error ? (
               <div className="error-box">
                 <p role="alert">{list.error}</p>
                 <button onClick={list.retry}>Try again</button>
@@ -163,7 +181,7 @@ function AgentsApp({ bb, api }: { bb: Session; api: Agents }) {
               ))}
             </ul>
             {list.more && (
-              <button disabled={list.loading} onClick={list.loadMore}>
+              <button disabled={list.loading || list.unavailable} onClick={list.loadMore}>
                 {list.loading ? "Loading…" : "More threads"}
               </button>
             )}
@@ -176,6 +194,8 @@ function AgentsApp({ bb, api }: { bb: Session; api: Agents }) {
             id={id}
             header={header}
             bb={bb}
+            connection={connection}
+            onUnavailable={setThreadUnavailable}
             pending={pending[id]}
             settle={settle}
             receipt={received[id]}
@@ -217,6 +237,17 @@ function AgentsApp({ bb, api }: { bb: Session; api: Agents }) {
   );
 }
 
+function LiveRefusal({ kind, reload }: { kind: "list" | "thread"; reload: () => void }) {
+  return (
+    <div className="live-refusal">
+      <p role="status">
+        {kind === "list" ? "The thread list is no longer live." : "This thread is no longer live."}
+      </p>
+      <button onClick={reload}>Reload {kind}</button>
+    </div>
+  );
+}
+
 function ThreadHeading({
   title,
   back,
@@ -245,6 +276,8 @@ function ThreadPane({
   id,
   header,
   bb,
+  connection,
+  onUnavailable,
   pending,
   settle,
   receipt,
@@ -256,6 +289,8 @@ function ThreadPane({
   id: string;
   header?: Thread;
   bb: Session;
+  connection: ConnectionState;
+  onUnavailable: (unavailable: boolean) => void;
   pending?: Pending;
   settle: (entry: Pending) => void;
   receipt?: Message;
@@ -263,7 +298,11 @@ function ThreadPane({
   send: (text: string) => void;
   retry: (pending: Pending) => void;
 }) {
-  const view = useThread(api, id, header);
+  const view = useThread(api, id, connection, header);
+  useEffect(() => {
+    onUnavailable(view.unavailable);
+    return () => onUnavailable(false);
+  }, [view.unavailable, onUnavailable]);
   const thread = header ?? view.header;
   const title = thread ? titleOf(thread) : "Thread";
   const scroll = useRef<HTMLDivElement>(null);
@@ -307,6 +346,7 @@ function ThreadPane({
   return (
     <section className="thread-pane" aria-label="Thread">
       <ThreadHeading title={title} back={back} thread={thread} />
+      {view.refused && <LiveRefusal kind="thread" reload={view.retry} />}
       <div
         className="transcript"
         aria-label="Transcript"
@@ -320,7 +360,7 @@ function ThreadPane({
         }}
       >
         <div className="messages">
-          {view.error ? (
+          {view.refused ? null : view.error ? (
             <div className="error-box">
               <p role="alert">{view.error}</p>
               <button onClick={view.retry}>Try again</button>
@@ -332,7 +372,7 @@ function ThreadPane({
           ) : null}
           {view.older && (
             <div className="older">
-              <button disabled={view.paging} onClick={older}>
+              <button disabled={view.paging || view.unavailable} onClick={older}>
                 {view.paging ? "Loading…" : "Older messages"}
               </button>
               {view.pageError && <p role="alert">{view.pageError}</p>}

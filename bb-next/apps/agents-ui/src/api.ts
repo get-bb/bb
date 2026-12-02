@@ -15,6 +15,9 @@ export const requestId = () =>
     byte.toString(16).padStart(2, "0"),
   ).join("");
 
+export const isUnavailable = (error: unknown) =>
+  error instanceof BbError && error.name === "Unavailable" && error.from === "platform";
+
 export function explain(error: unknown, fallback: string) {
   if (!(error instanceof BbError)) return fallback;
   if (error.name === "Unauthenticated") return "You are signed out.";
