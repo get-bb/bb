@@ -2,6 +2,8 @@ import { ProjectAttachmentError } from "@bb/domain";
 import type { ErrorHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ThreadEventScopeKind, ThreadEventType } from "@bb/domain";
+import { localizeServerMessage, resolveServerLocale } from "./i18n/index.js";
+import type { ServerLocale } from "./i18n/index.js";
 import type { ServerLogger } from "./types.js";
 
 interface ApiErrorBody {
@@ -43,8 +45,12 @@ export class ApiError extends HTTPException {
     }
   }
 
-  toResponse(): Response {
-    return new Response(JSON.stringify(this.body), {
+  toResponse(locale: ServerLocale = "en"): Response {
+    const body = {
+      ...this.body,
+      message: localizeServerMessage(this.body.message, locale),
+    };
+    return new Response(JSON.stringify(body), {
       status: this.status,
       headers: {
         "content-type": "application/json",
@@ -89,26 +95,36 @@ interface FailedRequest {
 
 export function createServerErrorHandler(logger: ServerLogger): ErrorHandler {
   return (error, context) =>
-    errorToResponse(error, logger, {
-      method: context.req.method,
-      path: context.req.path,
-    });
+    errorToResponse(
+      error,
+      logger,
+      {
+        method: context.req.method,
+        path: context.req.path,
+      },
+      resolveServerLocale({
+        acceptLanguage: context.req.header("accept-language"),
+      }),
+    );
 }
 
 function errorToResponse(
   error: unknown,
   logger: ServerLogger,
   request: FailedRequest,
+  locale: ServerLocale,
 ): Response {
   if (error instanceof ProjectAttachmentError) {
-    return new ApiError(400, "invalid_request", error.message).toResponse();
+    return new ApiError(400, "invalid_request", error.message).toResponse(
+      locale,
+    );
   }
   if (error instanceof TurnStartGuardError) {
     logger.warn(
       { err: error, ...error.details },
       "Rejected turn-scoped server event before turn/started",
     );
-    return error.toResponse();
+    return error.toResponse(locale);
   }
   if (error instanceof HTTPException && error.status >= 500) {
     logger.error(
@@ -122,13 +138,13 @@ function errorToResponse(
     );
   }
   if (error instanceof ApiError) {
-    return error.toResponse();
+    return error.toResponse(locale);
   }
   if (error instanceof HTTPException) {
     return new Response(
       JSON.stringify({
         code: "internal_error",
-        message: error.message,
+        message: localizeServerMessage(error.message, locale),
       }),
       {
         status: error.status,
@@ -142,7 +158,7 @@ function errorToResponse(
   return new Response(
     JSON.stringify({
       code: "internal_error",
-      message: "Internal server error",
+      message: localizeServerMessage("Internal server error", locale),
     }),
     {
       status: 500,

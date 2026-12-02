@@ -2,7 +2,7 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerStaticAppRoutes, renderJsonScriptElement } from "./server.js";
 
 function scriptJson(html: string): unknown {
@@ -18,12 +18,23 @@ describe("app shell serving", () => {
   let app: Hono;
   let shellHead: string;
 
+  const localeScript = (locale: string) =>
+    `<script>window.__BB_LOCALE__="${locale}"</script>`;
+
   beforeEach(async () => {
+    vi.stubEnv("BB_LANG", "en");
+    vi.stubEnv("LC_ALL", "");
+    vi.stubEnv("LC_MESSAGES", "");
+    vi.stubEnv("LANG", "");
     dir = await mkdtemp(join(tmpdir(), "bb-static-shell-"));
     await writeFile(join(dir, "index.html"), shellHtml);
     shellHead = '<meta name="bb-test" content="one">';
     app = new Hono();
     registerStaticAppRoutes(app, dir, () => shellHead);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("serves the shell with the rendered head, directly and on the SPA fallback", async () => {
@@ -34,7 +45,7 @@ describe("app shell serving", () => {
       expect(res.headers.get("cache-control")).toBe("no-cache");
       expect(res.headers.get("etag")).toMatch(/^W\/"[0-9a-f]{32}"$/u);
       expect(await res.text()).toBe(
-        '<!doctype html><html><head><title>bb</title><meta name="bb-test" content="one"></head><body><p>build-a</p></body></html>',
+        `<!doctype html><html><head><title>bb</title>${localeScript("en")}<meta name="bb-test" content="one"></head><body><p>build-a</p></body></html>`,
       );
     }
   });
@@ -104,6 +115,16 @@ describe("app shell serving", () => {
     expect(await res.text()).toContain('content="two"');
   });
 
+  it("passes the server locale to the app shell from BB_LANG", async () => {
+    vi.stubEnv("BB_LANG", "ja");
+
+    const html = await (await app.request("/")).text();
+
+    expect(html).toContain(
+      `<script>window.__BB_LOCALE__="ja"</script><meta name="bb-test" content="one">`,
+    );
+  });
+
   it("inserts the rendered head verbatim when it contains replacement patterns", async () => {
     shellHead = renderJsonScriptElement("boot", {
       plugins: [{ id: "p", name: "$' $& $$ $` cost" }],
@@ -112,7 +133,7 @@ describe("app shell serving", () => {
     const html = await (await app.request("/")).text();
 
     expect(html).toBe(
-      `<!doctype html><html><head><title>bb</title>${shellHead}</head><body><p>build-a</p></body></html>`,
+      `<!doctype html><html><head><title>bb</title>${localeScript("en")}${shellHead}</head><body><p>build-a</p></body></html>`,
     );
     expect(scriptJson(html)).toEqual({
       plugins: [{ id: "p", name: "$' $& $$ $` cost" }],

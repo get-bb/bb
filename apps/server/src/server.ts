@@ -32,6 +32,7 @@ import { readFile, stat } from "node:fs/promises";
 import { performance } from "node:perf_hooks";
 import { extname, join, resolve } from "node:path";
 import { Hono } from "hono";
+import { resolveServerLocale } from "./i18n/index.js";
 import {
   APP_SHELL_PLUGIN_LIST_ELEMENT_ID,
   terminalWebSocketQuerySchema,
@@ -311,9 +312,11 @@ export function registerStaticAppRoutes(
     ifNoneMatchHeader: string | undefined,
   ): Promise<Response> => {
     const template = await readFile(shellPath, "utf8");
+    const locale = resolveServerLocale();
     const html = template.replace(
       "</head>",
-      () => `${renderShellHead()}</head>`,
+      () =>
+        `<script>window.__BB_LOCALE__=${JSON.stringify(locale)}</script>${renderShellHead()}</head>`,
     );
     const etag = `W/"${createHash("sha256").update(html).digest("hex").slice(0, 32)}"`;
     const headers = new Headers();

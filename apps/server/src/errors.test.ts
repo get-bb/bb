@@ -55,4 +55,36 @@ describe("createServerErrorHandler", () => {
     expect(response.status).toBe(404);
     expect(logger.error).not.toHaveBeenCalled();
   });
+
+  it("localizes the error body from Accept-Language", async () => {
+    const { app } = createApp(
+      new ApiError(404, "thread_not_found", "Thread not found"),
+    );
+
+    const response = await app.request("/api/v1/threads/thr_x/messages", {
+      method: "POST",
+      headers: { "accept-language": "ja-JP, en;q=0.5" },
+    });
+
+    expect(await response.json()).toEqual({
+      code: "thread_not_found",
+      message: "スレッドが見つかりません",
+    });
+  });
+
+  it("keeps the English body when Accept-Language is English", async () => {
+    const { app } = createApp(
+      new ApiError(404, "thread_not_found", "Thread not found"),
+    );
+
+    const response = await app.request("/api/v1/threads/thr_x/messages", {
+      method: "POST",
+      headers: { "accept-language": "en-US" },
+    });
+
+    expect(await response.json()).toEqual({
+      code: "thread_not_found",
+      message: "Thread not found",
+    });
+  });
 });
