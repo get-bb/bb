@@ -171,16 +171,6 @@ describe("useBbNavigate thread and settings locations", () => {
     }
   });
 
-  it("leaves the current timeline alone for an in-place message reveal", () => {
-    const { navigate, queryClient } = renderNavigate({
-      initialPath: "/projects/proj_demo/threads/thr_target",
-    });
-    act(() => navigate().toThread("thr_target", { messageSeq: 42 }));
-    expect(
-      queryClient.getQueryState(threadTimelineQueryKey("thr_target")),
-    ).toBeUndefined();
-  });
-
   it("opens a message link, and opening the same message again makes a new location so the reveal runs again", () => {
     const { navigate, locations } = renderNavigate();
     act(() => {

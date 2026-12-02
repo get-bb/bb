@@ -15,7 +15,10 @@ import {
   getProjectComposeRoutePath,
   getThreadLocationPath,
 } from "@/lib/route-paths";
-import { RouteNavigationCallbackContext } from "@/components/ui/app-route-anchor";
+import {
+  RouteNavigationCallbackContext,
+  useImmediateRouteNavigate,
+} from "@/components/ui/app-route-anchor";
 import { useStore } from "jotai";
 import { useRouteState } from "@/hooks/useRouteState";
 import { useTimelinePaneThreadId } from "@/lib/timeline-viewport";
@@ -60,6 +63,7 @@ export type BindPluginActionContext = (
 
 interface BbNavigateDeps {
   navigate: NavigateFunction;
+  navigateRoute: ReturnType<typeof useImmediateRouteNavigate>;
   onNavigate: (() => void) | null;
   paneThreadId: string | null;
   routeThreadId: string | undefined;
@@ -117,7 +121,7 @@ function createBbNavigate(
     toThread(threadId, options) {
       const {
         isCompact,
-        navigate,
+        navigateRoute,
         onNavigate,
         paneThreadId,
         queryClient,
@@ -133,9 +137,7 @@ function createBbNavigate(
       const open = (projectId: string) => {
         openThreadForPlugin({
           store,
-          navigate: (route, navigateOptions) => {
-            void navigate(route, navigateOptions);
-          },
+          navigate: navigateRoute,
           projectId,
           threadId,
           isCompact,
@@ -145,29 +147,19 @@ function createBbNavigate(
         });
       };
       const cached = lookupCachedThread(queryClient, threadId);
-      const bootstrap = threadDetailBootstrapQueryOptions(
-        queryClient,
-        threadId,
-        {
-          timelinePrefetch: !isCompact,
-        },
-      );
       if (cached !== null) {
-        if (
-          !isCompact &&
-          threadId !== routeThreadId &&
-          threadId !== paneThreadId
-        ) {
-          void queryClient.prefetchQuery(bootstrap);
-        }
         open(cached.projectId);
         return;
       }
       void queryClient
-        .ensureQueryData(bootstrap)
+        .ensureQueryData(
+          threadDetailBootstrapQueryOptions(queryClient, threadId, {
+            timelinePrefetch: !isCompact,
+          }),
+        )
         .then((thread) => open(thread.projectId))
         .catch(() =>
-          navigate(
+          navigateRoute(
             getThreadLocationPath({
               threadId,
               ...(messageSeq === undefined ? {} : { messageSeq }),
@@ -277,6 +269,7 @@ function createBbNavigate(
 export function usePluginActionContextBinder(): BindPluginActionContext {
   const deps: BbNavigateDeps = {
     navigate: useNavigate(),
+    navigateRoute: useImmediateRouteNavigate(),
     onNavigate: useContext(RouteNavigationCallbackContext),
     paneThreadId: useTimelinePaneThreadId(),
     routeThreadId: useRouteState().threadId,

@@ -1,5 +1,6 @@
 import { useCallback, useContext, useMemo, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
+import { useImmediateRouteNavigate } from "@/components/ui/app-route-anchor";
 import type {
   ExperimentalThreadChatMessageAction,
   ThreadChatProps,
@@ -156,6 +157,7 @@ function PluginThreadChatBody({
     [thread?.providerId, threadProviderPluginId],
   );
   const navigate = useNavigate();
+  const navigateRoute = useImmediateRouteNavigate();
   const paneNavigateInPane = useOptionalPaneContext()?.navigateInPane;
   const navigateToThread = useCallback(
     (target: ThreadRoutePathArgs) => {
@@ -163,9 +165,9 @@ function PluginThreadChatBody({
         paneNavigateInPane(target);
         return;
       }
-      openThread({ navigate, ...target });
+      openThread({ navigate: navigateRoute, ...target });
     },
-    [navigate, paneNavigateInPane],
+    [navigateRoute, paneNavigateInPane],
   );
   const { isLocalDaemonHost } = useHostDaemon();
   const environmentQuery = useEnvironment(thread?.environmentId ?? null);
@@ -233,7 +235,7 @@ function PluginThreadChatBody({
         if (targetProjectId === undefined) return null;
         return () =>
           openThread({
-            navigate,
+            navigate: navigateRoute,
             projectId: targetProjectId,
             threadId: resource.threadId,
           });
@@ -251,7 +253,7 @@ function PluginThreadChatBody({
       }
       return null;
     },
-    [navigate, resolveHostMentionLink, thread?.projectId],
+    [navigate, navigateRoute, resolveHostMentionLink, thread?.projectId],
   );
 
   const environmentChrome = useMemo(() => {

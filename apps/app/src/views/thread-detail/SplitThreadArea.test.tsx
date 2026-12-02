@@ -250,6 +250,10 @@ function setCompactViewport(compact: boolean) {
 }
 
 vi.mock("@/hooks/queries/thread-queries", () => ({
+  threadDetailBootstrapQueryOptions: (_queryClient: unknown, id: string) => ({
+    queryKey: ["split-thread-area-test-bootstrap", id],
+    queryFn: () => new Promise<never>(() => {}),
+  }),
   useThread: (id: string) => {
     const entry = threadStore.get(id);
     if (entry === undefined) {

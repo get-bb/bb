@@ -4,7 +4,7 @@ import {
   QueryClientProvider,
   type QueryClientConfig,
 } from "@tanstack/react-query";
-import type { JSX, ReactNode } from "react";
+import { useState, type JSX, type ReactNode } from "react";
 import { createAppQueryClient } from "@/lib/query-client";
 
 interface QueryClientTestWrapperProps {
@@ -47,4 +47,15 @@ export function createQueryClientTestHarness(
     queryClient,
     wrapper,
   };
+}
+
+export function TestQueryClientProvider({
+  children,
+}: QueryClientTestWrapperProps): JSX.Element {
+  const [queryClient] = useState(
+    () => createQueryClientTestHarness().queryClient,
+  );
+  return (
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  );
 }

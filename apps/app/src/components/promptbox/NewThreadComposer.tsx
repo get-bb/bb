@@ -22,6 +22,7 @@ import {
   type RefObject,
 } from "react";
 import { useNavigate } from "react-router-dom";
+import { useImmediateRouteNavigate } from "@/components/ui/app-route-anchor";
 import {
   findLocalPathProjectSourceForHost,
   PERSONAL_PROJECT_ID,
@@ -778,6 +779,7 @@ export function NewThreadComposer({
   children,
 }: NewThreadComposerProps) {
   const navigate = useNavigate();
+  const navigateRoute = useImmediateRouteNavigate();
   const [localPromptBoxFocusRequest, setLocalPromptBoxFocusRequest] = useState<
     number | null
   >(null);
@@ -1781,7 +1783,7 @@ export function NewThreadComposer({
         const targetProjectId = resource.projectId ?? projectId;
         return () =>
           openThread({
-            navigate,
+            navigate: navigateRoute,
             projectId: targetProjectId,
             threadId: resource.threadId,
           });
@@ -1792,7 +1794,7 @@ export function NewThreadComposer({
       }
       return null;
     },
-    [navigate, projectId],
+    [navigate, navigateRoute, projectId],
   );
   const providerPromptActions = useMemo(
     () => buildProviderPromptActionProps(selectedProviderComposerActions),
