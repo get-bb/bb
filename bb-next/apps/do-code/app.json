@@ -1,6 +1,7 @@
 {
   "id": "do-code",
   "name": "Do Code",
+  "icon": "icon.svg",
   "backend": {
     "start": "node --experimental-transform-types --disable-warning=ExperimentalWarning src/main.ts",
     "env": ["DOCODE_*", "OPENROUTER_API_KEY", "DAYTONA_*", "MODAL_*"],
