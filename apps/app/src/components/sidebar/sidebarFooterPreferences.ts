@@ -6,14 +6,23 @@ import {
   type PluginSidebarFooterItemSlot,
 } from "@/lib/plugin-slots";
 import { createSyncedPreferenceAtom } from "@/lib/ui-preferences/synced-preference-atom";
+import { createLastKnownPreferenceStore } from "@/lib/ui-preferences/last-known-preference-store";
 import { arrangeByStoredOrder, reorderStoredOrder } from "@/lib/stored-order";
 import { useSidebarNavigationPlacement } from "./sidebarNavigationProvider";
 
 export const sidebarFooterOrderAtom = createSyncedPreferenceAtom(
   "sidebar.footerOrder",
+  createLastKnownPreferenceStore(
+    "sidebar.footerOrder",
+    "bb.ui-preference.sidebar.footerOrder",
+  ),
 );
 export const sidebarFooterHiddenAtom = createSyncedPreferenceAtom(
   "sidebar.hiddenFooterItems",
+  createLastKnownPreferenceStore(
+    "sidebar.hiddenFooterItems",
+    "bb.ui-preference.sidebar.hiddenFooterItems",
+  ),
 );
 export const SIDEBAR_FOOTER_MORE_ID = "sidebar-footer-more";
 export const sidebarFooterCapacityAtom = atom<number | null>(null);
