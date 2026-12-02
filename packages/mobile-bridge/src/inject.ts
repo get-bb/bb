@@ -147,7 +147,7 @@ export function buildBridgeInjectionScript(
       request: function (kind, payload) {
         return new Promise(function (resolve, reject) {
           var id = "r" + String(nextId++) + "-" + String(Date.now());
-          var timer = setTimeout(function () {
+          var timer = kind === "voice-recording" ? null : setTimeout(function () {
             delete pending[id];
             reject(new Error("native request timed out"));
           }, kind === "clipboard" ? 30000 : 10000);

@@ -6,6 +6,11 @@ import {
   useState,
   type RefObject,
 } from "react";
+import { decodeBase64Bytes } from "@/lib/base64-bytes";
+import {
+  getNativeShell,
+  type NativeShell,
+} from "@/lib/native-shell/native-shell";
 import { useMicrophoneSignal } from "./useMicrophoneSignal";
 import { useAudioInputDevices } from "./useAudioInputDevices";
 import { appToast } from "@/components/ui/app-toast";
@@ -145,6 +150,22 @@ function createRecordingFile(audioBlob: Blob, mimeType: string): File {
   });
 }
 
+async function stopNativeVoiceRecording(
+  shell: NativeShell,
+  save: boolean,
+): Promise<File | null> {
+  const data = await shell.request("voice-recording", {
+    action: save ? "stop" : "discard",
+  });
+  if (!save) return null;
+  if (typeof data !== "string") throw new Error("Invalid voice recording");
+  return data
+    ? new File([decodeBase64Bytes(data)], "recording.m4a", {
+        type: "audio/mp4",
+      })
+    : null;
+}
+
 function createEphemeralRecordingKey(): string {
   nextEphemeralRecordingKey += 1;
   return `ephemeral/${nextEphemeralRecordingKey}`;
@@ -246,9 +267,10 @@ export function useVoiceInput(options: UseVoiceInputOptions) {
   const deviceRequestRef = useRef(0);
   const startingRef = useRef(false);
   const recordingPreferenceRef = useRef(preferredAudioInputDeviceId);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaRecorderRef = useRef<Pick<MediaRecorder, "state" | "stop"> | null>(
+    null,
+  );
   const streamRef = useRef<MediaStream | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
   const startedAtMsRef = useRef<number | null>(null);
   const promptContextRef = useRef<string | undefined>(undefined);
   const shouldTranscribeRef = useRef(true);
@@ -445,7 +467,6 @@ export function useVoiceInput(options: UseVoiceInputOptions) {
       const acceptedRecordingPending = acceptedRecordingPendingRef.current;
       mediaRecorderRef.current = null;
       if (!acceptedRecordingPending) {
-        chunksRef.current = [];
         startedAtMsRef.current = null;
         promptContextRef.current = undefined;
       }
@@ -560,7 +581,41 @@ export function useVoiceInput(options: UseVoiceInputOptions) {
 
     startingRef.current = true;
     const request = ++deviceRequestRef.current;
+    const startCapture = () => {
+      setCaptureError(null);
+      recordingPreferenceRef.current = preferredAudioInputDeviceId;
+      startedAtMsRef.current = Date.now();
+      promptContextRef.current = options.getPromptContext?.();
+      shouldTranscribeRef.current = true;
+      acceptedRecordingPendingRef.current = false;
+      acceptOnUnmountRef.current = persistRecordings;
+      shouldHoldWakeLockRef.current = true;
+      requestRecordingWakeLock();
+    };
+
     const beginRecording = async () => {
+      const shell =
+        preferredAudioInputDeviceId === null ? getNativeShell() : null;
+      if (shell?.has("voice-recording")) {
+        await shell.request("voice-recording", { action: "start" });
+        if (request !== deviceRequestRef.current) {
+          await shell.request("voice-recording", { action: "discard" });
+          return;
+        }
+        mediaRecorderRef.current = {
+          state: "recording",
+          stop() {
+            mediaRecorderRef.current = null;
+            void stopNativeVoiceRecording(
+              shell,
+              shouldTranscribeRef.current,
+            ).then(finishRecording, handleRecordingError);
+          },
+        };
+        startCapture();
+        setState("recording");
+        return;
+      }
       const stream = await requestAudioInputStream(
         navigator.mediaDevices,
         preferredAudioInputDeviceId,
@@ -577,19 +632,10 @@ export function useVoiceInput(options: UseVoiceInputOptions) {
         stream.getTracks().forEach((track) => track.stop());
         return;
       }
-      setCaptureError(null);
       void refreshDevices();
-      recordingPreferenceRef.current = preferredAudioInputDeviceId;
       streamRef.current = stream;
       setStream(stream);
-      chunksRef.current = [];
-      startedAtMsRef.current = Date.now();
-      promptContextRef.current = options.getPromptContext?.();
-      shouldTranscribeRef.current = true;
-      acceptedRecordingPendingRef.current = false;
-      acceptOnUnmountRef.current = persistRecordings;
-      shouldHoldWakeLockRef.current = true;
-      requestRecordingWakeLock();
+      startCapture();
 
       const recordingStream =
         typeof AudioContext === "undefined"
@@ -609,9 +655,10 @@ export function useVoiceInput(options: UseVoiceInputOptions) {
         setState("recording");
       };
 
+      const chunks: Blob[] = [];
       recorder.ondataavailable = (event: BlobEvent) => {
         if (event.data.size > 0) {
-          chunksRef.current.push(event.data);
+          chunks.push(event.data);
         }
       };
 
@@ -619,14 +666,27 @@ export function useVoiceInput(options: UseVoiceInputOptions) {
         showError("Voice recording failed");
       };
 
-      recorder.onstop = async () => {
+      recorder.onstop = () => {
+        const mimeType = recorder.mimeType || preferredMimeType || "audio/webm";
+        return finishRecording(
+          chunks.length
+            ? createRecordingFile(
+                new Blob(chunks, { type: mimeType }),
+                mimeType,
+              )
+            : null,
+        );
+      };
+      recorder.start(CHUNK_TIMESLICE_MS);
+
+      async function finishRecording(audioFile: File | null) {
+        mediaRecorderRef.current = null;
         acceptedRecordingPendingRef.current = false;
         releaseRecordingWakeLock();
         stopMediaStream();
 
         if (!shouldTranscribeRef.current) {
           shouldTranscribeRef.current = true;
-          chunksRef.current = [];
           promptContextRef.current = undefined;
           setState("idle");
           return;
@@ -638,23 +698,16 @@ export function useVoiceInput(options: UseVoiceInputOptions) {
 
         if (durationMs < MIN_RECORDING_DURATION_MS) {
           showError("Recording too short (minimum 1 second)");
-          chunksRef.current = [];
           promptContextRef.current = undefined;
           return;
         }
 
-        const chunks = chunksRef.current;
-        chunksRef.current = [];
-        if (chunks.length === 0) {
+        if (!audioFile) {
           showError("No audio was captured");
           promptContextRef.current = undefined;
           return;
         }
 
-        const recordedMimeType =
-          recorder.mimeType || preferredMimeType || "audio/webm";
-        const audioBlob = new Blob(chunks, { type: recordedMimeType });
-        const audioFile = createRecordingFile(audioBlob, recordedMimeType);
         const promptContext = promptContextRef.current;
         promptContextRef.current = undefined;
 
@@ -668,14 +721,11 @@ export function useVoiceInput(options: UseVoiceInputOptions) {
           { persist: persistRecordings },
         );
         await transcribeRecording(recording);
-      };
-
-      recorder.start(CHUNK_TIMESLICE_MS);
+      }
     };
-    const handleStartError = (error: unknown) => {
+    const handleRecordingError = (error: unknown) => {
       stopMediaStream();
       mediaRecorderRef.current = null;
-      chunksRef.current = [];
       startedAtMsRef.current = null;
       promptContextRef.current = undefined;
       shouldTranscribeRef.current = true;
@@ -690,7 +740,7 @@ export function useVoiceInput(options: UseVoiceInputOptions) {
       );
     };
     await beginRecording()
-      .then(undefined, handleStartError)
+      .then(undefined, handleRecordingError)
       .finally(() => {
         startingRef.current = false;
       });
