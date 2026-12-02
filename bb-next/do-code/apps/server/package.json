@@ -6,8 +6,8 @@
   "scripts": {
     "dev": "node --watch --experimental-transform-types --disable-warning=ExperimentalWarning src/node.ts",
     "start": "node --experimental-transform-types --disable-warning=ExperimentalWarning src/node.ts",
-    "check": "tsrs --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "@do-code/builtin-plugins": "workspace:*",
@@ -15,11 +15,11 @@
     "@do-code/protocol": "workspace:*",
     "@do-code/runtime": "workspace:*",
     "@do-code/server": "workspace:*",
-    "ws": "^8.23.0"
+    "ws": "8.23.1"
   },
   "devDependencies": {
     "@types/node": "catalog:backend",
-    "@types/ws": "^8.18.2",
+    "@types/ws": "8.18.2",
     "typescript": "catalog:backend",
     "vitest": "catalog:backend",
     "@earendil-works/chord": "catalog:backend",

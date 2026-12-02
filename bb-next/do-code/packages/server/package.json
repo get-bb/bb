@@ -10,8 +10,8 @@
     "./daemon-bundle": "./src/daemon-bundle.generated.ts"
   },
   "scripts": {
-    "check": "tsrs --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "@do-code/computers": "workspace:*",
@@ -21,7 +21,7 @@
     "@earendil-works/chord": "catalog:backend",
     "@earendil-works/pi-ai": "catalog:backend",
     "@earendil-works/pi-durable": "catalog:backend",
-    "better-auth": "^1.7.28",
+    "better-auth": "1.7.29",
     "croner": "^11.0.1",
     "typebox": "catalog:backend"
   },

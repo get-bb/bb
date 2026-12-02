@@ -10,14 +10,13 @@
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
     "lint": "oxlint --deny-warnings",
-    "typecheck": "pnpm -r --if-present --filter '!./do-code/**' typecheck",
+    "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present --filter '!./do-code/**' test",
     "check:do-code": "node do-code/check.ts"
   },
   "devDependencies": {
     "oxfmt": "0.81.0",
-    "oxlint": "1.96.0",
-    "tsrs": "7.1.0-beta.tsrs5"
+    "oxlint": "1.96.0"
   },
   "engines": {
     "node": ">=24"

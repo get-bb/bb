@@ -8,17 +8,17 @@
   },
   "scripts": {
     "build": "node build.mjs",
-    "check": "tsrs --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "@do-code/computers": "workspace:*",
     "@do-code/protocol": "workspace:*",
-    "ws": "^8.23.0"
+    "ws": "8.23.1"
   },
   "devDependencies": {
     "@types/node": "catalog:backend",
-    "@types/ws": "^8",
+    "@types/ws": "8.18.2",
     "esbuild": "^0.28.1",
     "typescript": "catalog:backend",
     "vitest": "catalog:backend"

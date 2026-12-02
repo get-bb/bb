@@ -21,24 +21,23 @@ allowBuilds:
   utf-8-validate: false
   cbor-extract: false
 
-# The versions Do Code's backend packages name as `catalog:backend`, as Do Code had them.
+# The versions Do Code's backend packages name as `catalog:backend`: bb next's, where bb next has
+# the package too.
 catalogs:
   backend:
-    typescript: npm:@typescript/typescript6@^6.0.2
-    vitest: ^5.1.1
+    typescript: 7.0.2
+    vitest: 5.1.2
     "@types/node": ^24
-    "@earendil-works/pi-durable": 1.6.1
-    "@earendil-works/pi-ai": 1.6.1
-    "@earendil-works/chord": 1.6.1
+    "@earendil-works/pi-durable": 1.7.0
+    "@earendil-works/pi-ai": 1.7.0
+    "@earendil-works/chord": 1.7.0
+    "@earendil-works/pi-mcp": 1.7.0
     typebox: ^1.4.7
 
 minimumReleaseAgeExclude:
   - "@earendil-works/*"
-  - tsrs
-  - "@tsrs/*"
 
 patchedDependencies:
   # A model fallback that Anthropic's API makes after output has started is continued on the
-  # same stream (pi-ai 1.6.1 still fails the reply: "unsupported mid-output model fallback").
-  "@earendil-works/pi-ai@1.6.1": do-code/patches/@earendil-works__pi-ai@1.6.1.patch
-  "@earendil-works/pi-durable@1.6.1": do-code/patches/@earendil-works__pi-durable@1.6.1.patch
+  # same stream (pi-ai 1.7.0 still fails the reply: "unsupported mid-output model fallback").
+  "@earendil-works/pi-ai@1.7.0": do-code/patches/@earendil-works__pi-ai@1.7.0.patch

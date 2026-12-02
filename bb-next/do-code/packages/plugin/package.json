@@ -10,8 +10,8 @@
     "./testing": "./src/testing.ts"
   },
   "scripts": {
-    "check": "tsrs --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "@do-code/protocol": "workspace:*",

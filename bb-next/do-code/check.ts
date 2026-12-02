@@ -48,7 +48,7 @@ const home = mkdtempSync(join(tmpdir(), "do-code-check-home-"));
 writeFileSync(join(home, ".gitconfig"), "[user]\n\tname = Do Code test\n\temail = test@do-code.invalid\n");
 try {
   run("daemon build", "pnpm", ["run", "build"], join(here, "apps/daemon"));
-  for (const dir of packages) run(`${dir} types`, "pnpm", ["run", "check"], join(here, dir));
+  for (const dir of packages) run(`${dir} types`, "pnpm", ["run", "typecheck"], join(here, dir));
   const env = {
     ...process.env,
     HOME: home,
