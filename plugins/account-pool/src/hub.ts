@@ -31,6 +31,7 @@ import {
   isPastThreshold,
   isQuotaExhausted,
   isUsageRestricted,
+  highestUtilization,
   longestWindowResetAt,
   retryAfterMilliseconds,
 } from "./quota.js";
@@ -60,6 +61,18 @@ const UPSTREAM_REJECTION_HOLD_MS = 60_000;
 const MAX_FAILURE_DETAIL_BYTES = 1_024;
 const FAILURE_DISPOSAL_TIMEOUT_MS = 250;
 const AFFINITY_IDLE_TTL_MS = 65 * 60 * 1_000;
+
+function compareOrderKeys(
+  left: readonly number[],
+  right: readonly number[],
+): number {
+  for (let index = 0; index < left.length; index += 1) {
+    const leftValue = left[index] ?? 0;
+    const rightValue = right[index] ?? 0;
+    if (leftValue !== rightValue) return leftValue < rightValue ? -1 : 1;
+  }
+  return 0;
+}
 const MAX_AFFINITY_BINDINGS = 4_096;
 const DROPPED_RESPONSE_HEADERS = new Set([
   "content-encoding",
@@ -954,7 +967,7 @@ export class AccountPoolHub {
     const now = this.options.now();
     const { switchThreshold: threshold, accountSelection } =
       this.options.getSettings();
-    const byReset = accountSelection === "earliest-reset";
+    const reorders = accountSelection !== "list-order";
     const available = accounts
       .filter((account) => account.provider === provider && account.enabled)
       .map((account) => ({
@@ -1026,16 +1039,31 @@ export class AccountPoolHub {
     const anchorIndex = accounts.findIndex(
       (account) => account.id === anchorId,
     );
-    const resetKey = (account: Account) =>
-      longestWindowResetAt(this.options.quotas.get(account.id), now) ??
-      Number.POSITIVE_INFINITY;
-    const ordered = byReset
-      ? [...accounts].sort((left, right) => {
-          const leftReset = resetKey(left);
-          const rightReset = resetKey(right);
-          if (leftReset === rightReset) return 0;
-          return leftReset < rightReset ? -1 : 1;
-        })
+    const conversations = new Map<string, number>();
+    if (accountSelection === "balanced") {
+      for (const live of this.affinityBindings.values()) {
+        if (now - live.lastUsedAt >= AFFINITY_IDLE_TTL_MS) continue;
+        conversations.set(
+          live.accountId,
+          (conversations.get(live.accountId) ?? 0) + 1,
+        );
+      }
+    }
+    const orderKey = (account: Account): number[] => {
+      const quota = this.options.quotas.get(account.id);
+      if (accountSelection === "earliest-reset")
+        return [longestWindowResetAt(quota, now) ?? Number.POSITIVE_INFINITY];
+      if (accountSelection === "balanced")
+        return [
+          conversations.get(account.id) ?? 0,
+          highestUtilization(quota, family, now),
+        ];
+      return [];
+    };
+    const ordered = reorders
+      ? [...accounts].sort((left, right) =>
+          compareOrderKeys(orderKey(left), orderKey(right)),
+        )
       : [
           ...accounts.slice(anchorIndex + 1),
           ...accounts.slice(0, anchorIndex + 1),
@@ -1049,7 +1077,7 @@ export class AccountPoolHub {
       bound !== undefined && isUnattempted(bound)
         ? bound
         : (inherited ??
-          (!byReset &&
+          (!reorders &&
           boundAccountId === null &&
           previousAccountId === null &&
           activeAccount !== undefined &&
@@ -1099,7 +1127,7 @@ export class AccountPoolHub {
         (binding === routing.binding && attempted.has(bound.account.id)));
     const advance =
       !familyDetour(active.accountId) &&
-      (byReset
+      (reorders
         ? selected === next
         : activeAccount === undefined ||
           active.accountId === selected.account.id ||

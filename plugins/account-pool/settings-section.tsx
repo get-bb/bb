@@ -850,13 +850,22 @@ function DialogFrame({
 
 const ACCOUNT_SELECTION_TITLES: Record<AccountSelection, string> = {
   "list-order": "List order",
+  "first-available": "First available",
+  balanced: "Balanced",
   "earliest-reset": "Earliest reset first",
 };
 
 function accountSelectionDescription(order: AccountSelection): string {
-  return order === "earliest-reset"
-    ? "Prefer the account whose weekly limit resets soonest, so quota that would reset unused gets spent first. Accounts with no known reset go last."
-    : "Work down the account list. New conversations stay on the current account until it nears a limit or fails, and don't move back when earlier accounts recover.";
+  switch (order) {
+    case "list-order":
+      return "Work down the account list. New conversations stay on the current account until it nears a limit or fails, and don't move back when earlier accounts recover.";
+    case "first-available":
+      return "New conversations go to the highest account in the list that isn't near a limit, so the pool returns to your first account as soon as it recovers.";
+    case "balanced":
+      return "New conversations go to the account with the fewest ongoing conversations, then the one with the most quota left, spreading load across accounts.";
+    case "earliest-reset":
+      return "Prefer the account whose weekly limit resets soonest, so quota that would reset unused gets spent first. Accounts with no known reset go last.";
+  }
 }
 
 function CardRow({

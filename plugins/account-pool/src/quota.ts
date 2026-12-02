@@ -229,6 +229,21 @@ export function longestWindowResetAt(
   return longest.resetAt;
 }
 
+export function highestUtilization(
+  quota: AccountQuota,
+  family: ModelFamily | null,
+  now: number,
+): number {
+  return quotaWindows(quota, family).reduce(
+    (highest, window) =>
+      (window.resetAt !== null && window.resetAt <= now) ||
+      window.utilization === null
+        ? highest
+        : Math.max(highest, window.utilization),
+    0,
+  );
+}
+
 export function isQuotaExhausted(
   quota: AccountQuota | AccountSummary,
   family: ModelFamily | null,

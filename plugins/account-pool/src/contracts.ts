@@ -24,7 +24,12 @@ const switchThresholdSchema = z
 
 export const parentModeSchema = z.enum(["proxy", "isolate"]);
 
-export const accountSelectionSchema = z.enum(["list-order", "earliest-reset"]);
+export const accountSelectionSchema = z.enum([
+  "list-order",
+  "first-available",
+  "balanced",
+  "earliest-reset",
+]);
 export type AccountSelection = z.infer<typeof accountSelectionSchema>;
 
 export const accountPoolConfigSchema = z

@@ -2726,6 +2726,120 @@ describe("Account Pool plugin", () => {
     expect(active).toEqual(["sk-two"]);
   });
 
+  it("returns new conversations to the first account once it recovers with first-available order", async () => {
+    let outage = false;
+    const keys: string[] = [];
+    const upstream = await startUpstream(async (request, response) => {
+      await readRequestBody(request);
+      const key = request.headers["x-api-key"]?.toString() ?? "";
+      keys.push(key);
+      if (outage && key === "sk-one") {
+        response.writeHead(529, { "content-type": "application/json" });
+        response.end('{"error":{"message":"overloaded"}}');
+        return;
+      }
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end("{}");
+    });
+    cleanups.push(upstream.close);
+    const fixture = await createFixture({
+      upstreamUrl: upstream.url,
+      apiKey: "sk-one",
+      priority: 0,
+    });
+    await addApiAccount(fixture, "sk-two", 100);
+    const send = async () => {
+      const response = await fixture.host.harness.behavior.fetchHttp(
+        "POST",
+        "/v1/messages",
+        { headers: authHeaders(fixture.key), body: "{}" },
+      );
+      expect(response.status).toBe(200);
+      await response.text();
+    };
+    outage = true;
+    await send();
+    outage = false;
+    await send();
+    expect(keys).toEqual(["sk-one", "sk-two", "sk-two"]);
+    await fixture.host.harness.behavior.callRpc("config.set", {
+      accountSelection: "first-available",
+    });
+    await send();
+    await send();
+    expect(keys.slice(3)).toEqual(["sk-one", "sk-one"]);
+    const active = statusSchema
+      .parse(await fixture.host.harness.behavior.callRpc("status.get", null))
+      .accounts.filter((account) => account.active)
+      .map((account) => account.id);
+    expect(active).toEqual([fixture.account.id]);
+  });
+
+  it("spreads new conversations by conversation count, then quota used, with balanced order", async () => {
+    const utilization: Record<string, number> = {
+      "sk-one": 0.9,
+      "sk-two": 0.3,
+      "sk-three": 0.2,
+    };
+    const keys: string[] = [];
+    const upstream = await startUpstream(async (request, response) => {
+      await readRequestBody(request);
+      const key = request.headers["x-api-key"]?.toString() ?? "";
+      keys.push(key);
+      response.writeHead(200, {
+        "content-type": "application/json",
+        "anthropic-ratelimit-unified-7d-status": "allowed",
+        "anthropic-ratelimit-unified-7d-utilization": String(utilization[key]),
+        "anthropic-ratelimit-unified-7d-reset": "4102444800",
+      });
+      response.end("{}");
+    });
+    cleanups.push(upstream.close);
+    const fixture = await createFixture({
+      upstreamUrl: upstream.url,
+      apiKey: "sk-one",
+    });
+    await addApiAccount(fixture, "sk-two");
+    await addApiAccount(fixture, "sk-three");
+    await fixture.host.harness.behavior.callRpc("config.set", {
+      accountSelection: "balanced",
+    });
+    const send = async (session: string | null) => {
+      const response = await fixture.host.harness.behavior.fetchHttp(
+        "POST",
+        "/v1/messages",
+        {
+          headers: authHeaders(fixture.key),
+          body:
+            session === null
+              ? "{}"
+              : JSON.stringify({
+                  model: "claude-opus-5-5",
+                  metadata: {
+                    user_id: JSON.stringify({ session_id: session }),
+                  },
+                }),
+        },
+      );
+      expect(response.status).toBe(200);
+      await response.text();
+    };
+    await send(null);
+    await send("first");
+    await send("second");
+    await send("first");
+    await send("third");
+    await send("fourth");
+    expect(keys).toEqual([
+      "sk-one",
+      "sk-two",
+      "sk-three",
+      "sk-two",
+      "sk-one",
+      "sk-three",
+    ]);
+  });
+
   it("routes around a Fable-spent account while retaining it for Opus", async () => {
     const keys: string[] = [];
     const upstream = await startUpstream(async (request, response) => {

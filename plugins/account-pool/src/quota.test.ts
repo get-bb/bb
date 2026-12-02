@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AccountQuota, LimitWindow } from "./contracts.js";
-import { longestWindowResetAt } from "./quota.js";
+import { highestUtilization, longestWindowResetAt } from "./quota.js";
 
 const NOW = 1_800_000_000_000;
 
@@ -60,5 +60,17 @@ describe("longestWindowResetAt", () => {
       ),
     ).toBeNull();
     expect(longestWindowResetAt(quota([]), NOW)).toBeNull();
+  });
+});
+
+describe("highestUtilization", () => {
+  it("ignores windows that already reset and windows with no reading", () => {
+    const passed = { ...window(10_080, NOW - 1), utilization: 0.95 };
+    const unknown = { ...window(300, NOW + 3_600_000), utilization: null };
+    const current = { ...window(300, NOW + 3_600_000), utilization: 0.4 };
+    expect(highestUtilization(quota([passed, unknown]), null, NOW)).toBe(0);
+    expect(
+      highestUtilization(quota([passed, unknown, current]), null, NOW),
+    ).toBe(0.4);
   });
 });
