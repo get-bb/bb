@@ -2381,7 +2381,7 @@ export default function Sidebar() {
   const updateThreadMetadata = useOrchestrationCommand(threadRowCommands.rename, {
     reportFailure: false,
   });
-  const {} = useCopyToClipboard<{ path: string }>({
+  useCopyToClipboard<{ path: string }>({
     onCopy: ({ path }) => {
       toastManager.add({
         type: "success",

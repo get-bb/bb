@@ -5378,7 +5378,7 @@ function QuestionAnswerHistory({
 }: {
   answer: import("@do-code/shared/types").UserInputAttachmentAnswerPayload;
 }) {
-  const {} = use(TimelineRowCtx);
+  use(TimelineRowCtx);
   const attachments = Object.values(answer.attachmentsByQuestionId).flat();
   const resources = attachments.map((attachment) => ({
     _tag: "attachment" as const,

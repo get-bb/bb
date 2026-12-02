@@ -1352,7 +1352,7 @@ export default function ChatView(props: ChatViewProps) {
       connection: activeEnvironment.connection,
     };
   })() as EnvironmentUnavailableState | null;
-  const {} = useScratchProject();
+  useScratchProject();
   const activeProjectIsScratch =
     activeProject !== null && isScratchProject(activeProject, SCRATCH_WORKSPACE_ROOT);
   const logicalProjectEnvironments = useLogicalProjectEnvironments(

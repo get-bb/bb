@@ -108,7 +108,7 @@ function press(target: Element = document.body) {
 describe("root reopen shortcut", () => {
   it("leaves native shortcuts alone without history or while the palette is open", async () => {
     setup();
-    await using view = await renderShortcut();
+    await using _view = await renderShortcut();
     expect(press().defaultPrevented).toBe(false);
     await act(() => {
       useClosedViewStore

@@ -1,12 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "ignorePatterns": [
-    "node_modules/",
-    "dist/",
-    "do-code/apps/web/",
-    "do-code/packages/client/",
-    "do-code/packages/shared/"
-  ],
+  "ignorePatterns": ["node_modules/", "dist/"],
   "overrides": [
     {
       "files": ["do-code/**"],
@@ -16,6 +10,21 @@
         "no-control-regex": "off",
         "unicorn/no-thenable": "off",
         "typescript/no-this-alias": "off"
+      }
+    },
+    {
+      "files": ["do-code/apps/web/**"],
+      "rules": {
+        "no-unused-vars": [
+          "warn",
+          {
+            "args": "none",
+            "caughtErrors": "none",
+            "varsIgnorePattern": "^_",
+            "destructuredArrayIgnorePattern": "^_",
+            "ignoreRestSiblings": true
+          }
+        ]
       }
     }
   ]

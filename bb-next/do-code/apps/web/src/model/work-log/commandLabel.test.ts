@@ -50,7 +50,7 @@ describe("commandProgramName", () => {
     "zsh -lc ''",
     "zsh -lc 'git status",
     "zsh -lc 'env'",
-    'zsh -lc "git \\\"',
+    'zsh -lc "git \\"',
   ])("falls back for missing or malformed scripts: %s", (command) => {
     expect(commandProgramName(command)).toBeNull();
   });

@@ -28,7 +28,9 @@ describe("prepareVideoFirstFrame", () => {
       const seeks: number[] = [];
       Object.defineProperty(video, "currentTime", {
         get: () => seeks.at(-1) ?? 0,
-        set: (value: number) => seeks.push(value),
+        set: (value: number) => {
+          seeks.push(value);
+        },
       });
       prepareVideoFirstFrame(video);
       prepareVideoFirstFrame(video);
