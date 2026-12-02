@@ -25,15 +25,12 @@ export function usePreviewPanelInlineSize(
     readonly widthStorageKey?: string | undefined;
     readonly defaultWidth?: number | undefined;
     readonly container?: HTMLElement | null | undefined;
-    /** do-code: the least the column beside the panel keeps (a channel's place keeps more). */
-    readonly siblingMinWidth?: number | undefined;
   } = {},
 ): PreviewPanelInlineSize {
   const maxWidth = useViewportClampedMaxWidth(
     hostRef,
     options.enabled ?? true,
     options.container,
-    options.siblingMinWidth ?? SIBLING_COLUMN_MIN_WIDTH,
   );
   return useResizableWidth({
     storageKey: options.widthStorageKey ?? PREVIEW_PANEL_WIDTH_STORAGE_KEY,
@@ -48,14 +45,9 @@ function useViewportClampedMaxWidth(
   hostRef: RefObject<HTMLElement | null> | undefined,
   enabled: boolean,
   container: HTMLElement | null | undefined,
-  siblingMinWidth: number,
 ): number {
   const [maxWidth, setMaxWidth] = useState(() =>
-    getPreviewPanelMaxWidth(
-      typeof window === "undefined" ? 1280 : window.innerWidth,
-      undefined,
-      siblingMinWidth,
-    ),
+    getPreviewPanelMaxWidth(typeof window === "undefined" ? 1280 : window.innerWidth),
   );
   useLayoutEffect(() => {
     if (typeof window === "undefined") return;
@@ -66,7 +58,7 @@ function useViewportClampedMaxWidth(
     // row resizes every frame of a sidebar drag, but the cap rarely moves, and an
     // unchanged cap skips re-rendering the panel's owner.
     const measure = () => {
-      setMaxWidth(getPreviewPanelMaxWidth(window.innerWidth, row?.clientWidth, siblingMinWidth));
+      setMaxWidth(getPreviewPanelMaxWidth(window.innerWidth, row?.clientWidth));
     };
     measure();
     let frame = 0;
@@ -84,17 +76,16 @@ function useViewportClampedMaxWidth(
       if (frame !== 0) window.cancelAnimationFrame(frame);
       stopObserving?.();
     };
-  }, [container, hostRef, enabled, siblingMinWidth]);
+  }, [container, hostRef, enabled]);
   return maxWidth;
 }
 export function getPreviewPanelMaxWidth(
   viewportWidth: number,
   containerWidth?: number,
-  siblingMinWidth = SIBLING_COLUMN_MIN_WIDTH,
 ): number {
   const fractionCap = Math.floor(viewportWidth * PREVIEW_PANEL_MAX_WIDTH_FRACTION);
   const containerCap =
-    containerWidth === undefined ? Infinity : Math.floor(containerWidth) - siblingMinWidth;
+    containerWidth === undefined ? Infinity : Math.floor(containerWidth) - SIBLING_COLUMN_MIN_WIDTH;
   // Never below the panel's own minimum: when the row cannot fit both
   // columns' minimums the sibling yields, and useResizableWidth's clamp must
   // not see max < min (it would resolve the inversion to min and, via

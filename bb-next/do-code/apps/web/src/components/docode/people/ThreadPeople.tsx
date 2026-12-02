@@ -7,7 +7,6 @@ import { IconButton } from "@astryxdesign/core/IconButton";
 import { Popover } from "@astryxdesign/core/Popover";
 import { CheckIcon, LinkIcon, LockIcon, UsersIcon, XIcon } from "~/lib/icons";
 import { useEffect, useState } from "react";
-import { SessionPlaceLink, useSessionPlace } from "../../channels/SessionPlace";
 import { Initials, InitialsStack } from "./marks";
 import {
   addCollaborator,
@@ -180,13 +179,11 @@ export function ThreadPeople({ threadId }: { threadId: string }) {
 }
 
 /**
- * do-code: where a session lives, said after its title as the channels mock-up has it: "Only
+ * do-code: where a thread lives, said after its title: "Only
  * you" for one in no team (a team's says who is in it with ThreadPeople, at the header's end).
  */
 export function ThreadPlace({ threadId }: { threadId: string }) {
   const state = usePeople();
-  // A session on a place's thread says the place, and leads back to the thread there.
-  if (useSessionPlace(threadId) !== undefined) return <SessionPlaceLink threadId={threadId} />;
   if (!state.ready) return null;
   const thread = state.threads.get(threadId);
   const workspace = state.workspaces.find((candidate) => candidate.id === thread?.workspaceId);

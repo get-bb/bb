@@ -43,7 +43,7 @@ export function ShellSidebar({
   animate,
   children,
 }: {
-  /** The navigation landmark's name ("Inbox", "Channels", "Settings"). */
+  /** The navigation landmark's name ("Inbox", "Settings"). */
   label: string;
   minWidth: number;
   maxWidth: number;

@@ -50,8 +50,6 @@ export interface CurrentUser {
   /** Their linked GitHub account's picture, which they can go back to; null with none linked. */
   readonly githubImage: string | null;
   readonly defaults: { readonly model: string | null; readonly thinking: string | null };
-  /** Whether people in a channel can steer the sessions this person pays for. */
-  readonly othersSteer: boolean;
 }
 
 interface WorkspacesStore {

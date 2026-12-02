@@ -789,15 +789,13 @@ export function shouldRecedeSidebarThread(input: {
 type SidebarThreadStatusInput = Pick<
   SidebarThreadSummary,
   "hasPendingApprovals" | "hasPendingUserInput" | "runtime"
-> &
-  Partial<Pick<SidebarThreadSummary, "doCodePaused">>;
+>;
 
 export function resolveSidebarThreadStatus(thread: SidebarThreadStatusInput): SidebarThreadStatus {
   if (thread.hasPendingApprovals) {
     return "approval";
   }
-  // do-code: a session that waits for someone to pay for it needs whoever has it in their inbox.
-  if (thread.hasPendingUserInput || thread.doCodePaused === true) {
+  if (thread.hasPendingUserInput) {
     return "input";
   }
   if (

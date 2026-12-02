@@ -236,12 +236,7 @@ export function createThreadRows(options: ThreadRowsOptions) {
             // not here may be someone else's, so it is read to see whose it is.
             const known = summaries.get(event.thread.id)
             if (known === undefined) void arrive(event.thread.id)
-            else {
-              // What everyone sees of it is the event's: a session no longer paused says so by
-              // saying nothing of a pause.
-              const { paused: _paused, ...kept } = known
-              put({ ...kept, ...event.thread })
-            }
+            else put({ ...known, ...event.thread })
           } else if (event.type === "thread.viewer") {
             const known = summaries.get(event.threadId)
             if (known === undefined) void arrive(event.threadId)

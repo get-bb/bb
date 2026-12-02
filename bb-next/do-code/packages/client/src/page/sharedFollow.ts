@@ -1,6 +1,6 @@
 // One socket per workspace for everything a page hears of it: the sidebar's rows
-// (`createThreadRows`) and the team's places (`createChannels`) each follow a workspace, and
-// with this both hear the one socket the first of them opened. It is closed when the last lets
+// (`createThreadRows`) follow a workspace, and with this each follower hears the one socket the
+// first of them opened. It is closed when the last lets
 // go, and an end of its own is told to everyone that was hearing it, each of whom opens it
 // again (the first to do so opens it for the rest).
 import type { WorkspaceEvent } from "@do-code/protocol"

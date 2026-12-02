@@ -1,5 +1,5 @@
 // do-code: the rail's Search opens the inbox's own search field (SidebarThreadHeader). Asked
-// before the inbox is drawn (from Channels, say), it opens once the inbox has come, two frames
+// before the inbox is drawn (from Settings, say), it opens once the inbox has come, two frames
 // on: the session drawn beside it puts its composer in focus a frame after it is drawn, and the
 // field, which closes when it loses focus while empty, would close at once.
 const openers = new Set<() => void>();

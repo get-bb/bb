@@ -11,7 +11,6 @@ import { Avatar } from "@astryxdesign/core/Avatar";
 import { Button } from "@astryxdesign/core/Button";
 import { Selector, type SelectorOptionType } from "@astryxdesign/core/Selector";
 import { Spinner } from "@astryxdesign/core/Spinner";
-import { Switch } from "@astryxdesign/core/Switch";
 import { TextInput } from "@astryxdesign/core/TextInput";
 
 import { GitHubIcon } from "../Icons";
@@ -325,60 +324,6 @@ function DefaultModelRow({
   );
 }
 
-/**
- * Whether people in a channel steer the sessions this person pays for (`users.setOthersSteer`).
- * Off, their replies in such a thread are posted and not sent to the session, and the thread
- * says so once.
- */
-function OthersSteerRow({
-  me,
-  reload,
-}: {
-  readonly me: CurrentUser;
-  readonly reload: () => Promise<void>;
-}) {
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [on, setOn] = useState(me.othersSteer);
-  useEffect(() => setOn(me.othersSteer), [me.othersSteer]);
-  const save = async (next: boolean) => {
-    setSaving(true);
-    setError(null);
-    setOn(next);
-    try {
-      await api.put("/users/me/others-steer", { othersSteer: next });
-      await reload();
-    } catch (cause) {
-      setOn(!next);
-      setError(errorMessage(cause));
-    }
-    setSaving(false);
-  };
-  return (
-    <SettingsRow
-      title="People in a channel can steer sessions I pay for"
-      description="Replies by others in the thread of a session you pay for reach it. Off, they are still posted, and only yours reach it."
-      status={
-        error === null ? null : (
-          <span className="text-destructive" role="alert">
-            {error}
-          </span>
-        )
-      }
-      control={
-        <Switch
-          size="sm"
-          label="People in a channel can steer sessions I pay for"
-          isLabelHidden
-          value={on}
-          isDisabled={saving}
-          onChange={(checked) => void save(checked)}
-        />
-      }
-    />
-  );
-}
-
 /** One of the ways a person signs in, as Better Auth's `list-accounts` answers it. */
 interface SignInAccount {
   /** Better Auth's own id for the link, which unlinking names. */
@@ -530,9 +475,6 @@ function AccountSections({ state }: { readonly state: DoCodeWorkspaces }) {
       </SettingsSection>
       <SettingsSection title="New threads">
         <DefaultModelRow me={me} reload={state.reload} />
-      </SettingsSection>
-      <SettingsSection title="Channels">
-        <OthersSteerRow me={me} reload={state.reload} />
       </SettingsSection>
       <SettingsSection title="Session">
         <SettingsRow

@@ -145,7 +145,6 @@ import {
   SparklesIcon as SparklesGlyph,
   SquareIcon as SquareGlyph,
   SquarePenIcon as SquarePenGlyph,
-  SmilePlusIcon as SmilePlusGlyph,
   SquareSplitHorizontalIcon as SquareSplitHorizontalGlyph,
   SquareSplitVerticalIcon as SquareSplitVerticalGlyph,
   StarIcon as StarGlyph,
@@ -390,7 +389,6 @@ export const SparklesIcon = /* @__PURE__ */ icon(SparklesGlyph, "SparklesIcon");
 export const Square = /* @__PURE__ */ icon(SquareGlyph, "Square");
 export const SquareIcon = /* @__PURE__ */ icon(SquareGlyph, "SquareIcon");
 export const SquarePenIcon = /* @__PURE__ */ icon(SquarePenGlyph, "SquarePenIcon");
-export const SmilePlusIcon = /* @__PURE__ */ icon(SmilePlusGlyph, "SmilePlusIcon");
 export const SquareSplitHorizontal = /* @__PURE__ */ icon(
   SquareSplitHorizontalGlyph,
   "SquareSplitHorizontal",

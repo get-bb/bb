@@ -15,10 +15,6 @@ describe("getPreviewPanelMaxWidth", () => {
     expect(getPreviewPanelMaxWidth(1_512, 1_256)).toBe(896);
   });
 
-  it("reserves a wider sibling minimum when one is given (a channel's place)", () => {
-    expect(getPreviewPanelMaxWidth(1_440, 1_100, 440)).toBe(660);
-  });
-
   it("keeps the fraction cap when the row is wide enough for both columns", () => {
     expect(getPreviewPanelMaxWidth(3_000, 2_900)).toBe(2_100);
   });

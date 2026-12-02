@@ -1,5 +1,4 @@
-// do-code: the inbox's order and the rail's count of it (docs/proposals/channels.md, "The
-// shell"). The list is flat: what needs the person, then what is working, then the rest by the
+// do-code: the inbox's order and the rail's count of it. The list is flat: what needs the person, then what is working, then the rest by the
 // time each row shows, newest first.
 import { useThreadShells } from "../state/entities";
 import { useInboxThreads } from "../state/threadRows";

@@ -31,8 +31,6 @@ interface Schedule {
   readonly running: boolean;
   readonly lastRun: { readonly at: number; readonly outcome: string } | null;
   readonly runCount: number;
-  /** The place it reports into, where it was made in a session on one. */
-  readonly place?: { readonly kind: "channel" | "direct"; readonly name: string } | null;
 }
 
 const OUTCOMES: Readonly<Record<string, string>> = {
@@ -48,11 +46,7 @@ const when = (at: number) =>
 
 /** One line under a schedule's name: when it runs, when it next does, and how the last went. */
 export function scheduleLine(schedule: Schedule): string {
-  const place = schedule.place ?? null;
-  const parts = [
-    ...(place === null ? [] : [place.kind === "direct" ? "Direct message" : `# ${place.name}`]),
-    schedule.schedule,
-  ];
+  const parts = [schedule.schedule];
   if (schedule.running) parts.push("running now");
   else if (!schedule.enabled) parts.push("paused");
   else if (schedule.nextRunAt !== null) parts.push(`next ${when(schedule.nextRunAt)}`);

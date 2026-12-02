@@ -207,7 +207,6 @@ import {
 import { resolveSnoozePresets, snoozeWakeLabel, type SnoozePreset } from "./Sidebar.snooze";
 import { parseDoCodePlace } from "../doCodePlace"; // do-code
 import { RepositoryTile } from "./docode/RepositoryTile"; // do-code
-import { SessionPlaceWords } from "./channels/SessionPlace"; // do-code
 import {
   CloudIcon,
   LaptopIcon,
@@ -2201,15 +2200,9 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
               {props.sweepAction !== null ? dragDestination : null}
             </div>
             <div className="mt-px flex h-4 min-w-0 items-center gap-1.5 text-secondary-label text-xs">
-              {/* do-code: under the title, where it lives: a session on a place's thread says
-                  the place (`# storefront`, or the other person); else the repository it works
-                  in, or "Solo" for one with none. */}
-              {thread.doCodeChannel !== undefined ? (
-                <SessionPlaceWords
-                  workspaceId={thread.doCodeChannel.workspaceId}
-                  channel={thread.doCodeChannel.channel}
-                />
-              ) : repository ? (
+              {/* do-code: under the title, where it lives: the repository it works in, or
+                  "Solo" for one with none. */}
+              {repository ? (
                 <span
                   className="min-w-0 flex-1 truncate font-normal text-secondary-label text-xs"
                   data-thread-repository={repository}

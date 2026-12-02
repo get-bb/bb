@@ -153,8 +153,7 @@ export function shouldHandleComposerAttachmentPaste(input: {
 
 /**
  * do-code: a picture a person attached, made ready to send: scaled and compressed to what one
- * message may carry and what the model is shown, with a preview URL its owner revokes. Shared by
- * a thread's composer and a place's (ChannelComposer), so a picture is the same in both.
+ * message may carry and what the model is shown, with a preview URL its owner revokes.
  */
 export async function composerImageFromFile(
   file: File,

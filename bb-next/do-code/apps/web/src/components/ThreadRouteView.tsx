@@ -26,8 +26,6 @@ import {
   type UnlistedThreadDetail,
 } from "../threadRoutes";
 import { useThreadChat } from "../state/threadViews";
-import { useSessionPlace } from "./channels/SessionPlace";
-import { useChannelSessionView } from "./channels/Channels";
 
 /**
  * Plain server threads are unkeyed, so navigating between them reuses one instance as ChatView
@@ -36,9 +34,6 @@ import { useChannelSessionView } from "./channels/Channels";
  */
 export function ThreadRouteView({ target }: { target: ThreadRouteTarget }) {
   const navigate = useNavigate();
-  // do-code: a session on a place's thread is drawn as the thread, as the page's main column.
-  const sessionThreadId = target.kind === "server" ? target.threadRef.threadId : null;
-  const doCodeChannel = useChannelSessionView(sessionThreadId, useSessionPlace(sessionThreadId));
   const draftId = target.kind === "draft" ? target.draftId : null;
   const draftSession = useComposerDraftStore((store) =>
     draftId === null ? null : store.getDraftSession(draftId),
@@ -209,7 +204,6 @@ export function ThreadRouteView({ target }: { target: ThreadRouteTarget }) {
         key={nextChatViewKey?.key}
         threadId={target.threadRef.threadId}
         routeKind="server"
-        doCodeChannel={doCodeChannel}
       />
     );
   }

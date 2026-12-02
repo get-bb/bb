@@ -86,7 +86,6 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   type CSSProperties,
   Fragment,
-  type ReactNode,
   type SetStateAction,
   useEffect,
   useEffectEvent,
@@ -488,17 +487,6 @@ function isCompactCommandMessage(message: ChatMessage): boolean {
 /** A draft's model while no new thread's model is known: none, so the composer resolves one. */
 const NO_MODEL: ModelChoice = { model: "" };
 
-/**
- * do-code: a session on a place's thread draws the thread (components/channels) in place of the
- * timeline and the composer, and its own buttons for the diff, the terminal and the preview in
- * the header, which open this view's panels.
- */
-export type ChatViewChannel = {
-  readonly body: (panels: ChatViewPanels) => ReactNode;
-  readonly head: (panels: ChatViewPanels) => ReactNode;
-};
-export type ChatViewPanels = { readonly open: (panel: "diff" | "terminal" | "preview") => void };
-
 type ChatViewProps =
   | {
       threadId: ThreadId;
@@ -507,7 +495,6 @@ type ChatViewProps =
       forceExpandedMobileComposer?: boolean;
       routeKind: "server";
       draftId?: never;
-      doCodeChannel?: ChatViewChannel | undefined;
     }
   | {
       threadId: ThreadId;
@@ -516,7 +503,6 @@ type ChatViewProps =
       forceExpandedMobileComposer?: boolean;
       routeKind: "draft";
       draftId: DraftId;
-      doCodeChannel?: never;
     };
 
 interface TerminalLaunchContext {
@@ -656,7 +642,6 @@ function makeThreadErrorSetter(input: {
 /** Why the model picker should disable a model, or null when it can be chosen. */
 export default function ChatView(props: ChatViewProps) {
   const { threadId, routeKind, onDiffPanelOpen, forceExpandedMobileComposer = false } = props;
-  const doCodeChannel = props.doCodeChannel;
   // do-code: a teammate who was not invited reads; nothing that writes is offered to them.
   const doCodeAccess = usePeopleThreadAccess(routeKind === "server" ? threadId : null);
   const canOperateThread =
@@ -1772,12 +1757,12 @@ export default function ChatView(props: ChatViewProps) {
   });
   const draftTimelineEntries = optimisticUserMessages.map(
     (message) =>
-      ({
+      (({
         id: message.id,
         kind: "message",
         createdAt: message.createdAt,
-        message,
-      }) as const,
+        message
+      }) as const),
   );
   const timelineEntries = isServerThread ? serverTimelineEntries : draftTimelineEntries;
   // Read by the composer when ArrowUp recalls a message, through a callback that stays the
@@ -2274,15 +2259,6 @@ export default function ChatView(props: ChatViewProps) {
     return;
   };
   const createBrowserSurfaceStable = useStableCallback(createBrowserSurface);
-  // do-code: a session on a place's thread opens these from its own buttons (ChatViewChannel).
-  const openDoCodePanel = useStableCallback((panel: "diff" | "terminal" | "preview") => {
-    if (panel === "diff") {
-      if (!diffOpen) onToggleDiff();
-    } else if (panel === "terminal") {
-      if (!terminalUiState.terminalOpen) toggleTerminalVisibility();
-    } else createBrowserSurface();
-  });
-  const doCodeChannelPanels: ChatViewPanels = { open: openDoCodePanel };
   const addDiffSurface = () => {
     if (!activeThreadRef || !isServerThread || !doCodeIsRepo) return;
     useDiffPanelStore.getState().selectGitScope(activeThreadRef, "branch");
@@ -5019,12 +4995,7 @@ export default function ChatView(props: ChatViewProps) {
     />
   ) : null;
   const panelToggleControlProps = {
-    // do-code: a session on a place's thread has its terminal button in its header.
-    terminalAvailable:
-      activeProject !== null &&
-      doCodePanels &&
-      doCodeAccess !== "read" &&
-      doCodeChannel === undefined,
+    terminalAvailable: activeProject !== null && doCodePanels && doCodeAccess !== "read",
     terminalOpen: terminalUiState.terminalOpen,
     terminalShortcutLabel: shortcutLabelForCommand(keybindings, "terminal.toggle"),
     threadPanelOpen,
@@ -5041,8 +5012,7 @@ export default function ChatView(props: ChatViewProps) {
   // thread's toggle is in the header whether the right panel is open or not: with the panel
   // open it is drawn by `threadPanelHeaderControl`, which was left showing it while the card
   // was switched off, so that it was there only then and opened nothing.
-  // A session on a place's thread draws no details card: its thread is the page.
-  const showThreadPanelToggle = routeKind !== "draft" && doCodeChannel === undefined;
+  const showThreadPanelToggle = routeKind !== "draft";
   const panelToggleControls = (
     <PanelLayoutControls
       {...panelToggleControlProps}
@@ -5116,7 +5086,7 @@ export default function ChatView(props: ChatViewProps) {
         data-chat-column-maximized-away={rightPanelMaximized ? "true" : "false"}
         data-chat-column
       >
-        {doCodeChannel === undefined ? <ChatBackdrop quiet={!isDraftHeroState} /> : null}
+        <ChatBackdrop quiet={!isDraftHeroState} />
         <header
           data-chat-header
           className={cn(
@@ -5136,16 +5106,10 @@ export default function ChatView(props: ChatViewProps) {
             onOpenThread={onOpenRelatedThreadStable}
             rightPanelOpen={inlineRightPanelOwnsTitleBar}
             onNewThreadInProject={handleNewThreadInActiveProjectStable}
-            {...(doCodeChannel === undefined
-              ? {}
-              : { end: doCodeChannel.head(doCodeChannelPanels) })}
           />
         </header>
 
         <div className="relative flex min-h-0 min-w-0 flex-1">
-          {doCodeChannel !== undefined ? (
-            doCodeChannel.body(doCodeChannelPanels)
-          ) : (
             <ChatCanvas
               detailsCardTopInset={0}
               composerOverlayElement={isDraftHeroState ? null : composerOverlayElement}
@@ -5575,7 +5539,6 @@ export default function ChatView(props: ChatViewProps) {
                   : {})}
               />
             </ChatCanvas>
-          )}
         </div>
 
         {mountedTerminalThreadRefs.map(({ key: mountedThreadKey, threadRef: mountedThreadRef }) => (

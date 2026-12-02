@@ -19,8 +19,6 @@ import { createSession, type Session, type SessionOptions } from "./session.ts"
 import type { Viewer } from "./viewer.ts"
 import { followWorkspaceBySocket, threadEventsBySocket } from "./sockets.ts"
 import { shareFollow } from "./sharedFollow.ts"
-import { createChannels, type Channels } from "../channels.ts"
-import { createUploads as createMessageUploads } from "./uploads.ts"
 import { createThreads, type Threads } from "../thread.ts"
 import { storedThreads } from "./threadStorage.ts"
 import type { ThreadViews } from "./threadViews.ts"
@@ -209,12 +207,6 @@ export type Page = {
    */
   threadRows(): Promise<ThreadRows | undefined>
   /**
-   * A team's places to talk as the signed-in person sees them (`@do-code/client`'s
-   * `createChannels`): one store a workspace for the life of the page, hearing the socket the
-   * rows hear. Undefined when nobody is signed in.
-   */
-  channels(workspaceId: string): Promise<Channels | undefined>
-  /**
    * The signed-in person's panels of their threads (`@do-code/client`'s panels: terminals,
    * files, repositories), told by the hub what its threads hold and what happens in them.
    * Undefined when nobody is signed in.
@@ -326,28 +318,6 @@ export function createPage(
     threadsKept = { userId: viewer.user.id, threads }
     return threads
   }
-  /** The places of each team of the person signed in: one store a workspace for the life of the page. */
-  let channelsKept: { userId: string; stores: Map<string, Channels> } | undefined
-  const messageUploads = createMessageUploads()
-  const channelsFor = (viewer: Viewer, workspaceId: string): Channels => {
-    if (channelsKept?.userId !== viewer.user.id) {
-      for (const store of channelsKept?.stores.values() ?? []) store.close()
-      channelsKept = { userId: viewer.user.id, stores: new Map() }
-    }
-    const known = channelsKept.stores.get(workspaceId)
-    if (known !== undefined) return known
-    const store = createChannels({
-      me: viewer.user.id,
-      workspaceId,
-      call: (op, input) => runCall(viewer, { op, input }),
-      statusOf: (error) => (error instanceof CallError ? error.status : undefined),
-      ...(follow === undefined ? {} : { follow: (id, handlers) => follow(viewer, id, handlers) }),
-      // A message's pictures are read back from the person's uploads, as a thread's are.
-      attached: (attachments) => messageUploads.attached(viewer, attachments),
-    })
-    channelsKept.stores.set(workspaceId, store)
-    return store
-  }
   /** The panels of the person signed in: one for the life of the page, as the rows. */
   let panelsKept: { userId: string; panels: Panels } | undefined
   const panelsFor = (viewer: Viewer): Panels => {
@@ -420,10 +390,6 @@ export function createPage(
     async threadViews() {
       const viewer = await session.viewer().catch(() => undefined)
       return viewer === undefined ? undefined : session.views(viewer)
-    },
-    async channels(workspaceId) {
-      const viewer = await session.viewer().catch(() => undefined)
-      return viewer === undefined ? undefined : channelsFor(viewer, workspaceId)
     },
     async panels() {
       const viewer = await session.viewer().catch(() => undefined)

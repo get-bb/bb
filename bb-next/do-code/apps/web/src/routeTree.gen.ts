@@ -44,9 +44,7 @@ import { Route as SettingsWorkspaceModelsRouteImport } from './routes/settings.w
 import { Route as SettingsWorkspaceToolsRouteImport } from './routes/settings.workspace-tools'
 import { Route as SettingsWorktreesRouteImport } from './routes/settings.worktrees'
 import { Route as ChatEnvironmentIdThreadIdRouteImport } from './routes/_chat.$environmentId.$threadId'
-import { Route as ChatChannelsIndexRouteImport } from './routes/_chat.channels.index'
 import { Route as ChatDraftDraftIdRouteImport } from './routes/_chat.draft.$draftId'
-import { Route as ChatChannelsWorkspaceIdChannelIdRouteImport } from './routes/_chat.channels.$workspaceId.$channelId'
 import { Route as ChatPluginsWorkspaceIdPluginIdPageIdRouteImport } from './routes/_chat.plugins.$workspaceId.$pluginId.$pageId'
 
 const ChatRoute = ChatRouteImport.update({
@@ -226,22 +224,11 @@ const ChatEnvironmentIdThreadIdRoute =
     path: '/$environmentId/$threadId',
     getParentRoute: () => ChatRoute,
   } as any)
-const ChatChannelsIndexRoute = ChatChannelsIndexRouteImport.update({
-  id: '/channels/',
-  path: '/channels/',
-  getParentRoute: () => ChatRoute,
-} as any)
 const ChatDraftDraftIdRoute = ChatDraftDraftIdRouteImport.update({
   id: '/draft/$draftId',
   path: '/draft/$draftId',
   getParentRoute: () => ChatRoute,
 } as any)
-const ChatChannelsWorkspaceIdChannelIdRoute =
-  ChatChannelsWorkspaceIdChannelIdRouteImport.update({
-    id: '/channels/$workspaceId/$channelId',
-    path: '/channels/$workspaceId/$channelId',
-    getParentRoute: () => ChatRoute,
-  } as any)
 const ChatPluginsWorkspaceIdPluginIdPageIdRoute =
   ChatPluginsWorkspaceIdPluginIdPageIdRouteImport.update({
     id: '/plugins/$workspaceId/$pluginId/$pageId',
@@ -285,8 +272,6 @@ export interface FileRoutesByFullPath {
   '/settings/worktrees': typeof SettingsWorktreesRoute
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
-  '/channels/': typeof ChatChannelsIndexRoute
-  '/channels/$workspaceId/$channelId': typeof ChatChannelsWorkspaceIdChannelIdRoute
   '/plugins/$workspaceId/$pluginId/$pageId': typeof ChatPluginsWorkspaceIdPluginIdPageIdRoute
 }
 export interface FileRoutesByTo {
@@ -325,8 +310,6 @@ export interface FileRoutesByTo {
   '/': typeof ChatIndexRoute
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
-  '/channels': typeof ChatChannelsIndexRoute
-  '/channels/$workspaceId/$channelId': typeof ChatChannelsWorkspaceIdChannelIdRoute
   '/plugins/$workspaceId/$pluginId/$pageId': typeof ChatPluginsWorkspaceIdPluginIdPageIdRoute
 }
 export interface FileRoutesById {
@@ -367,8 +350,6 @@ export interface FileRoutesById {
   '/_chat/': typeof ChatIndexRoute
   '/_chat/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/_chat/draft/$draftId': typeof ChatDraftDraftIdRoute
-  '/_chat/channels/': typeof ChatChannelsIndexRoute
-  '/_chat/channels/$workspaceId/$channelId': typeof ChatChannelsWorkspaceIdChannelIdRoute
   '/_chat/plugins/$workspaceId/$pluginId/$pageId': typeof ChatPluginsWorkspaceIdPluginIdPageIdRoute
 }
 export interface FileRouteTypes {
@@ -409,8 +390,6 @@ export interface FileRouteTypes {
     | '/settings/worktrees'
     | '/$environmentId/$threadId'
     | '/draft/$draftId'
-    | '/channels/'
-    | '/channels/$workspaceId/$channelId'
     | '/plugins/$workspaceId/$pluginId/$pageId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -449,8 +428,6 @@ export interface FileRouteTypes {
     | '/'
     | '/$environmentId/$threadId'
     | '/draft/$draftId'
-    | '/channels'
-    | '/channels/$workspaceId/$channelId'
     | '/plugins/$workspaceId/$pluginId/$pageId'
   id:
     | '__root__'
@@ -490,8 +467,6 @@ export interface FileRouteTypes {
     | '/_chat/'
     | '/_chat/$environmentId/$threadId'
     | '/_chat/draft/$draftId'
-    | '/_chat/channels/'
-    | '/_chat/channels/$workspaceId/$channelId'
     | '/_chat/plugins/$workspaceId/$pluginId/$pageId'
   fileRoutesById: FileRoutesById
 }
@@ -752,25 +727,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatEnvironmentIdThreadIdRouteImport
       parentRoute: typeof ChatRoute
     }
-    '/_chat/channels/': {
-      id: '/_chat/channels/'
-      path: '/channels'
-      fullPath: '/channels/'
-      preLoaderRoute: typeof ChatChannelsIndexRouteImport
-      parentRoute: typeof ChatRoute
-    }
     '/_chat/draft/$draftId': {
       id: '/_chat/draft/$draftId'
       path: '/draft/$draftId'
       fullPath: '/draft/$draftId'
       preLoaderRoute: typeof ChatDraftDraftIdRouteImport
-      parentRoute: typeof ChatRoute
-    }
-    '/_chat/channels/$workspaceId/$channelId': {
-      id: '/_chat/channels/$workspaceId/$channelId'
-      path: '/channels/$workspaceId/$channelId'
-      fullPath: '/channels/$workspaceId/$channelId'
-      preLoaderRoute: typeof ChatChannelsWorkspaceIdChannelIdRouteImport
       parentRoute: typeof ChatRoute
     }
     '/_chat/plugins/$workspaceId/$pluginId/$pageId': {
@@ -790,8 +751,6 @@ interface ChatRouteChildren {
   ChatIndexRoute: typeof ChatIndexRoute
   ChatEnvironmentIdThreadIdRoute: typeof ChatEnvironmentIdThreadIdRoute
   ChatDraftDraftIdRoute: typeof ChatDraftDraftIdRoute
-  ChatChannelsIndexRoute: typeof ChatChannelsIndexRoute
-  ChatChannelsWorkspaceIdChannelIdRoute: typeof ChatChannelsWorkspaceIdChannelIdRoute
   ChatPluginsWorkspaceIdPluginIdPageIdRoute: typeof ChatPluginsWorkspaceIdPluginIdPageIdRoute
 }
 
@@ -802,8 +761,6 @@ const ChatRouteChildren: ChatRouteChildren = {
   ChatIndexRoute: ChatIndexRoute,
   ChatEnvironmentIdThreadIdRoute: ChatEnvironmentIdThreadIdRoute,
   ChatDraftDraftIdRoute: ChatDraftDraftIdRoute,
-  ChatChannelsIndexRoute: ChatChannelsIndexRoute,
-  ChatChannelsWorkspaceIdChannelIdRoute: ChatChannelsWorkspaceIdChannelIdRoute,
   ChatPluginsWorkspaceIdPluginIdPageIdRoute:
     ChatPluginsWorkspaceIdPluginIdPageIdRoute,
 }

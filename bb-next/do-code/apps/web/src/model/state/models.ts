@@ -1,4 +1,4 @@
-import type { ModelChoice, ThreadChannel } from "@do-code/protocol";
+import type { ModelChoice } from "@do-code/protocol";
 import type {
   MessageId,
   OrchestrationProjectShell,
@@ -78,16 +78,6 @@ export interface EnvironmentThreadShell {
   readonly doCodeRepository?: string | null;
   /** do-code: `owner/name` as that repository's remote names it, where it has one. */
   readonly doCodeRepositoryRemote?: string;
-  /**
-   * do-code: the place whose thread this session is on, and its team (docs/proposals/channels.md,
-   * section 13). Absent for a solo session.
-   */
-  readonly doCodeChannel?: { readonly workspaceId: string; readonly channel: ThreadChannel };
-  /**
-   * do-code: a session on a place that waits for someone to pay for it: its inbox row says
-   * "Needs you" to everyone who has it there (docs/proposals/channels.md, "Who pays").
-   */
-  readonly doCodePaused?: true;
   readonly lineage: OrchestrationV2AppThread["lineage"];
   readonly latestRun: ThreadRunSummary | null;
   readonly runtime: ThreadRuntimeSummary | null;

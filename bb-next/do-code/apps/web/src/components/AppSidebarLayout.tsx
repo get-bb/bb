@@ -26,8 +26,7 @@ import { useThreadVisitedMigration } from "../hooks/useThreadVisitedMigration";
 import ThreadSidebar from "./Sidebar";
 import { SettingsSidebarNav } from "./settings/SettingsSidebarNav";
 import { SidebarBrandWidthProbe, SidebarChromeHeader } from "./sidebar/SidebarChrome";
-import { isChannelsPage, MainAppLocationTracker } from "./sidebar/mainAppLocation";
-import { ChannelsSidebar } from "./channels/Channels";
+import { MainAppLocationTracker } from "./sidebar/mainAppLocation";
 import { useProject } from "../state/entities";
 import {
   resolveThreadSidebarMaximumWidth,
@@ -50,10 +49,6 @@ function readViewportWidth(): number {
 
 function SidebarControl() {
   const usagePageOpen = useLocation({ select: (location) => location.pathname === "/usage" });
-  // do-code: a place or a thread of Channels has its own way back to the list, in its head.
-  const onChannelsPlace = useLocation({
-    select: (location) => location.pathname.startsWith("/channels/"),
-  });
   const keybindings = useAtomValue(keybindingsAtom);
   const { toggleSidebar, isMobile, openMobile } = useAppSidebar();
 
@@ -94,7 +89,7 @@ function SidebarControl() {
 
   // do-code: on a wide screen the toggle is at the top of the rail (AppRail); this one is a
   // phone's, at the top left of the main view, and the shortcut above is everyone's.
-  if (!isMobile || openMobile || onChannelsPlace) return null;
+  if (!isMobile || openMobile) return null;
   return (
     <div
       className="fixed top-[var(--workspace-controls-top)] left-[var(--workspace-controls-left)] z-50 flex h-[var(--workspace-topbar-height)] items-center"
@@ -208,8 +203,6 @@ function AppShellFrame({ children }: { children: ReactNode }) {
   const panelAnimationsSuppressed = usePanelNavigationSuppression(pathname);
   const routePanelAnimationsActive = panelAnimationsActive && !panelAnimationsSuppressed;
   const isOnSettings = pathname === "/settings" || pathname.startsWith("/settings/");
-  // do-code: the rail's Channels tab has a sidebar of its own.
-  const isOnChannels = isChannelsPage(pathname);
   // do-code: a plugin's page from the rail takes the threads list's place as well; the rail
   // stays. A phone has no rail, and its drawer is the way back, so it keeps the sidebar.
   const isOnPluginPage = pathname.startsWith("/plugins/") && !isMobile;
@@ -236,7 +229,7 @@ function AppShellFrame({ children }: { children: ReactNode }) {
         <ProjectProjectionRetention />
         {isOnPluginPage ? null : (
           <ShellSidebar
-            label={isOnSettings ? "Settings" : isOnChannels ? "Channels" : "Inbox"}
+            label={isOnSettings ? "Settings" : "Inbox"}
             minWidth={sidebarMinimumWidth}
             maxWidth={sidebarMaximumWidth}
             animate={routePanelAnimationsActive}
@@ -246,8 +239,6 @@ function AppShellFrame({ children }: { children: ReactNode }) {
                 <SidebarChromeHeader />
                 <SettingsSidebarNav pathname={pathname} />
               </>
-            ) : isOnChannels ? (
-              <ChannelsSidebar />
             ) : (
               <ThreadSidebar />
             )}

@@ -30,8 +30,6 @@ export const TOOL_TITLES: Readonly<Record<string, string>> = {
   memory: "Memory",
   places: "Places",
   search_history: "Search what was said",
-  list_channels: "Channels",
-  read_channel: "Read channel",
   resources: "Resources",
   skill: "Skill",
   extension: "Plugin",

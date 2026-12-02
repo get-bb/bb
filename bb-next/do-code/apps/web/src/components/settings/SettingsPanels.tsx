@@ -1167,7 +1167,7 @@ export function GeneralSettingsPanel() {
         <PushNotificationSettings />
         <SettingsRow
           {...searchableSetting("in-app-notifications")}
-          description="Show a toast when another thread finishes, fails, or needs input or approval, or someone in a channel mentions you or writes to you, while this app has focus."
+          description="Show a toast when another thread finishes, fails, or needs input or approval, while this app has focus."
           control={
             <Switch
               size="sm"

@@ -1,6 +1,5 @@
 // do-code: the rail at the far left of a wide screen, on the window chrome left of the sheet.
-// The sidebar's toggle at the top, then its two tabs, Inbox and Channels, each with a count of
-// what waits in it (a tab chooses what the sidebar shows), then each `nav.item` page an
+// The sidebar's toggle at the top, then its Inbox tab, with a count of what waits in it, then each `nav.item` page an
 // installed plugin adds (the workspaces' and the person's own), with its count where the
 // manifest names a `badge`; at the bottom Team, Search, Settings and the account. At most
 // RAIL_PLUGIN_LIMIT (6) plugin entries are drawn; with more, one fewer are and the rest are in a
@@ -14,14 +13,7 @@ import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import { useLayoutEffect, useState, type ReactNode } from "react";
 
-import {
-  InboxIcon,
-  MessagesSquareIcon,
-  MoreHorizontalIcon,
-  SearchIcon,
-  SettingsIcon,
-  UsersIcon,
-} from "~/lib/icons";
+import { InboxIcon, MoreHorizontalIcon, SearchIcon, SettingsIcon, UsersIcon } from "~/lib/icons";
 import { railBadgeLabel, splitRailPages } from "./AppRail.logic";
 import { DoCodeAccountMenu } from "./DoCodeAccountMenu";
 import { useHasTeams } from "./docode/people/hooks";
@@ -36,10 +28,8 @@ import {
   type DoCodePluginPage,
 } from "./preview/DoCodePluginPages";
 import { useInboxWaitingCount } from "./Sidebar.inbox";
-import { useChannelsRailCount } from "./channels/channelsStore";
 import { openInboxSearch } from "./sidebar/inboxSearch";
 import {
-  isChannelsPage,
   isRailPage,
   isSidebarUtilityPage,
   useNavigateToThreads,
@@ -138,7 +128,6 @@ function useRailLocation() {
     pathname,
     onSettings,
     onTeam,
-    onChannels: isChannelsPage(pathname),
     onInbox: !onSettings && !isRailPage(pathname),
     isOpen: (page: DoCodePluginPage) => open === `${page.workspaceId}/${page.pluginId}/${page.id}`,
   };
@@ -325,7 +314,6 @@ function WideRail() {
   const where = useRailLocation();
   const { pages, countOf } = useRailPlugins();
   const hasTeams = useHasTeams();
-  const channelsCount = useChannelsRailCount();
   const { shown, more } = splitRailPages(pages);
 
   return (
@@ -334,13 +322,6 @@ function WideRail() {
       <InboxTab
         active={where.onInbox}
         onClick={() => void (where.onInbox ? navigate({ to: "/" }) : navigateToThreads())}
-      />
-      <RailButton
-        label="Channels"
-        icon={<MessagesSquareIcon className="size-4" />}
-        active={where.onChannels}
-        count={channelsCount}
-        onClick={() => void navigate({ to: "/channels" })}
       />
       {pages.length > 0 ? (
         <div className="flex flex-col items-center gap-1" data-testid="rail-plugins">
@@ -408,8 +389,8 @@ function InboxTab(props: {
 
 /**
  * The rail folded into the mobile sidebar: at the foot of its drawer, the same entries in a row
- * (the Inbox and Channels tabs with their counts, then each plugin's page with its count), before
- * the rail's foot (SidebarUtilityMenu). A tab keeps the drawer open on its own list; a plugin's
+ * (the Inbox tab with its count, then each plugin's page with its count), before
+ * the rail's foot (SidebarUtilityMenu). The tab keeps the drawer open on its list; a plugin's
  * page closes it.
  */
 export function AppRailMobile() {
@@ -427,7 +408,6 @@ function MobileRail() {
   const { setOpenMobile } = useAppSidebar();
   const where = useRailLocation();
   const { pages, countOf } = useRailPlugins();
-  const channelsCount = useChannelsRailCount();
   const close = () => setOpenMobile(false);
   const { shown, more } = splitRailPages(pages);
   return (
@@ -442,17 +422,6 @@ function MobileRail() {
         compact
         placement="above"
         onClick={() => void (where.onInbox ? navigate({ to: "/" }) : navigateToThreads())}
-      />
-      <RailButton
-        label="Channels"
-        icon={<MessagesSquareIcon className="size-4" />}
-        active={where.onChannels}
-        count={channelsCount}
-        compact
-        placement="above"
-        onClick={() => {
-          if (!where.onChannels) void navigate({ to: "/channels" });
-        }}
       />
       {pages.length > 0 ? <Divider orientation="vertical" className="h-5" /> : null}
       {shown.map((page) => (

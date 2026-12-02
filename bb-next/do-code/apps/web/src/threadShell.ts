@@ -158,12 +158,6 @@ export function threadShellOf(
     // The thread's own mode, as its composer set it. A summary from before there was one is doing.
     interactionMode: summary.interactionMode ?? "default",
     ...placeFieldsOf(summary.id, summary.facts?.workplace),
-    ...(summary.channel === undefined
-      ? {}
-      : { doCodeChannel: { workspaceId: summary.workspaceId, channel: summary.channel } }),
-    ...(summary.paused === undefined || summary.settledAt !== null
-      ? {}
-      : { doCodePaused: true as const }),
     pullRequests: summary.facts?.pullRequests ?? [],
     lineage: {
       parentThreadId: parentId,

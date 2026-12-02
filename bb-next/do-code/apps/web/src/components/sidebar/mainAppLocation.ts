@@ -11,16 +11,12 @@ export function isSidebarUtilityPage(pathname: string) {
 }
 
 let mainAppHref: string | null = null;
-// do-code: where the inbox was last, for the rail's Inbox: not Channels, a plugin's page nor Team.
+// do-code: where the inbox was last, for the rail's Inbox: not a plugin's page nor Team.
 let threadsHref: string | null = null;
 
-/** do-code: the Channels side of the rail. */
-export const isChannelsPage = (pathname: string) =>
-  pathname === "/channels" || pathname.startsWith("/channels/");
-
-/** do-code: a page of the rail's other than the inbox: Channels, a plugin's page, or Team. */
+/** do-code: a page of the rail's other than the inbox: a plugin's page, or Team. */
 export const isRailPage = (pathname: string) =>
-  isChannelsPage(pathname) || pathname.startsWith("/plugins/") || pathname === "/team";
+  pathname.startsWith("/plugins/") || pathname === "/team";
 
 export function MainAppLocationTracker() {
   const href = useLocation({

@@ -6,7 +6,6 @@
   "exports": {
     ".": "./src/index.ts",
     "./threadRows": "./src/threadRows.ts",
-    "./channels": "./src/channels.ts",
     "./thread": "./src/thread.ts",
     "./runs": "./src/runs.ts",
     "./heard": "./src/heard.ts",

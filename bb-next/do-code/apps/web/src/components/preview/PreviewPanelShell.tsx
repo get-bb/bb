@@ -33,8 +33,6 @@ interface PreviewPanelShellProps {
    */
   widthStorageKey?: string;
   defaultWidth?: number;
-  /** do-code: the least the column beside the panel keeps; the app's default without it. */
-  siblingMinWidth?: number;
   children: ReactNode;
 }
 
@@ -52,7 +50,6 @@ function ResizablePreviewPanelShell(props: PreviewPanelShellProps) {
     enabled: props.mode === "inline" && !props.maximized,
     widthStorageKey: props.widthStorageKey,
     defaultWidth: props.defaultWidth,
-    siblingMinWidth: props.siblingMinWidth,
   });
   return <PreviewPanelShellFrame {...props} inlineSize={inlineSize} hostRef={hostRef} />;
 }
