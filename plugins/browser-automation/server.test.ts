@@ -1043,6 +1043,44 @@ describe("server session ownership", () => {
       }
     },
   );
+  it("a run that fails after a stop failed at listing does not release control", async () => {
+    const h = await setup();
+    try {
+      const session = await openWithPopup(h);
+      let failRun = () => {};
+      h.worker.mockImplementation(async ({ method }) =>
+        method === "run"
+          ? new Promise((_resolve, reject) => {
+              failRun = () => reject(new Error("run failed"));
+            })
+          : null,
+      );
+      const running = h.harness.behavior.callRpc("run", {
+        ...ownedInput(session),
+        script: "1",
+      });
+      await vi.waitFor(() =>
+        expect(
+          h.worker.mock.calls.some(([call]) => call.method === "run"),
+        ).toBe(true),
+      );
+      failListing(h);
+      const release = vi.fn(async () => ({ ok: true }));
+      h.harness.sdk.stub(
+        "experimental_desktopBrowsers.releaseControl",
+        release,
+      );
+      await expect(
+        h.harness.behavior.callRpc("stop", ownedInput(session)),
+      ).rejects.toThrow("run stop again");
+      failRun();
+      await expect(running).rejects.toThrow();
+      expect(release).not.toHaveBeenCalled();
+    } finally {
+      h.worker.mockImplementation(async () => null);
+      await h.harness.lifecycle.dispose();
+    }
+  });
   it("a failed close after a background stop stays on the handoff path and says run close again", async () => {
     vi.useFakeTimers();
     const h = await setup();

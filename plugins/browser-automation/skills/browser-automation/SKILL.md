@@ -130,7 +130,8 @@ When the user must act in a desktop tab (sign in, 2FA, approve, check a page):
    Tell the user the tab is free only after stop succeeds. If stop fails, the
    tab is not handed over yet: run stop again.
 2. Ask the user to act, naming the tab by its site. When several released tabs
-   share a site, or `origin` is empty (`data:`, `file:`, `about:` pages),
+   share a site, or `origin` is empty (`data:`, `file:`, `about:` pages, or
+   any tab when a background stop could not list them),
    describe the kind of page instead (for example "the sign-in form"), never
    its title or text. Never paste the page's URL or title into chat: either
    can carry one-time codes.

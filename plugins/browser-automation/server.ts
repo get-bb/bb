@@ -322,6 +322,7 @@ export default async function browserAutomationPlugin(bb: BbPluginApi) {
     }
   }
   async function stopInBackground(record: RecordEntry) {
+    if (record.session.state !== "ready") return;
     await finish(
       record,
       controlLost(record.session) === "closed" ? "closed" : "stopped",
