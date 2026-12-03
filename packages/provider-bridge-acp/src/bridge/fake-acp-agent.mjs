@@ -213,7 +213,6 @@ const authMethods = (process.env.FAKE_ACP_AUTH_METHODS ?? "")
 const authOptional = process.env.FAKE_ACP_AUTH_OPTIONAL === "1";
 const terminalAuthArgs = process.env.FAKE_ACP_TERMINAL_AUTH_ARGS;
 const sessionNewError = process.env.FAKE_ACP_SESSION_NEW_ERROR;
-const sessionNewErrorOnArg = process.env.FAKE_ACP_SESSION_NEW_ERROR_ON_ARG;
 const exitOnSessionNew = process.env.FAKE_ACP_EXIT_ON_SESSION_NEW;
 const sessionNewDelayMs = Number(
   process.env.FAKE_ACP_SESSION_NEW_DELAY_MS ?? "0",
@@ -1283,11 +1282,7 @@ async function handleMessage(message) {
       if (exitOnSessionNew !== undefined) {
         process.exit(Number(exitOnSessionNew));
       }
-      if (
-        sessionNewError !== undefined &&
-        (sessionNewErrorOnArg === undefined ||
-          process.argv.includes(sessionNewErrorOnArg))
-      ) {
+      if (sessionNewError !== undefined) {
         send({
           jsonrpc: "2.0",
           id: message.id,
