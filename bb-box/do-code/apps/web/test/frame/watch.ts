@@ -1,4 +1,4 @@
-// What the frame tests watch in a browser (inbox.test.ts, join.test.ts): every request, with its
+// What the frame tests watch in a browser (inbox.test.ts, join-suite.ts): every request, with its
 // whole address and the document it came from, and every read of the browser's storage in any
 // document of the app's frame, however often it is loaded again.
 import type { BrowserContext, Frame, Page, Request } from "playwright-core";

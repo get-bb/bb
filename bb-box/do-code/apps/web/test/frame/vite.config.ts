@@ -1,6 +1,8 @@
-// The frame tests' own run (inbox.test.ts, join.test.ts): Node, one engine after another. The
-// time allowed is as the platform's (platform/vitest.config.ts): only there to end a test that
-// hangs, and long enough for a start to wait for a block of ports other tests hold.
+// The frame tests' own run: Node. inbox.test.ts runs its engines one after another;
+// join-chromium, join-firefox and join-webkit (join-suite.ts) run beside it and each other, each
+// file in its own worker on its own ports. The time allowed is as the platform's
+// (platform/vitest.config.ts): only there to end a test that hangs, and long enough for a start
+// to wait for a block of ports other tests hold.
 import { defineConfig } from "vite-plus";
 import "vite-plus/test/config";
 
@@ -11,6 +13,5 @@ export default defineConfig({
     environment: "node",
     testTimeout: 180_000,
     hookTimeout: 180_000,
-    fileParallelism: false,
   },
 });

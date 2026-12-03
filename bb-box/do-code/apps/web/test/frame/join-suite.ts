@@ -26,7 +26,7 @@ import { afterAll, afterEach, describe, expect, test } from "vite-plus/test";
 
 import { backendPid, doCodeApp } from "../../../../../apps/do-code/test/backend.ts";
 import { machinesApp, pairDaemon } from "../../../../../apps/machines/test/helpers.ts";
-import { engines, launch } from "../../../../../platform/test/browsers.ts";
+import { type Engine, enginePort, engines, launch } from "../../../../../platform/test/browsers.ts";
 import {
   appsDir,
   cleanUp,
@@ -46,10 +46,10 @@ import {
 import { watchNotServed, watchRequests, watchStorage } from "./watch.ts";
 
 /**
- * One port of this checkout's (20290 to 20299 are this work's; inbox.test.ts has 20290), and the
- * backend takes the next free one above it.
+ * The first port of this checkout's three engines, six apart (`enginePort`): 20270, 20276 and
+ * 20282 (20290 to 20299 are inbox.test.ts's). The platform's apps take the ports above its own.
  */
-const port = Number(process.env["DO_CODE_JOIN_PORT"] ?? 20292);
+const basePort = Number(process.env["DO_CODE_JOIN_PORT"] ?? 20270);
 const shots = process.env["BB_BOX_WEB_SHOTS"] === "1";
 const TOOL = '/tool bash {"command":"echo hi"}';
 /** What the echo model writes after every answer. */
@@ -331,8 +331,14 @@ afterAll(async () => {
   await standIn?.close();
 });
 
-for (const engine of engines) {
-  describe(engine, () => {
+/**
+ * Two people in one engine, in order: join-chromium.test.ts, join-firefox.test.ts and
+ * join-webkit.test.ts run one each, side by side, each file in its own worker with its own
+ * platform on its own port. An engine `BB_BOX_ENGINES` leaves out is skipped.
+ */
+export function joinSuite(engine: Engine) {
+  const port = enginePort(basePort, engine, 6);
+  (engines.includes(engine) ? describe : describe.skip)(engine, () => {
     let platform: Running;
     let browser: Browser;
     let ada: Someone;
