@@ -1,6 +1,11 @@
 import { registerUsageSource } from "./src/usage-source.js";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { CLAUDE_NATIVE_ROOTS_DECLARATION } from "./src/native-roots.js";
+import {
+  CLAUDE_PLAN_MODE_EXTENSION_KIND,
+  claudeExtensionKinds,
+  claudePlanModeSchema,
+} from "./src/extension-kinds.js";
 
 export default function plugin(bb: BbPluginApi) {
   registerUsageSource(bb);
@@ -117,6 +122,7 @@ export default function plugin(bb: BbPluginApi) {
       },
     ],
     composerActions: ["plan"],
+    extensionKinds: claudeExtensionKinds,
     completedTurnDisplay: "flat",
     internal_DO_NOT_USE_guidedSignIn: true,
     env: {
@@ -124,6 +130,12 @@ export default function plugin(bb: BbPluginApi) {
     },
     models: { scope: "host" },
     deriveProviderOptions(context) {
+      const parsedPlanMode = claudePlanModeSchema.safeParse(
+        context.extensionStates?.[CLAUDE_PLAN_MODE_EXTENSION_KIND],
+      );
+      const planModeActive =
+        context.promptMode === "plan" ||
+        (parsedPlanMode.success && parsedPlanMode.data.active);
       return {
         memoryEnabled: context.settings.memoryEnabled !== false,
         providerSubagentsEnabled: context.settings.subagentsDisabled !== true,
@@ -136,9 +148,7 @@ export default function plugin(bb: BbPluginApi) {
           context.settings.fullAccessApprovalsEnabled === true,
         commandDescriptionsEnabled:
           context.settings.commandDescriptionsEnabled === true,
-        ...(context.promptMode === "plan"
-          ? { claudeCodePermissionMode: "plan" }
-          : {}),
+        ...(planModeActive ? { claudeCodePermissionMode: "plan" } : {}),
       };
     },
   });
