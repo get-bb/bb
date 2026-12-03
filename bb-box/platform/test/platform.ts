@@ -25,7 +25,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { onTestFinished } from "vitest";
+import { beforeEach, onTestFinished } from "vitest";
 
 const main = fileURLToPath(new URL("../src/main.ts", import.meta.url));
 /** The folder the packed package was installed in, when the tests run against it. */
@@ -133,6 +133,31 @@ const holdPort = async (port: number, until: number, wait = true) => {
 const temporary: string[] = [];
 const running: Running[] = [];
 const spawned: Array<() => Promise<void>> = [];
+
+/** How much of each platform's output a failed test was already given: its length then. */
+const said = new WeakMap<Running, number>();
+/** The most lines of a platform's output a failed test is given. */
+const SAID_LINES = 300;
+// A failed test is given what each platform still running printed since the last failed test
+// was (its backends' output among it), its last lines, in the test's own output: without it a
+// backend that would not start, or died, leaves nothing to tell why.
+try {
+  beforeEach((context) => {
+    context.onTestFailed(() => {
+      for (const platform of running) {
+        const output = platform.output();
+        const lines = output.slice(said.get(platform) ?? 0).split("\n");
+        said.set(platform, output.length);
+        if (lines.join("").trim() === "") continue;
+        const shown = lines.slice(-SAID_LINES).join("\n");
+        const left = lines.length > SAID_LINES ? ` (its last ${SAID_LINES} lines)` : "";
+        console.error(`\n--- The platform at ${platform.url} printed${left}:\n${shown}\n---`);
+      }
+    });
+  });
+} catch {
+  // Not in a test file (a script): nothing to give.
+}
 export const tempDir = (label: string) => {
   const dir = mkdtempSync(join(tmpdir(), `bb-box-test-${label}-`));
   temporary.push(dir);
