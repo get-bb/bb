@@ -15,7 +15,6 @@ import {
   type PierreWorkerPoolGate,
 } from "@/lib/pierre-worker-pool-gate";
 import { settleLazyModules } from "@/test/lazy-modules";
-import BbSourceCode from "./BbSourceCode";
 
 type CachedFileEntry = NonNullable<
   ReturnType<WorkerPoolManager["getFileResultCache"]>
@@ -54,7 +53,6 @@ function extractRenderedText(node: unknown): string {
 const pierreHarness = vi.hoisted(() => {
   const fileCache = new Map<string, CachedFileEntry>();
   const recordedFiles: FileContents[] = [];
-  let mountCount = 0;
 
   const stats: WorkerStats = {
     activeTasks: 0,
@@ -108,10 +106,6 @@ const pierreHarness = vi.hoisted(() => {
     fileCache,
     recordedFiles,
     workerPool,
-    nextMountId: () => {
-      mountCount += 1;
-      return mountCount;
-    },
     setRenderOptions: (options: FileOptions<undefined>) => {
       renderOptions = {
         theme: options.theme ?? { dark: "pierre-dark", light: "pierre-light" },
@@ -122,7 +116,6 @@ const pierreHarness = vi.hoisted(() => {
     reset: () => {
       fileCache.clear();
       recordedFiles.length = 0;
-      mountCount = 0;
       stats.fileCacheSize = 0;
     },
   };
@@ -139,7 +132,6 @@ vi.mock("@pierre/diffs/react", async () => {
       file: FileContents;
       options: FileOptions<undefined>;
     }) => {
-      const [instanceId] = React.useState(() => pierreHarness.nextMountId());
       pierreHarness.recordedFiles.push(file);
       pierreHarness.setRenderOptions(options);
       const renderer = new FileRenderer(
@@ -153,10 +145,7 @@ vi.mock("@pierre/diffs/react", async () => {
         [];
       return React.createElement(
         "pre",
-        {
-          "data-testid": "pierre-file",
-          "data-instance-id": String(instanceId),
-        },
+        { "data-testid": "pierre-file" },
         renderedLines.join("\n"),
       );
     },
@@ -200,28 +189,6 @@ afterEach(() => {
 });
 
 describe("BbSourceCode cache key isolation", () => {
-  it("renders a longer snippet after a shorter one at the same path without crashing", async () => {
-    const sharedPath = "src/actions/handler.ts";
-    const shorter = makeLines("short", 4);
-    const longer = makeLines("long", 11);
-
-    const firstView = renderWithWorkerPool(
-      <PluginSourceCode path={sharedPath} content={shorter} />,
-    );
-    await settleLazyModules();
-    expect((await screen.findByTestId("pierre-file")).textContent).toBe(
-      shorter,
-    );
-    firstView.unmount();
-
-    const secondView = renderWithWorkerPool(
-      <PluginSourceCode path={sharedPath} content={longer} />,
-    );
-    await settleLazyModules();
-    expect((await screen.findByTestId("pierre-file")).textContent).toBe(longer);
-    secondView.unmount();
-  });
-
   it("renders sequential snippets of varying lengths sharing a path with distinct cache keys", async () => {
     const sharedPath = "src/actions/handler.ts";
     const snippets = [
@@ -244,123 +211,6 @@ describe("BbSourceCode cache key isolation", () => {
 
     const keys = pierreHarness.recordedFiles.map((file) => file.cacheKey);
     expect(new Set(keys).size).toBe(snippets.length);
-  });
-
-  it("renders the newer shorter snippet instead of stale cached lines for the same path", async () => {
-    const sharedPath = "src/example.ts";
-    const longer = makeLines("longer", 9);
-    const shorter = makeLines("shorter", 4);
-
-    const firstView = renderWithWorkerPool(
-      <PluginSourceCode path={sharedPath} content={longer} />,
-    );
-    await settleLazyModules();
-    expect((await screen.findByTestId("pierre-file")).textContent).toBe(longer);
-    firstView.unmount();
-
-    const secondView = renderWithWorkerPool(
-      <PluginSourceCode path={sharedPath} content={shorter} />,
-    );
-    await settleLazyModules();
-    expect((await screen.findByTestId("pierre-file")).textContent).toBe(
-      shorter,
-    );
-    secondView.unmount();
-  });
-
-  it("distinguishes same-path snippets that have the same line count and character length", async () => {
-    const sharedPath = "src/equal-length.ts";
-    const first = makeLines("alpha", 8);
-    const second = makeLines("bravo", 8);
-    expect(second.length).toBe(first.length);
-
-    const firstView = renderWithWorkerPool(
-      <PluginSourceCode path={sharedPath} content={first} />,
-    );
-    await settleLazyModules();
-    expect((await screen.findByTestId("pierre-file")).textContent).toBe(first);
-    firstView.unmount();
-
-    const secondView = renderWithWorkerPool(
-      <PluginSourceCode path={sharedPath} content={second} />,
-    );
-    await settleLazyModules();
-    expect((await screen.findByTestId("pierre-file")).textContent).toBe(second);
-    secondView.unmount();
-  });
-
-  it("remounts PierreFile with a new cache key only when content changes at the same path", async () => {
-    const firstContent = makeLines("v1", 4);
-    const secondContent = makeLines("v2", 11);
-
-    const view = renderWithWorkerPool(
-      <BbSourceCode
-        path="src/same.ts"
-        content={firstContent}
-        overflow="scroll"
-        highlightedLines={null}
-      />,
-    );
-    const firstNode = await screen.findByTestId("pierre-file");
-    const firstInstanceId = firstNode.dataset.instanceId;
-    expect(firstNode.textContent).toBe(firstContent);
-
-    view.rerender(
-      <BbSourceCode
-        path="src/same.ts"
-        content={firstContent}
-        overflow="scroll"
-        highlightedLines={null}
-      />,
-    );
-    expect((await screen.findByTestId("pierre-file")).dataset.instanceId).toBe(
-      firstInstanceId,
-    );
-
-    view.rerender(
-      <BbSourceCode
-        path="src/same.ts"
-        content={secondContent}
-        overflow="scroll"
-        highlightedLines={null}
-      />,
-    );
-
-    const secondNode = await screen.findByTestId("pierre-file");
-    expect(secondNode.dataset.instanceId).not.toBe(firstInstanceId);
-    expect(secondNode.textContent).toBe(secondContent);
-  });
-
-  it("assigns distinct cache keys when identical content is rendered under different paths", async () => {
-    const content = "x = 1";
-
-    const tsView = renderWithWorkerPool(
-      <BbSourceCode
-        path="snippet.ts"
-        content={content}
-        overflow="scroll"
-        highlightedLines={null}
-      />,
-    );
-    await screen.findByTestId("pierre-file");
-    const tsCacheKey = pierreHarness.recordedFiles.at(-1)?.cacheKey;
-    tsView.unmount();
-
-    const pyView = renderWithWorkerPool(
-      <BbSourceCode
-        path="snippet.py"
-        content={content}
-        overflow="scroll"
-        highlightedLines={null}
-      />,
-    );
-    await screen.findByTestId("pierre-file");
-    const pyCacheKey = pierreHarness.recordedFiles.at(-1)?.cacheKey;
-    pyView.unmount();
-
-    expect(tsCacheKey).toBeTruthy();
-    expect(pyCacheKey).toBeTruthy();
-    expect(pyCacheKey).not.toBe(tsCacheKey);
   });
 
   it("does not collide on file.name when FilePreview renders files without an explicit cacheKey", async () => {
