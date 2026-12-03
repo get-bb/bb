@@ -519,8 +519,19 @@ export async function getClaudeProviderUsage(
     };
   }
   const { usage } = probe;
-  if (!isSignedIn(probe.account) || !usage.rate_limits_available) {
+  if (!isSignedIn(probe.account)) {
     return { supported: true, usage: { status: "unauthenticated" } };
+  }
+  if (!usage.rate_limits_available) {
+    return {
+      supported: true,
+      usage: {
+        status: "error",
+        message:
+          "Claude Code is signed in with an API key, a cloud provider or a `claude setup-token` token, which cannot read plan usage.",
+        ...accountFields(probe.account),
+      },
+    };
   }
   const profile = await readAccountProfile(args.env);
   const account = profileAccount(probe.account, profile);
