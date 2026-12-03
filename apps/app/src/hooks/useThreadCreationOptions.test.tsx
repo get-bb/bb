@@ -1303,6 +1303,58 @@ describe("useThreadCreationOptions", () => {
     resolveExecutionOptions!(executionOptionsResponse());
   });
 
+  it("ignores the primary host permission ceiling when hasHostPermissionCeiling returns false", async () => {
+    vi.mocked(sdk.system.executionOptions).mockResolvedValue({
+      ...executionOptionsResponse(),
+      permissionCeiling: "accept-edits",
+    });
+    setProjectScopedValue("bb.promptbox.environment", "provider:cloud-sandbox");
+    const { wrapper, queryClient } = createQueryClientTestHarness();
+    queryClient.setQueryData(hostsQueryKey(), [
+      {
+        id: "primary-host",
+        name: "primary",
+        type: "persistent",
+        status: "connected",
+        maxPermissionMode: "accept-edits",
+        lastSeenAt: null,
+        lastRejectedProtocolVersion: null,
+        createdAt: 0,
+        updatedAt: 0,
+      },
+    ]);
+
+    const { result } = renderHook(
+      () =>
+        useThreadCreationOptions({
+          scope: "new-thread",
+          preferenceProjectId: PROJECT_ID,
+          initialProviderId: GLOBAL_PROVIDER_ID,
+          initialModel: "global-model",
+          initialPermissionMode: "full",
+          resolveProviderRouting: () => ({}),
+          hasHostPermissionCeiling: (value) =>
+            value !== "provider:cloud-sandbox",
+        }),
+      { wrapper },
+    );
+
+    await waitFor(() => {
+      expect(result.current.permissionModeIsVerified).toBe(true);
+    });
+    expect(
+      result.current.permissionModeOptions.map((option) => [
+        option.value,
+        option.disabled ?? false,
+      ]),
+    ).toEqual([
+      ["accept-edits", false],
+      ["auto", false],
+      ["full", false],
+    ]);
+    expect(result.current.permissionMode).toBe("full");
+  });
+
   it("persists new-thread environment selection under the project key", () => {
     const { wrapper } = createQueryClientTestHarness();
 

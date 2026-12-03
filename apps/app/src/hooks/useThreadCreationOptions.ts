@@ -256,6 +256,7 @@ export function useThreadCreationOptions(
     preferenceProjectId,
     catalogProjectId,
     resolveProviderRouting,
+    hasHostPermissionCeiling,
     resetKey,
     scope = "new-thread",
     sessionOptionSelections: sessionOptionSelectionsOverride,
@@ -672,8 +673,11 @@ export function useThreadCreationOptions(
   const routedCeiling = executionOptionsQuery.isPlaceholderData
     ? undefined
     : executionOptionsQuery.data?.permissionCeiling;
-  const permissionCeiling: PermissionMode =
-    routedCeiling ?? routedHostCeiling ?? "full";
+  const appliesHostPermissionCeiling =
+    hasHostPermissionCeiling?.(rawEnvironmentSelectionValue) ?? true;
+  const permissionCeiling: PermissionMode = appliesHostPermissionCeiling
+    ? (routedCeiling ?? routedHostCeiling ?? "full")
+    : "full";
   const allowedPermissionModes = useMemo(
     () =>
       permissionModes.filter(

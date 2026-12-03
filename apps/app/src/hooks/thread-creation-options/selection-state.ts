@@ -52,6 +52,7 @@ export interface UsePromptModelReasoningOptions {
   resolveProviderRouting?: (
     environmentSelectionValue: string,
   ) => SystemProvidersQuery;
+  hasHostPermissionCeiling?: (environmentSelectionValue: string) => boolean;
 }
 
 export interface UseNewThreadCreationOptions extends UsePromptModelReasoningOptions {

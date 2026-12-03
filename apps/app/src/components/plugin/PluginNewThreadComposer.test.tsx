@@ -2697,6 +2697,7 @@ const PROJECT_WITHOUT_CHECKOUT = {
 
 describe("NewThreadComposer environment providers", () => {
   beforeEach(() => {
+    mocks.permissionCeiling = undefined;
     mocks.promptBoxProps.length = 0;
     mocks.projectThreads = [];
     mocks.sidebarNavigationSettled = true;
@@ -3274,6 +3275,77 @@ describe("NewThreadComposer environment providers", () => {
       machine: { type: "existing", hostId: "host_1" },
       inputs: null,
     });
+  });
+
+  it("does not apply the primary machine permission ceiling when creating on a new provider machine", async () => {
+    const composition: SystemEnvironmentProvider = {
+      ...OPTIONAL_INPUTS_PROVIDER,
+      machineProviderId: "qa-machine",
+      machineInputs: null,
+      machineAcceptsEmptyInputs: true,
+    };
+    mocks.permissionCeiling = "accept-edits";
+    mocks.environmentProviders = [CHECKOUT_PROVIDER, composition];
+    mocks.machineProviders = [
+      {
+        id: "qa-machine",
+        displayName: "QA machine",
+        description: "Test machine",
+        icon: "Server",
+        logoUrl: null,
+        pluginId: "qa",
+        inputs: null,
+        acceptsEmptyInputs: true,
+        supportsSuspend: false,
+      },
+    ];
+    const submitted: NewThreadRequest[] = [];
+    renderUnseeded((request) => {
+      submitted.push(request);
+    }, "new-provider-machine-ceiling");
+
+    await waitFor(() => {
+      expect(latestPromptBoxProps().disabled).toBe(false);
+    });
+    expect(
+      latestPromptBoxProps().modeConfig.permission.options.find(
+        (option: { value: string; disabled?: boolean }) =>
+          option.value === "full",
+      )?.disabled,
+    ).toBe(true);
+    expect(latestPromptBoxProps().modeConfig.permission.value).toBe(
+      "accept-edits",
+    );
+
+    await act(async () => {
+      latestPromptBoxProps().modeConfig.environment.onSelectProvider(
+        composition,
+        null,
+      );
+    });
+    await waitFor(() => {
+      expect(latestPromptBoxProps().modeConfig.environment.value).toBe(
+        `provider:${composition.id}`,
+      );
+      expect(
+        latestPromptBoxProps().modeConfig.permission.options.find(
+          (option: { value: string; disabled?: boolean }) =>
+            option.value === "full",
+        )?.disabled,
+      ).not.toBe(true);
+    });
+
+    await act(async () => {
+      latestPromptBoxProps().modeConfig.permission.onChange("full");
+    });
+    await waitFor(() => {
+      expect(latestPromptBoxProps().modeConfig.permission.value).toBe("full");
+    });
+
+    await submit();
+
+    expect(submitted).toHaveLength(1);
+    expect(submitted[0].permissionMode).toBe("full");
   });
 });
 
