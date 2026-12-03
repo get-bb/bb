@@ -35,6 +35,7 @@ import {
   getHighWaterMarks,
   getLastStoredProviderThreadId,
   getLastStoredTurnRequestEvent,
+  getLatestStoredInputAcceptedProviderThreadId,
   getLatestCompletedThreadContextClearSequence,
   getLatestModelFallbackRowSinceTurnRequest,
   getLatestStoredConversationOutlineSequence,
@@ -54,7 +55,6 @@ import {
   getUnfinishedCommandItemData,
   hasRootStoredTurnStarted,
   hasStoredSpawnAgentToolCall,
-  hasStoredProviderThreadInputAccepted,
   hasStoredTurnCompleted,
   hasStoredTurnStarted,
   isStoredTurnContextCompactionOnly,
@@ -1136,12 +1136,9 @@ export const EVENTS_COST_CASES: readonly QueryCostCase[] = [
       }),
   },
   {
-    name: `${EVENTS}#hasStoredProviderThreadInputAccepted`,
+    name: `${EVENTS}#getLatestStoredInputAcceptedProviderThreadId`,
     run: (db, fixture) =>
-      hasStoredProviderThreadInputAccepted(db, {
-        providerThreadId: "provider-session-never-prompted",
-        threadId: fixture.threadId,
-      }),
+      getLatestStoredInputAcceptedProviderThreadId(db, fixture.threadId),
   },
   {
     name: `${EVENTS}#findLatestUnresolvedClientTurnRequestIdAfterSequence`,

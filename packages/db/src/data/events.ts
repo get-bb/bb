@@ -3188,24 +3188,24 @@ export function hasStoredTurnStarted(
   return row !== undefined;
 }
 
-export function hasStoredProviderThreadInputAccepted(
+export function getLatestStoredInputAcceptedProviderThreadId(
   db: DbQueryConnection,
-  args: { threadId: string; providerThreadId: string },
-): boolean {
+  threadId: string,
+): string | null {
   const row = db
-    .select({ sequence: events.sequence })
+    .select({ providerThreadId: events.providerThreadId })
     .from(events)
     .where(
       and(
-        eq(events.threadId, args.threadId),
+        eq(events.threadId, threadId),
         eq(events.type, "turn/input/accepted"),
-        eq(events.providerThreadId, args.providerThreadId),
       ),
     )
+    .orderBy(desc(events.sequence))
     .limit(1)
     .get();
 
-  return row !== undefined;
+  return row?.providerThreadId ?? null;
 }
 
 export function hasStoredTurnCompleted(
