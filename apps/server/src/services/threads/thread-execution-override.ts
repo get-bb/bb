@@ -7,23 +7,37 @@ import {
   reconcileReasoningLevel,
   type AvailableModel,
   type CallerExecutionInputSource,
+  type PermissionMode,
   type ReasoningLevel,
+  type RecordedPermissionMode,
   type Thread,
 } from "@bb/domain";
 import { ApiError } from "../../errors.js";
 import type { LoggedWorkSessionDeps } from "../../types.js";
+import {
+  clampPermissionModeToHost,
+  resolveEnvironmentHostId,
+} from "../hosts/permission-ceiling.js";
 import type { ProviderRegistryService } from "../providers/provider-registry.js";
 import { resolveSystemExecutionOptionsForValidation } from "../system/execution-options.js";
-import { resolveThreadFallbackModel } from "./thread-execution-plan.js";
+import { normalizeRecordedPermissionMode } from "./thread-default-policy.js";
+import {
+  resolveThreadFallbackModel,
+  validateProviderPermissionMode,
+} from "./thread-execution-plan.js";
 import { getSupportedReasoningLevelsForProvider } from "./thread-reasoning-policy.js";
 
 interface ThreadExecutionOverridePatch {
   model?: string | null;
   reasoningLevel?: ReasoningLevel | null;
+  permissionMode?: RecordedPermissionMode | null;
 }
 
 interface ResolveThreadExecutionOverrideUpdateArgs {
-  existing: ThreadExecutionOverride;
+  existing: Pick<
+    ThreadExecutionOverride,
+    "modelOverride" | "reasoningLevelOverride"
+  >;
   patch: ThreadExecutionOverridePatch;
   models: readonly AvailableModel[];
   providerId: string;
@@ -46,7 +60,7 @@ interface RecoverThreadModelOverrideArgs {
 export function resolveThreadExecutionOverrideUpdate(
   registry: ProviderRegistryService,
   args: ResolveThreadExecutionOverrideUpdateArgs,
-): ThreadExecutionOverride {
+): Pick<ThreadExecutionOverride, "modelOverride" | "reasoningLevelOverride"> {
   const { existing, patch, models, providerId, fallbackModel } = args;
 
   const modelChanged = "model" in patch;
@@ -112,7 +126,10 @@ export function resolveThreadExecutionOverrideUpdate(
     );
   }
 
-  return { modelOverride: nextModel, reasoningLevelOverride: nextReasoning };
+  return {
+    modelOverride: nextModel,
+    reasoningLevelOverride: nextReasoning,
+  };
 }
 
 export async function applyThreadExecutionOverride(
@@ -120,29 +137,57 @@ export async function applyThreadExecutionOverride(
   args: ApplyThreadExecutionOverrideArgs,
 ): Promise<void> {
   const { thread, patch } = args;
-
-  const models = await loadThreadProviderModels(
-    deps,
-    thread,
-    typeof patch.model === "string" ? patch.model : null,
-  );
   const existing = getThreadExecutionOverride(deps.db, thread.id) ?? {
     modelOverride: null,
     reasoningLevelOverride: null,
+    permissionModeOverride: null,
   };
 
-  const next = resolveThreadExecutionOverrideUpdate(deps.providerRegistry, {
-    existing,
-    patch,
-    models,
-    providerId: thread.providerId,
-    fallbackModel: resolveThreadFallbackModel(deps, thread),
-  });
+  let nextModel = existing.modelOverride;
+  let nextReasoning = existing.reasoningLevelOverride;
+  if ("model" in patch || "reasoningLevel" in patch) {
+    const models = await loadThreadProviderModels(
+      deps,
+      thread,
+      typeof patch.model === "string" ? patch.model : null,
+    );
+    const next = resolveThreadExecutionOverrideUpdate(deps.providerRegistry, {
+      existing,
+      patch,
+      models,
+      providerId: thread.providerId,
+      fallbackModel: resolveThreadFallbackModel(deps, thread),
+    });
+    nextModel = next.modelOverride;
+    nextReasoning = next.reasoningLevelOverride;
+  }
+
+  let nextPermissionMode: PermissionMode | null | undefined;
+  if ("permissionMode" in patch) {
+    if (patch.permissionMode === null || patch.permissionMode === undefined) {
+      nextPermissionMode = null;
+    } else {
+      const clamped = clampPermissionModeToHost(deps, {
+        hostId: resolveEnvironmentHostId(deps, thread.environmentId),
+        permissionMode: normalizeRecordedPermissionMode(patch.permissionMode),
+        providerId: thread.providerId,
+      });
+      validateProviderPermissionMode(
+        deps.providerRegistry,
+        thread.providerId,
+        clamped,
+      );
+      nextPermissionMode = clamped;
+    }
+  }
 
   setThreadExecutionOverride(deps.db, {
     threadId: thread.id,
-    modelOverride: next.modelOverride,
-    reasoningLevelOverride: next.reasoningLevelOverride,
+    modelOverride: nextModel,
+    reasoningLevelOverride: nextReasoning,
+    ...(nextPermissionMode !== undefined
+      ? { permissionModeOverride: nextPermissionMode }
+      : {}),
   });
 }
 

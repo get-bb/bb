@@ -45,6 +45,7 @@ const THREAD_COLUMN_CHANGES: {
   providerId: () => ({ providerId: "codex" }),
   modelOverride: () => ({ modelOverride: "gpt-5-mini" }),
   reasoningLevelOverride: () => ({ reasoningLevelOverride: "high" }),
+  permissionModeOverride: () => ({ permissionModeOverride: "full" }),
   title: () => ({ title: "Renamed thread" }),
   titleFallback: () => ({ titleFallback: "Renamed fallback" }),
   sectionId: ({ harness }) => ({

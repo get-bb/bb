@@ -295,6 +295,7 @@ function restoreThreadsBeforeUsers(db: DbConnection): void {
 const USERS_MIGRATION_WHEN = 1796793724467;
 
 export function dropUsersSchema(db: DbConnection): void {
+  rewindThreadPermissionModeOverrideColumn(db);
   db.$client
     .prepare("DELETE FROM __drizzle_migrations WHERE created_at >= ?")
     .run(USERS_MIGRATION_WHEN);
@@ -453,6 +454,17 @@ export function rewindThreadFailureKindColumn(db: DbConnection): void {
     .all();
   if (columns.some((existing) => existing.name === "failure_kind")) {
     db.$client.exec("ALTER TABLE threads DROP COLUMN failure_kind");
+  }
+}
+
+function rewindThreadPermissionModeOverrideColumn(db: DbConnection): void {
+  const columns = db.$client
+    .prepare<[], { name: string }>("PRAGMA table_info(threads)")
+    .all();
+  if (
+    columns.some((existing) => existing.name === "permission_mode_override")
+  ) {
+    db.$client.exec("ALTER TABLE threads DROP COLUMN permission_mode_override");
   }
 }
 

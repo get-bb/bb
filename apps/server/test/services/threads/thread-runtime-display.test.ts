@@ -235,6 +235,7 @@ function createThreadListEntry(
     createdByUserId: "usr_owner",
     modelOverride: null,
     reasoningLevelOverride: null,
+    permissionModeOverride: null,
     storageDeletedAt: null,
     failureKind: null,
     statusChangedAt: args.thread.updatedAt,
