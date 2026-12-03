@@ -101,6 +101,44 @@ describe("completed turn summary rendering", () => {
     expect(turnRows(timeline.rows)).toHaveLength(0);
   });
 
+  it("keeps an assistant answer visible when only reasoning separates it from the next answer", () => {
+    const event = createTimelineEventFactory({ threadId: "thread-1" });
+    const request = event.clientTurnRequested({
+      target: { kind: "new-turn" },
+      text: "Are the suites done?",
+    });
+    const progress = "Suites still running; I'll pick up when they finish.";
+    const answer = "All suites passed.";
+
+    const timeline = renderCompletedTimeline({
+      events: [
+        request,
+        event.turnStarted(),
+        event.inputAccepted({ clientRequestId: request.data.requestId }),
+        event.assistantCompleted({ itemId: "progress", text: progress }),
+        event.reasoningCompleted({
+          itemId: "reasoning-1",
+          text: "The suites finished; report the result.",
+        }),
+        event.assistantCompleted({ itemId: "answer", text: answer }),
+        event.turnCompleted(),
+      ],
+    });
+
+    expect(
+      timeline.rows.flatMap((row) =>
+        row.kind === "conversation" && row.role === "assistant"
+          ? [row.text]
+          : [],
+      ),
+    ).toEqual([progress, answer]);
+    expect(
+      turnRows(timeline.rows).flatMap((row) =>
+        rowSignatures(row.children ?? []),
+      ),
+    ).toEqual(["system:operation"]);
+  });
+
   it("folds narration before work but keeps the answer that precedes a hook reply", () => {
     const event = createTimelineEventFactory({ threadId: "thread-1" });
     const request = event.clientTurnRequested({
