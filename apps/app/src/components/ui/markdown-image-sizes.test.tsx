@@ -61,7 +61,7 @@ describe("remembered Markdown image sizes", () => {
     expect(reservedSize(image)).toBe("1600x900");
   });
 
-  it("takes no space until a never-seen image reports its size, so the size lands through the element's own update; Markdown carries no dimensions, so the growth on first view is an accepted residual", () => {
+  it("takes no space until a never-seen image reports its size", () => {
     const { image } = renderImage();
     expect(image.className).toContain("[contain:size]");
     expect(image.className).toContain("[contain-intrinsic-size:0_0]");

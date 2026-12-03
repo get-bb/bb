@@ -669,7 +669,7 @@ describe("ScrollPositionKeeper", () => {
     expect(remeasure).toHaveBeenCalledTimes(1);
   });
 
-  it("pins every height change of a burst inside its own mutation callback, because deferring any of them to a frame or a later task scored 0.13 to 0.30 on phone sends against 0.011", async () => {
+  it("keeps the end in view after every height change of a burst, before any frame runs", async () => {
     vi.useFakeTimers({
       toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"],
     });

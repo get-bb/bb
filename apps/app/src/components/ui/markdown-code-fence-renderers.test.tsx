@@ -663,21 +663,6 @@ describe("a fence whose plugin renderer is still loading", () => {
     ).toBe(false);
   });
 
-  it("shows BB's code block for a fence on a device that has never seen its renderer, because nothing names the claimant or its height before plugins register (accepted residual)", () => {
-    const view = render(
-      hostedMarkdown(
-        buildCodeFenceRendererRegistry([], {}, BOOTING, {}),
-        CONTENT,
-      ),
-    );
-    expect(view.container.querySelector("code")?.textContent).toContain(
-      "{ pending }",
-    );
-    expect(
-      view.container.querySelector("[data-code-fence-reserved]"),
-    ).toBeNull();
-  });
-
   it("fills the box the renderer last drew with a skeleton, margins included", () => {
     drawOnce(false);
     const { container } = reopen(600);

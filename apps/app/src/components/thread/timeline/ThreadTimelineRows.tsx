@@ -2326,7 +2326,7 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
         rows,
         hasMessageComposer || props.onEditMessage !== undefined,
       ),
-    [rows, hasMessageComposer, props.onEditMessage],
+    [hasMessageComposer, props.onEditMessage, rows],
   );
   const scopeActive = isRunningThreadRuntimeDisplayStatus(
     props.threadRuntimeDisplayStatus,
@@ -2336,7 +2336,7 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
     [rows, scopeActive],
   );
   const computedAutoExpansionRowIds = useMemo(
-    () => collectTimelineAutoExpansionRowIds({ rows: rows, scopeActive }),
+    () => collectTimelineAutoExpansionRowIds({ rows, scopeActive }),
     [rows, scopeActive],
   );
   const liveAutoExpandedRowIds = useStableReadonlySet(
