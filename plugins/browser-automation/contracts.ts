@@ -15,12 +15,13 @@ export const sessionSchema = z
   })
   .strict();
 export type Session = z.infer<typeof sessionSchema>;
+export const maxReleasedTabs = 100;
 export const releasedTabSchema = z
-  .object({ tabId: idSchema, url: z.string(), title: z.string() })
+  .object({ tabId: idSchema, title: z.string(), origin: z.string() })
   .strict();
 export type ReleasedTab = z.infer<typeof releasedTabSchema>;
 export const stoppedSchema = sessionSchema
-  .extend({ tabs: z.array(releasedTabSchema).max(64) })
+  .extend({ tabs: z.array(releasedTabSchema).max(maxReleasedTabs) })
   .strict();
 export const selectionSchema = z.discriminatedUnion("backend", [
   z.object({ backend: z.literal("local"), hostId: idSchema }).strict(),

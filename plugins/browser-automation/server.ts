@@ -8,6 +8,8 @@ import type {
 import { z } from "zod";
 import {
   hostContract,
+  maxReleasedTabs,
+  releasedTabSchema,
   rpcContract,
   sessionSchema,
   type PreviewOutput,
@@ -33,6 +35,15 @@ const desktopSchema = z
     tabId: z.string(),
     owned: z.boolean(),
     leasedTabIds: z.array(z.string()),
+    handoff: z
+      .object({
+        tabs: z.array(releasedTabSchema),
+        unlabeled: z.array(z.string()),
+        scratchTabId: z.string().nullable(),
+      })
+      .strict()
+      .nullable()
+      .default(null),
   })
   .strict();
 const recordSchema = z
@@ -54,6 +65,24 @@ const hardDeadline = (session: Session) =>
     : session.createdAt + maxLifetimeMs;
 const controlLost = (session: Session) =>
   Date.now() >= hardDeadline(session) ? "closed" : "stopped";
+function releasedLabel(tab: {
+  tabId: string;
+  url: string;
+  title: string;
+}): ReleasedTab {
+  let url: URL | null = null;
+  try {
+    url = new URL(tab.url);
+  } catch {}
+  const origin = url && url.origin !== "null" ? url.origin : "";
+  const title = tab.title.trim();
+  const revealsUrl =
+    title.includes("://") ||
+    (url !== null &&
+      ((url.host !== "" && title.includes(url.host)) ||
+        (url.search.length > 1 && title.includes(url.search.slice(1)))));
+  return { tabId: tab.tabId, title: revealsUrl ? "" : title, origin };
+}
 const previewWaitMs = 5_000;
 const runCallGraceMs = 10_000;
 const keyFor = (threadId: string, sessionId: string) =>
@@ -98,10 +127,23 @@ export default async function browserAutomationPlugin(bb: BbPluginApi) {
       throw new Error("Session does not belong to this thread");
     return active.get(sessionId) ?? record;
   }
+  function beginHandoff(target: DesktopTarget) {
+    if (target.handoff) return;
+    const unlabeled = new Set(target.leasedTabIds);
+    unlabeled.add(target.tabId);
+    if (target.owned) unlabeled.delete(target.tabId);
+    target.handoff = {
+      tabs: [],
+      unlabeled: [...unlabeled],
+      scratchTabId: target.owned ? target.tabId : null,
+    };
+    target.owned = false;
+    target.leasedTabIds = [];
+  }
   async function releaseDesktop(
     target: DesktopTarget,
     state: "stopped" | "closed",
-    handedOff: boolean,
+    persist: () => Promise<void>,
   ): Promise<{
     results: PromiseSettledResult<unknown>[];
     released: ReleasedTab[];
@@ -112,53 +154,102 @@ export default async function browserAutomationPlugin(bb: BbPluginApi) {
       generation: target.generation,
       threadId: target.threadId,
     };
-    const listed = await desktop.listTabs(scope).then(
-      ({ tabs }) => tabs,
-      () => null,
-    );
-    if (listed && !handedOff) trackLeasedTabs(target, listed);
-    const results: PromiseSettledResult<unknown>[] = await Promise.allSettled([
-      desktop.releaseControl({ ...scope, leaseId: target.leaseId }),
-    ]);
-    const createdTabIds = new Set(target.leasedTabIds);
-    if (target.owned) createdTabIds.add(target.tabId);
-    else createdTabIds.delete(target.tabId);
-    if (state === "stopped") {
-      const scratch = target.owned
-        ? listed?.find(
-            (tab) => tab.tabId === target.tabId && tab.url === "about:blank",
-          )
-        : undefined;
-      target.owned = false;
-      target.leasedTabIds = [];
-      if (scratch)
-        results.push(
-          ...(await Promise.allSettled([
-            desktop.closeTab({ ...scope, tabId: scratch.tabId }),
-          ])),
-        );
-      const released = (listed ?? [])
-        .filter(
-          (tab) =>
-            tab.tabId !== scratch?.tabId &&
-            (createdTabIds.has(tab.tabId) || tab.tabId === target.tabId),
-        )
-        .map(({ tabId, url, title }) => ({ tabId, url, title }));
-      return { results, released };
-    }
-    if (createdTabIds.size > 0)
-      results.push(
-        ...(await desktop.listTabs(scope).then(
-          ({ tabs }) =>
-            Promise.allSettled(
-              tabs
-                .filter((tab) => createdTabIds.has(tab.tabId))
-                .map((tab) => desktop.closeTab({ ...scope, tabId: tab.tabId })),
-            ),
-          (reason: unknown) => [{ status: "rejected" as const, reason }],
-        )),
+    const handoff = target.handoff;
+    if (!handoff) {
+      const listed = await desktop.listTabs(scope).then(
+        ({ tabs }) => tabs,
+        () => null,
       );
-    return { results, released: [] };
+      if (listed) trackLeasedTabs(target, listed);
+      const results: PromiseSettledResult<unknown>[] = await Promise.allSettled(
+        [desktop.releaseControl({ ...scope, leaseId: target.leaseId })],
+      );
+      const createdTabIds = new Set(target.leasedTabIds);
+      if (target.owned) createdTabIds.add(target.tabId);
+      else createdTabIds.delete(target.tabId);
+      if (createdTabIds.size > 0)
+        results.push(
+          ...(await desktop.listTabs(scope).then(
+            ({ tabs }) =>
+              Promise.allSettled(
+                tabs
+                  .filter((tab) => createdTabIds.has(tab.tabId))
+                  .map((tab) =>
+                    desktop.closeTab({ ...scope, tabId: tab.tabId }),
+                  ),
+              ),
+            (reason: unknown) => [{ status: "rejected" as const, reason }],
+          )),
+        );
+      return { results, released: [] };
+    }
+    const unsettled = () =>
+      handoff.unlabeled.length > 0 || handoff.scratchTabId !== null;
+    const results: PromiseSettledResult<unknown>[] = [];
+    let listed = unsettled()
+      ? await desktop.listTabs(scope).then(
+          ({ tabs }) => tabs,
+          () => null,
+        )
+      : null;
+    if (listed) {
+      const known = new Set([
+        ...handoff.unlabeled,
+        ...handoff.tabs.map((tab) => tab.tabId),
+        handoff.scratchTabId,
+      ]);
+      const joined = listed.filter(
+        (tab) =>
+          tab.control?.leaseId === target.leaseId && !known.has(tab.tabId),
+      );
+      if (joined.length > 0) {
+        handoff.unlabeled.push(...joined.map((tab) => tab.tabId));
+        await persist();
+      }
+    }
+    results.push(
+      ...(await Promise.allSettled([
+        desktop.releaseControl({ ...scope, leaseId: target.leaseId }),
+      ])),
+    );
+    if (!unsettled()) return { results, released: handoff.tabs };
+    listed ??= await desktop.listTabs(scope).then(
+      ({ tabs }) => tabs,
+      (reason: unknown) => {
+        results.push({
+          status: "rejected",
+          reason: new Error(
+            `released tabs could not be listed (${reason instanceof Error ? reason.message : String(reason)})`,
+          ),
+        });
+        return null;
+      },
+    );
+    if (!listed) return { results, released: handoff.tabs };
+    const byId = new Map(listed.map((tab) => [tab.tabId, tab]));
+    for (const tabId of handoff.unlabeled) {
+      const tab = byId.get(tabId);
+      if (tab && tabId !== handoff.scratchTabId)
+        handoff.tabs.push(releasedLabel(tab));
+    }
+    handoff.unlabeled = [];
+    const scratch =
+      handoff.scratchTabId === null
+        ? undefined
+        : byId.get(handoff.scratchTabId);
+    if (!scratch) handoff.scratchTabId = null;
+    else if (scratch.url !== "about:blank") {
+      handoff.tabs.push(releasedLabel(scratch));
+      handoff.scratchTabId = null;
+    } else {
+      const [closed] = await Promise.allSettled([
+        desktop.closeTab({ ...scope, tabId: scratch.tabId }),
+      ]);
+      results.push(closed);
+      if (closed.status === "fulfilled") handoff.scratchTabId = null;
+    }
+    handoff.tabs = handoff.tabs.slice(0, maxReleasedTabs);
+    return { results, released: handoff.tabs };
   }
   async function finish(
     record: RecordEntry,
@@ -185,11 +276,18 @@ export default async function browserAutomationPlugin(bb: BbPluginApi) {
       previous.data.session.state === "closed" &&
       !previous.data.cleanupPending
     )
-      return { session: previous.data.session, tabs: [] };
+      return {
+        session: previous.data.session,
+        tabs: previous.data.desktop?.handoff?.tabs ?? [],
+      };
     const state = closed ? "closed" : requested;
     const work = (async () => {
       const { session } = record;
-      const handedOff = session.state === "stopped";
+      if (
+        record.desktop &&
+        (state === "stopped" || session.state === "stopped")
+      )
+        beginHandoff(record.desktop);
       opening.get(session.id)?.abort();
       if (state === "closed") active.delete(session.id);
       else active.set(session.id, record);
@@ -207,7 +305,7 @@ export default async function browserAutomationPlugin(bb: BbPluginApi) {
           ),
         ]),
         record.desktop
-          ? releaseDesktop(record.desktop, state, handedOff)
+          ? releaseDesktop(record.desktop, state, () => save(record))
           : { results: [], released: [] },
       ]);
       const results = [...hostResults, ...desktopRelease.results];
@@ -226,7 +324,7 @@ export default async function browserAutomationPlugin(bb: BbPluginApi) {
           `Browser Automation cleanup on host ${session.hostId} failed: ${reasons}`,
         );
         throw new Error(
-          `Browser session ${state}, but cleanup on host ${session.hostId} failed: ${reasons}. Run close to retry.`,
+          `Browser session ${state}, but cleanup on host ${session.hostId} failed: ${reasons}. Run ${state === "stopped" ? "stop" : "close"} again to retry.`,
         );
       }
       return { session, tabs: desktopRelease.released };
@@ -340,6 +438,7 @@ export default async function browserAutomationPlugin(bb: BbPluginApi) {
           tabId,
           owned: selection.tabId === undefined,
           leasedTabIds: [],
+          handoff: null,
         };
         const connection = await desktop.openConnection({
           ...scope,
@@ -572,7 +671,7 @@ export default async function browserAutomationPlugin(bb: BbPluginApi) {
     tools: [],
     skills: ["browser-automation"],
     instructions:
-      'When `bb browser-automation open` returns a previewDirective, copy it into your next response exactly once as a standalone line before you continue working. Do not wrap it in backticks or a code fence, and do not invent or edit the session ID. The directive shows the user a live view of that headless browser in BB chat. Desktop sessions return no directive. Before asking the user to act in a desktop browser tab (sign in, 2FA, approve), run `bb browser-automation stop <session-id> --json` so they can use the tab without Take over, and name the tab by the title and URL it prints. After they reply, resume with `open --tab <tabId>`, then `pages`, then `browser.getPage("<page id>")`; `getPage("main")` would open a new blank tab.',
+      'When `bb browser-automation open` returns a previewDirective, copy it into your next response exactly once as a standalone line before you continue working. Do not wrap it in backticks or a code fence, and do not invent or edit the session ID. The directive shows the user a live view of that headless browser in BB chat. Desktop sessions return no directive. Before asking the user to act in a desktop browser tab (sign in, 2FA, approve), run `bb browser-automation stop <session-id> --json` so they can use the tab without Take over, and name the tab by the title and site it prints, never its full URL. After they reply, resume with `open --tab <tabId>`, run `pages`, and pass the `id` of the entry with `name: null` to `browser.getPage`; do not match by URL or use `getPage("main")`.',
   }));
   async function executeCli(
     request: BrowserCliRequest,

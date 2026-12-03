@@ -369,8 +369,13 @@ describe("server session ownership", () => {
   });
   const signIn = {
     tabId: "sign-in",
-    url: "https://example.com/login",
+    url: "https://example.com/login?code=PLACEHOLDER-SECRET#step",
     title: "Sign in",
+  };
+  const signInLabel = {
+    tabId: "sign-in",
+    title: "Sign in",
+    origin: "https://example.com",
   };
   async function stopViaCli(h: Awaited<ReturnType<typeof setup>>, id: string) {
     const result = await h.harness.behavior.runCli(["stop", id, "--json"], {
@@ -390,7 +395,7 @@ describe("server session ownership", () => {
       ]);
       const stopped = await stopViaCli(h, session.id);
       expect(stopped).toMatchObject({ id: session.id, state: "stopped" });
-      expect(stopped.tabs).toEqual([signIn]);
+      expect(stopped.tabs).toEqual([signInLabel]);
       expect(h.closedTabIds()).toEqual(["created"]);
     } finally {
       await h.harness.lifecycle.dispose();
@@ -402,7 +407,7 @@ describe("server session ownership", () => {
       const session = await h.open();
       h.setTabs([{ ...signIn, tabId: "created", control: leased }]);
       const stopped = await stopViaCli(h, session.id);
-      expect(stopped.tabs).toEqual([{ ...signIn, tabId: "created" }]);
+      expect(stopped.tabs).toEqual([{ ...signInLabel, tabId: "created" }]);
       expect(h.closedTabIds()).toEqual([]);
     } finally {
       await h.harness.lifecycle.dispose();
@@ -414,7 +419,7 @@ describe("server session ownership", () => {
       const session = await h.open("sign-in");
       h.setTabs([{ ...signIn, control: leased }]);
       const stopped = await stopViaCli(h, session.id);
-      expect(stopped.tabs).toEqual([signIn]);
+      expect(stopped.tabs).toEqual([signInLabel]);
       expect(h.closedTabIds()).toEqual([]);
     } finally {
       await h.harness.lifecycle.dispose();
@@ -456,8 +461,30 @@ describe("server session ownership", () => {
           await h.harness.behavior.emitThreadEvent("thread.archived", {
             thread: makeThreadResponse({ id: "thread-test" }),
           });
+        const reloadedClose = vi.fn(async () => ({ ok: true }));
         if (path === "reload") {
           current = { ...h, ...(await h.harness.lifecycle.reload(plugin)) };
+          current.harness.sdk.stub(
+            "experimental_desktopBrowsers.listTabs",
+            async () => ({
+              tabs: ["created", "sign-in", "popup"].map((tabId) => ({
+                tabId,
+                threadId: "thread-test",
+                url: "https://example.com/",
+                title: "",
+                control: null,
+                presentation: "reveal" as const,
+              })),
+            }),
+          );
+          current.harness.sdk.stub(
+            "experimental_desktopBrowsers.releaseControl",
+            async () => ({ ok: true }),
+          );
+          current.harness.sdk.stub(
+            "experimental_desktopBrowsers.closeTab",
+            reloadedClose,
+          );
           await current.harness.behavior.runService("restart-cleanup").done;
         }
         const sessions = rpcContract.list.output.parse(
@@ -469,6 +496,7 @@ describe("server session ownership", () => {
           "closed",
         );
         expect(h.closedTabIds()).toEqual(["created"]);
+        expect(reloadedClose).not.toHaveBeenCalled();
       } finally {
         await current.harness.lifecycle.dispose();
         vi.useRealTimers();
@@ -532,6 +560,16 @@ describe("server session ownership", () => {
           "stopped",
         );
       });
+      h.setTabs([
+        { ...signIn, url: "https://example.com/account", control: null },
+      ]);
+      const stopped = rpcContract.stop.output.parse(
+        await h.harness.behavior.callRpc("stop", {
+          threadId: "thread-test",
+          sessionId: session.id,
+        }),
+      );
+      expect(stopped.tabs).toEqual([signInLabel]);
       await h.harness.behavior.callRpc("close", {
         threadId: "thread-test",
         sessionId: session.id,
@@ -541,6 +579,230 @@ describe("server session ownership", () => {
       await h.harness.lifecycle.dispose();
     }
   });
+  const ownedInput = (session: { threadId: string; id: string }) => ({
+    threadId: session.threadId,
+    sessionId: session.id,
+  });
+  it("never exposes the tab URL's path, query or fragment in stop output or storage", async () => {
+    const h = await setup();
+    try {
+      const session = await h.open();
+      h.setTabs([
+        { tabId: "created", control: leased },
+        { ...signIn, control: leased },
+        {
+          tabId: "untitled",
+          control: leased,
+          url: "https://approve.example.com/ok?token=PLACEHOLDER-SECRET",
+          title: "approve.example.com/ok?token=PLACEHOLDER-SECRET",
+        },
+      ]);
+      const stopped = await stopViaCli(h, session.id);
+      expect(stopped.tabs).toEqual([
+        signInLabel,
+        {
+          tabId: "untitled",
+          title: "",
+          origin: "https://approve.example.com",
+        },
+      ]);
+      const stored = JSON.stringify(
+        await h.bb.storage.kv.get(`sessions/thread-test/${session.id}`),
+      );
+      expect(stored).not.toContain("PLACEHOLDER-SECRET");
+      expect(stored).not.toContain("/login");
+    } finally {
+      await h.harness.lifecycle.dispose();
+    }
+  });
+  it.each([false, true])(
+    "a repeated stop returns the original handoff without reading later navigation (--tab: %s)",
+    async (borrowed) => {
+      const h = await setup();
+      try {
+        const session = borrowed ? await h.open("sign-in") : await h.open();
+        h.setTabs([
+          ...(borrowed ? [] : [{ tabId: "created", control: leased }]),
+          { ...signIn, control: leased },
+        ]);
+        const first = rpcContract.stop.output.parse(
+          await h.harness.behavior.callRpc("stop", ownedInput(session)),
+        );
+        h.setTabs([
+          {
+            ...signIn,
+            url: "https://example.com/account",
+            title: "Account",
+            control: null,
+          },
+        ]);
+        const listsBefore = h.harness.sdk.callsTo(
+          "experimental_desktopBrowsers.listTabs",
+        ).length;
+        const again = rpcContract.stop.output.parse(
+          await h.harness.behavior.callRpc("stop", ownedInput(session)),
+        );
+        expect(first.tabs).toEqual([signInLabel]);
+        expect(again.tabs).toEqual([signInLabel]);
+        expect(
+          h.harness.sdk.callsTo("experimental_desktopBrowsers.listTabs"),
+        ).toHaveLength(listsBefore);
+        await h.harness.behavior.callRpc("close", ownedInput(session));
+        expect(
+          rpcContract.stop.output.parse(
+            await h.harness.behavior.callRpc("stop", ownedInput(session)),
+          ).tabs,
+        ).toEqual([signInLabel]);
+      } finally {
+        await h.harness.lifecycle.dispose();
+      }
+    },
+  );
+  it("reports incomplete tab discovery and lists the kept tabs on the next stop", async () => {
+    const h = await setup();
+    try {
+      const session = await h.open("sign-in");
+      h.setTabs([{ ...signIn, control: leased }]);
+      h.harness.sdk.stub("experimental_desktopBrowsers.listTabs", async () => {
+        throw new Error("timeout");
+      });
+      await expect(
+        h.harness.behavior.callRpc("stop", ownedInput(session)),
+      ).rejects.toThrow(/released tabs could not be listed.*Run stop again/u);
+      h.harness.sdk.stub("experimental_desktopBrowsers.listTabs", async () => ({
+        tabs: [{ ...signIn, control: null }],
+      }));
+      const retried = rpcContract.stop.output.parse(
+        await h.harness.behavior.callRpc("stop", ownedInput(session)),
+      );
+      expect(retried.tabs).toEqual([signInLabel]);
+    } finally {
+      await h.harness.lifecycle.dispose();
+    }
+  });
+  it("keeps a scratch tab whose close failed pending and retries it on close", async () => {
+    const h = await setup();
+    try {
+      const session = await h.open();
+      h.setTabs([
+        { tabId: "created", control: leased },
+        { ...signIn, control: leased },
+      ]);
+      const closeTab = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("timeout"))
+        .mockResolvedValue({ ok: true });
+      h.harness.sdk.stub("experimental_desktopBrowsers.closeTab", closeTab);
+      await expect(
+        h.harness.behavior.callRpc("stop", ownedInput(session)),
+      ).rejects.toThrow(/Run stop again/u);
+      expect(
+        await h.harness.behavior.callRpc("close", ownedInput(session)),
+      ).toMatchObject({ state: "closed" });
+      expect(closeTab.mock.calls.map(([input]) => input.tabId)).toEqual([
+        "created",
+        "created",
+      ]);
+    } finally {
+      await h.harness.lifecycle.dispose();
+    }
+  });
+  it("returns up to the broker's 100 pages per lease from stop", async () => {
+    const h = await setup();
+    try {
+      const session = await h.open("sign-in");
+      h.setTabs(
+        Array.from({ length: 100 }, (_, index) => ({
+          tabId: index === 0 ? "sign-in" : `page-${index}`,
+          control: leased,
+          url: "https://example.com/",
+        })),
+      );
+      const stopped = rpcContract.stop.output.parse(
+        await h.harness.behavior.callRpc("stop", ownedInput(session)),
+      );
+      expect(stopped.tabs).toHaveLength(100);
+    } finally {
+      await h.harness.lifecycle.dispose();
+    }
+  });
+  it.each(["during release", "legacy record"] as const)(
+    "restart cleanup keeps the user's tabs from a stop interrupted %s",
+    async (snapshotAt) => {
+      const h = await setup();
+      const fresh = await setup();
+      let current = fresh;
+      try {
+        const session = await h.open();
+        h.setTabs([{ ...signIn, tabId: "created", control: leased }]);
+        const key = `sessions/thread-test/${session.id}`;
+        let snapshot: unknown;
+        if (snapshotAt === "during release") {
+          h.harness.sdk.stub(
+            "experimental_desktopBrowsers.releaseControl",
+            async () => {
+              snapshot = await h.bb.storage.kv.get(key);
+              return { ok: true };
+            },
+          );
+          await h.harness.behavior.callRpc("stop", ownedInput(session));
+        } else {
+          const stored = (await h.bb.storage.kv.get(key)) as {
+            session: Record<string, unknown>;
+            desktop: Record<string, unknown>;
+          };
+          const { handoff: _handoff, ...desktop } = stored.desktop;
+          snapshot = {
+            ...stored,
+            session: { ...stored.session, state: "stopped" },
+            desktop,
+            cleanupPending: true,
+          };
+        }
+        await fresh.bb.storage.kv.set(key, snapshot);
+        current = {
+          ...fresh,
+          ...(await fresh.harness.lifecycle.reload(plugin)),
+        };
+        current.harness.sdk.stub(
+          "experimental_desktopBrowsers.listTabs",
+          async () => ({
+            tabs: [
+              {
+                ...signIn,
+                tabId: "created",
+                control: null,
+                threadId: "thread-test",
+                presentation: "reveal" as const,
+              },
+            ],
+          }),
+        );
+        current.harness.sdk.stub(
+          "experimental_desktopBrowsers.releaseControl",
+          async () => ({ ok: true }),
+        );
+        const closeTab = vi.fn(async () => ({ ok: true }));
+        current.harness.sdk.stub(
+          "experimental_desktopBrowsers.closeTab",
+          closeTab,
+        );
+        await current.harness.behavior.runService("restart-cleanup").done;
+        const listed = rpcContract.list.output.parse(
+          await current.harness.behavior.callRpc("list", {
+            threadId: "thread-test",
+          }),
+        );
+        expect(listed.find((entry) => entry.id === session.id)?.state).toBe(
+          "closed",
+        );
+        expect(closeTab).not.toHaveBeenCalled();
+      } finally {
+        await current.harness.lifecycle.dispose();
+        await h.harness.lifecycle.dispose();
+      }
+    },
+  );
   it("denies cross-thread RPC and CLI access before calling the worker", async () => {
     const h = await setup();
     try {

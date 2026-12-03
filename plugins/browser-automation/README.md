@@ -144,16 +144,24 @@ control ends when the last one closes.
 Stopping a desktop session hands its tabs to the user. A session stops through
 `stop`, the user's Stop or Take over, a lease lost before the session's
 deadline, or a run timeout or cancellation. A lease that ends at the deadline
-closes the session instead. The plugin releases control, closes the session's plugin-created
-tab only while it is still `about:blank`, and stops tracking the session's tabs.
+closes the session instead. Before releasing control, the plugin records the
+handoff with the session's tabs marked as the user's, so a restart during the
+stop cannot close them. It then closes the session's plugin-created tab only
+while it is still `about:blank`, retrying that close on the next `stop` or
+`close` if it fails.
 
 **Behavior change:** `close` after `stop` no longer closes tabs the session
 opened. Expiry, thread archive/delete/failure, and plugin reload cleanup of a
 stopped session keep them open too. Run `close` without `stop` to dispose them.
 
-`stop` returns the session with `tabs`, listing `{tabId,url,title}` for each
-released tab. An agent names the tab from it and resumes with `open --tab
-<tabId>`. After that `open`, run `pages` and pass the page's `id` to
+`stop` returns the session with `tabs`, listing `{tabId,title,origin}` for up to
+100 released tabs. `origin` is the site only; no path, query, or fragment is
+returned or stored, and a title that repeats the URL is blanked. The list is a
+snapshot taken at the handoff: a repeated `stop`, including after Take over,
+returns the same list without reading the user's later browsing. If the tabs
+cannot be listed, `stop` fails and the next `stop` lists them. An agent names
+the tab from the list and resumes with `open --tab <tabId>`. After that `open`,
+run `pages` and pass the `id` of the entry with `name: null` to
 `browser.getPage(id)`; `getPage("main")` creates a new tab.
 
 Local sessions own a Chrome process and a separate, empty profile. Each session owns a

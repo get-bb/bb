@@ -124,13 +124,16 @@ When the user must act in a desktop tab (sign in, 2FA, approve, check a page):
 
 1. Run `bb browser-automation stop <session-id> --json` before asking. The user
    can then type into the tab without pressing Take over. `tabs` lists each
-   released tab's `tabId`, `url`, and `title`.
-2. Ask the user to act, naming the tab by its title and URL.
+   released tab's `tabId`, `title`, and `origin` (the site only). If stop fails
+   and says to run stop again, do so; control is already released.
+2. Ask the user to act, naming the tab by its title and site. Never paste the
+   page's full URL into chat: it can carry one-time codes.
 3. After the user replies, resume with `open --backend desktop --machine <host-id>
 --desktop <instance-id> --tab <tabId> --json`.
-4. Run `pages` on the new session and take the `id` of the page with that URL.
-   Use `browser.getPage("<id>")` in scripts; `getPage("main")` would open a new
-   blank tab instead.
+4. Run `pages` on the new session before any `getPage`. The attached tab is the
+   entry with `name: null`; pass its `id` to `browser.getPage("<id>")`. Do not
+   match it by URL, because the page may have redirected. `getPage("main")`
+   would open a new blank tab instead.
 
 An unavailable backend or a failed runtime install is an actionable setup
 error, not permission to attach to a random browser. The first open on a host
