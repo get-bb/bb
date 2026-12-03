@@ -219,7 +219,10 @@ export class ServerRouteResolver {
       candidates.push({
         key,
         url: route.url,
-        headers: route.headers,
+        headers:
+          key === this.anchor.key
+            ? { ...this.anchor.headers, ...route.headers }
+            : route.headers,
         route: { providerId: route.providerId, kind: route.kind },
       });
     }
