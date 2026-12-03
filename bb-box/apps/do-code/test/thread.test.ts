@@ -210,7 +210,7 @@ describe("the three refusals of slice 1, for Do Code", () => {
   test("refusal 3: an operation that is not in the catalog cannot be called", async () => {
     const thread = await ada.ok("threads.create", { requestId: requestId() });
     // Do Code has it, and does not serve it through the platform yet.
-    const unserved = await ada.call("threads.delete", { threadId: thread.id });
+    const unserved = await ada.call("threads.reset", { threadId: thread.id });
     expect(unserved.status).toBe(404);
     expect(unserved.body.error).toMatchObject({ name: "UnknownOperation", from: "platform" });
     // One that is internal to Do Code, and one Do Code does not have.

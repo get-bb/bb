@@ -33,6 +33,15 @@ reads `threads.state` again (`do-code/packages/client/src/page/topics.ts`). A re
 `Unavailable` (the thread's publisher is starting) is made again in a moment. The member's topic
 says `reread` when events for a person were dropped: the page lists the threads again.
 
+A frame has no storage of its own, so what the page kept in `localStorage` (drafts, the prompt
+stash, its own settings and layout) it keeps here: `users.kept` reads every key of the person's
+(or those named), and `users.keep` writes one string, or forgets it with `null`. The last write
+wins, as in `localStorage`. Each write is numbered (`revision`, rising for each person) and told
+to that person's own pages on their `member` topic as `{ "type": "live", "name": "users.kept",
+"value": { "key", "revision" } }`, so another page of theirs reads the key again; the page that
+wrote it knows its number. At most 256 KB a value, 4 MB and 500 keys a person; a member the
+platform removed loses theirs.
+
 While a thread is busy and has said nothing for a second, its topic says `{ "type": "alive" }`,
 with the mark of the last item numbered; it takes no number and is never placed. The platform
 does not tell a page that the backend went away; a page that hears nothing on a busy thread for
@@ -46,6 +55,9 @@ calls to it, and a page that read on its word would be answered 502.
 
 `pnpm test` here starts a real platform (the platform's own test helpers) with this app in it:
 two members and one thread, an event too large to publish, the backend killed in the middle of a
-reply, a collaborator taken out of a private thread, and the three refusals. Do Code's own tests are `pnpm check:do-code` at the top; the page
+reply, a collaborator taken out of a private thread, the three refusals, model sign-ins, a thread
+renamed, titled again, pinned, archived, restored, deleted, made private and shared again, each
+member's own row, older messages, the queue, a thread that settles by itself, and what a page
+keeps across a reload. Do Code's own tests are `pnpm check:do-code` at the top; the page
 on this backend, in three browsers, is `do-code/apps/web/test/frame/join.test.ts`, run by `pnpm
 check:do-code-web`.

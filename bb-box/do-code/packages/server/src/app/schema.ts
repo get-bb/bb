@@ -444,6 +444,18 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
     "CREATE INDEX docode_mcp_grants_by_user ON docode_mcp_grants (user_id)",
     "ALTER TABLE docode_mcp_codes DROP COLUMN workspace_id",
   ],
+  [
+    // What a person's page keeps across a reload (`users.keep`): a frame has no storage of its
+    // own. Each write is numbered, rising for each person (`kept_revision`).
+    `CREATE TABLE docode_kept (
+      user_id TEXT NOT NULL,
+      key TEXT NOT NULL,
+      value TEXT NOT NULL,
+      revision INTEGER NOT NULL,
+      PRIMARY KEY (user_id, key)
+    )`,
+    "ALTER TABLE docode_user_settings ADD COLUMN kept_revision INTEGER NOT NULL DEFAULT 0",
+  ],
 ];
 
 const VERSION_KEY = "schema_version";

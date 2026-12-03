@@ -63,6 +63,17 @@ const ChosenThreadId = Type.String({
 /** The most one person's web app settings may come to, in bytes of JSON (UTF-8). */
 export const MAX_APP_SETTINGS_BYTES = 256 * 1024;
 
+/**
+ * What a person's page keeps across a reload (`users.keep`): at most this many bytes (UTF-8) in
+ * one value, this many in all of a person's, and this many keys.
+ */
+export const MAX_KEPT_VALUE_BYTES = 256 * 1024;
+export const MAX_KEPT_BYTES = 4 * 1024 * 1024;
+export const MAX_KEPT_KEYS = 500;
+
+/** One thing a person's page kept, with the number of the write that kept it. */
+export type KeptItem = { key: string; value: string; revision: number };
+
 /** What is the server's as a whole: what it has chosen for every thread, and who is here. */
 export const server = contract("server", {
   presence: op({
@@ -881,6 +892,40 @@ export const users = contract("users", {
     output: Type.Object({ ok: Type.Literal(true) }),
     description: "Keep the web app's settings for the caller",
     doors: { http: { method: "PUT", path: "/users/me/app-settings" } },
+  }),
+  /**
+   * What the caller's page kept across a reload, as `keep` left it: every key, or those named.
+   * The page is in a frame with no storage of its own, so what it kept in `localStorage` (drafts,
+   * the prompt stash, its own settings and layout) is kept here, for the caller alone.
+   */
+  kept: op({
+    scope: "app",
+    audit: false,
+    input: Type.Object({
+      keys: Type.Optional(Type.Array(Type.String({ maxLength: 200 }), { maxItems: 500 })),
+    }),
+    output: shaped<{ items: KeptItem[] }>(),
+    description: "What the caller's page kept across a reload: every key, or those named",
+  }),
+  /**
+   * Keep a string under a key for the caller's page, or forget it (`null`). The last write wins,
+   * as in `localStorage`; each is numbered (`revision`, rising for each person), and the
+   * caller's own pages are told the key and its number on their `member` topic (a `live` event
+   * named `users.kept`), so another page of theirs reads it again. At most
+   * `MAX_KEPT_VALUE_BYTES` in a value, `MAX_KEPT_BYTES` and `MAX_KEPT_KEYS` in all; past them,
+   * `invalid`.
+   */
+  keep: op({
+    scope: "app",
+    kind: "write",
+    person: true,
+    audit: false,
+    input: Type.Object({
+      key: Type.String({ minLength: 1, maxLength: 200 }),
+      value: Type.Union([Type.String(), Type.Null()]),
+    }),
+    output: Type.Object({ revision: Type.Number() }),
+    description: "Keep a string under a key for the caller's page, or forget it",
   }),
   /** The messages the caller wrote, counted by the hour, from `since` (default: 35 days ago). */
   activity: op({

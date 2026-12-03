@@ -674,6 +674,12 @@ export class StoreActor implements Actor {
         this.#send({ type: "changed", name }, { userId });
         return Response.json({ ok: true });
       }
+      // A live value for one person's tabs.
+      case "live": {
+        const { name, value, userId } = await body<{ name: string; value: Json; userId: string }>();
+        this.#send({ type: "live", name, value }, { userId });
+        return Response.json({ ok: true });
+      }
       // An event a plugin emitted in a thread: heard here, and by the open tabs.
       case "emit": {
         const { name, payload, userId } = await body<{

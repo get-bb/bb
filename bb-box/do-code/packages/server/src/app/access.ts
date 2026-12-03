@@ -346,16 +346,19 @@ export async function wasRemoved(db: AppDatabase, memberId: string): Promise<boo
 
 /**
  * Remember that the platform removed a member: nothing admits them again after this
- * (`admitMember`). Their name stays, for what they wrote.
+ * (`admitMember`). Their name stays, for what they wrote; what their page kept goes.
  */
 export async function removeMember(
   db: AppDatabase,
   memberId: string,
   now = Date.now(),
 ): Promise<void> {
-  await db.run(
-    "INSERT INTO docode_removed_people (id, removed_at) VALUES (?, ?) ON CONFLICT (id) DO NOTHING",
-    memberId,
-    now,
-  );
+  await db.batch([
+    {
+      sql: "INSERT INTO docode_removed_people (id, removed_at) VALUES (?, ?) ON CONFLICT (id) DO NOTHING",
+      params: [memberId, now],
+    },
+    // What their page kept (drafts, its settings) is nobody's now.
+    { sql: "DELETE FROM docode_kept WHERE user_id = ?", params: [memberId] },
+  ]);
 }
