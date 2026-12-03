@@ -2726,7 +2726,8 @@ describe("Account Pool plugin", () => {
     expect(active).toEqual(["sk-two"]);
   });
 
-  it("returns new conversations to the first account once it recovers with accountSelection first", async () => {
+  it("returns new conversations to the first account a minute after it fails with accountSelection first", async () => {
+    let now = Date.now();
     let outage = false;
     const keys: string[] = [];
     const upstream = await startUpstream(async (request, response) => {
@@ -2746,8 +2747,9 @@ describe("Account Pool plugin", () => {
       upstreamUrl: upstream.url,
       apiKey: "sk-one",
       priority: 0,
+      options: { now: () => now },
     });
-    await addApiAccount(fixture, "sk-two", 100);
+    const second = await addApiAccount(fixture, "sk-two", 100);
     const send = async () => {
       const response = await fixture.host.harness.behavior.fetchHttp(
         "POST",
@@ -2757,6 +2759,11 @@ describe("Account Pool plugin", () => {
       expect(response.status).toBe(200);
       await response.text();
     };
+    const activeIds = async () =>
+      statusSchema
+        .parse(await fixture.host.harness.behavior.callRpc("status.get", null))
+        .accounts.filter((account) => account.active)
+        .map((account) => account.id);
     outage = true;
     await send();
     outage = false;
@@ -2766,13 +2773,19 @@ describe("Account Pool plugin", () => {
       accountSelection: "first",
     });
     await send();
+    expect(keys.slice(3)).toEqual(["sk-two"]);
+    expect(await activeIds()).toEqual([second.id]);
+    now += 60_001;
+    expect(await activeIds()).toEqual([fixture.account.id]);
     await send();
-    expect(keys.slice(3)).toEqual(["sk-one", "sk-one"]);
-    const active = statusSchema
-      .parse(await fixture.host.harness.behavior.callRpc("status.get", null))
-      .accounts.filter((account) => account.active)
-      .map((account) => account.id);
-    expect(active).toEqual([fixture.account.id]);
+    await send();
+    expect(keys.slice(4)).toEqual(["sk-one", "sk-one"]);
+    outage = true;
+    now += 1_000;
+    await send();
+    await send();
+    expect(keys.slice(6)).toEqual(["sk-one", "sk-two", "sk-two"]);
+    expect(await activeIds()).toEqual([second.id]);
   });
 
   it("spreads new conversations by conversation count, then weekly pace, with accountSelection spread", async () => {
@@ -2848,23 +2861,116 @@ describe("Account Pool plugin", () => {
     ]);
   });
 
-  it("routes around a Fable-spent account while retaining it for Opus", async () => {
+  it("spreads Codex conversations by their session ids with accountSelection spread", async () => {
+    const seen: string[] = [];
+    const fixture = await createOAuthRequestFixture(
+      "codex",
+      async (input, init) => {
+        const request = new Request(input, init);
+        seen.push(request.headers.get("chatgpt-account-id") ?? "");
+        return Response.json({});
+      },
+      Date.now,
+    );
+    await addExistingAccount(
+      {
+        host: fixture.host,
+        logins: {
+          codexLogin: async () => ({
+            accessToken: "oauth-second",
+            refreshToken: "oauth-refresh-second",
+            idToken: null,
+            accountId: "chatgpt-second",
+            email: "second@example.com",
+            expiresAt: Date.now() + 60 * 60 * 1_000,
+          }),
+        },
+      },
+      "codex",
+    );
+    await fixture.host.harness.behavior.callRpc("config.set", {
+      accountSelection: "spread",
+    });
+    for (const session of ["a", "b", "a", "c", "d"]) {
+      const response = await fixture.host.harness.behavior.fetchHttp(
+        "POST",
+        "/v1/responses",
+        {
+          headers: {
+            "content-type": "application/json",
+            "x-bb-account-pool-token": fixture.key,
+            authorization: "Bearer local-token",
+            "session-id": session,
+          },
+          body: JSON.stringify({ model: "gpt-5.5" }),
+        },
+      );
+      expect(response.status).toBe(200);
+      await response.text();
+    }
+    expect(seen).toEqual([
+      "chatgpt-account",
+      "chatgpt-second",
+      "chatgpt-account",
+      "chatgpt-account",
+      "chatgpt-second",
+    ]);
+  });
+
+  it("fails over within a request and keeps the conversation where it was answered with accountSelection first", async () => {
+    let outage = true;
     const keys: string[] = [];
     const upstream = await startUpstream(async (request, response) => {
-      keys.push(request.headers["x-api-key"]?.toString() ?? "");
       await readRequestBody(request);
-      if (keys.length === 1) {
-        response.writeHead(200, {
-          "content-type": "application/json",
-          "anthropic-ratelimit-unified-5h-status": "allowed",
-          "anthropic-ratelimit-unified-7d-status": "allowed",
-          "anthropic-ratelimit-unified-7d_oi-utilization": "0.99",
-          "anthropic-ratelimit-unified-7d_oi-reset": "4102452000",
-          "anthropic-ratelimit-unified-7d_oi-status": "allowed",
-        });
-      } else {
-        response.writeHead(200, { "content-type": "application/json" });
+      const key = request.headers["x-api-key"]?.toString() ?? "";
+      keys.push(key);
+      if (outage && key === "sk-one") {
+        response.writeHead(503, { "content-type": "application/json" });
+        response.end('{"error":{"message":"unavailable"}}');
+        return;
       }
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end("{}");
+    });
+    cleanups.push(upstream.close);
+    const fixture = await createFixture({
+      upstreamUrl: upstream.url,
+      apiKey: "sk-one",
+      priority: 0,
+    });
+    await addApiAccount(fixture, "sk-two", 100);
+    await fixture.host.harness.behavior.callRpc("config.set", {
+      accountSelection: "first",
+    });
+    const send = async (session: string) => {
+      const response = await fixture.host.harness.behavior.fetchHttp(
+        "POST",
+        "/v1/messages",
+        {
+          headers: authHeaders(fixture.key),
+          body: JSON.stringify({
+            model: "claude-opus-5-5",
+            metadata: { user_id: JSON.stringify({ session_id: session }) },
+          }),
+        },
+      );
+      expect(response.status).toBe(200);
+      await response.text();
+    };
+    await send("failed-over");
+    expect(keys).toEqual(["sk-one", "sk-two"]);
+    outage = false;
+    await send("failed-over");
+    await send("failed-over");
+    expect(keys.slice(2)).toEqual(["sk-two", "sk-two"]);
+  });
+
+  it("keeps running conversations on their account when accountSelection changes", async () => {
+    const keys: string[] = [];
+    const upstream = await startUpstream(async (request, response) => {
+      await readRequestBody(request);
+      keys.push(request.headers["x-api-key"]?.toString() ?? "");
+      response.writeHead(200, { "content-type": "application/json" });
       response.end("{}");
     });
     cleanups.push(upstream.close);
@@ -2873,26 +2979,156 @@ describe("Account Pool plugin", () => {
       apiKey: "sk-one",
     });
     await addApiAccount(fixture, "sk-two");
-
-    for (const model of [
-      "claude-fable-5",
-      "claude-fable-5",
-      "claude-opus-4-1",
-    ]) {
+    const send = async (session: string) => {
       const response = await fixture.host.harness.behavior.fetchHttp(
         "POST",
         "/v1/messages",
         {
           headers: authHeaders(fixture.key),
-          body: JSON.stringify({ model }),
+          body: JSON.stringify({
+            model: "claude-opus-5-5",
+            metadata: { user_id: JSON.stringify({ session_id: session }) },
+          }),
+        },
+      );
+      expect(response.status).toBe(200);
+      await response.text();
+    };
+    await fixture.host.harness.behavior.callRpc("config.set", {
+      accountSelection: "spread",
+    });
+    await send("a");
+    await send("b");
+    expect(keys).toEqual(["sk-one", "sk-two"]);
+    await fixture.host.harness.behavior.callRpc("config.set", {
+      accountSelection: "first",
+    });
+    await send("b");
+    await send("c");
+    expect(keys.slice(2)).toEqual(["sk-two", "sk-one"]);
+    await fixture.host.harness.behavior.callRpc("config.set", {
+      accountSelection: "stay",
+    });
+    await send("b");
+    expect(keys.slice(4)).toEqual(["sk-two"]);
+  });
+
+  it("reports every account new conversations are spread across as active, leaving out ones past the threshold or cooling down", async () => {
+    let now = Date.now();
+    const keys: string[] = [];
+    const upstream = await startUpstream(async (request, response) => {
+      await readRequestBody(request);
+      const key = request.headers["x-api-key"]?.toString() ?? "";
+      keys.push(key);
+      if (key === "sk-two") {
+        response.writeHead(529, { "content-type": "application/json" });
+        response.end('{"error":{"message":"overloaded"}}');
+        return;
+      }
+      response.writeHead(200, {
+        "content-type": "application/json",
+        "anthropic-ratelimit-unified-7d-status": "allowed",
+        "anthropic-ratelimit-unified-7d-utilization":
+          key === "sk-three" ? "0.99" : "0.1",
+        "anthropic-ratelimit-unified-7d-reset": String(
+          Math.floor(now / 1_000) + 86_400,
+        ),
+      });
+      response.end("{}");
+    });
+    cleanups.push(upstream.close);
+    const fixture = await createFixture({
+      upstreamUrl: upstream.url,
+      apiKey: "sk-one",
+      options: { now: () => now },
+    });
+    const second = await addApiAccount(fixture, "sk-two");
+    const third = await addApiAccount(fixture, "sk-three");
+    const activeIds = async () =>
+      statusSchema
+        .parse(await fixture.host.harness.behavior.callRpc("status.get", null))
+        .accounts.filter((account) => account.active)
+        .map((account) => account.id);
+    await fixture.host.harness.behavior.callRpc("config.set", {
+      accountSelection: "spread",
+    });
+    expect(await activeIds()).toEqual([
+      fixture.account.id,
+      second.id,
+      third.id,
+    ]);
+    for (const session of ["a", "b"]) {
+      const response = await fixture.host.harness.behavior.fetchHttp(
+        "POST",
+        "/v1/messages",
+        {
+          headers: authHeaders(fixture.key),
+          body: JSON.stringify({
+            model: "claude-opus-5-5",
+            metadata: { user_id: JSON.stringify({ session_id: session }) },
+          }),
         },
       );
       expect(response.status).toBe(200);
       await response.text();
     }
-
-    expect(keys).toEqual(["sk-one", "sk-two", "sk-one"]);
+    expect(keys).toEqual(["sk-one", "sk-two", "sk-three"]);
+    expect(await activeIds()).toEqual([fixture.account.id]);
+    now += 60_001;
+    expect(await activeIds()).toEqual([fixture.account.id, second.id]);
   });
+
+  it.each(["stay", "first", "spread", "expiring-first"] as const)(
+    "routes around a Fable-spent account while retaining it for Opus with accountSelection %s",
+    async (accountSelection) => {
+      const keys: string[] = [];
+      const upstream = await startUpstream(async (request, response) => {
+        keys.push(request.headers["x-api-key"]?.toString() ?? "");
+        await readRequestBody(request);
+        if (keys.length === 1) {
+          response.writeHead(200, {
+            "content-type": "application/json",
+            "anthropic-ratelimit-unified-5h-status": "allowed",
+            "anthropic-ratelimit-unified-7d-status": "allowed",
+            "anthropic-ratelimit-unified-7d_oi-utilization": "0.99",
+            "anthropic-ratelimit-unified-7d_oi-reset": "4102452000",
+            "anthropic-ratelimit-unified-7d_oi-status": "allowed",
+          });
+        } else {
+          response.writeHead(200, { "content-type": "application/json" });
+        }
+        response.end("{}");
+      });
+      cleanups.push(upstream.close);
+      const fixture = await createFixture({
+        upstreamUrl: upstream.url,
+        apiKey: "sk-one",
+      });
+      await addApiAccount(fixture, "sk-two");
+      await fixture.host.harness.behavior.callRpc("config.set", {
+        accountSelection,
+      });
+
+      for (const model of [
+        "claude-fable-5",
+        "claude-fable-5",
+        "claude-opus-4-1",
+      ]) {
+        const response = await fixture.host.harness.behavior.fetchHttp(
+          "POST",
+          "/v1/messages",
+          {
+            headers: authHeaders(fixture.key),
+            body: JSON.stringify({ model }),
+          },
+        );
+        expect(response.status).toBe(200);
+        await response.text();
+      }
+
+      expect(keys).toEqual(["sk-one", "sk-two", "sk-one"]);
+    },
+  );
 
   it("rotates a family-only 429 without exhausting other families", async () => {
     const keys: string[] = [];

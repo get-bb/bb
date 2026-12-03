@@ -139,12 +139,23 @@ can replace that rotation for new conversations and failovers:
   is spent first. Accounts with no known or an already passed reset sort last.
 
 Ties keep the priority order. The switch threshold, pins, family detours and
-retries work as above.
+retries work as above. When a request leaves an account after an HTTP 408, 500,
+502, 503, 504 or 529 response or a connection failure, these options sort that
+account last for one minute, so `first` does not try a failing account on
+every new conversation. A successful response on the account ends the minute
+early.
 
-The current account per provider is `active: true` in `bb pool status --json`
-and `bb pool account list --json`, the Active column of `bb pool account list`,
-and an Active badge in settings. No account is active until the provider's
-first routed request succeeds.
+Accounts new conversations start on are `active: true` in
+`bb pool status --json` and `bb pool account list --json`, the Active column of
+`bb pool account list`, and an Active badge in settings:
+
+- With `stay`, the current account per provider is active. No account is
+  active until the provider's first routed request succeeds.
+- With `first` and `expiring-first`, the account the next new conversation
+  would start on is active.
+- With `spread`, every account new conversations are spread across is active:
+  the eligible accounts that are not held by a rate limit or sorted last after
+  a failure.
 
 An HTTP 408, 500, 502, 503, 504 or 529 response, or a connection failure,
 before the response starts, retries a pinned conversation on its own account
