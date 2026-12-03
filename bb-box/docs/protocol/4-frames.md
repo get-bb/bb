@@ -124,6 +124,9 @@ frame is in place, nothing the old one says or loads counts.
 | frame | `navigate` | `path`, `replace` (boolean) | When the app's own route changes, so the shell can put `/a/<app-id><path>` in the address bar (in its one navigation state, so back and forward reach the frame) |
 | shell | `navigate` | `path` | When the person goes back or forward |
 | frame | `title` | `title` | When the app wants the tab's title changed |
+| frame | `open` | `app`, `path`, `ask` (a number) | When the app wants the shell to show an app, another or itself, at an address of that app's (below) |
+| shell | `open` | `ask`, and `refusal` (`{ name, message }`) if it did not | In answer to each `open` |
+| shell | `theme` | `theme` (`"light"` or `"dark"`) | When the shell changes between light and dark (below) |
 
 `init` carries:
 
@@ -145,7 +148,8 @@ frame is in place, nothing the old one says or loads counts.
       }
     }
   ],
-  "path": "/thread/th_123?tab=files#m_9"
+  "path": "/thread/th_123?tab=files#m_9",
+  "theme": "dark"
 }
 ```
 
@@ -154,6 +158,7 @@ frame is in place, nothing the old one says or loads counts.
   without version numbers. In this slice the list has one entry.
 - `path` is where the app should start, taken from the shell's address: everything after
   `/a/<app-id>`, its query and fragment included (`/thread/th_123?tab=files#m_9`).
+- `theme` is how the shell draws itself now, `light` or `dark`.
 
 An app's address, in `init`, in `navigate` either way, is `/<path>`, with a `?query` and a
 `#fragment` if it has them, which the shell keeps as they are: in the address bar, in the
@@ -164,6 +169,26 @@ reads it, so `/../x` is `/x` and the address always stays under `/a/<app-id>`. T
 then follow the rule every request's does (page 2: no `;`, no `//`, no escape of a character
 that needs none), or the `navigate` is ignored, so that every address the shell shows loads
 again as it is. A bare `?` or `#` is kept.
+
+### Light and dark
+
+The shell draws itself light or dark (today as the system is), and a page in its frame draws
+itself the same: the frame is told in `init` (`theme`), and with a `theme` message each time the
+shell changes. A frame does not go by its own `prefers-color-scheme`, which can differ from the
+shell's once the shell has a choice of its own. app-kit: `bb.theme` and `bb.onTheme(listener)`;
+@bb-box/ui's provider takes it (docs/app-page.md).
+
+### Opening another app
+
+A frame can move within its own app (`navigate`), and ask the shell to show an app at an
+address of that app's: `{ "bb": 1, "type": "open", "app": "machines", "path": "/pair?code=K7Q",
+"ask": 3 }`. The shell does it as a click on that app's rail entry would, with the address: a
+step in its history (Back returns to the app that asked), the frame replaced by that app's (or,
+for the same app, told `navigate`). It answers every `open` on the port, with the same `ask`:
+with no `refusal` once done; with `NotFound` for an app the workspace does not run (or that has
+no frontend), and with `InvalidInput` for an address the shell would not keep (the rule for
+`navigate`'s, below). A link from one app to another (a thread's card to Machines' page, say) is
+this. app-kit: `bb.open(appId, path)`, which rejects with the refusal as a `BbError`.
 
 The shell asks for a frame's first token as it loads the frame, and gives it in `init` (a new one
 if that one has less than a minute left). If the platform cannot give one (it is down or

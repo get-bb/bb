@@ -1,36 +1,7 @@
-/* Astryx is the component library, set up as Do Code's web app has it (apps/web/src/index.css
-   there): Astryx's reset, its component styles, the neutral theme's tokens, each in its layer;
-   then the shell's own rules, unlayered, which beat every layer. Inter is the face, as there. */
-@layer reset, astryx-base, astryx-theme;
-
-@import "@fontsource-variable/inter";
-@import "@astryxdesign/core/reset.css";
-@import "@astryxdesign/core/astryx.css";
-@import "@astryxdesign/theme-neutral/theme.css";
-
-/* Do Code's adjustments to the neutral theme, so that the shell and the app in its frame read as
-   one product: Inter, its three dark grays (the chrome, the sheet in front of it, what is raised
-   over the sheet), its quieter shadows, and a neutral focus ring. Light and dark follow the
-   system: the tokens are light-dark() pairs, and the page's color-scheme picks one. */
-:root,
-[data-astryx-theme] {
-  --font-sans:
-    "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  --font-family-body: var(--font-sans);
-  --font-family-heading: var(--font-sans);
-  --color-background-surface: light-dark(#ffffff, #242424);
-  --color-background-popover: light-dark(#ffffff, #303030);
-  --shadow-low:
-    0 2px 4px light-dark(oklch(0 0 0 / 5%), oklch(0 0 0 / 22%)),
-    0 4px 8px light-dark(oklch(0 0 0 / 10%), oklch(0 0 0 / 30%));
-  --shadow-med:
-    0 2px 4px light-dark(oklch(0 0 0 / 5%), oklch(0 0 0 / 20%)),
-    0 4px 12px light-dark(oklch(0 0 0 / 10%), oklch(0 0 0 / 0%)),
-    0 8px 24px light-dark(oklch(0 0 0 / 0%), oklch(0 0 0 / 36%));
-  --focus-outline-color: color-mix(in oklab, var(--color-text-primary) 56%, transparent);
-  /* The shell's own measures: the gap round the sheet, and the rail's width (a button and that
-     gap each side), as Do Code's rail. */
-  --shell-gap: 0.5rem;
+/* The shell's own rules. bb box's look (Astryx, the neutral theme, Inter, the tokens, the sheet
+   and the page's pieces) is @bb-box/ui's, which every app's page shares. */
+:root {
+  /* The rail's width: a button and the gap each side, as Do Code's rail. */
   --rail-width: calc(2rem + 2 * var(--shell-gap) + 0.25rem);
 }
 
@@ -40,19 +11,7 @@ svg[data-app-icon] * {
   stroke-width: var(--icon-stroke, 1.25px);
 }
 
-html,
-body,
-#root {
-  height: 100%;
-}
-html {
-  color-scheme: light dark;
-  background: var(--color-background-body);
-  color: var(--color-text-primary);
-  font-family: var(--font-family-body);
-}
 body {
-  margin: 0;
   overflow: hidden;
 }
 
@@ -125,22 +84,13 @@ body {
 .rail-apps {
   flex: 1;
 }
+/* Beside the rail: an app's frame, edge to edge, or a page of the shell's on a sheet of its own
+   (@bb-box/ui's Sheet). */
 .sheet {
   position: relative;
+  display: flex;
   flex: 1;
   min-width: 0;
-  margin: var(--shell-gap) var(--shell-gap) var(--shell-gap) 0;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-container);
-  box-shadow: var(--shadow-low);
-  background: var(--color-background-surface);
-  overflow: hidden;
-}
-.sheet[data-app] {
-  margin: 0;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
 }
 
 /* An app's icon in its rail entry: the app's own file, as an image; with none, the first letter
@@ -205,82 +155,14 @@ body {
   }
 }
 
-/* A page of the shell's own in the sheet (Members), as Do Code's settings pages. */
-.page {
-  height: 100%;
-  overflow-y: auto;
-  box-sizing: border-box;
-}
+/* The page that says there is no such app, on the sheet. */
 .page-centered {
   display: flex;
+  height: 100%;
+  box-sizing: border-box;
   align-items: center;
   justify-content: center;
   padding: 1.25rem;
-}
-.page-inner {
-  display: flex;
-  flex-direction: column;
-  gap: 2rem;
-  max-width: 46rem;
-  margin: 0 auto;
-  padding: 3.5rem 1.25rem 3rem;
-}
-.page-head {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-/* A section of the settings page: its heading over its groups. */
-.settings-section {
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-}
-.section-head {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-.section {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-.section-title {
-  margin: 0;
-  font-size: 0.8125rem;
-  line-height: 1.25rem;
-  font-weight: 600;
-}
-.group {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-container);
-  background: var(--color-background-surface);
-}
-.group > * + * {
-  border-top: 1px solid var(--color-border);
-}
-.group-list {
-  padding: 0 0.5rem;
-}
-.row {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  padding: 0.875rem 1rem;
-}
-.row-text {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  flex-direction: column;
-  gap: 0.125rem;
-}
-.row-end {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 0.5rem;
 }
 /* The owner's own row keeps the role in line with the others', which have Remove beside it (84px). */
 .remove-gap {
@@ -300,12 +182,6 @@ body {
    reach of a thumb, as at the foot of Do Code's phone sidebar. */
 .shell[data-phone] {
   flex-direction: column;
-}
-.shell[data-phone] .sheet {
-  margin: 0;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
 }
 .phone-bar {
   display: flex;
@@ -327,18 +203,4 @@ body {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-}
-@media (max-width: 767px) {
-  .page-centered {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 1.25rem;
-  }
-  .page-inner {
-    padding-top: 1.75rem;
-  }
-  .row {
-    flex-wrap: wrap;
-  }
 }

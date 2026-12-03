@@ -224,6 +224,21 @@ bb.navigate("/thread/th_1?tab=files#m_9"); // a query and a fragment are kept to
 bb.onNavigate((path) => show(path)); // back and forward
 bb.setTitle("Hello");
 const people = await bb.members(); // [{ id, name, email, role }], everyone here now
+await bb.open("machines", "/pair"); // another app, at its own address; NotFound if not here
+bb.onTheme((theme) => draw(theme)); // "light" or "dark", as the shell is
+```
+
+A page drawn with React takes the session once and reads through a few hooks
+(`@bb-box/app-kit/react`; `docs/app-page.md` has the whole page):
+
+```tsx
+<SessionProvider session={bb}><App /></SessionProvider>
+
+const theme = useTheme(); // for @bb-box/ui's UiProvider
+const { data, error, loading, reload } = useCall(hello, "greeting", {});
+const count = useLive(hello, "counter", undefined, () => hello.call("count", {}), (now, event) =>
+  event.value >= now.value ? { value: event.value } : now,
+);
 ```
 
 Subscribe first, then read; and use raw routes with the frame token:

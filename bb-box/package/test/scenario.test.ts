@@ -125,9 +125,13 @@ for (const engine of engines) {
         await beas.click();
         await shows(app(ada).getByText("You said: Hello from Bea"));
 
-        // Ada removes Bea: Bea's page is signed out.
+        // Ada removes Bea (asked first): Bea's page is signed out.
         await rail(ada.page, "Settings").click();
         await ada.page.getByRole("button", { name: "Remove Bea" }).click();
+        await ada.page
+          .getByRole("alertdialog", { name: "Remove Bea?" })
+          .getByRole("button", { name: "Remove" })
+          .click();
         await bea.page.getByRole("heading", { name: "Sign in" }).waitFor({ timeout: 30_000 });
 
         expect(ada.errors).toEqual([]);

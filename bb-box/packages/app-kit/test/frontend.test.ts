@@ -71,6 +71,18 @@ beforeEach(() => {
         shell = port!;
         port!.onmessage = (event) => {
           if (event.data.type === "signed-out-seen") acks++;
+          if (event.data.type === "open") {
+            const { app, path, ask } = event.data;
+            log.push(`open ${app} ${path}`);
+            port!.postMessage({
+              bb: 1,
+              type: "open",
+              ask,
+              ...(app === "nope" && {
+                refusal: { name: "NotFound", message: "There is no app called nope here." },
+              }),
+            });
+          }
           if (event.data.type !== "token") return;
           tokenRequests++;
           const answer = tokenAnswers.shift() ?? (signedIn ? "token" : "signed-out");
@@ -93,6 +105,7 @@ beforeEach(() => {
           app: { id: "app", name: "App" },
           workspaces: [],
           path: "/",
+          theme: "dark",
         });
       },
     },
@@ -724,4 +737,29 @@ test("members asks the platform with the frame token, and a refusal is a BbError
   expect(log).toEqual(["members GET Bearer t1"]);
   answerMembers = () => refusal(404, "UnknownWorkspace");
   await expect(bb.members()).rejects.toMatchObject({ name: "UnknownWorkspace", status: 404 });
+});
+
+test("the shell's light or dark: from init, then each change it tells, once", async () => {
+  const bb = await connect();
+  expect(bb.theme).toBe("dark");
+  const told: string[] = [];
+  bb.onTheme((theme) => told.push(theme));
+  expect(told).toEqual(["dark"]);
+  shell.postMessage({ bb: 1, type: "theme", theme: "light" });
+  shell.postMessage({ bb: 1, type: "theme", theme: "light" });
+  await settle();
+  expect(told).toEqual(["dark", "light"]);
+  expect(bb.theme).toBe("light");
+});
+
+test("open asks the shell for an app at an address, and settles with its answer", async () => {
+  const bb = await connect();
+  await bb.open("hello", "/live?x=1");
+  await bb.open("hello");
+  await expect(bb.open("nope", "/x")).rejects.toMatchObject({
+    name: "NotFound",
+    status: 404,
+    message: "There is no app called nope here.",
+  });
+  expect(log).toEqual(["open hello /live?x=1", "open hello /", "open nope /x"]);
 });
