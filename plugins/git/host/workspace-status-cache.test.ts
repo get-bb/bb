@@ -196,7 +196,7 @@ it("returns degraded comparisons on Git failures without caching them", async ()
   try {
     expect((await read()).mergeBase).toMatchObject({
       aheadCount: 1,
-      fileCount: 0,
+      fileCount: 1,
       insertions: 0,
       lineStatsComplete: false,
     });

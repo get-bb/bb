@@ -1410,4 +1410,71 @@ describe.concurrent("WorkspaceReads", () => {
       fileCount: 5,
     });
   });
+
+  it("matches git's full diff when working-tree edits change which branch files pair as renames", async ({
+    onTestFinished,
+  }) => {
+    const repoPath = await copyRepository(
+      await makeTempDir(onTestFinished, "bb-workspace-repo-"),
+    );
+    const lines = (seed: string, count: number) =>
+      Array.from({ length: count }, (_, i) => `${seed} line ${i}\n`).join("");
+    const write = (file: string, content: string) =>
+      fs.writeFile(path.join(repoPath, file), content, "utf8");
+    await write("source.txt", lines("source", 40));
+    await write("gone.txt", lines("gone", 25));
+    await write("split-a.txt", lines("split", 30));
+    await write("notes[1].txt", lines("bracket", 5));
+    await write("notes1.txt", lines("plain", 5));
+    await runGit(["add", "-A"], { cwd: repoPath });
+    await runGit(["commit", "-m", "Base files"], { cwd: repoPath });
+    await runGit(["checkout", "-b", "feature"], { cwd: repoPath });
+    await write("copy.txt", lines("source", 40));
+    await fs.rm(path.join(repoPath, "gone.txt"));
+    await fs.rm(path.join(repoPath, "split-a.txt"));
+    await write("split-b.txt", lines("unrelated", 30));
+    await write("notes[1].txt", lines("bracket", 6));
+    await write("notes1.txt", lines("plain", 6));
+    await runGit(["add", "-A"], { cwd: repoPath });
+    await runGit(["commit", "-m", "Feature changes"], { cwd: repoPath });
+    const mergeBase = (
+      await runGit(["merge-base", "main", "HEAD"], { cwd: repoPath })
+    ).stdout.trim();
+    const workspace = new WorkspaceReads(repoPath, tmpdir());
+    onTestFinished(() => workspace.dispose());
+
+    const expectAllChangesToMatchGit = async () => {
+      const status = await workspace.getStatus({
+        freshness: fresh(),
+        mergeBaseBranch: "main",
+        maxFiles: 50,
+        maxUntrackedLineStatFiles: 50,
+        maxUntrackedLineStatBytes: 1024 * 1024,
+      });
+      const rows = (
+        await runGit(["diff", "--numstat", mergeBase, "--"], { cwd: repoPath })
+      ).stdout
+        .split("\n")
+        .filter(Boolean)
+        .map((row) => row.split("\t").map(Number));
+      expect(status.allChanges).toEqual({
+        insertions: rows.reduce((sum, [added = 0]) => sum + added, 0),
+        deletions: rows.reduce((sum, [, removed = 0]) => sum + removed, 0),
+        lineStatsComplete: true,
+        fileCount: rows.length,
+      });
+      await runGit(["reset", "-q", "--hard"], { cwd: repoPath });
+    };
+
+    await expectAllChangesToMatchGit();
+    await fs.rm(path.join(repoPath, "source.txt"));
+    await expectAllChangesToMatchGit();
+    await write("resurrected.txt", lines("gone", 25));
+    await runGit(["add", "resurrected.txt"], { cwd: repoPath });
+    await expectAllChangesToMatchGit();
+    await write("split-b.txt", lines("split", 30));
+    await expectAllChangesToMatchGit();
+    await fs.appendFile(path.join(repoPath, "notes[1].txt"), "edited\n");
+    await expectAllChangesToMatchGit();
+  });
 });

@@ -194,7 +194,7 @@ describe("git processes per workspace change", () => {
       ).toHaveLength(1);
       expect(
         coldCalls.filter((call) => call === "diff --no-ext-diff"),
-      ).toHaveLength(2);
+      ).toHaveLength(3);
 
       const untrackedPath = path.join(repo, "untracked.txt");
       await fs.writeFile(untrackedPath, "u1\n");
