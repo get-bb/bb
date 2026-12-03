@@ -14,7 +14,11 @@
       "permission": "use",
       "input": {
         "type": "object",
-        "properties": {},
+        "properties": {
+          "settle": {
+            "type": "boolean"
+          }
+        },
         "required": []
       },
       "output": {

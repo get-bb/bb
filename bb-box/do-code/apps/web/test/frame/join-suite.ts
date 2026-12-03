@@ -486,19 +486,7 @@ export function joinSuite(engine: Engine) {
     });
 
     test("Ada starts a thread from the empty state: her message, the tool call and its output", async () => {
-      // Her threads work on the server's computer, which Machines enrolls as it starts: online
-      // once its daemon has connected (Machines' own tests wait as long).
-      await expect
-        .poll(
-          async () =>
-            (
-              (await asAda("machines.list", {})).body as {
-                machines?: { server?: boolean; name: string; online?: boolean }[];
-              }
-            ).machines?.some((one) => one.online === true),
-          { timeout: 120_000, interval: 250 },
-        )
-        .toBe(true);
+      // Sent at once: Machines waits for the server's computer while it starts.
       await send(ada, TOOL);
       // A draft's address first, the thread's own once the backend has it.
       await expect

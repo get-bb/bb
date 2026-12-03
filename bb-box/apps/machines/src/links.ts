@@ -70,6 +70,11 @@ export interface LinksShape {
   /** The link to a computer, made when first needed. */
   readonly core: (machineId: string) => LinkCore;
   readonly online: (machineId: string) => boolean;
+  /**
+   * Whether the machine is online, as soon as its daemon has said hello over a connection, or
+   * once `ms` have passed without it.
+   */
+  readonly whenOnline: (machineId: string, ms: number) => Promise<boolean>;
   /** A new one-time token for the machine; the one before it is no longer good. */
   readonly enrollToken: (machineId: string) => string;
   /** Close its daemon's connection for good, telling it why. */
@@ -125,6 +130,8 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
       const settings = yield* Settings;
       const store = yield* Store;
       const links = new Map<string, Link>();
+      /** Whoever waits for a machine's daemon to say hello. */
+      const helloWaiters = new Map<string, Set<() => void>>();
 
       const send = (link: Link, frame: string) => {
         const socket = link.socket;
@@ -261,6 +268,7 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
             );
             // A daemon that started again forgot what it watched; a new one never knew.
             if (info.jobEnds === true) rewatch(machineId, link.core);
+            for (const wake of helloWaiters.get(machineId) ?? []) wake();
             return;
           }
           const end = parseFrame<{ t: string; scope: string; job: string; value: unknown }>(frame);
@@ -444,6 +452,22 @@ exec node "$DIR/bin/daemon.cjs" "${server}" "$@"
       return Links.of({
         core: (machineId) => linkOf(machineId).core,
         online: (machineId) => links.get(machineId)?.socket !== undefined,
+        whenOnline: (machineId, ms) => {
+          if (links.get(machineId)?.socket !== undefined) return Promise.resolve(true);
+          return new Promise<boolean>((resolve) => {
+            const all = helloWaiters.get(machineId) ?? new Set();
+            helloWaiters.set(machineId, all);
+            const done = (online: boolean) => {
+              clearTimeout(timer);
+              all.delete(wake);
+              if (all.size === 0) helloWaiters.delete(machineId);
+              resolve(online);
+            };
+            const wake = () => done(true);
+            const timer = setTimeout(() => done(false), Math.max(0, ms));
+            all.add(wake);
+          });
+        },
         enrollToken: (machineId) => {
           const token = `${ENROLL_PREFIX}${randomToken()}`;
           store.run(

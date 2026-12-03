@@ -5,11 +5,12 @@
  * settings: to share a computer, and to enroll one for a member.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { appsDir, cleanUp, tempDir, waitUntil, withTwo } from "../../../platform/test/platform.ts";
 import {
+  heldDaemon,
   machinesApp,
   online,
   proberApp,
@@ -276,4 +277,27 @@ test("a member's thread works on a computer of hers, else on one shared with her
     `- server: a person's own computer: use it only when it is named, by a person or by what you remember about where their work lives; ${ADVICE}`,
   );
   for (const told of [onServer, onLaptop]) expect(told).not.toContain("started empty");
+});
+
+test("the owner signs up on a fresh server and sends at once: her command waits for the server's computer, and runs there", async () => {
+  // Its daemon is held back until a moment after she has sent.
+  const home = tempDir("home");
+  writeFileSync(join(home, "held"), "");
+  const two = await withTwo({
+    apps: appsDir(doCodeApp, machinesApp, proberApp),
+    env: { ...echoEnv, HOME: home, BB_MACHINES_SERVER_DAEMON: heldDaemon },
+  });
+  await two.platform.waitFor(/\[do-code\] ready/, 60_000);
+  const ada = new Client(two.platform, two.ada, two.workspace);
+  const via = new Via(two.platform, two.ada, two.workspace);
+  const thread = await ada.ok("threads.create", { requestId: requestId() });
+  const view = await ada.follow(thread.id);
+  const sent = tool(ada, view, "bash", { command: "echo hi; pwd" });
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+  const { output } = await via.call("list", {});
+  expect(output.machines.filter((one: { online: boolean }) => one.online)).toEqual([]);
+  rmSync(join(home, "held"));
+  const echoed = await sent;
+  expect(echoed, JSON.stringify(echoed)).toMatchObject({ status: "done" });
+  expect(String(echoed.output)).toBe(`hi\n${home}\n`);
 });
