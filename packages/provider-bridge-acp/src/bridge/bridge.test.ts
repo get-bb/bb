@@ -3545,84 +3545,62 @@ describe("acp bridge", () => {
     expect(agentMessageTexts()).toContain("permission:yes");
   });
 
-  it("allows Grok Build's workspace edits itself in accept-edits mode and asks for the rest", async () => {
-    const { providerThreadId } = await startThread({
-      dialectId: "grok",
-      permissionMode: "accept-edits",
-      permissionEscalation: "ask",
-    });
-    const inside = sendTurnRequest("turn/start", providerThreadId, {
-      options: executionOptions({ permissionMode: "accept-edits" }),
-      input: [
-        {
-          type: "text",
-          text: `request-edit-permission:${join(workspaceDir, "notes.md")}`,
-          mentions: [],
-        },
-      ],
-    });
-    await waitForResponse(inside);
-    await waitForTurnCompleted();
-    expect(agentMessageTexts()).toContain("permission:yes");
-    expect(
-      output.messages.filter(
-        (message) => message.method === "interaction/request",
-      ),
-    ).toHaveLength(0);
-
-    const outsidePath = join(dirname(workspaceDir), "outside-notes.md");
-    const outside = sendTurnRequest("turn/start", providerThreadId, {
-      options: executionOptions({ permissionMode: "accept-edits" }),
-      input: [
-        {
-          type: "text",
-          text: `request-edit-permission:${outsidePath}`,
-          mentions: [],
-        },
-      ],
-    });
-    await waitForResponse(outside);
-    const forwarded = await waitFor(
-      () =>
-        output.messages.find(
-          (message) =>
-            message.method === "interaction/request" &&
-            message.id !== undefined,
-        ),
-      "forwarded edit permission",
-    );
-    expect(forwarded.params).toMatchObject({
-      payload: {
-        kind: "approval",
-        subject: { kind: "file_change", writeScope: outsidePath },
-      },
-    });
-  });
-
-  it("forwards another agent's workspace edit permission in accept-edits mode", async () => {
-    const { providerThreadId } = await startThread({
-      permissionMode: "accept-edits",
-      permissionEscalation: "ask",
-    });
-    const turnId = sendTurnRequest("turn/start", providerThreadId, {
-      options: executionOptions({ permissionMode: "accept-edits" }),
-      input: [
-        {
-          type: "text",
-          text: `request-edit-permission:${join(workspaceDir, "notes.md")}`,
-          mentions: [],
-        },
-      ],
-    });
-    await waitForResponse(turnId);
-    await waitFor(
-      () =>
-        output.messages.find(
+  it.each(["grok", "antigravity", "omp", "fx", "acp"])(
+    "allows the %s dialect's workspace edits itself in accept-edits mode and asks for the rest",
+    async (dialectId) => {
+      const { providerThreadId } = await startThread({
+        dialectId,
+        permissionMode: "accept-edits",
+        permissionEscalation: "ask",
+      });
+      const inside = sendTurnRequest("turn/start", providerThreadId, {
+        options: executionOptions({ permissionMode: "accept-edits" }),
+        input: [
+          {
+            type: "text",
+            text: `request-edit-permission:${join(workspaceDir, "notes.md")}`,
+            mentions: [],
+          },
+        ],
+      });
+      await waitForResponse(inside);
+      await waitForTurnCompleted();
+      expect(agentMessageTexts()).toContain("permission:yes");
+      expect(
+        output.messages.filter(
           (message) => message.method === "interaction/request",
         ),
-      "forwarded edit permission",
-    );
-  });
+      ).toHaveLength(0);
+
+      const outsidePath = join(dirname(workspaceDir), "outside-notes.md");
+      const outside = sendTurnRequest("turn/start", providerThreadId, {
+        options: executionOptions({ permissionMode: "accept-edits" }),
+        input: [
+          {
+            type: "text",
+            text: `request-edit-permission:${outsidePath}`,
+            mentions: [],
+          },
+        ],
+      });
+      await waitForResponse(outside);
+      const forwarded = await waitFor(
+        () =>
+          output.messages.find(
+            (message) =>
+              message.method === "interaction/request" &&
+              message.id !== undefined,
+          ),
+        "forwarded edit permission",
+      );
+      expect(forwarded.params).toMatchObject({
+        payload: {
+          kind: "approval",
+          subject: { kind: "file_change", writeScope: outsidePath },
+        },
+      });
+    },
+  );
 
   it("forwards permission requests to the runtime in ask mode", async () => {
     const { bbThreadId, providerThreadId } = await startThread({

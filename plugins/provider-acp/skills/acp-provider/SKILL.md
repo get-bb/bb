@@ -97,10 +97,10 @@ end in `acp` or OpenCode 2.x rejects the rules, the session fails to start
 instead of running without them. In `full` there is nothing to enforce, so a
 launch command that does not end in `acp` only logs a warning once.
 
-Grok Build asks before every file edit, so in `accept-edits` BB approves
-its edits inside the thread's writable folders itself and shows the rest
-(edits elsewhere and the commands Grok Build treats as risky) as approvals.
-Grok Build runs commands it considers safe without asking. When you deny an
+In `accept-edits`, when any ACP agent asks before a file edit or delete
+inside the thread's writable folders, BB approves it itself. Edits elsewhere,
+commands and other tools still show as approvals. Grok Build asks before
+every file edit and runs commands it considers safe without asking. When you deny an
 approval, Grok Build ends the turn and waits for your next message. Its own
 question tool appears as a BB question.
 
