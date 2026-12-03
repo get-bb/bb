@@ -1060,7 +1060,7 @@ describe("RuntimeManager", () => {
     };
 
     await expect(
-      manager.resolveThreadWorkspaceWriteRoots({
+      manager.resolveThreadWorkspaceRoots({
         additionalWorkspaceFolders: [
           extraWorktreePath,
           plainFolderPath,
@@ -1069,26 +1069,36 @@ describe("RuntimeManager", () => {
         entry,
         threadId: "thr_one",
       }),
-    ).resolves.toEqual([
-      ...(await gitRoots(worktreePath)),
-      extraWorktreePath,
-      plainFolderPath,
-      ...(await gitRoots(extraWorktreePath)),
-      path.join(threadStorageRootPath, "thr_one"),
-    ]);
+    ).resolves.toEqual({
+      additionalWorkspaceWriteRoots: [
+        ...(await gitRoots(worktreePath)),
+        extraWorktreePath,
+        plainFolderPath,
+        path.join(threadStorageRootPath, "thr_one"),
+        ...(await gitRoots(extraWorktreePath)),
+      ],
+      additionalDirectories: [
+        extraWorktreePath,
+        plainFolderPath,
+        path.join(threadStorageRootPath, "thr_one"),
+      ],
+    });
     await expect(
-      manager.resolveThreadWorkspaceWriteRoots({
+      manager.resolveThreadWorkspaceRoots({
         additionalWorkspaceFolders: [],
         entry,
         threadId: "thr_two",
       }),
-    ).resolves.toEqual([
-      ...(await gitRoots(worktreePath)),
-      path.join(threadStorageRootPath, "thr_two"),
-    ]);
+    ).resolves.toEqual({
+      additionalWorkspaceWriteRoots: [
+        ...(await gitRoots(worktreePath)),
+        path.join(threadStorageRootPath, "thr_two"),
+      ],
+      additionalDirectories: [path.join(threadStorageRootPath, "thr_two")],
+    });
     const threadOneStoragePath = path.join(threadStorageRootPath, "thr_one");
     await fs.rm(threadOneStoragePath, { recursive: true });
-    await manager.resolveThreadWorkspaceWriteRoots({
+    await manager.resolveThreadWorkspaceRoots({
       additionalWorkspaceFolders: [],
       entry,
       threadId: "thr_one",

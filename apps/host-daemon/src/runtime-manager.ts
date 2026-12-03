@@ -315,9 +315,12 @@ export class RuntimeManager {
     this.ensureDataDirSkillsWatcher();
   }
 
-  async resolveThreadWorkspaceWriteRoots(
+  async resolveThreadWorkspaceRoots(
     args: ResolveThreadWorkspaceWriteRootsArgs,
-  ): Promise<string[]> {
+  ): Promise<{
+    additionalWorkspaceWriteRoots: string[];
+    additionalDirectories: string[];
+  }> {
     for (const folderPath of args.additionalWorkspaceFolders) {
       if (!path.isAbsolute(folderPath)) {
         throw new WorkspaceError(
@@ -338,14 +341,22 @@ export class RuntimeManager {
     if (threadStoragePath) {
       await mkdir(threadStoragePath, { recursive: true });
     }
-    return [
+    const additionalDirectories = [
       ...new Set([
-        ...args.entry.workspaceWriteRoots,
         ...args.additionalWorkspaceFolders,
-        ...folderGitRoots.flat(),
         ...(threadStoragePath ? [threadStoragePath] : []),
       ]),
     ];
+    return {
+      additionalWorkspaceWriteRoots: [
+        ...new Set([
+          ...args.entry.workspaceWriteRoots,
+          ...additionalDirectories,
+          ...folderGitRoots.flat(),
+        ]),
+      ],
+      additionalDirectories,
+    };
   }
 
   private async folderGitWriteRoots(folderPath: string): Promise<string[]> {

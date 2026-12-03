@@ -166,6 +166,53 @@ describe("createAgentRuntime command contracts", () => {
     }
   });
 
+  it("forwards additionalDirectories separately from additionalWorkspaceWriteRoots", async () => {
+    const writeRoots = ["/repo/.git/worktrees/bb13", "/data/thread-storage/t1"];
+    const additionalDirectories = ["/data/thread-storage/t1"];
+    const { record, runtime } = createContractRuntime();
+
+    try {
+      await runtime.startThread({
+        environmentId: "env-1",
+        threadId: "t1",
+        projectId: "p1",
+        providerId: "fake",
+        options: fullRuntimeOptions,
+        additionalWorkspaceWriteRoots: writeRoots,
+        additionalDirectories,
+      });
+      await runtime.runTurn({
+        additionalWorkspaceWriteRoots: ["/repo/.git/worktrees/bb13"],
+        additionalDirectories: [],
+        clientRequestId: "creq_222222227t",
+        threadId: "t1",
+        input: [promptTextInput({ text: "hello" })],
+        options: fullRuntimeOptions,
+      });
+
+      expect(record.last("thread/start")?.params).toMatchObject({
+        threadId: "t1",
+        options: {
+          providerOptions: {
+            additionalWorkspaceWriteRoots: writeRoots,
+            additionalDirectories,
+          },
+        },
+      });
+      expect(record.last("turn/start")?.params).toMatchObject({
+        threadId: "t1",
+        options: {
+          providerOptions: {
+            additionalWorkspaceWriteRoots: ["/repo/.git/worktrees/bb13"],
+            additionalDirectories: [],
+          },
+        },
+      });
+    } finally {
+      await runtime.shutdown();
+    }
+  });
+
   it("expands contributed provider environment for model list against the server URL", async () => {
     const { record, runtime } = createContractRuntime({
       shellEnv: { BB_SERVER_URL: "http://server.test" },

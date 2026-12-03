@@ -73,6 +73,7 @@ export interface AcpSessionParams {
   permissionCli?: AcpBridgePermissionCli;
   permissionMode: "accept-edits" | "full";
   workspaceWriteRoots: string[];
+  additionalDirectories?: string[] | undefined;
   envVars?: Record<string, string>;
   instructions?: string;
   dynamicTools?: readonly DynamicTool[];
@@ -258,6 +259,7 @@ function buildAcpModelSelection(
 }
 
 interface BuildAcpSessionParamsArgs {
+  additionalDirectories?: readonly string[] | undefined;
   additionalWorkspaceWriteRoots: readonly string[];
   cwd: string;
   dialectId?: string | undefined;
@@ -303,6 +305,9 @@ export function buildAcpSessionParams(
       : {}),
     permissionMode: options.permissionMode,
     workspaceWriteRoots: [cwd, ...args.additionalWorkspaceWriteRoots],
+    ...(args.additionalDirectories !== undefined
+      ? { additionalDirectories: [...args.additionalDirectories] }
+      : {}),
     ...(Object.keys(envVars).length > 0 ? { envVars } : {}),
     ...(instructions ? { instructions } : {}),
     ...(args.dynamicTools && args.dynamicTools.length > 0
