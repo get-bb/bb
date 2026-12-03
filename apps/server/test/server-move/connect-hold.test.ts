@@ -1,7 +1,10 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { getServerDataDir, setServerDataDir } from "@bb/db";
+import { createMigratedConnection } from "@bb/db/testing";
 import {
+  readServerConnectHoldFile,
   removeServerConnectHoldFile,
   SERVER_CONNECT_HOLD_FILE_NAME,
   writeServerConnectHoldFile,
@@ -11,6 +14,7 @@ import type { PluginStartOptions } from "../../src/services/plugins/plugin-servi
 import {
   CONNECT_HOLD_DETAIL,
   createConnectHold,
+  holdConnectForCopiedDataDir,
 } from "../../src/services/server-move/connect-hold.js";
 import { startServerPlugins } from "../../src/start-server.js";
 
@@ -95,5 +99,99 @@ describe("bb connect hold", () => {
     await removeServerConnectHoldFile(dataDir);
     expect(await hold?.isActive()).toBe(false);
     expect(logger.error).not.toHaveBeenCalled();
+  });
+});
+
+describe("copied data directory hold", () => {
+  it("records a data directory once, then holds bb connect and bb account when the database starts from another one", async () => {
+    const original = await realpath(await makeDataDir());
+    const copy = await realpath(await makeDataDir());
+    const db = createMigratedConnection();
+    const logger = { warn: vi.fn() };
+    try {
+      await holdConnectForCopiedDataDir({
+        dataDir: original,
+        db,
+        logger,
+        now: 1,
+      });
+      await holdConnectForCopiedDataDir({
+        dataDir: original,
+        db,
+        logger,
+        now: 2,
+      });
+      expect(getServerDataDir(db)).toBe(original);
+      expect(await readServerConnectHoldFile(original)).toBeNull();
+
+      await holdConnectForCopiedDataDir({ dataDir: copy, db, logger, now: 3 });
+      expect(await readServerConnectHoldFile(copy)).toEqual({
+        version: 1,
+        reason: "copied-data-dir",
+        sourceDataDir: original,
+        createdAt: 3,
+      });
+      expect(
+        await createConnectHold({ dataDir: copy, logger }).isActive(),
+      ).toBe(true);
+      expect(getServerDataDir(db)).toBe(copy);
+
+      await removeServerConnectHoldFile(copy);
+      await holdConnectForCopiedDataDir({ dataDir: copy, db, logger, now: 4 });
+      expect(await readServerConnectHoldFile(copy)).toBeNull();
+    } finally {
+      db.$client.close();
+    }
+  });
+
+  it("treats a symlinked path to the recorded data directory as the same directory", async ({
+    skip,
+  }) => {
+    skip(process.platform === "win32", "symlinks need extra rights on Windows");
+    const dataDir = await makeDataDir();
+    const parent = await makeDataDir();
+    const link = join(parent, "linked");
+    await symlink(dataDir, link);
+    const db = createMigratedConnection();
+    try {
+      await holdConnectForCopiedDataDir({
+        dataDir,
+        db,
+        logger: { warn: vi.fn() },
+        now: 1,
+      });
+      await holdConnectForCopiedDataDir({
+        dataDir: link,
+        db,
+        logger: { warn: vi.fn() },
+        now: 2,
+      });
+      expect(await readServerConnectHoldFile(dataDir)).toBeNull();
+    } finally {
+      db.$client.close();
+    }
+  });
+
+  it("keeps an existing import hold and its reason when the copied database moves too", async () => {
+    const dataDir = await makeDataDir();
+    await writeHold(dataDir);
+    const db = createMigratedConnection();
+    try {
+      setServerDataDir(db, "/home/old/.bb");
+      await holdConnectForCopiedDataDir({
+        dataDir,
+        db,
+        logger: { warn: vi.fn() },
+        now: 5,
+      });
+      expect(await readServerConnectHoldFile(dataDir)).toEqual({
+        version: 1,
+        reason: "manual-import",
+        createdAt: 1,
+      });
+      expect(getServerDataDir(db)).toBe(await realpath(dataDir));
+    } finally {
+      db.$client.close();
+    }
   });
 });
