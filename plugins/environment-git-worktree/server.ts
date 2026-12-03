@@ -560,17 +560,18 @@ export default async function worktreePlugin(bb: BbPluginApi): Promise<void> {
           };
     },
     async create(context) {
-      if ("kind" in context.inputs) {
-        return adoptExistingWorktree(context, context.inputs.path);
+      const inputs = worktreeInputsSchema.parse(context.inputs);
+      if ("kind" in inputs) {
+        return adoptExistingWorktree(context, inputs.path);
       }
-      const branched = await matchProjectFolders(context);
+      const branched = await matchProjectFolders({ ...context, inputs });
       if (branched.unknown[0] !== undefined) {
         return {
           status: "failed",
           message: unknownFolderMessage(context, branched.unknown[0]),
         };
       }
-      if (context.inputs.branch.kind === "default") {
+      if (inputs.branch.kind === "default") {
         const ownedBranch = (name: string, baseBranch: string) => ({
           name,
           repositoryPath: context.projectCheckout.path,
@@ -678,7 +679,7 @@ export default async function worktreePlugin(bb: BbPluginApi): Promise<void> {
       }
       const created = await createManagedWorktree(context, {
         branchName: null,
-        baseBranch: context.inputs.branch,
+        baseBranch: inputs.branch,
         branchMode: "reset",
       });
       if (created.status === "failed") return created;
