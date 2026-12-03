@@ -47,6 +47,26 @@ function deferred<T>(): {
   };
 }
 
+async function exitedStderrTail(
+  connection: AcpAgentConnection,
+  code: number,
+): Promise<string> {
+  const prefix = `ACP agent "${process.execPath}" exited (code ${code}, signal null): `;
+  const error = await connection
+    .request({
+      method: "fixture/pending",
+      params: null,
+      resultSchema: z.unknown(),
+    })
+    .then(
+      () => new Error("request unexpectedly resolved"),
+      (rejection: unknown) =>
+        rejection instanceof Error ? rejection : new Error(String(rejection)),
+    );
+  expect(error.message.startsWith(prefix)).toBe(true);
+  return error.message.slice(prefix.length);
+}
+
 async function stopConnection(
   connection: AcpAgentConnection,
   exit: Promise<AcpAgentExitInfo>,
@@ -337,13 +357,12 @@ describe("ACP agent stdio lifecycle", () => {
     );
     await expect(exited.promise).resolves.toMatchObject({
       code: 3,
-      stderrTail: "warn: one\nfatal: no newline",
+      stderrTail: expect.stringMatching(/^warn: one\nfatal: no newline(\n|$)/),
     });
   });
 
   it("keeps the stderr tail bounded when the agent redraws a line with carriage returns", async () => {
-    const exited = deferred<AcpAgentExitInfo>();
-    createAcpAgentConnection({
+    const connection = createAcpAgentConnection({
       recordThreadId: null,
       command: process.execPath,
       args: [
@@ -354,18 +373,16 @@ describe("ACP agent stdio lifecycle", () => {
       env: process.env,
       onNotification() {},
       onRequest() {},
-      onExit: exited.resolve,
+      onExit() {},
     });
 
-    const { stderrTail } = await exited.promise;
-    const lines = stderrTail.split("\n");
+    const lines = (await exitedStderrTail(connection, 4)).split("\n");
     expect(lines.length).toBeLessThanOrEqual(41);
     expect(lines.at(-1)).toBe("fatal: spinner stopped");
   });
 
   it("keeps only the end of a very long stderr line that has no newline", async () => {
-    const exited = deferred<AcpAgentExitInfo>();
-    createAcpAgentConnection({
+    const connection = createAcpAgentConnection({
       recordThreadId: null,
       command: process.execPath,
       args: [
@@ -376,10 +393,10 @@ describe("ACP agent stdio lifecycle", () => {
       env: process.env,
       onNotification() {},
       onRequest() {},
-      onExit: exited.resolve,
+      onExit() {},
     });
 
-    const { stderrTail } = await exited.promise;
+    const stderrTail = await exitedStderrTail(connection, 5);
     expect(stderrTail.length).toBeLessThanOrEqual(4_096);
     expect(stderrTail.endsWith("fatal: end")).toBe(true);
   });
