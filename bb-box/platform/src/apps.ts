@@ -43,7 +43,12 @@ export interface Catalog {
   readonly name: string;
   readonly permissions: Record<
     string,
-    { readonly title: string; readonly grantedTo: "member" | "owner" }
+    {
+      readonly title: string;
+      readonly grantedTo: "member" | "owner";
+      /** Held by a backend calling with no member too (docs/protocol/2-calls.md). */
+      readonly apps?: boolean;
+    }
   >;
   readonly operations: Record<string, Operation>;
   readonly topics: Record<string, Topic>;
@@ -68,13 +73,27 @@ export interface App {
   readonly uses: ReadonlyArray<string>;
 }
 
+/** One open route (docs/protocol/1-manifest.md, `backend.open`). */
+export interface OpenRoute {
+  readonly prefix: string;
+  /** The largest request body it takes, in bytes: 1 MB unless the manifest says more. */
+  readonly maxBodyBytes: number;
+  /** Whether a page of any origin may read its answers (CORS, page 3): only if it says so. */
+  readonly crossOrigin: boolean;
+}
+
+/** An open route's request body may be this large unless its manifest entry says more... */
+export const defaultOpenBodyBytes = 1024 * 1024;
+/** ...and never more than this (64 MB). */
+export const maxOpenBodyBytes = 64 * 1024 * 1024;
+
 /** How the app's backend is run (docs/protocol/1-manifest.md, `backend`). */
 export interface Backend {
   readonly start: string;
   /** The variables of the platform's environment it is given, beside the usual few. */
   readonly env: ReadonlyArray<string>;
-  /** Prefixes of its open routes, served to callers that are not a member. */
-  readonly open: ReadonlyArray<string>;
+  /** Its open routes, served to callers that are not a member. */
+  readonly open: ReadonlyArray<OpenRoute>;
   /** How long it is given between SIGTERM and SIGKILL when it is stopped. */
   readonly stopSeconds: number;
 }
@@ -182,6 +201,28 @@ const isPrefix = (value: unknown): value is string =>
   /^(\/[A-Za-z0-9._~-]+)+$/.test(value) &&
   !value.split("/").some((part) => part === "." || part === "..");
 
+const openRouteKeys = new Set(["prefix", "maxBodyBytes", "crossOrigin"]);
+
+/** One entry of `backend.open`: a prefix, or a prefix with what more it allows. */
+const openRouteOf = (entry: unknown): OpenRoute | undefined => {
+  if (isPrefix(entry)) {
+    return { prefix: entry, maxBodyBytes: defaultOpenBodyBytes, crossOrigin: false };
+  }
+  if (!isObject(entry) || !isPrefix(entry["prefix"])) return undefined;
+  if (Object.keys(entry).some((key) => !openRouteKeys.has(key))) return undefined;
+  const bytes = entry["maxBodyBytes"] ?? defaultOpenBodyBytes;
+  const crossOrigin = entry["crossOrigin"] ?? false;
+  if (
+    typeof bytes !== "number" ||
+    !Number.isInteger(bytes) ||
+    bytes < 1 ||
+    bytes > maxOpenBodyBytes ||
+    typeof crossOrigin !== "boolean"
+  )
+    return undefined;
+  return { prefix: entry["prefix"], maxBodyBytes: bytes, crossOrigin };
+};
+
 const isInside = (dir: string, file: string) => {
   const rel = relative(dir, file);
   return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
@@ -238,9 +279,16 @@ const checkManifest = (
     const env = b["env"] ?? [];
     const envRefused = envProblem(env);
     if (envRefused !== undefined) throw bad(envRefused);
-    const open = b["open"] ?? [];
-    if (!Array.isArray(open) || !open.every(isPrefix) || new Set(open).size !== open.length) {
-      throw bad(`"backend.open" must be a list of different path prefixes like "/computers".`);
+    const given = b["open"] ?? [];
+    const open = Array.isArray(given) ? given.map(openRouteOf) : [];
+    if (
+      !Array.isArray(given) ||
+      open.some((route) => route === undefined) ||
+      new Set(open.map((route) => route!.prefix)).size !== open.length
+    ) {
+      throw bad(
+        `"backend.open" must be a list of different path prefixes like "/computers", each a string or { "prefix": "/uploads", "maxBodyBytes": <bytes, at most ${maxOpenBodyBytes}>, "crossOrigin": true } (both optional).`,
+      );
     }
     const stopSeconds = b["stopSeconds"] ?? defaultStopSeconds;
     if (
@@ -253,7 +301,12 @@ const checkManifest = (
         `"backend.stopSeconds" must be a whole number of seconds from 1 to ${maxStopSeconds}.`,
       );
     }
-    backend = { start: b["start"], env: env as string[], open: open as string[], stopSeconds };
+    backend = {
+      start: b["start"],
+      env: env as string[],
+      open: open as OpenRoute[],
+      stopSeconds,
+    };
   }
   let frontend: string | undefined;
   if (m["frontend"] !== undefined) {
@@ -331,9 +384,12 @@ const checkCatalog = (c: Record<string, unknown>, bad: (p: string) => Bad): Cata
     if (
       !isObject(p) ||
       typeof p["title"] !== "string" ||
-      (p["grantedTo"] !== "member" && p["grantedTo"] !== "owner")
+      (p["grantedTo"] !== "member" && p["grantedTo"] !== "owner") ||
+      (p["apps"] !== undefined && typeof p["apps"] !== "boolean")
     ) {
-      throw bad(`permissions.${key} must be { "title": "...", "grantedTo": "member" or "owner" }.`);
+      throw bad(
+        `permissions.${key} must be { "title": "...", "grantedTo": "member" or "owner" }, with "apps": true or false if it says.`,
+      );
     }
   }
   const operations = c["operations"] ?? {};

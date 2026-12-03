@@ -1,6 +1,0 @@
-{
-  "id": "agents-ui",
-  "name": "Agents",
-  "frontend": { "dir": "dist" },
-  "uses": ["app.bb.agents"]
-}

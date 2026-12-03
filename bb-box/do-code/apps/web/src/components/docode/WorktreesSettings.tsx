@@ -1,5 +1,5 @@
 /**
- * Do Code's own: the worktrees a workspace's threads made, on every machine, and when they are
+ * Do Code's own: the worktrees the workspace's threads made, on every machine, and when they are
  * cleaned up. A worktree is only ever removed where nothing in it would be lost: the server
  * keeps one with uncommitted changes or something running in it, and keeps a branch with
  * commits. Removing one no thread stands behind is asked about first.
@@ -45,31 +45,19 @@ import {
   type WorktreeOutcome,
   type WorktreeRules,
 } from "./WorktreesModel";
-import type { DoCodeWorkspaces, WorkspaceSummary } from "./workspaces";
+import type { DoCodeMe } from "./me";
 
 export function WorktreesSettings() {
   return (
     <DoCodeSettingsPage scope="workspace" width="wide">
-      {(state) =>
-        state.workspace === null ? null : (
-          <WorktreesPage key={state.workspace.id} state={state} workspace={state.workspace} />
-        )
-      }
+      {(state) => <WorktreesPage state={state} />}
     </DoCodeSettingsPage>
   );
 }
 
-function WorktreesPage({
-  state,
-  workspace,
-}: {
-  readonly state: DoCodeWorkspaces;
-  readonly workspace: WorkspaceSummary;
-}) {
+function WorktreesPage({ state }: { readonly state: DoCodeMe }) {
   const [sizes, setSizes] = useState(false);
-  const list = useApiQuery(`worktrees:${workspace.id}:${sizes}`, (signal) =>
-    worktreesApi.list(workspace.id, sizes, signal),
-  );
+  const list = useApiQuery(`worktrees:${sizes}`, (signal) => worktreesApi.list(sizes, signal));
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [asking, setAsking] = useState<Worktree[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -92,7 +80,6 @@ function WorktreesPage({
     setError(null);
     try {
       const { results } = await worktreesApi.remove(
-        workspace.id,
         worktrees.map(({ machineId, path }) => ({ machineId, path })),
       );
       setOutcome(results);
@@ -120,20 +107,20 @@ function WorktreesPage({
               isDisabled={sizes}
               onClick={() => setSizes(true)}
             />
-            <DisabledReason reason={state.adminOnlyReason}>
+            <DisabledReason reason={state.ownerOnlyReason}>
               <Button
                 size="sm"
                 label="Remove merged and orphaned"
-                isDisabled={!state.isAdmin || bulk.length === 0}
+                isDisabled={!state.isOwner || bulk.length === 0}
                 onClick={() => setAsking(bulk)}
               />
             </DisabledReason>
-            <DisabledReason reason={state.adminOnlyReason}>
+            <DisabledReason reason={state.ownerOnlyReason}>
               <Button
                 size="sm"
                 variant="destructive"
                 label={`Remove${picked.length > 0 ? ` ${picked.length}` : ""}`}
-                isDisabled={!state.isAdmin || picked.length === 0}
+                isDisabled={!state.isOwner || picked.length === 0}
                 onClick={() => setAsking(picked)}
               />
             </DisabledReason>
@@ -169,7 +156,6 @@ function WorktreesPage({
       {list.data !== undefined ? (
         <RulesSection
           state={state}
-          workspace={workspace}
           rules={list.data.rules}
           lastRun={list.data.lastRun?.results ?? null}
           lastRunAt={list.data.lastRun?.at ?? null}
@@ -341,14 +327,12 @@ const DEFAULTS = { archivedDays: 7, idleDays: 30, keepAtMost: 20 } as const;
 
 function RulesSection({
   state,
-  workspace,
   rules,
   lastRun,
   lastRunAt,
   onChanged,
 }: {
-  readonly state: DoCodeWorkspaces;
-  readonly workspace: WorkspaceSummary;
+  readonly state: DoCodeMe;
   readonly rules: WorktreeRules;
   readonly lastRun: ReadonlyArray<WorktreeOutcome> | null;
   readonly lastRunAt: number | null;
@@ -359,7 +343,7 @@ function RulesSection({
   const [saving, setSaving] = useState(false);
   const [sweeping, setSweeping] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const disabled = !state.isAdmin || saving;
+  const disabled = !state.isOwner || saving;
 
   const save = async (change: Partial<WorktreeRules>) => {
     const next = { ...value, ...change };
@@ -367,7 +351,7 @@ function RulesSection({
     setSaving(true);
     setError(null);
     try {
-      setValue(await worktreesApi.setRules(workspace.id, next));
+      setValue(await worktreesApi.setRules(next));
     } catch (cause) {
       setValue(value);
       setError(errorMessage(cause));
@@ -378,7 +362,7 @@ function RulesSection({
     setSweeping(true);
     setError(null);
     try {
-      await worktreesApi.sweep(workspace.id);
+      await worktreesApi.sweep();
       onChanged();
     } catch (cause) {
       setError(errorMessage(cause));
@@ -395,7 +379,7 @@ function RulesSection({
     <SettingsRow
       title={title}
       control={
-        <DisabledReason reason={state.adminOnlyReason}>
+        <DisabledReason reason={state.ownerOnlyReason}>
           <div className="flex items-center gap-2">
             {amount !== undefined && amount.value !== null ? (
               <AmountInput
@@ -424,12 +408,12 @@ function RulesSection({
     <SettingsSection
       title="Clean up automatically"
       headerAction={
-        <DisabledReason reason={state.adminOnlyReason}>
+        <DisabledReason reason={state.ownerOnlyReason}>
           <Button
             size="sm"
             label="Clean up now"
             isLoading={sweeping}
-            isDisabled={!state.isAdmin}
+            isDisabled={!state.isOwner}
             onClick={() => void sweepNow()}
           />
         </DisabledReason>

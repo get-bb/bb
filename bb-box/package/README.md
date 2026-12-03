@@ -1,21 +1,20 @@
 # The package
 
-The npm package that holds the platform, the shell, Agents, the Agents UI and Do Code, started
-with one command. Its name, which is also the command's, is the `name` in `package.json`; renaming is
+The npm package that holds the platform, the shell and Do Code, started with one command. Its name, which is also the command's, is the `name` in `package.json`; renaming is
 that one change.
 
 - `build.ts` (`pnpm build`) writes `dist/`: each program (the command, the platform, the
-  backend supervisor, the Agents backend, Do Code's backend) is one JavaScript file made by
+  backend supervisor, Do Code's backend) is one JavaScript file made by
   rolldown with its dependencies inside, so the package has none to install. Files sit where
-  they sit in the repository. The one difference from the repository is the backends'
-  manifests, which start `src/main.js`. Do Code's page is the built `apps/do-code/dist`.
+  they sit in the repository. The one difference from the repository is the backend's
+  manifest, which starts `src/main.js`. Do Code's page is the built `apps/do-code/dist`.
   `third-party-licenses.txt` lists what is inside, Do Code's page's packages included.
 - `src/bin.cjs` is the command. It is plain CommonJS so that any Node can say it needs Node 24;
   then `src/cli.ts`: `--help`, `--version`, the claim on the data folder (one copy per folder),
-  the Agents data check (only when the bundled Agents is what will run), then the platform.
+  then the platform.
 - `check.ts` (`pnpm check:package` in `bb-box/`) packs `dist/`, installs the tarball with npm
-  in an empty folder outside the repository, and runs `test/` and the Agents UI's two-person
-  browser test against it, on the thirty ports from 60 above `BB_BOX_TEST_PORT` (20960 to
+  in an empty folder outside the repository, and runs `test/` against it (the command, and the
+  two-person scenario on Do Code in three browsers, `test/scenario.test.ts`), on the thirty ports from 60 above `BB_BOX_TEST_PORT` (20960 to
   20989 by default).
 - `pnpm pack:package` in `bb-box/` writes `package/bb-box-<version>.tgz`.
 

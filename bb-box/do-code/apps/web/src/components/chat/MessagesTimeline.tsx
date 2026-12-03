@@ -2217,7 +2217,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
 
   return (
     <div className="group flex flex-col items-end gap-1">
-      {/* do-code: who wrote it, in a team's thread. */}
+      {/* do-code: who wrote it. */}
       <MessageAuthor messageId={row.message.id} />
       {userMessage.attribution === "automation" ? (
         <p

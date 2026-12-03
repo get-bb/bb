@@ -9,15 +9,31 @@
  * verifies the caller token before the handler runs: signed by a key from `BB_JWKS_URL`, not
  * expired, `aud` equal to `BB_APP`, `op` equal to the operation asked for. Anything else is
  * answered `401` and the handler never runs. As it loads, it takes `BB_APP_TOKEN` out of the
- * environment (`appToken()` has it), so no process the backend starts inherits it. Raw routes (docs/protocol/3-live.md) are served
+ * environment (`appToken()` has it), as it does `BB_APP_SECRET` (`appSecret()`), so no process the
+ * backend starts inherits either. Raw routes (docs/protocol/3-live.md) are served
  * under `/bb/raw/<prefix>/...`, HTTP or WebSocket, verified the same way with `op` `raw:<prefix>`.
  */
 import { createPublicKey, type KeyObject, verify } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { Duplex } from "node:stream";
 import { type WebSocket, WebSocketServer } from "ws";
-import type { Api, ErrorOf, EventOf, InputOf, OperationName, OutputOf, TopicName } from "./api.ts";
+import type {
+  Api,
+  ErrorOf,
+  EventOf,
+  InputOf,
+  OperationForApps,
+  OperationName,
+  OutputOf,
+  TopicForApps,
+  TopicName,
+} from "./api.ts";
+import { type BackendState, BbError, events, failure } from "./live.ts";
 
+/**
+ * Who made a call, for a member: a person in a frame (`via` `browser`), or a backend calling for
+ * a member it named (`via` `app`, `app` the calling app).
+ */
 export interface Caller {
   /** The member's id. */
   readonly id: string;
@@ -27,8 +43,27 @@ export interface Caller {
   readonly workspace: string;
   /** The app whose frontend or backend made the call. */
   readonly app: string;
-  readonly via: string;
+  readonly via: "browser" | "app";
 }
+
+/**
+ * A backend calling as itself, with no member (docs/protocol/2-calls.md, "One backend calling
+ * another"). Only an operation or topic whose permission has `apps: true` is given one.
+ */
+export interface AppCaller {
+  readonly id: undefined;
+  readonly workspace: string;
+  /** The calling app. */
+  readonly app: string;
+  readonly via: "app";
+}
+
+/** Who may call operation `K`: a member's caller, or an app as itself too if its permission says. */
+export type CallerOf<A extends Api, K extends OperationName<A>> =
+  OperationForApps<A, K> extends true ? Caller | AppCaller : Caller;
+/** Who may follow topic `T`: a member's caller, or an app as itself too if its permission says. */
+export type FollowerOf<A extends Api, T extends TopicName<A>> =
+  TopicForApps<A, T> extends true ? Caller | AppCaller : Caller;
 
 /** Throw one to answer with an error the operation declares (`422`). */
 export class AppError<N extends string = string> extends Error {
@@ -42,7 +77,7 @@ export class AppError<N extends string = string> extends Error {
 export type Handlers<A extends Api> = {
   [K in OperationName<A>]: (
     input: InputOf<A, K>,
-    caller: Caller,
+    caller: CallerOf<A, K>,
   ) => OutputOf<A, K> | Promise<OutputOf<A, K>>;
 };
 export type { ErrorOf };
@@ -95,7 +130,7 @@ export interface ServeOptions<A extends Api = Api> {
    * what is at hand.
    */
   readonly maySubscribe?: {
-    [T in TopicName<A>]?: (key: string, caller: Caller) => boolean | Promise<boolean>;
+    [T in TopicName<A>]?: (key: string, caller: FollowerOf<A, T>) => boolean | Promise<boolean>;
   };
   /** Handlers for the open routes the manifest declares (`backend.open`), by prefix. */
   readonly open?: Record<string, OpenHandlers>;
@@ -115,6 +150,23 @@ export const appToken = () => {
   return takenAppToken;
 };
 
+/** The app's secret (docs/protocol/2-calls.md), taken out of the environment as the token is. */
+const takenAppSecret = process.env["BB_APP_SECRET"];
+delete process.env["BB_APP_SECRET"];
+
+/**
+ * The app's own secret, 32 random bytes as base64url: the same on every start, another for every
+ * app, kept by the platform apart from the app's data folder (`BB_DATA_DIR`), so that the folder
+ * alone does not open what the app sealed with it. For keys that seal what the app stores (model
+ * sign-ins, say) or sign its links: derive one per use (HKDF with a label) rather than use it as
+ * it is.
+ */
+export const appSecret = () => {
+  if (takenAppSecret === undefined || takenAppSecret === "")
+    throw new Error("BB_APP_SECRET is not set; the platform sets it.");
+  return takenAppSecret;
+};
+
 const env = (name: string) => {
   const value = process.env[name];
   if (value === undefined || value === "")
@@ -122,15 +174,114 @@ const env = (name: string) => {
   return value;
 };
 
-const callerOf = (claims: Record<string, unknown>): Caller => ({
-  id: String(claims["sub"]),
-  name: String(claims["name"]),
-  email: String(claims["email"]),
-  role: claims["role"] === "owner" ? "owner" : "member",
-  workspace: String(claims["ws"]),
-  app: String(claims["app"]),
-  via: String(claims["via"]),
-});
+const callerOf = (claims: Record<string, unknown>): Caller | AppCaller =>
+  typeof claims["sub"] !== "string"
+    ? { id: undefined, workspace: String(claims["ws"]), app: String(claims["app"]), via: "app" }
+    : {
+        id: claims["sub"],
+        name: String(claims["name"]),
+        email: String(claims["email"]),
+        role: claims["role"] === "owner" ? "owner" : "member",
+        workspace: String(claims["ws"]),
+        app: String(claims["app"]),
+        via: claims["via"] === "app" ? "app" : "browser",
+      };
+
+/** Whether a token with no member may reach what needs `permission`: only with `apps: true`. */
+const forApps = (api: Api, permission: string) =>
+  Object.hasOwn(api.permissions, permission) && api.permissions[permission]!.apps === true;
+
+/** How long `call` waits for an answer unless told otherwise: past the platform's own 60 s. */
+export const backendCallTimeoutMs = 70_000;
+
+/**
+ * Calls an operation of another app's API (or its own), through the platform
+ * (docs/protocol/2-calls.md, "One backend calling another"): as this app, for the member
+ * `member` names (a member's id; the `id` of the caller a handler serves, for "as that caller"),
+ * or with no member. The platform checks it as it checks a frame's call, against the member's
+ * permissions, or, with no member, against the permission's `apps: true`; the callee sees
+ * `via: "app"` and this app as `app`. Answers the output, or rejects with a `BbError` named as
+ * the platform or the callee named it (`Unavailable`, 503, when the platform could not be
+ * reached or did not answer within `timeoutMs`, 70 s unless given).
+ */
+export const call = async <A extends Api, K extends OperationName<A>>(
+  api: A,
+  operation: K,
+  input: InputOf<A, K>,
+  options: { readonly member?: string; readonly timeoutMs?: number } = {},
+): Promise<OutputOf<A, K>> => {
+  const url = `${env("BB_PLATFORM_URL")}/api/w/${env("BB_WORKSPACE")}/${api.name}/${operation}`;
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${appToken()}`,
+        "content-type": "application/json",
+        ...(options.member === undefined ? {} : { "bb-member": options.member }),
+      },
+      body: JSON.stringify(input),
+      signal: AbortSignal.timeout(options.timeoutMs ?? backendCallTimeoutMs),
+    });
+  } catch {
+    throw new BbError(
+      "Unavailable",
+      `${api.name}/${operation} got no answer from the platform.`,
+      503,
+      "platform",
+    );
+  }
+  follower?.heard();
+  if (!response.ok) throw await failure(response);
+  return (await response.json()) as OutputOf<A, K>;
+};
+
+/** The backend's one event connection, for `follow`, made when first needed. */
+let follower: ReturnType<typeof events> | undefined;
+const following = () =>
+  (follower ??= events(
+    env("BB_WORKSPACE"),
+    (url, init = {}) =>
+      fetch(`${env("BB_PLATFORM_URL")}${url}`, {
+        ...init,
+        headers: {
+          ...(init.headers as Record<string, string>),
+          authorization: `Bearer ${appToken()}`,
+        },
+      }),
+    async () => appToken(),
+    () => undefined,
+  ));
+
+/**
+ * Follows a topic of another app's API (or its own) as this app, with no member
+ * (docs/protocol/3-live.md, "Following a topic from a backend"): what a frame's `subscribe` does,
+ * on the backend's one event connection. The topic's permission must have `apps: true`; a topic
+ * whose keys are asked about asks its backend, which is told the caller is this app. `onGone`
+ * runs when events were missed (the platform or that backend started again, or the position is
+ * no longer kept): read again what the events would have said. `onRefused`: it ended for good.
+ * Resolves once the platform has it, with a function that stops following.
+ */
+export const follow = <A extends Api, T extends TopicName<A>>(
+  api: A,
+  topic: T,
+  key: string | undefined,
+  handler: (event: EventOf<A, T>) => void,
+  options: { readonly onGone?: () => void; readonly onRefused?: (error: BbError) => void } = {},
+): Promise<() => void> =>
+  following().subscribe(
+    `${api.name}/${topic}${key === undefined ? "" : `/${key}`}`,
+    handler as (event: unknown) => void,
+    options,
+  );
+
+/**
+ * Follows the state of the backend that serves `apiName`, as the platform tells it on the
+ * event connection `follow` opens (so only while this backend follows a topic): called at once
+ * (`running` until told otherwise), then on each change. Returns a function that stops it.
+ */
+export const onBackend = (apiName: string, listener: (state: BackendState) => void) =>
+  following().onBackend(apiName, listener);
 
 /** How long `publish` waits for the platform's answer unless told otherwise. */
 export const publishTimeoutMs = 10_000;
@@ -249,23 +400,18 @@ export const members = async (): Promise<Member[]> =>
   (await platformGet<{ members: Member[] }>("/bb/members", publishTimeoutMs)).members;
 
 /**
- * Follows the members removed from the workspace, so the backend can end what was theirs.
- * `after` is the cursor the backend kept from its last `onRemoved` ("0", the default, is from
- * the start; a cursor from another database, as after its data folder was started again, is
- * read from the start too): a removal while the backend was not running is still delivered
- * when it follows again. `onRemoved` gets each batch, oldest first, at most 100, and the
- * cursor to keep once it has dealt with it. Each removal comes at least once: if `onRemoved`
- * throws, the same batch comes again a little later, with any new removals after it. Returns
- * a function that stops following, and stops the request waiting on the platform.
+ * Follows one of the platform's member records from a cursor (`/bb/members/removed` or
+ * `/bb/members/joined`), handing each page to `onPage` and asking again from the cursor it gave.
  */
-export const followRemovals = (options: {
-  readonly after?: string;
-  readonly onRemoved: (
-    removed: ReadonlyArray<{ readonly id: string; readonly at: number }>,
+const followMembers = <K extends "removed" | "joined">(
+  kind: K,
+  after: string | undefined,
+  onPage: (
+    members: ReadonlyArray<{ readonly id: string; readonly at: number }>,
     cursor: string,
-  ) => void | Promise<void>;
-}): (() => void) => {
-  let cursor = options.after ?? "0";
+  ) => void | Promise<void>,
+): (() => void) => {
+  let cursor = after ?? "0";
   let stopped = false;
   let wake: (() => void) | undefined;
   const stop = new AbortController();
@@ -273,17 +419,16 @@ export const followRemovals = (options: {
     let failures = 0;
     while (!stopped) {
       try {
-        const answer = await platformGet<{
-          removed: Array<{ id: string; at: number }>;
-          cursor: string;
-        }>(`/bb/members/removed?after=${encodeURIComponent(cursor)}&wait=25`, 35_000, stop.signal);
+        const answer = await platformGet<
+          { cursor: string } & Record<K, Array<{ id: string; at: number }>>
+        >(`/bb/members/${kind}?after=${encodeURIComponent(cursor)}&wait=25`, 35_000, stop.signal);
         if (stopped) return;
-        if (answer.removed.length > 0) await options.onRemoved(answer.removed, answer.cursor);
+        if (answer[kind].length > 0) await onPage(answer[kind], answer.cursor);
         cursor = answer.cursor;
         failures = 0;
       } catch (error) {
         if (stopped) return;
-        console.error(`Following removals: ${(error as Error).message}`);
+        console.error(`Following ${kind} members: ${(error as Error).message}`);
         await new Promise<void>((resolve) => {
           const timer = setTimeout(resolve, Math.min(1000 * 2 ** failures++, 30_000));
           wake = () => {
@@ -300,6 +445,38 @@ export const followRemovals = (options: {
     wake?.();
   };
 };
+
+/**
+ * Follows the members removed from the workspace, so the backend can end what was theirs.
+ * `after` is the cursor the backend kept from its last `onRemoved` ("0", the default, is from
+ * the start; a cursor from another database, as after its data folder was started again, is
+ * read from the start too): a removal while the backend was not running is still delivered
+ * when it follows again. `onRemoved` gets each batch, oldest first, at most 100, and the
+ * cursor to keep once it has dealt with it. Each removal comes at least once: if `onRemoved`
+ * throws, the same batch comes again a little later, with any new removals after it. Returns
+ * a function that stops following, and stops the request waiting on the platform.
+ */
+export const followRemovals = (options: {
+  readonly after?: string;
+  readonly onRemoved: (
+    removed: ReadonlyArray<{ readonly id: string; readonly at: number }>,
+    cursor: string,
+  ) => void | Promise<void>;
+}): (() => void) => followMembers("removed", options.after, options.onRemoved);
+
+/**
+ * Follows the members who joined the workspace, as `followRemovals` follows those removed: from
+ * the cursor the backend kept (`"0"` for the start, which gives every member there is, in the
+ * order they joined), at least once each, a batch of at most 100 at a time. Read `members()`
+ * for their names. Returns a function that stops following.
+ */
+export const followJoins = (options: {
+  readonly after?: string;
+  readonly onJoined: (
+    joined: ReadonlyArray<{ readonly id: string; readonly at: number }>,
+    cursor: string,
+  ) => void | Promise<void>;
+}): (() => void) => followMembers("joined", options.after, options.onJoined);
 
 export const serve = <A extends Api>(
   api: A,
@@ -377,7 +554,11 @@ export const serve = <A extends Api>(
         }
         const handle = rawHandlers[raw.prefix]?.http;
         if (handle === undefined) return send(response, 404, error("NotFound", "Nothing here."));
-        return await handle(request, response, callerOf(claims), raw.rest);
+        const caller = callerOf(claims);
+        if (caller.id === undefined) {
+          return send(response, 401, error("Unauthenticated", "A raw route needs a member."));
+        }
+        return await handle(request, response, caller, raw.rest);
       }
       // May the caller subscribe to this key? Verified like a call, with `op` naming the topic.
       const asked = /^\/bb\/subscribe\/([A-Za-z0-9.]+)$/.exec(url.pathname)?.[1];
@@ -404,7 +585,11 @@ export const serve = <A extends Api>(
         if (typeof key !== "string") {
           return send(response, 400, error("InvalidInput", "The body must have a key."));
         }
-        return (await answer(key, callerOf(claims)))
+        const caller = callerOf(claims);
+        if (caller.id === undefined && !forApps(api, api.topics?.[asked]?.permission ?? "")) {
+          return send(response, 401, error("Unauthenticated", "This topic needs a member."));
+        }
+        return (await answer(key, caller as Caller))
           ? send(response, 200, {})
           : send(response, 403, error("Forbidden", "You may not follow this."));
       }
@@ -432,10 +617,15 @@ export const serve = <A extends Api>(
       }
       const handler = handlers[name as OperationName<A>] as (
         input: unknown,
-        caller: Caller,
+        caller: Caller | AppCaller,
       ) => unknown;
+      const caller = callerOf(claims);
+      // The platform sends no call without a member to an operation that does not take one.
+      if (caller.id === undefined && !forApps(api, api.operations[name]!.permission)) {
+        return send(response, 401, error("Unauthenticated", "This operation needs a member."));
+      }
       try {
-        return send(response, 200, await handler(input, callerOf(claims)));
+        return send(response, 200, await handler(input, caller));
       } catch (failure) {
         const declared = api.operations[name]!.errors;
         if (failure instanceof AppError && declared.includes(failure.name)) {
@@ -486,9 +676,10 @@ export const serve = <A extends Api>(
       const handle = raw === undefined ? undefined : rawHandlers[raw.prefix]?.websocket;
       if (raw === undefined || handle === undefined) return refuse("404 Not Found");
       const claims = await verified(request.headers["bb-caller"], `raw:${raw.prefix}`);
-      if (claims === undefined) return refuse("401 Unauthorized");
+      const caller = claims === undefined ? undefined : callerOf(claims);
+      if (caller?.id === undefined) return refuse("401 Unauthorized");
       sockets.handleUpgrade(request, socket, head, (ws) =>
-        accepted(ws, (ws) => handle(ws, callerOf(claims), raw.rest)),
+        accepted(ws, (ws) => handle(ws, caller, raw.rest)),
       );
     } catch (failure) {
       console.error(failure);

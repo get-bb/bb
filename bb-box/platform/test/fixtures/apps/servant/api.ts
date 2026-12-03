@@ -1,0 +1,55 @@
+/**
+ * The servant fixture's API: an app other backends call (as Machines is for Do Code), for the
+ * tests of one backend calling another (backend-calls.test.ts). `use` is held by apps calling
+ * as themselves too; `people` and `admin` are not.
+ */
+import { defineApi, mutation, query, s, topic } from "@bb-box/app-kit";
+
+const seen = s.object({
+  id: s.optional(s.string()),
+  name: s.optional(s.string()),
+  role: s.optional(s.string()),
+  app: s.string(),
+  via: s.string(),
+});
+
+export const servantApi = defineApi({
+  name: "test.bb.servant",
+  permissions: {
+    use: { title: "Use the servant", grantedTo: "member", apps: true },
+    people: { title: "Talk to the servant", grantedTo: "member" },
+    admin: { title: "Run the servant", grantedTo: "owner" },
+  },
+  operations: {
+    whoami: query({ permission: "use", input: s.object({}), output: seen }),
+    wait: mutation({
+      permission: "use",
+      input: s.object({ ms: s.integer() }),
+      output: s.object({}),
+    }),
+    poke: mutation({
+      permission: "use",
+      input: s.object({ key: s.string() }),
+      output: s.object({}),
+    }),
+    exit: mutation({ permission: "use", input: s.object({}), output: s.object({}) }),
+    people: query({ permission: "people", input: s.object({}), output: seen }),
+    admin: mutation({ permission: "admin", input: s.object({}), output: seen }),
+    secret: query({
+      permission: "use",
+      visibility: "private",
+      input: s.object({}),
+      output: s.object({}),
+    }),
+  },
+  topics: {
+    // Keyed `<app>.<anything>`: the servant says yes only to that app, calling as itself.
+    jobs: topic({
+      permission: "use",
+      keyed: true,
+      keys: "ask",
+      events: { poked: s.object({ n: s.integer() }) },
+    }),
+    news: topic({ permission: "people", keyed: false, events: { said: s.object({}) } }),
+  },
+});

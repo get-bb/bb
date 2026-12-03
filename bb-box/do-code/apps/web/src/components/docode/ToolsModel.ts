@@ -42,7 +42,8 @@ export interface ListedTool {
   /** The subject a rule is set for to govern this tool, such as `tool:bash`. */
   readonly ability: string;
   readonly abilities: ReadonlyArray<string>;
-  readonly workspaceRule: ToolRule;
+  /** The workspace's rule: the server's, for everyone here. */
+  readonly serverRule: ToolRule;
   readonly personalRule: ToolRule | null;
   readonly effective: ToolRule;
   readonly locked: boolean;
@@ -173,7 +174,7 @@ export function toolSections(
         kind: "tool" as const,
         name: tool.name,
         description: describe(tool),
-        workspaceRule: tool.workspaceRule,
+        workspaceRule: tool.serverRule,
         personalRule: tool.personalRule,
         locked: tool.locked,
         subjectRule: workspace.rules[tool.ability] ?? "allow",
@@ -215,7 +216,7 @@ export function toolSections(
   if (options.machines && machines.length > 0) {
     sections.push({
       key: "machines",
-      title: "This workspace's machines",
+      title: "The workspace's machines",
       origin: null,
       rows: machines.map(subjectRow),
     });
@@ -251,22 +252,22 @@ const rulesOf = (row: ToolRow, shown: ToolRule): ReadonlyArray<ToolRule> =>
     ? TOOL_RULES.filter((rule) => rule !== "off")
     : TOOL_RULES;
 
-/** The workspace page: every rule for the row's subject, for an admin; a member reads. */
-export function workspaceChoices(row: ToolRow, adminOnlyReason: string | null): RuleChoices {
+/** The workspace page: every rule for the row's subject, for the owner; a member reads. */
+export function workspaceChoices(row: ToolRow, ownerOnlyReason: string | null): RuleChoices {
   return {
     value: row.subjectRule,
     choices: rulesOf(row, row.subjectRule).map((rule) => ({
       rule,
       label: rule === row.default ? `${RULE_LABELS[rule]} (default)` : RULE_LABELS[rule],
-      disabled: adminOnlyReason !== null,
+      disabled: ownerOnlyReason !== null,
     })),
-    closed: adminOnlyReason,
+    closed: ownerOnlyReason,
     limited: null,
   };
 }
 
 export const LOCKED_REASON =
-  "An admin locked this for the workspace, so your own rule is not used here.";
+  "The owner locked this for the workspace, so your own rule is not used here.";
 
 /**
  * The personal page: the workspace is the ceiling. A choice looser than the workspace's rule
@@ -315,7 +316,7 @@ export function workspaceSummary(row: ToolRow): string {
   const set =
     row.subjectRule === row.default
       ? `No rule is set, so the default holds: ${RULE_LABELS[row.default]}.`
-      : `Set for this workspace. The default is ${RULE_LABELS[row.default]}.`;
+      : `Set for the workspace. The default is ${RULE_LABELS[row.default]}.`;
   return row.subjectLocked ? `${set} Locked: people's own rules are not used.` : set;
 }
 

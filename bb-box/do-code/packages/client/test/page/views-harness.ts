@@ -37,15 +37,13 @@ export function openThread(threadId: string, gateway: Gateway = {}) {
       const body =
         own !== undefined
           ? own
-          : op === "workspaces.list"
-            ? { workspaces: [] }
-            : op === "threads.list"
-              ? { threads: input.archived === true ? [] : [summary] }
-              : op === "threads.get"
-                ? summary
-                : op === "threads.state"
-                  ? gateway.state
-                  : { ok: true };
+          : op === "threads.list"
+            ? { threads: input.archived === true ? [] : [summary] }
+            : op === "threads.get"
+              ? summary
+              : op === "threads.state"
+                ? gateway.state
+                : { ok: true };
       if (body === undefined) throw new CallError(op, 404, "No such thread", "NotFound");
       return body;
     },
@@ -77,7 +75,7 @@ export function openThread(threadId: string, gateway: Gateway = {}) {
   const backend = createPersonHubs({
     pollMs: 60_000,
     lingerMs: 0,
-    followWorkspace: async () => () => {},
+    followMember: async () => () => {},
     threadEvents,
     ...gateway.options,
   });

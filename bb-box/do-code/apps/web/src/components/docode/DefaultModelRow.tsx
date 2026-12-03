@@ -8,7 +8,7 @@ import { Selector, type SelectorOptionType } from "@astryxdesign/core/Selector";
 
 import { api, errorMessage, useApiQuery } from "./api";
 import { SettingsRow } from "./DoCodeSettingsPage";
-import type { CurrentUser } from "./workspaces";
+import type { CurrentUser } from "./me";
 import { refreshAppSettings } from "../../state/appSettings";
 
 /** A model as `models.list` offers it; see `ModelOption` in the protocol. */

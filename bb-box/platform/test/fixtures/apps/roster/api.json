@@ -68,6 +68,29 @@
       },
       "errors": []
     },
+    "joins": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "after": {
+            "type": "string"
+          },
+          "stop": {
+            "type": "boolean"
+          }
+        },
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": []
+    },
     "seen": {
       "kind": "query",
       "visibility": "public",
@@ -88,9 +111,18 @@
           },
           "cursor": {
             "type": "string"
+          },
+          "joined": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "joinedCursor": {
+            "type": "string"
           }
         },
-        "required": ["removed", "cursor"]
+        "required": ["removed", "cursor", "joined", "joinedCursor"]
       },
       "errors": []
     }

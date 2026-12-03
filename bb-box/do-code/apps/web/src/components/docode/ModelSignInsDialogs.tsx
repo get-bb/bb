@@ -19,10 +19,9 @@ import { TaskDialog } from "./settingsDialog";
 export type ModelSignInScope = "personal" | "workspace";
 export type ModelSignInKind = "subscription" | "key";
 
-/** Whose sign-ins: the caller's own, or one workspace's. Sent with every operation. */
+/** Whose sign-ins: the caller's own, or the workspace's. Sent with every operation. */
 export interface ModelSignInHolder {
   readonly scope: ModelSignInScope;
-  readonly workspaceId?: string;
 }
 
 export interface ModelSignIn {
@@ -93,10 +92,10 @@ export interface ModelSignInStep {
 }
 
 /** Who a sign-in's usage is billed to and whose threads use it, in one sentence. */
-export function usageSentence(scope: ModelSignInScope, workspaceName: string): string {
+export function usageSentence(scope: ModelSignInScope): string {
   return scope === "personal"
     ? "Threads you start use it, and what they use is billed to this subscription or key."
-    : `Threads of every member of ${workspaceName} use it, and what they use is billed to this subscription or key.`;
+    : "Threads of every member of the workspace use it, and what they use is billed to this subscription or key.";
 }
 
 function DialogError({ children }: { readonly children: string | null }) {
@@ -113,14 +112,12 @@ export function ModelKeyDialog({
   provider,
   method,
   holder,
-  workspaceName,
   onClose,
   onDone,
 }: {
   readonly provider: ModelProvider;
   readonly method: ModelProviderMethod;
   readonly holder: ModelSignInHolder;
-  readonly workspaceName: string;
   readonly onClose: () => void;
   readonly onDone: (signIn: ModelSignIn) => void;
 }) {
@@ -151,7 +148,7 @@ export function ModelKeyDialog({
         if (!open && !saving) onClose();
       }}
       title={`Use a key for ${provider.name}`}
-      subtitle={`${usageSentence(holder.scope, workspaceName)} The key is stored encrypted and is never shown again.`}
+      subtitle={`${usageSentence(holder.scope)} The key is stored encrypted and is never shown again.`}
       onSubmit={() => {
         if (key.trim().length > 0 && !saving) void save();
       }}
@@ -207,14 +204,12 @@ export function ModelSignInFlowDialog({
   provider,
   method,
   holder,
-  workspaceName,
   onClose,
   onDone,
 }: {
   readonly provider: ModelProvider;
   readonly method: ModelProviderMethod;
   readonly holder: ModelSignInHolder;
-  readonly workspaceName: string;
   readonly onClose: () => void;
   readonly onDone: (signIn: ModelSignIn | undefined) => void;
 }) {
@@ -349,7 +344,7 @@ export function ModelSignInFlowDialog({
       }}
       data-docode-sign-in-flow={step?.status ?? "starting"}
       title={`Sign in to ${provider.name}`}
-      subtitle={`${method.label}. ${usageSentence(holder.scope, workspaceName)}`}
+      subtitle={`${method.label}. ${usageSentence(holder.scope)}`}
       footer={
         <>
           <Button variant="ghost" label={failed ? "Close" : "Cancel"} onClick={onClose} />

@@ -76,7 +76,6 @@ function world() {
         );
       }
       const input = JSON.parse(String(init?.body ?? "{}")) as { archived?: boolean };
-      if (op === "workspaces.list") return Response.json({ workspaces: [] });
       if (op === "threads.list")
         return Response.json({ threads: input.archived === true ? [] : [summary] });
       if (op === "threads.get") return Response.json(summary);

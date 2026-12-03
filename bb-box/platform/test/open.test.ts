@@ -10,12 +10,8 @@ import { connect } from "node:net";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import WebSocket from "ws";
-import {
-  maxOpenPerAddress,
-  openBurst,
-  openRefillPerSecond,
-  openSandbox,
-} from "../src/live/front.ts";
+import { openBurst, openRefillPerSecond, openSandbox } from "../src/live/front.ts";
+import { defaultOpenPerAddress } from "../src/settings.ts";
 import { signJwt } from "../src/jwt.ts";
 import {
   appsDir,
@@ -175,6 +171,196 @@ test("a body over 1 MB is refused, whether it says so or not", async () => {
   expect((await fine.json()).bytes).toBe(900 * 1024);
 });
 
+test("an open route the manifest gives a larger body takes it, up to what it says", async () => {
+  const uploads = `${links["openUrl"]}/uploads`;
+  const body = Buffer.alloc(20 * 1024 * 1024, 7);
+  const sent = await fetch(uploads, {
+    method: "POST",
+    headers: { "x-forwarded-for": "198.51.100.60" },
+    body,
+  });
+  expect(sent.status).toBe(200);
+  expect(await sent.json()).toEqual({ bytes: body.length });
+  // Over what it says: refused when it says so, cut when it does not.
+  const said = await fetch(uploads, {
+    method: "POST",
+    headers: { "x-forwarded-for": "198.51.100.60" },
+    body: Buffer.alloc(25 * 1024 * 1024 + 1),
+  });
+  expect(said.status).toBe(400);
+  expect((await said.json()).error).toMatchObject({
+    name: "InvalidInput",
+    message: "The body of a request to this open route may be at most 25 MB.",
+  });
+  const chunked = await new Promise<string>((resolve) => {
+    const request = httpRequest(
+      uploads,
+      { method: "POST", headers: { "x-forwarded-for": "198.51.100.60" } },
+      (response) => {
+        response.resume();
+        response.on("end", () => resolve(`answered ${response.statusCode}`));
+        response.on("error", () => resolve("cut"));
+      },
+    );
+    request.on("error", () => resolve("cut"));
+    for (let i = 0; i < 26; i++) request.write(Buffer.alloc(1024 * 1024));
+    request.end();
+  });
+  expect(chunked).toBe("cut");
+  // Another route of the same app keeps the 1 MB.
+  expect(
+    (await fetch(links["echo"]!, { method: "POST", body: Buffer.alloc(1024 * 1024 + 1) })).status,
+  ).toBe(400);
+});
+
+test("a large body reaches the backend as it comes, not once it is all here, and holds its place meanwhile", async () => {
+  const few = await startPlatform({
+    apps: appsDir(fixture("apps", "door")),
+    env: { BB_BOX_OPEN_PER_ADDRESS: "2" },
+  });
+  try {
+    await few.waitFor(/\[door\] ready on/);
+    const url = `${few.url}/open/door/uploads/first`;
+    /** Sends 3 MB of a declared 10 MB and stops, holding the request open. */
+    const begin = () =>
+      new Promise<{ status: number; said: string; close: () => void }>((resolve, reject) => {
+        const request = httpRequest(url, {
+          method: "POST",
+          headers: { "content-length": String(10 * 1024 * 1024) },
+        });
+        request.on("response", (response) => {
+          response.setEncoding("utf8");
+          response.once("data", (said: string) =>
+            resolve({ status: response.statusCode!, said, close: () => request.destroy() }),
+          );
+        });
+        request.on("error", reject);
+        request.write(Buffer.alloc(3 * 1024 * 1024));
+      });
+    // The backend has the first 2 MB, and says so, with the rest not sent: nothing waited for
+    // the whole body.
+    const first = await begin();
+    expect(first.status).toBe(200);
+    expect(first.said).toMatch(/^first \d+\n$/);
+    const second = await begin();
+    expect(second.said).toMatch(/^first /);
+    // Two uploads still coming hold both places this address has: a preflight counts as any
+    // request, and its refusal is readable.
+    const third = await fetch(url, { method: "POST", body: "x" });
+    expect(third.status).toBe(429);
+    const preflight = await fetch(url, {
+      method: "OPTIONS",
+      headers: { origin: "null", "access-control-request-method": "POST" },
+    });
+    expect(preflight.status).toBe(429);
+    expect(preflight.headers.get("access-control-allow-origin")).toBe("*");
+    expect(preflight.headers.get("retry-after")).toBe("1");
+    first.close();
+    second.close();
+  } finally {
+    await few.stop();
+  }
+});
+
+test.concurrent("a large body may take longer than 30 s, as long as it keeps coming", async () => {
+  const answer = await new Promise<{ status: number; body: string }>((resolve, reject) => {
+    const request = httpRequest(`${links["openUrl"]}/uploads`, {
+      method: "POST",
+      headers: { "x-forwarded-for": "198.51.100.61", "content-length": String(8 * 1024) },
+    });
+    request.on("response", (response) => {
+      let body = "";
+      response.on("data", (chunk) => (body += chunk));
+      response.on("end", () => resolve({ status: response.statusCode!, body }));
+    });
+    request.on("error", reject);
+    // 1 KB every 5 s: 35 s in all, past the 30 s a body has on any other route.
+    let sent = 0;
+    const more = setInterval(() => {
+      request.write(Buffer.alloc(1024));
+      if (++sent === 8) {
+        clearInterval(more);
+        request.end();
+      }
+    }, 5000);
+  });
+  expect(answer).toEqual({ status: 200, body: JSON.stringify({ bytes: 8 * 1024 }) });
+}, 60_000);
+
+test.concurrent("a large body that stops coming is cut off after 30 s without a byte", async () => {
+  const status = await new Promise<{ code: number; cors: unknown }>((resolve, reject) => {
+    const request = httpRequest(`${links["openUrl"]}/uploads`, {
+      method: "POST",
+      headers: { "x-forwarded-for": "198.51.100.62", "content-length": String(8 * 1024) },
+    });
+    request.on("response", (response) => {
+      response.resume();
+      resolve({
+        code: response.statusCode!,
+        cors: response.headers["access-control-allow-origin"],
+      });
+    });
+    request.on("error", reject);
+    request.write(Buffer.alloc(1024));
+  });
+  expect(status).toEqual({ code: 408, cors: "*" });
+}, 60_000);
+
+test("a route that says crossOrigin is read from any origin, never with credentials, and only on the platform's word", async () => {
+  const uploads = `${links["openUrl"]}/uploads`;
+  const exposed = "Content-Length, Content-Range, Content-Disposition, Retry-After";
+  // The backend's answer: readable, the backend's own Access-Control-* gone.
+  const file = await fetch(`${uploads}/file`, { headers: { origin: "null" } });
+  expect(file.status).toBe(200);
+  expect(await file.text()).toBe("the file's bytes");
+  expect(file.headers.get("access-control-allow-origin")).toBe("*");
+  expect(file.headers.get("access-control-expose-headers")).toBe(exposed);
+  expect(file.headers.get("access-control-allow-credentials")).toBeNull();
+  expect(file.headers.get("content-disposition")).toBe('attachment; filename="notes.txt"');
+  expect(file.headers.get("content-security-policy")).toBe(openSandbox);
+  // A preflight is the platform's: the backend would have said "backend".
+  const preflight = await fetch(uploads, {
+    method: "OPTIONS",
+    headers: {
+      origin: "null",
+      "access-control-request-method": "POST",
+      "access-control-request-headers": "content-type",
+    },
+  });
+  expect(preflight.status).toBe(204);
+  expect(await preflight.text()).toBe("");
+  expect(Object.fromEntries(preflight.headers)).toMatchObject({
+    "access-control-allow-origin": "*",
+    "access-control-allow-methods": "GET, HEAD, POST, PUT, PATCH, DELETE",
+    "access-control-allow-headers": "Content-Type, Range",
+    "access-control-max-age": "7200",
+  });
+  expect(preflight.headers.get("access-control-allow-credentials")).toBeNull();
+  // The platform's own refusals are readable too.
+  const tooLarge = await fetch(uploads, {
+    method: "POST",
+    headers: { origin: "null" },
+    body: Buffer.alloc(25 * 1024 * 1024 + 1),
+  });
+  expect(tooLarge.status).toBe(400);
+  expect(tooLarge.headers.get("access-control-allow-origin")).toBe("*");
+  expect(tooLarge.headers.get("access-control-allow-credentials")).toBeNull();
+  // A route that does not say so is as it was: its preflight is the backend's, nothing is
+  // readable, the platform's refusals included.
+  const elsewhere = await fetch(links["echo"]!, {
+    method: "OPTIONS",
+    headers: { origin: "null", "access-control-request-method": "POST" },
+  });
+  expect(elsewhere.headers.get("access-control-allow-origin")).toBeNull();
+  const refused = await fetch(links["echo"]!, {
+    method: "POST",
+    headers: { origin: "null" },
+    body: Buffer.alloc(1024 * 1024 + 1),
+  });
+  expect(refused.status).toBe(400);
+  expect(refused.headers.get("access-control-allow-origin")).toBeNull();
+});
+
 test("a remote address has a burst of requests, then waits; another address does not", async () => {
   // The burst refills as time passes (limits.test.ts runs that on a clock of its own): here what
   // is let through is bounded by how long the requests took, however long that was.
@@ -272,7 +458,7 @@ test("a remote address may hold 50 open at once", async () => {
   expect(refusal["retry-after"]).toBe("1");
   expect(refusal["content-security-policy"]).toBe(openSandbox);
   expect(refusal["x-content-type-options"]).toBe("nosniff");
-  expect(maxOpenPerAddress).toBe(50);
+  expect(defaultOpenPerAddress).toBe(50);
   sockets[0]!.close();
   // Its place comes back once the platform has seen it close.
   let again: WebSocket | undefined;
@@ -312,8 +498,8 @@ test("a refused upgrade gives its place back, though the caller never closes its
       );
     });
   try {
-    const statuses = await Promise.all(Array.from({ length: maxOpenPerAddress }, refusedOnce));
-    expect(statuses).toEqual(Array(maxOpenPerAddress).fill("401"));
+    const statuses = await Promise.all(Array.from({ length: defaultOpenPerAddress }, refusedOnce));
+    expect(statuses).toEqual(Array(defaultOpenPerAddress).fill("401"));
     // Each refused socket is closed by the platform, so the address has its places back.
     let accepted: WebSocket | undefined;
     await waitUntil(async () => {
@@ -476,12 +662,12 @@ test("without BB_BOX_TRUST_PROXY, X-Forwarded-For chooses nothing: the connectio
     await direct.waitFor(/\[door\] ready/);
     // Each says it comes from somewhere else, and is held open by the app.
     const held = await Promise.all(
-      Array.from({ length: maxOpenPerAddress }, (_, i) =>
+      Array.from({ length: defaultOpenPerAddress }, (_, i) =>
         holdOpen(`${direct.url}/open/door/computers/hold`, `203.0.113.${i}`),
       ),
     );
     try {
-      expect(held.map(({ status }) => status)).toEqual(Array(maxOpenPerAddress).fill(200));
+      expect(held.map(({ status }) => status)).toEqual(Array(defaultOpenPerAddress).fill(200));
       // Every request came from this machine, whatever it said: one allowance for all of them.
       const more = await holdOpen(`${direct.url}/open/door/computers/hold`, "203.0.113.99");
       more.close();
@@ -491,6 +677,32 @@ test("without BB_BOX_TRUST_PROXY, X-Forwarded-For chooses nothing: the connectio
     }
   } finally {
     await direct.stop();
+  }
+});
+
+test("BB_BOX_OPEN_PER_ADDRESS sets how many one address may hold open, loopback included", async () => {
+  const few = await startPlatform({
+    apps: appsDir(fixture("apps", "door")),
+    env: { BB_BOX_OPEN_PER_ADDRESS: "3" },
+  });
+  try {
+    await few.waitFor(/\[door\] ready/);
+    // From this machine, with no proxy setting: every caller is loopback, and counts as one.
+    const held = await Promise.all(
+      Array.from({ length: 3 }, (_, i) =>
+        holdOpen(`${few.url}/open/door/computers/hold`, `203.0.113.${i}`),
+      ),
+    );
+    try {
+      expect(held.map(({ status }) => status)).toEqual([200, 200, 200]);
+      const more = await holdOpen(`${few.url}/open/door/computers/hold`, "203.0.113.99");
+      more.close();
+      expect(more.status).toBe(429);
+    } finally {
+      for (const one of held) one.close();
+    }
+  } finally {
+    await few.stop();
   }
 });
 

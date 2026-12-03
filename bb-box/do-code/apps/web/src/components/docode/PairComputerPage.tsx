@@ -5,7 +5,6 @@
  */
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Selector } from "@astryxdesign/core/Selector";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
@@ -16,7 +15,6 @@ import { DO_CODE_APP_NAME } from "../../doCode";
 import { StandalonePage, StandalonePageHeader } from "~/components/common/StandalonePage";
 import { errorMessage, useApiQuery } from "./api";
 import { machinesApi, platformLabel, type Machine, type Pairing } from "./MachinesModel";
-import { useDoCodeWorkspaces, workspaceLabel } from "./workspaces";
 
 /** The code of `/pair?code=…`, or `null` when the link has none. */
 export function pairingCodeOf(search: unknown): string | null {
@@ -49,7 +47,7 @@ export function PairComputerPage({ code }: { readonly code: string }) {
           <Heading title={`${paired.name} is connected`}>
             Your threads can work on it while the program on it is running.
             {paired.readOnly ? " It is read-only: they can read files but not change them." : ""} To
-            rename it, share it with a team or remove it, go to Computers.
+            rename it, share it or remove it, go to Computers.
           </Heading>
           <div className="mt-6 flex flex-wrap items-center gap-2">
             <ComputersLink>Go to Computers</ComputersLink>
@@ -118,19 +116,15 @@ function ConfirmPairing({
   readonly pairing: Pairing;
   readonly onPaired: (machine: Machine) => void;
 }) {
-  const state = useDoCodeWorkspaces();
-  const [chosenId, setChosenId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const chosen =
-    state.workspaces.find((workspace) => workspace.id === chosenId) ?? state.personal ?? null;
 
   const confirm = async () => {
-    if (chosen === null || busy) return;
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
-      onPaired(await machinesApi.pair(pairing.code, { workspaceId: chosen.id }));
+      onPaired(await machinesApi.pair(pairing.code));
     } catch (cause) {
       setError(errorMessage(cause));
       setBusy(false);
@@ -169,25 +163,9 @@ function ConfirmPairing({
             </div>
           ))}
         </dl>
-        <div className="mt-5">
-          <Selector
-            presentation="adaptive"
-            label="Workspace"
-            description="Only threads you start use the computer, in any workspace. Paired into a team, it can later be shared with that team under Computers."
-            width="100%"
-            placeholder="Loading"
-            isDisabled={busy || chosen === null}
-            options={state.workspaces.map((workspace) => ({
-              value: workspace.id,
-              label: workspaceLabel(workspace),
-            }))}
-            value={chosen?.id ?? ""}
-            onChange={setChosenId}
-          />
-        </div>
-        {state.error !== null ? (
-          <Banner className="mt-4" status="error" role="alert" title={state.error} />
-        ) : null}
+        <p className="mt-5 text-muted-foreground text-sm">
+          Only threads you start use it, until you share it under Computers.
+        </p>
         {error !== null ? (
           <Banner className="mt-4" status="error" role="alert" title={error} />
         ) : null}
@@ -195,7 +173,6 @@ function ConfirmPairing({
           <Button
             label="Confirm"
             variant="primary"
-            isDisabled={chosen === null}
             isLoading={busy}
             onClick={() => void confirm()}
           />

@@ -3,12 +3,9 @@
  * with npm in an empty folder outside the repository (so nothing resolves from the workspace),
  * and runs against that install, started with its one command:
  *
- * 1. package/test: the command's own refusals, and stopping and starting again; and Do Code:
- *    on the rail beside Agents, its page loaded in its frame (Chromium), and a thread on the
- *    echo model answered through the platform.
- * 2. The Agents UI's browser test of the two-person scenario of docs/slice-1.md, in Chromium,
- *    Firefox and WebKit (only that test: the others use apps the package does not hold), with
- *    Do Code running beside.
+ * package/test: the command's own refusals, and stopping and starting again; and the two-person
+ * scenario on Do Code, the app the package holds, in Chromium, Firefox and WebKit
+ * (scenario.test.ts), which must have run and passed once in each, by name.
  *
  * Ports: thirty, from 60 above `BB_BOX_TEST_PORT` (so 20960 to 20989 by default), just past
  * the sixty `pnpm check` takes from the same variable.
@@ -22,8 +19,8 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
 const { name } = JSON.parse(readFileSync(join(here, "package.json"), "utf8"));
-/** The Agents UI test that is the scenario. */
-const scenario = "invite, see a thread appear and stream live";
+/** The scenario's test (scenario.test.ts), by its name. */
+const scenario = "Ada invites Bea; a thread in Do Code reaches each of them live";
 const started = Date.now();
 const seconds = (from: number) => `${((Date.now() - from) / 1000).toFixed(1)} s`;
 
@@ -62,28 +59,18 @@ try {
     console.log(`${cwd.slice(root.length + 1)}: ${seconds(from)}`);
     if (result.status !== 0) failed = true;
   };
-  vitest(here, []);
   // The scenario must have run and passed once in each of the three engines, by name, not been
   // filtered away (by a renamed test, say).
   const report = join(work, "scenario.json");
-  vitest(join(root, "apps/agents-ui"), [
-    "test/browser.test.ts",
-    "-t",
-    scenario,
-    "--reporter=default",
-    "--reporter=json",
-    `--outputFile.json=${report}`,
-  ]);
+  vitest(here, ["--reporter=default", "--reporter=json", `--outputFile.json=${report}`]);
   const results: Array<{ fullName: string; status: string }> = JSON.parse(
     readFileSync(report, "utf8"),
   ).testResults.flatMap((file: { assertionResults: unknown[] }) => file.assertionResults);
   const passed = results.filter((test) => test.status === "passed").map((test) => test.fullName);
   const engines = ["chromium", "firefox", "webkit"];
-  const passedIn = engines.filter(
-    (engine) => passed.filter((name) => name.startsWith(`${engine} `)).length === 1,
-  );
+  const passedIn = engines.filter((engine) => passed.includes(`${engine} ${scenario}`));
   console.log(`the scenario passed in: ${passedIn.join(", ") || "none"}`);
-  if (passedIn.length !== engines.length || passed.length !== engines.length) {
+  if (passedIn.length !== engines.length) {
     console.log(
       `the scenario did not pass in: ${engines.filter((e) => !passedIn.includes(e)).join(", ")}`,
     );

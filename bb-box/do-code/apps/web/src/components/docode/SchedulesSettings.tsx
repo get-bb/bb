@@ -1,5 +1,5 @@
 /**
- * Do Code's own: the tasks a workspace's agents run later or repeatedly (`plugins/schedules`).
+ * Do Code's own: the tasks the workspace's agents run later or repeatedly (`plugins/schedules`).
  * An agent makes one with its `schedule` tool; here they are listed, paused, run and deleted.
  * The list is the server's: a schedule is shown to those who may read the thread that asked.
  */
@@ -18,7 +18,6 @@ import {
   SettingsSection,
 } from "./DoCodeSettingsPage";
 import { ConfirmDialog } from "./PluginsConfirmDialog";
-import type { DoCodeWorkspaces } from "./workspaces";
 
 /** `ScheduleSummary` in `plugins/schedules/contract.ts`: what this page reads of it. */
 interface Schedule {
@@ -63,16 +62,14 @@ export function scheduleLine(schedule: Schedule): string {
 export function SchedulesSettings() {
   return (
     <DoCodeSettingsPage scope="workspace">
-      {(state) => <SchedulesPage state={state} key={state.workspace?.id} />}
+      <SchedulesPage />
     </DoCodeSettingsPage>
   );
 }
 
-function SchedulesPage({ state }: { readonly state: DoCodeWorkspaces }) {
-  const { workspace } = state;
-  const workspaceId = workspace?.id ?? "";
-  const list = useApiQuery(workspace === null ? null : `schedules:${workspace.id}`, (signal) =>
-    api.get<{ schedules: Schedule[] }>("/schedules", { query: { workspaceId }, signal }),
+function SchedulesPage() {
+  const list = useApiQuery("schedules", (signal) =>
+    api.get<{ schedules: Schedule[] }>("/schedules", { signal }),
   );
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -93,8 +90,8 @@ function SchedulesPage({ state }: { readonly state: DoCodeWorkspaces }) {
   return (
     <>
       <SettingsNote>
-        Tasks this workspace's agents run later or repeatedly. Ask an agent to schedule something
-        and it appears here; each run reports into the thread that asked.
+        Tasks the workspace's agents run later or repeatedly. Ask an agent to schedule something and
+        it appears here; each run reports into the thread that asked.
       </SettingsNote>
       <SettingsSection title="Schedules">
         {schedules === undefined ? (
@@ -123,7 +120,7 @@ function SchedulesPage({ state }: { readonly state: DoCodeWorkspaces }) {
                       isDisabled={busy !== null}
                       onChange={(checked) =>
                         void act(schedule.id, () =>
-                          api.patch(path(schedule.id), { workspaceId, enabled: checked }),
+                          api.patch(path(schedule.id), { enabled: checked }),
                         )
                       }
                     />
@@ -137,9 +134,7 @@ function SchedulesPage({ state }: { readonly state: DoCodeWorkspaces }) {
                           label: schedule.running ? "Running" : "Run now",
                           isDisabled: schedule.running,
                           onClick: () =>
-                            void act(schedule.id, () =>
-                              api.post(`${path(schedule.id)}/run`, { workspaceId }),
-                            ),
+                            void act(schedule.id, () => api.post(`${path(schedule.id)}/run`, {})),
                         },
                         { type: "divider" },
                         {
@@ -164,7 +159,7 @@ function SchedulesPage({ state }: { readonly state: DoCodeWorkspaces }) {
         action="Delete"
         onConfirm={async () => {
           if (deleting === null) return;
-          await api.delete(path(deleting.id), { query: { workspaceId } });
+          await api.delete(path(deleting.id));
           await list.reload();
         }}
         onClose={() => setDeleting(null)}

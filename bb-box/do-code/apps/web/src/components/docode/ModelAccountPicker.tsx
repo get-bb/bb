@@ -1,7 +1,7 @@
 /**
  * do-code: which account a thread's model runs on, beside the model picker. Drawn only where
  * there is a choice: the thread's owner has more than one account with the model's provider,
- * their own and their workspace's together (`plugins/model-access`, the `accounts` op).
+ * their own and the workspace's together (`plugins/model-access`, the `accounts` op).
  *
  * In a thread the choice is the thread's, and its next request to the model is made with it,
  * mid-run included; a sub-thread follows its parent's choice unless it has one of its own. On a
@@ -23,7 +23,6 @@ import { ChoiceMenu } from "~/components/common/ChoiceMenu";
 import { toastManager } from "~/toasts";
 
 import { api, errorMessage, useApiQuery } from "./api";
-import { thisPage } from "../../page";
 
 type Scope = "personal" | "workspace";
 type AccountRef = { readonly scope: Scope; readonly accountId: string };
@@ -118,11 +117,8 @@ export function ModelAccountPicker({
   readonly size?: ComposerControlSize;
 }) {
   const provider = providerOfModel(model);
-  // A new thread starts in the workspace the page was opened in: its accounts count beside the
-  // person's own.
-  const workspaceId = draftThreadId === null ? null : thisPage().workspace.id;
-  const where =
-    threadId !== null ? `thread:${threadId}` : workspaceId !== null ? `new:${workspaceId}` : null;
+  // A thread's accounts; for a new thread's draft, the person's for their new threads.
+  const where = threadId !== null ? `thread:${threadId}` : draftThreadId !== null ? "new" : null;
   // do-code: asked only where the backend serves it, for a provider one signs in to.
   const served =
     servesDoor("GET", "/model-access/accounts") && servesDoor("GET", "/model-access/providers");
@@ -131,10 +127,7 @@ export function ModelAccountPicker({
     !signsIn || where === null ? null : `model-accounts:${provider}:${where}`,
     (signal) =>
       api.get("/model-access/accounts", {
-        query: {
-          provider,
-          ...(threadId !== null ? { threadId } : { workspaceId }),
-        },
+        query: { provider, ...(threadId !== null ? { threadId } : {}) },
         signal,
       }),
     // A draft that becomes its thread reads the thread's accounts: the person's stay drawn
@@ -169,7 +162,7 @@ export function ModelAccountPicker({
     try {
       await api.put("/model-access/accounts", {
         provider: data.provider,
-        ...(threadId !== null ? { threadId } : { workspaceId }),
+        ...(threadId !== null ? { threadId } : {}),
         account: account === null ? null : { scope: account.scope, accountId: account.accountId },
       });
       await query.reload();

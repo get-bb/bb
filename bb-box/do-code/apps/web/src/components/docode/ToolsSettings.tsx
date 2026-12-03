@@ -2,11 +2,11 @@
  * Do Code's own: the two Tools pages. Every tool the agent has, grouped by where it comes
  * from, each with Off, Allow, Ask first or Never (the approvals plugin's rules).
  *
- * - "Workspace → Tools" sets the workspace's rules, and an admin may lock a row so that
+ * - "Workspace → Tools" sets the workspace's rules, and the owner may lock a row so that
  *   people's own rules are not used for it. A member reads.
- * - "You → Tools" sets a person's own rules for the threads they own, beside the rules of one
- *   of their workspaces. The workspace is the ceiling: a person can make a tool ask, or
- *   switch it off, and cannot loosen what the workspace set.
+ * - "You → Tools" sets a person's own rules for the threads they own, beside the workspace's.
+ *   The workspace is the ceiling: a person can make a tool ask, or switch it off, and cannot
+ *   loosen what the workspace set.
  *
  * What a row offers and why is worked out in `ToolsModel.ts`.
  */
@@ -40,7 +40,7 @@ import {
   type ToolRule,
   type ToolsList,
 } from "./ToolsModel";
-import { type DoCodeWorkspaces } from "./workspaces";
+import { type DoCodeMe } from "./me";
 
 type Scope = "workspace" | "personal";
 
@@ -56,7 +56,7 @@ const isRule = (value: unknown): value is ToolRule =>
 export function WorkspaceToolsSettings() {
   return (
     <DoCodeSettingsPage scope="workspace">
-      {(state) => <ToolsPage scope="workspace" state={state} key={state.workspace?.id} />}
+      {(state) => <ToolsPage scope="workspace" state={state} />}
     </DoCodeSettingsPage>
   );
 }
@@ -64,35 +64,23 @@ export function WorkspaceToolsSettings() {
 export function ToolsSettings() {
   return (
     <DoCodeSettingsPage>
-      {(state) => (
-        <>
-          <ToolsPage scope="personal" state={state} key={state.workspace?.id} />
-        </>
-      )}
+      {(state) => <ToolsPage scope="personal" state={state} />}
     </DoCodeSettingsPage>
   );
 }
 
-function ToolsPage({ scope, state }: { readonly scope: Scope; readonly state: DoCodeWorkspaces }) {
-  const { workspace, personal, isAdmin, adminOnlyReason } = state;
-  const workspaceId = workspace?.id;
-  const answer = useApiQuery<ToolsAnswer>(
-    workspaceId === undefined ? null : `tools:${scope}:${workspaceId}`,
-    async (signal) => {
-      const query = { workspaceId };
-      const [list, rules, own] = await Promise.all([
-        api.get<ToolsList>("/tools", { query, signal }),
-        api.get<RulesState>("/approvals/rules", { query, signal }),
-        scope === "personal"
-          ? api.get<RulesState>("/approvals/rules", {
-              query: { scope: "personal", workspaceId: personal?.id },
-              signal,
-            })
-          : null,
-      ]);
-      return { list, workspace: rules, personal: own };
-    },
-  );
+function ToolsPage({ scope, state }: { readonly scope: Scope; readonly state: DoCodeMe }) {
+  const { isOwner, ownerOnlyReason } = state;
+  const answer = useApiQuery<ToolsAnswer>(`tools:${scope}`, async (signal) => {
+    const [list, rules, own] = await Promise.all([
+      api.get<ToolsList>("/tools", { signal }),
+      api.get<RulesState>("/approvals/rules", { signal }),
+      scope === "personal"
+        ? api.get<RulesState>("/approvals/rules", { query: { scope: "personal" }, signal })
+        : null,
+    ]);
+    return { list, workspace: rules, personal: own };
+  });
   const [saving, setSaving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -103,9 +91,7 @@ function ToolsPage({ scope, state }: { readonly scope: Scope; readonly state: Do
     try {
       await api.put<RulesState>(
         "/approvals/rules",
-        scope === "personal"
-          ? { scope: "personal", workspaceId: personal?.id, ...body }
-          : { workspaceId, ...body },
+        scope === "personal" ? { scope: "personal", ...body } : body,
       );
       await answer.reload();
     } catch (cause) {
@@ -124,7 +110,7 @@ function ToolsPage({ scope, state }: { readonly scope: Scope; readonly state: Do
 
   const row = (item: ToolRow) => {
     const choices: RuleChoices =
-      scope === "workspace" ? workspaceChoices(item, adminOnlyReason) : personalChoices(item);
+      scope === "workspace" ? workspaceChoices(item, ownerOnlyReason) : personalChoices(item);
     const follows = followsSummary(item, scope);
     const shown = (rule: ToolRule) =>
       choices.choices.find((choice) => choice.rule === rule)?.label ?? RULE_LABELS[rule];
@@ -185,7 +171,7 @@ function ToolsPage({ scope, state }: { readonly scope: Scope; readonly state: Do
               />
             </DisabledReason>
             {scope === "workspace" ? (
-              <DisabledReason reason={adminOnlyReason}>
+              <DisabledReason reason={ownerOnlyReason}>
                 <ToggleButton
                   size="sm"
                   label={`Lock ${item.name}`}
@@ -198,7 +184,7 @@ function ToolsPage({ scope, state }: { readonly scope: Scope; readonly state: Do
                     )
                   }
                   isPressed={item.subjectLocked}
-                  isDisabled={!isAdmin || saving !== null}
+                  isDisabled={!isOwner || saving !== null}
                   tooltip={
                     item.subjectLocked
                       ? "Locked: people's own rules are not used. Press to unlock."
@@ -220,19 +206,18 @@ function ToolsPage({ scope, state }: { readonly scope: Scope; readonly state: Do
     <>
       <SettingsNote>
         {scope === "workspace"
-          ? "What the agent may do in this workspace's threads. "
+          ? "What the agent may do in the workspace's threads. "
           : "What the agent may do in the threads you own. "}
         Off: the agent is not offered the tool. Allow: it uses it without asking. Ask first: it asks
         in the thread and waits for an answer. Never: it is refused.{" "}
         {scope === "workspace"
           ? "People can make a tool stricter for themselves under You, Tools, and cannot loosen what is set here; a locked row is used as it is."
-          : "The workspace is the ceiling: you can make a tool stricter than the workspace does, not looser. Your own rules hold in every workspace."}
+          : "The workspace is the ceiling: you can make a tool stricter than the workspace does, not looser."}
       </SettingsNote>
       {value?.list.threadId === null ? (
         <SettingsNote>
-          {scope === "workspace"
-            ? "You have no thread in this workspace yet, so only the built-in tools are listed. Plugins' and connectors' tools are listed once you have one."
-            : "You have no thread in that workspace yet, so only the built-in tools are listed. Plugins' and connectors' tools are listed once you have one."}
+          You have no thread yet, so only the built-in tools are listed. Plugins' and connectors'
+          tools are listed once you have one.
         </SettingsNote>
       ) : null}
       <SettingsError>{error}</SettingsError>

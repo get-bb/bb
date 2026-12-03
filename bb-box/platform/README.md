@@ -47,11 +47,13 @@ exit code 1. The same code, built, is in the npm package
   each minute; a keep-alive every 10 seconds; a connection with more than 512 KB unsent is closed;
   100 subscriptions per connection; 20 event connections and 100 raw connections per sign-in; an
   event at most 64 KB; an operation call's body at most 256 KB (or its own `maxInputBytes`, up to
-  2 MB), any other 64 KB; an open route's body at most 1 MB, 50 open-route requests and WebSockets
+  2 MB), any other 64 KB; an open route's body at most 1 MB (or its own `maxBodyBytes`, up to
+  64 MB, streamed through), 50 open-route requests and WebSockets
   open at once per remote address (an IPv6 address counts as its /64) and 200 in a burst (20 a
   second after), 256 open at once from every address together and 10,000 addresses
   remembered; every body in within 30
-  seconds (an ndjson publish: a line every 30 seconds); input checked in at most 500,000 steps; 10
+  seconds (an ndjson publish: a line every 30 seconds; an open route over 1 MB: a byte every 30
+  seconds, 10 minutes in all); input checked in at most 500,000 steps; 10
   sign-in attempts a minute per address and email.
 - Nothing a request contains may stop the platform: the front door's handlers, and every
   callback they leave, run inside one boundary (`shield` in `src/live/front.ts`) that logs and

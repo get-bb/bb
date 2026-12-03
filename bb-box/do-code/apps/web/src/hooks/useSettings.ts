@@ -10,6 +10,7 @@ import {
 } from "@do-code/shared/types/settings";
 import { safeErrorLogAttributes } from "~/model/errors";
 import { ensureLocalApi } from "~/localApi";
+import { CLIENT_SETTINGS_STORAGE_KEY, readBrowserClientSettings } from "~/clientPersistenceStorage";
 import {
   getThemeDefinition,
   getThemePreviewSidebarArtwork,
@@ -62,6 +63,19 @@ function getClientSettingsSnapshot(): ClientSettings {
 function replaceClientSettingsSnapshot(settings: ClientSettings): void {
   clientSettingsSnapshot = settings;
   emitClientSettingsChange();
+}
+
+// do-code: the settings another tab of the person's kept reach this one (kept.ts says it as a
+// `storage` event), once this one has read its own.
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("storage", (event) => {
+    if (event.key !== CLIENT_SETTINGS_STORAGE_KEY || clientSettingsHydrationStatus !== "ready")
+      return;
+    replaceClientSettingsSnapshot({
+      ...DEFAULT_CLIENT_SETTINGS,
+      ...(readBrowserClientSettings() ?? {}),
+    });
+  });
 }
 
 function setClientSettingsHydrationStatus(nextStatus: ClientSettingsHydrationStatus): void {

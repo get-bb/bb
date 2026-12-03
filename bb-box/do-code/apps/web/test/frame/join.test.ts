@@ -98,6 +98,12 @@ const pressUntil = async (button: Locator, done: Locator) => {
   await done.waitFor();
 };
 const composer = (one: Someone) => app(one).getByRole("textbox").first();
+/** An item of the menu the web app draws for itself (contextMenuFallback.ts), by its words. */
+const menuItem = (one: Someone, label: string) =>
+  app(one)
+    .locator(".menu-surface[data-level] button")
+    .filter({ hasText: new RegExp(`^${label}$`) })
+    .first();
 /**
  * Send what the composer holds. While a reply is written, Enter steers it (Do Code's default)
  * and Ctrl or Cmd with Enter queues the message behind it (`composer.sendAlternate`).
@@ -242,20 +248,32 @@ for (const engine of engines) {
       return one;
     };
     /**
-     * An operation of Do Code's, as Ada, from outside the browser (what the test sets up or
-     * reads back): with the workspace it is in.
+     * An operation of Do Code's, as Ada (or Bea), from outside the browser (what the test sets
+     * up or reads back), at the platform's address for it. Signed in once, and a frame token
+     * asked for once a minute: a test that reads back until something holds asks often.
      */
-    const asAda = async (op: string, input: (workspace: string) => unknown) => {
-      const person = new Person(platform.url);
-      await person.signIn("ada@example.com");
-      const workspace = (await person.call("GET", "/shell/me")).body.workspace.id as string;
-      const token = await person.frameToken("do-code");
-      return frameCall(
-        platform.url,
-        token,
-        `/api/w/${workspace}/app.bb.docode/${op}`,
-        input(workspace),
-      );
+    const asAda = (op: string, input: unknown) => asSomeone("ada@example.com", op, input);
+    const callers = new Map<string, Promise<{ person: Person; workspace: string }>>();
+    const tokens = new Map<string, { value: string; at: number }>();
+    const asSomeone = async (email: string, op: string, input: unknown) => {
+      if (!callers.has(email)) {
+        callers.set(
+          email,
+          (async () => {
+            const person = new Person(platform.url);
+            await person.signIn(email);
+            const me = await person.call("GET", "/shell/me");
+            return { person, workspace: me.body.workspace.id as string };
+          })(),
+        );
+      }
+      const { person, workspace } = await callers.get(email)!;
+      let token = tokens.get(email);
+      if (token === undefined || Date.now() - token.at > 60_000) {
+        token = { value: await person.frameToken("do-code"), at: Date.now() };
+        tokens.set(email, token);
+      }
+      return frameCall(platform.url, token.value, `/api/w/${workspace}/app.bb.docode/${op}`, input);
     };
 
     test("Ada signs up and invites Bea; both open Do Code", async () => {
@@ -271,6 +289,9 @@ for (const engine of engines) {
           OPENROUTER_API_KEY: "",
           DOCODE_ECHO_TOKENS_PER_SECOND: "300",
           DOCODE_ECHO_STALL_WHILE: stallFile,
+          // A small window, for a thread long enough to be compacted (its older messages are
+          // then read a page at a time, as the reader scrolls up to them).
+          DOCODE_ECHO_CONTEXT_WINDOW: "40000",
           HOME: tempDir("home"),
         },
       });
@@ -340,12 +361,13 @@ for (const engine of engines) {
     });
 
     test("Bea writes in Ada's shared thread at once; her message and its reply reach Ada live", async () => {
-      // A shared thread is every member's: no read-only bar, and no Share or collaborators,
-      // which are a private thread's.
+      // A shared thread is every member's: no read-only bar, and no collaborators, which are a
+      // private thread's. Share is its owner's alone, to make it private.
       await composer(bea).waitFor({ timeout: 30_000 });
+      expect(await app(ada).locator("[data-people-share]").count()).toBe(1);
+      expect(await app(bea).locator("[data-people-share]").count()).toBe(0);
       for (const one of [ada, bea]) {
         expect(await app(one).locator("[data-people-read-only]").count()).toBe(0);
-        expect(await app(one).locator("[data-people-share]").count()).toBe(0);
         expect(
           await app(one)
             .getByLabel(/^Can write:/)
@@ -403,18 +425,16 @@ for (const engine of engines) {
     });
 
     test("what is drawn is served here: the thread's menu, a row's menu, the composer", async () => {
-      // The actions of a thread's menu whose operation the backend does not serve yet.
-      const UNSERVED = [
+      // Every action of a thread's menu is served here now: what the menu offers is all of it.
+      const OFFERED = [
         "Pin thread",
-        "Unpin thread",
         "Settle thread",
-        "Un-settle thread",
-        "Wake thread",
         "Snooze",
         "Rename thread",
         "Regenerate title",
         "Mark unread",
         "Auto-settle behavior",
+        "Copy",
         "Archive thread",
         "Delete",
       ];
@@ -434,10 +454,7 @@ for (const engine of engines) {
       const fromRow = await offered();
       await ada.page.keyboard.press("Escape");
       await expect.poll(() => items.count()).toBe(0);
-      for (const menu of [fromHeader, fromRow]) {
-        expect(menu.length).toBeGreaterThan(0);
-        expect(menu.filter((label) => UNSERVED.includes(label))).toEqual([]);
-      }
+      for (const menu of [fromHeader, fromRow]) expect(menu).toEqual(OFFERED);
       // Files cannot be attached here yet: no button for it.
       expect(
         await app(ada)
@@ -511,9 +528,9 @@ for (const engine of engines) {
       await app(ada).getByText("Do Code is reconnecting").waitFor({ state: "detached" });
       await app(bea).getByText("Do Code is reconnecting").waitFor({ state: "detached" });
       await idle(ada);
-      const read = await asAda("threads.state", () => ({
+      const read = await asAda("threads.state", {
         threadId: new URL(threadAddress).pathname.split("/").at(-1),
-      }));
+      });
       expect(read.status).toBe(200);
       const replies = (read.body.messages as { role: string; parts: unknown[] }[]).filter(
         (message) =>
@@ -530,11 +547,10 @@ for (const engine of engines) {
     });
 
     test("a thread from the new-thread button asks before a command, and is answered", async () => {
-      const rules = await asAda("approvals.setRules", (workspace) => ({
-        workspaceId: workspace,
+      const rules = await asAda("approvals.setRules", {
         scope: "workspace",
         rules: { "tool:bash": "ask" },
-      }));
+      });
       expect(rules.status).toBe(200);
       await app(ada).getByTestId("sidebar-new-thread").click();
       await app(ada).getByText("What should we work on?").waitFor();
@@ -553,6 +569,11 @@ for (const engine of engines) {
       await send(ada, "And one more thing", "ControlOrMeta+Enter");
       // Waiting while the first is answered.
       await app(ada).getByLabel("1 queued message").waitFor({ timeout: 30_000 });
+      // What may be done to it is served here: changed, sent now, taken out.
+      for (const name of ["Edit queued message", "Steer", "Remove queued message"])
+        expect(await app(ada).getByRole("button", { name }).count()).toBe(1);
+      await app(ada).getByRole("button", { name: "Edit queued message" }).hover();
+      await shot(ada, "/tmp/bbx-s2-4-queue.png");
       stall.off();
       await showsTimes(ada, "You said: And one more thing", 1, 60_000);
       await idle(ada, 60_000);
@@ -660,6 +681,259 @@ for (const engine of engines) {
         await who.waitFor({ timeout: 30_000 });
         expect(await who.getAttribute("data-people-private")).toBeNull();
       }
+    });
+
+    test("Ada renames her thread, pins it, makes it private and shared again, archives, restores and deletes it; Bea's page follows each", async () => {
+      await quiet(ada);
+      await ada.page.goto(`${platform.url}/a/do-code/`);
+      await app(ada).getByText("What should we work on?").waitFor({ timeout: 30_000 });
+      await send(ada, "A thread to keep tidy.");
+      await expect
+        .poll(() => new URL(ada.page.url()).pathname, { timeout: 30_000 })
+        .toMatch(/^\/a\/do-code\/[0-9a-f-]{36}$/);
+      const threadId = new URL(ada.page.url()).pathname.split("/").at(-1)!;
+      await idle(ada);
+      const row = (one: Someone) => app(one).locator(`[data-thread-item$="${threadId}"]`);
+      await quiet(bea);
+      await bea.page.goto(`${platform.url}/a/do-code/`);
+      await app(bea).getByText("What should we work on?").waitFor({ timeout: 30_000 });
+      await row(bea).waitFor({ timeout: 30_000 });
+
+      // Renamed from the thread's own menu. An empty title is refused, in the backend's words.
+      const emptyTitle = await asAda("threads.update", { threadId, title: " " });
+      expect([emptyTitle.status, emptyTitle.body.error.name]).toEqual([422, "Invalid"]);
+      const rename = async (title: string) => {
+        await app(ada)
+          .getByRole("button", { name: /^Thread actions for / })
+          .click();
+        await menuItem(ada, "Rename thread").waitFor();
+        if (title === "") await shot(ada, "/tmp/bbx-s2-2-thread-menu.png");
+        await menuItem(ada, "Rename thread").click();
+        await app(ada).getByLabel("Thread title").fill(title);
+        await app(ada).getByLabel("Thread title").press("Enter");
+      };
+      await rename("");
+      await app(ada).getByText(emptyTitle.body.error.message, { exact: true }).first().waitFor();
+      await rename("Harbour plans");
+      await app(ada).getByRole("button", { name: "Thread actions for Harbour plans" }).waitFor();
+      await row(bea).filter({ hasText: "Harbour plans" }).waitFor({ timeout: 30_000 });
+
+      // Pinned from its row's menu: a pin is Ada's own, not Bea's.
+      await row(ada).click({ button: "right" });
+      await menuItem(ada, "Pin thread").waitFor();
+      await shot(ada, "/tmp/bbx-s2-1-row-menu.png");
+      await menuItem(ada, "Pin thread").click();
+      await row(ada).getByRole("button", { name: "Unpin thread" }).waitFor({ timeout: 30_000 });
+      expect(await row(bea).getByRole("img", { name: "Pinned" }).count()).toBe(0);
+      expect(await row(bea).getByRole("button", { name: "Unpin thread" }).count()).toBe(0);
+
+      // Made private from Share: Bea loses it. Shared again: she has it back.
+      await quiet(ada);
+      await ada.page.goto(`${platform.url}/a/do-code/${threadId}`);
+      const visibility = async (which: "private" | "shared") => {
+        await app(ada).getByRole("button", { name: "Share" }).click();
+        await app(ada).locator(`[data-people-visibility='${which}']`).click();
+        await expect
+          .poll(() =>
+            app(ada).locator(`[data-people-visibility='${which}']`).getAttribute("aria-pressed"),
+          )
+          .toBe("true");
+        await ada.page.keyboard.press("Escape");
+      };
+      await visibility("private");
+      await row(bea).waitFor({ state: "detached", timeout: 30_000 });
+      await showsTimes(bea, "Harbour plans", 0);
+      await visibility("shared");
+      await row(bea).filter({ hasText: "Harbour plans" }).waitFor({ timeout: 30_000 });
+
+      // Bea may not delete it: the page says so in the backend's words, and it stays.
+      const notHers = await asSomeone("bea@example.com", "threads.delete", { threadId });
+      expect([notHers.status, notHers.body.error.name]).toEqual([422, "Denied"]);
+      await row(bea).click({ button: "right" });
+      await menuItem(bea, "Delete").click();
+      await app(bea).getByRole("button", { name: "Confirm" }).click();
+      await app(bea).getByText(notHers.body.error.message, { exact: true }).first().waitFor();
+      await row(bea).waitFor();
+
+      // Archived: gone from both lists.
+      await row(ada).click({ button: "right" });
+      await menuItem(ada, "Archive thread").click();
+      await row(ada).waitFor({ state: "detached", timeout: 30_000 });
+      await row(bea).waitFor({ state: "detached", timeout: 30_000 });
+      // Restored from Settings, Archived: back in both.
+      await quiet(ada);
+      await ada.page.goto(`${platform.url}/a/do-code/settings/archived`);
+      const unarchive = app(ada).getByRole("button", { name: "Unarchive" });
+      await unarchive.waitFor({ timeout: 30_000 });
+      await app(ada).getByText("Harbour plans").first().waitFor();
+      await shot(ada, "/tmp/bbx-s2-3-archived.png");
+      await unarchive.click();
+      await app(ada).getByText("No archived threads").first().waitFor({ timeout: 30_000 });
+      await row(bea).filter({ hasText: "Harbour plans" }).waitFor({ timeout: 30_000 });
+      await quiet(ada);
+      await ada.page.goto(`${platform.url}/a/do-code/`);
+      await row(ada).filter({ hasText: "Harbour plans" }).waitFor({ timeout: 30_000 });
+
+      // Deleted by Ada: gone for both.
+      await row(ada).click({ button: "right" });
+      await menuItem(ada, "Delete").click();
+      await app(ada).getByRole("button", { name: "Confirm" }).click();
+      await row(ada).waitFor({ state: "detached", timeout: 30_000 });
+      await row(bea).waitFor({ state: "detached", timeout: 30_000 });
+      await quiet(ada);
+      await quiet(bea);
+    });
+
+    test("a draft and a setting are kept by the backend: there after a reload, and in Ada's other tab", async () => {
+      // A second tab of Ada's, with the first.
+      const page = await ada.context.newPage();
+      page.on("pageerror", (error) => ada.errors.push(`uncaught: ${error.message} (other tab)`));
+      page.on("console", (message: ConsoleMessage) => {
+        if (message.type() === "error")
+          ada.errors.push(`console: ${message.text()} (${message.location().url}) (other tab)`);
+      });
+      const other: Someone = { ...ada, page, requests: watchRequests(page) };
+
+      // A setting of General's: changed in one tab, the other follows; after a reload, it holds.
+      const archiving = (one: Someone) =>
+        app(one).getByRole("switch", { name: "Confirm thread archiving" });
+      for (const one of [ada, other]) {
+        await quiet(one);
+        await one.page.goto(`${platform.url}/a/do-code/settings/general`);
+        await archiving(one).waitFor({ timeout: 30_000 });
+        expect(await archiving(one).isChecked()).toBe(false);
+      }
+      await archiving(ada).click();
+      await expect.poll(() => archiving(ada).isChecked()).toBe(true);
+      await expect.poll(() => archiving(other).isChecked(), { timeout: 30_000 }).toBe(true);
+      await quiet(ada);
+      await ada.page.reload();
+      await archiving(ada).waitFor({ timeout: 30_000 });
+      expect(await archiving(ada).isChecked()).toBe(true);
+      // And Appearance's: dark, in both, and after a reload.
+      const dark = (one: Someone) => app(one).getByRole("button", { name: "Use dark mode" });
+      for (const one of [ada, other]) {
+        await quiet(one);
+        await one.page.goto(`${platform.url}/a/do-code/settings/appearance`);
+        await dark(one).waitFor({ timeout: 30_000 });
+      }
+      await dark(ada).click();
+      await expect
+        .poll(() => dark(other).getAttribute("aria-pressed"), { timeout: 30_000 })
+        .toBe("true");
+      await quiet(ada);
+      await ada.page.reload();
+      await dark(ada).waitFor({ timeout: 30_000 });
+      expect(await dark(ada).getAttribute("aria-pressed")).toBe("true");
+      // Back as they were, from the other tab.
+      await app(other).getByRole("button", { name: "Follow the system appearance" }).click();
+      await expect
+        .poll(() => dark(ada).getAttribute("aria-pressed"), { timeout: 30_000 })
+        .toBe("false");
+      await quiet(other);
+      await other.page.goto(`${platform.url}/a/do-code/settings/general`);
+      await archiving(other).click();
+      await expect.poll(() => archiving(other).isChecked()).toBe(false);
+
+      // A draft in her thread, not sent: kept by the backend under a key of its own.
+      await quiet(ada);
+      await ada.page.goto(threadAddress);
+      await composer(ada).waitFor({ timeout: 30_000 });
+      await composer(ada).fill("A draft to come back to");
+      const keptDraft = async () =>
+        ((await asAda("users.kept", {})).body.items as { key: string; value: string }[]).filter(
+          (item) =>
+            item.key.startsWith("do-code:composer-draft:v1:") &&
+            item.value.includes("A draft to come back to"),
+        ).length;
+      await expect.poll(keptDraft, { timeout: 30_000 }).toBe(1);
+      await quiet(ada);
+      await ada.page.reload();
+      await composer(ada).waitFor({ timeout: 30_000 });
+      await expect
+        .poll(() => composer(ada).innerText(), { timeout: 30_000 })
+        .toBe("A draft to come back to");
+      await shot(ada, "/tmp/bbx-s2-5-draft-after-reload.png");
+      // In her other tab too.
+      await quiet(other);
+      await other.page.goto(threadAddress);
+      await composer(other).waitFor({ timeout: 30_000 });
+      await expect
+        .poll(() => composer(other).innerText(), { timeout: 30_000 })
+        .toBe("A draft to come back to");
+      // Taken out of the composer, it is taken out of what is kept.
+      await composer(ada).fill("");
+      await expect.poll(keptDraft, { timeout: 30_000 }).toBe(0);
+      await quiet(other);
+      await page.close();
+      await quiet(ada);
+    });
+
+    test("a long thread's older messages are read as Ada scrolls up to them", async () => {
+      const created = await asAda("threads.create", { requestId: `r-older-${engine}` });
+      expect(created.status).toBe(200);
+      const threadId = created.body.id as string;
+      // Titled, so that only its timeline shows what its first message says.
+      expect((await asAda("threads.update", { threadId, title: "A long thread" })).status).toBe(
+        200,
+      );
+      // Long messages, each answered in two words, until the thread is compacted (in the fourth,
+      // with the echo model's small window here): its state then begins after its first.
+      const compacted = async () => {
+        const state = (await asAda("threads.state", { threadId })).body;
+        return state.messages[0]?.parts[0]?.kind === "compaction";
+      };
+      for (let n = 1; !(await compacted()); n++) {
+        expect(n).toBeLessThanOrEqual(8);
+        const sent = await asAda("threads.send", {
+          threadId,
+          text: `Message ${n}. ${"lorem ipsum dolor sit amet ".repeat(600)}\n/reply Noted ${n}.`,
+          requestId: `r-older-${engine}-${n}`,
+        });
+        expect(sent.status).toBe(200);
+        await expect
+          .poll(
+            async () => {
+              const state = (await asAda("threads.state", { threadId })).body;
+              return !state.busy && state.messages.at(-1)?.role === "assistant";
+            },
+            { timeout: 90_000 },
+          )
+          .toBe(true);
+      }
+      /** How many times the open thread's timeline shows this text. */
+      const inTimeline = (text: string) =>
+        appFrame(ada).evaluate(
+          (text) =>
+            [...document.querySelectorAll("[data-timeline-row-kind]")]
+              .map((row) => (row as HTMLElement).innerText)
+              .join("\n")
+              .split(text).length - 1,
+          text,
+        );
+      await quiet(ada);
+      await ada.page.goto(`${platform.url}/a/do-code/${threadId}`);
+      await app(ada).getByText("Noted 3.").first().waitFor({ timeout: 30_000 });
+      expect(await inTimeline("Message 1.")).toBe(0);
+      const before = ada.requests.asked.length;
+      // Scrolled up, over the timeline: the earlier messages come, a page at a time.
+      await ada.page.mouse.move(800, 400);
+      await expect
+        .poll(
+          async () => {
+            await ada.page.mouse.wheel(0, -4_000);
+            return inTimeline("Message 1.");
+          },
+          { timeout: 60_000 },
+        )
+        .toBeGreaterThan(0);
+      expect(
+        ada.requests.asked
+          .slice(before)
+          .filter((one) => new URL(one.url).pathname.endsWith("/app.bb.docode/threads.history"))
+          .length,
+      ).toBeGreaterThan(0);
+      await quiet(ada);
     });
 
     test("the Inbox, and what is not served yet: a settings page, a computer's code, themes online", async () => {
@@ -817,8 +1091,15 @@ for (const engine of engines) {
         // for the next frame as an uncaught error, when an approval card comes and goes: the
         // timeline's width settles over two frames (594, 606, 600). Not an exception of the
         // page's; let through in WebKit alone, by its exact words.
+        // The refusals the test asked for (an empty title, a delete by Bea), which a browser
+        // logs as a request that failed: let through by operation and test.
+        const asked = (error: string) =>
+          /^console: Failed to load resource: the server responded with a status of 422 .*\/app\.bb\.docode\/threads\.(update|delete)\) in Ada renames her thread/.test(
+            error,
+          );
         const errors = one.errors.filter(
           (error) =>
+            !asked(error) &&
             !(
               engine === "webkit" &&
               error.startsWith(

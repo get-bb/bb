@@ -1,5 +1,6 @@
 /** The environment a backend is given (docs/protocol/2-calls.md, hop 2). */
-import { readFileSync } from "node:fs";
+import { hkdfSync } from "node:crypto";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { backendEnvironment, envProblem } from "../src/environment.ts";
@@ -9,6 +10,7 @@ let platform: Running;
 let seen: {
   own: Record<string, string>;
   token: string;
+  secret: string;
   child: Record<string, string>;
 };
 
@@ -74,6 +76,49 @@ test("app-kit takes the app token out of the environment, so what the backend st
   expect(seen.child["BB_TEST_UNWANTED"]).toBeUndefined();
 });
 
+test("a backend has a secret of its app's own, kept apart from its data, which nothing it starts inherits", async () => {
+  // Made from the platform's key, in the platform's folder, not in the app's own.
+  const file = join(platform.dataDir, "app-secrets.key");
+  expect(statSync(file).mode & 0o777).toBe(0o600);
+  const key = Buffer.from(readFileSync(file, "utf8"), "base64url");
+  const of = (app: string) =>
+    Buffer.from(hkdfSync("sha256", key, Buffer.alloc(0), `bb-box app secret\0${app}`, 32)).toString(
+      "base64url",
+    );
+  expect(seen.secret).toBe(of("environ"));
+  expect(seen.secret).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  expect(seen.secret).not.toBe(of("other"));
+  expect(seen.own["BB_APP_SECRET"]).toBeUndefined();
+  expect(seen.child["BB_APP_SECRET"]).toBeUndefined();
+  // Nowhere in the app's folder.
+  const appFolder = join(platform.dataDir, "apps", "environ");
+  const { readdirSync } = await import("node:fs");
+  for (const name of readdirSync(appFolder)) {
+    if (name === "seen.json") continue;
+    expect(readFileSync(join(appFolder, name), "utf8")).not.toContain(seen.secret);
+  }
+  // The same after the platform starts again.
+  await platform.stop();
+  platform = await startPlatform({
+    dataDir: platform.dataDir,
+    apps: appsDir(fixture("apps", "environ")),
+  });
+  await platform.waitFor(/\[environ\] ready on/);
+  const again = JSON.parse(readFileSync(join(appFolder, "seen.json"), "utf8"));
+  expect(again.secret).toBe(seen.secret);
+  // A key it did not make is one sentence, and nothing starts.
+  await platform.stop();
+  writeFileSync(file, "not a key");
+  const refused = await startPlatform({
+    dataDir: platform.dataDir,
+    apps: appsDir(fixture("apps", "environ")),
+  }).then(
+    () => "started",
+    (error: Error) => error.message,
+  );
+  expect(refused).toContain(`${file} is not a key the platform made.`);
+});
+
 test("an app's own variables are BB_<APP>_..., never the platform's BB_BOX_...", () => {
   const source = {
     BB_DO_CODE_MODEL: "m",
@@ -105,18 +150,18 @@ test("the platform's own variables are never given, however a manifest names the
 
 test("one app's own variables are never another installed app's", () => {
   const source = {
-    BB_AGENTS_IDLE_MS: "1",
-    BB_AGENTS_UI_THEME: "dark",
+    BB_NOTES_IDLE_MS: "1",
+    BB_NOTES_UI_THEME: "dark",
     BB_DO_MODEL: "a",
     BB_DO_CODE_MODEL: "b",
   };
-  const installed = ["agents", "agents-ui", "do", "do-code"];
+  const installed = ["notes", "notes-ui", "do", "do-code"];
   const given = (id: string) =>
     Object.keys(backendEnvironment(source, id, [], {}, installed)).filter((name) =>
       name.startsWith("BB_"),
     );
-  expect(given("agents")).toEqual(["BB_AGENTS_IDLE_MS"]);
-  expect(given("agents-ui")).toEqual(["BB_AGENTS_UI_THEME"]);
+  expect(given("notes")).toEqual(["BB_NOTES_IDLE_MS"]);
+  expect(given("notes-ui")).toEqual(["BB_NOTES_UI_THEME"]);
   expect(given("do")).toEqual(["BB_DO_MODEL"]);
   expect(given("do-code")).toEqual(["BB_DO_CODE_MODEL"]);
 });

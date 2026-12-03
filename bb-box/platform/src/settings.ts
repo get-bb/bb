@@ -9,6 +9,8 @@
  * - a proxy in front: `BB_BOX_TRUST_PROXY=1` when every request comes through a proxy on this
  *   machine that puts the caller's address last in `X-Forwarded-For` (`tailscale serve` does);
  *   open routes then count requests by that address, not the proxy's
+ * - open routes' limit per remote address: `BB_BOX_OPEN_PER_ADDRESS`, how many requests and
+ *   WebSockets one address may hold open at once, from 1 to 256 (default 50)
  * - for tests only: `BB_BOX_FRAME_TOKEN_SECONDS`, how long a frame token lives (default 300)
  */
 import { Context, Layer } from "effect";
@@ -33,7 +35,14 @@ export interface SettingsShape {
   readonly shellDir: string;
   /** How long a frame token lives: five minutes, shorter only in tests. */
   readonly frameTokenSeconds: number;
+  /** How many open-route requests and WebSockets one remote address may hold open at once. */
+  readonly openPerAddress: number;
 }
+
+/** `openPerAddress` unless `BB_BOX_OPEN_PER_ADDRESS` says otherwise. */
+export const defaultOpenPerAddress = 50;
+/** Open routes' limit across every address: no one address may be given more. */
+export const maxOpenTotal = 256;
 
 export class Settings extends Context.Service<Settings, SettingsShape>()("bb-box/Settings") {
   static readonly layer = (settings: SettingsShape) => Layer.succeed(Settings)(settings);
@@ -68,6 +77,13 @@ export const readSettings = (
       `BB_BOX_TRUST_PROXY must be 1 (a proxy on this machine is in front, and puts the caller's address last in X-Forwarded-For) or 0, not "${trust}".`,
     );
   }
+  const perAddressText = env["BB_BOX_OPEN_PER_ADDRESS"] || String(defaultOpenPerAddress);
+  const openPerAddress = Number(perAddressText);
+  if (!Number.isInteger(openPerAddress) || openPerAddress < 1 || openPerAddress > maxOpenTotal) {
+    throw new Error(
+      `BB_BOX_OPEN_PER_ADDRESS must be a whole number from 1 to ${maxOpenTotal}, not "${perAddressText}".`,
+    );
+  }
   const loopbackUrl = `http://127.0.0.1:${port}`;
   const publicUrl = parseUrl(env["BB_BOX_URL"] || loopbackUrl);
   return {
@@ -84,6 +100,7 @@ export const readSettings = (
     trustProxy: trust === "1",
     shellDir: fileURLToPath(new URL("../shell/dist", import.meta.url)),
     frameTokenSeconds: Number(env["BB_BOX_FRAME_TOKEN_SECONDS"] || 300),
+    openPerAddress,
   };
 };
 

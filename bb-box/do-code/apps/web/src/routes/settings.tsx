@@ -31,8 +31,8 @@ function RestoreDeviceDefaultsButton({ onRestored }: { onRestored: () => void })
 }
 
 function SettingsScopeBoundary(props: { pathname: string; children: ReactNode }) {
-  // do-code: Do Code's own pages apply to a person or a workspace, which they choose
-  // themselves; the project and environment scope below does not gate them.
+  // do-code: Do Code's own pages apply to the person or to the workspace; the project and
+  // environment scope below does not gate them.
   if (isDoCodeSettingsPath(props.pathname)) return props.children;
   return <EnvironmentSettingsScopeBoundary {...props} />;
 }

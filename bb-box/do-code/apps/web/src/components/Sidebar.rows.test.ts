@@ -15,7 +15,6 @@ const s = (seconds: number) => T0 + seconds * 1000;
 const summaryOf = (over: Partial<ThreadSummary> = {}): ThreadSummary =>
   ({
     id: "thr_1",
-    workspaceId: "w1",
     title: "A thread",
     kind: "chat",
     status: "idle",

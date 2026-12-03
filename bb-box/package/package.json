@@ -10,8 +10,6 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {
-    "@bb-box/agents": "workspace:*",
-    "@bb-box/agents-ui": "workspace:*",
     "@bb-box/do-code": "workspace:*",
     "@bb-box/platform": "workspace:*",
     "@types/node": "^24",

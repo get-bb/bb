@@ -1,10 +1,9 @@
 // The person's threads as the page keeps them: Do Code's own `ThreadSummary` rows, read with
-// `workspaces.list` and `threads.list` (the person's inbox, or in bb box every thread of the one
-// workspace they may read: `workspace`) and kept current by each workspace's
-// events (`thread`, `thread.viewer`, `thread.deleted`). The sidebar draws these rows, and a
+// `threads.list` (the person's inbox, or in bb box every thread they may read: `everyThread`)
+// and kept current by the member's events (`thread`, `thread.viewer`, `thread.deleted`). The sidebar draws these rows, and a
 // command on a thread (pin, settle, snooze, archive, ...) is an operation called from here, with
 // what it will change shown at once (`act`). See DESIGN.md, "The sidebar: the page's rows".
-import type { ThreadSummary, WorkspaceEvent } from "@do-code/protocol";
+import type { MemberEvent, ThreadSummary } from "@do-code/protocol";
 
 /**
  * `empty`: nothing is known yet. `cached`: rows kept from an earlier visit, or the last list
@@ -23,13 +22,13 @@ export type ThreadRowsState = {
 };
 
 /**
- * Hear a workspace's events. Resolves with what stops it, or undefined when it could not be
+ * Hear the member's events. Resolves with what stops it, or undefined when it could not be
  * heard. `closed` is told once if it ends by itself.
  */
-export type FollowWorkspace = (
-  workspaceId: string,
-  handlers: { event(event: WorkspaceEvent): void; closed(): void },
-) => Promise<(() => void) | undefined>;
+export type FollowMember = (handlers: {
+  event(event: MemberEvent): void;
+  closed(): void;
+}) => Promise<(() => void) | undefined>;
 
 export type ThreadRowsStorage = {
   read(): readonly ThreadSummary[] | undefined;
@@ -48,18 +47,18 @@ export type ThreadRowsOptions = {
   /** The status a refused call was answered with; undefined for one that got no answer at all. */
   statusOf(error: unknown): number | undefined;
   /** Without it the list is read again every `pollMs` (2 seconds). */
-  follow?: FollowWorkspace;
+  follow?: FollowMember;
   pollMs?: number;
   /** Told when the list could not be read because the gateway was not reached. */
   unreachable?(): void;
   /** Where the rows are kept between visits, so a page that cannot reach the server shows them. */
   storage?: ThreadRowsStorage;
   /**
-   * The workspace whose every thread the person may read is their Inbox (bb box: threads are
-   * for all members unless private). Without it the Inbox is Do Code's own: the threads they
-   * own, watch or wrote in.
+   * Every thread the person may read is their Inbox (bb box: threads are for all members
+   * unless private). Without it the Inbox is Do Code's own: the threads they own, watch or
+   * wrote in.
    */
-  workspace?: string | undefined;
+  everyThread?: boolean;
 };
 
 /** What a command will change of a row, until the row read after it says so itself. */
@@ -80,14 +79,10 @@ export function createThreadRows(options: ThreadRowsOptions) {
   const { me } = options;
   /** Whether a thread with no parent is a row of the Inbox. */
   const ofInbox = (summary: ThreadSummary) =>
-    options.workspace === undefined
-      ? inInbox(summary, me)
-      : summary.parentId === null && summary.workspaceId === options.workspace;
+    options.everyThread === true ? summary.parentId === null : inInbox(summary, me);
   /** What the Inbox is listed with. */
   const inboxList = (archived: boolean) =>
-    options.workspace === undefined
-      ? { scope: "inbox", archived }
-      : { scope: "workspace", workspaceId: options.workspace, archived };
+    options.everyThread === true ? { scope: "all", archived } : { scope: "inbox", archived };
   /** Every summary heard of, shown or not: a thread's projection needs its summary. */
   const summaries = new Map<string, ThreadSummary>();
   /** The threads the person lost while the page had them, until a row of theirs comes back. */
@@ -103,7 +98,8 @@ export function createThreadRows(options: ThreadRowsOptions) {
   const opened = new Set<string>();
   /** The first message of each thread launched from here, until its row names a run. */
   const launched = new Map<string, string>();
-  const following = new Map<string, () => void>();
+  /** What stops hearing the member's events: undefined while not heard, a no-op while opening. */
+  let following: (() => void) | undefined;
   /** Each thread's commands, one after another: the last one's end. */
   const lines = new Map<string, Promise<unknown>>();
   const putListeners = new Set<(threadId: string) => void>();
@@ -175,10 +171,7 @@ export function createThreadRows(options: ThreadRowsOptions) {
 
   const put = (summary: ThreadSummary) => {
     lostHere.delete(summary.id);
-    // do-code people: a workspace joined since the list was read (an invitation accepted in an
-    // open tab) is followed from its first thread seen, so what its threads become is heard.
-    if (!following.has(summary.workspaceId)) void follow(summary.workspaceId);
-    // A command's row is read back and then told by the workspace as well, and a thread being
+    // A command's row is read back and then told by the member's events as well, and a thread being
     // read is visited every few seconds: most of what is put is what is held already. That one
     // is kept as the object it was and nobody is told, so that no list is sorted again, no
     // open thread drawn again and nothing stored for it.
@@ -254,11 +247,11 @@ export function createThreadRows(options: ThreadRowsOptions) {
     relistSoon();
   };
 
-  const follow = async (workspaceId: string) => {
-    if (options.follow === undefined || following.has(workspaceId) || closed) return;
-    following.set(workspaceId, () => {});
+  const follow = async () => {
+    if (options.follow === undefined || following !== undefined || closed) return;
+    following = () => {};
     const stop = await options
-      .follow(workspaceId, {
+      .follow({
         event(event) {
           if (event.type === "thread") {
             // The event has no per-person fields: those stay as they were last read. A thread
@@ -284,36 +277,30 @@ export function createThreadRows(options: ThreadRowsOptions) {
           }
         },
         closed() {
-          following.delete(workspaceId);
-          // The workspace's actor let go (unloaded, restarted), or the page's network did:
-          // hear it again from a fresh list.
+          following = undefined;
+          // The backend let go (unloaded, restarted), or the page's network did: hear it
+          // again from a fresh list.
           relistSoon();
         },
       })
       .catch(() => undefined);
     if (stop === undefined) {
-      following.delete(workspaceId);
+      following = undefined;
       relistSoon();
     } else if (closed) stop();
     else {
-      following.set(workspaceId, stop);
+      following = stop;
       againMs = RETRY_MIN_MS;
     }
   };
 
-  /** The person's threads as the gateway lists them now, in every workspace of theirs. */
+  /** The person's threads as the gateway lists them now. */
   const relist = async () => {
     if (closed) return;
     const began = Date.now();
-    const { workspaces = [] } = await ask<{ workspaces?: { id: string }[] }>(
-      "workspaces.list",
-      {},
-    ).catch(() => ({
-      workspaces: [],
-    }));
     // Following starts before the list is read, so nothing falls between the two.
-    await Promise.all(workspaces.map((workspace) => follow(workspace.id)));
-    // The inbox: every thread this person has a row in, whichever workspace it is in.
+    await follow();
+    // The inbox: every thread this person has a row in.
     const lists = await Promise.all(
       [false, true].map((archived) =>
         ask<{ threads: ThreadSummary[] }>("threads.list", inboxList(archived)),
@@ -502,8 +489,8 @@ export function createThreadRows(options: ThreadRowsOptions) {
       clearInterval(poll);
       clearTimeout(again);
       flush();
-      for (const stop of following.values()) stop();
-      following.clear();
+      following?.();
+      following = undefined;
     },
   };
 }

@@ -6,15 +6,36 @@ export type {
   EventOf,
   InputOf,
   Operation,
+  OperationForApps,
   OperationName,
   OutputOf,
+  Permission,
   RawRoute,
   Topic,
+  TopicForApps,
   TopicName,
 } from "./api.ts";
-export { AppError, appToken, followRemovals, members, publish, revoke, serve } from "./backend.ts";
+export {
+  AppError,
+  appSecret,
+  appToken,
+  backendCallTimeoutMs,
+  call,
+  follow,
+  followJoins,
+  followRemovals,
+  members,
+  onBackend,
+  publish,
+  revoke,
+  serve,
+} from "./backend.ts";
+export { type BackendState, BbError } from "./live.ts";
 export type {
+  AppCaller,
   Caller,
+  CallerOf,
+  FollowerOf,
   Handlers,
   Member,
   OpenHandlers,

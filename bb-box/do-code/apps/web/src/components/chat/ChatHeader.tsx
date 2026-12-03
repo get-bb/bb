@@ -1,6 +1,6 @@
 import { usePeopleReads } from "../docode/people/hooks"; // do-code
-import { ThreadPeople, ThreadPlace } from "../docode/people/ThreadPeople"; // do-code
-import { WhereItLives } from "../docode/people/WhereItLives"; // do-code
+import { ThreadPeople } from "../docode/people/ThreadPeople"; // do-code
+import { WhoSeesIt } from "../docode/people/WhoSeesIt"; // do-code
 import { AuthOrchestrationOperateScope, type ThreadId } from "@do-code/shared/types";
 import { scopeThreadRef } from "~/model/environment";
 import type { EnvironmentProject } from "~/model/state/shell";
@@ -49,9 +49,9 @@ interface ChatHeaderProps {
 export function resolveRenameCommit(input: {
   readonly title: string;
   readonly originalTitle: string;
-}): { action: "commit"; title: string } | { action: "reject-empty" } | { action: "noop" } {
+}): { action: "commit"; title: string } | { action: "noop" } {
   const trimmed = input.title.trim();
-  if (trimmed.length === 0) return { action: "reject-empty" };
+  // do-code: an empty title is sent too: the backend refuses it, in its own words.
   if (trimmed === input.originalTitle) return { action: "noop" };
   return { action: "commit", title: trimmed };
 }
@@ -141,10 +141,6 @@ export const ChatHeader = memo(function ChatHeader({
     setRenaming(null);
     if (!readEnvironmentScope(AuthOrchestrationOperateScope)) return;
     const resolution = resolveRenameCommit({ title, originalTitle: activeThreadTitle });
-    if (resolution.action === "reject-empty") {
-      toastManager.add({ type: "warning", title: "Thread title cannot be empty" });
-      return;
-    }
     if (resolution.action === "noop") return;
     void updateThreadMetadata({ threadId: activeThreadId, title: resolution.title }).then(
       (result) => {
@@ -203,7 +199,7 @@ export const ChatHeader = memo(function ChatHeader({
       className={cn(
         "flex min-w-0 flex-1 items-center gap-2 sm:gap-3",
         // do-code: the gutter keeps clear of the panel toggles; a new thread has none, so its
-        // workspace picker sits in the top right corner.
+        // "Shared" or "Private" sits in the top right corner.
         !isServerThread ? "pr-0" : rightPanelOpen ? "pr-10" : "pr-24",
       )}
       onContextMenu={handleHeaderContextMenu}
@@ -295,19 +291,15 @@ export const ChatHeader = memo(function ChatHeader({
             // repeated the sidebar's button a few pixels away. It is still the page's heading.
             <h2 className="sr-only">{activeThreadTitle}</h2>
           )}
-          {/* do-code: where the session lives, after its title. */}
-          {isServerThread && renamingTitle === null ? (
-            <ThreadPlace threadId={activeThreadId} />
-          ) : null}
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
-      {/* do-code: a team thread's people, and Share for its owner; for a new thread, where it lives. */}
+      {/* do-code: a thread's people, and Share for its owner; for a new thread, who sees it. */}
       {end !== undefined ? (
         end
       ) : isServerThread ? (
         <ThreadPeople threadId={activeThreadId} />
       ) : (
-        <WhereItLives draftThreadId={activeThreadId} />
+        <WhoSeesIt draftThreadId={activeThreadId} />
       )}
     </div>
   );

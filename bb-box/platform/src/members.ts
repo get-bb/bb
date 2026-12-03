@@ -60,9 +60,18 @@ export interface MembersShape {
     | undefined;
   /** Runs `listener` after each removal; the function it returns stops it. */
   readonly onRemoved: (listener: () => void) => () => void;
+  /** The members who joined after `after`, read as `removedSince` reads removals. */
+  readonly joinedSince: (after: string) =>
+    | {
+        readonly joined: ReadonlyArray<{ readonly id: string; readonly at: number }>;
+        readonly cursor: string;
+      }
+    | undefined;
+  /** Runs `listener` after each member joins; the function it returns stops it. */
+  readonly onJoined: (listener: () => void) => () => void;
 }
 
-/** How many removals one answer holds at most. */
+/** How many removals (or joins) one answer holds at most. */
 export const removalsPage = 100;
 
 /** How long a removed member's session is remembered, to tell them once. */
@@ -180,26 +189,40 @@ export class Members extends Context.Service<Members, MembersShape>()("bb-box/Me
       )!.value;
       // Sequence numbers are SQLite's 64-bit integers, read as text and compared as BigInt:
       // past 2^53 a double would round them.
-      const removedSince = (after: string) => {
+      /** The records of one table (`member_removed`, `member_joined`) after a cursor. */
+      const since = (table: string, at: string, after: string) => {
         const cursor = /^(?:(\d{1,19})|([0-9a-f]{16})\.(\d{1,19}))$/.exec(after);
         if (cursor === null) return undefined;
         const last = BigInt(
-          db.get<{ seq: string | null }>("select cast(max(seq) as text) as seq from member_removed")
+          db.get<{ seq: string | null }>(`select cast(max(seq) as text) as seq from ${table}`)
             ?.seq ?? "0",
         );
         // Only a cursor this database gave goes on from where it was.
         const given = cursor[2] === database ? BigInt(cursor[3]!) : 0n;
         const from = given > last ? 0n : given;
-        const rows = db.all<{ number: string; member_id: string; removed_at: number }>(
-          "select cast(seq as text) as number, member_id, removed_at from member_removed where seq > ? order by seq limit ?",
+        const rows = db.all<{ number: string; member_id: string; at: number }>(
+          `select cast(seq as text) as number, member_id, ${at} as at from ${table} where seq > ? order by seq limit ?`,
           from,
           removalsPage,
         );
         return {
-          removed: rows.map((row) => ({ id: row.member_id, at: row.removed_at })),
+          members: rows.map((row) => ({ id: row.member_id, at: row.at })),
           cursor: `${database}.${rows.at(-1)?.number ?? from}`,
         };
       };
+      const removedSince = (after: string) => {
+        const page = since("member_removed", "removed_at", after);
+        return page && { removed: page.members, cursor: page.cursor };
+      };
+      const joinedSince = (after: string) => {
+        const page = since("member_joined", "joined_at", after);
+        return page && { joined: page.members, cursor: page.cursor };
+      };
+      const joinedListeners = new Set<() => void>();
+      const stopFollowingAuth = auth.onCreated(() => {
+        for (const listener of joinedListeners) listener();
+      });
+      yield* Effect.addFinalizer(() => Effect.sync(stopFollowingAuth));
 
       return Members.of({
         workspace,
@@ -210,6 +233,11 @@ export class Members extends Context.Service<Members, MembersShape>()("bb-box/Me
         remove,
         removedFrom,
         removedSince,
+        joinedSince,
+        onJoined: (listener) => {
+          joinedListeners.add(listener);
+          return () => void joinedListeners.delete(listener);
+        },
         onRemoved: (listener) => {
           listeners.add(listener);
           return () => void listeners.delete(listener);

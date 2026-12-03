@@ -46,7 +46,7 @@ the backend and of the web app; their numbers are the ones below.
    removes it, and only its maker changes what it does (its prompt and its check). Nothing
    new runs as a member the platform removed: a schedule of theirs fails to start, and says so.
 5. **Do Code stands beside Agents until it runs**, then replaces Agents and its UI in the
-   package.
+   package. Done: Agents and its UI were deleted on 2026-12-03.
 6. Do Code's admins become the owner. The ported backend stays without Effect. It starts with
    no data from a running Do Code. pi is 1.7.0, with Do Code's patch to pi-ai carried.
 7. **No workspace of its own** (the owner, 2026-12-03). Do Code keeps no workspace concept: no

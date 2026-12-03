@@ -22,6 +22,7 @@ let streams: Stream[];
 /** How each attempt to open the event connection is answered: "ok", or a status. */
 let opens: Array<"ok" | number>;
 let answerSubscribe: (body: Record<string, any>) => Response | Promise<Response>;
+let answerMembers: () => Response;
 let signedIn: boolean;
 /** How the shell answers each token request, in turn (after these: a token, or signed-out). */
 let tokenAnswers: Array<"token" | "signed-out" | "unavailable" | "none">;
@@ -58,6 +59,7 @@ beforeEach(() => {
   down = false;
   answerCall = () => json(200, {});
   answerSubscribe = () => json(200, { position: "x:1" });
+  answerMembers = () => json(200, { members: [] });
   const far = () => Math.floor(Date.now() / 1000) + 3600;
   vi.stubGlobal("location", { href: "http://frame.test/" });
   vi.stubGlobal("window", {
@@ -127,6 +129,10 @@ beforeEach(() => {
           reject(new DOMException("This operation was aborted", "AbortError")),
         ),
       );
+    }
+    if (path === "/api/w/ws/members") {
+      log.push(`members ${init.method ?? "GET"} ${new Headers(init.headers).get("authorization")}`);
+      return answerMembers();
     }
     const input = JSON.parse(String(init.body));
     log.push(`${path.split("/").at(-1)} ${input.connection} ${input.from ?? "-"}`);
@@ -634,4 +640,49 @@ test("a resume refused as signed out even with a new token goes the sign-in way,
     "open 401",
     "open 401",
   ]);
+});
+
+test("word of a backend: told to onBackend as it changes, and a start of its own is onGone for its topics alone", async () => {
+  const bb = await connect();
+  const kit = bb.api<any>("test.bb.kit");
+  const said: string[] = [];
+  // Before any word: running, as far as the frame knows.
+  kit.onBackend((state: string) => said.push(state));
+  expect(said).toEqual(["running"]);
+  await kit.subscribe("counter", undefined, () => undefined, {
+    onGone: () => log.push("onGone kit"),
+  });
+  await bb.api<any>("test.bb.other").subscribe("news", undefined, () => undefined, {
+    onGone: () => log.push("onGone other"),
+  });
+  const backend = (api: string, state: string, start?: string) =>
+    streams[0]!.push(sse({ type: "backend", api, state, ...(start ? { start } : {}) }));
+  // What the platform says after `open`: where each backend stands.
+  backend("test.bb.kit", "running", "s1");
+  backend("test.bb.other", "running", "o1");
+  await settle();
+  expect(said).toEqual(["running"]);
+  backend("test.bb.kit", "stopped");
+  await settle();
+  expect(said).toEqual(["running", "stopped"]);
+  expect(log.filter((line) => line.startsWith("onGone"))).toEqual([]);
+  // Back, as a new start: what it had not published is lost, for its own topics only.
+  backend("test.bb.kit", "running", "s2");
+  await settle();
+  expect(said).toEqual(["running", "stopped", "running"]);
+  expect(log.filter((line) => line.startsWith("onGone"))).toEqual(["onGone kit"]);
+  // The same start said again is no news.
+  backend("test.bb.kit", "running", "s2");
+  await settle();
+  expect(log.filter((line) => line.startsWith("onGone"))).toEqual(["onGone kit"]);
+});
+
+test("members asks the platform with the frame token, and a refusal is a BbError", async () => {
+  const bb = await connect();
+  const ada = { id: "mem_1", name: "Ada", email: "ada@example.com", role: "owner" };
+  answerMembers = () => json(200, { members: [ada] });
+  expect(await bb.members()).toEqual([ada]);
+  expect(log).toEqual(["members GET Bearer t1"]);
+  answerMembers = () => refusal(404, "UnknownWorkspace");
+  await expect(bb.members()).rejects.toMatchObject({ name: "UnknownWorkspace", status: 404 });
 });

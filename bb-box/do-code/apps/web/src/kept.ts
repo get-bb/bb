@@ -1,0 +1,61 @@
+// do-code: what the page keeps (`frameStorage`), kept by Do Code's backend for the person
+// (`users.kept`, `users.keep`), so that a draft, the General and Appearance settings and the
+// layout outlive a reload and reach the person's other tabs. main.tsx waits for the first read
+// before anything of the app is made, so that every store reads what was kept.
+import { flushFrameStorage, keepFrameStorage } from "@do-code/client/frameStorage";
+import { GivenUp, Unreached } from "@do-code/client/page";
+
+import { COMPOSER_DRAFT_KEY_PREFIX } from "./composerDraftKeeping";
+import { thisPage } from "./page";
+
+/** How long a draft's change waits for the next keystroke before it is written. */
+const DRAFT_WRITE_DELAY_MS = 600;
+/** Every other change: those made together go as one write per key. */
+const WRITE_DELAY_MS = 50;
+
+type KeptLive = { key: string; revision: number };
+
+/** Keep what the page keeps with the backend, where it serves it. */
+export async function keepWhatThePageKeeps(): Promise<void> {
+  const page = thisPage();
+  if (!page.serves("users.kept") || !page.serves("users.keep")) return;
+  await keepFrameStorage(
+    {
+      kept: async (keys) =>
+        (
+          (await page.call("users.kept", keys === undefined ? {} : { keys: [...keys] })) as {
+            items: { key: string; value: string; revision: number }[];
+          }
+        ).items,
+      keep: async (key, value) =>
+        ((await page.call("users.keep", { key, value })) as { revision: number }).revision,
+      follow: (handlers) =>
+        page.followMember({
+          event(event) {
+            if (event.type !== "live" || event.name !== "users.kept") return;
+            const { key, revision } = event.value as KeptLive;
+            handlers.changed(key, revision);
+          },
+          closed: handlers.closed,
+        }),
+    },
+    {
+      delayOf: (key) =>
+        key.startsWith(COMPOSER_DRAFT_KEY_PREFIX) ? DRAFT_WRITE_DELAY_MS : WRITE_DELAY_MS,
+      unreached: (error) => error instanceof Unreached || error instanceof GivenUp,
+      // The backend's own words (a value too large, too many kept), once for the key.
+      refused: (_key, error) =>
+        void import("./toasts").then(({ toastManager }) =>
+          toastManager.add({
+            type: "error",
+            title: error instanceof Error ? error.message : "This could not be kept.",
+          }),
+        ),
+      // What another tab of the person's kept reaches this one as the browser's own `storage`
+      // event would have, which the stores and hooks that keep things already listen for.
+      changed: (key, oldValue, newValue) =>
+        window.dispatchEvent(new StorageEvent("storage", { key, oldValue, newValue })),
+    },
+  );
+  window.addEventListener("pagehide", flushFrameStorage);
+}

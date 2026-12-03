@@ -52,6 +52,24 @@ export const schema = `
     member_id text not null,
     removed_at integer not null
   );
+  -- Every member who joined, in order, for backends to learn of, as removals are. Written by
+  -- the insert of the member's row itself.
+  create table if not exists member_joined (
+    seq integer primary key autoincrement,
+    member_id text not null,
+    joined_at integer not null
+  );
+  create trigger if not exists member_joined_record after insert on "user"
+    when new.role in ('owner', 'member')
+  begin
+    insert into member_joined (member_id, joined_at)
+      values (new.id, cast((julianday('now') - 2440587.5) * 86400000 as integer));
+  end;
+  -- Members from before the record was kept are recorded once, as they joined.
+  insert into member_joined (member_id, joined_at)
+    select id, cast((julianday(createdAt) - 2440587.5) * 86400000 as integer) from "user"
+    where role in ('owner', 'member') and id not in (select member_id from member_joined)
+    order by createdAt, id;
   -- Written by the deletion of the member's row itself, in its statement: whoever deletes it,
   -- the record is there with it or neither is, and a deletion that finds no row records nothing.
   create trigger if not exists member_removed_record after delete on "user"

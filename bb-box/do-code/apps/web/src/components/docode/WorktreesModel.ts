@@ -1,5 +1,5 @@
 /**
- * Do Code's own: the worktrees of a workspace as the git plugin lists them
+ * Do Code's own: the workspace's worktrees as the git plugin lists them
  * (`plugins/git/contract.ts`: `GET /worktrees`, `POST /worktrees/remove`, `PUT /worktrees/rules`,
  * `POST /worktrees/sweep`). The shapes are copied: the web app cannot import the plugin's.
  */
@@ -61,16 +61,15 @@ export interface WorktreeList {
 }
 
 export const worktreesApi = {
-  list: (workspaceId: string, sizes: boolean, signal?: AbortSignal) =>
+  list: (sizes: boolean, signal?: AbortSignal) =>
     api.get<WorktreeList>("/worktrees", {
-      query: { workspaceId, ...(sizes ? { sizes: true } : {}) },
+      query: sizes ? { sizes: true } : {},
       ...(signal ? { signal } : {}),
     }),
-  remove: (workspaceId: string, worktrees: ReadonlyArray<{ machineId: string; path: string }>) =>
-    api.post<{ results: WorktreeOutcome[] }>("/worktrees/remove", { workspaceId, worktrees }),
-  setRules: (workspaceId: string, rules: WorktreeRules) =>
-    api.put<WorktreeRules>("/worktrees/rules", { workspaceId, rules }),
-  sweep: (workspaceId: string) => api.post<WorktreeReport>("/worktrees/sweep", { workspaceId }),
+  remove: (worktrees: ReadonlyArray<{ machineId: string; path: string }>) =>
+    api.post<{ results: WorktreeOutcome[] }>("/worktrees/remove", { worktrees }),
+  setRules: (rules: WorktreeRules) => api.put<WorktreeRules>("/worktrees/rules", { rules }),
+  sweep: () => api.post<WorktreeReport>("/worktrees/sweep", {}),
 };
 
 export const keyOf = (worktree: { machineId: string; path: string }) =>

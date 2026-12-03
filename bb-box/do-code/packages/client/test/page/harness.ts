@@ -19,7 +19,6 @@ export const THREAD = "thr_1";
 export function summaryOf(patch: Partial<ThreadSummary> = {}): ThreadSummary {
   return {
     id: THREAD,
-    workspaceId: "ws_1",
     title: "A thread",
     kind: "chat",
     status: "idle",
@@ -53,7 +52,6 @@ export function emptyState(): ThreadState {
     usage: { inputTokens: 0, outputTokens: 0, cost: 0 },
     info: {
       id: THREAD,
-      workspaceId: "ws_1",
       title: summary.title,
       kind: "chat",
       private: false,

@@ -40,7 +40,7 @@ const sandbox: MachineKind = {
 const kinds = [shell, sandbox];
 
 describe("the kinds an add-machine dialog offers", () => {
-  it("are only the ones the server says a workspace can add", () => {
+  it("are only the ones the server says can be added", () => {
     expect(addableKinds(kinds)).toEqual([sandbox]);
     expect(addableKinds([shell])).toEqual([]);
   });
@@ -54,7 +54,7 @@ describe("the kinds a thread's own sandbox can be made from", () => {
   });
 });
 
-describe("the choices of a workspace's sandbox default", () => {
+describe("the choices of the sandbox default", () => {
   it("are the deployment's, each other kind a thread can be given, and none", () => {
     expect(sandboxChoices({ kinds, deploymentDefault: "just-bash" })).toEqual([
       { value: "deployment", kind: null, label: "The deployment's default (Built-in shell)" },
@@ -84,12 +84,12 @@ describe("the choices of a workspace's sandbox default", () => {
 describe("the choice that holds", () => {
   const deploymentDefault = "just-bash";
 
-  it("is the deployment's while the workspace's default is the deployment's", () => {
+  it("is the deployment's while the default is the deployment's", () => {
     expect(chosenSandbox({ kinds, default: "just-bash", deploymentDefault }).kind).toBeNull();
     expect(chosenSandbox({ kinds, default: "none", deploymentDefault: "none" }).kind).toBeNull();
   });
 
-  it("is the kind, or none, that the workspace chose", () => {
+  it("is the kind, or none, that the owner chose", () => {
     expect(chosenSandbox({ kinds, default: "process", deploymentDefault })).toEqual({
       value: "kind:process",
       kind: "process",

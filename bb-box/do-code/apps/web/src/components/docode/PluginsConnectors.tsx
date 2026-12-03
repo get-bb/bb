@@ -18,7 +18,6 @@ import {
   SettingsSection,
 } from "./DoCodeSettingsPage";
 import { ConfirmDialog } from "./PluginsConfirmDialog";
-import type { WorkspaceSummary } from "./workspaces";
 
 interface Connector {
   readonly id: string;
@@ -45,10 +44,9 @@ function statusLine(connector: Connector): string {
   return `Not connected: ${connector.error ?? "the service did not answer"}`;
 }
 
-export function PluginsConnectors({ workspace }: { readonly workspace: WorkspaceSummary }) {
-  const workspaceId = workspace.id;
-  const connectors = useApiQuery(`connectors:${workspaceId}`, (signal) =>
-    api.get<{ connectors: Connector[] }>("/connectors", { query: { workspaceId }, signal }),
+export function PluginsConnectors() {
+  const connectors = useApiQuery("connectors", (signal) =>
+    api.get<{ connectors: Connector[] }>("/connectors", { signal }),
   );
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
@@ -81,7 +79,6 @@ export function PluginsConnectors({ workspace }: { readonly workspace: Workspace
   const add = async () => {
     const added = await took(
       api.post<ConnectorOutcome>("/connectors", {
-        workspaceId,
         name: name.trim(),
         url: url.trim(),
         ...(token.trim() === "" ? {} : { token: token.trim() }),
@@ -136,9 +133,7 @@ export function PluginsConnectors({ workspace }: { readonly workspace: Workspace
                       isDisabled={busy}
                       onClick={() =>
                         void took(
-                          api.post<ConnectorOutcome>(`/connectors/${connector.id}/connect`, {
-                            workspaceId,
-                          }),
+                          api.post<ConnectorOutcome>(`/connectors/${connector.id}/connect`, {}),
                         )
                       }
                     >
@@ -155,12 +150,12 @@ export function PluginsConnectors({ workspace }: { readonly workspace: Workspace
                   </Button>
                   <Switch
                     size="sm"
-                    label={`${connector.name} on for this workspace's threads`}
+                    label={`${connector.name} on for the workspace's threads`}
                     isLabelHidden
                     value={connector.enabled}
                     onChange={(enabled) => {
                       setError(null);
-                      api.patch(`/connectors/${connector.id}`, { workspaceId, enabled }).then(
+                      api.patch(`/connectors/${connector.id}`, { enabled }).then(
                         () => connectors.reload(),
                         (cause: unknown) => setError(errorMessage(cause)),
                       );
@@ -234,11 +229,11 @@ export function PluginsConnectors({ workspace }: { readonly workspace: Workspace
       <ConfirmDialog
         open={removing !== null}
         title={`Remove the connector ${removing?.name ?? ""}?`}
-        description="Its tools are taken from this workspace's threads, and its token or sign-in is deleted with it."
+        description="Its tools are taken from the workspace's threads, and its token or sign-in is deleted with it."
         action="Remove"
         onConfirm={async () => {
           if (removing === null) return;
-          await api.delete(`/connectors/${removing.id}`, { query: { workspaceId } });
+          await api.delete(`/connectors/${removing.id}`);
           await connectors.reload();
         }}
         onClose={() => setRemoving(null)}

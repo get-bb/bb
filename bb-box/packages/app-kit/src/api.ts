@@ -17,10 +17,15 @@ import type { Infer, JsonSchema, Schema } from "./schema.ts";
 
 type Visibility = "public" | "private";
 
-export interface Operation<I = unknown, O = unknown, E extends string = string> {
+export interface Operation<
+  I = unknown,
+  O = unknown,
+  E extends string = string,
+  P extends string = string,
+> {
   readonly kind: "query" | "mutation";
   readonly visibility: Visibility;
-  readonly permission: string;
+  readonly permission: P;
   readonly input: Schema<I>;
   readonly output: Schema<O>;
   readonly errors: ReadonlyArray<E>;
@@ -28,9 +33,9 @@ export interface Operation<I = unknown, O = unknown, E extends string = string> 
   readonly maxInputBytes?: number;
 }
 
-export interface Topic<Ev = unknown> {
+export interface Topic<Ev = unknown, P extends string = string> {
   readonly visibility: Visibility;
-  readonly permission: string;
+  readonly permission: P;
   readonly keyed: boolean;
   /**
    * Which keys a member may subscribe to: any (the default), only their own member id (`own`),
@@ -43,20 +48,31 @@ export interface Topic<Ev = unknown> {
   readonly event?: Ev;
 }
 
+/**
+ * A permission bundle: who holds it without being given it, the members (`member`) or the
+ * owner (`owner`); with `apps: true`, a backend calling as itself, with no member, holds it too
+ * (docs/protocol/2-calls.md, "One backend calling another").
+ */
+export interface Permission {
+  readonly title: string;
+  readonly grantedTo: "member" | "owner";
+  readonly apps?: boolean;
+}
+
 export interface RawRoute {
   readonly permission: string;
   readonly visibility?: Visibility;
 }
 
 export interface Api<
-  Ops extends Record<string, Operation<any, any, any>> = Record<string, Operation<any, any, any>>,
-  Topics extends Record<string, Topic<any>> = Record<string, Topic<any>>,
+  Ops extends Record<string, Operation<any, any, any, any>> = Record<
+    string,
+    Operation<any, any, any, any>
+  >,
+  Topics extends Record<string, Topic<any, any>> = Record<string, Topic<any, any>>,
 > {
   readonly name: string;
-  readonly permissions: Record<
-    string,
-    { readonly title: string; readonly grantedTo: "member" | "owner" }
-  >;
+  readonly permissions: Record<string, Permission>;
   readonly operations: Ops;
   readonly topics?: Topics;
   /** Raw routes by path prefix (docs/protocol/3-live.md). */
@@ -72,10 +88,22 @@ export type ErrorOf<A extends Api, K extends OperationName<A>> =
   A["operations"][K] extends Operation<any, any, infer E> ? E : never;
 export type TopicName<A extends Api> = keyof NonNullable<A["topics"]> & string;
 export type EventOf<A extends Api, T extends TopicName<A>> =
-  NonNullable<A["topics"]>[T] extends Topic<infer Ev> ? Ev : never;
+  NonNullable<A["topics"]>[T] extends Topic<infer Ev, any> ? Ev : never;
+/** Whether the permission `P` of `A` is held by apps calling with no member (`apps: true`). */
+export type ForApps<A extends Api, P> = P extends keyof A["permissions"]
+  ? A["permissions"][P] extends { readonly apps: true }
+    ? true
+    : false
+  : false;
+/** Whether operation `K` of `A` may be called by an app with no member. */
+export type OperationForApps<A extends Api, K extends OperationName<A>> =
+  A["operations"][K] extends Operation<any, any, any, infer P> ? ForApps<A, P> : false;
+/** Whether topic `T` of `A` may be followed by an app as itself. */
+export type TopicForApps<A extends Api, T extends TopicName<A>> =
+  NonNullable<A["topics"]>[T] extends Topic<any, infer P> ? ForApps<A, P> : false;
 
-interface OperationOptions<I, O, E extends string> {
-  readonly permission: string;
+interface OperationOptions<I, O, E extends string, P extends string> {
+  readonly permission: P;
   readonly input: Schema<I>;
   readonly output: Schema<O>;
   readonly visibility?: Visibility;
@@ -85,9 +113,9 @@ interface OperationOptions<I, O, E extends string> {
 
 const operation =
   (kind: "query" | "mutation") =>
-  <I, O, const E extends string = never>(
-    options: OperationOptions<I, O, E>,
-  ): Operation<I, O, E> => ({
+  <I, O, const E extends string = never, const P extends string = string>(
+    options: OperationOptions<I, O, E, P>,
+  ): Operation<I, O, E, P> => ({
     kind,
     visibility: options.visibility ?? "public",
     permission: options.permission,
@@ -106,14 +134,18 @@ export const mutation = operation("mutation");
  * Something the backend publishes and frames subscribe to. Each event has a `type`, one of the
  * keys of `events`, and the fields of its schema.
  */
-export const topic = <const Events extends Record<string, Schema<object>>>(options: {
-  readonly permission: string;
+export const topic = <
+  const Events extends Record<string, Schema<object>>,
+  const P extends string = string,
+>(options: {
+  readonly permission: P;
   readonly keyed: boolean;
   readonly keys?: "any" | "own" | "ask";
   readonly events: Events;
   readonly visibility?: Visibility;
 }): Topic<
-  { [K in keyof Events & string]: { type: K } & Infer<Events[K]> }[keyof Events & string]
+  { [K in keyof Events & string]: { type: K } & Infer<Events[K]> }[keyof Events & string],
+  P
 > => ({
   visibility: options.visibility ?? "public",
   permission: options.permission,

@@ -45,11 +45,19 @@ interface Channel {
   readonly subscribers: Set<Live>;
 }
 
-export interface EventConnection {
-  readonly id: string;
-  readonly memberId: string;
-  readonly sessionId: string;
+/**
+ * Who holds an event connection: a frame (its member and sign-in), or a backend following topics
+ * as itself (no member; the `BB_APP_TOKEN` of its start).
+ */
+export interface ConnectionOwner {
+  readonly memberId: string | undefined;
+  readonly sessionId: string | undefined;
   readonly appId: string;
+  readonly appToken?: string;
+}
+
+export interface EventConnection extends ConnectionOwner {
+  readonly id: string;
   readonly subscriptions: ReadonlySet<string>;
   /** Ends the connection. With `reason`, its last event is `closed` with that error. */
   readonly close: (reason?: { name: string; message: string }) => void;
@@ -91,7 +99,7 @@ export interface Asking {
 }
 
 interface Pending {
-  readonly memberId: string;
+  readonly memberId: string | undefined;
   readonly address: string;
   readonly live: Live;
   readonly abort: AbortController;
@@ -121,10 +129,15 @@ export interface HubShape {
   /** Opens an event connection on a response whose headers are not sent yet. */
   readonly open: (
     response: ServerResponse,
-    owner: { memberId: string; sessionId: string; appId: string },
+    owner: ConnectionOwner,
     headers: Record<string, string>,
   ) => EventConnection;
   readonly connection: (id: string) => EventConnection | undefined;
+  /** Sends one event that is no topic's (a backend's state) to each connection `to` picks. */
+  readonly tell: (
+    to: (connection: EventConnection) => boolean,
+    event: Record<string, unknown>,
+  ) => void;
   readonly subscribe: (connection: EventConnection, address: string, from?: string) => Subscribed;
   readonly unsubscribe: (connection: EventConnection, address: string) => void;
   /** Forgets old events and quiet addresses now (it also happens every minute). */
@@ -226,7 +239,7 @@ export class Hub extends Context.Service<Hub, HubShape>()("bb-box/Hub") {
 
       const open = (
         response: ServerResponse,
-        owner: { memberId: string; sessionId: string; appId: string },
+        owner: ConnectionOwner,
         headers: Record<string, string>,
       ) => {
         const id = `c_${randomBytes(8).toString("hex")}`;
@@ -403,6 +416,10 @@ export class Hub extends Context.Service<Hub, HubShape>()("bb-box/Hub") {
         asking,
         open,
         connection: (id) => connections.get(id),
+        tell: (to, event) => {
+          const frame = sse(event);
+          for (const live of connections.values()) if (to(live)) live.send(frame);
+        },
         subscribe,
         unsubscribe: (connection, address) => {
           const live = connections.get(connection.id);

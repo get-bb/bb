@@ -1,4 +1,4 @@
-// A host for the whole page (`createPage`): one workspace with one private thread that says a
+// A host for the whole page (`createPage`): one private thread that says a
 // secret, the two topics as handlers the test can drive, and every call it was sent.
 import type { ChatMessage } from "@do-code/protocol";
 import { Unreached } from "../../src/page/calls.ts";
@@ -25,13 +25,10 @@ export function pageHost() {
   } as ChatMessage;
   const host: PageHost = {
     me: { id: "user_1", name: "Ada", email: "ada@example.com" },
-    workspace: "ws_1",
     async call(op, input) {
       sent.push({ op, input: input as Record<string, unknown> });
       if (away) throw new Unreached(op, "Do Code's server cannot be reached.");
       switch (op) {
-        case "workspaces.list":
-          return { workspaces: [{ id: "ws_1" }] };
         case "threads.list":
           return { threads: [summary] };
         case "threads.get":

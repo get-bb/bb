@@ -42,6 +42,12 @@ Content-Type: application/json
   `UnknownOperation`; a malformed item, one that is not UTF-8, a key where none is taken (or
   none where one is), or an item over 64 KB (in bytes, as sent) is `InvalidInput`.
 - The answer is `200` with `{ "position": "<string>" }`.
+- **A publish waits until the backend is routed.** A backend may publish as soon as it starts:
+  what it publishes before the platform routes calls to it (before its first `200` from
+  `GET /bb/health`, page 2) is held, in order, and published, and answered, once it is. So a
+  frame told by an event to read is never told before it can. If that start of the backend
+  ends first, the publish is answered `503 BackendUnavailable` (the backend is gone; a new start
+  has a new token). It waits for nothing else: a routed backend's publish goes out at once.
 - The body may instead be several such objects, one per line, with
   `Content-Type: application/x-ndjson`, kept open for as long as the backend likes. That is how a
   reply is published as it is written, without one request per piece. Each line is published as
@@ -81,10 +87,10 @@ The frame then adds and removes subscriptions with ordinary calls:
 
 ```
 POST /api/w/<workspace>/subscribe
-{ "connection": "c_7f3a", "topic": "app.bb.agents/thread/th_123", "from": "<position, optional>" }
+{ "connection": "c_7f3a", "topic": "app.bb.docode/thread/th_123", "from": "<position, optional>" }
 
 POST /api/w/<workspace>/unsubscribe
-{ "connection": "c_7f3a", "topic": "app.bb.agents/thread/th_123" }
+{ "connection": "c_7f3a", "topic": "app.bb.docode/thread/th_123" }
 ```
 
 `subscribe` is checked like an operation (page 2, checks 1 to 5, with the topic's visibility and
@@ -103,7 +109,7 @@ error. Beside page 2's errors it can answer:
 Events then arrive on the connection:
 
 ```
-data: {"topic":"app.bb.agents/thread/th_123","position":"e3:42","event":{"type":"message","id":"m_9","text":"hi"}}
+data: {"topic":"app.bb.docode/thread/th_123","position":"e3:42","event":{"type":"message","id":"m_9","text":"hi"}}
 
 : ping
 ```
@@ -125,6 +131,57 @@ data: {"topic":"app.bb.agents/thread/th_123","position":"e3:42","event":{"type":
   could not reach the platform, its positions may be gone (a restart), so it subscribes afresh
   and reads again (below); otherwise it subscribes again from its last positions. It stops only
   when the shell says the person is signed out. app-kit does all of this.
+
+## A backend's state
+
+A frame is told on its event connection where each backend it may call stands (one that
+serves an API its app uses, or its own):
+
+```
+data: {"type":"backend","api":"app.bb.docode","state":"running","start":"3f9a2c1e.4"}
+data: {"type":"backend","api":"app.bb.docode","state":"stopped"}
+```
+
+- Right after `open`, one for each such backend, then one each time it changes. `running` is
+  sent when the platform routes calls to it; `stopped` when it exits after that (until it is
+  routed again its calls are refused `503 BackendUnavailable`). Nothing is sent as the platform
+  itself stops: the connection ends.
+- `start` names that start of the backend: a new one each time it is routed again, and after
+  the platform restarts. A frame that sees a new `start` after one it knew knows the backend
+  started again, and what it had not published yet is lost: it reads again what it shows from
+  that API. app-kit does this (`onGone` for each subscription to that API's topics) and tells
+  the app (`onBackend`, in app-kit's README).
+- A backend that is running but does not answer (busy, or stuck) is still `running`: this is the
+  platform's word on its process, not on how well it serves.
+
+## Following a topic from a backend
+
+A backend follows another app's topic (or one of its own) as a frame does, as itself, with no
+member, on the address backends are given and with its `BB_APP_TOKEN` in place of a frame
+token (page 2, "One backend calling another", for where it may call from):
+
+```
+POST <BB_PLATFORM_URL>/api/w/<BB_WORKSPACE>/events          the connection, as above
+POST <BB_PLATFORM_URL>/api/w/<BB_WORKSPACE>/subscribe       { "connection", "topic", "from"? }
+POST <BB_PLATFORM_URL>/api/w/<BB_WORKSPACE>/unsubscribe     { "connection", "topic" }
+```
+
+- It is checked as a frame's `subscribe` is, with the topic's permission held only if its
+  bundle has `"apps": true` (page 1), and never a `private` topic of another app. With
+  `BB-Member` it is refused (`400 InvalidInput`): a backend follows as itself.
+- **Keys.** `any`: any key. `own`: refused, as there is no member. `ask`: the serving backend is
+  asked as for a frame, with a caller token that has no `sub`, `via: "app"` and `app` the
+  follower, so it can say yes to that app only (Machines' `jobs/<app>.<scope>`).
+- The connection is that start of the backend's: only it can subscribe on it, and it ends when
+  that start does. A start may hold 20 at once, each with up to 100 subscriptions. Removals do
+  not touch it (there is no member); `revoke` with no member ends its subscription to that key
+  as it ends everyone's.
+- It is told each backend's state as a frame is ("A backend's state"): those of the APIs its app
+  uses, and its own. A new `start` of the backend it follows means what was not published yet is
+  lost: it reads again. When the platform itself starts again, the follower's connection ends;
+  it opens a new one, which finds its positions gone, and reads again.
+- app-kit's `follow` and `onBackend` (for a backend) do all of this on one connection, as the
+  frame's `subscribe` does: `onGone` is the moment to read again.
 
 ## Positions, and missing nothing
 
@@ -215,7 +272,7 @@ Content-Type: application/json
   more of that address reaches it:
 
   ```
-  data: {"type":"ended","topic":"app.bb.agents/thread/th_123","error":{"name":"Forbidden","message":"This thread is private now."}}
+  data: {"type":"ended","topic":"app.bb.docode/thread/th_123","error":{"name":"Forbidden","message":"This thread is private now."}}
   ```
 
   The connection and the member's other subscriptions carry on: this is not being signed out.
@@ -327,7 +384,8 @@ passed as it is.
 
 **What goes to the backend.** Method, the path after the prefix, the query, the body, and the
 request's headers except `Cookie`, `Host`, `BB-Caller`, `Expect`, every `Tailscale-...` header
-and the hop-by-hop ones (`OPTIONS` too: the platform answers no preflight here).
+and the hop-by-hop ones. `OPTIONS` goes too, except on a route that says `crossOrigin`
+(below), whose preflights the platform answers itself.
 `Authorization` does go through: the app checks its own tokens (a daemon's, say), unless it
 holds one of the platform's own, however it is written (any scheme, any case, any spacing): a
 token the platform signed (a frame token or a caller token, expired or not) or a backend's
@@ -338,10 +396,15 @@ cannot know what an app's own header, the query or the body holds, and passes th
 The member's cookie never goes, nor does anything that says
 who is signed in (`Tailscale-User-Login` and the rest, which `tailscale serve` sets and anyone on
 the machine can forge): the backend must treat every caller as a stranger. A body may be at
-most 1 MB (a larger `Content-Length` is `InvalidInput`; a chunked body that passes 1 MB is cut
-off), and must have arrived within 30 seconds, like any: past that, `408 TimedOut`, or, if the
-backend's answer has started, the connection is cut. An answer that ends while the body is
-still coming stops the upload.
+most 1 MB, or what the route's manifest entry says (`maxBodyBytes`, page 1, up to 64 MB): a
+larger `Content-Length` is `InvalidInput` naming the limit; a chunked body that passes it is
+cut off. The body goes to the backend as it arrives, never held whole by the platform, so a
+backend can read an upload as a stream, and the request holds one of its address's places
+(above) until the body is all written to the backend and the answer is done. A body must have
+arrived within 30 seconds, like any; on a route that takes more than 1 MB, the body may take
+up to 10 minutes as long as no 30 seconds pass without a byte. Past either, `408 TimedOut`,
+or, if the backend's answer has started, the connection is cut. An answer that ends while the
+body is still coming stops the upload.
 
 **What comes back.** Only these of the backend's headers, once the hop-by-hop ones (and any its
 `Connection` names) are gone: `Content-Type`, `Content-Length`, `Content-Encoding`,
@@ -356,8 +419,8 @@ the platform acts on (`X-Accel-Redirect`, `X-Accel-Expires`, `X-Accel-Buffering`
 `X-Sendfile`). Everything else is dropped: `Set-Cookie` and `Clear-Site-Data` (the
 member's sign-in is the platform's), `Strict-Transport-Security`, `Alt-Svc`, `NEL`, `Report-To`,
 `Reporting-Endpoints` (each would change how the browser treats the whole address), every
-`Access-Control-*` (nothing served here is readable by another site's page, even one that can
-reach a platform that only answers on a private network), `Service-Worker-Allowed`, `Link`,
+`Access-Control-*` the backend sends (whether another site's page may read a route is the
+manifest's word, below, and the platform's alone), `Service-Worker-Allowed`, `Link`,
 `Refresh`. Then the platform adds, to every answer, its own included:
 
 - `Content-Security-Policy: sandbox <the frame's flags>`, every flag of page 4 ("What a frame
@@ -379,7 +442,38 @@ redirect to an address it was given without checking it, or the platform's addre
 way to send people anywhere. `Content-Disposition` is passed too: `attachment` is how a file is
 downloaded rather than shown.
 
-**Limits.** Per remote address: at most 50 open-route requests and WebSockets open at once, and
+**A route a page may read.** An app's page runs in a sandboxed frame, so its origin is opaque,
+and to a browser every open route is another site's: by default it can only show one (`<img>`,
+`<video>`, `<iframe>`) or send to one blind (`fetch` with `mode: "no-cors"`), never read the
+answer, see an upload's progress, or send a type a form could not. A manifest entry with
+`"crossOrigin": true` (page 1) makes that route readable by a page of any origin:
+
+- The platform answers every `OPTIONS` on that route (a preflight) itself, `204`, and the
+  backend never sees it:
+  `Access-Control-Allow-Methods: GET, HEAD, POST, PUT, PATCH, DELETE`,
+  `Access-Control-Allow-Headers: Content-Type, Range`, `Access-Control-Max-Age: 7200`. A
+  preflight counts against the limits below like any request.
+- Every answer on the route, the backend's and the platform's own refusals alike (`400` for a
+  body too large, `408`, `429`, `502`, `503`), carries `Access-Control-Allow-Origin: *` and
+  `Access-Control-Expose-Headers: Content-Length, Content-Range, Content-Disposition,
+  Retry-After`.
+- Never `Access-Control-Allow-Credentials`: a request with credentials is refused by the
+  browser. The backend's own `Access-Control-*` are dropped here too: the declaration is the
+  whole of it.
+
+This is safe to offer because an open route never receives the member's cookie (above): a page
+of another site that reads such a route learns nothing it could not fetch with no browser at
+all. It changes one thing. On a server that only members' networks reach (a tailnet, a LAN), a
+site with no other way in could not fetch an open route; but any site open in a member's
+browser can now read a `crossOrigin` route's answers, from the member's network. So a route
+that says `crossOrigin` must answer nothing without proof in the request itself, a signature
+in the link or a token the app gave, never on the strength of where the request came from. Do
+Code's signed links are such proof.
+
+**Limits.** Per remote address: at most 50 open-route requests and WebSockets open at once
+(`BB_BOX_OPEN_PER_ADDRESS` sets another number, from 1 to 256: every daemon on this machine
+dials from the loopback address, and without `BB_BOX_TRUST_PROXY` so does everyone behind a
+proxy, so loopback is not let off the limit; the setting raises it for all), and
 at most 200 requests in a burst, refilled at 20 a second. Across every address: at most 256
 open at once (each takes two of the platform's file descriptors, and the members must always
 have theirs), and at most 10,000 addresses remembered, a quiet one forgotten to make room. Past

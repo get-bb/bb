@@ -5,7 +5,11 @@ the platform signed.
 
 ```
 frontend in a frame  --(frame token)-->  platform  --(caller token)-->  the app's backend
+another app's backend  --(its BB_APP_TOKEN)-->  platform  --(caller token)-->  the app's backend
 ```
+
+A backend's call is checked as a frame's is, with the differences in "One backend calling
+another" below.
 
 ## Keys
 
@@ -60,7 +64,8 @@ Then it forwards (hop 2) the body's bytes as they came, the very bytes that were
 written out again can be larger, `9e20` as 21 digits), and passes the answer back unchanged.
 
 Every request's body must have arrived 30 seconds after its headers, or the connection is closed
-with `408`. The one exception is an ndjson publish (page 3), which has an idle limit instead.
+with `408`. The exceptions are an ndjson publish (page 3), which has an idle limit instead, and
+an open route that takes a body larger than 1 MB (page 3, "Open routes").
 A request with `Expect: 100-continue` gets its `100 Continue` only once these checks pass.
 
 ## Answers
@@ -78,6 +83,7 @@ Anything else answers with a status and this body:
 | `Unauthenticated` | 401 | platform |
 | `Forbidden` | 403 | platform |
 | `UnknownWorkspace`, `UnknownOperation` | 404 | platform |
+| `UnknownMember` (a backend's call for a member who is not here) | 404 | platform |
 | `InvalidInput` | 400 | platform |
 | `BackendUnavailable` | 502 | platform |
 | An error the operation declares | 422 | app |
@@ -100,6 +106,7 @@ The platform starts each backend with this environment, and nothing else:
 | `BB_JWKS_URL` | Where the platform's public keys are |
 | `BB_DATA_DIR` | A directory of the app's own that survives restarts |
 | `BB_APP_TOKEN` | A secret for this start of this backend. It proves which app is calling when the backend calls the platform (below, "A backend calling the platform"). |
+| `BB_APP_SECRET` | The app's own secret, the same on every start (below, "An app's secret"). |
 
 and, from the platform's own environment, only these, when they are set:
 
@@ -109,11 +116,11 @@ and, from the platform's own environment, only these, when they are set:
 - how the machine reaches the network: `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`
   (and the same in lowercase), `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE` and `SSL_CERT_DIR`;
 - the variables named for the app: `BB_<APP>_...`, where `<APP>` is the app's id in capitals
-  with `_` for `-` (`BB_AGENTS_MODEL` for `agents`, `BB_DO_CODE_...` for `do-code`). A variable
-  that also starts with a longer installed app's prefix is that app's only: `BB_AGENTS_UI_THEME`
-  goes to `agents-ui`, not to `agents` as well; with `agents-ui` not installed, it goes to
-  `agents`. An app id whose prefix would start `BB_BOX_`
-  (`next`, `next-...`) is refused when the app is loaded;
+  with `_` for `-` (`BB_NOTES_MODEL` for `notes`, `BB_DO_CODE_...` for `do-code`). A variable
+  that also starts with a longer installed app's prefix is that app's only: `BB_NOTES_UI_THEME`
+  goes to `notes-ui`, not to `notes` as well; with `notes-ui` not installed, it goes to
+  `notes`. An app id whose prefix would start `BB_BOX_`
+  (`box`, `box-...`) is refused when the app is loaded;
 - the variables the app names in its manifest's `backend.env` (page 1): a name, or a prefix
   ending in `*` (`DOCODE_*`). It may name any variable but the platform's: another app's
   included (backends are trusted code; this keeps accidents out, not a backend that wants
@@ -130,17 +137,32 @@ Nothing else of the platform's environment reaches a backend: not the platform's
 not a variable the person happened to have set for something else. A variable the manifest names
 that the platform also sets is refused when the app is loaded.
 
+**An app's secret.** `BB_APP_SECRET` is 32 random bytes as base64url (43 characters), for the
+app to seal what it stores (a model sign-in) or to sign its own links. It is the same on every
+start and another for every app: the platform makes it from a key of its own,
+`app-secrets.key` in its data folder (made on first start, mode 0600), with HKDF-SHA256 and the
+app's id, and keeps nothing of it in the app's folder (`BB_DATA_DIR`). So that folder alone (a
+copy of it, a backup of one app) does not open what the app sealed. The platform's whole data
+folder does, as it holds every app's data and the key; keeping that safe is the person's, as for
+the signing key. Losing `app-secrets.key` loses every app's secret: what they sealed cannot be
+opened again, and new secrets are made. A file there that is not a key the platform made stops
+the platform at start, with one sentence. An app derives a key for each use from it (HKDF with a
+label of its own) rather than using it as it is.
+
 **The app token must not reach what the backend starts.** A backend reads `BB_APP_TOKEN` at
 start and removes it from its environment before it starts any process, so that a command it
-runs (an agent's shell, say) cannot publish as the app. app-kit does this as it loads, and
-`appToken()` gives the token to the backend's own code (page 3). A backend in another language
-does the same first thing (in Python, `token = os.environ.pop("BB_APP_TOKEN")`). Removing it
+runs (an agent's shell, say) cannot publish as the app. It does the same with `BB_APP_SECRET`.
+app-kit does both as it loads, and `appToken()` and `appSecret()` give them to the backend's own
+code (page 3). A backend in another language
+does the same first thing (in Python, `token = os.environ.pop("BB_APP_TOKEN")`, and the secret too). Removing it
 stops it being passed on; it does not hide it from a process running as the same user, which can
 read the backend's starting environment (`/proc/<pid>/environ` on Linux), as it can read every
 other file the platform's user can (below).
 
-The backend is ready when `GET /bb/health` answers `200`. The platform restarts a backend that
-exits, waiting longer after each quick failure.
+The backend is ready when `GET /bb/health` answers `200`: from then on the platform routes calls
+to it (it is *routed*). What it publishes before then is held until it is (page 3). The
+platform restarts a backend that exits, waiting longer after each quick failure, and tells the
+frames that use it (page 3, "A backend's state").
 
 A call arrives as:
 
@@ -158,12 +180,12 @@ The **caller token** is a JWT that lives 60 seconds and is made for this one cal
 |---|---|
 | `iss` | The platform's address |
 | `aud` | The id of the app being called |
-| `sub` | The member's id |
-| `name`, `email` | The member's, for display |
-| `role` | `owner` or `member` |
+| `sub` | The member's id; absent when a backend calls with no member |
+| `name`, `email` | The member's, for display; absent with no member |
+| `role` | `owner` or `member`; absent with no member |
 | `ws` | The workspace's id |
-| `app` | The id of the app that made the call |
-| `via` | `browser` in this slice. Later `agent`, `app`, `cli`. |
+| `app` | The id of the app that made the call: the frame's app, or the calling backend's |
+| `via` | `browser` for a frame's call; `app` for a backend's. Later `agent`, `cli`. |
 | `op` | `<api-name>/<operation>` |
 | `jti` | Unique per call |
 | `exp` | 60 seconds from issue |
@@ -202,6 +224,7 @@ These calls are answered only on that loopback address (`Host` exactly `127.0.0.
 | `POST /bb/revoke` | End members' subscriptions to a key (page 3) |
 | `GET /bb/members` | The workspace's members now |
 | `GET /bb/members/removed?after=<cursor>&wait=<seconds>` | The members removed since a cursor |
+| `GET /bb/members/joined?after=<cursor>&wait=<seconds>` | The members who joined since a cursor |
 
 `GET /bb/members` answers
 `{ "members": [{ "id": "mem_...", "name": "Ada", "email": "ada@example.com", "role": "owner" }] }`,
@@ -226,9 +249,79 @@ a bare number from before cursors named their database, or one past the last rem
 from the start; anything else that is not a cursor this platform makes (`<16 hex
 digits>.<number>`, whole) is `400 InvalidInput`. app-kit's `followRemovals` does all of this.
 
+`GET /bb/members/joined` is the same for those who joined, so that a backend learns of a member
+before their first call (to invite them to something by id, say): it answers
+`{ "joined": [{ "id": "mem_...", "at": <ms since 1970> }], "cursor": "<opaque>" }`, read exactly
+as removals are, with a cursor of its own (a removals cursor is not one of these). The record is
+written by the insert of the member's account, in the same step. From `0` it gives everyone who
+ever joined, in order, the owner first, members removed since included (their removal is in the
+other record): members who joined before the record was kept are recorded once, in the order
+they joined, when the platform first opens the data folder. Read `GET /bb/members` for names.
+app-kit's `followJoins` follows it.
+
 The platform does not call a backend about a removal: it ends the member's sessions, event
 connections and raw connections itself (page 3, "When access is taken away"), and the backend
 asks when it is ready.
+
+## One backend calling another
+
+A backend calls another app's operation (or one of its own) at the same address a frame does,
+on the address backends are given, with its own token:
+
+```
+POST <BB_PLATFORM_URL>/api/w/<BB_WORKSPACE>/<api-name>/<operation>
+Authorization: Bearer <BB_APP_TOKEN>
+BB-Member: <a member's id, or no header at all>
+Content-Type: application/json
+
+<the operation's input>
+```
+
+The call is the app's, made **for the member `BB-Member` names, or for no member** when there is
+no such header. To call "as the caller it serves", a backend names that caller's `sub`: a call
+for a member is the same whether it comes in the minute of the person's call or an hour later
+from a run or a schedule the person started. The platform checks it as it checks a frame's call
+(Hop 1), with these differences:
+
+1. **Who.** The token is the `BB_APP_TOKEN` of a backend that is running, on
+   `127.0.0.1:<port>` with no `X-Forwarded-For` or `Forwarded` (`403` otherwise, as for the
+   calls below). Then, if `BB-Member` is given: a member of this workspace by that id, not being
+   removed; otherwise `404 UnknownMember`. A member's id is all the backend needs: it is not
+   asked to show a sign-in, so a run outlives the person's 60-second caller token.
+2. As for a frame.
+3. As for a frame.
+4. **The calling app may use it**, as for a frame: the API is in its `uses`, or it serves it; a
+   `private` operation only if it serves it.
+5. **The permission.** For a member: the member's, exactly as if they had called from a page
+   (`owner` bundles need the owner; otherwise `Forbidden`, "Bea does not have ..."). For no
+   member: only a bundle declared with `"apps": true` (page 1), which apps calling as themselves
+   hold as members do; any other is `Forbidden`. So an app's API says which of its operations
+   other apps may call with nobody behind them. A `private` operation is never another app's to
+   call, member or not; its own backend calling it is checked as above.
+6. As for a frame.
+7. As for a frame. And once the body has arrived, the platform checks again that the calling
+   backend's start is still running and the member is still here.
+
+The callee gets a caller token as always (Hop 2), with `via: "app"`, `app` the calling app, and
+`sub`, `name`, `email` and `role` the member's, or none of the four for no member. So a backend
+tells a page's call (`via: "browser"`) from a backend's (`via: "app"`), and a call for a member
+from one for nobody (no `sub`). Which members' things an app may touch for them, and what an app
+as itself may touch, is the callee's to decide from these, as for any call; the platform's
+check is only the one above. app-kit's `call` makes such a call, and its `serve` hands a call
+with no member to a handler as an `AppCaller` (`id` undefined) only for an operation whose
+permission has `"apps": true`.
+
+**Limits.** None on how many calls a backend may have open at once: each holds a connection to
+the platform and one from the platform to the callee until it is answered, and the platform
+counts neither (it is the machine's limit on open files that ends it, thousands on any
+ordinary machine). A long poll is fine: the platform waits 60 seconds for the callee's answer,
+then answers `BackendUnavailable`. Each call's body has the same limits as a frame's (256 KB or
+the operation's `maxInputBytes`, all of it within 30 seconds). One call costs what a page's call
+costs: on a busy computer about 4 to 6 ms at the median, all of it the two loopback hops and the
+token (the first test of `platform/test/backend-calls.test.ts` prints it).
+
+`GET /api/w/<workspace>/catalog/<api-name>` takes a backend's token too. Following another app's
+topics is page 3, "Following a topic from a backend".
 
 ## Retries
 

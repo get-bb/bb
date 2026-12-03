@@ -1,7 +1,15 @@
 {
   "id": "door",
   "name": "Door",
-  "backend": { "start": "node main.ts", "open": ["/pictures", "/computers", "/oauth"] },
+  "backend": {
+    "start": "node main.ts",
+    "open": [
+      "/pictures",
+      "/computers",
+      "/oauth",
+      { "prefix": "/uploads", "maxBodyBytes": 26214400, "crossOrigin": true }
+    ]
+  },
   "frontend": { "dir": "public" },
   "api": "api.json"
 }

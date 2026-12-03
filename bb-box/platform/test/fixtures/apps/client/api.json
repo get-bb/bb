@@ -1,0 +1,240 @@
+{
+  "name": "test.bb.client",
+  "permissions": {
+    "use": {
+      "title": "Use the client",
+      "grantedTo": "member"
+    }
+  },
+  "operations": {
+    "relay": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string"
+          },
+          "input": {
+            "type": "object",
+            "properties": {
+              "ms": {
+                "type": "integer"
+              },
+              "key": {
+                "type": "string"
+              }
+            },
+            "required": []
+          },
+          "as": {
+            "type": "string"
+          },
+          "member": {
+            "type": "string"
+          }
+        },
+        "required": ["op", "input", "as"]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "output": {
+            "type": "string"
+          },
+          "error": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "status": {
+                "type": "integer"
+              }
+            },
+            "required": ["name", "message", "status"]
+          }
+        },
+        "required": []
+      },
+      "errors": []
+    },
+    "cost": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "n": {
+            "type": "integer"
+          }
+        },
+        "required": ["n"]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "median": {
+            "type": "number"
+          },
+          "p95": {
+            "type": "number"
+          }
+        },
+        "required": ["median", "p95"]
+      },
+      "errors": []
+    },
+    "together": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "n": {
+            "type": "integer"
+          },
+          "ms": {
+            "type": "integer"
+          }
+        },
+        "required": ["n", "ms"]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "elapsed": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "integer"
+          }
+        },
+        "required": ["elapsed", "failed"]
+      },
+      "errors": []
+    },
+    "follow": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          }
+        },
+        "required": ["topic"]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "output": {
+            "type": "string"
+          },
+          "error": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "status": {
+                "type": "integer"
+              }
+            },
+            "required": ["name", "message", "status"]
+          }
+        },
+        "required": []
+      },
+      "errors": []
+    },
+    "heard": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string"
+                },
+                "n": {
+                  "type": "integer"
+                }
+              },
+              "required": ["type", "n"]
+            }
+          },
+          "gone": {
+            "type": "integer"
+          },
+          "states": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["events", "gone", "states"]
+      },
+      "errors": []
+    },
+    "probe": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "what": {
+            "type": "string"
+          },
+          "member": {
+            "type": "string"
+          }
+        },
+        "required": ["what"]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["status", "name"]
+      },
+      "errors": []
+    }
+  },
+  "topics": {},
+  "raw": []
+}

@@ -3,6 +3,12 @@
 Built. This page says what the slice is, what it proved, what it leaves out, and what is still
 not checked.
 
+**Since 2026-12-03, Agents and its UI are gone**, on the owner's word: Do Code is the app the
+package holds. Read what this page says of them as the history of the slice. What they tested of
+the platform is tested without them: the two-person scenario runs on Do Code in the installed
+package, in three browsers (`package/test/scenario.test.ts`); the three refusals are
+`platform/test/router.test.ts` on `hello`, and on Do Code in `apps/do-code/test/`.
+
 ## What it proves
 
 That the three seams of the design hold with real sign-in on every one of them: browser to
