@@ -61,7 +61,7 @@ export type RealmOptions = {
     readonly blobs?: import("@do-code/runtime").BlobStore;
   };
   /** Looks a person up by id, where this place can. */
-  person?(userId: string): Promise<{ id: string; name: string } | undefined>;
+  person?(userId: string): Promise<{ id: string; name: string; member?: boolean } | undefined>;
   /** Called when a plugin's agent extension is added or replaced. */
   extended?(extension: Extension): void;
   /**

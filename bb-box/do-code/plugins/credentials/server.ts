@@ -427,14 +427,9 @@ export const credentialsPlugin = definePlugin({
       const info = await about();
       // What a person stored for themselves goes where only their own threads work: a sandbox
       // a thread started for itself, or a machine that is theirs. A machine everyone shares
-      // has their teammates' threads on it too, and is given the server's items only.
-      // And only for their own requests (as their own model sign-in): what another member asks
-      // in their shared thread runs with the server's items alone, and a file of theirs that a
-      // request of their own put on the machine is taken off it first.
-      const { answering } = await thread.info();
-      const theirsAlone =
-        (owner.startsWith("thread:") || owner === `user:${info.createdBy}`) &&
-        (answering === null || answering === info.createdBy);
+      // has their teammates' threads on it too, and is given the server's items only. The
+      // thread acts as its creator, who alone writes in it.
+      const theirsAlone = owner.startsWith("thread:") || owner === `user:${info.createdBy}`;
       const all = (await load()).filter((one) => one.scope === "workspace" || theirsAlone);
       if (all.length === 0) return { given: [], unanswered: [] };
       const { answers } = await state.get();

@@ -8,7 +8,7 @@ import type { Platform } from "../platform.ts";
  * Losing access ends what is already open. A thread's actor holds the streams people have of it
  * (its events, and the leash of a terminal's stream that the gateway feeds), and says in
  * `docode_thread_streams` who has one. Whatever changes who may read (a thread made private, a
- * collaborator taken out, a member removed) calls `endStreams` afterwards: everyone with a
+ * thread deleted, a member removed) calls `endStreams` afterwards: everyone with a
  * stream open on the threads in question is asked about again, by the one rule (`threadAccess`),
  * and the thread is told whose streams to end. Nobody else's stream is touched, and a thread
  * nobody is following is not woken. What the platform carries of a thread (its topic) is ended

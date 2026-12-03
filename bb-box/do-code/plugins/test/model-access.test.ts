@@ -257,20 +257,19 @@ describe("model sign-ins", () => {
     const refused = await call("maya", "POST", "/threads", { model: MODEL });
     expect(refused.status).toBe(400);
 
-    // She writes in his thread, which is shared, but his own key is his alone: she is not
-    // offered its models there, and what she asks is not run on it, in words that say why.
-    const there = await call<{ models: ModelOption[] }>(
-      "maya",
-      "GET",
-      `/models?threadId=${thread.id}`,
-    );
-    expect(there.body.models.map((option) => option.id)).toEqual(["echo/echo-1"]);
+    // She reads his thread, which is shared, and writes nothing in it: she is not told what it
+    // may run on, and nothing she asks there runs, in words that say whose it is.
+    const there = await call<{ error: string }>("maya", "GET", `/models?threadId=${thread.id}`);
+    expect([there.status, there.body.error]).toEqual([
+      403,
+      "Only Sawyer, who created this thread, can write in it.",
+    ]);
     one.seen.keys.length = 0;
-    const asked = await say("maya", thread.id, "may I?");
-    expect(last(asked).status).toBe("error");
-    expect(last(asked).error).toMatch(
-      /^Not signed in to Stand-in: .*the workspace is not signed in .*A person's own sign-in serves only their own requests, so Sawyer's does not serve yours/,
-    );
+    const asked = await bb.request("maya", "POST", `/api/v1/threads/${thread.id}/messages`, {
+      text: "may I?",
+      requestId: "maya-may-i",
+    });
+    expect(asked.status).toBe(403);
     expect(one.seen.keys).toEqual([]);
     // What he asks of it next runs on his key again.
     expect(text(await say("sawyer", thread.id, "mine"))).toBe("This is Stand-in answering.");
@@ -339,17 +338,6 @@ describe("model sign-ins", () => {
     const his = await newThread(bb, "sawyer", { private: false });
     await say("sawyer", his.id);
     expect(one.seen.keys).toEqual(["sk-sawyer-own"]);
-
-    // What she asks in his thread runs on the server's account, never on his own.
-    one.seen.keys.length = 0;
-    await say("maya", his.id, "from maya");
-    expect(one.seen.keys).toEqual(["sk-team-shared"]);
-    const there = await call<{ models: ModelOption[] }>(
-      "maya",
-      "GET",
-      `/models?threadId=${his.id}`,
-    );
-    expect(there.body.models.map((option) => option.id)).toEqual([MODEL]);
   });
 
   it("fails a run in words when the sign-in its model needs is gone", async () => {

@@ -726,8 +726,7 @@ export const gitPlugin = definePlugin({
 
     bb.implement(git.commit, async ({ resourceId, message }, { caller }) => {
       const { resource, data } = await resourceOf(resourceId);
-      // Who the commit is by: whoever asked for it, which for the agent is the person the
-      // thread is answering.
+      // Who the commit is by: whoever asked for it, which for the agent is the thread's creator.
       const person = caller.user === null ? null : await bb.person(caller.user).catch(() => null);
       const who =
         person === null || person.email === undefined || person.email === ""
@@ -736,7 +735,7 @@ export const gitPlugin = definePlugin({
       const script = [
         `git add -A 2>&1 || exit 1`,
         `if git diff --cached --quiet; then echo "nothing-to-commit"; exit 0; fi`,
-        // The work is the person's the thread is answering: the commit says so, whatever
+        // The work is the thread's creator's: the commit says so, whatever
         // the machine is set up as. A machine nobody set up has no name to commit as, and git
         // refuses without one, so there the person, or failing that bb, is the committer too.
         ...(who === null

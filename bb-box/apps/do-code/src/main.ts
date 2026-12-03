@@ -27,9 +27,7 @@ import {
   type Caller,
   type JsonSchema,
   type Operation,
-  followJoins,
   followRemovals,
-  members,
   publish,
   revoke,
   serve,
@@ -204,33 +202,17 @@ const handlers = Object.fromEntries(
 );
 
 /**
- * Each member the platform says joined is one here before any call of theirs (a collaborator is
- * picked from them), and each it removed is taken out. Both are followed from a cursor kept with
- * the data ("0" at first: every member there is, in the order they joined), so that a change made
- * while this backend was down still reaches it, and someone who joins while it runs can be asked
- * into a thread at once. A member removed is never admitted again (`Deployment.admit`), so the two
- * may meet in either order.
+ * Each member the platform removed is taken out, followed from a cursor kept with the data ("0"
+ * at first), so that a removal made while this backend was down still reaches it. A member is
+ * one here from their first call (`Deployment.admit`), and one removed is never admitted again.
  */
 const cursorOf = (file: string) => (existsSync(file) ? readFileSync(file, "utf8").trim() : "0");
 const removalsAt = join(env("BB_DATA_DIR"), "removals-cursor");
-const joinsAt = join(env("BB_DATA_DIR"), "joins-cursor");
 const unfollowRemovals = followRemovals({
   after: cursorOf(removalsAt),
   onRemoved: async (removed, cursor) => {
     for (const { id } of removed) await deployment.removeMember(id);
     writeFileSync(removalsAt, cursor);
-  },
-});
-const unfollowJoins = followJoins({
-  after: cursorOf(joinsAt),
-  onJoined: async (joined, cursor) => {
-    // Their names are in the member list; one who left again since is not in it, and not admitted.
-    const named = new Map((await members()).map((member) => [member.id, member]));
-    for (const { id } of joined) {
-      const member = named.get(id);
-      if (member !== undefined) await deployment.admit(member);
-    }
-    writeFileSync(joinsAt, cursor);
   },
 });
 let stopping = false;
@@ -293,7 +275,6 @@ const stop = () => {
   if (stopping) return;
   stopping = true;
   unfollowRemovals();
-  unfollowJoins();
   server.close();
   server.closeAllConnections();
   const bounded = (work: Promise<unknown>, ms: number, what: string) =>

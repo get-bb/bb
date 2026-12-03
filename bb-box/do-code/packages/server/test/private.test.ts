@@ -6,9 +6,9 @@ import { announceThread, threadRow } from "../src/gateway/directory.ts";
 import { createTestDeployment, type TestDeployment } from "../src/testing.ts";
 
 /**
- * A private thread is its owner's and its collaborators'. Here three members have one: Sawyer
- * owns it, Maya is invited to it, and Jon, the server's owner, is not. Every way the
- * server tells a member about its threads is asked what Jon learns of it.
+ * A private thread is its creator's alone. Here three members have one: Sawyer created it, and
+ * Maya, a member, and Jon, the server's owner, are not in it. Every way the server tells a
+ * member about its threads is asked what they learn of it.
  */
 
 let bb: TestDeployment;
@@ -82,22 +82,19 @@ describe("a private thread, to a member who is not in it", () => {
 
   it("is not told to their open tabs: not its id, its title, its status or its facts", async () => {
     secret = await start("sawyer", "the merger is on for March", { private: true });
-    await bb.api("sawyer", "POST", `/api/v1/threads/${secret.id}/collaborators`, {
-      userId: "maya",
-    });
     await bb.api("sawyer", "PATCH", `/api/v1/threads/${secret.id}`, { title: "Project Kestrel" });
-    await bb.api("maya", "POST", `/api/v1/threads/${secret.id}/visit`, { at: Date.now() });
 
     const told = (one: Tab) =>
       one.frames.filter((frame) => frame.type === "thread" && frame.thread.id === secret.id);
     await vi.waitFor(() => {
-      expect(told(maya).at(-1)).toMatchObject({ thread: { title: "Project Kestrel" } });
+      expect(told(sawyer).at(-1)).toMatchObject({
+        thread: { title: "Project Kestrel", private: true },
+      });
     });
-    expect(told(sawyer).at(-1)).toMatchObject({
-      thread: { title: "Project Kestrel", private: true },
-    });
-    expect(jon.heard()).not.toContain(secret.id);
-    expect(jon.heard()).not.toContain("Project Kestrel");
+    for (const other of [maya, jon]) {
+      expect(other.heard()).not.toContain(secret.id);
+      expect(other.heard()).not.toContain("Project Kestrel");
+    }
     // What is one person's own row goes to that person's tabs.
     expect(sawyer.heard()).toContain('"thread.viewer"');
     expect(jon.heard()).not.toContain('"thread.viewer"');
@@ -118,45 +115,42 @@ describe("a private thread, to a member who is not in it", () => {
   });
 
   it("is in none of their lists, and cannot be read, followed or watched by its id", async () => {
-    for (const who of ["sawyer", "maya"]) {
-      expect(ids(await list(who, "scope=all"))).toContain(secret.id);
-      expect(await status(who, "GET", `/api/v1/threads/${secret.id}`)).toBe(200);
-      expect(await status(who, "GET", `/api/v1/threads/${secret.id}/state`)).toBe(200);
-      expect(await status(who, "GET", `/api/v1/threads/${secret.id}/collaborators`)).toBe(200);
-    }
+    expect(ids(await list("sawyer", "scope=all"))).toContain(secret.id);
+    expect(await status("sawyer", "GET", `/api/v1/threads/${secret.id}`)).toBe(200);
+    expect(await status("sawyer", "GET", `/api/v1/threads/${secret.id}/state`)).toBe(200);
     expect(ids(await list("sawyer", "scope=inbox"))).toContain(secret.id);
-    expect(JSON.stringify(await everyList("jon"))).not.toContain(secret.id);
-    // Nor may he follow its topic: the platform asks, and the answer is no.
-    expect(await bb.mayRead(bb.member("jon")!, secret.id)).toBe(false);
-    for (const path of ["", "/state", "/collaborators"]) {
-      const answer = await bb.request("jon", "GET", `/api/v1/threads/${secret.id}${path}`);
-      expect(answer.status).toBe(404);
-      expect(await answer.text()).not.toContain("Kestrel");
+    for (const who of ["maya", "jon"]) {
+      expect(JSON.stringify(await everyList(who))).not.toContain(secret.id);
+      // Nor may they follow its topic: the platform asks, and the answer is no.
+      expect(await bb.mayRead(bb.member(who)!, secret.id)).toBe(false);
+      for (const path of ["", "/state", "/access", "/history"]) {
+        const answer = await bb.request(who, "GET", `/api/v1/threads/${secret.id}${path}`);
+        expect(answer.status).toBe(404);
+        expect(await answer.text()).not.toContain("Kestrel");
+      }
+      for (const door of ["watch", "visit", "pin", "settle"]) {
+        const body = { watching: true, at: 1, pinned: true, settled: true };
+        expect(await status(who, "POST", `/api/v1/threads/${secret.id}/${door}`, body)).toBe(404);
+      }
+      expect(
+        // Asked as it must be: a call its contract refuses is refused for that first, wherever.
+        await status(who, "POST", `/api/v1/threads/${secret.id}/messages`, {
+          text: "let me in",
+          requestId: `${who}-r1`,
+        }),
+      ).toBe(404);
+      expect(
+        await bb.platform.db.all(
+          "SELECT user_id FROM docode_thread_users WHERE thread_id = ? AND user_id = ?",
+          secret.id,
+          who,
+        ),
+      ).toEqual([]);
+      expect(await threadAccess(bb.platform.db, who, secret.id)).toBeUndefined();
     }
     // An id that names no thread is answered the same way: nothing says this one is there.
     expect(await status("jon", "GET", "/api/v1/threads/thr_nosuchthread")).toBe(404);
-    for (const door of ["watch", "visit", "pin", "settle"]) {
-      const body = { watching: true, at: 1, pinned: true, settled: true };
-      expect(await status("jon", "POST", `/api/v1/threads/${secret.id}/${door}`, body)).toBe(404);
-    }
-    expect(
-      // Asked as it must be: a call its contract refuses is refused for that first, wherever.
-      await status("jon", "POST", `/api/v1/threads/${secret.id}/messages`, {
-        text: "let me in",
-        requestId: "r1",
-      }),
-    ).toBe(404);
-    expect(
-      await bb.platform.db.all(
-        "SELECT user_id FROM docode_thread_users WHERE thread_id = ? AND user_id = 'jon'",
-        secret.id,
-      ),
-    ).toEqual([]);
-    expect(await threadAccess(bb.platform.db, "jon", secret.id)).toBeUndefined();
-    expect((await readersOfThread(bb.platform.db, secret.id))?.only?.toSorted()).toEqual([
-      "maya",
-      "sawyer",
-    ]);
+    expect((await readersOfThread(bb.platform.db, secret.id))?.only).toEqual(["sawyer"]);
   });
 
   it("is shown in a thread everyone reads as before", async () => {
@@ -209,13 +203,8 @@ describe("a private thread, to a member who is not in it", () => {
     // He was told it is gone from his list, and nothing of it since.
     expect(jon.frames).toContainEqual({ type: "thread.deleted", threadId: plan.id });
     expect(jon.heard()).not.toContain("Lisbon");
-    // Its owner still has both, and so does whoever is invited from here on.
+    // Its creator still has both.
     expect(ids(await list("sawyer", "scope=inbox"))).toEqual(
-      expect.arrayContaining([plan.id, "thr_offsite_child"]),
-    );
-    await bb.api("sawyer", "POST", `/api/v1/threads/${plan.id}/collaborators`, { userId: "maya" });
-    expect(await status("maya", "GET", "/api/v1/threads/thr_offsite_child")).toBe(200);
-    expect(ids(await list("maya", "scope=all"))).toEqual(
       expect.arrayContaining([plan.id, "thr_offsite_child"]),
     );
 
@@ -232,9 +221,10 @@ describe("a private thread, to a member who is not in it", () => {
     expect(await readableFrom(db, open.id, secret.id)).toBe(true);
     // Sawyer reads the open thread, and so does Jon: the private one is not carried into it.
     expect(await readableFrom(db, secret.id, open.id)).toBe(false);
-    // Maya reads both private threads, but Sawyer reads only the first.
+    // Each private thread is one person's: neither is carried into the other.
     expect(await readableFrom(db, mayas.id, secret.id)).toBe(false);
-    expect(await readableFrom(db, secret.id, mayas.id)).toBe(true);
+    expect(await readableFrom(db, secret.id, mayas.id)).toBe(false);
+    expect(await readableFrom(db, mayas.id, mayas.id)).toBe(true);
     expect(await readableFrom(db, secret.id, secret.id)).toBe(true);
     expect(await readableFrom(db, "thr_nosuchthread", open.id)).toBe(false);
   });
@@ -265,16 +255,17 @@ describe("a private thread, to a member who is not in it", () => {
   it("ends without their tabs hearing that there was one", async () => {
     await bb.api("sawyer", "DELETE", `/api/v1/threads/${secret.id}`);
     await vi.waitFor(() => {
-      expect(maya.frames).toContainEqual({ type: "thread.deleted", threadId: secret.id });
+      expect(sawyer.frames).toContainEqual({ type: "thread.deleted", threadId: secret.id });
     });
-    expect(sawyer.frames).toContainEqual({ type: "thread.deleted", threadId: secret.id });
     // What the plugins were told of it reaches every tab after it: wait for something that does.
-    const open = await start("maya", "after the end");
-    await vi.waitFor(() => {
-      expect(jon.heard()).toContain(open.id);
-    });
-    expect(jon.heard()).not.toContain(secret.id);
-    expect(jon.heard()).not.toContain("Kestrel");
-    expect(jon.heard()).not.toContain("merger");
+    const open = await start("sawyer", "after the end");
+    for (const other of [maya, jon]) {
+      await vi.waitFor(() => {
+        expect(other.heard()).toContain(open.id);
+      });
+      expect(other.heard()).not.toContain(secret.id);
+      expect(other.heard()).not.toContain("Kestrel");
+      expect(other.heard()).not.toContain("merger");
+    }
   });
 });

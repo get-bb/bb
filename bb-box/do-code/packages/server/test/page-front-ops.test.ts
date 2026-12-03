@@ -280,12 +280,14 @@ describe("a person's uploads", () => {
     const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
     const place = await op<{ id: string; url: string; expiresAt: number }>("ada", "uploads.place", {
       size: bytes.length,
+      contentType: "image/png",
     });
     expect(place.url.startsWith(`/api/v1/uploads/${place.id}?`)).toBe(true);
+    // Kept as the type the place was made for, whatever the post says.
     const posted = (await bb.serve(
       new Request(`http://docode.test${place.url}`, {
         method: "POST",
-        headers: { "content-type": "image/png" },
+        headers: { "content-type": "text/html" },
         body: bytes,
       }),
       null,

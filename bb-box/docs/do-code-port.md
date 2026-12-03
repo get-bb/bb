@@ -30,21 +30,20 @@ the backend and of the web app; their numbers are the ones below.
    internal registry (contracts, realms, hooks, slots, documents), with about 360 call sites.
    It has no sandbox in it and is kept as the backend's structure. Flattening it is a later
    step, if at all.
-4. **Who sees a thread, and who writes in it.** A thread that is not private is shared: it is
-   the server's, every member sees it and every member writes in it (sends, steers, stops,
-   resumes, answers an approval, uses its queue). Each message still names who wrote it. A
-   private thread is its owner's and the people they invite (its collaborators): only they see
-   it and write in it. So collaborators matter only for a private thread; inviting someone to a
-   shared one is refused. Making a thread private, and deleting it, stay its owner's (deleting
-   the server owner's too). A person's memory, credentials, model sign-ins and skills stay their
-   own. A person's own model sign-in, stored credentials and GitHub connection serve only what
-   they ask: what another member asks in their shared thread runs on the server's sign-in and
-   the server's credentials, with none of the owner's (a file of theirs is taken off the
-   sandbox first), and is not pushed, opened or tracked on GitHub as them. Their memory and
-   skills are read in the threads they start, whoever writes there, as Do Code always did. A
-   schedule's runs are its maker's: any member who may read its thread pauses, resumes, runs or
-   removes it, and only its maker changes what it does (its prompt and its check). Nothing
-   new runs as a member the platform removed: a schedule of theirs fails to start, and says so.
+4. **Threads are single player** (the owner, 2026-12-04). Only a thread's creator acts in it:
+   sends, steers, queues, stops, retries, answers, changes its resources, schedules and panels,
+   renames, archives, and makes it private or shared. A shared thread is one every member reads
+   live and changes nothing in; a private one is its creator's alone, and nobody else knows it
+   is there. Nobody is invited into a thread. A reader keeps their own marks on it (read or
+   unread, pinned, settled, snoozed, watched), and never reaches its machine: a picture a reply
+   shows from the machine is only the picture's name to them. A thread is deleted by its
+   creator, or a shared one by the server owner too. A thread always acts as its creator: their
+   model sign-in, stored credentials, GitHub connection, memory and skills, in its schedules'
+   runs, its sub-threads and the app's own work in it alike. Before work starts, the creator is
+   asked to be still a member; a thread whose creator was removed does not run, and says why,
+   and its schedules pause with the reason. A member sees the usage of their own threads and
+   the server's limits; the owner sees everyone's. The refusal is "Only <name>, who created
+   this thread, can write in it."
 5. **Do Code stands beside Agents until it runs**, then replaces Agents and its UI in the
    package. Done: Agents and its UI were deleted on 2026-12-03.
 6. Do Code's admins become the owner. The ported backend stays without Effect. It starts with
@@ -69,7 +68,18 @@ the backend and of the web app; their numbers are the ones below.
    from the app's secret), served on the app's open routes `/pages` and `/uploads` with no
    session, both read across origins, `/uploads` taking a message's file of up to 25 MB. What a
    link names is read as the person each time, so it stops when their access does. Without a
-   good signature every answer is the same 404.
+   good signature every answer is the same 404. A place to upload to takes one file, of the size
+   and type signed into it (a place asked for with no type keeps plain bytes), within ten
+   minutes, from a person who is still a member when the last byte arrives; a second post to it
+   is refused (409), even after the first was deleted. An upload no message took is kept seven
+   days. What a page keeps is at most 256 KiB a value, and 4 MiB and 500 values a person, and
+   is checked in the same statement that writes it, as is that they are still a member.
+   Accepted limits of losing access (the read review's finding 7):
+   a removal reaches Do Code from the platform's journal, a moment after it is made, and until
+   then a link of the removed member's still opens; a visual, a message's picture and a sent
+   file may be kept by the browser that read them for as long as their link lasts, and a
+   picture on the creator's machine for a minute (a panel and every refusal are `no-store`);
+   and a file already being sent is not cut off in the middle.
 
 ## Left out of the first pass
 

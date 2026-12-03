@@ -322,7 +322,7 @@ describe("threads as Do Code has them", () => {
     ]);
   });
 
-  test("the queue: a waiting message changed, moved, taken out, held by a stop, let go, and one sent now", async () => {
+  test("the queue: a waiting message changed, moved, taken out, held by a stop and not sent now while held, let go, and one sent now", async () => {
     writeFileSync(stall, "");
     const thread = (await ada.ok("threads.create", { requestId: requestId() })) as ThreadSummary;
     const threadId = thread.id;
@@ -355,8 +355,11 @@ describe("threads as Do Code has them", () => {
     await view.until(
       (state) => JSON.stringify(queued(state)) === JSON.stringify(["third", "first, changed"]),
     );
-    // Bea writes in Ada's shared thread: she may change its queue too.
-    await bea.ok("threads.queueReorder", { threadId, queuedId: first, beforeId: third });
+    // Bea reads Ada's shared thread and changes nothing in it, its queue included.
+    expect(
+      await refused(bea, "threads.queueReorder", { threadId, queuedId: first, beforeId: third }),
+    ).toEqual([422, "Denied"]);
+    await ada.ok("threads.queueReorder", { threadId, queuedId: first, beforeId: third });
     await view.until(
       (state) => JSON.stringify(queued(state)) === JSON.stringify(["first, changed", "third"]),
     );
@@ -366,6 +369,16 @@ describe("threads as Do Code has them", () => {
     await view.until(
       (state) => !state.busy && state.queued.length === 2 && state.queued.every((one) => one.held),
     );
+    // Held, nothing in it is sent now either: it is let go first.
+    const promoted = await ada.call("threads.queuePromote", { threadId, queuedId: third });
+    expect([promoted.status, promoted.body.error]).toEqual([
+      422,
+      expect.objectContaining({
+        name: "Conflict",
+        message: "The queue is held. Let it go first, and what waits goes in its turn.",
+      }),
+    ]);
+    expect(view.state!.queued.map((one) => one.text)).toEqual(["first, changed", "third"]);
     rmSync(stall);
     await ada.ok("threads.queueResume", { threadId });
     await view.until((state) => replied("third")(state) && state.queued.length === 0);

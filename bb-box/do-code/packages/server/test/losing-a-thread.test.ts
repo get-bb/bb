@@ -78,29 +78,6 @@ describe("a thread someone loses", () => {
     expect(JSON.stringify(his.events())).not.toMatch(/its terms|signed/);
   }, 300_000);
 
-  it("says nothing to a collaborator taken out of a private thread until the platform ends their subscription", async () => {
-    const thread = await start("The tender", { private: true });
-    await bb.api("ada", "POST", `/api/v1/threads/${thread.id}/collaborators`, { userId: "maya" });
-    const hers = await bb.subscribe("maya", thread.id);
-    const own = await bb.subscribe("ada", thread.id);
-    expect([hers.status, own.status]).toEqual([200, 200]);
-    refusing = (threadId, userId) => threadId === thread.id && userId === "maya";
-    try {
-      await bb.api("ada", "DELETE", `/api/v1/threads/${thread.id}/collaborators/maya`);
-      await retitle(thread.id, "The tender, the bids");
-      await vi.waitFor(() => expect(tried(thread.id, "maya")).toBeGreaterThan(4), long);
-      expect(JSON.stringify(hers.events())).not.toContain("the bids");
-    } finally {
-      refusing = () => false;
-    }
-    await vi.waitFor(() => expect(hers.ended()).toMatchObject({ name: "Forbidden" }), long);
-    await vi.waitFor(() => expect(own.events().at(-1)).toEqual({ type: "reread" }), long);
-    expect(await titleOf(thread.id)).toBe("The tender, the bids");
-    await retitle(thread.id, "The tender, awarded");
-    await vi.waitFor(() => expect(JSON.stringify(own.events())).toContain("awarded"), long);
-    expect(JSON.stringify(hers.events())).not.toMatch(/the bids|awarded/);
-  }, 300_000);
-
   it("says nothing of a thread made again under a deleted one's id to those who followed the deleted one", async () => {
     const id = "thr_reused";
     const first = await start("The first", { id, requestId: "first" });

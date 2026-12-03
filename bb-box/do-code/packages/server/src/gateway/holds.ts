@@ -25,7 +25,7 @@ type Held = {
 
 /**
  * Losing a thread ends what its topic carries to you, with nothing in between: whoever changes
- * who may read a thread (makes it private, takes a collaborator out, deletes it) holds the
+ * who may read a thread (makes it private, deletes it) holds the
  * thread's topic first (`change`). From before the change is written until the platform has
  * ended the subscription of each person who lost the thread (`Live.revoke`), the thread's
  * publisher sends nothing (`held`): what the thread says meanwhile is folded into its state, and

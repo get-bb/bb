@@ -30,6 +30,7 @@ import {
   readersOfThread,
   removeMember as forgetMember,
   threadAccess,
+  onlyTheCreator,
   threadRefusal,
 } from "./app/access.ts";
 import { accessEnded, endStreams } from "./gateway/streams.ts";
@@ -133,7 +134,7 @@ export type Deployment = {
   mayRead(member: Member, threadId: string): Promise<boolean>;
   /**
    * Write down a member as the platform says they are, before any call of theirs: everyone the
-   * platform's member list has, at start (a collaborator is picked from them). False, and nothing
+   * platform's member list has, at start, so that their names are known. False, and nothing
    * written, for a member the platform removed (`removeMember`): they never come back.
    */
   admit(member: Member): Promise<boolean>;
@@ -381,8 +382,9 @@ export function createDeployment(platform: Platform): Deployment {
       const access = await threadAccess(platform.db, member.id, threadId);
       if (access === undefined) fail("not_found", "There is no such thread");
       // Every operation on a thread is held here to what the person is in it, by its kind:
-      // reading is any member's, writing is its owner's and collaborators'.
-      const refused = threadRefusal(access!, threadNeed(op));
+      // reading is anyone's who may read it, writing (all that changes it or makes it act) is
+      // its creator's alone.
+      const refused = await threadRefusal(platform.db, access!, threadNeed(op));
       if (refused !== null) throw new OpError("forbidden", refused);
       return {
         user: member.id,
@@ -420,16 +422,13 @@ export function createDeployment(platform: Platform): Deployment {
   };
 
   /**
-   * Stop every run that goes on in a removed member's name: in the threads they own or started,
-   * and the ones that answer them. Each queue is held, so nothing waiting in it starts as them;
-   * the owner can resume one they take on.
+   * Stop every run that goes on as a removed member: in the threads they created, which act as
+   * them alone (their sub-threads and their schedules' runs among them). Each queue is held; a
+   * thread whose creator is not a member does not run again in any case.
    */
   const stopWorkOf = async (memberId: string) => {
     const going = await platform.db.all<{ id: string }>(
-      `SELECT id FROM docode_threads
-        WHERE status <> 'idle' AND (owner_id = ? OR created_by = ? OR answering = ?)`,
-      memberId,
-      memberId,
+      "SELECT id FROM docode_threads WHERE status <> 'idle' AND owner_id = ?",
       memberId,
     );
     await Promise.all(
@@ -584,12 +583,18 @@ exec node "$DIR/bin/daemon.cjs" "${origin}" "$@"
   /** What a page under its link is read as (`pages.ts`). */
   const pageReads = deploymentPageReads({ platform, realm: appRealm });
 
-  /** A member as a caller of a door that reads one thread: following a terminal, a port. */
-  const reader = async (member: Member | null, threadId: string): Promise<Caller | Response> => {
+  /**
+   * A member as a caller of a door to the thread's machine (following a terminal, loading a
+   * port): the thread's creator alone. Whoever else reads the thread does not reach its machine.
+   */
+  const creator = async (member: Member | null, threadId: string): Promise<Caller | Response> => {
     if (member === null) return refuse(401, "Sign in first", "unauthenticated");
     if (!(await admit(member))) return refuse(403, "You are no longer a member here", "forbidden");
     const access = await threadAccess(platform.db, member.id, threadId);
     if (access === undefined) return refuse(404, "There is no such thread", "not_found");
+    if (!access.writes) {
+      return refuse(403, await onlyTheCreator(platform.db, access), "forbidden");
+    }
     return {
       user: member.id,
       role: member.role,
@@ -664,8 +669,8 @@ exec node "$DIR/bin/daemon.cjs" "${origin}" "$@"
     if (upload !== undefined) return upload;
     return serveMachineDoor(request, url, {
       computers: platform.computers,
-      // Following a terminal and loading a port are reading, as following the thread is.
-      reader: (_asking, threadId) => reader(member, threadId),
+      // Following a terminal and loading a port reach the thread's machine: its creator's.
+      reader: (_asking, threadId) => creator(member, threadId),
       call: async (caller, name, input, signal) => {
         const op = (await catalogued()).ops.get(name);
         if (op === undefined) throw new OpError("not_found", "This deployment has no machines");

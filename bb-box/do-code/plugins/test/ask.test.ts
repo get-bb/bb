@@ -168,19 +168,23 @@ describe("ask", () => {
     expect(told.requests).toEqual([]);
   });
 
-  it("lets another member answer in a shared thread, and says who did", async () => {
+  it("lets only the thread's creator answer, in a shared thread every member reads", async () => {
     const { threadId } = await asked("sawyer", { private: false });
     // Someone who is not a member cannot see the thread, let alone answer.
     const seen = await stateOf(threadId, "maya");
     expect(seen.requests).toHaveLength(1);
     const outside = await answer(threadId, seen.requests[0]!.id, { action: "0" }, "jon");
     expect(outside.status).toBeGreaterThanOrEqual(400);
-    // Maya sees the question, and answers it: a shared thread is every member's.
-    expect((await answer(threadId, seen.requests[0]!.id, { action: "0" }, "maya")).status).toBe(
-      200,
-    );
+    // Maya sees the question, and it is not hers to answer.
+    const refused = await answer(threadId, seen.requests[0]!.id, { action: "0" }, "maya");
+    expect([refused.status, ((await refused.json()) as { error: string }).error]).toEqual([
+      403,
+      "Only Sawyer, who created this thread, can write in it.",
+    ]);
+    expect((await stateOf(threadId)).requests).toHaveLength(1);
+    expect((await answer(threadId, seen.requests[0]!.id, { action: "0" })).status).toBe(200);
     const told = await afterAnswer(threadId);
-    expect(JSON.stringify(told.messages)).toContain(`Maya answered: ${WHERE.choices[0]}`);
+    expect(JSON.stringify(told.messages)).toContain(`Sawyer answered: ${WHERE.choices[0]}`);
     expect(told.requests).toEqual([]);
   });
 

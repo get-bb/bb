@@ -5,9 +5,10 @@
  * endpoint are a server here. No test reaches a real provider.
  *
  * Ada signs in to her own account by pasting the code the provider showed; its model is offered
- * to her and not to Bea; a thread answers with it; Bea, who writes in Ada's shared thread, can
- * neither use, read nor sign out Ada's own account, and what she asks runs on the server's
- * account once Ada, its owner, signs the server in; Ada signs out. Nothing the provider issued, nor the
+ * to her and not to Bea; a thread answers with it; Bea, who reads Ada's shared thread, can
+ * neither write in it nor use, read or sign out Ada's own account; in Bea's own thread her own
+ * key is used, and the server's once Ada, its owner, signs the server in, never Ada's; Ada
+ * signs out. Nothing the provider issued, nor the
  * code, is in anything the platform or the backend printed, nor in plain in the data folder.
  */
 import { randomBytes } from "node:crypto";
@@ -214,9 +215,14 @@ test("a thread of Ada's answers with it", async () => {
   expect(completions).toEqual([ACCESS]);
 });
 
-test("Bea, writing in Ada's shared thread, can neither use, read nor sign out Ada's account", async () => {
-  // Not offered in Ada's thread, nor chosen there, nor seen.
-  expect(await offered(bea, { threadId })).toEqual(["echo/echo-1"]);
+test("Bea, who reads Ada's shared thread, can neither write in it nor use, read or sign out Ada's account", async () => {
+  const only = "Only Ada, who created this thread, can write in it.";
+  // What Ada's thread may run on is not hers to ask, nor to choose, nor to see.
+  const listed = await bea.call("models.list", { threadId });
+  expect([listed.status, listed.body.error]).toEqual([
+    422,
+    expect.objectContaining({ name: "Denied", message: only }),
+  ]);
   const accounts = await bea.ok("modelAccess.accounts", { provider: "standin", threadId });
   expect(accounts).toMatchObject({ accounts: [], inUse: null, canChoose: false });
   const chose = await bea.call("modelAccess.choose", {
@@ -225,19 +231,20 @@ test("Bea, writing in Ada's shared thread, can neither use, read nor sign out Ad
     account: { scope: "personal", accountId: "standin" },
   });
   expect([chose.status, chose.body.error?.name]).toEqual([422, "Denied"]);
+  // Nothing she says in it runs, on Ada's account or any.
+  completions.length = 0;
+  const sent = await bea.call("threads.send", { threadId, text: "may I?", requestId: requestId() });
+  expect([sent.status, sent.body.error]).toEqual([
+    422,
+    expect.objectContaining({ name: "Denied", message: only }),
+  ]);
+  expect(completions).toEqual([]);
   // A thread of her own cannot be started on it.
   const started = await bea.call("threads.create", {
     model: MODEL,
     requestId: requestId(),
   });
   expect([started.status, started.body.error?.name]).toEqual([422, "Invalid"]);
-
-  // What she asks in Ada's thread is not run on Ada's account.
-  completions.length = 0;
-  const asked = await say(bea, threadId, "may I?");
-  expect(last(asked).status).toBe("error");
-  expect(last(asked).error).toMatch(/A person's own sign-in serves only their own requests/);
-  expect(completions).toEqual([]);
 
   // Signing out "her own" signs out nothing of Ada's.
   await bea.ok("modelAccess.signOut", { scope: "personal", provider: "standin" });
@@ -251,21 +258,39 @@ test("Bea, writing in Ada's shared thread, can neither use, read nor sign out Ad
   expect([keyed.status, keyed.body.error?.name]).toEqual([422, "Denied"]);
 });
 
-test("once Ada signs the server in with a key, what Bea asks runs on that", async () => {
+test("in Bea's own thread her own key is used, then the server's once Ada signs it in, and never Ada's", async () => {
+  await bea.ok("modelAccess.setKey", { scope: "personal", provider: "standin", key: OWN_KEY });
+  expect(await offered(bea)).toContain(MODEL);
+  const hers = (await bea.ok("threads.create", { model: MODEL, requestId: requestId() })) as {
+    id: string;
+  };
+  completions.length = 0;
+  expect(textOf(await say(bea, hers.id, "on my key"))).toBe(ANSWER);
+  expect(textOf(await say(ada, threadId, "and on mine"))).toBe(ANSWER);
+  expect(completions).toEqual([OWN_KEY, ACCESS]);
+  // Ada reads Bea's thread, and nothing she asks runs in it.
+  const asked = await ada.call("threads.send", {
+    threadId: hers.id,
+    text: "mine now?",
+    requestId: requestId(),
+  });
+  expect([asked.status, asked.body.error?.message]).toEqual([
+    422,
+    "Only Bea, who created this thread, can write in it.",
+  ]);
+
+  // Signed out of her own, with the server signed in: the server's, and still never Ada's.
+  await bea.ok("modelAccess.signOut", { scope: "personal", provider: "standin" });
   await ada.ok("modelAccess.setKey", {
     scope: "workspace",
     provider: "standin",
     key: TEAM_KEY,
   });
-  expect(await offered(bea, { threadId })).toEqual([MODEL]);
   completions.length = 0;
-  expect(textOf(await say(bea, threadId, "and now?"))).toBe(ANSWER);
+  expect(textOf(await say(bea, hers.id, "and now?"))).toBe(ANSWER);
   expect(textOf(await say(ada, threadId, "and mine?"))).toBe(ANSWER);
   expect(completions).toEqual([TEAM_KEY, ACCESS]);
-  // A key of her own, typed in, is hers alone too.
-  await bea.ok("modelAccess.setKey", { scope: "personal", provider: "standin", key: OWN_KEY });
   expect((await ada.ok("modelAccess.list", { scope: "personal" })).signIns).toHaveLength(1);
-  await bea.ok("modelAccess.signOut", { scope: "personal", provider: "standin" });
   await ada.ok("modelAccess.signOut", {
     scope: "workspace",
     provider: "standin",

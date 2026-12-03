@@ -402,44 +402,6 @@ export const githubPlugin = definePlugin({
     };
 
     /**
-     * Who a call is for: the person who made it, or, for the agent and for work nobody asked
-     * for, the person the thread is answering.
-     */
-    const askerOf = async (caller?: { user: string | null; door: string }) =>
-      caller !== undefined && caller.door !== "agent" && caller.user !== null
-        ? caller.user
-        : (await thread!.info()).answering;
-
-    /**
-     * Whether the owner's connection serves this call. A person's own GitHub serves only their
-     * own requests (as their own model sign-in does): what another member asks in their shared
-     * thread is not pushed, opened, read or committed as them. Work nobody asked for is the
-     * owner's.
-     */
-    const serves = async (caller?: { user: string | null; door: string }) => {
-      if (!inThread) return false;
-      const asker = await askerOf(caller);
-      return asker === null || asker === (await thread!.info()).createdBy;
-    };
-
-    /** The owner's connection, where it serves this call; null where it does not, or is none. */
-    const ownerFor = async (caller?: { user: string | null; door: string }) =>
-      (await serves(caller)) ? owner() : null;
-
-    const ownerName = async () => {
-      const info = await thread!.info();
-      return (
-        (info.createdBy === null ? null : (await bb.person(info.createdBy))?.name) ?? "its owner"
-      );
-    };
-
-    /** Said to another member who asks for what only the owner's connection could do. */
-    const notYours = async () => {
-      const name = await ownerName();
-      return `This thread's GitHub is ${name}'s. A person's own GitHub connection serves only their own requests, so ${name}'s does not serve yours: ask ${name} to do it, or do it in a thread of your own.`;
-    };
-
-    /**
      * The computer of somebody's own that the thread works on, by name: one with its owner's
      * things on it, `gh` signed in among them. Null on a sandbox, which has `gh` signed in
      * only as an owner who connected GitHub, and with no machine.
@@ -549,9 +511,7 @@ export const githubPlugin = definePlugin({
       async give(machine) {
         // A machine with somebody's things on it has its owner's own git and `gh`.
         if (machine.traits.state !== "blank") return { env: {}, files: [] };
-        // Nothing of the owner's for a command run for another member: not their token, and
-        // not their name on the commits.
-        const kept = await ownerFor();
+        const kept = await owner();
         if (kept === null) return { env: {}, files: [] };
         const { token, profile } = kept;
         const name = profile.name ?? profile.login;
@@ -597,8 +557,8 @@ export const githubPlugin = definePlugin({
       },
     });
 
-    bb.implement(github.status, async (_input, { caller }) => {
-      const kept = await ownerFor(caller);
+    bb.implement(github.status, async () => {
+      const kept = await owner();
       return kept === null ? { connected: false } : { connected: true, login: kept.profile.login };
     });
 
@@ -784,27 +744,18 @@ export const githubPlugin = definePlugin({
         return fail("invalid", `That is not a pull request's address on ${place.host}.`);
       }
       // A pull request on the list is read as the owner from then on.
-      if (!(await serves(caller))) return deny(await notYours());
       return track(data, false, caller.door === "agent" || caller.user === null ? "agent" : "user");
     });
 
     /** Push the branch of the work a call means, and say where it went. */
-    const push = async (
-      input: { resourceId?: string; setUpstream?: boolean; force?: boolean },
-      caller: { user: string | null; door: string },
-    ) => {
+    const push = async (input: { resourceId?: string; setUpstream?: boolean; force?: boolean }) => {
       const work = await bb.call(git.status, {
         threadId,
         ...(input.resourceId === undefined ? {} : { resourceId: input.resourceId }),
       });
       const { machines: usable } = await bb.call(machines.usable, { threadId });
       const machine = usable.find((one) => one.name === work.machine);
-      // A sandbox has no login of its own: it pushes as the owner, and so does their own
-      // computer. Either is theirs to push from, and no one else's.
-      const asOwner =
-        machine?.traits.state === "blank" ||
-        machine?.owner === `user:${(await thread!.info()).createdBy}`;
-      if (asOwner && !(await serves(caller))) return deny(await notYours());
+      // A sandbox has no login of its own: it pushes as the owner.
       if (machine?.traits.state === "blank" && (await owner()) === null) {
         return fail("unavailable", NOT_CONNECTED);
       }
@@ -845,18 +796,16 @@ export const githubPlugin = definePlugin({
         message: `Pushed ${field("branch")} to ${field("remote")}.`,
       };
     };
-    bb.implement(github.push, async (input, { caller }) => {
-      const { resourceId, branch, remote, message } = await push(input, caller);
+    bb.implement(github.push, async (input) => {
+      const { resourceId, branch, remote, message } = await push(input);
       return { resourceId, branch, remote, message };
     });
 
-    bb.implement(github.openPullRequest, async (input, { caller }) => {
-      if (!(await serves(caller))) return deny(await notYours());
+    bb.implement(github.openPullRequest, async (input) => {
       const kept = await owner();
       if (kept === null) return fail("unavailable", NOT_CONNECTED);
       const pushed = await push(
         input.resourceId === undefined ? {} : { resourceId: input.resourceId },
-        caller,
       );
       const named = /^([\w.-]+)\/([\w.-]+)$/.exec(input.repository ?? "");
       const repository =
@@ -928,9 +877,6 @@ export const githubPlugin = definePlugin({
     bb.agent.extend({
       sections: [
         section("github", async () => {
-          if (!(await serves().catch(() => false))) {
-            return `GitHub: this thread's GitHub connection is ${await ownerName()}'s own, and serves only their requests. This request is someone else's, so \`push\` and \`pull_request\` are not for it, and git and \`gh\` on a sandbox are not signed in for it. Say so if they are asked for.`;
-          }
           const kept = await owner().catch(() => null);
           return [
             kept === null

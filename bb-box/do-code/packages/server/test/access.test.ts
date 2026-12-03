@@ -5,9 +5,9 @@ import { threadAccess } from "../src/app/access.ts";
 import { createTestDeployment, type TestDeployment } from "../src/testing.ts";
 
 /**
- * Losing a thread ends what is already open of it, and a private thread's people read what it
- * started, however deep. Four members: Sawyer owns the threads, Maya is invited to some of
- * them, Jon is the server's owner and is invited to none, and Ada is a member.
+ * Losing a thread ends what is already open of it, and a private thread's creator alone reads
+ * what it started, however deep. Four members: Sawyer creates the threads, Maya and Ada are
+ * members, and Jon is the server's owner.
  */
 
 /** A terminal that prints nothing and never exits: only its stream's own end is looked at. */
@@ -115,16 +115,6 @@ const hears = async (stream: Open, threadId: string, title: string) => {
   });
   untouched(stream);
 };
-/**
- * A shared thread Maya was invited to while it was private: nobody is invited to a shared one,
- * but an invitation made before it was shared stands.
- */
-const invitedThenShared = async (title: string) => {
-  const thread = await start(title, { private: true });
-  await bb.api("sawyer", "POST", `/api/v1/threads/${thread.id}/collaborators`, { userId: "maya" });
-  await bb.api("sawyer", "PATCH", `/api/v1/threads/${thread.id}`, { private: false });
-  return thread;
-};
 const status = async (who: string, path: string) => (await bb.request(who, "GET", path)).status;
 const start = (title: string, body: Record<string, unknown> = {}) =>
   bb.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {
@@ -174,28 +164,25 @@ afterAll(async () => {
 });
 
 describe("a stream that is open when its reader loses the thread", () => {
-  it("ends when the thread is made private, for the events and for a terminal; a writer's goes on", async () => {
-    // Maya was invited while it was private, and stays invited.
-    const thread = await invitedThenShared("The harbour survey");
-    const his = [await events("jon", thread.id), await terminal("jon", thread.id)];
-    const hers = [await events("maya", thread.id), await terminal("maya", thread.id)];
+  it("ends when the thread is made private, for every reader; its creator's goes on", async () => {
+    const thread = await start("The harbour survey");
+    const theirs = [await events("jon", thread.id), await events("maya", thread.id)];
     const own = [await events("sawyer", thread.id), await terminal("sawyer", thread.id)];
-    for (const stream of [...his, ...hers, ...own]) expect(stream.status).toBe(200);
-    expect(await streaming(thread.id)).toEqual(["jon", "maya", "sawyer"]);
+    for (const stream of [...theirs, ...own]) expect(stream.status).toBe(200);
+    // A reader never reaches the creator's machine, the server's owner included.
+    expect((await terminal("jon", thread.id)).status).toBe(403);
+    // Only a terminal's stream is kept here: the platform carries the events.
+    expect(await streaming(thread.id)).toEqual(["sawyer"]);
 
     await bb.api("sawyer", "PATCH", `/api/v1/threads/${thread.id}`, { private: true });
-    for (const stream of his) await cut(stream);
-    for (const stream of [...hers, ...own]) untouched(stream);
-    await hears(hers[0]!, thread.id, "The survey, kept quiet");
-    await hears(own[0]!, thread.id, "The survey, kept quieter");
-    untouched(hers[1]!);
+    for (const stream of theirs) await cut(stream);
+    await hears(own[0]!, thread.id, "The survey, kept quiet");
     untouched(own[1]!);
-    // Asking again is answered as for a thread that is not there, and nothing of him is kept.
-    // The platform asks again, and is told no.
+    // Asking again is answered as for a thread that is not there, and nothing of theirs is
+    // kept. The platform asks again, and is told no.
     expect((await events("jon", thread.id)).status).toBe(403);
     expect((await terminal("jon", thread.id)).status).toBe(404);
-    await vi.waitFor(async () => expect(await streaming(thread.id)).toEqual(["maya", "sawyer"]));
-    for (const stream of [...hers, ...own]) stream.stop();
+    for (const stream of own) stream.stop();
     await vi.waitFor(async () => expect(await streaming(thread.id)).toEqual([]));
   });
 
@@ -214,51 +201,20 @@ describe("a stream that is open when its reader loses the thread", () => {
     }
   });
 
-  it("ends when a collaborator on a private thread is taken out of it; the owner's goes on", async () => {
-    const thread = await start("The tender", { private: true });
-    await bb.api("sawyer", "POST", `/api/v1/threads/${thread.id}/collaborators`, {
-      userId: "maya",
-    });
-    const hers = [await events("maya", thread.id), await terminal("maya", thread.id)];
-    const own = [await events("sawyer", thread.id), await terminal("sawyer", thread.id)];
-    for (const stream of [...hers, ...own]) expect(stream.status).toBe(200);
-
-    await bb.api("sawyer", "DELETE", `/api/v1/threads/${thread.id}/collaborators/maya`);
-    for (const stream of hers) await cut(stream);
-    await hears(own[0]!, thread.id, "The tender, alone");
-    untouched(own[1]!);
-    expect((await events("maya", thread.id)).status).toBe(403);
-    for (const stream of own) stream.stop();
-  });
-
-  it("is left alone when a collaborator is taken out of a thread everyone reads", async () => {
-    const thread = await invitedThenShared("The open day");
-    const hers = [await events("maya", thread.id), await terminal("maya", thread.id)];
-    await bb.api("sawyer", "DELETE", `/api/v1/threads/${thread.id}/collaborators/maya`);
-    await hears(hers[0]!, thread.id, "The open day, still open");
-    untouched(hers[1]!);
-    for (const stream of hers) stream.stop();
-  });
-
   it("ends when its reader is removed; a remaining reader's goes on", async () => {
     const thread = await start("The rota");
     const other = await start("The rota, next month");
-    const gone = [
-      await events("ada", thread.id),
-      await terminal("ada", thread.id),
-      await events("ada", other.id),
-    ];
-    const stays = [await events("jon", thread.id), await terminal("jon", thread.id)];
-    for (const stream of [...gone, ...stays]) expect(stream.status).toBe(200);
+    const gone = [await events("ada", thread.id), await events("ada", other.id)];
+    const stays = await events("jon", thread.id);
+    for (const stream of [...gone, stays]) expect(stream.status).toBe(200);
 
     await bb.remove("ada");
     for (const stream of gone) await cut(stream);
-    await hears(stays[0]!, thread.id, "The rota, without Ada");
-    untouched(stays[1]!);
+    await hears(stays, thread.id, "The rota, without Ada");
     // She is not a member: the platform lets nothing of hers through.
     expect((await events("ada", thread.id)).status).toBe(403);
     expect((await terminal("ada", thread.id)).status).toBe(401);
-    for (const stream of stays) stream.stop();
+    stays.stop();
   });
 });
 
@@ -272,44 +228,51 @@ describe("what a private thread started, and what that started in turn", () => {
     root = await start("The merger", { private: true });
     child = await under("Read the filings", root.id);
     grandchild = await under("Find the footnote", child);
-    await bb.api("sawyer", "POST", `/api/v1/threads/${root.id}/collaborators`, { userId: "maya" });
   });
 
-  it("is listed to and read by a collaborator on the first thread, and by its owner", async () => {
-    for (const who of ["maya", "sawyer"]) {
-      expect(await ids(who, "scope=all"), who).toEqual(
-        expect.arrayContaining([root.id, child, grandchild]),
-      );
-      for (const id of [child, grandchild]) {
-        for (const door of doors(id)) {
-          const stream = await open(who, door);
-          expect(stream.status, `${who} ${door}`).toBe(200);
-          stream.stop();
-        }
+  it("is listed to and read by the first thread's creator, who writes in all of it", async () => {
+    expect(await ids("sawyer", "scope=all")).toEqual(
+      expect.arrayContaining([root.id, child, grandchild]),
+    );
+    for (const id of [child, grandchild]) {
+      for (const door of doors(id)) {
+        const stream = await open("sawyer", door);
+        expect(stream.status, door).toBe(200);
+        stream.stop();
       }
     }
-    expect(await threadAccess(bb.platform.db, "maya", grandchild)).toMatchObject({
+    expect(await threadAccess(bb.platform.db, "sawyer", grandchild)).toMatchObject({
       private: true,
-      part: "collaborator",
+      part: "owner",
       writes: true,
     });
-    // A row of her own from when she only watched one of them does not make her less than she
-    // is in the thread above.
-    await bb.platform.db.run(
-      `INSERT INTO docode_thread_users (thread_id, user_id, role, inbox_at, created_at, updated_at)
-       VALUES (?, 'maya', 'watcher', 1, 1, 1)`,
-      child,
-    );
-    expect(await threadAccess(bb.platform.db, "maya", child)).toMatchObject({ writes: true });
-    expect(await threadAccess(bb.platform.db, "maya", grandchild)).toMatchObject({ writes: true });
-    expect(await ids("maya", "scope=inbox")).toEqual(expect.arrayContaining([child, grandchild]));
-    await bb.platform.db.run(
-      "DELETE FROM docode_thread_users WHERE thread_id = ? AND user_id = 'maya'",
-      child,
-    );
   });
 
-  it("is neither listed to nor read by a member who is not invited, the owner included", async () => {
+  it("is nobody else's for a row left from when people were invited, or from watching", async () => {
+    await bb.platform.db.run(
+      `INSERT INTO docode_thread_users (thread_id, user_id, role, inbox_at, created_at, updated_at)
+       VALUES (?, 'maya', 'collaborator', 1, 1, 1), (?, 'maya', 'watcher', 1, 1, 1)`,
+      root.id,
+      child,
+    );
+    try {
+      for (const id of [root.id, child, grandchild]) {
+        expect(await threadAccess(bb.platform.db, "maya", id)).toBeUndefined();
+      }
+      for (const query of ["scope=all", "scope=inbox"]) {
+        const listed = await ids("maya", query);
+        for (const id of [root.id, child, grandchild]) expect(listed).not.toContain(id);
+      }
+    } finally {
+      await bb.platform.db.run(
+        "DELETE FROM docode_thread_users WHERE user_id = 'maya' AND thread_id IN (?, ?)",
+        root.id,
+        child,
+      );
+    }
+  });
+
+  it("is neither listed to nor read by another member, the server's owner included", async () => {
     for (const query of ["scope=all", "scope=inbox", "scope=all&archived=true"]) {
       const listed = await ids("jon", query);
       for (const id of [root.id, child, grandchild]) expect(listed).not.toContain(id);
@@ -317,31 +280,6 @@ describe("what a private thread started, and what that started in turn", () => {
     for (const id of [child, grandchild]) {
       for (const door of doors(id)) expect(await status("jon", door), door).toBe(404);
       expect((await events("jon", id)).status).toBe(403);
-    }
-  });
-
-  it("follows the first thread's collaborators: invited, they read all of it; taken out, none, and what they had open ends", async () => {
-    expect(await status("jon", `/api/v1/threads/${grandchild}`)).toBe(404);
-    await bb.api("sawyer", "POST", `/api/v1/threads/${root.id}/collaborators`, { userId: "jon" });
-    expect(await ids("jon", "scope=all")).toEqual(
-      expect.arrayContaining([root.id, child, grandchild]),
-    );
-    const his = [
-      await events("jon", child),
-      await events("jon", grandchild),
-      await terminal("jon", grandchild),
-    ];
-    const hers = await events("maya", grandchild);
-    for (const stream of [...his, hers]) expect(stream.status).toBe(200);
-
-    await bb.api("sawyer", "DELETE", `/api/v1/threads/${root.id}/collaborators/jon`);
-    for (const stream of his) await cut(stream);
-    untouched(hers);
-    hers.stop();
-    const listed = await ids("jon", "scope=all");
-    for (const id of [root.id, child, grandchild]) {
-      expect(listed).not.toContain(id);
-      expect(await status("jon", `/api/v1/threads/${id}`)).toBe(404);
     }
   });
 

@@ -293,7 +293,7 @@ describe("approvals", () => {
     expect(everyones.status).toBe(400);
   });
 
-  it("lets every member answer in a shared thread, and says who did", async () => {
+  it("lets only the thread's creator answer, in a shared thread every member reads", async () => {
     await setRules({});
     const everyones = await setRules({ "tool:bash": "ask" });
     expect(everyones.rules).toMatchObject({ "tool:bash": "ask" });
@@ -308,14 +308,19 @@ describe("approvals", () => {
     const thread = await newThread(bb, "sawyer", { private: false });
     const asked = await callTool(bb, thread.id, "bash", { command: "echo team" });
     expect(asked.state.requests).toHaveLength(1);
-    // Maya sees the request. Answering is writing in the thread, and a shared thread is every
-    // member's: she answers, uninvited.
+    // Maya sees the request, and answering it is not hers: only the thread's creator acts in it.
     const seen = await stateOf(thread.id, "maya");
     expect(seen.requests).toHaveLength(1);
+    const refused = await answer(thread.id, seen.requests[0]!.id, "once", "maya");
+    expect([refused.status, ((await refused.json()) as { error: string }).error]).toEqual([
+      403,
+      "Only Sawyer, who created this thread, can write in it.",
+    ]);
+    expect((await stateOf(thread.id)).requests).toHaveLength(1);
     const turns = callsOf(seen);
-    expect((await answer(thread.id, seen.requests[0]!.id, "once", "maya")).status).toBe(200);
+    expect((await answer(thread.id, seen.requests[0]!.id, "once")).status).toBe(200);
     const told = await afterAnswer(thread.id, turns);
-    expect(JSON.stringify(told.messages)).toContain("Maya allowed: Run commands");
+    expect(JSON.stringify(told.messages)).toContain("Sawyer allowed: Run commands");
     expect(told.requests).toEqual([]);
     // Someone who is not a member cannot.
     expect((await callTool(bb, thread.id, "bash", { command: "echo team" })).call.status).toBe(

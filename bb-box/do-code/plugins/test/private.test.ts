@@ -8,14 +8,13 @@ import type { Summary } from "../usage/contract.ts";
 import { type Bb, callTool, deployment, settled } from "./helpers.ts";
 
 /**
- * A private thread is its owner's and its collaborators'. Three members have one: Sawyer owns
- * it, Maya is invited to it, and Jon, the server's owner, is not. Every plugin that shows
- * something across the threads is asked what Jon, and an agent whose thread Jon reads, learns
- * of it.
+ * A private thread is its creator's alone. Three members: Sawyer has private threads, and Maya, a
+ * member, and Jon, an owner of the server as Sawyer is too, are not in them. Every plugin that shows something across
+ * the threads is asked what they, and an agent whose thread others read, learn of it.
  */
 describe("a private thread, across the plugins", () => {
   let bb: Bb;
-  /** Sawyer's private thread, with Maya invited. */
+  /** Sawyer's private thread. */
   let secret: ThreadSummary;
   /** A thread of Sawyer's that every member reads. */
   let open: ThreadSummary;
@@ -42,9 +41,6 @@ describe("a private thread, across the plugins", () => {
       private: true,
     });
     await bb.api("sawyer", "PATCH", `/api/v1/threads/${secret.id}`, { title: "Project Kestrel" });
-    await bb.api("sawyer", "POST", `/api/v1/threads/${secret.id}/collaborators`, {
-      userId: "maya",
-    });
     open = await said("sawyer", { text: "The osprey nest on the pier is back." });
     alone = await said("sawyer", { text: "Notes to myself.", private: true });
     jons = await said("jon", { text: "What is everyone working on?" });
@@ -54,21 +50,18 @@ describe("a private thread, across the plugins", () => {
   it("is not found by a search, by a person or by an agent whose thread others read", async () => {
     const search = "/api/v1/history/search?query=osprey";
     const threadsOf = (found: Search) => [...new Set(found.hits.map((hit) => hit.threadId))].sort();
-    for (const who of ["sawyer", "maya"]) {
-      expect(threadsOf(await bb.api<Search>(who, "GET", search))).toEqual(
-        [secret.id, open.id].sort(),
+    expect(threadsOf(await bb.api<Search>("sawyer", "GET", search))).toEqual(
+      [secret.id, open.id].sort(),
+    );
+    for (const who of ["maya", "jon"]) {
+      const theirs = await bb.api<Search>(who, "GET", search);
+      expect(threadsOf(theirs)).toEqual([open.id]);
+      expect(JSON.stringify(theirs)).not.toContain("acquisition");
+      expect(JSON.stringify(theirs)).not.toContain("Kestrel");
+      expect(await status(who, "GET", `/api/v1/history/${secret.id}/search?query=osprey`)).toBe(
+        404,
       );
     }
-    const his = await bb.api<Search>("jon", "GET", search);
-    expect(threadsOf(his)).toEqual([open.id]);
-    expect(JSON.stringify(his)).not.toContain("acquisition");
-    expect(JSON.stringify(his)).not.toContain("Kestrel");
-    expect(await status("jon", "GET", `/api/v1/history/${secret.id}/search?query=osprey`)).toBe(
-      404,
-    );
-    expect(await status("maya", "GET", `/api/v1/history/${secret.id}/search?query=osprey`)).toBe(
-      200,
-    );
 
     // Jon's agent searches as Jon.
     const asked = await callTool(bb, jons.id, "search_history", { query: "osprey" }, "jon");
@@ -84,14 +77,25 @@ describe("a private thread, across the plugins", () => {
     // In a thread only he reads, it is found.
     const kept = await callTool(bb, alone.id, "search_history", { query: "acquisition March" });
     expect(kept.call.output).toContain(`thread ${secret.id}`);
-    // And nothing of his own thread is carried into the one Maya reads as well.
+    // Two threads that are his alone may name each other.
     const back = await callTool(bb, secret.id, "search_history", { query: "notes myself" });
-    expect(back.call.output).not.toContain(alone.id);
+    expect(back.call.output).toContain(`thread ${alone.id}`);
   });
 
-  it("is counted in what the server spent, and named only to who may read it", async () => {
+  it("is counted in what the server spent, named only to its creator, and a member sees only what is hers", async () => {
     const summaryOf = (user: string) => bb.api<Summary>(user, "GET", "/api/v1/usage");
-    // A thread reports what it spent a moment after it comes to rest.
+    // A thread reports what it spent a moment after it comes to rest. The owner sees every
+    // thread they may read by name, and the rest in the totals.
+    await vi.waitFor(
+      async () => {
+        const all = await summaryOf("jon");
+        expect(all.threads.map((row) => row.threadId)).toEqual(
+          expect.arrayContaining([open.id, jons.id]),
+        );
+        expect(all.members.map((row) => row.userId).sort()).toEqual(["jon", "sawyer"]);
+      },
+      { timeout: 20_000, interval: 100 },
+    );
     await vi.waitFor(
       async () => {
         const named = (await summaryOf("sawyer")).threads.map((row) => row.threadId);
@@ -101,23 +105,22 @@ describe("a private thread, across the plugins", () => {
     );
     const [mine, hers, his] = await Promise.all(["sawyer", "maya", "jon"].map(summaryOf));
     expect(mine!.threads.find((row) => row.threadId === secret.id)?.title).toBe("Project Kestrel");
-    expect(hers!.threads.map((row) => row.threadId)).toContain(secret.id);
-    expect(hers!.threads.map((row) => row.threadId)).not.toContain(alone.id);
+    // A member sees her own threads, and who spent it: her alone. Maya has none.
+    expect(hers!.threads).toEqual([]);
+    expect(hers!.members).toEqual([]);
+    expect(hers!.total).toEqual({ input: 0, output: 0, cost: 0 });
 
     expect(JSON.stringify(his)).not.toContain(secret.id);
     expect(JSON.stringify(his)).not.toContain(alone.id);
     expect(JSON.stringify(his)).not.toContain("Kestrel");
-    expect(his!.threads.map((row) => row.threadId)).toEqual(
-      expect.arrayContaining([open.id, jons.id]),
-    );
     expect(his!.threads.every((row) => typeof row.title === "string")).toBe(true);
-    // What he is not shown by name is still in the totals, and with the rest.
-    expect(his!.total).toEqual(mine!.total);
-    expect(his!.members).toEqual(mine!.members);
+    // What the owner is not shown by name is still in the totals, and with the rest.
     const tokens = (rows: { input: number; output: number }[]) =>
       rows.reduce((sum, row) => sum + row.input + row.output, 0);
     expect(tokens([...his!.threads, his!.otherThreads])).toBe(tokens([his!.total]));
-    expect(tokens([his!.otherThreads])).toBeGreaterThan(tokens([mine!.otherThreads]));
+    expect(tokens([his!.otherThreads])).toBeGreaterThanOrEqual(
+      tokens(mine!.threads.filter((row) => [secret.id, alone.id].includes(row.threadId))),
+    );
   });
 
   it("is not named, with its folders, to an agent whose thread others read", async () => {
@@ -147,9 +150,9 @@ describe("a private thread, across the plugins", () => {
     const kept = await callTool(bb, alone.id, "machines", { action: "list" });
     expect(kept.call.output).toContain("/srv/kestrel-ledgers");
     expect(kept.call.output).toContain("/srv/pier-camera");
-    // The thread Maya reads too is not shown what is in the one that is his alone.
+    // A thread everyone reads is not shown what is in the one that is his alone.
     await track("sawyer", alone.id, "/srv/only-mine");
-    const shared = await callTool(bb, secret.id, "machines", { action: "list" });
+    const shared = await callTool(bb, open.id, "machines", { action: "list" });
     expect(shared.call.output).not.toContain("only-mine");
   });
 
@@ -172,12 +175,12 @@ describe("a private thread, across the plugins", () => {
     const mine = await listOf("sawyer");
     const made = mine.find((schedule) => schedule.threadId === secret.id)!;
     expect(mine.map((schedule) => schedule.threadId).sort()).toEqual([secret.id, open.id].sort());
-    expect((await listOf("maya")).map((schedule) => schedule.id)).toContain(made.id);
-
-    const his = await listOf("jon");
-    expect(his.map((schedule) => schedule.threadId)).toEqual([open.id]);
-    expect(JSON.stringify(his)).not.toContain("data room");
-    expect(JSON.stringify(his)).not.toContain(secret.id);
+    for (const who of ["maya", "jon"]) {
+      const theirs = await listOf(who);
+      expect(theirs.map((schedule) => schedule.threadId)).toEqual([open.id]);
+      expect(JSON.stringify(theirs)).not.toContain("data room");
+      expect(JSON.stringify(theirs)).not.toContain(secret.id);
+    }
     // Nor is it his to change, run or take away by an id he was never given.
     expect(
       await status("jon", "PATCH", `/api/v1/schedules/${made.id}`, {
@@ -224,21 +227,18 @@ describe("a private thread, across the plugins", () => {
       [
         ...new Set((await bb.api<Search>(who, "GET", search)).hits.map((hit) => hit.threadId)),
       ].sort();
-    for (const who of ["sawyer", "maya"]) {
-      expect(await found(who), who).toEqual([child.id, grandchild.id].sort());
+    expect(await found("sawyer")).toEqual([child.id, grandchild.id].sort());
+    for (const who of ["maya", "jon"]) {
+      expect(await found(who), who).toEqual([]);
+      for (const id of [child.id, grandchild.id]) {
+        expect(await status(who, "GET", `/api/v1/history/${id}/search?query=heron`)).toBe(404);
+      }
     }
-    expect(await found("jon")).toEqual([]);
-    for (const id of [child.id, grandchild.id]) {
-      expect(await status("jon", "GET", `/api/v1/history/${id}/search?query=heron`)).toBe(404);
-      expect(await status("maya", "GET", `/api/v1/history/${id}/search?query=heron`)).toBe(200);
-    }
-    // Taken out of the first thread, Maya finds none of it; invited again, all of it.
-    await bb.api("sawyer", "DELETE", `/api/v1/threads/${secret.id}/collaborators/maya`);
-    expect(await found("maya")).toEqual([]);
-    await bb.api("sawyer", "POST", `/api/v1/threads/${secret.id}/collaborators`, {
-      userId: "maya",
-    });
+    // Shared, the first thread and what it started are every member's to read and find.
+    await bb.api("sawyer", "PATCH", `/api/v1/threads/${secret.id}`, { private: false });
     expect(await found("maya")).toEqual([child.id, grandchild.id].sort());
+    await bb.api("sawyer", "PATCH", `/api/v1/threads/${secret.id}`, { private: true });
+    expect(await found("maya")).toEqual([]);
     // Jon's agent searches as Jon. (Last: what it asks is then in a thread everyone reads.)
     const asked = await callTool(bb, jons.id, "search_history", { query: "heron ledger" }, "jon");
     expect(asked.call.output).not.toContain("heron ledger is");
@@ -355,20 +355,6 @@ describe("a private thread, across the plugins", () => {
     );
     expect((await memoryOf("sawyer", "person")).places).toHaveLength(1);
 
-    // Someone the owner invited cannot have the owner's memory written, so nothing is saved.
-    const guest = await callTool(
-      bb,
-      secret.id,
-      "memory",
-      { action: "add", scope: "workspace", content: "Maya knows about Kestrel." },
-      "maya",
-    );
-    expect(guest.call.status).toBe("error");
-    expect(guest.call.output).toContain(NOT_SHARED);
-    expect(guest.call.output).toContain("someone else is asking. Nothing was saved.");
-    expect((await memoryOf("jon", "workspace")).notes).not.toContain("Maya");
-    expect((await memoryOf("sawyer", "person")).notes).not.toContain("Maya");
-
     // Made public later, nothing it wrote moves; what it writes from then on is the workspace's.
     await bb.api("sawyer", "PATCH", `/api/v1/threads/${quiet.id}`, { private: false });
     expect((await memoryOf("jon", "workspace")).notes).toBe("Deploys go out on Tuesdays.");
@@ -399,7 +385,7 @@ describe("a private thread, across the plugins", () => {
     ];
     for (const door of doors) {
       expect(await status("jon", "GET", door), door).toBe(404);
-      expect(await status("maya", "GET", door), door).toBe(200);
+      expect(await status("maya", "GET", door), door).toBe(404);
       expect(await status("sawyer", "GET", door), door).toBe(200);
     }
   });

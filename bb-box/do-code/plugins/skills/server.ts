@@ -457,13 +457,6 @@ export const skillsPlugin = definePlugin({
           }`,
         );
       }
-      // What a person keeps is theirs: someone else writing in their thread cannot have it
-      // changed, or they could have that person's next thread follow instructions of theirs.
-      if (info.answering !== null && info.answering !== person) {
-        throw new SkillError(
-          'The skills kept here belong to the person who started this thread, and someone else is asking. Use scope "workspace", which asks the owner, or leave it.',
-        );
-      }
       return { scope: "person" };
     };
 
@@ -753,15 +746,16 @@ export const skillsPlugin = definePlugin({
     });
 
     /**
-     * Take the owner's answer. The skill is written as the owner who approved it, who could have
-     * written it there themselves: the agent's own calls are refused where the skills are kept.
+     * Take the thread creator's answer. Only the server's owner says yes: the skill is written as
+     * them, who could have written it there themselves (the agent's own calls are refused where
+     * the skills are kept). A member declines what their own thread asked.
      */
     bb.implement(skills.answer, async ({ requestId, action }, { caller }) => {
       // What everyone is offered always asks a person, and never the agent.
       if (caller.door === "agent" || caller.user === null) {
         deny("Only a person can answer this. The owner has to answer.");
       }
-      if (caller.role !== "owner") {
+      if (action === "approve" && caller.role !== "owner") {
         throw new OpError("forbidden", "Only the owner can make a skill everyone's.");
       }
       const open = await asked.get();

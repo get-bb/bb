@@ -46,16 +46,15 @@ export const uploadsBase = (platform: Pick<Platform, "config">): string =>
   platform.config.linksUrl === undefined ? UPLOADS_PREFIX : `${platform.config.linksUrl}/uploads/`;
 
 /**
- * A place for this person to post this upload of at most `size` bytes to, until `expiresAt`. A
- * `contentType` it names is what the upload is kept as, whatever the post says.
+ * A place for this person to post one upload of at most `size` bytes to, until `expiresAt`. Its
+ * `contentType` is what the upload is kept as, whatever the post says.
  */
 export async function signUploadPlace(
   secret: string,
-  place: { userId: string; id: string; size: number; contentType?: string; expiresAt: number },
+  place: { userId: string; id: string; size: number; contentType: string; expiresAt: number },
   base: string = UPLOADS_PREFIX,
 ): Promise<string> {
-  const { userId, id, size, expiresAt } = place;
-  const contentType = place.contentType ?? "";
+  const { userId, id, size, contentType, expiresAt } = place;
   const signature = await crypto.subtle.sign(
     "HMAC",
     await hmacKey(secret, "sign"),
@@ -64,7 +63,7 @@ export async function signUploadPlace(
   const query = new URLSearchParams({
     u: userId,
     n: String(size),
-    ...(contentType === "" ? {} : { t: contentType }),
+    t: contentType,
     e: String(expiresAt),
     s: toBase64Url(new Uint8Array(signature)),
   });
@@ -139,11 +138,20 @@ export async function receiveUpload(
     throw error;
   }
   if (bytes.length === 0) return text(400, "Nothing was uploaded.");
-  const contentType =
-    placeType !== "" ? placeType : mediaTypeOf(request.headers.get("content-type") ?? "");
-  await platform.uploads.put(uploadKey(userId, id), bytes, {
-    contentType: contentType === "" ? "application/octet-stream" : contentType.slice(0, 100),
-  });
+  // Asked again now that the bytes are here: a member removed while they came is refused.
+  if (await wasRemoved(platform.db, userId)) return nothingHere();
+  // A place takes one upload. Taken here, in one statement, before the bytes are kept: of two
+  // posts to it, one is kept, and a place used once is not used again, even after a delete.
+  await platform.db.run("DELETE FROM docode_used_uploads WHERE expires_at <= ?", now());
+  const taken = await platform.db.get<{ id: string }>(
+    `INSERT INTO docode_used_uploads (id, expires_at) VALUES (?, ?)
+     ON CONFLICT (id) DO NOTHING RETURNING id`,
+    id,
+    expiresAt,
+  );
+  if (taken === undefined) return text(409, "Something was uploaded to this place already.");
+  // The type is the one signed into the place, never what the post says.
+  await platform.uploads.put(uploadKey(userId, id), bytes, { contentType: placeType });
   return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
 }
 
@@ -198,13 +206,12 @@ export function implementUploads(
     }
     const id = `u${crypto.randomUUID().replaceAll("-", "")}`;
     const expiresAt = now() + UPLOAD_URL_TTL_MS;
-    const type = contentType === undefined ? undefined : mediaTypeOf(contentType);
-    if (type !== undefined && !MEDIA_TYPE.test(type)) {
-      fail("invalid", "That is not a file's type, such as image/png.");
-    }
+    // Always signed: a place asked for with no type keeps what is posted as plain bytes.
+    const type = contentType === undefined ? "application/octet-stream" : mediaTypeOf(contentType);
+    if (!MEDIA_TYPE.test(type)) fail("invalid", "That is not a file's type, such as image/png.");
     const url = await signUploadPlace(
       secret,
-      { userId, id, size, ...(type === undefined ? {} : { contentType: type }), expiresAt },
+      { userId, id, size, contentType: type, expiresAt },
       uploadsBase(platform),
     );
     void sweep(userId).catch(() => {});
