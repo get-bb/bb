@@ -1006,6 +1006,24 @@ async function smokeSdkPackage(tarballPath) {
       label: "install bb-app SDK smoke package",
     }),
   );
+  const drizzleMetaDir = join(
+    sdkDir,
+    "node_modules",
+    "bb-app",
+    "server",
+    "dist",
+    "drizzle",
+    "meta",
+  );
+  const drizzleMetaEntries = await readdir(drizzleMetaDir);
+  if (
+    !drizzleMetaEntries.includes("_journal.json") ||
+    drizzleMetaEntries.some((entry) => entry.endsWith("_snapshot.json"))
+  ) {
+    throw new Error(
+      `Unexpected bb-app server/dist/drizzle/meta entries: ${drizzleMetaEntries.join(", ")}`,
+    );
+  }
   await runCommand({
     args: [
       "--input-type=module",

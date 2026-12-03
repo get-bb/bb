@@ -48,9 +48,12 @@ async function removeFileAndMap(outfile) {
   ]);
 }
 
-export async function copyDirectory({ from, to }) {
+export async function copyDirectory({ filter, from, to }) {
   await rm(to, { force: true, recursive: true });
-  await cp(from, to, { recursive: true });
+  await cp(from, to, {
+    recursive: true,
+    ...(filter === undefined ? {} : { filter }),
+  });
 }
 
 /**

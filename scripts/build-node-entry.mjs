@@ -6,26 +6,26 @@ const [entryPointArg, outfileArg, ...flags] = process.argv.slice(2);
 
 if (!entryPointArg || !outfileArg) {
   throw new Error(
-    "Usage: node scripts/build-node-entry.mjs <entrypoint> <outfile> [--clean-dist] [--split] [--external <pattern>] [--copy-dir <from> <to>]",
+    "Usage: node scripts/build-node-entry.mjs <entrypoint> <outfile> [--clean-dist] [--split] [--external <pattern>] [--copy-dir <from> <to>] [--copy-exclude-suffix <suffix>]",
   );
 }
 
-function parseExternalPatterns(args) {
-  const external = [];
+function parseFlagValues(args, flagName) {
+  const values = [];
   for (let index = 0; index < args.length; index += 1) {
-    if (args[index] !== "--external") {
+    if (args[index] !== flagName) {
       continue;
     }
 
-    const pattern = args[index + 1];
-    if (!pattern) {
-      throw new Error("--external requires <pattern>");
+    const value = args[index + 1];
+    if (!value) {
+      throw new Error(`${flagName} requires a value`);
     }
 
-    external.push(pattern);
+    values.push(value);
     index += 1;
   }
-  return external;
+  return values;
 }
 
 function parseCopyDirectories(args) {
@@ -53,12 +53,19 @@ function parseCopyDirectories(args) {
 await buildNodeEsmEntry({
   cleanDist: flags.includes("--clean-dist"),
   entryPoint: path.resolve(packageRoot, entryPointArg),
-  external: parseExternalPatterns(flags),
+  external: parseFlagValues(flags, "--external"),
   outfile: path.resolve(packageRoot, outfileArg),
   packageRoot,
   splitting: flags.includes("--split"),
 });
 
+const copyExcludeSuffixes = parseFlagValues(flags, "--copy-exclude-suffix");
+const copyFilter =
+  copyExcludeSuffixes.length === 0
+    ? undefined
+    : (source) =>
+        !copyExcludeSuffixes.some((suffix) => source.endsWith(suffix));
+
 for (const copyArgs of parseCopyDirectories(flags)) {
-  await copyDirectory(copyArgs);
+  await copyDirectory({ ...copyArgs, filter: copyFilter });
 }

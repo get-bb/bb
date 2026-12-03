@@ -5,6 +5,7 @@ import {
   cp,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   rm,
   stat,
@@ -671,4 +672,76 @@ describe("electron-builder signing config", () => {
     expect(completeAppleCredentials.config.mac.notarize).toBe(true);
     expect(completeAppleCredentials.config.dmg.sign).toBe(false);
   });
+
+  it("prunes non-target native prebuilds, source trees, and Windows PDBs on target-aware runs", async () => {
+    const appOutDir = await mkdtemp(resolve(tmpdir(), "bb-desktop-prune-"));
+    const nodeModules = resolve(appOutDir, "node_modules");
+    const requireFromRuntime = createRequire(
+      resolve(desktopPackageRoot, "../../packages/bb-app/package.json"),
+    );
+    const targetPlatformArch = `${process.platform}-${process.arch}`;
+    try {
+      const nodePtyDir = resolve(nodeModules, "node-pty");
+      await mkdir(resolve(nodePtyDir, "lib"), { recursive: true });
+      await writeFile(
+        resolve(nodePtyDir, "lib", "unixTerminal.js"),
+        "helperPath = helperPath.replace('app.asar', 'app.asar.unpacked');",
+      );
+      await mkdir(resolve(nodePtyDir, "third_party", "winpty"), {
+        recursive: true,
+      });
+      await writeFile(resolve(nodePtyDir, "third_party", "winpty", "a.cc"), "");
+      await mkdir(resolve(nodePtyDir, "src"), { recursive: true });
+      await writeFile(resolve(nodePtyDir, "src", "pty.cc"), "");
+      const targetPtyPrebuildDir = resolve(
+        nodePtyDir,
+        "prebuilds",
+        targetPlatformArch,
+      );
+      await mkdir(targetPtyPrebuildDir, { recursive: true });
+      await writeFile(resolve(targetPtyPrebuildDir, "pty.node"), "target");
+      await writeFile(resolve(targetPtyPrebuildDir, "conpty.pdb"), "pdb");
+      const otherPlatformArch =
+        targetPlatformArch === "win32-x64" ? "darwin-arm64" : "win32-x64";
+      const otherPtyPrebuildDir = resolve(
+        nodePtyDir,
+        "prebuilds",
+        otherPlatformArch,
+      );
+      await mkdir(otherPtyPrebuildDir, { recursive: true });
+      await writeFile(resolve(otherPtyPrebuildDir, "other.node"), "other");
+      await writeFile(resolve(otherPtyPrebuildDir, "conpty.pdb"), "pdb");
+
+      const betterSqliteDir = resolve(nodeModules, "better-sqlite3");
+      await cp(
+        dirname(requireFromRuntime.resolve("better-sqlite3/package.json")),
+        betterSqliteDir,
+        { recursive: true },
+      );
+      await mkdir(resolve(nodeModules, "@parcel/watcher"), { recursive: true });
+
+      const result = await runNativePrepScript(appOutDir, [
+        "--electron-version=44.10.2",
+      ]);
+      expect(result.stderr).toBe("");
+      expect(result.exitCode).toBe(0);
+
+      await expect(access(resolve(betterSqliteDir, "deps"))).rejects.toThrow();
+      await expect(access(resolve(betterSqliteDir, "src"))).rejects.toThrow();
+      expect(await readdir(resolve(betterSqliteDir, "prebuilds"))).toEqual([
+        `${targetPlatformArch}.node`,
+      ]);
+
+      await expect(
+        access(resolve(nodePtyDir, "third_party")),
+      ).rejects.toThrow();
+      await expect(access(resolve(nodePtyDir, "src"))).rejects.toThrow();
+      expect(await readdir(resolve(nodePtyDir, "prebuilds"))).toEqual([
+        targetPlatformArch,
+      ]);
+      expect(await readdir(targetPtyPrebuildDir)).toEqual(["pty.node"]);
+    } finally {
+      await rm(appOutDir, { recursive: true, force: true });
+    }
+  }, 60_000);
 });

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { readMigrationFiles } from "drizzle-orm/migrator";
 import { afterEach, describe, expect, it } from "vitest";
 import { resolveMigrationsFolderForModuleDir } from "../src/migrate.js";
 
@@ -74,5 +75,28 @@ describe("resolveMigrationsFolderForModuleDir", () => {
     expect(() => resolveMigrationsFolderForModuleDir({ moduleDir })).toThrow(
       `Missing database migrations. Expected ${path.join("meta", "_journal.json")} under one of:`,
     );
+  });
+
+  it("reads identical migrations when meta snapshots are excluded", () => {
+    const targetRoot = createTempDir();
+    const sourceDrizzleDir = path.resolve(__dirname, "..", "drizzle");
+    const prunedDrizzleDir = path.join(targetRoot, "drizzle");
+    fs.cpSync(sourceDrizzleDir, prunedDrizzleDir, {
+      recursive: true,
+      filter: (source) => !source.endsWith("_snapshot.json"),
+    });
+
+    expect(fs.readdirSync(path.join(prunedDrizzleDir, "meta"))).toEqual([
+      "_journal.json",
+    ]);
+
+    const sourceMigrations = readMigrationFiles({
+      migrationsFolder: sourceDrizzleDir,
+    });
+    const prunedMigrations = readMigrationFiles({
+      migrationsFolder: prunedDrizzleDir,
+    });
+    expect(prunedMigrations.length).toBeGreaterThan(0);
+    expect(prunedMigrations).toEqual(sourceMigrations);
   });
 });
