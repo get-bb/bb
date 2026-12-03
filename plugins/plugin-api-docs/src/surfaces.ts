@@ -277,9 +277,13 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
         bullets: [
           "Show an icon-and-label button after the thread's Open button while it applies",
           "Fold into the thread menu on phones and in narrow split panes",
+          "Show as a native Liquid Glass button in the phone app, with your own SF Symbol",
           "Load data only for the threads whose header is on screen",
         ],
-        apiSymbols: ["PluginThreadActionPlacement"],
+        apiSymbols: [
+          "PluginThreadActionPlacement",
+          "PluginThreadAction.experimental_sfSymbol",
+        ],
         firstParty: ["Git"],
         experimental: true,
       },

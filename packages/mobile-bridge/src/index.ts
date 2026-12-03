@@ -31,3 +31,13 @@ export {
   buildBridgeInjectionScript,
   type NativeShellApi,
 } from "./inject.js";
+export {
+  chromeFrameSchema,
+  chromeSnapshotSchema,
+  type ActionSheet,
+  type ChromeFrame,
+  type ChromeItem,
+  type ChromeMenuEntry,
+  type ChromeMenuSection,
+  type ChromeSnapshot,
+} from "./chrome.js";

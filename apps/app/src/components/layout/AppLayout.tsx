@@ -1,5 +1,10 @@
 import { useChildThreads } from "@/hooks/queries/thread-queries";
 import { useCorePageTitle } from "./core-page-title";
+import {
+  NATIVE_CHROME_PLACEHOLDER_CLASS,
+  NATIVE_CHROME_PLACEHOLDER_PROPS,
+  useNativeChromeSlot,
+} from "@/lib/native-chrome";
 import { type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import {
   lazy,
@@ -273,6 +278,13 @@ function SidebarTriggerOverlay({
       : "Toggle sidebar",
     "aria-keyshortcuts": shortcut?.ariaKeyshortcuts,
   };
+  const { active: sidebarGlass, attach: attachSidebarSlot } =
+    useNativeChromeSlot<HTMLButtonElement>(
+      "sidebar-toggle",
+      isFramed || usesDesktopChrome
+        ? null
+        : { label: "Toggle sidebar", symbol: "sidebar.left", order: 0 },
+    );
   if (isFramed) {
     return (
       <div
@@ -341,7 +353,12 @@ function SidebarTriggerOverlay({
         BROWSER_SIDEBAR_TRIGGER_INSET_CLASS,
       )}
     >
-      <SidebarTrigger {...triggerProps} />
+      <SidebarTrigger
+        ref={attachSidebarSlot}
+        {...triggerProps}
+        {...(sidebarGlass ? NATIVE_CHROME_PLACEHOLDER_PROPS : {})}
+        className={sidebarGlass ? NATIVE_CHROME_PLACEHOLDER_CLASS : undefined}
+      />
     </div>
   );
 }

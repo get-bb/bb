@@ -10,6 +10,7 @@ vi.mock("react", async (importOriginal) => {
     ...react,
     useCallback: <T>(callback: T) => callback,
     useEffect: () => {},
+    useLayoutEffect: () => {},
     useMemo: <T>(factory: () => T) => factory(),
     useRef: <T>(current: T) => ({ current }),
   };
@@ -47,6 +48,8 @@ function bridgeInputs() {
     onCapabilities: vi.fn(),
     onOpenNative: vi.fn(),
     onSwitchServer: vi.fn(),
+    onChrome: vi.fn(),
+    onActionSheet: vi.fn(),
     onRenewSession: vi.fn(),
     onAdoptDevice: vi.fn(),
   };
