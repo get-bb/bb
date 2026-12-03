@@ -127,6 +127,7 @@ test("removal ends the sessions first and closes after, so what opens meanwhile 
       ),
     deleteUser: () => Effect.sync(() => void steps.push("account deleted")),
     setupLink: undefined,
+    onCreated: () => () => undefined,
   });
   const noDb = Layer.succeed(Db)({
     file: "",
@@ -186,6 +187,7 @@ test("the sweep asks once per sign-in, however much it has open, and closes what
       endSessions: () => Effect.void,
       deleteUser: () => Effect.void,
       setupLink: undefined,
+      onCreated: () => () => undefined,
     });
     await Effect.runPromise(
       Effect.gen(function* () {

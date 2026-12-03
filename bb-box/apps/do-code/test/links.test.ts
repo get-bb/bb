@@ -5,8 +5,6 @@
  * is read as its member each time: taken out of the thread, or out of the workspace, the same
  * link is refused; so is one past its time, and one changed to name anything else.
  */
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { fileAttachmentId, imageAttachmentId, type ThreadState } from "@do-code/protocol";
 import { signPageLink } from "@do-code/server";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
@@ -17,7 +15,7 @@ import {
   waitUntil,
   withTwo,
 } from "../../../platform/test/platform.ts";
-import { Client, doCodeApps, echoEnv, requestId, settled } from "./helpers.ts";
+import { Client, doCodeApps, doCodeSecret, echoEnv, requestId, settled } from "./helpers.ts";
 
 let platform: Running;
 let ws: string;
@@ -180,9 +178,9 @@ describe("links and pages", () => {
     const good = await link(bea, { kind: "image", threadId, id });
     expect((await read(good.url)).status).toBe(200);
 
-    // Signed with the backend's own secret, in its data folder: one that ran out a moment ago,
+    // Signed with the backend's own key, from its app's secret: one that ran out a moment ago,
     // and the same one still good, which is served.
-    const secret = readFileSync(join(platform.dataDir, "apps", "do-code", "auth-secret"), "utf8");
+    const secret = doCodeSecret(platform.dataDir);
     const base = new URL(PAGES, platform.url).href;
     const signed = (expiresAt: number) =>
       signPageLink(secret.trim(), { kind: "image", threadId, id, userId: beaId, expiresAt }, base);

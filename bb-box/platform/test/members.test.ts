@@ -39,10 +39,10 @@ const roster = async (op: string, input: unknown = {}, on = platform, who = ada)
     )
   ).body;
 const idOf = async (person: Person) => (await person.call("GET", "/shell/me")).body.me.id as string;
-const join = async () => {
+const join = async (name = "Cy") => {
   const { body } = await ada.call("POST", "/shell/invitations");
   const person = new Person(platform.url);
-  await person.signUp("Cy", "cy@example.com", { invitation: body.token });
+  await person.signUp(name, `${name.toLowerCase()}@example.com`, { invitation: body.token });
   return person;
 };
 
@@ -51,6 +51,28 @@ test("a backend lists the members: id, name, email and role", async () => {
     { id: await idOf(ada), name: "Ada", email: "ada@example.com", role: "owner" },
     { id: await idOf(bea), name: "Bea", email: "bea@example.com", role: "member" },
   ]);
+});
+
+test("a frame lists the members, with its frame token for this workspace only", async () => {
+  const list = async (token: string | undefined, workspace = ws, method = "GET") => {
+    const response = await fetch(`${platform.url}/api/w/${workspace}/members`, {
+      method,
+      headers: token === undefined ? {} : { authorization: `Bearer ${token}` },
+    });
+    return { status: response.status, body: await response.json() };
+  };
+  const expected = [
+    { id: await idOf(ada), name: "Ada", email: "ada@example.com", role: "owner" },
+    { id: await idOf(bea), name: "Bea", email: "bea@example.com", role: "member" },
+  ];
+  // Any member's frame, of any app.
+  expect(await list(await bea.frameToken("roster"))).toEqual({
+    status: 200,
+    body: { members: expected },
+  });
+  expect((await list(undefined)).status).toBe(401);
+  expect((await list(await ada.frameToken("roster"), "ws_nope")).status).toBe(404);
+  expect((await list(await ada.frameToken("roster"), ws, "POST")).status).toBe(404);
 });
 
 test("a removal reaches a following backend at once; one made while it was not following, when it follows again", async () => {
@@ -93,7 +115,7 @@ test("removals are kept across a restart of the platform", async () => {
 });
 
 test("only a backend, on the loopback address, with its own token, may ask", async () => {
-  for (const path of ["/bb/members", "/bb/members/removed?after=0"]) {
+  for (const path of ["/bb/members", "/bb/members/removed?after=0", "/bb/members/joined?after=0"]) {
     expect((await raw(platform.port, "GET", path, {})).status, path).toBe(401);
     expect(
       (await raw(platform.port, "GET", path, { authorization: "Bearer nonsense" })).status,
@@ -105,4 +127,21 @@ test("only a backend, on the loopback address, with its own token, may ask", asy
     ).toBe(403);
     expect((await raw(platform.port, "POST", path, {}, "{}")).status, path).toBe(403);
   }
+});
+
+test("who joined reaches a following backend: everyone who joined, from the start, then a new member at once", async () => {
+  // From the start: every join there was, in order, those removed since included (Bea and Cy
+  // above), as removals are a record of their own.
+  await roster("joins", { after: "0" });
+  await waitUntil(async () => (await roster("seen")).joined.length === 3);
+  const before = (await roster("seen")).joined;
+  expect(before[0]).toBe(await idOf(ada));
+  const joinedAt = Date.now();
+  const di = await join("Di");
+  const diId = await idOf(di);
+  await waitUntil(async () => (await roster("seen")).joined.includes(diId), 30_000);
+  // At once, not when the backend's wait of 25 s would have ended without word of it.
+  expect(Date.now() - joinedAt).toBeLessThan(12_500);
+  expect((await roster("seen")).joined).toEqual([...before, diId]);
+  await roster("joins", { stop: true });
 });

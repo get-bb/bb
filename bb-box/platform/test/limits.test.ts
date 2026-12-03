@@ -3,7 +3,8 @@
  * small caps and a clock the test moves: per address, and across every address.
  */
 import { expect, test } from "vitest";
-import { maxOpenAddresses, maxOpenPerAddress, maxOpenTotal } from "../src/live/front.ts";
+import { maxOpenAddresses, maxOpenTotal } from "../src/live/front.ts";
+import { defaultOpenPerAddress, readSettings } from "../src/settings.ts";
 import { addressKey, openLimits } from "../src/live/limits.ts";
 
 const caps = { perAddress: 3, burst: 5, refillPerSecond: 1, total: 7, addresses: 4 };
@@ -79,5 +80,19 @@ test("an address counts the same however it is written", () => {
 });
 
 test("the platform's own caps", () => {
-  expect([maxOpenPerAddress, maxOpenTotal, maxOpenAddresses]).toEqual([50, 256, 10_000]);
+  expect([defaultOpenPerAddress, maxOpenTotal, maxOpenAddresses]).toEqual([50, 256, 10_000]);
+});
+
+test("the limit per address is a setting: BB_BOX_OPEN_PER_ADDRESS, from 1 to the total", () => {
+  const read = (value?: string) =>
+    readSettings([], value === undefined ? {} : { BB_BOX_OPEN_PER_ADDRESS: value }).openPerAddress;
+  expect(read()).toBe(50);
+  expect(read("")).toBe(50);
+  expect(read("1")).toBe(1);
+  expect(read("256")).toBe(256);
+  for (const bad of ["0", "257", "2.5", "many", "-3"]) {
+    expect(() => read(bad)).toThrow(
+      `BB_BOX_OPEN_PER_ADDRESS must be a whole number from 1 to 256, not "${bad}".`,
+    );
+  }
 });

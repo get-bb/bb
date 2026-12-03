@@ -115,16 +115,49 @@ describe("loading", () => {
     }
   });
 
-  test("a backend's open routes are path prefixes, each once", () => {
+  test("a backend's open routes are path prefixes, each once, and may take a body up to 64 MB and be read across origins", () => {
     const withOpen = (open: unknown) =>
       oneApp({ "app.json": { id: "x", name: "X", backend: { start: "true", open } } });
-    expect(withOpen(["/computers", "/pages/files"]).apps[0]?.backend?.open).toEqual([
-      "/computers",
-      "/pages/files",
+    const mb = 1024 * 1024;
+    const route = (prefix: string, maxBodyBytes = mb, crossOrigin = false) => ({
+      prefix,
+      maxBodyBytes,
+      crossOrigin,
+    });
+    expect(
+      withOpen(["/computers", "/pages/files", { prefix: "/uploads", maxBodyBytes: 25 * mb }])
+        .apps[0]?.backend?.open,
+    ).toEqual([route("/computers"), route("/pages/files"), route("/uploads", 25 * mb)]);
+    expect(withOpen([{ prefix: "/a" }]).apps[0]?.backend?.open).toEqual([route("/a")]);
+    expect(withOpen([{ prefix: "/a", maxBodyBytes: 64 * mb }]).apps[0]?.backend?.open).toEqual([
+      route("/a", 64 * mb),
     ]);
-    for (const open of ["/computers", ["computers"], ["/a/"], ["/a/.."], ["/a", "/a"], [""]]) {
+    expect(
+      withOpen([
+        { prefix: "/a", crossOrigin: true },
+        { prefix: "/b", crossOrigin: false },
+      ]).apps[0]?.backend?.open,
+    ).toEqual([route("/a", mb, true), route("/b")]);
+    for (const open of [
+      "/computers",
+      ["computers"],
+      ["/a/"],
+      ["/a/.."],
+      ["/a", "/a"],
+      [""],
+      ["/a", { prefix: "/a", maxBodyBytes: mb }],
+      [{ prefix: "/a", maxBodyBytes: 64 * mb + 1 }],
+      [{ prefix: "/a", maxBodyBytes: 0 }],
+      [{ prefix: "/a", maxBodyBytes: 1.5 }],
+      [{ prefix: "/a", maxBodyBytes: "25MB" }],
+      [{ prefix: "a", maxBodyBytes: mb }],
+      [{ maxBodyBytes: mb }],
+      [{ prefix: "/a", timeout: 5 }],
+      [{ prefix: "/a", crossOrigin: "yes" }],
+      [{ prefix: "/a", crossOrigin: 1 }],
+    ]) {
       expect(withOpen(open).refused[0], JSON.stringify(open)).toBe(
-        'apps/x/app.json: "backend.open" must be a list of different path prefixes like "/computers".',
+        'apps/x/app.json: "backend.open" must be a list of different path prefixes like "/computers", each a string or { "prefix": "/uploads", "maxBodyBytes": <bytes, at most 67108864>, "crossOrigin": true } (both optional).',
       );
     }
   });

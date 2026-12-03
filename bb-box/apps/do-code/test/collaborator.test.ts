@@ -2,7 +2,8 @@
  * A collaborator taken out of a private thread, through a real platform: Bea follows Ada's
  * private thread as its collaborator, Ada removes her, and Bea's subscription to its topic ends,
  * she hears nothing published after, and `threads.state` no longer answers her (the backend's
- * `endFollowing`, which ends a subscription with the platform's `Live.revoke`).
+ * `endFollowing`, which ends a subscription with the platform's `Live.revoke`). And someone who
+ * joins the workspace while the backend runs is one Do Code knows at once (`followJoins`).
  */
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,7 +11,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import {
   cleanUp,
-  type Person,
+  Person,
   type Running,
   waitUntil,
   withTwo,
@@ -30,9 +31,9 @@ let platform: Running;
 let ws: string;
 let ada: Client;
 let bea: Client;
+let people: { ada: Person; bea: Person };
 
 beforeAll(async () => {
-  let people: { ada: Person; bea: Person };
   ({
     platform,
     workspace: ws,
@@ -174,4 +175,24 @@ test("a platform that refuses to end a removed collaborator's subscription for a
   await ended(theirs);
   await mine.until(replied("lighthouse"), 60_000);
   expect(JSON.stringify(theirs.events.messages)).not.toContain("lighthouse");
+});
+
+test("someone who joins while the backend runs can be asked into a private thread before they do anything", async () => {
+  const thread = await ada.ok("threads.create", { private: true, requestId: requestId() });
+  const { body: invitation } = await people.ada.call("POST", "/shell/invitations");
+  const cy = new Person(platform.url);
+  expect((await cy.signUp("Cy", "cy@example.com", { invitation: invitation.token })).status).toBe(
+    200,
+  );
+  const cyId = (await cy.call("GET", "/shell/me")).body.me.id as string;
+  // Word of her joining reaches the backend from the platform, in a moment; until then she is
+  // nobody it knows. She has called nothing here.
+  await waitUntil(
+    async () =>
+      (await ada.call("threads.addCollaborator", { threadId: thread.id, userId: cyId })).status ===
+      200,
+    30_000,
+  );
+  const read = await new Client(platform, cy, ws).ok("threads.state", { threadId: thread.id });
+  expect(read).toHaveProperty("messages");
 });

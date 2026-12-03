@@ -134,14 +134,14 @@ frame is in place, nothing the old one says or loads counts.
   "token": "<frame token>",
   "expiresAt": 1796176200,
   "me": { "id": "mem_...", "name": "Ada", "email": "ada@example.com", "role": "owner" },
-  "app": { "id": "agents-ui", "name": "Agents" },
+  "app": { "id": "do-code", "name": "Do Code" },
   "home": "ws_...",
   "workspaces": [
     {
       "id": "ws_...",
       "name": "Ada's workspace",
       "apis": {
-        "app.bb.agents": { "operations": ["threads.list", "threads.send"], "topics": ["thread", "threads"] }
+        "app.bb.docode": { "operations": ["threads.state", "threads.send"], "topics": ["thread", "member"] }
       }
     }
   ],
@@ -177,6 +177,22 @@ The shell answers every `token` request, so a frame never waits for good: with a
 lets one request serve every call waiting for a token, asks again after five seconds without an
 answer, and after three asks fails the waiting calls with `Unavailable`, as it does on
 `token-unavailable`; the next call asks again.
+
+## The members
+
+A frame asks the platform who is in the workspace, with its frame token:
+
+```
+GET /api/w/<workspace>/members
+Authorization: Bearer <frame token>
+```
+
+It answers
+`{ "members": [{ "id": "mem_...", "name": "Ada", "email": "ada@example.com", "role": "owner" }] }`,
+everyone in the workspace now, in the order they joined: for a picker of whom to share with, and
+names of people who are not the caller. Any member's frame of any app may ask; the token is
+checked as for a call (page 2, checks 1 and 2). app-kit: `bb.members()`. A frame is not told when
+the list changes: it asks again when it shows it.
 
 ## The shell and the platform
 

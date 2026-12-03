@@ -196,7 +196,7 @@ describe("the three refusals of slice 1, for Do Code", () => {
     expect(refused.status).toBe(403);
     expect(refused.body.error).toEqual({
       name: "Forbidden",
-      message: 'You need "Change what everyone shares" for this.',
+      message: 'You need "Owner only: change what everyone shares" for this.',
       from: "platform",
     });
     // Had the backend seen it, the setting would have changed.

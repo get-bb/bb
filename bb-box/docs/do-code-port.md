@@ -37,10 +37,16 @@ the backend and of the web app; their numbers are the ones below.
    it and write in it. So collaborators matter only for a private thread; inviting someone to a
    shared one is refused. Making a thread private, and deleting it, stay its owner's (deleting
    the server owner's too). A person's memory, credentials, model sign-ins and skills stay their
-   own. A person's own model sign-in serves only what they ask: what another member asks in
-   their shared thread runs on the server's sign-in, or not at all.
+   own. A person's own model sign-in, stored credentials and GitHub connection serve only what
+   they ask: what another member asks in their shared thread runs on the server's sign-in and
+   the server's credentials, with none of the owner's (a file of theirs is taken off the
+   sandbox first), and is not pushed, opened or tracked on GitHub as them. Their memory and
+   skills are read in the threads they start, whoever writes there, as Do Code always did. A
+   schedule's runs are its maker's: any member who may read its thread pauses, resumes, runs or
+   removes it, and only its maker changes what it does (its prompt and its check). Nothing
+   new runs as a member the platform removed: a schedule of theirs fails to start, and says so.
 5. **Do Code stands beside Agents until it runs**, then replaces Agents and its UI in the
-   package.
+   package. Done: Agents and its UI were deleted on 2026-12-03.
 6. Do Code's admins become the owner. The ported backend stays without Effect. It starts with
    no data from a running Do Code. pi is 1.7.0, with Do Code's patch to pi-ai carried.
 7. **No workspace of its own** (the owner, 2026-12-03). Do Code keeps no workspace concept: no
@@ -59,10 +65,11 @@ the backend and of the web app; their numbers are the ones below.
    the backend for each member (`users.kept`, `users.keep`), and a page keeps nothing of its own
    across a reload.
 9. **Links are Do Code's own, on its open routes.** A picture, a file, a visual, a panel and a
-   place to upload to are links Do Code signs for one person and one thing (HMAC with the
-   backend's secret), served on the app's open routes `/pages` and `/uploads` with no session.
-   What a link names is read as the person each time, so it stops when their access does.
-   Without a good signature every answer is the same 404.
+   place to upload to are links Do Code signs for one person and one thing (HMAC with a key
+   from the app's secret), served on the app's open routes `/pages` and `/uploads` with no
+   session, both read across origins, `/uploads` taking a message's file of up to 25 MB. What a
+   link names is read as the person each time, so it stops when their access does. Without a
+   good signature every answer is the same 404.
 
 ## Left out of the first pass
 
@@ -74,8 +81,6 @@ Deferred, not deleted: the code comes over and waits.
 | Previews of a machine's ports | None; they need a host of their own per preview |
 | Push notifications | Notices in the app only |
 | Remote MCP connectors | None; their OAuth return needs the platform's open routes |
-| Uploads over 1 MB | Refused in words at `uploads.place`; the platform's open routes take a body of 1 MB for now |
-| Attaching from the web app in the frame | Attach is not drawn (`apps/web/src/served.ts`): the page cannot post to an upload's place, which answers no page of another origin, until the backend declares its open routes `crossOrigin` (the platform's round 3). A file's preview in the page reads its link the same way and fails until then; saving it works |
 | Do Code's own MCP server, API tokens, webhooks | No calls from outside a browser |
 | Profile pictures | Initials |
 

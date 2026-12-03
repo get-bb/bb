@@ -5,8 +5,8 @@ export type Config = {
   /** Public origin of the app, for example https://code.example.com. */
   readonly baseUrl: string | undefined;
   /**
-   * Signs links and seals what plugins keep secret. Made once in the data folder and kept there
-   * when it is not given.
+   * Signs links and seals what plugins keep secret. A deployment on Node does not start without
+   * it; bb box derives it from the app's own secret.
    */
   readonly authSecret: string | undefined;
   readonly openrouterApiKey: string | undefined;
@@ -60,11 +60,6 @@ export type Config = {
    * at `/api/v1/pages/...` and `/api/v1/uploads/...`.
    */
   readonly linksUrl: string | undefined;
-  /**
-   * The largest upload taken, in bytes (`DOCODE_MAX_UPLOAD_BYTES`): less than a message's file
-   * may be where whatever carries the bytes takes less. Unset: a message's file's limit.
-   */
-  readonly maxUploadBytes: number | undefined;
 };
 
 /**
@@ -120,9 +115,5 @@ export function readConfig(env: Record<string, string | undefined>): Config {
         ? Number(optional("DOCODE_AUTO_SETTLE_MS"))
         : undefined,
     linksUrl: optional("DOCODE_LINKS_URL")?.replace(/\/+$/, ""),
-    maxUploadBytes:
-      Number(optional("DOCODE_MAX_UPLOAD_BYTES")) > 0
-        ? Number(optional("DOCODE_MAX_UPLOAD_BYTES"))
-        : undefined,
   };
 }

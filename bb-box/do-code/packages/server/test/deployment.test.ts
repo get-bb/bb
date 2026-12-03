@@ -330,15 +330,10 @@ describe("a deployment", () => {
     });
     await bb.remove("bea");
     // A call of hers the platform let through before it removed her, a subscribe it asked
-    // about, the member list read before: none of them makes her a member again.
+    // about, word of her joining read after: none of them makes her a member again.
     expect(await bb.admit(bea)).toBe(false);
-    await expect(bb.call(bea, "users.list", {})).rejects.toMatchObject({ code: "forbidden" });
+    await expect(bb.call(bea, "users.current", {})).rejects.toMatchObject({ code: "forbidden" });
     expect(await bb.mayRead(bea, theirs.id)).toBe(false);
-    expect(
-      (await bb.op<{ people: { id: string }[] }>("sawyer", "users.list", {})).people.map(
-        (person) => person.id,
-      ),
-    ).not.toContain("bea");
   });
 
   it("chooses where a call runs only from what its operation declares, once it is checked", async () => {

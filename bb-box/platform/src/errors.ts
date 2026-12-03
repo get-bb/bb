@@ -23,6 +23,9 @@ export const removed = (workspace: string) =>
   new Refused({ status: 401, name: "Removed", message: `You were removed from ${workspace}.` });
 export const forbidden = (message: string) =>
   new Refused({ status: 403, name: "Forbidden", message });
+/** A backend named a member (`BB-Member`) who is not in the workspace, or is being removed. */
+export const unknownMember = (message: string) =>
+  new Refused({ status: 404, name: "UnknownMember", message });
 export const notFound = (message: string) =>
   new Refused({ status: 404, name: "NotFound", message });
 export const invalidInput = (message: string) =>

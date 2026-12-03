@@ -1,7 +1,6 @@
 import { randomBytes } from "node:crypto";
 import {
   reduceThread,
-  THREAD_ALIVE_MS,
   type ThreadEvent,
   type ThreadMark,
   type ThreadState,
@@ -55,15 +54,13 @@ export class PublisherStopped extends Error {
  * own until the platform takes it, whatever else happens: a page that missed the last event of a
  * thread at rest is told too. Events that pile up while the platform is slow are folded into the
  * state and said as one `reread`. The first item of each publisher is a `reread`: a page may
- * hold what an earlier one said, of another generation.
+ * hold what an earlier one said, of another generation, as after a publish that failed.
  *
- * While the thread is busy and nothing has been sent for `THREAD_ALIVE_MS`, it says
- * `{ type: "alive" }` with the mark of the last item numbered, whatever else is on its way (the
- * promise is the protocol's, `THREAD_ALIVE_MS`). That is not an item of the thread's: it takes
- * no number, nothing waits for it, and a page never places it (`placeThreadItem` skips it).
+ * Whether the backend is there is not said here: the platform tells a page when its backend
+ * stopped and when it is running again.
  *
- * While the thread is held (`held`: who may read it is changing), nothing is sent, not even
- * `alive`: what the thread says meanwhile is folded into its state, and one `reread` follows.
+ * While the thread is held (`held`: who may read it is changing), nothing is sent: what the
+ * thread says meanwhile is folded into its state, and one `reread` follows.
  */
 export class ThreadPublisher {
   readonly generation = randomBytes(8).toString("hex");
@@ -84,9 +81,6 @@ export class ThreadPublisher {
   #first: { promise: Promise<void>; resolve: () => void };
   /** Ends a wait before trying again, when the publisher stops. */
   #wake: (() => void) | undefined;
-  /** When the last thing went out, item or `alive`. */
-  #saidAt = 0;
-  #alive: ReturnType<typeof setInterval>;
   #held: (() => Promise<void> | undefined) | undefined;
   /** Held now: what the thread says goes into the state at once. */
   #holding = false;
@@ -102,9 +96,6 @@ export class ThreadPublisher {
     let resolve!: () => void;
     const promise = new Promise<void>((done) => (resolve = done));
     this.#first = { promise, resolve };
-    // Looked at four times as often as one is due: never quiet longer than `THREAD_QUIET_MS`.
-    this.#alive = setInterval(this.#beat, THREAD_ALIVE_MS / 4);
-    this.#alive.unref?.();
   }
 
   /** Give it the next value of the thread's follow: its snapshot first, then each event. */
@@ -137,7 +128,6 @@ export class ThreadPublisher {
 
   stop(): void {
     this.#stopped = true;
-    clearInterval(this.#alive);
     this.#pending = [];
     this.#wake?.();
     this.#first.resolve();
@@ -189,7 +179,6 @@ export class ThreadPublisher {
         }
         const at = { generation: this.generation, seq: ++this.#seq };
         this.#first.resolve();
-        this.#saidAt = Date.now();
         try {
           await this.#publish({ ...event, at } as ThreadTopicItem);
           this.acked = at.seq;
@@ -230,20 +219,6 @@ export class ThreadPublisher {
     });
     this.#wake = undefined;
   }
-
-  /**
-   * A thread at work that has sent nothing for `THREAD_ALIVE_MS` says it is there, whether or
-   * not an item is on its way: one the platform is slow to take does not hold it back.
-   */
-  #beat = () => {
-    if (this.#stopped || this.#state?.busy !== true || this.#seq === 0) return;
-    if (Date.now() - this.#saidAt < THREAD_ALIVE_MS) return;
-    if (this.#held?.() !== undefined) return;
-    this.#saidAt = Date.now();
-    const at = { generation: this.generation, seq: this.#seq };
-    // Nothing rests on it: one that does not go is followed by the next, or by an item.
-    this.#publish({ type: "alive", at }).catch(() => {});
-  };
 
   #reduce(event: ThreadEvent): ThreadState {
     return reduceThread(this.#state, event) ?? this.#state!;

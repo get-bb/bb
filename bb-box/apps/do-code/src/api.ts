@@ -30,10 +30,14 @@ export const API_NAME = "app.bb.docode";
  * keeps across a reload (`users.kept`, `users.keep`), since a frame has no storage of its own.
  * Uploads (`uploads.*`), and links to what a thread shows: a picture or a file of a message, a
  * visual in its timeline and the panels pinned beside it (`pages.*`, `visuals.*`, `panels.*`),
- * each served by a link signed for the person on the app's open routes. A shared thread is
- * every member's: every member writes in it. A private one is its owner's and the people they
- * invite (its collaborators). Do Code has no workspace of its own: the server is the one the platform runs
- * it in, and a person's own things are kept for them on it.
+ * each served by a link signed for the person on the app's open routes. The rest of the
+ * agent: memory and skills (a person's own, and the server's), usage and its limits (the
+ * owner's to set), sub-threads, the search of what was said, stored credentials, GitHub,
+ * schedules, and the answers to what the agent asks. A person's own credentials and GitHub serve
+ * only their own requests; a schedule's prompt and check are its maker's alone to change. A
+ * shared thread is every member's: every member writes in it. A private one is its owner's and
+ * the people they invite (its collaborators). Do Code has no workspace of its own: the server is
+ * the one the platform runs it in, and a person's own things are kept for them on it.
  *
  * Model sign-ins (`model-access.*`): a person's own, which serve only what they ask, and the
  * server's, which its owner signs in and every member's requests run on. A
@@ -45,7 +49,6 @@ export const SERVED: readonly string[] = [
   "server.settings",
   "server.setSettings",
   "users.current",
-  "users.list",
   "users.updateDefaults",
   "users.appSettings",
   "users.saveAppSettings",
@@ -119,6 +122,50 @@ export const SERVED: readonly string[] = [
   "panels.list",
   "panels.page",
   "panels.close",
+  "memory.read",
+  "memory.setNotes",
+  "memory.editNotes",
+  "memory.setPlace",
+  "memory.removePlace",
+  "skills.list",
+  "skills.get",
+  "skills.save",
+  "skills.install",
+  "skills.setEnabled",
+  "skills.remove",
+  "skills.answer",
+  "usage.summary",
+  "usage.setBudget",
+  "usage.setLimits",
+  "subthreads.list",
+  "subthreads.stop",
+  "history.search",
+  "history.searchThread",
+  "credentials.list",
+  "credentials.set",
+  "credentials.setInject",
+  "credentials.remove",
+  "credentials.answer",
+  "github.connection",
+  "github.connect",
+  "github.startConnect",
+  "github.pollConnect",
+  "github.disconnect",
+  "github.pullRequests",
+  "github.status",
+  "github.push",
+  "github.openPullRequest",
+  "github.track",
+  "github.refresh",
+  "schedules.list",
+  "schedules.update",
+  "schedules.remove",
+  "schedules.run",
+  "schedules.tryCheck",
+  "ask.answer",
+  "secrets.answer",
+  "keepGoing.spent",
+  "usage.left",
 ];
 
 /** Every operation Do Code declares, by name: core's and its features'. */

@@ -1,16 +1,16 @@
 /**
  * Pictures of the shell, for a person to look at beside Do Code's: not a test. It starts the
- * platform from source with Agents and its UI, hello, and the `drawn` fixture (an app with an
- * icon of its own), and writes /tmp/bbn-shell-<n>-<what>.png in Chromium.
+ * platform from source with Do Code (on the echo model), hello, and the `drawn` fixture (an app
+ * with an icon of its own), and writes /tmp/bbn-shell-<n>-<what>.png in Chromium.
  *
  *   BB_BOX_TEST_PORT=20400 node test/screenshots.ts [folder]
  *
- * Run `pnpm build` first: the platform serves the built shell.
+ * Run `pnpm build` first: the platform serves the built shell, and Do Code its built page.
  */
 import { fileURLToPath } from "node:url";
 import type { Browser, BrowserContextOptions, Page } from "playwright-core";
 import { launch } from "./browsers.ts";
-import { appsDir, cleanUp, fixture, helloApp, startPlatform } from "./platform.ts";
+import { appsDir, cleanUp, fixture, helloApp, startPlatform, tempDir } from "./platform.ts";
 
 const out = process.argv[2] ?? "/tmp";
 const app = (name: string) => fileURLToPath(new URL(`../../apps/${name}`, import.meta.url));
@@ -23,11 +23,13 @@ const phone = {
 };
 
 const platform = await startPlatform({
-  apps: appsDir(app("agents"), app("agents-ui"), helloApp, fixture("apps", "drawn")),
+  apps: appsDir(app("do-code"), helloApp, fixture("apps", "drawn")),
+  env: { OPENROUTER_API_KEY: "", HOME: tempDir("home") },
 });
 let browser: Browser | undefined;
 try {
   await platform.waitFor(/\[hello\] ready/);
+  await platform.waitFor(/\[do-code\] ready/, 60_000);
   browser = await launch("chromium");
   const shot = (page: Page, name: string) =>
     page.screenshot({ path: `${out}/bbn-shell-${name}.png` });
@@ -47,13 +49,7 @@ try {
     await page.getByRole("button", { name: "Create account" }).click();
     await rail(page, "Settings").waitFor();
   };
-  /** Agents open, with one thread and the echo model's answer in it. */
-  const agents = async (page: Page) => {
-    await rail(page, "Agents").click();
-    const ui = page.frameLocator("iframe[title=Agents]");
-    await ui.getByRole("button", { name: "New thread" }).click();
-    await ui.getByRole("textbox", { name: "Message" }).waitFor();
-  };
+  const frame = (page: Page) => page.frameLocator("iframe.app-frame");
 
   const ada = await context(wide);
   await ada.goto(`${platform.url}/setup/${platform.setupToken}`);
@@ -62,25 +58,23 @@ try {
   await shot(ada, "1-setup");
   await signUp(ada, "Ada Lovelace", "ada@example.com");
 
-  // A thread in Agents, so that the app shows something.
-  await agents(ada);
-  const ui = ada.frameLocator("iframe[title=Agents]");
-  await ui
-    .getByRole("textbox", { name: "Message" })
-    .fill("Sketch the hinges for the workshop door");
-  await ui.getByRole("button", { name: "Send", exact: true }).click();
-  await ui
+  // A thread in Do Code, so that the app shows something.
+  await rail(ada, "Do Code").click();
+  await frame(ada).getByText("What should we work on?").waitFor({ timeout: 30_000 });
+  await frame(ada).getByRole("textbox").first().fill("Sketch the hinges for the workshop door");
+  await ada.keyboard.press("Enter");
+  await frame(ada)
     .getByText(/You said:/)
     .first()
-    .waitFor();
+    .waitFor({ timeout: 30_000 });
+  const thread = ada.url();
   await ada.mouse.move(700, 450);
   await ada.waitForTimeout(500);
   await shot(ada, "3-workspace-light");
 
   const dark = await context({ ...wide, colorScheme: "dark" }, ada);
-  await dark.goto(ada.url());
-  await dark
-    .frameLocator("iframe[title=Agents]")
+  await dark.goto(thread);
+  await frame(dark)
     .getByText(/You said:/)
     .first()
     .waitFor();
@@ -118,10 +112,10 @@ try {
 
   for (const scheme of ["light", "dark"] as const) {
     const page = await context({ ...phone, colorScheme: scheme }, ada);
-    await page.goto(`${platform.url}/a/agents-ui/`);
-    await page
-      .frameLocator("iframe[title=Agents]")
-      .getByText("Sketch the hinges")
+    await page.goto(thread);
+    await frame(page)
+      .getByText(/You said:/)
+      .filter({ visible: true })
       .first()
       .waitFor();
     await page.waitForTimeout(500);
@@ -129,7 +123,7 @@ try {
     await page.context().close();
   }
 
-  await rail(ada, "Agents").click();
+  await rail(ada, "Do Code").click();
   await ada.getByRole("button", { name: "Ada Lovelace (owner)" }).click();
   await ada.getByRole("menuitem", { name: "Sign out" }).waitFor();
   await ada.waitForTimeout(400);

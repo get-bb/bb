@@ -20,9 +20,21 @@ real history cannot be had by a flag, because on one origin the flag that gives 
 `allow-same-origin`. They need an app's files to come from an origin that is not the main one
 (see "Later").
 
-## Being built
+## Done in round 3
 
-Nothing at the moment.
+Round 3 of the platform (`platform-round-3.md` in the port's notes) is done, and Do Code's
+backend is on it: it publishes at once, says nothing of its own about being there, follows joins
+from a cursor, seals and signs under a key from its app's secret, and declares both open routes
+`crossOrigin`, `/uploads` with a 25 MB body. Not yet used: one backend calling another, which is
+for Machines.
+
+- a backend's life told to frames (page 3, "A backend's state");
+- one backend calling another and following its topics (page 2, "One backend calling another";
+  page 3, "Following a topic from a backend");
+- the members for a page, and joins told to a backend (page 4, "The members");
+- an app's secret, kept apart from its data (page 2, "An app's secret");
+- a larger request body on a declared open route, up to 64 MB, streamed (page 1,
+  `backend.open`; page 3, "Open routes").
 
 ## Later
 
@@ -36,12 +48,14 @@ Nothing at the moment.
 | A shareable address for a place in an app, from app-kit | Copy link, open in a new tab | The app builds it from its path |
 | Roles beyond owner and member | Do Code's admins | Admins are the owner |
 | Callers that are not a browser | A command line, API tokens, webhooks in, an MCP server | None |
-| One backend calling another, and following another's topics | Splitting machines or credentials out of Do Code into apps of their own | One backend app |
 | Secrets and settings per app, set somewhere other than the command line | Model keys and provider settings: a backend gets the variables its manifest names (`backend.env`), set where the platform starts | The environment |
 | The appearance owned by the shell and told to the frame | Do Code's own light or dark choice and custom themes, which the rail must follow | Both follow the system |
 | One hand-off between the shell's phone row and an app's phone drawer | On a phone Do Code puts its entries in a drawer; the shell's row is always at the foot | The shell's row is always shown |
 | Data migrations for the platform's own store and a rule for apps' | Any change of schema after people have data | An app refuses a store it cannot read |
 | Backends, and what they run, as a user other than the platform's | Anything a backend runs (an agent's shell) runs as the platform's user, so it can read the app token (`/proc/<pid>/environ` of the backend, its `sh -c` wrapper and the supervisor) and the platform's `auth-secret` in the data folder, which signs sign-in cookies. Found by the run review of the additions | Backends are trusted code; an app that runs what a person or a model asks runs it as another user itself |
+| A verified email address for a member | Do Code grants models a deployment names by email (`DOCODE_EXTRA_MODELS_FOR`); an invitation is a link not tied to an address, so an email is whatever the person typed | Left out: Do Code does not read that setting |
+| A `revoke` that is a barrier: it answers only once no stream will be sent another item of that key | Do Code holds a thread's topic from before a change of its readers until each revoke is taken, and relies on that answer meaning what is published after reaches none of them | Do Code holds and retries; the platform's answer is taken at its word |
+| Backends reached only by the platform, not on a loopback port anyone on the machine may call | Anything an agent runs on the machine (a `curl` to a name that resolves to 127.0.0.1) reaches a backend's port; only the caller token stands in the way, and it does not cover the body it came with | The caller token, good for 60 s |
 | A setting for a proxy whose header is not `X-Forwarded-For` | `BB_BOX_TRUST_PROXY` believes the last `X-Forwarded-For` entry, which `tailscale serve`, Caddy and nginx give; a proxy that says it otherwise (`Forwarded`, `CF-Connecting-IP`) is counted as itself | All callers behind such a proxy share one allowance |
 
 ## Looked at and not needed
@@ -54,4 +68,5 @@ Nothing at the moment.
 | Counts on rail entries | The owner decided (2026-12-02) that the rail holds only the apps, each by its icon, and bb box's own settings; an app reaches its own places from inside its frame |
 | Rail entries of an app's own, at the top of the rail or anywhere in it | The owner decided (2026-12-02) that the rail holds only the apps, each by its icon, and bb box's own settings; an app reaches its own places from inside its frame |
 | A wider schema subset for the catalog | Do Code's operations lower to the present subset mechanically, and the backend still checks its own full schemas |
+| An open route for model sign-ins to return to | Every sign-in Do Code offers ends with something the person pastes back, or the backend polling (a device code); the providers' return addresses are fixed by their registrations |
 | Timers and wake-ups from the platform | A backend is a long-lived process and is started again if it exits |

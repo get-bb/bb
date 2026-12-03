@@ -140,6 +140,8 @@ describe("refusal 1: a backend refuses what did not come through the platform", 
         unsigned({ alg: "EdDSA", kid: key.kid }, "null"),
         unsigned("null", { ...good, exp: now() + 60 }),
         signedRaw(`{"aud":"${app}","op":"${api}/whoami","exp":1e999}`),
+        // A frame token is the platform's too, but no caller token for any backend.
+        tokens["ada:hello"],
       ]) {
         const answer = await direct(token);
         expect(answer.status, String(token)).toBe(401);
@@ -169,11 +171,10 @@ describe("refusal 3: an app calls only what it uses, and private operations only
   test("an app that uses it can call whoami, but not internal.stats", async () => {
     const whoami = await call(tokens["bea:peer"], "app.bb.hello", "whoami");
     expect(whoami.body).toEqual({ name: "Bea", role: "member" });
-    expectRefused(
-      await call(tokens["ada:peer"], "app.bb.hello", "internal.stats"),
-      403,
-      "Forbidden",
-    );
+    // For the owner too: a private operation is its own app's.
+    const refused = await call(tokens["ada:peer"], "app.bb.hello", "internal.stats");
+    expectRefused(refused, 403, "Forbidden");
+    expect(refused.body.error.message).toBe("app.bb.hello/internal.stats is private to Hello.");
     expect((await call(tokens["ada:hello"], "app.bb.hello", "internal.stats")).status).toBe(200);
   });
 });

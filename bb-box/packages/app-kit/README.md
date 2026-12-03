@@ -80,6 +80,16 @@ As it loads, app-kit takes `BB_APP_TOKEN` out of `process.env`, so that no proce
 starts (an agent's shell, say) inherits it; `publish` uses it, and `appToken()` gives it to a
 backend that calls the platform itself.
 
+It takes `BB_APP_SECRET` out the same way. `appSecret()` gives it: the app's own secret, the
+same on every start, kept by the platform apart from the app's data folder. Derive a key for each
+use from it rather than use it as it is:
+
+```ts
+import { hkdfSync } from "node:crypto";
+import { appSecret } from "@bb-box/app-kit";
+const sealing = Buffer.from(hkdfSync("sha256", appSecret(), "", "my-app sign-ins", 32));
+```
+
 It listens on `PORT` (127.0.0.1), answers `GET /bb/health`, and verifies the caller token of
 every call before the handler runs (signed by a key from `BB_JWKS_URL`, not expired, `aud` is
 `BB_APP`, `op` is this operation); anything else is answered `401`. Handlers get a typed input
@@ -106,6 +116,15 @@ serve(api, handlers, {
 ```
 
 The backend's public base for them is `BB_OPEN_URL` (`<BB_PUBLIC_URL>/open/<app-id>`).
+
+A request body on an open route is at most 1 MB, unless its manifest entry says more, up to
+64 MB: `"open": ["/pages", { "prefix": "/uploads", "maxBodyBytes": 26214400 }]`. The body
+reaches `http` as it arrives (read `request` as a stream; the platform does not hold it).
+`"crossOrigin": true` in the same form lets a page of any origin read the route's answers, the
+app's own page among them (its frame is sandboxed, so its origin is opaque): `fetch` the bytes
+of a file, or `XMLHttpRequest` an upload with progress. The platform answers the preflight; the
+handler never sees `OPTIONS` there and sends no `Access-Control-*` of its own. Such a route must
+answer nothing without proof in the request itself, such as a signed link.
 
 A keyed topic may say who may subscribe to which key: `keys: "own"` (only the member's own id,
 checked by the platform) or `keys: "ask"` (the backend is asked each time). `serve` answers the
@@ -141,6 +160,50 @@ followRemovals({
 Each removal arrives at least once, in batches of at most 100. A cursor from another database
 (the platform's data folder started again) starts from the beginning. The function
 `followRemovals` returns stops following, and gives up the request waiting on the platform.
+`followJoins({ after, onJoined })` follows who joined the same way, with a cursor of its own:
+from `"0"` everyone who ever joined, the owner first. A frame asks who is here with
+`bb.members()` (below).
+
+## Call another app (backend)
+
+A backend calls another app's API (one in its manifest's `uses`) through the platform, for a
+member or as itself with no member, and follows its topics as itself
+(docs/protocol/2-calls.md, "One backend calling another"):
+
+```ts
+import { call, follow, onBackend } from "@bb-box/app-kit";
+import { machinesApi } from "machines/api"; // the callee's declared API
+
+// For a member: the one the handler serves (caller.id), or any member the app keeps.
+const { output } = await call(machinesApi, "exec", { machine, command }, { member: caller.id });
+// As itself: only operations whose permission has `apps: true`.
+const box = await call(machinesApi, "create", { kind: "local", owner: "app", requestId });
+
+// Follow a topic as this app: the same reconnects, positions and onGone as a frame's subscribe.
+const stop = await follow(machinesApi, "jobs", "docode.run-1", (event) => ended(event), {
+  onGone: () => checkTheJobsAgain(), // missed events: Machines (or the platform) started again
+});
+onBackend("app.bb.machines", (state) => note(state)); // "running" | "stopped", while following
+```
+
+`call` rejects with a `BbError` (`name`, `status`, `from`): the platform's refusals
+(`Forbidden`, `UnknownMember` for a member who is not here, `BackendUnavailable`) or an error
+the operation declares. It waits 70 seconds unless given `timeoutMs`; the platform gives the
+callee 60. There is no cap on calls at once.
+
+On the callee's side, a permission declared with `apps: true` is held by apps calling as
+themselves, and their calls reach the handler with an `AppCaller` (`id` undefined, `app` the
+calling app, `via: "app"`); the handler's type says so for exactly those operations. A call for
+a member is a `Caller` with `via: "app"` and `app` the calling app; a page's has
+`via: "browser"`:
+
+```ts
+permissions: { use: { title: "Use machines", grantedTo: "member", apps: true } },
+
+serve(machinesApi, {
+  create: (input, caller) => (caller.id === undefined ? forApp(caller.app) : forMember(caller.id)),
+});
+```
 
 ## Call it (frontend in a frame)
 
@@ -159,6 +222,7 @@ bb.navigate("/sandbox"); // the shell's address follows
 bb.navigate("/thread/th_1?tab=files#m_9"); // a query and a fragment are kept too
 bb.onNavigate((path) => show(path)); // back and forward
 bb.setTitle("Hello");
+const people = await bb.members(); // [{ id, name, email, role }], everyone here now
 ```
 
 Subscribe first, then read; and use raw routes with the frame token:
@@ -212,6 +276,20 @@ bb.onState((state) => {
 
 `signed-out` arrives before the shell replaces the frame with its sign-in page (the shell waits
 up to a second for the frame to take it).
+
+`onBackend` follows the backend that serves one API, as the platform tells it (page 3, "A
+backend's state"), on the event connection, which is open while the frame has a subscription:
+
+```ts
+hello.onBackend((state) => {
+  // "running" | "stopped"; called at once ("running" until the platform says otherwise)
+  banner.textContent = state === "stopped" ? "Hello is starting again..." : "";
+});
+```
+
+When the backend is back as a new start, every subscription to its topics also runs `onGone`:
+what it had not published when it stopped is lost, so the frontend reads again. A backend may
+publish as soon as it starts: the platform holds what it publishes until it routes calls to it.
 
 `connect` does the handshake of page 4: `ready` with a MessagePort, then everything over it.
 Calls refresh the frame token when it is within a minute of expiring, and once more when a call

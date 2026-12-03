@@ -10,8 +10,8 @@
  */
 import { Context, Effect, Layer } from "effect";
 import { type ChildProcess, spawn } from "node:child_process";
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { createHash, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -19,13 +19,47 @@ import { fileURLToPath } from "node:url";
 import { type App, Apps } from "./apps.ts";
 import { Db } from "./db.ts";
 import { backendEnvironment } from "./environment.ts";
-import { privateDir } from "./files.ts";
+import { CannotStart } from "./errors.ts";
+import { privateDir, privateFiles } from "./files.ts";
 import { Settings } from "./settings.ts";
 
 // supervise.js beside a built main.js (the package), supervise.ts in the repository.
 const supervisor = fileURLToPath(
   new URL(import.meta.url.endsWith(".js") ? "./supervise.js" : "./supervise.ts", import.meta.url),
 );
+
+/**
+ * The key every app's secret is made from (docs/protocol/2-calls.md, "An app's secret"): 32
+ * random bytes, made on first start and kept in `app-secrets.key` in the platform's data
+ * folder, beside the signing key and never in an app's own folder.
+ */
+const appSecretsKey = (dataDir: string): Buffer => {
+  const file = join(dataDir, "app-secrets.key");
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8").trim();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+      throw new CannotStart(`${file} cannot be read: ${(error as Error).message}`);
+    }
+    text = randomBytes(32).toString("base64url");
+    writeFileSync(file, text, { mode: 0o600, flag: "wx" });
+  }
+  const key = Buffer.from(text, "base64url");
+  if (key.length !== 32 || key.toString("base64url") !== text) {
+    throw new CannotStart(
+      `${file} is not a key the platform made. Every app's secret comes from it: put back the one that was there, or move it away to make new secrets (what apps sealed with the old ones can no longer be opened).`,
+    );
+  }
+  privateFiles(file);
+  return key;
+};
+
+/** One app's secret: the same on every start, another for every app and every data folder. */
+const appSecret = (key: Buffer, appId: string) =>
+  Buffer.from(hkdfSync("sha256", key, Buffer.alloc(0), `bb-box app secret\0${appId}`, 32)).toString(
+    "base64url",
+  );
 
 /** Set by a second Ctrl-C (or SIGTERM): backends are stopped at once, now or when they stop. */
 let atOnce = false;
@@ -37,11 +71,33 @@ export const stopNow = () => {
   return stopNowHooks.size > 0;
 };
 
+/**
+ * Where an app's backend stands: `running` once the platform routes calls to it (it answered
+ * `GET /bb/health`), with `start` naming that start of it (new each time it is routed again, and
+ * after the platform restarts); `stopped` before that and once it has exited.
+ */
+export type BackendState =
+  | { readonly state: "running"; readonly start: string }
+  | { readonly state: "stopped" };
+
 export interface BackendsShape {
   /** The port of the app's backend while it is running and healthy. */
   readonly port: (appId: string) => number | undefined;
   /** The app whose running backend was given this `BB_APP_TOKEN`. */
   readonly appForToken: (token: string) => App | undefined;
+  /**
+   * Resolves once the start of a backend that was given this `BB_APP_TOKEN` is routed calls
+   * (true, at once if it is already), or once that start has ended without being routed, or the
+   * token is no backend's (false).
+   */
+  readonly whenRouted: (token: string) => Promise<boolean>;
+  /** Where the app's backend stands now. */
+  readonly state: (appId: string) => BackendState;
+  /**
+   * Runs `listener` each time a backend is routed or stops after it was (not while the platform
+   * stops). Returns a function that stops it.
+   */
+  readonly onChange: (listener: (appId: string, state: BackendState) => void) => () => void;
 }
 
 export class Backends extends Context.Service<Backends, BackendsShape>()("bb-box/Backends") {
@@ -54,6 +110,22 @@ export class Backends extends Context.Service<Backends, BackendsShape>()("bb-box
       const workspace = db.get<{ id: string }>("select id from workspace")!.id;
       const taken = new Set<number>();
       const installed = apps.all.map((app) => app.id);
+      const listeners = new Set<(appId: string, state: BackendState) => void>();
+      // Names each start that is routed: new for this run of the platform, then counted.
+      const epoch = randomBytes(4).toString("hex");
+      let starts = 0;
+      const changed = (appId: string, state: BackendState) => {
+        for (const listener of listeners) {
+          try {
+            listener(appId, state);
+          } catch (error) {
+            process.stderr.write(`A backend's change was not passed on: ${String(error)}\n`);
+          }
+        }
+      };
+      const lifecycle = { changed, nextStart: () => `${epoch}.${(++starts).toString(36)}` };
+      // A key it cannot use is one sentence at start (main.ts), as the signing key's is.
+      const secretsKey = yield* Effect.sync(() => appSecretsKey(settings.dataDir));
       const backends = yield* Effect.acquireRelease(
         Effect.sync(() =>
           apps.all
@@ -62,7 +134,7 @@ export class Backends extends Context.Service<Backends, BackendsShape>()("bb-box
               const dataDir = join(settings.dataDir, "apps", app.id);
               privateDir(join(settings.dataDir, "apps"));
               mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-              const backend = new Backend(app, taken, settings.port, installed, {
+              const backend = new Backend(app, taken, settings.port, installed, lifecycle, {
                 BB_APP: app.id,
                 BB_WORKSPACE: workspace,
                 BB_PLATFORM_URL: settings.loopbackUrl,
@@ -70,6 +142,7 @@ export class Backends extends Context.Service<Backends, BackendsShape>()("bb-box
                 BB_OPEN_URL: `${settings.publicUrl}/open/${app.id}`,
                 BB_JWKS_URL: `${settings.loopbackUrl}/.well-known/jwks.json`,
                 BB_DATA_DIR: dataDir,
+                BB_APP_SECRET: appSecret(secretsKey, app.id),
               });
               void backend.start();
               return backend;
@@ -105,25 +178,47 @@ export class Backends extends Context.Service<Backends, BackendsShape>()("bb-box
       const onExit = () => backends.forEach((backend) => backend.kill());
       process.on("exit", onExit);
       yield* Effect.addFinalizer(() => Effect.sync(() => process.off("exit", onExit)));
+      const backendForToken = (token: string) => {
+        const given = createHash("sha256").update(token).digest();
+        return backends.find((backend) => {
+          if (backend.appToken === undefined) return false;
+          const held = createHash("sha256").update(backend.appToken).digest();
+          return timingSafeEqual(given, held);
+        });
+      };
       return Backends.of({
         port: (id) => backends.find((backend) => backend.app.id === id)?.readyPort,
-        appForToken: (token) => {
-          const given = createHash("sha256").update(token).digest();
-          return backends.find((backend) => {
-            if (backend.appToken === undefined) return false;
-            const held = createHash("sha256").update(backend.appToken).digest();
-            return timingSafeEqual(given, held);
-          })?.app;
+        appForToken: (token) => backendForToken(token)?.app,
+        whenRouted: (token) => backendForToken(token)?.whenRouted ?? Promise.resolve(false),
+        state: (id) => {
+          const backend = backends.find((one) => one.app.id === id);
+          return backend?.readyPort !== undefined && backend.routedStart !== undefined
+            ? { state: "running", start: backend.routedStart }
+            : { state: "stopped" };
+        },
+        onChange: (listener) => {
+          listeners.add(listener);
+          return () => void listeners.delete(listener);
         },
       });
     }),
   );
 }
 
+interface Lifecycle {
+  readonly changed: (appId: string, state: BackendState) => void;
+  readonly nextStart: () => string;
+}
+
 class Backend {
   readyPort: number | undefined;
   /** `BB_APP_TOKEN` for the current start: new on every start (docs/protocol/3-live.md). */
   appToken: string | undefined;
+  /** Resolves, for the current start, as `BackendsShape.whenRouted` says. */
+  whenRouted: Promise<boolean> | undefined;
+  /** The name of the start that is routed now. */
+  routedStart: string | undefined;
+  private readonly lifecycle: Lifecycle;
   private child: ChildProcess | undefined;
   private stopped = false;
   private delay = 500;
@@ -140,8 +235,10 @@ class Backend {
     taken: Set<number>,
     platformPort: number,
     installed: ReadonlyArray<string>,
+    lifecycle: Lifecycle,
     env: Record<string, string>,
   ) {
+    this.lifecycle = lifecycle;
     this.app = app;
     this.taken = taken;
     this.platformPort = platformPort;
@@ -163,6 +260,8 @@ class Backend {
     const startedAt = Date.now();
     const appToken = randomBytes(32).toString("base64url");
     this.appToken = appToken;
+    let routed = (_yes: boolean) => {};
+    this.whenRouted = new Promise<boolean>((resolve) => (routed = resolve));
     const stopMs = String(this.app.backend!.stopSeconds * 1000);
     const child = spawn(
       process.execPath,
@@ -193,11 +292,18 @@ class Backend {
       // The supervisor is gone, however it went: nothing it ran outlives it, and the backend is
       // never started again beside an earlier one.
       killGroup(child);
+      const wasRouted = this.readyPort !== undefined;
       this.readyPort = undefined;
-      if (this.appToken === appToken) this.appToken = undefined;
+      this.routedStart = undefined;
+      routed(false);
+      if (this.appToken === appToken) {
+        this.appToken = undefined;
+        this.whenRouted = undefined;
+      }
       this.taken.delete(port);
       this.child = undefined;
       if (this.stopped) return;
+      if (wasRouted) this.lifecycle.changed(this.app.id, { state: "stopped" });
       this.delay = Date.now() - startedAt > 30_000 ? 500 : Math.min(this.delay * 2, 30_000);
       log(this.app.id, `exited (code ${code}); starting it again in ${this.delay / 1000}s`);
       this.timer = setTimeout(() => void this.start(), this.delay);
@@ -214,7 +320,11 @@ class Backend {
     while (current() && Date.now() < deadline) {
       if ((await healthy(port)) && current()) {
         this.readyPort = port;
+        const start = this.lifecycle.nextStart();
+        this.routedStart = start;
         log(this.app.id, `ready on 127.0.0.1:${port}`);
+        routed(true);
+        this.lifecycle.changed(this.app.id, { state: "running", start });
         return;
       }
       await new Promise((resolve) => setTimeout(resolve, 100));

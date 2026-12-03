@@ -2,7 +2,9 @@
  * Uploads and links on Do Code's open routes, through a real platform (bb box's slice 2): a
  * place to post a file's bytes to and a link to read a picture or a file by, both signed by Do
  * Code for one person and served at `/open/do-code/uploads/...` and `/open/do-code/pages/...`
- * with no session. Without a good signature every answer there is the same.
+ * with no session. Without a good signature every answer there is the same. Both routes are read
+ * across origins (`crossOrigin` in app.json), as the page's frame, whose origin is opaque, reads
+ * them: it posts a file as Do Code's own page does, with its type and its progress.
  */
 import { imageAttachmentId, type ThreadState } from "@do-code/protocol";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
@@ -32,6 +34,8 @@ const PIXEL = Buffer.from(
   "base64",
 );
 const open = `/open/do-code/`;
+/** The origin a sandboxed frame sends. */
+const FRAME_ORIGIN = "null";
 /** What a link answers, asked with no session: only the link itself is sent. */
 const ask = (url: string, init?: RequestInit) =>
   fetch(new URL(url, platform.url), { redirect: "manual", ...init });
@@ -39,8 +43,6 @@ const ask = (url: string, init?: RequestInit) =>
 describe("uploads and links on open routes", () => {
   test("a file is posted to its place with no session, read back, and served by its link in a sandbox", async () => {
     const bytes = new TextEncoder().encode("notes for the agent\n".repeat(50));
-    // The page's frame has an opaque origin, so it posts as `fetch(..., { mode: "no-cors" })`
-    // does: with no type, and without reading the answer. The place says the type.
     const place = (await ada.ok("uploads.place", {
       size: bytes.length,
       contentType: "text/plain",
@@ -49,8 +51,28 @@ describe("uploads and links on open routes", () => {
     const retyped = new URL(place.url);
     retyped.searchParams.set("t", "text/html");
     expect((await ask(retyped.href, { method: "POST", body: bytes })).status).toBe(404);
-    const posted = await ask(place.url, { method: "POST", body: bytes });
+    // As the page posts it: asked first, since it sends its type, then sent and its answer read.
+    const asked = await ask(place.url, {
+      method: "OPTIONS",
+      headers: {
+        origin: FRAME_ORIGIN,
+        "access-control-request-method": "POST",
+        "access-control-request-headers": "content-type",
+      },
+    });
+    expect(asked.status).toBe(204);
+    expect(asked.headers.get("access-control-allow-origin")).toBe("*");
+    expect(asked.headers.get("access-control-allow-methods")).toMatch(/POST/);
+    expect(asked.headers.get("access-control-allow-headers")?.toLowerCase()).toContain(
+      "content-type",
+    );
+    const posted = await ask(place.url, {
+      method: "POST",
+      headers: { origin: FRAME_ORIGIN, "content-type": "text/plain" },
+      body: bytes,
+    });
     expect(posted.status).toBe(204);
+    expect(posted.headers.get("access-control-allow-origin")).toBe("*");
 
     expect(await ada.ok("uploads.about", { id: place.id })).toMatchObject({
       upload: { size: bytes.length, contentType: "text/plain" },
@@ -60,8 +82,11 @@ describe("uploads and links on open routes", () => {
 
     const link = (await ada.ok("pages.link", { kind: "upload", id: place.id })) as { url: string };
     expect(new URL(link.url).pathname.startsWith(`${open}pages/`)).toBe(true);
-    const served = await ask(link.url);
+    const served = await ask(link.url, { headers: { origin: FRAME_ORIGIN } });
     expect(served.status).toBe(200);
+    // Read by the frame too: its answer is readable from any origin, with no credentials.
+    expect(served.headers.get("access-control-allow-origin")).toBe("*");
+    expect(served.headers.get("access-control-allow-credentials")).toBeNull();
     expect(new Uint8Array(await served.arrayBuffer())).toEqual(bytes);
     // Not shown in a page of the platform's: a download, with no origin of its own.
     expect(served.headers.get("content-disposition")).toMatch(/^attachment/);
@@ -105,14 +130,31 @@ describe("uploads and links on open routes", () => {
     }
   });
 
-  test("a file larger than the open routes take is refused when its place is asked for, in words", async () => {
-    const { status, body } = await ada.call("uploads.place", { size: 1024 * 1024 + 1 });
+  test("a file of up to a message's 25 MB goes through, and one larger is refused in words", async () => {
+    const big = new Uint8Array(24 * 1024 * 1024);
+    for (let at = 0; at < big.length; at += 4096) big[at] = at % 251;
+    const place = (await ada.ok("uploads.place", {
+      size: big.length,
+      contentType: "application/octet-stream",
+    })) as { id: string; url: string };
+    const posted = await ask(place.url, {
+      method: "POST",
+      headers: { origin: FRAME_ORIGIN, "content-type": "application/octet-stream" },
+      body: big,
+    });
+    expect(posted.status).toBe(204);
+    const link = (await ada.ok("pages.link", { kind: "upload", id: place.id })) as { url: string };
+    const served = await ask(link.url);
+    expect(served.status).toBe(200);
+    expect(Buffer.from(await served.arrayBuffer()).equals(Buffer.from(big))).toBe(true);
+    await ada.ok("uploads.delete", { id: place.id });
+
+    const { status, body } = await ada.call("uploads.place", { size: 25 * 1024 * 1024 + 1 });
     expect(status).toBe(422);
     expect(JSON.stringify(body)).toContain(
-      "That file is larger than 1 MB, the most this server takes for now.",
+      "That file is larger than 25 MB, the most a message's file may be.",
     );
-    // Up to the limit, a place is given.
-    expect(await ada.ok("uploads.place", { size: 1024 * 1024 })).toHaveProperty("url");
+    expect(await ada.ok("uploads.place", { size: 25 * 1024 * 1024 })).toHaveProperty("url");
     const typed = await ada.call("uploads.place", { size: 10, contentType: "text/html\r\nx: y" });
     expect(typed.status).toBe(422);
   });

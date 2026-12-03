@@ -20,7 +20,7 @@ const port = portBase + 59;
 
 afterEach(cleanUp);
 
-const layer = () =>
+const layer = (dataDir = tempDir("removals")) =>
   Members.layer.pipe(
     Layer.provideMerge(Access.layer),
     Layer.provideMerge(Auth.layer),
@@ -28,7 +28,7 @@ const layer = () =>
     Layer.provideMerge(
       Settings.layer(
         readSettings(["--port", String(port)], {
-          BB_BOX_DATA: tempDir("removals"),
+          BB_BOX_DATA: dataDir,
           BB_BOX_APPS: appsDir(),
         }),
       ),
@@ -73,8 +73,46 @@ const people = (n: number) =>
     return ids;
   });
 
-const run = <A, E>(effect: Effect.Effect<A, E, Members | Auth | Settings>) =>
-  Effect.runPromise(effect.pipe(Effect.provide(layer()), Effect.scoped));
+const run = <A, E>(effect: Effect.Effect<A, E, Members | Auth | Settings>, dataDir?: string) =>
+  Effect.runPromise(effect.pipe(Effect.provide(layer(dataDir)), Effect.scoped));
+
+test("each member who joined is recorded by the insert itself, in order; and those from before the record, once", async () => {
+  const dataDir = tempDir("joins");
+  const ids = await run(
+    Effect.gen(function* () {
+      const members = yield* Members;
+      const [bea, cy] = yield* people(2);
+      const owner = members.list()[0]!.id;
+      expect(members.joinedSince("0")!.joined.map((r) => r.id)).toEqual([owner, bea, cy]);
+      // From the cursor given, only who joins after.
+      const { cursor } = members.joinedSince("0")!;
+      expect(members.joinedSince(cursor)!.joined).toEqual([]);
+      return [owner, bea!, cy!];
+    }),
+    dataDir,
+  );
+  // A data folder from before joins were recorded: the members there are recorded as it opens.
+  const db = new DatabaseSync(join(dataDir, "platform.sqlite"));
+  db.exec("delete from member_joined");
+  db.close();
+  await run(
+    Effect.gen(function* () {
+      const members = yield* Members;
+      const joined = members.joinedSince("0")!.joined;
+      expect(joined.map((r) => r.id)).toEqual(ids);
+      expect(joined.every((r) => r.at > Date.now() - 60_000 && r.at <= Date.now())).toBe(true);
+    }),
+    dataDir,
+  );
+  // Recorded once: opening again adds nothing.
+  await run(
+    Effect.gen(function* () {
+      const members = yield* Members;
+      expect(members.joinedSince("0")!.joined.map((r) => r.id)).toEqual(ids);
+    }),
+    dataDir,
+  );
+});
 
 test("the deletion of the member itself records the removal, whoever deletes it", async () => {
   await run(

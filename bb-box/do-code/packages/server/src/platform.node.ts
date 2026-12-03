@@ -1,5 +1,4 @@
-import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { PluginDefinition } from "@do-code/plugin";
 import { createComputerLinkActor } from "@do-code/computers";
@@ -73,15 +72,6 @@ export type NodeDeployment = Deployment & {
   close(): Promise<void>;
 };
 
-/** A self-hosted install should start without setup: mint the session secret once and keep it. */
-function authSecret(directory: string): string {
-  const file = join(directory, "auth-secret");
-  if (existsSync(file)) return readFileSync(file, "utf8").trim();
-  const secret = randomBytes(32).toString("base64url");
-  writeFileSync(file, secret, { mode: 0o600 });
-  return secret;
-}
-
 /**
  * The deployment on Node: actors are objects in this process with a SQLite file each, the app
  * database is one more file, and alarms are timers that survive a restart.
@@ -99,8 +89,14 @@ export function blobFolder(directory: string, kind: string, name?: string): stri
 export function createNodeDeployment(options: NodeDeploymentOptions): NodeDeployment {
   const directory = resolve(options.dataDir);
   mkdirSync(directory, { recursive: true });
-  const fromEnv = readConfig(options.env);
-  const config = { ...fromEnv, authSecret: fromEnv.authSecret ?? authSecret(directory) };
+  const config = readConfig(options.env);
+  // Kept apart from the data folder by whoever starts the deployment (bb box: derived from the
+  // app's own secret), so that the folder alone does not open what is sealed with it.
+  if (config.authSecret === undefined) {
+    throw new Error(
+      "DOCODE_AUTH_SECRET is not set: sign-ins are sealed and links signed under it.",
+    );
+  }
   const report = options.onReport ?? ((error: unknown) => console.error(error));
   // Files (uploads, attachments) are kept under the data directory.
   const blobsOf = (kind: string, name?: string) => fileBlobs(blobFolder(directory, kind, name));
@@ -147,9 +143,7 @@ export function createNodeDeployment(options: NodeDeploymentOptions): NodeDeploy
   const platform: Platform = {
     target: "node",
     config,
-    // With the secret this deployment made for itself, where none was given: what a plugin
-    // seals under the deployment's secret has to open again after a restart.
-    env: { ...options.env, DOCODE_AUTH_SECRET: config.authSecret },
+    env: options.env,
     db: app,
     threads,
     stores,

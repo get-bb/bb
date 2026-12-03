@@ -16,6 +16,7 @@ export const platformSets = [
   "BB_JWKS_URL",
   "BB_DATA_DIR",
   "BB_APP_TOKEN",
+  "BB_APP_SECRET",
 ] as const;
 
 /** Passed to every backend when set: what any program needs, and the way to the network. */
@@ -95,7 +96,7 @@ export const appIdProblem = (appId: string) =>
  * `given`, the platform's own variables for it, which nothing overrides.
  *
  * What is named for the app is `BB_<APP>_...`, unless a longer prefix of another installed app
- * (`installed`) also fits: `BB_AGENTS_UI_THEME` is for `agents-ui`, not for `agents` too.
+ * (`installed`) also fits: `BB_NOTES_UI_THEME` is for `notes-ui`, not for `notes` too.
  */
 export const backendEnvironment = (
   source: Record<string, string | undefined>,
