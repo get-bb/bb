@@ -9,6 +9,7 @@
 // storage. Without one (a unit test that stubs nothing), in memory.
 import { BbError, type Session } from "@bb-next/app-kit/frontend";
 import { keepFrameStorageInForTests } from "@do-code/client/frameStorage";
+import { catalogOperationName } from "@do-code/protocol";
 
 import { setFrameForTests } from "../src/frame";
 import { DOORS } from "../src/lib/doors.generated";
@@ -24,7 +25,11 @@ setFrameForTests({
       id: "ws_1",
       name: "Ada's workspace",
       apis: {
-        "app.bb.docode": { operations: [...new Set(DOORS.map(([, , op]) => op))], topics: [] },
+        // By their names in the catalog, as the platform says them.
+        "app.bb.docode": {
+          operations: [...new Set(DOORS.map(([, , op]) => catalogOperationName(op)))],
+          topics: [],
+        },
       },
     },
   ],

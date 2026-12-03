@@ -111,6 +111,32 @@ describe("models", () => {
     expect(choiceOf(catalog, "echo/echo-1", "high")).toEqual({ model: "echo/echo-1" });
   });
 
+  it("keeps a thread's model this person is not offered, rather than moving the thread", () => {
+    const catalog = catalogs.echoDefaultHigh!;
+    // Another member's own sign-in: what this person sends goes to it, and the backend says why
+    // it cannot run.
+    const theirs = composerModelOf({
+      catalog,
+      draft: null,
+      thread: { model: "standin/big-1", thinking: "medium" },
+      project: null,
+    });
+    expect([theirs.model, theirs.choice]).toEqual(["standin/big-1", { model: "standin/big-1" }]);
+    // A model they pick is theirs to send with; a new thread starts on one they are offered.
+    expect(
+      composerModelOf({
+        catalog,
+        draft: { model: "acme/thinker" },
+        thread: { model: "standin/big-1" },
+        project: null,
+      }).model,
+    ).toBe("acme/thinker");
+    expect(
+      composerModelOf({ catalog, draft: null, thread: null, project: { model: "gone/model" } })
+        .model,
+    ).toBe("echo/echo-1");
+  });
+
   // Every case equalled Do Code's pipeline over the old adapter (deriveEffectiveComposerModelState,
   // getComposerProviderState, providerOfCatalog) when the snapshot was taken (step 2.4, part two).
   it("makes the composer's model as Do Code's pipeline did", () => {

@@ -28,7 +28,7 @@ function renderPicker(input: { catalog: ModelCatalog | null; model: string }) {
 }
 
 describe("ProviderModelPicker", () => {
-  it("uses the first model's name for a model the list no longer has", async () => {
+  it("shows a model the list does not offer by its id: it is what a message goes to", async () => {
     const label = await renderPicker({
       catalog: {
         models: [model("acme/fallback", "Fallback model")],
@@ -37,8 +37,8 @@ describe("ProviderModelPicker", () => {
       model: "acme/missing",
     });
 
-    expect(label).toContain("Fallback model");
-    expect(label).not.toContain("acme/missing");
+    expect(label).toContain("acme/missing");
+    expect(label).not.toContain("Fallback model");
   });
 
   it("prefers the matching model", async () => {

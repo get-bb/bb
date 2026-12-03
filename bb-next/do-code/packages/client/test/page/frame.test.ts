@@ -66,6 +66,32 @@ describe("the frame's host", () => {
     ]);
   });
 
+  it("calls an operation whose name has a dash by its name in the catalog", async () => {
+    const asked: string[] = [];
+    const host = frameHost({
+      ...sessionRefusing(undefined),
+      workspaces: [
+        {
+          id: "ws_1",
+          name: "Ada's",
+          apis: { "app.bb.docode": { operations: ["modelAccess.list", "threads.state"] } },
+        },
+      ],
+      api: () => ({
+        call: async (op: string) => {
+          asked.push(op);
+          return { ok: true };
+        },
+      }),
+    } as unknown as Session);
+    const serves = (op: string) => host.serves?.(op);
+    expect([serves("model-access.list"), serves("threads.state")]).toEqual([true, true]);
+    expect(serves("model-access.startSignIn")).toBe(false);
+    await host.call("model-access.list", { scope: "personal" });
+    await host.call("threads.state", { threadId: "t1" });
+    expect(asked).toEqual(["modelAccess.list", "threads.state"]);
+  });
+
   it("keeps the platform's own refusals as the platform gave them", async () => {
     const forbidden = await refusal(new BbError("Forbidden", "No.", 403, "platform"));
     expect([(forbidden as CallError).status, (forbidden as CallError).code]).toEqual([

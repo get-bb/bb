@@ -9,7 +9,7 @@
  */
 import { servesDoor } from "~/served";
 import { KeyRoundIcon } from "~/lib/icons";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
   ComposerControl,
@@ -23,7 +23,7 @@ import { ChoiceMenu } from "~/components/common/ChoiceMenu";
 import { toastManager } from "~/toasts";
 
 import { api, errorMessage, useApiQuery } from "./api";
-import { homeOfDraft, usePeople } from "./people/store";
+import { thisPage } from "../../page";
 
 type Scope = "personal" | "workspace";
 type AccountRef = { readonly scope: Scope; readonly accountId: string };
@@ -55,6 +55,42 @@ export const providerOfModel = (model: string | null | undefined): string | null
   return slash <= 0 ? null : model.slice(0, slash);
 };
 
+/**
+ * The providers a person can sign in to, read once for the page: only a model of one of them
+ * has accounts to choose from (the echo model, or one the deployment offers by its own key,
+ * has none, and the backend refuses to list accounts for a provider it does not know).
+ */
+let signInProviders: Promise<ReadonlySet<string>> | undefined;
+const readSignInProviders = () =>
+  (signInProviders ??= api
+    .get<{ providers: ReadonlyArray<{ id: string }> }>("/model-access/providers")
+    .then(
+      ({ providers }) => new Set(providers.map((provider) => provider.id)),
+      (error: unknown) => {
+        // Read again the next time a picker is drawn.
+        signInProviders = undefined;
+        throw error;
+      },
+    ));
+
+function useSignInProvider(provider: string | null, served: boolean): boolean {
+  const [known, setKnown] = useState<ReadonlySet<string> | null>(null);
+  useEffect(() => {
+    if (!served || provider === null) return;
+    let live = true;
+    readSignInProviders().then(
+      (ids) => {
+        if (live) setKnown(ids);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [provider, served]);
+  return provider !== null && known?.has(provider) === true;
+}
+
 const DEFAULT = "default";
 const keyOf = (ref: AccountRef) => `${ref.scope}:${ref.accountId}`;
 const same = (a: AccountRef | null, b: AccountRef | null) =>
@@ -81,17 +117,18 @@ export function ModelAccountPicker({
   readonly draftThreadId: string | null;
   readonly size?: ComposerControlSize;
 }) {
-  const people = usePeople();
   const provider = providerOfModel(model);
-  const home = draftThreadId === null ? null : homeOfDraft(people, draftThreadId);
-  const workspaceId =
-    home === null ? null : (home.workspaceId ?? (people.me ? `personal:${people.me.id}` : null));
+  // A new thread starts in the workspace the page was opened in: its accounts count beside the
+  // person's own.
+  const workspaceId = draftThreadId === null ? null : thisPage().workspace.id;
   const where =
     threadId !== null ? `thread:${threadId}` : workspaceId !== null ? `new:${workspaceId}` : null;
-  // do-code: asked only where the backend serves it.
-  const served = servesDoor("GET", "/model-access/accounts");
+  // do-code: asked only where the backend serves it, for a provider one signs in to.
+  const served =
+    servesDoor("GET", "/model-access/accounts") && servesDoor("GET", "/model-access/providers");
+  const signsIn = useSignInProvider(provider, served);
   const query = useApiQuery<ModelAccounts>(
-    provider === null || where === null || !served ? null : `model-accounts:${provider}:${where}`,
+    !signsIn || where === null ? null : `model-accounts:${provider}:${where}`,
     (signal) =>
       api.get("/model-access/accounts", {
         query: {

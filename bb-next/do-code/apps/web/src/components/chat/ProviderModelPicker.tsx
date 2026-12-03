@@ -52,8 +52,9 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   useEffect(() => whenSettled(preloadModelPickerContent), []); // do-code
 
   const models = props.catalog?.models ?? [];
-  // A model the list no longer has shows as the list's first.
-  const selectedModel = models.find((model) => model.id === props.model) ?? models[0];
+  // A model the list does not offer (a thread's, on another member's own sign-in) shows by its
+  // id: it is what a message goes to (`composerModelOf`).
+  const selectedModel = models.find((model) => model.id === props.model);
   const triggerTitle = selectedModel ? selectedModel.name : props.model || "Choose model";
   const triggerLabel = triggerTitle;
 

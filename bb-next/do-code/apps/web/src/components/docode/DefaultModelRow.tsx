@@ -113,9 +113,12 @@ export function DefaultModelRow({
           value={chosen ?? SERVER_DEFAULT}
           isDisabled={saving || offered.data === undefined}
           options={options}
-          renderValue={(option) =>
-            option.value === SERVER_DEFAULT ? serverDefaultLabel : nameOf(option.value)
-          }
+          // One line, cut with an ellipsis where it is longer than the row's select.
+          renderValue={(option) => (
+            <span className="block truncate">
+              {option.value === SERVER_DEFAULT ? serverDefaultLabel : nameOf(option.value)}
+            </span>
+          )}
           onChange={(value) => {
             const next = value === SERVER_DEFAULT ? null : value;
             if (next !== chosen) void save(next);

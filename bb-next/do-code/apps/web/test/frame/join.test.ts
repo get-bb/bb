@@ -32,6 +32,13 @@ import {
   tempDir,
   type Running,
 } from "../../../../../platform/test/platform.ts";
+import {
+  STAND_IN_ANSWER,
+  STAND_IN_CODE,
+  STAND_IN_KEY,
+  startStandIn,
+  type StandIn,
+} from "./standIn.ts";
 import { watchNotServed, watchRequests, watchStorage } from "./watch.ts";
 
 /**
@@ -99,6 +106,28 @@ const send = async (one: Someone, text: string, keys = "Enter") => {
   await composer(one).fill(text);
   await one.page.keyboard.press(keys);
 };
+/**
+ * Send what the composer holds, pressing Enter again until it has left the composer. In WebKit,
+ * a press made just after the thread's page was opened was lost in 2 runs of 10: the words stayed
+ * in the composer, with the focus in it, and nothing was asked of the backend. Pressed again, it
+ * lands. A press that sent empties the composer, so nothing is sent twice.
+ */
+const sendUntilSent = async (one: Someone, text: string) => {
+  await composer(one).fill(text);
+  for (let tries = 0; tries < 5; tries++) {
+    await one.page.keyboard.press("Enter");
+    const sent = await expect
+      .poll(async () => (await composer(one).innerText()).trim(), { timeout: 5_000 })
+      .toBe("")
+      .then(
+        () => true,
+        () => false,
+      );
+    if (sent) return;
+    await composer(one).focus();
+  }
+  throw new Error(`"${text}" stayed in the composer.`);
+};
 /** The thread is at rest: nothing to stop. */
 const idle = async (one: Someone, timeout = 30_000) => {
   await app(one).getByRole("button", { name: "Stop generation" }).waitFor({
@@ -144,7 +173,12 @@ const rowsOver = (one: Someone, ms: number) =>
     return worst <= 1 ? "none" : `${Math.round(worst)} px, ${where}`;
   }, ms);
 
-afterAll(cleanUp);
+/** The model provider the backend offers beside the echo model, for signing in (standIn.ts). */
+let standIn: StandIn | undefined;
+afterAll(async () => {
+  await cleanUp();
+  await standIn?.close();
+});
 
 for (const engine of engines) {
   describe(engine, () => {
@@ -163,6 +197,7 @@ for (const engine of engines) {
     let threadAddress = "";
     /** How many times Ada's first message shows on its thread's page (timeline and title). */
     let said = 0;
+    /** A screenshot to /tmp/bbn-join-<name>.png, or to the path given. */
     const shot = async (one: Someone, name: string) => {
       if (!(shots && engine === "chromium")) return;
       // Once what moves has come to rest (a list's rows slide into place as it is drawn).
@@ -180,7 +215,9 @@ for (const engine of engines) {
           ),
         )
         .toBe(0);
-      await one.page.screenshot({ path: `/tmp/bbn-join-${name}.png` });
+      await one.page.screenshot({
+        path: name.startsWith("/") ? name : `/tmp/bbn-join-${name}.png`,
+      });
     };
     const someone = async (): Promise<Someone> => {
       const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -222,10 +259,13 @@ for (const engine of engines) {
     };
 
     test("Ada signs up and invites Bea; both open Do Code", async () => {
+      standIn ??= await startStandIn();
       platform = await startPlatform({
         apps: appsDir(doCodeApp),
         port,
         env: {
+          // A provider to sign in to, of the test's own, beside the echo model.
+          ...standIn.env,
           // The echo model, whatever this machine's environment holds, holding a `/stall`
           // reply while the stall file is there.
           OPENROUTER_API_KEY: "",
@@ -653,6 +693,106 @@ for (const engine of engines) {
       await app(ada).locator("[data-theme-search='not-served']").waitFor();
       await ada.page.keyboard.press("Escape");
       await quiet(ada);
+    });
+
+    test("Ada signs in to a model provider in Settings, Models, and a thread of hers answers with it", async () => {
+      // Its page opens from its address, as a link to it does.
+      await quiet(ada);
+      await ada.page.goto(`${platform.url}/a/do-code/settings/models`);
+      const signIn = app(ada).getByRole("button", { name: "Sign in to Stand-in" });
+      await signIn.waitFor({ timeout: 30_000 });
+      // Each select shows its value on one line: "Server default (Echo)" is cut, not wrapped.
+      expect(
+        await appFrame(ada).evaluate(() =>
+          [...document.querySelectorAll("[data-slot=settings-row] .astryx-selector")].flatMap(
+            (selector) => {
+              // The lines its words are drawn on.
+              const lines = new Set<number>();
+              const words = document.createTreeWalker(selector, NodeFilter.SHOW_TEXT);
+              for (let text = words.nextNode(); text !== null; text = words.nextNode()) {
+                const range = document.createRange();
+                range.selectNodeContents(text);
+                for (const rect of range.getClientRects())
+                  if (rect.width > 0) lines.add(Math.round(rect.top));
+              }
+              return lines.size > 1 ? [selector.textContent] : [];
+            },
+          ),
+        ),
+      ).toEqual([]);
+      await shot(ada, "/tmp/bbn-models-1-settings.png");
+      await signIn.click();
+      // Its link opens a tab of its own, out of the frame's sandbox: the provider's page as it
+      // is, at its own address.
+      const [tab] = await Promise.all([
+        ada.context.waitForEvent("page"),
+        app(ada).getByText("Open the sign-in page").click(),
+      ]);
+      await tab.waitForLoadState();
+      expect(await tab.evaluate(() => window.origin)).toBe(
+        new URL(standIn!.env["DOCODE_TEST_STAND_IN_URL"]!).origin,
+      );
+      const code = await tab.locator("#code").innerText();
+      expect(code).toBe(STAND_IN_CODE);
+      await tab.close();
+      // The code goes back whole, with its "#".
+      await app(ada).getByLabel("Paste the code Stand-in shows after you sign in:").fill(code);
+      await shot(ada, "/tmp/bbn-models-2-signing-in.png");
+      await app(ada).getByRole("button", { name: "Continue" }).click();
+      const account = app(ada).locator("[data-docode-sign-in='standin']");
+      await account.waitFor({ timeout: 30_000 });
+      await app(ada).getByText("Signed in by Ada", { exact: false }).first().waitFor();
+      await shot(ada, "/tmp/bbn-models-3-signed-in.png");
+
+      // Back in the app, without a reload: the composer offers the account's model.
+      await app(ada).getByRole("button", { name: "Back", exact: true }).click();
+      await app(ada).getByText("What should we work on?").waitFor({ timeout: 30_000 });
+      await app(ada).locator("[data-chat-provider-model-picker]").first().click();
+      const offered = app(ada).getByRole("option", { name: /Stand-in Big/ });
+      await offered.waitFor({ timeout: 30_000 });
+      await shot(ada, "/tmp/bbn-models-4-picker.png");
+      await offered.click();
+      await send(ada, "Hello, stand-in");
+      await expect
+        .poll(() => new URL(ada.page.url()).pathname, { timeout: 30_000 })
+        .toMatch(/^\/a\/do-code\/[0-9a-f-]{36}$/);
+      const address = ada.page.url();
+      await showsTimes(ada, STAND_IN_ANSWER, 1);
+      await idle(ada);
+      expect(standIn!.completions).toContain("stand-in-access");
+
+      // Bea writes in it: Ada's own account serves only Ada, and the page says so in the
+      // backend's words.
+      await quiet(bea);
+      await bea.page.goto(address);
+      await composer(bea).waitFor({ timeout: 30_000 });
+      // The thread's model, though she is not offered it: not moved to one of hers.
+      await expect
+        .poll(() =>
+          app(bea).locator("[data-chat-provider-model-picker-label]").first().textContent(),
+        )
+        .toBe("standin/big-1");
+      const asked = standIn!.completions.length;
+      await sendUntilSent(bea, "Hello from Bea, on the stand-in");
+      await app(bea)
+        .getByText(/Ada's does not serve yours/)
+        .first()
+        .waitFor({ timeout: 30_000 });
+      expect(standIn!.completions.length).toBe(asked);
+
+      // Ada signs the workspace in with a key, on its own Models page: what Bea asks runs on it.
+      await quiet(ada);
+      await ada.page.goto(`${platform.url}/a/do-code/settings/workspace-models`);
+      await app(ada).getByRole("button", { name: "Use a key for Stand-in" }).click({
+        timeout: 30_000,
+      });
+      await app(ada).getByLabel("API key").fill(STAND_IN_KEY);
+      await app(ada).getByRole("button", { name: "Save key" }).click();
+      await app(ada).locator("[data-docode-sign-in='standin']").waitFor({ timeout: 30_000 });
+      await idle(bea);
+      await sendUntilSent(bea, "Hello again from Bea");
+      await showsTimes(bea, STAND_IN_ANSWER, 2);
+      expect(standIn!.completions.at(-1)).toBe(STAND_IN_KEY);
     });
 
     test("said no error, asked nothing of another host, an old address or what is not served, was given no storage", async () => {

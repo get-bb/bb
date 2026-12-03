@@ -13,6 +13,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { toastManager } from "~/toasts";
+import { refreshAppSettings } from "../../state/appSettings";
 import { DefaultModelRow, type AccountModelOption } from "./DefaultModelRow";
 import { api, errorMessage, useApiQuery } from "./api";
 import {
@@ -270,7 +271,10 @@ function SignIns({
   const list = signIns.data?.signIns ?? [];
   const signedInTo = new Set(list.map((signIn) => signIn.provider));
   const all = providers.data?.providers ?? [];
-  const shown = showAll ? all : all.filter((provider) => provider.featured);
+  // The featured providers first, the rest a press away; where none is featured, all of them.
+  const featured = all.filter((provider) => provider.featured);
+  const shortened = featured.length > 0 && featured.length < all.length;
+  const shown = showAll || !shortened ? all : featured;
   const modelsOf = (signIn: ModelSignIn) =>
     (offered.data?.models ?? []).filter(
       (model) => model.source === scope && model.provider === signIn.name,
@@ -278,7 +282,11 @@ function SignIns({
   const accountsWith = (provider: string) =>
     list.filter((signIn) => signIn.provider === provider).length;
 
-  const refresh = () => Promise.all([signIns.reload(), offered.reload()]);
+  const refresh = () => {
+    // What the composer offers changes with the accounts: its models are read again too.
+    refreshAppSettings();
+    return Promise.all([signIns.reload(), offered.reload()]);
+  };
 
   const signedIn = (provider: ModelProvider, signIn: ModelSignIn | undefined) => {
     // A second account is given a name of its own at once, to tell it apart in the composer.
@@ -362,7 +370,7 @@ function SignIns({
       <SettingsSection
         title="Sign in to a provider"
         headerAction={
-          all.some((provider) => !provider.featured) ? (
+          shortened ? (
             <Button
               size="sm"
               variant="ghost"

@@ -370,7 +370,10 @@ export function createPage(
   const settingsFor = (viewer: Viewer): AppSettingsStore => {
     if (settingsKept?.userId === viewer.user.id) return settingsKept.settings;
     settingsKept?.settings.close();
-    const settings = createAppSettings({ call: (op, input) => runCall(viewer, { op, input }) });
+    const settings = createAppSettings({
+      call: (op, input) => runCall(viewer, { op, input }),
+      ...(viewer.workspace === undefined ? {} : { workspaceId: viewer.workspace }),
+    });
     settingsKept = { userId: viewer.user.id, settings };
     return settings;
   };

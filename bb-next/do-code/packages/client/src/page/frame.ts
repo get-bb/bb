@@ -1,10 +1,12 @@
 // The page's host in bb next's frame (bb-next/docs/protocol/4-frames.md): who is signed in and
 // the workspace from the platform's `init`, Do Code's operations by name through app-kit's
-// client, its two topics as app-kit subscriptions (subscribe first, then read; read again on
+// client (the web app names them as Do Code does, `model-access.list`; the catalog, and so the
+// platform, as `modelAccess.list`: `catalogOperationName`), its two topics as app-kit subscriptions (subscribe first, then read; read again on
 // `gone`), and the frame's link to the platform from `onState`. Reconnecting the event
 // connection and renewing the frame's token are app-kit's.
 import { BbError, type Session } from "@bb-next/app-kit/frontend";
 import type { Api } from "@bb-next/app-kit";
+import { catalogOperationName } from "@do-code/protocol";
 import { CallError, NotServed, Unreached, sentenceOf } from "./calls.ts";
 import type { PageHost } from "./host.ts";
 
@@ -69,16 +71,20 @@ export function frameHost(bb: Session, api: string = DO_CODE_API): PageHost {
     me: { id: bb.me.id, name: bb.me.name, email: bb.me.email, image: null },
     workspace: bb.home,
     workspaceName: bb.workspaces.find((workspace) => workspace.id === bb.home)?.name,
-    serves: (op) => offered.has(op),
+    serves: (op) => offered.has(catalogOperationName(op)),
     installed: served !== undefined,
     async call(op, input) {
       if (served === undefined) throw notThere(op);
-      if (!offered.has(op)) {
+      const named = catalogOperationName(op);
+      if (!offered.has(named)) {
         notServedTap()?.(op);
         throw notYet(op);
       }
       try {
-        return await (client.call as (op: string, input: unknown) => Promise<unknown>)(op, input);
+        return await (client.call as (op: string, input: unknown) => Promise<unknown>)(
+          named,
+          input,
+        );
       } catch (error) {
         throw failure(op, error);
       }

@@ -51,6 +51,11 @@ export type AppSettingsOptions = {
   /** Call an operation of the gateway as the person (`POST /api/v1/ops/<op>`). */
   call(op: string, input: Record<string, unknown>): Promise<unknown>;
   storage?: AppSettingsStorage;
+  /**
+   * The workspace the page's new threads start in: its sign-ins count toward the models
+   * offered, beside the person's own and the deployment's. Left out, only those two do.
+   */
+  workspaceId?: string;
 };
 
 export type AppSettingsStore = ReturnType<typeof createAppSettings>;
@@ -126,7 +131,12 @@ export function createAppSettings(options: AppSettingsOptions) {
 
   const read = async (): Promise<void> => {
     const [listed, me, mine] = await Promise.all([
-      options.call("models.list", {}).catch(() => undefined),
+      options
+        .call(
+          "models.list",
+          options.workspaceId === undefined ? {} : { workspaceId: options.workspaceId },
+        )
+        .catch(() => undefined),
       options.call("users.current", {}).catch(() => undefined),
       options.call("users.appSettings", {}),
     ]);

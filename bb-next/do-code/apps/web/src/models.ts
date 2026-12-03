@@ -85,6 +85,14 @@ export function thinkingOf(
  * The model the catalog offers for `wanted`: the same id (or, written by hand, the same name),
  * else the default model, else the first. Null when it offers none.
  */
+/** Whether the catalog offers this model, by its id or its name. */
+const offers = (catalog: ModelCatalog, wanted: string): boolean => {
+  const trimmed = wanted.trim();
+  return catalog.models.some(
+    (model) => model.id === trimmed || model.name.toLowerCase() === trimmed.toLowerCase(),
+  );
+};
+
 export function resolveModel(
   catalog: ModelCatalog | null | undefined,
   wanted: string | null | undefined,
@@ -150,7 +158,19 @@ export function composerModelOf(input: {
 }): ComposerModel {
   const { catalog } = input;
   const wanted = input.draft?.model ?? input.thread?.model ?? input.project?.model ?? null;
-  const model = (catalog === null ? null : resolveModel(catalog, wanted)) ?? wanted ?? "";
+  // A thread keeps its own model though this person is not offered it (it runs on another
+  // member's own sign-in, or is no longer offered at all): what they send goes to it, and the
+  // backend says why it cannot run, rather than the thread being moved to another model for
+  // everyone in it without anybody choosing that.
+  const kept =
+    input.draft?.model === undefined &&
+    input.thread?.model !== undefined &&
+    catalog !== null &&
+    catalog.models.length > 0 &&
+    !offers(catalog, input.thread.model)
+      ? input.thread.model
+      : null;
+  const model = kept ?? (catalog === null ? null : resolveModel(catalog, wanted)) ?? wanted ?? "";
   const stated = input.draft?.thinking ?? input.thread?.thinking ?? input.project?.thinking;
   return {
     model,
