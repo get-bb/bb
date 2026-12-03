@@ -159,6 +159,62 @@ describe("uploads and links on open routes", () => {
     }
   });
 
+  test("a message's picture and an upload are given as a file to save by a link that says so, with the same checks", async () => {
+    const place = (await ada.ok("uploads.place", {
+      size: PIXEL.length,
+      contentType: "image/png",
+    })) as { id: string; url: string };
+    expect((await ask(place.url, { method: "POST", body: PIXEL })).status).toBe(204);
+    const linkTo = async (client: Client, input: object) =>
+      ((await client.ok("pages.link", input)) as { url: string }).url;
+    const shown = await linkTo(ada, { kind: "upload", id: place.id });
+    const saved = await linkTo(ada, { kind: "upload", id: place.id, download: true });
+    expect((await ask(shown)).headers.get("content-disposition")).toMatch(/^inline/);
+    const file = await ask(saved);
+    expect(file.status).toBe(200);
+    expect(file.headers.get("content-disposition")).toMatch(/^attachment/);
+    expect(Buffer.from(await file.arrayBuffer())).toEqual(PIXEL);
+    // It is signed into the link: added to a link to show, or taken from one to save, the link
+    // answers nothing.
+    const added = new URL(shown, platform.url);
+    added.searchParams.set("d", "1");
+    const taken = new URL(saved, platform.url);
+    taken.searchParams.delete("d");
+    expect((await ask(added.href)).status).toBe(404);
+    expect((await ask(taken.href)).status).toBe(404);
+    // An upload is its uploader's alone, saved or shown.
+    expect(
+      (await ask(await linkTo(bea, { kind: "upload", id: place.id, download: true }))).status,
+    ).toBe(404);
+
+    const thread = (await ada.ok("threads.create", { requestId: requestId() })) as { id: string };
+    const messageId = `m-${requestId()}`;
+    await ada.ok("threads.send", {
+      threadId: thread.id,
+      text: "keep this",
+      images: [{ mimeType: "image/png", data: PIXEL.toString("base64") }],
+      messageId,
+      requestId: requestId(),
+    });
+    const id = imageAttachmentId(thread.id, messageId, 0)!;
+    const picture = await ask(
+      await linkTo(bea, { kind: "image", threadId: thread.id, id, download: true }),
+    );
+    expect(picture.status).toBe(200);
+    expect(picture.headers.get("content-disposition")).toMatch(/^attachment/);
+    expect(Buffer.from(await picture.arrayBuffer())).toEqual(PIXEL);
+    // Nothing else is given that way.
+    const other = await ada.call("pages.link", {
+      kind: "file",
+      threadId: thread.id,
+      id: place.id,
+      download: true,
+    });
+    expect(other.status).toBe(422);
+    await ada.ok("uploads.delete", { id: place.id });
+    expect((await ask(saved)).status).toBe(404);
+  });
+
   test("a file of up to a message's 25 MB goes through, and one larger is refused in words", async () => {
     const big = new Uint8Array(24 * 1024 * 1024);
     for (let at = 0; at < big.length; at += 4096) big[at] = at % 251;

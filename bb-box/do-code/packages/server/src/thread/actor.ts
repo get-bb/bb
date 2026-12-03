@@ -687,7 +687,11 @@ export class ThreadActor implements Actor {
           store,
           harness: () => ready.promise,
           actor: { name: this.#id, sql: this.#host.sql, blobs: this.#host.blobs },
-          person: (userId) => this.#person(userId),
+          // The name is looked up once; whether they are a member here is asked each time.
+          person: async (userId) => {
+            const known = await this.#person(userId);
+            return known && { ...known, member: await this.#options.directory.member(userId) };
+          },
           ...(this.#options.env === undefined ? {} : { env: this.#options.env }),
           ...(this.#options.computers === undefined ? {} : { computers: this.#options.computers }),
           // Tools that come and go while the thread runs are installed as they change.
@@ -737,8 +741,11 @@ export class ThreadActor implements Actor {
       reach.sync();
       // A thread from before some tools were described only on demand keeps those it used.
       await this.#keepUsed(harness).catch(this.#report);
-      // Pick up whatever a previous process left unfinished, now that its tools are back.
-      harness.resume();
+      // Pick up whatever a previous process left unfinished, now that its tools are back: only
+      // for a creator who is a member here now. Opened to be read, the thread of someone who is
+      // gone does nothing (removal stopped what it had under way).
+      const here = await this.#creatorHere(harness);
+      if (here) harness.resume();
       const opened: Opened = {
         harness,
         realm: current.realm,
@@ -746,7 +753,7 @@ export class ThreadActor implements Actor {
       };
       // Work that was under way when the actor was last unloaded has nobody waiting for it to
       // end. Someone has to say so when it does, or the list would show it working for good.
-      void this.#resumed(opened);
+      if (here) void this.#resumed(opened);
       // Whoever follows it on the platform hears from here on.
       void this.#publishFrom(opened);
       return opened;
@@ -1054,6 +1061,9 @@ export class ThreadActor implements Actor {
       };
       const harness = await opened();
       const doc = await this.#record(harness);
+      // Before anything is taken or queued: a message for a thread whose creator is gone is
+      // refused here, and never waits in its queue.
+      await this.#requireCreator(doc);
       took("open");
       // A thread that another thread started is written in by the host and by that thread.
       if (doc.kind !== "chat" && caller.door !== "system" && caller.thread !== doc.parentId) {
@@ -1588,6 +1598,7 @@ export class ThreadActor implements Actor {
     if (this.#draining) return;
     this.#draining = true;
     try {
+      if (!(await this.#creatorHere(harness))) return;
       const next = await this.#queue.first();
       if (next === undefined || next.held) return;
       if (await this.#going(harness)) return;
@@ -1739,12 +1750,27 @@ export class ThreadActor implements Actor {
    */
   async #requireCreator(doc: Readonly<ThreadRecord>): Promise<void> {
     const creator = doc.createdBy;
-    if (creator === null || (await this.#options.directory.member(creator))) return;
+    if (creator === null || (await this.#memberNow(creator))) return;
     const name = (await this.#person(creator))?.name ?? "The person who created it";
     fail(
       "unavailable",
       `${name} created this thread and is no longer a member here, so it cannot run.`,
     );
+  }
+
+  /**
+   * Whether this creator is a member here now: the one question asked wherever the thread's
+   * work is admitted (a message, the queue, a wake-up and the retries and plugins it resumes, a
+   * plugin's word that gives the agent a turn), and of its keep-going judge.
+   */
+  #memberNow(creator: string | null): Promise<boolean> {
+    return creator === null ? Promise.resolve(true) : this.#options.directory.member(creator);
+  }
+
+  /** `#memberNow` for this thread's creator. A thread not set up yet has no work to admit. */
+  async #creatorHere(harness: Harness): Promise<boolean> {
+    const doc = await harness.snapshot(ThreadDoc, context);
+    return !isSetUp(doc) || (await this.#memberNow(doc.createdBy));
   }
 
   async #person(userId: string): Promise<{ id: string; name: string; email?: string } | undefined> {
@@ -2194,6 +2220,8 @@ export class ThreadActor implements Actor {
     key: string;
   }): Promise<void> {
     const { harness, realm } = await this.#open();
+    // Nothing more is written, nor any turn given, in the thread of a creator who is gone.
+    if (!(await this.#creatorHere(harness))) return;
     const root = await this.#root(harness);
     await root.submit(
       {
@@ -2674,6 +2702,7 @@ export class ThreadActor implements Actor {
 
   /** When the actor is next to wake, from what is stored now. Null when it need not. */
   async #wakeTime(harness: Harness, realm: RealmHost): Promise<number | null> {
+    if (!(await this.#creatorHere(harness))) return null;
     const inspection = await harness.inspect(context);
     // Tasks that can run now or are running. One asleep is not live work: the actor wakes when
     // its sleep is over, and is not kept loaded meanwhile. Nor is one that cannot run until
@@ -2910,6 +2939,13 @@ export class ThreadActor implements Actor {
 
   async #woken(): Promise<void> {
     const { harness, realm } = await this.#open();
+    // A thread whose creator is gone resumes nothing (a retry's sleep, a plugin's tick) and is
+    // woken no more: `#wakeTime` says so, and the wake-up is cleared.
+    if (!(await this.#creatorHere(harness))) {
+      this.#sleepEnds = undefined;
+      await this.#rearm();
+      return;
+    }
     // The tasks whose sleep is over are taken up again (`onWake`).
     harness.resume();
     this.#sleepEnds = undefined;

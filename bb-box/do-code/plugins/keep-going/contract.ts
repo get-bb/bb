@@ -15,6 +15,7 @@ export type Judged = Static<typeof JudgedShape>;
 export const keepGoing = contract("keepGoing", {
   spent: op({
     scope: "thread",
+    thread: "read",
     input: Type.Object({ threadId: Type.String() }),
     output: Type.Object({
       /** By model, as `openrouter/<model id>`. The thread's own usage does not include it. */

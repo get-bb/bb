@@ -51,6 +51,7 @@ const PanelShape = Type.Unsafe<ThreadPanel>(Type.Any());
 export const visuals = contract("visuals", {
   list: op({
     scope: "thread",
+    thread: "read",
     audit: false,
     input: Type.Object({ threadId: Type.String() }),
     output: Type.Object({ visuals: Type.Array(VisualShape) }),
@@ -63,6 +64,7 @@ export const visuals = contract("visuals", {
    */
   get: op({
     scope: "thread",
+    thread: "read",
     audit: false,
     input: Type.Object({ threadId: Type.String(), id: Type.String({ maxLength: 64 }) }),
     output: Type.Object({
@@ -81,6 +83,7 @@ export const visuals = contract("visuals", {
 export const panels = contract("panels", {
   list: op({
     scope: "thread",
+    thread: "read",
     audit: false,
     input: Type.Object({ threadId: Type.String() }),
     output: Type.Object({ panels: Type.Array(PanelShape) }),
@@ -93,6 +96,7 @@ export const panels = contract("panels", {
    */
   page: op({
     scope: "thread",
+    thread: "read",
     audit: false,
     input: Type.Object({
       threadId: Type.String(),
@@ -112,6 +116,7 @@ export const panels = contract("panels", {
   close: op({
     scope: "thread",
     kind: "write",
+    thread: "write",
     input: Type.Object({
       threadId: Type.String(),
       panelId: Type.String({ pattern: PANEL_ID }),

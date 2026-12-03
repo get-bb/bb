@@ -124,6 +124,7 @@ export const approvals = contract("approvals", {
   answer: op({
     scope: "thread",
     kind: "write",
+    thread: "write",
     input: Type.Object({
       threadId: Type.String(),
       requestId: Type.String(),
@@ -153,6 +154,7 @@ export const approvals = contract("approvals", {
 export const tools = contract("tools", {
   list: op({
     scope: "app",
+    thread: "read",
     input: Type.Object({ threadId: Type.Optional(Type.String()) }),
     output: Type.Unsafe<ToolsList>(Type.Any()),
     description:
@@ -161,6 +163,7 @@ export const tools = contract("tools", {
   }),
   thread: op({
     scope: "thread",
+    thread: "read",
     input: Type.Object({ threadId: Type.String() }),
     output: Type.Unsafe<ToolsList>(Type.Any()),
     description: "Every tool a thread's agent has, with the rules and modes that hold in it",

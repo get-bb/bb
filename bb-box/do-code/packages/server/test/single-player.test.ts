@@ -10,7 +10,12 @@ import {
 } from "@do-code/plugin";
 import { MAX_KEPT_BYTES, MAX_KEPT_VALUE_BYTES } from "@do-code/plugin";
 import type { ThreadSummary } from "@do-code/protocol";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { NodeActorNamespace } from "@do-code/runtime/node";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { removeMember } from "../src/app/access.ts";
 import { createTestDeployment, type TestDeployment } from "../src/testing.ts";
 
 /**
@@ -46,6 +51,41 @@ const machine = definePlugin({
     }));
   },
 });
+
+/** A plugin's word coming back to a thread with a note for its agent, as a command's end does. */
+const word = contract("word", {
+  back: op({
+    scope: "thread",
+    kind: "write",
+    internal: true,
+    input: Type.Object({ threadId: Type.String(), key: Type.String() }),
+    output: Type.Object({}),
+  }),
+});
+const wordPlugin = definePlugin({
+  manifest: { id: "word", name: "Word", core: true },
+  contracts: [word],
+  server(bb: ServerApi) {
+    bb.implement(word.back, async ({ key }) => {
+      await bb.thread!.report({
+        kind: "word.back",
+        data: {},
+        note: "Something you started has ended.",
+        key,
+      });
+      return {};
+    });
+  },
+});
+
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+async function until(what: () => boolean | Promise<boolean>, ms = 15_000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!(await what())) {
+    if (Date.now() > end) throw new Error("Waited too long");
+    await sleep(10);
+  }
+}
 
 let bb: TestDeployment;
 beforeAll(async () => {
@@ -143,6 +183,142 @@ describe("a thread whose creator is no longer a member", () => {
       message: "Ann is no longer a member here, so nothing more runs as them.",
     });
     const state = await bb.follow("maya", thread.id, rested);
+    expect(state.messages.map((one) => one.role)).toEqual(["user", "assistant"]);
+  });
+});
+
+describe("a tree of threads", () => {
+  it("has its top's audience: what it starts is as shared or private as it is, and changed only there", async () => {
+    const top = await bb.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {
+      text: "first words",
+      private: false,
+    });
+    await bb.follow("sawyer", top.id, rested);
+    // Started under it, asked to be private: it is shared, as its top is.
+    const child = (await bb.app.call(SYSTEM_CALLER, threads.create, {
+      parentId: top.id,
+      private: true,
+    })) as ThreadSummary;
+    expect(child.private).toBe(false);
+    // Made private by itself it would be listed, and its requests copied, by a shared thread.
+    const narrowed = await bb.request("sawyer", "PATCH", `/api/v1/threads/${child.id}`, {
+      private: true,
+    });
+    expect(narrowed.status).toBe(409);
+    expect(JSON.stringify(await narrowed.json())).toContain(
+      "This thread is shared or private as the thread that started it is. Change that one.",
+    );
+    // Changed at its top, it changes all through.
+    await bb.api("sawyer", "PATCH", `/api/v1/threads/${top.id}`, { private: true });
+    const below = (await bb.app.call(SYSTEM_CALLER, threads.get, {
+      threadId: child.id,
+    })) as ThreadSummary;
+    expect(below.private).toBe(true);
+    const later = (await bb.app.call(SYSTEM_CALLER, threads.create, {
+      parentId: top.id,
+      private: false,
+    })) as ThreadSummary;
+    expect(later.private).toBe(true);
+  });
+
+  it("makes nothing under a thread that is not there, and never as anyone else", async () => {
+    await expect(
+      bb.app.call(SYSTEM_CALLER, threads.create, {
+        parentId: "thr_notthere000",
+        kind: "schedule",
+        text: "a run",
+      }),
+    ).rejects.toMatchObject({
+      message: "The thread this would be started under is not here any more.",
+    });
+    const top = await bb.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {
+      text: "first words",
+      private: false,
+    });
+    await bb.follow("sawyer", top.id, rested);
+    await bb.api("sawyer", "DELETE", `/api/v1/threads/${top.id}`);
+    await expect(
+      bb.app.call(SYSTEM_CALLER, threads.create, { parentId: top.id, kind: "schedule" }),
+    ).rejects.toMatchObject({
+      message: "The thread this would be started under is not here any more.",
+    });
+  });
+});
+
+/**
+ * Between the platform's word that someone was removed and the stop of what they had under way,
+ * and after it for whatever the stop did not reach, the thread asks itself: work of a creator
+ * who is gone is not taken up again, by anything. The removal is written down here as the
+ * platform's word is, and nothing is stopped, so that only the thread's own question is tried.
+ */
+describe("work of a creator who is gone", () => {
+  let here: TestDeployment;
+  beforeAll(async () => {
+    here = await createTestDeployment({
+      dataDir: mkdtempSync(join(tmpdir(), "dc-gone-")),
+      plugins: [wordPlugin],
+    });
+    await here.person("jon", "Jon", "owner");
+    await here.person("ann");
+    await here.person("bo");
+  });
+  afterAll(async () => {
+    await here.close();
+  });
+
+  it("is not taken up again when the thread is read, nor when it wakes, nor queued", async () => {
+    const faux = here.platform.models.faux!;
+    const before = faux.state.callCount;
+    const thread = await here.api<ThreadSummary>("ann", "POST", "/api/v1/threads", {
+      text: "/fail 529 overloaded",
+      private: false,
+    });
+    // The first try failed, and the next one sleeps for its backoff.
+    await until(() => faux.state.callCount > before);
+    await sleep(100);
+    const tries = faux.state.callCount;
+    const due = (here.platform.threads as NodeActorNamespace).alarmAt(thread.id)!;
+    expect(due).toBeGreaterThan(Date.now());
+    expect(await here.evictThread(thread.id)).toBe(true);
+    await removeMember(here.platform.db, "ann");
+
+    // Jon reads it, which opens it; and something the app sends it is refused before it waits.
+    await here.api("jon", "GET", `/api/v1/threads/${thread.id}/state`);
+    await expect(
+      here.app.call(SYSTEM_CALLER, threads.send, {
+        threadId: thread.id,
+        text: "later",
+        requestId: "queued-after-removal",
+        delivery: "queue",
+      }),
+    ).rejects.toMatchObject({
+      message: "Ann created this thread and is no longer a member here, so it cannot run.",
+    });
+    // Past the end of the backoff, and the wake-up that was set for it: no second try.
+    await sleep(Math.max(0, due - Date.now()) + 1_500);
+    expect(faux.state.callCount).toBe(tries);
+    expect((here.platform.threads as NodeActorNamespace).alarmAt(thread.id)).toBeNull();
+    const state = await here.api<{ queued: unknown[] }>(
+      "jon",
+      "GET",
+      `/api/v1/threads/${thread.id}/state`,
+    );
+    expect(state.queued).toEqual([]);
+  }, 30_000);
+
+  it("is given no turn by a plugin's word coming back", async () => {
+    const thread = await here.api<ThreadSummary>("bo", "POST", "/api/v1/threads", {
+      text: "first words",
+      private: false,
+    });
+    await here.follow("bo", thread.id, rested);
+    const faux = here.platform.models.faux!;
+    const tries = faux.state.callCount;
+    await removeMember(here.platform.db, "bo");
+    await here.app.call(SYSTEM_CALLER, word.back, { threadId: thread.id, key: "ended" });
+    await sleep(500);
+    expect(faux.state.callCount).toBe(tries);
+    const state = await here.follow("jon", thread.id, rested);
     expect(state.messages.map((one) => one.role)).toEqual(["user", "assistant"]);
   });
 });

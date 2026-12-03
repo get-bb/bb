@@ -1,4 +1,4 @@
-import { definePlugin, doc, fail, timeline } from "@do-code/plugin";
+import { definePlugin, doc, fail, threads, timeline } from "@do-code/plugin";
 import {
   defineTool,
   section,
@@ -635,6 +635,20 @@ export const commandsPlugin = definePlugin({
     };
 
     jobs = { stop, find: async (id) => own(await all(), id.trim()) };
+
+    // A thread is stopped for good when its creator is no longer a member here (the host does so
+    // at their removal): what it left running on a machine is stopped too, where it can reach it.
+    bb.on(threads.stop, async (input, next) => {
+      const result = await next(input);
+      const { createdBy } = await thread.info();
+      if (createdBy !== null && (await bb.person(createdBy))?.member === false) {
+        for (const [id, job] of Object.entries(await all())) {
+          if (job.status !== "running") continue;
+          await stop(id, "agent").catch(onError);
+        }
+      }
+      return result;
+    });
 
     /** A command has ended: read the last of what it printed, send word, and write it down. */
     const ended = async (

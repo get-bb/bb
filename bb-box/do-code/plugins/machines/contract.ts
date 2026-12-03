@@ -568,6 +568,7 @@ export const machines = contract("machines", {
   terminalOpen: op({
     scope: "thread",
     kind: "write",
+    thread: "write",
     audit: false,
     input: Type.Object({
       threadId: Type.String(),
@@ -587,6 +588,7 @@ export const machines = contract("machines", {
   terminalWrite: op({
     scope: "thread",
     kind: "write",
+    thread: "write",
     audit: false,
     input: Type.Object({
       threadId: Type.String(),
@@ -601,6 +603,7 @@ export const machines = contract("machines", {
   terminalResize: op({
     scope: "thread",
     kind: "write",
+    thread: "write",
     audit: false,
     input: Type.Object({
       threadId: Type.String(),
@@ -615,6 +618,7 @@ export const machines = contract("machines", {
   terminalClose: op({
     scope: "thread",
     kind: "write",
+    thread: "write",
     audit: false,
     input: Type.Object({ threadId: Type.String(), terminalId: Type.String() }),
     output: Type.Object({ ok: Type.Literal(true) }),

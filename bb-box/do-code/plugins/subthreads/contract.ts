@@ -46,6 +46,7 @@ const SubThreadShape = Type.Unsafe<SubThread>(Type.Any());
 export const subthreads = contract("subthreads", {
   list: op({
     scope: "thread",
+    thread: "read",
     input: Type.Object({ threadId: Type.String() }),
     output: Type.Object({ subthreads: Type.Array(SubThreadShape) }),
     description: "The sub-threads a thread has started, oldest first, and how each is getting on",
@@ -54,6 +55,7 @@ export const subthreads = contract("subthreads", {
   stop: op({
     scope: "thread",
     kind: "write",
+    thread: "write",
     input: Type.Object({ threadId: Type.String(), childId: Type.String() }),
     output: SubThreadShape,
     description: "Stop a sub-thread's work. The thread itself is kept, with what it did.",

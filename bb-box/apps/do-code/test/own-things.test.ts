@@ -184,14 +184,12 @@ describe("skills", () => {
         (one) => one.name,
       );
 
-    // In Bea's thread: she may not say yes, and the owner, who only reads it, answers nothing.
+    // In Bea's thread she may not say yes. (The owner, who only reads it, answers nothing in it:
+    // single-player.test.ts asks that of every operation.)
     const hers = await ask(bea, "deploy-steps");
     expect(await everyones()).not.toContain("deploy-steps");
     expect((await refusal(bea, "skills.answer", { ...hers, action: "approve" })).message).toBe(
       "Only the owner can make a skill everyone's.",
-    );
-    expect((await refusal(ada, "skills.answer", { ...hers, action: "approve" })).message).toBe(
-      "Only Bea, who created this thread, can write in it.",
     );
     await bea.ok("skills.answer", { ...hers, action: "decline" });
     expect(await everyones()).not.toContain("deploy-steps");

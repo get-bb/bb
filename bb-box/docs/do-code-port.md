@@ -32,16 +32,22 @@ the backend and of the web app; their numbers are the ones below.
    step, if at all.
 4. **Threads are single player** (the owner, 2026-12-04). Only a thread's creator acts in it:
    sends, steers, queues, stops, retries, answers, changes its resources, schedules and panels,
-   renames, archives, and makes it private or shared. A shared thread is one every member reads
+   renames, archives, and makes it private or shared. A tree of threads (a thread and the
+   sub-threads under it) has one audience, its top thread's: a sub-thread is made in the same
+   step as the check that its parent is there, takes its parent's creator and audience, and is
+   made private or shared only by changing the top one. A shared thread is one every member reads
    live and changes nothing in; a private one is its creator's alone, and nobody else knows it
    is there. Nobody is invited into a thread. A reader keeps their own marks on it (read or
    unread, pinned, settled, snoozed, watched), and never reaches its machine: a picture a reply
    shows from the machine is only the picture's name to them. A thread is deleted by its
    creator, or a shared one by the server owner too. A thread always acts as its creator: their
    model sign-in, stored credentials, GitHub connection, memory and skills, in its schedules'
-   runs, its sub-threads and the app's own work in it alike. Before work starts, the creator is
-   asked to be still a member; a thread whose creator was removed does not run, and says why,
-   and its schedules pause with the reason. A member sees the usage of their own threads and
+   runs, its sub-threads and the app's own work in it alike, and the check of whether to keep
+   going (its creator's OpenRouter sign-in, or no check). Before work starts, the creator is
+   asked to be still a member, at every point where work is taken up: a send, a queued
+   message, a retry or a wake, a word coming back from a plugin, and opening the thread. A
+   thread whose creator was removed does not run, and says why; its schedules pause with the
+   reason, and removal stops it and the commands it left running. A member sees the usage of their own threads and
    the server's limits; the owner sees everyone's. The refusal is "Only <name>, who created
    this thread, can write in it."
 5. **Do Code stands beside Agents until it runs**, then replaces Agents and its UI in the
@@ -68,9 +74,10 @@ the backend and of the web app; their numbers are the ones below.
    from the app's secret), served on the app's open routes `/pages` and `/uploads` with no
    session, both read across origins, `/uploads` taking a message's file of up to 25 MB. What a
    link names is read as the person each time, so it stops when their access does. Without a
-   good signature every answer is the same 404. A place to upload to takes one file, of the size
+   good signature every answer is the same 404. A message's picture or an upload can be linked
+   as a file to save (`pages.link` with `download`), which is signed into the link. A place to upload to takes one file, of the size
    and type signed into it (a place asked for with no type keeps plain bytes), within ten
-   minutes, from a person who is still a member when the last byte arrives; a second post to it
+   minutes, last byte included, from a person who is still a member when it arrives; a second post to it
    is refused (409), even after the first was deleted. An upload no message took is kept seven
    days. What a page keeps is at most 256 KiB a value, and 4 MiB and 500 values a person, and
    is checked in the same statement that writes it, as is that they are still a member.
@@ -80,6 +87,22 @@ the backend and of the web app; their numbers are the ones below.
    file may be kept by the browser that read them for as long as their link lasts, and a
    picture on the creator's machine for a minute (a panel and every refusal are `no-store`);
    and a file already being sent is not cut off in the middle.
+   Accepted limits of single player (the single-player read review, findings 3, 4, 5, 6 and 10):
+   - A link is a bearer for its minutes, at most fifteen: whoever holds it reads what it names,
+     as the person it was signed for, until it runs out. Nothing in a message carries a link;
+     the page asks for one when it shows the thing.
+   - A picture a reply shows from the creator's machine is kept by its path, so a reader sees
+     the latest capture of that path, not the one the reply was made with.
+   - `threads.create` with the id of a private thread that exists is refused as taken, which
+     says that a thread of that id exists. Ids are random, 122 bits, so none is guessed.
+   - A removal reaches Do Code within moments (above); a transfer under way finishes, and a
+     browser keeps what it read for as long as its link lasts.
+   - The server's spending is the server's: every member sees what is left of a shared budget,
+     which other members' private threads spend too, and the owner sees the totals by member
+     and model, the cost of private threads included, never their titles or content. This is
+     the one exception to a private thread being its creator's alone.
+   - Two tabs of one person can bring back a draft one of them deleted: what a page keeps is
+     the last value written.
 
 ## Left out of the first pass
 

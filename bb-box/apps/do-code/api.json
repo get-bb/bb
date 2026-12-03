@@ -4343,6 +4343,9 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096
+          },
+          "download": {
+            "type": "boolean"
           }
         },
         "required": [

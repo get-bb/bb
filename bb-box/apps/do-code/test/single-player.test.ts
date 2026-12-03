@@ -24,7 +24,7 @@ import {
   waitUntil,
   withTwo,
 } from "../../../platform/test/platform.ts";
-import { SERVED, servedOperations } from "../src/api.ts";
+import { servedOperations } from "../src/api.ts";
 import { API, Client, doCodeApps, echoEnv, requestId, settled, type View } from "./helpers.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "bbx-do-code-single-"));
@@ -85,15 +85,18 @@ const GIVEN: Record<string, Record<string, unknown>> = {
 };
 
 /**
- * Every operation the page may call that names a thread, with an input its contract takes for
- * that thread. What a write would change does not exist (an empty id): a refusal comes first.
+ * Every operation the page may call that can name a thread (`threadId`, required or not), with
+ * an input its contract takes for that thread. Each says what it needs of the caller there
+ * (`thread`): one that says nothing fails here, so that nothing is let through by default. What
+ * a write would change does not exist (an empty id): a refusal comes first.
  */
 const onThread = (threadId: string) => {
   const ops = servedOperations();
-  return SERVED.flatMap((name, at) => {
-    const op: Op = ops[at]!;
-    const schema = op.input as { required?: string[] };
-    if (!(schema.required ?? []).includes("threadId")) return [];
+  return ops.flatMap((op: Op) => {
+    const { name } = op;
+    const schema = op.input as { properties?: Record<string, unknown> };
+    if (!("threadId" in (schema.properties ?? {}))) return [];
+    expect(op.thread, `${name} says what it needs of the caller in the thread`).toBeDefined();
     const input = {
       ...(name in GIVEN ? {} : (Value.Create(op.input as never) as object)),
       ...GIVEN[name],
@@ -181,11 +184,13 @@ describe("a shared thread", () => {
 describe("a private thread", () => {
   test("is its creator's alone: every operation on it answers anyone else, the server's owner too, as if it were not there", async () => {
     const threadId = await threadOf(bea, { private: true });
-    const nothing = await answer(ada, "threads.state", { threadId: "thr_nosuchthread" });
-    expect(nothing.name).toBe("NotFound");
+    const none = "thr_nosuchthread";
     for (const { name, input } of onThread(threadId)) {
+      // Exactly what the same call answers for a thread that is not there at all.
+      const nothing = await answer(ada, name, { ...input, threadId: none });
+      expect(nothing.name, name).toBe("NotFound");
       const got = await answer(ada, name, input);
-      expect(got, name).toEqual({ ...nothing, message: got.message });
+      expect(JSON.stringify(got).replaceAll(threadId, none), name).toBe(JSON.stringify(nothing));
       expect(JSON.stringify(got), name).not.toContain(threadId);
     }
     for (const archived of [false, true]) {

@@ -188,8 +188,7 @@ describe("threads as Do Code has them", () => {
     expect(await listed(bea)).toContain(id);
     expect(await listed(bea, { archived: true })).not.toContain(id);
 
-    // Only its owner, or the server's, deletes it.
-    expect(await refused(bea, "threads.delete", { threadId: id })).toEqual([422, "Denied"]);
+    // Its owner, or the server's, deletes it (single-player.test.ts asks that nobody else can).
     at = hers.mark();
     expect(await ada.ok("threads.delete", { threadId: id })).toEqual({ ok: true });
     await hers.next(at, deleted(id));
@@ -203,11 +202,7 @@ describe("threads as Do Code has them", () => {
     const hers = await Told.open(bea);
     const { id, theirs } = await shared("said to everyone");
 
-    // Only its owner decides who sees it.
-    expect(await refused(bea, "threads.update", { threadId: id, private: true })).toEqual([
-      422,
-      "Denied",
-    ]);
+    // Its owner decides who sees it (single-player.test.ts asks that nobody else can).
     let at = hers.mark();
     await ada.ok("threads.update", { threadId: id, private: true });
     await ended(theirs);

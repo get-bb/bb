@@ -1,16 +1,13 @@
-import { definePlugin, doc, threads, timeline } from "@do-code/plugin";
+import { definePlugin, doc, threadHost, threads, timeline } from "@do-code/plugin";
 import { defineTool, GenerationTask, hook, Type } from "@do-code/plugin/agent";
 import type { TrustedServerApi } from "@do-code/plugin/trusted";
 import { withTimeout } from "@do-code/runtime";
 import { toolSummary, type ThreadState, type ToolPart } from "@do-code/protocol";
-import { readConfig } from "@do-code/server";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { commands } from "../commands/contract.ts";
 import { type Judged, keepGoing } from "./contract.ts";
 
 export type JudgeOptions = {
-  /** The deployment's OpenRouter key. Judgments are billed to it like everything else. */
-  readonly apiKey: string;
   /** OpenRouter model id that judges. A small one that judges well is right for this. */
   readonly model: string;
   readonly fetch?: (url: string, init: RequestInit) => Promise<Response>;
@@ -128,8 +125,9 @@ export function mightBeMidway(message: string, steps: number): boolean {
 export type KeepGoingOptions = {
   /**
    * The small model that judges whether the agent meant to stop, for tests to put their own in.
-   * Absent: the deployment's OpenRouter key and `DOCODE_JUDGE_MODEL`; with no key, nothing judges
-   * and an agent always may stop.
+   * Absent: `DOCODE_JUDGE_MODEL`. Either way it is asked with the OpenRouter sign-in the
+   * thread's own requests would use (its creator's, or the server's they may use); with none,
+   * nothing judges and an agent always may stop.
    */
   readonly judge?: JudgeOptions;
 };
@@ -167,11 +165,25 @@ export function createKeepGoingPlugin(options: KeepGoingOptions = {}) {
       const nudged = thread.doc(NudgedDoc);
       const spent = thread.doc(SpentDoc);
 
-      /** Who judges. Read when it is needed, so a deployment with no key pays nothing for it. */
-      const judgeOf = (): JudgeOptions | undefined => {
-        if (options.judge !== undefined) return options.judge;
-        const apiKey = readConfig(bb.env).openrouterApiKey;
+      /**
+       * Who judges, and with whose key. The judge reads the conversation, so it is asked as the
+       * thread's own requests are: for a creator who is a member here now, with the OpenRouter
+       * sign-in the thread would use (`threadHost.modelAccess`), never the deployment's key
+       * alone. With none, there is no judge. Read when it is needed.
+       */
+      const judgeOf = async (): Promise<(JudgeOptions & { apiKey: string }) | undefined> => {
+        const { createdBy } = await thread.info();
+        if (createdBy !== null && (await bb.person(createdBy))?.member !== true) return undefined;
+        const found = await bb.pick(threadHost.modelAccess)?.resolve("openrouter");
+        const credential = found?.credential;
+        const apiKey =
+          credential === undefined
+            ? undefined
+            : credential.type === "api_key"
+              ? credential.key
+              : credential.access;
         if (apiKey === undefined || apiKey === "") return undefined;
+        if (options.judge !== undefined) return { ...options.judge, apiKey };
         const model = bb.env.DOCODE_JUDGE_MODEL?.trim();
         return { apiKey, model: model === undefined || model === "" ? DEFAULT_JUDGE_MODEL : model };
       };
@@ -247,7 +259,7 @@ export function createKeepGoingPlugin(options: KeepGoingOptions = {}) {
         if (answer.stopReason !== "stop" || stopped()) return undefined;
         const silent = saidNothing(answer);
         // Only a message with words in it is judged, and silence needs nobody to judge it.
-        const judge = silent ? undefined : judgeOf();
+        const judge = silent ? undefined : await judgeOf();
         if (!silent && judge === undefined) return undefined;
         const state = await bb.call(threads.state, { threadId: thread.id });
         // What it is working on: everything since the last thing the user said.
