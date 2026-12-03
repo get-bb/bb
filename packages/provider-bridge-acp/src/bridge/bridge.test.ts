@@ -286,6 +286,7 @@ interface StartThreadArgs extends AgentLaunchArgs {
   reasoningLevel?: ReasoningLevel;
   serviceTier?: "default" | "fast";
   additionalWorkspaceWriteRoots?: string[];
+  additionalDirectories?: string[];
 }
 
 async function startThread(args?: StartThreadArgs): Promise<{
@@ -305,6 +306,11 @@ async function startThread(args?: StartThreadArgs): Promise<{
         ...(args?.additionalWorkspaceWriteRoots
           ? {
               additionalWorkspaceWriteRoots: args.additionalWorkspaceWriteRoots,
+            }
+          : {}),
+        ...(args?.additionalDirectories !== undefined
+          ? {
+              additionalDirectories: args.additionalDirectories,
             }
           : {}),
       },
@@ -1320,6 +1326,109 @@ describe("acp bridge", () => {
       ).toEqual(roots);
     },
   );
+
+  it("forwards explicit additionalDirectories without git write roots and preserves write access", async () => {
+    const requestLog = join(workspaceDir, "explicit-additional-dirs.jsonl");
+    const gitWriteRoot = mkdtempSync(join(tmpdir(), "bb-acp-git-write-"));
+    const targetPath = join(gitWriteRoot, "worktree-head.txt");
+    const threadStorageDir = "/tmp/bb-thread-storage";
+
+    try {
+      const { providerThreadId } = await startThread({
+        additionalWorkspaceWriteRoots: [gitWriteRoot, threadStorageDir],
+        additionalDirectories: [threadStorageDir],
+        permissionMode: "accept-edits",
+        envVars: {
+          FAKE_ACP_ADDITIONAL_DIRECTORIES: "1",
+          FAKE_ACP_REQUEST_LOG: requestLog,
+          FAKE_ACP_WRITE_PATH: targetPath,
+        },
+      });
+
+      const sessionNew = loggedAcpRequests(requestLog).find(
+        (request) => request.method === "session/new",
+      );
+      expect(sessionNew?.params).toMatchObject({
+        cwd: workspaceDir,
+        additionalDirectories: [threadStorageDir],
+      });
+
+      await completeTurnWith(
+        providerThreadId,
+        "write-file",
+        executionOptions({ permissionMode: "accept-edits" }),
+      );
+      expect(readFileSync(targetPath, "utf8")).toBe("hello from agent\n");
+    } finally {
+      rmSync(gitWriteRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("omits additionalDirectories when explicitly empty even if workspaceWriteRoots is non-empty", async () => {
+    const requestLog = join(workspaceDir, "empty-additional-dirs.jsonl");
+    await startThread({
+      additionalWorkspaceWriteRoots: ["/tmp/repo/.git/objects"],
+      additionalDirectories: [],
+      envVars: {
+        FAKE_ACP_ADDITIONAL_DIRECTORIES: "1",
+        FAKE_ACP_REQUEST_LOG: requestLog,
+      },
+    });
+
+    const sessionNew = loggedAcpRequests(requestLog).find(
+      (request) => request.method === "session/new",
+    );
+    expect(sessionNew?.params).not.toHaveProperty("additionalDirectories");
+  });
+
+  it("rebuilds a restorable session when explicit additionalDirectories change on a later turn", async () => {
+    chmodSync(FAKE_AGENT_PATH, 0o755);
+    const requestLog = join(workspaceDir, "explicit-dirs-rebuild.jsonl");
+    const launch = {
+      agent: { command: FAKE_AGENT_PATH, args: [] },
+      envVars: {
+        FAKE_ACP_LOAD_SESSION: "1",
+        FAKE_ACP_ADDITIONAL_DIRECTORIES: "1",
+        FAKE_ACP_REQUEST_LOG: requestLog,
+      },
+    };
+    const { providerThreadId } = await startThread({
+      ...launch,
+      additionalWorkspaceWriteRoots: [
+        "/tmp/repo/.git/objects",
+        "/tmp/bb-thread-storage",
+      ],
+      additionalDirectories: ["/tmp/bb-thread-storage"],
+    });
+
+    await completeTurnWith(
+      providerThreadId,
+      "echo-argv",
+      executionOptions({
+        providerOptions: {
+          ...launchProviderOptions(launch),
+          additionalWorkspaceWriteRoots: [
+            "/tmp/repo/.git/objects",
+            "/tmp/bb-thread-storage",
+            "/tmp/bb-extra-folder",
+          ],
+          additionalDirectories: [
+            "/tmp/bb-thread-storage",
+            "/tmp/bb-extra-folder",
+          ],
+        },
+      }),
+    );
+
+    const sessionRequests = loggedAcpRequests(requestLog).filter(
+      (request) =>
+        request.method === "session/load" || request.method === "session/new",
+    );
+    expect(sessionRequests).toHaveLength(2);
+    expect(sessionRequests.at(-1)?.params).toMatchObject({
+      additionalDirectories: ["/tmp/bb-thread-storage", "/tmp/bb-extra-folder"],
+    });
+  });
 
   it("fails session construction when an advertised Fast selection is rejected", async () => {
     await expect(

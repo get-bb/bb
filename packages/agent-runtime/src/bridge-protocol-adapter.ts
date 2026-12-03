@@ -119,6 +119,7 @@ function toBridgeWireOptions(
     approvalReviewer,
     permissionEscalation,
     additionalWorkspaceWriteRoots,
+    additionalDirectories,
   } = options;
   const providerOptions = {
     ...staticProviderOptions,
@@ -126,6 +127,7 @@ function toBridgeWireOptions(
     ...(additionalWorkspaceWriteRoots.length > 0
       ? { additionalWorkspaceWriteRoots: [...additionalWorkspaceWriteRoots] }
       : {}),
+    additionalDirectories: [...additionalDirectories],
   };
   return {
     ...(model !== undefined ? { model } : {}),

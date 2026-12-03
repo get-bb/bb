@@ -83,6 +83,7 @@ describe("createAgentRuntime multi-thread routing", () => {
 
     await Promise.all([
       runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_222222222b",
         threadId: "t1",
@@ -90,6 +91,7 @@ describe("createAgentRuntime multi-thread routing", () => {
         options: fullRuntimeOptions,
       }),
       runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_222222222c",
         threadId: "t2",
@@ -184,6 +186,7 @@ describe("createAgentRuntime multi-thread routing", () => {
 
     await Promise.all([
       runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_222222222d",
         threadId: "t1",
@@ -191,6 +194,7 @@ describe("createAgentRuntime multi-thread routing", () => {
         options: fullRuntimeOptions,
       }),
       runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_222222222e",
         threadId: "t2",
@@ -226,6 +230,7 @@ describe("createAgentRuntime multi-thread routing", () => {
     });
 
     await runtime.runTurn({
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       clientRequestId: "creq_222222222f",
       threadId: "t2",
@@ -264,6 +269,7 @@ describe("createAgentRuntime multi-thread routing", () => {
 
     await runtime.startThread({
       bridgeLaunch: launchA,
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       environmentId: "env-1",
       threadId: "t1",
@@ -273,6 +279,7 @@ describe("createAgentRuntime multi-thread routing", () => {
     });
     await runtime.startThread({
       bridgeLaunch: launchB,
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       environmentId: "env-1",
       threadId: "t2",
@@ -287,6 +294,7 @@ describe("createAgentRuntime multi-thread routing", () => {
 
     await Promise.all([
       runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_222222222m",
         threadId: "t1",
@@ -294,6 +302,7 @@ describe("createAgentRuntime multi-thread routing", () => {
         options: fullRuntimeOptions,
       }),
       runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_222222222n",
         threadId: "t2",

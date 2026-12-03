@@ -2541,7 +2541,7 @@ function additionalSessionDirectories(
   params: AcpSessionParams,
   capabilities: AcpAgentCapabilities,
 ): { additionalDirectories?: string[] } {
-  const directories = params.workspaceWriteRoots.filter(
+  const directories = params.additionalDirectories.filter(
     (root) => root !== params.cwd,
   );
   return directories.length > 0 && capabilities.session.additionalDirectories
@@ -3596,6 +3596,10 @@ function reconcileExecutionSettings(
           ...decodeAdditionalWorkspaceWriteRoots(options.providerOptions),
         ]
       : session.policy.workspaceWriteRoots;
+  const additionalDirectories =
+    options.providerOptions === undefined
+      ? session.construction.additionalDirectories
+      : decodeAdditionalDirectories(options.providerOptions);
   const modelParams =
     launchSpec === null
       ? session.construction
@@ -3607,6 +3611,7 @@ function reconcileExecutionSettings(
     envVars,
     permissionMode: options.permissionMode,
     workspaceWriteRoots,
+    additionalDirectories,
   };
   const launchModelChanged = !isDeepStrictEqual(
     launchModelSelection(session.construction),
@@ -4236,6 +4241,7 @@ function decodeLaunchSpec(
 const acpProviderOptionsSchema = z
   .object({
     additionalWorkspaceWriteRoots: z.array(z.string()).optional(),
+    additionalDirectories: z.array(z.string()).optional(),
     acpDialect: z.string().min(1).optional(),
   })
   .passthrough();
@@ -4246,6 +4252,15 @@ function decodeAdditionalWorkspaceWriteRoots(
   return (
     acpProviderOptionsSchema.parse(providerOptions ?? {})
       .additionalWorkspaceWriteRoots ?? []
+  );
+}
+
+function decodeAdditionalDirectories(
+  providerOptions: Record<string, unknown> | undefined,
+): string[] {
+  const parsed = acpProviderOptionsSchema.parse(providerOptions ?? {});
+  return (
+    parsed.additionalDirectories ?? parsed.additionalWorkspaceWriteRoots ?? []
   );
 }
 
@@ -4391,6 +4406,9 @@ async function handleRequest(
         return;
       }
       const sessionParams = buildAcpSessionParams({
+        additionalDirectories: decodeAdditionalDirectories(
+          params.options.providerOptions,
+        ),
         additionalWorkspaceWriteRoots: decodeAdditionalWorkspaceWriteRoots(
           params.options.providerOptions,
         ),

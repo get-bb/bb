@@ -263,6 +263,7 @@ async function runTurn(
 ): Promise<void> {
   note(ctx, `turn/start ${JSON.stringify(settings)}: ${text}`);
   await ctx.runtime.runTurn({
+    additionalDirectories: [],
     additionalWorkspaceWriteRoots: [],
     threadId,
     clientRequestId: nextClientRequestId(),
@@ -287,6 +288,7 @@ async function steer(
   const clientRequestId = nextClientRequestId();
   note(ctx, `turn/steer ${JSON.stringify(settings)}: ${text}`);
   const result = await ctx.runtime.steerTurn({
+    additionalDirectories: [],
     additionalWorkspaceWriteRoots: [],
     threadId,
     expectedTurnId,
@@ -300,6 +302,7 @@ async function steer(
     if (result.activeTurnId !== null) {
       note(ctx, `re-steering into ${result.activeTurnId}`);
       const second = await ctx.runtime.steerTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         threadId,
         expectedTurnId: result.activeTurnId,
@@ -312,6 +315,7 @@ async function steer(
       return;
     }
     await ctx.runtime.runTurn({
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       threadId,
       clientRequestId,

@@ -118,6 +118,7 @@ describe("buildAcpSessionParams", () => {
   it("prefers the spec's cwd, merges its env, and sandboxes the extra roots", () => {
     expect(
       buildAcpSessionParams({
+        additionalDirectories: ["/extra-root"],
         additionalWorkspaceWriteRoots: ["/extra-root"],
         cwd: "/workspace",
         options: {
@@ -156,6 +157,7 @@ describe("buildAcpSessionParams", () => {
   it("pins the requested model over the protocol when the spec has no model CLI", () => {
     expect(
       buildAcpSessionParams({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         cwd: "/workspace",
         options: { ...BASE_OPTIONS, model: "requested-model" },
@@ -177,6 +179,7 @@ describe("buildAcpSessionParams", () => {
   it("passes the service tier to a protocol model selection", () => {
     expect(
       buildAcpSessionParams({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         cwd: "/workspace",
         options: {
@@ -206,6 +209,7 @@ describe("buildAcpSessionParams", () => {
       defaultLevel: "high",
     };
     const args = {
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       cwd: "/workspace",
       options: { ...BASE_OPTIONS, reasoningLevel: "max" },
@@ -252,6 +256,7 @@ describe("buildAcpSessionParams model selection", () => {
     options: Partial<AcpSessionExecutionOptions>,
   ): AcpSessionParams {
     return buildAcpSessionParams({
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       cwd: "/workspace",
       dialectId: "grok",
@@ -284,6 +289,7 @@ describe("buildAcpSessionParams model selection", () => {
 
   it("selects over the protocol when a CLI-discovered agent has no select flag", () => {
     const params = buildAcpSessionParams({
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       cwd: "/workspace",
       options: { ...BASE_OPTIONS, model: "custom/strong" },
@@ -316,6 +322,7 @@ describe("buildAcpSessionParams skill instructions", () => {
     options: Partial<AcpSessionExecutionOptions>,
   ): AcpSessionParams {
     return buildAcpSessionParams({
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       cwd: "/workspace",
       options: { ...BASE_OPTIONS, ...options },

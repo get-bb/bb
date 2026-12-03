@@ -78,6 +78,7 @@ describe("skills/configure handshake capability", () => {
       options: fullRuntimeOptions,
     });
     await runtime.runTurn({
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       clientRequestId: "creq_skcapab222",
       threadId: "t1",
@@ -163,6 +164,7 @@ describe("skills/configure handshake capability", () => {
       current.providerThreadId.split("-")[1],
     );
     await runtime.runTurn({
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       clientRequestId: "creq_skcapab223",
       threadId: "original",
@@ -228,6 +230,7 @@ describe("skills/configure handshake capability", () => {
         .map((entry) => entry.params);
     const runExistingTurn = async (text: string) => {
       await runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_skrecfg222",
         threadId: "existing",

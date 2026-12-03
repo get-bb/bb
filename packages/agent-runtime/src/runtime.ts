@@ -206,6 +206,7 @@ const PREPARED_THREAD_REWIND_TTL_MS = 5 * 60_000;
 const PREPARED_THREAD_REWIND_RETRY_MS = 30_000;
 
 interface ThreadRuntimeConfig {
+  additionalDirectories: readonly string[];
   additionalWorkspaceWriteRoots: readonly string[];
   bridgeLaunch: AgentRuntimeBridgeLaunch;
   skillRoots: readonly AgentRuntimeSkillRoot[];
@@ -1109,6 +1110,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
     await runtime.resumeThread({
       additionalWorkspaceWriteRoots:
         currentConfig.additionalWorkspaceWriteRoots,
+      additionalDirectories: currentConfig.additionalDirectories,
       bridgeLaunch: currentConfig.bridgeLaunch,
       skillRoots: currentConfig.skillRoots,
       environmentId: currentConfig.environmentId,
@@ -1554,6 +1556,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
     },
 
     async startThread({
+      additionalDirectories,
       additionalWorkspaceWriteRoots,
       environmentId,
       threadId,
@@ -1605,6 +1608,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
             threadId,
           });
           setThreadRuntimeConfig(threadId, {
+            additionalDirectories,
             additionalWorkspaceWriteRoots,
             bridgeLaunch,
             skillRoots: sessionSkillRoots,
@@ -1622,6 +1626,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
           });
 
           const providerExecutionContext = toProviderExecutionContext({
+            additionalDirectories,
             additionalWorkspaceWriteRoots,
             envVars: resolvedEnvironment.envVars,
             execOpts,
@@ -1698,6 +1703,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
               );
             }
             await runtime.runTurn({
+              additionalDirectories,
               additionalWorkspaceWriteRoots,
               threadId,
               input,
@@ -1715,6 +1721,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
     },
 
     async prepareThreadRewind({
+      additionalDirectories,
       additionalWorkspaceWriteRoots,
       environmentId,
       threadId,
@@ -1789,6 +1796,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
               sourceProviderThreadId,
               sourceProviderCheckpointId: retainThroughProviderCheckpoint,
               options: toProviderExecutionContext({
+                additionalDirectories,
                 additionalWorkspaceWriteRoots,
                 envVars: resolvedEnvironment.envVars,
                 execOpts,
@@ -1889,6 +1897,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
     },
 
     async resumeThread({
+      additionalDirectories,
       additionalWorkspaceWriteRoots,
       environmentId,
       threadId,
@@ -1948,6 +1957,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
             threadId,
           });
           setThreadRuntimeConfig(threadId, {
+            additionalDirectories,
             additionalWorkspaceWriteRoots,
             bridgeLaunch,
             skillRoots: sessionSkillRoots,
@@ -1972,6 +1982,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
             cwd: options.workspacePath,
             providerThreadId,
             options: toProviderExecutionContext({
+              additionalDirectories,
               additionalWorkspaceWriteRoots,
               envVars: resolvedEnvironment.envVars,
               execOpts,
@@ -2028,6 +2039,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
     },
 
     async runTurn({
+      additionalDirectories,
       additionalWorkspaceWriteRoots,
       threadId,
       input,
@@ -2082,6 +2094,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
             input,
             clientRequestId,
             options: toProviderExecutionContext({
+              additionalDirectories,
               additionalWorkspaceWriteRoots,
               envVars: resolvedEnvironment.envVars,
               execOpts,
@@ -2144,6 +2157,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
           }
           setThreadRuntimeConfig(threadId, {
             ...currentConfig,
+            additionalDirectories,
             additionalWorkspaceWriteRoots,
             contributedEnv: resolvedContributedEnv,
             envVars: resolvedEnvironment.envVars,
@@ -2163,6 +2177,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
     },
 
     async steerTurn({
+      additionalDirectories,
       additionalWorkspaceWriteRoots,
       threadId,
       expectedTurnId,
@@ -2240,6 +2255,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
             input,
             clientRequestId,
             options: toProviderExecutionContext({
+              additionalDirectories,
               additionalWorkspaceWriteRoots,
               envVars: resolvedEnvironment.envVars,
               execOpts,
@@ -2267,6 +2283,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
             }
             setThreadRuntimeConfig(threadId, {
               ...currentConfig,
+              additionalDirectories,
               additionalWorkspaceWriteRoots,
               contributedEnv: resolvedContributedEnv,
               envVars: resolvedEnvironment.envVars,

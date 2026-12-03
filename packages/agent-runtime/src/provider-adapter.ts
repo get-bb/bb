@@ -32,6 +32,7 @@ export type ProviderExecutionContext = {
   instructions?: string;
   envVars?: Record<string, string>;
   additionalWorkspaceWriteRoots: readonly string[];
+  additionalDirectories: readonly string[];
 } & RuntimePermissionPolicy;
 
 export type AdapterCommand =
