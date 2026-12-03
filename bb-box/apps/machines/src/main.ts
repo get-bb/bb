@@ -4,8 +4,8 @@
  * then the links, then the store.
  *
  * A member the platform removed loses their computers: each is forgotten and its daemon told
- * (`REVOKED`), from a cursor kept in the store, so a removal made while Machines was down is
- * still dealt with.
+ * (`REVOKED`), and what was shared with them one by one is unshared, from a cursor kept in the
+ * store, so a removal made while Machines was down is still dealt with.
  */
 import { followRemovals, serve } from "@bb-box/app-kit";
 import { NodeRuntime } from "@effect/platform-node";
@@ -37,6 +37,8 @@ const program = Effect.gen(function* () {
         for (const row of store.all<{ id: string }>("select id from machine where owner = ?", id)) {
           forget(store, links, row.id);
         }
+        // What was shared with them one by one is theirs no more.
+        store.run("delete from share where member = ?", id);
       }
       store.setMeta("removals", cursor);
     },

@@ -1,6 +1,7 @@
 /**
- * `machines.sqlite` in the app's data folder: every computer, the requests that made them, and a
- * few named values (the removals cursor, which machine is the server's). node:sqlite is
+ * `machines.sqlite` in the app's data folder: every computer, the requests that made them, whom
+ * each is shared with, the computers waiting to be paired, and a few named values (the removals
+ * cursor, which machine is the server's). node:sqlite is
  * synchronous, so each statement runs to its end with nothing in between.
  *
  * Tokens are kept only as hashes: whoever reads the file cannot connect as a computer.
@@ -41,6 +42,25 @@ const schema = `
     primary key (caller, request_id)
   );
   create table if not exists meta (name text primary key, value text not null);
+  -- The members a computer is shared with, one by one (beside \`shared\`: with everyone).
+  create table if not exists share (
+    machine text not null,
+    member text not null,
+    primary key (machine, member)
+  );
+  -- A computer asking to be paired: its daemon waits with the poll token (kept as a hash) while a
+  -- member confirms the code. \`machine\` is set when they do.
+  create table if not exists pairing (
+    code text primary key,
+    poll_hash text not null unique,
+    name text not null,
+    platform text not null,
+    hostname text not null,
+    home text not null,
+    read_only integer not null,
+    expires_at integer not null,
+    machine text
+  );
   -- Every job start sent, so that the same (machine, scope, job) is never started twice.
   create table if not exists job (
     machine text not null,

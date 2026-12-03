@@ -52,12 +52,16 @@ export type Answer = { output?: any; error?: { name: string; message: string } }
 
 /** Calls of one person, through one fixture app's backend (`prober` or `other`). */
 export class Via {
-  constructor(
-    readonly platform: Running,
-    readonly person: Person,
-    readonly ws: string,
-    readonly app: "prober" | "other" = "prober",
-  ) {}
+  readonly platform: Running;
+  readonly person: Person;
+  readonly ws: string;
+  readonly app: "prober" | "other";
+  constructor(platform: Running, person: Person, ws: string, app: "prober" | "other" = "prober") {
+    this.platform = platform;
+    this.person = person;
+    this.ws = ws;
+    this.app = app;
+  }
   private token: { value: string; at: number } | undefined;
   async frameToken() {
     if (this.token === undefined || Date.now() - this.token.at > 120_000) {
@@ -145,6 +149,33 @@ export const startDaemon = (server: string, token: string) => {
   child.stderr!.on("data", (chunk: Buffer) => (output += chunk.toString()));
   started.push(child);
   return { child, home, output: () => output };
+};
+/**
+ * A daemon a person runs on a computer of theirs, from a temporary home: it asks `server` to be
+ * paired, and waits. Answers once it has printed its code and the page to confirm it on.
+ */
+export const pairDaemon = async (server: string, ...args: string[]) => {
+  const home = realpathSync(tempDir("computer"));
+  const folder = join(home, ".do-code");
+  mkdirSync(folder, { recursive: true });
+  const child = spawn(process.execPath, [daemonBundle, server, ...args], {
+    env: { ...process.env, HOME: home, DOCODE_DAEMON_DIR: folder },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let output = "";
+  child.stdout!.on("data", (chunk: Buffer) => (output += chunk.toString()));
+  child.stderr!.on("data", (chunk: Buffer) => (output += chunk.toString()));
+  started.push(child);
+  await waitUntil(() => /confirm the code [A-Z0-9-]+/.test(output), 30_000).catch(() => {
+    throw new Error(`The daemon printed no code:\n${output}`);
+  });
+  return {
+    child,
+    home,
+    code: /confirm the code ([A-Z0-9-]+)/.exec(output)![1]!,
+    verifyUrl: /Open (\S+)/.exec(output)![1]!,
+    output: () => output,
+  };
 };
 /** Ends every daemon a test started, by the process ids it started. */
 export const stopDaemons = async () => {

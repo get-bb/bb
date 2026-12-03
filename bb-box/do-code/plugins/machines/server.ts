@@ -39,6 +39,7 @@ import {
   isProvisioned,
   type MachineConnector,
   type MachineOwner,
+  type HeldComputer,
   type MachineReport,
   type ProvisionedConnector,
   rules,
@@ -689,6 +690,72 @@ export const machinesPlugin = definePlugin({
         return { default: await defaultOf() };
       });
 
+      /**
+       * The connectors whose computers are held by another app, which pairs and looks after
+       * them: what a person does with one is done there, for them.
+       */
+      const holders = () =>
+        everyConnector().flatMap((connector) =>
+          isDirect(connector) && connector.held !== undefined
+            ? [{ id: connector.id, traits: connector.traits, held: connector.held }]
+            : [],
+        );
+      /** The holder of a machine by its id (`<connector>:<key>`), and its key there. */
+      const heldOf = (machineId: string) => {
+        for (const holder of holders()) {
+          if (machineId.startsWith(`${holder.id}:`)) {
+            return { ...holder, key: machineId.slice(holder.id.length + 1) };
+          }
+        }
+        return undefined;
+      };
+      const nameOf = async (member: string) => (await bb.person(member))?.name ?? member;
+      /** A held computer as Do Code puts a machine to people. */
+      const heldMachine = async (
+        holder: { id: string; traits: ConnectorTraits },
+        one: HeldComputer,
+      ): Promise<Machine> => ({
+        id: `${holder.id}:${one.key}`,
+        name: one.name,
+        connector: holder.id,
+        kind: holder.id,
+        traits: holder.traits,
+        owner: `user:${one.owner}`,
+        ownerId: one.owner,
+        personal: rules.neverByDefault({ traits: holder.traits, owner: `user:${one.owner}` }),
+        realPrograms: true,
+        readOnly: one.readOnly,
+        shared: one.shared,
+        online: one.online,
+        ...(one.platform === null || one.home === null
+          ? {}
+          : {
+              report: {
+                platform: one.platform,
+                arch: one.arch ?? "unknown",
+                home: one.home,
+                capabilities: {
+                  realPrograms: true,
+                  pty: one.terminals,
+                  ports: false,
+                  screen: false,
+                  browser: false,
+                },
+              },
+            }),
+        ...(one.daemon === null ? {} : { daemon: one.daemon }),
+        sharedWith: await Promise.all(
+          one.sharedWith.map(async (id) => ({ id, name: await nameOf(id) })),
+        ),
+        sharing: one.sharing,
+        createdAt: one.createdAt,
+      });
+      /** The member a person's call is for; a call with none is not a person's. */
+      const personOf = (caller: { user: string | null }) => {
+        if (caller.user === null) throw new OpError("forbidden", "Only a person does this");
+        return caller.user;
+      };
+
       bb.implement(machines.list, async (_input, { caller }) => {
         await ready();
         const rows = await db.all<MachineRow>(`${select} ORDER BY c.created_at`);
@@ -698,7 +765,41 @@ export const machinesPlugin = definePlugin({
             ? machine.ownerId === caller.user || machine.shared
             : machine.owner === "workspace",
         );
-        return { machines: await Promise.all(listed.map(withOnline)) };
+        // And the computers held elsewhere that they may see: their own and those shared with them.
+        const held: Machine[] = [];
+        if (caller.user !== null) {
+          for (const holder of holders()) {
+            for (const one of await holder.held.list(caller.user)) {
+              held.push(await heldMachine(holder, one));
+            }
+          }
+        }
+        return { machines: [...(await Promise.all(listed.map(withOnline))), ...held] };
+      });
+
+      bb.implement(machines.install, async (_input, { caller }) => {
+        const holder = holders()[0];
+        if (holder === undefined) {
+          const origin = bb.env.DOCODE_BASE_URL;
+          if (origin === undefined || origin === "") {
+            return fail("unavailable", "This deployment has no address to pair a computer with.");
+          }
+          return { command: pairedConnector.instructions(origin), server: origin };
+        }
+        return holder.held.install(personOf(caller));
+      });
+
+      bb.implement(machines.share, async ({ machineId, member, shared }, { caller }) => {
+        const holder = heldOf(machineId);
+        if (holder === undefined) {
+          return fail(
+            "invalid",
+            "Only a computer held in Machines is shared with one member; any other is shared with everyone or no one.",
+          );
+        }
+        const one = await holder.held.share(holder.key, member, shared, personOf(caller));
+        bb.changed(machines.list);
+        return heldMachine(holder, one);
       });
 
       implementPairing(
@@ -713,6 +814,7 @@ export const machinesPlugin = definePlugin({
           return row === undefined ? undefined : toMachine(row);
         },
         links,
+        { first: () => holders()[0], of: heldOf, machine: heldMachine, person: personOf },
       );
 
       /** Make a machine's row, with what the rules will go by. */
@@ -1060,6 +1162,12 @@ export const machinesPlugin = definePlugin({
       };
 
       bb.implement(machines.delete, async ({ machineId }, { caller }) => {
+        const holder = heldOf(machineId);
+        if (holder !== undefined) {
+          await holder.held.remove(holder.key, personOf(caller));
+          bb.changed(machines.list);
+          return { ok: true as const };
+        }
         const row = await rowOf(machineId);
         const machine = row === undefined ? undefined : toMachine(row);
         // A thread's own sandbox is the thread's to delete, and that of whoever is cleaning up
@@ -1196,7 +1304,7 @@ export const machinesPlugin = definePlugin({
                   owner: `user:${one.owner}`,
                 }),
                 realPrograms: fallback.realPrograms,
-                readOnly: false,
+                readOnly: one.readOnly,
                 shared: one.shared,
                 createdAt: 0,
                 machineKey: one.key,

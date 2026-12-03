@@ -22,7 +22,7 @@ import type {
 import { afterAll, afterEach, describe, expect, test } from "vite-plus/test";
 
 import { backendPid, doCodeApp } from "../../../../../apps/do-code/test/backend.ts";
-import { machinesApp } from "../../../../../apps/machines/test/helpers.ts";
+import { machinesApp, pairDaemon } from "../../../../../apps/machines/test/helpers.ts";
 import { engines, launch } from "../../../../../platform/test/browsers.ts";
 import {
   appsDir,
@@ -938,7 +938,7 @@ for (const engine of engines) {
       await quiet(ada);
     });
 
-    test("the Inbox, and what is not served yet: a settings page, a computer's code, themes online", async () => {
+    test("the Inbox, and what is not served yet: a settings page, themes online", async () => {
       await quiet(ada);
       await ada.page.goto(`${platform.url}/a/do-code/`);
       await app(ada).getByText("What should we work on?").waitFor({ timeout: 30_000 });
@@ -972,11 +972,6 @@ for (const engine of engines) {
         timeout: 30_000,
       });
       await shot(ada, "7-settings-not-yet");
-      // Connecting a computer is not served here: said so, not "this code is not valid".
-      await quiet(ada);
-      await ada.page.goto(`${platform.url}/a/do-code/pair?code=ABCD-1234`);
-      await app(ada).locator("[data-pair-state='not-served']").waitFor({ timeout: 30_000 });
-      expect(await shown(ada, "not valid")).toBe(0);
       // Finding a theme online would ask another host from the frame: not here yet. (What the
       // page asks of another host is checked at the end.)
       await quiet(ada);
@@ -984,6 +979,32 @@ for (const engine of engines) {
       await app(ada).getByRole("button", { name: "Add theme" }).first().click({ timeout: 30_000 });
       await app(ada).locator("[data-theme-search='not-served']").waitFor();
       await ada.page.keyboard.press("Escape");
+      await quiet(ada);
+    });
+
+    test("a computer pairs by its code: the page its daemon prints asks Ada, and she confirms", async () => {
+      // A code nothing asked with is not valid.
+      await quiet(ada);
+      await ada.page.goto(`${platform.url}/a/do-code/pair?code=ABCD-1234`);
+      await app(ada).locator("[data-pair-state='refused']").waitFor({ timeout: 30_000 });
+      expect(await shown(ada, "not valid")).toBeGreaterThan(0);
+      // A computer running the daemon prints a code and the page to confirm it on: she opens
+      // that page, sees what is asking, confirms, and it is hers.
+      const computer = await pairDaemon(`${platform.url}/open/machines`, "--name", "ada-laptop");
+      try {
+        await quiet(ada);
+        await ada.page.goto(computer.verifyUrl);
+        const asking = app(ada).locator("[data-pair-state='asking']");
+        await asking.waitFor({ timeout: 30_000 });
+        expect(await asking.textContent()).toContain(computer.home);
+        await asking.getByRole("button", { name: "Confirm" }).click();
+        await app(ada).getByText("ada-laptop is connected").waitFor({ timeout: 30_000 });
+        await expect
+          .poll(() => /Paired as "ada-laptop"/.test(computer.output()), { timeout: 30_000 })
+          .toBe(true);
+      } finally {
+        computer.child.kill("SIGTERM");
+      }
       await quiet(ada);
     });
 
@@ -1093,10 +1114,14 @@ for (const engine of engines) {
         // for the next frame as an uncaught error, when an approval card comes and goes: the
         // timeline's width settles over two frames (594, 606, 600). Not an exception of the
         // page's; let through in WebKit alone, by its exact words.
-        // The refusals the test asked for (an empty title, a delete by Bea), which a browser
-        // logs as a request that failed: let through by operation and test.
+        // The refusals the test asked for (an empty title, a delete by Bea, a pairing code
+        // nothing asked with), which a browser logs as a request that failed: let through by
+        // operation and test.
         const asked = (error: string) =>
           /^console: Failed to load resource: the server responded with a status of 422 .*\/app\.bb\.docode\/threads\.(update|delete)\) in Ada renames her thread/.test(
+            error,
+          ) ||
+          /^console: Failed to load resource: the server responded with a status of 422 .*\/app\.bb\.docode\/machines\.pairing\) in a computer pairs by its code/.test(
             error,
           );
         const errors = one.errors.filter(

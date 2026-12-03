@@ -80,6 +80,12 @@ export type Machine = {
    * date, `outdated` when it is not and someone has to run the install command there again.
    */
   daemon?: "current" | "updating" | "outdated";
+  /**
+   * A computer held by another app (bb box's Machines): the members it is shared with one by
+   * one, told only to whoever may change it, and what sharing it means, in words for a page.
+   */
+  sharedWith?: { id: string; name: string }[];
+  sharing?: string;
   createdAt: number;
 };
 
@@ -288,10 +294,35 @@ export const machines = contract("machines", {
       machineId: Type.String(),
       name: Type.Optional(Type.String({ maxLength: 40 })),
       shared: Type.Optional(Type.Boolean()),
+      /** A computer held by another app: make it read-only, or not (its daemon's own stands). */
+      readOnly: Type.Optional(Type.Boolean()),
     }),
     output: MachineShape,
-    description: "Rename a paired computer, or say whether every thread may use it",
+    description:
+      "Rename a paired computer, say whether every thread may use it, or make it read-only. Sharing it lets the threads of whoever it is shared with run commands there as the user its daemon runs as, who can read and change whatever that user can",
     doors: { http: { method: "PATCH", path: "/machines/:machineId" } },
+  }),
+  /**
+   * Share a computer held by another app with one member, or stop. Commands their threads run
+   * there run as the user its daemon runs as (the machine's `sharing` says it in words).
+   */
+  share: op({
+    scope: "app",
+    kind: "write",
+    person: true,
+    input: Type.Object({ machineId: Type.String(), member: Type.String(), shared: Type.Boolean() }),
+    output: MachineShape,
+    description:
+      "Share a computer with one member, or stop. Their threads then run commands there as the user its daemon runs as, who can read and change whatever that user can",
+    doors: { http: { method: "PUT", path: "/machines/:machineId/members/:member" } },
+  }),
+  /** What a person runs on a computer of theirs to pair it, where computers are held elsewhere. */
+  install: op({
+    scope: "app",
+    input: Type.Object({}),
+    output: Type.Object({ command: Type.String(), server: Type.String() }),
+    description: "The line a person runs on a computer of theirs to pair it",
+    doors: { http: { method: "GET", path: "/machines/install" } },
   }),
   /**
    * Tell a paired computer's daemon to look for a newer one now, instead of at its next look.

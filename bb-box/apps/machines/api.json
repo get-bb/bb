@@ -43,8 +43,61 @@
                 "shared": {
                   "type": "boolean"
                 },
+                "sharedWith": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "sharing": {
+                  "type": "string"
+                },
                 "readOnly": {
                   "type": "boolean"
+                },
+                "platform": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "arch": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "hostname": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "daemon": {
+                  "oneOf": [
+                    {
+                      "enum": [
+                        "current",
+                        "updating",
+                        "outdated"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "home": {
                   "oneOf": [
@@ -83,7 +136,13 @@
                 "name",
                 "server",
                 "shared",
+                "sharedWith",
+                "sharing",
                 "readOnly",
+                "platform",
+                "arch",
+                "hostname",
+                "daemon",
                 "home",
                 "online",
                 "capabilities",
@@ -136,8 +195,61 @@
           "shared": {
             "type": "boolean"
           },
+          "sharedWith": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sharing": {
+            "type": "string"
+          },
           "readOnly": {
             "type": "boolean"
+          },
+          "platform": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "arch": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hostname": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "daemon": {
+            "oneOf": [
+              {
+                "enum": [
+                  "current",
+                  "updating",
+                  "outdated"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "home": {
             "oneOf": [
@@ -176,7 +288,13 @@
           "name",
           "server",
           "shared",
+          "sharedWith",
+          "sharing",
           "readOnly",
+          "platform",
+          "arch",
+          "hostname",
+          "daemon",
           "home",
           "online",
           "capabilities",
@@ -233,8 +351,61 @@
               "shared": {
                 "type": "boolean"
               },
+              "sharedWith": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "sharing": {
+                "type": "string"
+              },
               "readOnly": {
                 "type": "boolean"
+              },
+              "platform": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "arch": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "hostname": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "daemon": {
+                "oneOf": [
+                  {
+                    "enum": [
+                      "current",
+                      "updating",
+                      "outdated"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "home": {
                 "oneOf": [
@@ -273,7 +444,13 @@
               "name",
               "server",
               "shared",
+              "sharedWith",
+              "sharing",
               "readOnly",
+              "platform",
+              "arch",
+              "hostname",
+              "daemon",
               "home",
               "online",
               "capabilities",
@@ -294,6 +471,243 @@
         ]
       },
       "errors": [
+        "Invalid"
+      ]
+    },
+    "install": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "server": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "command",
+          "server"
+        ]
+      },
+      "errors": []
+    },
+    "pairing.get": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "home": {
+            "type": "string"
+          },
+          "readOnly": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "platform",
+          "hostname",
+          "home",
+          "readOnly"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Denied"
+      ]
+    },
+    "pairing.confirm": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "shared": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "server": {
+            "type": "boolean"
+          },
+          "shared": {
+            "type": "boolean"
+          },
+          "sharedWith": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sharing": {
+            "type": "string"
+          },
+          "readOnly": {
+            "type": "boolean"
+          },
+          "platform": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "arch": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hostname": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "daemon": {
+            "oneOf": [
+              {
+                "enum": [
+                  "current",
+                  "updating",
+                  "outdated"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "home": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "online": {
+            "type": "boolean"
+          },
+          "capabilities": {
+            "type": "object",
+            "properties": {
+              "jobs": {
+                "type": "boolean"
+              },
+              "terminals": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "jobs",
+              "terminals"
+            ]
+          },
+          "createdAt": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "server",
+          "shared",
+          "sharedWith",
+          "sharing",
+          "readOnly",
+          "platform",
+          "arch",
+          "hostname",
+          "daemon",
+          "home",
+          "online",
+          "capabilities",
+          "createdAt"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
         "Invalid"
       ]
     },
@@ -346,8 +760,61 @@
           "shared": {
             "type": "boolean"
           },
+          "sharedWith": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sharing": {
+            "type": "string"
+          },
           "readOnly": {
             "type": "boolean"
+          },
+          "platform": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "arch": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hostname": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "daemon": {
+            "oneOf": [
+              {
+                "enum": [
+                  "current",
+                  "updating",
+                  "outdated"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "home": {
             "oneOf": [
@@ -386,7 +853,13 @@
           "name",
           "server",
           "shared",
+          "sharedWith",
+          "sharing",
           "readOnly",
+          "platform",
+          "arch",
+          "hostname",
+          "daemon",
           "home",
           "online",
           "capabilities",
@@ -397,6 +870,199 @@
         "NotFound",
         "Denied",
         "Invalid"
+      ]
+    },
+    "share": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "member": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "shared": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "machine",
+          "member",
+          "shared"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "server": {
+            "type": "boolean"
+          },
+          "shared": {
+            "type": "boolean"
+          },
+          "sharedWith": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sharing": {
+            "type": "string"
+          },
+          "readOnly": {
+            "type": "boolean"
+          },
+          "platform": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "arch": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hostname": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "daemon": {
+            "oneOf": [
+              {
+                "enum": [
+                  "current",
+                  "updating",
+                  "outdated"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "home": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "online": {
+            "type": "boolean"
+          },
+          "capabilities": {
+            "type": "object",
+            "properties": {
+              "jobs": {
+                "type": "boolean"
+              },
+              "terminals": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "jobs",
+              "terminals"
+            ]
+          },
+          "createdAt": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "server",
+          "shared",
+          "sharedWith",
+          "sharing",
+          "readOnly",
+          "platform",
+          "arch",
+          "hostname",
+          "daemon",
+          "home",
+          "online",
+          "capabilities",
+          "createdAt"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Invalid"
+      ]
+    },
+    "daemon.update": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "machine"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "told": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "told"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Denied"
       ]
     },
     "delete": {

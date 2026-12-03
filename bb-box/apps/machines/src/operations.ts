@@ -14,11 +14,11 @@
  * Runs (`exec.*`) are kept in memory: after Machines starts again one is `Lost`. Jobs are the
  * daemon's, kept on the machine. Nothing here logs an input, an environment or an output.
  */
-import { AppError, type AppCaller, type Caller, type Handlers } from "@bb-box/app-kit";
+import { AppError, type AppCaller, type Caller, type Handlers, members } from "@bb-box/app-kit";
 import { RemoteError } from "@do-code/computers/link";
 import { Context, Effect, Layer } from "effect";
 import { LIMITS, type MachinesApi } from "./api.ts";
-import { forget, Links } from "./links.ts";
+import { forget, Links, slug } from "./links.ts";
 import { Settings } from "./settings.ts";
 import { type MachineRow, newId, sha256, Store } from "./store.ts";
 
@@ -28,6 +28,8 @@ type Who = Caller | AppCaller;
 type Ran = { exitCode: number; timedOut: boolean; output: string; omitted: number };
 type Run = { readonly done: Promise<Ran>; settled?: { ran: Ran } | { error: AppError } };
 
+/** A member pairs at most this many computers. */
+const MAX_COMPUTERS_PER_MEMBER = 20;
 /** How long a run's end, and a handle, are kept after the last look. */
 const KEEP_MS = 60_000;
 /** A stop that came before its start is remembered this long. */
@@ -103,9 +105,32 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
       const hello = (row: MachineRow) =>
         row.hello === null
           ? {}
-          : (JSON.parse(row.hello) as { readOnly?: boolean; jobs?: boolean; terminals?: boolean });
+          : (JSON.parse(row.hello) as {
+              readOnly?: boolean;
+              jobs?: boolean;
+              terminals?: boolean;
+              platform?: string;
+              arch?: string;
+              hostname?: string;
+              version?: string;
+              updates?: boolean;
+            });
       const readOnly = (row: MachineRow) => row.read_only === 1 || hello(row).readOnly === true;
-      const view = (row: MachineRow) => {
+      const sharedWith = (id: string) =>
+        store
+          .all<{ member: string }>("select member from share where machine = ? order by member", id)
+          .map((one) => one.member);
+      /** What sharing it means, said plainly: the user commands run as is its daemon's. */
+      const sharing = (row: MachineRow) =>
+        `Sharing ${row.name} lets whoever it is shared with run commands there, through the apps they use, as the user its daemon runs as${row.home === null ? "" : ` (home ${row.home})`}: they can read and change whatever that user can.${row.server === 1 ? " On the server's own computer that is the user who started bb box, which can read everything bb box keeps." : ""}`;
+      const daemonOf = (row: MachineRow) => {
+        const said = hello(row);
+        const served = links.servedVersion();
+        if (said.version === undefined || served === undefined) return null;
+        if (said.version === served) return "current" as const;
+        return said.updates === true ? ("updating" as const) : ("outdated" as const);
+      };
+      const view = (row: MachineRow, who?: Who) => {
         const said = hello(row);
         return {
           id: row.id,
@@ -114,7 +139,13 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
           ...(row.app === null ? {} : { app: row.app }),
           server: row.server === 1,
           shared: row.shared === 1,
+          sharedWith: who !== undefined && mayChange(row, who) ? sharedWith(row.id) : [],
+          sharing: sharing(row),
           readOnly: readOnly(row),
+          platform: said.platform ?? null,
+          arch: said.arch ?? null,
+          hostname: said.hostname ?? null,
+          daemon: daemonOf(row),
           home: row.home,
           online: links.online(row.id),
           capabilities: { jobs: said.jobs === true, terminals: said.terminals === true },
@@ -122,10 +153,16 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
         };
       };
 
+      const sharedWithThem = (row: MachineRow, member: string) =>
+        store.get("select 1 from share where machine = ? and member = ?", row.id, member) !==
+        undefined;
       const sees = (row: MachineRow, who: Who) =>
         who.id === undefined
           ? row.app === who.app
-          : row.owner === who.id || row.shared === 1 || row.app === who.app;
+          : row.owner === who.id ||
+            row.shared === 1 ||
+            row.app === who.app ||
+            sharedWithThem(row, who.id);
       const seen = (id: string, who: Who) => {
         const row = store.machine(id);
         if (row === undefined || !sees(row, who)) {
@@ -163,6 +200,29 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
         let name = wanted;
         for (let n = 2; taken(name); n++) name = `${wanted}-${n}`;
         return name;
+      };
+
+      type PairingRow = {
+        code: string;
+        name: string;
+        platform: string;
+        hostname: string;
+        home: string;
+        read_only: number;
+      };
+      /** The computer waiting under a code, for a member: an app as itself pairs nothing. */
+      const pending = (code: string, who: Who): PairingRow => {
+        if (who.id === undefined) {
+          throw new AppError("Denied", "A computer is paired by a member, not by an app.");
+        }
+        const row = store.get<PairingRow>(
+          "select * from pairing where code = ? and expires_at >= ? and machine is null",
+          code.trim().toUpperCase(),
+          Date.now(),
+        );
+        if (row === undefined)
+          throw new AppError("NotFound", "That code is not valid or has expired.");
+        return row;
       };
 
       const runs = new Map<string, Run>();
@@ -273,9 +333,9 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
           machines: store
             .all<MachineRow>("select * from machine order by created_at")
             .filter((row) => sees(row, who))
-            .map(view),
+            .map((row) => view(row, who)),
         }),
-        get: ({ machine }, who) => view(seen(machine, who)),
+        get: ({ machine }, who) => view(seen(machine, who), who),
 
         enroll: ({ name, requestId }, who) => {
           const caller = who.id === undefined ? `app:${who.app}` : `member:${who.id}`;
@@ -305,7 +365,7 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
             return id;
           });
           const token = links.enrollToken(id);
-          return { machine: view(store.machine(id)!), token, server: settings.openUrl };
+          return { machine: view(store.machine(id)!, who), token, server: settings.openUrl };
         },
         update: ({ machine, name, shared, readOnly: only }, who) => {
           const row = seen(machine, who);
@@ -319,12 +379,96 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
             only === undefined ? row.read_only : only ? 1 : 0,
             row.id,
           );
-          return view(store.machine(row.id)!);
+          return view(store.machine(row.id)!, who);
+        },
+        share: async ({ machine, member, shared }, who) => {
+          const row = seen(machine, who);
+          if (!mayChange(row, who)) {
+            throw new AppError("Denied", `Only whoever ${row.name} belongs to may share it.`);
+          }
+          if (member === row.owner) {
+            throw new AppError("Invalid", `${row.name} is theirs already.`);
+          }
+          if (shared) {
+            const all = await members();
+            if (!all.some((one) => one.id === member)) {
+              throw new AppError("Invalid", "There is no such member here to share it with.");
+            }
+            store.run(
+              "insert or ignore into share (machine, member) values (?, ?)",
+              row.id,
+              member,
+            );
+          } else {
+            store.run("delete from share where machine = ? and member = ?", row.id, member);
+          }
+          return view(store.machine(row.id)!, who);
+        },
+        "daemon.update": ({ machine }, who) => {
+          const row = seen(machine, who);
+          if (!mayChange(row, who)) {
+            throw new AppError(
+              "Denied",
+              `Only whoever ${row.name} belongs to may update its daemon.`,
+            );
+          }
+          return { told: links.tellToUpdate(row.id) };
+        },
+        install: () => ({
+          command: `curl -fsSL ${settings.openUrl}/install.sh | sh`,
+          server: settings.openUrl,
+        }),
+        "pairing.get": ({ code }, who) => {
+          const row = pending(code, who);
+          return {
+            code: row.code,
+            name: row.name,
+            platform: row.platform,
+            hostname: row.hostname,
+            home: row.home,
+            readOnly: row.read_only === 1,
+          };
+        },
+        "pairing.confirm": ({ code, name, shared }, who) => {
+          const row = pending(code, who);
+          const owned =
+            store.get<{ n: number }>("select count(*) as n from machine where owner = ?", who.id!)
+              ?.n ?? 0;
+          if (owned >= MAX_COMPUTERS_PER_MEMBER) {
+            throw new AppError(
+              "Invalid",
+              `You already have ${MAX_COMPUTERS_PER_MEMBER} computers. Remove one first.`,
+            );
+          }
+          const id = newId("mch");
+          // Both or neither, and only one confirmation of a code: a second loses.
+          const made = store.transaction(() => {
+            const taken = store.run(
+              "update pairing set machine = ? where code = ? and machine is null",
+              id,
+              row.code,
+            );
+            if (taken === 0) return false;
+            store.run(
+              `insert into machine (id, name, owner, shared, read_only, home, created_at)
+                 values (?, ?, ?, ?, ?, ?, ?)`,
+              id,
+              freeName(slug(name ?? row.name)),
+              who.id!,
+              shared === true ? 1 : 0,
+              row.read_only,
+              row.home,
+              Date.now(),
+            );
+            return true;
+          });
+          if (!made) throw new AppError("NotFound", "That code is not valid or has expired.");
+          return view(store.machine(id)!, who);
         },
         delete: ({ machine }, who) => {
           const row = seen(machine, who);
           const ownerOfShared =
-            row.shared === 1 && who.id !== undefined && "role" in who && who.role === "owner";
+            row.owner !== who.id && who.id !== undefined && "role" in who && who.role === "owner";
           if (!mayChange(row, who) && !ownerOfShared) {
             throw new AppError("Denied", `Only whoever ${row.name} belongs to may remove it.`);
           }

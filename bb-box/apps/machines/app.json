@@ -3,7 +3,7 @@
   "name": "Machines",
   "backend": {
     "start": "node --experimental-transform-types --disable-warning=ExperimentalWarning src/main.ts",
-    "open": ["/api", "/daemon.js"]
+    "open": ["/api", "/daemon.js", "/install.sh"]
   },
   "api": "api.json",
   "uses": ["app.bb.machines"]

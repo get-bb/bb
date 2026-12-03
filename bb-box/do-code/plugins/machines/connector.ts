@@ -88,11 +88,80 @@ export type DirectConnector = ConnectorBase & {
    * where they have none. The first is where `member` works by default: the thread is given it,
    * and works there until it settles on another, though it has someone's things on it.
    */
-  startersMachines?(
-    member: string,
-  ): Promise<{ key: string; name: string; home: string; owner: string; shared: boolean }[]>;
+  startersMachines?(member: string): Promise<
+    {
+      key: string;
+      name: string;
+      home: string;
+      owner: string;
+      shared: boolean;
+      readOnly: boolean;
+    }[]
+  >;
   /** Whether `member` may use the machine behind `key`: who a thread answers may not. */
   mayUse?(key: string, member: string): Promise<boolean>;
+  /**
+   * For the same kind of connector: what a person does with those computers, done where they
+   * are held, for the member asking. Listed beside the machines Do Code keeps, and paired,
+   * renamed, shared and removed there.
+   */
+  held?: HeldComputers;
+};
+
+/** A computer as the app that holds it tells a member of it. */
+export type HeldComputer = {
+  key: string;
+  name: string;
+  /** The member it belongs to. */
+  owner: string;
+  /** Shared with every member. */
+  shared: boolean;
+  /** The members it is shared with one by one: told only to whoever may change it. */
+  sharedWith: string[];
+  /** What sharing it means, in words: commands run there as the user its daemon runs as. */
+  sharing: string;
+  readOnly: boolean;
+  online: boolean;
+  platform: string | null;
+  arch: string | null;
+  hostname: string | null;
+  home: string | null;
+  terminals: boolean;
+  daemon: "current" | "updating" | "outdated" | null;
+  createdAt: number;
+};
+
+/**
+ * Pairing and looking after computers held by another app, each for the member asking: that app
+ * decides what they may do, and says so in words when not (thrown as `OpError`s).
+ */
+export type HeldComputers = {
+  list(member: string): Promise<HeldComputer[]>;
+  /** The line a person runs on a computer to pair it. */
+  install(member: string): Promise<{ command: string; server: string }>;
+  pairing(
+    code: string,
+    member: string,
+  ): Promise<{
+    code: string;
+    name: string;
+    platform: string;
+    hostname: string;
+    home: string;
+    readOnly: boolean;
+  }>;
+  pair(
+    input: { code: string; name?: string; shared?: boolean },
+    member: string,
+  ): Promise<HeldComputer>;
+  update(
+    key: string,
+    change: { name?: string; shared?: boolean; readOnly?: boolean },
+    member: string,
+  ): Promise<HeldComputer>;
+  share(key: string, other: string, shared: boolean, member: string): Promise<HeldComputer>;
+  remove(key: string, member: string): Promise<void>;
+  updateDaemon(key: string, member: string): Promise<boolean>;
 };
 
 /**

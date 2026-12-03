@@ -19,8 +19,26 @@ const machine = s.object({
   app: s.optional(s.string()),
   /** The computer bb box runs on, enrolled by Machines as it starts. */
   server: s.boolean(),
+  /** Shared with every member. */
   shared: s.boolean(),
+  /** The members it is shared with one by one: told only to whoever may change it. */
+  sharedWith: s.array(s.string()),
+  /**
+   * What sharing it means, in words for a page to show beside the choice: commands from the
+   * threads of whoever it is shared with run there as the user its daemon runs as.
+   */
+  sharing: s.string(),
   readOnly: s.boolean(),
+  /** What its daemon said it runs on (`linux`, `darwin`, `win32`) and its host name. */
+  platform: s.oneOf(s.string(), s.null()),
+  arch: s.oneOf(s.string(), s.null()),
+  hostname: s.oneOf(s.string(), s.null()),
+  /**
+   * Its daemon beside the one Machines serves: `current`, `updating` (older, and keeps itself up
+   * to date), `outdated` (older, and someone has to run the install line there again). Null until
+   * it has connected once, or where Machines serves none.
+   */
+  daemon: s.oneOf(s.enum(["current", "updating", "outdated"]), s.null()),
   /** Its home folder, as its daemon said; null until it has connected once. */
   home: s.oneOf(s.string(), s.null()),
   online: s.boolean(),
@@ -33,6 +51,17 @@ const ref = { machine: s.string({ minLength: 1, maxLength: 100 }) };
 const env = s.optional(
   s.array(s.object({ name: s.string({ minLength: 1, maxLength: 200 }), value: s.string() })),
 );
+/** A computer asking to be paired, as the member about to confirm it is told. */
+const pairing = s.object({
+  code: s.string(),
+  name: s.string(),
+  platform: s.string(),
+  hostname: s.string(),
+  home: s.string(),
+  readOnly: s.boolean(),
+});
+const code = s.string({ minLength: 1, maxLength: 20 });
+
 /** A scope: (app, key), the app from the token. */
 const scope = s.string({ minLength: 1, maxLength: 100 });
 const jobId = s.string({ minLength: 1, maxLength: 64 });
@@ -120,9 +149,40 @@ export const machinesApi = defineApi({
       errors: ["Invalid"],
     }),
     /**
-     * Rename, share or make read-only: the member it belongs to (or its app). Sharing lets every
-     * member's apps run commands there as the user its daemon runs as: on the server's own
-     * computer, the user who started bb box.
+     * What a person runs on a computer of theirs to pair it: the line that fetches the daemon from
+     * this Machines and starts it. The daemon then prints a code and the page to confirm it on.
+     */
+    install: query({
+      permission: "use",
+      input: none,
+      output: s.object({ command: s.string(), server: s.string() }),
+    }),
+    /** The computer asking to be paired under `code`: for a member, about to confirm it. */
+    "pairing.get": query({
+      permission: "use",
+      input: s.object({ code }),
+      output: pairing,
+      errors: ["NotFound", "Denied"],
+    }),
+    /**
+     * Confirm a pairing code: the computer becomes the member's, shared with nobody unless
+     * `shared` (with every member) says so. Its daemon collects its token at its next poll.
+     */
+    "pairing.confirm": mutation({
+      permission: "use",
+      input: s.object({
+        code,
+        name: s.optional(s.string({ minLength: 1, maxLength: 80 })),
+        shared: s.optional(s.boolean()),
+      }),
+      output: machine,
+      errors: ["NotFound", "Denied", "Invalid"],
+    }),
+    /**
+     * Rename, share with every member or not, or make read-only: the member it belongs to (or its
+     * app). Sharing lets the apps of whoever it is shared with run commands there as the user its
+     * daemon runs as, which can read and change whatever that user can: on the server's own
+     * computer, the user who started bb box, which can read everything bb box keeps.
      */
     update: mutation({
       permission: "use",
@@ -134,6 +194,28 @@ export const machinesApi = defineApi({
       }),
       output: machine,
       errors: ["NotFound", "Denied", "Invalid"],
+    }),
+    /**
+     * Share it with one member, or stop: the member it belongs to (or its app). Their apps may then
+     * run commands there as the user its daemon runs as, which can read and change whatever that
+     * user can.
+     */
+    share: mutation({
+      permission: "use",
+      input: s.object({
+        ...ref,
+        member: s.string({ minLength: 1, maxLength: 100 }),
+        shared: s.boolean(),
+      }),
+      output: machine,
+      errors: ["NotFound", "Denied", "Invalid"],
+    }),
+    /** Tell its daemon to update itself now: whoever may change it. `told`: whether it could be. */
+    "daemon.update": mutation({
+      permission: "use",
+      input: s.object(ref),
+      output: s.object({ told: s.boolean() }),
+      errors: ["NotFound", "Denied"],
     }),
     /** Forget it and close its daemon's link for good: its member, the owner if shared, its app. */
     delete: mutation({

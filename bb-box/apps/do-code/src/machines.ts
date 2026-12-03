@@ -16,7 +16,8 @@
  * - `flush` has nothing to do: every change is on the computer when it is answered.
  */
 import { BbError, call } from "@bb-box/app-kit";
-import { definePlugin } from "@do-code/plugin";
+import { definePlugin, OpError } from "@do-code/plugin";
+import type { HeldComputer, HeldComputers } from "@do-code/builtin-plugins/machines/connector.ts";
 import type { TrustedServerApi } from "@do-code/plugin/trusted";
 import { machines } from "@do-code/builtin-plugins/machines/contract.ts";
 import { HELD_COMPUTER } from "@do-code/builtin-plugins/machines/providers.ts";
@@ -303,6 +304,64 @@ export function machineSandbox(options: MachineSandboxOptions): Sandbox {
   };
 }
 
+/** Machines' refusal as Do Code's, in Machines' words. */
+const refused = (error: unknown): never => {
+  if (!(error instanceof BbError)) throw error;
+  const code = (
+    { NotFound: "not_found", Denied: "forbidden", Invalid: "invalid" } as Record<string, string>
+  )[error.name];
+  throw new OpError((code ?? "unavailable") as never, error.message);
+};
+
+type Listed = Awaited<ReturnType<typeof call<Api, "get">>>;
+const heldOf = (one: Listed): HeldComputer => ({
+  key: one.id,
+  name: one.name,
+  owner: one.owner!,
+  shared: one.shared,
+  sharedWith: one.sharedWith,
+  sharing: one.sharing,
+  readOnly: one.readOnly,
+  online: one.online,
+  platform: one.platform,
+  arch: one.arch,
+  hostname: one.hostname,
+  home: one.home,
+  terminals: one.capabilities.terminals,
+  daemon: one.daemon,
+  createdAt: one.createdAt,
+});
+
+/**
+ * Computers settings and pairing, done in Machines for the member asking: Machines decides what
+ * they may do, and its refusals are said in its words.
+ */
+const held: HeldComputers = {
+  list: async (member) =>
+    (await call(machinesApi, "list", {}, { member }).catch(refused)).machines
+      // A computer an app enrolled for itself is not a person's to look after.
+      .filter((one) => one.owner !== undefined)
+      .map(heldOf),
+  install: (member) => call(machinesApi, "install", {}, { member }).catch(refused),
+  pairing: (code, member) => call(machinesApi, "pairing.get", { code }, { member }).catch(refused),
+  pair: async (input, member) =>
+    heldOf(await call(machinesApi, "pairing.confirm", input, { member }).catch(refused)),
+  update: async (key, change, member) =>
+    heldOf(
+      await call(machinesApi, "update", { machine: key, ...change }, { member }).catch(refused),
+    ),
+  share: async (key, other, shared, member) =>
+    heldOf(
+      await call(machinesApi, "share", { machine: key, member: other, shared }, { member }).catch(
+        refused,
+      ),
+    ),
+  remove: async (key, member) =>
+    void (await call(machinesApi, "delete", { machine: key }, { member }).catch(refused)),
+  updateDaemon: async (key, member) =>
+    (await call(machinesApi, "daemon.update", { machine: key }, { member }).catch(refused)).told,
+};
+
 /**
  * The connector `machines`: the computers in Machines a thread's starter may use, theirs first
  * (oldest first: for the workspace's owner that is the server's own computer, made when Machines
@@ -334,18 +393,21 @@ export const machinesAppPlugin = definePlugin({
         about?.home == null
           ? undefined
           : machineSandbox({ machine: key, home: about.home, member }),
+      held,
       startersMachines: async (starter) => {
         const { machines: listed } = await call(machinesApi, "list", {}, { member: starter });
         const known = listed.filter((one) => one.home !== null && one.owner !== undefined);
+        // Theirs, then those shared with them: with everyone, or with them by name.
         return [
           ...known.filter((one) => one.owner === starter),
-          ...known.filter((one) => one.owner !== starter && one.shared),
+          ...known.filter((one) => one.owner !== starter),
         ].map((one) => ({
           key: one.id,
           name: one.name,
           home: one.home!,
           owner: one.owner!,
           shared: one.shared,
+          readOnly: one.readOnly,
         }));
       },
       mayUse: async (key, someone) => {

@@ -6,7 +6,12 @@
  *   own included.
  * - `GET /api/computers/connect` with `Authorization: Bearer <token>`: the WebSocket the daemon
  *   keeps open; asked as plain HTTP, whether this link holds its connection (its liveness check).
- * - `GET /api/daemon-version` and `GET /daemon.js`: the daemon this Machines serves.
+ * - `POST /api/computers/pair/start` and `POST /api/computers/pair/poll`: a daemon a person runs
+ *   on a computer of theirs asks to be paired, is given a code to show and the page to confirm
+ *   it on, and waits; once a member confirms (`pairing.confirm`), its poll collects its bearer
+ *   token, once. Nothing it does here matters until a member confirms.
+ * - `GET /api/daemon-version`, `GET /daemon.js` and `GET /install.sh`: the daemon this Machines
+ *   serves, and the script that fetches and starts it (`curl -fsSL <open>/install.sh | sh`).
  *
  * Each computer's link is the daemon protocol's host side, `LinkCore` (carried as it is): it
  * sends frames on the computer's one socket, matches answers, and asks a job again over the next
@@ -24,7 +29,7 @@ import { LinkCore } from "@do-code/computers/link";
 import type { OpenHandlers } from "@bb-box/app-kit";
 import { Context, Effect, Layer } from "effect";
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { WebSocket } from "ws";
@@ -33,8 +38,31 @@ import { randomToken, sha256, Store, type StoreShape } from "./store.ts";
 
 /** An enroll token is good for this long. */
 export const ENROLL_TTL_MS = 60 * 60_000;
+/** A pairing code is good for this long. */
+export const PAIRING_TTL_MS = 10 * 60_000;
+/** At most this many computers wait to be paired at once. */
+const MAX_PENDING_PAIRINGS = 200;
+/** Letters and digits that are not mistaken for one another when read off a terminal. */
+const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const ENROLL_PREFIX = "bbm_enroll_";
-const TOKEN_PREFIX = "bbm_";
+export const TOKEN_PREFIX = "bbm_";
+
+/** A name the agent can say: lowercase letters, digits and hyphens. */
+export const slug = (value: string): string =>
+  value
+    .toLowerCase()
+    .replace(/\.local$/, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40) || "computer";
+
+/** A code like `K7QM-2XRA`, for a person to read off a terminal. */
+const pairingCode = () => {
+  const letters = [...randomBytes(8)]
+    .map((byte) => CODE_ALPHABET[byte % CODE_ALPHABET.length])
+    .join("");
+  return `${letters.slice(0, 4)}-${letters.slice(4)}`;
+};
 
 export interface LinksShape {
   /** The link to a computer, made when first needed. */
@@ -44,6 +72,13 @@ export interface LinksShape {
   readonly enrollToken: (machineId: string) => string;
   /** Close its daemon's connection for good, telling it why. */
   readonly revoke: (machineId: string) => void;
+  /**
+   * Tell its daemon to look for a newer one now. Whether it was told: one that is not
+   * connected, or does not keep itself up to date, is not.
+   */
+  readonly tellToUpdate: (machineId: string) => boolean;
+  /** The version of the daemon this Machines serves, where it serves one. */
+  readonly servedVersion: () => string | undefined;
   /** Handlers for the open routes `/api` and `/daemon.js`. */
   readonly open: Record<string, OpenHandlers>;
 }
@@ -178,6 +213,82 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
         });
       };
 
+      /** A computer asks to be paired: a code for the person, a secret for its daemon. */
+      const pairStart = (input: unknown) => {
+        const said = (typeof input === "object" && input !== null ? input : {}) as Record<
+          string,
+          unknown
+        >;
+        const hostname = text(said["hostname"], 200);
+        const platform = text(said["platform"], 40);
+        const home = text(said["home"], 1000);
+        if (hostname === undefined || platform === undefined || home === undefined) {
+          return { status: 400, body: { error: "hostname, platform and home are required" } };
+        }
+        const now = Date.now();
+        store.run("delete from pairing where expires_at < ?", now);
+        const waiting = store.get<{ n: number }>("select count(*) as n from pairing")?.n ?? 0;
+        if (waiting >= MAX_PENDING_PAIRINGS) {
+          return {
+            status: 503,
+            body: {
+              error: "Too many computers are waiting to be paired. Try again in a few minutes.",
+            },
+          };
+        }
+        const code = pairingCode();
+        const pollToken = randomToken();
+        store.run(
+          `insert into pairing (code, poll_hash, name, platform, hostname, home, read_only, expires_at)
+             values (?, ?, ?, ?, ?, ?, ?, ?)`,
+          code,
+          sha256(pollToken),
+          slug(text(said["name"], 80) ?? hostname),
+          platform,
+          hostname,
+          home,
+          said["readOnly"] === true ? 1 : 0,
+          now + PAIRING_TTL_MS,
+        );
+        return {
+          status: 200,
+          body: {
+            code,
+            pollToken,
+            // Machines' own word for where to confirm, never the daemon's.
+            verifyUrl: `${settings.pairPage}?code=${code}`,
+            expiresAt: now + PAIRING_TTL_MS,
+          },
+        };
+      };
+
+      /** Whether a member confirmed: then its token, handed over once. */
+      const pairPoll = (input: unknown) => {
+        const said = (typeof input === "object" && input !== null ? input : {}) as Record<
+          string,
+          unknown
+        >;
+        const pollToken = typeof said["pollToken"] === "string" ? said["pollToken"] : "";
+        return store.transaction(() => {
+          const row = store.get<{ code: string; expires_at: number; machine: string | null }>(
+            "select code, expires_at, machine from pairing where poll_hash = ?",
+            sha256(pollToken),
+          );
+          if (row === undefined || row.expires_at < Date.now()) return { status: "expired" };
+          if (row.machine === null) return { status: "pending" };
+          store.run("delete from pairing where code = ?", row.code);
+          const machine = store.get<{ id: string; name: string }>(
+            "select id, name from machine where id = ? and token_hash is null",
+            row.machine,
+          );
+          // Removed meanwhile: there is nothing to collect.
+          if (machine === undefined) return { status: "expired" };
+          const token = `${TOKEN_PREFIX}${randomToken()}`;
+          store.run("update machine set token_hash = ? where id = ?", sha256(token), machine.id);
+          return { status: "approved", computerId: machine.id, name: machine.name, token };
+        });
+      };
+
       let served: { version: string; sha256: string; bundle: Buffer } | undefined;
       const daemon = () => {
         if (served !== undefined || !existsSync(settings.daemonBundle)) return served;
@@ -201,6 +312,13 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
               }
               return json(response, 200, enrolled);
             }
+            if (request.method === "POST" && path === "/computers/pair/start") {
+              const started = pairStart(await bodyOf(request));
+              return json(response, started.status, started.body);
+            }
+            if (request.method === "POST" && path === "/computers/pair/poll") {
+              return json(response, 200, pairPoll(await bodyOf(request)));
+            }
             if (request.method === "GET" && path === "/computers/connect") {
               // The daemon asks whether this link holds its connection (`liveness.ts`).
               const machine = byToken(bearer(request));
@@ -221,6 +339,30 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
             const machine = byToken(bearer(request));
             if (machine === undefined) return void socket.close(REVOKED_CLOSE_CODE, "Unknown");
             attach(machine.id, socket);
+          },
+        },
+        "/install.sh": {
+          http: (request, response, _caller, path) => {
+            if (request.method !== "GET" || path !== "") {
+              return json(response, 404, { error: "Not found" });
+            }
+            const server = settings.openUrl;
+            response.writeHead(200, {
+              "content-type": "text/x-shellscript; charset=utf-8",
+              "cache-control": "no-cache",
+            });
+            response.end(`#!/bin/sh
+# Pairs this computer with ${server}.
+set -eu
+command -v node >/dev/null 2>&1 || { echo "Node.js 20 or newer is required: https://nodejs.org" >&2; exit 1; }
+DIR="\${DOCODE_DAEMON_DIR:-$HOME/.do-code}"
+mkdir -p "$DIR/bin"
+curl -fsSL "${server}/daemon.js" -o "$DIR/bin/daemon.cjs"
+chmod 755 "$DIR/bin/daemon.cjs"
+echo "Installed the daemon to $DIR/bin/daemon.cjs"
+echo "To keep it running in the background later: node $DIR/bin/daemon.cjs ${server} --install-service"
+exec node "$DIR/bin/daemon.cjs" "${server}" "$@"
+`);
           },
         },
         "/daemon.js": {
@@ -251,6 +393,18 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
           );
           return token;
         },
+        servedVersion: () => daemon()?.version,
+        tellToUpdate: (machineId) => {
+          const link = links.get(machineId);
+          const said = store.get<{ hello: string | null }>(
+            "select hello from machine where id = ?",
+            machineId,
+          );
+          const updates =
+            said?.hello != null &&
+            (JSON.parse(said.hello) as { updates?: boolean }).updates === true;
+          return link !== undefined && updates && send(link, JSON.stringify({ t: "update" }));
+        },
         revoke: (machineId) => {
           const link = links.get(machineId);
           links.delete(machineId);
@@ -271,6 +425,8 @@ export const forget = (store: StoreShape, links: LinksShape, id: string) => {
     store.run("delete from machine where id = ?", id);
     store.run("delete from request where machine = ?", id);
     store.run("delete from job where machine = ?", id);
+    store.run("delete from share where machine = ?", id);
+    store.run("delete from pairing where machine = ?", id);
   });
   links.revoke(id);
 };

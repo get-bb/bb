@@ -11,17 +11,29 @@ members, apps and computers, and nothing of what an app does with them.
   its own open routes on loopback. The daemon keeps its token and log in `server-daemon/` in
   Machines' data folder; its commands run as the user who started bb box, with that user's
   home. Removed by the owner, it is not made again.
-- **Another computer** is enrolled with a token from `enroll`: `node daemon.cjs <server> --enroll
+- **A person pairs a computer of theirs** by running the line `install` answers there (`curl
+  -fsSL <BB_OPEN_URL>/install.sh | sh`). The daemon asks to be paired (`/api/computers/pair/start`),
+  prints a code and the page to confirm it on (`<BB_PUBLIC_URL>/a/do-code/pair?code=<code>`, or
+  `BB_MACHINES_PAIR_PAGE` in place of `/a/do-code/pair`: Machines has no page, and Do Code's
+  draws this one), and waits. A member signed in confirms the code (`pairing.get`,
+  `pairing.confirm`, which an app calls for them); the daemon's next poll collects its token,
+  once, and it connects. A code lasts ten minutes and works once; a member has at most 20
+  computers. Started `--read-only`, it stays read-only whatever anyone says here.
+- **Another computer is enrolled** with a token from `enroll`: `node daemon.cjs <server> --enroll
   <token>` there, where `<server>` is what `enroll` answers (`BB_OPEN_URL`) and the daemon is at
   `<server>/daemon.js`. The token works once, within an hour. Asked by a member, the computer is
-  theirs; asked by an app as itself, it is that app's.
-- **Who.** A member sees and uses their own computers, those shared with everyone, and those of
-  the app asking. An app as itself sees its own. Commands, files and jobs are for an app's
+  theirs; asked by an app as itself, it is that app's. No person confirms anything: this is for
+  an app that starts the daemon itself (and for the server's own computer).
+- **Who.** A member sees and uses their own computers, those shared with everyone or with them by
+  name (`share`), and those of the app asking. An app as itself sees its own. Commands, files and jobs are for an app's
   backend acting for a member it names (`via: app`): a page's call to them is refused, and an
   app as itself may only stop and remove jobs on its own. Renaming, sharing and making
   read-only are for whoever the computer belongs to; removing it too, or the owner if it is
-  shared. **Sharing the server's computer lets every member's apps run commands as the user who
-  started bb box**, which can read everything bb box keeps: nothing shares it by default.
+  shared with them. **Sharing a computer lets whoever it is shared with run commands there,
+  through the apps they use, as the user its daemon runs as**: each computer's `sharing` says so
+  in words for a page, and the operations' descriptions say it. On the server's computer that is
+  the user who started bb box, which can read everything bb box keeps: nothing shares it by
+  default. `daemon.update` tells a computer's daemon to update itself now.
 - **Read-only** (its record, or the daemon started with `--read-only`) refuses commands and
   every change, and still reads.
 - **Runs** (`exec.*`): a command as one call, by the caller's own id, followed and cancelled by
@@ -30,7 +42,8 @@ members, apps and computers, and nothing of what an app does with them.
   they outlive a restart of either; the same (scope, id) is never started twice. **Files**
   (`files.*`): up to 1 MiB in one call, up to 25 MB as one snapshot read in chunks or one write
   staged in parts.
-- **A member removed** loses their computers: each is forgotten and its daemon told.
+- **A member removed** loses their computers (each is forgotten and its daemon told, which forgets
+  its token) and what was shared with them by name.
 - **Do Code** (`apps/do-code/src/machines.ts`) gives a thread a computer of its starter's: their
   own first, oldest first (for the owner, the server's computer), else one shared with them,
   else none. Each call is for the person the thread answers; one who may not use the computer
@@ -44,8 +57,9 @@ Machines follows the daemon protocol as it is (`@do-code/protocol`), and uses it
 - `src/api.ts`: the API, plain app-kit; `api.json` is made from it by `pnpm build`.
 - `src/main.ts`: the layers, `serve`, and the removals.
 - `src/store.ts`: `machines.sqlite` (tokens only as hashes).
-- `src/links.ts`: the open routes (`/api/computers/enroll`, `/api/computers/connect`,
-  `/api/daemon-version`, `/daemon.js`) and one link per computer.
+- `src/links.ts`: the open routes (`/api/computers/enroll`, `/api/computers/pair/start`,
+  `/api/computers/pair/poll`, `/api/computers/connect`, `/api/daemon-version`, `/daemon.js`,
+  `/install.sh`) and one link per computer.
 - `src/server-computer.ts`: the server's own computer, enrolled at start.
 - `src/operations.ts`: every operation, and who may do what.
 
@@ -57,5 +71,7 @@ the server's computer enrolled and worked on; a page refused; a member refused u
 shared; read-only; a second computer enrolled by token and worked on the same way, followed
 after Machines is killed and started again, then removed; an app's own computer refused to
 another app; a value split across two polls masked by Do Code's masker; and what a call costs,
-printed. Do Code on a computer here is `apps/do-code/test/machines-app.test.ts`. Its `pnpm build`
+printed. Do Code on a computer here is `apps/do-code/test/machines-app.test.ts`; a computer a
+member pairs by its code, shares, makes read-only and loses with her membership, through Do
+Code's catalog, is `apps/do-code/test/computers.test.ts`. Its `pnpm build`
 builds the daemon it serves and runs.
