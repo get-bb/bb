@@ -33,7 +33,26 @@ export function isServerApiUrl(url: string, serverUrl: string): boolean {
   );
 }
 
+export function isAppDocumentUrl(url: string, serverUrl: string): boolean {
+  return (
+    isShellNavigation(url, serverUrl) &&
+    resolveServerFileUrl(url, serverUrl) !== null &&
+    !isServerApiUrl(url, serverUrl)
+  );
+}
+
 export type OpenWindowAction = "save" | "navigate" | "external" | "ignore";
+
+export type TopLevelNavigation = "load" | "save" | "external" | "ignore";
+
+export function resolveTopLevelNavigation(
+  url: string,
+  serverUrl: string,
+): TopLevelNavigation {
+  if (isAppDocumentUrl(url, serverUrl)) return "load";
+  if (isServerApiUrl(url, serverUrl)) return "save";
+  return isExternallyOpenable(url) ? "external" : "ignore";
+}
 
 export function resolveOpenWindowAction(
   url: string,

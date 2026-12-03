@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   allowsSubframeLoad,
+  isAppDocumentUrl,
   isServerApiUrl,
   resolveOpenWindowAction,
+  resolveTopLevelNavigation,
   resolveServerFileUrl,
   SHELL_ORIGIN_WHITELIST,
   supportsNativeDownloads,
@@ -61,6 +63,42 @@ describe("resolveOpenWindowAction", () => {
     expect(resolveOpenWindowAction("blob:https://bee.getbb.app/1", ROOT)).toBe(
       "ignore",
     );
+  });
+});
+
+const FILE_PREVIEW = `${ROOT}/api/v1/file-previews/prv_1/index.html`;
+const PLUGIN_PAGE = `${ROOT}/api/v1/plugins/demo/http/page`;
+
+describe("app documents and raw file content", () => {
+  it("treats only the app's own routes as the app document", () => {
+    expect(isAppDocumentUrl(`${ROOT}/threads/thr_1`, ROOT)).toBe(true);
+    expect(isAppDocumentUrl(`${ROOT}/`, ROOT)).toBe(true);
+    expect(isAppDocumentUrl(`${PREFIXED}/threads/thr_1`, PREFIXED)).toBe(true);
+    for (const url of [
+      FILE_PREVIEW,
+      PLUGIN_PAGE,
+      `${PREFIXED}/api/v1/file-previews/prv_1/a.html`,
+      "https://box.example.ts.net/threads/thr_1",
+      "https://evil.example/threads/thr_1",
+      "about:blank",
+      "data:text/html,<script></script>",
+    ]) {
+      expect(
+        isAppDocumentUrl(url, url.includes("box.") ? PREFIXED : ROOT),
+      ).toBe(false);
+    }
+  });
+
+  it("never loads raw server content as the top-level document", () => {
+    expect(resolveTopLevelNavigation(`${ROOT}/threads/thr_1`, ROOT)).toBe(
+      "load",
+    );
+    expect(resolveTopLevelNavigation(FILE_PREVIEW, ROOT)).toBe("save");
+    expect(resolveTopLevelNavigation(PLUGIN_PAGE, ROOT)).toBe("save");
+    expect(resolveTopLevelNavigation("https://example.com/x", ROOT)).toBe(
+      "external",
+    );
+    expect(resolveTopLevelNavigation("about:blank", ROOT)).toBe("ignore");
   });
 });
 
