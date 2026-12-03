@@ -14,7 +14,9 @@ import {
   type WorkspaceChangedFileSelection,
   type WorkspaceChangedFilesSection,
 } from "./workspace-change-summary.js";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
+import { resolveGitFileTarget } from "./file-target.js";
+import { useEnvironmentDetails, useGitRepos } from "./queries.js";
 import {
   GIT_DIFF_TAB_ID,
   type WorkspaceFileStatus,
@@ -92,6 +94,11 @@ export function useChangedFileActions(
 ): ChangedFileActions {
   const panel = useAppPanel();
   const navigate = useBbNavigate();
+  const environmentDetails = useEnvironmentDetails(environmentId);
+  const workspacePath = environmentDetails?.path ?? null;
+  const hostId = environmentDetails?.hostId ?? null;
+  const gitRepos = useGitRepos(environmentId);
+  const repos = useMemo(() => gitRepos ?? [], [gitRepos]);
   const openDiff = useCallback(
     (target: { kind: "file"; path: string } | { kind: "commit"; sha: string }) =>
       panel.openTab({
@@ -107,11 +114,17 @@ export function useChangedFileActions(
   const onOpenChangedFile = useCallback(
     (path: string) => {
       navigate.experimental_openFilePreview({
-        target: { kind: "workspace", environmentId, path },
+        target: resolveGitFileTarget({
+          environmentId,
+          path,
+          repos,
+          workspacePath,
+          hostId,
+        }),
         location: null,
       });
     },
-    [environmentId, navigate],
+    [environmentId, hostId, navigate, repos, workspacePath],
   );
   const onChangedFileClick = useCallback(
     (selection: WorkspaceChangedFileSelection<WorkspaceFileStatus>) => {
@@ -121,16 +134,18 @@ export function useChangedFileActions(
         return;
       }
       navigate.experimental_openFilePreview({
-        target: {
-          kind: "workspace",
+        target: resolveGitFileTarget({
           environmentId,
           path: selection.file.path,
+          repos,
+          workspacePath,
+          hostId,
           ...(open.ref === undefined ? {} : { experimental_ref: open.ref }),
-        },
+        }),
         location: null,
       });
     },
-    [environmentId, navigate, openDiff],
+    [environmentId, hostId, navigate, openDiff, repos, workspacePath],
   );
   const onCommitClick = useCallback(
     (sha: string) => {

@@ -96,6 +96,7 @@ interface GitDiffTabContentProps {
   onOpenFilePreview?: (path: string) => void;
   pendingGitDiffScrollPath?: string | null;
   workspaceRootPath?: string | null;
+  hostId?: string | null;
 }
 
 export function GitDiffTabContent({
@@ -113,6 +114,7 @@ export function GitDiffTabContent({
   onOpenFilePreview,
   pendingGitDiffScrollPath,
   workspaceRootPath,
+  hostId,
 }: GitDiffTabContentProps) {
   const { result, error, isLoading, isPlaceholder } = files;
   const mergeBaseRef =
@@ -197,6 +199,7 @@ export function GitDiffTabContent({
         isPlaceholder={isPlaceholder}
         isLive={isLive}
         filePathRoot={workspaceRootPath}
+        hostId={hostId}
         scrollToPath={pendingGitDiffScrollPath}
         onScrolledToPath={onClearPendingGitDiffIntent}
         onOpenFileInEditor={onOpenFileInEditor}
