@@ -8,6 +8,11 @@
       "source": "./src/index.ts",
       "types": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./shell-route-fixtures": {
+      "source": "./src/routes/shell-route-fixtures.ts",
+      "types": "./src/routes/shell-route-fixtures.ts",
+      "default": "./src/routes/shell-route-fixtures.ts"
     }
   },
   "types": "./src/index.ts",

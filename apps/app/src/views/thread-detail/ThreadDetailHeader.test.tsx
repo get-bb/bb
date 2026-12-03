@@ -144,9 +144,11 @@ function render(ui: ReactElement) {
   ]);
   function Host({ children }: { children: ReactNode }) {
     return (
-      <QueryClientProvider client={queryClient}>
-        <RenameHost>{children}</RenameHost>
-      </QueryClientProvider>
+      <MemoryRouter>
+        <QueryClientProvider client={queryClient}>
+          <RenameHost>{children}</RenameHost>
+        </QueryClientProvider>
+      </MemoryRouter>
     );
   }
   return renderUi(ui, { wrapper: Host });
@@ -183,16 +185,14 @@ function HeaderActionCollectors({
   registrations?: readonly PluginThreadActionRegistration<unknown>[];
 }) {
   return (
-    <MemoryRouter>
-      <ThreadActionCollectors
-        coreRegistrations={registrations.map((registration) => ({
-          ...registration,
-          pluginId: CORE_PLUGIN_ID,
-          generation: 0,
-        }))}
-        requestRename={vi.fn()}
-      />
-    </MemoryRouter>
+    <ThreadActionCollectors
+      coreRegistrations={registrations.map((registration) => ({
+        ...registration,
+        pluginId: CORE_PLUGIN_ID,
+        generation: 0,
+      }))}
+      requestRename={vi.fn()}
+    />
   );
 }
 
@@ -915,22 +915,20 @@ describe("ThreadDetailHeader", () => {
       version: "0.0.0-test",
     });
     const { container } = render(
-      <MemoryRouter>
-        <SidebarProvider framed>
-          <PaneContext.Provider
-            value={{ ...PANE_CONTEXT, reservesWindowPanelToggle: true }}
-          >
-            <ThreadDetailHeader
-              environmentId={null}
-              actionsMenu={null}
-              isSecondaryPanelOpen={false}
-              onToggleSecondaryPanel={vi.fn()}
-              thread={HEADER_THREAD}
-              threadTitle="Pinned toggle"
-            />
-          </PaneContext.Provider>
-        </SidebarProvider>
-      </MemoryRouter>,
+      <SidebarProvider framed>
+        <PaneContext.Provider
+          value={{ ...PANE_CONTEXT, reservesWindowPanelToggle: true }}
+        >
+          <ThreadDetailHeader
+            environmentId={null}
+            actionsMenu={null}
+            isSecondaryPanelOpen={false}
+            onToggleSecondaryPanel={vi.fn()}
+            thread={HEADER_THREAD}
+            threadTitle="Pinned toggle"
+          />
+        </PaneContext.Provider>
+      </SidebarProvider>,
     );
 
     const slot = container.querySelector(
