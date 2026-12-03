@@ -1,6 +1,9 @@
 {
   "id": "servant",
   "name": "Servant",
-  "backend": { "start": "node main.ts" },
-  "api": "api.json"
+  "backend": {
+    "start": "node main.ts"
+  },
+  "api": "api.json",
+  "uses": ["test.bb.client"]
 }

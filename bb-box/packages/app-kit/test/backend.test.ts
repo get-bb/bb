@@ -208,6 +208,11 @@ test("the app token is taken out of the environment as app-kit loads", () => {
   expect(seen).toBe("none");
 });
 
+test("the server sets no request timeout of its own: the platform holds the deadlines", () => {
+  // Node's default would cut an upload at 5 minutes, under the platform's 10.
+  expect(backend.requestTimeout).toBe(0);
+});
+
 test("an open route is not verified, and its handler is told there is no caller", async () => {
   const open = await fetch(`${base}/bb/open/public/pictures/1`);
   expect(open.status).toBe(200);

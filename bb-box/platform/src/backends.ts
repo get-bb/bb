@@ -11,7 +11,7 @@
 import { Context, Effect, Layer } from "effect";
 import { type ChildProcess, spawn } from "node:child_process";
 import { createHash, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -49,6 +49,14 @@ const appSecretsKey = (dataDir: string): Buffer => {
   if (key.length !== 32 || key.toString("base64url") !== text) {
     throw new CannotStart(
       `${file} is malformed: it is not a key of 32 bytes in base64url. Every app's secret comes from it: put back the one that was there, or move it away to make new secrets (what apps sealed with the old ones can no longer be opened).`,
+    );
+  }
+  // Others could read it: it is made the platform's alone, and that is said, since a key put
+  // there by hand (a well-formed one that is not the one the platform made) is not detected.
+  const mode = statSync(file).mode & 0o777;
+  if ((mode & 0o077) !== 0) {
+    process.stdout.write(
+      `${file} could be read by others (mode ${mode.toString(8)}); it is now the platform's alone (600). If it is not the key that was there, every app's secret is a new one.\n`,
     );
   }
   privateFiles(file);
@@ -100,6 +108,12 @@ export interface BackendsShape {
   readonly onChange: (listener: (appId: string, state: BackendState) => void) => () => void;
   /** Called when a start of an app's backend ends, routed or not (`onChange` only if routed). */
   readonly onEnded: (listener: (appId: string) => void) => () => void;
+  /**
+   * Aborted as the platform stops answering (`stopCalls`, front.ts's close): a request to a
+   * backend in flight then ends at once, rather than hold the server's drain for its 20 s.
+   */
+  readonly stopping: AbortSignal;
+  readonly stopCalls: () => void;
 }
 
 export class Backends extends Context.Service<Backends, BackendsShape>()("bb-box/Backends") {
@@ -202,7 +216,10 @@ export class Backends extends Context.Service<Backends, BackendsShape>()("bb-box
           return timingSafeEqual(given, held);
         });
       };
+      const stopping = new AbortController();
       return Backends.of({
+        stopping: stopping.signal,
+        stopCalls: () => stopping.abort(),
         port: (id) => backends.find((backend) => backend.app.id === id)?.readyPort,
         appForToken: (token) => backendForToken(token)?.app,
         whenRouted: (token) => backendForToken(token)?.whenRouted ?? Promise.resolve(false),

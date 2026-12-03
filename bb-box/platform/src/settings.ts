@@ -42,6 +42,8 @@ export interface SettingsShape {
    * has its body and has begun to answer: ten minutes, shorter only in tests.
    */
   readonly largeBodyMs: number;
+  /** How long a backend has to begin its answer to an open request that has all come. */
+  readonly openAnswerMs: number;
 }
 
 /** `openPerAddress` unless `BB_BOX_OPEN_PER_ADDRESS` says otherwise. */
@@ -111,6 +113,7 @@ export const readSettings = (
     frameTokenSeconds: Number(env["BB_BOX_FRAME_TOKEN_SECONDS"] || 300),
     openPerAddress,
     largeBodyMs: Number(largeText || 600) * 1000,
+    openAnswerMs: 60_000,
   };
 };
 

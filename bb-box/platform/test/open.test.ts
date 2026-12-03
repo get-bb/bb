@@ -439,6 +439,33 @@ test("a declared body's route gives its place back when the backend takes the bo
   }
 });
 
+test("an open request whose backend never answers gets the platform's refusal at 60 s, its place given back", async () => {
+  // At its real length: 60 s, as a call's answer has.
+  const silent = await startPlatform({
+    apps: appsDir(fixture("apps", "door")),
+    env: { BB_BOX_OPEN_PER_ADDRESS: "1" },
+  });
+  try {
+    await silent.waitFor(/\[door\] ready on/);
+    const started = Date.now();
+    const answer = await fetch(`${silent.url}/open/door/computers/silent`, {
+      method: "POST",
+      body: "all of it",
+    });
+    expect(answer.status).toBe(502);
+    expect((await answer.json()).error).toMatchObject({
+      name: "BackendUnavailable",
+      message: "The app's backend did not answer in time.",
+    });
+    expect(Date.now() - started).toBeGreaterThanOrEqual(59_900);
+    // Its one place is free again.
+    const next = await fetch(`${silent.url}/open/door/computers/install.sh`);
+    expect(next.status).toBe(200);
+  } finally {
+    await silent.stop();
+  }
+}, 120_000);
+
 test("a remote address has a burst of requests, then waits; another address does not", async () => {
   // The burst refills as time passes (limits.test.ts runs that on a clock of its own): here what
   // is let through is bounded by how long the requests took, however long that was.

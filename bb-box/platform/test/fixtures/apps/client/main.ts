@@ -67,6 +67,13 @@ const raw = (path: string, headers: Record<string, string>, body: string) =>
 
 serve(clientApi, {
   token: () => ({ token: appToken() }),
+  bounce: async ({ depth }) => {
+    try {
+      return await call(servantApi, "bounce", { depth: depth + 1 });
+    } catch (error) {
+      return { depth, ended: error instanceof BbError ? error.name : String(error) };
+    }
+  },
   slowStart: async ({ member }) => {
     const url = new URL(process.env["BB_PLATFORM_URL"]!);
     const ws = process.env["BB_WORKSPACE"]!;
@@ -171,6 +178,7 @@ serve(clientApi, {
     const whoami = `/api/w/${ws}/test.bb.servant/whoami`;
     if (what === "host") return raw(whoami, { host: `localhost:${port}` }, "{}");
     if (what === "forwarded") return raw(whoami, { "x-forwarded-for": "198.51.100.1" }, "{}");
+    if (what === "call-member") return raw(whoami, { "bb-member": member ?? "" }, "{}");
     if (what === "events-member")
       return raw(`/api/w/${ws}/events`, { "bb-member": member ?? "" }, "");
     if (what === "subscribe-member") {

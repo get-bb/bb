@@ -1,6 +1,6 @@
 /** The environment a backend is given (docs/protocol/2-calls.md, hop 2). */
 import { hkdfSync } from "node:crypto";
-import { readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { backendEnvironment, envProblem } from "../src/environment.ts";
@@ -106,6 +106,18 @@ test("a backend has a secret of its app's own, kept apart from its data, which n
   await platform.waitFor(/\[environ\] ready on/);
   const again = JSON.parse(readFileSync(join(appFolder, "seen.json"), "utf8"));
   expect(again.secret).toBe(seen.secret);
+  // A key others could read is made the platform's alone, and that is said at start.
+  await platform.stop();
+  chmodSync(file, 0o644);
+  platform = await startPlatform({
+    dataDir: platform.dataDir,
+    apps: appsDir(fixture("apps", "environ")),
+  });
+  await platform.waitFor(/\[environ\] ready on/);
+  expect(platform.output()).toContain(
+    `${file} could be read by others (mode 644); it is now the platform's alone (600).`,
+  );
+  expect(statSync(file).mode & 0o777).toBe(0o600);
   // A key it did not make is one sentence, and nothing starts.
   await platform.stop();
   writeFileSync(file, "not a key");

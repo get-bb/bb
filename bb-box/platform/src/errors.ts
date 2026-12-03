@@ -34,6 +34,8 @@ export const unknownWorkspace = (message: string) =>
   new Refused({ status: 404, name: "UnknownWorkspace", message });
 export const unknownOperation = (message: string) =>
   new Refused({ status: 404, name: "UnknownOperation", message });
+export const tooManyCalls = (message: string) =>
+  new Refused({ status: 429, name: "TooManyCalls", message });
 export const backendUnavailable = (message: string) =>
   new Refused({ status: 502, name: "BackendUnavailable", message });
 export const backendFailed = (message: string) =>
