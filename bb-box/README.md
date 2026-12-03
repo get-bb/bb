@@ -67,6 +67,8 @@ pnpm check:package    # packs the package, installs it with npm outside the repo
                       # on Do Code in three browsers
                       # BB_BOX_ENGINES=chromium before either: browser tests in Chromium
                       # only, but for those that exist because engines differ (AGENTS.md)
+pnpm check:all        # the formatting, lint and types once, one build, then the tests of
+                      # check, check:package, check:do-code and check:do-code-web
 pnpm pack:package     # writes package/bb-box-0.1.0.tgz
 pnpm format           # oxfmt, in place
 ```
