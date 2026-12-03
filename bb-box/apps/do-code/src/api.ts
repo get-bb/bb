@@ -24,7 +24,10 @@ export const API_NAME = "app.bb.docode";
 /**
  * What a page calls to draw the Inbox and one thread and to work in it: the thread directory and
  * the thread itself, the people and the server's settings, and the features of this slice
- * (approvals, resources, the thread's own built-in shell). A shared thread is every member's:
+ * (approvals, resources, the thread's own built-in shell). A thread as Do Code has it: renamed
+ * or titled again, pinned, archived, settled, snoozed, marked unread, watched, deleted, made
+ * private or shared, its queue changed and its older messages read; and what a person's page
+ * keeps across a reload (`users.kept`, `users.keep`), since a frame has no storage of its own. A shared thread is every member's:
  * every member writes in it. A private one is its owner's and the people they invite (its
  * collaborators). Do Code has no workspace of its own: the server is the one the platform runs
  * it in, and a person's own things are kept for them on it.
@@ -43,6 +46,8 @@ export const SERVED: readonly string[] = [
   "users.updateDefaults",
   "users.appSettings",
   "users.saveAppSettings",
+  "users.kept",
+  "users.keep",
   "models.list",
   "tools.list",
   "tools.thread",
@@ -56,6 +61,23 @@ export const SERVED: readonly string[] = [
   "threads.stop",
   "threads.visit",
   "threads.markRead",
+  "threads.markUnread",
+  "threads.update",
+  "threads.archive",
+  "threads.unarchive",
+  "threads.delete",
+  "threads.pin",
+  "threads.reorder",
+  "threads.settle",
+  "threads.snooze",
+  "threads.watch",
+  "threads.setAutoSettle",
+  "threads.history",
+  "threads.queueEdit",
+  "threads.queueRemove",
+  "threads.queueReorder",
+  "threads.queuePromote",
+  "threads.queueResume",
   "threads.collaborators",
   "threads.addCollaborator",
   "threads.removeCollaborator",
