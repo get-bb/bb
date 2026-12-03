@@ -88,6 +88,13 @@ export function useNativeChromeSlot<T extends HTMLElement>(
   return { active, attach };
 }
 
+export function observeNativeChromeLayerHost(
+  element: HTMLElement | null,
+): (() => void) | undefined {
+  if (element === null) return undefined;
+  return getStore()?.observeLayerHost(element);
+}
+
 export const NATIVE_CHROME_PLACEHOLDER_PROPS = {
   "data-native-chrome-placeholder": "",
 } as const;

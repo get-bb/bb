@@ -26,29 +26,49 @@ Schemas live in `packages/mobile-bridge/src/chrome.ts`.
 | page → shell | `{type: "action-sheet", sheet}`                         | `{id, title?, message?, entries[]}`, fire-and-forget                                            |
 | shell → page | `{type: "action-sheet-result", id, entryId \| null}`    | The pick, or `null` on cancel                                                                   |
 
-- **Main frame only.** The shell accepts `chrome` and `action-sheet` only from
-  the main frame. The repo's react-native-webview patch adds the sender's
-  `WKFrameInfo.isMainFrame` to each message as `isTopFrame`, and
-  `receivePageMessage` rejects these two types unless it is `true`. A script in
-  a file-preview iframe cannot draw or open native UI.
+- **App document only.** The shell never loads server content under `/api/`
+  (file previews, raw files, plugin HTTP routes) as the top-level document:
+  `resolveTopLevelNavigation` saves it as a download instead, and other sites
+  open externally. The receiver then accepts `chrome` and `action-sheet` only
+  when the sender is the main frame (`WKFrameInfo.isMainFrame`, added as
+  `isTopFrame` by the repo's react-native-webview patch) and the main frame's
+  URL is an app route (`isAppDocumentUrl`: the profile's server origin and
+  prefix, outside `/api/`). The navigation policy is the boundary; the URL
+  check is a second line. A script in a file-preview iframe or a raw file
+  cannot draw or open native UI.
 - **Snapshots** are whole, carry an increasing `revision`, and are
   deduplicated by what they draw plus each slot's target. The shell drops
   older revisions. An empty `items` list clears the overlay; the shell also
   clears it on page load and content-process termination.
 - **Identity.** Menu entry ids are the action key, and a choice's id is the
   action key plus the choice id, percent-encoded. The page keeps each slot's
-  target (`thread:<id>`) for the last 8 revisions. A pick runs only when the
-  revision is still kept, the slot's current target matches the one the user
-  saw, and the entry still exists and is enabled; the page then runs the
-  current action. A pick for another thread or a removed choice is
-  discarded, never re-pointed.
+  target (`thread:<id>`) and the published rows for the last 8 revisions. A
+  pick runs only when the revision is still kept, the slot's current target
+  matches the one the user saw, and the picked row's operation is unchanged:
+  same label, destructive and selected state (for a choice, the same parent
+  and choice label). A button tap also needs the same label and symbol. So a
+  pick on Pin after the row became Unpin, or one for another thread or a
+  removed choice, is discarded, never re-pointed.
 - **Limits.** Ids match `^[A-Za-z0-9_.:/%-]+$`, symbols `^[a-z0-9.]+$`. A
   snapshot holds at most 16 items, each menu at most 128 rows and the
   snapshot 256 rows (sections ≤ 16, rows per section ≤ 64, choices ≤ 64).
-  The page validates every snapshot with the same schema before posting. A
-  menu that does not fit is dropped from the snapshot, largest first; its
-  glass button then forwards the tap to the web menu, so the toolbar is never
-  dropped or frozen.
+  The page validates every snapshot with the same schema before posting,
+  publishes at most the 16 lowest-`order` slots, and puts at most 4 plugin
+  header buttons on glass. A menu that does not fit is dropped from the
+  snapshot, largest first; its glass button then forwards the tap to the web
+  menu, so the toolbar is never dropped or frozen.
+- **One line per row.** iOS wraps menu text it cannot fit. Measured on an
+  iPhone 18 Pro simulator (iOS 27.2, 402 pt, default text size) with
+  mixed-case text: the tightest row is a submenu parent (icon plus chevron),
+  which holds 18 characters ("Send the weekly st"; 19 wrapped) and a
+  22-character subtitle (24 wrapped). Leaf rows with an icon hold 19, checked
+  choices 19, and plain choices 22. A menu with any row or choice label over
+  18 units, or any subtitle or choice heading over 22, stays on the web. CJK
+  and emoji count as 2 units. Hints are footnote paragraphs and may wrap.
+  Larger Dynamic Type sizes and runs of wide capitals can still wrap under the
+  cap. Stock rows are at most 16 characters; "Notifications unavailable" (25)
+  sends the menu to the web in that error state, and so does one user-named
+  section over 18 characters in Move to section.
 - **Rows** carry `label`, optional `accessibilityLabel`, `symbol`, `detail`
   (a subtitle), `destructive`, `disabled`; a submenu adds `heading` (a section
   title) and `hint` (a footnote row) and its choices carry `selected`.
@@ -68,16 +88,22 @@ Schemas live in `packages/mobile-bridge/src/chrome.ts`.
   area, so the native side adds no offsets.
 - One `requestAnimationFrame` republish follows: placeholder size changes
   (`observeSharedResize`), body child-list changes (portals mounting or
-  leaving), `data-state`/`inert`/`hidden` changes, `<html>` class/style
-  changes, window and `visualViewport` resize/scroll (keyboard), visibility
-  changes, and the shell's `resume` and `safe-area` events. The two body
-  observations use separate observers, so neither replaces the other.
-- Motion: a transition or animation on an ancestor of a control republishes
-  at its start and end. One on a layer that can cover the controls (outside
-  `#root`, or an out-of-flow `[data-state]` layer such as a drawer)
-  re-measures every frame until it ends, at most 700 ms. Other animations,
-  such as timeline content, are ignored. Menus are built once per spec and
-  reused across frames.
+  leaving), any child-list change inside the plugin overlay host (the host
+  registers itself with `observeNativeChromeLayerHost`),
+  `data-state`/`inert`/`hidden` changes, `<html>` class/style changes, window
+  and `visualViewport` resize/scroll (keyboard), visibility changes, and the
+  shell's `resume` and `safe-area` events. The body observations use separate
+  observers, so neither replaces the other.
+- Motion is polled, not tracked. A `transitionrun` or `animationstart` on an
+  ancestor of a control, or on a cover layer itself (a direct child of
+  `<body>` other than `#root`, or an out-of-flow `[data-state]` element such
+  as a drawer), schedules a publish. After every publish the store checks
+  `document.getAnimations()`: while any running animation with a finite end
+  targets such an element, it re-measures on the next frame, and it stops when
+  none remain. The store keeps no per-element motion state, so removed
+  portals are never retained. Endless animations (spinners) and animations
+  inside the timeline are ignored. Menus are built once per spec and reused
+  across frames.
 - The native side centers a 36–44 pt circle on each frame.
 
 ## Hit-testing
@@ -106,8 +132,12 @@ slots, lowest `order` first.
 
 Both renderers read one model, `useThreadActionMenuModel`: the web menu
 renders its sections, and `toNativeChromeMenu` projects the same sections to
-native rows. A parity test renders the web menu and compares rows, states,
-accessible names, choice headings, selection and hints with the projection.
+native rows. One contract fixture, `CHROME_MENU_CONTRACT` in
+`@bb/mobile-bridge/testing`, holds the wire rows and the rows a user should
+see. The app test checks that the real projection produces that wire and that
+the web menu shows those rows. The mobile test renders the same wire through
+`NativeChromeOverlay` with a mocked `@expo/ui` and checks the SwiftUI rows:
+names, disabled and destructive state, choice heading, selection and hint.
 Core's thread actions are registrations on the same slot (Copy link sets an
 SF Symbol, "New thread in environment" sets the short label "New thread
 here"), and Notifications sets a symbol per effective level. The sidebar
@@ -137,6 +167,11 @@ opens on touch-down. Menu rows are drawn by iOS, which wraps long labels;
   when the row shows a short label or a subtitle.
 - Tested: VoiceOver reading order on iOS 27.2. Not yet tested: VoiceOver
   double-tap activation, Voice Control and Switch Control.
+
+## Action sheets
+
+Phase 1 presents the native delete sheet only on the thread route. Deleting
+from Home or any other route uses the web confirm dialog.
 
 ## Fallback
 

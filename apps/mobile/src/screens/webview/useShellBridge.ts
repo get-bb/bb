@@ -37,6 +37,7 @@ export interface ShellBridge {
 
 export function useShellBridge(
   webViewRef: React.RefObject<WebView | null>,
+  serverUrl: string | null,
   callbacks: ShellBridgeCallbacks,
 ): ShellBridge {
   const callbacksRef = useRef(callbacks);
@@ -153,7 +154,7 @@ export function useShellBridge(
 
   const onMessage = useCallback(
     (event: WebViewMessageEvent) => {
-      const parsed = receivePageMessage(event.nativeEvent);
+      const parsed = receivePageMessage(event.nativeEvent, serverUrl);
       if (!parsed.ok) {
         if (__DEV__)
           console.warn("shell bridge dropped a message", parsed.reason);
@@ -162,7 +163,7 @@ export function useShellBridge(
       if (__DEV__) console.log("shell bridge", JSON.stringify(parsed.message));
       void handle(parsed.message);
     },
-    [handle],
+    [handle, serverUrl],
   );
 
   return useMemo(() => ({ onMessage, send }), [onMessage, send]);

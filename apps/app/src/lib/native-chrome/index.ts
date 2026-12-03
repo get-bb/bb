@@ -2,6 +2,7 @@ export { resolveMenuSfSymbol, resolveSfSymbol } from "./sf-symbols";
 export {
   NATIVE_CHROME_PLACEHOLDER_CLASS,
   NATIVE_CHROME_PLACEHOLDER_PROPS,
+  observeNativeChromeLayerHost,
   useNativeChromeSlot,
   useNativeGlassChrome,
   type NativeChromeSlot,
