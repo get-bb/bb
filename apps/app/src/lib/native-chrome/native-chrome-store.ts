@@ -145,8 +145,8 @@ function menuOperation(
       for (const child of entry.children ?? []) {
         if (child.id === entryId) {
           return JSON.stringify([
-            entry.id,
-            entry.label,
+            ...parent,
+            entry.heading ?? null,
             child.id,
             child.label,
             child.accessibilityLabel ?? null,
@@ -373,29 +373,15 @@ const LAYER_ATTRIBUTES = [
   "data-state",
 ];
 
-const CLOSED_LAYER = '[data-state="closed"], [aria-hidden="true"], [inert]';
-
-function onScreen(rect: DOMRect): boolean {
-  return (
-    rect.right > 0 &&
-    rect.bottom > 0 &&
-    rect.left < window.innerWidth &&
-    rect.top < window.innerHeight
-  );
-}
+const CLOSED_LAYER =
+  '[hidden], [inert], [aria-hidden="true"], [data-state="closed"]';
 
 function showsContent(element: Element, depth: number): boolean {
+  if (element.matches(CLOSED_LAYER)) return false;
   const style = window.getComputedStyle(element);
-  if (style.display === "none") return false;
-  if (style.display !== "contents") {
-    if (style.visibility === "hidden" || style.opacity === "0") return false;
-    const rect = element.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0) {
-      return onScreen(rect) || !element.matches(CLOSED_LAYER);
-    }
-  }
-  if (element.children.length === 0) return false;
-  if (depth >= COVER_SCAN_DEPTH) return true;
+  if (style.display === "none" || style.visibility === "hidden") return false;
+  if (style.display !== "contents") return true;
+  if (depth >= COVER_SCAN_DEPTH) return element.children.length > 0;
   return [...element.children].some((child) => showsContent(child, depth + 1));
 }
 

@@ -41,9 +41,10 @@ Schemas live in `packages/mobile-bridge/src/chrome.ts`.
   - Presentation (`receivePageMessage`): `chrome` and `action-sheet` are
     accepted only from the main frame (`WKFrameInfo.isMainFrame`, added as
     `isTopFrame` by the repo's react-native-webview patch) whose URL
-    classifies as `thread`: the profile's origin and prefix, an exact
+    classifies as `thread`: the profile's origin and prefix (canonicalized
+    like the target, so `/Team%20BB/` and `/Team BB/` are one prefix), an exact
     `/threads/<id>` or `/projects/<id>/threads/<id>` path, and no `%` in the
-    raw path. Home, settings and every other app route are refused, as are
+    raw path after the prefix. Home, settings and every other app route are refused, as are
     file previews in any spelling. An empty chrome snapshot from the main
     frame is always accepted, so leaving a thread clears the glass.
   - The page gates itself with the same classifier: `useNativeGlassChrome`
@@ -72,9 +73,9 @@ Schemas live in `packages/mobile-bridge/src/chrome.ts`.
   pick runs only when the revision is still kept, the slot's current target
   matches the one the user saw, and the picked row's operation is unchanged:
   same id, label, subtitle, accessible name, symbol, destructive, selected
-  and disabled state and submenu shape (for a choice, the same parent id and
-  label plus the choice id, label, accessible name, symbol, destructive,
-  selected and disabled state). Any difference discards the pick; a reorder
+  and disabled state and submenu shape (for a choice, all of those parent
+  fields plus the submenu heading, and the choice id, label, accessible name,
+  symbol, destructive, selected and disabled state). Any difference discards the pick; a reorder
   that keeps those fields still runs. A button tap also needs the same label
   and symbol. So a
   pick on Pin after the row became Unpin, or one for another thread or a
@@ -153,17 +154,20 @@ Schemas live in `packages/mobile-bridge/src/chrome.ts`.
   center must return the placeholder or a descendant. That hides the glass
   when a drawer, dialog, popover or static portal covers its spot.
 - Covers are blanket. While any direct child of `<body>` other than `#root`
-  (a portal), or any child of a plugin overlay host, shows content (rendered
-  with a size, not `display: none`, `visibility: hidden` or `opacity: 0`,
-  looking through `display: contents` wrappers, and either on screen or not
-  marked closed by `data-state="closed"`, `aria-hidden="true"` or `inert`), every glass item is hidden
-  and `<html>` gets `data-native-chrome-covered`. The placeholders then show
-  as the web header (`[data-native-chrome-covered] &:opacity-100`), so a
-  moving sheet, dialog or popover never sits under or beside a stale glass
-  button. Portals and hosts are observed for child, class, style, `hidden`,
-  `inert` and `data-state` changes. A sheet still entering from off screen
-  counts, so the glass hides before it slides in; a persistent drawer that
-  stays mounted after closing, translated off screen, does not.
+  (a portal), or any child of a plugin overlay host, is present, every glass
+  item is hidden and `<html>` gets `data-native-chrome-covered`, whatever the
+  child's size, position, opacity, transform or transition. Only removing it
+  (an empty host) or an explicit closed state restores the glass: `hidden`,
+  `inert`, `aria-hidden="true"`, `data-state="closed"`, `display: none` or
+  `visibility: hidden`. `display: contents` wrappers are looked through, so
+  the host's empty idle wrappers do not count. Those closed states are what
+  bb's persistent drawers and the right-panel shelf use while they stay
+  mounted after closing; without them the glass would never return. The
+  placeholders show as the web header (`[data-native-chrome-covered]
+  &:opacity-100`), so a sheet, dialog or popover, including one that fades or
+  slides in after a delay, never sits under or beside a live glass button.
+  Portals and hosts are observed for child, class, style, `hidden`, `inert`,
+  `aria-hidden` and `data-state` changes.
 - A button tap calls `element.click()` on the placeholder, so the web handlers
   run unchanged. The "…" placeholder is the real web menu trigger.
 
