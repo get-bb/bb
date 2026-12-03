@@ -30,13 +30,19 @@ function getHostDaemonClient(port: number) {
 export async function fetchHostStatus(
   port: number,
 ): Promise<HostDaemonStatusSnapshot | null> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 800);
   try {
     const daemon = getHostDaemonClient(port);
-    const res = await daemon.status.$get();
+    const res = await daemon.status.$get(undefined, {
+      init: { signal: controller.signal },
+    });
     if (!res.ok) return null;
     return await res.json();
   } catch {
     return null;
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
