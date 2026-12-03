@@ -1044,7 +1044,13 @@ export const push = contract("push", {
 });
 
 /** An upload of a person's waiting for its message, as it is kept. */
-export type UploadAbout = { size: number; contentType: string | null; uploadedAt: number };
+export type UploadAbout = {
+  size: number;
+  contentType: string | null;
+  /** The name it was uploaded with (`uploads.place`'s, cleaned), or null. */
+  name: string | null;
+  uploadedAt: number;
+};
 
 /**
  * What a person attaches, uploaded before the message that carries it: a place to post the
@@ -1054,7 +1060,9 @@ export type UploadAbout = { size: number; contentType: string | null; uploadedAt
 export const uploads = contract("uploads", {
   /**
    * A place to post one upload of at most `size` bytes to, good for ten minutes. With
-   * `contentType`, the upload is kept as that type whatever the post says.
+   * `contentType`, the upload is kept as that type whatever the post says; with `name` (the
+   * file's own), it is saved under that name again: cleaned of folders and control characters,
+   * and at most 200 characters.
    */
   place: op({
     scope: "app",
@@ -1064,6 +1072,7 @@ export const uploads = contract("uploads", {
     input: Type.Object({
       size: Type.Integer({ minimum: 1 }),
       contentType: Type.Optional(Type.String({ minLength: 1, maxLength: 100 })),
+      name: Type.Optional(Type.String({ minLength: 1, maxLength: 1000 })),
     }),
     output: Type.Object({ id: Type.String(), url: Type.String(), expiresAt: Type.Number() }),
     description: "A place to upload a file to before the message that carries it",

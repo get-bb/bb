@@ -253,7 +253,7 @@ describe("a picture, a file and an upload under a link", () => {
     expect(whole.status).toBe(200);
     expect(whole.headers.get("content-type")).toBe("video/mp4");
     expect(whole.headers.get("content-disposition")).toBe(
-      "inline; filename*=UTF-8''clip%20one.mp4",
+      `inline; filename="clip one.mp4"; filename*=UTF-8''clip%20one.mp4`,
     );
     expect(whole.headers.get("accept-ranges")).toBe("bytes");
     expect(new Uint8Array(await whole.arrayBuffer())).toEqual(CLIP);
@@ -287,7 +287,9 @@ describe("a picture, a file and an upload under a link", () => {
     const response = await serve(url);
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("image/png");
-    expect(response.headers.get("content-disposition")).toBe("inline; filename*=UTF-8''shot.png");
+    expect(response.headers.get("content-disposition")).toBe(
+      `inline; filename="shot.png"; filename*=UTF-8''shot.png`,
+    );
     // The file may be written again under the same name.
     expect(response.headers.get("cache-control")).toBe("private, max-age=60");
     expect((await serve(await linkFor("media", "thr1", "/tmp/none.png"))).status).toBe(404);
@@ -344,13 +346,18 @@ describe("a picture, a file and an upload under a link", () => {
   it("only ever hands over as a download what could run in the app's origin", () => {
     const page = fileResponse(bytesFile(CLIP, "text/html; charset=utf-8", "a.html"), null, 60);
     expect(page.headers.get("content-type")).toBe("application/octet-stream");
-    expect(page.headers.get("content-disposition")).toBe("attachment; filename*=UTF-8''a.html");
+    expect(page.headers.get("content-disposition")).toBe(
+      `attachment; filename="a.html"; filename*=UTF-8''a.html`,
+    );
     expect(page.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
     expect(page.headers.get("x-content-type-options")).toBe("nosniff");
     const drawing = fileResponse(bytesFile(CLIP, "image/svg+xml"), null, 60);
-    expect(drawing.headers.get("content-disposition")).toBe("attachment");
+    // With no name of its own, one is made up from what it is.
+    expect(drawing.headers.get("content-disposition")).toBe(
+      `attachment; filename="file.svg"; filename*=UTF-8''file.svg`,
+    );
     expect(
       fileResponse(bytesFile(CLIP, "image/png"), null, 60).headers.get("content-disposition"),
-    ).toBe("inline");
+    ).toBe(`inline; filename="file.png"; filename*=UTF-8''file.png`);
   });
 });

@@ -86,9 +86,13 @@ the backend and of the web app; their numbers are the ones below.
    at most 200 uploads, and 1 GB of them, that no message took yet: asked when a place is
    given and again when the upload is kept, refused in words (409). An upload no message took
    is kept seven days. What a link names is written in its path base64url, as a picture's path
-   holds a `/`, which the platform's open routes refuse escaped. What a page keeps is at most
-   256 KiB a value, and 4 MiB and 500 values a person, and is checked in the same statement
-   that writes it, as is that they are still a member.
+   holds a `/`, which the platform's open routes refuse escaped. A file is saved under the
+   name it was uploaded or sent with (`uploads.place` takes it and signs it into the place),
+   cleaned of folders and control characters and at most 200 characters, or under one made up
+   from what it is (`picture.png`, `file.pdf`), in `Content-Disposition` (`filename` and
+   `filename*`), never in a link's path. What a page keeps is at most 256 KiB a value, and
+   4 MiB and 500 values a person, and is checked in the same statement that writes it, as is
+   that they are still a member.
    Accepted limits of losing access (the read review's finding 7):
    a removal reaches Do Code from the platform's journal, a moment after it is made, and until
    then a link of the removed member's still opens; a visual, a message's picture and a sent
