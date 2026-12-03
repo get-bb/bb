@@ -13,6 +13,7 @@ import {
   defaultExperiments,
   encodeClientTurnRequestIdNumber,
   normalizeProviderNativeRoots,
+  threadScope,
 } from "@bb/domain";
 import { validatePluginProviderDeclaration } from "@get-bb/plugin-sdk/internal/host-policy";
 import type { PluginAgentConfigurationContext } from "@get-bb/plugin-sdk";
@@ -23,6 +24,7 @@ import { setPluginAgentContributions } from "../../src/services/plugins/plugin-a
 import { SkillTreeRegistry } from "../../src/services/skills/injected-skills.js";
 import type { PluginAgentToolContribution } from "../../src/services/plugins/plugin-service.js";
 import { resolveThreadRuntimeCommandConfig } from "../../src/services/threads/thread-runtime-config.js";
+import { appendThreadEvent } from "../../src/services/threads/thread-events.js";
 import {
   buildExecutionOptions,
   buildThreadStartCommand,
@@ -805,6 +807,89 @@ describe("thread runtime config", () => {
         thread: piThread,
       });
       expect(piCommand.options.promptMode).toBeUndefined();
+    });
+  });
+
+  it("preserves claude-code Plan mode across plain follow-ups until exited", async () => {
+    await withTestHarness(async (harness) => {
+      const { host } = seedHostSession(harness.deps, {
+        id: "host-claude-plan-state",
+      });
+      const { project } = seedProjectWithSource(harness.deps, {
+        hostId: host.id,
+      });
+      const environment = seedEnvironment(harness.deps, {
+        hostId: host.id,
+        projectId: project.id,
+      });
+      const thread = seedThread(harness.deps, {
+        projectId: project.id,
+        environmentId: environment.id,
+        providerId: "claude-code",
+      });
+
+      appendThreadEvent(harness.deps, {
+        threadId: thread.id,
+        environmentId: environment.id,
+        type: "thread/extensionState/updated",
+        scope: threadScope(),
+        data: {
+          providerThreadId: "claude-sess-1",
+          kind: "provider-claude-code/plan-mode",
+          payload: { active: true },
+        },
+      });
+
+      const followUp = await prepareTurnSubmitCommandPayload(harness.deps, {
+        environment,
+        execution: {
+          model: "claude-opus-5",
+          permissionMode: "auto",
+          reasoningLevel: "medium",
+          serviceTier: "default",
+          source: "client/turn/requested",
+        },
+        permissionEscalation: "ask",
+        input: [{ type: "text", text: "Continue.", mentions: [] }],
+        providerThreadId: "claude-sess-1",
+        target: { mode: "auto", expectedTurnId: null },
+        thread,
+      });
+      expect(followUp.options.promptMode).toBeUndefined();
+      expect(followUp.options.providerOptions).toMatchObject({
+        claudeCodePermissionMode: "plan",
+      });
+
+      appendThreadEvent(harness.deps, {
+        threadId: thread.id,
+        environmentId: environment.id,
+        type: "thread/extensionState/updated",
+        scope: threadScope(),
+        data: {
+          providerThreadId: "claude-sess-1",
+          kind: "provider-claude-code/plan-mode",
+          payload: { active: false },
+        },
+      });
+
+      const afterExit = await prepareTurnSubmitCommandPayload(harness.deps, {
+        environment,
+        execution: {
+          model: "claude-opus-5",
+          permissionMode: "auto",
+          reasoningLevel: "medium",
+          serviceTier: "default",
+          source: "client/turn/requested",
+        },
+        permissionEscalation: "ask",
+        input: [{ type: "text", text: "Execute.", mentions: [] }],
+        providerThreadId: "claude-sess-1",
+        target: { mode: "auto", expectedTurnId: null },
+        thread,
+      });
+      expect(afterExit.options.providerOptions).not.toHaveProperty(
+        "claudeCodePermissionMode",
+      );
     });
   });
 

@@ -36,10 +36,12 @@ import {
   STEER_UNCONFIRMED_ERROR_CODE,
   TURN_START_UNCONFIRMED_ERROR_CODE,
 } from "@bb/host-daemon-contract";
-import type {
-  ProvisioningTranscriptEntry,
-  Thread,
-  ThreadStatus,
+import {
+  isExtensionKind,
+  threadScope,
+  type ProvisioningTranscriptEntry,
+  type Thread,
+  type ThreadStatus,
 } from "@bb/domain";
 import type {
   LoggedPendingInteractionWorkSessionDeps,
@@ -60,6 +62,7 @@ import {
   type HostDaemonCommandForType,
 } from "../../internal/command-result-side-effects.js";
 import {
+  appendThreadEventInTransaction,
   appendThreadProvisioningEventInTransaction,
   requireDispatchableProviderThreadId,
 } from "./thread-events.js";
@@ -504,6 +507,30 @@ export function settleThreadPlanCancelCommandResult(
   );
   if (activeTurnId !== null && activeTurnId !== args.command.expectedTurnId) {
     return emptyCommandResultSideEffects();
+  }
+  const thread = getThread(args.deps.db, args.command.threadId);
+  if (thread !== null) {
+    const planModeKinds = Object.entries(
+      args.deps.providerRegistry.get(thread.providerId)?.info.extensionKinds ??
+        {},
+    ).flatMap(([kind, declared]) =>
+      declared.state && kind.endsWith("/plan-mode") && isExtensionKind(kind)
+        ? [kind]
+        : [],
+    );
+    for (const kind of planModeKinds) {
+      appendThreadEventInTransaction(args.deps.db, {
+        threadId: thread.id,
+        environmentId: thread.environmentId,
+        type: "thread/extensionState/updated",
+        scope: threadScope(),
+        data: {
+          providerThreadId: "",
+          kind,
+          payload: null,
+        },
+      });
+    }
   }
   return lifecycleSideEffects(
     finalizeStoppedThreadInTransaction(args.deps, {
