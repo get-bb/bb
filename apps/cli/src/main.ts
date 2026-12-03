@@ -6,8 +6,11 @@ import {
   pluginProxyCandidate,
   selectCommandGroups,
 } from "./command-groups.js";
+import { restoreProcessMsysPosixArgs } from "./msys-path-args.js";
 import { resolveBbCliVersion } from "./version.js";
 import type { CliRuntimeContext } from "./context-env.js";
+
+restoreProcessMsysPosixArgs();
 
 maybeReexecViaBbCli();
 
