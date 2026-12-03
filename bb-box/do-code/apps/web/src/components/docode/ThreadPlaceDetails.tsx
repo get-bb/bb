@@ -1,4 +1,4 @@
-// do-code: what a thread's details card says: where the thread works (the machine, the
+// do-code: what a thread's details card says: where the thread works (the computer, the
 // repository and the directory) as rows of its first section; then, in its second, the branch,
 // the thread's pull requests and what it changed, which opens the diff. All of it is what the
 // page already follows: the thread's shell, and the status of its place that the header and
@@ -10,6 +10,10 @@ import { FileDiffIcon, FolderIcon, GitBranchIcon, ServerIcon } from "~/lib/icons
 import type { ReactNode } from "react";
 
 import { parseDoCodePlace } from "../../doCodePlace";
+import { thisPage } from "../../page";
+import { useApiQuery } from "./api";
+import { threadComputerOf, type Machine } from "./MachinesModel";
+import { accessOf, usePeople } from "./people/store";
 import { useOpenPrLink } from "../../lib/openPullRequestLink";
 import { cn } from "../../lib/utils";
 import { useThreadShell } from "../../state/entities";
@@ -26,21 +30,65 @@ import { ThreadPullRequestsMiniList } from "../ThreadStatusIndicators";
 import { MiddleTruncate } from "~/components/common/MiddleTruncate";
 import { RepositoryTile } from "./RepositoryTile";
 
-/** A row that says something and does nothing: an icon, then the words. */
-function Fact(props: { icon: ReactNode; label: string; value: string; name: string }) {
+/** A row that says something and does nothing: an icon, then the words, and a line under. */
+function Fact(props: {
+  icon: ReactNode;
+  label: string;
+  value: string;
+  name: string;
+  detail?: string | null;
+}) {
+  const detail = props.detail ?? null;
   return (
     <div
-      className={cn("flex items-center", THREAD_DETAILS_PANEL_LOCKED_ROW_CLASS)}
-      aria-label={`${props.label}: ${props.value}`}
+      className={cn(
+        "flex",
+        THREAD_DETAILS_PANEL_LOCKED_ROW_CLASS,
+        // A second line: the row grows to hold it, the icon beside the first.
+        detail === null ? "items-center" : "h-auto items-start py-2 sm:h-auto [&>svg]:mt-px",
+      )}
+      aria-label={`${props.label}: ${props.value}${detail === null ? "" : `. ${detail}`}`}
       title={props.value}
       data-thread-detail={props.name}
     >
       {props.icon}
-      <span className="flex min-w-0 flex-1">
+      <span className="flex min-w-0 flex-1 flex-col">
         <MiddleTruncate value={props.value} showTitle={false} />
+        {detail === null ? null : (
+          <span className="mt-1 text-xs leading-snug text-muted-foreground" data-thread-detail-line>
+            {detail}
+          </span>
+        )}
       </span>
     </div>
   );
+}
+
+type Current = { machine: Machine | null; cwd: string | null; home: string | null };
+
+/**
+ * The computer the thread works on, as the backend tells its creator (`machines.current`):
+ * asked when the card opens and again when what the thread tracked moves. Only the creator may
+ * ask; whoever else reads the thread is never asked for it.
+ */
+function useThreadComputer(threadId: ThreadId, tracked: string | null, place: string | null) {
+  const people = usePeople();
+  const reads = accessOf(people, threadId) === "read";
+  const asks = people.ready && !reads;
+  const current = useApiQuery<Current>(
+    asks ? `thread-computer:${threadId}:${place ?? ""}` : null,
+    async () => (await thisPage().call("machines.current", { threadId })) as Current,
+    { keepAcrossKeys: true },
+  );
+  const computer = threadComputerOf({
+    reads,
+    tracked,
+    current: asks && current.error === null ? current.data?.machine : undefined,
+    me: people.me?.id ?? null,
+    members: people.members,
+  });
+  const directory = asks ? (current.data?.cwd ?? current.data?.home ?? null) : null;
+  return { computer, directory };
 }
 
 // The card is narrow: four-digit counts beside "Changes" would not fit, so a thousand or
@@ -61,8 +109,14 @@ export function ThreadPlaceRows(props: { threadId: ThreadId; density: Density })
   const place = parseDoCodePlace(thread?.worktreePath);
   const repository = thread?.doCodeRepository ?? null;
   const folded = props.density === "essential";
+  const { computer, directory } = useThreadComputer(
+    props.threadId,
+    place?.machine ?? null,
+    thread?.worktreePath ?? null,
+  );
 
-  if (place === null) {
+  if (computer === null) return null;
+  if (computer === "none") {
     return (
       <div
         className={cn(
@@ -76,12 +130,15 @@ export function ThreadPlaceRows(props: { threadId: ThreadId; density: Density })
       </div>
     );
   }
+  // A thread that tracked no folder works in the computer's home, or where it moved to.
+  const path = place === null ? directory : (place.path ?? directory);
   return (
     <>
       <Fact
         name="machine"
         label="Machine"
-        value={place.machine}
+        value={computer.name}
+        detail={folded ? null : computer.detail}
         icon={<ServerIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} aria-hidden />}
       />
       {repository !== null && !folded ? (
@@ -94,11 +151,12 @@ export function ThreadPlaceRows(props: { threadId: ThreadId; density: Density })
       ) : null}
       {/* The directory, unless it is the repository's own folder, which the row above names. */}
       {!folded &&
-      !(repository !== null && place.path?.split("/").filter(Boolean).at(-1) === repository) ? (
+      (place !== null || path !== null) &&
+      !(repository !== null && path?.split("/").filter(Boolean).at(-1) === repository) ? (
         <Fact
           name="directory"
           label="Directory"
-          value={place.path ?? "~"}
+          value={path ?? "~"}
           icon={<FolderIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} aria-hidden />}
         />
       ) : null}
@@ -116,8 +174,10 @@ export function ThreadSourceControl(props: {
   const thread = useThreadShell(threadRef);
   // As the pull-requests panel opens them: beside the thread, or with a modifier in the browser.
   const openPrLink = useOpenPrLink(threadRef);
+  // The repository's status is its creator's to ask; whoever reads the thread is refused it.
+  const reads = accessOf(usePeople(), props.threadId) === "read";
   const status = useEnvironmentQuery(
-    thread?.worktreePath ? repositoryStatusAtom(thread.worktreePath) : null,
+    thread?.worktreePath && !reads ? repositoryStatusAtom(thread.worktreePath) : null,
   ).data;
   const branch = thread?.branch ?? null;
   const pullRequests = thread?.pullRequests ?? [];

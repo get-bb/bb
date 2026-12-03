@@ -1839,7 +1839,8 @@ export default function ChatView(props: ChatViewProps) {
         worktreePath: activeThread?.worktreePath ?? null,
       })
     : null;
-  const gitStatusCwd = activeThread?.worktreePath ?? gitCwd;
+  // do-code: a thread's repository is its creator's to look at; whoever reads it is refused.
+  const gitStatusCwd = doCodeAccess === "read" ? null : (activeThread?.worktreePath ?? gitCwd);
   const gitStatusQuery = useEnvironmentQuery(
     gitStatusCwd === null ? null : repositoryStatusAtom(gitStatusCwd),
   );
