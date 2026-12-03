@@ -2819,6 +2819,8 @@ describe("public thread data routes", () => {
         name: "message_sent",
         initiator: "user",
         provider: "codex",
+        isChildThread: false,
+        messageSource: "queued_message",
       });
       const queuedMessageBeforeUpdate = getQueuedThreadMessage(
         harness.db,

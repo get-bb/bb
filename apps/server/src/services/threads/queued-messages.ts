@@ -251,6 +251,8 @@ export async function createQueuedMessageForThread(
   deps.hub.notifyThread(thread.id, ["queue-changed"]);
   if (senderThreadId === null && payload.input.length > 0) {
     countMessageSent(deps, {
+      isChildThread: thread.parentThreadId !== null,
+      messageSource: "queued_message",
       providerId: thread.providerId,
       initiator: "user",
     });

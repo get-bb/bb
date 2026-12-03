@@ -904,9 +904,12 @@ export async function createThreadFromRequest(
     name: "thread_created",
     provider: request.providerId,
     ...initiatorTelemetryProperty(deps.config.featureFlags, telemetryInitiator),
+    isChildThread: parentThread !== null,
   });
   if (initiator === "user" && request.input.length > 0) {
     countMessageSent(deps, {
+      isChildThread: parentThread !== null,
+      messageSource: "thread_create",
       providerId: request.providerId,
       initiator: telemetryInitiator,
     });
