@@ -2,11 +2,32 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { preferOutOfMemoryKill } from "../src/oom-score.js";
+import {
+  preferOutOfMemoryKill,
+  workloadOomScoreAdj,
+} from "../src/oom-score.js";
 
 function readOwnOomScoreAdj(): number {
   return Number(readFileSync("/proc/self/oom_score_adj", "utf8"));
 }
+
+describe("workloadOomScoreAdj", () => {
+  it.each([
+    [-1_000, -500],
+    [0, 500],
+    [200, 700],
+    [499, 999],
+  ])("raises a bb at %i to %i", (ownScore, expected) => {
+    expect(workloadOomScoreAdj(ownScore)).toBe(expected);
+  });
+
+  it.each([500, 700, 1_000])(
+    "keeps a bb already ranked as a workload at %i instead of stacking another raise",
+    (ownScore) => {
+      expect(workloadOomScoreAdj(ownScore)).toBe(ownScore);
+    },
+  );
+});
 
 describe.runIf(process.platform === "linux")("preferOutOfMemoryKill", () => {
   it("ranks the child ahead of its parent for the out-of-memory killer", async () => {
@@ -28,7 +49,7 @@ describe.runIf(process.platform === "linux")("preferOutOfMemoryKill", () => {
     child.stdin.write("report\n");
 
     expect(Number(String((await reported)[0]))).toBe(
-      Math.min(1_000, readOwnOomScoreAdj() + 500),
+      workloadOomScoreAdj(readOwnOomScoreAdj()),
     );
   });
 
