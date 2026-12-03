@@ -49,6 +49,15 @@ jobs:
       - name: Test telemetry Worker
         run: pnpm --filter @bb/telemetry test
 
+      - name: Create the ClickHouse retry queues
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          for queue in bb-telemetry-clickhouse-retry bb-telemetry-clickhouse-dead; do
+            pnpm --filter @bb/telemetry exec wrangler queues info "$queue" > /dev/null 2>&1 ||
+              pnpm --filter @bb/telemetry exec wrangler queues create "$queue"
+          done
+
       - name: Deploy telemetry Worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

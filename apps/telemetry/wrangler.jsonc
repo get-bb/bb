@@ -30,6 +30,24 @@
       "simple": { "limit": 30, "period": 60 },
     },
   ],
+  "queues": {
+    "producers": [
+      {
+        "binding": "CLICKHOUSE_RETRY_QUEUE",
+        "queue": "bb-telemetry-clickhouse-retry",
+      },
+    ],
+    "consumers": [
+      {
+        "queue": "bb-telemetry-clickhouse-retry",
+        "max_batch_size": 100,
+        "max_batch_timeout": 30,
+        "max_retries": 100,
+        "retry_delay": 300,
+        "dead_letter_queue": "bb-telemetry-clickhouse-dead",
+      },
+    ],
+  },
   "routes": [
     { "pattern": "getbb.app/api/telemetry/*", "zone_name": "getbb.app" },
   ],
