@@ -9,6 +9,7 @@ import { BodyTooLarge, MAX_MESSAGE_FILE_BYTES, MAX_MESSAGE_IMAGE_CHARS } from "@
 import type { BlobStore } from "@do-code/runtime";
 import { wasRemoved } from "./app/access.ts";
 import type { Platform } from "./platform.ts";
+import { cleanFileName } from "./file-names.ts";
 import type { RealmHost } from "./realm.ts";
 import { hmacKey, isUploadId, linkSecret, nothingHere, toBase64Url, uploadKey } from "./pages.ts";
 
@@ -71,17 +72,27 @@ function oneAtATime<T>(store: BlobStore, userId: string, work: () => Promise<T>)
 const encoder = new TextEncoder();
 /**
  * What a place to post to is signed as: who may post which upload, how much of it, of what type
- * (`""`: what the post says), until when.
+ * (`""`: what the post says), under what name (`""`: none), until when.
  */
-const statement = (
-  userId: string,
-  id: string,
-  size: number,
-  contentType: string,
-  expiresAt: number,
-) =>
+type SignedPlace = {
+  userId: string;
+  id: string;
+  size: number;
+  contentType: string;
+  name: string;
+  expiresAt: number;
+};
+const statement = (place: SignedPlace) =>
   encoder.encode(
-    ["do-code.upload.v2", userId, id, String(size), contentType, String(expiresAt)].join("\n"),
+    [
+      "do-code.upload.v3",
+      place.userId,
+      place.id,
+      String(place.size),
+      place.contentType,
+      place.name,
+      String(place.expiresAt),
+    ].join("\n"),
   );
 
 /** A media type as a place keeps it: `type/subtype`, lower case, nothing after it. */
@@ -97,23 +108,26 @@ export const uploadsBase = (platform: Pick<Platform, "config">): string =>
 
 /**
  * A place for this person to post one upload of at most `size` bytes to, until `expiresAt`. Its
- * `contentType` is what the upload is kept as, whatever the post says.
+ * `contentType` is what the upload is kept as, whatever the post says, and its `name` (cleaned,
+ * `cleanFileName`) what it is saved under again. The name is in the query, never the path.
  */
 export async function signUploadPlace(
   secret: string,
-  place: { userId: string; id: string; size: number; contentType: string; expiresAt: number },
+  place: Omit<SignedPlace, "name"> & { name?: string },
   base: string = UPLOADS_PREFIX,
 ): Promise<string> {
   const { userId, id, size, contentType, expiresAt } = place;
+  const name = place.name ?? "";
   const signature = await crypto.subtle.sign(
     "HMAC",
     await hmacKey(secret, "sign"),
-    statement(userId, id, size, contentType, expiresAt),
+    statement({ ...place, name }),
   );
   const query = new URLSearchParams({
     u: userId,
     n: String(size),
     t: contentType,
+    ...(name === "" ? {} : { f: name }),
     e: String(expiresAt),
     s: toBase64Url(new Uint8Array(signature)),
   });
@@ -147,6 +161,7 @@ export async function receiveUpload(
   const userId = url.searchParams.get("u") ?? "";
   const size = Number(url.searchParams.get("n") ?? "");
   const placeType = url.searchParams.get("t") ?? "";
+  const name = url.searchParams.get("f") ?? "";
   const expiresAt = Number(url.searchParams.get("e") ?? "");
   const signature = (url.searchParams.get("s") ?? "").replaceAll("-", "+").replaceAll("_", "/");
   let signed: Uint8Array<ArrayBuffer>;
@@ -161,14 +176,14 @@ export async function receiveUpload(
     secret !== "" &&
     isUploadId(id) &&
     userId !== "" &&
-    !/[\r\n]/.test(userId) &&
+    ![userId, name].some((field) => /[\r\n]/.test(field)) &&
     Number.isSafeInteger(size) &&
     Number.isSafeInteger(expiresAt) &&
     (await crypto.subtle.verify(
       "HMAC",
       await hmacKey(secret, "verify"),
       signed,
-      statement(userId, id, size, placeType, expiresAt),
+      statement({ userId, id, size, contentType: placeType, name, expiresAt }),
     ));
   if (!ours || now() >= expiresAt || (await wasRemoved(platform.db, userId))) {
     return nothingHere();
@@ -188,7 +203,14 @@ export async function receiveUpload(
   }
   under.set(userId, already + 1);
   try {
-    return await receive(request, platform, now, { userId, id, size, placeType, expiresAt });
+    return await receive(request, platform, now, {
+      userId,
+      id,
+      size,
+      placeType,
+      name,
+      expiresAt,
+    });
   } finally {
     const left = (under.get(userId) ?? 1) - 1;
     if (left === 0) under.delete(userId);
@@ -201,9 +223,16 @@ async function receive(
   request: Request,
   platform: Pick<Platform, "uploads" | "db">,
   now: () => number,
-  place: { userId: string; id: string; size: number; placeType: string; expiresAt: number },
+  place: {
+    userId: string;
+    id: string;
+    size: number;
+    placeType: string;
+    name: string;
+    expiresAt: number;
+  },
 ): Promise<Response> {
-  const { userId, id, size, placeType, expiresAt } = place;
+  const { userId, id, size, placeType, name, expiresAt } = place;
   const store = platform.uploads;
   if (request.body === null) return text(400, "Nothing was uploaded.");
   // Counted as they arrive, and written as they do, never held whole: a body sent without a
@@ -258,8 +287,11 @@ async function receive(
       if (at >= expiresAt || (await wasRemoved(platform.db, userId))) return nothingHere();
       return text(409, "Something was uploaded to this place already.");
     }
-    // The type is the one signed into the place, never what the post says.
-    await received.keep(uploadKey(userId, id), { contentType: placeType });
+    // The type and the name are the ones signed into the place, never what the post says.
+    await received.keep(uploadKey(userId, id), {
+      contentType: placeType,
+      ...(name === "" ? {} : { name }),
+    });
     return null;
   });
   if (refused !== null) {
@@ -296,9 +328,15 @@ export function implementUploads(
     if (caller.user === null) throw new OpError("forbidden", "Sign in first");
     return caller.user;
   };
-  const about = (found: { size: number; contentType?: string; uploadedAt: number }) => ({
+  const about = (found: {
+    size: number;
+    contentType?: string;
+    name?: string;
+    uploadedAt: number;
+  }) => ({
     size: found.size,
     contentType: found.contentType ?? null,
+    name: found.name ?? null,
     uploadedAt: found.uploadedAt,
   });
   /** What a person left behind: uploads whose message never went. Looked at when they add one. */
@@ -308,7 +346,7 @@ export function implementUploads(
     await Promise.all(old.map((one) => store.delete(one.key)));
   };
 
-  host.core.implement(uploadOps.place, async ({ size, contentType }, { caller }) => {
+  host.core.implement(uploadOps.place, async ({ size, contentType, name }, { caller }) => {
     const userId = person(caller);
     const secret = linkSecret(platform);
     if (secret === "") fail("invalid", "This server has no secret to sign an upload's place with.");
@@ -326,9 +364,17 @@ export function implementUploads(
     // Always signed: a place asked for with no type keeps what is posted as plain bytes.
     const type = contentType === undefined ? "application/octet-stream" : mediaTypeOf(contentType);
     if (!MEDIA_TYPE.test(type)) fail("invalid", "That is not a file's type, such as image/png.");
+    const saved = name === undefined ? undefined : cleanFileName(name);
     const url = await signUploadPlace(
       secret,
-      { userId, id, size, contentType: type, expiresAt },
+      {
+        userId,
+        id,
+        size,
+        contentType: type,
+        ...(saved === undefined ? {} : { name: saved }),
+        expiresAt,
+      },
       uploadsBase(platform),
     );
     return { id, url, expiresAt };

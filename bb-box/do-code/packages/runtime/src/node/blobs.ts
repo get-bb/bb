@@ -1,26 +1,50 @@
+import { createHash } from "node:crypto";
 import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { BlobMetadata, BlobObject, BlobStore, ReceivedBlob } from "../index.ts";
 
 const META_SUFFIX = ".meta.json";
 
-/** One path segment per key segment, encoded so no key can leave the root or collide with metadata. */
+/**
+ * The most bytes a segment is written in as itself. A file's name may be 255 bytes, and the
+ * sidecar's and a write's temporary names are longer than the object's.
+ */
+const MAX_SEGMENT_BYTES = 180;
+/** Begins a segment written as a hash of itself: `encodeURIComponent` never writes `%h`. */
+const HASHED = "%h";
+
+/**
+ * One path segment per key segment, encoded so no key can leave the root or collide with
+ * metadata. A segment too long to be a file's name (a file's own name, escaped twice) is written
+ * as a hash of itself, and its key is read back from the sidecar.
+ */
 function encodeKey(key: string): string {
   return key
     .split("/")
     .map((segment) => {
       const encoded = encodeURIComponent(segment).replaceAll(".", "%2E");
-      return encoded === "" ? "%00" : encoded;
+      if (encoded === "") return "%00";
+      if (encoded.length <= MAX_SEGMENT_BYTES) return encoded;
+      return HASHED + createHash("sha256").update(segment).digest("hex");
     })
     .join("/");
 }
 
-function decodeKey(path: string): string {
-  return path
-    .split("/")
+/** The key a path is of, or undefined where a segment of it was hashed. */
+function decodeKey(path: string): string | undefined {
+  const segments = path.split("/");
+  if (segments.some((segment) => segment.startsWith(HASHED))) return undefined;
+  return segments
     .map((segment) => (segment === "%00" ? "" : decodeURIComponent(segment)))
     .join("/");
 }
+
+/** What a key keeps beside its bytes, in its sidecar: the key itself too. */
+const writeMeta = (path: string, key: string, metadata: BlobMetadata | undefined) =>
+  writeFile(
+    path + META_SUFFIX,
+    JSON.stringify({ key, contentType: metadata?.contentType, name: metadata?.name }),
+  );
 
 /** `BlobStore` over a local directory. Metadata lives in a sidecar file next to each object. */
 export class FileBlobStore implements BlobStore {
@@ -37,7 +61,7 @@ export class FileBlobStore implements BlobStore {
     const temporary = `${path}.${process.pid}.${Date.now()}.tmp`;
     await writeFile(temporary, data);
     await rename(temporary, path);
-    await writeFile(path + META_SUFFIX, JSON.stringify({ contentType: metadata?.contentType }));
+    await writeMeta(path, key, metadata);
   }
 
   async receive(body: ReadableStream<Uint8Array>): Promise<ReceivedBlob> {
@@ -64,7 +88,7 @@ export class FileBlobStore implements BlobStore {
         const path = this.path(key);
         await mkdir(dirname(path), { recursive: true });
         await rename(temporary, path);
-        await writeFile(path + META_SUFFIX, JSON.stringify({ contentType: metadata?.contentType }));
+        await writeMeta(path, key, metadata);
       },
       drop: () => rm(temporary, { force: true }),
     };
@@ -75,13 +99,19 @@ export class FileBlobStore implements BlobStore {
     try {
       const info = await stat(path);
       if (!info.isFile()) return undefined;
-      let contentType: string | undefined;
+      let meta: { contentType?: unknown; name?: unknown } = {};
       try {
-        contentType = JSON.parse(await readFile(path + META_SUFFIX, "utf8")).contentType;
+        meta = JSON.parse(await readFile(path + META_SUFFIX, "utf8"));
       } catch {
         // An object without metadata is still an object.
       }
-      return { key, size: info.size, contentType, uploadedAt: info.mtimeMs };
+      return {
+        key,
+        size: info.size,
+        ...(typeof meta.contentType === "string" ? { contentType: meta.contentType } : {}),
+        ...(typeof meta.name === "string" ? { name: meta.name } : {}),
+        uploadedAt: info.mtimeMs,
+      };
     } catch {
       return undefined;
     }
@@ -121,6 +151,16 @@ export class FileBlobStore implements BlobStore {
     await rm(path + META_SUFFIX, { force: true });
   }
 
+  /** The key an object's sidecar says it is under. */
+  private async keyIn(path: string): Promise<string | undefined> {
+    try {
+      const { key } = JSON.parse(await readFile(path + META_SUFFIX, "utf8")) as { key?: unknown };
+      return typeof key === "string" ? key : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
   async list(prefix: string): Promise<BlobObject[]> {
     const objects: BlobObject[] = [];
     let names: string[];
@@ -131,8 +171,9 @@ export class FileBlobStore implements BlobStore {
     }
     for (const name of names) {
       if (name.endsWith(META_SUFFIX) || name.endsWith(".tmp")) continue;
-      const key = decodeKey(name.split("\\").join("/"));
-      if (!key.startsWith(prefix)) continue;
+      const path = name.split("\\").join("/");
+      const key = decodeKey(path) ?? (await this.keyIn(join(this.root, path)));
+      if (key === undefined || !key.startsWith(prefix)) continue;
       const object = await this.head(key);
       if (object !== undefined) objects.push(object);
     }

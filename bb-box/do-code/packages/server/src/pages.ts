@@ -41,6 +41,7 @@ export {
   UPLOAD_LINK_THREAD,
   uploadKey,
 } from "@do-code/protocol";
+import { contentDisposition, nameToSave } from "./file-names.ts";
 
 /**
  * Where a page under its link is served: `/api/v1/pages/<kind>/<thread>/<id>?u=&e=&s=`. The id is
@@ -290,10 +291,13 @@ export function fileResponse(
 ): Response {
   const mimeType = file.mimeType.toLowerCase().split(";")[0]!.trim();
   const inline = !download && SHOWN_IN_PLACE.test(mimeType);
-  const name = file.name === undefined ? "" : `; filename*=UTF-8''${encodeURIComponent(file.name)}`;
   const headers: Record<string, string> = {
     "content-type": inline ? mimeType : "application/octet-stream",
-    "content-disposition": `${inline ? "inline" : "attachment"}${name}`,
+    // Saved under its own name, or one made up from what it is: never its id.
+    "content-disposition": contentDisposition(
+      inline ? "inline" : "attachment",
+      nameToSave(file.name, "file", mimeType),
+    ),
     "content-security-policy": "default-src 'none'; sandbox",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
@@ -509,11 +513,17 @@ export async function servePage(
   if (named.kind === "image") {
     const image = await reads.image(named).catch(() => undefined);
     if (image === undefined) return gone();
+    // A message's picture has no name of its own: the second of a message is `picture-2.png`.
+    const index = imageOfAttachmentId(named.id)?.index ?? 0;
+    const stem = index === 0 ? "picture" : `picture-${index + 1}`;
     return new Response(image.size === 0 ? null : fileBody(image, 0, image.size - 1), {
       headers: {
         "content-type": image.mimeType,
         "content-length": String(image.size),
-        "content-disposition": named.download ? "attachment" : "inline",
+        "content-disposition": contentDisposition(
+          named.download ? "attachment" : "inline",
+          nameToSave(image.name, stem, image.mimeType),
+        ),
         "x-content-type-options": "nosniff",
         "referrer-policy": "no-referrer",
         // A message's picture never changes.
@@ -611,6 +621,8 @@ export function deploymentPageReads(deps: PagesDeps): PageReads {
             ((await platform.uploads.getRange(key, start, end - start + 1)) ??
               new Uint8Array()) as Uint8Array<ArrayBuffer>,
           mimeType: stored.contentType ?? "application/octet-stream",
+          // The name it was uploaded with, which its place was signed for.
+          ...(stored.name === undefined ? {} : { name: stored.name }),
         };
       }
       if ((await readerOf(link)) === undefined) return undefined;
