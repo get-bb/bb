@@ -1,6 +1,8 @@
 import {
   MOBILE_BRIDGE_VERSION,
   buildBridgeInjectionScript,
+  type ActionSheet,
+  type ChromeSnapshot,
   type NativeShellHandshake,
 } from "@bb/mobile-bridge";
 import Constants from "expo-constants";
@@ -63,6 +65,10 @@ import { Button, EmptyStatePanel, Spinner, Text, toast } from "@/ui";
 import { describeError } from "@/lib/describe-error";
 import { Linking } from "react-native";
 import { useShellBridge } from "./useShellBridge";
+import {
+  NATIVE_GLASS_CHROME_SUPPORTED,
+  NativeChromeOverlay,
+} from "./NativeChromeOverlay";
 import { getActiveProfileConnector } from "@/app-shell/connector";
 import {
   SHELL_NATIVE_DOWNLOADS_SUPPORTED,
@@ -76,6 +82,18 @@ const ANDROID_VERSION_CODE = Number(nativeBuildVersion);
 const IDLE_SESSION = { status: "idle" } as const;
 
 const adoptionFetch = createMobileFetch((input, init) => fetch(input, init));
+
+interface NativeOverlayState {
+  page: string | null;
+  chrome: ChromeSnapshot | null;
+  actionSheet: ActionSheet | null;
+}
+
+const EMPTY_OVERLAY: NativeOverlayState = {
+  page: null,
+  chrome: null,
+  actionSheet: null,
+};
 
 export function ProfileWebViewScreen() {
   const { tokens } = useTheme();
@@ -102,6 +120,7 @@ export function ProfileWebViewScreen() {
   const [load, setLoad] = useState<ShellLoadPhase>({ kind: "loading" });
   const [reloadKey, setReloadKey] = useState(0);
   const [openPath, setOpenPath] = useState<string | null>(null);
+  const [overlay, setOverlay] = useState<NativeOverlayState>(EMPTY_OVERLAY);
   const [visited, setVisited] = useState<{
     scope: string;
     path: string;
@@ -109,6 +128,10 @@ export function ProfileWebViewScreen() {
 
   const loadScope =
     profile === null ? null : `${profile.id}#${profile.serverUrl}`;
+  const pageKey = `${loadScope}#${reloadKey}`;
+  const { chrome, actionSheet } =
+    overlay.page === pageKey ? overlay : EMPTY_OVERLAY;
+  const clearOverlay = () => setOverlay(EMPTY_OVERLAY);
 
   useEffect(() => {
     canGoBack.current = false;
@@ -191,6 +214,25 @@ export function ProfileWebViewScreen() {
       await getDeviceAuthRegistry().forProfile({ ...profile, access });
       await updateProfile(profile.id, { access });
       return true;
+    },
+    onChrome: (snapshot) => {
+      setOverlay((previous) => {
+        const current = previous.page === pageKey ? previous : EMPTY_OVERLAY;
+        if (
+          current.chrome !== null &&
+          current.chrome.revision > snapshot.revision
+        ) {
+          return previous;
+        }
+        return { ...current, page: pageKey, chrome: snapshot };
+      });
+    },
+    onActionSheet: (sheet) => {
+      setOverlay((previous) => ({
+        ...(previous.page === pageKey ? previous : EMPTY_OVERLAY),
+        page: pageKey,
+        actionSheet: sheet,
+      }));
     },
     onSwitchServer: (id) => {
       if (!canSwitchToProfile(profiles, activeProfile?.id ?? null, id)) return;
@@ -325,6 +367,7 @@ export function ProfileWebViewScreen() {
         "open-external",
         "safe-area",
         "open-native",
+        ...(NATIVE_GLASS_CHROME_SUPPORTED ? (["glass-chrome"] as const) : []),
       ],
       ...(profile.mode === "direct"
         ? { deviceAccess: profile.access === null ? "adopt" : "sign-in" }
@@ -507,6 +550,7 @@ export function ProfileWebViewScreen() {
         }
         onLoadStart={() => {
           pageNavigates.current = false;
+          clearOverlay();
         }}
         onNavigationStateChange={(state) => {
           canGoBack.current = state.canGoBack;
@@ -529,8 +573,27 @@ export function ProfileWebViewScreen() {
           if (statusCode >= 400)
             setLoad({ kind: "http-error", status: statusCode });
         }}
-        onContentProcessDidTerminate={retry}
+        onContentProcessDidTerminate={() => {
+          clearOverlay();
+          retry();
+        }}
         onRenderProcessGone={retry}
+      />
+      <NativeChromeOverlay
+        snapshot={chrome}
+        actionSheet={actionSheet}
+        onActivate={(revision, itemId, entryId) =>
+          bridge.send({
+            type: "chrome-activate",
+            revision,
+            itemId,
+            ...(entryId === undefined ? {} : { entryId }),
+          })
+        }
+        onActionSheetResult={(id, entryId) => {
+          setOverlay((previous) => ({ ...previous, actionSheet: null }));
+          bridge.send({ type: "action-sheet-result", id, entryId });
+        }}
       />
       {screen.serverErrorStatus !== null ? (
         <View

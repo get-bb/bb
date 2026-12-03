@@ -1,0 +1,173 @@
+import { describe, expect, it } from "vitest";
+import {
+  parseNativeShellHandshake,
+  parsePageToShellMessage,
+  parseShellToPageEvent,
+  type ChromeSnapshot,
+} from "../src/index.js";
+
+const snapshot: ChromeSnapshot = {
+  revision: 3,
+  colorScheme: "dark",
+  items: [
+    {
+      id: "sidebar-toggle",
+      label: "Toggle sidebar",
+      symbol: "sidebar.left",
+      frame: { x: 12, y: 59, width: 36, height: 36 },
+      hidden: false,
+    },
+    {
+      id: "thread-menu",
+      label: "Thread actions",
+      symbol: "ellipsis",
+      frame: { x: 300, y: 59, width: 36, height: 36 },
+      hidden: false,
+      menu: [
+        {
+          entries: [
+            { id: "thread-menu/s0e0", label: "Pin", symbol: "pin" },
+            {
+              id: "thread-menu/s0e1",
+              label: "Model",
+              children: [
+                { id: "thread-menu/s0e1c0", label: "Fast", selected: true },
+              ],
+            },
+          ],
+        },
+        {
+          entries: [
+            {
+              id: "thread-menu/s1e0",
+              label: "Delete",
+              symbol: "trash",
+              destructive: true,
+            },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+function parse(value: unknown) {
+  return parsePageToShellMessage(JSON.stringify(value));
+}
+
+describe("glass chrome messages", () => {
+  it("accepts a chrome snapshot with buttons, a sectioned menu and a submenu", () => {
+    const parsed = parse({ type: "chrome", snapshot });
+    expect(parsed).toEqual({
+      ok: true,
+      message: { type: "chrome", snapshot },
+    });
+  });
+
+  it("rejects a symbol that is not an SF Symbol name so the shell never draws a broken image", () => {
+    const [first] = snapshot.items;
+    const parsed = parse({
+      type: "chrome",
+      snapshot: {
+        ...snapshot,
+        items: [{ ...first, symbol: "<svg>" }],
+      },
+    });
+    expect(parsed.ok).toBe(false);
+  });
+
+  it("rejects ids outside the wire alphabet; pages send positional ids, never user text", () => {
+    const [first] = snapshot.items;
+    const parsed = parse({
+      type: "chrome",
+      snapshot: { ...snapshot, items: [{ ...first, id: "Opus 4.5" }] },
+    });
+    expect(parsed.ok).toBe(false);
+  });
+
+  it("rejects a submenu nested inside a submenu", () => {
+    const parsed = parse({
+      type: "chrome",
+      snapshot: {
+        ...snapshot,
+        items: [
+          {
+            ...snapshot.items[0],
+            menu: [
+              {
+                entries: [
+                  {
+                    id: "a",
+                    label: "A",
+                    children: [
+                      {
+                        id: "b",
+                        label: "B",
+                        children: [{ id: "c", label: "C" }],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    expect(parsed.ok).toBe(false);
+  });
+
+  it("accepts an action sheet and requires at least one entry", () => {
+    const sheet = {
+      id: "sheet-0",
+      title: "Archive thread?",
+      entries: [{ id: "archive", label: "Archive", destructive: true }],
+    };
+    expect(parse({ type: "action-sheet", sheet }).ok).toBe(true);
+    expect(
+      parse({ type: "action-sheet", sheet: { ...sheet, entries: [] } }).ok,
+    ).toBe(false);
+  });
+});
+
+describe("glass chrome events", () => {
+  it("parses a tap, a menu pick and an action sheet result", () => {
+    expect(
+      parseShellToPageEvent({
+        type: "chrome-activate",
+        revision: 3,
+        itemId: "sidebar-toggle",
+      }),
+    ).not.toBeNull();
+    expect(
+      parseShellToPageEvent({
+        type: "chrome-activate",
+        revision: 3,
+        itemId: "thread-menu",
+        entryId: "thread-menu/s0e0",
+      }),
+    ).not.toBeNull();
+    expect(
+      parseShellToPageEvent({
+        type: "action-sheet-result",
+        id: "sheet-0",
+        entryId: null,
+      }),
+    ).not.toBeNull();
+  });
+});
+
+describe("glass chrome capability", () => {
+  it("is a capability older pages drop and newer pages read", () => {
+    const parsed = parseNativeShellHandshake({
+      bridgeVersion: 7,
+      appVersion: "0.52.0",
+      platform: "ios",
+      profileMode: "direct",
+      secureContext: false,
+      safeArea: { top: 62, right: 0, bottom: 34, left: 0 },
+      capabilities: ["haptic", "glass-chrome"],
+    });
+    expect(parsed?.capabilities).toEqual(["haptic", "glass-chrome"]);
+  });
+});
