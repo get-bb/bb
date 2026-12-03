@@ -22,6 +22,7 @@ import type { ExtraSurfaceAction } from "../RightPanelTabs";
 import { getDoCodeJson } from "./doCodeAsk";
 import { thisPage } from "../../page";
 import { closedTabsOf } from "./DoCodePanels.logic";
+import { usePeopleReads } from "../docode/people/hooks";
 
 export interface DoCodeThreadPanel {
   readonly id: string;
@@ -292,9 +293,13 @@ export function DoCodePanelFrame(props: { threadRef: ScopedThreadRef; panelId: s
   );
 }
 
-/** One panel's page with what a person can do with it: close it. */
+/**
+ * One panel's page with what a person can do with it: close it, for everyone, if the thread is
+ * theirs to change. A reader may still close its tab for themselves, in the tab bar.
+ */
 function AgentPanelFrame(props: { threadRef: ScopedThreadRef; panelId: string }) {
   const { threadId } = props.threadRef;
+  const reads = usePeopleReads(threadId);
   const panels = useSyncExternalStore(subscribe, () => listed.get(threadId))?.panels;
   const panel = panels?.find((one) => one.id === props.panelId);
   const [problem, setProblem] = useState<string | null>(null);
@@ -333,15 +338,17 @@ function AgentPanelFrame(props: { threadRef: ScopedThreadRef; panelId: string })
         <span className="min-w-0 flex-1 truncate text-muted-foreground">
           {problem ?? panel.title}
         </span>
-        <button
-          type="button"
-          className={BUTTON}
-          title="Close this panel for everyone in the thread"
-          onClick={() => void close()}
-        >
-          <XIcon className="size-3.5" />
-          Close
-        </button>
+        {reads ? null : (
+          <button
+            type="button"
+            className={BUTTON}
+            title="Close this panel for everyone in the thread"
+            onClick={() => void close()}
+          >
+            <XIcon className="size-3.5" />
+            Close
+          </button>
+        )}
       </div>
       {shown === null ? (
         <div className="flex min-h-0 flex-1 items-center justify-center p-8 text-center text-sm text-muted-foreground">

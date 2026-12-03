@@ -4,6 +4,7 @@
 // that asked). A request for secrets is answered from its card in the timeline and is not here.
 // Answers are the request's own operations (`@do-code/client/requests`' `planAnswer`). See
 // DESIGN.md, "Translating a thread".
+import { offeredRequest } from "./offeredRequest"; // do-code
 import {
   credentialChoices,
   decisionsOf,
@@ -153,7 +154,7 @@ export function pendingRequestsOf(state: Pick<ThreadState, "requests">): Pending
   const userInputs: PendingUserInput[] = [];
   const ordered = requests
     .filter((request) => !isSecretRequest(request))
-    .map(raisedRequest)
+    .map((request) => offeredRequest(raisedRequest(request)))
     .toSorted((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
   for (const request of ordered) {
     const pending = pendingOf(request);

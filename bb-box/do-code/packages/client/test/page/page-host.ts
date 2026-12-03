@@ -14,6 +14,8 @@ export function pageHost() {
   type LinkState = "connecting" | "live" | "reconnecting" | "signed-out";
   const linkListeners = new Set<(state: LinkState) => void>();
   let link: LinkState = "live";
+  const backendListeners = new Set<(state: "running" | "stopped") => void>();
+  let backendState: "running" | "stopped" = "running";
   const summary = summaryOf({ private: true });
   const said: ChatMessage = {
     id: "m1",
@@ -43,6 +45,11 @@ export function pageHost() {
       topics.set(`${topic}:${key}`, handlers);
       return () => void topics.delete(`${topic}:${key}`);
     },
+    onBackend(listener) {
+      backendListeners.add(listener);
+      listener(backendState);
+      return () => void backendListeners.delete(listener);
+    },
     onState(listener) {
       linkListeners.add(listener);
       listener(link);
@@ -56,6 +63,12 @@ export function pageHost() {
     sentOf: (op: string) => sent.filter((call) => call.op === op),
     topic: (topic: "member" | "thread", key = THREAD) => topics.get(`${topic}:${key}`),
     away: (now: boolean) => void (away = now),
+    /** The platform's word on the backend (app-kit's `onBackend`): it stopped, or runs again. */
+    backend: (state: "running" | "stopped") => {
+      backendState = state;
+      away = state === "stopped";
+      for (const listener of [...backendListeners]) listener(state);
+    },
     /** The frame's link to the platform (app-kit's event connection) is now `state`. */
     link: (state: LinkState) => {
       link = state;

@@ -13,7 +13,8 @@
     "@do-code/plugin": "workspace:*",
     "@do-code/protocol": "workspace:*",
     "@do-code/sandbox": "workspace:*",
-    "@do-code/server": "workspace:*"
+    "@do-code/server": "workspace:*",
+    "@do-code/shared": "workspace:*"
   },
   "devDependencies": {
     "@earendil-works/pi-ai": "catalog:backend",

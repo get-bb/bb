@@ -125,7 +125,8 @@ async function database(): Promise<AppDatabase> {
 }
 
 const PEOPLE = ["sawyer", "maya", "jon", "priya"];
-const PARTS: (ThreadPart | null)[] = [null, "owner", "collaborator", "watcher"];
+// "collaborator" is no part any more: a row left over from when people were invited.
+const PARTS: (ThreadPart | "collaborator" | null)[] = [null, "owner", "collaborator", "watcher"];
 
 describe("the chain of a thread, in one query", () => {
   it("decides access and readers as reading it a thread at a time did", async () => {

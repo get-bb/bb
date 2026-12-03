@@ -43,3 +43,23 @@ export function inFrame(): boolean {
 export function setFrameForTests(next: Session): void {
   session = next;
 }
+
+/** How long a frame made to save a file is kept: its answer has begun the download by then. */
+export const SAVE_FRAME_KEPT_MS = 60_000;
+
+/**
+ * Saves the file a link answers as a download (`Content-Disposition: attachment`), in the
+ * frame. Not by a `blob:` address of its bytes: Firefox and WebKit load that as a frame, which
+ * the shell refuses (it allows frames of its own server only). And not by following the link in
+ * Do Code's own frame: WebKit does not take `download` from a page whose origin is not the
+ * link's, so it begins to load the link in place of Do Code, cutting what the page was loading,
+ * until the answer turns out to be a download. A hidden frame of its own loads it instead.
+ */
+export function saveByLink(url: string): void {
+  const saver = document.createElement("iframe");
+  saver.hidden = true;
+  saver.setAttribute("aria-hidden", "true");
+  saver.src = url;
+  document.body.append(saver);
+  setTimeout(() => saver.remove(), SAVE_FRAME_KEPT_MS);
+}

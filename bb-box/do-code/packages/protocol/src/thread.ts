@@ -19,10 +19,9 @@ export type ThreadKind = "chat" | "sub" | "schedule";
 /** A thread as a list shows it. The last two fields are the signed-in person's own. */
 /**
  * What a person is in a thread, beyond a member who may read it: its creator, or someone who
- * watches it. Nobody is a `collaborator` any more (nobody is invited to a thread); it goes with
- * the page's commit that stops naming it.
+ * watches it.
  */
-export type ThreadPart = "owner" | "collaborator" | "watcher";
+export type ThreadPart = "owner" | "watcher";
 
 /**
  * What one person keeps about one thread: what they are in it, and where it sits in their own
@@ -104,11 +103,6 @@ export type ThreadSummary = {
    * person: an event told to everyone, a call the host made.
    */
   viewer?: ThreadViewer;
-  /**
-   * Its creator, who alone writes in it. Says nothing the thread's owner does not; it goes with
-   * the page's commit that stops reading it.
-   */
-  answering: string | null;
   /** The thread that started this one. */
   parentId: string | null;
   /** The place it mainly works in, by name. Null until it has settled on one. */
@@ -221,8 +215,6 @@ export type ThreadInfo = {
   kind: ThreadKind;
   private: boolean;
   createdBy: string | null;
-  /** Its creator: see `ThreadSummary.answering`. Goes with the page's commit. */
-  answering: string | null;
   parentId: string | null;
   model: string;
   thinking: ThinkingLevel;
@@ -267,23 +259,12 @@ export type ThreadEvent =
   | { type: "closed"; reason: "access" };
 
 /**
- * How long the page lets a busy thread be quiet before it says the backend is away. The backend
- * no longer sends `alive`: the platform tells a page when its backend stopped and when it is
- * running again. This and `alive` below go with the page's quiet timer, in the page's commit on
- * round 3's platform; nothing of the backend's uses them.
- */
-export const THREAD_AWAY_MS = 3_750;
-
-/**
  * What a thread's `thread` topic carries (bb box): its events, and `reread` where an event was
  * too large to publish, could not be, or a new view of the thread began. A page that hears
- * `reread` reads `threads.state` again. `alive` is sent no more (see `THREAD_AWAY_MS`); a page
- * never places it (`placeThreadItem` skips it).
+ * `reread` reads `threads.state` again. Whether the backend is running is the platform's word to
+ * the page, not the topic's.
  */
-export type ThreadTopicEvent =
-  | Exclude<ThreadEvent, { type: "closed" }>
-  | { type: "reread" }
-  | { type: "alive" };
+export type ThreadTopicEvent = Exclude<ThreadEvent, { type: "closed" }> | { type: "reread" };
 
 /**
  * Where an item of a thread's `thread` topic stands, numbered by the backend, not by the
@@ -318,8 +299,6 @@ export function placeThreadItem(
   held: ThreadMark,
   item: ThreadTopicItem,
 ): "skip" | "apply" | "reread" {
-  // Not an item of the thread's: it neither reads again nor opens a gap.
-  if (item.type === "alive") return "skip";
   if (item.at.generation !== held.generation) return "reread";
   if (item.at.seq <= held.seq) return "skip";
   if (item.at.seq !== held.seq + 1 || item.type === "reread") return "reread";

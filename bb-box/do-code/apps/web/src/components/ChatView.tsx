@@ -1,7 +1,8 @@
 import { readWhereHint } from "../doCodeWhere"; // do-code
 import { serves } from "~/served";
+import { inFrame, saveByLink } from "~/frame"; // do-code
 import { WhereHintChin } from "./docode/WhereHintControl"; // do-code
-import { peoplePlaceName, usePeopleMayStop, usePeopleThreadAccess } from "./docode/people/hooks"; // do-code
+import { peoplePlaceName, usePeopleThreadAccess } from "./docode/people/hooks"; // do-code
 import { ThreadReadOnlyBar } from "./docode/people/ReadOnlyBar"; // do-code
 import { sayDraftPlace, sayPlaceOfSource } from "./docode/people/store"; // do-code
 import { useDoCodePreviews } from "./preview/DoCodePreview";
@@ -643,10 +644,9 @@ function makeThreadErrorSetter(input: {
 /** Why the model picker should disable a model, or null when it can be chosen. */
 export default function ChatView(props: ChatViewProps) {
   const { threadId, routeKind, onDiffPanelOpen, forceExpandedMobileComposer = false } = props;
-  // do-code: a teammate who was not invited reads; nothing that writes is offered to them.
+  // do-code: only a thread's creator writes in it; every other member reads, and nothing that
+  // writes is offered to them.
   const doCodeAccess = usePeopleThreadAccess(routeKind === "server" ? threadId : null);
-  // do-code: but the owner may stop a run in any thread they can see.
-  const doCodeMayStop = usePeopleMayStop(routeKind === "server" ? threadId : null);
   const canOperateThread =
     useEnvironmentScope(AuthOrchestrationOperateScope) && doCodeAccess !== "read";
   // do-code: nor a terminal on the thread's machine, to type in or to read.
@@ -1075,7 +1075,9 @@ export default function ChatView(props: ChatViewProps) {
   const terminalActions = useThreadTerminalActions(activeThreadRef);
   const activeThreadKey = activeThreadRef ? scopedThreadKey(activeThreadRef) : null;
   // do-code: a thread with a machine has panels; one that tracked a preview has a preview tab.
-  const doCodePanels = (activeThread?.worktreePath ?? null) !== null;
+  // Its creator's alone: the machine is theirs, and its terminal, files and repository are
+  // refused to anyone who only reads the thread.
+  const doCodePanels = (activeThread?.worktreePath ?? null) !== null && doCodeAccess !== "read";
   // do-code: the thread's stream says what is beside it as marks that move when it changes;
   // the previews and the panels are asked for when a mark moves, and never by the clock. A
   // thread that says it tracks no preview is not asked for any.
@@ -1605,6 +1607,11 @@ export default function ChatView(props: ChatViewProps) {
         httpBaseUrl: connection.httpBaseUrl,
         createAssetUrl: createAttachmentAssetUrl,
       });
+      // do-code: in bb box's frame, by a hidden frame of its own (see `saveByLink`).
+      if (inFrame()) {
+        saveByLink(url);
+        return;
+      }
       const anchor = document.createElement("a");
       anchor.href = url;
       anchor.download = attachment.name;
@@ -2023,11 +2030,6 @@ export default function ChatView(props: ChatViewProps) {
     }
   };
   const onInterruptStable = useStableCallback(onInterrupt);
-  // do-code: Stop for the owner who reads a thread they may not write in.
-  const canStopAsOwner =
-    doCodeAccess === "read" &&
-    doCodeMayStop &&
-    deriveCanInterruptRunningThread(activeThread !== undefined, activeRuntime);
   useEffect(() => subscribeSnapShotComposerFocus(focusComposerStable), [focusComposerStable]);
   const scheduleComposerFocus = () => {
     window.requestAnimationFrame(() => {
@@ -5011,7 +5013,7 @@ export default function ChatView(props: ChatViewProps) {
     />
   ) : null;
   const panelToggleControlProps = {
-    terminalAvailable: activeProject !== null && doCodePanels && doCodeAccess !== "read",
+    terminalAvailable: activeProject !== null && doCodePanels,
     terminalOpen: terminalUiState.terminalOpen,
     terminalShortcutLabel: shortcutLabelForCommand(keybindings, "terminal.toggle"),
     threadPanelOpen,
@@ -5364,10 +5366,7 @@ export default function ChatView(props: ChatViewProps) {
                           ) : null}
                           {/* do-code: in place of the composer for someone who reads. */}
                           {doCodeAccess === "read" && !showProviderSubagentBar ? (
-                            <ThreadReadOnlyBar
-                              threadId={threadId}
-                              onStop={canStopAsOwner ? onInterruptStable : undefined}
-                            />
+                            <ThreadReadOnlyBar threadId={threadId} />
                           ) : null}
                           {!composerMounted ? null : (
                             <ChatComposer

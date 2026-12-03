@@ -11,6 +11,7 @@ import { Check, Code2, Copy, Eye, Table2 } from "~/lib/iconNodes";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
 import { useAssetUrlRefresh } from "~/assets/assetUrls";
+import { inFrame, saveByLink } from "~/frame";
 import ChatMarkdown from "~/components/ChatMarkdown";
 import { MorphIcon } from "~/components/MorphIcon";
 import { toastManager } from "~/toasts";
@@ -166,9 +167,18 @@ export function AttachmentFilePreview(props: {
     setSaving(true);
     void settlePromise(async () => {
       let file = props.file;
-      if (!file) {
+      // do-code: in bb box's frame, a file not sent yet is saved by its link too (an upload's link
+      // to save); its bytes, as a `blob:` address, Firefox and WebKit load as a frame the shell
+      // refuses.
+      if (!file || inFrame()) {
         const target = await prepareDownload();
         if (!target) throw new Error("Reconnect to the environment and try again.");
+        // do-code: in bb box's frame, the link is answered as a download and saved by it, as
+        // the message's own Download is.
+        if (inFrame()) {
+          saveByLink(target);
+          return;
+        }
         const response = await fetch(target);
         if (!response.ok) throw new Error("The file could not be loaded. Try again.");
         file = await response.blob();
@@ -301,7 +311,8 @@ export function AttachmentFilePreview(props: {
             <MorphIcon className="size-3.5" icon={isCopied ? Check : Copy} />
           </FileSurfaceAction>
         ) : null}
-        {url ? (
+        {/* do-code: in bb box's frame, by a link to save: a sent file's, or an upload's. */}
+        {url && !(inFrame() && downloadResource === null) ? (
           <FileSurfaceAction
             label={saving ? "Preparing file…" : "Save file"}
             disabled={saving}

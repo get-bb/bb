@@ -1,7 +1,7 @@
 /**
- * do-code: who sees a new thread, at the right of the new thread's header: everyone here
- * (shared, as every thread starts), or only its person and whom they invite (private). Chosen
- * for this draft's thread alone.
+ * do-code: who sees a new thread, at the right of the new thread's header: everyone here, who
+ * read it (shared, as every thread starts), or only its person (private). Chosen for this
+ * draft's thread alone; only its person ever writes in it.
  */
 import { LockIcon, UsersIcon } from "~/lib/icons";
 import {
@@ -12,6 +12,7 @@ import {
 } from "~/components/chat/ComposerControl";
 import { ChoiceMenu } from "../../common/ChoiceMenu";
 import { privateOfDraft, setDraftPrivate, usePeople } from "./store";
+import { SHARE_CHOICES } from "./ThreadPeople";
 
 /** `size` is the size of the composer row's other controls, which this one is drawn as. */
 export function WhoSeesIt({
@@ -50,10 +51,11 @@ export function WhoSeesIt({
           value: hidden ? "private" : "shared",
           hasCloseOnSelect: false,
           onChange: (value: string) => setDraftPrivate(draftThreadId, value === "private"),
-          options: [
-            { value: "shared", label: "Everyone here" },
-            { value: "private", label: "Private" },
-          ],
+          options: SHARE_CHOICES.map((choice) => ({
+            value: choice.which,
+            label: choice.label,
+            description: choice.says,
+          })),
         },
       ]}
     />

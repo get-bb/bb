@@ -39,6 +39,7 @@ import { nodeBuiltinPlugins } from "@do-code/builtin-plugins/node";
 import { OpError } from "@do-code/plugin";
 import type { Member } from "@do-code/server";
 import { createNodeDeployment } from "@do-code/server/node";
+import { injectHtmlRenderBootstrap } from "@do-code/shared/htmlRender";
 import { servedNames } from "./api.ts";
 import { machinesApi } from "../../machines/src/api.ts";
 import { machinesAppPlugin } from "./machines.ts";
@@ -152,6 +153,10 @@ const deployment = createNodeDeployment({
   },
   plugins,
   daemon,
+  // A visual or a panel is served with Do Code's own few lines in it, as Do Code's server served
+  // them: the page's theme, its links opened by the app, and its height posted to the frame
+  // that shows it, which fits it (the frame cannot measure a page of another origin).
+  decoratePage: injectHtmlRenderBootstrap,
   live: {
     // One item at a time, numbered by the backend (`ThreadMark`): one whose answer is late is
     // followed by a `reread`.

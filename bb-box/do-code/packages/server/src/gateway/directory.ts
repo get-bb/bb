@@ -28,7 +28,6 @@ export type ThreadRow = {
   status: string;
   private: number;
   created_by: string | null;
-  answering: string | null;
   parent_id: string | null;
   place: string | null;
   model: string;
@@ -89,7 +88,7 @@ export const viewerOf = (row: ViewerRow): ThreadViewer =>
       };
 
 export const THREAD_COLUMNS = `t.id, t.kind, t.title, t.status, t.private, t.created_by,
-  t.answering, t.parent_id, t.place, t.model, t.thinking, t.created_at, t.updated_at, t.archived_at, t.facts,
+  t.parent_id, t.place, t.model, t.thinking, t.created_at, t.updated_at, t.archived_at, t.facts,
   t.owner_id, t.settled_at, t.settled_by, t.unsettled_at, t.auto_settle_disabled_at, t.last_person_message_at,
   t.interaction_mode`;
 
@@ -109,7 +108,6 @@ export const sharedSummary = (row: ThreadRow): SharedSummary => {
     settledAt: row.settled_at,
     settledBy: row.settled_by as "owner" | "auto" | null,
     autoSettleDisabledAt: row.auto_settle_disabled_at,
-    answering: row.answering,
     parentId: row.parent_id,
     place: row.place,
     model: row.model,

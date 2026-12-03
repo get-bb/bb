@@ -15,10 +15,10 @@ import { frame, inFrame } from "../../../frame";
 import { callDoor } from "../../../lib/doCodeCalls";
 import { CallError } from "@do-code/client/page";
 
-/** Someone here, as `users.list` says them. */
+/** Someone in the workspace, as the platform says them (`members()`). */
 export type PeopleMember = { id: string; name: string; email: string };
 export type PeopleViewer = {
-  role: "owner" | "collaborator" | "watcher" | null;
+  role: "owner" | "watcher" | null;
   inboxAt: number | null;
   pinnedAt: number | null;
   settledAt: number | null;
@@ -203,20 +203,38 @@ function follow() {
   return listed;
 }
 
+/**
+ * Everyone in the workspace now, from the platform (`members()`), which tells a page of no
+ * change: read at start, and again as another's thread is opened (`refreshMembers`). Outside the frame
+ * (a component's own test) nobody else is here.
+ */
+async function readMembers(): Promise<PeopleMember[]> {
+  if (!inFrame()) return [];
+  return (await frame().members()).map(({ id, name, email }) => ({ id, name, email }));
+}
+
+/** Read who is in the workspace again: as a thread someone else created is opened. */
+export async function refreshMembers(): Promise<void> {
+  if (!state.ready) return;
+  try {
+    set({ members: await readMembers() });
+  } catch (error) {
+    // Kept as read before; the platform's refusal is the page's own to say where it calls.
+    console.warn("Could not read the workspace's members", error);
+  }
+}
+
 let started: Promise<void> | undefined;
 /** Read who this is and who is here, once, and follow the threads. */
 export function startPeople(): Promise<void> {
   return (started ??= (async () => {
     try {
       // Who this is, the platform said as it opened the frame.
-      const [me, listed] = await Promise.all([
-        thisPage().signedIn(),
-        api<{ people?: PeopleMember[] }>("/api/v1/users"),
-      ]);
+      const [me, members] = await Promise.all([thisPage().signedIn(), readMembers()]);
       const user = me === undefined ? null : { id: me.id, name: me.name };
       const owner = inFrame() && frame().me.role === "owner";
       await follow();
-      set({ ready: true, me: user, owner, members: listed.people ?? [] });
+      set({ ready: true, me: user, owner, members });
     } catch {
       // Signed out, or the server is away: the app's own boot says so. Tried again on the next call.
       started = undefined;
@@ -276,16 +294,6 @@ export async function watchThread(threadId: string, watching: boolean) {
 export async function setThreadPrivate(threadId: string, hidden: boolean) {
   putThread(await post<PeopleThread>(threadPath(threadId), { private: hidden }, "PATCH"));
 }
-export type Collaborator = { userId: string; name: string; role: "owner" | "collaborator" };
-export const listCollaborators = (threadId: string) =>
-  api<{ people: Collaborator[] }>(`${threadPath(threadId)}/collaborators`).then(
-    (answer) => answer.people,
-  );
-export const addCollaborator = (threadId: string, userId: string) =>
-  post(`${threadPath(threadId)}/collaborators`, { userId });
-export const removeCollaborator = (threadId: string, userId: string) =>
-  api(`${threadPath(threadId)}/collaborators/${encodeURIComponent(userId)}`, { method: "DELETE" });
-
 /** What the signed-in person may do in a thread, as far as this tab knows. */
 export type ThreadAccess = "unknown" | "write" | "read";
 export function accessOf(people: PeopleRoster, threadId: string): ThreadAccess {
@@ -293,22 +301,31 @@ export function accessOf(people: PeopleRoster, threadId: string): ThreadAccess {
   const thread = people.threads.get(threadId);
   // Not listed yet: one they have just made.
   if (thread === undefined) return "write";
-  // A shared thread is everyone's here: every member writes in it.
-  if (!thread.private) return "write";
-  return ownsOrCollaborates(people, thread) ? "write" : "read";
+  // Only the person who created a thread writes in it; every other member who sees it reads.
+  return owns(people, thread) ? "write" : "read";
 }
 
-/** Whether the thread is the person's, or one its owner added them to. */
-export function ownsOrCollaborates(people: PeopleRoster, thread: PeopleThread): boolean {
-  const role = thread.viewer?.role ?? null;
-  return thread.ownerId === people.me?.id || role === "owner" || role === "collaborator";
+/** Whether the person created the thread, the one person who writes in it. */
+export function owns(people: PeopleRoster, thread: PeopleThread): boolean {
+  return thread.ownerId === people.me?.id || thread.viewer?.role === "owner";
 }
+
 /**
- * Whether the signed-in person may stop a run in this thread though they may not write in it:
- * the owner here may stop any thread they can see (`threads.stop`).
+ * Whether the person chooses who sees the thread, shared or private: its creator, on a thread
+ * no other thread started. A sub-thread has the audience of the thread at the top of its tree
+ * (the backend refuses to change it there, 409).
  */
-export function mayStopAsOwner(people: PeopleState, threadId: string): boolean {
-  return people.owner && people.threads.has(threadId);
+export function choosesAudience(people: PeopleRoster, thread: PeopleThread): boolean {
+  return owns(people, thread) && thread.parentId === null;
+}
+
+/**
+ * Whether the thread's creator is no longer a member here: it does not run, and nobody can
+ * write in it. Known from who is here (`members()`), as read last.
+ */
+export function creatorGone(people: PeopleState, thread: PeopleThread | undefined): boolean {
+  if (thread === undefined || thread.ownerId === null || people.members.length === 0) return false;
+  return !people.members.some((member) => member.id === thread.ownerId);
 }
 export const isWatching = (thread: PeopleThread | undefined) =>
   thread?.viewer?.role === "watcher" ||

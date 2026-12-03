@@ -31,6 +31,8 @@ import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
 import { stackedThreadToast, toastManager } from "~/toasts";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { downloadMedia, readMediaPng } from "./mediaContent";
+import { savesByLink } from "@do-code/client/pages"; // do-code
+import { inFrame, saveByLink } from "~/frame"; // do-code
 
 export interface MediaActionSource {
   readonly kind: "image" | "video";
@@ -39,6 +41,18 @@ export interface MediaActionSource {
   readonly reference?: MediaReference;
   readonly asset?: { readonly resource: AssetResource };
   readonly onOpenFile?: () => void;
+}
+
+/**
+ * do-code: whether this can be saved here. In bb box's frame a picture or a video is not saved
+ * by its bytes, which Firefox and WebKit load as a frame the shell refuses, but by a link that is
+ * answered as a file to save (`saveByLink`): a message's picture and an upload not yet sent have
+ * one; what a machine shows and a file a thread keeps do not.
+ */
+export function savesHere(source: MediaActionSource): boolean {
+  if (!inFrame()) return true;
+  const resource = source.asset?.resource;
+  return resource?._tag === "attachment" && savesByLink(resource.attachmentId);
 }
 
 function mediaFileName(source: MediaActionSource): string {
@@ -76,13 +90,17 @@ export function useMediaActions(source: MediaActionSource) {
     reportFailure: false,
     refresh: true,
   });
-  const actionUrl = async () => {
+  const actionUrl = async (toSave = false) => {
     assertCanReadMedia();
     if (!source.asset) {
       if (!source.src) throw new Error("This media is unavailable. Try reopening the preview.");
       return source.src;
     }
-    const { resource } = source.asset;
+    // do-code: a link to save is a link of its own (`savesHere`).
+    const resource =
+      toSave && source.asset.resource._tag === "attachment"
+        ? { ...source.asset.resource, disposition: "attachment" as const }
+        : source.asset.resource;
     const connection = readPreparedConnection();
     if (!connection) throw new Error("Reconnect to this environment and try again.");
     const result = await createAssetUrl({ resource });
@@ -93,6 +111,12 @@ export function useMediaActions(source: MediaActionSource) {
     return url;
   };
   const save = async () => {
+    // do-code: in bb box's frame, by its link to save (`savesHere`).
+    if (inFrame()) {
+      if (!savesHere(source)) throw new Error("This cannot be saved here.");
+      saveByLink(await actionUrl(true));
+      return;
+    }
     await downloadMedia(await actionUrl(), mediaFileName(source));
   };
   const copyImage = async () => {
@@ -147,7 +171,9 @@ export function MediaActions({
       }
       if (source.onOpenFile)
         items.push({ id: "open-file", label: "Open in file viewer", disabled: !canReadMedia });
-      items.push({ id: "save", label: `Save ${noun}`, disabled: unavailable });
+      // do-code: in bb box's frame, only what has a link to save (`savesHere`).
+      if (savesHere(source))
+        items.push({ id: "save", label: `Save ${noun}`, disabled: unavailable });
       if (source.kind === "image") {
         items.push({
           id: "copy-image",

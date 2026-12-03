@@ -25,7 +25,18 @@ export type PageResource = {
   readonly attachmentId?: string;
   readonly threadId?: string;
   readonly path?: string;
+  /** "attachment": a link answered as a file to save. Served for a message's picture and an
+   * upload not yet sent (`savesByLink`); the other kinds are answered as they always are. */
+  readonly disposition?: "inline" | "attachment";
 };
+
+/**
+ * Whether a link to this attachment can be answered as a file to save (`pages.link`'s
+ * `download`): a message's picture, or an upload not yet sent. A file a thread keeps is answered
+ * as itself, inline when it can be shown.
+ */
+export const savesByLink = (attachmentId: string): boolean =>
+  imageOfAttachmentId(attachmentId) !== undefined || isUploadId(attachmentId);
 
 /** A link the gateway signed: a path on its origin, good until `expiresAt` (milliseconds). */
 export type PageLink = { readonly url: string; readonly expiresAt: number };
@@ -62,11 +73,13 @@ export function createPages(options: {
     kind: PageKind,
     threadId: string | undefined,
     id: string,
+    download = false,
   ): Promise<PageLink> => {
     const signed = (await options.call("pages.link", {
       kind,
       ...(threadId === undefined ? {} : { threadId }),
       id,
+      ...(download ? { download: true } : {}),
     })) as { url: string; expiresAt: number };
     return { url: signed.url, expiresAt: signed.expiresAt };
   };
@@ -82,11 +95,12 @@ export function createPages(options: {
   return {
     async link(resource) {
       const attachmentId = resource._tag === "attachment" ? resource.attachmentId : undefined;
+      const download = resource.disposition === "attachment";
       // A picture of a message: the link names it, and serving it checks that this person may
       // read the thread then; nothing is asked now.
       const image = attachmentId === undefined ? undefined : imageOfAttachmentId(attachmentId);
       if (image !== undefined && attachmentId !== undefined) {
-        return missingUnless(() => sign("image", image.threadId, attachmentId));
+        return missingUnless(() => sign("image", image.threadId, attachmentId, download));
       }
       // A file a thread keeps: the link names it, and serving it checks that this person may
       // read the thread then, as for a picture.
@@ -101,7 +115,7 @@ export function createPages(options: {
           };
           if (about.upload === null || about.upload === undefined)
             throw new Error("no such upload");
-          return sign("upload", undefined, attachmentId);
+          return sign("upload", undefined, attachmentId, download);
         });
       }
       // A picture on a machine, which a reply shows (`![](path)`): the link names the thread and

@@ -1,121 +1,66 @@
 /**
- * do-code: a thread's people in its header: who is here now, and of a private thread its
- * owner and collaborators; with a Share popover for its owner (who sees it, a private one's
- * collaborators, a link). A shared thread is every member's to write in: it has no
- * collaborators, and Share offers its owner to make it private.
+ * do-code: a thread's people in its header: who is here now, a lock on a private thread, and
+ * for its creator Share: whether it is shared (every member reads it; only its creator writes)
+ * or private (only its creator sees it), and a link. Only a root thread is made shared or
+ * private: a sub-thread is what its root is, and offers no choice of its own.
  */
 import { serves } from "~/served";
 import { Button } from "@astryxdesign/core/Button";
-import { IconButton } from "@astryxdesign/core/IconButton";
 import { Popover } from "@astryxdesign/core/Popover";
-import { CheckIcon, LinkIcon, LockIcon, UsersIcon, XIcon } from "~/lib/icons";
+import { CheckIcon, LinkIcon, LockIcon, UsersIcon } from "~/lib/icons";
 import { useRouter } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { Initials, InitialsStack } from "./marks";
-import {
-  addCollaborator,
-  hereIn,
-  listCollaborators,
-  removeCollaborator,
-  setThreadPrivate,
-  usePeople,
-  type Collaborator,
-  type PeopleMember,
-  type PeopleThread,
-} from "./store";
+import { useState } from "react";
+import { InitialsStack } from "./marks";
+import { choosesAudience, hereIn, setThreadPrivate, usePeople, type PeopleThread } from "./store";
 
-function SharePanel({
-  thread,
-  members,
-  people,
-  reload,
-}: {
-  thread: PeopleThread;
-  members: readonly PeopleMember[];
-  people: Collaborator[];
-  reload: () => void;
-}) {
+/** The two choices, in the words a person reads. */
+export const SHARE_CHOICES = [
+  {
+    hidden: false,
+    which: "shared",
+    label: "Shared",
+    says: "Everyone here can read this thread. Only you can write in it.",
+  },
+  { hidden: true, which: "private", label: "Private", says: "Only you can see this thread." },
+] as const;
+
+function SharePanel({ thread }: { thread: PeopleThread }) {
   const [copied, setCopied] = useState(false);
-  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
-  const run = (work: () => Promise<unknown>) => {
+  const router = useRouter();
+  const choose = (hidden: boolean) => {
     setError(null);
-    void work().then(reload, (failure: unknown) =>
+    void setThreadPrivate(thread.id, hidden).catch((failure: unknown) =>
       setError(failure instanceof Error ? failure.message : "That did not work."),
     );
   };
-  const invited = new Set(people.map((person) => person.userId));
-  const others = members.filter((member) => !invited.has(member.id));
   return (
     <div className="flex flex-col gap-3 text-sm" data-people-share-panel="true">
-      {/* Whether it is private is changed with `threads.update`: offered where that is served. */}
-      {serves("threads.update") ? (
-        <section className="flex flex-col gap-1">
-          <h3 className="font-medium text-muted-foreground text-xs">Who can see it</h3>
-          {([false, true] as const).map((hidden) => (
-            <button
-              key={String(hidden)}
-              type="button"
-              data-people-visibility={hidden ? "private" : "shared"}
-              aria-pressed={thread.private === hidden}
-              onClick={() => run(() => setThreadPrivate(thread.id, hidden))}
-              className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {hidden ? <LockIcon className="size-3.5" /> : <UsersIcon className="size-3.5" />}
-              <span className="min-w-0 flex-1">
-                {hidden ? "Private: you and collaborators" : "Everyone here"}
-              </span>
-              {thread.private === hidden ? <CheckIcon className="size-3.5" /> : null}
-            </button>
-          ))}
-        </section>
-      ) : null}
-      {thread.private ? (
-        <section className="flex flex-col gap-1">
-          <h3 className="font-medium text-muted-foreground text-xs">Who can write</h3>
-          {people.map((person) => (
-            <div
-              key={person.userId}
-              className="flex items-center gap-2 px-2 py-1"
-              data-people-collaborator={person.name}
-            >
-              <Initials name={person.name} size="md" />
-              <span className="min-w-0 flex-1 truncate">{person.name}</span>
-              {person.role === "owner" ? (
-                <span className="text-muted-foreground text-xs">Owner</span>
-              ) : (
-                <IconButton
-                  size="sm"
-                  variant="ghost"
-                  label={`Remove ${person.name}`}
-                  icon={<XIcon className="size-3.5" />}
-                  onClick={() => run(() => removeCollaborator(thread.id, person.userId))}
-                />
-              )}
-            </div>
-          ))}
-          {others.map((member) => (
-            <div
-              key={member.id}
-              className="flex items-center gap-2 px-2 py-1 text-muted-foreground"
-            >
-              <Initials name={member.name} size="md" />
-              <span className="min-w-0 flex-1 truncate">{member.name}</span>
-              <Button
-                size="sm"
-                label={`Add ${member.name}`}
-                data-people-add={member.name}
-                onClick={() => run(() => addCollaborator(thread.id, member.id))}
-              >
-                Add
-              </Button>
-            </div>
-          ))}
-          <p className="px-2 text-muted-foreground text-xs">
-            A collaborator's messages act with what you have connected.
-          </p>
-        </section>
-      ) : null}
+      <section className="flex flex-col gap-1">
+        {SHARE_CHOICES.map((choice) => (
+          <button
+            key={choice.which}
+            type="button"
+            data-people-visibility={choice.which}
+            aria-pressed={thread.private === choice.hidden}
+            onClick={() => choose(choice.hidden)}
+            className="flex items-start gap-2 rounded-md px-2 py-1.5 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {choice.hidden ? (
+              <LockIcon className="mt-0.5 size-3.5 shrink-0" />
+            ) : (
+              <UsersIcon className="mt-0.5 size-3.5 shrink-0" />
+            )}
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="font-medium">{choice.label}</span>
+              <span className="text-muted-foreground text-xs">{choice.says}</span>
+            </span>
+            {thread.private === choice.hidden ? (
+              <CheckIcon className="mt-0.5 size-3.5 shrink-0" />
+            ) : null}
+          </button>
+        ))}
+      </section>
       {error === null ? null : <p className="px-2 text-destructive-foreground text-xs">{error}</p>}
       <Button
         size="sm"
@@ -137,38 +82,10 @@ function SharePanel({
 export function ThreadPeople({ threadId }: { threadId: string }) {
   const state = usePeople();
   const thread = state.threads.get(threadId);
-  const [people, setPeople] = useState<Collaborator[]>([]);
-  const role = thread?.viewer?.role ?? null;
-  const threadKey = thread?.id;
-  const hidden = thread?.private;
-  // A list that could not be read leaves what was shown.
-  const reload = () => {
-    if (threadKey === undefined) return;
-    void listCollaborators(threadKey).then(
-      (next) =>
-        setPeople((shown) => (JSON.stringify(shown) === JSON.stringify(next) ? shown : next)),
-      () => {},
-    );
-  };
-  // Read when the thread is another one, and again when this person's part in it changes or it
-  // is made private or not (being added or removed is heard as that): not on every drawing.
-  useEffect(() => {
-    if (threadKey === undefined || hidden !== true) return;
-    let current = true;
-    void listCollaborators(threadKey).then(
-      (next) => {
-        if (current)
-          setPeople((shown) => (JSON.stringify(shown) === JSON.stringify(next) ? shown : next));
-      },
-      () => {},
-    );
-    return () => {
-      current = false;
-    };
-  }, [threadKey, role, hidden]);
   if (thread === undefined || state.me === null) return null;
-  const mine = thread.ownerId === state.me.id;
   const here = hereIn(state, thread);
+  // Its creator's, on a root thread, where the backend serves the change.
+  const offersShare = choosesAudience(state, thread) && serves("threads.update");
   return (
     <div className="flex shrink-0 items-center gap-2" data-people-header="true">
       {here.length === 0 ? null : (
@@ -183,30 +100,11 @@ export function ThreadPeople({ threadId }: { threadId: string }) {
           />
         </span>
       )}
-      {/* A shared thread is every member's: who may write in it is said only of a private one. */}
-      {thread.private ? (
-        <InitialsStack
-          size="md"
-          people={people.map((person) => ({ id: person.userId, name: person.name }))}
-          label={`Can write: ${people.map((person) => person.name).join(", ")}`}
-        />
-      ) : null}
       {thread.private ? (
         <LockIcon className="size-3.5 text-muted-foreground" aria-label="Private" />
       ) : null}
-      {/* A shared thread's Share is only for making it private, where that is served. */}
-      {mine && (thread.private || serves("threads.update")) ? (
-        <Popover
-          label="Share"
-          alignment="end"
-          width={288}
-          onOpenChange={(open) => {
-            if (open) reload();
-          }}
-          content={
-            <SharePanel thread={thread} members={state.members} people={people} reload={reload} />
-          }
-        >
+      {offersShare ? (
+        <Popover label="Share" alignment="end" width={288} content={<SharePanel thread={thread} />}>
           <Button size="sm" label="Share" data-people-share="true" />
         </Popover>
       ) : null}

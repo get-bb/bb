@@ -25,6 +25,14 @@ const CHIP_ACCENTS = {
 
 type ContextChipKind = "neutral" | keyof typeof CHIP_ACCENTS;
 
+/** do-code: no blue anywhere in Do Code: the kinds whose hue is blue are drawn as neutral. */
+const DRAWN_NEUTRAL: ReadonlySet<ContextChipKind> = new Set([
+  "file",
+  "mention",
+  "citation",
+  "pull-request",
+]);
+
 const CHIP_BASE =
   "inline-flex h-[1.41em] max-w-full items-center gap-[0.33em] rounded-[0.5em] border px-[0.5em] align-middle font-medium text-[0.86em] leading-none [&_svg]:block [&_svg]:size-[1.17em] [&_svg]:shrink-0 [&_svg]:self-center [button&,a&,[data-popup-open]&,[aria-expanded]&]:cursor-pointer [button&,a&]:transition-colors [button&,a&]:motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground disabled:cursor-default";
 
@@ -36,7 +44,7 @@ const CHIP_ACCENTED =
 function contextChipClassName(kind: ContextChipKind, state: "unresolved" | "invalid" | undefined) {
   return cn(
     CHIP_BASE,
-    kind === "neutral" ? CHIP_NEUTRAL : CHIP_ACCENTED,
+    kind === "neutral" || DRAWN_NEUTRAL.has(kind) ? CHIP_NEUTRAL : CHIP_ACCENTED,
     state === "unresolved" && "border-dashed text-foreground",
     state === "invalid" && "border-destructive/35 bg-destructive/8 text-destructive",
   );
@@ -82,7 +90,7 @@ function ContextChip({
     ...props,
     className: cn(contextChipClassName(kind, state), className),
     style:
-      kind === "neutral"
+      kind === "neutral" || DRAWN_NEUTRAL.has(kind)
         ? style
         : ({ "--context-chip-accent": CHIP_ACCENTS[kind], ...style } as React.CSSProperties),
     "data-slot": "context-chip",

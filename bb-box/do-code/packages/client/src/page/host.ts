@@ -53,6 +53,11 @@ export type PageHost = {
    * what ends it; rejects as `call` does.
    */
   subscribe(topic: "member" | "thread", key: string, handlers: TopicHandlers): Promise<() => void>;
+  /**
+   * Whether the platform runs Do Code's backend: `stopped` once it exits, `running` once calls
+   * are routed to it again; told at once (`running` until told otherwise) and on each change.
+   */
+  onBackend?(listener: (state: "running" | "stopped") => void): () => void;
   /** How the frame's link to the platform stands, told at once and on each change. */
   onState?(
     listener: (state: "connecting" | "live" | "reconnecting" | "signed-out") => void,
