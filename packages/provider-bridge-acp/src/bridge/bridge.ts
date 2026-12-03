@@ -3048,6 +3048,7 @@ function agentTurnHasOpenWork(session: AcpThreadSession): boolean {
   return (
     session.pendingPermissions.size > 0 ||
     session.pendingElicitations.size > 0 ||
+    session.pendingToolCalls.size > 0 ||
     session.openAgentCompactionIds.size > 0 ||
     session.model.hasUnfinishedToolCalls()
   );
