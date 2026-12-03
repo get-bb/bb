@@ -28,7 +28,11 @@ const program = Effect.gen(function* () {
   const context = yield* Layer.build(Machines);
   const store = Context.get(context, Store);
   const links = Context.get(context, Links);
-  const server = serve(machinesApi, Context.get(context, Operations), { open: links.open });
+  const server = serve(machinesApi, Context.get(context, Operations), {
+    open: links.open,
+    // The ends of an app's watched jobs are that app's backend's alone, as itself.
+    maySubscribe: { jobs: (key, caller) => caller.id === undefined && caller.app === key },
+  });
   yield* Effect.addFinalizer(() => Effect.sync(() => server.close()));
   const unfollow = followRemovals({
     after: store.meta("removals") ?? "0",

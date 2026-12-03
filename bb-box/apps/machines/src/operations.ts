@@ -225,6 +225,26 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
         return row;
       };
 
+      /** A machine's terminals of one scope, for an app's backend acting for a member. */
+      const terminalOf = (machine: string, key: string, who: Who, change: boolean) => {
+        const { row, core } = usable(machine, who, change);
+        if ((hello(row) as { terminals?: boolean }).terminals !== true && links.online(row.id)) {
+          throw new AppError(
+            "Unsupported",
+            `${row.name} has no terminals: its daemon cannot open one.`,
+          );
+        }
+        const scope = scopeOnMachine(who.app, key);
+        const term = (request: Record<string, unknown>) =>
+          core.term(request as never).catch((error: unknown) => {
+            if (error instanceof RemoteError && error.code === "not_found") {
+              throw new AppError("NotFound", "There is no such terminal.");
+            }
+            return fromRemote(error);
+          });
+        return { term, scope };
+      };
+
       const runs = new Map<string, Run>();
       const runKey = (who: Who, machine: string, run: string) => `${who.app}\0${machine}\0${run}`;
       const answerRun = async (key: string, run: Run, waitMs: number) => {
@@ -644,6 +664,69 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
             );
           }
           store.run("delete from job where at < ?", Date.now() - JOB_RECORD_MS);
+          return {};
+        },
+        "jobs.watch": async ({ machine, scope, ids }, who) => {
+          const { row, core } = usable(machine, who, false);
+          if (ids.length > LIMITS.idsAtOnce)
+            throw new AppError("Invalid", `At most ${LIMITS.idsAtOnce} at once.`);
+          if ((hello(row) as { jobEnds?: boolean }).jobEnds !== true) return { watching: false };
+          const onMachine = scopeOnMachine(who.app, scope);
+          for (const id of ids) {
+            store.run(
+              `insert into watch (machine, on_machine, app, scope, job, at) values (?, ?, ?, ?, ?, ?)
+                 on conflict do nothing`,
+              row.id,
+              onMachine,
+              who.app,
+              scope,
+              id,
+              Date.now(),
+            );
+          }
+          await core.job({ op: "watch", scope: onMachine, jobs: [...ids] }).catch(fromRemote);
+          return { watching: true };
+        },
+
+        "terminals.open": async (input, who) => {
+          const { term, scope } = terminalOf(input.machine, input.scope, who, true);
+          const env = envOf(input.env);
+          return (await term({
+            op: "open",
+            scope,
+            term: input.id,
+            cols: input.cols,
+            rows: input.rows,
+            ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
+            ...(env === undefined ? {} : { env }),
+          })) as never;
+        },
+        "terminals.write": async ({ machine, scope: key, id, data }, who) => {
+          const { term, scope } = terminalOf(machine, key, who, true);
+          await term({ op: "write", scope, term: id, data });
+          return {};
+        },
+        "terminals.resize": async ({ machine, scope: key, id, cols, rows }, who) => {
+          const { term, scope } = terminalOf(machine, key, who, false);
+          await term({ op: "resize", scope, term: id, cols, rows });
+          return {};
+        },
+        "terminals.close": async ({ machine, scope: key, id }, who) => {
+          const { term, scope } = terminalOf(machine, key, who, false);
+          await term({ op: "close", scope, term: id });
+          return {};
+        },
+        "terminals.read": async ({ machine, scope: key, id, from, waitMs }, who) => {
+          const { term, scope } = terminalOf(machine, key, who, false);
+          return (await term({ op: "read", scope, term: id, from, waitMs })) as never;
+        },
+        "terminals.list": async ({ machine, scope: key }, who) => {
+          const { term, scope } = terminalOf(machine, key, who, false);
+          return { terminals: (await term({ op: "list", scope })) as never };
+        },
+        "terminals.release": async ({ machine, scope: key }, who) => {
+          const { term, scope } = terminalOf(machine, key, who, false);
+          await term({ op: "release", scope });
           return {};
         },
 

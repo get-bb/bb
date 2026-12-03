@@ -39,14 +39,19 @@ members, apps and computers, and nothing of what an app does with them.
 - **Runs** (`exec.*`): a command as one call, by the caller's own id, followed and cancelled by
   it; kept in memory, so `Lost` after Machines starts again. **Jobs** (`jobs.*`): kept by the
   daemon in a folder of the scope's (`~/.do-code/jobs/<sha256(app NUL key), 32 digits>`), so
-  they outlive a restart of either; the same (scope, id) is never started twice. **Files**
+  they outlive a restart of either; the same (scope, id) is never started twice. `jobs.watch`
+  asks to be told when jobs end: the topic `jobs`, keyed by the app that watched, says `ended`
+  (followed by that app's backend alone, as itself); Machines keeps what is watched and asks the
+  daemon again each time it connects, so a word sent while Machines was down still comes.
+  **Terminals** (`terminals.*`): a pty per (scope, id) on the daemon, base64 both ways, a read
+  waiting up to 20 s; read-only refuses opening and typing. **Files**
   (`files.*`): up to 1 MiB in one call, up to 25 MB as one snapshot read in chunks or one write
   staged in parts.
 - **A member removed** loses their computers (each is forgotten and its daemon told, which forgets
   its token) and what was shared with them by name.
 - **Do Code** (`apps/do-code/src/machines.ts`) gives a thread a computer of its starter's: their
   own first, oldest first (for the owner, the server's computer), else one shared with them,
-  else none. Each call is for the person the thread answers; one who may not use the computer
+  else none. Each call is for the person the thread answers (else its starter); one who may not use the computer
   is not offered the tools that need it.
 
 Machines follows the daemon protocol as it is (`@do-code/protocol`), and uses its host side,
@@ -56,7 +61,7 @@ Machines follows the daemon protocol as it is (`@do-code/protocol`), and uses it
 
 - `src/api.ts`: the API, plain app-kit; `api.json` is made from it by `pnpm build`.
 - `src/main.ts`: the layers, `serve`, and the removals.
-- `src/store.ts`: `machines.sqlite` (tokens only as hashes).
+- `src/store.ts`: `machines.sqlite` (tokens only as hashes; what is shared, paired and watched).
 - `src/links.ts`: the open routes (`/api/computers/enroll`, `/api/computers/pair/start`,
   `/api/computers/pair/poll`, `/api/computers/connect`, `/api/daemon-version`, `/daemon.js`,
   `/install.sh`) and one link per computer.
@@ -73,5 +78,7 @@ after Machines is killed and started again, then removed; an app's own computer 
 another app; a value split across two polls masked by Do Code's masker; and what a call costs,
 printed. Do Code on a computer here is `apps/do-code/test/machines-app.test.ts`; a computer a
 member pairs by its code, shares, makes read-only and loses with her membership, through Do
-Code's catalog, is `apps/do-code/test/computers.test.ts`. Its `pnpm build`
+Code's catalog, is `apps/do-code/test/computers.test.ts`; a thread's terminal, worktree diff and
+files, a command's end said on the topic, and a daemon followed again after Machines restarts,
+is `apps/do-code/test/panels.test.ts`. Its `pnpm build`
 builds the daemon it serves and runs.

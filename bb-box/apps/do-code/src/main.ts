@@ -27,6 +27,7 @@ import {
   type Caller,
   type JsonSchema,
   type Operation,
+  follow,
   followJoins,
   followRemovals,
   members,
@@ -41,6 +42,7 @@ import { OpError } from "@do-code/plugin";
 import type { Member } from "@do-code/server";
 import { createNodeDeployment } from "@do-code/server/node";
 import { servedNames } from "./api.ts";
+import { machinesApi } from "../../machines/src/api.ts";
 import { machinesAppPlugin } from "./machines.ts";
 import { ERRORS } from "./catalog.ts";
 
@@ -236,6 +238,26 @@ const unfollowJoins = followJoins({
 let stopping = false;
 
 /**
+ * The commands a thread left running on a computer in Machines that ended (`jobs.watch`): the
+ * thread is told, and looks at them now. Machines publishes them under this app's id, to this
+ * backend alone. Followed until Do Code stops, tried again while Machines cannot be asked (it is
+ * starting, say); what was missed meanwhile a thread finds at its next look.
+ */
+let unfollowJobs: (() => void) | undefined;
+const followJobs = async (attempt = 0): Promise<void> => {
+  if (stopping) return;
+  try {
+    unfollowJobs = await follow(machinesApi, "jobs", env("BB_APP"), (event) => {
+      void deployment.jobsEnded(event.scope, [event.job]).catch(() => {});
+    });
+    if (stopping) unfollowJobs();
+  } catch {
+    setTimeout(() => void followJobs(attempt + 1), Math.min(30_000, 500 * 2 ** attempt)).unref();
+  }
+};
+void followJobs();
+
+/**
  * A failed publish as one line: once the platform stops answering (as it does while it stops),
  * every publish fails the same way, and a stack for each says nothing more.
  */
@@ -294,6 +316,7 @@ const stop = () => {
   stopping = true;
   unfollowRemovals();
   unfollowJoins();
+  unfollowJobs?.();
   server.close();
   server.closeAllConnections();
   const bounded = (work: Promise<unknown>, ms: number, what: string) =>

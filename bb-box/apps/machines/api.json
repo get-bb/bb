@@ -1659,6 +1659,59 @@
         "Cancelled"
       ]
     },
+    "jobs.watch": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        },
+        "required": [
+          "machine",
+          "scope",
+          "ids"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "watching": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "watching"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "Disconnected",
+        "Cancelled"
+      ]
+    },
     "jobs.remove": {
       "kind": "mutation",
       "visibility": "public",
@@ -1704,6 +1757,577 @@
         "ReadOnly",
         "Disconnected",
         "Cancelled"
+      ]
+    },
+    "terminals.open": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "cols": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "rows": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "cwd": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "env": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "value": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "value"
+              ]
+            }
+          }
+        },
+        "required": [
+          "machine",
+          "scope",
+          "id",
+          "cols",
+          "rows"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "cols": {
+            "type": "integer"
+          },
+          "rows": {
+            "type": "integer"
+          },
+          "cwd": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next": {
+            "type": "integer"
+          },
+          "exit": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "oneOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "signal": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "code",
+                  "signal"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "startedAt": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "cols",
+          "rows",
+          "cwd",
+          "next",
+          "exit",
+          "startedAt"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "Disconnected",
+        "Unsupported"
+      ]
+    },
+    "terminals.write": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "data": {
+            "type": "string",
+            "maxLength": 131072
+          }
+        },
+        "required": [
+          "machine",
+          "scope",
+          "id",
+          "data"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "Disconnected",
+        "Unsupported"
+      ]
+    },
+    "terminals.resize": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "cols": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "rows": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          }
+        },
+        "required": [
+          "machine",
+          "scope",
+          "id",
+          "cols",
+          "rows"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "Disconnected",
+        "Unsupported"
+      ]
+    },
+    "terminals.close": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "machine",
+          "scope",
+          "id"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "Disconnected",
+        "Unsupported"
+      ]
+    },
+    "terminals.read": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "from": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "waitMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 20000
+          }
+        },
+        "required": [
+          "machine",
+          "scope",
+          "id",
+          "from",
+          "waitMs"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "offset": {
+            "type": "integer"
+          },
+          "data": {
+            "type": "string"
+          },
+          "next": {
+            "type": "integer"
+          },
+          "exit": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "oneOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "signal": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "code",
+                  "signal"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cols": {
+            "type": "integer"
+          },
+          "rows": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "offset",
+          "data",
+          "next",
+          "exit",
+          "cols",
+          "rows"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "Disconnected",
+        "Unsupported"
+      ]
+    },
+    "terminals.list": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "machine",
+          "scope"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "terminals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "cols": {
+                  "type": "integer"
+                },
+                "rows": {
+                  "type": "integer"
+                },
+                "cwd": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "next": {
+                  "type": "integer"
+                },
+                "exit": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "oneOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "signal": {
+                          "oneOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "signal"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "startedAt": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "id",
+                "cols",
+                "rows",
+                "cwd",
+                "next",
+                "exit",
+                "startedAt"
+              ]
+            }
+          }
+        },
+        "required": [
+          "terminals"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "Disconnected",
+        "Unsupported"
+      ]
+    },
+    "terminals.release": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "machine",
+          "scope"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "Disconnected",
+        "Unsupported"
       ]
     },
     "files.stat": {
@@ -2420,6 +3044,53 @@
       ]
     }
   },
-  "topics": {},
+  "topics": {
+    "jobs": {
+      "visibility": "public",
+      "permission": "use",
+      "keyed": true,
+      "keys": "ask",
+      "event": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "ended"
+              },
+              "machine": {
+                "type": "string"
+              },
+              "scope": {
+                "type": "string"
+              },
+              "job": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "exitCode": {
+                "type": "integer"
+              },
+              "timedOut": {
+                "type": "boolean"
+              },
+              "ranMs": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "type",
+              "machine",
+              "scope",
+              "job",
+              "state"
+            ]
+          }
+        ]
+      }
+    }
+  },
   "raw": []
 }

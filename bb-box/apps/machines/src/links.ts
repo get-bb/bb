@@ -33,6 +33,8 @@ import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { WebSocket } from "ws";
+import { publish } from "@bb-box/app-kit";
+import { machinesApi } from "./api.ts";
 import { Settings } from "./settings.ts";
 import { randomToken, sha256, Store, type StoreShape } from "./store.ts";
 
@@ -180,6 +182,62 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
         });
       };
 
+      /** Ask the daemon to watch every job still watched on it, a scope at a time. */
+      const rewatch = (machineId: string, core: LinkCore) => {
+        const rows = store.all<{ on_machine: string; job: string }>(
+          "select on_machine, job from watch where machine = ? order by at",
+          machineId,
+        );
+        const byScope = new Map<string, string[]>();
+        for (const row of rows)
+          byScope.set(row.on_machine, [...(byScope.get(row.on_machine) ?? []), row.job]);
+        for (const [scope, jobs] of byScope) {
+          for (let at = 0; at < jobs.length; at += 100) {
+            void core.job({ op: "watch", scope, jobs: jobs.slice(at, at + 100) }).catch(() => {});
+          }
+        }
+      };
+      /** A watched job ended: the app that watched it is told, once, on its key of `jobs`. */
+      const ended = async (
+        machineId: string,
+        end: { scope: string; job: string; value: unknown },
+      ) => {
+        const row = store.get<{ app: string; scope: string }>(
+          "select app, scope from watch where machine = ? and on_machine = ? and job = ?",
+          machineId,
+          end.scope,
+          end.job,
+        );
+        if (row === undefined) return;
+        const value = (end.value ?? {}) as {
+          state?: string;
+          exitCode?: number;
+          timedOut?: boolean;
+          ranMs?: number;
+        };
+        try {
+          await publish(machinesApi, "jobs", row.app, {
+            type: "ended",
+            machine: machineId,
+            scope: row.scope,
+            job: end.job,
+            state: value.state ?? "exited",
+            ...(typeof value.exitCode === "number" ? { exitCode: value.exitCode } : {}),
+            ...(typeof value.timedOut === "boolean" ? { timedOut: value.timedOut } : {}),
+            ...(typeof value.ranMs === "number" ? { ranMs: value.ranMs } : {}),
+          });
+        } catch {
+          // Not told now: the app looks at its jobs now and then all the same.
+          return;
+        }
+        store.run(
+          "delete from watch where machine = ? and on_machine = ? and job = ?",
+          machineId,
+          end.scope,
+          end.job,
+        );
+      };
+
       const attach = (machineId: string, socket: WebSocket) => {
         const link = linkOf(machineId);
         if (link.socket !== undefined && link.socket !== socket) {
@@ -201,9 +259,12 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
               text(info.home, 1000) ?? null,
               machineId,
             );
+            // A daemon that started again forgot what it watched; a new one never knew.
+            if (info.jobEnds === true) rewatch(machineId, link.core);
             return;
           }
-          // `job_end`: nothing is watched yet (Do Code looks at its jobs); the rest is answers.
+          const end = parseFrame<{ t: string; scope: string; job: string; value: unknown }>(frame);
+          if (end?.t === "job_end") return void ended(machineId, end);
           link.core.onFrame(frame);
         });
         socket.on("close", () => {
@@ -426,6 +487,7 @@ export const forget = (store: StoreShape, links: LinksShape, id: string) => {
     store.run("delete from request where machine = ?", id);
     store.run("delete from job where machine = ?", id);
     store.run("delete from share where machine = ?", id);
+    store.run("delete from watch where machine = ?", id);
     store.run("delete from pairing where machine = ?", id);
   });
   links.revoke(id);

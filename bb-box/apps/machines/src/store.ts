@@ -61,6 +61,17 @@ const schema = `
     expires_at integer not null,
     machine text
   );
+  -- Jobs an app asked to be told the end of (\`jobs.watch\`), by the scope on the machine and
+  -- the app's own: asked of the daemon again each time it connects, until the end is told.
+  create table if not exists watch (
+    machine text not null,
+    on_machine text not null,
+    app text not null,
+    scope text not null,
+    job text not null,
+    at integer not null,
+    primary key (machine, on_machine, job)
+  );
   -- Every job start sent, so that the same (machine, scope, job) is never started twice.
   create table if not exists job (
     machine text not null,

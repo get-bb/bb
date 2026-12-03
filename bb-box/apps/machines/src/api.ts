@@ -7,7 +7,7 @@
  * decides from the caller what it may touch. Commands, files and jobs refuse a page's call
  * (`via: browser`): a page reaches them through its own app.
  */
-import { defineApi, mutation, query, s } from "@bb-box/app-kit";
+import { defineApi, mutation, query, s, topic } from "@bb-box/app-kit";
 
 /** A computer, as anyone who may see it is told. */
 const machine = s.object({
@@ -108,6 +108,27 @@ const FILE_ERRORS = [
   "FileFailed",
 ] as const;
 const JOB_ERRORS = [...MACHINE_ERRORS, "ReadOnly", "Disconnected", "Cancelled"] as const;
+const TERMINAL_ERRORS = [...MACHINE_ERRORS, "ReadOnly", "Disconnected", "Unsupported"] as const;
+const terminalId = s.string({ minLength: 1, maxLength: 64 });
+const exited = s.oneOf(
+  s.object({ code: s.oneOf(s.integer(), s.null()), signal: s.oneOf(s.string(), s.null()) }),
+  s.null(),
+);
+/** A terminal, as its daemon describes it. */
+const terminal = s.object({
+  id: s.string(),
+  cols: s.integer(),
+  rows: s.integer(),
+  cwd: s.oneOf(s.string(), s.null()),
+  /** Bytes printed since it opened: where the next output starts. */
+  next: s.integer(),
+  exit: exited,
+  startedAt: s.number(),
+});
+const size = {
+  cols: s.integer({ minimum: 1, maximum: 1000 }),
+  rows: s.integer({ minimum: 1, maximum: 1000 }),
+};
 
 /** Inputs carry at most 1 MiB of a file in base64, and a little more. */
 const FILE_INPUT_BYTES = 2 * 1024 * 1024;
@@ -314,11 +335,90 @@ export const machinesApi = defineApi({
       }),
       errors: JOB_ERRORS,
     }),
+    /**
+     * Be told when these jobs end, on the topic `jobs` under the calling app's id, rather than
+     * looking. `watching` is false where the machine's daemon cannot say. A watch outlives either
+     * side starting again: Machines asks the daemon again each time it connects.
+     */
+    "jobs.watch": mutation({
+      permission: "use",
+      input: s.object({ ...ref, scope, ids: s.array(jobId) }),
+      output: s.object({ watching: s.boolean() }),
+      errors: JOB_ERRORS,
+    }),
     "jobs.remove": mutation({
       permission: "use",
       input: s.object({ ...ref, scope, ids: s.array(jobId) }),
       output: none,
       errors: JOB_ERRORS,
+    }),
+
+    /**
+     * Terminals, kept apart by scope as jobs are. `data` is base64 both ways. A read waits up to
+     * `waitMs` for output after `from`, and answers at most 128 KB.
+     */
+    "terminals.open": mutation({
+      permission: "use",
+      input: s.object({
+        ...ref,
+        scope,
+        id: terminalId,
+        ...size,
+        cwd: s.optional(path),
+        env,
+      }),
+      output: terminal,
+      errors: TERMINAL_ERRORS,
+    }),
+    "terminals.write": mutation({
+      permission: "use",
+      input: s.object({ ...ref, scope, id: terminalId, data: s.string({ maxLength: 128 * 1024 }) }),
+      output: none,
+      errors: TERMINAL_ERRORS,
+    }),
+    "terminals.resize": mutation({
+      permission: "use",
+      input: s.object({ ...ref, scope, id: terminalId, ...size }),
+      output: none,
+      errors: TERMINAL_ERRORS,
+    }),
+    "terminals.close": mutation({
+      permission: "use",
+      input: s.object({ ...ref, scope, id: terminalId }),
+      output: none,
+      errors: TERMINAL_ERRORS,
+    }),
+    "terminals.read": mutation({
+      permission: "use",
+      input: s.object({
+        ...ref,
+        scope,
+        id: terminalId,
+        from: s.integer({ minimum: 0 }),
+        waitMs: s.integer({ minimum: 0, maximum: 20_000 }),
+      }),
+      output: s.object({
+        offset: s.integer(),
+        data: s.string(),
+        next: s.integer(),
+        exit: exited,
+        cols: s.integer(),
+        rows: s.integer(),
+      }),
+      errors: TERMINAL_ERRORS,
+    }),
+    "terminals.list": query({
+      permission: "use",
+      input: s.object({ ...ref, scope }),
+      output: s.object({ terminals: s.array(terminal) }),
+      errors: TERMINAL_ERRORS,
+    }),
+    /** End every terminal of the scope there. */
+    "terminals.release": mutation({
+      permission: "use",
+      input: s.object({ ...ref, scope }),
+      output: none,
+      errors: TERMINAL_ERRORS,
     }),
 
     "files.stat": query({
@@ -425,6 +525,28 @@ export const machinesApi = defineApi({
       input: s.object({ ...ref, handle: s.string() }),
       output: none,
       errors: FILE_ERRORS,
+    }),
+  },
+  topics: {
+    /**
+     * A watched job ended (`jobs.watch`): a word to look, not a log. Keyed by the app that
+     * watched it, and followed only by that app's backend, as itself.
+     */
+    jobs: topic({
+      permission: "use",
+      keyed: true,
+      keys: "ask",
+      events: {
+        ended: s.object({
+          machine: s.string(),
+          scope: s.string(),
+          job: s.string(),
+          state: s.string(),
+          exitCode: s.optional(s.integer()),
+          timedOut: s.optional(s.boolean()),
+          ranMs: s.optional(s.number()),
+        }),
+      },
     }),
   },
 });

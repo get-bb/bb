@@ -65,6 +65,11 @@ export type NodeDeployment = Deployment & {
   /** For tests: wake one thread now, as its alarm would. */
   wakeThread(threadId: string): Promise<void>;
   /**
+   * Tell a thread that commands it left running ended, so that it looks at them now: what a
+   * daemon's link does here, for a computer reached another way (bb box's Machines app).
+   */
+  jobsEnded(threadId: string, jobs: readonly string[]): Promise<void>;
+  /**
    * Stop timers, let go of what the plugins hold (the daemons of sandboxes that are processes
    * of this one are ended) and close every database. Unfinished work stays pending for the
    * next start.
@@ -179,6 +184,7 @@ export function createNodeDeployment(options: NodeDeploymentOptions): NodeDeploy
     evictThread: (threadId) => threads.evict(threadId),
     drain: (withinMs) => drain.drain(withinMs),
     wakeThread: (threadId) => threads.wake(threadId),
+    jobsEnded: (threadId, jobs) => tellJobsEnded(threads, threadId, jobs),
     async close() {
       await woken;
       await threads.close();

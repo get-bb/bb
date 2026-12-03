@@ -4,7 +4,7 @@
  * The connector threads get their computer from in bb box (`DOCODE_SANDBOX=machines`).
  *
  * Every call goes through the platform to Machines, for the member Do Code names from its own
- * records: in a thread, the person it is answering (whoever wrote last). Machines decides
+ * records: in a thread, the person it is answering (whoever wrote last, else whoever started it). Machines decides
  * whether that member may use the computer, and says so in words when not.
  *
  * - `exec` is a run: `exec.start` with an id of the call's own, then `exec.follow`, at most 25 s
@@ -13,6 +13,7 @@
  *   chunks and written staged in parts.
  * - `jobs(scope)` is `jobs.*`, the scope Do Code's own key (a thread's id); a long wait is
  *   followed 25 s a call, with `early` when someone reads the output as it comes.
+ * - `terminals(scope)` is `terminals.*`, the scope a thread's id as for jobs.
  * - `flush` has nothing to do: every change is on the computer when it is answered.
  */
 import { BbError, call } from "@bb-box/app-kit";
@@ -32,6 +33,7 @@ import {
   SandboxError,
   type SandboxErrorCode,
   type SandboxJobs,
+  type SandboxTerminals,
 } from "@do-code/sandbox";
 import { createHash, randomUUID } from "node:crypto";
 import { machinesApi } from "../../machines/src/api.ts";
@@ -260,6 +262,16 @@ export function machineSandbox(options: MachineSandboxOptions): Sandbox {
           await ask("jobs.remove", { scope, ids: ids.slice(at, at + 100) });
         }
       },
+      // Machines says on its topic `jobs` when each ends (main.ts follows it), and asks the
+      // daemon again each time it connects.
+      watch: async (ids) => {
+        let watching = true;
+        for (let at = 0; at < ids.length; at += 100) {
+          const answer = await ask("jobs.watch", { scope, ids: ids.slice(at, at + 100) });
+          watching &&= answer.watching;
+        }
+        return watching;
+      },
       // Where the daemon keeps it: Machines names the scope's folder for (app, key).
       log: (id) =>
         `${home}/.do-code/jobs/${createHash("sha256")
@@ -269,12 +281,61 @@ export function machineSandbox(options: MachineSandboxOptions): Sandbox {
     };
   };
 
+  /** A terminal call, Machines' refusal said as Do Code's, in its words. */
+  const terminal = async <K extends Op>(
+    op: K,
+    input: Omit<Parameters<typeof call<Api, K>>[2], "machine">,
+  ) => {
+    const member = await options.member();
+    try {
+      return await call(
+        machinesApi,
+        op,
+        { machine, ...input } as never,
+        member === undefined ? {} : { member },
+      );
+    } catch (error) {
+      if (!(error instanceof BbError)) throw error;
+      const code = (
+        {
+          NotFound: "not_found",
+          Denied: "forbidden",
+          Invalid: "invalid",
+          ReadOnly: "conflict",
+        } as Record<string, string>
+      )[error.name];
+      throw new OpError((code ?? "unavailable") as never, error.message);
+    }
+  };
+  const terminals = (scope: string): SandboxTerminals => ({
+    open: async (id, given) => {
+      const env = envOf(given.env);
+      return await terminal("terminals.open", {
+        scope,
+        id,
+        cols: given.cols,
+        rows: given.rows,
+        ...(given.cwd === undefined ? {} : { cwd: given.cwd }),
+        ...env,
+      });
+    },
+    write: async (id, data) => void (await terminal("terminals.write", { scope, id, data })),
+    resize: async (id, cols, rows) =>
+      void (await terminal("terminals.resize", { scope, id, cols, rows })),
+    close: async (id) => void (await terminal("terminals.close", { scope, id })),
+    read: (id, from, waitMs) =>
+      terminal("terminals.read", { scope, id, from, waitMs: Math.min(20_000, waitMs) }),
+    list: async () => (await terminal("terminals.list", { scope })).terminals,
+    release: async () => void (await terminal("terminals.release", { scope })),
+  });
+
   return {
     id: `machines:${machine}`,
     home,
     capabilities: { realBinaries: true, network: true },
     exec,
     jobs,
+    terminals,
     flush: async () => {},
     fs: {
       stat: async (path) => (await ask("files.stat", { path }, path)).stat ?? undefined,
@@ -380,8 +441,13 @@ export const machinesAppPlugin = definePlugin({
   },
   server(bb: TrustedServerApi) {
     const thread = bb.thread;
-    const member = async () =>
-      thread === null ? undefined : ((await thread.info()).answering ?? undefined);
+    // Whoever the thread answers; before anyone has written, whoever started it (a panel
+    // opened on a new thread).
+    const member = async () => {
+      if (thread === null) return undefined;
+      const info = await thread.info();
+      return info.answering ?? info.createdBy ?? undefined;
+    };
     bb.add(machines.connector, {
       id: "machines",
       label: "A computer",
