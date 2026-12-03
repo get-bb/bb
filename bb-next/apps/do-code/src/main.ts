@@ -11,7 +11,7 @@
  * Settings: what the manifest lets through (`backend.env`: `DOCODE_*`, `OPENROUTER_API_KEY`, the
  * machine providers'), and `BB_DO_CODE_WORKSPACE_NAME` for what the workspace is called.
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   type Api,
@@ -28,6 +28,7 @@ import {
 } from "@bb-next/app-kit";
 import { nodeBuiltinPlugins } from "@do-code/builtin-plugins/node";
 import { OpError } from "@do-code/plugin";
+import { THREAD_ALIVE_MS } from "@do-code/protocol";
 import type { Member } from "@do-code/server";
 import { createNodeDeployment } from "@do-code/server/node";
 import { ERRORS } from "./catalog.ts";
@@ -85,11 +86,34 @@ const daemon = async () => {
  * published before then (a thread's `reread`, as a run cut short by a restart is taken up)
  * sends pages to read from a backend the platform does not call yet, which they are refused
  * (502). So nothing is published until the platform has asked, and a moment more for it to note
- * the answer.
+ * the answer; or, if it never asks, until `SERVING_WAIT_MS` after this backend listens, said in
+ * one line. A page that reads too early is refused and reads again; one told nothing would wait
+ * for good. What would replace this: the platform holding a backend's publishes until it routes
+ * calls to it (platform-needs-inbox.md).
  */
 let markServing = () => {};
 const serving = new Promise<void>((resolve) => (markServing = resolve));
 const SERVING_AFTER_MS = 100;
+const SERVING_WAIT_MS = 5_000;
+
+/**
+ * For a test of a platform that is slow to end a subscription, or refuses to for a while: while
+ * the file `DOCODE_REVOKE_FAULT` names is there, each revoke adds a line to `<file>.tries`, and
+ * then fails (the file says `refuse`) or waits until the file is gone (anything else).
+ */
+const revokeFault = process.env["DOCODE_REVOKE_FAULT"];
+const revokeFaulted = async () => {
+  if (revokeFault === undefined || revokeFault === "" || !existsSync(revokeFault)) return;
+  appendFileSync(`${revokeFault}.tries`, "try\n");
+  let says = "";
+  try {
+    says = readFileSync(revokeFault, "utf8").trim();
+  } catch {
+    return;
+  }
+  if (says === "refuse") throw new Error("The platform refused the revoke (DOCODE_REVOKE_FAULT).");
+  while (existsSync(revokeFault)) await new Promise((resolve) => setTimeout(resolve, 100));
+};
 
 const deployment = createNodeDeployment({
   dataDir: env("BB_DATA_DIR"),
@@ -112,7 +136,9 @@ const deployment = createNodeDeployment({
     // followed by a `reread`.
     thread: async (threadId, item) => {
       await serving;
-      return publish(api, "thread", threadId, item as never, { timeoutMs: 5000 }).catch(
+      // An `alive` is given until the next is due (the protocol's promise): it never piles up.
+      const timeoutMs = item.type === "alive" ? THREAD_ALIVE_MS : 5000;
+      return publish(api, "thread", threadId, item as never, { timeoutMs }).catch(
         (error: unknown) => {
           throw oneLine(error);
         },
@@ -127,6 +153,7 @@ const deployment = createNodeDeployment({
       );
     },
     revoke: async (threadId, userId, message) => {
+      await revokeFaulted();
       await revoke(api, "thread", threadId, {
         ...(userId === null ? {} : { member: userId }),
         message,
@@ -205,8 +232,21 @@ const server = serve(api, handlers as never, {
     thread: (key, caller) => deployment.mayRead(memberOf(caller), key),
   },
 });
+let served = false;
+const servingAnyway = setTimeout(() => {
+  if (served) return;
+  served = true;
+  console.log(
+    `No health check from the platform in ${SERVING_WAIT_MS / 1000} s: publishing anyway.`,
+  );
+  markServing();
+}, SERVING_WAIT_MS);
+servingAnyway.unref();
 server.on("request", (request) => {
-  if (request.url === "/bb/health") setTimeout(markServing, SERVING_AFTER_MS);
+  if (request.url !== "/bb/health" || served) return;
+  served = true;
+  clearTimeout(servingAnyway);
+  setTimeout(markServing, SERVING_AFTER_MS);
 });
 
 /** How long the drain waits for what is under way: within the manifest's `stopSeconds` (10). */

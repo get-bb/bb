@@ -80,8 +80,10 @@ async function legacy_threadAccess(
     parentId = parent.parent_id;
   }
   if (parentId !== null) hidden = true;
-  const writes = writer(part);
-  if (hidden && !writes) return undefined;
+  // A shared thread is the workspace's: everyone in it writes there.
+  const invited = writer(part);
+  if (hidden && !invited) return undefined;
+  const writes = invited || !hidden;
   return {
     id: row.id,
     workspaceId: row.workspace_id,

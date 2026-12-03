@@ -1,4 +1,5 @@
-import { endStreams, revokeFollowing, threadAndBelow } from "./streams.ts";
+import type { ReaderHolds } from "./holds.ts";
+import { endStreams, threadAndBelow } from "./streams.ts";
 import {
   type CallContext,
   type Caller,
@@ -142,7 +143,7 @@ const READABLE = `(t.workspace_id = ? OR r.writes = 1 OR r.hidden = 0)`;
  * What core implements in the gateway, beside the app database: workspaces and their people, and
  * the directory of threads. Written with the verbs any plugin has.
  */
-export function implementCore(realm: RealmHost, platform: Platform): void {
+export function implementCore(realm: RealmHost, platform: Platform, holds: ReaderHolds): void {
   const { db } = platform;
   const core = realm.core;
   const now = () => Date.now();
@@ -423,7 +424,7 @@ export function implementCore(realm: RealmHost, platform: Platform): void {
     if (!access.writes) {
       throw new OpError(
         "forbidden",
-        "Only a thread's owner and the people they invited can do that",
+        "Only a private thread's owner and the people they invited can do that",
       );
     }
     return access;
@@ -855,8 +856,14 @@ export function implementCore(realm: RealmHost, platform: Platform): void {
       }
       // What the thread started goes with it: nothing under a private thread stays open.
       started = (await threadAndBelow(platform, input.threadId)).slice(1);
-      for (const threadId of [input.threadId, ...started]) {
-        await update(threadId, "private = ?", input.private ? 1 : 0);
+      const ids = [input.threadId, ...started];
+      const write = async () => {
+        for (const threadId of ids) await update(threadId, "private = ?", input.private ? 1 : 0);
+      };
+      // Made private, it says nothing more until whoever may no longer read it is cut off.
+      if (input.private) await holds.change(ids, write);
+      else await write();
+      for (const threadId of ids) {
         if (!input.private) continue;
         // It is gone from everyone else's list. They could read it until now, so its id is
         // nothing new to them.
@@ -872,7 +879,7 @@ export function implementCore(realm: RealmHost, platform: Platform): void {
       }
       await announceReaders(platform, access.workspaceId);
       // Whoever had it open and may no longer read it has their stream ended, by the thread.
-      if (input.private) await endStreams(platform, { threadIds: [input.threadId, ...started] });
+      if (input.private) await endStreams(platform, { threadIds: ids });
     }
     // The thread keeps a copy of its own title and privacy, which its open tabs follow.
     if (input.title !== undefined || input.private !== undefined) {
@@ -906,7 +913,7 @@ export function implementCore(realm: RealmHost, platform: Platform): void {
     if (!mayManageThread(access)) {
       throw new OpError(
         "forbidden",
-        "Only a thread's owner, the people they invited, or an admin can do that",
+        "Only a private thread's owner, the people they invited, or an admin can do that",
       );
     }
     return access;
@@ -946,26 +953,35 @@ export function implementCore(realm: RealmHost, platform: Platform): void {
   /** Delete a thread, and what it started before it, from its store and the directory. */
   const removeThread = async (threadId: string, workspaceId: string) => {
     const below = (await threadAndBelow(platform, threadId)).slice(1).reverse();
-    for (const id of [...below, threadId]) {
-      // Who could read it is asked while the directory still says: a private thread's end is
-      // told to them alone, so that nobody else learns there was one.
-      const only = (await readersOfThread(db, id))?.only ?? null;
-      // The thread's own store first, while the directory still says where it is.
-      await realm.call({ ...SYSTEM_CALLER, workspace: workspaceId, thread: id }, threads.destroy, {
-        threadId: id,
-      });
-      await db.batch([
-        { sql: "DELETE FROM docode_thread_users WHERE thread_id = ?", params: [id] },
-        { sql: "DELETE FROM docode_threads WHERE id = ?", params: [id] },
-      ]);
+    const order = [...below, threadId];
+    const told = new Map<string, string[] | null>();
+    // Whoever follows them hears no more: their topics say nothing from now on until the
+    // platform has ended every subscription to them, and a thread made later under one of their
+    // ids waits for that too.
+    await holds.change(order, async () => {
+      for (const id of order) {
+        // Who could read it is asked while the directory still says: a private thread's end is
+        // told to them alone, so that nobody else learns there was one.
+        told.set(id, (await readersOfThread(db, id))?.only ?? null);
+        // The thread's own store first, while the directory still says where it is.
+        await realm.call(
+          { ...SYSTEM_CALLER, workspace: workspaceId, thread: id },
+          threads.destroy,
+          { threadId: id },
+        );
+        await db.batch([
+          { sql: "DELETE FROM docode_thread_users WHERE thread_id = ?", params: [id] },
+          { sql: "DELETE FROM docode_threads WHERE id = ?", params: [id] },
+        ]);
+      }
+    });
+    for (const id of order) {
       await tell(
         platform.workspaces.get(workspaceId),
         "/thread-deleted",
-        { threadId: id, only },
+        { threadId: id, only: told.get(id) ?? null },
         platform.onReport,
       );
-      // Whoever follows it hears no more: it is gone.
-      await revokeFollowing(platform, id, null, "This thread is gone.");
       core.emit(threads.deleted, { threadId: id, workspaceId });
     }
   };
@@ -1080,8 +1096,10 @@ export function implementCore(realm: RealmHost, platform: Platform): void {
       );
       return mine(threadId, userId);
     }
-    if (access.writes) {
-      fail("conflict", "A thread you write in stays in your inbox. Settle it instead.");
+    // Its owner and the people they invited have it in their inbox for good. Anyone else who
+    // wrote in a shared thread watches it, and may stop.
+    if (access.part === "owner" || access.part === "collaborator") {
+      fail("conflict", "A thread you were invited to stays in your inbox. Settle it instead.");
     }
     // A watcher's row is the watching: it goes, with what they kept about the thread.
     await db.run(
@@ -1124,7 +1142,7 @@ export function implementCore(realm: RealmHost, platform: Platform): void {
   const owning = async (caller: Caller, threadId: string) => {
     const access = await reach(caller, threadId);
     if (access.part !== "owner") {
-      throw new OpError("forbidden", "Only a thread's owner decides who else writes in it");
+      throw new OpError("forbidden", "Only a thread's owner decides who is invited to it");
     }
     return access;
   };
@@ -1134,6 +1152,13 @@ export function implementCore(realm: RealmHost, platform: Platform): void {
       fail("invalid", "Only a member of the thread's workspace can be invited to it");
     }
     if (userId === access.ownerId) fail("conflict", "The thread is theirs already");
+    // A shared thread is the workspace's: everyone in it writes there already.
+    if (!access.private) {
+      fail(
+        "conflict",
+        "Everyone in the workspace writes in a shared thread. Make it private to choose who does.",
+      );
+    }
     // Someone watching keeps it in their inbox. Someone new gets it there once they write.
     await setRow(threadId, userId, { role: "collaborator" });
     // A private thread has just become readable to them.
@@ -1157,19 +1182,23 @@ export function implementCore(realm: RealmHost, platform: Platform): void {
     if (theirs?.role !== "collaborator") {
       fail("not_found", "They are not a collaborator on this thread");
     }
-    await db.run(
-      // They are a reader again, and it is out of their inbox until they watch it.
-      `UPDATE docode_thread_users SET role = NULL, inbox_at = NULL, updated_at = ?
-        WHERE thread_id = ? AND user_id = ? AND role = 'collaborator'`,
-      now(),
-      threadId,
-      userId,
-    );
+    const remove = () =>
+      db.run(
+        // They are a reader again, and it is out of their inbox until they watch it.
+        `UPDATE docode_thread_users SET role = NULL, inbox_at = NULL, updated_at = ?
+          WHERE thread_id = ? AND user_id = ? AND role = 'collaborator'`,
+        now(),
+        threadId,
+        userId,
+      );
+    // Out of a private thread, with what it started: none of it says anything more until the
+    // platform has ended what they had open of it. Then they and the others are told.
+    const ids = access.private ? await threadAndBelow(platform, threadId) : [];
+    await holds.change(ids, remove);
     await announceViewer(platform, threadId, userId);
     if (access.private) {
       // It is gone from their lists with what it started, unless one of those is theirs to read
-      // some other way; and what they had open of any of them ends.
-      const ids = await threadAndBelow(platform, threadId);
+      // some other way.
       for (const id of ids) {
         if ((await threadAccess(db, userId, id)) !== undefined) continue;
         await tell(
@@ -1196,7 +1225,10 @@ export function implementCore(realm: RealmHost, platform: Platform): void {
         threadId,
         userId,
         {
-          role: row.owner_id === null || row.owner_id === userId ? "owner" : "collaborator",
+          // Someone who was not invited (a member writing in a shared thread) watches it: it is
+          // in their inbox, and they are not made a collaborator, who keeps a thread made
+          // private.
+          role: row.owner_id === null || row.owner_id === userId ? "owner" : "watcher",
           inbox_at: at,
           visited_at: at,
           settled_at: null,

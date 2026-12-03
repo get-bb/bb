@@ -133,15 +133,17 @@ describe("a deployment", () => {
     expect(await unreadOfHers()).toBe(true);
     await bb.api("maya", "POST", `/api/v1/threads/${shared.id}/read`);
     expect(await unreadOfHers()).toBe(false);
-    // Reading is every member's. Writing is for whoever Sawyer invites.
-    const uninvited = await bb.request("maya", "POST", `/api/v1/threads/${shared.id}/messages`, {
-      text: "and from me",
-      requestId: "maya-0",
-    });
-    expect(uninvited.status).toBe(403);
-    await bb.api("sawyer", "POST", `/api/v1/threads/${shared.id}/collaborators`, {
-      userId: "maya",
-    });
+    // A shared thread is the workspace's: she writes in it as he does, uninvited, and there is
+    // nobody to invite to it.
+    const invite = await bb.request(
+      "sawyer",
+      "POST",
+      `/api/v1/threads/${shared.id}/collaborators`,
+      {
+        userId: "maya",
+      },
+    );
+    expect(invite.status).toBe(409);
     await bb.api("maya", "POST", `/api/v1/threads/${shared.id}/messages`, {
       text: "and from me",
       requestId: "maya-1",

@@ -23,8 +23,8 @@ export const API_NAME = "app.bb.docode";
 /**
  * What a page calls to draw the Inbox and one thread and to work in it: the thread directory and
  * the thread itself, the person and the workspace, and the features of this slice (approvals,
- * resources, the thread's own built-in shell). A thread's owner invites who else writes in it
- * (its collaborators): a member who is not invited reads it.
+ * resources, the thread's own built-in shell). A shared thread is the workspace's: every member
+ * writes in it. A private one is its owner's and the people they invite (its collaborators).
  */
 export const SERVED: readonly string[] = [
   "workspaces.list",

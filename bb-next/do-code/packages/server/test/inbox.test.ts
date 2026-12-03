@@ -238,8 +238,8 @@ describe("a row for each person and thread", () => {
 });
 
 describe("who may do what in a thread", () => {
-  it("lets every member read, and only the owner and those the owner invited write", async () => {
-    const thread = await start("sawyer", "read by all, written by few");
+  it("lets every member read and write in a shared thread; who sees it, and deleting it, stay its owner's", async () => {
+    const thread = await start("sawyer", "the workspace's");
     const at = `/api/v1/threads/${thread.id}`;
     // Reading: a member who is nothing in the thread, and an admin.
     for (const who of ["maya", "jon"]) {
@@ -247,33 +247,57 @@ describe("who may do what in a thread", () => {
         expect(await status(who, "GET", `${at}${door}`)).toBe(200);
       }
     }
-    // Writing: refused for both of them, by the operation's kind, before it is reached. Stopping
-    // a run is the one write an admin may make in any thread.
-    const writes: [string, string, unknown][] = [
-      ["POST", `${at}/messages`, { text: "may I", requestId: "no-1" }],
-      ["POST", `${at}/stop`, {}],
-      ["POST", `${at}/queue/resume`, {}],
-      ["PATCH", `${at}/agent`, { thinking: "low" }],
-      ["PATCH", at, { title: "Theirs now" }],
-      ["POST", `${at}/reset`, {}],
-      ["POST", `${at}/auto-settle`, { enabled: false }],
-      ["POST", `${at}/collaborators`, { userId: "maya" }],
-    ];
-    for (const [method, path, body] of writes) {
-      expect([method, path, await status("maya", method, path, body)]).toEqual([method, path, 403]);
-      // An admin may stop any run of the workspace, and write nothing else.
-      const admin = path.endsWith("/stop") ? 200 : 403;
-      expect([method, path, await status("jon", method, path, body)]).toEqual([
-        method,
-        path,
-        admin,
-      ]);
+    // Writing: a member who was never invited writes in it, and her message says it is hers.
+    await bb.api("maya", "POST", `${at}/messages`, { text: "and from me", requestId: "maya-1" });
+    const state = await bb.follow(
+      "maya",
+      thread.id,
+      (next) => rested(next) && next.messages.length === 4,
+    );
+    expect(state.messages[2]!.author).toEqual({ id: "maya", name: "Maya" });
+    // She and an admin stop it, resume its queue, rename it and set it to settle or not.
+    for (const who of ["maya", "jon"]) {
+      expect(await status(who, "POST", `${at}/stop`, {})).toBe(200);
+      expect(await status(who, "POST", `${at}/queue/resume`, {})).toBe(200);
+      expect(await status(who, "PATCH", at, { title: `Renamed by ${who}` })).toBe(200);
+      expect(
+        (await post(who, thread.id, "auto-settle", { enabled: false })).autoSettleDisabledAt,
+      ).toBeGreaterThan(0);
+      expect(
+        (await post(who, thread.id, "auto-settle", { enabled: true })).autoSettleDisabledAt,
+      ).toBeNull();
     }
+    // Who sees it and who is invited to it are the owner's, and nobody is invited to a shared
+    // thread: everyone writes in it already. Deleting it is the owner's or an admin's.
+    expect(await status("maya", "PATCH", at, { private: true })).toBe(403);
+    expect(await status("maya", "POST", `${at}/collaborators`, { userId: "jon" })).toBe(403);
+    expect(await status("sawyer", "POST", `${at}/collaborators`, { userId: "maya" })).toBe(409);
+    expect(await status("maya", "DELETE", at)).toBe(403);
+    const people = await bb.api<{ people: unknown[] }>("jon", "GET", `${at}/collaborators`);
+    expect(people.people).toEqual([{ userId: "sawyer", name: "Sawyer", role: "owner" }]);
+    // Writing put it in her inbox as a thread she watches: she may stop watching it.
+    expect((await get("maya", thread.id)).viewer!.role).toBe("watcher");
+    expect(ids(await list("maya", "scope=inbox"))).toContain(thread.id);
+    // Her settle is her own: the thread stays as it was.
+    await post("maya", thread.id, "settle", { settled: true });
+    expect((await get("sawyer", thread.id)).settledAt).toBeNull();
+    expect(await status("maya", "POST", `${at}/watch`, { watching: false })).toBe(200);
+    expect(ids(await list("maya", "scope=inbox"))).not.toContain(thread.id);
     // Someone outside the workspace is let through to nothing, whatever they ask.
     expect(await status("priya", "GET", at)).toBe(401);
     expect(await status("priya", "POST", `${at}/watch`, { watching: true })).toBe(401);
 
-    // Invited, Maya writes, stops, renames and sets auto-settle. She still invites nobody.
+    // An admin archives and deletes what is not theirs; a member archives a shared thread too.
+    expect(await status("maya", "POST", `${at}/archive`)).toBe(200);
+    expect(await status("jon", "POST", `${at}/unarchive`)).toBe(200);
+    expect(await status("jon", "DELETE", at)).toBe(200);
+    expect(await status("sawyer", "GET", at)).toBe(404);
+  });
+
+  it("lets only a private thread's owner and those they invited write, and the owner alone invite", async () => {
+    const thread = await start("sawyer", "written by few", { private: true });
+    const at = `/api/v1/threads/${thread.id}`;
+    // Invited, Maya reads and writes, stops, renames and sets auto-settle. She invites nobody.
     await bb.api("sawyer", "POST", `${at}/collaborators`, { userId: "maya" });
     // Invited but silent, it is not in her inbox yet.
     expect(ids(await list("maya", "scope=inbox"))).not.toContain(thread.id);
@@ -284,13 +308,10 @@ describe("who may do what in a thread", () => {
     expect(
       (await post("maya", thread.id, "auto-settle", { enabled: false })).autoSettleDisabledAt,
     ).toBeGreaterThan(0);
-    expect(
-      (await post("maya", thread.id, "auto-settle", { enabled: true })).autoSettleDisabledAt,
-    ).toBeNull();
     expect(await status("maya", "POST", `${at}/collaborators`, { userId: "jon" })).toBe(403);
-    expect(await status("maya", "PATCH", at, { private: true })).toBe(403);
+    expect(await status("maya", "PATCH", at, { private: false })).toBe(403);
     expect(await status("maya", "DELETE", at)).toBe(403);
-    const people = await bb.api<{ people: unknown[] }>("jon", "GET", `${at}/collaborators`);
+    const people = await bb.api<{ people: unknown[] }>("maya", "GET", `${at}/collaborators`);
     expect(people.people).toEqual([
       { userId: "sawyer", name: "Sawyer", role: "owner" },
       { userId: "maya", name: "Maya", role: "collaborator" },
@@ -299,22 +320,16 @@ describe("who may do what in a thread", () => {
     expect((await get("maya", thread.id)).viewer!.role).toBe("collaborator");
     expect(ids(await list("maya", "scope=inbox"))).toContain(thread.id);
     expect(await status("maya", "POST", `${at}/watch`, { watching: false })).toBe(409);
-    // A collaborator's settle is her own: the thread stays as it was.
     await post("maya", thread.id, "settle", { settled: true });
     expect((await get("sawyer", thread.id)).settledAt).toBeNull();
+    // An admin who is not invited does not see it, so writes nothing there either.
+    expect(await status("jon", "POST", `${at}/stop`, {})).toBe(404);
 
-    // Only a member of the workspace can be invited, and removing an invitation ends the writing.
+    // Only a member of the workspace can be invited, and taking the invitation back ends it.
     expect(await status("sawyer", "POST", `${at}/collaborators`, { userId: "priya" })).toBe(400);
     await bb.api("sawyer", "DELETE", `${at}/collaborators/maya`);
-    expect(await status("maya", "POST", `${at}/stop`, {})).toBe(403);
+    expect(await status("maya", "POST", `${at}/stop`, {})).toBe(404);
     expect(ids(await list("maya", "scope=inbox"))).not.toContain(thread.id);
-
-    // An admin archives and deletes what is not theirs, and nobody else does.
-    expect(await status("maya", "POST", `${at}/archive`)).toBe(403);
-    expect(await status("jon", "POST", `${at}/archive`)).toBe(200);
-    expect(await status("jon", "POST", `${at}/unarchive`)).toBe(200);
-    expect(await status("jon", "DELETE", at)).toBe(200);
-    expect(await status("sawyer", "GET", at)).toBe(404);
   });
 
   it("keeps a private thread to its owner and its collaborators", async () => {
@@ -379,8 +394,9 @@ describe("whose a thread is when no person started it", () => {
       ownerId: "maya",
     })) as ThreadSummary;
     expect(ran).toMatchObject({ parentId: parent.id, ownerId: "maya", kind: "schedule" });
-    // Its parent's owner manages it; a teammate reads it and does not.
-    expect(await status("maya", "POST", `/api/v1/threads/${child.id}/archive`)).toBe(403);
+    // Under a shared parent it is the workspace's: a teammate manages it as its owner does.
+    expect(await status("maya", "POST", `/api/v1/threads/${child.id}/archive`)).toBe(200);
+    expect(await status("sawyer", "POST", `/api/v1/threads/${child.id}/unarchive`)).toBe(200);
     expect(await status("sawyer", "POST", `/api/v1/threads/${child.id}/archive`)).toBe(200);
   });
 });

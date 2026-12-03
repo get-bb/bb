@@ -145,10 +145,8 @@ describe("memory and places", () => {
       "sketches",
     );
 
-    // And in the thread Sawyer started, Maya asking does not change what is his.
-    await bb.api("sawyer", "POST", `/api/v1/threads/${sawyers.id}/collaborators`, {
-      userId: "maya",
-    });
+    // And in the thread Sawyer started, which she writes in as a member, Maya asking does not
+    // change what is his.
     const refused = await callTool(
       bb,
       sawyers.id,

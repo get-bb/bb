@@ -18,9 +18,10 @@ export type OpScope = "app" | "workspace" | "thread";
 
 /**
  * What a person must be in the thread an operation's input names. `read`: anyone who may read
- * it. `write`: its owner and the people the owner invited. `manage`: those, and an admin of its
- * workspace. An operation that says nothing needs what its kind is, so a write to a thread is
- * its owner's and collaborators' unless it says it is about the caller's own row.
+ * it. `write`: in a shared thread, every member of its workspace (it is the workspace's); in a
+ * private one, its owner and the people the owner invited (its collaborators). `manage`: those,
+ * and an admin of its workspace. An operation that says nothing needs what its kind is, so a
+ * write to a thread is its writers' unless it says it is about the caller's own row.
  */
 export type ThreadNeed = "read" | "write" | "manage";
 

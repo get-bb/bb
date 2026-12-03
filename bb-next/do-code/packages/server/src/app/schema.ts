@@ -388,6 +388,18 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
       removed_at INTEGER NOT NULL
     )`,
   ],
+  [
+    // A thread whose readers are changing: its topic says nothing until the platform has ended
+    // the subscription of each person who lost it (`gateway/holds.ts`). A row a change wrote
+    // and no revoke saw through is found again at the next start. One row for each change,
+    // so that one change's revokes do not let go of another's.
+    `CREATE TABLE docode_thread_holds (
+      thread_id TEXT NOT NULL,
+      token TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (thread_id, token)
+    )`,
+  ],
 ];
 
 const VERSION_KEY = "schema_version";

@@ -30,9 +30,13 @@ the backend and of the web app; their numbers are the ones below.
    internal registry (contracts, realms, hooks, slots, documents), with about 360 call sites.
    It has no sandbox in it and is kept as the backend's structure. Flattening it is a later
    step, if at all.
-4. **Who sees a thread.** A thread is visible to every member of the workspace unless it is
-   private, which makes it its owner's and collaborators'. A person's memory, credentials,
-   model sign-ins and skills stay their own.
+4. **Who sees a thread, and who writes in it.** A thread that is not private is shared: it is
+   the workspace's, every member sees it and every member writes in it (sends, steers, stops,
+   resumes, answers an approval, uses its queue). Each message still names who wrote it. A
+   private thread is its owner's and the people they invite (its collaborators): only they see
+   it and write in it. So collaborators matter only for a private thread; inviting someone to a
+   shared one is refused. Making a thread private, and deleting it, stay its owner's (deleting
+   an admin's too). A person's memory, credentials, model sign-ins and skills stay their own.
 5. **Do Code stands beside Agents until it runs**, then replaces Agents and its UI in the
    package.
 6. Do Code's admins become the owner. The ported backend stays without Effect. It starts with

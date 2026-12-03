@@ -42,6 +42,7 @@ import {
 } from "./app/teams.ts";
 import { accessEnded, endStreams } from "./gateway/streams.ts";
 import { implementCore } from "./gateway/core.ts";
+import { ReaderHolds } from "./gateway/holds.ts";
 import { announceReaders, threadDirectory } from "./gateway/directory.ts";
 import type { Platform } from "./platform.ts";
 import { createRealm, type RealmHost, realmLog } from "./realm.ts";
@@ -177,6 +178,14 @@ export type Deployment = {
 
 export function createDeployment(platform: Platform): Deployment {
   const pluginEnv = envFor(platform);
+  /**
+   * The threads whose readers are changing, held quiet until the platform has cut off those who
+   * lost them; the ones a process before this left are read and seen through at once.
+   */
+  const holds = new ReaderHolds(platform);
+  if (platform.live !== undefined) {
+    void holds.load().catch((error: unknown) => platform.onReport?.(error));
+  }
   const address = previewAddress(platform.env);
   const previews: PreviewDeps = {
     address,
@@ -280,7 +289,7 @@ export function createDeployment(platform: Platform): Deployment {
         computers: platform.computers,
         person: (userId) => directory.person(userId),
       });
-      implementCore(host, platform);
+      implementCore(host, platform, holds);
       implementPages(host, platform);
       implementUploads(host, platform);
       await host.start();
@@ -674,6 +683,7 @@ exec node "$DIR/bin/daemon.cjs" "${origin}" "$@"
     admitDaemon,
     previewSocket: async (request) => loop(request) ?? openPreviewSocket(request, previews),
     async dispose() {
+      holds.close();
       const built = realm;
       realm = undefined;
       known = undefined;
@@ -697,7 +707,9 @@ exec node "$DIR/bin/daemon.cjs" "${origin}" "$@"
         computers: platform.computers,
         uploads: platform.uploads,
         onReport: (error) => platform.onReport?.(error),
-        ...(platform.live === undefined ? {} : { publish: platform.live.thread }),
+        ...(platform.live === undefined
+          ? {}
+          : { publish: platform.live.thread, held: (threadId: string) => holds.held(threadId) }),
         // For a test that waits for a wake-up: how often a thread with live work wakes itself.
         ...(Number(pluginEnv.DOCODE_KEEPALIVE_MS) > 0
           ? { keepAliveMs: Number(pluginEnv.DOCODE_KEEPALIVE_MS) }
