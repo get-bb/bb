@@ -168,7 +168,10 @@ export class Callers extends Context.Service<Callers, CallersShape>()("bb-box/Ca
           typeof claims["app"] !== "string" ||
           claims["ws"] !== members.workspace().id
         ) {
-          return unauthenticated("The frame token is missing, expired or not from here.");
+          // Said so that it is true for a frame's token and for a backend's alike.
+          return unauthenticated(
+            "The token is missing, expired, or not one this platform gave (a backend's ends with its start).",
+          );
         }
         const member = members.byId(claims["sub"]);
         if (member === undefined || !sessionAlive(claims["sid"], claims["sub"])) {

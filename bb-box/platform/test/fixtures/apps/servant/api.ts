@@ -35,6 +35,12 @@ export const servantApi = defineApi({
       output: s.object({ position: s.string() }),
     }),
     exit: mutation({ permission: "use", input: s.object({}), output: s.object({}) }),
+    // Calls the client's `bounce` back (the client's loop, backend-calls.test.ts).
+    bounce: mutation({
+      permission: "use",
+      input: s.object({ depth: s.integer() }),
+      output: s.object({ depth: s.integer(), ended: s.string() }),
+    }),
     say: mutation({ permission: "use", input: s.object({}), output: s.object({}) }),
     people: query({ permission: "people", input: s.object({}), output: seen }),
     admin: mutation({ permission: "admin", input: s.object({}), output: seen }),

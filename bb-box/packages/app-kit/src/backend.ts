@@ -211,6 +211,15 @@ export const call = async <A extends Api, K extends OperationName<A>>(
   options: { readonly member?: string; readonly timeoutMs?: number } = {},
 ): Promise<OutputOf<A, K>> => {
   const url = `${env("BB_PLATFORM_URL")}/api/w/${env("BB_WORKSPACE")}/${api.name}/${operation}`;
+  // A member's id, or no member at all: an empty one is a mistake, not a call as the app.
+  if (options.member !== undefined && options.member === "") {
+    throw new BbError(
+      "InvalidInput",
+      "A call's member is empty: give a member's id, or leave it out.",
+      400,
+      "platform",
+    );
+  }
   let response: Response;
   try {
     response = await fetch(url, {
@@ -530,7 +539,9 @@ export const serve = <A extends Api>(
   const rawRoute = (pathname: string) => routeOf(pathname, "/bb/raw", Object.keys(api.raw ?? {}));
   const openRoute = (pathname: string) => routeOf(pathname, "/bb/open", Object.keys(openHandlers));
 
-  const server: Server = createServer(async (request, response) => {
+  // No request timeout of its own (Node's is 5 minutes): the platform holds the deadlines, up to
+  // 10 minutes for an upload on an open route (docs/protocol/3-live.md).
+  const server: Server = createServer({ requestTimeout: 0 }, async (request, response) => {
     try {
       const url = new URL(request.url ?? "/", "http://backend");
       if (request.method === "GET" && url.pathname === "/bb/health")

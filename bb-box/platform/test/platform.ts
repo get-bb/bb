@@ -11,10 +11,21 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { request as httpRequest } from "node:http";
 import { createServer } from "node:net";
-import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { onTestFinished } from "vitest";
 
 const main = fileURLToPath(new URL("../src/main.ts", import.meta.url));
 /** The folder the packed package was installed in, when the tests run against it. */
@@ -43,8 +54,81 @@ export const helloApp = fileURLToPath(new URL("../../apps/hello", import.meta.ur
  * run their tests at once on different bases.
  */
 export const portBase = Number(process.env["BB_BOX_TEST_PORT"] ?? 20900);
-/** The block kept for the one test that stops a platform and starts it again on its port. */
+/**
+ * The block kept for a test that stops a platform and starts it again on its port, and that
+ * cannot take any block (Do Code's restart test). A test that starts a platform on it holds it
+ * until the test is over (`holdPort`), waiting its turn. A test that can take any block asks for
+ * one to be held (`hold`), and does not wait on this one.
+ */
 export const restartPort = portBase + 48;
+
+/**
+ * Who holds a port, and who waits for it: a folder of tickets named for when each asked and by
+ * which process. The oldest ticket of a process still running holds it; the others wait their
+ * turn, so that a file with several such tests in a row cannot keep another out. A held port is
+ * passed over by every start that did not ask for it, in this process or another (`pnpm check`
+ * runs the packages' tests at once, and a browser suite's engines are files of their own): while
+ * a held platform is down, no other test's platform comes up on its port, where its pages would
+ * talk to a platform that does not know them.
+ */
+const queueOf = (port: number) => join(tmpdir(), `bb-box-test-port-${port}`);
+/** The ports this process holds, and how to let each go. */
+const held = new Map<number, () => void>();
+
+/** The live tickets for a port, oldest first; those of processes that ended are removed. */
+const ticketsFor = (port: number) => {
+  let names: string[];
+  try {
+    names = readdirSync(queueOf(port)).sort();
+  } catch {
+    return [];
+  }
+  return names.filter((name) => {
+    // A ticket left by a process that ended without letting go is nobody's.
+    if (alive(Number(name.split("-")[1]))) return true;
+    rmSync(join(queueOf(port), name), { force: true });
+    return false;
+  });
+};
+
+/** Whether a test other than this process's holds or waits for this port. */
+const heldByAnother = (port: number) =>
+  !held.has(port) && ticketsFor(port).some((name) => name.split("-")[1] !== String(process.pid));
+
+/**
+ * Holds a port for the test running now, across processes, waiting for those that asked first;
+ * false if it is still not this one's turn at `until` (or, with `wait` false, if another asked
+ * first). Let go when the test is over (by `cleanUp` when not started in a test), or when the
+ * process ends.
+ */
+const holdPort = async (port: number, until: number, wait = true) => {
+  if (held.has(port)) return true;
+  const queue = queueOf(port);
+  mkdirSync(queue, { recursive: true });
+  const ticket = `${String(Date.now()).padStart(15, "0")}-${process.pid}-${randomBytes(4).toString("hex")}`;
+  writeFileSync(join(queue, ticket), "");
+  const release = () => {
+    if (held.get(port) === release) held.delete(port);
+    process.off("exit", release);
+    rmSync(join(queue, ticket), { force: true });
+  };
+  process.on("exit", release);
+  for (;;) {
+    if (ticketsFor(port)[0] === ticket) break;
+    if (!wait || Date.now() >= until) {
+      release();
+      return false;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250 + Math.random() * 250));
+  }
+  held.set(port, release);
+  try {
+    onTestFinished(release);
+  } catch {
+    // Not in a test (a `beforeAll`, or a script): `cleanUp` lets go.
+  }
+  return true;
+};
 
 const temporary: string[] = [];
 const running: Running[] = [];
@@ -59,6 +143,7 @@ export const tempDir = (label: string) => {
 export const cleanUp = async () => {
   await Promise.all(running.splice(0).map((platform) => platform.stop()));
   await Promise.all(spawned.splice(0).map((stop) => stop()));
+  for (const release of held.values()) release();
   for (const dir of temporary.splice(0)) rmSync(dir, { recursive: true, force: true });
 };
 
@@ -89,6 +174,11 @@ export interface StartOptions {
   readonly env?: Record<string, string>;
   /** Start on this port (again and again, until it is free), not on one picked at random. */
   readonly port?: number;
+  /**
+   * Hold the block for the rest of the test (`holdPort`), for a test that stops the platform and
+   * starts it again on `port`: no other test's platform starts there meanwhile.
+   */
+  readonly hold?: boolean;
 }
 
 /**
@@ -110,7 +200,7 @@ const portFree = (port: number) =>
  * A port for a platform: the first of a block nobody is on, tried in random order, or the one
  * asked for once it is free. Looking costs no start, so waiting for one does not load the machine.
  */
-const freeStartPort = async (wanted: number | undefined, until: number) => {
+export const freeStartPort = async (wanted: number | undefined, until: number) => {
   // The packed package's check has thirty ports (`portBase` 20960): four blocks of six.
   const blocks = packageDir === undefined ? 8 : 4;
   while (Date.now() < until) {
@@ -120,7 +210,9 @@ const freeStartPort = async (wanted: number | undefined, until: number) => {
         : Array.from({ length: blocks }, (_, i) => portBase + 6 * i).sort(
             () => Math.random() - 0.5,
           );
-    for (const port of candidates) if (await portFree(port)) return port;
+    for (const port of candidates) {
+      if ((wanted !== undefined || !heldByAnother(port)) && (await portFree(port))) return port;
+    }
     await new Promise((resolve) => setTimeout(resolve, 250 + Math.random() * 250));
   }
   return undefined;
@@ -136,15 +228,26 @@ export async function startPlatform(options: StartOptions = {}): Promise<Running
       : (options.apps ?? appsDir());
   let lastOutput = "";
   const until = Date.now() + startWaitMs;
+  // A port another test holds, or the one kept for restarts, is waited for in turn.
+  const wanted = options.port;
+  if (
+    wanted !== undefined &&
+    (wanted === restartPort || heldByAnother(wanted)) &&
+    !(await holdPort(wanted, until))
+  ) {
+    throw new Error(`Port ${wanted} was held by another test for ${startWaitMs / 1000} s.`);
+  }
   for (;;) {
     // Ports come in blocks of six (base, base + 6, ... base + 42): the platform takes the first and
     // its backends the ones above, so two platforms running at once do not take each other's.
     // base + 48 is kept for a platform that must come back on its own port (`restartPort`), and
     // base + 54 to base + 59 for the tests' own listeners.
-    const port = await freeStartPort(options.port, until);
+    const port = await freeStartPort(wanted, until);
     if (port === undefined) {
       throw new Error(`No block of ports was free for ${startWaitMs / 1000} s:\n${lastOutput}`);
     }
+    // Another start may have asked for the block since it was looked at: then another block.
+    if (options.hold && wanted === undefined && !(await holdPort(port, until, false))) continue;
     const env: Record<string, string | undefined> = {
       ...process.env,
       BB_BOX_DATA: dataDir,
@@ -215,6 +318,8 @@ export async function startPlatform(options: StartOptions = {}): Promise<Running
       // Only a port taken since it was looked at is worth another try; any other failure is the
       // answer.
       if (!/is in use by another program|EADDRINUSE/.test(output)) break;
+      // A block held for this start, taken by another meanwhile: let go, and look again.
+      if (options.hold && wanted === undefined) held.get(port)?.();
       continue;
     }
     const platform: Running = {

@@ -4,8 +4,8 @@
  * and runs against that install, started with its one command:
  *
  * package/test: the command's own refusals, and stopping and starting again; and the two-person
- * scenario on Do Code, the app the package holds, in Chromium, Firefox and WebKit
- * (scenario.test.ts), which must have run and passed once in each, by name.
+ * scenario on Do Code, the app the package holds, in each engine the run uses (`BB_BOX_ENGINES`,
+ * all three when unset; scenario.test.ts), which must have run and passed once in each, by name.
  *
  * Ports: thirty, from 60 above `BB_BOX_TEST_PORT` (so 20960 to 20989 by default), just past
  * the sixty `pnpm check` takes from the same variable.
@@ -15,6 +15,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { engines } from "../platform/test/browsers.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
@@ -59,7 +60,7 @@ try {
     console.log(`${cwd.slice(root.length + 1)}: ${seconds(from)}`);
     if (result.status !== 0) failed = true;
   };
-  // The scenario must have run and passed once in each of the three engines, by name, not been
+  // The scenario must have run and passed once in each engine the run uses, by name, not been
   // filtered away (by a renamed test, say).
   const report = join(work, "scenario.json");
   vitest(here, ["--reporter=default", "--reporter=json", `--outputFile.json=${report}`]);
@@ -67,7 +68,6 @@ try {
     readFileSync(report, "utf8"),
   ).testResults.flatMap((file: { assertionResults: unknown[] }) => file.assertionResults);
   const passed = results.filter((test) => test.status === "passed").map((test) => test.fullName);
-  const engines = ["chromium", "firefox", "webkit"];
   const passedIn = engines.filter((engine) => passed.includes(`${engine} ${scenario}`));
   console.log(`the scenario passed in: ${passedIn.join(", ") || "none"}`);
   if (passedIn.length !== engines.length) {

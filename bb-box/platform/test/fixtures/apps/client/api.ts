@@ -12,7 +12,10 @@ const outcome = s.object({
 
 export const clientApi = defineApi({
   name: "test.bb.client",
-  permissions: { use: { title: "Use the client", grantedTo: "member" } },
+  permissions: {
+    use: { title: "Use the client", grantedTo: "member" },
+    bounce: { title: "Bounce a call back", grantedTo: "member", apps: true },
+  },
   operations: {
     // Calls a servant operation: for the caller it serves (`as: "caller"`), for `member`, or as
     // itself with no member (`as: "none"`).
@@ -64,6 +67,13 @@ export const clientApi = defineApi({
     }),
     // A call to the servant's `whoami` for a member, its body begun (`slowStart`, once the
     // platform has its head) and finished later (`slowEnd`, with the platform's answer).
+    // Calls the servant's `bounce`, which calls this again, and so on: a loop between two
+    // backends. Answers how deep it went, and what ended it.
+    bounce: mutation({
+      permission: "bounce",
+      input: s.object({ depth: s.integer() }),
+      output: s.object({ depth: s.integer(), ended: s.string() }),
+    }),
     // This start's `BB_APP_TOKEN`, so a test can speak as the client itself.
     token: query({
       permission: "use",

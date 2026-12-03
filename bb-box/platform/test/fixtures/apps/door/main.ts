@@ -194,6 +194,8 @@ serve(
           }
           // Starts its answer and holds it open, reading nothing, for longer than the platform
           // waits for a body.
+          // Reads the whole request and never answers.
+          if (path === "/silent") return void request.resume();
           if (path === "/hold") {
             response.writeHead(200, { "content-type": "text/plain" });
             response.write("started\n");

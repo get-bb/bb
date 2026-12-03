@@ -82,6 +82,10 @@ let cannotStart = false;
 
 // A closed terminal stops it as Ctrl-C does, so the lock and the backends are freed.
 process.on("SIGHUP", () => process.kill(process.pid, "SIGTERM"));
+// With the terminal (or whatever read its output) gone, a line written is an error (EIO, EPIPE):
+// that must not end the platform before its stop is done, which would leave a backend whose
+// supervisor does not answer running, and on its port. What it says is lost, and it goes on.
+for (const stream of [process.stdout, process.stderr]) stream.on("error", () => undefined);
 
 // The first Ctrl-C (or SIGTERM) stops it, giving each backend the time its app asked for; the
 // next stops the backends at once.

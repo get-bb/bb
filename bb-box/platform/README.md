@@ -115,7 +115,8 @@ exit code 1. The same code, built, is in the npm package
   messages (`AppFrame.tsx`). `test/screenshots.ts` takes pictures of it
   (`node test/screenshots.ts`, after `pnpm build`).
 - `test/` tests against the real process: sign-in and the guard, the router and backends, app
-  loading, and the browser test in Chromium, Firefox and WebKit. `test/fixtures/` holds the
+  loading, and the browser tests in Chromium, Firefox and WebKit (`browser-suite.ts`, one
+  file per engine so that the three run side by side). `test/fixtures/` holds the
   fixture apps, the Python `whoami` backend among them.
 
 ## Tests

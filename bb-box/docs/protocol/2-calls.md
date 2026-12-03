@@ -85,6 +85,7 @@ Anything else answers with a status and this body:
 | `UnknownWorkspace`, `UnknownOperation` | 404 | platform |
 | `UnknownMember` (a backend's call for a member who is not here) | 404 | platform |
 | `InvalidInput` | 400 | platform |
+| `TooManyCalls` (a backend's start with 2,000 calls in flight) | 429 | platform |
 | `BackendUnavailable` | 502 | platform |
 | An error the operation declares | 422 | app |
 | Anything else a backend answers | 502, as `BackendFailed` | platform |
@@ -289,8 +290,8 @@ from a run or a schedule the person started. The platform checks it as it checks
 
 1. **Who.** The token is the `BB_APP_TOKEN` of a backend that is running, on
    `127.0.0.1:<port>` with no `X-Forwarded-For` or `Forwarded` (`403` otherwise, as for the
-   calls below). Then, if `BB-Member` is given: a member of this workspace by that id, not being
-   removed; otherwise `404 UnknownMember`. A member's id is all the backend needs: it is not
+   calls below). Then, if `BB-Member` is given (present, even empty): a member's id, or `400`;
+   a member of this workspace by that id, not being removed; otherwise `404 UnknownMember`. A member's id is all the backend needs: it is not
    asked to show a sign-in, so a run outlives the person's 60-second caller token.
 2. As for a frame.
 3. As for a frame.
@@ -315,11 +316,13 @@ check is only the one above. app-kit's `call` makes such a call, and its `serve`
 with no member to a handler as an `AppCaller` (`id` undefined) only for an operation whose
 permission has `"apps": true`.
 
-**Limits.** None on how many calls a backend may have open at once: each holds a connection to
-the platform and one from the platform to the callee until it is answered, and the platform
-counts neither (it is the machine's limit on open files that ends it, thousands on any
-ordinary machine). A long poll is fine: the platform waits 60 seconds for the callee's answer,
-then answers `BackendUnavailable`. Each call's body has the same limits as a frame's (256 KB or
+**Limits.** One start of a backend may have 2,000 calls in flight at once; the next is refused
+at once, `429 TooManyCalls`. That is far above anything real, and bounds a loop of calls
+between backends (A calls B calls A, a bug in two apps' hooks), which would otherwise grow
+until each hop's 60 seconds ran out. There is no count of hops: each call is checked on its
+own. A long poll is fine: the platform waits 60 seconds for the callee's answer,
+then answers `BackendUnavailable`, as it does at once to a call in flight when the platform
+stops. Each call's body has the same limits as a frame's (256 KB or
 the operation's `maxInputBytes`, all of it within 30 seconds). One call costs what a page's call
 costs: on a busy computer about 4 to 6 ms at the median, all of it the two loopback hops and the
 token (the first test of `platform/test/backend-calls.test.ts` prints it).

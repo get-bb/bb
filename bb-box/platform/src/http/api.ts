@@ -20,6 +20,7 @@ import {
   forbidden,
   invalidInput,
   Refused,
+  tooManyCalls,
   unauthenticated,
   unknownMember,
   unknownOperation,
@@ -31,6 +32,8 @@ import { validate } from "../schema.ts";
 import { Settings } from "../settings.ts";
 import { answer, header, isObject, maxCallBytes, readJson, readJsonBytes } from "./common.ts";
 
+/** How many calls one start of a backend may have in flight (docs/protocol/2-calls.md). */
+export const maxCallsInFlight = 2000;
 /** How long a backend has to say whether a member may subscribe to a key. */
 export const askMs = 5000;
 /** How much of a backend's answer to that is read: enough for a refusal's message. */
@@ -88,6 +91,9 @@ export const ApiRoutes = HttpRouter.use((router) =>
     const settings = yield* Settings;
     const members = yield* Members;
 
+    /** Calls in flight from each start of a backend, by its token. */
+    const callsInFlight = new Map<string, number>();
+
     const callerFor = (request: HttpServerRequest.HttpServerRequest, asItself = false) =>
       callerOf(callers, backends.appForToken, settings.port, {
         asItself,
@@ -96,7 +102,12 @@ export const ApiRoutes = HttpRouter.use((router) =>
         forwarded:
           header(request, "x-forwarded-for") !== undefined ||
           header(request, "forwarded") !== undefined,
-        member: header(request, "bb-member"),
+        // Present is present, empty included: an empty BB-Member is refused, never read as a
+        // call by the app itself.
+        member:
+          typeof request.headers["bb-member"] === "string"
+            ? request.headers["bb-member"]
+            : undefined,
       });
 
     /** The refusal for a caller that may no longer go on (`callers.stillAllowed`). */
@@ -139,9 +150,27 @@ export const ApiRoutes = HttpRouter.use((router) =>
           return yield* backendUnavailable(`${server.name} is not running right now.`);
         }
         // The bytes that were checked, as they came: written again, they could be larger.
-        return yield* forward(port, server, op.errors, operation, bytes, {
+        const sent = forward(port, server, op.errors, operation, bytes, {
           token: callers.callerToken(server, caller, `${apiName}/${operation}`),
         });
+        if (caller.via !== "app") return yield* sent;
+        // A start of a backend may have so many calls in flight and no more: what bounds a loop
+        // of calls between backends (A calls B calls A), far above anything real.
+        const inFlight = callsInFlight.get(caller.appToken) ?? 0;
+        if (inFlight >= maxCallsInFlight) {
+          return yield* tooManyCalls(
+            `This start of the backend already has ${maxCallsInFlight} calls in flight; a loop of calls between backends, perhaps.`,
+          );
+        }
+        callsInFlight.set(caller.appToken, inFlight + 1);
+        return yield* Effect.ensuring(
+          sent,
+          Effect.sync(() => {
+            const left = (callsInFlight.get(caller.appToken) ?? 1) - 1;
+            if (left === 0) callsInFlight.delete(caller.appToken);
+            else callsInFlight.set(caller.appToken, left);
+          }),
+        );
       });
 
     /** Hop 2: the call to the backend, with a caller token made for it. */
@@ -160,13 +189,18 @@ export const ApiRoutes = HttpRouter.use((router) =>
               method: "POST",
               headers: { "bb-caller": token, "content-type": "application/json" },
               body: input,
-              signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]),
+              signal: AbortSignal.any([signal, backends.stopping, AbortSignal.timeout(60_000)]),
               // A redirect is not followed (it would carry BB-Caller elsewhere); it is a failure.
               redirect: "manual",
             });
             return { status: response.status, text: await response.text() };
           },
-          catch: () => backendUnavailable(`${server.name} did not answer.`),
+          catch: () =>
+            backendUnavailable(
+              backends.stopping.aborted
+                ? "The platform is stopping."
+                : `${server.name} did not answer.`,
+            ),
         });
         let body: unknown;
         try {
@@ -215,7 +249,12 @@ export const ApiRoutes = HttpRouter.use((router) =>
               method: "POST",
               headers: { "bb-caller": token, "content-type": "application/json" },
               body: JSON.stringify({ key }),
-              signal: AbortSignal.any([signal, cancelled, AbortSignal.timeout(askMs)]),
+              signal: AbortSignal.any([
+                signal,
+                cancelled,
+                backends.stopping,
+                AbortSignal.timeout(askMs),
+              ]),
               redirect: "manual",
             });
             // Only a refusal's message is read, and only so much of it; any other body is not.
