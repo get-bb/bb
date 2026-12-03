@@ -9,6 +9,7 @@ import type {
   AccountPoolConfig,
   AccountQuota,
   AccountSecret,
+  AccountSelection,
   ModelFamily,
   PoolProvider,
   PoolStatus,
@@ -31,6 +32,8 @@ import {
   isPastThreshold,
   isQuotaExhausted,
   isUsageRestricted,
+  longestWindowPace,
+  longestWindowResetAt,
   retryAfterMilliseconds,
 } from "./quota.js";
 import type {
@@ -56,9 +59,22 @@ const TRANSPORT_BACKOFF_MAX_MS = 8_000;
 const MAX_REFRESH_BACKOFF_MS = 60_000;
 const MAX_REFRESH_BACKOFFS = 1_024;
 const UPSTREAM_REJECTION_HOLD_MS = 60_000;
+const TRANSIENT_FAILURE_COOLDOWN_MS = 60_000;
 const MAX_FAILURE_DETAIL_BYTES = 1_024;
 const FAILURE_DISPOSAL_TIMEOUT_MS = 250;
 const AFFINITY_IDLE_TTL_MS = 65 * 60 * 1_000;
+
+function compareOrderKeys(
+  left: readonly number[],
+  right: readonly number[],
+): number {
+  for (let index = 0; index < left.length; index += 1) {
+    const leftValue = left[index] ?? 0;
+    const rightValue = right[index] ?? 0;
+    if (leftValue !== rightValue) return leftValue < rightValue ? -1 : 1;
+  }
+  return 0;
+}
 const MAX_AFFINITY_BINDINGS = 4_096;
 const DROPPED_RESPONSE_HEADERS = new Set([
   "content-encoding",
@@ -162,6 +178,7 @@ export class AccountPoolHub {
     TransportBackoff
   >();
   private readonly pacingByAccount = new Map<string, PacingFlight>();
+  private readonly transientFailures = new Map<string, number>();
   private affinityBindings = new Map<string, AccountBinding>();
   private activeAccounts = new Map<PoolProvider, ActiveAccount>();
   private readonly usageRefreshes = new Map<string, Promise<void>>();
@@ -447,6 +464,7 @@ export class AccountPoolHub {
     const accounts = (await this.options.accounts.list()).sort(
       (left, right) => left.priority - right.priority,
     );
+    const activeIds = this.newConversationAccounts(accounts, now);
     return {
       route: ROUTE,
       enabledAccountCount: accounts.filter((account) => account.enabled).length,
@@ -461,10 +479,48 @@ export class AccountPoolHub {
           lastUsedHostName: null,
           ...quotaFields,
           inFlight: this.inFlightByAccount.get(account.id) ?? 0,
+          active: activeIds.has(account.id),
           status: accountStatus(account, quota, now),
         };
       }),
     };
+  }
+
+  private newConversationAccounts(
+    accounts: readonly Account[],
+    now: number,
+  ): Set<string> {
+    const { switchThreshold: threshold, accountSelection } =
+      this.options.getSettings();
+    const ids = new Set<string>();
+    for (const provider of new Set(accounts.map(({ provider }) => provider))) {
+      if (accountSelection === "stay") {
+        const active = this.activeAccounts.get(provider);
+        if (active !== undefined) ids.add(active.accountId);
+        continue;
+      }
+      const open = this.eligibility(
+        accounts,
+        provider,
+        null,
+        threshold,
+        now,
+        () => true,
+      )
+        .eligible.filter(
+          ({ quota }) => quota.heldUntil === null || quota.heldUntil <= now,
+        )
+        .map(({ account }) => account);
+      const warm = open.filter((account) => !this.coolingDown(account.id, now));
+      const starts = warm.length > 0 ? warm : open;
+      if (accountSelection === "spread") {
+        for (const account of starts) ids.add(account.id);
+        continue;
+      }
+      const first = this.newConversationOrder(starts, accountSelection, now)[0];
+      if (first !== undefined) ids.add(first.id);
+    }
+    return ids;
   }
 
   private async forward(
@@ -666,6 +722,10 @@ export class AccountPoolHub {
               headers: {},
             };
             if (await retryTransient(null)) continue;
+            this.transientFailures.set(
+              selected.account.id,
+              this.options.now() + TRANSIENT_FAILURE_COOLDOWN_MS,
+            );
             break;
           }
           this.clearProviderTransportBackoff(adapter.provider);
@@ -746,6 +806,10 @@ export class AccountPoolHub {
             const rejected = response.status === 401 || response.status === 403;
             if (!rejected) {
               if (await retryTransient(retryAfter)) continue;
+              this.transientFailures.set(
+                selected.account.id,
+                this.options.now() + TRANSIENT_FAILURE_COOLDOWN_MS,
+              );
               break;
             }
             if (secret.kind === "oauth" && !authRetried) {
@@ -812,7 +876,10 @@ export class AccountPoolHub {
             }
             break;
           }
-          if (response.ok) selected.accept();
+          if (response.ok) {
+            this.transientFailures.delete(selected.account.id);
+            selected.accept();
+          }
           return this.clientResponse(upstream);
         }
       }
@@ -949,41 +1016,19 @@ export class AccountPoolHub {
     );
     signal.throwIfAborted();
     const now = this.options.now();
-    const threshold = this.options.getSettings().switchThreshold;
-    const available = accounts
-      .filter((account) => account.provider === provider && account.enabled)
-      .map((account) => ({
-        account,
-        quota: this.options.quotas.get(account.id),
-      }))
-      .filter(
-        ({ quota }) => quota.error === null && !isUsageRestricted(quota, now),
-      )
-      .filter(
-        ({ quota }) =>
-          !isQuotaExhausted(quota, null, now) || hasExtraUsage(quota),
-      );
-    const usable = available.filter(
-      ({ quota }) =>
-        !isQuotaExhausted(quota, family, now) || hasExtraUsage(quota),
-    );
-    const isUnattempted = ({ account }: (typeof usable)[number]) =>
+    const { switchThreshold: threshold, accountSelection } =
+      this.options.getSettings();
+    const reorders = accountSelection !== "stay";
+    const isUnattempted = ({ account }: { account: Account }) =>
       candidateIds.has(account.id) && !attempted.has(account.id);
-    const included = usable.filter(
-      ({ quota }) => !isPastThreshold(quota, family, threshold, now),
+    const { available, usable, accepted, eligible } = this.eligibility(
+      accounts,
+      provider,
+      family,
+      threshold,
+      now,
+      isUnattempted,
     );
-    const accepted = usable.filter(
-      ({ quota }) => !isQuotaExhausted(quota, family, now),
-    );
-    const eligible =
-      [included, accepted].find((tier) =>
-        tier.some(
-          (candidate) =>
-            isUnattempted(candidate) &&
-            (candidate.quota.heldUntil === null ||
-              candidate.quota.heldUntil <= now),
-        ),
-      ) ?? usable;
     const pinnable = eligible === usable ? usable : accepted;
     const unattempted = eligible.filter(isUnattempted);
     const candidates = unattempted.filter(
@@ -1021,10 +1066,13 @@ export class AccountPoolHub {
     const anchorIndex = accounts.findIndex(
       (account) => account.id === anchorId,
     );
-    const ordered = [
-      ...accounts.slice(anchorIndex + 1),
-      ...accounts.slice(0, anchorIndex + 1),
-    ];
+    const ordered =
+      accountSelection === "stay"
+        ? [
+            ...accounts.slice(anchorIndex + 1),
+            ...accounts.slice(0, anchorIndex + 1),
+          ]
+        : this.newConversationOrder(accounts, accountSelection, now);
     const next = ordered
       .map((account) =>
         candidates.find((candidate) => candidate.account.id === account.id),
@@ -1034,7 +1082,8 @@ export class AccountPoolHub {
       bound !== undefined && isUnattempted(bound)
         ? bound
         : (inherited ??
-          (boundAccountId === null &&
+          (!reorders &&
+          boundAccountId === null &&
           previousAccountId === null &&
           activeAccount !== undefined &&
           unattempted.includes(activeAccount)
@@ -1083,9 +1132,11 @@ export class AccountPoolHub {
         (binding === routing.binding && attempted.has(bound.account.id)));
     const advance =
       !familyDetour(active.accountId) &&
-      (activeAccount === undefined ||
-        active.accountId === selected.account.id ||
-        (active === routing.active && attempted.has(active.accountId)));
+      (reorders
+        ? selected === next
+        : activeAccount === undefined ||
+          active.accountId === selected.account.id ||
+          (active === routing.active && attempted.has(active.accountId)));
     return {
       ...selected,
       keepAffinity: selected.account.id === routing.pinnedAccountId,
@@ -1105,6 +1156,89 @@ export class AccountPoolHub {
         }
       },
     };
+  }
+
+  private eligibility(
+    accounts: readonly Account[],
+    provider: PoolProvider,
+    family: ModelFamily | null,
+    threshold: number,
+    now: number,
+    isOpen: (candidate: { account: Account }) => boolean,
+  ) {
+    const available = accounts
+      .filter((account) => account.provider === provider && account.enabled)
+      .map((account) => ({
+        account,
+        quota: this.options.quotas.get(account.id),
+      }))
+      .filter(
+        ({ quota }) => quota.error === null && !isUsageRestricted(quota, now),
+      )
+      .filter(
+        ({ quota }) =>
+          !isQuotaExhausted(quota, null, now) || hasExtraUsage(quota),
+      );
+    const usable = available.filter(
+      ({ quota }) =>
+        !isQuotaExhausted(quota, family, now) || hasExtraUsage(quota),
+    );
+    const included = usable.filter(
+      ({ quota }) => !isPastThreshold(quota, family, threshold, now),
+    );
+    const accepted = usable.filter(
+      ({ quota }) => !isQuotaExhausted(quota, family, now),
+    );
+    const eligible =
+      [included, accepted].find((tier) =>
+        tier.some(
+          (candidate) =>
+            isOpen(candidate) &&
+            (candidate.quota.heldUntil === null ||
+              candidate.quota.heldUntil <= now),
+        ),
+      ) ?? usable;
+    return { available, usable, accepted, eligible };
+  }
+
+  private coolingDown(accountId: string, now: number): boolean {
+    return (this.transientFailures.get(accountId) ?? 0) > now;
+  }
+
+  private newConversationOrder(
+    accounts: readonly Account[],
+    accountSelection: Exclude<AccountSelection, "stay">,
+    now: number,
+  ): Account[] {
+    const conversations = new Map<string, number>();
+    if (accountSelection === "spread") {
+      for (const live of this.affinityBindings.values()) {
+        if (now - live.lastUsedAt >= AFFINITY_IDLE_TTL_MS) continue;
+        conversations.set(
+          live.accountId,
+          (conversations.get(live.accountId) ?? 0) + 1,
+        );
+      }
+    }
+    const orderKey = (account: Account): number[] => {
+      const quota = this.options.quotas.get(account.id);
+      const cooling = this.coolingDown(account.id, now) ? 1 : 0;
+      if (accountSelection === "expiring-first")
+        return [
+          cooling,
+          longestWindowResetAt(quota, now) ?? Number.POSITIVE_INFINITY,
+        ];
+      if (accountSelection === "spread")
+        return [
+          cooling,
+          conversations.get(account.id) ?? 0,
+          -longestWindowPace(quota, now),
+        ];
+      return [cooling];
+    };
+    return [...accounts].sort((left, right) =>
+      compareOrderKeys(orderKey(left), orderKey(right)),
+    );
   }
 
   private async freshSecret(

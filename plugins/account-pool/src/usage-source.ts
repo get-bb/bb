@@ -1,5 +1,5 @@
 import { type BbPluginApi } from "@get-bb/plugin-sdk";
-import type { AccountSummary } from "./contracts.js";
+import { accountPlan, type AccountSummary } from "./contracts.js";
 import type { AccountPoolHub } from "./hub.js";
 import {
   usageSourceRpcContract,
@@ -19,21 +19,6 @@ export function usageWindowLabel(
   return minutes % 1_440 === 0
     ? `${minutes / 1_440} day limit`
     : `${minutes / 60} hour limit`;
-}
-
-export function usagePlan(
-  account: Pick<AccountSummary, "subscriptionType" | "rateLimitTier">,
-): { id: string; label: string } | null {
-  const tier = account.rateLimitTier ?? "";
-  if (/max_20x/u.test(tier)) return { id: "ultra", label: "Ultra" };
-  if (/max_\d+x/u.test(tier)) return { id: "max", label: "Max" };
-  const subscription = account.subscriptionType;
-  return subscription
-    ? {
-        id: subscription.toLowerCase(),
-        label: subscription.charAt(0).toUpperCase() + subscription.slice(1),
-      }
-    : null;
 }
 
 function accountKey(account: AccountSummary): string | null {
@@ -134,7 +119,7 @@ export function registerUsageSource(bb: BbPluginApi, hub: AccountPoolHub) {
                 family,
               );
           }
-          const plan = usagePlan(account);
+          const plan = accountPlan(account);
           const accountFields = {
             plan: plan ? { id: plan.id, multiplier: null } : null,
             accountEmail: account.email,

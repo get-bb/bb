@@ -20,7 +20,7 @@ bb pool account refresh <id>
 bb pool status [--json]
 bb pool routing <claude|codex> [--off]
 bb pool config
-bb pool config set <anthropicUpstreamBaseUrl|codexUpstreamBaseUrl|switchThreshold|parentMode> <value>
+bb pool config set <anthropicUpstreamBaseUrl|codexUpstreamBaseUrl|switchThreshold|accountSelection|parentMode> <value>
 bb pool parent [proxy|isolate]
 bb pool token rotate --machine <id-or-name>
 bb pool bypass <thread-id> [--off]
@@ -124,6 +124,38 @@ conversation that inherits its parent's pin follows the same rule. Short tempora
 account once; longer holds return Retry-After for pinned conversations while new
 conversations can advance. A model-family limit detours only requests for that
 family without moving the session's main pin or the provider cursor.
+
+`accountSelection` (default `stay`; settings: **Account selection**)
+can replace that rotation for new conversations and failovers:
+
+- `first` picks the first eligible account in priority order, so new
+  conversations return to an earlier account as soon as it is back below the
+  switch threshold.
+- `spread` picks the eligible account with the fewest conversations used in
+  the last hour, then the most weekly quota left relative to the time until
+  that window resets (an account with no weekly reading counts as on pace).
+- `expiring-first` picks the eligible account whose longest limit window (the
+  weekly window for Claude and Codex) resets soonest, so quota about to expire
+  is spent first. Accounts with no known or an already passed reset sort last.
+
+Ties keep the priority order. The switch threshold, pins, family detours and
+retries work as above. When a request leaves an account after an HTTP 408, 500,
+502, 503, 504 or 529 response or a connection failure, these options sort that
+account last for one minute, so `first` does not try a failing account on
+every new conversation. A successful response on the account ends the minute
+early.
+
+Accounts new conversations start on are `active: true` in
+`bb pool status --json` and `bb pool account list --json`, the Active column of
+`bb pool account list`, and an Active badge in settings:
+
+- With `stay`, the current account per provider is active. No account is
+  active until the provider's first routed request succeeds.
+- With `first` and `expiring-first`, the account the next new conversation
+  would start on is active.
+- With `spread`, every account new conversations are spread across is active:
+  the eligible accounts that are not held by a rate limit or sorted last after
+  a failure.
 
 An HTTP 408, 500, 502, 503, 504 or 529 response, or a connection failure,
 before the response starts, retries a pinned conversation on its own account
