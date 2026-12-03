@@ -596,6 +596,12 @@ describe("server session ownership", () => {
           url: "https://approve.example.com/ok?token=PLACEHOLDER-SECRET",
           title: "approve.example.com/ok?token=PLACEHOLDER-SECRET",
         },
+        {
+          tabId: "unicode",
+          control: leased,
+          url: "https://xn--bcher-kva.example/reset/PLACEHOLDER-SECRET",
+          title: "bücher.example/reset/PLACEHOLDER-SECRET",
+        },
       ]);
       const stopped = await stopViaCli(h, session.id);
       expect(stopped.tabs).toEqual([
@@ -604,6 +610,11 @@ describe("server session ownership", () => {
           tabId: "untitled",
           title: "",
           origin: "https://approve.example.com",
+        },
+        {
+          tabId: "unicode",
+          title: "",
+          origin: "https://xn--bcher-kva.example",
         },
       ]);
       const stored = JSON.stringify(

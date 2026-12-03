@@ -1,5 +1,6 @@
 import { experimental_resolveHostPath as resolveHostPath } from "@get-bb/plugin-sdk";
 import { randomUUID } from "node:crypto";
+import { domainToUnicode } from "node:url";
 import type {
   BbPluginApi,
   PluginCliContext,
@@ -80,6 +81,8 @@ function releasedLabel(tab: {
     title.includes("://") ||
     (url !== null &&
       ((url.host !== "" && title.includes(url.host)) ||
+        (url.hostname !== "" &&
+          title.includes(domainToUnicode(url.hostname))) ||
         (url.search.length > 1 && title.includes(url.search.slice(1)))));
   return { tabId: tab.tabId, title: revealsUrl ? "" : title, origin };
 }
