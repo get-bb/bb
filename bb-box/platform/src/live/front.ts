@@ -378,11 +378,11 @@ const wordsOf = (value: string) => value.split(/[\s,;="']+/).filter((word) => wo
 /** Whether a request is for an open route: `/open/...`. */
 const isOpenPath = (request: IncomingMessage) => /^\/open(\/|\?|$)/.test(request.url ?? "");
 
-const tooManyConnections = (what: string) =>
+const tooManyConnections = (what: string, holder = "This sign-in") =>
   new Refused({
     status: 429,
     name: "TooManyConnections",
-    message: `This sign-in already holds as many ${what} as it may.`,
+    message: `${holder} already holds as many ${what} as it may.`,
   });
 
 /**
@@ -1122,7 +1122,10 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
           if (held === undefined) appConnections.set(caller.appId, (held = new Set()));
           const mine = [...held].filter((other) => other.appToken === caller.appToken);
           if (mine.length >= maxEventConnections) {
-            return refuse(response, tooManyConnections("event connections"));
+            return refuse(
+              response,
+              tooManyConnections("event connections", "This start of the backend"),
+            );
           }
           const own = hub.open(
             response,
@@ -1617,28 +1620,35 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         });
         upstream.once("finish", uploaded);
         upstream.once("close", uploaded);
-        // On a route that takes more than 1 MB, the backend too has `largeBodyMs` from the start
-        // of the request to take the body and begin its answer (a body still arriving then is
-        // cut by `deadline`). Past it, the place is given back with the platform's refusal.
-        const answerBy =
-          target.maxBodyBytes > defaultOpenBodyBytes
-            ? setTimeout(
-                safe(() => {
-                  if (response.headersSent) return;
-                  // The connection to the backend goes once the refusal is out.
-                  response.once("close", () => upstream?.destroy());
-                  refuseOpen(
-                    response,
-                    backendUnavailable(
-                      "The app's backend did not take the body and answer in time.",
-                    ),
-                    { connection: "close" },
-                  );
-                }),
-                settings.largeBodyMs,
-              )
-            : undefined;
-        answerBy?.unref();
+        // The backend's time to begin its answer; past it, the place is given back with the
+        // platform's refusal, and the connection to the backend goes once that is out. On a
+        // route that takes more than 1 MB, `largeBodyMs` from the start of the request to take
+        // the body and begin (a body still arriving then is cut by `deadline`); on any other,
+        // `openAnswerMs` once the request has all come, as a call's answer has.
+        let answerBy: ReturnType<typeof setTimeout> | undefined;
+        const answerWithin = (ms: number, words: string) => {
+          answerBy = setTimeout(
+            safe(() => {
+              if (response.headersSent) return;
+              response.once("close", () => upstream?.destroy());
+              refuseOpen(response, backendUnavailable(words), { connection: "close" });
+            }),
+            ms,
+          );
+          answerBy.unref();
+        };
+        if (target.maxBodyBytes > defaultOpenBodyBytes) {
+          answerWithin(
+            settings.largeBodyMs,
+            "The app's backend did not take the body and answer in time.",
+          );
+        } else {
+          request.once("end", () => {
+            if (!response.headersSent && !response.destroyed) {
+              answerWithin(settings.openAnswerMs, "The app's backend did not answer in time.");
+            }
+          });
+        }
         response.once("close", () => clearTimeout(answerBy));
         upstream.on(
           "response",
@@ -1817,10 +1827,19 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         const close = server.close.bind(server);
         server.close = ((callback?: (error?: Error) => void) => {
           access.closeAll();
+          // Backends' own event connections, and their calls and asks in flight, end now too: a
+          // backend's follow or a call it holds would keep the server's drain waiting 20 s.
+          for (const appId of appConnections.keys()) endAppConnections(appId, true);
+          backends.stopCalls();
           for (const request of publishing) request.destroy();
           for (const held of openHeld) held.destroy();
           for (const end of waiting) end();
           clearInterval(forgetQuiet);
+          // A connection whose request is answered after this (a call just cut, say) stays open
+          // for its keep-alive, and closing would wait for it: each is closed once it is idle.
+          const idle = setInterval(() => server.closeIdleConnections(), 100);
+          idle.unref();
+          server.once("close", () => clearInterval(idle));
           return close(callback);
         }) as typeof server.close;
       };

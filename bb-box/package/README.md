@@ -14,7 +14,7 @@ that one change.
   then the platform.
 - `check.ts` (`pnpm check:package` in `bb-box/`) packs `dist/`, installs the tarball with npm
   in an empty folder outside the repository, and runs `test/` against it (the command, and the
-  two-person scenario on Do Code in three browsers, `test/scenario.test.ts`), on the thirty ports from 60 above `BB_BOX_TEST_PORT` (20960 to
+  two-person scenario on Do Code in each browser `BB_BOX_ENGINES` names, all three by default, `test/scenario.test.ts`), on the thirty ports from 60 above `BB_BOX_TEST_PORT` (20960 to
   20989 by default).
 - `pnpm pack:package` in `bb-box/` writes `package/bb-box-<version>.tgz`.
 

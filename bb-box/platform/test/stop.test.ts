@@ -5,7 +5,8 @@
  * stops on its own. What is checked is which of those happened, never how fast the machine is:
  * where a time is compared, the other outcome is a minute away.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { join } from "node:path";
 import { afterAll, expect, test } from "vitest";
 import {
@@ -20,9 +21,10 @@ import {
 
 afterAll(cleanUp);
 
-const start = async () => {
+const start = async (hold = false) => {
   const platform = await startPlatform({
     apps: appsDir(fixture("apps", "drainer"), fixture("apps", "stubborn")),
+    hold,
   });
   await platform.waitFor(/\[drainer\] ready/);
   await platform.waitFor(/\[stubborn\] ready/);
@@ -97,20 +99,84 @@ const supervisorOf = (platform: Running, pid: number) => {
   return supervisor;
 };
 
-test("a supervisor that does not answer is not the last word: the backend's group is killed too", async () => {
-  const platform = await start();
+/** A process and everything below it, read from /proc. */
+const tree = (pid: number): number[] => {
+  const children = (parent: number) => {
+    try {
+      return readdirSync(`/proc/${parent}/task`).flatMap((task) =>
+        readFileSync(`/proc/${parent}/task/${task}/children`, "utf8")
+          .split(" ")
+          .filter((child) => child !== "")
+          .map(Number),
+      );
+    } catch {
+      return [];
+    }
+  };
+  return [pid, ...children(pid).flatMap(tree)];
+};
+const free = (port: number) =>
+  new Promise<boolean>((resolve) => {
+    const server = createServer();
+    server.once("error", () => resolve(false));
+    server.listen(port, "127.0.0.1", () => server.close(() => resolve(true)));
+  });
+/** The ports the platform and its backends listen on, by what it said as they came up. */
+const portsOf = (platform: Running) => [
+  platform.port,
+  ...[...platform.output().matchAll(/\] ready on 127\.0\.0\.1:(\d+)/g)].map((match) =>
+    Number(match[1]),
+  ),
+];
+
+/**
+ * Stops the platform with one supervisor wedged (it reads nothing and signals nothing until it
+ * is killed), and checks what is left: no process the platform ran, whatever state it is in,
+ * and nothing on a port it or a backend had.
+ */
+const stopWedged = async (stop: (platform: Running) => Promise<void>) => {
+  // Its block of ports is held until the test is over: a platform of another test file would
+  // otherwise start on it as soon as it is free, and be taken for something left.
+  const platform = await start(true);
   const stubborn = pidOf(platform, "stubborn");
+  const drainer = pidOf(platform, "drainer");
   const supervisor = supervisorOf(platform, stubborn);
-  // Wedged: it reads nothing and signals nothing until it is killed.
+  const processes = tree(platform.child.pid!);
+  const ports = portsOf(platform);
+  // The platform, both supervisors and both backends, with a shell between a supervisor and its
+  // backend where /bin/sh forks (dash) and none where it runs the one command itself (bash).
+  for (const pid of [
+    platform.child.pid!,
+    supervisor,
+    supervisorOf(platform, drainer),
+    stubborn,
+    drainer,
+  ])
+    expect(processes).toContain(pid);
+  expect(ports.length).toBe(3);
   process.kill(supervisor, "SIGSTOP");
   try {
-    await platform.stop("SIGTERM");
-    // Killed before the platform exits: the wait is for the kernel to finish it, no more.
-    await waitUntil(() => !running(stubborn), 20_000);
+    await stop(platform);
+    // Killed before the platform exits: the wait is for the kernel to finish them, no more.
+    await waitUntil(() => !processes.some(running), 20_000);
+    for (const port of ports) expect(await free(port), `port ${port}`).toBe(true);
   } finally {
-    if (alive(stubborn)) process.kill(stubborn, "SIGKILL");
-    if (alive(supervisor)) process.kill(supervisor, "SIGKILL");
+    for (const pid of processes) if (running(pid)) process.kill(pid, "SIGKILL");
   }
+};
+
+test("a supervisor that does not answer is not the last word: the backend's group is killed too", async () => {
+  await stopWedged((platform) => platform.stop("SIGTERM"));
+});
+
+test("closing the terminal while a supervisor does not answer leaves nothing running", async () => {
+  // What the platform writes then has nowhere to go (EPIPE here, EIO on a closed terminal):
+  // it must still finish its stop, or the wedged supervisor and its backend outlive it.
+  await stopWedged(async (platform) => {
+    platform.child.stdout!.destroy();
+    platform.child.stderr!.destroy();
+    await platform.stop("SIGHUP");
+  });
 });
 
 test("a supervisor that dies takes its backend with it: one runs after the start again, not two", async () => {
