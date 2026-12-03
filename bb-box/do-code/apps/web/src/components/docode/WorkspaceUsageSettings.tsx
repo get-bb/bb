@@ -1,5 +1,5 @@
 /**
- * Do Code's own: what a workspace spent this month and what it may spend. The shapes are the
+ * Do Code's own: what the workspace spent this month and what it may spend. The shapes are the
  * usage plugin's (`plugins/usage/contract.ts`): `GET /usage`, `PUT /usage/budget` and
  * `PUT /usage/limits`.
  */
@@ -24,7 +24,7 @@ import {
   SettingsRow,
   SettingsSection,
 } from "./DoCodeSettingsPage";
-import type { DoCodeWorkspaces, WorkspaceSummary } from "./workspaces";
+import type { DoCodeMe } from "./me";
 
 interface Tally {
   readonly input: number;
@@ -50,7 +50,6 @@ interface Limits {
 }
 
 interface UsageSummary {
-  readonly workspaceId: string;
   /** `YYYY-MM` (UTC). */
   readonly month: string;
   readonly total: Tally;
@@ -248,16 +247,8 @@ function LimitRow({
   );
 }
 
-function UsageBody({
-  workspace,
-  state,
-}: {
-  readonly workspace: WorkspaceSummary;
-  readonly state: DoCodeWorkspaces;
-}) {
-  const usage = useApiQuery(`usage:${workspace.id}`, (signal) =>
-    api.get<UsageSummary>("/usage", { query: { workspaceId: workspace.id }, signal }),
-  );
+function UsageBody({ state }: { readonly state: DoCodeMe }) {
+  const usage = useApiQuery("usage", (signal) => api.get<UsageSummary>("/usage", { signal }));
 
   const summary = usage.data;
   if (summary === undefined) {
@@ -271,11 +262,9 @@ function UsageBody({
   const apply = (left: Left) =>
     usage.setData({ ...summary, budget: left.budget, limits: left.limits });
   const { budget, limits, signIns } = summary;
-  const reason = state.adminOnlyReason;
+  const reason = state.ownerOnlyReason;
   const personName = (userId: string | null, name: string | null) =>
-    userId === null
-      ? "Nobody (schedules and the like)"
-      : (name ?? workspace.members.find((member) => member.id === userId)?.name ?? userId);
+    userId === null ? "Nobody (schedules and the like)" : (name ?? userId);
   // The server names a thread where the person may read it; any other keeps its id.
   const threadRows = summary.threads.map(
     (thread): { key: string; name: string; mono?: boolean; tally: Tally } =>
@@ -335,9 +324,7 @@ function UsageBody({
           value={budget.monthlyUsd}
           source={budget.source}
           reason={reason}
-          save={async (monthlyUsd) =>
-            apply(await api.put<Left>("/usage/budget", { workspaceId: workspace.id, monthlyUsd }))
-          }
+          save={async (monthlyUsd) => apply(await api.put<Left>("/usage/budget", { monthlyUsd }))}
         />
         <LimitRow
           title="Per thread"
@@ -347,7 +334,7 @@ function UsageBody({
           source={limits.perThreadSource}
           reason={reason}
           save={async (perThreadUsd) =>
-            apply(await api.put<Left>("/usage/limits", { workspaceId: workspace.id, perThreadUsd }))
+            apply(await api.put<Left>("/usage/limits", { perThreadUsd }))
           }
         />
         <LimitRow
@@ -357,9 +344,7 @@ function UsageBody({
           value={limits.perRoundUsd}
           source={limits.perRoundSource}
           reason={reason}
-          save={async (perRoundUsd) =>
-            apply(await api.put<Left>("/usage/limits", { workspaceId: workspace.id, perRoundUsd }))
-          }
+          save={async (perRoundUsd) => apply(await api.put<Left>("/usage/limits", { perRoundUsd }))}
         />
       </SettingsSection>
 
@@ -408,11 +393,7 @@ function UsageBody({
 export function WorkspaceUsageSettings() {
   return (
     <DoCodeSettingsPage scope="workspace">
-      {(state) =>
-        state.workspace === null ? null : (
-          <UsageBody key={state.workspace.id} workspace={state.workspace} state={state} />
-        )
-      }
+      {(state) => <UsageBody state={state} />}
     </DoCodeSettingsPage>
   );
 }

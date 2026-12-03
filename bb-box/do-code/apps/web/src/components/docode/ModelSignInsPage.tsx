@@ -1,15 +1,13 @@
 /**
- * Do Code's own: the model providers a person, or a workspace, is signed in to. One page for
- * both: "You > Models" is the person's own sign-ins, "Workspace > Models" the chosen
- * workspace's, which its owners and admins keep and its members may look at.
+ * Do Code's own: the model providers a person, or the workspace, is signed in to. One page for
+ * both: "You > Models" is the person's own sign-ins, "Workspace > Models" the workspace's, which
+ * its owner keeps and its members may look at.
  */
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { toastManager } from "~/toasts";
@@ -37,39 +35,12 @@ import {
 } from "./ModelSignInsDialogs";
 import { ConfirmDialogFrame } from "./PluginsConfirmDialog";
 import { TaskDialog } from "./settingsDialog";
-import { workspaceLabel, type DoCodeWorkspaces } from "./workspaces";
+import type { DoCodeMe } from "./me";
 
 const day = (at: number) =>
   new Date(at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
-/** "Personal" on a "Workspace" page: what a workspace holds for its members is the person's own. */
-export function PersonalWorkspaceNote({
-  what,
-  to,
-}: {
-  readonly what: string;
-  readonly to: "/settings/models" | "/settings/credentials";
-}) {
-  const router = useRouter();
-  return (
-    <SettingsNote>
-      Personal is your own workspace, with nobody else in it: there is nothing to share. Keep your
-      own {what} under{" "}
-      <Link
-        href={to}
-        onClick={(event) => {
-          event.preventDefault();
-          void router.navigate({ to });
-        }}
-      >
-        You, {to === "/settings/models" ? "Models" : "Credentials"}
-      </Link>
-      , or choose a team above.
-    </SettingsNote>
-  );
-}
 
 /** What an account is called on a row: its name, and the provider's where that is not it. */
 export const accountTitle = (signIn: Pick<ModelSignIn, "label" | "name">) =>
@@ -237,19 +208,10 @@ function ProviderRow({
 
 type Chosen = { readonly provider: ModelProvider; readonly method: ModelProviderMethod };
 
-function SignIns({
-  scope,
-  state,
-}: {
-  readonly scope: ModelSignInScope;
-  readonly state: DoCodeWorkspaces;
-}) {
-  const workspace = state.workspace;
-  const workspaceId = scope === "workspace" ? (workspace?.id ?? null) : null;
-  const holder: ModelSignInHolder = workspaceId === null ? { scope } : { scope, workspaceId };
-  const key = `${scope}:${workspaceId ?? "me"}`;
-  const workspaceName = workspace ? workspaceLabel(workspace) : "this workspace";
-  const disabledReason = scope === "workspace" ? state.adminOnlyReason : null;
+function SignIns({ scope, state }: { readonly scope: ModelSignInScope; readonly state: DoCodeMe }) {
+  const holder: ModelSignInHolder = { scope };
+  const key = scope;
+  const disabledReason = scope === "workspace" ? state.ownerOnlyReason : null;
 
   const signIns = useApiQuery<{ signIns: ModelSignIn[] }>(`sign-ins:${key}`, (signal) =>
     api.get("/model-access/sign-ins", { query: { ...holder }, signal }),
@@ -258,7 +220,7 @@ function SignIns({
     api.get("/model-access/providers", { signal }),
   );
   const offered = useApiQuery<{ models: AccountModelOption[] }>(`models:${key}`, (signal) =>
-    api.get("/models", { query: { workspaceId }, signal }),
+    api.get("/models", { signal }),
   );
 
   const [showAll, setShowAll] = useState(false);
@@ -329,8 +291,8 @@ function SignIns({
     <>
       <SettingsNote>
         {scope === "personal"
-          ? "A sign-in here is yours alone. Threads you start use it, in any workspace, and what they use is billed to your subscription or key. It is used before a workspace's sign-in and before this server's own key. With several accounts at one provider, threads use the default, and the composer can choose another for a thread."
-          : `A sign-in here is used by the threads of every member of ${workspaceName}, and what they use is billed to the subscription or key it was made with. A member's own sign-in to the same provider is used first.`}
+          ? "A sign-in here is yours alone. Threads you start use it, and what they use is billed to your subscription or key. It is used before the workspace's sign-in and before this server's own key. With several accounts at one provider, threads use the default, and the composer can choose another for a thread."
+          : "A sign-in here is used by the threads of every member of the workspace, and what they use is billed to the subscription or key it was made with. A member's own sign-in to the same provider is used first."}
       </SettingsNote>
 
       <SettingsSection title="Signed in">
@@ -342,8 +304,8 @@ function SignIns({
         ) : list.length === 0 ? (
           <SettingsEmptyRow>
             {scope === "personal"
-              ? "You are not signed in to a provider. Your threads use your workspace's sign-ins, or this server's own key."
-              : `${workspaceName} is not signed in to a provider.`}
+              ? "You are not signed in to a provider. Your threads use the workspace's sign-ins, or this server's own key."
+              : "The workspace is not signed in to a provider."}
           </SettingsEmptyRow>
         ) : (
           <SettingsList>
@@ -404,7 +366,6 @@ function SignIns({
           provider={chosen.provider}
           method={chosen.method}
           holder={holder}
-          workspaceName={workspaceName}
           onClose={() => setChosen(null)}
           onDone={(signIn) => signedIn(chosen.provider, signIn)}
         />
@@ -414,7 +375,6 @@ function SignIns({
           provider={chosen.provider}
           method={chosen.method}
           holder={holder}
-          workspaceName={workspaceName}
           onClose={() => setChosen(null)}
           onDone={(signIn) => signedIn(chosen.provider, signIn)}
         />
@@ -436,8 +396,8 @@ function SignIns({
         title={`Sign out of ${leaving === null ? "" : accountTitle(leaving)}?`}
         description={`${
           scope === "personal"
-            ? `Your threads stop using your ${leaving?.name} ${leaving?.kind === "key" ? "key" : "sign-in"}. A thread set to one of its models fails on its next message unless your workspace or this server offers the model too.`
-            : `Threads in ${workspaceName} stop using this ${leaving?.kind === "key" ? "key" : "sign-in"}. A thread set to one of its models fails on its next message unless its owner or this server offers the model too.`
+            ? `Your threads stop using your ${leaving?.name} ${leaving?.kind === "key" ? "key" : "sign-in"}. A thread set to one of its models fails on its next message unless the workspace or this server offers the model too.`
+            : `Everyone's threads stop using this ${leaving?.kind === "key" ? "key" : "sign-in"}. A thread set to one of its models fails on its next message unless its owner or this server offers the model too.`
         } The stored ${leaving?.kind === "key" ? "key" : "sign-in"} is deleted.`}
         action="Sign out"
         busy={signingOut}
@@ -524,20 +484,16 @@ function RenameAccountDialog({
 export function ModelSignInsPage({ scope }: { readonly scope: ModelSignInScope }) {
   return (
     <DoCodeSettingsPage scope={scope === "personal" ? "you" : "workspace"}>
-      {(state) =>
-        scope === "workspace" && state.workspace?.kind === "personal" ? (
-          <PersonalWorkspaceNote what="sign-ins" to="/settings/models" />
-        ) : (
-          <>
-            {scope === "personal" && state.me !== null ? (
-              <SettingsSection title="New threads">
-                <DefaultModelRow me={state.me} reload={state.reload} />
-              </SettingsSection>
-            ) : null}
-            <SignIns key={`${scope}:${state.workspace?.id ?? ""}`} scope={scope} state={state} />
-          </>
-        )
-      }
+      {(state) => (
+        <>
+          {scope === "personal" && state.me !== null ? (
+            <SettingsSection title="New threads">
+              <DefaultModelRow me={state.me} reload={state.reload} />
+            </SettingsSection>
+          ) : null}
+          <SignIns key={scope} scope={scope} state={state} />
+        </>
+      )}
     </DoCodeSettingsPage>
   );
 }

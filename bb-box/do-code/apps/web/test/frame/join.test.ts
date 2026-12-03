@@ -243,19 +243,14 @@ for (const engine of engines) {
     };
     /**
      * An operation of Do Code's, as Ada, from outside the browser (what the test sets up or
-     * reads back): with the workspace it is in.
+     * reads back), at the platform's address for it.
      */
-    const asAda = async (op: string, input: (workspace: string) => unknown) => {
+    const asAda = async (op: string, input: unknown) => {
       const person = new Person(platform.url);
       await person.signIn("ada@example.com");
       const workspace = (await person.call("GET", "/shell/me")).body.workspace.id as string;
       const token = await person.frameToken("do-code");
-      return frameCall(
-        platform.url,
-        token,
-        `/api/w/${workspace}/app.bb.docode/${op}`,
-        input(workspace),
-      );
+      return frameCall(platform.url, token, `/api/w/${workspace}/app.bb.docode/${op}`, input);
     };
 
     test("Ada signs up and invites Bea; both open Do Code", async () => {
@@ -511,9 +506,9 @@ for (const engine of engines) {
       await app(ada).getByText("Do Code is reconnecting").waitFor({ state: "detached" });
       await app(bea).getByText("Do Code is reconnecting").waitFor({ state: "detached" });
       await idle(ada);
-      const read = await asAda("threads.state", () => ({
+      const read = await asAda("threads.state", {
         threadId: new URL(threadAddress).pathname.split("/").at(-1),
-      }));
+      });
       expect(read.status).toBe(200);
       const replies = (read.body.messages as { role: string; parts: unknown[] }[]).filter(
         (message) =>
@@ -530,11 +525,10 @@ for (const engine of engines) {
     });
 
     test("a thread from the new-thread button asks before a command, and is answered", async () => {
-      const rules = await asAda("approvals.setRules", (workspace) => ({
-        workspaceId: workspace,
+      const rules = await asAda("approvals.setRules", {
         scope: "workspace",
         rules: { "tool:bash": "ask" },
-      }));
+      });
       expect(rules.status).toBe(200);
       await app(ada).getByTestId("sidebar-new-thread").click();
       await app(ada).getByText("What should we work on?").waitFor();

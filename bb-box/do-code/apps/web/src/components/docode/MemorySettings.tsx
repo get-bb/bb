@@ -1,7 +1,7 @@
 /**
- * Do Code's own: what a workspace's agents remember (`plugins/memory`): its notes, which are
- * put into every thread's prompt, and the places it knows. The page shows the memory of the
- * workspace chosen above it; a person's own memory is that of their personal workspace.
+ * Do Code's own: what the workspace's agents remember (`plugins/memory`): its notes, which are
+ * put into every thread's prompt, and the places it knows: the server's memory, which every
+ * thread here reads.
  */
 import { useEffect, useState } from "react";
 import { Button } from "@astryxdesign/core/Button";
@@ -17,7 +17,6 @@ import {
   SettingsNote,
   SettingsSection,
 } from "./DoCodeSettingsPage";
-import type { DoCodeWorkspaces } from "./workspaces";
 
 /** `Place` and `Memory` in `plugins/memory/contract.ts`. */
 interface Place {
@@ -32,7 +31,6 @@ interface Place {
   readonly touchedAt?: number;
 }
 interface Memory {
-  readonly workspaceId: string;
   readonly notes: string;
   readonly places: ReadonlyArray<Place>;
   readonly limits: { readonly notes: number };
@@ -61,19 +59,11 @@ export function placeLine(place: Place): string {
 }
 
 export function MemorySettings() {
-  return (
-    <DoCodeSettingsPage scope="workspace">
-      {(state) => <MemoryPage state={state} key={state.workspace?.id} />}
-    </DoCodeSettingsPage>
-  );
+  return <DoCodeSettingsPage scope="workspace">{() => <MemoryPage />}</DoCodeSettingsPage>;
 }
 
-function MemoryPage({ state }: { readonly state: DoCodeWorkspaces }) {
-  const { workspace } = state;
-  const workspaceId = workspace?.id ?? "";
-  const memory = useApiQuery(workspace === null ? null : `memory:${workspace.id}`, (signal) =>
-    api.get<Memory>("/memory", { query: { workspaceId }, signal }),
-  );
+function MemoryPage() {
+  const memory = useApiQuery("memory", (signal) => api.get<Memory>("/memory", { signal }));
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -102,8 +92,7 @@ function MemoryPage({ state }: { readonly state: DoCodeWorkspaces }) {
     <>
       <SettingsNote>
         What agents here remember from one thread to the next. Agents write it themselves as they
-        learn; you can correct it. In a team workspace everyone's threads read it, and your own
-        memory is your personal workspace's.
+        learn; you can correct it. Everyone's threads here read it.
       </SettingsNote>
       <SettingsSection title="Notes">
         <div className="flex flex-col gap-2 px-3 py-3 sm:px-4">
@@ -125,9 +114,7 @@ function MemoryPage({ state }: { readonly state: DoCodeWorkspaces }) {
               variant="primary"
               label="Save notes"
               isDisabled={saving || draft === null || draft === value.notes}
-              onClick={() =>
-                void change(() => api.put<Memory>("/memory/notes", { workspaceId, notes }))
-              }
+              onClick={() => void change(() => api.put<Memory>("/memory/notes", { notes }))}
             />
           </div>
         </div>
@@ -151,9 +138,7 @@ function MemoryPage({ state }: { readonly state: DoCodeWorkspaces }) {
                     isDisabled={saving}
                     onClick={() =>
                       void change(() =>
-                        api.delete<Memory>(`/memory/places/${encodeURIComponent(place.name)}`, {
-                          query: { workspaceId },
-                        }),
+                        api.delete<Memory>(`/memory/places/${encodeURIComponent(place.name)}`),
                       )
                     }
                   >

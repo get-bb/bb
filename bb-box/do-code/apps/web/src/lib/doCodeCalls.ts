@@ -1,5 +1,5 @@
 // do-code: the web app's calls of Do Code's backend that were written against its old REST
-// doors (`GET /api/v1/workspaces`, `PUT /api/v1/approvals/rules`), made as what they always
+// doors (`GET /api/v1/users/me`, `PUT /api/v1/approvals/rules`), made as what they always
 // were: operations, by name, through the platform (`thisPage().call`). The door table is
 // written from the contracts (scripts/doors.ts); a door's path parameters, its query and its
 // body make the operation's input, as Do Code's own server made them.

@@ -1,6 +1,6 @@
 /**
  * Do Code's own: a small client for the backend's operations, written against their old REST
- * doors (`api.get("/workspaces")`) and made as operations through the platform
+ * doors (`api.get("/users/me")`) and made as operations through the platform
  * (lib/doCodeCalls.ts). A refusal becomes an `ApiError` with the backend's own message and
  * status; a backend that could not be reached, an `ApiError` with status 0.
  */
@@ -45,7 +45,7 @@ async function request<T>(
 
 type CallOptions = { readonly query?: ApiQuery; readonly signal?: AbortSignal };
 
-/** `api.get("/workspaces")`, `api.post("/workspaces", { name })`: an operation by its old door. */
+/** `api.get("/users/me")`, `api.post("/connectors", { name, url })`: an operation by its old door. */
 export const api = {
   get: <T>(path: string, options?: CallOptions) =>
     request<T>("GET", path, undefined, options?.query, options?.signal),

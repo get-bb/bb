@@ -54,7 +54,7 @@ export function SecretRequestCard(props: {
       />
     );
   }
-  // Only the owner's are kept: a thread no team lists is the signed-in person's own.
+  // Only the owner's are kept: a thread not listed yet is the signed-in person's own.
   const thread = people.threads.get(threadId);
   const owner =
     thread === undefined ||

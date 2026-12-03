@@ -33,7 +33,7 @@ const page = (
     },
     place: (threadId, what) => {
       said.push(`place ${threadId} ${JSON.stringify(what)}`);
-      return { workspaceId: "ws_team" };
+      return { private: true };
     },
     say: (threadId, what, hidden) =>
       void said.push(`say ${threadId} ${JSON.stringify(what)} ${hidden}`),
@@ -166,7 +166,7 @@ describe("a new thread", () => {
       model: "echo/echo-1",
       requestId: expect.any(String),
       interactionMode: "plan",
-      workspaceId: "ws_team",
+      private: true,
     });
     expect(calls[1]!.input).toEqual({
       threadId: "thr_new",
@@ -189,7 +189,7 @@ describe("a new thread", () => {
     expect(calls[0]!.input).toMatchObject({
       id: "thr_plan",
       thinking: "high",
-      workspaceId: "ws_team",
+      private: true,
     });
   });
 });

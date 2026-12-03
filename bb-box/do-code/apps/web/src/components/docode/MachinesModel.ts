@@ -4,8 +4,6 @@
  * the web app cannot import them.
  */
 import { api } from "./api";
-import type { WorkspaceSummary } from "./workspaces";
-import { workspaceLabel } from "./workspaces";
 
 export interface ConnectorTraits {
   readonly provision: "api" | "enrolled";
@@ -14,22 +12,22 @@ export interface ConnectorTraits {
   readonly transport: "link" | "direct";
 }
 
-/** A connector the deployment offers for adding a machine to a workspace. */
+/** A connector the deployment offers for adding a machine to the workspace. */
 export interface MachineKind {
   readonly id: string;
   readonly label: string;
   readonly description: string;
   readonly traits: ConnectorTraits;
-  /** Whether a workspace can add one. Not so for a kind every thread already has its own of. */
+  /** Whether one can be added. Not so for a kind every thread already has its own of. */
   readonly addable: boolean;
 }
 
 /** `machines.kinds`: what the deployment offers, and what a thread's own sandbox is made from. */
 export interface MachineKinds {
   readonly kinds: ReadonlyArray<MachineKind>;
-  /** The connector a thread of this workspace gets its own sandbox from, or `none`. */
+  /** The connector a thread gets its own sandbox from, or `none`. */
   readonly default: string;
-  /** What that is where a workspace has not chosen. */
+  /** What that is where the owner has not chosen. */
   readonly deploymentDefault: string;
   /** What the deployment names that no machine kind is called, in a sentence, if anything. */
   readonly misnamed?: string;
@@ -58,7 +56,6 @@ export interface Machine {
   readonly traits: ConnectorTraits;
   /** `workspace`, `user:<id>` or `thread:<id>`. */
   readonly owner: string;
-  readonly workspaceId: string;
   /** Whoever added or paired it. */
   readonly ownerId: string | null;
   readonly readOnly: boolean;
@@ -85,25 +82,17 @@ export interface Pairing {
 }
 
 export const machinesApi = {
-  /** The machines of a workspace, and the caller's own computers wherever they are. */
-  list: (workspaceId: string | undefined, signal?: AbortSignal) =>
-    api.get<{ machines: Machine[] }>("/machines", {
-      query: { workspaceId },
-      ...(signal ? { signal } : {}),
-    }),
-  /** The kinds on offer, and the sandbox default of `workspaceId` (the deployment's without one). */
-  kinds: (workspaceId: string | undefined, signal?: AbortSignal) =>
-    api.get<MachineKinds>("/machines/kinds", {
-      query: { workspaceId },
-      ...(signal ? { signal } : {}),
-    }),
-  /** An admin's: `kind` is a connector, `none`, or `null` for the deployment's default. */
-  setDefault: (input: { workspaceId: string; kind: string | null }) =>
+  /** The server's machines, what people share, and the caller's own computers. */
+  list: (signal?: AbortSignal) =>
+    api.get<{ machines: Machine[] }>("/machines", { ...(signal ? { signal } : {}) }),
+  /** The kinds on offer, and the sandbox default (the owner's choice, else the deployment's). */
+  kinds: (signal?: AbortSignal) =>
+    api.get<MachineKinds>("/machines/kinds", { ...(signal ? { signal } : {}) }),
+  /** The owner's: `kind` is a connector, `none`, or `null` for the deployment's default. */
+  setDefault: (input: { kind: string | null }) =>
     api.put<{ default: string }>("/machines/default", input),
-  create: (input: { workspaceId: string; kind: string; name?: string }) =>
-    api.post<Machine>("/machines", input),
-  /** `workspaceId` moves a paired computer; it is no longer shared afterwards. */
-  update: (machineId: string, change: { name?: string; shared?: boolean; workspaceId?: string }) =>
+  create: (input: { kind: string; name?: string }) => api.post<Machine>("/machines", input),
+  update: (machineId: string, change: { name?: string; shared?: boolean }) =>
     api.patch<Machine>(`/machines/${encodeURIComponent(machineId)}`, change),
   /** Tell a paired computer's daemon to update itself now. `told` is whether it could be. */
   updateDaemon: (machineId: string) =>
@@ -114,8 +103,7 @@ export const machinesApi = {
     api.get<Pairing>(`/machines/pairing/${encodeURIComponent(code)}`, {
       ...(signal ? { signal } : {}),
     }),
-  pair: (code: string, input: { workspaceId: string }) =>
-    api.post<Machine>(`/machines/pairing/${encodeURIComponent(code)}`, input),
+  pair: (code: string) => api.post<Machine>(`/machines/pairing/${encodeURIComponent(code)}`, {}),
 };
 
 /** The setting that means a thread gets no sandbox of its own (the server's `NONE`). */
@@ -147,9 +135,9 @@ const sandboxName = (kinds: ReadonlyArray<MachineKind>, kind: string): string =>
   kind === NO_SANDBOX ? "no sandbox" : (kinds.find((item) => item.id === kind)?.label ?? kind);
 
 /**
- * What a workspace may choose: the deployment's default first, then each kind a thread can be
+ * What the owner may choose: the deployment's default first, then each kind a thread can be
  * given, then no sandbox at all. The server says what holds and what the deployment's is, not
- * whether the workspace chose: so the deployment's own kind is offered once, as the deployment's.
+ * whether the owner chose: so the deployment's own kind is offered once, as the deployment's.
  */
 export function sandboxChoices(
   answer: Pick<MachineKinds, "kinds" | "deploymentDefault">,
@@ -229,14 +217,6 @@ export function addedOn(createdAt: number): string {
     month: "short",
     day: "numeric",
   });
-}
-
-export function workspaceNameOf(
-  workspaces: ReadonlyArray<WorkspaceSummary>,
-  workspaceId: string,
-): string {
-  const workspace = workspaces.find((item) => item.id === workspaceId);
-  return workspace === undefined ? "a workspace you have left" : workspaceLabel(workspace);
 }
 
 /** What a name becomes on the server: lowercase letters, digits and hyphens. */

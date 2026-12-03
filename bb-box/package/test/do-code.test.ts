@@ -71,7 +71,8 @@ test("Do Code is on the rail, its page loads in the frame, and an echo thread an
       expect(status, `${op}: ${JSON.stringify(body)}`).toBe(200);
       return body;
     };
-    const thread = await call("threads.create", { workspaceId: ws, requestId: requestId() });
+    // Shared, said outright, as the page says it for every thread it starts.
+    const thread = await call("threads.create", { private: false, requestId: requestId() });
     expect(thread.model).toMatch(/^echo\//);
     await call("threads.send", { threadId: thread.id, text: "hello", requestId: requestId() });
     await waitUntil(async () => {

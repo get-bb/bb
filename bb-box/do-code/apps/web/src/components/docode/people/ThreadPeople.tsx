@@ -1,5 +1,5 @@
 /**
- * do-code: a team thread's people in its header: who is here now, and of a private thread its
+ * do-code: a thread's people in its header: who is here now, and of a private thread its
  * owner and collaborators, with a Share popover for the owner (visibility, collaborators, a
  * link). A shared thread is every member's to write in: it has neither.
  */
@@ -19,18 +19,18 @@ import {
   setThreadPrivate,
   usePeople,
   type Collaborator,
+  type PeopleMember,
   type PeopleThread,
-  type PeopleWorkspace,
 } from "./store";
 
 function SharePanel({
   thread,
-  workspace,
+  members,
   people,
   reload,
 }: {
   thread: PeopleThread;
-  workspace: PeopleWorkspace;
+  members: readonly PeopleMember[];
   people: Collaborator[];
   reload: () => void;
 }) {
@@ -44,7 +44,7 @@ function SharePanel({
     );
   };
   const invited = new Set(people.map((person) => person.userId));
-  const others = workspace.members.filter((member) => !invited.has(member.id));
+  const others = members.filter((member) => !invited.has(member.id));
   return (
     <div className="flex flex-col gap-3 text-sm" data-people-share-panel="true">
       {/* Whether it is private is changed with `threads.update`: offered where that is served. */}
@@ -55,14 +55,14 @@ function SharePanel({
             <button
               key={String(hidden)}
               type="button"
-              data-people-visibility={hidden ? "private" : "team"}
+              data-people-visibility={hidden ? "private" : "shared"}
               aria-pressed={thread.private === hidden}
               onClick={() => run(() => setThreadPrivate(thread.id, hidden))}
               className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
             >
               {hidden ? <LockIcon className="size-3.5" /> : <UsersIcon className="size-3.5" />}
               <span className="min-w-0 flex-1">
-                {hidden ? "Private: you and collaborators" : `Everyone in ${workspace.name}`}
+                {hidden ? "Private: you and collaborators" : "Everyone here"}
               </span>
               {thread.private === hidden ? <CheckIcon className="size-3.5" /> : null}
             </button>
@@ -77,7 +77,7 @@ function SharePanel({
             className="flex items-center gap-2 px-2 py-1"
             data-people-collaborator={person.name}
           >
-            <Initials userId={person.userId} name={person.name} size="md" />
+            <Initials name={person.name} size="md" />
             <span className="min-w-0 flex-1 truncate">{person.name}</span>
             {person.role === "owner" ? (
               <span className="text-muted-foreground text-xs">Owner</span>
@@ -94,7 +94,7 @@ function SharePanel({
         ))}
         {others.map((member) => (
           <div key={member.id} className="flex items-center gap-2 px-2 py-1 text-muted-foreground">
-            <Initials userId={member.id} name={member.name} size="md" />
+            <Initials name={member.name} size="md" />
             <span className="min-w-0 flex-1 truncate">{member.name}</span>
             <Button
               size="sm"
@@ -131,7 +131,6 @@ function SharePanel({
 export function ThreadPeople({ threadId }: { threadId: string }) {
   const state = usePeople();
   const thread = state.threads.get(threadId);
-  const workspace = state.workspaces.find((candidate) => candidate.id === thread?.workspaceId);
   const [people, setPeople] = useState<Collaborator[]>([]);
   const role = thread?.viewer?.role ?? null;
   const threadKey = thread?.id;
@@ -161,7 +160,7 @@ export function ThreadPeople({ threadId }: { threadId: string }) {
       current = false;
     };
   }, [threadKey, role, hidden]);
-  if (thread === undefined || workspace === undefined || state.me === null) return null;
+  if (thread === undefined || state.me === null) return null;
   const mine = thread.ownerId === state.me.id;
   const here = hereIn(state, thread);
   return (
@@ -198,29 +197,12 @@ export function ThreadPeople({ threadId }: { threadId: string }) {
             if (open) reload();
           }}
           content={
-            <SharePanel thread={thread} workspace={workspace} people={people} reload={reload} />
+            <SharePanel thread={thread} members={state.members} people={people} reload={reload} />
           }
         >
           <Button size="sm" label="Share" data-people-share="true" />
         </Popover>
       ) : null}
     </div>
-  );
-}
-
-/**
- * do-code: where a thread lives, said after its title: "Only
- * you" for one in no team (a team's says who is in it with ThreadPeople, at the header's end).
- */
-export function ThreadPlace({ threadId }: { threadId: string }) {
-  const state = usePeople();
-  if (!state.ready) return null;
-  const thread = state.threads.get(threadId);
-  const workspace = state.workspaces.find((candidate) => candidate.id === thread?.workspaceId);
-  if (workspace?.kind === "team") return null;
-  return (
-    <span className="shrink-0 font-normal text-muted-foreground" data-thread-place="">
-      Only you
-    </span>
   );
 }

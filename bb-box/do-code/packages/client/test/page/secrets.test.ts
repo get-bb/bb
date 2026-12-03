@@ -44,7 +44,6 @@ function gateway(names: string[], refuse?: { status: number; error: string }) {
           { headers: { "content-type": "text/event-stream" } },
         );
       sent.push({ path, op, body });
-      if (op === "workspaces.list") return Response.json({ workspaces: [] });
       if (op === "threads.list")
         return Response.json({
           threads: JSON.parse(body).archived === true ? [] : [summaryOf({ id: THREAD })],

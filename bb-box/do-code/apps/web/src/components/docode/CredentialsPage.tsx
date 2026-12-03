@@ -1,6 +1,6 @@
 /**
- * Do Code's own: the credential store of a person ("You > Credentials") or of a workspace
- * ("Workspace > Credentials", written by its owners and admins, read by its members).
+ * Do Code's own: the credential store of a person ("You > Credentials") or of the workspace
+ * ("Workspace > Credentials", written by its owner, read by everyone here).
  * Environment variables and files that are put on the sandboxes threads start. Values are
  * write-only: no operation returns one, so the page never has one to show.
  */
@@ -24,10 +24,10 @@ import {
   SettingsSection,
 } from "./DoCodeSettingsPage";
 import { Mark } from "./MachinesConfirm";
-import { PersonalWorkspaceNote } from "./ModelSignInsPage";
 import { ConfirmDialogFrame } from "./PluginsConfirmDialog";
 import { TaskDialog } from "./settingsDialog";
-import { workspaceLabel, type DoCodeWorkspaces } from "./workspaces";
+import type { DoCodeMe } from "./me";
+import { usePeople } from "./people/store";
 
 export type CredentialsScope = "personal" | "workspace";
 type Inject = "always" | "ask";
@@ -48,7 +48,6 @@ interface CredentialItem {
 
 interface Holder {
   readonly scope: CredentialsScope;
-  readonly workspaceId?: string;
 }
 
 const INJECT_LABELS: Record<Inject, string> = { always: "Always", ask: "Ask first" };
@@ -279,22 +278,13 @@ function CredentialRow({
   );
 }
 
-function Store({
-  scope,
-  state,
-}: {
-  readonly scope: CredentialsScope;
-  readonly state: DoCodeWorkspaces;
-}) {
-  const workspace = state.workspace;
-  const workspaceId = scope === "workspace" ? (workspace?.id ?? null) : null;
-  const holder: Holder = workspaceId === null ? { scope } : { scope, workspaceId };
-  const workspaceName = workspace ? workspaceLabel(workspace) : "this workspace";
-  const disabledReason = scope === "workspace" ? state.adminOnlyReason : null;
+function Store({ scope, state }: { readonly scope: CredentialsScope; readonly state: DoCodeMe }) {
+  const { members } = usePeople();
+  const holder: Holder = { scope };
+  const disabledReason = scope === "workspace" ? state.ownerOnlyReason : null;
 
-  const store = useApiQuery<{ items: CredentialItem[] }>(
-    `credentials:${scope}:${workspaceId ?? "me"}`,
-    (signal) => api.get("/credentials", { query: { ...holder }, signal }),
+  const store = useApiQuery<{ items: CredentialItem[] }>(`credentials:${scope}`, (signal) =>
+    api.get("/credentials", { query: { ...holder }, signal }),
   );
   const [adding, setAdding] = useState<Kind | null>(null);
   const [removing, setRemoving] = useState<CredentialItem | null>(null);
@@ -304,9 +294,7 @@ function Store({
 
   const items = store.data?.items ?? [];
   const nameOfMember = (id: string) =>
-    scope === "workspace"
-      ? (workspace?.members.find((member) => member.id === id)?.name ?? null)
-      : null;
+    scope === "workspace" ? (members.find((member) => member.id === id)?.name ?? null) : null;
 
   const setInject = async (item: CredentialItem, inject: Inject) => {
     setError(null);
@@ -335,8 +323,8 @@ function Store({
     <>
       <SettingsNote>
         {scope === "personal"
-          ? "Environment variables and files kept here are put on the sandboxes your threads start, and never on your own computers or on a machine a whole workspace shares."
-          : `Environment variables and files kept here are put on the sandboxes that threads in ${workspaceName} start, for every member, and never on anyone's own computer.`}{" "}
+          ? "Environment variables and files kept here are put on the sandboxes your threads start, and never on your own computers or on a machine everyone shares."
+          : "Environment variables and files kept here are put on the sandboxes that everyone's threads start, and never on anyone's own computer."}{" "}
         Their values are masked in command output and in what the agent reads. A value is
         write-only: once saved it is never shown again, here or anywhere, and can only be replaced
         by adding it again under the same name.
@@ -376,7 +364,7 @@ function Store({
           <SettingsEmptyRow>
             {scope === "personal"
               ? "Nothing stored. Add a variable such as NPM_TOKEN, or a file such as ~/.npmrc."
-              : `Nothing stored for ${workspaceName}.`}
+              : "Nothing stored for the workspace."}
           </SettingsEmptyRow>
         ) : (
           <SettingsList>
@@ -432,13 +420,7 @@ function Store({
 export function CredentialsPage({ scope }: { readonly scope: CredentialsScope }) {
   return (
     <DoCodeSettingsPage scope={scope === "personal" ? "you" : "workspace"}>
-      {(state) =>
-        scope === "workspace" && state.workspace?.kind === "personal" ? (
-          <PersonalWorkspaceNote what="credentials" to="/settings/credentials" />
-        ) : (
-          <Store key={`${scope}:${state.workspace?.id ?? ""}`} scope={scope} state={state} />
-        )
-      }
+      {(state) => <Store key={scope} scope={scope} state={state} />}
     </DoCodeSettingsPage>
   );
 }

@@ -4,8 +4,8 @@
 import type { PageHost } from "./host.ts";
 import type { PersonHubs, Viewer } from "./viewer.ts";
 import { createLooks, type Looks } from "../panels/index.ts";
-import { followWorkspaceByTopic, threadEventsByTopic } from "./topics.ts";
-import { createPersonHubs, type FollowWorkspace, type ThreadEvents } from "./hub.ts";
+import { followMemberByTopic, threadEventsByTopic } from "./topics.ts";
+import { createPersonHubs, type FollowMember, type ThreadEvents } from "./hub.ts";
 import type { ThreadViews } from "./threadViews.ts";
 import type { ThreadCommands } from "./threadCommands.ts";
 import type { Threads } from "../thread.ts";
@@ -15,8 +15,8 @@ import { createUploads } from "./uploads.ts";
 export type SessionOptions = {
   /** The people's hubs. Without them: the deployment's own threads. */
   hubs?: PersonHubs;
-  /** How to hear a workspace's events; see `FollowWorkspace`. Without it: the member's topic. */
-  followWorkspace?: FollowWorkspace;
+  /** How to hear the member's events; see `FollowMember`. Without it: the member's topic. */
+  followMember?: FollowMember;
   /** How to follow a thread; see `ThreadEvents`. Without it: the thread's topic. */
   threadEvents?: ThreadEvents;
   /** How long the person's hub outlives the page's connection (a test's: none). Default a minute. */
@@ -53,22 +53,22 @@ export type Session = {
 };
 
 /**
- * What the page's connection asks of the backend on each try, to know it answers: the inbox, as
+ * What the page's connection asks of the backend on each try, to know it answers: the list, as
  * the sidebar reads it. Cheap, and the first thing the page reads anyway.
  */
-const ANSWERS = { op: "threads.list", input: { scope: "inbox", archived: false } } as const;
+const ANSWERS = { op: "threads.list", input: { scope: "all", archived: false } } as const;
 
 export function createSession(host: PageHost, options: SessionOptions = {}): Session {
   const looks = createLooks();
   const uploads = createUploads();
-  const followWorkspace = options.followWorkspace ?? followWorkspaceByTopic(host);
+  const followMember = options.followMember ?? followMemberByTopic(host);
   const threadEvents = options.threadEvents ?? threadEventsByTopic(host);
   const hubs =
     options.hubs ??
     createPersonHubs({
       looks,
       uploads,
-      followWorkspace,
+      followMember,
       threadEvents,
       ...(options.lingerMs === undefined ? {} : { lingerMs: options.lingerMs }),
       ...(options.unreachable === undefined ? {} : { unreachable: options.unreachable }),
@@ -77,7 +77,6 @@ export function createSession(host: PageHost, options: SessionOptions = {}): Ses
     });
   const found: Viewer = {
     user: host.me,
-    workspace: host.workspace,
     call: (op, input, callOptions) => host.call(op, input, callOptions),
   };
   const viewer = async (fresh = false): Promise<Viewer | undefined> => {

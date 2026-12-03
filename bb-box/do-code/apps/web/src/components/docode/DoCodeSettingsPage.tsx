@@ -2,7 +2,7 @@
  * Do Code's own: the frame of a Do Code settings page, and the pieces its pages share. The
  * sections and rows inside are the shared settings blocks (`SettingsSection`, `SettingsRow`), so
  * a page reads as one of the settings pages; what differs is the heading at the top, and on a
- * "Workspace" page the picker of the workspace it applies to.
+ * "Workspace" page, for a member, that only the owner changes it.
  */
 import { Banner } from "@astryxdesign/core/Banner";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -17,13 +17,13 @@ import { NOT_AVAILABLE_YET } from "@do-code/client/page";
 import { cn } from "../../lib/utils";
 import { WorkspacePageContainer, type WorkspacePageWidth } from "../WorkspacePageContainer";
 import { DO_CODE_SETTINGS_LABELS, isDoCodeSettingsPath } from "./settingsNav";
-import { useDoCodeWorkspaces, type DoCodeWorkspaces } from "./workspaces";
+import { useDoCodeMe, type DoCodeMe } from "./me";
 
 export { SettingsRow, SettingsSection } from "../settings/settingsLayout";
 
 /** On the "Workspace" pages, for a member: only the owner changes these. */
-function MemberNotice({ state }: { readonly state: DoCodeWorkspaces }) {
-  if (state.workspace === null || state.isAdmin) return null;
+function MemberNotice({ state }: { readonly state: DoCodeMe }) {
+  if (state.isOwner) return null;
   return (
     <Text type="supporting" color="secondary" className="px-3 sm:px-4" data-docode-member-notice>
       You are a member here: only the owner can change these.
@@ -43,8 +43,9 @@ function PageHeading() {
 }
 
 /**
- * The page frame. `scope="workspace"` says whether the person may change the workspace's
- * settings and hands the workspace to `children`; the page is not drawn until the person's workspaces are known.
+ * The page frame. `scope="workspace"` says whether the person may change what everyone shares
+ * (the owner does); `children` are handed who is signed in, and are not drawn until that is
+ * known.
  */
 export function DoCodeSettingsPage({
   scope = "you",
@@ -55,10 +56,10 @@ export function DoCodeSettingsPage({
   readonly scope?: "you" | "workspace";
   readonly width?: WorkspacePageWidth;
   readonly className?: string;
-  readonly children: ReactNode | ((state: DoCodeWorkspaces) => ReactNode);
+  readonly children: ReactNode | ((state: DoCodeMe) => ReactNode);
 }) {
-  const state = useDoCodeWorkspaces();
-  const ready = state.status === "ready" && state.me !== null && state.workspace !== null;
+  const state = useDoCodeMe();
+  const ready = state.status === "ready" && state.me !== null;
   return (
     <div
       className="topbar-scroll-fade scrollbar-gutter-both flex-1 overflow-y-auto"

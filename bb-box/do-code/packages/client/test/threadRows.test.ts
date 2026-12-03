@@ -1,6 +1,6 @@
 // The page's rows (`createThreadRows`): what is a row, how the gateway's events change them, what
 // a command shows before its answer, and what is kept between visits.
-import type { ThreadSummary, ThreadViewer, WorkspaceEvent } from "@do-code/protocol";
+import type { ThreadSummary, ThreadViewer, MemberEvent } from "@do-code/protocol";
 import { describe, expect, it } from "vitest";
 import { createThreadRows, inInbox, type ThreadRowsOptions } from "../src/threadRows.ts";
 
@@ -24,7 +24,6 @@ const viewerOf = (patch: Partial<ThreadViewer> = {}): ThreadViewer => ({
 function summaryOf(patch: Partial<ThreadSummary> = {}): ThreadSummary {
   return {
     id: "thr_1",
-    workspaceId: "ws_1",
     title: "A thread",
     kind: "chat",
     status: "idle",
@@ -56,11 +55,11 @@ class Refused extends Error {
   }
 }
 
-/** One person's gateway: threads the test keeps, a workspace whose events it sends. */
+/** One person's gateway: threads the test keeps, and the member's events it sends. */
 function gateway(listed: ThreadSummary[], options: Partial<ThreadRowsOptions> = {}) {
   const kept = new Map(listed.map((summary) => [summary.id, summary]));
   const calls: { op: string; input: Record<string, unknown> }[] = [];
-  let send: ((event: WorkspaceEvent) => void) | undefined;
+  let send: ((event: MemberEvent) => void) | undefined;
   let unreachable = false;
   const answers = new Map<string, (input: Record<string, unknown>) => unknown>();
   const rows = createThreadRows({
@@ -70,7 +69,6 @@ function gateway(listed: ThreadSummary[], options: Partial<ThreadRowsOptions> = 
       if (unreachable) throw new TypeError("Failed to fetch");
       const answer = answers.get(op);
       if (answer !== undefined) return answer(input);
-      if (op === "workspaces.list") return { workspaces: [{ id: "ws_1" }] };
       if (op === "threads.list") {
         return {
           threads: [...kept.values()].filter(
@@ -86,7 +84,7 @@ function gateway(listed: ThreadSummary[], options: Partial<ThreadRowsOptions> = 
       return { ok: true };
     },
     statusOf: (error) => (error instanceof Refused ? error.status : undefined),
-    follow: async (_workspaceId, handlers) => {
+    follow: async (handlers) => {
       send = handlers.event;
       return () => {};
     },
@@ -97,7 +95,7 @@ function gateway(listed: ThreadSummary[], options: Partial<ThreadRowsOptions> = 
     kept,
     calls,
     answers,
-    event: (event: WorkspaceEvent) => send!(event),
+    event: (event: MemberEvent) => send!(event),
     offline: (value: boolean) => void (unreachable = value),
     ids: () => [...rows.state().rows.keys()].toSorted(),
   };
@@ -140,7 +138,30 @@ describe("the rows", () => {
     expect(rows.get("theirs")).toMatchObject({ id: "theirs" });
   });
 
-  it("change with the workspace's events, keeping the person's own fields from the last read", async () => {
+  it("with every thread, are each thread the person may read, listed as all of them", async () => {
+    const { rows, ids, calls } = gateway(
+      [
+        summaryOf({ id: "a" }),
+        summaryOf({
+          id: "theirs",
+          ownerId: "other",
+          viewer: viewerOf({ role: null, inboxAt: null }),
+        }),
+        summaryOf({ id: "child", parentId: "a" }),
+      ],
+      { everyThread: true },
+    );
+    await rows.listed();
+    expect(ids()).toEqual(["a", "child", "theirs"]);
+    expect(rows.ofInbox(rows.get("theirs")!)).toBe(true);
+    expect(rows.ofInbox(rows.get("child")!)).toBe(false);
+    expect(calls.filter((call) => call.op === "threads.list").map((call) => call.input)).toEqual([
+      { scope: "all", archived: false },
+      { scope: "all", archived: true },
+    ]);
+  });
+
+  it("change with the member's events, keeping the person's own fields from the last read", async () => {
     const { rows, event, kept } = gateway([
       summaryOf({ id: "a", viewer: viewerOf({ pinnedAt: 5 }) }),
     ]);

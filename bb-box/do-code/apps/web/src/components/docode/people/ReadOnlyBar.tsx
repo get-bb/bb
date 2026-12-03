@@ -1,6 +1,6 @@
 /**
- * do-code: what a teammate who may not write sees where the composer would be. The workspace's
- * owner (or an admin) may stop a run in any thread they can see (`threads.stop`), so while one
+ * do-code: what a teammate who may not write sees where the composer would be. The owner may
+ * stop a run in any thread they can see (`threads.stop`), so while one
  * runs they are offered Stop here (`onStop`). Watch is offered where the backend serves it.
  */
 import { useState } from "react";

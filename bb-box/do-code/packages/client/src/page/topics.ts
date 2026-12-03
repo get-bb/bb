@@ -1,5 +1,5 @@
 // Hearing Do Code's backend over its two topics, as an open tab heard its sockets: the member's
-// (what a workspace's socket told: rows, presence, "ask again"), keyed by the member's id, and a
+// (rows, presence, "ask again"), keyed by the member's id, and a
 // thread's, keyed by its id, from a snapshot on. Subscribe first, then read: the snapshot is
 // read (`threads.state`) once the subscription is in place, so nothing falls between the two,
 // and read again whenever the platform says events were missed or the backend says to
@@ -14,20 +14,15 @@ import {
   type ThreadState,
   type ThreadStateAt,
   type ThreadTopicItem,
-  type WorkspaceEvent,
+  type MemberEvent,
 } from "@do-code/protocol";
 import { CallError, Unreached } from "./calls.ts";
 import type { PageHost } from "./host.ts";
-import type { FollowWorkspace, ThreadEvents } from "./hub.ts";
+import type { FollowMember, ThreadEvents } from "./hub.ts";
 
-/**
- * Hear the one workspace as a member's tab does. Every thread starts in the workspace the frame
- * was opened in, so there is nothing to hear of any other (the backend's personal one): it is
- * followed by nothing, and never ends.
- */
-export function followWorkspaceByTopic(host: PageHost): FollowWorkspace {
-  return async (viewer, workspaceId, handlers) => {
-    if (workspaceId !== host.workspace) return () => {};
+/** Hear the member's topic as a member's tab does. */
+export function followMemberByTopic(host: PageHost): FollowMember {
+  return async (viewer, handlers) => {
     let open = true;
     let stop: (() => void) | undefined;
     const ended = () => {
@@ -40,15 +35,16 @@ export function followWorkspaceByTopic(host: PageHost): FollowWorkspace {
         event: (event) => {
           if (!open) return;
           // Events were dropped on the way (too many waited): let go, and what follows the
-          // workspace lists it again and follows it anew, as after a socket that closed.
-          if ((event as WorkspaceEvent).type === "reread") {
+          // member's events lists the threads again and follows anew, as after a socket that
+          // closed.
+          if ((event as MemberEvent).type === "reread") {
             stop?.();
             return ended();
           }
-          handlers.event(event as WorkspaceEvent);
+          handlers.event(event as MemberEvent);
         },
-        // Events were missed: what follows the workspace reads its list again, as after a
-        // socket that closed.
+        // Events were missed: what follows the member's events reads the list again, as after
+        // a socket that closed.
         gone: ended,
         refused: ended,
       })

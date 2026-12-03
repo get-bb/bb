@@ -167,7 +167,7 @@ export function ThreadRouteView({ target }: { target: ThreadRouteTarget }) {
     // Navigation already resolved onto this path, so a drop aimed here
     // passed its landing check; once the thread reads as missing it can
     // never be attached, release it even when there is nowhere to redirect.
-    // do-code: for someone in a team it may be a teammate's thread, asked for below.
+    // do-code: it may be a teammate's thread, asked for below.
     if (renderState === "missing" && doCodeTeammate !== "none") return;
     if (renderState === "missing") {
       const { clearPendingFileDropsForThread } = useSidebarPendingFileDropStore.getState();

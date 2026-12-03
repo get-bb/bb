@@ -17,7 +17,6 @@ import {
 } from "./DoCodeSettingsPage";
 import { ConfirmDialog } from "./PluginsConfirmDialog";
 import { TaskDialog } from "./settingsDialog";
-import type { WorkspaceSummary } from "./workspaces";
 
 interface SkillSummary {
   readonly name: string;
@@ -32,22 +31,14 @@ type SkillDetail = SkillSummary & { readonly contents: Readonly<Record<string, s
 
 const SOURCE_LABEL: Record<SkillSummary["source"], string> = {
   bundled: "Comes with Do Code",
-  agent: "Written in this workspace",
+  agent: "Written here",
   installed: "Installed from a URL",
   repository: "From a repository",
 };
 
-function SkillDialog({
-  workspaceId,
-  name,
-  onClose,
-}: {
-  readonly workspaceId: string;
-  readonly name: string;
-  readonly onClose: () => void;
-}) {
-  const detail = useApiQuery(`skill:${workspaceId}:${name}`, (signal) =>
-    api.get<SkillDetail>(`/skills/${encodeURIComponent(name)}`, { query: { workspaceId }, signal }),
+function SkillDialog({ name, onClose }: { readonly name: string; readonly onClose: () => void }) {
+  const detail = useApiQuery(`skill:${name}`, (signal) =>
+    api.get<SkillDetail>(`/skills/${encodeURIComponent(name)}`, { signal }),
   );
   // SKILL.md first: it is the skill; the rest are what it refers to.
   const files = Object.entries(detail.data?.contents ?? {}).sort(([a], [b]) =>
@@ -83,10 +74,9 @@ function SkillDialog({
   );
 }
 
-export function PluginsSkills({ workspace }: { readonly workspace: WorkspaceSummary }) {
-  const workspaceId = workspace.id;
-  const skills = useApiQuery(`skills:${workspaceId}`, (signal) =>
-    api.get<{ skills: SkillSummary[] }>("/skills", { query: { workspaceId }, signal }),
+export function PluginsSkills() {
+  const skills = useApiQuery("skills", (signal) =>
+    api.get<{ skills: SkillSummary[] }>("/skills", { signal }),
   );
   const [error, setError] = useState<string | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
@@ -95,7 +85,7 @@ export function PluginsSkills({ workspace }: { readonly workspace: WorkspaceSumm
 
   const setEnabled = (skill: SkillSummary, enabled: boolean) => {
     setError(null);
-    api.put(`/skills/${encodeURIComponent(skill.name)}/enabled`, { workspaceId, enabled }).then(
+    api.put(`/skills/${encodeURIComponent(skill.name)}/enabled`, { enabled }).then(
       () => skills.reload(),
       (cause: unknown) => setError(errorMessage(cause)),
     );
@@ -149,7 +139,7 @@ export function PluginsSkills({ workspace }: { readonly workspace: WorkspaceSumm
                   </Button>
                   <Switch
                     size="sm"
-                    label={`${skill.name} on for this workspace's threads`}
+                    label={`${skill.name} on for the workspace's threads`}
                     isLabelHidden
                     value={skill.enabled}
                     onChange={(checked) => setEnabled(skill, checked)}
@@ -160,23 +150,19 @@ export function PluginsSkills({ workspace }: { readonly workspace: WorkspaceSumm
           ))}
         </SettingsList>
       )}
-      {viewing === null ? null : (
-        <SkillDialog workspaceId={workspaceId} name={viewing} onClose={() => setViewing(null)} />
-      )}
+      {viewing === null ? null : <SkillDialog name={viewing} onClose={() => setViewing(null)} />}
       <ConfirmDialog
         open={removing !== null}
         title={`Remove the skill ${removing?.name ?? ""}?`}
         description={
           removing?.source === "bundled"
-            ? "It comes with Do Code. Removing it takes it away from this workspace's threads."
-            : "Its text is deleted. This workspace's threads are no longer offered it."
+            ? "It comes with Do Code. Removing it takes it away from the workspace's threads."
+            : "Its text is deleted. The workspace's threads are no longer offered it."
         }
         action="Remove"
         onConfirm={async () => {
           if (removing === null) return;
-          await api.delete(`/skills/${encodeURIComponent(removing.name)}`, {
-            query: { workspaceId },
-          });
+          await api.delete(`/skills/${encodeURIComponent(removing.name)}`);
           await skills.reload();
         }}
         onClose={() => setRemoving(null)}

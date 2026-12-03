@@ -15,11 +15,11 @@ import { createUploads, type Uploads } from "../uploads.ts";
 import { CallError, GivenUp, runCall, Unreached } from "./calls.ts";
 import { createSession, type Session, type SessionOptions } from "./session.ts";
 import type { Viewer } from "./viewer.ts";
-import { followWorkspaceByTopic, threadEventsByTopic } from "./topics.ts";
+import { followMemberByTopic, threadEventsByTopic } from "./topics.ts";
 import { shareFollow } from "./sharedFollow.ts";
 import { createThreads, type Threads } from "../thread.ts";
 import type { ThreadViews } from "./threadViews.ts";
-import type { WorkspaceEvent } from "@do-code/protocol";
+import type { MemberEvent } from "@do-code/protocol";
 import type { ThreadCommands } from "./threadCommands.ts";
 export type {
   LaunchInput,
@@ -51,11 +51,6 @@ export type Page = {
   /** Who is signed in: the member the platform opened the frame for. */
   signedIn(): Promise<SessionUser | undefined>;
   /**
-   * The workspace the frame was opened in, where every thread the page starts lives (home.ts),
-   * and what the platform calls it.
-   */
-  readonly workspace: { id: string; name: string | undefined };
-  /**
    * An operation of Do Code's API, by name, as the person: for the parts of the web app that
    * call one by themselves (settings pages, panels). Rejects as `PageHost.call` does.
    */
@@ -68,13 +63,13 @@ export type Page = {
   /** Whether Do Code's backend is installed here (`PageHost.installed`). */
   readonly installed: boolean;
   /**
-   * Hear the workspace as the person's tab does (the member's topic, shared with the rows):
-   * resolves with what stops it, or undefined where it could not be followed.
+   * Hear the member's events as the person's tab does (the member's topic, shared with the
+   * rows): resolves with what stops it, or undefined where it could not be followed.
    */
-  followWorkspace(
-    workspaceId: string,
-    handlers: { event(event: WorkspaceEvent): void; closed(): void },
-  ): Promise<(() => void) | undefined>;
+  followMember(handlers: {
+    event(event: MemberEvent): void;
+    closed(): void;
+  }): Promise<(() => void) | undefined>;
   /**
    * One try of the page's connection (`@do-code/client`'s connection): Do Code's backend must
    * answer, and what the page follows for the person is held until the returned function is
@@ -193,9 +188,8 @@ const WAITS_WHILE_AWAY = new Set([
   "uploads.read",
   "users.appSettings",
   "users.current",
-  "users.home",
-  "workspaces.list",
-  "workspaces.settings",
+  "users.list",
+  "server.settings",
 ]);
 
 /** Make the page. */
@@ -316,7 +310,7 @@ export function createPage(
       linkWaiters.add(waiter);
     });
   // The rows and the people share the member's topic.
-  const follow = shareFollow(followWorkspaceByTopic(host));
+  const follow = shareFollow(followMemberByTopic(host));
   /** The rows of the person signed in: one store for the life of the page. */
   let kept: { userId: string; rows: ThreadRows } | undefined;
   const rowsFor = (first: Viewer): ThreadRows => {
@@ -327,9 +321,9 @@ export function createPage(
       me: viewer.user.id,
       call: (op, input, callOptions) => runCall(viewer, { op, input }, callOptions),
       statusOf: (error) => (error instanceof CallError ? error.status : undefined),
-      follow: (workspaceId, handlers) => follow(viewer, workspaceId, handlers),
+      follow: (handlers) => follow(viewer, handlers),
       unreachable: goneAway,
-      workspace: viewer.workspace,
+      everyThread: true,
     });
     kept = { userId: viewer.user.id, rows };
     return rows;
@@ -372,7 +366,6 @@ export function createPage(
     settingsKept?.settings.close();
     const settings = createAppSettings({
       call: (op, input) => runCall(viewer, { op, input }),
-      ...(viewer.workspace === undefined ? {} : { workspaceId: viewer.workspace }),
     });
     settingsKept = { userId: viewer.user.id, settings };
     return settings;
@@ -408,7 +401,6 @@ export function createPage(
   return {
     session,
     signedIn: async () => (await session.viewer())?.user,
-    workspace: { id: host.workspace, name: host.workspaceName },
     serves: (op) => given.serves?.(op) ?? true,
     installed: given.installed ?? true,
     call: (op, input) =>
@@ -416,9 +408,9 @@ export function createPage(
         if (error instanceof Unreached) goneAway();
         throw error;
       }),
-    async followWorkspace(workspaceId, handlers) {
+    async followMember(handlers) {
       const viewer = await session.viewer();
-      return viewer === undefined ? undefined : follow(viewer, workspaceId, handlers);
+      return viewer === undefined ? undefined : follow(viewer, handlers);
     },
     async threadRows() {
       const viewer = await session.viewer().catch(() => undefined);
