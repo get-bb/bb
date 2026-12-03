@@ -2190,8 +2190,9 @@ a user-installed CLI.
 - Probes: `resolveExecutablePath` returns an absolute path or null, and on
   Windows prefers a PATHEXT match such as an npm `.cmd` launcher.
   `readCliVersion` runs `--version` with stdin closed and returns the first
-  valid SemVer token or null. `commandOutput` returns trimmed stdout+stderr
-  or null. `versionFrom` is a pure parser that returns a SemVer token, or null,
+  valid SemVer token or null. `commandOutput` returns trimmed stdout, or
+  null when the command fails; stderr is ignored so warnings cannot corrupt
+  JSON output such as `npm view --json`. `versionFrom` is a pure parser that returns a SemVer token, or null,
   from a string. The others are `npmLatestVersion` and
   `probeNpmGlobalPackage`. Every probe except `versionFrom` takes an optional
   env to search and run with; without one it uses the bridge's own
@@ -3478,8 +3479,12 @@ Docs: `frontend-components.md`.
    verified default rather than wait for an explicit model click.
 2. **Routing.** Omitted `routing` follows the server's primary-machine routing;
    `{ kind: "host", hostId }` and `{ kind: "environment", environmentId }`
-   cover machine- and workspace-dependent catalogs. Confirm those two routes
-   are sufficient before stabilizing the discriminated union.
+   cover machine- and workspace-dependent catalogs, and
+   `{ kind: "project", projectId }` follows the machine new threads in that
+   project default to (Automations' "Project default" environment, whose
+   threads run on a non-server machine when the server machine has no checkout
+   of the project). Confirm these three routes are sufficient before
+   stabilizing the discriminated union.
 3. **Capability policy.** Confirm an unsupported provider should omit
    `serviceTier` while supported providers retain the controlled tier, and that
    reasoning should continue using the composer's closest-supported policy.

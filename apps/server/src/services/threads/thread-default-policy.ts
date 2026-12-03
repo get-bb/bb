@@ -7,7 +7,7 @@ import type {
   ReasoningLevel,
   ServiceTier,
 } from "@bb/domain";
-import { getEnvironment, getProjectSourceOnPersistentHost } from "@bb/db";
+import { getEnvironment } from "@bb/db";
 import { DEFAULT_ENVIRONMENT_PROVIDER_ID } from "../environments/environment-provider-ids.js";
 import { DEFAULT_SERVICE_TIER, PERSONAL_PROJECT_ID } from "@bb/domain";
 import type {
@@ -19,14 +19,11 @@ import type { WorkSessionDeps } from "../../types.js";
 import type { ProviderRegistryService } from "../providers/provider-registry.js";
 import { ApiError } from "../../errors.js";
 import { callHostRetryableOnlineRpc } from "../hosts/online-rpc.js";
-import {
-  requireConnectedPrimaryHostId,
-  resolvePrimaryHostId,
-} from "../hosts/primary-host.js";
+import { requireConnectedPrimaryHostId } from "../hosts/primary-host.js";
 import { ensureHostSessionReadyForWork } from "../hosts/host-lifecycle.js";
 import type { GitCheckoutInspector } from "../environments/provider-availability.js";
 import {
-  projectCheckoutPathOnHost,
+  findProjectDefaultSourceHostId,
   resolveProjectWorkspaceTarget,
 } from "../projects/project-workspace.js";
 import {
@@ -282,16 +279,10 @@ async function resolveProjectDefaultHostId(
   deps: WorkSessionDeps,
   projectId: string,
 ): Promise<string> {
-  const primaryHostId = resolvePrimaryHostId(deps);
-  if (
-    primaryHostId === null ||
-    projectCheckoutPathOnHost(deps, projectId, primaryHostId) === undefined
-  ) {
-    const source = getProjectSourceOnPersistentHost(deps.db, projectId);
-    if (source !== null) {
-      await ensureHostSessionReadyForWork(deps, { hostId: source.hostId });
-      return source.hostId;
-    }
+  const sourceHostId = findProjectDefaultSourceHostId(deps, projectId);
+  if (sourceHostId !== null) {
+    await ensureHostSessionReadyForWork(deps, { hostId: sourceHostId });
+    return sourceHostId;
   }
   return requireConnectedPrimaryHostId(deps);
 }

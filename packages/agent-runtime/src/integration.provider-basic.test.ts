@@ -69,6 +69,7 @@ for (const providerId of providers) {
         });
 
         await ctx.runtime.runTurn({
+          additionalDirectories: [],
           additionalWorkspaceWriteRoots: [],
           threadId,
           clientRequestId: "creq_23456789ab",
@@ -85,6 +86,7 @@ for (const providerId of providers) {
         });
 
         await ctx.runtime.runTurn({
+          additionalDirectories: [],
           additionalWorkspaceWriteRoots: [],
           threadId,
           clientRequestId: "creq_23456789ac",
@@ -131,6 +133,7 @@ for (const providerId of providers) {
         });
 
         await ctx.runtime.runTurn({
+          additionalDirectories: [],
           additionalWorkspaceWriteRoots: [],
           threadId,
           clientRequestId: "creq_23456789ab",
@@ -161,6 +164,7 @@ for (const providerId of providers) {
         });
         const steerText = `STEER_${providerId}_${randomUUID()}`;
         await ctx.runtime.steerTurn({
+          additionalDirectories: [],
           additionalWorkspaceWriteRoots: [],
           threadId,
           expectedTurnId: activeTurnId,
@@ -219,6 +223,7 @@ for (const providerId of providers) {
         });
 
         await ctx.runtime.runTurn({
+          additionalDirectories: [],
           additionalWorkspaceWriteRoots: [],
           threadId,
           clientRequestId: "creq_23456789ab",
@@ -267,6 +272,7 @@ for (const providerId of providers) {
           threadId,
         );
         await ctx.runtime.runTurn({
+          additionalDirectories: [],
           additionalWorkspaceWriteRoots: [],
           threadId,
           clientRequestId: "creq_23456789ac",
@@ -327,6 +333,7 @@ for (const providerId of providers) {
         });
 
         await ctx.runtime.runTurn({
+          additionalDirectories: [],
           additionalWorkspaceWriteRoots: [],
           clientRequestId: "creq_222222224d",
           threadId,
@@ -398,6 +405,7 @@ for (const providerId of providers) {
         });
 
         await ctx.runtime.runTurn({
+          additionalDirectories: [],
           additionalWorkspaceWriteRoots: [],
           clientRequestId: "creq_222222224h",
           threadId,

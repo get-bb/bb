@@ -47,6 +47,26 @@ function deferred<T>(): {
   };
 }
 
+async function exitedStderrTail(
+  connection: AcpAgentConnection,
+  code: number,
+): Promise<string> {
+  const prefix = `ACP agent "${process.execPath}" exited (code ${code}, signal null): `;
+  const error = await connection
+    .request({
+      method: "fixture/pending",
+      params: null,
+      resultSchema: z.unknown(),
+    })
+    .then(
+      () => new Error("request unexpectedly resolved"),
+      (rejection: unknown) =>
+        rejection instanceof Error ? rejection : new Error(String(rejection)),
+    );
+  expect(error.message.startsWith(prefix)).toBe(true);
+  return error.message.slice(prefix.length);
+}
+
 async function stopConnection(
   connection: AcpAgentConnection,
   exit: Promise<AcpAgentExitInfo>,
@@ -274,6 +294,111 @@ describe("ACP agent stdio lifecycle", () => {
       await stopConnection(connection, exited.promise);
       rmSync(workspace, { recursive: true });
     }
+  });
+
+  it("reports the agent's stderr when it exits before reading stdin", async () => {
+    const exited = deferred<AcpAgentExitInfo>();
+    const connection = createAcpAgentConnection({
+      recordThreadId: null,
+      command: process.execPath,
+      args: [
+        "-e",
+        'process.stderr.write("sh: --bad-flag: invalid option"); process.exit(2);',
+      ],
+      cwd: process.cwd(),
+      env: process.env,
+      onNotification() {},
+      onRequest() {},
+      onExit: exited.resolve,
+    });
+
+    try {
+      const request = connection.request({
+        method: "initialize",
+        params: { payload: "x".repeat(EPIPE_PAYLOAD_SIZE) },
+        resultSchema: z.unknown(),
+      });
+
+      await expect(request).rejects.toThrow(
+        /stdin closed[\s\S]*sh: --bad-flag: invalid option/,
+      );
+      await expect(exited.promise).resolves.toMatchObject({
+        stderrTail: expect.stringContaining("sh: --bad-flag: invalid option"),
+      });
+    } finally {
+      await stopConnection(connection, exited.promise);
+    }
+  });
+
+  it("keeps a last stderr line without a newline while a descendant holds stderr open", async () => {
+    const exited = deferred<AcpAgentExitInfo>();
+    const connection = createAcpAgentConnection({
+      recordThreadId: null,
+      command: process.execPath,
+      args: [
+        "-e",
+        'const { spawn } = require("node:child_process"); spawn(process.execPath, ["-e", "setTimeout(() => {}, 2000)"], { stdio: ["ignore", "ignore", "inherit"] }); process.stderr.write("warn: one\\r\\nfatal: no newline"); setTimeout(() => process.exit(3), 20);',
+      ],
+      cwd: process.cwd(),
+      env: process.env,
+      onNotification() {},
+      onRequest() {},
+      onExit: exited.resolve,
+    });
+
+    const request = connection.request({
+      method: "fixture/pending",
+      params: null,
+      resultSchema: z.unknown(),
+    });
+
+    await expect(request).rejects.toThrow(
+      `ACP agent "${process.execPath}" exited (code 3, signal null): warn: one\nfatal: no newline`,
+    );
+    await expect(exited.promise).resolves.toMatchObject({
+      code: 3,
+      stderrTail: expect.stringMatching(/^warn: one\nfatal: no newline(\n|$)/),
+    });
+  });
+
+  it("keeps the stderr tail bounded when the agent redraws a line with carriage returns", async () => {
+    const connection = createAcpAgentConnection({
+      recordThreadId: null,
+      command: process.execPath,
+      args: [
+        "-e",
+        'process.stderr.write("working\\r".repeat(500) + "fatal: spinner stopped"); setTimeout(() => process.exit(4), 20);',
+      ],
+      cwd: process.cwd(),
+      env: process.env,
+      onNotification() {},
+      onRequest() {},
+      onExit() {},
+    });
+
+    const lines = (await exitedStderrTail(connection, 4)).split("\n");
+    expect(lines.length).toBeLessThanOrEqual(41);
+    expect(lines.at(-1)).toBe("fatal: spinner stopped");
+  });
+
+  it("keeps only the end of a very long stderr line that has no newline", async () => {
+    const connection = createAcpAgentConnection({
+      recordThreadId: null,
+      command: process.execPath,
+      args: [
+        "-e",
+        'process.stderr.write("x".repeat(100_000) + "fatal: end"); setTimeout(() => process.exit(5), 20);',
+      ],
+      cwd: process.cwd(),
+      env: process.env,
+      onNotification() {},
+      onRequest() {},
+      onExit() {},
+    });
+
+    const stderrTail = await exitedStderrTail(connection, 5);
+    expect(stderrTail.length).toBeLessThanOrEqual(4_096);
+    expect(stderrTail.endsWith("fatal: end")).toBe(true);
   });
 
   it("rejects pending requests when the agent exits", async () => {

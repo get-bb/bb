@@ -37,9 +37,16 @@ type PiSdkEventType =
   | "auto_retry_start"
   | "compaction_end"
   | "compaction_start"
+  | "entry_appended"
   | "message_end"
   | "message_start"
   | "message_update"
+  | "queue_update"
+  | "session_info_changed"
+  | "summarization_retry_attempt_start"
+  | "summarization_retry_finished"
+  | "summarization_retry_scheduled"
+  | "thinking_level_changed"
   | "tool_execution_end"
   | "tool_execution_start"
   | "tool_execution_update"
@@ -121,9 +128,16 @@ function toPiSdkEventType(type: string | undefined): PiSdkEventType {
     case "auto_retry_start":
     case "compaction_end":
     case "compaction_start":
+    case "entry_appended":
     case "message_end":
     case "message_start":
     case "message_update":
+    case "queue_update":
+    case "session_info_changed":
+    case "summarization_retry_attempt_start":
+    case "summarization_retry_finished":
+    case "summarization_retry_scheduled":
+    case "thinking_level_changed":
     case "tool_execution_end":
     case "tool_execution_start":
     case "tool_execution_update":
@@ -261,6 +275,13 @@ function parsePiRawEvent(event: JsonRpcMessage): PiRawEvent {
     case "auto_retry_start":
     case "compaction_end":
     case "compaction_start":
+    case "entry_appended":
+    case "queue_update":
+    case "session_info_changed":
+    case "summarization_retry_attempt_start":
+    case "summarization_retry_finished":
+    case "summarization_retry_scheduled":
+    case "thinking_level_changed":
     case "tool_execution_end":
     case "tool_execution_update":
     case "turn_end":
@@ -311,6 +332,13 @@ function describeParsedPiRawEvent(
           return { kind: `sdk/${event.sdkType}`, coverage: "normalized" };
         case "auto_retry_end":
         case "auto_retry_start":
+        case "entry_appended":
+        case "queue_update":
+        case "session_info_changed":
+        case "summarization_retry_attempt_start":
+        case "summarization_retry_finished":
+        case "summarization_retry_scheduled":
+        case "thinking_level_changed":
         case "turn_end":
         case "turn_start":
           return { kind: `sdk/${event.sdkType}`, coverage: "noise" };

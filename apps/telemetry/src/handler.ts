@@ -1,5 +1,6 @@
 import type { Location, TelemetryBackend } from "./backends.js";
 import { MAX_BODY_BYTES, parseBatch } from "./batch.js";
+import type { EventMirror } from "./clickhouse.js";
 
 export const BATCH_PATH = "/api/telemetry/v1/batch";
 
@@ -9,6 +10,8 @@ export interface RateLimiter {
 
 export interface HandlerDeps {
   backend: TelemetryBackend;
+  mirror: EventMirror | null;
+  defer: (work: Promise<void>) => void;
   rateLimiter: RateLimiter | null;
   now: () => number;
   log: (message: string, details: Record<string, unknown>) => void;
@@ -79,12 +82,14 @@ export async function handleTelemetryRequest(
     if (!success) return text(429, "slow down");
   }
 
+  const location = locationFromRequest(request);
   try {
-    const result = await deps.backend.send(batch, locationFromRequest(request));
+    const result = await deps.backend.send(batch, location);
     if (result === "retry") return text(503, "backend unavailable");
   } catch (error) {
     deps.log("telemetry backend failed", { error: String(error) });
     return text(503, "backend unavailable");
   }
+  if (deps.mirror !== null) deps.defer(deps.mirror.write(batch, location));
   return new Response(null, { status: 204 });
 }

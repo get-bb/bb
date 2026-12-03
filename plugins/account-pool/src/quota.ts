@@ -78,11 +78,27 @@ function scopedHeaderValues(headers: Headers): ScopedHeaderValues | null {
   return [...buckets.values()][0] ?? null;
 }
 
+function hasUnifiedRateLimitHeaders(headers: Headers): boolean {
+  for (const [name] of headers) {
+    if (name.toLowerCase().startsWith(PREFIX)) return true;
+  }
+  return false;
+}
+
+function hasWindowHeaders(headers: Headers): boolean {
+  return Object.values(CLAUDE_WINDOWS).some(({ header }) =>
+    ["utilization", "reset", "status"].some((field) =>
+      headers.has(`${PREFIX}${header}-${field}`),
+    ),
+  );
+}
+
 function windowFromHeaders(
   headers: Headers,
   slot: LimitWindowSlot,
   previous: AccountQuota,
   now: number,
+  windowsReported: boolean,
 ): LimitWindow | null {
   const { minutes, header } = CLAUDE_WINDOWS[slot];
   const utilization = parseNumber(
@@ -92,7 +108,9 @@ function windowFromHeaders(
   const status = headers.get(`${PREFIX}${header}-status`);
   const prior =
     previous.limitWindows.find((window) => window.slot === slot) ?? null;
-  if (utilization === null && resetAt === null && status === null) return prior;
+  if (utilization === null && resetAt === null && status === null) {
+    return windowsReported ? null : prior;
+  }
   return {
     slot,
     windowMinutes: minutes,
@@ -111,8 +129,21 @@ export function quotaFromHeaders(
   family: ModelFamily,
   now: number,
 ): AccountQuota {
-  const primary = windowFromHeaders(headers, "primary", previous, now);
-  const secondary = windowFromHeaders(headers, "secondary", previous, now);
+  const windowsReported = hasWindowHeaders(headers);
+  const primary = windowFromHeaders(
+    headers,
+    "primary",
+    previous,
+    now,
+    windowsReported,
+  );
+  const secondary = windowFromHeaders(
+    headers,
+    "secondary",
+    previous,
+    now,
+    windowsReported,
+  );
   const limitWindows = [primary, secondary].filter(
     (window): window is LimitWindow => window !== null,
   );
@@ -143,11 +174,6 @@ export function quotaFromHeaders(
             source: "header",
           },
         };
-  const observed =
-    limitWindows.some((window) => !previous.limitWindows.includes(window)) ||
-    representativeClaim !== null ||
-    extraUsage !== previous.extraUsage ||
-    scoped !== null;
   return {
     accountId,
     usageRestriction: previous.usageRestriction,
@@ -155,7 +181,7 @@ export function quotaFromHeaders(
     representativeClaim: representativeClaim ?? previous.representativeClaim,
     familyWeekly,
     limitWindows,
-    observedAt: observed ? now : previous.observedAt,
+    observedAt: hasUnifiedRateLimitHeaders(headers) ? now : previous.observedAt,
     heldUntil: previous.heldUntil,
     error: previous.error,
   };
@@ -210,6 +236,49 @@ export function blockingResetAt(
     latest = Math.max(latest ?? window.resetAt, window.resetAt);
   }
   return latest;
+}
+
+function longestWindow(quota: AccountQuota): LimitWindow | null {
+  return quota.limitWindows.reduce<LimitWindow | null>(
+    (current, window) =>
+      current === null ||
+      (window.windowMinutes ?? 0) > (current.windowMinutes ?? 0)
+        ? window
+        : current,
+    null,
+  );
+}
+
+export function longestWindowResetAt(
+  quota: AccountQuota,
+  now: number,
+): number | null {
+  const longest = longestWindow(quota);
+  if (longest === null || longest.resetAt === null || longest.resetAt <= now)
+    return null;
+  return longest.resetAt;
+}
+
+const MIN_PACE_TIME_SHARE = 15 / (7 * 24 * 60);
+
+export function longestWindowPace(quota: AccountQuota, now: number): number {
+  const longest = longestWindow(quota);
+  if (
+    longest === null ||
+    longest.resetAt === null ||
+    longest.resetAt <= now ||
+    longest.windowMinutes === null ||
+    longest.utilization === null
+  )
+    return 1;
+  const timeShare = Math.min(
+    1,
+    Math.max(
+      (longest.resetAt - now) / (longest.windowMinutes * 60_000),
+      MIN_PACE_TIME_SHARE,
+    ),
+  );
+  return (1 - Math.min(1, longest.utilization)) / timeShare;
 }
 
 export function isQuotaExhausted(
@@ -292,13 +361,20 @@ export function accountStatus(
   return "ready";
 }
 
+export function parseRetryAfterMilliseconds(
+  value: string | null,
+  now: number,
+): number | null {
+  if (value === null || value.trim() === "") return null;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds)) return Math.max(0, Math.ceil(seconds * 1_000));
+  const date = Date.parse(value);
+  return Number.isNaN(date) ? null : Math.max(0, date - now);
+}
+
 export function retryAfterMilliseconds(
   value: string | null,
   now: number,
 ): number {
-  if (value === null) return 1_000;
-  const seconds = Number(value);
-  if (Number.isFinite(seconds)) return Math.max(0, Math.ceil(seconds * 1_000));
-  const date = Date.parse(value);
-  return Number.isNaN(date) ? 1_000 : Math.max(0, date - now);
+  return parseRetryAfterMilliseconds(value, now) ?? 1_000;
 }

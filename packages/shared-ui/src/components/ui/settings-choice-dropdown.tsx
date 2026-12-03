@@ -1,15 +1,15 @@
 import type { ReactNode } from "react";
-import { Icon } from "@bb/shared-ui/icon";
-import { cn } from "@bb/shared-ui/lib/utils";
-import { COARSE_POINTER_ICON_SIZE_CLASS } from "@bb/shared-ui/coarse-pointer-sizing";
-import { Button } from "@bb/shared-ui/button";
+import { Icon } from "./icon";
+import { cn } from "../../lib/utils";
+import { COARSE_POINTER_ICON_SIZE_CLASS } from "./coarse-pointer-sizing";
+import { Button } from "./button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@bb/shared-ui/dropdown-menu";
-import { SettingsWithControl } from "@bb/shared-ui/settings-section";
+} from "./dropdown-menu";
+import { SettingsWithControl } from "./settings-section";
 
 export interface ChoiceDropdownOption {
   key: string;
@@ -65,7 +65,9 @@ export function ChoiceDropdownSetting({
                 className="flex items-start gap-2"
               >
                 <span className="flex min-w-0 flex-col">
-                  <span className="truncate">{option.title}</span>
+                  <span className="truncate font-medium text-foreground">
+                    {option.title}
+                  </span>
                   <span className="whitespace-normal break-words text-xs text-muted-foreground">
                     {option.description}
                   </span>

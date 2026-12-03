@@ -118,6 +118,7 @@ import {
   type PromptMentionSource,
 } from "@/hooks/usePromptMentions";
 import { usePromptBoxMachinePreference } from "@/hooks/thread-creation-options/persisted-selection-fields";
+import type { ProviderRouting } from "@/hooks/thread-creation-options/selection-state";
 import { useThreadCreationOptions } from "@/hooks/useThreadCreationOptions";
 import { useComposerTextEffects } from "@/lib/composer-text-effects";
 import { getMutationErrorMessage } from "@/lib/mutation-errors";
@@ -1080,7 +1081,7 @@ export function NewThreadComposer({
   );
 
   const resolveProviderRouting = useCallback(
-    (environmentSelectionValue: string) => {
+    (environmentSelectionValue: string): ProviderRouting => {
       const effectiveValue = resolveRootComposeEffectiveEnvironmentValue({
         environmentSelectionValue,
         environmentProviders,
@@ -1094,14 +1095,24 @@ export function NewThreadComposer({
       });
       const providerSelection = resolveProviderSelection(effectiveValue);
       if (providerSelection !== null) {
-        return providerSelection.machine?.type !== "existing"
-          ? {}
-          : { hostId: providerSelection.machine.hostId };
+        const { machine, provider } = providerSelection;
+        if (machine?.type === "existing") {
+          return { query: { hostId: machine.hostId }, newMachine: false };
+        }
+        return {
+          query: {},
+          newMachine:
+            provider.machineProviderId !== null || machine?.type === "new",
+        };
       }
       const parsed = parseEnvironmentValue(effectiveValue);
-      return parsed?.type === "reuse" && parsed.environmentId !== null
-        ? { environmentId: parsed.environmentId }
-        : {};
+      return {
+        query:
+          parsed?.type === "reuse" && parsed.environmentId !== null
+            ? { environmentId: parsed.environmentId }
+            : {},
+        newMachine: false,
+      };
     },
     [
       environmentProviders,

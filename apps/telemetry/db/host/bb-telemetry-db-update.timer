@@ -1,0 +1,10 @@
+[Unit]
+Description=Weekly image update for the bb telemetry database
+
+[Timer]
+OnCalendar=Sun *-*-* 08:00:00 UTC
+RandomizedDelaySec=30m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

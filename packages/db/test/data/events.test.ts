@@ -3180,6 +3180,47 @@ describe("events", () => {
     expect(getActiveStoredTurnId(db, thread.id)).toBeNull();
   });
 
+  it("keeps the turn that accepted input active after a later unlinked turn finishes", () => {
+    const { db, thread } = setup();
+    const providerThreadId = "provider_thr_1";
+    const startTurn = (turnId: string) =>
+      appendStoredThreadEvent(db, noopNotifier, {
+        threadId: thread.id,
+        scope: turnScope(turnId),
+        providerThreadId,
+        type: "turn/started",
+        data: { providerThreadId },
+      });
+    const completeTurn = (turnId: string) =>
+      appendStoredThreadEvent(db, noopNotifier, {
+        threadId: thread.id,
+        scope: turnScope(turnId),
+        providerThreadId,
+        type: "turn/completed",
+        data: { providerThreadId, status: "completed" },
+      });
+
+    startTurn("root_turn");
+    appendStoredThreadEvent(db, noopNotifier, {
+      threadId: thread.id,
+      scope: turnScope("root_turn"),
+      providerThreadId,
+      type: "turn/input/accepted",
+      data: {
+        providerThreadId,
+        clientRequestId: encodeClientTurnRequestIdNumber({ value: 1 }),
+      },
+    });
+    startTurn("unlinked_turn");
+    completeTurn("unlinked_turn");
+
+    expect(getActiveStoredTurnId(db, thread.id)).toBe("root_turn");
+
+    completeTurn("root_turn");
+
+    expect(getActiveStoredTurnId(db, thread.id)).toBeNull();
+  });
+
   it("appends stored thread events in one transaction with per-thread sequences", () => {
     const { db, project, thread } = setup();
     const otherThread = createThread(db, noopNotifier, {

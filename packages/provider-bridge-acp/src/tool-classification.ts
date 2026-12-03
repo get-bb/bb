@@ -466,6 +466,26 @@ function reasoningItem(event: AcpToolCallUpdateEvent): AcpClassifiedToolCall {
   };
 }
 
+const acpTextBlocksSchema = z
+  .array(z.object({ type: z.literal("text"), text: z.string() }))
+  .nonempty();
+
+const acpTextResultSchema = z.union([
+  acpTextBlocksSchema,
+  z.object({ content: acpTextBlocksSchema }),
+]);
+
+function acpTextResult(rawOutput: unknown): string | undefined {
+  const parsed = acpTextResultSchema.safeParse(rawOutput);
+  if (!parsed.success) {
+    return undefined;
+  }
+  const blocks = Array.isArray(parsed.data)
+    ? parsed.data
+    : parsed.data.content;
+  return blocks.map((block) => block.text).join("\n");
+}
+
 function genericToolFields(
   event: AcpToolCallUpdateEvent,
 ): Pick<
@@ -473,7 +493,9 @@ function genericToolFields(
   "args" | "result" | "error"
 > {
   const args = boundAcpToolArgs(event.rawInput);
-  const result = boundAcpToolPayload(event.rawOutput);
+  const result = boundAcpToolPayload(
+    acpTextResult(event.rawOutput) ?? event.rawOutput,
+  );
   const error =
     event.status === "failed" ? extractAcpToolCallOutputText(event) : undefined;
   return {

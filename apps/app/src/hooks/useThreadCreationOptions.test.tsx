@@ -1167,10 +1167,13 @@ describe("useThreadCreationOptions", () => {
         useThreadCreationOptions({
           scope: "new-thread",
           preferenceProjectId: PROJECT_ID,
-          resolveProviderRouting: (value) =>
-            value === "provider:project-checkout"
-              ? { hostId: "project-host" }
-              : {},
+          resolveProviderRouting: (value) => ({
+            query:
+              value === "provider:project-checkout"
+                ? { hostId: "project-host" }
+                : {},
+            newMachine: false,
+          }),
           initialProviderId: "initial-provider",
           initialModel: "initial-model",
           initialServiceTier: "fast",
@@ -1301,6 +1304,59 @@ describe("useThreadCreationOptions", () => {
       ).toBe(true);
     });
     resolveExecutionOptions!(executionOptionsResponse());
+  });
+
+  it("ignores the primary host permission ceiling when routing targets a new machine", async () => {
+    vi.mocked(sdk.system.executionOptions).mockResolvedValue({
+      ...executionOptionsResponse(),
+      permissionCeiling: "accept-edits",
+    });
+    setProjectScopedValue("bb.promptbox.environment", "provider:cloud-sandbox");
+    const { wrapper, queryClient } = createQueryClientTestHarness();
+    queryClient.setQueryData(hostsQueryKey(), [
+      {
+        id: "primary-host",
+        name: "primary",
+        type: "persistent",
+        status: "connected",
+        maxPermissionMode: "accept-edits",
+        lastSeenAt: null,
+        lastRejectedProtocolVersion: null,
+        createdAt: 0,
+        updatedAt: 0,
+      },
+    ]);
+
+    const { result } = renderHook(
+      () =>
+        useThreadCreationOptions({
+          scope: "new-thread",
+          preferenceProjectId: PROJECT_ID,
+          initialProviderId: GLOBAL_PROVIDER_ID,
+          initialModel: "global-model",
+          initialPermissionMode: "full",
+          resolveProviderRouting: (value) => ({
+            query: {},
+            newMachine: value === "provider:cloud-sandbox",
+          }),
+        }),
+      { wrapper },
+    );
+
+    await waitFor(() => {
+      expect(result.current.permissionModeIsVerified).toBe(true);
+    });
+    expect(
+      result.current.permissionModeOptions.map((option) => [
+        option.value,
+        option.disabled ?? false,
+      ]),
+    ).toEqual([
+      ["accept-edits", false],
+      ["auto", false],
+      ["full", false],
+    ]);
+    expect(result.current.permissionMode).toBe("full");
   });
 
   it("persists new-thread environment selection under the project key", () => {
@@ -1447,7 +1503,10 @@ describe("useThreadCreationOptions", () => {
             scope: "new-thread",
             preferenceProjectId: PROJECT_ID,
             catalogProjectId: PROJECT_ID,
-            resolveProviderRouting: () => routing,
+            resolveProviderRouting: () => ({
+              query: routing,
+              newMachine: false,
+            }),
             initialProviderId: "pi",
             initialModel: "anthropic/opus",
             initialReasoningLevel: "medium",
@@ -1743,12 +1802,15 @@ describe("useThreadCreationOptions", () => {
         useThreadCreationOptions({
           scope: "new-thread",
           preferReadyProviderWhenUnset: true,
-          resolveProviderRouting: (value) =>
-            value === "provider:project-checkout"
-              ? { hostId: "remote-host" }
-              : value === "provider:git-worktree"
-                ? { hostId: "second-host" }
-                : {},
+          resolveProviderRouting: (value) => ({
+            query:
+              value === "provider:project-checkout"
+                ? { hostId: "remote-host" }
+                : value === "provider:git-worktree"
+                  ? { hostId: "second-host" }
+                  : {},
+            newMachine: false,
+          }),
         }),
       { wrapper },
     );

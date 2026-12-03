@@ -61,6 +61,25 @@ describe("remembered Markdown image sizes", () => {
     expect(reservedSize(image)).toBe("1600x900");
   });
 
+  it("takes no space until a never-seen image reports its size", () => {
+    const { image } = renderImage();
+    expect(image.className).toContain("[contain:size]");
+    expect(image.className).toContain("[contain-intrinsic-size:0_0]");
+    load(image, 1600, 900);
+    expect(image.className).not.toContain("[contain-intrinsic-size:0_0]");
+    expect(reservedSize(image)).toBe("1600x900");
+  });
+
+  it("shows a never-seen image at its own size when it fails or reports no size", () => {
+    const failed = renderImage();
+    fireEvent.error(failed.image);
+    expect(failed.image.className).not.toContain("[contain:size]");
+    reload();
+    const unsized = renderImage();
+    load(unsized.image, 0, 0);
+    expect(unsized.image.className).not.toContain("[contain:size]");
+  });
+
   it("follows the image when it loads at a different size", () => {
     rememberMarkdownImageSize(SRC, { width: 1600, height: 900 });
     const { image } = renderImage();

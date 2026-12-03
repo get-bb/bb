@@ -302,6 +302,9 @@ importers:
       nanoid:
         specifier: ^5.1.16
         version: 5.1.16
+      parse5:
+        specifier: ^7.3.0
+        version: 7.3.0
       partysocket:
         specifier: ^1.3.0
         version: 1.3.0(react@19.3.1)

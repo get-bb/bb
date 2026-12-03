@@ -3188,6 +3188,26 @@ export function hasStoredTurnStarted(
   return row !== undefined;
 }
 
+export function getLatestStoredInputAcceptedProviderThreadId(
+  db: DbQueryConnection,
+  threadId: string,
+): string | null {
+  const row = db
+    .select({ providerThreadId: events.providerThreadId })
+    .from(events)
+    .where(
+      and(
+        eq(events.threadId, threadId),
+        eq(events.type, "turn/input/accepted"),
+      ),
+    )
+    .orderBy(desc(events.sequence))
+    .limit(1)
+    .get();
+
+  return row?.providerThreadId ?? null;
+}
+
 export function hasStoredTurnCompleted(
   db: DbQueryConnection,
   args: HasStoredTurnStartedArgs,
@@ -4768,6 +4788,34 @@ const prepareActiveTurnCompleted = (db: DbQueryConnection) =>
     .limit(1)
     .prepare();
 
+const prepareLatestInputAcceptedTurn = (db: DbQueryConnection) =>
+  db
+    .select({ turnId: events.turnId })
+    .from(events)
+    .where(
+      and(
+        eq(events.threadId, placeholder("threadId")),
+        eq(events.type, "turn/input/accepted"),
+        isNotNull(events.turnId),
+      ),
+    )
+    .orderBy(desc(events.sequence))
+    .limit(1)
+    .prepare();
+
+function openStoredTurnId(
+  db: DbQueryConnection,
+  threadId: string,
+  turnId: string | null | undefined,
+): string | null {
+  if (!turnId) return null;
+  const completed = prepareCachedQuery(db, prepareActiveTurnCompleted).get({
+    threadId,
+    turnId,
+  });
+  return completed ? null : turnId;
+}
+
 export function getActiveStoredTurnId(
   db: DbQueryConnection,
   threadId: string,
@@ -4775,12 +4823,13 @@ export function getActiveStoredTurnId(
   const latestStarted = prepareCachedQuery(db, prepareActiveTurnStarted).get({
     threadId,
   });
-  if (!latestStarted?.turnId) return null;
-  const completed = prepareCachedQuery(db, prepareActiveTurnCompleted).get({
-    threadId,
-    turnId: latestStarted.turnId,
-  });
-  return completed ? null : latestStarted.turnId;
+  const openStarted = openStoredTurnId(db, threadId, latestStarted?.turnId);
+  if (openStarted) return openStarted;
+  const latestAccepted = prepareCachedQuery(
+    db,
+    prepareLatestInputAcceptedTurn,
+  ).get({ threadId });
+  return openStoredTurnId(db, threadId, latestAccepted?.turnId);
 }
 
 export function isStoredTurnMainRunIdle(
