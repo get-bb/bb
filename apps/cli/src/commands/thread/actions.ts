@@ -52,6 +52,7 @@ interface ThreadUpdateCommandOptions {
   section?: string;
   clearSection?: boolean;
   model?: string;
+  permissionMode?: string;
   reasoningLevel?: string;
   visibility?: string;
   parentNotifications?: string;
@@ -156,6 +157,7 @@ interface ThreadUpdateBody {
   sectionId?: string | null;
   parentThreadId?: string | null;
   model?: string;
+  permissionMode?: PermissionMode;
   reasoningLevel?: ReasoningLevel;
   visibility?: ThreadVisibility;
   parentNotifications?: ThreadParentNotifications;
@@ -183,6 +185,10 @@ export function registerActionsCommands(
       "--reasoning-level <level>",
       "Set the sticky reasoning level applied on the thread's next turn: low, medium, high, xhigh, max (provider-dependent)",
     )
+    .option(
+      "--permission-mode <mode>",
+      "Set the sticky permission mode applied on the thread's next turn: accept-edits, auto, or full",
+    )
     .option("--visibility <visibility>", "Thread visibility: visible or hidden")
     .option("--parent-notifications <value>", PARENT_NOTIFICATIONS_HELP)
     .action(
@@ -196,6 +202,7 @@ export function registerActionsCommands(
           if (opts.section && opts.clearSection) {
             throw new Error("Cannot combine --section with --clear-section.");
           }
+          const permissionMode = parsePermissionMode(opts.permissionMode);
           const reasoningLevel = parseReasoningLevel(opts.reasoningLevel);
           const visibility =
             opts.visibility === undefined
@@ -211,12 +218,13 @@ export function registerActionsCommands(
             !opts.clearSection &&
             !opts.title &&
             !opts.model &&
+            !permissionMode &&
             !reasoningLevel &&
             !visibility &&
             !parentNotifications
           ) {
             throw new Error(
-              "No changes requested. Provide --title, --parent-thread, --clear-parent-thread, --section, --clear-section, --model, --reasoning-level, --visibility, or --parent-notifications.",
+              "No changes requested. Provide --title, --parent-thread, --clear-parent-thread, --section, --clear-section, --model, --permission-mode, --reasoning-level, --visibility, or --parent-notifications.",
             );
           }
 
@@ -244,6 +252,9 @@ export function registerActionsCommands(
           }
           if (opts.model) {
             body.model = opts.model;
+          }
+          if (permissionMode) {
+            body.permissionMode = permissionMode;
           }
           if (reasoningLevel) {
             body.reasoningLevel = reasoningLevel;
@@ -276,6 +287,9 @@ export function registerActionsCommands(
           }
           if (opts.model) {
             console.log(`Model: ${opts.model}`);
+          }
+          if (permissionMode) {
+            console.log(`Permission mode: ${permissionMode}`);
           }
           if (reasoningLevel) {
             console.log(`Reasoning level: ${reasoningLevel}`);

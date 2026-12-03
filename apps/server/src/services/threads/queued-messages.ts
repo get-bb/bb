@@ -18,6 +18,7 @@ import {
   type QueuedThreadMessageExecution,
   type QueuedThreadMessageGroupClaimPolicy,
   type QueuedThreadMessageGroupEligibility,
+  type QueuedThreadMessageRow,
 } from "@bb/db";
 import {
   flattenPromptInputGroups,
@@ -49,6 +50,7 @@ import {
   toThreadQueuedMessage,
 } from "./thread-queued-messages.js";
 import { buildExecutionOptions } from "./thread-commands.js";
+import { resolveQueuedExecutionInputSources } from "./thread-execution-plan.js";
 import {
   getActiveTurnId,
   isActiveTurnMainRunIdle,
@@ -224,6 +226,7 @@ export async function createQueuedMessageForThread(
           reasoningLevel: execution.reasoningLevel,
           permissionMode: execution.permissionMode,
           serviceTier: execution.serviceTier,
+          executionInputSources: resolveQueuedExecutionInputSources(payload),
           // An explicit "queue this" is a message waiting for the running turn
           // to end, which is exactly `thread-busy`. Naming it rather than
           // leaving the wait null keeps every row on one vocabulary, and the
@@ -357,6 +360,7 @@ function sendQueuedMessagePayload(
   queuedMessage: ThreadQueuedMessage,
   mode: SendMessageRequest["mode"],
   senderThreadId: string | null,
+  executionInputSources: QueuedThreadMessageRow["executionInputSources"],
 ): SendMessageRequest {
   return {
     input: queuedMessage.content,
@@ -365,6 +369,14 @@ function sendQueuedMessagePayload(
     permissionMode: queuedMessage.permissionMode,
     reasoningLevel: queuedMessage.reasoningLevel,
     serviceTier: queuedMessage.serviceTier,
+    executionInputSources: {
+      model: "explicit",
+      reasoningLevel: "explicit",
+      serviceTier: "explicit",
+      ...(executionInputSources.permissionMode !== undefined
+        ? { permissionMode: executionInputSources.permissionMode }
+        : {}),
+    },
     ...(senderThreadId !== null ? { senderThreadId } : {}),
   };
 }
@@ -503,6 +515,7 @@ async function sendClaimedQueuedMessageForThread(
             { ...queuedMessage, content: input },
             mode,
             lead.senderThreadId,
+            lead.executionInputSources,
           )
         : { input, mode }),
       ...(inputGroups.length > 1 ? { inputGroups } : {}),

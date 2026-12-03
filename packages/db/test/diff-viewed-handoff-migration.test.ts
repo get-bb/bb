@@ -14,6 +14,7 @@ import {
   rewindThreadFailureKindColumn,
   rewindHostOwnerThreadColumn,
   rewindHostMachineKindColumns,
+  rewindThreadPermissionModeOverrideColumn,
   rewindThreadPurgeStartedColumn,
   dropQueuedMessageSourcesAndCompactFirstColumns,
   dropThreadRunStateTables,
@@ -41,6 +42,7 @@ function databaseBeforeHandoff(
   dropForkHistoryCopyIndex(db);
   dropEnvironmentHoldColumns(db);
   dropThreadSearchOrderIndex(db);
+  rewindThreadPermissionModeOverrideColumn(db);
   rewindThreadFailureKindColumn(db);
   rewindHostOwnerThreadColumn(db);
   rewindHostMachineKindColumns(db);
