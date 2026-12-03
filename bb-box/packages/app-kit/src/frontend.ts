@@ -22,7 +22,11 @@
  * with `onRefused`.
  *
  * A frame keeps its route in memory: `history.pushState` is refused in a sandboxed document by
- * WebKit. Tell the shell with `navigate`, and follow `onNavigate` for back and forward.
+ * WebKit. Tell the shell with `navigate`, and follow `onNavigate` for back and forward; `open`
+ * asks the shell to show another app at an address of its own.
+ *
+ * The shell says whether it draws itself light or dark: `onTheme`, which @bb-box/ui's provider
+ * follows (app-kit/react's `useTheme`).
  */
 import type { Api, EventOf, InputOf, OperationName, OutputOf, TopicName } from "./api.ts";
 import { type BackendState, BbError, type ConnectionState, events, failure, run } from "./live.ts";
@@ -105,6 +109,9 @@ export interface Raw {
   socket(path: string): Promise<WebSocket>;
 }
 
+/** How the shell draws itself now, and so how a page in its frame should. */
+export type Theme = "light" | "dark";
+
 export interface Session {
   readonly me: Me;
   readonly app: { readonly id: string; readonly name: string };
@@ -124,6 +131,20 @@ export interface Session {
   navigate(path: string, options?: { replace?: boolean }): void;
   /** Runs `listener` when the person goes back or forward. Returns a function that stops it. */
   onNavigate(listener: (path: string) => void): () => void;
+  /**
+   * Asks the shell to show an app (another, or this one) at its own address (`/path`, with a
+   * `?query` and `#fragment` if it has them; `/` if none is given), as a click on its link
+   * would. Resolves once the shell has done it; rejects with `NotFound` for an app this
+   * workspace does not run, and `InvalidInput` for an address the shell would not keep.
+   */
+  open(appId: string, path?: string): Promise<void>;
+  /** How the shell draws itself now: light or dark. */
+  readonly theme: Theme;
+  /**
+   * Follows the shell's light or dark: called at once with how it draws itself now, then each
+   * time that changes. Returns a function that stops it.
+   */
+  onTheme(listener: (theme: Theme) => void): () => void;
   setTitle(title: string): void;
   /**
    * Follows the frame's link to the platform: `connecting` while its event connection first
@@ -156,6 +177,11 @@ export const connect = (): Promise<Session> =>
     const shell = channel.port1;
     const post = (message: Record<string, unknown>) => shell.postMessage({ bb: 1, ...message });
     const navigateListeners = new Set<(path: string) => void>();
+    let theme: Theme = "light";
+    const themeListeners = new Set<(theme: Theme) => void>();
+    /** The `open`s the shell has not answered yet, by the number each was asked with. */
+    const opening = new Map<number, { resolve: () => void; reject: (error: BbError) => void }>();
+    let opens = 0;
     /** Who waits for a token from the shell; every answer settles all of them. */
     let tokenWaiters: Array<{
       resolve: (token: string | undefined) => void;
@@ -182,6 +208,7 @@ export const connect = (): Promise<Session> =>
       if (message.type === "init") {
         token = String(message["token"]);
         expiresAt = Number(message["expiresAt"]);
+        if (message["theme"] === "dark") theme = "dark";
         resolve(session(message));
       } else if (
         message.type === "token" ||
@@ -208,6 +235,23 @@ export const connect = (): Promise<Session> =>
         }
       } else if (message.type === "navigate") {
         for (const listener of navigateListeners) listener(String(message["path"]));
+      } else if (message.type === "theme") {
+        const next: Theme = message["theme"] === "dark" ? "dark" : "light";
+        if (next === theme) return;
+        theme = next;
+        for (const listener of themeListeners) run(() => listener(next));
+      } else if (message.type === "open") {
+        const asked = opening.get(Number(message["ask"]));
+        if (asked === undefined) return;
+        opening.delete(Number(message["ask"]));
+        const refusal = message["refusal"] as { name?: unknown; message?: unknown } | undefined;
+        if (refusal === undefined) asked.resolve();
+        else {
+          const name = String(refusal.name);
+          asked.reject(
+            new BbError(name, String(refusal.message), name === "NotFound" ? 404 : 400, "platform"),
+          );
+        }
       }
     };
 
@@ -372,6 +416,20 @@ export const connect = (): Promise<Session> =>
         onNavigate: (listener) => {
           navigateListeners.add(listener);
           return () => navigateListeners.delete(listener);
+        },
+        open: (appId, path = "/") =>
+          new Promise<void>((resolve, reject) => {
+            const ask = ++opens;
+            opening.set(ask, { resolve, reject });
+            post({ type: "open", app: appId, path, ask });
+          }),
+        get theme() {
+          return theme;
+        },
+        onTheme: (listener) => {
+          themeListeners.add(listener);
+          run(() => listener(theme));
+          return () => themeListeners.delete(listener);
         },
         setTitle: (title) => post({ type: "title", title }),
         onState: (listener) => {

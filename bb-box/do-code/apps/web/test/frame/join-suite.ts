@@ -12,7 +12,8 @@
 // given to any document of the app's frame.
 // `pnpm --filter @do-code/web test:frame` (it builds the app first); screenshots with
 // BB_BOX_WEB_SHOTS=1 (Chromium) to /tmp/bbn-join-*.png.
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type {
   Browser,
@@ -21,6 +22,7 @@ import type {
   Frame,
   Locator,
   Page,
+  Response,
 } from "playwright-core";
 import { afterAll, afterEach, describe, expect, test } from "vite-plus/test";
 
@@ -583,34 +585,134 @@ export function joinSuite(engine: Engine) {
       }
     });
 
-    test("Ada's thread works in a folder on the server's computer: hers to look at, and Bea, who reads it, has no panel of it", async () => {
-      const listed = (await asAda("machines.list", {})).body as {
-        machines: { name: string; ownerId?: string; connector?: string }[];
-      };
-      console.log(
-        `[join] ${engine}: machines ${JSON.stringify(listed.machines.map((one) => one.name))}`,
-      );
+    test("the thread's card names the computer it ran its command on: to Ada whose it is and what it can do there, to Bea nothing it does not know", async () => {
+      // Ada's thread tracked nothing, and ran `echo hi` on the server's computer: hers.
+      const card = app(ada).locator("[data-thread-detail='machine']").first();
+      await card.waitFor({ timeout: 30_000 });
+      await expect.poll(() => card.textContent(), { timeout: 30_000 }).toContain("Your computer");
+      expect(await card.textContent()).toContain("server");
+      expect(await card.textContent()).toContain("Runs commands and changes files.");
+      expect(await app(ada).locator("[data-thread-detail='no-machine']").count()).toBe(0);
+      await shot(ada, "/tmp/bbx-c-card-ada.png");
+      // Bea reads it: nothing tracked names a computer, and she may not ask which: no row,
+      // and never "No machine yet".
+      await app(bea).getByText(TRAILER).first().waitFor({ timeout: 30_000 });
+      await quiet(bea);
+      for (const name of ["machine", "no-machine"])
+        expect(await app(bea).locator(`[data-thread-detail='${name}']`).count()).toBe(0);
+      await shot(bea, "/tmp/bbx-c-card-bea.png");
+    });
+
+    test("Ada's thread works in a repository on the server's computer: her terminal runs a command, her Files and Repository panels show it, and Bea, who reads it, has none of them", async () => {
+      // A repository in the server's computer's home: a file committed, then changed, and one new.
+      const repository = join(home, "proj");
+      mkdirSync(repository, { recursive: true });
+      const git = (...args: string[]) =>
+        execFileSync("git", ["-c", "user.name=Ada", "-c", "user.email=ada@example.com", ...args], {
+          cwd: repository,
+        });
+      git("init", "-q", "-b", "main");
+      writeFileSync(join(repository, "a.txt"), "one\ntwo\nthree\n");
+      git("add", "a.txt");
+      git("commit", "-q", "-m", "first");
+      writeFileSync(join(repository, "a.txt"), "one\nTWO\nthree\n");
+      writeFileSync(join(repository, "notes.md"), "# Notes\n\nnotes-for-the-files-panel\n");
+      const listed = (await asAda("machines.list", {})).body as { machines: { name: string }[] };
       const computer = listed.machines[0]!;
       await sendUntilSent(
         ada,
-        `/tool resources ${JSON.stringify({ action: "track", kind: "folder", title: "Home", machine: computer.name, path: home })}`,
+        `/tool resources ${JSON.stringify({ action: "track", kind: "repository", title: "proj", machine: computer.name, path: repository })}`,
       );
       await idle(ada);
-      await app(ada).locator("[data-thread-detail='machine']").first().waitFor({ timeout: 30_000 });
-      // Hers: a terminal and the right panel (its files).
-      for (const name of ["Toggle terminal drawer", "Toggle right panel"])
-        await app(ada).getByRole("button", { name }).waitFor({ timeout: 30_000 });
-      await shot(ada, "/tmp/bbx-sp-m-ada.png");
-      // Bea sees where it works, and has none of it.
-      await app(bea).locator("[data-thread-detail='machine']").first().waitFor({ timeout: 30_000 });
+      const card = app(ada).locator("[data-thread-detail='machine']").first();
+      await card.waitFor({ timeout: 30_000 });
+      expect(await card.textContent()).toContain(computer.name);
+
+      // What the terminal printed, read from what its reads were answered: it draws on a canvas.
+      const reads: string[] = [];
+      const reading = (response: Response) => {
+        if (!response.url().endsWith("/machines.terminalRead") || !response.ok()) return;
+        void response
+          .json()
+          .then((body: { data?: string }) => {
+            if (typeof body.data === "string")
+              reads.push(Buffer.from(body.data, "base64").toString("utf8"));
+          })
+          .catch(() => undefined);
+      };
+      ada.page.on("response", reading);
+      try {
+        await app(ada).getByRole("button", { name: "Toggle terminal drawer" }).click();
+        const terminal = app(ada).getByRole("textbox", { name: "Terminal input" }).first();
+        await terminal.waitFor({ state: "attached", timeout: 30_000 });
+        // The shell's prompt first: what is typed before it is up is typed at nothing.
+        await expect.poll(() => reads.join(""), { timeout: 30_000 }).toMatch(/[$#%>] ?$/m);
+        // Typed again if the first was typed before the terminal took keys; what it prints
+        // as typed is `$((6*7))`, so `hi-42` is only its answer.
+        for (let tries = 0; !/hi-42/.test(reads.join("")); tries++) {
+          if (tries === 8) throw new Error(`The terminal printed: ${reads.join("")}`);
+          await terminal.focus();
+          await ada.page.keyboard.type("echo hi-$((6*7))\n");
+          await expect
+            .poll(() => /hi-42/.test(reads.join("")), { timeout: 5_000 })
+            .toBe(true)
+            .catch(() => undefined);
+        }
+        await shot(ada, "/tmp/bbx-c-terminal.png");
+      } finally {
+        ada.page.off("response", reading);
+        // Closed, not hidden: a hidden terminal is still read, and the next tests wait on that.
+        await app(ada)
+          .getByRole("button", { name: /^Close Terminal/ })
+          .first()
+          .click();
+        // It asks first ("This stops the running process"), and she agrees.
+        await app(ada).getByRole("button", { name: "Confirm" }).click();
+      }
+      // Nothing of it is still being read.
+      await quiet(ada);
+
+      // The Files panel lists the repository, and opens a file.
+      await app(ada).getByRole("button", { name: "Toggle right panel" }).click();
+      const surface = (name: RegExp) => app(ada).getByRole("button", { name }).first();
+      await surface(/^Files/).click();
+      await app(ada)
+        .getByRole("treeitem", { name: /notes\.md/ })
+        .first()
+        .click();
+      await app(ada).getByText("notes-for-the-files-panel").first().waitFor({ timeout: 30_000 });
+      await shot(ada, "/tmp/bbx-c-files.png");
+      // The Repository panel: what changed against the base, opened from the card's Changes
+      // (shown while the right panel is closed), as a person does.
+      await app(ada).getByRole("button", { name: "Toggle right panel" }).click();
+      await app(ada).locator("[data-thread-detail='changes']").first().click();
+      await app(ada).getByText("a.txt").first().waitFor({ timeout: 30_000 });
+      await shot(ada, "/tmp/bbx-c-diff-list.png");
+      await app(ada)
+        .getByRole("button", { name: /a\.txt/ })
+        .first()
+        .click();
+      await app(ada).getByText("TWO").first().waitFor({ timeout: 30_000 });
+      await shot(ada, "/tmp/bbx-c-diff.png");
+
+      // Bea sees which computer it works on, and has none of it: no panel, and her page never
+      // asks for the repository's state, which is Ada's alone.
+      expect(bea.requests.asked.filter((one) => one.url.endsWith("/git.status"))).toEqual([]);
+      const beaCard = app(bea).locator("[data-thread-detail='machine']").first();
+      await beaCard.waitFor({ timeout: 30_000 });
+      expect(await beaCard.textContent()).toContain(computer.name);
+      expect(await beaCard.textContent()).not.toContain("Your computer");
       for (const name of ["Toggle terminal drawer", "Toggle right panel"])
         expect(await app(bea).getByRole("button", { name }).count()).toBe(0);
-      await shot(bea, "/tmp/bbx-sp-m-bea.png");
+      await shot(bea, "/tmp/bbx-c-bea-repository.png");
+      await app(ada).getByRole("button", { name: "Toggle right panel" }).click();
     });
 
     test("what is drawn is served here: the thread's menu, a row's menu, the composer", async () => {
       // Every action of a thread's menu is served here now: what the menu offers is all of it.
+      // "New thread on main": the thread works in a repository on main (the test before).
       const OFFERED = [
+        "New thread on main",
         "Pin thread",
         "Settle thread",
         "Snooze",
@@ -1198,10 +1300,8 @@ export function joinSuite(engine: Engine) {
       const unsent = await saving(ada, () =>
         app(ada).getByRole("button", { name: "Save file" }).click(),
       );
-      // Its bytes; its name is not the file's yet (the gateway keeps none for an upload), so it
-      // is only logged.
-      expect(unsent.bytes.toString()).toBe("Things to do\n");
-      console.log(`[join] ${engine}: the file not sent saved as ${unsent.name}`);
+      // Its bytes, under the name it went up with (signed into its place, said by its link).
+      expect([unsent.name, unsent.bytes.toString()]).toEqual(["notes.txt", "Things to do\n"]);
       await ada.page.keyboard.press("Escape");
       await composer(ada).press("Enter");
       await expect
@@ -1249,7 +1349,8 @@ export function joinSuite(engine: Engine) {
       await larger.click({ button: "right" });
       const picture = await saving(bea, () => menuItem(bea, "Save image").click());
       expect(picture.bytes.equals(PIXEL)).toBe(true);
-      console.log(`[join] ${engine}: the picture saved as ${picture.name}`);
+      // A message's picture is named for what it is, by the backend.
+      expect(picture.name).toBe("picture.png");
       await larger.click({ button: "right" });
       await menuItem(bea, "Copy image").click();
       const told = app(bea)
@@ -1586,10 +1687,11 @@ export function joinSuite(engine: Engine) {
         "usage",
         "api",
       ];
-      // A page whose every part is not served says so in one line where each part would be: those
-      // of a computer (slice 4), of API tokens, webhooks and Do Code's own MCP server, and of
-      // remote connectors.
-      const NOT_YET = ["computers", "machines", "worktrees", "skills", "api"];
+      // A page whose every part is not served says so in one line where each part would be: the
+      // workspace's machines of Do Code's own (bb box's are each person's computers, under
+      // Computers), worktrees, API tokens, webhooks and Do Code's own MCP server, and remote
+      // connectors.
+      const NOT_YET = ["machines", "worktrees", "skills", "api"];
       const notYet: string[] = [];
       for (const name of pages) {
         const before = ada.errors.length;
@@ -1616,10 +1718,18 @@ export function joinSuite(engine: Engine) {
       expect(notYet).toEqual(NOT_YET);
     });
 
-    test("a computer pairs by its code: the page its daemon prints asks Ada, and she confirms", async () => {
-      // A code nothing asked with is not valid.
+    test("a computer pairs by its code: the page its daemon prints asks Ada, she confirms, and in Computers shares it with Bea alone, who sees it as hers to use", async () => {
+      // Computers says how to connect one: the line Machines hands out, and what it runs as.
       await quiet(ada);
-      await ada.page.goto(`${platform.url}/a/do-code/pair?code=ABCD-1234`);
+      await ada.page.goto(`${platform.url}/a/do-code/settings/computers`);
+      const command = app(ada).getByLabel("Command to connect a computer");
+      await command.waitFor({ timeout: 30_000 });
+      expect(await command.textContent()).toMatch(/^curl -fsSL \S+\/install\.sh \| sh$/);
+      expect(await shown(ada, "commands run as that user")).toBeGreaterThan(0);
+      expect(await shown(ada, "Sharing a computer shares what is on it.")).toBeGreaterThan(0);
+      // A code nothing asked with is not valid: typed here, it is said so on the pairing page.
+      await app(ada).getByRole("textbox", { name: "Pairing code" }).fill("abcd-1234");
+      await app(ada).getByRole("button", { name: "Continue" }).click();
       await app(ada).locator("[data-pair-state='refused']").waitFor({ timeout: 30_000 });
       expect(await shown(ada, "not valid")).toBeGreaterThan(0);
       // A computer running the daemon prints a code and the page to confirm it on: she opens
@@ -1631,15 +1741,79 @@ export function joinSuite(engine: Engine) {
         const asking = app(ada).locator("[data-pair-state='asking']");
         await asking.waitFor({ timeout: 30_000 });
         expect(await asking.textContent()).toContain(computer.home);
+        expect(await asking.textContent()).toContain("Sharing it shares what is on it");
+        await shot(ada, "/tmp/bbx-c-pair.png");
         await asking.getByRole("button", { name: "Confirm" }).click();
         await app(ada).getByText("ada-laptop is connected").waitFor({ timeout: 30_000 });
         await expect
           .poll(() => /Paired as "ada-laptop"/.test(computer.output()), { timeout: 30_000 })
           .toBe(true);
+
+        // Computers lists it, online, hers alone.
+        await quiet(ada);
+        await app(ada).getByRole("link", { name: "Go to Computers" }).click();
+        const row = app(ada).locator("[data-machine-row='ada-laptop']");
+        await row.locator("[data-machine-status='on']").waitFor({ timeout: 30_000 });
+        expect(await row.textContent()).toContain(computer.home);
+        expect(await row.textContent()).not.toContain("Shared");
+        await shot(ada, "/tmp/bbx-c-computers.png");
+        // Bea has nothing shared with her yet.
+        await quiet(bea);
+        await bea.page.goto(`${platform.url}/a/do-code/settings/computers`);
+        await app(bea).getByLabel("Command to connect a computer").waitFor({ timeout: 30_000 });
+        expect(await app(bea).locator("[data-machine-row='ada-laptop']").count()).toBe(0);
+
+        // Ada shares it with Bea alone; the dialog says what that lets her do, in Machines' words.
+        await row.getByRole("button", { name: "Share ada-laptop" }).click();
+        const dialog = app(ada).locator("[data-share-dialog='ada-laptop']");
+        await dialog.waitFor({ timeout: 30_000 });
+        expect(await dialog.textContent()).toContain("as the user its daemon runs as");
+        await dialog.getByRole("switch", { name: "Bea" }).click();
+        await expect
+          .poll(() => row.textContent(), { timeout: 30_000 })
+          .toContain("Shared with Bea");
+        expect(await dialog.getByRole("switch", { name: "Bea" }).isChecked()).toBe(true);
+        expect(await dialog.getByRole("switch", { name: "Everyone here" }).isChecked()).toBe(false);
+        await shot(ada, "/tmp/bbx-c-share.png");
+        await dialog.getByRole("button", { name: "Done" }).click();
+        // Machines says the same.
+        const held = (await asAda("machines.list", {})).body as {
+          machines: { name: string; shared: boolean; sharedWith?: { name: string }[] }[];
+        };
+        const laptop = held.machines.find((one) => one.name === "ada-laptop")!;
+        expect([laptop.shared, laptop.sharedWith?.map((one) => one.name)]).toEqual([
+          false,
+          ["Bea"],
+        ]);
+
+        // Bea sees it, Ada's, under Shared with you, and what her threads do there.
+        const shared = app(bea).locator("[data-machine-row='ada-laptop']");
+        await shared.waitFor({ timeout: 30_000 });
+        expect(await shared.textContent()).toContain("Ada's computer");
+        expect(await shared.textContent()).toContain("as the user its program was started by");
+        expect(await shared.getByRole("button").count()).toBe(0);
+        await shot(bea, "/tmp/bbx-c-shared-with-bea.png");
+
+        // Read-only: Ada makes it so, and Bea's page says so; then lets threads change it again.
+        await row.getByRole("button", { name: "More actions for ada-laptop" }).click();
+        await app(ada).getByRole("menuitem", { name: "Make read-only" }).click();
+        await row.getByText("Read-only").first().waitFor({ timeout: 30_000 });
+        await shared.getByText("Read-only").first().waitFor({ timeout: 30_000 });
+        await row.getByRole("button", { name: "More actions for ada-laptop" }).click();
+        await app(ada).getByRole("menuitem", { name: "Let threads change files" }).click();
+        await expect.poll(() => row.getByText("Read-only").count(), { timeout: 30_000 }).toBe(0);
+
+        // She stops sharing it: gone from Bea's page.
+        await row.getByRole("button", { name: "Share ada-laptop" }).click();
+        await dialog.getByRole("switch", { name: "Bea" }).click();
+        await expect.poll(() => row.textContent(), { timeout: 30_000 }).not.toContain("Shared");
+        await dialog.getByRole("button", { name: "Done" }).click();
+        await expect.poll(() => shared.count(), { timeout: 30_000 }).toBe(0);
       } finally {
         computer.child.kill("SIGTERM");
       }
       await quiet(ada);
+      await quiet(bea);
     });
 
     test("Ada signs in to a model provider in Settings, Models, and a thread of hers answers with it", async () => {

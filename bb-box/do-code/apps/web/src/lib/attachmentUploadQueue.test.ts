@@ -110,6 +110,7 @@ class TestXmlHttpRequest {
   static requests: TestXmlHttpRequest[] = [];
 
   status = 0;
+  responseText = "";
   timeout = 0;
   method: string | null = null;
   url: string | null = null;
@@ -150,8 +151,9 @@ class TestXmlHttpRequest {
     this.progressListener?.({ lengthComputable: true, loaded, total });
   }
 
-  complete(status = 204): void {
+  complete(status = 204, text = ""): void {
     this.status = status;
+    this.responseText = text;
     this.listeners.get("load")?.();
   }
 }
@@ -905,5 +907,51 @@ describe("attachmentUploadQueue", () => {
       expect.objectContaining({ title: "Could not attach big.pdf", description: words }),
     );
     expect(TestXmlHttpRequest.requests).toEqual([]);
+  });
+
+  // The backend takes four of a person's uploads at once; a fifth (another tab's, say) is held
+  // and posted again to the same place once one is done, never shown as a refusal.
+  it("holds an upload the backend has too many of at once, and posts it again when another is done", async () => {
+    mocks.toast.mockReset();
+    const held = makeImage("held");
+    const other = makeImage("other");
+    startAttachmentUpload({ image: held });
+    startAttachmentUpload({ image: other });
+    await tick();
+    expect(TestXmlHttpRequest.requests).toHaveLength(2);
+    const first = TestXmlHttpRequest.requests[0]!;
+    first.complete(429, "You are sending 4 files already. Send this one once one of them is done.");
+    await tick();
+    expect(readAttachmentUpload(held.id)?.status).not.toBe("failed");
+    expect(mocks.toast).not.toHaveBeenCalled();
+
+    // Another upload settles: the held one is posted again, to the same place.
+    const otherSettled = awaitAttachmentUploads([other.id]);
+    TestXmlHttpRequest.requests[1]!.complete();
+    await otherSettled;
+    await tick();
+    expect(TestXmlHttpRequest.requests).toHaveLength(3);
+    expect(TestXmlHttpRequest.requests[2]!.url).toBe(first.url);
+    const heldSettled = awaitAttachmentUploads([held.id]);
+    TestXmlHttpRequest.requests[2]!.complete();
+    await heldSettled;
+    expect(readAttachmentUpload(held.id)).toMatchObject({ status: "ready" });
+    expect(mocks.toast).not.toHaveBeenCalled();
+  });
+
+  it("says a refused post in the backend's words", async () => {
+    mocks.toast.mockReset();
+    const words =
+      "You have 200 files waiting to be sent already. Send them, or take some off, first.";
+    const file = makeFile("too-many");
+    startAttachmentUpload({ image: file });
+    await tick();
+    const settled = awaitAttachmentUploads([file.id]);
+    TestXmlHttpRequest.requests[0]!.complete(409, words);
+    await settled;
+    expect(readAttachmentUpload(file.id)).toMatchObject({ status: "failed", reason: words });
+    expect(mocks.toast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Could not attach too-many.pdf", description: words }),
+    );
   });
 });

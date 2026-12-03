@@ -59,7 +59,7 @@ export async function placeUpload(upload: UploadRequest): Promise<UploadPlace> {
   if (!uploadAllowed(upload)) throw new Error("That file cannot be attached.");
   const made = await uploads();
   if (made === undefined) throw new Error("You are signed out. Sign in again.");
-  return made.place(upload.sizeBytes, upload.mimeType);
+  return made.place(upload.sizeBytes, upload.mimeType, upload.name);
 }
 
 /** Let go of an upload of the person's (one taken off a draft, or not wanted after all). */

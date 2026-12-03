@@ -30,6 +30,28 @@ import type { AttachmentUploadState, ReadyAttachmentUpload } from "./attachmentU
 
 const MAX_CONCURRENT_UPLOADS = 3;
 const UPLOAD_TIMEOUT_MS = 5 * 60_000;
+/**
+ * The backend takes four of a person's uploads at once, from all their tabs, and answers a fifth
+ * 429. Such a post waits and goes again to the same place: when another upload of this page
+ * settles, or after a while (one in another tab ends unseen here), the wait growing to 8 s.
+ */
+const BUSY_STATUS = 429;
+const BUSY_AGAIN_MS = [1_000, 2_000, 4_000, 8_000];
+const busyWaiters = new Set<() => void>();
+function wakeBusyUploads(): void {
+  const waiting = [...busyWaiters];
+  busyWaiters.clear();
+  for (const wake of waiting) wake();
+}
+/** A post the backend refused, in its words where it gave some. */
+export class UploadRefused extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
 
 interface AttachmentUploadStore {
   readonly uploadsByImageId: Readonly<Record<string, AttachmentUploadState>>;
@@ -133,30 +155,77 @@ function uploadBytes(input: {
   readonly mimeType: string;
   readonly onProgress: (progress: number) => void;
 }): { readonly done: Promise<void>; readonly abort: () => void } {
-  const xhr = new XMLHttpRequest();
-  const done = new Promise<void>((resolve, reject) => {
-    xhr.open("POST", input.url, true);
-    xhr.timeout = UPLOAD_TIMEOUT_MS;
-    xhr.setRequestHeader("Content-Type", input.mimeType);
-    xhr.upload.addEventListener("progress", (event) => {
+  let xhr: XMLHttpRequest | null = null;
+  let aborted = false;
+  let stopWaiting: (() => void) | null = null;
+  const post = (attempt: number, resolve: () => void, reject: (error: Error) => void) => {
+    const request = new XMLHttpRequest();
+    xhr = request;
+    request.open("POST", input.url, true);
+    request.timeout = UPLOAD_TIMEOUT_MS;
+    request.setRequestHeader("Content-Type", input.mimeType);
+    request.upload.addEventListener("progress", (event) => {
       if (event.lengthComputable && event.total > 0) {
         input.onProgress(event.loaded / event.total);
       }
     });
-    xhr.addEventListener("load", () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
+    request.addEventListener("load", () => {
+      if (request.status >= 200 && request.status < 300) {
         resolve();
-      } else {
-        reject(new Error(`Upload rejected (${xhr.status})`));
+        return;
       }
+      if (request.status === BUSY_STATUS) {
+        // Held, not refused: posted again once one of the others is done.
+        input.onProgress(0);
+        const again = () => {
+          clearTimeout(timer);
+          busyWaiters.delete(again);
+          stopWaiting = null;
+          if (!aborted) post(attempt + 1, resolve, reject);
+        };
+        const timer = setTimeout(again, BUSY_AGAIN_MS[Math.min(attempt, BUSY_AGAIN_MS.length - 1)]);
+        busyWaiters.add(again);
+        stopWaiting = () => {
+          clearTimeout(timer);
+          busyWaiters.delete(again);
+        };
+        return;
+      }
+      // A refusal below 500 is the backend's, said in its words.
+      const words = typeof request.responseText === "string" ? request.responseText.trim() : "";
+      reject(
+        new UploadRefused(
+          request.status,
+          request.status < 500 && words.length > 0 && words.length <= 300
+            ? words
+            : `Upload rejected (${request.status})`,
+        ),
+      );
     });
-    xhr.addEventListener("error", () => reject(new Error("Upload failed")));
-    xhr.addEventListener("timeout", () => reject(new Error("Upload timed out")));
-    xhr.addEventListener("abort", () => reject(new Error("Upload cancelled")));
-    xhr.send(input.file);
+    request.addEventListener("error", () => reject(new Error("Upload failed")));
+    request.addEventListener("timeout", () => reject(new Error("Upload timed out")));
+    request.addEventListener("abort", () => reject(new Error("Upload cancelled")));
+    request.send(input.file);
+  };
+  let cancel: (error: Error) => void = () => {};
+  const done = new Promise<void>((resolve, reject) => {
+    cancel = reject;
+    post(0, resolve, reject);
   });
 
-  return { done, abort: () => xhr.abort() };
+  return {
+    done,
+    abort: () => {
+      aborted = true;
+      if (stopWaiting !== null) {
+        stopWaiting();
+        stopWaiting = null;
+        cancel(new Error("Upload cancelled"));
+        return;
+      }
+      xhr?.abort();
+    },
+  };
 }
 
 async function runUpload(job: UploadJob): Promise<void> {
@@ -308,14 +377,18 @@ async function runUpload(job: UploadJob): Promise<void> {
     }
     return;
   }
-  // Refused a place (larger than the server takes, say): the backend's words, said at once,
-  // before anything is posted.
+  // Refused a place (larger than the server takes, or too many files waiting), or the post
+  // refused (too many waiting by then): the backend's words, said at once.
   const refused = result.step === "mint" && result.error instanceof CallError;
-  if (refused) {
+  const postRefused =
+    result.step === "transfer" &&
+    result.error instanceof UploadRefused &&
+    result.error.status < 500;
+  if (refused || postRefused) {
     toastManager.add({
       type: "error",
       title: `Could not attach ${job.image.name}`,
-      description: (result.error as CallError).message,
+      description: (result.error as Error).message,
     });
   }
   setUploadState(job.image.id, {
@@ -370,6 +443,7 @@ function pumpUploads(): void {
         }
         activeUploads = Math.max(0, activeUploads - 1);
         job.resolveSettled();
+        wakeBusyUploads();
         pumpUploads();
       });
   }

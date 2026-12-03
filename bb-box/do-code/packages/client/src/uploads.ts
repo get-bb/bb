@@ -10,9 +10,9 @@ export type UploadPlace = { readonly id: string; readonly url: string; readonly 
 export type Uploads = {
   /**
    * A place for an upload of `sizeBytes` (said as at most a message's file may be), signed
-   * for `contentType` where one is said.
+   * for `contentType` and `name` where they are said: the upload is saved under that name.
    */
-  place(sizeBytes: number, contentType?: string): Promise<UploadPlace>;
+  place(sizeBytes: number, contentType?: string, name?: string): Promise<UploadPlace>;
   /** Let go of an upload of the person's; anything else, or a failure, is left alone. */
   remove(id: string): Promise<void>;
 };
@@ -22,10 +22,11 @@ export function createUploads(options: {
   call: (op: string, input: Record<string, unknown>) => Promise<unknown>;
 }): Uploads {
   return {
-    async place(sizeBytes, contentType) {
+    async place(sizeBytes, contentType, name) {
       const place = (await options.call("uploads.place", {
         size: Math.min(sizeBytes, MAX_MESSAGE_FILE_BYTES),
         ...(contentType === undefined || contentType === "" ? {} : { contentType }),
+        ...(name === undefined || name.trim() === "" ? {} : { name }),
       })) as UploadPlace;
       return { id: place.id, url: place.url, expiresAt: place.expiresAt };
     },

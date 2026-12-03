@@ -1,13 +1,12 @@
 import { Avatar } from "@astryxdesign/core/Avatar";
-import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { ConfirmDialog, Group, ListRow, Mark, Page, Row, Section, Sheet } from "@bb-box/ui";
 import {
   useCallback,
   useEffect,
@@ -309,6 +308,15 @@ function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
     setLocation(path);
   }, []);
   const go = (path: string) => navigate(path);
+  // A frame asks to open an app at its own address: only one this workspace runs.
+  const openApp = useCallback(
+    (id: string, address: string) => {
+      if (!apps.some((candidate) => candidate.id === id)) return false;
+      navigate(`/a/${id}${address}`);
+      return true;
+    },
+    [apps, navigate],
+  );
 
   const shown = appInPath(location_);
   const app = shown === undefined ? undefined : apps.find((candidate) => candidate.id === shown.id);
@@ -323,18 +331,22 @@ function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   return (
     <div className="shell" data-phone={phone ? "" : undefined}>
       {!phone && <Rail {...rail} />}
-      <main className="sheet" data-app={app === undefined ? undefined : ""}>
+      <main className="sheet">
         {atFirst ? null : shown === undefined ? (
-          <SettingsPage me={me} onSignedOut={onSignedOut} />
+          <Sheet>
+            <SettingsPage me={me} onSignedOut={onSignedOut} />
+          </Sheet>
         ) : app === undefined ? (
           apps.length > 0 && (
-            <div className="page page-centered">
-              <EmptyState
-                title={`There is no app called ${shown.id} here.`}
-                description="Pick an app from the rail."
-                headingLevel={1}
-              />
-            </div>
+            <Sheet>
+              <div className="page-centered">
+                <EmptyState
+                  title={`There is no app called ${shown.id} here.`}
+                  description="Pick an app from the rail."
+                  headingLevel={1}
+                />
+              </div>
+            </Sheet>
           )
         ) : (
           <AppFrame
@@ -343,6 +355,7 @@ function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
             me={me}
             path={shown.path}
             onNavigate={navigate}
+            onOpen={openApp}
             onSignedOut={onSignedOut}
           />
         )}
@@ -358,17 +371,9 @@ function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
  */
 function SettingsPage({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   return (
-    <div className="page">
-      <div className="page-inner">
-        <div className="page-head">
-          <Heading level={1}>Settings</Heading>
-          <Text as="p" type="body" color="secondary">
-            {me.workspace.name}
-          </Text>
-        </div>
-        <MembersSection me={me} onSignedOut={onSignedOut} />
-      </div>
-    </div>
+    <Page title="Settings" description={me.workspace.name}>
+      <MembersSection me={me} onSignedOut={onSignedOut} />
+    </Page>
   );
 }
 
@@ -377,6 +382,8 @@ function MembersSection({ me, onSignedOut }: { me: Me; onSignedOut: () => void }
   const [link, setLink] = useState<string | undefined>(undefined);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
+  /** Who the owner asked to remove, while the question is open. */
+  const [removing, setRemoving] = useState<Person | undefined>(undefined);
   const isOwner = me.me.role === "owner";
 
   const act = useCallback(
@@ -402,107 +409,95 @@ function MembersSection({ me, onSignedOut }: { me: Me; onSignedOut: () => void }
   }, [refresh]);
 
   return (
-    <section className="settings-section" aria-labelledby="settings-members">
-      <div className="section-head">
-        <Heading level={2} id="settings-members">
-          Members
-        </Heading>
-        <Text as="p" type="body" color="secondary">
-          Everyone in this workspace.
-        </Text>
-      </div>
+    <Section title="Members" description="Everyone in this workspace.">
       {error && <Banner status="error" role="alert" title={error} collapsible={false} />}
-      <section className="section" aria-labelledby="members-people">
-        <h3 className="section-title" id="members-people">
-          People
-        </h3>
-        <div className="group group-list">
-          <List hasDividers aria-labelledby="members-people">
-            {members.map((person) => (
-              <ListItem
-                key={person.id}
-                startContent={<Avatar name={person.name} size="sm" tooltip={false} />}
-                label={person.name}
-                description={person.email}
-                endContent={
-                  <span className="row-end">
-                    <Badge label={person.role === "owner" ? "Owner" : "Member"} />
-                    {isOwner && person.role === "owner" && <span className="remove-gap" />}
-                    {isOwner && person.role !== "owner" && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        width={84}
-                        label={`Remove ${person.name}`}
-                        onClick={() =>
-                          act(async () => (await api.remove(person.id), await refresh()))
-                        }
-                      >
-                        Remove
-                      </Button>
-                    )}
-                  </span>
+      <Group title="People" list>
+        {members.map((person) => (
+          <ListRow
+            key={person.id}
+            start={<Avatar name={person.name} size="sm" tooltip={false} />}
+            name={person.name}
+            lines={[person.email]}
+            end={
+              <>
+                <Mark>{person.role === "owner" ? "Owner" : "Member"}</Mark>
+                {isOwner && person.role === "owner" && <span className="remove-gap" />}
+                {isOwner && person.role !== "owner" && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    width={84}
+                    label={`Remove ${person.name}`}
+                    onClick={() => setRemoving(person)}
+                  >
+                    Remove
+                  </Button>
+                )}
+              </>
+            }
+          />
+        ))}
+      </Group>
+      {isOwner && (
+        <Group title="Invite">
+          <Row
+            title="Invitation link"
+            description="Whoever opens it can make an account here. It works once."
+            end={
+              <Button
+                size="sm"
+                label="Create an invitation link"
+                // Not a clickAction: a busy button is named by an aria-label, which a
+                // search for the invitation link's field by its label would also find.
+                onClick={() =>
+                  act(async () => {
+                    setLink(location.origin + (await api.invite()).path);
+                    setCopied(false);
+                  })
                 }
               />
-            ))}
-          </List>
-        </div>
-      </section>
-      {isOwner && (
-        <section className="section" aria-labelledby="members-invite">
-          <h3 className="section-title" id="members-invite">
-            Invite
-          </h3>
-          <div className="group">
-            <div className="row">
-              <div className="row-text">
-                <Text type="body" weight="medium">
-                  Invitation link
-                </Text>
-                <Text type="supporting" color="secondary">
-                  Whoever opens it can make an account here. It works once.
-                </Text>
-              </div>
-              <div className="row-end">
-                <Button
-                  size="sm"
-                  label="Create an invitation link"
-                  // Not a clickAction: a busy button is named by an aria-label, which a
-                  // search for the invitation link's field by its label would also find.
-                  onClick={() =>
-                    act(async () => {
-                      setLink(location.origin + (await api.invite()).path);
-                      setCopied(false);
-                    })
-                  }
-                />
-              </div>
+            }
+          />
+          {link && (
+            <div className="bbx-row invitation">
+              <TextInput
+                label="Invitation link"
+                isLabelHidden
+                isReadOnly
+                size="sm"
+                value={link}
+                onFocus={(event) => (event.currentTarget as HTMLInputElement).select()}
+              />
+              <Button
+                size="sm"
+                label="Copy"
+                icon={copied ? <CheckIcon /> : <CopyIcon />}
+                onClick={() =>
+                  void navigator.clipboard?.writeText(link).then(() => setCopied(true))
+                }
+              >
+                {copied ? "Copied" : "Copy"}
+              </Button>
             </div>
-            {link && (
-              <div className="row invitation">
-                <TextInput
-                  label="Invitation link"
-                  isLabelHidden
-                  isReadOnly
-                  size="sm"
-                  value={link}
-                  onFocus={(event) => (event.currentTarget as HTMLInputElement).select()}
-                />
-                <Button
-                  size="sm"
-                  label="Copy"
-                  icon={copied ? <CheckIcon /> : <CopyIcon />}
-                  onClick={() =>
-                    void navigator.clipboard?.writeText(link).then(() => setCopied(true))
-                  }
-                >
-                  {copied ? "Copied" : "Copy"}
-                </Button>
-              </div>
-            )}
-          </div>
-        </section>
+          )}
+        </Group>
       )}
-    </section>
+      <ConfirmDialog
+        open={removing !== undefined}
+        title={`Remove ${removing?.name ?? "this person"}?`}
+        description="They can no longer open this workspace, and every page of theirs is signed out. To have them back, invite them again."
+        action="Remove"
+        onConfirm={async () => {
+          try {
+            await api.remove(removing!.id);
+          } catch (failure) {
+            if (failure instanceof CallFailed && failure.status === 401) onSignedOut();
+            throw failure;
+          }
+          await refresh();
+        }}
+        onClose={() => setRemoving(undefined)}
+      />
+    </Section>
   );
 }
