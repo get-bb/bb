@@ -12,7 +12,7 @@ describe("a line of the audit log, for a call of any scope", () => {
   const CONTENT = `API_KEY=${FILE}\nREGION=eu-west-1\n`;
 
   beforeAll(async () => {
-    bb = await deployment({ DOCODE_SANDBOX: "local" });
+    bb = await deployment({ DOCODE_SANDBOX: "stand-in" });
   });
   afterAll(() => bb.close());
 

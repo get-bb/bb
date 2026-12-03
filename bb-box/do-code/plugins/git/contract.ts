@@ -179,6 +179,8 @@ export const git = contract("git", {
   }),
   status: op({
     scope: "thread",
+    // The repository on the thread's machine: its creator's alone, as everything that acts is.
+    thread: "write",
     input: Type.Object({
       ...OnWork,
       /**
@@ -201,6 +203,8 @@ export const git = contract("git", {
   }),
   diff: op({
     scope: "thread",
+    // The repository on the thread's machine: its creator's alone, as everything that acts is.
+    thread: "write",
     input: Type.Object({
       ...OnWork,
       path: Type.Optional(Type.String()),
@@ -225,6 +229,8 @@ export const git = contract("git", {
   /** A file as it was at a revision, for showing it whole beside what it became. */
   fileAt: op({
     scope: "thread",
+    // The repository on the thread's machine: its creator's alone, as everything that acts is.
+    thread: "write",
     input: Type.Object({
       ...OnWork,
       path: Type.String(),

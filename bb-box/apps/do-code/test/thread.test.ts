@@ -11,7 +11,8 @@ import {
   type Running,
   withTwo,
 } from "../../../platform/test/platform.ts";
-import { Client, doCodeApps, echoEnv, eventsOn, requestId, settled, toolsOf } from "./helpers.ts";
+import { serversComputer, withComputer } from "./computer.ts";
+import { Client, echoEnv, eventsOn, requestId, settled, toolsOf } from "./helpers.ts";
 
 let platform: Running;
 let ws: string;
@@ -21,8 +22,10 @@ let backendPort: number;
 
 beforeAll(async () => {
   let people: { ada: Person; bea: Person };
-  ({ platform, workspace: ws, ...people } = await withTwo({ apps: doCodeApps(), env: echoEnv }));
+  // With Machines: Ada's threads work on the server's computer, whose home is a temporary folder.
+  ({ platform, workspace: ws, ...people } = await withTwo(withComputer(echoEnv)));
   backendPort = Number((await platform.waitFor(/\[do-code\] ready on 127\.0\.0\.1:(\d+)/))[1]);
+  await serversComputer(platform, people.ada, ws);
   ada = new Client(platform, people.ada, ws);
   bea = new Client(platform, people.bea, ws);
 });
@@ -32,7 +35,7 @@ afterAll(async () => {
 });
 
 describe("a thread, through the platform", () => {
-  test("two members see `echo hi` run in the built-in shell, live and in threads.state", async () => {
+  test("two members see `echo hi` run on the owner's computer, live and in threads.state", async () => {
     // For every member: a thread is shared unless it is asked to be private.
     const thread = await ada.ok("threads.create", { requestId: requestId() });
     expect(thread).toMatchObject({ id: expect.any(String), private: false });

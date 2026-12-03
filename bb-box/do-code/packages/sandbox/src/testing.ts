@@ -5,7 +5,13 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 import { SandboxEnv } from "./env.ts";
 import type { Sandbox } from "./index.ts";
-import { localSandbox } from "./local.ts";
+import { localSandbox } from "./testing/local.ts";
+
+/**
+ * A folder on this computer, worked on as it is: in tests it stands in for a computer reached
+ * through Machines (bb box's `apps/machines`). Nothing outside tests uses it.
+ */
+export { type LocalSandboxOptions, localSandbox } from "./testing/local.ts";
 
 /**
  * A sandbox that is just a new directory on this machine, driven through `sh`. It checks the

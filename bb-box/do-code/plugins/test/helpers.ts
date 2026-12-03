@@ -2,11 +2,13 @@ import type { PluginDefinition } from "@do-code/plugin";
 import type { ThreadState, ThreadSummary, ToolPart } from "@do-code/protocol";
 import { createTestDeployment, type TestDeployment } from "@do-code/server/testing";
 import { nodeBuiltinPlugins } from "../node.ts";
+import { STAND_IN, standInComputerPlugin } from "./stand-in-computer.ts";
 
 export type Bb = TestDeployment;
 
 /**
- * A deployment with every built-in plugin, the echo model and one person signed up. `extra` are
+ * A deployment with every built-in plugin, a stand-in computer, the echo model and one person
+ * signed up. `extra` are
  * plugins under test: each replaces the built-in one of its id, or is loaded after them all.
  */
 export async function deployment(
@@ -21,11 +23,13 @@ export async function deployment(
   const listed = new Set(nodeBuiltinPlugins.map((plugin) => plugin.manifest.id));
   const plugins = [
     ...nodeBuiltinPlugins.map((plugin) => given.get(plugin.manifest.id) ?? plugin),
+    standInComputerPlugin,
     ...extra.filter((plugin) => !listed.has(plugin.manifest.id)),
   ];
   const bb = await createTestDeployment({
     plugins,
-    env,
+    // Threads work on the stand-in computer unless a test says otherwise.
+    env: { DOCODE_SANDBOX: STAND_IN, ...env },
     ...(dataDir === undefined ? {} : { dataDir }),
   });
   await bb.person("sawyer");

@@ -64,7 +64,7 @@ const ASKS = { "tool:machines-keep": "ask", "github:force-push": "ask" };
 describe("approvals", () => {
   let bb: Bb;
   beforeAll(async () => {
-    bb = await deployment({ DOCODE_SANDBOX: "local" }, [approvalsPlugin, spawnPlugin]);
+    bb = await deployment({ DOCODE_SANDBOX: "stand-in" }, [approvalsPlugin, spawnPlugin]);
     await bb.person("maya");
   });
   afterAll(() => bb.close());
@@ -344,7 +344,7 @@ describe("approvals, with a model that acts on the answer", () => {
   /** What the model was given as its turn each time it was asked: the last message's text. */
   const turns: string[] = [];
   beforeAll(async () => {
-    bb = await deployment({ DOCODE_SANDBOX: "local" }, [approvalsPlugin]);
+    bb = await deployment({ DOCODE_SANDBOX: "stand-in" }, [approvalsPlugin]);
     type Block = { type: string; text?: string };
     type Asked = { messages: { role: string; content: string | Block[] }[] };
     const textOf = (content: string | Block[] | undefined) =>

@@ -1,17 +1,22 @@
 /**
  * Stored credentials and GitHub, through a real platform (bb box's slice 5). Ada is the owner,
- * Bea a member. A person's own credentials and their GitHub connection are theirs alone: in
- * Ada's shared thread, what Bea asks runs with none of Ada's, as with a person's own model
- * sign-in. The server's credentials are everyone's, and only the owner changes them.
+ * Bea a member. A person's own credentials and their GitHub connection are theirs alone, and a
+ * thread acts as its creator: Bea reads Ada's shared thread and is refused anything that would
+ * make it act; in her own thread her things are used, never Ada's. The server's credentials are
+ * everyone's, and only the owner changes them.
  *
- * Commands run in the built-in shell, a sandbox the thread started for itself, which is where
- * stored credentials go. GitHub is the stand-in of Do Code's own tests (`fake-github.ts`).
+ * Commands run on computers in Machines: Ada's threads on the server's computer (hers, shared
+ * with Bea), Bea's on a computer of her own. Each is a person's own computer, with its own
+ * logins, so no stored item and no GitHub token is given to a command there. GitHub is the
+ * stand-in of Do Code's own tests (`fake-github.ts`).
  */
 import type { ThreadState } from "@do-code/protocol";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { fakeGithub } from "../../../do-code/plugins/test/fake-github.ts";
 import { cleanUp, type Person, type Running, withTwo } from "../../../platform/test/platform.ts";
-import { Client, doCodeApps, echoEnv, requestId, settled, toolsOf } from "./helpers.ts";
+import { online, startDaemon, stopDaemons, Via } from "../../machines/test/helpers.ts";
+import { serversComputer, withComputer } from "./computer.ts";
+import { Client, echoEnv, requestId, settled, toolsOf } from "./helpers.ts";
 
 const ADA_GH = "ghp_ada000000000000000000";
 const BEA_GH = "ghp_bea000000000000000000";
@@ -31,9 +36,9 @@ beforeAll(async () => {
     platform,
     workspace: ws,
     ...people
-  } = await withTwo({
-    apps: doCodeApps(),
-    env: {
+  } = await withTwo(
+    // Ada's and Bea's commands run on the server's computer, shared with Bea.
+    withComputer({
       ...echoEnv,
       DOCODE_GITHUB_API_URL: gh.url,
       DOCODE_GITHUB_WEB_URL: gh.url,
@@ -41,14 +46,21 @@ beforeAll(async () => {
       // just changed.
       DOCODE_GITHUB_FRESH_MS: "1",
       DOCODE_CREDENTIALS_FRESH_MS: "1",
-    },
-  }));
+    }),
+  ));
   await platform.waitFor(/\[do-code\] ready/);
+  await serversComputer(platform, people.ada, ws, true);
+  // Bea's own computer, where her own threads work.
+  const viaBea = new Via(platform, people.bea, ws);
+  const enrolled = await viaBea.ok("enroll", { name: "bea-laptop", requestId: "bea-laptop" });
+  startDaemon(enrolled.server, enrolled.token);
+  await online(viaBea, (one) => one.id === enrolled.machine.id);
   ada = new Client(platform, people.ada, ws);
   bea = new Client(platform, people.bea, ws);
 });
 afterAll(async () => {
   if (process.env.SHOW) console.log(platform.output());
+  await stopDaemons();
   await cleanUp();
   await gh?.close();
 });
@@ -78,20 +90,18 @@ async function run(client: Client, threadId: string, command: string): Promise<s
   return String(toolsOf(state).at(-1)!.output ?? "");
 }
 
-/** The tool's output of `/tool <name> <args>` sent by `client`. */
-async function tool(client: Client, threadId: string, name: string, args: unknown) {
-  const view = await client.follow(threadId);
-  const before = toolsOf(view.state!).length;
-  await client.ok("threads.send", {
+/** What a reader of someone else's thread is told when she tries to make it act. */
+const ONLY_ADA = "Only Ada, who created this thread, can write in it.";
+/** Bea's attempt to send in Ada's thread, refused in words. */
+const beaSends = async (threadId: string, text: string) => {
+  const { status, body } = await bea.call("threads.send", {
     threadId,
-    text: `/tool ${name} ${JSON.stringify(args)}`,
+    text,
     requestId: requestId(),
   });
-  const state = await view.until(
-    (one: ThreadState) => settled(one) && toolsOf(one).length > before,
-  );
-  return toolsOf(state).at(-1)!;
-}
+  expect(status).toBe(422);
+  expect(body.error.message).toBe(ONLY_ADA);
+};
 
 const refusal = async (client: Client, op: string, input: unknown) => {
   const { status, body } = await client.call(op, input);
@@ -100,7 +110,7 @@ const refusal = async (client: Client, op: string, input: unknown) => {
 };
 
 describe("stored credentials", () => {
-  test("a person's own serve only their own requests; the server's serve everyone, and only the owner changes them", async () => {
+  test("each changes only what is theirs to, and a command on a person's own computer is given none", async () => {
     await ada.ok("credentials.set", {
       scope: "personal",
       kind: "env",
@@ -153,22 +163,32 @@ describe("stored credentials", () => {
     expect(await names(bea, "personal")).toEqual(["BEA_KEY"]);
     expect(await names(bea, "workspace")).toEqual(["SHARED_KEY"]);
 
-    // What a command is given: by length, since a value is masked wherever it is printed.
+    // What a command is given: none of them. Every computer in bb box is somebody's own, with
+    // its own logins on it, and Do Code gives stored items only to a sandbox that started empty.
     const look =
       'echo "ada=${#ADA_KEY} bea=${#BEA_KEY} shared=${#SHARED_KEY}"; test -f ~/.ada-file && echo file=yes || echo file=no';
     const shared = await thread(ada);
-    expect(await run(ada, shared, look)).toContain("ada=12 bea=0 shared=8\nfile=yes");
-    // Bea asks in Ada's shared thread: none of Ada's, and Ada's file is off the machine.
-    expect(await run(bea, shared, look)).toContain("ada=0 bea=0 shared=8\nfile=no");
-    // Ada again: hers are back.
-    expect(await run(ada, shared, look)).toContain("ada=12 bea=0 shared=8\nfile=yes");
-    // In Bea's own thread, hers.
+    expect(await run(ada, shared, look)).toContain("ada=0 bea=0 shared=0\nfile=no");
+    // Bea reads Ada's thread and cannot make it run anything.
+    await beaSends(shared, `/tool bash ${JSON.stringify({ command: look })}`);
     const hers = await thread(bea);
-    expect(await run(bea, hers, look)).toContain("ada=0 bea=13 shared=8\nfile=no");
-    // A value printed is masked by its name.
-    expect(await run(ada, shared, "echo $ADA_KEY")).not.toContain("ada-secret-1");
+    expect(await run(bea, hers, look)).toContain("ada=0 bea=0 shared=0\nfile=no");
+    // And the agent is told so.
+    const view = await ada.follow(shared);
+    const before = view.state!.messages.length;
+    await ada.ok("threads.send", {
+      threadId: shared,
+      text: "/prompt credentials",
+      requestId: requestId(),
+    });
+    const told = await view.until(
+      (one: ThreadState) => settled(one) && one.messages.length >= before + 2,
+    );
+    expect(JSON.stringify(told.messages.at(-1))).toContain(
+      "on a person's own computer none of them are, since it has its owner's own",
+    );
 
-    // One kept to be asked about first: the thread's owner is asked, and only she may answer.
+    // One kept to be asked about first is not asked about: nothing would be given.
     const { item: askedItem } = (await ada.ok("credentials.set", {
       scope: "personal",
       kind: "env",
@@ -176,26 +196,19 @@ describe("stored credentials", () => {
       value: "asked-value",
       inject: "ask",
     })) as { item: { id: string } };
-    const askLook = 'echo "asked=${#ASKED_KEY}"';
-    expect(await run(ada, shared, askLook)).toContain("has now been asked whether to use them");
+    expect(await run(ada, shared, 'echo "asked=${#ASKED_KEY}"')).toContain("asked=0");
     const state = (await ada.ok("threads.state", { threadId: shared })) as {
       requests?: { id: string; kind?: string }[];
     };
-    const request = state.requests?.find((one) => JSON.stringify(one).includes("ASKED_KEY"));
-    expect(request).toBeDefined();
-    const answer = { threadId: shared, requestId: request!.id, action: "all" };
-    expect((await refusal(bea, "credentials.answer", answer)).message).toBe(
-      "Only the thread's owner decides which stored credentials are used in it.",
+    expect(state.requests?.find((one) => JSON.stringify(one).includes("ASKED_KEY"))).toBe(
+      undefined,
     );
-    await ada.ok("credentials.answer", answer);
-    expect(await run(ada, shared, askLook)).toContain("asked=11");
-    expect(await run(bea, shared, askLook)).toContain("asked=0");
     await ada.ok("credentials.remove", { scope: "personal", id: askedItem.id });
   });
 });
 
 describe("GitHub", () => {
-  test("a member's own GitHub serves only their own requests, in the thread and from the page", async () => {
+  test("a member's own GitHub serves her own threads; in Ada's thread she is refused, from the page and in words", async () => {
     expect(await ada.ok("github.connect", { token: ADA_GH })).toMatchObject({ login: "ada-gh" });
     expect(await bea.ok("github.connect", { token: BEA_GH })).toMatchObject({ login: "bea-gh" });
     expect(await bea.ok("github.connection", {})).toMatchObject({ login: "bea-gh" });
@@ -206,15 +219,19 @@ describe("GitHub", () => {
       connected: true,
       login: "ada-gh",
     });
-    expect(await bea.ok("github.status", { threadId: shared })).toEqual({ connected: false });
+    // Whom Ada's thread acts as on GitHub is hers to ask; Bea's own thread is Bea's.
+    expect((await refusal(bea, "github.status", { threadId: shared })).message).toBe(ONLY_ADA);
+    const hers = await thread(bea);
+    expect(await bea.ok("github.status", { threadId: hers })).toEqual({
+      connected: true,
+      login: "bea-gh",
+    });
 
-    // On the thread's own sandbox: Ada's token and name for her requests, nothing for Bea's.
+    // On a person's own computer: its own git and `gh`, and nothing of the connection.
     const look = 'echo "gh=${#GH_TOKEN} author=${GIT_AUTHOR_NAME:-none}"';
-    expect(await run(ada, shared, look)).toContain(`gh=${ADA_GH.length} author=Ada Gh`);
-    expect(await run(bea, shared, look)).toContain("gh=0 author=none");
+    expect(await run(ada, shared, look)).toContain("gh=0 author=none");
+    expect(await run(bea, hers, look)).toContain("gh=0 author=none");
 
-    const notYours =
-      "This thread's GitHub is Ada's. A person's own GitHub connection serves only their own requests, so Ada's does not serve yours: ask Ada to do it, or do it in a thread of your own.";
     const pull = `${gh.url}/acme/site/pull/1`;
     gh.pulls.set("acme/site#1", {
       number: 1,
@@ -232,19 +249,14 @@ describe("GitHub", () => {
       base: { ref: "main" },
       requested_reviewers: [],
     });
-    // From the page.
-    expect(await refusal(bea, "github.track", { threadId: shared, url: pull })).toEqual({
-      name: "Denied",
-      message: notYours,
-      from: "app",
-    });
-    expect((await refusal(bea, "github.openPullRequest", { threadId: shared })).message).toBe(
-      notYours,
+    // Bea cannot make Ada's thread act on GitHub: from the page, or through its agent.
+    expect((await refusal(bea, "github.track", { threadId: shared, url: pull })).message).toBe(
+      ONLY_ADA,
     );
-    // By the agent, for Bea.
-    const asked = await tool(bea, shared, "pull_request", { action: "track", url: pull });
-    expect(asked.status).toBe("error");
-    expect(String(asked.output)).toContain("does not serve yours");
+    expect((await refusal(bea, "github.openPullRequest", { threadId: shared })).message).toBe(
+      ONLY_ADA,
+    );
+    await beaSends(shared, `/tool pull_request ${JSON.stringify({ action: "track", url: pull })}`);
     // Ada tracks it: read as her, from GitHub.
     const seen = gh.seen.length;
     expect(await ada.ok("github.track", { threadId: shared, url: pull })).toMatchObject({

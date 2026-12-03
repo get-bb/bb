@@ -127,7 +127,7 @@ describe("what the model is sent of a long output, on a machine with real progra
   let bb: Bb;
   beforeAll(async () => {
     bb = await deployment(
-      { DOCODE_SANDBOX: "local", DOCODE_FOREGROUND_MS: "3000", DOCODE_COMMANDS_LOOK_MS: "250" },
+      { DOCODE_SANDBOX: "stand-in", DOCODE_FOREGROUND_MS: "3000", DOCODE_COMMANDS_LOOK_MS: "250" },
       [commandsPlugin],
     );
   });
@@ -204,27 +204,5 @@ describe("what the model is sent of a long output, on a machine with real progra
     expect(output).toContain(
       `were cut here, to keep this short. Read them with offset=${from} and a limit, or search ${file} for what you need.]\nline ${to + 1} of a longer file\n`,
     );
-  }, 40_000);
-});
-
-describe("what the model is sent of a long output, on the built-in shell", () => {
-  let bb: Bb;
-  beforeAll(async () => {
-    bb = await deployment({}, [commandsPlugin]);
-  });
-  afterAll(() => bb.close());
-
-  it("writes all of it to a file there and names the file", async () => {
-    const thread = await newThread(bb);
-    // More than the cap, less than what pi-durable's own bash spills to a file by itself.
-    const { call } = await ran(bb, thread.id, "bash", { command: "seq 1 6000" });
-    const output = textOf(call.output);
-    expect(output).toContain("were cut here");
-    const file = /All of it is in (\S+) on "shell"/.exec(output)?.[1];
-    expect(file).toBeDefined();
-    const counted = await callTool(bb, thread.id, "bash", { command: `wc -l < ${file}` });
-    expect(textOf(counted.call.output).trim()).toBe("6000");
-    const state = await bb.api<ThreadState>("sawyer", "GET", `/api/v1/threads/${thread.id}/state`);
-    expect(state.status).not.toBe("error");
   }, 40_000);
 });

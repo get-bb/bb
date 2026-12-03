@@ -2,7 +2,6 @@ import type { ImageLimits, PreparedImage } from "@do-code/protocol";
 import type { SandboxJobs } from "./jobs.ts";
 
 export { SandboxEnv } from "./env.ts";
-export { createJustBashSandbox, type JustBashOptions, justBashSandbox } from "./just-bash/index.ts";
 export { JOB_LOG_CAP_BYTES } from "@do-code/protocol";
 export {
   type JobFollowed,
@@ -90,6 +89,52 @@ export type ExecOutcome = {
  * An agent's computer, reduced to what every provider can do: run a shell command and work with
  * files. A paired computer has the same shape.
  */
+/** A terminal as the computer describes it. */
+export type SandboxTerminal = {
+  readonly id: string;
+  readonly cols: number;
+  readonly rows: number;
+  readonly cwd: string | null;
+  /** Bytes printed since it opened: where the next output starts. */
+  readonly next: number;
+  readonly exit: { readonly code: number | null; readonly signal: string | null } | null;
+  readonly startedAt: number;
+};
+
+/**
+ * A scope's terminals on a computer. `data` is base64 both ways; a read waits up to `waitMs`
+ * for output after `from`. One that is not there fails with a `SandboxError` "not_found".
+ */
+export interface SandboxTerminals {
+  open(
+    id: string,
+    options: {
+      cols: number;
+      rows: number;
+      cwd?: string;
+      env?: Readonly<Record<string, string>>;
+    },
+  ): Promise<SandboxTerminal>;
+  write(id: string, data: string): Promise<void>;
+  resize(id: string, cols: number, rows: number): Promise<void>;
+  close(id: string): Promise<void>;
+  read(
+    id: string,
+    from: number,
+    waitMs: number,
+  ): Promise<{
+    offset: number;
+    data: string;
+    next: number;
+    exit: SandboxTerminal["exit"];
+    cols: number;
+    rows: number;
+  }>;
+  list(): Promise<SandboxTerminal[]>;
+  /** End every terminal of the scope. */
+  release(): Promise<void>;
+}
+
 export interface Sandbox {
   /** Equal ids see the same files at the same paths. */
   readonly id: string;
@@ -105,6 +150,12 @@ export interface Sandbox {
    * is given one by `shellJobs`.
    */
   jobs?(scope: string): SandboxJobs;
+  /**
+   * Terminals, kept apart by `scope` as jobs are, on a computer reached some way other than a
+   * daemon's link of Do Code's own (bb box's Machines app). Absent elsewhere: a linked computer's
+   * terminals are its link's.
+   */
+  terminals?(scope: string): SandboxTerminals;
   /** Make everything written so far durable. A no-op where writes already are. */
   flush(): Promise<void>;
   /**

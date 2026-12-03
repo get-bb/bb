@@ -86,7 +86,7 @@ const SLOWER = `/tool bash ${JSON.stringify({ command: "sleep 120" })}`;
 describe("sub-threads", () => {
   let bb: Bb;
   beforeAll(async () => {
-    bb = await deployment({ DOCODE_SANDBOX: "local", DOCODE_FOREGROUND_MS: "30000" }, [
+    bb = await deployment({ DOCODE_SANDBOX: "stand-in", DOCODE_FOREGROUND_MS: "30000" }, [
       subthreadsPlugin,
       pictures,
     ]);
@@ -421,7 +421,7 @@ describe("a sub-thread that waits on a person", () => {
 describe("what a sub-thread asks a person, and stopping", () => {
   let bb: Bb;
   beforeAll(async () => {
-    bb = await deployment({ DOCODE_SANDBOX: "local", DOCODE_FOREGROUND_MS: "30000" });
+    bb = await deployment({ DOCODE_SANDBOX: "stand-in", DOCODE_FOREGROUND_MS: "30000" });
     await bb.person("maya");
   });
   afterAll(() => bb.close());

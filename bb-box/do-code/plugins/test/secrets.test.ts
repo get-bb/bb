@@ -65,7 +65,7 @@ describe("resolveInHome", () => {
 describe("secrets", () => {
   let bb: Bb;
   beforeAll(async () => {
-    bb = await deployment({ DOCODE_SANDBOX: "local" }, [secretsPlugin]);
+    bb = await deployment({ DOCODE_SANDBOX: "stand-in" }, [secretsPlugin]);
   });
   afterAll(() => bb.close());
 

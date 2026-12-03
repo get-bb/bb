@@ -24,7 +24,11 @@ export const API_NAME = "app.bb.docode";
 /**
  * What a page calls to draw the Inbox and one thread and to work in it: the thread directory and
  * the thread itself, the people and the server's settings, and the features of this slice
- * (approvals, resources, the thread's own built-in shell). A thread as Do Code has it: renamed
+ * (approvals, resources, the thread's computer). Computers, which Machines holds: a person's own
+ * and those shared with them listed, one paired by its code, renamed, shared with everyone or
+ * with one member, made read-only, removed, its daemon told to update. A thread's panels on the
+ * computer it works on: its terminals, its files listed, searched and read, and a worktree's or
+ * repository's state, diff and a file at a revision. A thread as Do Code has it: renamed
  * or titled again, pinned, archived, settled, snoozed, marked unread, watched, deleted, made
  * private or shared, its queue changed and its older messages read; and what a person's page
  * keeps across a reload (`users.kept`, `users.keep`), since a frame has no storage of its own.
@@ -100,6 +104,25 @@ export const SERVED: readonly string[] = [
   "resources.cleanup",
   "machines.list",
   "machines.current",
+  "machines.install",
+  "machines.pairing",
+  "machines.pair",
+  "machines.update",
+  "machines.share",
+  "machines.delete",
+  "machines.updateDaemon",
+  "machines.terminalOpen",
+  "machines.terminalWrite",
+  "machines.terminalResize",
+  "machines.terminalClose",
+  "machines.terminalRead",
+  "machines.terminalList",
+  "machines.listDir",
+  "machines.search",
+  "machines.readFile",
+  "git.status",
+  "git.diff",
+  "git.fileAt",
   "model-access.providers",
   "model-access.list",
   "model-access.startSignIn",

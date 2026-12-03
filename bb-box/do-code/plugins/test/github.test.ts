@@ -323,7 +323,7 @@ describe("the pull requests of a thread whose owner has not connected GitHub", (
     );
     process.env.PATH = `${bin}:${path}`;
     bb = await deployment({
-      DOCODE_SANDBOX: "local",
+      DOCODE_SANDBOX: "stand-in",
       DOCODE_GITHUB_FRESH_MS: "1",
       DOCODE_GITHUB_REFRESH_MS: "150",
       DOCODE_GITHUB_REFRESH_IDLE_MS: "150",
@@ -450,7 +450,7 @@ describe("a person's GitHub", () => {
     gh.user(TOKEN, "sawyerhood", 4242, { name: "Sawyer Hood" });
     gh.user(DEVICE_TOKEN, "maya-dev", 77, { email: "maya@example.dev" });
     bb = await deployment({
-      DOCODE_SANDBOX: "local",
+      DOCODE_SANDBOX: "stand-in",
       DOCODE_GITHUB_API_URL: gh.url,
       DOCODE_GITHUB_WEB_URL: gh.url,
       DOCODE_GITHUB_CLIENT_ID: "test-client",

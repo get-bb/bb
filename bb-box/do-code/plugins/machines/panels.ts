@@ -1,7 +1,7 @@
 import { doc, fail, OpError } from "@do-code/plugin";
 import type { TrustedServerApi } from "@do-code/plugin/trusted";
 import type { Json, Resource } from "@do-code/protocol";
-import type { Sandbox } from "@do-code/sandbox";
+import type { Sandbox, SandboxTerminals } from "@do-code/sandbox";
 import { previewAddress } from "@do-code/server";
 import { resources } from "../resources/contract.ts";
 import { subthreads } from "../subthreads/contract.ts";
@@ -163,8 +163,38 @@ export function implementPanels(
     }
     return answer.value as T;
   };
-  const term = <T>(machineId: string, body: Record<string, unknown>) =>
-    linkCall<T>(machineId, "/term", { scope: threadId, ...body });
+  /**
+   * The thread's terminals on a machine whose sandbox has terminals of its own (a computer in
+   * bb box's Machines app); undefined where they are its daemon's link's.
+   */
+  const ownTerminals = async (machineId: string): Promise<SandboxTerminals | undefined> => {
+    const machine = (await deps.usable()).find((one) => one.id === machineId);
+    return machine === undefined ? undefined : deps.sandboxOf(machine)?.terminals?.(threadId);
+  };
+  /** Ask the machine's terminals, as a daemon's link is asked (`TermFrame`). */
+  const term = async <T>(machineId: string, body: Record<string, unknown>): Promise<T> => {
+    const own = await ownTerminals(machineId);
+    if (own === undefined) return linkCall<T>(machineId, "/term", { scope: threadId, ...body });
+    const id = body.term as string;
+    const answer: unknown =
+      body.op === "open"
+        ? await own.open(id, body as never)
+        : body.op === "write"
+          ? await own.write(id, body.data as string)
+          : body.op === "resize"
+            ? await own.resize(id, body.cols as number, body.rows as number)
+            : body.op === "close"
+              ? await own.close(id)
+              : body.op === "read"
+                ? await own.read(id, body.from as number, body.waitMs as number)
+                : body.op === "list"
+                  ? await own.list()
+                  : await own.release();
+    return answer as T;
+  };
+  /** Whether a machine's terminals can be asked now: one with its own is asked, and says. */
+  const reachable = async (machineId: string) =>
+    (await ownTerminals(machineId)) !== undefined || (await isOnline(links, machineId));
 
   // --- When each sandbox was last used.
 
@@ -442,7 +472,10 @@ export function implementPanels(
   bb.implement(machines.terminalOpen, async (input) => {
     const target = await need(input.machine);
     if (target.machine.readOnly) fail("conflict", `${target.machine.name} is read-only`);
-    if (target.machine.traits.transport !== "link") {
+    if (
+      target.machine.traits.transport !== "link" &&
+      deps.sandboxOf(target.machine)?.terminals === undefined
+    ) {
       fail(
         "unavailable",
         `${target.machine.name} has no terminal: it is not reached through a daemon`,
@@ -479,7 +512,11 @@ export function implementPanels(
   bb.implement(machines.terminalClose, async ({ terminalId }) => {
     const { machineId } = await where(terminalId);
     // A machine that is off has no terminals left to end.
-    if (await isOnline(links, machineId)) await term(machineId, { op: "close", term: terminalId });
+    if (await reachable(machineId)) {
+      await term(machineId, { op: "close", term: terminalId }).catch((error: unknown) => {
+        if (!(error instanceof OpError && error.code === "unavailable")) throw error;
+      });
+    }
     await terminals.update((kept) => void delete kept.terminals[terminalId]);
     return { ok: true as const };
   });
@@ -507,7 +544,7 @@ export function implementPanels(
     for (const { machineId, machine } of Object.values(kept)) byMachine.set(machineId, machine);
     const found: Terminal[] = [];
     for (const [machineId, machine] of byMachine) {
-      if (!(await isOnline(links, machineId))) continue;
+      if (!(await reachable(machineId))) continue;
       const list = await term<Info[]>(machineId, { op: "list" }).catch(() => []);
       for (const info of list) {
         if (kept[info.id]?.machineId === machineId) found.push(shownTerminal(machine, info));
@@ -524,7 +561,7 @@ export function implementPanels(
   });
   /** End every terminal this thread has on a machine it lets go of. */
   const releaseTerminals = async (machineId: string) => {
-    if (await isOnline(links, machineId)) await term(machineId, { op: "release" }).catch(() => {});
+    if (await reachable(machineId)) await term(machineId, { op: "release" }).catch(() => {});
     await terminals.update((kept) => {
       for (const [id, one] of Object.entries(kept.terminals)) {
         if (one.machineId === machineId) delete kept.terminals[id];

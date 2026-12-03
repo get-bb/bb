@@ -32,7 +32,7 @@ export type MachineKind = {
   traits: ConnectorTraits;
   /**
    * Whether one can be added with `machines.create`. Not so for a kind that is one
-   * thread's alone, such as the built-in shell: every thread already has its own.
+   * thread's alone: every thread already has its own.
    */
   addable: boolean;
 };
@@ -80,6 +80,12 @@ export type Machine = {
    * date, `outdated` when it is not and someone has to run the install command there again.
    */
   daemon?: "current" | "updating" | "outdated";
+  /**
+   * A computer held by another app (bb box's Machines): the members it is shared with one by
+   * one, told only to whoever may change it, and what sharing it means, in words for a page.
+   */
+  sharedWith?: { id: string; name: string }[];
+  sharing?: string;
   createdAt: number;
 };
 
@@ -195,7 +201,9 @@ export const machines = contract("machines", {
     input: Type.Object({ threadId: Type.String() }),
     output: Type.Object({
       machines: Type.Array(
-        Type.Unsafe<Machine & { machineKey: string; home: string | null }>(Type.Any()),
+        Type.Unsafe<Machine & { machineKey: string; home: string | null; given?: boolean }>(
+          Type.Any(),
+        ),
       ),
     }),
   }),
@@ -286,10 +294,35 @@ export const machines = contract("machines", {
       machineId: Type.String(),
       name: Type.Optional(Type.String({ maxLength: 40 })),
       shared: Type.Optional(Type.Boolean()),
+      /** A computer held by another app: make it read-only, or not (its daemon's own stands). */
+      readOnly: Type.Optional(Type.Boolean()),
     }),
     output: MachineShape,
-    description: "Rename a paired computer, or say whether every thread may use it",
+    description:
+      "Rename a paired computer, say whether every thread may use it, or make it read-only. Sharing it lets the threads of whoever it is shared with run commands there as the user its daemon runs as, who can read and change whatever that user can",
     doors: { http: { method: "PATCH", path: "/machines/:machineId" } },
+  }),
+  /**
+   * Share a computer held by another app with one member, or stop. Commands their threads run
+   * there run as the user its daemon runs as (the machine's `sharing` says it in words).
+   */
+  share: op({
+    scope: "app",
+    kind: "write",
+    person: true,
+    input: Type.Object({ machineId: Type.String(), member: Type.String(), shared: Type.Boolean() }),
+    output: MachineShape,
+    description:
+      "Share a computer with one member, or stop. Their threads then run commands there as the user its daemon runs as, who can read and change whatever that user can",
+    doors: { http: { method: "PUT", path: "/machines/:machineId/members/:member" } },
+  }),
+  /** What a person runs on a computer of theirs to pair it, where computers are held elsewhere. */
+  install: op({
+    scope: "app",
+    input: Type.Object({}),
+    output: Type.Object({ command: Type.String(), server: Type.String() }),
+    description: "The line a person runs on a computer of theirs to pair it",
+    doors: { http: { method: "GET", path: "/machines/install" } },
   }),
   /**
    * Tell a paired computer's daemon to look for a newer one now, instead of at its next look.
@@ -468,6 +501,8 @@ export const machines = contract("machines", {
   }),
   readFile: op({
     scope: "thread",
+    // The thread's machine, looked at: its creator's alone, as everything that acts is.
+    thread: "write",
     // Asked by the app's files panel as the person, who must be able to read the thread.
     description: "Read a file on a machine the thread may use",
     input: Type.Object({
@@ -533,6 +568,7 @@ export const machines = contract("machines", {
   terminalOpen: op({
     scope: "thread",
     kind: "write",
+    thread: "write",
     audit: false,
     input: Type.Object({
       threadId: Type.String(),
@@ -552,6 +588,7 @@ export const machines = contract("machines", {
   terminalWrite: op({
     scope: "thread",
     kind: "write",
+    thread: "write",
     audit: false,
     input: Type.Object({
       threadId: Type.String(),
@@ -566,6 +603,7 @@ export const machines = contract("machines", {
   terminalResize: op({
     scope: "thread",
     kind: "write",
+    thread: "write",
     audit: false,
     input: Type.Object({
       threadId: Type.String(),
@@ -580,6 +618,7 @@ export const machines = contract("machines", {
   terminalClose: op({
     scope: "thread",
     kind: "write",
+    thread: "write",
     audit: false,
     input: Type.Object({ threadId: Type.String(), terminalId: Type.String() }),
     output: Type.Object({ ok: Type.Literal(true) }),
@@ -588,6 +627,8 @@ export const machines = contract("machines", {
   }),
   terminalList: op({
     scope: "thread",
+    // The thread's machine, looked at: its creator's alone, as everything that acts is.
+    thread: "write",
     input: Type.Object({ threadId: Type.String() }),
     output: Type.Object({ terminals: Type.Array(Type.Unsafe<Terminal>(Type.Any())) }),
     description: "A thread's terminals",
@@ -596,6 +637,8 @@ export const machines = contract("machines", {
   /** What a terminal printed after byte `after`, waiting up to `waitMs` for more or its end. */
   terminalRead: op({
     scope: "thread",
+    // The thread's machine, looked at: its creator's alone, as everything that acts is.
+    thread: "write",
     audit: false,
     input: Type.Object({
       threadId: Type.String(),
@@ -680,6 +723,8 @@ export const machines = contract("machines", {
   }),
   listDir: op({
     scope: "thread",
+    // The thread's machine, looked at: its creator's alone, as everything that acts is.
+    thread: "write",
     // Asked by the app's files panel as the person, who must be able to read the thread.
     description: "List a directory on a machine the thread may use",
     input: Type.Object({
@@ -713,6 +758,8 @@ export const machines = contract("machines", {
   /** File names under a directory that contain `query`, as paths from that directory. */
   search: op({
     scope: "thread",
+    // The thread's machine, looked at: its creator's alone, as everything that acts is.
+    thread: "write",
     // Asked by the app's files panel as the person, who must be able to read the thread.
     description: "Find files by name under a directory on a machine the thread may use",
     input: Type.Object({

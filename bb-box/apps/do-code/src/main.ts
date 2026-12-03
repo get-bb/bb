@@ -27,6 +27,7 @@ import {
   type Caller,
   type JsonSchema,
   type Operation,
+  follow,
   followRemovals,
   publish,
   revoke,
@@ -40,6 +41,8 @@ import type { Member } from "@do-code/server";
 import { createNodeDeployment } from "@do-code/server/node";
 import { injectHtmlRenderBootstrap } from "@do-code/shared/htmlRender";
 import { servedNames } from "./api.ts";
+import { machinesApi } from "../../machines/src/api.ts";
+import { machinesAppPlugin } from "./machines.ts";
 import { ERRORS } from "./catalog.ts";
 
 const env = (name: string) => {
@@ -115,7 +118,7 @@ const revokeFaulted = async () => {
  * so that no test reaches a real provider.
  */
 const testProviders = process.env["DOCODE_TEST_MODEL_PROVIDERS"];
-const plugins =
+const builtin =
   testProviders === undefined || testProviders === ""
     ? nodeBuiltinPlugins
     : await (async () => {
@@ -126,6 +129,8 @@ const plugins =
           plugin.manifest.id === "model-access" ? createModelAccessPlugin({ providers }) : plugin,
         );
       })();
+// Threads work on a computer in the Machines app (machines.ts).
+const plugins = [...builtin, machinesAppPlugin];
 
 const deployment = createNodeDeployment({
   dataDir: env("BB_DATA_DIR"),
@@ -143,6 +148,8 @@ const deployment = createNodeDeployment({
     DOCODE_AUTH_SECRET: Buffer.from(
       hkdfSync("sha256", appSecret(), "", "do-code auth", 32),
     ).toString("base64url"),
+    // A thread works on a computer of its starter's in Machines, or on none.
+    DOCODE_SANDBOX: process.env["DOCODE_SANDBOX"] || "machines",
   },
   plugins,
   daemon,
@@ -218,6 +225,26 @@ const unfollowRemovals = followRemovals({
 let stopping = false;
 
 /**
+ * The commands a thread left running on a computer in Machines that ended (`jobs.watch`): the
+ * thread is told, and looks at them now. Machines publishes them under this app's id, to this
+ * backend alone. Followed until Do Code stops, tried again while Machines cannot be asked (it is
+ * starting, say); what was missed meanwhile a thread finds at its next look.
+ */
+let unfollowJobs: (() => void) | undefined;
+const followJobs = async (attempt = 0): Promise<void> => {
+  if (stopping) return;
+  try {
+    unfollowJobs = await follow(machinesApi, "jobs", env("BB_APP"), (event) => {
+      void deployment.jobsEnded(event.scope, [event.job]).catch(() => {});
+    });
+    if (stopping) unfollowJobs();
+  } catch {
+    setTimeout(() => void followJobs(attempt + 1), Math.min(30_000, 500 * 2 ** attempt)).unref();
+  }
+};
+void followJobs();
+
+/**
  * A failed publish as one line: once the platform stops answering (as it does while it stops),
  * every publish fails the same way, and a stack for each says nothing more.
  */
@@ -275,6 +302,7 @@ const stop = () => {
   if (stopping) return;
   stopping = true;
   unfollowRemovals();
+  unfollowJobs?.();
   server.close();
   server.closeAllConnections();
   const bounded = (work: Promise<unknown>, ms: number, what: string) =>

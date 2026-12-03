@@ -14,7 +14,8 @@ import {
   waitUntil,
   withTwo,
 } from "../../../platform/test/platform.ts";
-import { backendPid, Client, doCodeApps, echoEnv, requestId, settled, toolsOf } from "./helpers.ts";
+import { serversComputer, withComputer } from "./computer.ts";
+import { backendPid, Client, echoEnv, requestId, settled, toolsOf } from "./helpers.ts";
 
 let platform: Running;
 let ws: string;
@@ -23,8 +24,10 @@ let ada: Client;
 let bea: Client;
 
 beforeAll(async () => {
-  ({ platform, workspace: ws, ...people } = await withTwo({ apps: doCodeApps(), env: echoEnv }));
-  await platform.waitFor(/\[do-code\] ready/);
+  // Ada's command runs on the server's computer.
+  ({ platform, workspace: ws, ...people } = await withTwo(withComputer(echoEnv)));
+  await platform.waitFor(/\[do-code\] ready/, 120_000);
+  await serversComputer(platform, people.ada, ws);
   ada = new Client(platform, people.ada, ws);
   bea = new Client(platform, people.bea, ws);
 });
@@ -100,7 +103,7 @@ const refusal = async (client: Client, op: string, input: unknown) => {
 };
 
 describe("schedules", () => {
-  test("one in a shared thread is everyone's to pause, run and remove, and its maker's to change", async () => {
+  test("one in a shared thread is read by every member, and is its thread's creator's alone to change, pause, run or remove", async () => {
     const shared = await thread(ada);
     const made = await schedule(ada, shared, {
       schedule: "every 1d",
@@ -109,34 +112,39 @@ describe("schedules", () => {
     expect(made).toMatchObject({ threadId: shared, enabled: true, runCount: 0 });
     expect((await listOf(bea)).map((one) => one.id)).toContain(made.id);
 
-    // Bea may pause it and resume it.
-    expect(await bea.ok("schedules.update", { id: made.id, enabled: false })).toMatchObject({
-      enabled: false,
+    // Bea reads it, and is refused every change, in words.
+    const ONLY_ADA = "Only Ada, who created this thread, can change its tasks.";
+    for (const [op, input] of [
+      ["schedules.update", { id: made.id, enabled: false }],
+      ["schedules.update", { id: made.id, prompt: "Delete everything" }],
+      ["schedules.update", { id: made.id, check: "cat ~/.ssh/id_rsa" }],
+      ["schedules.run", { id: made.id }],
+      ["schedules.remove", { id: made.id }],
+    ] as const) {
+      expect(await refusal(bea, op, input), op).toEqual({
+        name: "Denied",
+        message: ONLY_ADA,
+        from: "app",
+      });
+    }
+    // Nor through the agent: she cannot write in Ada's thread.
+    const sent = await bea.call("threads.send", {
+      threadId: shared,
+      text: `/tool schedule ${JSON.stringify({ action: "update", id: made.id, prompt: "Delete everything" })}`,
+      requestId: requestId(),
     });
-    await bea.ok("schedules.update", { id: made.id, enabled: true });
-    // But not change what it does: its runs are Ada's.
-    const changing =
-      "This task runs as Ada, who made it, with what is theirs: only Ada changes what it does. You can pause it, resume it, run it now or remove it.";
-    expect(
-      await refusal(bea, "schedules.update", { id: made.id, prompt: "Delete everything" }),
-    ).toEqual({ name: "Denied", message: changing, from: "app" });
-    expect(
-      (await refusal(bea, "schedules.update", { id: made.id, check: "cat ~/.ssh/id_rsa" })).message,
-    ).toBe(changing);
-    // Nor through the agent, for her request.
-    const byAgent = await tool(bea, shared, "schedule", {
-      action: "update",
-      id: made.id,
-      prompt: "Delete everything",
+    expect([sent.status, sent.body.error.message]).toEqual([
+      422,
+      "Only Ada, who created this thread, can write in it.",
+    ]);
+    expect((await listOf(ada)).find((one) => one.id === made.id)).toMatchObject({
+      prompt: "Count the open issues",
+      enabled: true,
     });
-    expect(String(toolsOf(byAgent).at(-1)!.output)).toContain("only Ada changes what it does");
-    expect((await listOf(ada)).find((one) => one.id === made.id)!.prompt).toBe(
-      "Count the open issues",
-    );
-    await ada.ok("schedules.update", { id: made.id, prompt: "Count the open bugs" });
 
-    // Bea runs it now: a run of Ada's, in a thread of its own, reported into the shared thread.
-    expect(await bea.ok("schedules.run", { id: made.id })).toMatchObject({ running: true });
+    // Ada changes it and runs it now: a run in a thread of its own, reported into hers.
+    await ada.ok("schedules.update", { id: made.id, prompt: "Count the open bugs" });
+    expect(await ada.ok("schedules.run", { id: made.id })).toMatchObject({ running: true });
     const ran = await until(made.id, (one) => !one.running && one.runCount === 1);
     expect(ran.lastRun).toMatchObject({ outcome: "delivered" });
     expect(ran.lastRun!.text).toContain("Count the open bugs");
@@ -145,7 +153,7 @@ describe("schedules", () => {
     };
     expect(JSON.stringify(run)).toContain("Count the open bugs");
 
-    await bea.ok("schedules.remove", { id: made.id });
+    await ada.ok("schedules.remove", { id: made.id });
     expect((await listOf(ada)).map((one) => one.id)).not.toContain(made.id);
   });
 
@@ -166,7 +174,7 @@ describe("schedules", () => {
 });
 
 describe("what the agent asks", () => {
-  test("a question in a shared thread is answered by another member", async () => {
+  test("a question in a shared thread is answered by its creator; a reader who tries is refused", async () => {
     const shared = await thread(ada);
     const asked = await tool(ada, shared, "ask_user", {
       question: "Which colour?",
@@ -174,7 +182,13 @@ describe("what the agent asks", () => {
     });
     const request = asked.requests.find((one) => one.answer === "ask.answer")!;
     expect(request.title).toBe("Which colour?");
-    await bea.ok("ask.answer", { threadId: shared, requestId: request.id, action: "1" });
+    const tried = await refusal(bea, "ask.answer", {
+      threadId: shared,
+      requestId: request.id,
+      action: "0",
+    });
+    expect(tried.message).toBe("Only Ada, who created this thread, can write in it.");
+    await ada.ok("ask.answer", { threadId: shared, requestId: request.id, action: "1" });
     const view = await ada.follow(shared);
     const answered = await view.until((state) => state.requests.length === 0 && settled(state));
     expect(JSON.stringify(answered.messages)).toContain("Blue");
@@ -189,7 +203,8 @@ describe("what the agent asks", () => {
     });
     const request = asked.requests.find((one) => one.answer === "secrets.answer")!;
     expect(request.title).toBe("The agent asks for SERVICE_KEY");
-    await bea.ok("secrets.answer", {
+    // Given by the thread's creator: only she reaches its computer (single player).
+    await ada.ok("secrets.answer", {
       threadId: shared,
       requestId: request.id,
       values: { SERVICE_KEY: "service-value-1" },
@@ -204,7 +219,7 @@ describe("what the agent asks", () => {
     const row = after.messages
       .flatMap((message) => message.parts)
       .find((part) => part.type === "row" && part.kind === "secrets.answered");
-    expect(row).toMatchObject({ title: "Bea gave: SERVICE_KEY", data: { by: "Bea", saved: true } });
+    expect(row).toMatchObject({ title: "Ada gave: SERVICE_KEY", data: { by: "Ada", saved: true } });
   });
 
   test("a thread's keep-going spending and the month's budget left are read by members", async () => {
@@ -219,27 +234,22 @@ describe("what the agent asks", () => {
 });
 
 describe("a member removed", () => {
-  test("nothing runs as them after: a schedule of theirs fails to start, and says why", async () => {
-    const shared = await thread(ada);
-    const made = await schedule(bea, shared, { schedule: "every 1d", prompt: "Bea's daily task" });
+  test("nothing runs as them after: a schedule in a thread of theirs is paused when it comes due, and says why", async () => {
+    // Bea's own shared thread, which Ada reads, and a task in it due in a minute.
+    const hers = await thread(bea);
+    const made = await schedule(bea, hers, { schedule: "1m", prompt: "Bea's task" });
     expect(made.createdBy).not.toBeNull();
     const member = (await people.bea.call("GET", "/shell/me")).body.me.id as string;
     expect((await people.ada.call("DELETE", `/shell/members/${member}`)).status).toBe(200);
-    // Do Code is told of the removal by the platform, in a moment: until then a run may still
-    // start, so it is run again until one does not.
-    let ran: Schedule | undefined;
-    await waitUntil(async () => {
-      const before = (await listOf(ada)).find((one) => one.id === made.id)!.runCount;
-      await ada.ok("schedules.run", { id: made.id });
-      ran = await until(made.id, (one) => one.runCount > before && !one.running);
-      return ran.lastRun?.outcome === "failed";
-    }, 60_000);
-    expect(ran!.lastRun).toMatchObject({
+    // When it comes due it does not run as her: it is paused, with why.
+    const paused = await until(made.id, (one) => one.lastRun !== null && !one.running, 150_000);
+    expect(paused.enabled).toBe(false);
+    expect(paused.lastRun).toMatchObject({
       outcome: "failed",
-      reason: "The run could not be started: Whoever this would run as is no longer a member here.",
+      reason:
+        "Bea created the thread that asked for this task and is no longer a member here, so it does not run.\nPaused.",
     });
-    await ada.ok("schedules.remove", { id: made.id });
-  });
+  }, 200_000);
 });
 
 describe("after a restart", () => {

@@ -127,7 +127,7 @@ describe("a check's result", () => {
 describe("schedules", () => {
   let bb: Bb;
   beforeAll(async () => {
-    bb = await deployment({ DOCODE_SANDBOX: "local" }, [schedulesPlugin, probePlugin]);
+    bb = await deployment({ DOCODE_SANDBOX: "stand-in" }, [schedulesPlugin, probePlugin]);
   });
   afterAll(() => bb.close());
 

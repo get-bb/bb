@@ -24,9 +24,9 @@ const OWN = {
 } as const;
 
 const shell: MachineKind = {
-  id: "just-bash",
-  label: "Built-in shell",
-  description: "A shell inside the server.",
+  id: "machines",
+  label: "A computer",
+  description: "A computer in Machines.",
   traits: DIRECT,
   addable: false,
 };
@@ -56,8 +56,8 @@ describe("the kinds a thread's own sandbox can be made from", () => {
 
 describe("the choices of the sandbox default", () => {
   it("are the deployment's, each other kind a thread can be given, and none", () => {
-    expect(sandboxChoices({ kinds, deploymentDefault: "just-bash" })).toEqual([
-      { value: "deployment", kind: null, label: "The deployment's default (Built-in shell)" },
+    expect(sandboxChoices({ kinds, deploymentDefault: "machines" })).toEqual([
+      { value: "deployment", kind: null, label: "The deployment's default (A computer)" },
       { value: "kind:process", kind: "process", label: "Sandbox on this server" },
       { value: "kind:none", kind: "none", label: "No sandbox" },
     ]);
@@ -66,7 +66,7 @@ describe("the choices of the sandbox default", () => {
   it("offer none once, as the deployment's, where the deployment gives no sandbox", () => {
     expect(sandboxChoices({ kinds, deploymentDefault: "none" })).toEqual([
       { value: "deployment", kind: null, label: "The deployment's default (no sandbox)" },
-      { value: "kind:just-bash", kind: "just-bash", label: "Built-in shell" },
+      { value: "kind:machines", kind: "machines", label: "A computer" },
       { value: "kind:process", kind: "process", label: "Sandbox on this server" },
     ]);
   });
@@ -74,7 +74,7 @@ describe("the choices of the sandbox default", () => {
   it("leave out a kind no thread can be given", () => {
     const paired: MachineKind = { ...sandbox, id: "paired", label: "A computer", traits: OWN };
     expect(
-      sandboxChoices({ kinds: [shell, paired], deploymentDefault: "just-bash" }).map(
+      sandboxChoices({ kinds: [shell, paired], deploymentDefault: "machines" }).map(
         (choice) => choice.kind,
       ),
     ).toEqual([null, "none"]);
@@ -82,10 +82,10 @@ describe("the choices of the sandbox default", () => {
 });
 
 describe("the choice that holds", () => {
-  const deploymentDefault = "just-bash";
+  const deploymentDefault = "machines";
 
   it("is the deployment's while the default is the deployment's", () => {
-    expect(chosenSandbox({ kinds, default: "just-bash", deploymentDefault }).kind).toBeNull();
+    expect(chosenSandbox({ kinds, default: "machines", deploymentDefault }).kind).toBeNull();
     expect(chosenSandbox({ kinds, default: "none", deploymentDefault: "none" }).kind).toBeNull();
   });
 

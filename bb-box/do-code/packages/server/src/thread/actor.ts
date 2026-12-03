@@ -1960,12 +1960,13 @@ export class ThreadActor implements Actor {
   async #withhold(harness: Harness, realm: RealmHost, mode?: InteractionMode): Promise<void> {
     const doc = await harness.snapshot(ThreadDoc, context);
     const before = doc?.withheld ?? [];
-    // What cannot be asked now stays as it was: the guard refuses a call either way.
+    // Each plugin's list; one that cannot be asked now stays as it was: the guard refuses a
+    // call either way.
+    const lists = await Promise.all(
+      realm.kernel.read(threadHost.withheld).map((source) => source.list().catch(() => undefined)),
+    );
     const now = [
-      ...((await realm.kernel
-        .pick(threadHost.withheld)
-        ?.list()
-        .catch(() => undefined)) ?? before),
+      ...new Set(lists.some((list) => list === undefined) ? before : (lists.flat() as string[])),
     ].sort();
     // A thread from when the tools were taken from the conversation itself: they are given
     // back to it, once.

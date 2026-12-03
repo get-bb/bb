@@ -6,7 +6,7 @@ import { type Bb, callTool, deployment, newThread, settled } from "./helpers.ts"
 describe("a thread's modes", () => {
   let bb: Bb;
   beforeAll(async () => {
-    bb = await deployment({ DOCODE_SANDBOX: "local" });
+    bb = await deployment({ DOCODE_SANDBOX: "stand-in" });
     await bb.person("maya");
   });
   afterAll(() => bb.close());

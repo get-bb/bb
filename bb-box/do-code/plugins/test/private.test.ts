@@ -128,7 +128,7 @@ describe("a private thread, across the plugins", () => {
       bb.api(user, "POST", `/api/v1/resources/${threadId}`, {
         kind: "folder",
         title: path,
-        data: { machine: "shell", path },
+        data: { machine: "machine", path },
       });
     await track("sawyer", secret.id, "/srv/kestrel-ledgers");
     await track("sawyer", open.id, "/srv/pier-camera");

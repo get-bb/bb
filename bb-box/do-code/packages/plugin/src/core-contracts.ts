@@ -1194,8 +1194,9 @@ export const threadHost = contract("threadHost", {
     watch(listener: () => void): Promise<Stop>;
   }>({ description: "The pages an agent pinned beside a thread" }),
   /**
-   * The tools that are not to be offered to the model, by name. Asked before each message is
-   * handed to the agent, so a rule that changed holds from the next one.
+   * The tools that are not to be offered to the model, by name, from each plugin that keeps
+   * some back. Asked before each message is handed to the agent, so a rule that changed holds
+   * from the next one.
    */
   withheld: slot<{ list(): Promise<string[]> }>({
     description: "The tools a thread's model is not offered",

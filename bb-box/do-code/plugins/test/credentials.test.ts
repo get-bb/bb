@@ -110,7 +110,7 @@ describe("stored credentials on a sandbox", () => {
   let bb: Bb;
   const closing: (() => void)[] = [];
   beforeAll(async () => {
-    bb = await deployment({ DOCODE_SANDBOX: "local", DOCODE_CREDENTIALS_FRESH_MS: "0" });
+    bb = await deployment({ DOCODE_SANDBOX: "stand-in", DOCODE_CREDENTIALS_FRESH_MS: "0" });
     await bb.person("maya");
   });
   afterAll(async () => {

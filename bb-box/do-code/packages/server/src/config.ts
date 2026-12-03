@@ -40,7 +40,8 @@ export type Config = {
     | undefined;
   /**
    * The connector a thread's own sandbox comes from when nobody has chosen, by id, or `none`.
-   * Default `just-bash`. Connectors come from plugins, so any name is taken here.
+   * Default `none`: a thread has no machine. Connectors come from plugins, so any name is
+   * taken here.
    */
   readonly sandbox: string;
   /** The connectors on offer, by id. Undefined: every one that has what it needs. */
@@ -104,7 +105,7 @@ export function readConfig(env: Record<string, string | undefined>): Config {
     echoStallWhile: optional("DOCODE_ECHO_STALL_WHILE") || undefined,
     echoReplies: readEchoReplies(optional("DOCODE_ECHO_REPLIES")),
     echoModel: readEchoModel(optional("DOCODE_ECHO_MODEL")),
-    sandbox: optional("DOCODE_SANDBOX")?.trim() || "just-bash",
+    sandbox: optional("DOCODE_SANDBOX")?.trim() || "none",
     sandboxKinds: sandboxKinds(optional("DOCODE_SANDBOX_KINDS")),
     sandboxNetwork: !["off", "0", "false", "none"].includes(
       (optional("DOCODE_SANDBOX_NETWORK") ?? "on").toLowerCase(),

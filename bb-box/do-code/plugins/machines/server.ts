@@ -39,6 +39,7 @@ import {
   isProvisioned,
   type MachineConnector,
   type MachineOwner,
+  type HeldComputer,
   type MachineReport,
   type ProvisionedConnector,
   rules,
@@ -60,7 +61,7 @@ import {
   sha256 as sha,
   TOKEN_PREFIX,
 } from "./pairing.ts";
-import { DIRECT_SANDBOX, NONE, portableConnectors } from "./providers.ts";
+import { DIRECT_SANDBOX, NONE } from "./providers.ts";
 
 const context = BACKGROUND_CONTEXT;
 /** How long what a thread was told about its machines is taken as still so. */
@@ -106,9 +107,26 @@ type MachineRow = {
   report: string | null;
 };
 
-type UsableMachine = Machine & { machineKey: string; home: string | null };
+/**
+ * `given`: the computer the thread's starter works on by default, which the thread works on
+ * until it settles on another (see `startersMachines`). It is said of one machine at most.
+ */
+type UsableMachine = Machine & { machineKey: string; home: string | null; given?: boolean };
 /** A machine as it is put to people: without what only reaching it needs. */
-const shown = ({ machineKey: _key, home: _home, ...machine }: UsableMachine): Machine => machine;
+const shown = ({
+  machineKey: _key,
+  home: _home,
+  given: _given,
+  ...machine
+}: UsableMachine): Machine => machine;
+/**
+ * The machine a call that names none works on: the one the thread settled on, else the one it
+ * was given, else the first that may be picked without being named.
+ */
+const workingOf = (list: UsableMachine[], settled: string | null): UsableMachine | undefined =>
+  list.find((one) => one.id === settled) ??
+  list.find((one) => one.given === true) ??
+  list.find(rules.pickedUnnamed);
 type Target = MachineTarget & { machine: UsableMachine };
 
 /** Where a thread is working: the machine it settled on, and the directory there. */
@@ -126,6 +144,16 @@ const MACHINE_PARAMETER = Type.Optional(
       "The machine to run this on, by name. Leave it out to use the one you are working on.",
   }),
 );
+
+/** The tools that work on a machine: not offered where a thread has none it may use. */
+const NEEDS_A_MACHINE = new Set([
+  "read",
+  "write",
+  "edit",
+  "bash",
+  "background",
+  SAVE_ATTACHMENT_TOOL,
+]);
 
 const failed = (text: string): ToolExecutionResult => ({
   isError: true,
@@ -212,7 +240,6 @@ export const machinesPlugin = definePlugin({
   contracts: [machines],
   server(bb: TrustedServerApi) {
     const config = readConfig(bb.env);
-    for (const connector of portableConnectors(config)) bb.add(machines.connector, connector);
     const links = bb.computers;
     if (links !== null) bb.add(machines.connector, pairedConnector);
 
@@ -663,6 +690,72 @@ export const machinesPlugin = definePlugin({
         return { default: await defaultOf() };
       });
 
+      /**
+       * The connectors whose computers are held by another app, which pairs and looks after
+       * them: what a person does with one is done there, for them.
+       */
+      const holders = () =>
+        everyConnector().flatMap((connector) =>
+          isDirect(connector) && connector.held !== undefined
+            ? [{ id: connector.id, traits: connector.traits, held: connector.held }]
+            : [],
+        );
+      /** The holder of a machine by its id (`<connector>:<key>`), and its key there. */
+      const heldOf = (machineId: string) => {
+        for (const holder of holders()) {
+          if (machineId.startsWith(`${holder.id}:`)) {
+            return { ...holder, key: machineId.slice(holder.id.length + 1) };
+          }
+        }
+        return undefined;
+      };
+      const nameOf = async (member: string) => (await bb.person(member))?.name ?? member;
+      /** A held computer as Do Code puts a machine to people. */
+      const heldMachine = async (
+        holder: { id: string; traits: ConnectorTraits },
+        one: HeldComputer,
+      ): Promise<Machine> => ({
+        id: `${holder.id}:${one.key}`,
+        name: one.name,
+        connector: holder.id,
+        kind: holder.id,
+        traits: holder.traits,
+        owner: `user:${one.owner}`,
+        ownerId: one.owner,
+        personal: rules.neverByDefault({ traits: holder.traits, owner: `user:${one.owner}` }),
+        realPrograms: true,
+        readOnly: one.readOnly,
+        shared: one.shared,
+        online: one.online,
+        ...(one.platform === null || one.home === null
+          ? {}
+          : {
+              report: {
+                platform: one.platform,
+                arch: one.arch ?? "unknown",
+                home: one.home,
+                capabilities: {
+                  realPrograms: true,
+                  pty: one.terminals,
+                  ports: false,
+                  screen: false,
+                  browser: false,
+                },
+              },
+            }),
+        ...(one.daemon === null ? {} : { daemon: one.daemon }),
+        sharedWith: await Promise.all(
+          one.sharedWith.map(async (id) => ({ id, name: await nameOf(id) })),
+        ),
+        sharing: one.sharing,
+        createdAt: one.createdAt,
+      });
+      /** The member a person's call is for; a call with none is not a person's. */
+      const personOf = (caller: { user: string | null }) => {
+        if (caller.user === null) throw new OpError("forbidden", "Only a person does this");
+        return caller.user;
+      };
+
       bb.implement(machines.list, async (_input, { caller }) => {
         await ready();
         const rows = await db.all<MachineRow>(`${select} ORDER BY c.created_at`);
@@ -672,7 +765,41 @@ export const machinesPlugin = definePlugin({
             ? machine.ownerId === caller.user || machine.shared
             : machine.owner === "workspace",
         );
-        return { machines: await Promise.all(listed.map(withOnline)) };
+        // And the computers held elsewhere that they may see: their own and those shared with them.
+        const held: Machine[] = [];
+        if (caller.user !== null) {
+          for (const holder of holders()) {
+            for (const one of await holder.held.list(caller.user)) {
+              held.push(await heldMachine(holder, one));
+            }
+          }
+        }
+        return { machines: [...(await Promise.all(listed.map(withOnline))), ...held] };
+      });
+
+      bb.implement(machines.install, async (_input, { caller }) => {
+        const holder = holders()[0];
+        if (holder === undefined) {
+          const origin = bb.env.DOCODE_BASE_URL;
+          if (origin === undefined || origin === "") {
+            return fail("unavailable", "This deployment has no address to pair a computer with.");
+          }
+          return { command: pairedConnector.instructions(origin), server: origin };
+        }
+        return holder.held.install(personOf(caller));
+      });
+
+      bb.implement(machines.share, async ({ machineId, member, shared }, { caller }) => {
+        const holder = heldOf(machineId);
+        if (holder === undefined) {
+          return fail(
+            "invalid",
+            "Only a computer held in Machines is shared with one member; any other is shared with everyone or no one.",
+          );
+        }
+        const one = await holder.held.share(holder.key, member, shared, personOf(caller));
+        bb.changed(machines.list);
+        return heldMachine(holder, one);
       });
 
       implementPairing(
@@ -687,6 +814,7 @@ export const machinesPlugin = definePlugin({
           return row === undefined ? undefined : toMachine(row);
         },
         links,
+        { first: () => holders()[0], of: heldOf, machine: heldMachine, person: personOf },
       );
 
       /** Make a machine's row, with what the rules will go by. */
@@ -1034,6 +1162,12 @@ export const machinesPlugin = definePlugin({
       };
 
       bb.implement(machines.delete, async ({ machineId }, { caller }) => {
+        const holder = heldOf(machineId);
+        if (holder !== undefined) {
+          await holder.held.remove(holder.key, personOf(caller));
+          bb.changed(machines.list);
+          return { ok: true as const };
+        }
         const row = await rowOf(machineId);
         const machine = row === undefined ? undefined : toMachine(row);
         // A thread's own sandbox is the thread's to delete, and that of whoever is cleaning up
@@ -1149,6 +1283,39 @@ export const machinesPlugin = definePlugin({
         const { thread } = found;
         const chosen = await defaultOf();
         const fallback = chosen === NONE ? null : connectorOf(chosen);
+        if (fallback !== null && isDirect(fallback) && fallback.startersMachines !== undefined) {
+          // The computers its starter may use, held elsewhere, before what the app keeps.
+          const theirs =
+            thread.created_by === null
+              ? []
+              : await fallback.startersMachines(thread.created_by).catch(() => []);
+          return {
+            machines: [
+              ...theirs.map((one, at): UsableMachine => ({
+                id: `${fallback.id}:${one.key}`,
+                name: one.name,
+                connector: fallback.id,
+                kind: fallback.id,
+                traits: fallback.traits,
+                owner: `user:${one.owner}`,
+                ownerId: one.owner,
+                personal: rules.neverByDefault({
+                  traits: fallback.traits,
+                  owner: `user:${one.owner}`,
+                }),
+                realPrograms: fallback.realPrograms,
+                readOnly: one.readOnly,
+                shared: one.shared,
+                createdAt: 0,
+                machineKey: one.key,
+                home: one.home,
+                // The first is where its starter works by default, and so this thread.
+                ...(at === 0 ? { given: true } : {}),
+              })),
+              ...found.usable,
+            ],
+          };
+        }
         const own: UsableMachine[] = [];
         const has = found.usable.some((one) => !one.owner.startsWith("user:"));
         if (!has && fallback !== null && isDirect(fallback)) {
@@ -1528,8 +1695,7 @@ export const machinesPlugin = definePlugin({
         !named &&
         start &&
         (await ownSandbox()) !== undefined &&
-        !list.some((one) => one.id === settled.machineId) &&
-        !list.some(rules.pickedUnnamed)
+        workingOf(list, settled.machineId) === undefined
       ) {
         const made = await startFirst();
         if (typeof made === "string") return made;
@@ -1549,10 +1715,16 @@ export const machinesPlugin = definePlugin({
             : `There is no machine called "${name}". The machines you can use: ${list.map((one) => one.name).join(", ")}.`;
         }
       } else {
-        machine =
-          list.find((one) => one.id === settledNow.machineId) ?? list.find(rules.pickedUnnamed);
+        machine = workingOf(list, settledNow.machineId);
         if (machine === undefined) {
           return `Say which machine to use: ${list.map((one) => one.name).join(", ")}. A machine with someone's things on it is only used when it is named.`;
+        }
+        // The first a thread works on stays its machine, whatever comes on its list later.
+        if (start && settledNow.machineId === null) {
+          const first = machine.id;
+          await current.update((settled) => {
+            settled.machineId ??= first;
+          });
         }
       }
       if (rules.checkedEveryUse(machine) && !fresh) {
@@ -1707,6 +1879,25 @@ export const machinesPlugin = definePlugin({
         },
       }));
 
+    /**
+     * Where the thread's creator has no machine, and none would be started at the first call,
+     * the tools that need one are not offered to the model, and the section says why. Only the
+     * creator makes a thread act, so the machine is theirs to use whenever there is one.
+     */
+    bb.add(threadHost.withheld, {
+      list: async () => {
+        // Asked afresh, and not kept: what a call finds is looked up on its own.
+        const { machines: list } = await bb.call(machines.usable, { threadId });
+        const settled = await current.get();
+        const may =
+          workingOf(list, settled.machineId) !== undefined || (await ownSandbox()) !== undefined;
+        if (may) return [];
+        return (await thread.tools())
+          .map((tool) => tool.name)
+          .filter((name) => NEEDS_A_MACHINE.has(name));
+      },
+    });
+
     bb.agent.extend(
       defineExtension({
         name: "machines",
@@ -1721,21 +1912,22 @@ export const machinesPlugin = definePlugin({
             if (list.length === 0) {
               return ownSandboxConnector(ownKind?.kind) !== undefined
                 ? `The file and shell tools (read, write, edit, bash) run on a machine. You have none yet: the first call starts a sandbox of this thread's own. ${rules.advice(ownSandboxConnector()!.traits).replace(/^it/, "It")}. ${TOOL}\n${PICTURES}`
-                : `You have no machine to work on, so the file and shell tools cannot run. Say so if a task needs one: a person can add a machine to the workspace or pair a computer. ${TOOL}`;
+                : `You have no machine to work on, so the file and shell tools are not offered. Answer in words, and say so if a task needs one: the person who started this thread can pair a computer of their own, or have one shared with them, and start a thread there. ${TOOL}`;
             }
             const settled = await current.get();
-            const working =
-              list.find((one) => one.id === settled.machineId) ?? list.find(rules.pickedUnnamed);
+            const working = workingOf(list, settled.machineId);
             const lines = list.map((machine) => {
               const sandbox = sandboxOf(machine);
               const notes = [
                 rules.endsWithThread(machine, threadId)
                   ? "this thread's own sandbox, stopped and deleted with the thread"
-                  : rules.neverByDefault(machine)
-                    ? "a person's own computer: use it only when it is named, by a person or by what you remember about where their work lives"
-                    : machine.owner === "workspace"
-                      ? "a machine of this workspace, which other threads may be using too"
-                      : "a sandbox of the thread that started this one",
+                  : rules.neverByDefault(machine) && machine.id === working?.id
+                    ? "a person's own computer, the one this thread works on"
+                    : rules.neverByDefault(machine)
+                      ? "a person's own computer: use it only when it is named, by a person or by what you remember about where their work lives"
+                      : machine.owner === "workspace"
+                        ? "a machine of this workspace, which other threads may be using too"
+                        : "a sandbox of the thread that started this one",
                 rules.advice(machine.traits),
                 machine.realPrograms
                   ? "has real programs"

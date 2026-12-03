@@ -2,7 +2,14 @@ import { computerSandbox, linkStatus } from "@do-code/computers";
 import { fail, OpError } from "@do-code/plugin";
 import type { TrustedServerApi } from "@do-code/plugin/trusted";
 import type { Sandbox } from "@do-code/sandbox";
-import type { EnrolledConnector, MachineReport, Ruled } from "./connector.ts";
+import type {
+  ConnectorTraits,
+  EnrolledConnector,
+  HeldComputer,
+  HeldComputers,
+  MachineReport,
+  Ruled,
+} from "./connector.ts";
 import { rules } from "./connector.ts";
 import { type Machine, machines } from "./contract.ts";
 import { OWN_COMPUTER, PAIRED } from "./providers.ts";
@@ -176,9 +183,22 @@ export function linkSandbox(
   });
 }
 
+/** A connector whose computers another app holds, and pairs and looks after. */
+type Holder = { id: string; traits: ConnectorTraits; held: HeldComputers };
+/** What pairing asks of the computers held elsewhere: done there, for the person calling. */
+export type HeldElsewhere = {
+  /** The holder computers are paired with, where there is one. */
+  first(): Holder | undefined;
+  /** The holder of a machine by its id, and its key there. */
+  of(machineId: string): (Holder & { key: string }) | undefined;
+  machine(holder: Holder, one: HeldComputer): Promise<Machine>;
+  person(caller: { user: string | null }): string;
+};
+
 /**
  * The operations that pair a computer and look after it once paired. `describe` reads a
- * computer back as the machine it is put to people as.
+ * computer back as the machine it is put to people as. Where computers are held by another app
+ * (`elsewhere`), they are paired and looked after there.
  */
 export function implementPairing(
   bb: TrustedServerApi,
@@ -187,6 +207,7 @@ export function implementPairing(
   /** What the rules go by, for a machine by id. Undefined when there is none. */
   ruled: (id: string) => Promise<Ruled | undefined>,
   links: Links | null,
+  elsewhere: HeldElsewhere,
 ): void {
   /** A person's machines: the ones with a person to ask, whatever connector brought them. */
   const personsOwn = async (ids: readonly { id: string }[]) => {
@@ -303,6 +324,8 @@ export function implementPairing(
 
   bb.implement(machines.pairing, async ({ code }, { caller }) => {
     if (caller.user === null) throw new OpError("forbidden", "Sign in to pair a computer");
+    const holder = elsewhere.first();
+    if (holder !== undefined) return holder.held.pairing(code, caller.user);
     const row = await pendingOf(code);
     return {
       code: row.code,
@@ -317,6 +340,19 @@ export function implementPairing(
   bb.implement(machines.pair, async (input, { caller }) => {
     const owner = caller.user;
     if (owner === null) throw new OpError("forbidden", "A computer is paired by a person");
+    const holder = elsewhere.first();
+    if (holder !== undefined) {
+      const one = await holder.held.pair(
+        {
+          code: input.code,
+          ...(input.name === undefined ? {} : { name: input.name }),
+          ...(input.shared === undefined ? {} : { shared: input.shared }),
+        },
+        owner,
+      );
+      bb.changed(machines.list);
+      return elsewhere.machine(holder, one);
+    }
     const row = await pendingOf(input.code);
     const owned = await personsOwn(
       await db.all<{ id: string }>("SELECT id FROM docode_computers WHERE owner_id = ?", owner),
@@ -364,6 +400,23 @@ export function implementPairing(
   });
 
   bb.implement(machines.update, async (input, { caller }) => {
+    const holder = elsewhere.of(input.machineId);
+    if (holder !== undefined) {
+      const one = await holder.held.update(
+        holder.key,
+        {
+          ...(input.name === undefined ? {} : { name: input.name }),
+          ...(input.shared === undefined ? {} : { shared: input.shared }),
+          ...(input.readOnly === undefined ? {} : { readOnly: input.readOnly }),
+        },
+        elsewhere.person(caller),
+      );
+      bb.changed(machines.list);
+      return elsewhere.machine(holder, one);
+    }
+    if (input.readOnly !== undefined) {
+      fail("invalid", "A paired computer is made read-only by the program on it (--read-only)");
+    }
     const row = await db.get<OwnedRow>(
       "SELECT id, owner_id, shared, kind, name FROM docode_computers WHERE id = ?",
       input.machineId,
@@ -397,6 +450,10 @@ export function implementPairing(
   });
 
   bb.implement(machines.updateDaemon, async ({ machineId }, { caller }) => {
+    const holder = elsewhere.of(machineId);
+    if (holder !== undefined) {
+      return { told: await holder.held.updateDaemon(holder.key, elsewhere.person(caller)) };
+    }
     const row = await db.get<OwnedRow>(
       "SELECT id, owner_id, shared, kind, name FROM docode_computers WHERE id = ?",
       machineId,

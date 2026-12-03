@@ -287,7 +287,7 @@ describe("an agent that stops on what could be a progress update", () => {
 
   it("is not asked about while a command it left running will give it a turn", async () => {
     // A machine with real programs, where a command can be left running.
-    const world = await open(true, { DOCODE_SANDBOX: "local", DOCODE_COMMANDS_LOOK_MS: "250" });
+    const world = await open(true, { DOCODE_SANDBOX: "stand-in", DOCODE_COMMANDS_LOOK_MS: "250" });
     const thread = await newThread(world.bb);
     world.verdicts = ["DONE"];
     const state = await converse(
