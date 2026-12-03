@@ -54,6 +54,17 @@ export type Config = {
    * place of the days the server chose. For a deployment that is being tested.
    */
   readonly autoSettleMs: number | undefined;
+  /**
+   * Where links the server signs are served (`DOCODE_LINKS_URL`): a page, a picture or a file at
+   * `<it>/pages/...`, a place to upload to at `<it>/uploads/...`. Unset: on the app's own origin,
+   * at `/api/v1/pages/...` and `/api/v1/uploads/...`.
+   */
+  readonly linksUrl: string | undefined;
+  /**
+   * The largest upload taken, in bytes (`DOCODE_MAX_UPLOAD_BYTES`): less than a message's file
+   * may be where whatever carries the bytes takes less. Unset: a message's file's limit.
+   */
+  readonly maxUploadBytes: number | undefined;
 };
 
 /**
@@ -107,6 +118,11 @@ export function readConfig(env: Record<string, string | undefined>): Config {
     autoSettleMs:
       Number(optional("DOCODE_AUTO_SETTLE_MS")) > 0
         ? Number(optional("DOCODE_AUTO_SETTLE_MS"))
+        : undefined,
+    linksUrl: optional("DOCODE_LINKS_URL")?.replace(/\/+$/, ""),
+    maxUploadBytes:
+      Number(optional("DOCODE_MAX_UPLOAD_BYTES")) > 0
+        ? Number(optional("DOCODE_MAX_UPLOAD_BYTES"))
         : undefined,
   };
 }

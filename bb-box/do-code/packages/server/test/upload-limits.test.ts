@@ -11,6 +11,7 @@ function platform() {
     platform: {
       env: { DOCODE_AUTH_SECRET: secret },
       config: {},
+      db: { get: async () => undefined },
       uploads: {
         put: async (key: string, bytes: Uint8Array) => void put.push({ key, size: bytes.length }),
       },
