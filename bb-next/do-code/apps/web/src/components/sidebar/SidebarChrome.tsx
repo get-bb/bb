@@ -4,12 +4,13 @@ import { Link, useLocation } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { memo } from "react";
 
-import { ArrowLeftIcon } from "~/lib/icons";
+import { ArrowLeftIcon, SettingsIcon } from "~/lib/icons";
 import { observeResize } from "~/lib/observeResize";
 // do-code: the brand is the text "Do Code", so DoCodeMark is not imported here.
 import { DO_CODE_APP_NAME } from "../../doCode";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useAppSidebar } from "../shell/appSidebar";
+import { RouterAnchor } from "../shell/RouterAnchor";
 import { SidebarToggleButton } from "../shell/SidebarToggleButton";
 import {
   resolveEnvironmentIdentificationPillLabel,
@@ -106,9 +107,9 @@ function SidebarBrandMark() {
 }
 
 /**
- * do-code: the foot of the sidebar, on a wide screen and in the phone's drawer: on a settings
- * page, the way back to the threads; nothing else. Who is signed in, and Settings, are on the
- * shell's rail (Do Code's own settings pages are reached by their addresses and the palette).
+ * do-code: the foot of the sidebar, on a wide screen and in the phone's drawer: Do Code's own
+ * Settings, as a gear and the word, which tells it from the rail's gear (the workspace's
+ * settings); on a settings page, the way back to the threads. Who is signed in is the rail's.
  * Search is the Inbox's own, in its head.
  */
 export const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
@@ -137,8 +138,20 @@ export const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
     );
   }
 
-  // Who is signed in, and Settings, are the shell's rail's.
-  return null;
+  return (
+    <div className="flex items-center">
+      <Button
+        label="Settings"
+        variant="ghost"
+        size="sm"
+        icon={<SettingsIcon className="size-4" />}
+        href="/settings"
+        as={RouterAnchor}
+        data-sidebar-settings=""
+        onClick={closeMobileSidebar}
+      />
+    </div>
+  );
 });
 
 export const SidebarChromeFooter = memo(function SidebarChromeFooter() {

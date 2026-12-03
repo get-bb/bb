@@ -392,6 +392,7 @@ for (const engine of engines) {
         await app(ada).getByRole("navigation", { name: "Inbox" }).waitFor();
         await ada.page.mouse.move(200, 400);
         await shot(ada, "9-phone-drawer");
+        await shot(ada, "/tmp/bbn-footer-2-phone-drawer.png");
         // Back to the wide screen, from the thread's address.
         await quiet(ada);
         await ada.page.setViewportSize({ width: 1440, height: 900 });
@@ -667,6 +668,21 @@ for (const engine of engines) {
       await app(ada).getByText("What should we work on?").waitFor({ timeout: 30_000 });
       await app(ada).locator("[data-thread-item]").nth(1).waitFor();
       await shot(ada, "1-inbox");
+      await shot(ada, "/tmp/bbn-footer-1-inbox.png");
+      // Do Code's own Settings, from the link in its footer under "Settled"; Back returns.
+      await quiet(ada);
+      await app(ada).locator("[data-sidebar-footer] a[data-sidebar-settings]").click();
+      await expect.poll(() => new URL(ada.page.url()).pathname).toBe("/a/do-code/settings/general");
+      await app(ada).getByText("Response streaming").first().waitFor({ timeout: 30_000 });
+      await app(ada)
+        .locator("[data-slot=sidebar-footer]")
+        .getByRole("button", { name: "Back" })
+        .click();
+      // Back to where she was: the new thread's draft that the Inbox opened on.
+      await expect
+        .poll(() => new URL(ada.page.url()).pathname)
+        .toMatch(/^\/a\/do-code\/(draft\/[^/]+)?$/);
+      await app(ada).getByText("What should we work on?").waitFor({ timeout: 30_000 });
       // An address that is no page: said in the product's name, with the Inbox as it is
       // everywhere (its rows say who sees them).
       await quiet(ada);

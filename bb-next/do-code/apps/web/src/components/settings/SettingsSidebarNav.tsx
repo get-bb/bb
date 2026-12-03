@@ -276,7 +276,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
           />
         )}
       </div>
-      {/* do-code: the account is in the utility menu. */}
+      {/* do-code: the way back to the threads. */}
       <div data-slot="sidebar-footer" className="mx-2 flex shrink-0 flex-col gap-2 pt-1 pb-2">
         <SidebarUtilityMenu />
       </div>

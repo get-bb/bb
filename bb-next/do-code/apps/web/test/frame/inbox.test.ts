@@ -117,18 +117,24 @@ for (const engine of engines) {
       await rail(page, "Do Code").click();
       expect(new URL(page.url()).pathname).toBe("/a/do-code/");
 
-      // The Inbox's chrome. Who is signed in, and Settings, are the shell's rail's, not the
-      // sidebar's.
+      // The Inbox's chrome. Who is signed in is the shell's rail's, not the sidebar's. Do Code's
+      // own Settings is in its footer, a gear and the word (the rail's gear is the workspace's).
       await app().getByRole("navigation", { name: "Inbox" }).waitFor({ timeout: 30_000 });
       await page.getByRole("button", { name: "Ada (owner)", exact: true }).waitFor();
-      expect(await app().locator("[data-sidebar-person], [data-sidebar-settings]").count()).toBe(0);
+      expect(await app().locator("[data-sidebar-person]").count()).toBe(0);
+      const footerSettings = app().locator("[data-sidebar-footer] a[data-sidebar-settings]");
+      await footerSettings.waitFor();
+      expect(await footerSettings.innerText()).toBe("Settings");
+      // Nothing else in the foot: no avatar, no name.
+      expect((await app().locator("[data-sidebar-footer]").innerText()).trim()).toBe("Settings");
+      expect(await footerSettings.locator("svg").count()).toBe(1);
       // Do Code's server is not there: said as it is, in the sidebar and on the page.
       await app().getByText("Can’t reach the server").first().waitFor({ timeout: 30_000 });
       await shot("1-inbox-light");
       await settled();
     });
 
-    test("on a phone, one Escape closes the drawer opened from the toggle", async () => {
+    test("on a phone, one Escape closes the drawer opened from the toggle; its Settings opens Do Code's", async () => {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(`${platform.url}/a/do-code/`);
       const drawer = app().locator("[data-slot=sidebar][data-mobile=true]");
@@ -156,9 +162,35 @@ for (const engine of engines) {
       await page.keyboard.press("Escape");
       await expect.poll(() => drawer.getAttribute("data-open")).toBeNull();
       await settled();
+
+      // The drawer's foot has Do Code's Settings too: it opens them, and the drawer closes.
+      await app().getByRole("button", { name: "Toggle main sidebar" }).first().click();
+      await expect.poll(() => drawer.getAttribute("data-open")).toBe("");
+      await drawer.locator("[data-sidebar-footer] a[data-sidebar-settings]").click();
+      await expect.poll(() => new URL(page.url()).pathname).toBe("/a/do-code/settings/general");
+      await expect.poll(() => drawer.getAttribute("data-open")).toBeNull();
+      await app().getByText("Response streaming").first().waitFor({ timeout: 30_000 });
+      await settled();
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto(`${platform.url}/a/do-code/`);
       await app().getByRole("navigation", { name: "Inbox" }).waitFor({ timeout: 30_000 });
+      await settled();
+    });
+
+    test("opens its settings from the footer's link, and Back returns to the threads", async () => {
+      const frameDocument = await appFrame().evaluate(() => performance.timeOrigin);
+      await app().locator("[data-sidebar-footer] a[data-sidebar-settings]").click();
+      await expect.poll(() => new URL(page.url()).pathname).toBe("/a/do-code/settings/general");
+      await app().getByText("Response streaming").first().waitFor({ timeout: 30_000 });
+      // In Settings the footer has the way back, and no Settings link.
+      expect(await app().locator("[data-sidebar-settings]").count()).toBe(0);
+      await app()
+        .locator("[data-slot=sidebar-footer]")
+        .getByRole("button", { name: "Back" })
+        .click();
+      await expect.poll(() => new URL(page.url()).pathname).toBe("/a/do-code/");
+      await app().locator("[data-sidebar-footer] a[data-sidebar-settings]").waitFor();
+      expect(await appFrame().evaluate(() => performance.timeOrigin)).toBe(frameDocument);
       await settled();
     });
 
