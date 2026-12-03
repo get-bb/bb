@@ -1,9 +1,10 @@
 import path from "node:path";
 import {
-  parseNameStatusEntries,
   parseNameStatusSourceEntries,
   parseNumstatEntriesZ,
   gitPriority,
+  parseNameStatusEntries,
+  readMergeBaseOfRevision,
   readMergeBaseRef,
   resolveMergeBaseBranch,
   runGitWithNullRecordLimit,
@@ -18,6 +19,7 @@ import {
   parsePorcelainV2StatusZ,
   readRepoDefaultBranch,
   type GitCommandResult,
+  type PorcelainEntry,
   type RunGitOptions,
   isMissingHeadRevisionError,
   WORKSPACE_STATUS_GIT_TIMEOUT_MS,
@@ -127,15 +129,22 @@ type ResolvedTrackedDiffRange = {
 };
 
 type SquashMergeCheck = { merged: boolean | null; timedOut: boolean };
+type CachedMergeBaseStatus = {
+  status: NonNullable<WorkspaceStatus["mergeBase"]>;
+  numstatByPath: Map<string, NumstatEntry>;
+  pathsMissingAtBase: Set<string>;
+  hasPathsMissingAtHead: boolean;
+};
 type MergeBaseStatusComputation = {
-  status: WorkspaceStatus["mergeBase"];
+  entry: CachedMergeBaseStatus | null;
   retryable: boolean;
 };
 
 const MERGE_BASE_STATUS_CACHE_BYTES = 16 * 1024 * 1024;
-const mergeBaseStatusCache = new ByteBudgetCache<
-  NonNullable<WorkspaceStatus["mergeBase"]>
->(MERGE_BASE_STATUS_CACHE_BYTES);
+const SCOPED_BASE_NUMSTAT_MAX_PATHS = 32;
+const mergeBaseStatusCache = new ByteBudgetCache<CachedMergeBaseStatus>(
+  MERGE_BASE_STATUS_CACHE_BYTES,
+);
 const pendingMergeBaseStatuses = new Map<
   string,
   Promise<MergeBaseStatusComputation>
@@ -236,6 +245,82 @@ function untilAborted<T>(
       },
     );
   });
+}
+
+function withinTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number | undefined,
+  label: string,
+): Promise<T> {
+  if (timeoutMs === undefined) return promise;
+  const controller = new AbortController();
+  const timer = setTimeout(
+    () =>
+      controller.abort(
+        new WorkspaceError(
+          "git_command_timeout",
+          `${label} timed out after ${timeoutMs}ms`,
+        ),
+      ),
+    timeoutMs,
+  );
+  return untilAborted(promise, controller.signal).finally(() =>
+    clearTimeout(timer),
+  );
+}
+
+function pathsToRediffSinceBase(
+  committed: CachedMergeBaseStatus,
+  entries: readonly PorcelainEntry[],
+): string[] | null {
+  if (entries.length === 0) return [];
+  const tracked = entries.filter((entry) => entry.status !== "??");
+  if (
+    !committed.status.lineStatsComplete ||
+    tracked.length > SCOPED_BASE_NUMSTAT_MAX_PATHS
+  ) {
+    return null;
+  }
+  const canRediff = tracked.every(
+    (entry) =>
+      /^[ MT]{2}$/u.test(`${entry.indexStatus}${entry.worktreeStatus}`) &&
+      !(
+        committed.hasPathsMissingAtHead &&
+        committed.pathsMissingAtBase.has(entry.path)
+      ),
+  );
+  return canRediff ? tracked.map((entry) => entry.path) : null;
+}
+
+function sinceBaseTotals(args: {
+  committed: CachedMergeBaseStatus | null;
+  rediffedPaths: readonly string[];
+  rediffedEntries: readonly NumstatEntry[];
+  untrackedEntries: readonly NumstatEntry[];
+  untrackedFileCount: number;
+  lineStatsComplete: boolean;
+}): WorkspaceChangeTotals {
+  let insertions = args.committed?.status.insertions ?? 0;
+  let deletions = args.committed?.status.deletions ?? 0;
+  let fileCount = args.committed?.status.fileCount ?? 0;
+  for (const path of args.rediffedPaths) {
+    const stale = args.committed?.numstatByPath.get(path);
+    if (stale === undefined) continue;
+    insertions -= stale.insertions ?? 0;
+    deletions -= stale.deletions ?? 0;
+    fileCount -= 1;
+  }
+  const added = sumNumstatLines([
+    ...args.rediffedEntries,
+    ...args.untrackedEntries,
+  ]);
+  return {
+    insertions: insertions + added.insertions,
+    deletions: deletions + added.deletions,
+    lineStatsComplete: args.lineStatsComplete,
+    fileCount:
+      fileCount + args.rediffedEntries.length + args.untrackedFileCount,
+  };
 }
 
 function cachedRead<T>(
@@ -707,6 +792,38 @@ export class WorkspaceReads {
     );
   }
 
+  private mergeBaseBranchSha(
+    refs: string,
+    mergeBaseBranch: string,
+  ): Promise<string | null> {
+    return cachedRead(
+      this.commitReads,
+      [refs, mergeBaseBranch],
+      async () =>
+        (await resolveMergeBaseBranch(this.path, mergeBaseBranch)) ?? null,
+      REF_READ_LIMIT,
+    );
+  }
+
+  private resolveMergeBaseForHead(
+    refs: string,
+    headOid: string,
+    mergeBaseBranch: string,
+  ): Promise<string> {
+    return cachedRead(
+      this.mergeBaseReads,
+      [refs, headOid, mergeBaseBranch],
+      async () =>
+        readMergeBaseOfRevision(
+          this.path,
+          mergeBaseBranch,
+          (await this.mergeBaseBranchSha(refs, mergeBaseBranch)) ?? undefined,
+          headOid,
+        ),
+      REF_READ_LIMIT,
+    );
+  }
+
   private async resolveMergeBaseRef(
     freshness: GitReadFreshness,
     mergeBaseBranch: string,
@@ -717,11 +834,10 @@ export class WorkspaceReads {
     return headOid === null
       ? readMergeBaseRef(this.path, mergeBaseBranch, { signal })
       : untilAborted(
-          cachedRead(
-            this.mergeBaseReads,
-            [freshness.refs, headOid, mergeBaseBranch],
-            () => readMergeBaseRef(this.path, mergeBaseBranch, {}),
-            REF_READ_LIMIT,
+          this.resolveMergeBaseForHead(
+            freshness.refs,
+            headOid,
+            mergeBaseBranch,
           ),
           signal,
         );
@@ -1081,23 +1197,37 @@ export class WorkspaceReads {
     if (snapshot.parsed === null) {
       throw statusFailure(snapshot.result, this.path);
     }
-    const [diffOutput, defaultBranch, mergeBaseData] = await untilAborted(
+    const [diffOutput, defaultBranch, mergeBaseEntry] = await untilAborted(
       otherReads,
       signal,
     );
+    const mergeBaseData = mergeBaseEntry?.status ?? null;
+    const { entries, headOid, headBranch } = snapshot.parsed;
     const committedBaseRef = mergeBaseData?.hasCommittedUnmergedChanges
       ? mergeBaseData.baseRef
       : null;
+    const committed = committedBaseRef === null ? null : mergeBaseEntry;
+    const rediffedPaths =
+      committed === null ? null : pathsToRediffSinceBase(committed, entries);
     const sinceBaseNumstatRead =
-      committedBaseRef !== null && snapshot.parsed.entries.length > 0
-        ? this.runGit(["diff", "--numstat", "-z", committedBaseRef, "--"], {
-            cwd: this.path,
-            timeoutMs: WORKSPACE_STATUS_GIT_TIMEOUT_MS,
-            signal,
-          }).then((result) => parseNumstatEntriesZ(result.stdout))
+      committedBaseRef !== null && rediffedPaths?.length !== 0
+        ? this.runGit(
+            [
+              "diff",
+              "--numstat",
+              "-z",
+              committedBaseRef,
+              "--",
+              ...(rediffedPaths ?? []).map((path) => `:(top,literal)${path}`),
+            ],
+            {
+              cwd: this.path,
+              timeoutMs: WORKSPACE_STATUS_GIT_TIMEOUT_MS,
+              signal,
+            },
+          ).then((result) => parseNumstatEntriesZ(result.stdout))
         : null;
     sinceBaseNumstatRead?.catch(() => undefined);
-    const { entries, headOid, headBranch } = snapshot.parsed;
     const checkout: GitCheckoutRef =
       headBranch === null
         ? headOid === null
@@ -1175,23 +1305,18 @@ export class WorkspaceReads {
     };
     const sinceBaseNumstatEntries = await sinceBaseNumstatRead;
     const allChanges: WorkspaceChangeTotals =
-      sinceBaseNumstatEntries !== null
-        ? {
-            ...sumNumstatLines([
-              ...sinceBaseNumstatEntries,
-              ...untrackedNumstatEnrichment.entries,
-            ]),
-            lineStatsComplete: workingTreeLineStatsComplete,
-            fileCount: sinceBaseNumstatEntries.length + untrackedPaths.length,
-          }
-        : committedBaseRef !== null && mergeBaseData !== null
-          ? {
-              insertions: mergeBaseData.insertions,
-              deletions: mergeBaseData.deletions,
-              lineStatsComplete: mergeBaseData.lineStatsComplete,
-              fileCount: mergeBaseData.fileCount,
-            }
-          : workingTreeTotals;
+      committed === null
+        ? workingTreeTotals
+        : sinceBaseTotals({
+            committed: rediffedPaths === null ? null : committed,
+            rediffedPaths: rediffedPaths ?? [],
+            rediffedEntries: sinceBaseNumstatEntries ?? [],
+            untrackedEntries: untrackedNumstatEnrichment.entries,
+            untrackedFileCount: untrackedPaths.length,
+            lineStatsComplete:
+              workingTreeLineStatsComplete &&
+              (rediffedPaths === null || committed.status.lineStatsComplete),
+          });
 
     return {
       workingTree: {
@@ -1473,29 +1598,32 @@ export class WorkspaceReads {
     refs: string,
     headSha: string | null,
     timeoutMs?: number,
-  ): Promise<WorkspaceStatus["mergeBase"]> {
+  ): Promise<CachedMergeBaseStatus | null> {
     const baseSha =
       headSha === null
         ? null
-        : await cachedRead(
-            this.commitReads,
-            [refs, mergeBaseBranch],
-            async () =>
-              (await resolveMergeBaseBranch(this.path, mergeBaseBranch, {
-                timeoutMs,
-              })) ?? null,
-            REF_READ_LIMIT,
+        : await withinTimeout(
+            this.mergeBaseBranchSha(refs, mergeBaseBranch),
+            timeoutMs,
+            `resolving "${mergeBaseBranch}"`,
           );
     if (headSha === null || baseSha === null) {
-      return (
+      const entry = (
         await this.computeMergeBaseStatus(
           mergeBaseBranch,
           "HEAD",
           mergeBaseBranch,
           maxFiles,
+          undefined,
           timeoutMs,
         )
-      ).status;
+      ).entry;
+      return entry === null
+        ? null
+        : {
+            ...entry,
+            status: structuredClone(entry.status),
+          };
     }
     const key = JSON.stringify([
       this.path,
@@ -1505,25 +1633,39 @@ export class WorkspaceReads {
       maxFiles,
     ]);
     const cached = mergeBaseStatusCache.get(key);
-    if (cached) return structuredClone(cached);
+    if (cached) {
+      return {
+        ...cached,
+        status: structuredClone(cached.status),
+      };
+    }
     let pending = pendingMergeBaseStatuses.get(key);
     if (!pending) {
+      const resolveMergeBase = () =>
+        withinTimeout(
+          this.resolveMergeBaseForHead(refs, headSha, mergeBaseBranch),
+          timeoutMs,
+          `git merge-base ${mergeBaseBranch} ${headSha}`,
+        ).catch(() => undefined);
       const computation = this.computeMergeBaseStatus(
         baseSha,
         headSha,
         mergeBaseBranch,
         maxFiles,
+        resolveMergeBase,
         timeoutMs,
       );
       pending = computation;
       pendingMergeBaseStatuses.set(key, computation);
       computation
-        .then(({ status, retryable }) => {
-          if (status && !retryable) {
+        .then(({ entry, retryable }) => {
+          if (entry && !retryable) {
             mergeBaseStatusCache.set(
               key,
-              status,
-              JSON.stringify(status).length,
+              entry,
+              JSON.stringify(entry.status).length +
+                (entry.numstatByPath.size + entry.pathsMissingAtBase.size) *
+                  64,
             );
           }
         })
@@ -1534,7 +1676,13 @@ export class WorkspaceReads {
           }
         });
     }
-    return structuredClone((await pending).status);
+    const resolved = (await pending).entry;
+    return resolved === null
+      ? null
+      : {
+          ...resolved,
+          status: structuredClone(resolved.status),
+        };
   }
 
   private async computeMergeBaseStatus(
@@ -1542,16 +1690,19 @@ export class WorkspaceReads {
     headRevision: string,
     mergeBaseBranch: string,
     maxFiles: number | undefined,
+    resolveMergeBase?: () => Promise<string | undefined>,
     timeoutMs?: number,
   ): Promise<MergeBaseStatusComputation> {
     const [mergeBaseRef, history, nameStatus, numstat] = await Promise.all([
-      this.runGit(["merge-base", baseRevision, headRevision], {
-        cwd: this.path,
-        timeoutMs,
-        allowFailure: true,
-      }).then((result) =>
-        result.exitCode === 0 ? result.stdout.trim() : undefined,
-      ),
+      resolveMergeBase
+        ? resolveMergeBase()
+        : this.runGit(["merge-base", baseRevision, headRevision], {
+            cwd: this.path,
+            timeoutMs,
+            allowFailure: true,
+          }).then((result) =>
+            result.exitCode === 0 ? result.stdout.trim() : undefined,
+          ),
       this.runGit(
         [
           "log",
@@ -1586,19 +1737,24 @@ export class WorkspaceReads {
       if (isMissingHeadRevisionError(history.stderr)) {
         return {
           retryable: false,
-          status: {
-            mergeBaseBranch,
-            baseRef: null,
-            aheadCount: 0,
-            behindCount: 0,
-            squashMergeCheckComplete: true,
-            hasCommittedUnmergedChanges: false,
-            commits: [],
-            fileCount: 0,
-            files: [],
-            insertions: 0,
-            deletions: 0,
-            lineStatsComplete: true,
+          entry: {
+            status: {
+              mergeBaseBranch,
+              baseRef: null,
+              aheadCount: 0,
+              behindCount: 0,
+              squashMergeCheckComplete: true,
+              hasCommittedUnmergedChanges: false,
+              commits: [],
+              fileCount: 0,
+              files: [],
+              insertions: 0,
+              deletions: 0,
+              lineStatsComplete: true,
+            },
+            numstatByPath: new Map(),
+            pathsMissingAtBase: new Set(),
+            hasPathsMissingAtHead: false,
           },
         };
       }
@@ -1655,18 +1811,27 @@ export class WorkspaceReads {
     const numstatByPath = new Map(
       numstatEntries.map((entry) => [entry.path, entry] as const),
     );
-    let effectiveFiles: WorkspaceFileStatus[] =
-      nameStatus.exitCode === 0
-        ? parseNameStatusEntries(nameStatus.stdout).map((entry) => {
-            const numstat = numstatByPath.get(entry.path);
-            return {
-              path: entry.path,
-              status: mapNameStatusLetter(entry.status),
-              insertions: numstat?.insertions ?? null,
-              deletions: numstat?.deletions ?? null,
-            };
-          })
-        : [];
+    const nameStatusEntries =
+      nameStatus.exitCode === 0 ? parseNameStatusEntries(nameStatus.stdout) : [];
+    const pathsMissingAtBase = new Set(
+      nameStatusEntries
+        .filter((entry) => /^[ACR]/u.test(entry.status))
+        .map((entry) => entry.path),
+    );
+    let hasPathsMissingAtHead = nameStatusEntries.some((entry) =>
+      /^[DR]/u.test(entry.status),
+    );
+    let effectiveFiles: WorkspaceFileStatus[] = nameStatusEntries.map(
+      (entry) => {
+        const numstatEntry = numstatByPath.get(entry.path);
+        return {
+          path: entry.path,
+          status: mapNameStatusLetter(entry.status),
+          insertions: numstatEntry?.insertions ?? null,
+          deletions: numstatEntry?.deletions ?? null,
+        };
+      },
+    );
     let { insertions: effectiveInsertions, deletions: effectiveDeletions } =
       sumNumstatLines(numstatEntries);
     let effectiveLineStatsComplete = numstat.exitCode === 0;
@@ -1693,26 +1858,34 @@ export class WorkspaceReads {
       effectiveInsertions = 0;
       effectiveDeletions = 0;
       effectiveLineStatsComplete = true;
+      numstatByPath.clear();
+      pathsMissingAtBase.clear();
+      hasPathsMissingAtHead = false;
     }
 
     return {
       retryable,
-      status: {
-        mergeBaseBranch,
-        baseRef: mergeBaseRef ?? null,
-        aheadCount: normalizedAheadCount,
-        behindCount: normalizedBehindCount,
-        squashMergeCheckComplete,
-        hasCommittedUnmergedChanges: normalizedAheadCount > 0,
-        commits: effectiveCommits,
-        fileCount: effectiveFiles.length,
-        files:
-          maxFiles === undefined
-            ? effectiveFiles
-            : effectiveFiles.slice(0, maxFiles),
-        insertions: effectiveInsertions,
-        deletions: effectiveDeletions,
-        lineStatsComplete: effectiveLineStatsComplete,
+      entry: {
+        status: {
+          mergeBaseBranch,
+          baseRef: mergeBaseRef ?? null,
+          aheadCount: normalizedAheadCount,
+          behindCount: normalizedBehindCount,
+          squashMergeCheckComplete,
+          hasCommittedUnmergedChanges: normalizedAheadCount > 0,
+          commits: effectiveCommits,
+          fileCount: effectiveFiles.length,
+          files:
+            maxFiles === undefined
+              ? effectiveFiles
+              : effectiveFiles.slice(0, maxFiles),
+          insertions: effectiveInsertions,
+          deletions: effectiveDeletions,
+          lineStatsComplete: effectiveLineStatsComplete,
+        },
+        numstatByPath,
+        pathsMissingAtBase,
+        hasPathsMissingAtHead,
       },
     };
   }
