@@ -1,30 +1,44 @@
-// While Do Code's backend is away (a call did not reach it, or a thread at work went quiet), the
-// page's reads wait to hear from it, for a while; a read that waits is given up, and never sent,
-// when what made it lets go or the person leaves the thread it is about. What the person does
-// (a send, a stop) is sent at once (index.ts, `WAITS_WHILE_AWAY`).
+// While Do Code's backend is away (the platform said it stopped, or the frame's link to the
+// platform is down), the page's reads wait until it is back; a read that waits is given up, and
+// never sent, when what made it lets go or the person leaves the thread it is about. What the
+// person does (a send, a stop) is sent at once (index.ts, `WAITS_WHILE_AWAY`). A call that did not
+// reach the backend is not taken for away: only the platform's word says when it is back.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GivenUp, Unreached } from "../../src/page/calls.ts";
 import { createPage } from "../../src/page/index.ts";
 import { THREAD } from "./harness.ts";
 import { pageHost } from "./page-host.ts";
 
-/** A page whose backend was just found away: a call of its own did not reach it. */
+/** A page whose backend the platform just said stopped. */
 const awayPage = async () => {
   const backend = pageHost();
   const page = createPage(backend.host);
-  backend.away(true);
-  await expect(page.call("threads.list", {})).rejects.toBeInstanceOf(Unreached);
-  backend.away(false);
   const viewer = (await page.session.viewer())!;
+  backend.backend("stopped");
   return { backend, page, viewer };
 };
 
 afterEach(() => void vi.useRealTimers());
 
 describe("the page while its backend is away", () => {
+  it("drops its connection when the platform says the backend stopped, and is told when it runs again", async () => {
+    const backend = pageHost();
+    const page = createPage(backend.host);
+    await page.session.viewer();
+    let dropped = 0;
+    let back = 0;
+    page.onDropped(() => void dropped++);
+    page.onBack(() => void back++);
+    backend.backend("stopped");
+    expect([dropped, back]).toEqual([1, 0]);
+    backend.backend("running");
+    expect([dropped, back]).toEqual([1, 1]);
+  });
+
   it("sends what the person does at once, with its request id", async () => {
     vi.useFakeTimers();
     const { backend, page } = await awayPage();
+    backend.away(false);
     const sending = page.call("threads.send", { threadId: THREAD, requestId: "req_1" });
     await vi.advanceTimersByTimeAsync(0);
     expect(backend.sentOf("threads.send").map((call) => call.input["requestId"])).toEqual([
@@ -33,18 +47,28 @@ describe("the page while its backend is away", () => {
     await sending;
   });
 
-  it("holds a read until the backend is heard from", async () => {
+  it("holds a read until the platform says the backend runs again, however long that is", async () => {
     vi.useFakeTimers();
     const { backend, page } = await awayPage();
-    await page.followMember({ event() {}, closed() {} });
     const before = backend.sentOf("threads.list").length;
     const reading = page.call("threads.list", {});
-    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(backend.sentOf("threads.list")).toHaveLength(before);
-    backend.topic("member", "user_1")?.event({ type: "thread.deleted", threadId: "thr_9" });
+    backend.backend("running");
     await vi.advanceTimersByTimeAsync(0);
     expect(backend.sentOf("threads.list")).toHaveLength(before + 1);
     await reading;
+  });
+
+  it("does not take a call that did not reach the backend for away: the next read is sent", async () => {
+    const backend = pageHost();
+    const page = createPage(backend.host);
+    await page.session.viewer();
+    backend.away(true);
+    await expect(page.call("threads.list", {})).rejects.toBeInstanceOf(Unreached);
+    backend.away(false);
+    await page.call("threads.list", {});
+    expect(backend.sentOf("threads.list")).toHaveLength(2);
   });
 
   it("holds a read while the link to the platform is down, and sends it once it is open again", async () => {
@@ -63,24 +87,15 @@ describe("the page while its backend is away", () => {
     await reading;
   });
 
-  it("takes hold only once the link to the platform is open again: until then it is down", async () => {
-    vi.useFakeTimers();
-    const backend = pageHost();
-    const page = createPage(backend.host);
-    await page.session.viewer();
+  it("refuses a try of its connection at once while away, and takes hold once it is back", async () => {
+    const { backend, page } = await awayPage();
+    await expect(page.hold()).rejects.toBeInstanceOf(Unreached);
     backend.link("reconnecting");
-    // A try within the connection's time for one: refused, so the page says it is reconnecting.
-    const first = page.hold();
-    const refused = expect(first).rejects.toBeInstanceOf(Unreached);
-    await vi.advanceTimersByTimeAsync(12_000);
-    await refused;
-    // Another try, while it is still down, takes hold the moment it is open again.
-    let held: (() => void) | undefined;
-    void page.hold().then((release) => void (held = release));
-    await vi.advanceTimersByTimeAsync(3_000);
-    expect(held).toBeUndefined();
+    backend.backend("running");
+    // Running, but the link is still down: still away.
+    await expect(page.hold()).rejects.toBeInstanceOf(Unreached);
     backend.link("live");
-    await vi.advanceTimersByTimeAsync(0);
+    const held = await page.hold();
     expect(held).toBeTypeOf("function");
     held?.();
   });
@@ -94,6 +109,7 @@ describe("the page while its backend is away", () => {
     await vi.advanceTimersByTimeAsync(1_000);
     abort.abort();
     await refused;
+    backend.backend("running");
     await vi.advanceTimersByTimeAsync(30_000);
     expect(backend.sentOf("threads.get")).toHaveLength(0);
   });
@@ -106,15 +122,14 @@ describe("the page while its backend is away", () => {
     const leave = views.follow(THREAD, (thread) => void (status = thread.status));
     await expect.poll(() => status).toBe("live");
     vi.useFakeTimers();
-    backend.away(true);
-    await expect(page.call("threads.list", {})).rejects.toBeInstanceOf(Unreached);
-    backend.away(false);
+    backend.backend("stopped");
     const viewer = (await page.session.viewer())!;
     const reading = viewer.call("threads.history", { threadId: THREAD });
     const refused = expect(reading).rejects.toBeInstanceOf(GivenUp);
     await vi.advanceTimersByTimeAsync(1_000);
     leave();
     await refused;
+    backend.backend("running");
     await vi.advanceTimersByTimeAsync(30_000);
     expect(backend.sentOf("threads.history")).toHaveLength(0);
   });

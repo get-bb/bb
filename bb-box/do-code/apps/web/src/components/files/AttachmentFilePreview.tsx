@@ -11,6 +11,7 @@ import { Check, Code2, Copy, Eye, Table2 } from "~/lib/iconNodes";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
 import { useAssetUrlRefresh } from "~/assets/assetUrls";
+import { inFrame, saveByLink } from "~/frame";
 import ChatMarkdown from "~/components/ChatMarkdown";
 import { MorphIcon } from "~/components/MorphIcon";
 import { toastManager } from "~/toasts";
@@ -169,6 +170,12 @@ export function AttachmentFilePreview(props: {
       if (!file) {
         const target = await prepareDownload();
         if (!target) throw new Error("Reconnect to the environment and try again.");
+        // do-code: in bb box's frame, the link is answered as a download and saved by it, as
+        // the message's own Download is.
+        if (inFrame()) {
+          saveByLink(target);
+          return;
+        }
         const response = await fetch(target);
         if (!response.ok) throw new Error("The file could not be loaded. Try again.");
         file = await response.blob();

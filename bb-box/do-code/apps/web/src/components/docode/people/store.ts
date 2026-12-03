@@ -15,7 +15,7 @@ import { frame, inFrame } from "../../../frame";
 import { callDoor } from "../../../lib/doCodeCalls";
 import { CallError } from "@do-code/client/page";
 
-/** Someone here, as `users.list` says them. */
+/** Someone in the workspace, as the platform says them (`members()`). */
 export type PeopleMember = { id: string; name: string; email: string };
 export type PeopleViewer = {
   role: "owner" | "collaborator" | "watcher" | null;
@@ -203,20 +203,38 @@ function follow() {
   return listed;
 }
 
+/**
+ * Everyone in the workspace now, from the platform (`members()`), which tells a page of no
+ * change: read at start, and again where the list is shown (`refreshMembers`). Outside the frame
+ * (a component's own test) nobody else is here.
+ */
+async function readMembers(): Promise<PeopleMember[]> {
+  if (!inFrame()) return [];
+  return (await frame().members()).map(({ id, name, email }) => ({ id, name, email }));
+}
+
+/** Read who is in the workspace again, for a list about to be shown (Share's). */
+export async function refreshMembers(): Promise<void> {
+  if (!state.ready) return;
+  try {
+    set({ members: await readMembers() });
+  } catch (error) {
+    // Kept as read before; the platform's refusal is the page's own to say where it calls.
+    console.warn("Could not read the workspace's members", error);
+  }
+}
+
 let started: Promise<void> | undefined;
 /** Read who this is and who is here, once, and follow the threads. */
 export function startPeople(): Promise<void> {
   return (started ??= (async () => {
     try {
       // Who this is, the platform said as it opened the frame.
-      const [me, listed] = await Promise.all([
-        thisPage().signedIn(),
-        api<{ people?: PeopleMember[] }>("/api/v1/users"),
-      ]);
+      const [me, members] = await Promise.all([thisPage().signedIn(), readMembers()]);
       const user = me === undefined ? null : { id: me.id, name: me.name };
       const owner = inFrame() && frame().me.role === "owner";
       await follow();
-      set({ ready: true, me: user, owner, members: listed.people ?? [] });
+      set({ ready: true, me: user, owner, members });
     } catch {
       // Signed out, or the server is away: the app's own boot says so. Tried again on the next call.
       started = undefined;

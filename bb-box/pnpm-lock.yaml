@@ -150,6 +150,9 @@ importers:
       '@do-code/server':
         specifier: workspace:*
         version: link:../../do-code/packages/server
+      '@do-code/shared':
+        specifier: workspace:*
+        version: link:../../do-code/packages/shared
     devDependencies:
       '@earendil-works/pi-ai':
         specifier: catalog:backend

@@ -89,6 +89,8 @@ function connect(server: PageServer) {
     for (const listener of [...stateListeners]) listener();
   });
   thisPage().onDropped(() => made.lost());
+  // The platform runs the backend again: try at once, not at the end of the wait.
+  thisPage().onBack(() => made.retryNow());
   window.addEventListener("online", () => made.networkChanged("online"));
   window.addEventListener("offline", () => made.networkChanged("offline"));
   // Coming back to the page, or a new network path, tries again at once.

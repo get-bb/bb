@@ -12,7 +12,7 @@
 // given to any document of the app's frame.
 // `pnpm --filter @do-code/web test:frame` (it builds the app first); screenshots with
 // BB_BOX_WEB_SHOTS=1 (Chromium) to /tmp/bbn-join-*.png.
-import { rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type {
   Browser,
@@ -74,6 +74,46 @@ const appFrame = (one: Someone): Frame => {
   if (found === undefined) throw new Error("The app's frame is not there.");
   return found;
 };
+/**
+ * The contrast of the element showing `text` against the first background behind it with a
+ * color (WCAG's ratio, 1 to 21).
+ */
+const contrastOf = (one: Someone, text: string) =>
+  appFrame(one).evaluate((text) => {
+    const shown = [...document.querySelectorAll<HTMLElement>("body *")].find(
+      (element) => element.childElementCount === 0 && element.textContent?.trim() === text,
+    );
+    if (shown === undefined) return 0;
+    const channels = (color: string) => {
+      const canvas = document.createElement("canvas").getContext("2d")!;
+      canvas.fillStyle = color;
+      canvas.fillRect(0, 0, 1, 1);
+      return [...canvas.getImageData(0, 0, 1, 1).data];
+    };
+    let behind: Element | null = shown;
+    let background = [255, 255, 255, 255];
+    while (behind !== null) {
+      const color = channels(getComputedStyle(behind).backgroundColor);
+      if (color[3]! > 0) {
+        background = color;
+        break;
+      }
+      behind = behind.parentElement;
+    }
+    const style = getComputedStyle(shown);
+    const [r, g, b, a] = channels(style.color);
+    const alpha = (a! / 255) * Number(style.opacity);
+    const mixed = [r!, g!, b!].map((c, i) => c * alpha + background[i]! * (1 - alpha));
+    const luminance = (rgb: number[]) => {
+      const [lr, lg, lb] = rgb.map((c) => {
+        const v = c / 255;
+        return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * lr! + 0.7152 * lg! + 0.0722 * lb!;
+    };
+    const [hi, lo] = [luminance(mixed), luminance(background)].sort((x, y) => y - x);
+    return (hi! + 0.05) / (lo! + 0.05);
+  }, text);
 /** A thread's id, from its address. */
 const idOf = (address: string) => new URL(address).pathname.split("/").at(-1)!;
 /** How many times the page shows this text, in what a person can read. */
@@ -121,6 +161,32 @@ const pictureShown = async (one: Someone) =>
   (await picturesShown(one)).some((src) =>
     new URL(src).pathname.startsWith("/open/do-code/pages/image/"),
   );
+/** Attach files to the open composer, as the person picking them would. */
+const attach = (one: Someone, files: { name: string; mimeType: string; buffer: Buffer }[]) =>
+  app(one).locator("input[type=file]").first().setInputFiles(files);
+/**
+ * From now on, every upload's progress the page shows ("37%"), in the order shown, kept in the
+ * frame (read with `progressSeen`): a MutationObserver sees each one drawn, however briefly.
+ */
+const watchProgress = (one: Someone) =>
+  appFrame(one).evaluate(() => {
+    const seen: string[] = [];
+    (globalThis as { __progressSeen?: string[] }).__progressSeen = seen;
+    const look = () => {
+      for (const element of document.querySelectorAll("span")) {
+        const text = element.textContent?.trim() ?? "";
+        if (/^\d{1,3}%$/.test(text) && element.childElementCount === 0 && seen.at(-1) !== text)
+          seen.push(text);
+      }
+    };
+    new MutationObserver(look).observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+  });
+const progressSeen = (one: Someone) =>
+  appFrame(one).evaluate(() => (globalThis as { __progressSeen?: string[] }).__progressSeen ?? []);
 /** An item of the menu the web app draws for itself (contextMenuFallback.ts), by its words. */
 const menuItem = (one: Someone, label: string) =>
   app(one)
@@ -480,13 +546,12 @@ for (const engine of engines) {
       await ada.page.keyboard.press("Escape");
       await expect.poll(() => items.count()).toBe(0);
       for (const menu of [fromHeader, fromRow]) expect(menu).toEqual(OFFERED);
-      // Files cannot be attached here yet: the place an upload is posted to answers no page of
-      // another origin before the platform's round 3 (served.ts). No button for it.
+      // Files are attached here: uploads are served, and their place answers the page.
       expect(
         await app(ada)
           .getByRole("button", { name: /^Attach/ })
           .count(),
-      ).toBe(0);
+      ).toBe(1);
     });
 
     test("Tab from the shell's rail goes into Do Code at its start, and stays where it lands", async () => {
@@ -521,38 +586,70 @@ for (const engine of engines) {
       await busy(ada);
       await busy(bea);
       const pid = backendPid(platform);
-      // Stopped where it stands first, so that it is away long enough to be seen away (the
-      // platform starts a killed backend again in about a second), then killed.
-      process.kill(pid, "SIGSTOP");
+      // Killed: the platform tells both frames it stopped, and starts it again in half a
+      // second. The new one is held (stopped where it stands) before it answers the platform's
+      // health check, so the platform does not route to it, and the pages are told nothing more:
+      // away long enough to be seen away. The page's own grace before it says so is two seconds
+      // (`ENVIRONMENT_RECONNECT_WARNING_GRACE_MS`).
+      const said = platform.output().length;
+      process.kill(pid, "SIGKILL");
+      const killedAt = Date.now();
+      let next = 0;
       try {
-        await app(ada).getByText("Do Code is reconnecting").waitFor({ timeout: 20_000 });
-        await app(bea).getByText("Do Code is reconnecting").waitFor({ timeout: 20_000 });
+        // Its supervisor is gone too once the platform says so: only then is the next process
+        // the new backend's.
+        await expect
+          .poll(() => platform.output().slice(said).includes("starting it again"), {
+            timeout: 10_000,
+            interval: 10,
+          })
+          .toBe(true);
+        await expect
+          .poll(
+            () => {
+              try {
+                next = backendPid(platform);
+              } catch {
+                next = 0;
+              }
+              return next !== 0 && next !== pid;
+            },
+            { timeout: 10_000, interval: 10 },
+          )
+          .toBe(true);
+        process.kill(next, "SIGSTOP");
+        console.log(
+          `[join] ${engine}: held ${next} ${Date.now() - killedAt} ms after the kill; the platform said: ${platform
+            .output()
+            .slice(said)
+            .split("\n")
+            .filter((line) => line.includes("[do-code]"))
+            .join(" | ")}`,
+        );
+        for (const one of [ada, bea])
+          await app(one).getByText("Do Code is reconnecting").waitFor({ timeout: 10_000 });
+        console.log(`[join] ${engine}: said away ${Date.now() - killedAt} ms after the kill`);
         // The platform is there: the shell's own words over the frame ("Opening", "Cannot reach
         // the workspace") are not shown with the app's.
         for (const one of [ada, bea])
           expect(await one.page.locator(".frame-state").count()).toBe(0);
-        await shot(ada, "6-reconnecting");
+        await shot(ada, "/tmp/bbx-r3-1-away.png");
       } finally {
-        process.kill(pid, "SIGKILL");
         stall.off();
+        if (next !== 0 && next !== pid) process.kill(next, "SIGCONT");
       }
-      await expect
-        .poll(
-          () => {
-            try {
-              return backendPid(platform) !== pid;
-            } catch {
-              return false;
-            }
-          },
-          { timeout: 30_000 },
-        )
-        .toBe(true);
+      // Let go: it answers its health check, the platform says it runs again, and both pages
+      // clear at once (not at the end of a wait of their own).
+      const backAt = Date.now();
+      for (const one of [ada, bea])
+        await app(one)
+          .getByText("Do Code is reconnecting")
+          .waitFor({ state: "detached", timeout: 30_000 });
+      console.log(`[join] ${engine}: cleared ${Date.now() - backAt} ms after it was let go`);
       // The reply, finished, once on each page, and once in what the backend has.
       await showsTimes(ada, `The end.\n\n${TRAILER}`, 1, 60_000);
       await showsTimes(bea, `The end.\n\n${TRAILER}`, 1, 30_000);
-      await app(ada).getByText("Do Code is reconnecting").waitFor({ state: "detached" });
-      await app(bea).getByText("Do Code is reconnecting").waitFor({ state: "detached" });
+      await shot(ada, "/tmp/bbx-r3-2-back.png");
       await idle(ada);
       const read = await asAda("threads.state", {
         threadId: new URL(threadAddress).pathname.split("/").at(-1),
@@ -760,8 +857,11 @@ for (const engine of engines) {
         await app(ada).getByRole("button", { name: "Share" }).click();
         await app(ada).locator(`[data-people-visibility='${which}']`).click();
         await expect
-          .poll(() =>
-            app(ada).locator(`[data-people-visibility='${which}']`).getAttribute("aria-pressed"),
+          .poll(
+            () =>
+              app(ada).locator(`[data-people-visibility='${which}']`).getAttribute("aria-pressed"),
+            // The change, then the thread read again.
+            { timeout: 10_000 },
           )
           .toBe("true");
         await ada.page.keyboard.press("Escape");
@@ -962,76 +1062,189 @@ for (const engine of engines) {
       await quiet(ada);
     });
 
-    /**
-     * A picture and a file sent to a thread of Ada's by her own client, as Attach would once it
-     * is drawn here (served.ts): the file posted to its upload's place, the picture in the
-     * message.
-     */
-    const sendAttached = async (
-      address: string,
-      text: string,
-      file?: { name: string; mimeType: string; bytes: Buffer },
-    ) => {
-      const files = [];
-      if (file !== undefined) {
-        const placed = await asAda("uploads.place", {
-          size: file.bytes.length,
-          contentType: file.mimeType,
-        });
-        expect(placed.status).toBe(200);
-        const { id, url } = placed.body as { id: string; url: string };
-        expect(
-          (await fetch(url, { method: "POST", body: new Uint8Array(file.bytes) })).status,
-        ).toBe(204);
-        files.push({ id, name: file.name, mimeType: file.mimeType, size: file.bytes.length });
-      }
-      const sent = await asAda("threads.send", {
-        threadId: idOf(address),
-        text,
-        requestId: `r-attached-${engine}-${idOf(address)}`,
-        images: [{ mimeType: "image/png", data: PIXEL.toString("base64") }],
-        files,
-      });
-      expect(sent.status).toBe(200);
+    /** Whether a file is still on its way: its chip shows how far it got ("37%"). */
+    const uploading = (one: Someone) =>
+      appFrame(one).evaluate(() =>
+        [...document.querySelectorAll("span")].some(
+          (element) =>
+            element.childElementCount === 0 && /^\d{1,3}%$/.test(element.textContent?.trim() ?? ""),
+        ),
+      );
+    /** A file saved by `press`: its name and its bytes, as the browser downloaded them. */
+    const saving = async (one: Someone, press: () => Promise<void>) => {
+      const downloaded = one.page.waitForEvent("download", { timeout: 30_000 });
+      await press();
+      const download = await downloaded;
+      const path = await download.path();
+      return { name: download.suggestedFilename(), bytes: readFileSync(path) };
     };
 
-    test("Ada's message with a picture and a file: both see the picture, and Bea saves the file", async () => {
+    test("Ada attaches a picture and a small file and sends them: both see the picture; Bea saves the file, reads its preview and copies the picture", async () => {
       await quiet(ada);
       await ada.page.goto(`${platform.url}/a/do-code/`);
       await app(ada).getByText("What should we work on?").waitFor({ timeout: 30_000 });
-      await composer(ada).fill("A picture and notes follow.");
+      await composer(ada).fill("Here are the picture and the notes.");
+      const posted = ada.requests.posts("/open/do-code/uploads/");
+      await attach(ada, [
+        { name: "dot.png", mimeType: "image/png", buffer: PIXEL },
+        { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("Things to do\n") },
+      ]);
+      // Posted to the places the backend gave, as Do Code posts them (XHR, with their type), and
+      // arrived: nothing is on its way any more.
+      await app(ada).getByText("notes.txt").first().waitFor({ timeout: 30_000 });
+      await expect.poll(() => uploading(ada), { timeout: 30_000 }).toBe(false);
+      expect(ada.requests.posts("/open/do-code/uploads/") - posted).toBe(2);
+      await shot(ada, "/tmp/bbx-s3-1-attach.png");
       await composer(ada).press("Enter");
       await expect
         .poll(() => new URL(ada.page.url()).pathname, { timeout: 30_000 })
         .toMatch(/^\/a\/do-code\/[0-9a-f-]{36}$/);
       pictureAddress = ada.page.url();
       await idle(ada);
-      await sendAttached(pictureAddress, "Here are the picture and the notes.", {
-        name: "notes.txt",
-        mimeType: "text/plain",
-        bytes: Buffer.from("Things to do\n"),
-      });
       await quiet(bea);
       await bea.page.goto(pictureAddress);
-      // Ada's page, open on the thread, is given the message live; Bea's reads it.
       for (const one of [ada, bea]) {
         await expect.poll(() => pictureShown(one), { timeout: 30_000 }).toBe(true);
       }
-      await idle(ada);
       await shot(bea, "/tmp/bbx-s3-2-picture-sent.png");
       // Bea saves the file from the message: its link answers it as a download.
-      const saved = bea.context.waitForEvent("response", {
-        predicate: (response) =>
-          new URL(response.url()).pathname.startsWith("/open/do-code/pages/file/"),
+      const fromMessage = await saving(bea, () =>
+        app(bea).getByRole("button", { name: "Download notes.txt" }).click(),
+      );
+      expect([fromMessage.name, fromMessage.bytes.toString()]).toEqual([
+        "notes.txt",
+        "Things to do\n",
+      ]);
+      // Its preview reads the file by its link and draws its text; saved from there, by its bytes.
+      await app(bea).getByRole("button", { name: "Preview notes.txt" }).click();
+      await app(bea).getByText("Things to do").first().waitFor({ timeout: 30_000 });
+      await shot(bea, "/tmp/bbx-r3-4-text-preview.png");
+      const fromPreview = await saving(bea, () =>
+        app(bea).getByRole("button", { name: "Save file" }).click(),
+      );
+      expect([fromPreview.name, fromPreview.bytes.toString()]).toEqual([
+        "notes.txt",
+        "Things to do\n",
+      ]);
+      await bea.page.keyboard.press("Escape");
+      // The picture, opened larger and copied from its menu: read by its link and put on the
+      // clipboard. A person's Chromium lets a page it shows write there after a click; a test's
+      // asks for the grant (Firefox and WebKit give it for the click).
+      if (engine === "chromium")
+        await bea.context.grantPermissions(["clipboard-read", "clipboard-write"], {
+          origin: platform.url,
+        });
+      await app(bea).locator("button[aria-label^='Preview '] img").first().click();
+      const larger = app(bea).locator("[aria-label='Expanded image preview'] img").first();
+      await larger.waitFor({ timeout: 30_000 });
+      await larger.click({ button: "right" });
+      await menuItem(bea, "Copy image").click();
+      const told = app(bea)
+        .getByText(/^(Image copied|Could not .*)$/)
+        .first();
+      await told.waitFor({ timeout: 30_000 });
+      const words = `${await told.textContent()}: ${await app(bea)
+        .locator("[data-slot=toast-description]")
+        .allTextContents()}`;
+      console.log(`[join] ${engine}: copy image: ${words}`);
+      expect(words).toMatch(/^Image copied/);
+      if (engine === "chromium") {
+        // What the clipboard holds: a picture.
+        const types = await bea.page.evaluate(async () =>
+          (await navigator.clipboard.read()).flatMap((item) => [...item.types]),
+        );
+        expect(types).toContain("image/png");
+      }
+      await bea.page.keyboard.press("Escape");
+      for (const tab of bea.context.pages()) if (tab !== bea.page) await tab.close();
+      await composer(bea).waitFor();
+    });
+
+    test("a 5 MB file shows its upload moving, is sent, and Bea saves it whole", async () => {
+      await quiet(ada);
+      await ada.page.goto(pictureAddress);
+      await composer(ada).waitFor({ timeout: 30_000 });
+      await watchProgress(ada);
+      const five = Buffer.alloc(5 * 1024 * 1024, "five megabytes ");
+      await composer(ada).fill("A large file.");
+      // On this machine the bytes arrive at once. In Chromium they are sent at 2 MB a second
+      // (its DevTools protocol, on the app's frame), so the upload is seen as it goes.
+      const slowed =
+        engine === "chromium"
+          ? await ada.context.newCDPSession(ada.page.frame({ url: /\/a\/do-code\// }) ?? ada.page)
+          : undefined;
+      await slowed?.send("Network.enable");
+      await slowed?.send("Network.emulateNetworkConditions", {
+        offline: false,
+        latency: 0,
+        downloadThroughput: -1,
+        uploadThroughput: 2 * 1024 * 1024,
+      });
+      await attach(ada, [{ name: "large.log", mimeType: "text/plain", buffer: five }]);
+      // Part of the way (where it is slowed): the moment of the shot.
+      const partWay = async () =>
+        (await progressSeen(ada)).some((step) => step !== "0%" && step !== "100%");
+      if (slowed !== undefined) {
+        await expect.poll(partWay, { timeout: 30_000, interval: 50 }).toBe(true);
+        await shot(ada, "/tmp/bbx-r3-3-upload-progress.png");
+      }
+      await expect.poll(() => uploading(ada), { timeout: 60_000 }).toBe(false);
+      await slowed?.detach();
+      // Moving: at least one step between none and all of it was drawn.
+      const seen = await progressSeen(ada);
+      console.log(`[join] ${engine}: progress drawn ${seen.join(" ")}`);
+      if (slowed !== undefined) {
+        expect(seen.filter((step) => step !== "0%" && step !== "100%").length).toBeGreaterThan(2);
+      }
+      await composer(ada).press("Enter");
+      await idle(ada);
+      await quiet(bea);
+      await bea.page.goto(pictureAddress);
+      await app(bea)
+        .getByRole("button", { name: "Download large.log" })
+        .waitFor({ timeout: 30_000 });
+      const saved = await saving(bea, () =>
+        app(bea).getByRole("button", { name: "Download large.log" }).click(),
+      );
+      expect(saved.name).toBe("large.log");
+      expect(saved.bytes.equals(five)).toBe(true);
+      await composer(bea).waitFor();
+    });
+
+    test("a file over 25 MB is refused before anything is posted, and one the backend refuses in its words", async () => {
+      await quiet(ada);
+      await ada.page.goto(pictureAddress);
+      await composer(ada).waitFor({ timeout: 30_000 });
+      const posted = () => ada.requests.posts("/open/do-code/uploads/");
+      const before = posted();
+      // Over a message's most: the page knows the limit and says so, asking nothing.
+      await attach(ada, [
+        {
+          name: "huge.bin",
+          mimeType: "application/octet-stream",
+          buffer: Buffer.alloc(25 * 1024 * 1024 + 1),
+        },
+      ]);
+      await app(ada).getByText("'huge.bin' exceeds the 25 MB attachment limit.").first().waitFor({
         timeout: 30_000,
       });
-      await app(bea).getByRole("button", { name: "Download notes.txt" }).click();
-      const answer = await saved;
-      expect(answer.status()).toBe(200);
-      expect((await answer.allHeaders())["content-disposition"]).toMatch(/^attachment/);
-      for (const tab of bea.context.pages()) if (tab !== bea.page) await tab.close();
-      // The page is still Do Code's, on the thread.
-      await composer(bea).waitFor();
+      await shot(ada, "/tmp/bbx-s3-3-too-large.png");
+      // A type the backend does not take (as a browser may say one): refused at its place, in the
+      // backend's words, before anything is posted.
+      const refused = await asAda("uploads.place", { size: 4, contentType: "not a type" });
+      expect([refused.status, refused.body.error.name]).toEqual([422, "Invalid"]);
+      await attach(ada, [
+        { name: "odd.dat", mimeType: "not a type", buffer: Buffer.from("odd\n") },
+      ]);
+      await app(ada).getByText(refused.body.error.message, { exact: true }).first().waitFor({
+        timeout: 30_000,
+      });
+      await app(ada).getByText("Could not attach odd.dat").first().waitFor();
+      // The words can be read: their color against the toast's, as WCAG reckons contrast.
+      expect(await contrastOf(ada, refused.body.error.message)).toBeGreaterThanOrEqual(4.5);
+      expect(posted()).toBe(before);
+      await composer(ada).fill("");
+      await showsTimes(ada, "upload failed", 0);
     });
 
     test("an agent's visual in the timeline and a panel beside the thread: both see them, and Bea's close closes it for Ada", async () => {
@@ -1048,6 +1261,18 @@ for (const engine of engines) {
           .frameLocator("iframe[src*='/open/do-code/pages/visual/']")
           .getByText("hello visual")
           .waitFor({ timeout: 30_000 });
+      }
+      // Fitted to its page: the page posts its height to the frame that shows it (Do Code's few
+      // lines served in it), not left at the 480 pixels given where none is known.
+      for (const one of [ada, bea]) {
+        await expect
+          .poll(
+            async () =>
+              (await app(one).locator("iframe[src*='/open/do-code/pages/visual/']").boundingBox())
+                ?.height ?? 0,
+            { timeout: 30_000 },
+          )
+          .toBeLessThan(200);
       }
       // The reply finished (the run may not have begun when Ada's send came back), and the
       // visual in view.
@@ -1080,24 +1305,33 @@ for (const engine of engines) {
       });
     });
 
-    test("Bea, taken out of Ada's private thread, no longer sees its picture after a reload", async () => {
+    test("Bea, taken out of Ada's private thread, no longer sees its picture after a reload; Cy, who joined just now, could be added", async () => {
       await quiet(ada);
       await ada.page.goto(`${platform.url}/a/do-code/`);
       await app(ada).getByText("What should we work on?").waitFor({ timeout: 30_000 });
       await app(ada).getByRole("button", { name: "Who sees this thread" }).click();
       await app(ada).getByRole("menuitemradio", { name: "Private" }).click();
       await ada.page.keyboard.press("Escape");
-      await composer(ada).fill("A private plan.");
+      await composer(ada).fill("A private picture.");
+      await attach(ada, [{ name: "secret.png", mimeType: "image/png", buffer: PIXEL }]);
+      await expect.poll(() => uploading(ada), { timeout: 30_000 }).toBe(false);
       await composer(ada).press("Enter");
       await expect
         .poll(() => new URL(ada.page.url()).pathname, { timeout: 30_000 })
         .toMatch(/^\/a\/do-code\/[0-9a-f-]{36}$/);
       const secret = ada.page.url();
       await idle(ada);
-      await sendAttached(secret, "A private picture.");
       await expect.poll(() => pictureShown(ada), { timeout: 30_000 }).toBe(true);
-      await idle(ada);
+      // Cy joins the workspace now, while Ada's page is open: Share offers her at once (who is
+      // here is the platform's word, read again as Share opens).
+      await asAda("users.current", {});
+      const { person: owner } = await callers.get("ada@example.com")!;
+      const invited = await owner.call("POST", "/shell/invitations");
+      await new Person(platform.url).signUp("Cy", "cy@example.com", {
+        invitation: invited.body.token,
+      });
       await app(ada).getByRole("button", { name: "Share" }).click();
+      await app(ada).locator("[data-people-add='Cy']").waitFor({ timeout: 30_000 });
       await app(ada).locator("[data-people-add='Bea']").click();
       await app(ada).locator("[data-people-collaborator='Bea']").waitFor();
       await ada.page.keyboard.press("Escape");
@@ -1151,7 +1385,8 @@ for (const engine of engines) {
       await app(ada).getByText("This link doesn't point to a page in Do Code.").waitFor();
       await app(ada).locator("[data-thread-no-project]", { hasText: "Shared" }).first().waitFor();
       await quiet(ada);
-      await ada.page.goto(`${platform.url}/a/do-code/settings/credentials`);
+      // API (tokens, webhooks, Do Code's own MCP server): none of it served here.
+      await ada.page.goto(`${platform.url}/a/do-code/settings/api`);
       await app(ada).getByText("This is not available here yet.").first().waitFor({
         timeout: 30_000,
       });
@@ -1169,6 +1404,59 @@ for (const engine of engines) {
       await app(ada).locator("[data-theme-search='not-served']").waitFor();
       await ada.page.keyboard.press("Escape");
       await quiet(ada);
+    });
+
+    test("every page of Settings opens without an error, and says which are not served yet", async () => {
+      const pages = [
+        "general",
+        "appearance",
+        "keybindings",
+        "archived",
+        "models",
+        "credentials",
+        "github",
+        "computers",
+        "tools",
+        "machines",
+        "worktrees",
+        "workspace-models",
+        "workspace-credentials",
+        "thread-behaviour",
+        "workspace-tools",
+        "skills",
+        "schedules",
+        "memory",
+        "usage",
+        "api",
+      ];
+      // A page whose every part is not served says so in one line where each part would be: those
+      // of a computer (slice 4), of API tokens, webhooks and Do Code's own MCP server, and of
+      // remote connectors.
+      const NOT_YET = ["computers", "machines", "worktrees", "skills", "api"];
+      const notYet: string[] = [];
+      for (const name of pages) {
+        const before = ada.errors.length;
+        await quiet(ada);
+        await ada.page.goto(`${platform.url}/a/do-code/settings/${name}`);
+        await app(ada)
+          .locator("[data-slot=sidebar-footer]")
+          .getByRole("button", { name: "Back" })
+          .waitFor({ timeout: 30_000 });
+        await quiet(ada);
+        await ada.page.waitForTimeout(500);
+        await quiet(ada);
+        // Nothing refused or failed: no alert with words, and nothing in the console.
+        const alerts = (await app(ada).locator("[role=alert]").allInnerTexts()).filter(
+          (text) => text.trim() !== "" && text.trim() !== "This is not available here yet.",
+        );
+        expect({ name, alerts, errors: ada.errors.slice(before) }).toEqual({
+          name,
+          alerts: [],
+          errors: [],
+        });
+        if ((await shown(ada, "This is not available here yet.")) > 0) notYet.push(name);
+      }
+      expect(notYet).toEqual(NOT_YET);
     });
 
     test("Ada signs in to a model provider in Settings, Models, and a thread of hers answers with it", async () => {
@@ -1287,6 +1575,7 @@ for (const engine of engines) {
           refusal("threads\\.(update|delete)", "Ada renames her thread"),
           // Bea's page, opened again on a thread she was taken out of: not hers to read.
           refusal("threads\\.(get|collaborators)", "Bea, taken out of Ada's private thread"),
+          refusal("uploads\\.place", "a file over 25 MB is refused"),
           /^console: Failed to load resource: the server responded with a status of 403 .*\/subscribe\) in Bea, taken out of Ada's private thread/,
         ];
         const asked = (error: string) => ASKED.some((one) => one.test(error));

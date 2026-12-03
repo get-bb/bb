@@ -4,7 +4,7 @@
 import type { BrowserContext, Frame, Page, Request } from "playwright-core";
 
 /** A request a page made: its whole address, what it is for, and the document it came from. */
-export type Asked = { url: string; type: string; frame: string };
+export type Asked = { url: string; type: string; frame: string; method: string };
 
 /**
  * The requests to another host than the platform's that the app's frame may make, each by name
@@ -54,7 +54,12 @@ export function watchRequests(page: Page) {
   page.on("response", (response) => open.delete(response.request()));
   page.on("request", (request) => {
     sent.set(request, Date.now());
-    asked.push({ url: request.url(), type: request.resourceType(), frame: frameOf(request) });
+    asked.push({
+      url: request.url(),
+      type: request.resourceType(),
+      frame: frameOf(request),
+      method: request.method(),
+    });
     if (new URL(request.url()).pathname.endsWith("/events")) streams.add(request);
     else open.add(request);
     last = Date.now();
@@ -105,6 +110,10 @@ export function watchRequests(page: Page) {
     },
     /** The paths of requests to the platform, for addresses the app no longer has. */
     paths: () => asked.map((one) => new URL(one.url).pathname),
+    /** How many posts went to a path that begins so (a preflight is not one). */
+    posts: (prefix: string) =>
+      asked.filter((one) => one.method === "POST" && new URL(one.url).pathname.startsWith(prefix))
+        .length,
   };
 }
 

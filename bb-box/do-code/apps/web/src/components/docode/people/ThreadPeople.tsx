@@ -16,6 +16,7 @@ import {
   addCollaborator,
   hereIn,
   listCollaborators,
+  refreshMembers,
   removeCollaborator,
   setThreadPrivate,
   usePeople,
@@ -201,7 +202,11 @@ export function ThreadPeople({ threadId }: { threadId: string }) {
           alignment="end"
           width={288}
           onOpenChange={(open) => {
-            if (open) reload();
+            if (open) {
+              reload();
+              // Someone may have joined the workspace since the list was read.
+              void refreshMembers();
+            }
           }}
           content={
             <SharePanel thread={thread} members={state.members} people={people} reload={reload} />

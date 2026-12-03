@@ -515,11 +515,6 @@ describe("the page's rule", () => {
     expect(placeThreadItem(at(5), item(6, "reread"))).toBe("reread");
     expect(placeThreadItem(at(5), item(1, "busy", "h"))).toBe("reread");
   });
-  it("never places alive: it neither reads again nor opens a gap", () => {
-    expect(placeThreadItem(at(5), item(5, "alive"))).toBe("skip");
-    expect(placeThreadItem(at(5), item(6, "alive"))).toBe("skip");
-    expect(placeThreadItem(at(5), item(9, "alive", "h"))).toBe("skip");
-  });
 });
 
 describe("a plugin's work that runs somewhere else", () => {

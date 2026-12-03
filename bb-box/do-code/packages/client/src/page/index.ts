@@ -83,6 +83,11 @@ export type Page = {
    */
   onDropped(listener: () => void): () => void;
   /**
+   * Told when the backend is back after it was away: the platform runs it again, and the frame's
+   * link to the platform is up. The page's connection tries again at once.
+   */
+  onBack(listener: () => void): () => void;
+  /**
    * Told when the person may no longer read a thread the page had (its topic ended with
    * Forbidden, or it was refused as gone or not theirs). What the client held of it (its state,
    * its past, its row) is gone already; the web app drops what it holds itself (the thread's
@@ -142,18 +147,11 @@ export type Page = {
 };
 
 /**
- * How long the page's connection waits to hear from a backend that is away before it asks it
- * anyway: within the connection's fifteen seconds for one try.
- */
-const AWAY_ASK_AFTER_MS = 12_000;
-
-/**
  * What waits to be sent while the backend is away: the page's reads, and its own notes of what
  * the person saw (`threads.markRead`, `threads.visit`), which lose nothing by waiting. Anything
  * else is something the person did (send, start, stop, answer, change a setting): it is sent at
- * once. Held on a suspicion (a quiet thread may be a healthy backend slow to publish), it would
- * keep the person waiting on nothing, and every place that makes one would need a way to call it
- * off. Sent to a backend that is really away, the platform answers 502, which the browser prints
+ * once: held, it would keep the person waiting, and every place that makes one would need a way
+ * to call it off. Sent to a backend that is away, the platform answers 502, which the browser prints
  * in its console; `threads.create` and `threads.send` are then sent again with the same request
  * id until the backend takes them (`runCall`), and the others say why they failed.
  */
@@ -189,7 +187,6 @@ const WAITS_WHILE_AWAY = new Set([
   "users.appSettings",
   "users.current",
   "users.kept",
-  "users.list",
   "server.settings",
 ]);
 
@@ -205,42 +202,41 @@ export function createPage(
     for (const listener of [...dropped]) listener();
   };
   /**
-   * The backend is away: a call did not reach it, or a thread at work went quiet. Asking a
-   * backend that is away is a failed request in the browser's console, and the platform does not
-   * tell a frame when it is back, so the page's reads (`WAITS_WHILE_AWAY`) wait until the
-   * backend is heard from again (anything it publishes on a topic: a thread's `reread` first,
-   * when it starts again), or the frame's link to the platform is open again after it dropped,
-   * or `AWAY_ASK_AFTER_MS` have gone by. A read that waits is given up,
-   * and never sent, when what made it lets go (its `signal`) or the person leaves the thread it
-   * is about.
+   * The backend is away: the platform said it stopped (`onBackend`), or the frame's link to the
+   * platform is down. Asking a backend that is away is a failed request in the browser's console,
+   * so the page's reads (`WAITS_WHILE_AWAY`) wait until it is back: the platform says it is
+   * running again, or the link is open again. A read that waits is given up, and never sent, when
+   * what made it lets go (its `signal`) or the person leaves the thread it is about. A call that
+   * did not reach the backend otherwise drops the page's connection, which tries again, but is
+   * not taken for away: only the platform's word, or the link, says when it is back.
    */
   let away: { heard: Promise<void>; back: () => void } | undefined;
-  const markAway = () => {
-    if (away !== undefined) return;
-    let back = () => {};
-    const heard = new Promise<void>((resolve) => (back = resolve));
-    away = { heard, back };
-  };
+  const backListeners = new Set<() => void>();
   const goneAway = () => {
-    markAway();
+    if (away === undefined) {
+      let back = () => {};
+      const heard = new Promise<void>((resolve) => (back = resolve));
+      away = { heard, back };
+    }
     drop();
   };
-  const heardFrom = () => {
+  /** The platform runs the backend again and the link is up: what waited goes, and the page connects. */
+  let linkUp = true;
+  let running = true;
+  const maybeBack = () => {
+    if (!linkUp || !running || away === undefined) return;
     const was = away;
     away = undefined;
-    was?.back();
+    was.back();
+    for (const listener of [...backListeners]) listener();
   };
-  /**
-   * While away, a read waits to hear from the backend first, for at most `AWAY_ASK_AFTER_MS`.
-   * Rejects with `GivenUp` when `signal` is aborted or the thread it is about is left first.
-   */
+  /** While away, a read waits until the backend is back. Rejects with `GivenUp` when `signal` is aborted or the thread it is about is left first. */
   const whenBack = async (op: string, input: unknown, signal: AbortSignal | undefined) => {
     if (signal?.aborted) throw new GivenUp(op);
     if (away === undefined || !WAITS_WHILE_AWAY.has(op)) return;
     const waited = away.heard;
     const threadId = (input as { threadId?: unknown } | null | undefined)?.threadId;
     await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(done, AWAY_ASK_AFTER_MS);
       const giveUp = () => {
         settle();
         reject(new GivenUp(op));
@@ -253,7 +249,6 @@ export function createPage(
       function settle() {
         if (settled) return false;
         settled = true;
-        clearTimeout(timer);
         signal?.removeEventListener("abort", giveUp);
         stopWatching?.();
         return true;
@@ -263,53 +258,38 @@ export function createPage(
       }
     });
   };
-  // Every event on a topic is the backend heard from; a read made while it is away waits for it.
   const host: PageHost = {
     ...given,
     call: async (op, input, callOptions) => {
       await whenBack(op, input, callOptions?.signal);
       return given.call(op, input, callOptions);
     },
-    subscribe: (topic, key, handlers) =>
-      given.subscribe(topic, key, {
-        ...handlers,
-        event: (event) => {
-          heardFrom();
-          handlers.event(event);
-        },
-      }),
   };
   // The frame's link to the platform (its event connection): while it reconnects the backend is
   // away to the page (its subscriptions resume by themselves, or are read again), and the page's
-  // connection is down. It is back when the link is open again: that, not a first event, is when
-  // the page reads again and its connection takes hold, for an idle backend publishes nothing.
-  let linkUp = true;
-  const linkWaiters = new Set<() => void>();
+  // connection is down.
   host.onState?.((state) => {
     if (state === "reconnecting") {
       linkUp = false;
       goneAway();
     } else if (state === "live") {
       linkUp = true;
-      for (const waiter of [...linkWaiters]) waiter();
-      heardFrom();
+      maybeBack();
     }
   });
-  /** Resolves once the link is up; rejects as unreached if it is not within `ms`. */
-  const linkBack = (ms: number) =>
-    new Promise<void>((resolve, reject) => {
-      if (linkUp) return resolve();
-      const timer = setTimeout(() => {
-        linkWaiters.delete(waiter);
-        reject(new Unreached("users.current", "Do Code's server cannot be reached."));
-      }, ms);
-      const waiter = () => {
-        clearTimeout(timer);
-        linkWaiters.delete(waiter);
-        resolve();
-      };
-      linkWaiters.add(waiter);
-    });
+  // The platform's word on the backend: stopped, then running again. Back as a new start, its
+  // topics' subscriptions are told events were missed (`gone`), and what follows them reads again.
+  host.onBackend?.((state) => {
+    if (state === "stopped") {
+      running = false;
+      goneAway();
+    } else {
+      running = true;
+      maybeBack();
+    }
+  });
+  /** Not reached, for a try of the page's connection made while the backend is away. */
+  const awayNow = () => new Unreached("users.current", "Do Code's server cannot be reached.");
   // The rows and the people share the member's topic.
   const follow = shareFollow(followMemberByTopic(host));
   /** The rows of the person signed in: one store for the life of the page. */
@@ -323,13 +303,13 @@ export function createPage(
       call: (op, input, callOptions) => runCall(viewer, { op, input }, callOptions),
       statusOf: (error) => (error instanceof CallError ? error.status : undefined),
       follow: (handlers) => follow(viewer, handlers),
-      unreachable: goneAway,
+      unreachable: drop,
       everyThread: true,
     });
     kept = { userId: viewer.user.id, rows };
     return rows;
   };
-  const threadEvents = threadEventsByTopic(host, { unreachable: goneAway });
+  const threadEvents = threadEventsByTopic(host, { unreachable: drop });
   /** The threads the person signed in has open: one store for the life of the page, as the rows. */
   let threadsKept: { userId: string; threads: Threads } | undefined;
   const threadsFor = (viewer: Viewer): Threads => {
@@ -380,7 +360,7 @@ export function createPage(
     return commands;
   };
   const session = createSession(host, {
-    unreachable: goneAway,
+    unreachable: drop,
     rows: rowsFor,
     threads: threadsFor,
     ...options,
@@ -406,7 +386,7 @@ export function createPage(
     installed: given.installed ?? true,
     call: (op, input) =>
       host.call(op, input).catch((error: unknown) => {
-        if (error instanceof Unreached) goneAway();
+        if (error instanceof Unreached) drop();
         throw error;
       }),
     async followMember(handlers) {
@@ -462,15 +442,10 @@ export function createPage(
     async hold() {
       if ((globalThis as { navigator?: { onLine?: boolean } }).navigator?.onLine === false)
         return undefined;
-      // Away: the call below waits to hear from it first, within the connection's time for one
-      // try (the host's `call`). The link to the platform must be up again too: until it is,
-      // nothing would be heard, so the connection stays down and says so.
-      // Not reached: the try is refused with the reason, which the page shows.
-      await linkBack(AWAY_ASK_AFTER_MS);
-      const viewer = await session.viewer(true).catch((error: unknown) => {
-        if (error instanceof Unreached) markAway();
-        throw error;
-      });
+      // Away: the try fails at once, and the connection tries again when the backend is back
+      // (`onBack`). Not reached: the try is refused with the reason, which the page shows.
+      if (away !== undefined) throw awayNow();
+      const viewer = await session.viewer(true);
       if (viewer === undefined) return undefined;
       // The hub is kept while the connection is up, and lingers a while after it lets go.
       const release = session.hold(viewer);
@@ -486,6 +461,10 @@ export function createPage(
     onDropped(listener) {
       dropped.add(listener);
       return () => void dropped.delete(listener);
+    },
+    onBack(listener) {
+      backListeners.add(listener);
+      return () => void backListeners.delete(listener);
     },
     onLost(listener) {
       lostListeners.add(listener);

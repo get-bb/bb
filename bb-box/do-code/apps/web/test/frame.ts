@@ -34,7 +34,15 @@ setFrameForTests({
     },
   ],
   path: "/",
-  api: () => ({ call: away, subscribe: away }),
+  // The backend is running, as app-kit says at once; it is the platform that is not reached.
+  api: () => ({
+    call: away,
+    subscribe: away,
+    onBackend: (listener: (state: "running") => void) => {
+      listener("running");
+      return () => {};
+    },
+  }),
   raw: () => ({ fetch: away, socket: away }),
   navigate: () => {},
   onNavigate: () => () => {},

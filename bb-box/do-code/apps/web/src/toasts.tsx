@@ -301,7 +301,10 @@ function ToastContent({ record, close }: { record: ToastRecord; close: () => voi
         {record.description != null ? (
           <div
             className={cn(
-              "min-w-0 text-muted-foreground wrap-break-word select-text",
+              "min-w-0 wrap-break-word select-text",
+              // An error's toast is drawn on red: its words in the title's color, not grey on
+              // red, which could not be read.
+              record.type === "error" ? "opacity-90" : "text-muted-foreground",
               record.type === "error" &&
                 typeof record.description === "string" &&
                 record.description.length > 180 &&

@@ -105,6 +105,7 @@ export function frameHost(bb: Session, api: string = DO_CODE_API): PageHost {
         throw failure(topic, error);
       }
     },
+    onBackend: (listener) => client.onBackend(listener),
     onState: (listener) => bb.onState(listener),
   };
 }

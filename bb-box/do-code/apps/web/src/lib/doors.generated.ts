@@ -158,7 +158,6 @@ export const DOORS: ReadonlyArray<readonly [string, string, string]> = [
   ["GET", "/usage", "usage.summary"],
   ["PUT", "/usage/budget", "usage.setBudget"],
   ["PUT", "/usage/limits", "usage.setLimits"],
-  ["GET", "/users", "users.list"],
   ["GET", "/users/me", "users.current"],
   ["GET", "/users/me/activity", "users.activity"],
   ["GET", "/users/me/app-settings", "users.appSettings"],

@@ -1,5 +1,6 @@
 import { readWhereHint } from "../doCodeWhere"; // do-code
 import { serves } from "~/served";
+import { inFrame, saveByLink } from "~/frame"; // do-code
 import { WhereHintChin } from "./docode/WhereHintControl"; // do-code
 import { peoplePlaceName, usePeopleMayStop, usePeopleThreadAccess } from "./docode/people/hooks"; // do-code
 import { ThreadReadOnlyBar } from "./docode/people/ReadOnlyBar"; // do-code
@@ -1605,6 +1606,11 @@ export default function ChatView(props: ChatViewProps) {
         httpBaseUrl: connection.httpBaseUrl,
         createAssetUrl: createAttachmentAssetUrl,
       });
+      // do-code: in bb box's frame, by a hidden frame of its own (see `saveByLink`).
+      if (inFrame()) {
+        saveByLink(url);
+        return;
+      }
       const anchor = document.createElement("a");
       anchor.href = url;
       anchor.download = attachment.name;

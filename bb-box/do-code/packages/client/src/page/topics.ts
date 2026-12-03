@@ -8,7 +8,6 @@
 // answered or after, is placed by `placeThreadItem` (skipped, applied, or the state read again).
 import {
   placeThreadItem,
-  THREAD_AWAY_MS,
   type ThreadEvent,
   type ThreadMark,
   type ThreadState,
@@ -58,16 +57,8 @@ export function followMemberByTopic(host: PageHost): FollowMember {
 }
 
 export type ThreadTopicOptions = {
-  /**
-   * Told when the backend is away: a thread at work said nothing for `quietMs`, not even that it
-   * is alive, or a read did not reach the backend. The page says it is reconnecting.
-   */
+  /** Told when a read did not reach the backend. The page says it is reconnecting. */
   unreachable?: () => void;
-  /**
-   * How long a thread at work may say nothing before its backend is taken to be away: the
-   * protocol's `THREAD_AWAY_MS`, a few of the backend's `alive` beats.
-   */
-  quietMs?: number;
 };
 
 /** How long a read that did not reach the backend waits to be made again. */
@@ -114,16 +105,14 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
  * handed out, and no read still on its way is. Aborting `signal` (the follower let go) ends the
  * follow at once, from before the subscription is made; nothing is handed out after.
  *
- * The platform does not tell a frame that an app's backend stopped, and asking a backend that
- * is away is a failed request in the browser's console. So a thread at work that has been quiet
- * too long is taken to be away, without asking: the subscription stays, and what the backend
- * publishes once it is started again (`reread` first) is heard on it.
+ * Whether the backend is running is the platform's word to the page (`PageHost.onBackend`):
+ * the subscription stays while it is stopped, and when it is back as a new start the platform
+ * says events were missed (`gone`), and the state is read again.
  */
 export function threadEventsByTopic(
   host: PageHost,
   options: ThreadTopicOptions = {},
 ): ThreadEvents {
-  const quietMs = options.quietMs ?? THREAD_AWAY_MS;
   return async (viewer, threadId, signal) => {
     if (signal.aborted) return { status: 0 };
     /** What is ready to hand out, in order. */
@@ -140,18 +129,12 @@ export function threadEventsByTopic(
     let over = false;
     /** It ended because the person may no longer read the thread. */
     let lost = false;
-    let busy = false;
-    let heardAt = Date.now();
-    /** Said to be away since it was last heard. */
-    let away = false;
     let wake: (() => void) | undefined;
     let stop: (() => void) | undefined;
-    let watch: ReturnType<typeof setInterval> | undefined;
     /** Let go of the topic: nothing that waits is placed, and no read is taken. */
     const finish = () => {
       over = true;
       waiting = [];
-      clearInterval(watch);
       const stopping = stop;
       stop = undefined;
       stopping?.();
@@ -174,8 +157,6 @@ export function threadEventsByTopic(
     const end = () => finish();
     signal.addEventListener("abort", aborted, { once: true });
     const hand = (event: ThreadEvent) => {
-      if (event.type === "snapshot") busy = event.state.busy;
-      else if (event.type === "busy") busy = event.busy;
       out.push(event);
       wake?.();
     };
@@ -267,11 +248,7 @@ export function threadEventsByTopic(
       const stopping = await host.subscribe("thread", threadId, {
         event: (raw) => {
           if (over) return;
-          heardAt = Date.now();
-          away = false;
           const item = raw as ThreadTopicItem;
-          // Said only so that the page knows the backend is there; heard, it is done with.
-          if (item.type === "alive") return;
           if (!reading) {
             take(item);
             return;
@@ -311,12 +288,6 @@ export function threadEventsByTopic(
       return { status: statusNow() };
     }
     took(first);
-    // A thread at work that has said nothing for too long: its backend is away.
-    watch = setInterval(() => {
-      if (over || away || !busy || reading || Date.now() - heardAt < quietMs) return;
-      away = true;
-      options.unreachable?.();
-    }, quietMs / 4);
     return (async function* () {
       try {
         for (;;) {
