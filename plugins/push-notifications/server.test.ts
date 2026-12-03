@@ -32,6 +32,8 @@ const EXPO_URL = "http://expo.test/push";
 
 interface FakeExpo {
   fetch: PushSenderFetch;
+  receiptErrors: Map<string, string>;
+  receiptRequests: { url: string; ids: string[] }[];
   requests: ExpoPushMessage[][];
   ticketErrors: Map<string, string>;
   urls: string[];
@@ -39,11 +41,35 @@ interface FakeExpo {
 
 function createFakeExpo(): FakeExpo {
   const requests: ExpoPushMessage[][] = [];
+  const receiptErrors = new Map<string, string>();
+  const receiptRequests: FakeExpo["receiptRequests"] = [];
   const ticketErrors = new Map<string, string>();
   const urls: string[] = [];
   const fetch: PushSenderFetch = async (url, init) => {
-    urls.push(url);
     expect(init.dispatcher).toBeInstanceOf(EnvHttpProxyAgent);
+    if (url.endsWith("/getReceipts")) {
+      const { ids } = JSON.parse(init.body) as { ids: string[] };
+      receiptRequests.push({ url, ids });
+      return {
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify({
+            data: Object.fromEntries(
+              ids.map((id) => {
+                const error = receiptErrors.get(id);
+                return [
+                  id,
+                  error === undefined
+                    ? { status: "ok" }
+                    : { status: "error", details: { error } },
+                ];
+              }),
+            ),
+          }),
+      };
+    }
+    urls.push(url);
     const messages = JSON.parse(init.body) as ExpoPushMessage[];
     requests.push(messages);
     return {
@@ -60,7 +86,14 @@ function createFakeExpo(): FakeExpo {
         }),
     };
   };
-  return { fetch, requests, ticketErrors, urls };
+  return {
+    fetch,
+    receiptErrors,
+    receiptRequests,
+    requests,
+    ticketErrors,
+    urls,
+  };
 }
 
 function alertMessage(
@@ -110,6 +143,7 @@ function pendingQuestion(threadId: string, prompt: string): PendingInteraction {
 interface SetupOptions {
   appUrl?: string | null;
   expo?: FakeExpo;
+  expoReceiptDelayMs?: number;
   fetch?: PushSenderFetch;
   now?: () => number;
 }
@@ -200,6 +234,9 @@ async function setup(options: SetupOptions = {}) {
     receiptMs: RECEIPT_MS,
     createId: () => `subscription-${nextId++}`,
     fetch: options.fetch ?? expo.fetch,
+    ...(options.expoReceiptDelayMs === undefined
+      ? {}
+      : { expoReceiptDelayMs: options.expoReceiptDelayMs }),
     ...(options.now === undefined ? {} : { now: options.now }),
   })(fake.bb);
 
@@ -862,6 +899,62 @@ describe("push sender", () => {
     }
   });
 
+  it("removes rows whose delivery receipt says the device is not registered", async () => {
+    const host = await setup({ expoReceiptDelayMs: COALESCE_MS });
+    try {
+      await host.addSubscription("ExponentPushToken[phone]", "Phone");
+      await host.addSubscription(
+        "ExponentPushToken[old-install]",
+        "Old install",
+        "android",
+      );
+      host.expo.receiptErrors.set(
+        "ticket-ExponentPushToken[phone]",
+        "MessageRateExceeded",
+      );
+      host.expo.receiptErrors.set(
+        "ticket-ExponentPushToken[old-install]",
+        "DeviceNotRegistered",
+      );
+      const thread = host.setThread({ status: "error" });
+      await host.harness.behavior.emitThreadEvent("thread.failed", {
+        thread,
+        error: "Provider failed",
+      });
+
+      await vi.waitFor(async () => {
+        const listed = listPushSubscriptionsOutputSchema.parse(
+          await host.harness.behavior.callRpc("pushSubscriptions.list", {}),
+        );
+        expect(listed.subscriptions.map(({ id }) => id)).toEqual([
+          "subscription-1",
+        ]);
+      });
+      expect(host.expo.receiptRequests).toEqual([
+        {
+          url: "http://expo.test/getReceipts",
+          ids: [
+            "ticket-ExponentPushToken[phone]",
+            "ticket-ExponentPushToken[old-install]",
+          ],
+        },
+      ]);
+      expect(
+        host.harness.logEntries.some(
+          (entry) =>
+            entry.level === "warn" &&
+            entry.message ===
+              "Expo push receipt reported MessageRateExceeded for subscription row subscription-1",
+        ),
+      ).toBe(true);
+      expect(JSON.stringify(host.harness.logEntries)).not.toContain(
+        "ExponentPushToken",
+      );
+    } finally {
+      await host.cleanup();
+    }
+  });
+
   it("warns once per hour for network failures and logs only row ids", async () => {
     let now = 10_000;
     const host = await setup({
@@ -1023,9 +1116,7 @@ describe("active device first", () => {
 
   function clientDeliveries(host: Host) {
     return host.clientSignals().map((signal) => {
-      const { body, channels } = clientNotificationSchema.parse(
-        signal.payload,
-      );
+      const { body, channels } = clientNotificationSchema.parse(signal.payload);
       return [body, channels];
     });
   }

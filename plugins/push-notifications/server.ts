@@ -42,6 +42,7 @@ import { createPushSubscriptionStore } from "./subscriptions.js";
 interface PushNotificationsPluginOptions {
   coalesceMs?: number;
   createId?: () => string;
+  expoReceiptDelayMs?: number;
   fetch?: CreatePushSenderArgs["fetch"];
   handoffMs?: number;
   now?: () => number;
@@ -233,6 +234,9 @@ export function createPushNotificationsPlugin(
       ...(options.receiptMs === undefined
         ? {}
         : { receiptMs: options.receiptMs }),
+      ...(options.expoReceiptDelayMs === undefined
+        ? {}
+        : { expoReceiptDelayMs: options.expoReceiptDelayMs }),
       ...(options.now === undefined ? {} : { now: options.now }),
     });
 
