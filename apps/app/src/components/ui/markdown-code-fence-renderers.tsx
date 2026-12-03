@@ -314,13 +314,18 @@ export function CodeFenceRendererHost({
           {renderer === undefined ? (
             <CodeFenceOriginal />
           ) : renderer.status === "loading" ? (
-            <CodeFenceReservedBox
+            <CodeFenceLoading
               container={entry.container}
               messageId={message.id}
               offset={entry.offset}
             />
           ) : renderer.status === "waiting" ? (
-            <CodeFenceWaiting pluginId={renderer.plugin.pluginId} />
+            <CodeFenceWaiting
+              container={entry.container}
+              messageId={message.id}
+              offset={entry.offset}
+              pluginId={renderer.plugin.pluginId}
+            />
           ) : (
             <>
               <CodeFenceMount
@@ -370,47 +375,86 @@ function readBlockWidth(element: HTMLElement): number {
   return element.getBoundingClientRect().width;
 }
 
-function CodeFenceReservedBox({
+function useRecalledCodeFenceBox({
   container,
   messageId,
   offset,
-}: CodeFenceBoxProps) {
+}: CodeFenceBoxProps): CodeFenceBox | null {
   const width = useMeasuredValue(container, readBlockWidth, null);
-  const box =
-    width === null ? null : recallCodeFenceBox(messageId, offset, width);
-  if (box === null) {
-    return <CodeFenceOriginal />;
-  }
+  return width === null ? null : recallCodeFenceBox(messageId, offset, width);
+}
+
+function CodeFenceReservedBox({
+  box,
+  children,
+}: {
+  box: CodeFenceBox;
+  children: ReactNode;
+}) {
   return (
     <div
       data-code-fence-reserved=""
+      className="flex flex-col overflow-hidden"
       style={{
         height: box.height,
         marginTop: box.marginTop,
         marginBottom: box.marginBottom,
       }}
     >
-      <Skeleton className="size-full rounded-lg" />
+      {children}
     </div>
   );
 }
 
-function CodeFenceWaiting({ pluginId }: { pluginId: string }) {
-  const settledOnce = usePluginFrontendsSettledOnce();
-  const loadFailed = usePluginFrontendLoadFailed();
-  const pluginName = usePluginDisplayName(pluginId);
-  if (settledOnce && !loadFailed) {
+function CodeFenceLoading(props: CodeFenceBoxProps) {
+  const box = useRecalledCodeFenceBox(props);
+  if (box === null) {
     return <CodeFenceOriginal />;
   }
   return (
-    <div data-code-fence-waiting="">
-      <CodeFenceOriginal />
-      <p role="status" className="-mt-1 mb-3 text-xs text-muted-foreground">
-        {settledOnce
-          ? `${pluginName} didn't load.`
-          : `Waiting for ${pluginName} to load.`}
-      </p>
-    </div>
+    <CodeFenceReservedBox box={box}>
+      <Skeleton className="size-full rounded-lg" />
+    </CodeFenceReservedBox>
+  );
+}
+
+function CodeFenceWaiting({
+  pluginId,
+  ...boxProps
+}: CodeFenceBoxProps & { pluginId: string }) {
+  const settledOnce = usePluginFrontendsSettledOnce();
+  const loadFailed = usePluginFrontendLoadFailed();
+  const pluginName = usePluginDisplayName(pluginId);
+  const box = useRecalledCodeFenceBox(boxProps);
+  if (settledOnce && !loadFailed) {
+    return <CodeFenceOriginal />;
+  }
+  const status = (
+    <p
+      role="status"
+      className="-mt-1 mb-3 shrink-0 text-xs text-muted-foreground"
+    >
+      {settledOnce
+        ? `${pluginName} didn't load.`
+        : `Waiting for ${pluginName} to load.`}
+    </p>
+  );
+  if (box === null || settledOnce) {
+    return (
+      <div data-code-fence-waiting="">
+        <CodeFenceOriginal />
+        {status}
+      </div>
+    );
+  }
+  return (
+    <CodeFenceReservedBox box={box}>
+      <div data-code-fence-waiting="" className="min-h-0 overflow-y-auto">
+        <CodeFenceOriginal />
+      </div>
+      {status}
+      <Skeleton className="min-h-0 flex-1 rounded-lg" />
+    </CodeFenceReservedBox>
   );
 }
 

@@ -115,10 +115,13 @@ import {
   useScrollToSearchedMessage,
   useSearchMessageLocation,
 } from "./useScrollToSearchedMessage.js";
-import { timelineRowRenderSignature } from "@bb/client-core";
 import {
-  TOP_LEVEL_TIMELINE_ROW_INTRINSIC_SIZE_CLASS_NAME,
+  isOptimisticTimelineRowId,
+  timelineRowRenderSignature,
+} from "@bb/client-core";
+import {
   timelineRowContainmentStyle,
+  topLevelTimelineRowClassName,
   useArmTopLevelTimelineRowContainment,
 } from "./timeline-row-containment.js";
 import { NESTED_TIMELINE_GROUP_LINE_CLASS_NAME } from "./timeline-nested-group-line.js";
@@ -1913,6 +1916,89 @@ function isNewRowAfterCutoff(
   return row.startedAt > cutoffAt && !isUserAuthoredConversationRow(row);
 }
 
+interface TimelineRowKeys {
+  keyByRowId: ReadonlyMap<string, string>;
+  rows: readonly ThreadTimelineViewRow[];
+}
+
+const NO_TIMELINE_ROW_KEY_ALIASES: ReadonlyMap<string, string> = new Map();
+
+function timelineRowText(row: ThreadTimelineViewRow): string | null {
+  return row.kind === "conversation" ? row.text : null;
+}
+
+function carryOptimisticTimelineRowKeys(
+  previous: TimelineRowKeys,
+  rows: readonly ThreadTimelineViewRow[],
+): ReadonlyMap<string, string> {
+  const rowIds = new Set(rows.map((row) => row.id));
+  const previousRowIds = new Set(previous.rows.map((row) => row.id));
+  const vanishedOptimisticRows = previous.rows.filter(
+    (row) => isOptimisticTimelineRowId(row.id) && !rowIds.has(row.id),
+  );
+  const keyByRowId = new Map<string, string>();
+  const unmatchedRows: ThreadTimelineViewRow[] = [];
+  for (const row of rows) {
+    const carried = previous.keyByRowId.get(row.id);
+    if (carried !== undefined) {
+      keyByRowId.set(row.id, carried);
+    } else if (
+      !previousRowIds.has(row.id) &&
+      isUserAuthoredConversationRow(row)
+    ) {
+      unmatchedRows.push(row);
+    }
+  }
+  const takeKey = (row: ThreadTimelineViewRow, optimisticIndex: number) => {
+    const [optimistic] = vanishedOptimisticRows.splice(optimisticIndex, 1);
+    if (optimistic !== undefined) {
+      keyByRowId.set(
+        row.id,
+        previous.keyByRowId.get(optimistic.id) ?? optimistic.id,
+      );
+    }
+  };
+  const stillUnmatched = unmatchedRows.filter((row) => {
+    const index = vanishedOptimisticRows.findIndex(
+      (optimistic) => timelineRowText(optimistic) === timelineRowText(row),
+    );
+    if (index === -1) {
+      return true;
+    }
+    takeKey(row, index);
+    return false;
+  });
+  if (stillUnmatched.length === 1 && vanishedOptimisticRows.length === 1) {
+    takeKey(stillUnmatched[0]!, 0);
+  }
+  return keyByRowId.size === 0 ? NO_TIMELINE_ROW_KEY_ALIASES : keyByRowId;
+}
+
+function useTimelineRowKeys(
+  rows: readonly ThreadTimelineViewRow[],
+): ReadonlyMap<string, string> {
+  const [rowKeys, setRowKeys] = useState<TimelineRowKeys>(() => ({
+    keyByRowId: NO_TIMELINE_ROW_KEY_ALIASES,
+    rows,
+  }));
+  if (rowKeys.rows === rows) {
+    return rowKeys.keyByRowId;
+  }
+  if (
+    rowKeys.keyByRowId.size === 0 &&
+    !rowKeys.rows.some((row) => isOptimisticTimelineRowId(row.id)) &&
+    !rows.some((row) => isOptimisticTimelineRowId(row.id))
+  ) {
+    return NO_TIMELINE_ROW_KEY_ALIASES;
+  }
+  const next = {
+    keyByRowId: carryOptimisticTimelineRowKeys(rowKeys, rows),
+    rows,
+  };
+  setRowKeys(next);
+  return next.keyByRowId;
+}
+
 function isTurnReplyRow(row: ThreadTimelineViewRow): boolean {
   if (row.kind === "conversation") {
     return row.role === "assistant";
@@ -1981,11 +2067,15 @@ export function buildTimelineRowsListItems({
 
 interface TimelineRowItemProps extends TimelineRowViewProps {
   itemRef: TimelineWindowedItemRenderState["itemRef"];
+  live: boolean;
+  windowKey: string;
   windowingEnabled: boolean;
 }
 
 function TimelineRowItem({
   itemRef,
+  live,
+  windowKey,
   windowingEnabled,
   ...rowViewProps
 }: TimelineRowItemProps) {
@@ -1995,16 +2085,16 @@ function TimelineRowItem({
   const isTopLevel = spacing === "top-level";
   useArmTopLevelTimelineRowContainment(
     wrapperRef,
-    isTopLevel && !windowingEnabled,
+    isTopLevel && !windowingEnabled && !live,
   );
   return (
     <div
       ref={composedRef}
       data-timeline-row-id={row.id}
-      data-timeline-window-key={row.id}
+      data-timeline-window-key={windowKey}
       className={
         isTopLevel && !windowingEnabled
-          ? TOP_LEVEL_TIMELINE_ROW_INTRINSIC_SIZE_CLASS_NAME
+          ? topLevelTimelineRowClassName(live)
           : undefined
       }
       style={
@@ -2022,6 +2112,8 @@ const MemoizedTimelineRowItem = memo(
   TimelineRowItem,
   (previous, next) =>
     previous.itemRef === next.itemRef &&
+    previous.live === next.live &&
+    previous.windowKey === next.windowKey &&
     previous.windowingEnabled === next.windowingEnabled &&
     areTimelineRowViewPropsEqual(previous, next),
 );
@@ -2067,6 +2159,7 @@ function TimelineRowsList({
   );
   const [standaloneMeasurements] = useState(() => new Map<string, number>());
   const measurements = inheritedMeasurements ?? standaloneMeasurements;
+  const rowKeyAliases = useTimelineRowKeys(rows);
   const searchExpandedRowIds = useTimelineSearchExpansionRowIds(rows);
   const stableSearchExpandedRowIds = useStableReadonlySet(searchExpandedRowIds);
   const isInitialRevealPending = useScrollToSearchedMessage(rows, threadId, {
@@ -2103,15 +2196,17 @@ function TimelineRowsList({
   const itemKeys = useMemo(
     () =>
       items.map((item) =>
-        item.kind === "row" ? item.row.id : `divider:${item.id}`,
+        item.kind === "row"
+          ? (rowKeyAliases.get(item.row.id) ?? item.row.id)
+          : `divider:${item.id}`,
       ),
-    [items],
+    [items, rowKeyAliases],
   );
   const alwaysMountedKeys = useMemo(() => {
     const keys = new Set<string>();
     const lastRow = rows.at(-1);
     if (lastRow !== undefined) {
-      keys.add(lastRow.id);
+      keys.add(rowKeyAliases.get(lastRow.id) ?? lastRow.id);
     }
     for (const item of items) {
       if (item.kind === "unread-divider") {
@@ -2119,10 +2214,10 @@ function TimelineRowsList({
       }
     }
     for (const rowId of stableSearchExpandedRowIds) {
-      keys.add(rowId);
+      keys.add(rowKeyAliases.get(rowId) ?? rowId);
     }
     return keys;
-  }, [items, rows, stableSearchExpandedRowIds]);
+  }, [items, rowKeyAliases, rows, stableSearchExpandedRowIds]);
   const isTopLevelList = spacing === "top-level";
   return (
     <TimelineSearchExpansionContext.Provider value={stableSearchExpandedRowIds}>
@@ -2179,8 +2274,10 @@ function TimelineRowsList({
             }
             return (
               <MemoizedTimelineRowItem
-                key={item.row.id}
+                key={itemKeys[index]}
+                windowKey={itemKeys[index] ?? item.row.id}
                 itemRef={windowedState.itemRef}
+                live={index === items.length - 1}
                 windowingEnabled={windowedState.windowingEnabled}
                 activeLatestBundleId={activeLatestBundleId}
                 row={item.row}
