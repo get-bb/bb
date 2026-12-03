@@ -13,7 +13,7 @@ describe("tools: the server's rules, a person's own, and off", () => {
   beforeAll(async () => {
     bb = await deployment(
       {
-        DOCODE_SANDBOX: "local",
+        DOCODE_SANDBOX: "stand-in",
         DOCODE_ALLOW_PRIVATE_HOSTS: "1",
         DOCODE_BASE_URL: "http://docode.test",
       },
@@ -286,7 +286,7 @@ describe("tools: the server's rules, a person's own, and off", () => {
     await bb.close();
     bb = await deployment(
       {
-        DOCODE_SANDBOX: "local",
+        DOCODE_SANDBOX: "stand-in",
         DOCODE_ALLOW_PRIVATE_HOSTS: "1",
         DOCODE_BASE_URL: "http://docode.test",
       },

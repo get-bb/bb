@@ -22,6 +22,7 @@ import type {
 import { afterAll, afterEach, describe, expect, test } from "vite-plus/test";
 
 import { backendPid, doCodeApp } from "../../../../../apps/do-code/test/backend.ts";
+import { machinesApp } from "../../../../../apps/machines/test/helpers.ts";
 import { engines, launch } from "../../../../../platform/test/browsers.ts";
 import {
   appsDir,
@@ -279,7 +280,8 @@ for (const engine of engines) {
     test("Ada signs up and invites Bea; both open Do Code", async () => {
       standIn ??= await startStandIn();
       platform = await startPlatform({
-        apps: appsDir(doCodeApp),
+        // With Machines: Ada's threads work on the server's computer, at home in the scratch HOME.
+        apps: appsDir(doCodeApp, machinesApp),
         port,
         env: {
           // A provider to sign in to, of the test's own, beside the echo model.

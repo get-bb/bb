@@ -87,7 +87,7 @@ describe("background commands on a machine with real programs", () => {
   beforeAll(async () => {
     bb = await deployment(
       // A command is waited for this long, and running ones are looked at this often.
-      { DOCODE_SANDBOX: "local", DOCODE_FOREGROUND_MS: "1500", DOCODE_COMMANDS_LOOK_MS: "250" },
+      { DOCODE_SANDBOX: "stand-in", DOCODE_FOREGROUND_MS: "1500", DOCODE_COMMANDS_LOOK_MS: "250" },
       [commandsPlugin],
     );
   });
@@ -354,31 +354,5 @@ describe("background commands on a machine with real programs", () => {
     check(await stateOf(bb, thread.id));
     // The command went with the call: nothing is left running.
     expect((await jobsOf(bb, thread.id)).map((job) => job.status)).not.toContain("running");
-  }, 30_000);
-});
-
-describe("background commands on the built-in shell", () => {
-  let bb: Bb;
-  beforeAll(async () => {
-    bb = await deployment({}, [commandsPlugin]);
-  });
-  afterAll(() => bb.close());
-
-  it("says so where a machine cannot keep a command running", async () => {
-    const thread = await newThread(bb);
-    const quick = await callTool(bb, thread.id, "bash", { command: "echo still-works" });
-    expect(quick.call.status).toBe("done");
-    expect(quick.call.output).toContain("still-works");
-    const refused = await callTool(bb, thread.id, "bash", {
-      command: "sleep 5",
-      run_in_background: true,
-    });
-    expect(refused.call.status).toBe("error");
-    expect(refused.call.output).toContain("cannot run commands in the background");
-    expect(await jobsOf(bb, thread.id)).toEqual([]);
-  }, 30_000);
-
-  it("returns nothing for programs that its bash does not declare", async () => {
-    expect(await structuredOutputReports(bb)).toEqual([]);
   }, 30_000);
 });

@@ -1,8 +1,8 @@
 /**
- * Do Code on a computer of the Machines app (`DOCODE_SANDBOX=machines`), through a real platform
- * with both backends: a thread the owner starts works on the server's own computer, whose home is
- * a temporary folder here. The prober fixture (apps/machines/test) stands in for the owner's
- * Computers settings, to share the computer.
+ * Do Code on computers of the Machines app, through a real platform with both backends: a thread
+ * works on a computer of its starter's (the owner's: the server's own, whose home is a temporary
+ * folder here), or on none. The prober fixture (apps/machines/test) stands in for Computers
+ * settings: to share a computer, and to enroll one for a member.
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -13,6 +13,7 @@ import {
   online,
   proberApp,
   ready,
+  startDaemon,
   stopDaemons,
   Via,
 } from "../../machines/test/helpers.ts";
@@ -27,7 +28,7 @@ const start = async (env: Record<string, string> = {}) => {
   const home = tempDir("home");
   const two = await withTwo({
     apps: appsDir(doCodeApp, machinesApp, proberApp),
-    env: { ...echoEnv, DOCODE_SANDBOX: "machines", HOME: home, ...env },
+    env: { ...echoEnv, HOME: home, ...env },
   });
   await two.platform.waitFor(/\[do-code\] ready/, 60_000);
   const viaAda = new Via(two.platform, two.ada, two.workspace);
@@ -37,6 +38,7 @@ const start = async (env: Record<string, string> = {}) => {
     ...two,
     server,
     viaAda,
+    viaBea: new Via(two.platform, two.bea, two.workspace),
     ada: new Client(two.platform, two.ada, two.workspace),
     bea: new Client(two.platform, two.bea, two.workspace),
   };
@@ -62,6 +64,22 @@ const tool = async (
   );
   return toolsOf(state).at(-1)!;
 };
+
+/** What the agent answers to `text`: the words of its reply. */
+const answer = async (client: Client, view: View, text: string) => {
+  // Answered once the message is there with a reply after it.
+  const before = (await client.ok("threads.state", { threadId: view.threadId })).messages.length;
+  await client.ok("threads.send", { threadId: view.threadId, text, requestId: requestId() });
+  const state = await view.until(
+    (found) => settled(found) && found.messages.length >= before + 2,
+    60_000,
+  );
+  return state.messages
+    .at(-1)!
+    .parts.map((part) => (part.type === "text" ? part.text : ""))
+    .join("");
+};
+const MACHINE_TOOLS = ["bash", "edit", "read", "write"];
 
 test("the owner's thread runs commands, and reads, writes and edits files, on the server's computer", async () => {
   const { ada, server } = await start();
@@ -126,16 +144,65 @@ test("a fast command with 5 MB of output is answered with its end, saying how mu
   expect(output.trimEnd().endsWith("end")).toBe(true);
 });
 
-test("a member in the owner's shared thread is refused on the computer until it is shared", async () => {
+test("a member answering in the owner's thread is offered no machine tools until it is shared", async () => {
   const { ada, bea, viaAda, server } = await start();
   const thread = await ada.ok("threads.create", { requestId: requestId() });
   const view = await ada.follow(thread.id);
   expect(await tool(ada, view, "bash", { command: "echo mine" })).toMatchObject({ status: "done" });
   const theirs = await bea.follow(thread.id);
-  const refused = await tool(bea, theirs, "bash", { command: "echo hers" });
-  expect(refused.status).toBe("error");
-  expect(String(refused.output)).toMatch(/no such computer that you may use/);
+  // Not shared with her: the model is not offered the tools, and is told why, in words.
+  const offered = await answer(bea, theirs, "/tools");
+  for (const name of MACHINE_TOOLS) expect(offered).not.toMatch(new RegExp(`\\b${name}\\b`));
+  const told = await answer(bea, theirs, "/prompt machines");
+  expect(told).toContain("which the person you are answering now may not use");
+  expect(told).toContain("its owner can share it with them");
+  expect(toolsOf(theirs.state!).filter((call) => call.name === "bash")).toHaveLength(1);
+  // Ada, answering again, has them.
+  expect(await answer(ada, view, "/tools")).toMatch(/\bbash\b/);
+  // Shared: Bea's call runs, on the same computer.
   await viaAda.ok("update", { machine: server.id, shared: true });
-  const allowed = await tool(bea, theirs, "bash", { command: "echo hers" });
-  expect(allowed).toMatchObject({ status: "done", output: "hers\n" });
+  expect(await answer(bea, theirs, "/tools")).toMatch(/\bbash\b/);
+  const allowed = await tool(bea, theirs, "bash", { command: "echo hers; pwd" });
+  expect(allowed).toMatchObject({ status: "done", output: `hers\n${server.home}\n` });
+});
+
+test("a member with no computer and none shared has a thread with no machine", async () => {
+  const { bea } = await start();
+  const thread = await bea.ok("threads.create", { requestId: requestId() });
+  const view = await bea.follow(thread.id);
+  // The agent answers, with no tool that needs a machine, and says how to get one.
+  const offered = await answer(bea, view, "/tools");
+  expect(offered).toMatch(/^The tools offered:/);
+  for (const name of MACHINE_TOOLS) expect(offered).not.toMatch(new RegExp(`\\b${name}\\b`));
+  const told = await answer(bea, view, "/prompt machines");
+  expect(told).toContain("You have no machine to work on");
+  expect(told).toContain("pair a computer of their own, or have one shared with them");
+  expect(await answer(bea, view, "hello")).toContain("hello");
+  expect(toolsOf(view.state!)).toEqual([]);
+});
+
+test("a member's thread works on a computer of hers, else on one shared with her", async () => {
+  const { bea, viaAda, viaBea, server } = await start();
+  // Shared by the owner, the server's computer is her threads' machine.
+  await viaAda.ok("update", { machine: server.id, shared: true });
+  const first = await bea.ok("threads.create", { requestId: requestId() });
+  const there = await bea.follow(first.id);
+  expect(await tool(bea, there, "bash", { command: "pwd" })).toMatchObject({
+    status: "done",
+    output: `${server.home}\n`,
+  });
+  // Once she has one of her own, a thread she starts works there.
+  const enrolled = await viaBea.ok("enroll", { name: "bea-laptop", requestId: "bea-1" });
+  const laptop = startDaemon(enrolled.server, enrolled.token);
+  await online(viaBea, (one) => one.id === enrolled.machine.id);
+  const second = await bea.ok("threads.create", { requestId: requestId() });
+  const hers = await bea.follow(second.id);
+  expect(await tool(bea, hers, "bash", { command: "pwd" })).toMatchObject({
+    status: "done",
+    output: `${laptop.home}\n`,
+  });
+  // The first goes on where it settled.
+  expect(await tool(bea, there, "bash", { command: "pwd" })).toMatchObject({
+    output: `${server.home}\n`,
+  });
 });

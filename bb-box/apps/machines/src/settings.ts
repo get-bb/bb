@@ -3,6 +3,7 @@
  * settings of its own yet.
  */
 import { Context, Layer } from "effect";
+import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -14,7 +15,7 @@ export interface SettingsShape {
   readonly openUrl: string;
   /** The same routes on this computer's loopback address, for the server's own daemon. */
   readonly localOpenUrl: string;
-  /** The daemon's bundle, as `@do-code/daemon`'s build made it. */
+  /** The daemon's bundle: beside the app where it was packaged, else as `@do-code/daemon`'s build made it. */
   readonly daemonBundle: string;
 }
 
@@ -30,11 +31,13 @@ export const readSettings = (): SettingsShape => ({
   app: env("BB_APP"),
   openUrl: env("BB_OPEN_URL").replace(/\/+$/, ""),
   localOpenUrl: `${env("BB_PLATFORM_URL").replace(/\/+$/, "")}/open/${env("BB_APP")}`,
-  daemonBundle: join(
-    dirname(fileURLToPath(import.meta.resolve("@do-code/daemon/package.json"))),
-    "dist",
-    "daemon.cjs",
-  ),
+  daemonBundle: existsSync(join(process.cwd(), "daemon.cjs"))
+    ? join(process.cwd(), "daemon.cjs")
+    : join(
+        dirname(fileURLToPath(import.meta.resolve("@do-code/daemon/package.json"))),
+        "dist",
+        "daemon.cjs",
+      ),
 });
 
 export class Settings extends Context.Service<Settings, SettingsShape>()("machines/Settings") {

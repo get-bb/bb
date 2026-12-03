@@ -25,7 +25,7 @@ describe("the server's worktrees", () => {
   let bb: Bb;
   const machinesDir = mkdtempSync(join(tmpdir(), "docode-worktrees-"));
   beforeAll(async () => {
-    bb = await deployment({ DOCODE_SANDBOX: "local", DOCODE_LOCAL_MACHINES: machinesDir }, [
+    bb = await deployment({ DOCODE_SANDBOX: "stand-in", DOCODE_LOCAL_MACHINES: machinesDir }, [
       gitPlugin,
     ]);
   });

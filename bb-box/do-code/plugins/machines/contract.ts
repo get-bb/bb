@@ -32,7 +32,7 @@ export type MachineKind = {
   traits: ConnectorTraits;
   /**
    * Whether one can be added with `machines.create`. Not so for a kind that is one
-   * thread's alone, such as the built-in shell: every thread already has its own.
+   * thread's alone: every thread already has its own.
    */
   addable: boolean;
 };

@@ -31,6 +31,10 @@ members, apps and computers, and nothing of what an app does with them.
   (`files.*`): up to 1 MiB in one call, up to 25 MB as one snapshot read in chunks or one write
   staged in parts.
 - **A member removed** loses their computers: each is forgotten and its daemon told.
+- **Do Code** (`apps/do-code/src/machines.ts`) gives a thread a computer of its starter's: their
+  own first, oldest first (for the owner, the server's computer), else one shared with them,
+  else none. Each call is for the person the thread answers; one who may not use the computer
+  is not offered the tools that need it.
 
 Machines follows the daemon protocol as it is (`@do-code/protocol`), and uses its host side,
 `LinkCore` (`@do-code/computers/link`), as it is.

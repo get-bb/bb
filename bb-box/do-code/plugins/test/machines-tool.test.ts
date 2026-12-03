@@ -80,22 +80,22 @@ describe("the machines tool, where the deployment starts no sandboxes", () => {
   });
   afterAll(() => bb.close());
 
-  it("lists the thread's own shell with its traits in words", async () => {
+  it("lists the thread's machine with its traits in words", async () => {
     const thread = await newThread(bb);
     const listed = await callTool(bb, thread.id, "machines", { action: "list" });
     expect(listed.call.output).toContain(
-      "- shell (Built-in shell): made on demand, started and stopped by the app, starts empty, reached through its provider. This thread's own.",
+      "- machine (A computer): made on demand, started and stopped by the app, starts empty, reached through its provider.",
     );
   });
 
-  it("says there is no connector to add a sandbox with, and leaves the shell in use", async () => {
+  it("says there is no connector to add a sandbox with, and leaves the machine in use", async () => {
     const thread = await newThread(bb);
     const added = await callTool(bb, thread.id, "machines", { action: "add" });
     expect(added.call.output).toContain("no connector that starts a sandbox on demand");
     const ran = await callTool(bb, thread.id, "bash", { command: "echo still-here" });
     expect(ran.call.output).toContain("still-here");
-    const used = await callTool(bb, thread.id, "machines", { action: "use", name: "shell" });
-    expect(used.call.output).toContain("Calls now run on shell");
+    const used = await callTool(bb, thread.id, "machines", { action: "use", name: "machine" });
+    expect(used.call.output).toContain("Calls now run on machine");
   });
 
   it("asks a person before a machine is added to the workspace to keep", async () => {
@@ -116,7 +116,7 @@ describe("the machines tool, where the deployment starts no sandboxes", () => {
       "/api/v1/machines/kinds",
     );
     expect(kinds).toContainEqual(
-      expect.objectContaining({ id: "just-bash", traits: DIRECT_SANDBOX }),
+      expect.objectContaining({ id: "stand-in", traits: DIRECT_SANDBOX }),
     );
     // A sandbox that isolates nothing is offered only where the deployment names it.
     expect(kinds.map((kind) => kind.id)).not.toContain("process");

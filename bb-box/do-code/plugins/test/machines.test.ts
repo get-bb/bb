@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { definePlugin, type ServerApi } from "@do-code/plugin";
 import { defineTool, Type } from "@do-code/plugin/agent";
-import { type Machine, type MachineKind, machines } from "../machines/contract.ts";
+import { type Machine, machines } from "../machines/contract.ts";
 import { type Bb, callTool, deployment, newThread } from "./helpers.ts";
 
 /** A plugin that reads and writes a file through the computer capability, as any plugin would. */
@@ -43,43 +43,12 @@ const files = definePlugin({
   },
 });
 
-describe("the built-in shell", () => {
+describe("where a thread's machine comes from", () => {
   let bb: Bb;
   beforeAll(async () => {
     bb = await deployment();
   });
   afterAll(() => bb.close());
-
-  it("gives every thread a shell of its own, whose files stay with the thread", async () => {
-    const first = await newThread(bb);
-    const second = await newThread(bb);
-    const wrote = await callTool(bb, first.id, "bash", {
-      command: "echo from-the-first > note.txt && cat note.txt",
-    });
-    expect(wrote.call.status).toBe("done");
-    expect(wrote.call.output).toContain("from-the-first");
-    // The file tools see what the shell wrote.
-    const read = await callTool(bb, first.id, "read", { path: "note.txt" });
-    expect(read.call.output).toContain("from-the-first");
-    // Another thread has another shell.
-    const other = await callTool(bb, second.id, "bash", { command: "cat note.txt || echo none" });
-    expect(other.call.output).toContain("none");
-  });
-
-  it("says what kinds of machine the deployment offers", async () => {
-    const { kinds, default: fallback } = await bb.api<{ kinds: MachineKind[]; default: string }>(
-      "sawyer",
-      "GET",
-      "/api/v1/machines/kinds",
-    );
-    expect(fallback).toBe("just-bash");
-    expect(kinds.map((kind) => kind.id)).toEqual(["just-bash"]);
-    // A shell that is one thread's alone cannot be added to a workspace.
-    const response = await bb.request("sawyer", "POST", "/api/v1/machines", { kind: "just-bash" });
-    expect(response.status).toBe(400);
-    // Which is said beside the kind, so that nobody is offered it.
-    expect(kinds[0]).toMatchObject({ id: "just-bash", addable: false });
-  });
 
   it("lets the owner choose where every thread's own sandbox comes from", async () => {
     await bb.person("maya");
@@ -90,7 +59,7 @@ describe("the built-in shell", () => {
     expect((await choose("maya", "none")).status).toBe(403);
     expect((await choose("sawyer", "no-such-kind")).status).toBe(400);
     expect((await choose("sawyer", "none")).status).toBe(200);
-    expect(await chosen("maya")).toMatchObject({ default: "none", deploymentDefault: "just-bash" });
+    expect(await chosen("maya")).toMatchObject({ default: "none", deploymentDefault: "stand-in" });
     // A thread is no longer given a sandbox, a private one of hers too.
     const there = await newThread(bb, "maya", { private: false });
     const none = await callTool(bb, there.id, "bash", { command: "echo there" }, "maya");
@@ -100,7 +69,7 @@ describe("the built-in shell", () => {
     expect(alone.call.status).toBe("error");
     // Null gives the choice back to the deployment.
     expect((await choose("sawyer", null)).status).toBe(200);
-    expect((await chosen("sawyer")).default).toBe("just-bash");
+    expect((await chosen("sawyer")).default).toBe("stand-in");
     const again = await newThread(bb, "maya", { private: false });
     const back = await callTool(bb, again.id, "bash", { command: "echo back" }, "maya");
     expect(back.call.output).toContain("back");
@@ -110,7 +79,7 @@ describe("the built-in shell", () => {
 describe("a machine with real programs", () => {
   let bb: Bb;
   beforeAll(async () => {
-    bb = await deployment({ DOCODE_SANDBOX: "local" }, [files]);
+    bb = await deployment({ DOCODE_SANDBOX: "stand-in" }, [files]);
   });
   afterAll(() => bb.close());
 
@@ -126,7 +95,7 @@ describe("a machine with real programs", () => {
     expect(seen.call.output).toContain("repo/.git");
     const { machines } = await bb.api<{ machines: Machine[] }>("sawyer", "GET", "/api/v1/machines");
     expect(machines).toHaveLength(1);
-    expect(machines[0]).toMatchObject({ name: "machine", kind: "local", personal: false });
+    expect(machines[0]).toMatchObject({ name: "machine", kind: "stand-in", personal: false });
   });
 
   it("takes a path that does not start at the root from where the thread works", async () => {
@@ -164,7 +133,7 @@ describe("a machine with real programs", () => {
 
   it("runs a call on the machine it names, and says so when there is none by that name", async () => {
     const added = await bb.api<Machine>("sawyer", "POST", "/api/v1/machines", {
-      kind: "local",
+      kind: "stand-in",
       name: "builder",
     });
     expect(added.name).toBe("builder");

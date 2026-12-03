@@ -1,7 +1,7 @@
 /**
  * Do Code's way to the Machines app (`app.bb.machines`): a computer there, as today's `Sandbox`,
  * so that the tools, credentials and commands that work on a sandbox work on it unchanged.
- * Chosen with `DOCODE_SANDBOX=machines`.
+ * The connector threads get their computer from in bb box (`DOCODE_SANDBOX=machines`).
  *
  * Every call goes through the platform to Machines, for the member Do Code names from its own
  * records: in a thread, the person it is answering (whoever wrote last). Machines decides
@@ -15,7 +15,7 @@
  *   followed 25 s a call, with `early` when someone reads the output as it comes.
  * - `flush` has nothing to do: every change is on the computer when it is answered.
  */
-import { BbError, call, members } from "@bb-box/app-kit";
+import { BbError, call } from "@bb-box/app-kit";
 import { definePlugin } from "@do-code/plugin";
 import type { TrustedServerApi } from "@do-code/plugin/trusted";
 import { machines } from "@do-code/builtin-plugins/machines/contract.ts";
@@ -52,8 +52,6 @@ const FILE_CODES: Record<string, SandboxErrorCode> = {
   FileFailed: "unknown",
   TooLarge: "invalid",
 };
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export type MachineSandboxOptions = {
   /** The machine's id in Machines. */
@@ -305,35 +303,11 @@ export function machineSandbox(options: MachineSandboxOptions): Sandbox {
   };
 }
 
-/** A computer, once Machines has it connected: its id and home. */
-type Found = { readonly id: string; readonly home: string };
-let found: Found | undefined;
-let finding: Promise<Found> | undefined;
 /**
- * The computer threads work on, in this first step: the server's own, as its owner sees it. Looked
- * for until Machines has it, once a process.
- */
-const serverComputer = (): Promise<Found> =>
-  (finding ??= (async () => {
-    for (;;) {
-      const owner = (await members().catch(() => [])).find((one) => one.role === "owner");
-      if (owner !== undefined) {
-        const listed = await call(machinesApi, "list", {}, { member: owner.id }).catch(
-          () => undefined,
-        );
-        const server = listed?.machines.find((one) => one.server);
-        if (server?.home != null) return (found = { id: server.id, home: server.home });
-      }
-      await new Promise((resolve) => setTimeout(resolve, 500).unref());
-    }
-  })());
-
-/** How long a call waits for the computer to be known, before it says there is none. */
-const FIND_WAIT_MS = 20_000;
-
-/**
- * The connector `machines`: a thread's computer in Machines. Each call is for the person the
- * thread is answering; Machines says whether they may use it.
+ * The connector `machines`: the computers in Machines a thread's starter may use, theirs first
+ * (oldest first: for the workspace's owner that is the server's own computer, made when Machines
+ * first started), then those shared with them; none where there are none. Each call is for the
+ * person the thread is answering; Machines says whether they may use the computer.
  */
 export const machinesAppPlugin = definePlugin({
   manifest: {
@@ -345,62 +319,35 @@ export const machinesAppPlugin = definePlugin({
   },
   server(bb: TrustedServerApi) {
     const thread = bb.thread;
-    void serverComputer();
     const member = async () =>
       thread === null ? undefined : ((await thread.info()).answering ?? undefined);
-    let made: Sandbox | undefined;
-    const real = async () => {
-      if (made !== undefined) return made;
-      const computer = await Promise.race([
-        serverComputer(),
-        sleep(FIND_WAIT_MS).then(() => undefined),
-      ]);
-      if (computer === undefined) {
-        throw new Error(
-          "Machines has no computer connected for this thread yet. Try again in a moment.",
-        );
-      }
-      return (made = machineSandbox({ machine: computer.id, home: computer.home, member }));
-    };
     bb.add(machines.connector, {
       id: "machines",
       label: "A computer",
       description: "A computer the Machines app holds, reached through its daemon.",
       traits: DIRECT_SANDBOX,
       realPrograms: true,
-      // Its home is known once Machines has said; until then calls wait for it.
-      open: () => ({
-        id: "machines:server",
-        get home() {
-          return found?.home ?? "/";
-        },
-        capabilities: { realBinaries: true, network: true },
-        exec: async (command, options) => (await real()).exec(command, options),
-        jobs: (scope) => {
-          const of = async () => (await real()).jobs!(scope);
-          return {
-            start: async (job, follow) => (await of()).start(job, follow),
-            follow: async (id, follow) => (await of()).follow(id, follow),
-            stop: async (id) => (await of()).stop(id),
-            check: async (ids) => (await of()).check(ids),
-            remove: async (ids) => (await of()).remove(ids),
-            log: (id) =>
-              made?.jobs!(scope).log(id) ??
-              `${found?.home ?? "~"}/.do-code/jobs/${scope}/${id}/output.log`,
-          };
-        },
-        flush: async () => {},
-        fs: {
-          stat: async (path) => (await real()).fs.stat(path),
-          list: async (path) => (await real()).fs.list(path),
-          readFile: async (path) => (await real()).fs.readFile(path),
-          writeFile: async (path, data) => (await real()).fs.writeFile(path, data),
-          mkdir: async (path, options) => (await real()).fs.mkdir(path, options),
-          remove: async (path, options) => (await real()).fs.remove(path, options),
-          rename: async (from, to) => (await real()).fs.rename(from, to),
-          realpath: async (path) => (await real()).fs.realpath(path),
-        },
-      }),
+      open: (key, _actor, about) =>
+        about?.home == null
+          ? undefined
+          : machineSandbox({ machine: key, home: about.home, member }),
+      startersMachines: async (starter) => {
+        const { machines: listed } = await call(machinesApi, "list", {}, { member: starter });
+        const known = listed.filter((one) => one.home !== null && one.owner !== undefined);
+        return [
+          ...known.filter((one) => one.owner === starter),
+          ...known.filter((one) => one.owner !== starter && one.shared),
+        ].map((one) => ({ key: one.id, name: one.name, home: one.home!, owner: one.owner! }));
+      },
+      mayUse: async (key, someone) => {
+        try {
+          await call(machinesApi, "get", { machine: key }, { member: someone });
+          return true;
+        } catch (error) {
+          if (error instanceof BbError && error.name === "NotFound") return false;
+          throw error;
+        }
+      },
     });
   },
 });

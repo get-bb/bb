@@ -4,14 +4,17 @@
  * Ada's shared thread, what Bea asks runs with none of Ada's, as with a person's own model
  * sign-in. The server's credentials are everyone's, and only the owner changes them.
  *
- * Commands run in the built-in shell, a sandbox the thread started for itself, which is where
- * stored credentials go. GitHub is the stand-in of Do Code's own tests (`fake-github.ts`).
+ * Commands run on computers in Machines: Ada's threads on the server's computer (hers, shared
+ * with Bea), Bea's on a computer of her own; a person's own stored credentials go to their own
+ * computer, for their own requests. GitHub is the stand-in of Do Code's own tests (`fake-github.ts`).
  */
 import type { ThreadState } from "@do-code/protocol";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { fakeGithub } from "../../../do-code/plugins/test/fake-github.ts";
 import { cleanUp, type Person, type Running, withTwo } from "../../../platform/test/platform.ts";
-import { Client, doCodeApps, echoEnv, requestId, settled, toolsOf } from "./helpers.ts";
+import { online, startDaemon, stopDaemons, Via } from "../../machines/test/helpers.ts";
+import { serversComputer, withComputer } from "./computer.ts";
+import { Client, echoEnv, requestId, settled, toolsOf } from "./helpers.ts";
 
 const ADA_GH = "ghp_ada000000000000000000";
 const BEA_GH = "ghp_bea000000000000000000";
@@ -31,9 +34,9 @@ beforeAll(async () => {
     platform,
     workspace: ws,
     ...people
-  } = await withTwo({
-    apps: doCodeApps(),
-    env: {
+  } = await withTwo(
+    // Ada's and Bea's commands run on the server's computer, shared with Bea.
+    withComputer({
       ...echoEnv,
       DOCODE_GITHUB_API_URL: gh.url,
       DOCODE_GITHUB_WEB_URL: gh.url,
@@ -41,14 +44,21 @@ beforeAll(async () => {
       // just changed.
       DOCODE_GITHUB_FRESH_MS: "1",
       DOCODE_CREDENTIALS_FRESH_MS: "1",
-    },
-  }));
+    }),
+  ));
   await platform.waitFor(/\[do-code\] ready/);
+  await serversComputer(platform, people.ada, ws, true);
+  // Bea's own computer, where her own threads work.
+  const viaBea = new Via(platform, people.bea, ws);
+  const enrolled = await viaBea.ok("enroll", { name: "bea-laptop", requestId: "bea-laptop" });
+  startDaemon(enrolled.server, enrolled.token);
+  await online(viaBea, (one) => one.id === enrolled.machine.id);
   ada = new Client(platform, people.ada, ws);
   bea = new Client(platform, people.bea, ws);
 });
 afterAll(async () => {
   if (process.env.SHOW) console.log(platform.output());
+  await stopDaemons();
   await cleanUp();
   await gh?.close();
 });
@@ -208,9 +218,10 @@ describe("GitHub", () => {
     });
     expect(await bea.ok("github.status", { threadId: shared })).toEqual({ connected: false });
 
-    // On the thread's own sandbox: Ada's token and name for her requests, nothing for Bea's.
+    // On the thread's computer, which is Ada's and shared: her name on commits for her
+    // requests, and not her token, which only a thread's own sandbox is given; nothing for Bea's.
     const look = 'echo "gh=${#GH_TOKEN} author=${GIT_AUTHOR_NAME:-none}"';
-    expect(await run(ada, shared, look)).toContain(`gh=${ADA_GH.length} author=Ada Gh`);
+    expect(await run(ada, shared, look)).toContain("gh=0 author=Ada Gh");
     expect(await run(bea, shared, look)).toContain("gh=0 author=none");
 
     const notYours =

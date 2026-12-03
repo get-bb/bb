@@ -77,7 +77,7 @@ Deferred, not deleted: the code comes over and waits.
 
 | Left out | Until then |
 |---|---|
-| Daytona and Modal sandboxes | A thread works in the built-in shell, a local process sandbox, or a paired computer |
+| Daytona and Modal sandboxes | A thread works on a computer in Machines (its starter's, or one shared with them), or on none |
 | Previews of a machine's ports | None; they need a host of their own per preview |
 | Push notifications | Notices in the app only |
 | Remote MCP connectors | None; their OAuth return needs the platform's open routes |

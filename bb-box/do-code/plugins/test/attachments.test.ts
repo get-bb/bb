@@ -13,7 +13,7 @@ const BYTES = Uint8Array.from({ length: 256 }, (_, index) => index);
 describe("a file attached to a message", () => {
   let bb: Bb;
   beforeAll(async () => {
-    bb = await deployment({ DOCODE_SANDBOX: "local" });
+    bb = await deployment({ DOCODE_SANDBOX: "stand-in" });
   });
   afterAll(() => bb.close());
 

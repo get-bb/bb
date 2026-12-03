@@ -5,7 +5,8 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { cleanUp, type Person, type Running, withTwo } from "../../../platform/test/platform.ts";
-import { Client, doCodeApps, echoEnv, requestId, settled } from "./helpers.ts";
+import { serversComputer, withComputer } from "./computer.ts";
+import { Client, echoEnv, requestId, settled } from "./helpers.ts";
 
 let platform: Running;
 let ws: string;
@@ -14,7 +15,9 @@ let ada: Client;
 let bea: Client;
 
 beforeAll(async () => {
-  ({ platform, workspace: ws, ...people } = await withTwo({ apps: doCodeApps(), env: echoEnv }));
+  // A sub-thread's command runs on the server's computer, shared with Bea, who asks for it.
+  ({ platform, workspace: ws, ...people } = await withTwo(withComputer(echoEnv)));
+  await serversComputer(platform, people.ada, ws, true);
   await platform.waitFor(/\[do-code\] ready/);
   ada = new Client(platform, people.ada, ws);
   bea = new Client(platform, people.bea, ws);

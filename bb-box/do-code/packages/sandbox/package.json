@@ -8,7 +8,6 @@
     "./testing": "./src/testing.ts",
     "./daytona": "./src/daytona/index.ts",
     "./modal": "./src/modal/index.ts",
-    "./local": "./src/local.ts",
     "./node-shell": "./src/node-shell.ts"
   },
   "scripts": {
@@ -21,7 +20,6 @@
     "@do-code/runtime": "workspace:*",
     "@earendil-works/chord": "catalog:backend",
     "@earendil-works/pi-durable": "catalog:backend",
-    "just-bash": "^3.6.1",
     "modal": "^0.11.2"
   },
   "devDependencies": {

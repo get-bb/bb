@@ -17,6 +17,7 @@ import {
   validateSkill,
 } from "../skills/server.ts";
 import { type Bb, callTool, deployment, newThread, settled } from "./helpers.ts";
+import { STAND_IN_BARE } from "./stand-in-computer.ts";
 
 const SKILL = "---\nname: pdf-tools\ndescription: Work with PDF files\n---\n# PDF tools\n";
 
@@ -183,7 +184,7 @@ describe("skills", () => {
         ? new Response(SKILL)
         : new Response("not found", { status: 404 });
     });
-    bb = await deployment({ DOCODE_SANDBOX: "local", DOCODE_LOCAL_MACHINES: machinesDir }, [
+    bb = await deployment({ DOCODE_SANDBOX: "stand-in", DOCODE_LOCAL_MACHINES: machinesDir }, [
       skillsPlugin,
       workInPlugin,
     ]);
@@ -442,7 +443,7 @@ const shippingPlugin = definePlugin({
 describe("skills without a machine that runs real programs", () => {
   let bb: Bb;
   beforeAll(async () => {
-    bb = await deployment({}, [skillsPlugin, shippingPlugin]);
+    bb = await deployment({ DOCODE_SANDBOX: STAND_IN_BARE }, [skillsPlugin, shippingPlugin]);
   });
   afterAll(() => bb.close());
 

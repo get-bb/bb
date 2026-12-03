@@ -47,7 +47,7 @@ export interface TrustedServerApi extends ServerApi {
   harness(): Promise<Harness> | null;
   /**
    * The actor this copy runs in: its name, its own database and its blobs. Null in the gateway.
-   * For what keeps its files with one actor, such as the built-in shell.
+   * For what keeps its files with one actor.
    */
   readonly actor: TrustedActor | null;
   /** The deployment's settings, as its environment gave them. */

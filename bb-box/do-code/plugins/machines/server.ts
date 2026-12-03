@@ -60,7 +60,7 @@ import {
   sha256 as sha,
   TOKEN_PREFIX,
 } from "./pairing.ts";
-import { DIRECT_SANDBOX, NONE, portableConnectors } from "./providers.ts";
+import { DIRECT_SANDBOX, NONE } from "./providers.ts";
 
 const context = BACKGROUND_CONTEXT;
 /** How long what a thread was told about its machines is taken as still so. */
@@ -126,6 +126,16 @@ const MACHINE_PARAMETER = Type.Optional(
       "The machine to run this on, by name. Leave it out to use the one you are working on.",
   }),
 );
+
+/** The tools that work on a machine: not offered where a thread has none it may use. */
+const NEEDS_A_MACHINE = new Set([
+  "read",
+  "write",
+  "edit",
+  "bash",
+  "background",
+  SAVE_ATTACHMENT_TOOL,
+]);
 
 const failed = (text: string): ToolExecutionResult => ({
   isError: true,
@@ -212,7 +222,6 @@ export const machinesPlugin = definePlugin({
   contracts: [machines],
   server(bb: TrustedServerApi) {
     const config = readConfig(bb.env);
-    for (const connector of portableConnectors(config)) bb.add(machines.connector, connector);
     const links = bb.computers;
     if (links !== null) bb.add(machines.connector, pairedConnector);
 
@@ -1149,6 +1158,35 @@ export const machinesPlugin = definePlugin({
         const { thread } = found;
         const chosen = await defaultOf();
         const fallback = chosen === NONE ? null : connectorOf(chosen);
+        if (fallback !== null && isDirect(fallback) && fallback.startersMachines !== undefined) {
+          // The computers its starter may use, held elsewhere, before what the app keeps.
+          const theirs =
+            thread.created_by === null
+              ? []
+              : await fallback.startersMachines(thread.created_by).catch(() => []);
+          return {
+            machines: [
+              ...theirs.map((one): UsableMachine => ({
+                id: `${fallback.id}:${one.key}`,
+                name: one.name,
+                connector: fallback.id,
+                kind: fallback.id,
+                traits: fallback.traits,
+                // Its owner's: what they stored for themselves goes to it in their own threads.
+                owner: `user:${one.owner}`,
+                ownerId: one.owner,
+                personal: false,
+                realPrograms: fallback.realPrograms,
+                readOnly: false,
+                shared: false,
+                createdAt: 0,
+                machineKey: one.key,
+                home: one.home,
+              })),
+              ...found.usable,
+            ],
+          };
+        }
         const own: UsableMachine[] = [];
         const has = found.usable.some((one) => !one.owner.startsWith("user:"));
         if (!has && fallback !== null && isDirect(fallback)) {
@@ -1554,6 +1592,13 @@ export const machinesPlugin = definePlugin({
         if (machine === undefined) {
           return `Say which machine to use: ${list.map((one) => one.name).join(", ")}. A machine with someone's things on it is only used when it is named.`;
         }
+        // The first a thread works on stays its machine, whatever comes on its list later.
+        if (start && settledNow.machineId === null) {
+          const first = machine.id;
+          await current.update((settled) => {
+            settled.machineId ??= first;
+          });
+        }
       }
       if (rules.checkedEveryUse(machine) && !fresh) {
         // A machine with someone's things on it is asked about every time it is used, not
@@ -1707,6 +1752,36 @@ export const machinesPlugin = definePlugin({
         },
       }));
 
+    /**
+     * What a message finds: the machine the thread works on, and whether the person it is from
+     * may use it. Where there is none they may use, and none would be started at the first
+     * call, the tools that need one are not offered to the model, and the section says why.
+     */
+    let finds: { machine: UsableMachine | undefined; may: boolean } | undefined;
+    bb.add(threadHost.withheld, {
+      list: async (answering) => {
+        // Asked afresh, and not kept: what a call finds is looked up on its own.
+        const { machines: list } = await bb.call(machines.usable, { threadId });
+        const settled = await current.get();
+        const machine =
+          list.find((one) => one.id === settled.machineId) ?? list.find(rules.pickedUnnamed);
+        const connector = machine === undefined ? null : connectorOf(machine.connector);
+        const may =
+          machine === undefined
+            ? (await ownSandbox()) !== undefined
+            : answering === null ||
+              connector === null ||
+              !isDirect(connector) ||
+              connector.mayUse === undefined ||
+              (await connector.mayUse(machine.machineKey, answering).catch(() => true));
+        finds = { machine, may };
+        if (may) return [];
+        return (await thread.tools())
+          .map((tool) => tool.name)
+          .filter((name) => NEEDS_A_MACHINE.has(name));
+      },
+    });
+
     bb.agent.extend(
       defineExtension({
         name: "machines",
@@ -1718,10 +1793,13 @@ export const machinesPlugin = definePlugin({
             // What the web app does with `![](path)` (`@do-code/client/pages`' `pages.link`, `readMedia`).
             const PICTURES =
               "To show people a picture that is a file on the machine you are working on (a screenshot, a chart you saved), write it in your reply as a Markdown image with its absolute path, on a line of its own: `![what it shows](/path/to/shot.png)`. PNG, JPEG, GIF and WebP files up to 10 MB are drawn in the conversation. The picture is kept with the thread as it is when you reply, so make it before you name it, and give a later version a new file name.";
+            if (finds?.may === false && finds.machine !== undefined) {
+              return `This thread works on ${finds.machine.name}, which the person you are answering now may not use, so the file and shell tools are not offered while you answer them. Answer in words, and if what they ask needs the machine, say so: its owner can share it with them, or they can start a thread of their own on a computer of theirs.`;
+            }
             if (list.length === 0) {
               return ownSandboxConnector(ownKind?.kind) !== undefined
                 ? `The file and shell tools (read, write, edit, bash) run on a machine. You have none yet: the first call starts a sandbox of this thread's own. ${rules.advice(ownSandboxConnector()!.traits).replace(/^it/, "It")}. ${TOOL}\n${PICTURES}`
-                : `You have no machine to work on, so the file and shell tools cannot run. Say so if a task needs one: a person can add a machine to the workspace or pair a computer. ${TOOL}`;
+                : `You have no machine to work on, so the file and shell tools are not offered. Answer in words, and say so if a task needs one: the person who started this thread can pair a computer of their own, or have one shared with them, and start a thread there. ${TOOL}`;
             }
             const settled = await current.get();
             const working =

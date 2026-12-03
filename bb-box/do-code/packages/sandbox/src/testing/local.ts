@@ -1,9 +1,9 @@
 import { mkdirSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
-import { type ExecOptions, type ExecOutcome, type Sandbox, SandboxError } from "./index.ts";
-import { shellJobs } from "./jobs.ts";
-import { spawnShell, workingDirectoryProblem } from "./node-shell.ts";
-import { shellFs } from "./shell-fs.ts";
+import { type ExecOptions, type ExecOutcome, type Sandbox, SandboxError } from "../index.ts";
+import { shellJobs } from "../jobs.ts";
+import { spawnShell, workingDirectoryProblem } from "../node-shell.ts";
+import { shellFs } from "../shell-fs.ts";
 
 export type LocalSandboxOptions = {
   /** The directory that is the machine's home. Created if it is not there. */

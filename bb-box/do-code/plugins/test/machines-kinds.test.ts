@@ -24,15 +24,24 @@ describe("the machine kinds a deployment names", () => {
   it("say which name no connector has, and the server starts all the same", async () => {
     const answer = await kindsWith({ DOCODE_SANDBOX: "daytonna" });
     expect(answer.misnamed).toMatch(/^DOCODE_SANDBOX is "daytonna", which no machine kind/);
-    expect(answer.misnamed).toContain("just-bash");
-    const kinds = await kindsWith({ DOCODE_SANDBOX_KINDS: "just-bash, nope" });
+    expect(answer.misnamed).toContain("process");
+    const kinds = await kindsWith({
+      DOCODE_SANDBOX: "none",
+      DOCODE_SANDBOX_KINDS: "process, nope",
+    });
     expect(kinds.misnamed).toMatch(/^DOCODE_SANDBOX_KINDS names "nope"/);
-    expect(kinds.kinds.map((kind) => kind.id)).toEqual(["just-bash"]);
+    expect(kinds.kinds.map((kind) => kind.id)).toEqual(["process"]);
   });
 
-  it("say of the machine on this server that it can read everyone's data", async () => {
-    const answer = await kindsWith({ DOCODE_SANDBOX: "local" });
-    const local = answer.kinds.find((kind) => kind.id === "local");
-    expect(local?.description).toContain("runs as the server: can read everyone's data");
+  it("have no built-in shell, and not the server's own computer as it is", async () => {
+    for (const name of ["just-bash", "local"]) {
+      const answer = await kindsWith({ DOCODE_SANDBOX: name });
+      expect(answer.misnamed).toMatch(
+        new RegExp(`^DOCODE_SANDBOX is "${name}", which no machine kind`),
+      );
+      expect(answer.kinds.map((kind) => kind.id)).not.toContain(name);
+    }
+    // With nothing named, a thread has no machine.
+    expect((await kindsWith({ DOCODE_SANDBOX: "" })).default).toBe("none");
   });
 });

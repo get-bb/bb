@@ -128,7 +128,7 @@ const builtin =
           plugin.manifest.id === "model-access" ? createModelAccessPlugin({ providers }) : plugin,
         );
       })();
-// A computer in the Machines app, where `DOCODE_SANDBOX=machines` (machines.ts).
+// Threads work on a computer in the Machines app (machines.ts).
 const plugins = [...builtin, machinesAppPlugin];
 
 const deployment = createNodeDeployment({
@@ -147,6 +147,8 @@ const deployment = createNodeDeployment({
     DOCODE_AUTH_SECRET: Buffer.from(
       hkdfSync("sha256", appSecret(), "", "do-code auth", 32),
     ).toString("base64url"),
+    // A thread works on a computer of its starter's in Machines, or on none.
+    DOCODE_SANDBOX: process.env["DOCODE_SANDBOX"] || "machines",
   },
   plugins,
   daemon,

@@ -13,6 +13,8 @@
  *   platform/shell/dist/            the shell's page
  *   apps/do-code/                   app.json (start: node src/main.js), api.json, src/main.js,
  *                                   icon.svg, dist/ (its page)
+ *   apps/machines/                  app.json, api.json, src/main.js, daemon.cjs (the daemon it
+ *                                   runs on this computer and serves to others)
  *   third-party-licenses.txt        the licenses of the code inside the files
  *
  * Do Code's backend goes into one file as the platform does. What it leaves out at run time, each
@@ -41,6 +43,7 @@ const programs = [
   ["platform/src/main.ts", "platform/src/main.js"],
   ["platform/src/supervise.ts", "platform/src/supervise.js"],
   ["apps/do-code/src/main.ts", "apps/do-code/src/main.js"],
+  ["apps/machines/src/main.ts", "apps/machines/src/main.js"],
 ] as const;
 
 const bundled = new Map<string, string>();
@@ -73,6 +76,8 @@ copy("platform/shell/dist", "platform/shell/dist");
 copy("apps/do-code/api.json", "apps/do-code/api.json");
 copy("apps/do-code/icon.svg", "apps/do-code/icon.svg");
 copy("apps/do-code/dist", "apps/do-code/dist");
+copy("apps/machines/api.json", "apps/machines/api.json");
+copy("do-code/apps/daemon/dist/daemon.cjs", "apps/machines/daemon.cjs");
 copyFileSync(join(here, "src/bin.cjs"), join(out, "bin.cjs"));
 
 // The one difference from the repository: a backend is started from the built file.
@@ -86,10 +91,12 @@ const startBuilt = (app: string, start: string) => {
   manifest.backend.start = "node src/main.js";
   writeFileSync(join(out, "apps", app, "app.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 };
-startBuilt(
-  "do-code",
-  "node --experimental-transform-types --disable-warning=ExperimentalWarning src/main.ts",
-);
+for (const app of ["do-code", "machines"]) {
+  startBuilt(
+    app,
+    "node --experimental-transform-types --disable-warning=ExperimentalWarning src/main.ts",
+  );
+}
 
 // The shell's React is inside the shell's files.
 for (const name of ["react", "react-dom", "scheduler"]) {

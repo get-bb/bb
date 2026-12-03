@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { shellJobs } from "../src/index.ts";
-import { localSandbox } from "../src/local.ts";
+import { localSandbox } from "../src/testing.ts";
 import { RUN_FROM_FD3, spawnShell } from "../src/node-shell.ts";
 import { boundedArgv } from "../src/remote.ts";
 import { concealedScript } from "../src/shell-fs.ts";

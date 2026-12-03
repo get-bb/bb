@@ -11,6 +11,7 @@ import type { CommandEnded } from "../commands/contract.ts";
 import { gitPlugin } from "../git/server.ts";
 import { inspectScript, parseInspection, repositoryName } from "../git/shell.ts";
 import { nodeBuiltinPlugins } from "../node.ts";
+import { standInComputerPlugin } from "./stand-in-computer.ts";
 import { type Bb, callTool, deployment, newThread, settled } from "./helpers.ts";
 
 const listed = async (bb: Bb, threadId: string): Promise<Resource[]> =>
@@ -96,7 +97,7 @@ describe("git on a machine with real programs", () => {
     bb = await deployment(
       // Running commands are looked at this often, so word of a setup's end comes soon.
       {
-        DOCODE_SANDBOX: "local",
+        DOCODE_SANDBOX: "stand-in",
         DOCODE_LOCAL_MACHINES: machinesDir,
         DOCODE_COMMANDS_LOOK_MS: "250",
       },
@@ -473,7 +474,7 @@ describe("what a list is told of where a thread works", () => {
   let bb: Bb;
   const machinesDir = mkdtempSync(join(tmpdir(), "docode-git-facts-"));
   beforeAll(async () => {
-    bb = await deployment({ DOCODE_SANDBOX: "local", DOCODE_LOCAL_MACHINES: machinesDir }, [
+    bb = await deployment({ DOCODE_SANDBOX: "stand-in", DOCODE_LOCAL_MACHINES: machinesDir }, [
       gitPlugin,
     ]);
   });
@@ -527,8 +528,11 @@ describe("git where background commands are switched off", () => {
   const machinesDir = mkdtempSync(join(tmpdir(), "docode-git-plain-"));
   beforeAll(async () => {
     bb = await createTestDeployment({
-      plugins: nodeBuiltinPlugins.filter((plugin) => plugin.manifest.id !== "commands"),
-      env: { DOCODE_SANDBOX: "local", DOCODE_LOCAL_MACHINES: machinesDir },
+      plugins: [
+        ...nodeBuiltinPlugins.filter((plugin) => plugin.manifest.id !== "commands"),
+        standInComputerPlugin,
+      ],
+      env: { DOCODE_SANDBOX: "stand-in", DOCODE_LOCAL_MACHINES: machinesDir },
     });
     await bb.person("sawyer");
   });
@@ -552,23 +556,6 @@ describe("git where background commands are switched off", () => {
     const ran = await callTool(bb, thread.id, "bash", { command: "cat .setup-ran" });
     expect(ran.call.output).toContain("ready");
   }, 40_000);
-});
-
-describe("git on the built-in shell", () => {
-  let bb: Bb;
-  beforeAll(async () => {
-    bb = await deployment({}, [gitPlugin]);
-  });
-  afterAll(() => bb.close());
-
-  it("says plainly that there is no git there", async () => {
-    const thread = await newThread(bb);
-    const { call, state } = await callTool(bb, thread.id, "worktree", { repository: "repo" });
-    expect(call.status).toBe("error");
-    expect(call.output).toContain("has no git");
-    expect((state as ThreadState).busy).toBe(false);
-    expect(await listed(bb, thread.id)).toEqual([]);
-  });
 });
 
 describe("a repository's name", () => {

@@ -24,7 +24,7 @@ export const API_NAME = "app.bb.docode";
 /**
  * What a page calls to draw the Inbox and one thread and to work in it: the thread directory and
  * the thread itself, the people and the server's settings, and the features of this slice
- * (approvals, resources, the thread's own built-in shell). A thread as Do Code has it: renamed
+ * (approvals, resources, the thread's computer). A thread as Do Code has it: renamed
  * or titled again, pinned, archived, settled, snoozed, marked unread, watched, deleted, made
  * private or shared, its queue changed and its older messages read; and what a person's page
  * keeps across a reload (`users.kept`, `users.keep`), since a frame has no storage of its own.
