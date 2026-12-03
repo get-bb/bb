@@ -1,6 +1,6 @@
 import type { EnvironmentProject } from "~/model/state/shell";
 
-import { deriveProjectIdentity } from "../projectIdentity";
+import { projectMonogram } from "../projectIdentity";
 import { ProjectMonogram } from "./ProjectMonogram";
 
 // do-code: the server's one project has no favicon or icon of its own (it refuses to look one
@@ -10,8 +10,7 @@ export function ProjectFavicon(input: {
   project: ProjectFaviconProject;
   className?: string | undefined;
 }) {
-  const identity = deriveProjectIdentity(input.project.title);
   return (
-    <ProjectMonogram text={identity.monogram} color={identity.color} className={input.className} />
+    <ProjectMonogram text={projectMonogram(input.project.title)} className={input.className} />
   );
 }

@@ -13,7 +13,6 @@ import { ChatCanvas } from "./chat/ChatCanvas";
 import { usageLimitRecoveryBannerItem } from "./chat/UsageLimitRecoveryBanner";
 import {
   isThreadWokeUnseen,
-  mergeDirectPreviewAnnotation,
   resolveBackgroundDraftWorkspaceOptions,
   resolveDraftHeroState,
   shouldDockDraftHeroForSubmission,
@@ -54,14 +53,12 @@ import {
 import { getTerminalLabel } from "@do-code/shared/terminalLabels";
 import {
   AuthOrchestrationOperateScope,
-  AuthPreviewOperateScope,
   AuthTerminalReadScope,
   AuthTerminalOperateScope,
   type AssistantCitation,
   type ChatFileAttachment,
   type MessageId,
   type ProjectScript,
-  type PreviewAnnotationPayload,
   type ServerProvider,
   type ScopedThreadRef,
   type ThreadId,
@@ -159,16 +156,7 @@ import {
   type RightPanelSurface,
   useRightPanelStore,
 } from "../rightPanelStore";
-import { setActivePreviewTab, useThreadPreviewState } from "../previewStateStore";
-import { ThreadPreviewMiniPlayer } from "./preview/ThreadPreviewMiniPlayer";
-import { subscribePreviewAction } from "./preview/previewActionBus";
 
-import {
-  browserMiniPlayerSource,
-  previewMiniPlayerSourceKey,
-  selectThreadPreviewMiniPlayer,
-  usePreviewMiniPlayerStore,
-} from "../previewMiniPlayerStore";
 import { RightPanelTabs } from "./RightPanelTabs";
 import { LinkPullRequestDialogHost } from "./pullRequest/LinkPullRequestDialog";
 import { BranchToolbar } from "./BranchToolbar";
@@ -194,7 +182,6 @@ import { useNowMinute } from "../hooks/useNowMinute";
 import { usePanelAnimationSettings, usePanelPresence } from "../panelAnimations";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
 import { confirmTerminalClose } from "../lib/terminalCloseConfirm";
-import { isPreviewFocused } from "../lib/previewFocus";
 import { getTerminalFocusOwner } from "../lib/terminalFocus";
 import { findReusableProjectScriptTerminal } from "../lib/projectScriptTerminal";
 import { resolveNewDraftStartFromOrigin } from "../lib/chatThreadActions";
@@ -217,16 +204,9 @@ import {
   DraftId,
 } from "../composerDraftStore";
 import { type TerminalContextDraft, type TerminalContextSelection } from "../lib/terminalContext";
-import {
-  ensureInlineContextReferences,
-  removeInlineContextReference,
-} from "../lib/composerContextReferences";
+import { removeInlineContextReference } from "../lib/composerContextReferences";
 import { serializeLegacyContextMessage } from "@do-code/shared/composerContextLegacySend";
-import {
-  buildMessageContext,
-  previewAnnotationContextReference,
-  terminalContextReference,
-} from "../lib/composerContextRecords";
+import { buildMessageContext, terminalContextReference } from "../lib/composerContextRecords";
 import { type ReviewCommentContext } from "../reviewCommentContext";
 import { retryConnectionNow } from "../state/connection";
 import { ConnectionDiagnosisHeadline } from "./settings/ConnectionDiagnosisDetails";
@@ -326,7 +306,6 @@ import {
   sendStartOfActiveRun,
   shouldShowPlanFollowUpPrompt,
   shouldReleaseTimelineAnchorForToolActivity,
-  shouldRenderPreviewMiniPlayer,
   LAST_INVOKED_SCRIPT_BY_PROJECT_KEY,
   LastInvokedScriptByProjectSchema,
   type LocalDispatchSnapshot,
@@ -793,9 +772,6 @@ export default function ChatView(props: ChatViewProps) {
   const setComposerDraftTerminalContexts = useComposerDraftStore(
     (store) => store.setTerminalContexts,
   );
-  const setComposerDraftPreviewAnnotations = useComposerDraftStore(
-    (store) => store.setPreviewAnnotations,
-  );
   const setComposerDraftReviewComments = useComposerDraftStore((store) => store.setReviewComments);
   const setComposerDraftThreadContexts = useComposerDraftStore((store) => store.setThreadContexts);
   const setComposerDraftModel = useComposerDraftStore((store) => store.setModel);
@@ -1145,10 +1121,6 @@ export default function ChatView(props: ChatViewProps) {
   const activeRightPanelSurface = useRightPanelStore((state) =>
     selectActiveRightPanelSurface(state.byThreadKey, activeThreadRef),
   );
-  const activePreviewState = useThreadPreviewState(activeThreadRef);
-  const activePreviewMiniPlayer = usePreviewMiniPlayerStore((state) =>
-    selectThreadPreviewMiniPlayer(state.byThreadKey, activeThreadRef),
-  );
   const panelTerminalIds = new Set(
     rightPanelState.surfaces.flatMap((surface) =>
       surface.kind === "terminal" ? surface.terminalIds : [],
@@ -1188,10 +1160,6 @@ export default function ChatView(props: ChatViewProps) {
   const rightPanelControlsAtRoot = rightPanelPresent && !shouldUsePlanSidebarSheet;
   const renderedRightPanelSurface = rightPanelPresence.value?.activeSurface ?? null;
   const renderedRightPanelSurfaces = rightPanelPresence.value?.surfaces ?? [];
-  const previewMiniPlayerVisible = shouldRenderPreviewMiniPlayer(
-    activePreviewMiniPlayer?.source ?? null,
-    renderedRightPanelSurface,
-  );
   const canMaximizeRightPanel = rightPanelOpen && !shouldUsePlanSidebarSheet;
   const rightPanelMaximized = canMaximizeRightPanel && rightPanelState.maximized === true;
   const inlineRightPanelOwnsTitleBar = rightPanelOpen && !shouldUsePlanSidebarSheet;
@@ -1204,29 +1172,6 @@ export default function ChatView(props: ChatViewProps) {
       threadPanelPresentation,
     ),
   );
-
-  useEffect(() => {
-    if (!activeThreadRef) return;
-    const hiddenTabIds = new Set(
-      Object.values(activePreviewState.sessions)
-        .filter((session) => session.runtime === "server" && session.reveal === false)
-        .map((session) => session.tabId),
-    );
-    useRightPanelStore
-      .getState()
-      .reconcileBrowserSurfaces(
-        activeThreadRef,
-        Object.keys(activePreviewState.sessions),
-        hiddenTabIds,
-      );
-  }, [activePreviewState.sessions, activeThreadRef]);
-
-  useEffect(() => {
-    const source = activePreviewMiniPlayer?.source;
-    if (activeThreadRef && source && !activePreviewState.sessions[source.tabId]) {
-      usePreviewMiniPlayerStore.getState().close(activeThreadRef);
-    }
-  }, [activePreviewMiniPlayer, activePreviewState.sessions, activeThreadRef]);
 
   const existingOpenTerminalThreadKeys = (() => {
     const existingThreadKeys = new Set<string>([...serverThreadKeys, ...draftThreadKeys]);
@@ -2254,13 +2199,6 @@ export default function ChatView(props: ChatViewProps) {
     return;
   };
   const toggleInteractionModeStable = useStableCallback(toggleInteractionMode);
-  const canOperatePreview = useEnvironmentScope(AuthPreviewOperateScope);
-  const createBrowserSurface = (profileId?: string) => {
-    if (!activeThreadRef || !canOperatePreview) return;
-    useRightPanelStore.getState().openBrowser(activeThreadRef, "do-code-preview");
-    return;
-  };
-  const createBrowserSurfaceStable = useStableCallback(createBrowserSurface);
   const addDiffSurface = () => {
     if (!activeThreadRef || !isServerThread || !doCodeIsRepo) return;
     useDiffPanelStore.getState().selectGitScope(activeThreadRef, "branch");
@@ -2326,20 +2264,11 @@ export default function ChatView(props: ChatViewProps) {
   });
   const closePreviewPanel = () => {
     if (activeThreadRef) {
-      if (activeRightPanelSurface?.kind === "preview" && activeRightPanelSurface.resourceId) {
-        usePreviewMiniPlayerStore
-          .getState()
-          .open(activeThreadRef, browserMiniPlayerSource(activeRightPanelSurface.resourceId));
-      }
       useRightPanelStore.getState().setMaximized(activeThreadRef, false);
       useRightPanelStore.getState().close(activeThreadRef);
     }
   };
   const closePreviewPanelStable = useStableCallback(closePreviewPanel);
-  const togglePreviewPanel = () => {
-    return;
-  };
-  const togglePreviewPanelStable = useStableCallback(togglePreviewPanel);
   const addTerminalSurface = () => {
     if (!activeThreadRef) return;
     const launched = terminalActions.launchTerminal({
@@ -2426,9 +2355,6 @@ export default function ChatView(props: ChatViewProps) {
       activeThreadRef,
     });
     useRightPanelStore.getState().activateSurface(activeThreadRef, surface.id);
-    if (surface.kind === "preview" && surface.resourceId) {
-      setActivePreviewTab(activeThreadRef, surface.resourceId);
-    }
     if (surface.kind === "terminal") {
       setTerminalFocusRequestId((value) => value + 1);
     }
@@ -2523,13 +2449,6 @@ export default function ChatView(props: ChatViewProps) {
     );
   };
   const copyRightPanelFilePathStable = useStableCallback(copyRightPanelFilePath);
-  useEffect(
-    () =>
-      subscribePreviewAction((action) => {
-        if (action === "toggle-panel") togglePreviewPanelStable();
-      }),
-    [togglePreviewPanelStable],
-  );
   /** The thread's mode, made the composer's before a message goes. */
   const persistThreadSettingsForNextTurn = async (input: {
     threadId: ThreadId;
@@ -3681,7 +3600,7 @@ export default function ChatView(props: ChatViewProps) {
   const getShortcutContext = (eventTarget: EventTarget | null = document.activeElement) => ({
     terminalFocus: getTerminalFocusOwner() !== null,
     terminalOpen: Boolean(terminalUiState.terminalOpen),
-    previewFocus: isPreviewFocused(),
+    previewFocus: false,
     previewOpen: previewPanelOpen,
     editableFocus: isEditableFocused(eventTarget),
     modelPickerOpen: composerRef.current?.isModelPickerOpen() ?? false,
@@ -3928,23 +3847,9 @@ export default function ChatView(props: ChatViewProps) {
     e?: { preventDefault: () => void },
     dispatchMode: ComposerDispatchMode = "auto",
     submissionIntent: ComposerSubmissionIntent = "foreground",
-    directAnnotation?: {
-      annotation: PreviewAnnotationPayload;
-      image: ComposerImageAttachment | null;
-    },
   ) => {
     e?.preventDefault();
 
-    const notifyDirectAnnotationAttached = () => {
-      if (!directAnnotation) return;
-      toastManager.add(
-        stackedThreadToast({
-          type: "info",
-          title: "Annotation attached to draft",
-          description: "Sending is unavailable right now. Finish the current action, then send.",
-        }),
-      );
-    };
     if (
       !readEnvironmentScope(AuthOrchestrationOperateScope) ||
       !activeThread ||
@@ -3955,7 +3860,6 @@ export default function ChatView(props: ChatViewProps) {
       readPendingEnvironmentChange() !== null ||
       sendInFlightRef.current
     ) {
-      notifyDirectAnnotationAttached();
       return;
     }
     if (activeEnvironmentUnavailable) {
@@ -3974,42 +3878,23 @@ export default function ChatView(props: ChatViewProps) {
     }
     const sendCtx = composerRef.current?.getSendContext();
     if (activePendingProgress && sendCtx?.answeringPendingUserInput !== false) {
-      if (directAnnotation) {
-        notifyDirectAnnotationAttached();
-        return;
-      }
       onAdvanceActivePendingUserInput();
       return;
     }
     if (!sendCtx?.modelsOffered) {
-      notifyDirectAnnotationAttached();
       return;
     }
     const {
-      images: sendContextImages,
+      images: composerImages,
       files: composerFiles,
       terminalContexts: composerTerminalContexts,
-      previewAnnotations: sendContextPreviewAnnotations,
       reviewComments: composerReviewComments,
       threadContexts: composerThreadContexts,
       model: ctxModel,
       interactionMode: sendInteractionMode,
       interactionModeEnabled: sendInteractionModeEnabled,
     } = sendCtx;
-    const { images: composerImages, previewAnnotations: composerPreviewAnnotations } =
-      mergeDirectPreviewAnnotation({
-        images: sendContextImages,
-        fileCount: composerFiles.length,
-        previewAnnotations: sendContextPreviewAnnotations,
-        direct: directAnnotation,
-      });
-    // A direct "send annotation" writes the draft and sends in the same tick; the reference
-    // must be in the text now, not after the next render.
-    const promptForSend = directAnnotation
-      ? ensureInlineContextReferences(promptRef.current, [
-          previewAnnotationContextReference(directAnnotation.annotation),
-        ])
-      : promptRef.current;
+    const promptForSend = promptRef.current;
     if (queuedRunEdit.isEditing) {
       // Edit mode repurposes the composer: sending saves the queued message
       // in place instead of dispatching a new turn.
@@ -4020,7 +3905,6 @@ export default function ChatView(props: ChatViewProps) {
           files: composerFiles,
           terminalContexts: composerTerminalContexts,
           reviewComments: composerReviewComments,
-          previewAnnotations: composerPreviewAnnotations,
           threadContexts: composerThreadContexts,
         },
         setThreadError,
@@ -4036,13 +3920,9 @@ export default function ChatView(props: ChatViewProps) {
       prompt: promptForSend,
       imageCount: composerImages.length + composerFiles.length,
       terminalContexts: composerTerminalContexts,
-      elementContextCount:
-        composerPreviewAnnotations.length +
-        composerReviewComments.length +
-        composerThreadContexts.length,
+      elementContextCount: composerReviewComments.length + composerThreadContexts.length,
     });
     if (
-      !directAnnotation &&
       sendInteractionModeEnabled &&
       showPlanFollowUpPrompt &&
       activeProposedPlan &&
@@ -4060,7 +3940,6 @@ export default function ChatView(props: ChatViewProps) {
       const followUpPromptSnapshot = promptRef.current;
       const followUpTerminalContexts = [...sendableComposerTerminalContexts];
       const followUpReviewComments = [...composerReviewComments];
-      const followUpPreviewAnnotations = [...composerPreviewAnnotations];
       const followUpThreadContexts = [...composerThreadContexts];
       promptRef.current = "";
       clearComposerDraftContent(composerDraftTarget);
@@ -4070,7 +3949,6 @@ export default function ChatView(props: ChatViewProps) {
         context: buildMessageContext({
           terminalContexts: sendableComposerTerminalContexts,
           reviewComments: composerReviewComments,
-          previewAnnotations: composerPreviewAnnotations,
           threadContexts: composerThreadContexts,
         }),
         interactionMode: followUp.interactionMode,
@@ -4083,7 +3961,6 @@ export default function ChatView(props: ChatViewProps) {
             prompt: followUpPromptSnapshot,
             terminalContexts: followUpTerminalContexts,
             reviewComments: followUpReviewComments,
-            previewAnnotations: followUpPreviewAnnotations,
             threadContexts: followUpThreadContexts,
           },
           writePrompt: (prompt) => setComposerDraftPrompt(composerDraftTarget, prompt),
@@ -4091,8 +3968,6 @@ export default function ChatView(props: ChatViewProps) {
             setComposerDraftTerminalContexts(composerDraftTarget, [...contexts]),
           writeReviewComments: (comments) =>
             setComposerDraftReviewComments(composerDraftTarget, [...comments]),
-          writePreviewAnnotations: (annotations) =>
-            setComposerDraftPreviewAnnotations(composerDraftTarget, [...annotations]),
           writeThreadContexts: (records) =>
             setComposerDraftThreadContexts(composerDraftTarget, [...records]),
           resetCursor: (options) => composerRef.current?.resetCursorState(options),
@@ -4110,7 +3985,6 @@ export default function ChatView(props: ChatViewProps) {
       composerImages.length === 0 &&
       composerFiles.length === 0 &&
       sendableComposerTerminalContexts.length === 0 &&
-      composerPreviewAnnotations.length === 0 &&
       composerReviewComments.length === 0 &&
       composerThreadContexts.length === 0
         ? parseStandaloneComposerSlashCommand(trimmed)
@@ -4154,7 +4028,6 @@ export default function ChatView(props: ChatViewProps) {
     const composerFilesSnapshot = [...composerFiles];
     const composerAttachmentsSnapshot = [...composerImagesSnapshot, ...composerFilesSnapshot];
     const composerTerminalContextsSnapshot = [...sendableComposerTerminalContexts];
-    const composerPreviewAnnotationsSnapshot = [...composerPreviewAnnotations];
     const composerReviewCommentsSnapshot: ReviewCommentContext[] = [...composerReviewComments];
     const composerThreadContextsSnapshot = [...composerThreadContexts];
     const messageTextForSend = composerTerminalContexts
@@ -4172,7 +4045,6 @@ export default function ChatView(props: ChatViewProps) {
       buildMessageContext({
         terminalContexts: composerTerminalContextsSnapshot,
         reviewComments: composerReviewCommentsSnapshot,
-        previewAnnotations: composerPreviewAnnotationsSnapshot,
         threadContexts: composerThreadContextsSnapshot,
         attachments: composerAttachmentsSnapshot.map((attachment, index) => ({
           attachment,
@@ -4540,7 +4412,6 @@ export default function ChatView(props: ChatViewProps) {
         addComposerDraftImages(composerDraftTarget, retryComposerImages);
         addComposerDraftFiles(composerDraftTarget, composerFilesSnapshot);
         setComposerDraftTerminalContexts(composerDraftTarget, composerTerminalContextsSnapshot);
-        setComposerDraftPreviewAnnotations(composerDraftTarget, composerPreviewAnnotationsSnapshot);
         setComposerDraftReviewComments(composerDraftTarget, composerReviewCommentsSnapshot);
         setComposerDraftThreadContexts(composerDraftTarget, composerThreadContextsSnapshot);
         if (currentRouteThreadKeyRef.current === routeThreadKey) {
@@ -5522,17 +5393,6 @@ export default function ChatView(props: ChatViewProps) {
               </div>
             </div>
 
-            {activeThreadRef &&
-            activePreviewMiniPlayer &&
-            previewMiniPlayerVisible &&
-            canOperatePreview ? (
-              <ThreadPreviewMiniPlayer
-                key={`${activeThreadKey}:${previewMiniPlayerSourceKey(activePreviewMiniPlayer.source)}`}
-                threadRef={activeThreadRef}
-                miniPlayer={activePreviewMiniPlayer}
-              />
-            ) : null}
-
             <ThreadDetailsPanel
               onPresentationChange={setThreadPanelPresentation}
               threadId={activeThread.id}
@@ -5577,8 +5437,6 @@ export default function ChatView(props: ChatViewProps) {
           surfaces={renderedRightPanelSurfaces}
           activeSurfaceId={renderedRightPanelSurface?.id ?? null}
           pendingSurfaceIds={pendingFileSurfaceIds}
-          previewSessions={activePreviewState.sessions}
-          desktopByTabId={activePreviewState.desktopByTabId}
           terminalLabelsById={activeTerminalLabelsById}
           onActivate={activateRightPanelSurfaceStable}
           onCloseSurface={closeRightPanelSurfaceStable}
@@ -5587,18 +5445,16 @@ export default function ChatView(props: ChatViewProps) {
           onCloseAllSurfaces={closeAllRightPanelSurfacesStable}
           onMoveSurface={moveRightPanelSurfaceStable}
           onCopyFilePath={copyRightPanelFilePathStable}
-          onAddBrowser={() => createBrowserSurface()}
-          onAddBrowserInProfile={createBrowserSurfaceStable}
           onAddTerminal={addTerminalSurfaceStable}
           onAddDiff={addDiffSurfaceStable}
           onAddFiles={addFilesSurfaceStable}
           onAddPullRequests={addPullRequestsSurfaceStable}
-          browserAvailable={false}
           terminalAvailable={activeProject !== null && doCodePanels && canOperateTerminal}
           diffAvailable={isServerThread && doCodeIsRepo}
           filesAvailable={activeProject !== null && doCodePanels}
           pullRequestsAvailable={pullRequestsSurfaceAvailable}
-          extraSurfaceActions={doCodeClosedTabs} // do-code: closed panels and plugin pages
+          // do-code: closed panels and plugin pages
+          extraSurfaceActions={doCodeClosedTabs}
         >
           {rightPanelContent}
         </RightPanelTabs>
@@ -5623,8 +5479,6 @@ export default function ChatView(props: ChatViewProps) {
             surfaces={renderedRightPanelSurfaces}
             activeSurfaceId={renderedRightPanelSurface?.id ?? null}
             pendingSurfaceIds={pendingFileSurfaceIds}
-            previewSessions={activePreviewState.sessions}
-            desktopByTabId={activePreviewState.desktopByTabId}
             terminalLabelsById={activeTerminalLabelsById}
             onActivate={activateRightPanelSurfaceStable}
             onCloseSurface={closeRightPanelSurfaceStable}
@@ -5633,18 +5487,16 @@ export default function ChatView(props: ChatViewProps) {
             onCloseAllSurfaces={closeAllRightPanelSurfacesStable}
             onMoveSurface={moveRightPanelSurfaceStable}
             onCopyFilePath={copyRightPanelFilePathStable}
-            onAddBrowser={() => createBrowserSurface()}
-            onAddBrowserInProfile={createBrowserSurfaceStable}
             onAddTerminal={addTerminalSurfaceStable}
             onAddDiff={addDiffSurfaceStable}
             onAddFiles={addFilesSurfaceStable}
             onAddPullRequests={addPullRequestsSurfaceStable}
-            browserAvailable={false}
             terminalAvailable={activeProject !== null && doCodePanels && canOperateTerminal}
             diffAvailable={isServerThread && doCodeIsRepo}
             filesAvailable={activeProject !== null && doCodePanels}
             pullRequestsAvailable={pullRequestsSurfaceAvailable}
-            extraSurfaceActions={doCodeClosedTabs} // do-code: closed panels and plugin pages
+            // do-code: closed panels and plugin pages
+            extraSurfaceActions={doCodeClosedTabs}
           >
             {rightPanelContent}
           </RightPanelTabs>

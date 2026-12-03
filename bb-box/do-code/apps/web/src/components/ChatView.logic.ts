@@ -2,13 +2,11 @@ import { thinkingLabel, thinkingLevelsOf, type ModelCatalog, type ModelChoice } 
 import { formatModelSlugName } from "@do-code/shared/model";
 import type { EnvironmentThreadShell } from "~/model/state/shell";
 import {
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   type AssetResource,
   type ChatFileAttachment,
   ProjectId,
   type MessageId,
   type OrchestrationV2ProjectedTurnItem,
-  type PreviewAnnotationPayload,
   type ProviderInteractionMode,
   type ScopedThreadRef,
   type ThreadContextRecord,
@@ -44,48 +42,12 @@ import type { DraftThreadEnvMode } from "../composerDraftStore";
 import { collapseExpandedComposerCursor, type ComposerSubmissionIntent } from "../composer-logic";
 import type { ReviewCommentContext } from "../reviewCommentContext";
 import { derivePhase, type TimelineEntry } from "../session-logic";
-import type { PreviewMiniPlayerSource } from "../previewMiniPlayerStore";
-import type { DesktopPreviewOverlay } from "../previewStateStore";
 import type { RightPanelSurface } from "../rightPanelStore";
 
 export const LAST_INVOKED_SCRIPT_BY_PROJECT_KEY = "do-code:last-invoked-script-by-project";
 export const MAX_HIDDEN_MOUNTED_TERMINAL_THREADS = 10;
 
 export const ENVIRONMENT_RECONNECT_WARNING_GRACE_MS = 2_000;
-
-export function agentControlledBrowserCloseConfirmation(
-  surfaces: readonly RightPanelSurface[],
-  desktopByTabId: Readonly<Record<string, Pick<DesktopPreviewOverlay, "controller"> | undefined>>,
-): string | null {
-  const activeBrowserCount = surfaces.filter(
-    (surface) =>
-      surface.kind === "preview" &&
-      surface.resourceId !== null &&
-      desktopByTabId[surface.resourceId]?.controller === "agent",
-  ).length;
-  if (activeBrowserCount === 0) return null;
-  if (activeBrowserCount === 1) {
-    return [
-      "Close browser while the agent is using it?",
-      "The agent is actively controlling this browser. Closing it may interrupt the current browser action.",
-    ].join("\n");
-  }
-  return [
-    `Close ${activeBrowserCount} browsers while the agent is using them?`,
-    "The agent is actively controlling these browsers. Closing them may interrupt the current browser actions.",
-  ].join("\n");
-}
-
-export function shouldRenderPreviewMiniPlayer(
-  source: PreviewMiniPlayerSource | null,
-  renderedRightPanelSurface: RightPanelSurface | null,
-): boolean {
-  if (source === null) return false;
-  return !(
-    renderedRightPanelSurface?.kind === "preview" &&
-    renderedRightPanelSurface.resourceId === source.tabId
-  );
-}
 
 export function shouldOpenProactivePullRequest(
   previousTargetKey: string | null | undefined,
@@ -881,7 +843,6 @@ export interface PlanFollowUpComposerSnapshot {
   readonly prompt: string;
   readonly terminalContexts: ReadonlyArray<TerminalContextDraft>;
   readonly reviewComments: ReadonlyArray<ReviewCommentContext>;
-  readonly previewAnnotations: ReadonlyArray<PreviewAnnotationPayload>;
   readonly threadContexts: ReadonlyArray<ThreadContextRecord>;
 }
 
@@ -895,7 +856,6 @@ export function restorePlanFollowUpComposer(input: {
   readonly writePrompt: (prompt: string) => void;
   readonly writeTerminalContexts: (contexts: ReadonlyArray<TerminalContextDraft>) => void;
   readonly writeReviewComments: (comments: ReadonlyArray<ReviewCommentContext>) => void;
-  readonly writePreviewAnnotations: (annotations: ReadonlyArray<PreviewAnnotationPayload>) => void;
   readonly writeThreadContexts: (records: ReadonlyArray<ThreadContextRecord>) => void;
   readonly resetCursor: (options: {
     cursor: number;
@@ -906,60 +866,12 @@ export function restorePlanFollowUpComposer(input: {
   input.writePrompt(input.snapshot.prompt);
   input.writeTerminalContexts(input.snapshot.terminalContexts);
   input.writeReviewComments(input.snapshot.reviewComments);
-  input.writePreviewAnnotations(input.snapshot.previewAnnotations);
   input.writeThreadContexts(input.snapshot.threadContexts);
   input.resetCursor({
     cursor: collapseExpandedComposerCursor(input.snapshot.prompt, input.snapshot.prompt.length),
     prompt: input.snapshot.prompt,
     detectTrigger: true,
   });
-}
-
-/**
- * Adds a directly sent preview annotation to the composer's images and
- * annotations. Its screenshot rides along only while the turn has room for
- * another attachment; over the cap the server rejects the whole turn.
- */
-export function mergeDirectPreviewAnnotation(input: {
-  readonly images: ReadonlyArray<ComposerImageAttachment>;
-  readonly fileCount: number;
-  readonly previewAnnotations: ReadonlyArray<PreviewAnnotationPayload>;
-  readonly direct:
-    | {
-        readonly annotation: PreviewAnnotationPayload;
-        readonly image: ComposerImageAttachment | null;
-      }
-    | undefined;
-}): {
-  readonly images: ReadonlyArray<ComposerImageAttachment>;
-  readonly previewAnnotations: ReadonlyArray<PreviewAnnotationPayload>;
-} {
-  const { direct } = input;
-  if (!direct) return { images: input.images, previewAnnotations: input.previewAnnotations };
-  const imageAlreadyAttached =
-    direct.image !== null && input.images.some((image) => image.id === direct.image?.id);
-  const imageAppended =
-    direct.image !== null &&
-    !imageAlreadyAttached &&
-    input.images.length + input.fileCount < PROVIDER_SEND_TURN_MAX_ATTACHMENTS;
-  const images = direct.image && imageAppended ? [...input.images, direct.image] : input.images;
-  const previewAnnotations = input.previewAnnotations.some(
-    (annotation) => annotation.id === direct.annotation.id,
-  )
-    ? input.previewAnnotations
-    : [
-        ...input.previewAnnotations,
-        {
-          ...direct.annotation,
-          // Claim an attached crop only when the screenshot really rides
-          // along; a cap-dropped image must not produce a lying prompt.
-          screenshot:
-            direct.annotation.screenshot && (imageAppended || imageAlreadyAttached)
-              ? { ...direct.annotation.screenshot, dataUrl: "" }
-              : null,
-        },
-      ];
-  return { images, previewAnnotations };
 }
 
 /**

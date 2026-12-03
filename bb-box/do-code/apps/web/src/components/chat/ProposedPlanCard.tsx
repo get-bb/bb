@@ -5,7 +5,6 @@ import { type ScopedThreadRef } from "@do-code/shared/types";
 import {
   buildCollapsedProposedPlanPreviewMarkdown,
   buildProposedPlanMarkdownFilename,
-  downloadPlanAsTextFile,
   normalizePlanMarkdownForExport,
 } from "../../proposedPlan";
 import ChatMarkdown from "../ChatMarkdown";
@@ -16,6 +15,7 @@ import { Token } from "@astryxdesign/core/Token";
 import { cn } from "~/lib/utils";
 import { stackedThreadToast, toastManager } from "~/toasts";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
+import { saveMade } from "~/lib/saveMade";
 
 export const ProposedPlanCard = memo(function ProposedPlanCard({
   planMarkdown,
@@ -59,7 +59,16 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
   const saveContents = normalizePlanMarkdownForExport(planMarkdown);
 
   const handleDownload = () => {
-    downloadPlanAsTextFile(downloadFilename, saveContents);
+    saveMade(downloadFilename, "text/markdown;charset=utf-8", saveContents).catch(
+      (error: unknown) =>
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title: "Could not save plan",
+            description: error instanceof Error ? error.message : "An error occurred while saving.",
+          }),
+        ),
+    );
   };
 
   const handleCopyPlan = () => {

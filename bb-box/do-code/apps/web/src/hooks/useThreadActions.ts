@@ -22,7 +22,6 @@ import { releaseComposerDraftUploads } from "../lib/composerDraftUploads";
 import { readLocalApi } from "../localApi";
 import { readEnvironmentThreadRefs, readThreadShell, readThreadShells } from "../state/entities";
 import { useUiStateStore } from "../uiStateStore";
-import { clearThreadPreviewState } from "../previewStateStore";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { buildThreadRouteParams, resolveThreadRouteRef } from "../threadRoutes";
 import { stackedThreadToast, toastManager } from "~/toasts";
@@ -258,9 +257,6 @@ export function useThreadActions() {
     const resolved = resolveThreadTarget(target);
     if (!resolved) {
       const result = await deleteThreadMutation({ threadId: target.threadId });
-      if (result._tag === "Success") {
-        clearThreadPreviewState(target);
-      }
       return result;
     }
     const { threadRef } = resolved;
@@ -293,7 +289,6 @@ export function useThreadActions() {
     releaseComposerDraftUploads(threadRef);
     clearComposerDraftForThread(threadRef);
     clearTerminalUiState(threadRef);
-    clearThreadPreviewState(threadRef);
 
     if (shouldNavigateToFallback) {
       const fallbackThread = fallbackThreadId

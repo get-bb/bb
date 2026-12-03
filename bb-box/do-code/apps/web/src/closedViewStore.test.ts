@@ -54,7 +54,7 @@ describe("closedViewStore", () => {
       id: "bad",
       kind: "browser",
       threadRef: refA,
-      snapshot: { ...snapshot, profileId: "default", navStatus: null },
+      snapshot: { ...snapshot, profileId: "default" },
     },
     { id: "bad", kind: "panel-tab", surface: { kind: "diff", id: "diff" } },
     { id: "bad", kind: "panel-tab", threadRef: refA },
@@ -67,7 +67,8 @@ describe("closedViewStore", () => {
       threadRef: refA,
       surface: { kind: "pull-request", id: "pull-request:x", repository: "owner/repo", number: 1 },
     },
-    // A pull request's detail tab, which there is no longer: dropped from what was saved.
+    // A browser tab, or a pull request's detail tab, which there are no longer: dropped from
+    // what was saved.
     {
       id: "old",
       kind: "panel-tab",
@@ -98,8 +99,6 @@ describe("closedViewStore", () => {
       { kind: "diff", id: "diff" },
       { kind: "files", id: "files" },
       { kind: "pull-requests", id: "pull-requests" },
-      { kind: "preview", id: "browser:new", resourceId: null },
-      { kind: "preview", id: "browser:saved", resourceId: "saved" },
       { kind: "file", id: "file:x", relativePath: "x", revealLine: 12, revealRequestId: 1 },
       {
         kind: "file",
@@ -127,60 +126,6 @@ describe("closedViewStore", () => {
     await useClosedViewStore.persist.rehydrate();
     expect(useClosedViewStore.persist.hasHydrated()).toBe(true);
     expect(useClosedViewStore.getState().entries).toEqual(entries);
-  });
-
-  it("keeps private tabs available in memory without saving their metadata", async () => {
-    const store = useClosedViewStore.getState();
-    const publicId = store.remember(diff(refA));
-    const privateId = store.remember({ kind: "browser", threadRef: refA, snapshot });
-    expect(useClosedViewStore.getState().entries.map((entry) => entry.id)).toEqual([
-      privateId,
-      publicId,
-    ]);
-    const { storage, name } = useClosedViewStore.persist.getOptions();
-    const saved = JSON.stringify(await storage!.getItem(name!));
-    expect(saved).not.toContain("private.example");
-    expect(saved).not.toContain("Private page");
-    await useClosedViewStore.persist.rehydrate();
-    expect(useClosedViewStore.getState().entries.map((entry) => entry.id)).toEqual([publicId]);
-  });
-
-  it("removes private metadata and malformed entries from history saved by earlier versions", async () => {
-    const store = useClosedViewStore.getState();
-    const publicId = store.remember(diff(refA));
-    const browserId = store.remember({
-      kind: "browser",
-      threadRef: refA,
-      snapshot: {
-        ...snapshot,
-        tabId: "public-tab",
-        profileId: "default",
-        navStatus: { _tag: "Success", url: "https://public.example", title: "Public page" },
-      },
-    });
-    store.remember({ kind: "browser", threadRef: refA, snapshot });
-    const { storage, name } = useClosedViewStore.persist.getOptions();
-    await storage!.setItem(name!, {
-      state: {
-        entries: [
-          null,
-          {},
-          { kind: "browser" },
-          { kind: "browser", snapshot: null },
-          ...useClosedViewStore.getState().entries,
-        ] as ClosedViewEntry[],
-      },
-      version: 0,
-    });
-    await useClosedViewStore.persist.rehydrate();
-    expect(useClosedViewStore.persist.hasHydrated()).toBe(true);
-    expect(useClosedViewStore.getState().entries.map((entry) => entry.id)).toEqual([
-      browserId,
-      publicId,
-    ]);
-    const saved = JSON.stringify(await storage!.getItem(name!));
-    expect(saved).not.toContain("private.example");
-    expect(saved).not.toContain("Private page");
   });
 
   it("keeps newest first, moves a re-closed tab to the front, and caps at 20", () => {

@@ -35,6 +35,7 @@ import { OutlineHeading } from "../common/OutlineHeading";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
+import { saveMade } from "~/lib/saveMade";
 import { stackedThreadToast, toastManager } from "~/toasts";
 import { ThemeImportDialog } from "./ThemeImportDialog";
 import { searchableSetting } from "./settingsSearch";
@@ -71,17 +72,6 @@ function collectionVariantLabels(themes: ReadonlyArray<ThemeDefinition>): Readon
     const shortLabel = words[index]?.slice(Math.max(0, prefixLength)).join(" ").trim();
     return shortLabel || theme.label;
   });
-}
-
-function downloadThemeFile(filename: string, contents: string): void {
-  const url = URL.createObjectURL(new Blob([contents], { type: "application/json" }));
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  // Revoking synchronously can abort the download in some browsers; give the
-  // browser time to open the stream first.
-  setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
 function ThemeVariantTooltip({ label, children }: { label: string; children: ReactElement }) {
@@ -751,7 +741,20 @@ export function ThemeLibrary({
           activeModesFor={pickedModesFor}
           key={collectionId}
           onDownload={(customTheme) =>
-            downloadThemeFile(`${customTheme.id}.json`, serializeThemeFile(customTheme))
+            saveMade(
+              `${customTheme.id}.json`,
+              "application/json",
+              serializeThemeFile(customTheme),
+            ).catch((error: unknown) =>
+              toastManager.add(
+                stackedThreadToast({
+                  type: "error",
+                  title: "Could not export theme",
+                  description:
+                    error instanceof Error ? error.message : "An error occurred while saving.",
+                }),
+              ),
+            )
           }
           onDuplicate={(customTheme) =>
             openThemeEditor({

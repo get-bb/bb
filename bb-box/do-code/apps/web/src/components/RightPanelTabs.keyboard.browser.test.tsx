@@ -9,7 +9,6 @@ import { act, fakeTimers, render, stubGlobal } from "../../test/render";
 import { RightPanelTabs } from "./RightPanelTabs";
 
 vi.mock("~/hooks/useTheme", () => ({ useTheme: () => ({ resolvedTheme: "light" }) }));
-vi.mock("~/browser/browserDefaults", () => ({ useBrowserDefaults: () => ({ profiles: [] }) }));
 
 const noop = () => undefined;
 // An Astryx menu is drawn in a popover layer, which stays in the page while closed.
@@ -56,8 +55,6 @@ async function renderPanel(
       surfaces={[]}
       activeSurfaceId={null}
       pendingSurfaceIds={new Set()}
-      previewSessions={{}}
-      desktopByTabId={{}}
       terminalLabelsById={new Map()}
       onActivate={noop}
       onCloseSurface={noop}
@@ -65,13 +62,10 @@ async function renderPanel(
       onCloseSurfacesToRight={noop}
       onCloseAllSurfaces={noop}
       onCopyFilePath={noop}
-      onAddBrowser={noop}
-      onAddBrowserInProfile={noop}
       onAddTerminal={noop}
       onAddDiff={noop}
       onAddFiles={addFiles}
       onAddPullRequests={noop}
-      browserAvailable={false}
       terminalAvailable={false}
       diffAvailable={false}
       filesAvailable

@@ -50,9 +50,8 @@ import { type EnvironmentPresentation, useEnvironment } from "../state/environme
 import { useProject, useThreadShells } from "../state/entities";
 import { useThreadSearch } from "../state/queries";
 import { startNewThreadFromContext } from "../lib/chatThreadActions";
-import { isPreviewFocused } from "../lib/previewFocus";
 import { isTerminalFocused } from "../lib/terminalFocus";
-import { selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
+import { useRightPanelStore } from "../rightPanelStore";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { useAvailableSettingsSearchItems } from "./settings/useAvailableSettingsSearchItems";
@@ -198,11 +197,6 @@ export function CommandPalette({ children }: { children: ReactNode }) {
       ? selectThreadTerminalUiState(state.terminalUiStateByThreadKey, routeThreadRef).terminalOpen
       : false,
   );
-  const previewOpen = useRightPanelStore((state) =>
-    routeThreadRef
-      ? selectActiveRightPanel(state.byThreadKey, routeThreadRef) === "preview"
-      : false,
-  );
 
   useEffect(() => {
     if (!state.open || state.mode === "command") return;
@@ -223,8 +217,8 @@ export function CommandPalette({ children }: { children: ReactNode }) {
         context: {
           terminalFocus: isTerminalFocused(),
           terminalOpen,
-          previewFocus: isPreviewFocused(),
-          previewOpen,
+          previewFocus: false,
+          previewOpen: false,
           modelPickerOpen: composerHandleRef.current?.isModelPickerOpen() ?? false,
         },
       });
@@ -276,7 +270,6 @@ export function CommandPalette({ children }: { children: ReactNode }) {
     appearanceMode,
     keybindings,
     navigate,
-    previewOpen,
     resolvedTheme,
     setAppearanceMode,
     setOpen,

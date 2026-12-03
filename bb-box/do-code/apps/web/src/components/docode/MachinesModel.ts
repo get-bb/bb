@@ -12,27 +12,6 @@ export interface ConnectorTraits {
   readonly transport: "link" | "direct";
 }
 
-/** A connector the deployment offers for adding a machine to the workspace. */
-export interface MachineKind {
-  readonly id: string;
-  readonly label: string;
-  readonly description: string;
-  readonly traits: ConnectorTraits;
-  /** Whether one can be added. Not so for a kind every thread already has its own of. */
-  readonly addable: boolean;
-}
-
-/** `machines.kinds`: what the deployment offers, and what a thread's own sandbox is made from. */
-export interface MachineKinds {
-  readonly kinds: ReadonlyArray<MachineKind>;
-  /** The connector a thread gets its own sandbox from, or `none`. */
-  readonly default: string;
-  /** What that is where the owner has not chosen. */
-  readonly deploymentDefault: string;
-  /** What the deployment names that no machine kind is called, in a sentence, if anything. */
-  readonly misnamed?: string;
-}
-
 export interface MachineCapabilities {
   readonly realPrograms: boolean;
   readonly pty: boolean;
@@ -91,13 +70,6 @@ export const machinesApi = {
   /** The server's machines, what people share, and the caller's own computers. */
   list: (signal?: AbortSignal) =>
     api.get<{ machines: Machine[] }>("/machines", { ...(signal ? { signal } : {}) }),
-  /** The kinds on offer, and the sandbox default (the owner's choice, else the deployment's). */
-  kinds: (signal?: AbortSignal) =>
-    api.get<MachineKinds>("/machines/kinds", { ...(signal ? { signal } : {}) }),
-  /** The owner's: `kind` is a connector, `none`, or `null` for the deployment's default. */
-  setDefault: (input: { kind: string | null }) =>
-    api.put<{ default: string }>("/machines/default", input),
-  create: (input: { kind: string; name?: string }) => api.post<Machine>("/machines", input),
   update: (machineId: string, change: { name?: string; shared?: boolean; readOnly?: boolean }) =>
     api.patch<Machine>(`/machines/${encodeURIComponent(machineId)}`, change),
   /** Share a computer with one member, or stop sharing it with them. */
@@ -122,84 +94,6 @@ export const machinesApi = {
     }),
   pair: (code: string) => api.post<Machine>(`/machines/pairing/${encodeURIComponent(code)}`, {}),
 };
-
-/** The setting that means a thread gets no sandbox of its own (the server's `NONE`). */
-export const NO_SANDBOX = "none";
-
-/** The kinds an "add machine" dialog offers: the ones the server would not refuse. */
-export const addableKinds = (kinds: ReadonlyArray<MachineKind>): MachineKind[] =>
-  kinds.filter((kind) => kind.addable);
-
-/**
- * Whether a kind can be what a thread's own sandbox is made from: one the server drives
- * itself, or one it starts on demand with a daemon in it (the server's `givesAThreadOne`).
- */
-export const startsForAThread = (traits: ConnectorTraits): boolean =>
-  traits.transport === "direct" || (traits.provision === "api" && traits.state === "blank");
-
-/** One choice of "Default for new threads' sandboxes". `kind` is what is sent to the server. */
-export interface SandboxChoice {
-  /** The value of the choice in the page's select. */
-  readonly value: string;
-  readonly kind: string | null;
-  readonly label: string;
-}
-
-const DEPLOYMENT_VALUE = "deployment";
-const kindValue = (kind: string) => `kind:${kind}`;
-
-const sandboxName = (kinds: ReadonlyArray<MachineKind>, kind: string): string =>
-  kind === NO_SANDBOX ? "no sandbox" : (kinds.find((item) => item.id === kind)?.label ?? kind);
-
-/**
- * What the owner may choose: the deployment's default first, then each kind a thread can be
- * given, then no sandbox at all. The server says what holds and what the deployment's is, not
- * whether the owner chose: so the deployment's own kind is offered once, as the deployment's.
- */
-export function sandboxChoices(
-  answer: Pick<MachineKinds, "kinds" | "deploymentDefault">,
-): SandboxChoice[] {
-  const { kinds, deploymentDefault } = answer;
-  return [
-    {
-      value: DEPLOYMENT_VALUE,
-      kind: null,
-      label: `The deployment's default (${sandboxName(kinds, deploymentDefault)})`,
-    },
-    ...kinds
-      .filter((kind) => startsForAThread(kind.traits) && kind.id !== deploymentDefault)
-      .map((kind) => ({ value: kindValue(kind.id), kind: kind.id, label: kind.label })),
-    ...(deploymentDefault === NO_SANDBOX
-      ? []
-      : [{ value: kindValue(NO_SANDBOX), kind: NO_SANDBOX, label: "No sandbox" }]),
-  ];
-}
-
-/** The choice that holds now, as the server reports it. */
-export function chosenSandbox(
-  answer: Pick<MachineKinds, "kinds" | "default" | "deploymentDefault">,
-): SandboxChoice {
-  const choices = sandboxChoices(answer);
-  return (
-    choices.find((choice) => choice.kind === answer.default) ??
-    (answer.default === answer.deploymentDefault
-      ? choices[0]!
-      : // A kind the deployment no longer lists: shown by its id, and not offered again.
-        { value: kindValue(answer.default), kind: answer.default, label: answer.default })
-  );
-}
-
-/** A machine's traits as a person would say them (the server's `rules.inWords`). */
-export function traitsInWords(traits: ConnectorTraits): string {
-  return [
-    traits.provision === "api" ? "Made on demand" : "Added by a person",
-    traits.lifecycle === "managed"
-      ? "started and stopped by Do Code"
-      : "online when its owner has it on",
-    traits.state === "blank" ? "starts empty" : "has someone's things on it",
-    traits.transport === "link" ? "reached through its daemon" : "reached through its provider",
-  ].join(", ");
-}
 
 /** What a machine reported it can do, as one line; `null` before it has connected once. */
 export function capabilitiesInWords(report: MachineReport | undefined): string | null {

@@ -1,4 +1,4 @@
-import { isThreadWokeUnseen, mergeDirectPreviewAnnotation } from "./ChatView.logic";
+import { isThreadWokeUnseen } from "./ChatView.logic";
 import {
   recallCheckoutIsRepo,
   rememberCheckoutIsRepo,
@@ -9,12 +9,10 @@ import {
   selectActiveRightPanel,
   selectThreadRightPanelState,
   useRightPanelStore,
-  type RightPanelSurface,
 } from "../rightPanelStore";
 import {
   EnvironmentId,
   MessageId,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   ProviderInstanceId,
   ThreadId,
   RunId,
@@ -29,7 +27,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import type { Thread, TurnDiffSummary } from "../types";
 import { makeThreadFixture } from "../test-fixtures";
 import {
-  agentControlledBrowserCloseConfirmation,
   ENVIRONMENT_RECONNECT_WARNING_GRACE_MS,
   resolveBackgroundDraftWorkspaceOptions,
   resolveProactiveTurnDiffAction,
@@ -49,7 +46,6 @@ import {
   shouldRefocusComposerOnWindowFocus,
   shouldOpenProactivePullRequest,
   shouldOpenProactiveTurnDiff,
-  shouldRenderPreviewMiniPlayer,
   MAX_HIDDEN_MOUNTED_TERMINAL_THREADS,
   branchMismatchKey,
   buildExpiredTerminalContextToastCopy,
@@ -836,75 +832,6 @@ describe("deriveCommittedServerUserMessageIds", () => {
   });
 });
 
-describe("agent browser close confirmation", () => {
-  const surfaces = [
-    { id: "browser:one", kind: "preview", resourceId: "tab-1" },
-    { id: "browser:two", kind: "preview", resourceId: "tab-2" },
-    { id: "diff", kind: "diff" },
-  ] satisfies RightPanelSurface[];
-
-  it("only warns for browsers under active agent control", () => {
-    expect(
-      agentControlledBrowserCloseConfirmation(surfaces, {
-        "tab-1": { controller: "none" },
-        "tab-2": { controller: "human" },
-      }),
-    ).toBeNull();
-
-    expect(
-      agentControlledBrowserCloseConfirmation([surfaces[0]!], {
-        "tab-1": { controller: "agent" },
-      }),
-    ).toBe(
-      [
-        "Close browser while the agent is using it?",
-        "The agent is actively controlling this browser. Closing it may interrupt the current browser action.",
-      ].join("\n"),
-    );
-  });
-
-  it("counts every agent-controlled browser in a bulk close", () => {
-    expect(
-      agentControlledBrowserCloseConfirmation(surfaces, {
-        "tab-1": { controller: "agent" },
-        "tab-2": { controller: "agent" },
-      }),
-    ).toContain("Close 2 browsers");
-  });
-});
-
-describe("floating browser preview", () => {
-  it("only hides the duplicate while the same browser is rendered in the panel", () => {
-    expect(shouldRenderPreviewMiniPlayer(null, null)).toBe(false);
-    expect(
-      shouldRenderPreviewMiniPlayer(
-        { kind: "browser", tabId: "tab-1" },
-        {
-          id: "browser:one",
-          kind: "preview",
-          resourceId: "tab-1",
-        },
-      ),
-    ).toBe(false);
-    expect(
-      shouldRenderPreviewMiniPlayer(
-        { kind: "browser", tabId: "tab-1" },
-        {
-          id: "browser:two",
-          kind: "preview",
-          resourceId: "tab-2",
-        },
-      ),
-    ).toBe(true);
-    expect(
-      shouldRenderPreviewMiniPlayer(
-        { kind: "browser", tabId: "tab-1" },
-        { id: "diff", kind: "diff" },
-      ),
-    ).toBe(true);
-  });
-});
-
 describe("proactive panels", () => {
   it("opens an existing pull request on entry and follows newly observed links", () => {
     expect(shouldOpenProactivePullRequest(undefined, "project:repo:42")).toBe(true);
@@ -1620,70 +1547,6 @@ describe("threadShellHasStarted", () => {
       threadShellHasStarted({ latestRun: null, latestUserMessageAt: null, runtime: null }),
     ).toBe(false);
     expect(threadShellHasStarted(null)).toBe(false);
-  });
-});
-
-describe("mergeDirectPreviewAnnotation", () => {
-  const annotation = (id: string) =>
-    ({
-      id,
-      pageUrl: "http://localhost:5173/",
-      pageTitle: null,
-      comment: "tighten this",
-      elements: [],
-      regions: [],
-      strokes: [],
-      styleChanges: [],
-
-      screenshot: {
-        dataUrl: "data:image/png;base64,AAAA",
-        width: 10,
-        height: 10,
-        cropRect: { x: 0, y: 0, width: 10, height: 10 },
-      },
-
-      createdAt: "2026-10-16T00:00:00.000Z",
-    }) as const;
-  const image = (id: string) =>
-    ({
-      id,
-      type: "image",
-      name: `${id}.png`,
-      mimeType: "image/png",
-      sizeBytes: 1,
-    }) as never;
-
-  it("appends the screenshot and claims the crop when the turn has room", () => {
-    const result = mergeDirectPreviewAnnotation({
-      images: [],
-      fileCount: 0,
-      previewAnnotations: [],
-      direct: { annotation: annotation("a"), image: image("crop") },
-    });
-    expect(result.images.map((entry) => entry.id)).toEqual(["crop"]);
-    expect(result.previewAnnotations[0]?.screenshot?.dataUrl).toBe("");
-  });
-
-  it("drops the screenshot claim when the attachment cap is full", () => {
-    const result = mergeDirectPreviewAnnotation({
-      images: [],
-      fileCount: PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-      previewAnnotations: [],
-      direct: { annotation: annotation("a"), image: image("crop") },
-    });
-    expect(result.images).toEqual([]);
-    expect(result.previewAnnotations[0]?.screenshot).toBeNull();
-  });
-
-  it("keeps an annotation already in the draft as it is", () => {
-    const existing = [annotation("a")];
-    const result = mergeDirectPreviewAnnotation({
-      images: [],
-      fileCount: 0,
-      previewAnnotations: existing,
-      direct: { annotation: annotation("a"), image: null },
-    });
-    expect(result.previewAnnotations).toBe(existing);
   });
 });
 

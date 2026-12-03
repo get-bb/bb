@@ -5,15 +5,11 @@ import {
 } from "./composerDraftKeeping";
 import { withoutLegacyEnvironment, withoutLegacyEnvironmentKeys } from "./legacyEnvironmentKeys";
 import { stripInlineContextReferences } from "./lib/composerContextReferences";
-import { elementContextToPreviewAnnotation } from "./lib/elementContext";
 import {
-  ElementContextDetails,
   ProjectId,
   ProviderInteractionMode,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-  PreviewAnnotationPayloadSchema,
   PastedTextAttachmentSource,
-  type PreviewAnnotationPayload,
   ThreadContextRecord,
   type ScopedThreadRef,
   ThreadId,
@@ -25,7 +21,6 @@ import * as Effect from "effect/Effect";
 import { DeepMutable } from "effect/Types";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 import type { EnvironmentThreadShell } from "~/model/state/shell";
-import { readThreadPreviewState } from "./previewStateStore";
 import {
   DEFAULT_INTERACTION_MODE,
   type ChatFileAttachment,
@@ -46,8 +41,6 @@ import {
 } from "./lib/composerContextReferences";
 import {
   fileContextReference,
-  previewAnnotationContextId,
-  previewAnnotationContextReference,
   reviewCommentContextId,
   reviewCommentContextReference,
   terminalContextReference,
@@ -64,12 +57,10 @@ import {
 import { THINKING_LEVELS } from "@do-code/protocol";
 import { sameChoice, thinkingLevelOf, type ModelChoice, type ThinkingLevel } from "./models";
 
-const isElementContextDetails = Schema.is(ElementContextDetails);
 import { ReviewCommentContextSchema, type ReviewCommentContext } from "./reviewCommentContext";
 const isReviewCommentContext = Schema.is(ReviewCommentContextSchema);
 const isThreadContextRecord = Schema.is(ThreadContextRecord);
 const isSnapShotSource = Schema.is(SnapShotSource);
-const isPreviewAnnotationPayload = Schema.is(PreviewAnnotationPayloadSchema);
 
 export const COMPOSER_DRAFT_STORAGE_KEY = "do-code:composer-drafts:v1";
 const COMPOSER_DRAFT_STORAGE_VERSION = 10;
@@ -195,7 +186,6 @@ const PersistedComposerThreadDraftState = Schema.Struct({
   attachments: Schema.Array(PersistedComposerImageAttachment),
   files: Schema.optionalKey(Schema.Array(PersistedComposerDraftFileAttachment)),
   terminalContexts: Schema.optionalKey(Schema.Array(PersistedTerminalContextDraft)),
-  previewAnnotations: Schema.optionalKey(Schema.Array(PreviewAnnotationPayloadSchema)),
   reviewComments: Schema.optionalKey(Schema.Array(ReviewCommentContextSchema)),
   threadContexts: Schema.optionalKey(Schema.Array(ThreadContextRecord)),
   /** The model picked in this composer, and its thinking where one was picked. */
@@ -281,7 +271,6 @@ export interface ComposerThreadDraftState {
   nonPersistedImageIds: string[];
   persistedAttachments: PersistedComposerImageAttachment[];
   terminalContexts: TerminalContextDraft[];
-  previewAnnotations: PreviewAnnotationPayload[];
   reviewComments: ReviewCommentContext[];
   threadContexts: ThreadContextRecord[];
   /** The model picked in this composer, if one was. */
@@ -303,7 +292,6 @@ export function composerDraftHasUserContent(
     draft.files.length > 0 ||
     draft.persistedAttachments.length > 0 ||
     draft.terminalContexts.length > 0 ||
-    draft.previewAnnotations.length > 0 ||
     draft.reviewComments.length > 0 ||
     draft.threadContexts.length > 0
   );
@@ -429,16 +417,6 @@ interface ComposerDraftStoreState {
   ) => void;
   removeTerminalContext: (threadRef: ComposerThreadTarget, contextId: string) => void;
   clearTerminalContexts: (threadRef: ComposerThreadTarget) => void;
-  addPreviewAnnotation: (
-    threadRef: ComposerThreadTarget,
-    annotation: PreviewAnnotationPayload,
-    options?: ComposerContextAddOptions,
-  ) => void;
-  setPreviewAnnotations: (
-    threadRef: ComposerThreadTarget,
-    annotations: ReadonlyArray<PreviewAnnotationPayload>,
-  ) => void;
-  removePreviewAnnotation: (threadRef: ComposerThreadTarget, annotationId: string) => void;
   addReviewComment: (
     threadRef: ComposerThreadTarget,
     comment: ReviewCommentContext,
@@ -518,14 +496,12 @@ const EMPTY_FILES: ComposerFileAttachment[] = [];
 const EMPTY_IDS: string[] = [];
 const EMPTY_PERSISTED_ATTACHMENTS: PersistedComposerImageAttachment[] = [];
 const EMPTY_TERMINAL_CONTEXTS: TerminalContextDraft[] = [];
-const EMPTY_PREVIEW_ANNOTATIONS: PreviewAnnotationPayload[] = [];
 const EMPTY_REVIEW_COMMENTS: ReviewCommentContext[] = [];
 const EMPTY_THREAD_CONTEXTS: ThreadContextRecord[] = [];
 Object.freeze(EMPTY_IMAGES);
 Object.freeze(EMPTY_FILES);
 Object.freeze(EMPTY_IDS);
 Object.freeze(EMPTY_PERSISTED_ATTACHMENTS);
-Object.freeze(EMPTY_PREVIEW_ANNOTATIONS);
 Object.freeze(EMPTY_REVIEW_COMMENTS);
 Object.freeze(EMPTY_THREAD_CONTEXTS);
 
@@ -536,7 +512,6 @@ const EMPTY_THREAD_DRAFT = Object.freeze<ComposerThreadDraftState>({
   nonPersistedImageIds: EMPTY_IDS,
   persistedAttachments: EMPTY_PERSISTED_ATTACHMENTS,
   terminalContexts: EMPTY_TERMINAL_CONTEXTS,
-  previewAnnotations: EMPTY_PREVIEW_ANNOTATIONS,
   reviewComments: EMPTY_REVIEW_COMMENTS,
   threadContexts: EMPTY_THREAD_CONTEXTS,
   model: null,
@@ -551,7 +526,6 @@ function createEmptyThreadDraft(): ComposerThreadDraftState {
     nonPersistedImageIds: [],
     persistedAttachments: [],
     terminalContexts: [],
-    previewAnnotations: [],
     reviewComments: [],
     threadContexts: [],
     model: null,
@@ -644,7 +618,6 @@ function shouldRemoveDraft(draft: ComposerThreadDraftState): boolean {
     draft.files.length === 0 &&
     draft.persistedAttachments.length === 0 &&
     draft.terminalContexts.length === 0 &&
-    draft.previewAnnotations.length === 0 &&
     draft.reviewComments.length === 0 &&
     draft.threadContexts.length === 0 &&
     draft.model === null &&
@@ -844,12 +817,6 @@ function getComposerDraftState(
     return null;
   }
   return state.draftsByThreadKey[threadKey] ?? null;
-}
-
-function draftThreadHasOpenPreview(draftThread: DraftThreadState | undefined): boolean {
-  if (draftThread === undefined) return false;
-  const ref = scopeThreadRef(draftThread.threadId);
-  return Object.keys(readThreadPreviewState(ref).sessions).length > 0;
 }
 
 function toProjectDraftSession(
@@ -1119,28 +1086,6 @@ function normalizePersistedDraftsByThreadId(
     const threadContexts = Array.isArray(draftCandidate.threadContexts)
       ? draftCandidate.threadContexts.filter(isThreadContextRecord)
       : [];
-    const previewAnnotations = Array.isArray(draftCandidate.previewAnnotations)
-      ? draftCandidate.previewAnnotations.filter(isPreviewAnnotationPayload)
-      : [];
-    const legacyElements =
-      "elementContexts" in draftValue && Array.isArray(draftValue.elementContexts)
-        ? draftValue.elementContexts
-        : [];
-    for (const element of legacyElements) {
-      if (
-        !isElementContextDetails(element) ||
-        !("id" in element) ||
-        typeof element.id !== "string" ||
-        !("pickedAt" in element) ||
-        typeof element.pickedAt !== "string"
-      )
-        continue;
-      if (!previewAnnotations.some((annotation) => annotation.id === element.id)) {
-        previewAnnotations.push(
-          elementContextToPreviewAnnotation(element, element.id, element.pickedAt),
-        );
-      }
-    }
     const interactionMode =
       draftCandidate.interactionMode === "plan" || draftCandidate.interactionMode === "default"
         ? draftCandidate.interactionMode
@@ -1151,15 +1096,11 @@ function normalizePersistedDraftsByThreadId(
       ["file", files],
       ["terminal", terminalContexts],
       ["review-comment", reviewComments],
-      ["preview-annotation", previewAnnotations],
     ] as const) {
       for (const entry of entries) {
         const contextId = toKindScopedComposerContextId(kind, entry.id);
         contextIds.set(`${kind}/${entry.id}`, contextId);
         contextIds.set(`${kind}/${toComposerContextId(entry.id)}`, contextId);
-        if (kind === "preview-annotation") {
-          contextIds.set(`${kind}/${toComposerContextId(`annotation-${entry.id}`)}`, contextId);
-        }
       }
       for (const entry of entries) {
         const contextId = toKindScopedComposerContextId(kind, entry.id);
@@ -1184,7 +1125,6 @@ function normalizePersistedDraftsByThreadId(
       attachments.length === 0 &&
       files.length === 0 &&
       terminalContexts.length === 0 &&
-      previewAnnotations.length === 0 &&
       reviewComments.length === 0 &&
       threadContexts.length === 0 &&
       model === null &&
@@ -1206,7 +1146,6 @@ function normalizePersistedDraftsByThreadId(
       attachments,
       ...(files.length > 0 ? { files } : {}),
       ...(terminalContexts.length > 0 ? { terminalContexts } : {}),
-      ...(previewAnnotations.length > 0 ? { previewAnnotations } : {}),
       ...(reviewComments.length > 0 ? { reviewComments } : {}),
       ...(threadContexts.length > 0 ? { threadContexts } : {}),
       ...(model !== null ? { model, ...(modelExplicit ? { modelExplicit: true } : {}) } : {}),
@@ -1308,8 +1247,7 @@ export function partializeComposerDraftStoreState(
         ([threadKey, draftThread]) =>
           threadKey === state.landingDraftThreadKey ||
           isDraftThreadPromoting(draftThread) ||
-          composerDraftHasUserContent(state.draftsByThreadKey[threadKey]) ||
-          draftThreadHasOpenPreview(draftThread),
+          composerDraftHasUserContent(state.draftsByThreadKey[threadKey]),
       )
       .map(([threadKey]) => threadKey),
   );
@@ -1328,7 +1266,6 @@ export function partializeComposerDraftStoreState(
       draft.persistedAttachments.length === 0 &&
       draft.files.length === 0 &&
       draft.terminalContexts.length === 0 &&
-      draft.previewAnnotations.length === 0 &&
       draft.reviewComments.length === 0 &&
       draft.threadContexts.length === 0 &&
       draft.model === null &&
@@ -1363,16 +1300,6 @@ export function partializeComposerDraftStoreState(
               lineEnd: context.lineEnd,
               text: context.text,
             })),
-          }
-        : {}),
-      ...(draft.previewAnnotations.length > 0
-        ? {
-            previewAnnotations: draft.previewAnnotations.map(
-              (annotation) =>
-                ({
-                  ...annotation,
-                }) as DeepMutable<PreviewAnnotationPayload>,
-            ),
           }
         : {}),
       ...(draft.reviewComments.length > 0
@@ -1625,7 +1552,6 @@ function toHydratedThreadDraft(
   return {
     prompt: ensureInlineContextReferences(persistedDraft.prompt, [
       ...(persistedDraft.reviewComments ?? []).map(reviewCommentContextReference),
-      ...(persistedDraft.previewAnnotations ?? []).map(previewAnnotationContextReference),
       ...(persistedDraft.threadContexts ?? []).map(threadContextReference),
       ...files.map(fileContextReference),
     ]),
@@ -1638,8 +1564,6 @@ function toHydratedThreadDraft(
         ...context,
         text: context.text ?? "",
       })) ?? [],
-    previewAnnotations:
-      persistedDraft.previewAnnotations?.map((annotation) => ({ ...annotation })) ?? [],
     reviewComments: persistedDraft.reviewComments?.map((comment) => ({ ...comment })) ?? [],
     threadContexts: persistedDraft.threadContexts?.map((record) => ({ ...record })) ?? [],
     model,
@@ -1755,8 +1679,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               previousThreadKey !== null &&
               previousThreadKey !== draftId &&
               !isDraftThreadPromoting(previousDraftThread) &&
-              !composerDraftHasUserContent(state.draftsByThreadKey[previousThreadKey]) &&
-              !draftThreadHasOpenPreview(previousDraftThread)
+              !composerDraftHasUserContent(state.draftsByThreadKey[previousThreadKey])
             ) {
               delete nextDraftThreadsByThreadKey[previousThreadKey];
               if (state.draftsByThreadKey[previousThreadKey] !== undefined) {
@@ -2521,100 +2444,6 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             return { draftsByThreadKey: nextDraftsByThreadKey };
           });
         },
-        addPreviewAnnotation: (threadRef, annotation, options) => {
-          const threadKey = resolveComposerDraftKey(get(), threadRef);
-          if (!threadKey) return;
-          const compactAnnotation: PreviewAnnotationPayload = {
-            ...annotation,
-            screenshot: annotation.screenshot ? { ...annotation.screenshot, dataUrl: "" } : null,
-          };
-          const reference = previewAnnotationContextReference(compactAnnotation);
-          const current = get().draftsByThreadKey[threadKey];
-          const alreadyPresent =
-            current?.previewAnnotations.some((entry) => entry.id === annotation.id) ?? false;
-          // The handler updates the same draft through `setPrompt`. Calling it from
-          // inside the updater lets the outer update overwrite the inserted reference.
-          const placedAtCaret =
-            !alreadyPresent &&
-            options?.appendReference !== false &&
-            options?.insertAtCaret !== false &&
-            (contextInsertionHandlers.get(threadKey)?.([reference]) ?? false);
-          set((state) => {
-            const existing = state.draftsByThreadKey[threadKey] ?? createEmptyThreadDraft();
-            const nextAnnotations = existing.previewAnnotations.filter(
-              (entry) => entry.id !== annotation.id,
-            );
-            return {
-              draftsByThreadKey: {
-                ...state.draftsByThreadKey,
-                [threadKey]: {
-                  ...existing,
-                  prompt:
-                    alreadyPresent || placedAtCaret || options?.appendReference === false
-                      ? existing.prompt
-                      : appendInlineContextReference(existing.prompt, reference),
-                  previewAnnotations: [...nextAnnotations, compactAnnotation],
-                },
-              },
-            };
-          });
-        },
-        setPreviewAnnotations: (threadRef, annotations) => {
-          const threadKey = resolveComposerDraftKey(get(), threadRef);
-          if (!threadKey) return;
-          set((state) => {
-            const existing = state.draftsByThreadKey[threadKey] ?? createEmptyThreadDraft();
-            const retainedIds = new Set(annotations.map((annotation) => annotation.id));
-            let prompt = existing.prompt;
-            for (const previous of existing.previewAnnotations) {
-              if (retainedIds.has(previous.id)) continue;
-              prompt = removeInlineContextReference(
-                prompt,
-                previewAnnotationContextId(previous.id),
-              ).prompt;
-            }
-            prompt = ensureInlineContextReferences(
-              prompt,
-              annotations.map(previewAnnotationContextReference),
-            );
-            const nextDraft = { ...existing, prompt, previewAnnotations: [...annotations] };
-            const nextDraftsByThreadKey = { ...state.draftsByThreadKey };
-            if (shouldRemoveDraft(nextDraft)) delete nextDraftsByThreadKey[threadKey];
-            else nextDraftsByThreadKey[threadKey] = nextDraft;
-            return { draftsByThreadKey: nextDraftsByThreadKey };
-          });
-        },
-        removePreviewAnnotation: (threadRef, annotationId) => {
-          const threadKey = resolveComposerDraftKey(get(), threadRef);
-          if (!threadKey || !annotationId) return;
-          set((state) => {
-            const current = state.draftsByThreadKey[threadKey];
-            if (!current) return state;
-            const previewAnnotations = current.previewAnnotations.filter(
-              (entry) => entry.id !== annotationId,
-            );
-            if (previewAnnotations.length === current.previewAnnotations.length) return state;
-            const nextDraft = {
-              ...current,
-              prompt: removeInlineContextReference(
-                current.prompt,
-                previewAnnotationContextId(annotationId),
-              ).prompt,
-              previewAnnotations,
-              images: current.images.filter((image) => image.id !== annotationId),
-              persistedAttachments: current.persistedAttachments.filter(
-                (image) => image.id !== annotationId,
-              ),
-              nonPersistedImageIds: current.nonPersistedImageIds.filter(
-                (imageId) => imageId !== annotationId,
-              ),
-            };
-            const nextDraftsByThreadKey = { ...state.draftsByThreadKey };
-            if (shouldRemoveDraft(nextDraft)) delete nextDraftsByThreadKey[threadKey];
-            else nextDraftsByThreadKey[threadKey] = nextDraft;
-            return { draftsByThreadKey: nextDraftsByThreadKey };
-          });
-        },
         addReviewComment: (threadRef, comment, options) => {
           const threadKey = resolveComposerDraftKey(get(), threadRef);
           if (!threadKey || !isReviewCommentContext(comment)) return;
@@ -2625,8 +2454,8 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           const shouldPlaceReference =
             options?.appendReference !== false &&
             (!alreadyPresent || options?.allowDuplicateReference === true);
-          // See addPreviewAnnotation: editor insertion writes the prompt through this store and
-          // must complete before the record update reads the draft it is extending.
+          // Editor insertion writes the prompt through this store and must complete before the
+          // record update reads the draft it is extending.
           const placedAtCaret =
             shouldPlaceReference &&
             options?.insertAtCaret !== false &&
@@ -2850,7 +2679,6 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               nonPersistedImageIds: [],
               persistedAttachments: [],
               terminalContexts: [],
-              previewAnnotations: [],
               reviewComments: [],
               threadContexts: [],
             };
@@ -2882,7 +2710,6 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                 ...current.terminalContexts.map(terminalContextReference),
                 ...current.reviewComments.map(reviewCommentContextReference),
                 ...current.threadContexts.map(threadContextReference),
-                ...current.previewAnnotations.map(previewAnnotationContextReference),
               ]),
               images: [],
               files: [],

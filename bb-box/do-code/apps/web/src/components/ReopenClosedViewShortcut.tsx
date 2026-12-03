@@ -9,15 +9,10 @@ import { useComposerDraftStore } from "../composerDraftStore";
 import { pageServerAtom } from "../state/connection";
 import { resolveShortcutCommand } from "../keybindings";
 import { isEditableFocused } from "../lib/editableFocus";
-import { isPreviewFocused } from "../lib/previewFocus";
 import { isTerminalFocused } from "../lib/terminalFocus";
 import { isModelPickerOpen } from "../modelPickerVisibility";
 import { planNextReopen, reopenClosedView } from "../reopenClosedView";
-import {
-  selectActiveRightPanel,
-  selectThreadRightPanelState,
-  useRightPanelStore,
-} from "../rightPanelStore";
+import { selectThreadRightPanelState, useRightPanelStore } from "../rightPanelStore";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { readProject, readThreadShell } from "../state/entities";
 import { keybindingsAtom } from "../state/server";
@@ -46,9 +41,6 @@ export function ReopenClosedViewShortcut() {
   const terminalOpen = useTerminalUiStateStore(
     (state) =>
       selectThreadTerminalUiState(state.terminalUiStateByThreadKey, threadRef).terminalOpen,
-  );
-  const previewOpen = useRightPanelStore(
-    (state) => selectActiveRightPanel(state.byThreadKey, threadRef) === "preview",
   );
   const keybindings = useAtomValue(keybindingsAtom);
   const pending = useRef(Promise.resolve());
@@ -111,8 +103,8 @@ export function ReopenClosedViewShortcut() {
         context: {
           terminalFocus: isTerminalFocused(),
           terminalOpen,
-          previewFocus: isPreviewFocused(),
-          previewOpen,
+          previewFocus: false,
+          previewOpen: false,
           editableFocus: isEditableFocused(event.target),
           modelPickerOpen: isModelPickerOpen(),
         },
@@ -126,7 +118,7 @@ export function ReopenClosedViewShortcut() {
     return () => {
       window.removeEventListener("keydown", onKeyDown, true);
     };
-  }, [keybindings, previewOpen, terminalOpen]);
+  }, [keybindings, terminalOpen]);
 
   return null;
 }

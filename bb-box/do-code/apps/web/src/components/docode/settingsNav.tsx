@@ -12,7 +12,6 @@ import {
   GithubOutlineIcon,
   KeyRoundIcon,
   LaptopIcon,
-  ServerIcon,
   SparklesIcon,
   TimerIcon,
   WebhookIcon,
@@ -28,7 +27,6 @@ export type DoCodeSettingsPath =
   | "/settings/github"
   | "/settings/computers"
   | "/settings/tools"
-  | "/settings/machines"
   | "/settings/worktrees"
   | "/settings/workspace-models"
   | "/settings/workspace-credentials"
@@ -65,7 +63,6 @@ export const DO_CODE_SETTINGS_NAV: ReadonlyArray<{
     // Models, Credentials and Tools are here too, as the workspace's, under the same marks as
     // yours: one name, one icon, and the group's heading says whose they are.
     items: [
-      { to: "/settings/machines", label: "Machines", icon: ServerIcon },
       { to: "/settings/worktrees", label: "Worktrees", icon: GitBranchIcon },
       { to: "/settings/workspace-models", label: "Models", icon: SparklesIcon },
       { to: "/settings/workspace-credentials", label: "Credentials", icon: KeyRoundIcon },
@@ -87,7 +84,6 @@ export const DO_CODE_SETTINGS_LABELS: Readonly<Record<DoCodeSettingsPath, string
   "/settings/github": "GitHub",
   "/settings/computers": "Your computers",
   "/settings/tools": "Your tools",
-  "/settings/machines": "Machines",
   "/settings/worktrees": "Worktrees",
   "/settings/workspace-models": "Workspace models",
   "/settings/workspace-credentials": "Workspace credentials",

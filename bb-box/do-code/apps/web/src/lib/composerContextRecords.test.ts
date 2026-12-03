@@ -4,7 +4,6 @@ import {
   MessageId,
   OrchestrationMessageContext,
   ThreadId,
-  type PreviewAnnotationPayload,
 } from "@do-code/shared/types";
 import * as Schema from "effect/Schema";
 import { upgradeLegacyContextMessage } from "@do-code/shared/composerContextLegacy";
@@ -24,9 +23,6 @@ import {
   isSameComposerContextPayload,
   pullRequestContextDisplayState,
   pullRequestContextKindLabel,
-  previewAnnotationContextLabel,
-  previewAnnotationContextRecord,
-  previewAnnotationFromRecord,
   resolveUserMessageContext,
   selectedMessageContextFragment,
   reviewCommentContextLabel,
@@ -39,38 +35,6 @@ import {
 } from "./composerContextRecords";
 
 const decodeMessageContext = Schema.decodeUnknownSync(OrchestrationMessageContext);
-
-const annotation: PreviewAnnotationPayload = {
-  id: "ann_1",
-  pageUrl: "http://localhost:3000/checkout",
-  pageTitle: "Checkout",
-  comment: "  Make this   bigger ",
-  elements: [
-    {
-      id: "el_1",
-      rect: { x: 0, y: 0, width: 10, height: 10 },
-      element: {
-        pageUrl: "http://localhost:3000/checkout",
-        pageTitle: "Checkout",
-        tagName: "BUTTON",
-        selector: "#pay",
-        htmlPreview: '<button id="pay">Pay</button>',
-        componentName: "Button",
-        source: null,
-        stack: [],
-        styles: "color: red;",
-        pickedAt: "2026-01-01T00:00:00.000Z",
-      },
-    },
-  ],
-  regions: [],
-  strokes: [],
-  styleChanges: [
-    { targetId: "el_1", selector: "#pay", property: "font-size", previousValue: "", value: "20px" },
-  ],
-  screenshot: null,
-  createdAt: "2026-01-01T00:00:00.000Z",
-};
 
 describe("composerContextRecords", () => {
   it("copies only ready or persisted server-side attachment IDs", () => {
@@ -116,28 +80,6 @@ describe("composerContextRecords", () => {
       ),
     ).toMatchObject({ attachmentId: "persisted-file", contextId: "file_local-file" });
   });
-  it("does not bind an annotation screenshot to a same-ID file", () => {
-    const context = buildMessageContext({
-      terminalContexts: [],
-      reviewComments: [],
-      previewAnnotations: [annotation],
-      attachments: [
-        {
-          attachment: {
-            type: "file",
-            id: annotation.id,
-            name: "notes.txt",
-            mimeType: "text/plain",
-            sizeBytes: 1,
-            file: null,
-          },
-          attachmentId: "uploaded-file",
-        },
-      ],
-    })!;
-    expect(context.records.map((record) => record.kind)).toEqual(["preview-annotation", "file"]);
-    expect(context.records[0]).not.toHaveProperty("screenshotContextId");
-  });
   it.each(["x", "terminal_x"])(
     "preserves canonical terminal IDs across repeated imports: %s",
     (id) => {
@@ -175,20 +117,10 @@ describe("composerContextRecords", () => {
     expect(reviewCommentContextRecord(reviewCommentFromRecord(record))).toEqual(record);
   });
 
-  it.each(["x", "preview-annotation_x"])(
-    "preserves canonical annotation IDs across imports: %s",
-    (id) => {
-      const record = previewAnnotationContextRecord({ ...annotation, id });
-      expect(previewAnnotationContextRecord(previewAnnotationFromRecord(record)).contextId).toBe(
-        record.contextId,
-      );
-    },
-  );
   it("builds distinct records for producer IDs that differ by a kind prefix", () => {
     const context = buildMessageContext({
       terminalContexts: [],
       reviewComments: [],
-      previewAnnotations: [],
       attachments: ["x", "image_x"].map((id) => ({
         attachment: {
           type: "image" as const,
@@ -207,7 +139,7 @@ describe("composerContextRecords", () => {
       "image_image_x",
     ]);
   });
-  it("scopes colliding producer ids and links the annotation to its screenshot record", () => {
+  it("scopes colliding producer ids by kind", () => {
     const id = "same.id:1";
     const context = buildMessageContext({
       terminalContexts: [
@@ -235,7 +167,6 @@ describe("composerContextRecords", () => {
           diff: "",
         },
       ],
-      previewAnnotations: [{ ...annotation, id }],
       attachments: [
         {
           attachment: {
@@ -262,30 +193,16 @@ describe("composerContextRecords", () => {
         },
       ],
     })!;
-    expect(decodeMessageContext(context).records).toHaveLength(5);
-    const preview = context.records.find((record) => record.kind === "preview-annotation");
+    expect(decodeMessageContext(context).records.map((record) => record.contextId)).toEqual([
+      "terminal_same-id-1-26cc77aeb7cc74b9",
+      "review-comment_same-id-1-735e96ee37e5e6d9",
+      "image_same-id-1-58ec9dcda1a615b6",
+      "file_same-id-1-3e082b8844800ddb",
+    ]);
     const image = context.records.find((record) => record.kind === "image");
-    expect(preview).toMatchObject({ screenshotContextId: image!.contextId });
     expect(image).toMatchObject({ attachmentId: "uploaded-image" });
   });
 
-  it("restores multiple edits on one target without parsing display strings", () => {
-    const styleChanges = [
-      ...annotation.styleChanges,
-      {
-        targetId: "el_1",
-        selector: "#pay",
-        property: "content",
-        previousValue: "a → b",
-        value: "first\nsecond → third",
-      },
-    ];
-    const restored = previewAnnotationFromRecord(
-      previewAnnotationContextRecord({ ...annotation, styleChanges }),
-    );
-    expect(restored.styleChanges).toEqual(styleChanges);
-    expect(restored.elements[0]?.id).toBe("el_1");
-  });
   it.each([
     ["+181", "a.ts L181"],
     ["+181 to +183", "a.ts L181 to L183"],
@@ -350,37 +267,6 @@ describe("composerContextRecords", () => {
     ).toBe(false);
   });
 
-  it("builds a preview annotation record with element details and readable style changes", () => {
-    expect(previewAnnotationContextLabel(annotation)).toBe("Make this bigger");
-    expect(previewAnnotationContextRecord(annotation, { screenshotContextId: "ann_1" })).toEqual({
-      version: 1,
-      contextId: "preview-annotation_ann_1",
-      kind: "preview-annotation",
-      label: "Make this bigger",
-      annotationId: "ann_1",
-      pageUrl: "http://localhost:3000/checkout",
-      pageTitle: "Checkout",
-      comment: "Make this   bigger",
-      targetSummary: "1 selected element",
-      styleChanges: ["font-size: (unset) → 20px"],
-      styleChangeDetails: annotation.styleChanges,
-      elementIds: ["el_1"],
-      screenshotContextId: "image_ann_1",
-      elements: [
-        {
-          pageUrl: "http://localhost:3000/checkout",
-          pageTitle: "Checkout",
-          tagName: "button",
-          selector: "#pay",
-          htmlPreview: '<button id="pay">Pay</button>',
-          componentName: "Button",
-          source: null,
-          styles: "color: red;",
-        },
-      ],
-    });
-  });
-
   it("removes an expired terminal chip by its kind-scoped id, not the producer id", () => {
     const context = {
       id: "term-1",
@@ -421,24 +307,6 @@ describe("composerContextRecords", () => {
     expect(overLimit.diff.endsWith("… truncated …")).toBe(true);
     expect(() => decodeMessageContext({ version: 1, records: [atLimit] })).not.toThrow();
     expect(() => decodeMessageContext({ version: 1, records: [overLimit] })).not.toThrow();
-  });
-
-  it("keeps a region-only annotation's target summary and screenshot across a round trip", () => {
-    const regionOnly: PreviewAnnotationPayload = {
-      ...annotation,
-      elements: [],
-      styleChanges: [],
-      regions: [{ id: "rg_1", rect: { x: 1, y: 2, width: 3, height: 4 } }],
-    };
-    const record = previewAnnotationContextRecord(regionOnly, { screenshotContextId: "ann_1" });
-    expect(record.targetSummary).toBe("1 marked region");
-    expect(record.screenshotContextId).toBe("image_ann_1");
-
-    const reencoded = previewAnnotationContextRecord(previewAnnotationFromRecord(record), {
-      screenshotContextId: "ann_1",
-    });
-    expect(reencoded.targetSummary).toBe("1 marked region");
-    expect(reencoded.screenshotContextId).toBe("image_ann_1");
   });
 
   it("treats colliding ids with different payloads as distinct records", () => {
@@ -496,36 +364,6 @@ describe("composerContextRecords", () => {
     expect(isSameComposerContextPayload(canonical, { ...canonical, text: "B" })).toBe(false);
   });
 
-  it("compares nested annotation element and source payloads", () => {
-    const base = previewAnnotationContextRecord(annotation);
-    expect(isSameComposerContextPayload(base, { ...base, label: "Different display label" })).toBe(
-      true,
-    );
-    expect(
-      isSameComposerContextPayload(base, {
-        ...base,
-        elements: base.elements!.map((element) => ({
-          ...element,
-          htmlPreview: '<button id="pay">Changed</button>',
-        })),
-      }),
-    ).toBe(false);
-    expect(
-      isSameComposerContextPayload(base, {
-        ...base,
-        elements: base.elements!.map((element) => ({
-          ...element,
-          source: {
-            functionName: "Checkout",
-            fileName: "src/Checkout.tsx",
-            lineNumber: 20,
-            columnNumber: 4,
-          },
-        })),
-      }),
-    ).toBe(false);
-  });
-
   it("builds terminal and review records and a message context in draft order", () => {
     const terminal = terminalContextRecord({
       id: "term-1",
@@ -570,15 +408,9 @@ describe("composerContextRecords", () => {
           diff: "",
         },
       ],
-      previewAnnotations: [annotation],
     });
-    expect(context?.records.map((record) => record.contextId)).toEqual([
-      "review-comment_rc-1",
-      "preview-annotation_ann_1",
-    ]);
-    expect(
-      buildMessageContext({ terminalContexts: [], reviewComments: [], previewAnnotations: [] }),
-    ).toBeUndefined();
+    expect(context?.records.map((record) => record.contextId)).toEqual(["review-comment_rc-1"]);
+    expect(buildMessageContext({ terminalContexts: [], reviewComments: [] })).toBeUndefined();
   });
 
   it("resolves structured context directly and upgrades legacy text otherwise", () => {
@@ -654,7 +486,6 @@ describe("attachment context records", () => {
     const context = buildMessageContext({
       terminalContexts: [],
       reviewComments: [],
-      previewAnnotations: [],
       attachments: [
         {
           attachment: {

@@ -23,7 +23,6 @@ import { Route as SettingsCredentialsRouteImport } from './routes/settings.crede
 import { Route as SettingsGeneralRouteImport } from './routes/settings.general'
 import { Route as SettingsGithubRouteImport } from './routes/settings.github'
 import { Route as SettingsKeybindingsRouteImport } from './routes/settings.keybindings'
-import { Route as SettingsMachinesRouteImport } from './routes/settings.machines'
 import { Route as SettingsMemoryRouteImport } from './routes/settings.memory'
 import { Route as SettingsModelsRouteImport } from './routes/settings.models'
 import { Route as SettingsOpenSourceLicensesRouteImport } from './routes/settings.open-source-licenses'
@@ -106,11 +105,6 @@ const SettingsGithubRoute = SettingsGithubRouteImport.update({
 const SettingsKeybindingsRoute = SettingsKeybindingsRouteImport.update({
   id: '/keybindings',
   path: '/keybindings',
-  getParentRoute: () => SettingsRoute,
-} as any)
-const SettingsMachinesRoute = SettingsMachinesRouteImport.update({
-  id: '/machines',
-  path: '/machines',
   getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsMemoryRoute = SettingsMemoryRouteImport.update({
@@ -201,7 +195,6 @@ export interface FileRoutesByFullPath {
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/github': typeof SettingsGithubRoute
   '/settings/keybindings': typeof SettingsKeybindingsRoute
-  '/settings/machines': typeof SettingsMachinesRoute
   '/settings/memory': typeof SettingsMemoryRoute
   '/settings/models': typeof SettingsModelsRoute
   '/settings/open-source-licenses': typeof SettingsOpenSourceLicensesRoute
@@ -230,7 +223,6 @@ export interface FileRoutesByTo {
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/github': typeof SettingsGithubRoute
   '/settings/keybindings': typeof SettingsKeybindingsRoute
-  '/settings/machines': typeof SettingsMachinesRoute
   '/settings/memory': typeof SettingsMemoryRoute
   '/settings/models': typeof SettingsModelsRoute
   '/settings/open-source-licenses': typeof SettingsOpenSourceLicensesRoute
@@ -262,7 +254,6 @@ export interface FileRoutesById {
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/github': typeof SettingsGithubRoute
   '/settings/keybindings': typeof SettingsKeybindingsRoute
-  '/settings/machines': typeof SettingsMachinesRoute
   '/settings/memory': typeof SettingsMemoryRoute
   '/settings/models': typeof SettingsModelsRoute
   '/settings/open-source-licenses': typeof SettingsOpenSourceLicensesRoute
@@ -295,7 +286,6 @@ export interface FileRouteTypes {
     | '/settings/general'
     | '/settings/github'
     | '/settings/keybindings'
-    | '/settings/machines'
     | '/settings/memory'
     | '/settings/models'
     | '/settings/open-source-licenses'
@@ -324,7 +314,6 @@ export interface FileRouteTypes {
     | '/settings/general'
     | '/settings/github'
     | '/settings/keybindings'
-    | '/settings/machines'
     | '/settings/memory'
     | '/settings/models'
     | '/settings/open-source-licenses'
@@ -355,7 +344,6 @@ export interface FileRouteTypes {
     | '/settings/general'
     | '/settings/github'
     | '/settings/keybindings'
-    | '/settings/machines'
     | '/settings/memory'
     | '/settings/models'
     | '/settings/open-source-licenses'
@@ -477,13 +465,6 @@ declare module '@tanstack/react-router' {
       path: '/keybindings'
       fullPath: '/settings/keybindings'
       preLoaderRoute: typeof SettingsKeybindingsRouteImport
-      parentRoute: typeof SettingsRoute
-    }
-    '/settings/machines': {
-      id: '/settings/machines'
-      path: '/machines'
-      fullPath: '/settings/machines'
-      preLoaderRoute: typeof SettingsMachinesRouteImport
       parentRoute: typeof SettingsRoute
     }
     '/settings/memory': {
@@ -614,7 +595,6 @@ interface SettingsRouteChildren {
   SettingsGeneralRoute: typeof SettingsGeneralRoute
   SettingsGithubRoute: typeof SettingsGithubRoute
   SettingsKeybindingsRoute: typeof SettingsKeybindingsRoute
-  SettingsMachinesRoute: typeof SettingsMachinesRoute
   SettingsMemoryRoute: typeof SettingsMemoryRoute
   SettingsModelsRoute: typeof SettingsModelsRoute
   SettingsOpenSourceLicensesRoute: typeof SettingsOpenSourceLicensesRoute
@@ -638,7 +618,6 @@ const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsGeneralRoute: SettingsGeneralRoute,
   SettingsGithubRoute: SettingsGithubRoute,
   SettingsKeybindingsRoute: SettingsKeybindingsRoute,
-  SettingsMachinesRoute: SettingsMachinesRoute,
   SettingsMemoryRoute: SettingsMemoryRoute,
   SettingsModelsRoute: SettingsModelsRoute,
   SettingsOpenSourceLicensesRoute: SettingsOpenSourceLicensesRoute,

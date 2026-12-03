@@ -117,6 +117,86 @@ const contrastOf = (one: Someone, text: string) =>
     const [hi, lo] = [luminance(mixed), luminance(background)].sort((x, y) => y - x);
     return (hi! + 0.05) / (lo! + 0.05);
   }, text);
+/**
+ * What Do Code draws in blue, here: each visible element whose text, fill, border or outline is
+ * a blue (a hue from cyan to violet, not grey), with the colour as the browser resolved it.
+ */
+const bluesDrawn = (one: Someone) =>
+  appFrame(one).evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const ink = canvas.getContext("2d", { willReadFrequently: true })!;
+    // Painted and read back: whatever its syntax (oklch, color-mix), a colour as sRGB.
+    const rgbOf = (value: string) => {
+      ink.clearRect(0, 0, 1, 1);
+      ink.fillStyle = "rgba(0, 0, 0, 0)";
+      ink.fillStyle = value;
+      ink.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = ink.getImageData(0, 0, 1, 1).data;
+      return [r!, g!, b!, a! / 255];
+    };
+    const blue = (value: string) => {
+      if (value === "" || value === "none" || value === "transparent") return false;
+      const [r, g, b, alpha] = rgbOf(value) as [number, number, number, number];
+      if (alpha < 0.04) return false;
+      const max = Math.max(r, g, b);
+      const min = Math.min(r, g, b);
+      // Grey, or near enough: an ink's faint warmth or coolness is not a colour.
+      if (max - min < 28) return false;
+      let hue: number;
+      if (max === r) hue = ((g - b) / (max - min)) * 60;
+      else if (max === g) hue = (2 + (b - r) / (max - min)) * 60;
+      else hue = (4 + (r - g) / (max - min)) * 60;
+      hue = (hue + 360) % 360;
+      return hue >= 185 && hue <= 265;
+    };
+    const found = new Set<string>();
+    for (const element of document.querySelectorAll<Element>("body *")) {
+      // A sprite's symbols and an SVG's definitions are drawn only where something uses them
+      // (WebKit gives their paths a box all the same).
+      if (element.closest("symbol, defs, clipPath, mask, pattern, marker")) continue;
+      const box = element.getBoundingClientRect();
+      if (box.width < 1 || box.height < 1) continue;
+      const style = getComputedStyle(element);
+      if (style.visibility === "hidden" || style.opacity === "0") continue;
+      const hasText = [...element.childNodes].some(
+        (node) => node.nodeType === Node.TEXT_NODE && node.textContent!.trim() !== "",
+      );
+      const parts: [string, string][] = [
+        ["background", style.backgroundColor],
+        ["fill", element instanceof SVGElement ? style.fill : ""],
+        ["stroke", element instanceof SVGElement && style.stroke !== "none" ? style.stroke : ""],
+        ["text", hasText || element instanceof SVGTextElement ? style.color : ""],
+        [
+          "border",
+          style.borderTopStyle !== "none" && parseFloat(style.borderTopWidth) > 0
+            ? style.borderTopColor
+            : "",
+        ],
+        [
+          "outline",
+          style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0
+            ? style.outlineColor
+            : "",
+        ],
+      ];
+      for (const [part, value] of parts) {
+        if (!blue(value)) continue;
+        const name = (element.getAttribute("aria-label") ?? element.textContent ?? "")
+          .trim()
+          .slice(0, 30);
+        const classes = String(element.getAttribute("class") ?? "").slice(0, 80);
+        found.add(`${element.tagName.toLowerCase()} "${name}" ${part} ${value} [${classes}]`);
+      }
+    }
+    return [...found];
+  });
+/** Every blue drawn, by where it was seen; the last test says it is empty. */
+const bluesSeen: string[] = [];
+const noBlue = async (one: Someone, where: string) => {
+  for (const blue of await bluesDrawn(one)) bluesSeen.push(`${where}: ${blue}`);
+};
 /** A thread's id, from its address. */
 const idOf = (address: string) => new URL(address).pathname.split("/").at(-1)!;
 /** How many times the page shows this text, in what a person can read. */
@@ -360,6 +440,8 @@ export function joinSuite(engine: Engine) {
     const home = tempDir("home");
     /** A screenshot to /tmp/bbn-join-<name>.png, or to the path given. */
     const shot = async (one: Someone, name: string) => {
+      // Every screen shot is a screen looked at for blue, in every engine.
+      await noBlue(one, name);
       if (!(shots && engine === "chromium")) return;
       // Once what moves has come to rest (a list's rows slide into place as it is drawn).
       await expect
@@ -685,6 +767,8 @@ export function joinSuite(engine: Engine) {
       // The Repository panel: what changed against the base, opened from the card's Changes
       // (shown while the right panel is closed), as a person does.
       await app(ada).getByRole("button", { name: "Toggle right panel" }).click();
+      await app(ada).locator("[data-thread-detail='changes']").first().waitFor({ timeout: 30_000 });
+      await shot(ada, "/tmp/bbx-c2-card-repo.png");
       await app(ada).locator("[data-thread-detail='changes']").first().click();
       await app(ada).getByText("a.txt").first().waitFor({ timeout: 30_000 });
       await shot(ada, "/tmp/bbx-c-diff-list.png");
@@ -1675,7 +1759,6 @@ export function joinSuite(engine: Engine) {
         "github",
         "computers",
         "tools",
-        "machines",
         "worktrees",
         "workspace-models",
         "workspace-credentials",
@@ -1687,11 +1770,10 @@ export function joinSuite(engine: Engine) {
         "usage",
         "api",
       ];
-      // A page whose every part is not served says so in one line where each part would be: the
-      // workspace's machines of Do Code's own (bb box's are each person's computers, under
-      // Computers), worktrees, API tokens, webhooks and Do Code's own MCP server, and remote
-      // connectors.
-      const NOT_YET = ["machines", "worktrees", "skills", "api"];
+      // A part that is not served yet, though it is to be, says so in one line where it would be:
+      // the server's worktrees and their rules, remote connectors, and API tokens, webhooks and
+      // Do Code's own MCP server.
+      const NOT_YET = ["worktrees", "skills", "api"];
       const notYet: string[] = [];
       for (const name of pages) {
         const before = ada.errors.length;
@@ -1714,8 +1796,94 @@ export function joinSuite(engine: Engine) {
           errors: [],
         });
         if ((await shown(ada, "This is not available here yet.")) > 0) notYet.push(name);
+        await noBlue(ada, `settings/${name}`);
       }
       expect(notYet).toEqual(NOT_YET);
+      // What bb box has none of is not offered at all: no workspace machines of Do Code's own
+      // (a person's computers are under Computers).
+      const rail = async (group: string) =>
+        (
+          await app(ada)
+            .getByRole("list", { name: `${group} settings` })
+            .innerText()
+        )
+          .split("\n")
+          .map((line) => line.trim())
+          .filter((line) => line !== "");
+      expect(await rail("You")).toEqual(["Models", "Credentials", "GitHub", "Computers", "Tools"]);
+      expect(await rail("Workspace")).toEqual([
+        "Worktrees",
+        "Models",
+        "Credentials",
+        "Thread behaviour",
+        "Tools",
+        "Skills and connectors",
+        "Schedules",
+        "Memory",
+        "Usage",
+        "API",
+      ]);
+      await ada.page.goto(`${platform.url}/a/do-code/settings/computers`);
+      await app(ada).getByLabel("Command to connect a computer").waitFor({ timeout: 30_000 });
+      await shot(ada, "/tmp/bbx-c2-rail.png");
+    });
+
+    test("what the page makes itself reaches Ada's disk: a proposed plan as Markdown, a theme of hers as a file", async () => {
+      const placed = () =>
+        ada.requests.asked.filter((one) => one.url.endsWith("/uploads.place")).length;
+      const placedBefore = placed();
+      // A plan, in plan mode, as the agent proposes one. Nothing a person does here turns plan
+      // mode on (the page has no switch for it, and sends a thread's mode as "default" with each
+      // message), so it is set, and the plan asked for, through the API.
+      await quiet(ada);
+      await ada.page.goto(`${platform.url}/a/do-code`);
+      await app(ada).getByTestId("sidebar-new-thread").click();
+      await app(ada).getByText("What should we work on?").waitFor({ timeout: 30_000 });
+      await send(ada, "Plan the pricing cache first.");
+      await expect
+        .poll(() => new URL(ada.page.url()).pathname, { timeout: 30_000 })
+        .toMatch(/^\/a\/do-code\/[0-9a-f-]{36}$/);
+      await idle(ada);
+      const threadId = idOf(ada.page.url());
+      const configured = await asAda("threads.configure", { threadId, interactionMode: "plan" });
+      expect(configured.status).toBe(200);
+      const markdown = "# Cache the pricing client\n\n1. Add an LRU map.\n2. Read through it.";
+      const asked = await asAda("threads.send", {
+        threadId,
+        text: `/tool plan ${JSON.stringify({ title: "Cache the pricing client", markdown })}`,
+        requestId: `r-plan-${engine}`,
+      });
+      expect(asked.status).toBe(200);
+      await app(ada).getByRole("button", { name: "Plan actions" }).waitFor({ timeout: 30_000 });
+      await idle(ada);
+      const plan = await saving(ada, async () => {
+        await app(ada).getByRole("button", { name: "Plan actions" }).click();
+        await app(ada).getByRole("menuitem", { name: "Download as markdown" }).click();
+      });
+      expect(plan.name).toBe("cache-the-pricing-client.md");
+      expect(plan.bytes.toString("utf8")).toBe(`${markdown}\n`);
+      // A theme of her own, made from Do Code's, exported.
+      await quiet(ada);
+      await ada.page.goto(`${platform.url}/a/do-code/settings/appearance`);
+      await app(ada).getByRole("button", { name: "Duplicate Do Code" }).click({ timeout: 30_000 });
+      const editor = app(ada).getByRole("dialog", { name: "Create theme" });
+      await expect.poll(() => editor.getByLabel("Theme name").inputValue()).toBe("Do Code copy");
+      await editor.getByRole("button", { name: "Create theme" }).click();
+      const exported = app(ada).getByRole("button", { name: "Export Do Code copy" });
+      await exported.waitFor({ timeout: 30_000 });
+      const theme = await saving(ada, () => exported.click());
+      expect(theme.name).toBe("do-code-copy.json");
+      expect(JSON.parse(theme.bytes.toString("utf8"))).toMatchObject({
+        id: "do-code-copy",
+        name: "Do Code copy",
+      });
+      // Each went up as an upload of hers to be saved by its link, and is let go after.
+      expect(placed() - placedBefore).toBe(2);
+      // Back to the theme she had, with her own taken away.
+      await app(ada).getByRole("button", { name: "Remove Do Code copy" }).click();
+      await app(ada).getByRole("button", { name: "Remove theme" }).click();
+      await exported.waitFor({ state: "detached" });
+      await quiet(ada);
     });
 
     test("a computer pairs by its code: the page its daemon prints asks Ada, she confirms, and in Computers shares it with Bea alone, who sees it as hers to use", async () => {
@@ -1909,6 +2077,10 @@ export function joinSuite(engine: Engine) {
       await showsTimes(bea, STAND_IN_ANSWER, 1);
       await idle(bea);
       expect(standIn!.completions.at(-1)).toBe(STAND_IN_KEY);
+    });
+
+    test("drew nothing in blue, on any screen looked at", () => {
+      expect(bluesSeen).toEqual([]);
     });
 
     test("said no error, asked nothing of another host, an old address or what is not served, was given no storage", async () => {

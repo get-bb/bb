@@ -23,7 +23,6 @@ describe("asking about a change rather than working on it", () => {
     const submission = resolvePlanFollowUpSubmission({ draftText, planMarkdown: "# Plan" });
     const context = buildMessageContext({
       terminalContexts: [],
-      previewAnnotations: [],
       reviewComments: [comment],
     });
     expect(submission).toEqual({ text: draftText, interactionMode: "plan" });
