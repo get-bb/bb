@@ -14,6 +14,7 @@
  * next thread starts shared again. The launch hears a draft's choice once, when this tab sends it
  * (`sayDraftPlace`), from the page itself.
  */
+import { isLostThread } from "../../../state/lostThreads";
 import { useEffect, useSyncExternalStore } from "react";
 import { thisPage } from "../../../page";
 import { callDoor } from "../../../lib/doCodeCalls";
@@ -245,6 +246,8 @@ function join(workspaceId: string) {
         void readThread(event.thread.id);
     } else if (event.type === "thread.viewer") {
       const known = state.threads.get(event.threadId);
+      // Lost here, and told they have no part in it now (they were taken out): not asked for.
+      if (known === undefined && isLostThread(event.threadId) && event.viewer.role === null) return;
       if (known === undefined) void readThread(event.threadId);
       else putThread({ ...known, viewer: event.viewer });
     } else if (event.type === "thread.deleted") dropThread(event.threadId);

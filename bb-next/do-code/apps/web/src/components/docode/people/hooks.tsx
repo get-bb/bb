@@ -1,7 +1,6 @@
 /** do-code: what the app's components ask the people store, one small hook or mark each. */
 import { serves } from "~/served";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { thisPage } from "../../../page";
 import {
   accessOf,
   ownsOrCollaborates,
@@ -15,6 +14,7 @@ import {
   type ThreadAccess,
 } from "./store";
 import { threadRowsStore } from "../../../state/threadRows";
+import { threadViewsStore } from "../../../state/threadViews";
 import { isLostThread, subscribeLostThreads } from "../../../state/lostThreads";
 
 // Replaced, never changed in place: what a component reads is the snapshot it was given.
@@ -25,58 +25,43 @@ const subscribeAuthors = (listener: () => void) => {
   return () => void authorListeners.delete(listener);
 };
 /**
- * Who wrote each message of a team's thread, which the app's message has no field for. Read
- * from the thread's state when the thread is opened, and again only when a message is drawn
- * whose writer is not known: one that has just arrived. A read that is under way is joined, and
- * a message is asked after a few times at most (the one a person has just sent may be drawn
- * before the server has it; one an agent sent has no writer at all).
+ * Who wrote each message of a team's thread, which the app's message has no field for: read
+ * from the thread's state as the page follows it (each message there says its writer), so
+ * nothing is asked of the backend for it. (It was read with `threads.state` of its own, again
+ * for each message drawn before its writer was known: a request on its way when the backend
+ * went away, failed in the console.)
  */
-let authorsThread: string | null = null;
-let reading: Promise<void> | undefined;
-let wanted = false;
-const asked = new Map<string, number>();
-async function readAuthors(threadId: string) {
-  const state = (await thisPage()
-    .call("threads.state", { threadId })
-    .catch(() => undefined)) as
-    | { messages?: { id: string; clientId?: string; author?: { id: string; name: string } }[] }
-    | undefined;
-  if (state === undefined) return;
-  const next = new Map(authors);
-  for (const message of state.messages ?? []) {
-    // The web app knows a message it sent by the id it gave it.
-    const id = message.clientId ?? message.id;
-    if (message.author !== undefined) next.set(id, message.author);
-  }
-  if (next.size === authors.size) return;
-  authors = next;
-  for (const listener of authorListeners) listener();
-}
-function wantAuthors(threadId: string) {
-  if (reading !== undefined) {
-    wanted = true;
-    return;
-  }
-  reading = readAuthors(threadId)
-    .catch(() => {})
-    .then(() => new Promise<void>((resolve) => setTimeout(resolve, 500)))
-    .then(() => {
-      reading = undefined;
-      // A message still without its writer is asked after again, a few times.
-      for (const [messageId, times] of asked) {
-        if (authors.has(messageId) || times >= AUTHOR_ASKS) asked.delete(messageId);
-        else {
-          asked.set(messageId, times + 1);
-          wanted = true;
-        }
+let stopAuthors: (() => void) | undefined;
+function followAuthors(threadId: string): () => void {
+  let stopped = false;
+  let stop: (() => void) | undefined;
+  void threadViewsStore().then((views) => {
+    if (stopped || views === undefined) return;
+    stop = views.follow(threadId, (view) => {
+      const messages = (view.state?.messages ?? []) as ReadonlyArray<{
+        id: string;
+        clientId?: string;
+        author?: { id: string; name: string };
+      }>;
+      let next: Map<string, { id: string; name: string }> | undefined;
+      for (const message of messages) {
+        if (message.author === undefined) continue;
+        // The web app knows a message it sent by the id it gave it.
+        const id = message.clientId ?? message.id;
+        if (authors.get(id)?.id === message.author.id) continue;
+        next ??= new Map(authors);
+        next.set(id, message.author);
       }
-      const again = wanted && authorsThread === threadId;
-      wanted = false;
-      if (again) wantAuthors(threadId);
-      else asked.clear();
+      if (next === undefined) return;
+      authors = next;
+      for (const listener of authorListeners) listener();
     });
+  });
+  return () => {
+    stopped = true;
+    stop?.();
+  };
 }
-const AUTHOR_ASKS = 4;
 
 /**
  * For the open thread: what this person may do in it. Also says to the thread's team that this
@@ -89,11 +74,13 @@ export function usePeopleThreadAccess(threadId: string | null): ThreadAccess {
   useEffect(() => {
     if (threadId === null || !known) return;
     reportViewing(threadId);
-    authorsThread = threadId;
-    wantAuthors(threadId);
+    stopAuthors?.();
+    const stop = followAuthors(threadId);
+    stopAuthors = stop;
     return () => {
       reportViewing(null);
-      if (authorsThread === threadId) authorsThread = null;
+      stop();
+      if (stopAuthors === stop) stopAuthors = undefined;
     };
   }, [threadId, known]);
   return threadId === null ? "write" : accessOf(people, threadId);
@@ -114,12 +101,6 @@ export function MessageAuthor({ messageId }: { messageId: string }) {
   );
   const people = usePeople();
   const author = known.get(messageId);
-  useEffect(() => {
-    // Drawn in a team's thread with its writer not known: it has just arrived.
-    if (author !== undefined || authorsThread === null || asked.has(messageId)) return;
-    asked.set(messageId, 0);
-    wantAuthors(authorsThread);
-  }, [author, messageId]);
   if (author === undefined) return null;
   return (
     <p className="me-1 text-2xs text-muted-foreground" data-people-author={author.name}>

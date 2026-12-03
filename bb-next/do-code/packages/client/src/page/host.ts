@@ -47,6 +47,11 @@ export type PageHost = {
    */
   serves?(op: string): boolean;
   /**
+   * Whether the backend is installed here at all: where it is not, nothing is served, and
+   * nothing answers either. A host that does not say has it.
+   */
+  readonly installed?: boolean;
+  /**
    * Subscribe to one of Do Code's topics with its key (`member` and the member's id, `thread`
    * and a thread's id). Resolves once subscribed, so a read made after it misses nothing, with
    * what ends it; rejects as `call` does.

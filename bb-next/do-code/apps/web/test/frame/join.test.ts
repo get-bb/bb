@@ -316,6 +316,10 @@ for (const engine of engines) {
       await showsTimes(ada, "You said: Hello from Bea", 1);
       await idle(ada);
       await showsTimes(bea, "You said: Hello from Bea", 1);
+      // Each says who wrote it, from the thread as the page follows it: Bea's, heard live on
+      // Ada's page, and Ada's on Bea's.
+      await app(ada).locator("[data-people-author='Bea']").first().waitFor();
+      await app(bea).locator("[data-people-author='Ada']").first().waitFor();
     });
 
     test("a reload on the thread's address comes back to it, whole", async () => {
@@ -595,9 +599,9 @@ for (const engine of engines) {
       await ada.page.keyboard.press("Escape");
       await app(bea).locator("[data-people-no-access]").waitFor({ timeout: 30_000 });
       await shot(bea, "10-no-access");
-      // Nothing of it on her page: not its words, its row, or her draft.
-      for (const word of ["amber", "lantern", "A private plan"])
-        expect(await shown(bea, word)).toBe(0);
+      // Nothing of it on her page: not its words, its row, or her draft. (Its row goes a moment
+      // after the page says it is not hers: the rows are drawn on the next frame.)
+      for (const word of ["amber", "lantern", "A private plan"]) await showsTimes(bea, word, 0);
       // Nor after she goes to her Inbox and back to its address.
       await quiet(bea);
       await bea.page.goto(`${platform.url}/a/do-code/`);

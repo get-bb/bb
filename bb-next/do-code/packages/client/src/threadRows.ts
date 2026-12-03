@@ -90,6 +90,8 @@ export function createThreadRows(options: ThreadRowsOptions) {
       : { scope: "workspace", workspaceId: options.workspace, archived };
   /** Every summary heard of, shown or not: a thread's projection needs its summary. */
   const summaries = new Map<string, ThreadSummary>();
+  /** The threads the person lost while the page had them, until a row of theirs comes back. */
+  const lostHere = new Set<string>();
   /** The ids of the summaries that are rows. */
   const shown = new Set<string>();
   /** When each summary was last put, so a list asked for earlier does not remove a newer one. */
@@ -172,6 +174,7 @@ export function createThreadRows(options: ThreadRowsOptions) {
   const isOpen = (threadId: string) => opened.has(threadId) || reading.has(threadId);
 
   const put = (summary: ThreadSummary) => {
+    lostHere.delete(summary.id);
     // do-code people: a workspace joined since the list was read (an invitation accepted in an
     // open tab) is followed from its first thread seen, so what its threads become is heard.
     if (!following.has(summary.workspaceId)) void follow(summary.workspaceId);
@@ -265,12 +268,17 @@ export function createThreadRows(options: ThreadRowsOptions) {
             else put({ ...known, ...event.thread });
           } else if (event.type === "thread.viewer") {
             const known = summaries.get(event.threadId);
+            // One lost here that they have no part in now is not asked for: the person is told
+            // their part changed as they are taken out, after the page lost it.
+            if (known === undefined && lostHere.has(event.threadId) && event.viewer.role === null)
+              return;
             if (known === undefined) void arrive(event.threadId);
             else put({ ...known, viewer: event.viewer, pinnedAt: event.viewer.pinnedAt });
           } else if (event.type === "thread.deleted") {
             // do-code people: deleted, or made private. One open here is asked again whether
-            // it is still theirs to read: a writer's row returns, a reader's view ends.
-            const open = isOpen(event.threadId);
+            // it is still theirs to read: a writer's row returns, a reader's view ends. One the
+            // page lost already (they were taken out of it) is not theirs: nothing to ask.
+            const open = isOpen(event.threadId) && !lostHere.has(event.threadId);
             remove(event.threadId);
             if (open) void refresh(event.threadId).catch(() => {});
           }
@@ -394,6 +402,7 @@ export function createThreadRows(options: ThreadRowsOptions) {
      * not, and what was about to change it with it.
      */
     lost(threadId: string) {
+      lostHere.add(threadId);
       opened.delete(threadId);
       launched.delete(threadId);
       if (pending.delete(threadId)) changed();

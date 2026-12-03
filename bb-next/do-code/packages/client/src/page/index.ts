@@ -65,6 +65,8 @@ export type Page = {
    * person is what is served, so an action whose operation is not is not drawn.
    */
   serves(op: string): boolean;
+  /** Whether Do Code's backend is installed here (`PageHost.installed`). */
+  readonly installed: boolean;
   /**
    * Hear the workspace as the person's tab does (the member's topic, shared with the rows):
    * resolves with what stops it, or undefined where it could not be followed.
@@ -405,6 +407,7 @@ export function createPage(
     signedIn: async () => (await session.viewer())?.user,
     workspace: { id: host.workspace, name: host.workspaceName },
     serves: (op) => given.serves?.(op) ?? true,
+    installed: given.installed ?? true,
     call: (op, input) =>
       host.call(op, input).catch((error: unknown) => {
         if (error instanceof Unreached) goneAway();

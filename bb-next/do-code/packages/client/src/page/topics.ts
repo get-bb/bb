@@ -8,6 +8,7 @@
 // answered or after, is placed by `placeThreadItem` (skipped, applied, or the state read again).
 import {
   placeThreadItem,
+  THREAD_AWAY_MS,
   type ThreadEvent,
   type ThreadMark,
   type ThreadState,
@@ -67,8 +68,8 @@ export type ThreadTopicOptions = {
    */
   unreachable?: () => void;
   /**
-   * How long a thread at work may say nothing before its backend is taken to be away: a few of
-   * the backend's `alive` beats (`ALIVE_MS`, a second).
+   * How long a thread at work may say nothing before its backend is taken to be away: the
+   * protocol's `THREAD_AWAY_MS`, a few of the backend's `alive` beats.
    */
   quietMs?: number;
 };
@@ -126,7 +127,7 @@ export function threadEventsByTopic(
   host: PageHost,
   options: ThreadTopicOptions = {},
 ): ThreadEvents {
-  const quietMs = options.quietMs ?? 3_500;
+  const quietMs = options.quietMs ?? THREAD_AWAY_MS;
   return async (viewer, threadId, signal) => {
     if (signal.aborted) return { status: 0 };
     /** What is ready to hand out, in order. */

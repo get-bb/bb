@@ -4,6 +4,7 @@
 // written from the contracts (scripts/doors.ts); a door's path parameters, its query and its
 // body make the operation's input, as Do Code's own server made them.
 import { DOORS } from "./doors.generated";
+import { NOT_AVAILABLE_YET, NotServed } from "@do-code/client/page";
 import { thisPage } from "../page";
 
 export type DoorQuery = Readonly<Record<string, string | number | boolean | null | undefined>>;
@@ -64,7 +65,12 @@ export function operationOf(
   return { op: found.op, input };
 }
 
-/** A door's call, as its operation: the answer, or what `thisPage().call` rejects with. */
+/**
+ * A door's call, as its operation: the answer, or what `thisPage().call` rejects with. One the
+ * backend does not serve here is not asked for: a page that is all unserved reads that it is,
+ * as the page's own refusal says it (`NotServed`). Where the backend is not installed, it is
+ * asked, and is not reached.
+ */
 export async function callDoor<T>(
   method: string,
   path: string,
@@ -72,5 +78,7 @@ export async function callDoor<T>(
 ): Promise<T> {
   const named = operationOf(method, path, options);
   if (named === undefined) throw new Error(`Do Code has no operation for ${method} ${path}.`);
-  return (await thisPage().call(named.op, named.input)) as T;
+  const page = thisPage();
+  if (page.installed && !page.serves(named.op)) throw new NotServed(named.op, NOT_AVAILABLE_YET);
+  return (await page.call(named.op, named.input)) as T;
 }

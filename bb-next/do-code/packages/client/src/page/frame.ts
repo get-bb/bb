@@ -70,6 +70,7 @@ export function frameHost(bb: Session, api: string = DO_CODE_API): PageHost {
     workspace: bb.home,
     workspaceName: bb.workspaces.find((workspace) => workspace.id === bb.home)?.name,
     serves: (op) => offered.has(op),
+    installed: served !== undefined,
     async call(op, input) {
       if (served === undefined) throw notThere(op);
       if (!offered.has(op)) {

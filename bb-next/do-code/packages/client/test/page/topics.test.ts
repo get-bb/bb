@@ -4,7 +4,7 @@
 // backend cannot answer yet (`Unavailable`) is made again quietly; and a busy thread that goes
 // quiet is taken to be away, without asking.
 import { describe, expect, it, vi } from "vitest";
-import type { ThreadEvent, ThreadState } from "@do-code/protocol";
+import { THREAD_AWAY_MS, type ThreadEvent, type ThreadState } from "@do-code/protocol";
 import { CallError, Unreached } from "../../src/page/calls.ts";
 import type { PageHost, TopicHandlers } from "../../src/page/host.ts";
 import { followWorkspaceByTopic, threadEventsByTopic, WAITING_MAX } from "../../src/page/topics.ts";
@@ -213,7 +213,8 @@ describe("a thread followed on its topic", () => {
   });
 
   it("takes the backend to be away when a thread at work goes quiet, without asking, and hears it back", async () => {
-    // On the page's own times (alive each second, away after 3.5 s), on a clock of the test's.
+    // On the protocol's times (alive each second, away after THREAD_AWAY_MS), on a clock of the
+    // test's.
     vi.useFakeTimers();
     try {
       const thread = backend();
@@ -234,11 +235,11 @@ describe("a thread followed on its topic", () => {
       // Not an item: nothing read again, nothing handed out.
       expect(unreached).toBe(0);
       expect(thread.reads).toHaveLength(reads0);
-      // Quiet: away once 3.5 s have passed, said once however long it lasts, with nothing asked
-      // of the backend.
+      // Quiet: away once THREAD_AWAY_MS have passed, said once however long it lasts, with
+      // nothing asked of the backend.
       thread.away(true);
       const reads = thread.reads.length;
-      await vi.advanceTimersByTimeAsync(3_000);
+      await vi.advanceTimersByTimeAsync(THREAD_AWAY_MS - 1_000);
       expect(unreached).toBe(0);
       await vi.advanceTimersByTimeAsync(2_000);
       expect(unreached).toBe(1);
@@ -258,6 +259,29 @@ describe("a thread followed on its topic", () => {
       vi.useRealTimers();
     }
   });
+  it("takes an alive said while an item is on its way, with that item's mark, as only alive", async () => {
+    const thread = backend();
+    const followed = await threadEventsByTopic(thread.host)(
+      thread.viewer,
+      THREAD,
+      new AbortController().signal,
+    );
+    if ("status" in followed) throw new Error("refused");
+    const events = followed[Symbol.asyncIterator]();
+    expect(kinds(await drain(events, 1))).toEqual(["snapshot busy=false"]);
+    const last = thread.happen({ type: "status", status: "working" });
+    expect(kinds(await drain(events, 1))).toEqual(["status working"]);
+    const reads = thread.reads.length;
+    // The backend's alive carries the mark of the item it is sending, ahead of that item.
+    thread.say("alive", last + 1);
+    thread.say("alive", last + 1);
+    expect(thread.happen({ type: "status", status: "idle" })).toBe(last + 1);
+    // Nothing placed for it, nothing read again: the item after it is handed out as it comes.
+    expect(kinds(await drain(events, 1))).toEqual(["status idle"]);
+    expect(thread.reads).toHaveLength(reads);
+    await events.return?.();
+  });
+
   it("reads again when an item of a new generation comes, with no reread said", async () => {
     const thread = backend();
     const followed = await threadEventsByTopic(thread.host)(

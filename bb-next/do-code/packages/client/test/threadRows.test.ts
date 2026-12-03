@@ -249,6 +249,36 @@ describe("a teammate's thread open here", () => {
   });
 });
 
+describe("a thread the person lost here", () => {
+  it("is not asked for when they are told they have no part in it now, and is when they have one again", async () => {
+    const secret = summaryOf({ id: "secret", private: true, ownerId: "other" });
+    const { rows, kept, calls, event, ids } = gateway([summaryOf({ id: "mine" }), secret]);
+    await rows.listed();
+    // Open here when they are taken out of it.
+    const release = rows.read("secret");
+    rows.lost("secret");
+    kept.delete("secret");
+    const before = calls.length;
+    event({
+      type: "thread.viewer",
+      threadId: "secret",
+      viewer: viewerOf({ role: null, inboxAt: null }),
+    });
+    event({ type: "thread.deleted", threadId: "secret" });
+    await settle();
+    expect(calls.slice(before).map((call) => call.op)).toEqual([]);
+    // Added again: theirs to read, a row again.
+    kept.set("secret", secret);
+    event({
+      type: "thread.viewer",
+      threadId: "secret",
+      viewer: viewerOf({ role: "collaborator" }),
+    });
+    await expect.poll(ids).toEqual(["mine", "secret"]);
+    release();
+  });
+});
+
 describe("a command", () => {
   it("shows what it will change at once, and the row read after it once answered", async () => {
     const { rows, kept, answers } = gateway([summaryOf({ id: "a" })]);
