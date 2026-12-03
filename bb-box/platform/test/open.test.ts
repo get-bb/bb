@@ -171,6 +171,130 @@ test("a body over 1 MB is refused, whether it says so or not", async () => {
   expect((await fine.json()).bytes).toBe(900 * 1024);
 });
 
+test("an open route the manifest gives a larger body takes it, up to what it says", async () => {
+  const uploads = `${links["openUrl"]}/uploads`;
+  const body = Buffer.alloc(20 * 1024 * 1024, 7);
+  const sent = await fetch(uploads, {
+    method: "POST",
+    headers: { "x-forwarded-for": "198.51.100.60" },
+    body,
+  });
+  expect(sent.status).toBe(200);
+  expect(await sent.json()).toEqual({ bytes: body.length });
+  // Over what it says: refused when it says so, cut when it does not.
+  const said = await fetch(uploads, {
+    method: "POST",
+    headers: { "x-forwarded-for": "198.51.100.60" },
+    body: Buffer.alloc(25 * 1024 * 1024 + 1),
+  });
+  expect(said.status).toBe(400);
+  expect((await said.json()).error).toMatchObject({
+    name: "InvalidInput",
+    message: "The body of a request to this open route may be at most 25 MB.",
+  });
+  const chunked = await new Promise<string>((resolve) => {
+    const request = httpRequest(
+      uploads,
+      { method: "POST", headers: { "x-forwarded-for": "198.51.100.60" } },
+      (response) => {
+        response.resume();
+        response.on("end", () => resolve(`answered ${response.statusCode}`));
+        response.on("error", () => resolve("cut"));
+      },
+    );
+    request.on("error", () => resolve("cut"));
+    for (let i = 0; i < 26; i++) request.write(Buffer.alloc(1024 * 1024));
+    request.end();
+  });
+  expect(chunked).toBe("cut");
+  // Another route of the same app keeps the 1 MB.
+  expect(
+    (await fetch(links["echo"]!, { method: "POST", body: Buffer.alloc(1024 * 1024 + 1) })).status,
+  ).toBe(400);
+});
+
+test("a large body reaches the backend as it comes, not once it is all here, and holds its place meanwhile", async () => {
+  const few = await startPlatform({
+    apps: appsDir(fixture("apps", "door")),
+    env: { BB_BOX_OPEN_PER_ADDRESS: "2" },
+  });
+  try {
+    await few.waitFor(/\[door\] ready on/);
+    const url = `${few.url}/open/door/uploads/first`;
+    /** Sends 3 MB of a declared 10 MB and stops, holding the request open. */
+    const begin = () =>
+      new Promise<{ status: number; said: string; close: () => void }>((resolve, reject) => {
+        const request = httpRequest(url, {
+          method: "POST",
+          headers: { "content-length": String(10 * 1024 * 1024) },
+        });
+        request.on("response", (response) => {
+          response.setEncoding("utf8");
+          response.once("data", (said: string) =>
+            resolve({ status: response.statusCode!, said, close: () => request.destroy() }),
+          );
+        });
+        request.on("error", reject);
+        request.write(Buffer.alloc(3 * 1024 * 1024));
+      });
+    // The backend has the first 2 MB, and says so, with the rest not sent: nothing waited for
+    // the whole body.
+    const first = await begin();
+    expect(first.status).toBe(200);
+    expect(first.said).toMatch(/^first \d+\n$/);
+    const second = await begin();
+    expect(second.said).toMatch(/^first /);
+    // Two uploads still coming hold both places this address has.
+    const third = await fetch(url, { method: "POST", body: "x" });
+    expect(third.status).toBe(429);
+    first.close();
+    second.close();
+  } finally {
+    await few.stop();
+  }
+});
+
+test.concurrent("a large body may take longer than 30 s, as long as it keeps coming", async () => {
+  const answer = await new Promise<{ status: number; body: string }>((resolve, reject) => {
+    const request = httpRequest(`${links["openUrl"]}/uploads`, {
+      method: "POST",
+      headers: { "x-forwarded-for": "198.51.100.61", "content-length": String(8 * 1024) },
+    });
+    request.on("response", (response) => {
+      let body = "";
+      response.on("data", (chunk) => (body += chunk));
+      response.on("end", () => resolve({ status: response.statusCode!, body }));
+    });
+    request.on("error", reject);
+    // 1 KB every 5 s: 35 s in all, past the 30 s a body has on any other route.
+    let sent = 0;
+    const more = setInterval(() => {
+      request.write(Buffer.alloc(1024));
+      if (++sent === 8) {
+        clearInterval(more);
+        request.end();
+      }
+    }, 5000);
+  });
+  expect(answer).toEqual({ status: 200, body: JSON.stringify({ bytes: 8 * 1024 }) });
+}, 60_000);
+
+test.concurrent("a large body that stops coming is cut off after 30 s without a byte", async () => {
+  const status = await new Promise<number>((resolve, reject) => {
+    const request = httpRequest(`${links["openUrl"]}/uploads`, {
+      method: "POST",
+      headers: { "x-forwarded-for": "198.51.100.62", "content-length": String(8 * 1024) },
+    });
+    request.on("response", (response) => {
+      response.resume();
+      resolve(response.statusCode!);
+    });
+    request.on("error", reject);
+    request.write(Buffer.alloc(1024));
+  });
+  expect(status).toBe(408);
+}, 60_000);
+
 test("a remote address has a burst of requests, then waits; another address does not", async () => {
   // The burst refills as time passes (limits.test.ts runs that on a clock of its own): here what
   // is let through is bounded by how long the requests took, however long that was.

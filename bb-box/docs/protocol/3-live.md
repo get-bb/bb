@@ -395,10 +395,15 @@ cannot know what an app's own header, the query or the body holds, and passes th
 The member's cookie never goes, nor does anything that says
 who is signed in (`Tailscale-User-Login` and the rest, which `tailscale serve` sets and anyone on
 the machine can forge): the backend must treat every caller as a stranger. A body may be at
-most 1 MB (a larger `Content-Length` is `InvalidInput`; a chunked body that passes 1 MB is cut
-off), and must have arrived within 30 seconds, like any: past that, `408 TimedOut`, or, if the
-backend's answer has started, the connection is cut. An answer that ends while the body is
-still coming stops the upload.
+most 1 MB, or what the route's manifest entry says (`maxBodyBytes`, page 1, up to 64 MB): a
+larger `Content-Length` is `InvalidInput` naming the limit; a chunked body that passes it is
+cut off. The body goes to the backend as it arrives, never held whole by the platform, so a
+backend can read an upload as a stream, and the request holds one of its address's places
+(above) until the body is all written to the backend and the answer is done. A body must have
+arrived within 30 seconds, like any; on a route that takes more than 1 MB, the body may take
+up to 10 minutes as long as no 30 seconds pass without a byte. Past either, `408 TimedOut`,
+or, if the backend's answer has started, the connection is cut. An answer that ends while the
+body is still coming stops the upload.
 
 **What comes back.** Only these of the backend's headers, once the hop-by-hop ones (and any its
 `Connection` names) are gone: `Content-Type`, `Content-Length`, `Content-Encoding`,

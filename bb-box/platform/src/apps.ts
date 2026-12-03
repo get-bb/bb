@@ -73,13 +73,25 @@ export interface App {
   readonly uses: ReadonlyArray<string>;
 }
 
+/** One open route (docs/protocol/1-manifest.md, `backend.open`). */
+export interface OpenRoute {
+  readonly prefix: string;
+  /** The largest request body it takes, in bytes: 1 MB unless the manifest says more. */
+  readonly maxBodyBytes: number;
+}
+
+/** An open route's request body may be this large unless its manifest entry says more... */
+export const defaultOpenBodyBytes = 1024 * 1024;
+/** ...and never more than this (64 MB). */
+export const maxOpenBodyBytes = 64 * 1024 * 1024;
+
 /** How the app's backend is run (docs/protocol/1-manifest.md, `backend`). */
 export interface Backend {
   readonly start: string;
   /** The variables of the platform's environment it is given, beside the usual few. */
   readonly env: ReadonlyArray<string>;
-  /** Prefixes of its open routes, served to callers that are not a member. */
-  readonly open: ReadonlyArray<string>;
+  /** Its open routes, served to callers that are not a member. */
+  readonly open: ReadonlyArray<OpenRoute>;
   /** How long it is given between SIGTERM and SIGKILL when it is stopped. */
   readonly stopSeconds: number;
 }
@@ -187,6 +199,23 @@ const isPrefix = (value: unknown): value is string =>
   /^(\/[A-Za-z0-9._~-]+)+$/.test(value) &&
   !value.split("/").some((part) => part === "." || part === "..");
 
+/** One entry of `backend.open`: a prefix, or a prefix with the largest body it takes. */
+const openRouteOf = (entry: unknown): OpenRoute | undefined => {
+  if (isPrefix(entry)) return { prefix: entry, maxBodyBytes: defaultOpenBodyBytes };
+  if (!isObject(entry) || !isPrefix(entry["prefix"])) return undefined;
+  if (Object.keys(entry).some((key) => key !== "prefix" && key !== "maxBodyBytes"))
+    return undefined;
+  const bytes = entry["maxBodyBytes"] ?? defaultOpenBodyBytes;
+  if (
+    typeof bytes !== "number" ||
+    !Number.isInteger(bytes) ||
+    bytes < 1 ||
+    bytes > maxOpenBodyBytes
+  )
+    return undefined;
+  return { prefix: entry["prefix"], maxBodyBytes: bytes };
+};
+
 const isInside = (dir: string, file: string) => {
   const rel = relative(dir, file);
   return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
@@ -243,9 +272,16 @@ const checkManifest = (
     const env = b["env"] ?? [];
     const envRefused = envProblem(env);
     if (envRefused !== undefined) throw bad(envRefused);
-    const open = b["open"] ?? [];
-    if (!Array.isArray(open) || !open.every(isPrefix) || new Set(open).size !== open.length) {
-      throw bad(`"backend.open" must be a list of different path prefixes like "/computers".`);
+    const given = b["open"] ?? [];
+    const open = Array.isArray(given) ? given.map(openRouteOf) : [];
+    if (
+      !Array.isArray(given) ||
+      open.some((route) => route === undefined) ||
+      new Set(open.map((route) => route!.prefix)).size !== open.length
+    ) {
+      throw bad(
+        `"backend.open" must be a list of different path prefixes like "/computers", each a string or { "prefix": "/uploads", "maxBodyBytes": <bytes, at most ${maxOpenBodyBytes}> }.`,
+      );
     }
     const stopSeconds = b["stopSeconds"] ?? defaultStopSeconds;
     if (
@@ -258,7 +294,12 @@ const checkManifest = (
         `"backend.stopSeconds" must be a whole number of seconds from 1 to ${maxStopSeconds}.`,
       );
     }
-    backend = { start: b["start"], env: env as string[], open: open as string[], stopSeconds };
+    backend = {
+      start: b["start"],
+      env: env as string[],
+      open: open as OpenRoute[],
+      stopSeconds,
+    };
   }
   let frontend: string | undefined;
   if (m["frontend"] !== undefined) {

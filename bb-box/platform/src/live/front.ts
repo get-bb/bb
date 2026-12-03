@@ -29,7 +29,7 @@ import { request as httpRequest } from "node:http";
 import { connect, isIP, type Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import { Access } from "../access.ts";
-import { type App, Apps, type RawRoute } from "../apps.ts";
+import { type App, Apps, defaultOpenBodyBytes, type RawRoute } from "../apps.ts";
 import { Backends } from "../backends.ts";
 import { bearer, callerOf, Callers, type FrameCaller } from "../callers.ts";
 import {
@@ -81,8 +81,18 @@ export const openRefillPerSecond = 20;
  */
 export { maxOpenTotal };
 export const maxOpenAddresses = 10_000;
-/** An open route's request body may be at most this many bytes. */
-export const maxOpenBodyBytes = 1024 * 1024;
+/**
+ * An open route's body is limited by its manifest entry (apps.ts: 1 MB unless it says more, 64 MB
+ * at most). One that may be larger than 1 MB has an idle limit (`bodyMs` with no byte) and this
+ * long in all, in place of `bodyMs` for the whole of it: an upload on a slow link takes minutes.
+ */
+export const largeBodyMs = 10 * 60 * 1000;
+
+/** A size as a person reads it: "1 MB", "25 MB", "1.5 MB", "300 KB". */
+const sizeOf = (bytes: number) =>
+  bytes >= 1024 * 1024
+    ? `${Number((bytes / (1024 * 1024)).toFixed(1))} MB`
+    : `${Math.ceil(bytes / 1024)} KB`;
 /** Every answer on an open route carries the frame's sandbox, beside any the backend's policy. */
 export const openSandbox = sandboxPolicy;
 
@@ -564,39 +574,54 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         request: IncomingMessage,
         response: ServerResponse,
         safe: ReturnType<typeof shield>,
+        large = false,
       ) => {
         if (request.complete) return;
-        const timer = setTimeout(
-          safe(() => {
-            if (request.complete || request.socket.destroyed) return;
-            if (response.headersSent) {
-              response.destroy();
-              request.destroy();
-              return;
-            }
-            if (isOpenPath(request)) {
-              refuseOpen(
-                response,
-                new Refused({
-                  status: 408,
-                  name: "TimedOut",
-                  message: "The body did not arrive in time.",
-                }),
-                { connection: "close" },
-              );
-              request.socket.destroySoon();
-              return;
-            }
-            request.socket.end(
-              "HTTP/1.1 408 Request Timeout\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
+        const cut = safe(() => {
+          if (request.complete || request.socket.destroyed) return;
+          if (response.headersSent) {
+            response.destroy();
+            request.destroy();
+            return;
+          }
+          if (isOpenPath(request)) {
+            refuseOpen(
+              response,
+              new Refused({
+                status: 408,
+                name: "TimedOut",
+                message: "The body did not arrive in time.",
+              }),
+              { connection: "close" },
             );
             request.socket.destroySoon();
-          }),
-          bodyMs,
-        );
+            return;
+          }
+          request.socket.end(
+            "HTTP/1.1 408 Request Timeout\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
+          );
+          request.socket.destroySoon();
+        });
+        // The whole body within `bodyMs`; a large one, a byte every `bodyMs` and all of it
+        // within `largeBodyMs`.
+        const timer = setTimeout(cut, large ? largeBodyMs : bodyMs);
         timer.unref();
-        request.once("end", () => clearTimeout(timer));
-        request.once("close", () => clearTimeout(timer));
+        let idle: NodeJS.Timeout | undefined;
+        if (large) {
+          const quiet = () => {
+            clearTimeout(idle);
+            idle = setTimeout(cut, bodyMs);
+            idle.unref();
+          };
+          quiet();
+          request.on("data", quiet);
+        }
+        const done = () => {
+          clearTimeout(timer);
+          clearTimeout(idle);
+        };
+        request.once("end", done);
+        request.once("close", done);
       };
 
       // ---- Publishing -------------------------------------------------------------------
@@ -1351,20 +1376,29 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
           ? invalidInput("An open route's path may not hold an escaped /, \\ or NUL.")
           : undefined;
 
+      /** The open route `/open/<app-id>/<prefix>/<rest>` is for: the longest prefix that fits. */
+      const openRouteFor = (rest: string) => {
+        const match = /^\/([a-z0-9-]+)(\/.*)?$/.exec(rest);
+        const app = match === null ? undefined : apps.byId(match[1]!);
+        const path = match?.[2] ?? "";
+        return (app?.backend?.open ?? [])
+          .filter((route) => path === route.prefix || path.startsWith(`${route.prefix}/`))
+          .sort((a, b) => b.prefix.length - a.prefix.length)[0];
+      };
+
       /** The backend and its path for `/open/<app-id>/<prefix>/<rest>`: no caller, no checks. */
       const openTarget = (rest: string) => {
         const match = /^\/([a-z0-9-]+)(\/.*)?$/.exec(rest);
         const app = match === null ? undefined : apps.byId(match[1]!);
         const path = match?.[2] ?? "";
-        const prefix = (app?.backend?.open ?? [])
-          .filter((p) => path === p || path.startsWith(`${p}/`))
-          .sort((a, b) => b.length - a.length)[0];
-        if (app === undefined || prefix === undefined) {
+        const route = openRouteFor(rest);
+        if (app === undefined || route === undefined) {
           return unknownOperation("No app here has that open route.");
         }
+        const { prefix, maxBodyBytes } = route;
         const port = backends.port(app.id);
         if (port === undefined) return backendUnavailable(`${app.name} is not running right now.`);
-        return { port, path: `/bb/open${prefix}${path.slice(prefix.length)}` };
+        return { port, path: `/bb/open${prefix}${path.slice(prefix.length)}`, maxBodyBytes };
       };
 
       const openHttp = (
@@ -1376,11 +1410,13 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
       ) => {
         const target = ambiguousPath(request) ?? openTarget(rest);
         if (target instanceof Refused) return refuseAndDrain(request, response, target, refuseOpen);
-        if (Number(request.headers["content-length"] ?? "0") > maxOpenBodyBytes) {
+        if (Number(request.headers["content-length"] ?? "0") > target.maxBodyBytes) {
           return refuseAndDrain(
             request,
             response,
-            invalidInput(`The body of a request to an open route may be at most 1 MB.`),
+            invalidInput(
+              `The body of a request to this open route may be at most ${sizeOf(target.maxBodyBytes)}.`,
+            ),
             refuseOpen,
           );
         }
@@ -1454,7 +1490,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
           "data",
           safe((chunk: Buffer) => {
             bytes += chunk.length;
-            if (bytes > maxOpenBodyBytes) held.destroy();
+            if (bytes > target.maxBodyBytes) held.destroy();
           }),
         );
         request.pipe(upstream);
@@ -1536,7 +1572,11 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
             const ndjsonPublish =
               target?.kind === "publish" &&
               (request.headers["content-type"] ?? "").startsWith("application/x-ndjson");
-            if (!ndjsonPublish) deadline(request, response, safe);
+            // An open route that takes more than 1 MB is given longer for its body.
+            const large =
+              target?.kind === "open" &&
+              (openRouteFor(target.rest)?.maxBodyBytes ?? 0) > defaultOpenBodyBytes;
+            if (!ndjsonPublish) deadline(request, response, safe, large);
             // Preflights under /api/ are answered by the router (http/api.ts); an open route's go
             // to its backend like any request.
             if (target === undefined || (request.method === "OPTIONS" && target.kind !== "open")) {

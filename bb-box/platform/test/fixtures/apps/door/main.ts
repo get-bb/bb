@@ -205,6 +205,27 @@ serve(
           socket.on("message", (data, binary) => socket.send(data, { binary }));
         },
       },
+      // Declared with a body of up to 25 MB. `/uploads` answers how many bytes came, once all
+      // have. `/uploads/first` starts its answer as soon as 2 MB have, saying so, and ends it
+      // when the rest has come.
+      "/uploads": {
+        http: (request, response, caller, path) => {
+          let bytes = 0;
+          request.on("data", (chunk: Buffer) => {
+            const before = bytes;
+            bytes += chunk.length;
+            if (path === "/first" && before < 2 * 1024 * 1024 && bytes >= 2 * 1024 * 1024) {
+              response.writeHead(200, { "content-type": "text/plain" });
+              response.write(`first ${bytes}\n`);
+            }
+          });
+          request.on("end", () =>
+            path === "/first"
+              ? response.end(`all ${bytes}\n`)
+              : answer(response, 200, "application/json", JSON.stringify({ bytes })),
+          );
+        },
+      },
       "/oauth": {
         http: (request, response, caller, path) => {
           const url = new URL(request.url ?? "/", "http://backend");

@@ -117,6 +117,10 @@ serve(api, handlers, {
 
 The backend's public base for them is `BB_OPEN_URL` (`<BB_PUBLIC_URL>/open/<app-id>`).
 
+A request body on an open route is at most 1 MB, unless its manifest entry says more, up to
+64 MB: `"open": ["/pages", { "prefix": "/uploads", "maxBodyBytes": 26214400 }]`. The body
+reaches `http` as it arrives (read `request` as a stream; the platform does not hold it).
+
 A keyed topic may say who may subscribe to which key: `keys: "own"` (only the member's own id,
 checked by the platform) or `keys: "ask"` (the backend is asked each time). `serve` answers the
 asking, and `revoke` ends a member's subscription to a key at once:

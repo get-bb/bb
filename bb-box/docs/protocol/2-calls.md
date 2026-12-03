@@ -64,7 +64,8 @@ Then it forwards (hop 2) the body's bytes as they came, the very bytes that were
 written out again can be larger, `9e20` as 21 digits), and passes the answer back unchanged.
 
 Every request's body must have arrived 30 seconds after its headers, or the connection is closed
-with `408`. The one exception is an ndjson publish (page 3), which has an idle limit instead.
+with `408`. The exceptions are an ndjson publish (page 3), which has an idle limit instead, and
+an open route that takes a body larger than 1 MB (page 3, "Open routes").
 A request with `Expect: 100-continue` gets its `100 Continue` only once these checks pass.
 
 ## Answers
