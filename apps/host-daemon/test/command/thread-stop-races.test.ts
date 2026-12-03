@@ -275,6 +275,7 @@ function turnSubmitCommand(
       projectId: "project-stop-race",
       providerId: "fake",
       providerThreadId: "prov-1",
+      providerThreadPrompted: true,
       instructions: "Be a helpful coding agent.",
       additionalWorkspaceFolders: [],
       dynamicTools: [],

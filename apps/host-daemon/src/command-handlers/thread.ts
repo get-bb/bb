@@ -228,6 +228,7 @@ async function resumeThreadRuntimeIfMissing(
     threadId: command.threadId,
     projectId: resumeContext.projectId,
     providerThreadId: resumeContext.providerThreadId,
+    providerThreadPrompted: resumeContext.providerThreadPrompted,
     providerId: resumeContext.providerId,
     contributedEnv: resumeContext.contributedEnv,
     options: command.options,

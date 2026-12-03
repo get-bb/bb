@@ -183,6 +183,7 @@ export interface ResumeThreadArgs {
   threadId: string;
   projectId?: string;
   providerThreadId: string;
+  providerThreadPrompted: boolean;
   providerId: string;
   contributedEnv?: readonly AgentRuntimeContributedEnvEntry[];
   options: AgentRuntimeExecutionOptions;

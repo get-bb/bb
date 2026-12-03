@@ -6527,6 +6527,113 @@ describe("acp bridge: busy agents, restored sessions and stop reasons", () => {
   });
 
   it.each([
+    {
+      prompted: false,
+      expected:
+        "<system_instructions>\nBe terse.\n</system_instructions>\nfirst",
+    },
+    { prompted: true, expected: "first" },
+    { prompted: undefined, expected: "first" },
+  ])(
+    "sends the instructions to a restored session only when it was never prompted (prompted: $prompted)",
+    async ({ prompted, expected }) => {
+      const promptLog = join(workspaceDir, "prompts.log");
+      const envVars = {
+        FAKE_ACP_RESUME_SESSION: "1",
+        FAKE_ACP_PROMPT_LOG: promptLog,
+      };
+      const first = await startThread({ envVars, instructions: "Be terse." });
+      await stopThread(first.providerThreadId);
+
+      const resumeId = sendRequest("thread/resume", {
+        threadId: first.bbThreadId,
+        cwd: workspaceDir,
+        instructionMode: "append",
+        options: executionOptions({
+          instructions: "Be terse.",
+          providerOptions: { acpLaunchSpec: acpLaunchSpec({ envVars }) },
+        }),
+        providerThreadId: first.providerThreadId,
+        ...(prompted === undefined ? {} : { providerThreadPrompted: prompted }),
+      });
+      expect((await waitForResponse(resumeId)).result).toMatchObject({
+        providerThreadId: first.providerThreadId,
+      });
+      await completeTurnWith(
+        first.providerThreadId,
+        "first",
+        executionOptions({}),
+      );
+
+      expect(loggedPrompts(promptLog)).toEqual([expected]);
+    },
+  );
+
+  it("does not send the instructions to a restored unprompted session that got them as its system prompt", async () => {
+    const promptLog = join(workspaceDir, "prompts.log");
+    const envVars = {
+      FAKE_ACP_RESUME_SESSION: "1",
+      FAKE_ACP_SYSTEM_PROMPT: "1",
+      FAKE_ACP_PROMPT_LOG: promptLog,
+    };
+    const first = await startThread({
+      dialectId: "fx",
+      envVars,
+      instructions: "Be terse.",
+    });
+    await stopThread(first.providerThreadId);
+
+    const resumeId = sendRequest("thread/resume", {
+      threadId: first.bbThreadId,
+      cwd: workspaceDir,
+      instructionMode: "append",
+      options: executionOptions({
+        instructions: "Be terse.",
+        providerOptions: {
+          acpDialect: "fx",
+          acpLaunchSpec: acpLaunchSpec({ envVars }),
+        },
+      }),
+      providerThreadId: first.providerThreadId,
+      providerThreadPrompted: false,
+    });
+    expect((await waitForResponse(resumeId)).error).toBeUndefined();
+    await completeTurnWith(
+      first.providerThreadId,
+      "first",
+      executionOptions({}),
+    );
+
+    expect(loggedPrompts(promptLog)).toEqual(["first"]);
+  });
+
+  it("keeps the instructions when the session is rebuilt before its first prompt", async () => {
+    const promptLog = join(workspaceDir, "prompts.log");
+    const envVars = {
+      FAKE_ACP_LOAD_SESSION: "1",
+      FAKE_ACP_PROMPT_LOG: promptLog,
+    };
+    const { providerThreadId } = await startThread({
+      envVars,
+      instructions: "Be terse.",
+    });
+
+    await completeTurnWith(
+      providerThreadId,
+      "first",
+      executionOptions({
+        envVars: { EXTRA_ENV: "1" },
+        providerOptions: { acpLaunchSpec: acpLaunchSpec({ envVars }) },
+      }),
+    );
+
+    expect(notifications("session/replaced")).toHaveLength(1);
+    expect(loggedPrompts(promptLog)).toEqual([
+      "<system_instructions>\nBe terse.\n</system_instructions>\nfirst",
+    ]);
+  });
+
+  it.each([
     ["max_tokens", "The agent stopped at its output limit"],
     ["refusal", "The agent declined to continue"],
     ["paused_by_vendor", "The agent stopped the turn"],

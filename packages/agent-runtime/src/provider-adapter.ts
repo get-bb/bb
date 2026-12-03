@@ -79,6 +79,7 @@ export type AdapterCommand =
       threadId: string;
       cwd: string;
       providerThreadId: string;
+      providerThreadPrompted: boolean;
       options: ProviderExecutionContext;
       dynamicTools?: DynamicTool[];
       instructionMode: InstructionMode;

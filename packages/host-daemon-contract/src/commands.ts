@@ -230,9 +230,12 @@ const hostDaemonExistingThreadRuntimeContextSchema =
     providerThreadId: z.string().min(1),
   });
 
-const turnResumeContextSchema =
-  hostDaemonExistingThreadRuntimeContextSchema.omit({
+const turnResumeContextSchema = hostDaemonExistingThreadRuntimeContextSchema
+  .omit({
     options: true,
+  })
+  .extend({
+    providerThreadPrompted: z.boolean(),
   });
 
 const hostDaemonEnvironmentTargetSchema = z

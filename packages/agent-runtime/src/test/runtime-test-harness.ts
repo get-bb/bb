@@ -173,9 +173,16 @@ export type LaunchBoundAgentRuntime = Omit<
     AgentRuntime[TMethod]
   >;
 } & {
-  [TMethod in SessionStartMethod]: WithDefaultSessionStart<
-    AgentRuntime[TMethod]
-  >;
+  [
+    TMethod in Exclude<SessionStartMethod, "resumeThread">
+  ]: WithDefaultSessionStart<AgentRuntime[TMethod]>;
+} & {
+  resumeThread: (
+    args: Omit<
+      Parameters<WithDefaultSessionStart<AgentRuntime["resumeThread"]>>[0],
+      "providerThreadPrompted"
+    > & { providerThreadPrompted?: boolean },
+  ) => ReturnType<AgentRuntime["resumeThread"]>;
 };
 
 export function withBridgeLaunch(
@@ -204,6 +211,7 @@ export function withBridgeLaunch(
         bridgeLaunch,
         additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
+        providerThreadPrompted: true,
         ...args,
       }),
     archiveThread: (args) => runtime.archiveThread({ bridgeLaunch, ...args }),

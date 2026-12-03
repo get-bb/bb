@@ -296,7 +296,11 @@ function createBridgeAgentConnection(
 const bbThreadIdByProviderThreadId = new Map<string, string>();
 const unrestoredThreads = new Map<
   string,
-  { construction: AcpSessionParams; providerThreadId: string }
+  {
+    construction: AcpSessionParams;
+    providerThreadId: string;
+    instructionsPending: boolean;
+  }
 >();
 const pendingRuntimeRequests = new Map<
   number,
@@ -2494,6 +2498,7 @@ type AcpSessionStartRequest =
       params: AcpSessionParams;
       resumeProviderThreadId: string;
       continuesTurn: boolean;
+      instructionsPending: boolean;
     }
   | {
       kind: "fork";
@@ -2873,7 +2878,15 @@ async function startAgentSession(
         configOptions: loadedConfigOptions,
         models: loadedModels,
       };
-      session.pendingInstructions = undefined;
+      const instructionsStillPending =
+        request.kind === "resume" &&
+        request.instructionsPending &&
+        params.instructions !== undefined &&
+        dialect.systemPromptParams?.(params.instructions, capabilities) ===
+          undefined;
+      if (!instructionsStillPending) {
+        session.pendingInstructions = undefined;
+      }
       await selectAcpNativeModel({
         session,
         sessionId,
@@ -3732,6 +3745,7 @@ async function rebuildAgentSession(
     session.promptRequestPending = false;
     session.cancelRequested = false;
   }
+  const instructionsPending = session.pendingInstructions !== undefined;
   let replacement: AcpThreadSession;
   try {
     replacement = await startAgentSession({
@@ -3739,11 +3753,13 @@ async function rebuildAgentSession(
       params: construction,
       resumeProviderThreadId: previousProviderThreadId,
       continuesTurn: continuingTurn,
+      instructionsPending,
     });
   } catch (error) {
     unrestoredThreads.set(session.bbThreadId, {
       construction,
       providerThreadId: previousProviderThreadId,
+      instructionsPending,
     });
     if (continuingTurn) {
       const message = error instanceof Error ? error.message : String(error);
@@ -3780,6 +3796,7 @@ async function restoreUnrestoredThread(
     params: unrestored.construction,
     resumeProviderThreadId: unrestored.providerThreadId,
     continuesTurn: false,
+    instructionsPending: unrestored.instructionsPending,
   });
   sendNotification(BRIDGE_NOTIFICATION_METHODS.sessionReplaced, {
     threadId: bbThreadId,
@@ -4429,6 +4446,8 @@ async function handleRequest(
               params: sessionParams,
               resumeProviderThreadId: request.params.providerThreadId,
               continuesTurn: false,
+              instructionsPending:
+                request.params.providerThreadPrompted === false,
             }
           : request.method === "thread/fork"
             ? {
