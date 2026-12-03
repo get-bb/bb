@@ -478,11 +478,7 @@ export function RootComposeMobileRecents({
 
   useEffect(() => {
     const sentinel = loadMoreRef.current;
-    if (
-      !hasMoreRows ||
-      sentinel === null ||
-      typeof IntersectionObserver !== "function"
-    ) {
+    if (!hasMoreRows || sentinel === null) {
       return;
     }
     const observer = new IntersectionObserver(
