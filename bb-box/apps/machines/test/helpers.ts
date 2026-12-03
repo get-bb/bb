@@ -5,6 +5,9 @@
  * platform is started with `HOME` there, which is the server's computer's home.
  */
 import { type ChildProcess, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { connect as netConnect } from "node:net";
+import { WebSocket } from "ws";
 import { mkdirSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -225,3 +228,84 @@ export const machinesPid = (platform: Pick<Running, "child">): number => {
   if (found.length !== 1) throw new Error(`Expected one Machines process, found ${found.length}.`);
   return found[0]!;
 };
+
+/** A computer of the test's own making: one a member enrolls, its daemon's link token, no daemon. */
+export const fakeComputer = async (via: Via, name: string, home = "/fake/home") => {
+  const enrolled = await via.ok("enroll", { name, requestId: `fake-${name}` });
+  const answer = await fetch(`${enrolled.server}/api/computers/enroll`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ token: enrolled.token, home }),
+  });
+  const { token } = (await answer.json()) as { token: string };
+  return { id: enrolled.machine.id as string, server: enrolled.server as string, token, home };
+};
+
+/** What a daemon says first, as the protocol has it. */
+export const fakeHello = (home = "/fake/home", more: Record<string, unknown> = {}) => ({
+  t: "hello",
+  platform: "linux",
+  hostname: "fake",
+  home,
+  readOnly: false,
+  version: "0.0.0-fake",
+  jobs: true,
+  terminals: true,
+  jobEnds: true,
+  ...more,
+});
+
+/** A connection as a computer's daemon, with every frame it is sent kept in `got`. */
+export const connectAs = (server: string, token: string) =>
+  new Promise<{ socket: WebSocket; got: string[]; closed: () => number | undefined }>(
+    (resolve, reject) => {
+      const socket = new WebSocket(`${server.replace(/^http/, "ws")}/api/computers/connect`, {
+        headers: { authorization: `Bearer ${token}` },
+      });
+      const got: string[] = [];
+      let code: number | undefined;
+      socket.on("message", (data) => got.push(data.toString()));
+      socket.on("close", (closedWith) => (code = closedWith));
+      socket.on("open", () => resolve({ socket, got, closed: () => code }));
+      socket.on("error", reject);
+    },
+  );
+
+/**
+ * A connection as a computer's daemon that never answers a close: WebSocket frames written by
+ * hand over a plain socket, so it can go on talking after Machines has replaced it.
+ */
+export const connectRaw = async (server: string, token: string) => {
+  const url = new URL(server);
+  const socket = netConnect(Number(url.port), url.hostname);
+  let ended = false;
+  socket.on("close", () => (ended = true));
+  socket.on("error", () => (ended = true));
+  socket.on("data", () => {});
+  await new Promise<void>((resolve) => socket.once("connect", () => resolve()));
+  socket.write(
+    `GET ${url.pathname}/api/computers/connect HTTP/1.1\r\nHost: ${url.host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${randomBytes(16).toString("base64")}\r\nSec-WebSocket-Version: 13\r\nAuthorization: Bearer ${token}\r\n\r\n`,
+  );
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  return {
+    send: (text: string) => {
+      const payload = Buffer.from(text);
+      const mask = randomBytes(4);
+      const head =
+        payload.length < 126
+          ? Buffer.from([0x81, 0x80 | payload.length])
+          : Buffer.from([0x81, 0x80 | 126, payload.length >> 8, payload.length & 0xff]);
+      const masked = Buffer.from(payload.map((byte, at) => byte ^ mask[at % 4]!));
+      if (!ended) socket.write(Buffer.concat([head, mask, masked]));
+    },
+    ended: () => ended,
+    destroy: () => socket.destroy(),
+  };
+};
+
+/** Machines' data folder, as the platform gave it to its backend. */
+export const machinesDataDir = (platform: Pick<Running, "child">) =>
+  readFileSync(`/proc/${machinesPid(platform)}/environ`, "utf8")
+    .split("\0")
+    .find((entry) => entry.startsWith("BB_DATA_DIR="))!
+    .slice("BB_DATA_DIR=".length);

@@ -123,24 +123,53 @@ export class ServerComputer extends Context.Service<ServerComputer, ServerComput
           ...(carryOn ? {} : { DOCODE_ENROLL_TOKEN: links.enrollToken(id) }),
         };
         const log = openSync(join(folder, "daemon.log"), "a", 0o600);
-        child = spawn(process.execPath, [settings.serverDaemon], {
-          env,
-          stdio: ["ignore", log, log],
-        });
-        closeSync(log);
-        writeFileSync(pidFile, String(child.pid ?? ""));
-        const started = Date.now();
-        child.on("exit", (code) => {
-          child = undefined;
+        let started: ChildProcess;
+        try {
+          started = spawn(process.execPath, [settings.serverDaemon], {
+            env,
+            stdio: ["ignore", log, log],
+          });
+        } finally {
+          closeSync(log);
+        }
+        child = started;
+        if (started.pid !== undefined) writeFileSync(pidFile, String(started.pid));
+        const at = Date.now();
+        let over = false;
+        const again = (why: string) => {
+          if (over) return;
+          over = true;
+          if (child === started) child = undefined;
           if (stopping) return;
           console.error(
-            `The server's computer's daemon ended (${code ?? "signal"}); see ${join(folder, "daemon.log")}.`,
+            `The server's computer's daemon ${why}; see ${join(folder, "daemon.log")}.`,
           );
           // Started again, after a pause where it ended at once.
-          void sleep(Date.now() - started < 10_000 ? 5000 : 1000).then(() => {
-            if (!stopping && store.machine(id) !== undefined) run(id);
+          void sleep(Date.now() - at < 10_000 ? 5000 : 1000).then(() => {
+            if (!stopping && store.machine(id) !== undefined) start(id);
           });
-        });
+        };
+        started.on("error", (error) => again(`could not be started (${error.message})`));
+        started.on("exit", (code) => again(`ended (${code ?? "signal"})`));
+      };
+
+      /**
+       * Its daemon run, or, where that fails (its folder cannot be made, say), the computer left
+       * offline and the reason in the log: never Machines brought down with it.
+       */
+      const start = (id: string) => {
+        try {
+          run(id);
+        } catch (error) {
+          console.error(
+            `The server's computer's daemon could not be started, so it is offline: ${(error as Error).message}`,
+          );
+        }
+      };
+
+      const lookFailed = (error: unknown) => {
+        console.error(`The server's computer could not be looked for: ${String(error)}`);
+        return undefined;
       };
 
       /** The machine, its daemon started the first time there is one. */
@@ -149,7 +178,7 @@ export class ServerComputer extends Context.Service<ServerComputer, ServerComput
         const id = await machineId();
         if (id !== undefined && firstRun === undefined && !stopping) {
           firstRun = Date.now();
-          run(id);
+          start(id);
         }
         return id;
       };
@@ -164,16 +193,15 @@ export class ServerComputer extends Context.Service<ServerComputer, ServerComput
           }
           endLeftOver();
           if (store.meta("server") !== undefined) {
-            void look();
+            void look().catch(lookFailed);
             return () => {};
           }
           // No owner yet: the first to sign up is, and is seen as they join.
           const unfollow = followJoins({
             onJoined: async () => {
               for (let attempt = 0; !stopping && attempt < 10; attempt++) {
-                if ((await look()) !== undefined || store.meta("server") !== undefined) {
-                  return unfollow();
-                }
+                const id = await look().catch(lookFailed);
+                if (id !== undefined || store.meta("server") !== undefined) return unfollow();
                 await sleep(500);
               }
             },
@@ -190,7 +218,7 @@ export class ServerComputer extends Context.Service<ServerComputer, ServerComput
 
       return ServerComputer.of({
         settle: async (sees) => {
-          const id = await look();
+          const id = await look().catch(lookFailed);
           if (id === undefined || firstRun === undefined || !sees(id)) return;
           const left = firstRun + STARTING_MS - Date.now();
           if (left > 0 && !links.online(id)) await links.whenOnline(id, left);

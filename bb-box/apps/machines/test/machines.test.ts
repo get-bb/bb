@@ -3,12 +3,17 @@
  * a second computer enrolled by a token, worked on by the same operations; who may use which;
  * a page refused; the daemon dialling back after Machines restarts.
  */
-import { writeFileSync } from "node:fs";
+import { readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { cleanUp, waitUntil } from "../../../platform/test/platform.ts";
 import {
+  connectAs,
+  connectRaw,
+  fakeComputer,
+  fakeHello,
   type Machine,
+  machinesDataDir,
   machinesPid,
   online,
   ready,
@@ -253,5 +258,211 @@ describe("Machines", () => {
     console.log(
       `What a call to Machines costs (ms), on this machine now:\n${JSON.stringify(JSON.parse(report), null, 2)}`,
     );
+  });
+
+  describe("what a daemon, a page or a member cannot do", () => {
+    const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    const meOf = async (person: { call: (method: string, path: string) => Promise<any> }) =>
+      (await person.call("GET", "/shell/me")).body.me.id as string;
+
+    test("a frame that does not fit the protocol is dropped: Machines and another computer's command carry on, and a daemon that sends many is closed", async () => {
+      const { platform, ada, bea, workspace } = await start();
+      const viaAda = new Via(platform, ada, workspace);
+      const viaBea = new Via(platform, bea, workspace);
+      const server = await online(viaAda, (one) => one.server);
+      const fake = await fakeComputer(viaBea, "fake-box");
+      const daemon = await connectAs(fake.server, fake.token);
+      daemon.socket.send(JSON.stringify(fakeHello()));
+      await online(viaBea, (one) => one.id === fake.id);
+      const pid = machinesPid(platform);
+      const running = viaAda.call("exec.start", {
+        machine: server.id,
+        run: "in-flight",
+        command: "sleep 1; echo ok",
+        waitMs: 20_000,
+      });
+      await sleep(200);
+      daemon.socket.send(JSON.stringify({ t: "job_end" }));
+      daemon.socket.send(JSON.stringify({ t: "job_end", scope: { a: 1 }, job: ["x"] }));
+      daemon.socket.send(JSON.stringify({ t: "hello", home: { a: 1 }, platform: 5 }));
+      expect(await running).toMatchObject({ output: { done: true, exitCode: 0, output: "ok\n" } });
+      expect(machinesPid(platform)).toBe(pid);
+      // The hello that did not fit changed nothing.
+      expect(await viaBea.ok("get", { machine: fake.id })).toMatchObject({
+        platform: "linux",
+        home: "/fake/home",
+        online: true,
+      });
+      for (let i = 0; i < 20; i++) daemon.socket.send("{}");
+      await waitUntil(() => daemon.closed() !== undefined, 10_000);
+      expect(daemon.closed()).toBe(1008);
+      expect(machinesPid(platform)).toBe(pid);
+    });
+
+    test("a connection replaced by a newer one no longer speaks for its computer, and is cut", async () => {
+      const { platform, bea, workspace } = await start();
+      const viaBea = new Via(platform, bea, workspace);
+      await ready(viaBea);
+      const fake = await fakeComputer(viaBea, "stale-box");
+      const old = await connectRaw(fake.server, fake.token);
+      old.send(JSON.stringify(fakeHello(fake.home, { hostname: "first" })));
+      await online(viaBea, (one) => one.id === fake.id);
+      const current = await connectAs(fake.server, fake.token);
+      current.socket.send(JSON.stringify(fakeHello(fake.home, { hostname: "second" })));
+      await waitUntil(
+        async () => (await viaBea.ok("get", { machine: fake.id })).hostname === "second",
+        10_000,
+      );
+      old.send(JSON.stringify(fakeHello("/stale/home", { hostname: "STALE" })));
+      const pending = viaBea.call("exec.start", {
+        machine: fake.id,
+        run: "forge",
+        command: "hostname",
+        waitMs: 10_000,
+      });
+      let asked: { id: string } | undefined;
+      await waitUntil(() => {
+        asked = current.got
+          .map((frame) => JSON.parse(frame) as { t: string; id: string })
+          .find((frame) => frame.t === "exec");
+        return asked !== undefined;
+      }, 10_000);
+      const result = (stdout: string) =>
+        JSON.stringify({ t: "exec_result", id: asked!.id, stdout, stderr: "", exitCode: 0 });
+      old.send(result("FORGED\n"));
+      await sleep(300);
+      current.socket.send(result("real\n"));
+      expect(await pending).toMatchObject({ output: { done: true, output: "real\n" } });
+      expect(await viaBea.ok("get", { machine: fake.id })).toMatchObject({
+        hostname: "second",
+        home: fake.home,
+      });
+      await waitUntil(() => old.ended(), 5_000);
+      current.socket.close();
+    });
+
+    test("an app's own computer is changed by that app's backend as itself: not by a page, nor a member it acts for, nor the owner", async () => {
+      const { platform, ada, bea, workspace } = await start();
+      const adaProber = new Via(platform, ada, workspace);
+      const beaProber = new Via(platform, bea, workspace);
+      await ready(adaProber);
+      const enrolled = await adaProber.ok("enroll", { name: "probe-box", requestId: "own" }, true);
+      const box = enrolled.machine.id as string;
+      const bea_ = await meOf(bea);
+      const denied = { error: { name: "Denied" } };
+      for (const [op, input] of [
+        ["update", { machine: box, name: "mine" }],
+        ["update", { machine: box, shared: true }],
+        ["update", { machine: box, readOnly: true }],
+        ["share", { machine: box, member: bea_, shared: true }],
+        ["daemon.update", { machine: box }],
+        ["delete", { machine: box }],
+      ] as const) {
+        // Her page, straight to Machines.
+        expect((await beaProber.page(op, input)).body, `page ${op}`).toMatchObject(denied);
+        // The app's backend, for her; and for the workspace's owner.
+        expect(await beaProber.call(op, input), `for Bea ${op}`).toMatchObject(denied);
+        expect(await adaProber.call(op, input), `for Ada ${op}`).toMatchObject(denied);
+      }
+      // She may still see it, as an app's computer she may use.
+      expect(await beaProber.ok("get", { machine: box })).toMatchObject({ name: "probe-box" });
+      expect(await adaProber.ok("update", { machine: box, name: "renamed" }, true)).toMatchObject({
+        name: "renamed",
+        shared: false,
+      });
+      await adaProber.ok("delete", { machine: box }, true);
+    });
+
+    test("a staged write is whole or refused, and committed once", async () => {
+      const { platform, ada, workspace, home } = await start();
+      const via = new Via(platform, ada, workspace);
+      const server = await online(via, (one) => one.server);
+      const path = join(home, "staged.txt");
+      const { handle } = await via.ok("files.stage", { machine: server.id, path, size: 10 });
+      const part = (text: string) => ({
+        machine: server.id,
+        handle,
+        seq: 0,
+        data: Buffer.from(text).toString("base64"),
+      });
+      expect(await via.call("files.part", part("short"))).toMatchObject({
+        error: { name: "Invalid" },
+      });
+      await via.ok("files.part", part("0123456789"));
+      const commits = await Promise.all([
+        via.call("files.commit", { machine: server.id, handle }),
+        via.call("files.commit", { machine: server.id, handle }),
+      ]);
+      expect(commits.filter((one) => one.error === undefined)).toHaveLength(1);
+      expect(commits.find((one) => one.error !== undefined)?.error?.name).toMatch(
+        /Invalid|NotFound/,
+      );
+      expect(readFileSync(path, "utf8")).toBe("0123456789");
+    });
+
+    test("a member has at most 20 computers, enrolled as well as paired; wrong pairing codes are a handful a minute", async () => {
+      const { platform, ada, bea, workspace } = await start();
+      const viaBea = new Via(platform, bea, workspace);
+      const viaAda = new Via(platform, ada, workspace);
+      await ready(viaBea);
+      for (let i = 0; i < 20; i++) {
+        await viaBea.ok("enroll", { name: `box-${i}`, requestId: `limit-${i}` });
+      }
+      expect(
+        await viaBea.call("enroll", { name: "one-more", requestId: "limit-20" }),
+      ).toMatchObject({ error: { name: "Invalid" } });
+      // Asked again, one she has is answered as before.
+      expect(await viaBea.ok("enroll", { name: "box-0", requestId: "limit-0" })).toMatchObject({
+        machine: { name: "box-0" },
+      });
+      for (let i = 0; i < 5; i++) {
+        expect(await viaBea.call("pairing.get", { code: "AAAA-AAAA" })).toMatchObject({
+          error: { name: "NotFound" },
+        });
+      }
+      expect(await viaBea.call("pairing.get", { code: "AAAA-AAAA" })).toMatchObject({
+        error: { name: "TooMany" },
+      });
+      expect(await viaBea.call("pairing.confirm", { code: "AAAA-AAAA" })).toMatchObject({
+        error: { name: "TooMany" },
+      });
+      // Another member's guesses are her own.
+      expect(await viaAda.call("pairing.get", { code: "AAAA-AAAA" })).toMatchObject({
+        error: { name: "NotFound" },
+      });
+    });
+
+    test("the server's computer failing to start leaves it offline and Machines up", async () => {
+      const { platform, ada, workspace } = await start();
+      const via = new Via(platform, ada, workspace);
+      await online(via, (one) => one.server);
+      const folder = join(machinesDataDir(platform), "server-daemon");
+      const daemonPid = Number(readFileSync(join(folder, "pid"), "utf8"));
+      const before = machinesPid(platform);
+      process.kill(before, "SIGKILL");
+      process.kill(daemonPid, "SIGTERM");
+      // Its folder cannot be made at the next start.
+      rmSync(folder, { recursive: true, force: true });
+      writeFileSync(folder, "not a folder");
+      let after = 0;
+      await waitUntil(() => {
+        try {
+          after = machinesPid(platform);
+          return after !== before;
+        } catch {
+          return false;
+        }
+      }, 30_000);
+      await ready(via);
+      await waitUntil(
+        () => /could not be started, so it is offline/.test(platform.output()),
+        10_000,
+      );
+      await sleep(1500);
+      expect(machinesPid(platform)).toBe(after);
+      expect(statSync(folder).isFile()).toBe(true);
+      const { machines } = await via.ok("list", {});
+      expect(machines.find((one: Machine) => one.server)).toMatchObject({ online: false });
+    });
   });
 });

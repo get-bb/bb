@@ -18,8 +18,7 @@
  * connection when one drops. A newer connection replaces an older one.
  */
 import {
-  type HelloFrame,
-  parseFrame,
+  decodeDaemonFrame,
   PING_FRAME,
   PONG_FRAME,
   REVOKED_CLOSE_CODE,
@@ -40,6 +39,12 @@ import { randomToken, sha256, Store, type StoreShape } from "./store.ts";
 
 /** An enroll token is good for this long. */
 export const ENROLL_TTL_MS = 60 * 60_000;
+/** A connection replaced by a newer one, or closed for what it sent, is cut after this long. */
+const SUPERSEDED_GRACE_MS = 1000;
+/** A connection that sends this many frames that do not fit the protocol is closed. */
+const MAX_BAD_FRAMES = 20;
+/** WebSocket's close code for a peer that broke the rules. */
+const POLICY_CLOSE_CODE = 1008;
 /** A pairing code is good for this long. */
 export const PAIRING_TTL_MS = 10 * 60_000;
 /** At most this many computers wait to be paired at once. */
@@ -189,6 +194,23 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
         });
       };
 
+      /**
+       * A frame that does not fit the protocol: dropped, the first of a connection's said in the
+       * log, and a connection that sends `MAX_BAD_FRAMES` of them is closed.
+       */
+      const refuseFrame = (machineId: string, socket: WebSocket, count: number) => {
+        if (count === 1) {
+          console.error(`A frame from ${machineId} does not fit the protocol: it is dropped.`);
+        }
+        if (count === MAX_BAD_FRAMES) {
+          console.error(
+            `${machineId} sent ${count} frames that do not fit: its connection is closed.`,
+          );
+          socket.close(POLICY_CLOSE_CODE, "Too many frames that do not fit the protocol");
+          setTimeout(() => socket.terminate(), SUPERSEDED_GRACE_MS).unref();
+        }
+      };
+
       /** Ask the daemon to watch every job still watched on it, a scope at a time. */
       const rewatch = (machineId: string, core: LinkCore) => {
         const rows = store.all<{ on_machine: string; job: string }>(
@@ -247,33 +269,47 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
 
       const attach = (machineId: string, socket: WebSocket) => {
         const link = linkOf(machineId);
-        if (link.socket !== undefined && link.socket !== socket) {
-          link.socket.close(SUPERSEDED_CLOSE_CODE, "Replaced by a newer connection");
+        const before = link.socket;
+        if (before !== undefined && before !== socket) {
+          before.close(SUPERSEDED_CLOSE_CODE, "Replaced by a newer connection");
+          // Nothing it says counts from now (below); one that does not finish closing is cut.
+          setTimeout(() => before.terminate(), SUPERSEDED_GRACE_MS).unref();
         }
         link.socket = socket;
         // Requests about jobs asked over the connection before are asked again over this one.
         link.core.onOnline((frame) => send(link, frame));
+        let refused = 0;
         socket.on("message", (data, binary) => {
-          if (binary) return;
-          const frame = data.toString();
-          if (frame === PING_FRAME) return void socket.send(PONG_FRAME);
-          const hello = parseFrame<HelloFrame>(frame);
-          if (hello?.t === "hello") {
-            const { t: _t, ...info } = hello;
-            store.run(
-              "update machine set hello = ?, home = ? where id = ?",
-              JSON.stringify(info),
-              text(info.home, 1000) ?? null,
-              machineId,
-            );
-            // A daemon that started again forgot what it watched; a new one never knew.
-            if (info.jobEnds === true) rewatch(machineId, link.core);
-            for (const wake of helloWaiters.get(machineId) ?? []) wake();
-            return;
+          // Only the computer's current connection speaks for it.
+          if (link.socket !== socket) return;
+          try {
+            if (binary) return void refuseFrame(machineId, socket, ++refused);
+            const raw = data.toString();
+            if (raw === PING_FRAME) return void socket.send(PONG_FRAME);
+            const frame = decodeDaemonFrame(raw);
+            if (frame === null) return void refuseFrame(machineId, socket, ++refused);
+            if (frame.t === "hello") {
+              const { t: _t, ...info } = frame;
+              store.run(
+                "update machine set hello = ?, home = ? where id = ?",
+                JSON.stringify(info),
+                text(info.home, 1000) ?? null,
+                machineId,
+              );
+              // A daemon that started again forgot what it watched; a new one never knew.
+              if (info.jobEnds === true) rewatch(machineId, link.core);
+              for (const wake of helloWaiters.get(machineId) ?? []) wake();
+              return;
+            }
+            if (frame.t === "job_end") {
+              return void ended(machineId, frame).catch((error: unknown) =>
+                console.error(`A job's end on ${machineId} was not passed on: ${String(error)}`),
+              );
+            }
+            link.core.onFrame(raw);
+          } catch (error) {
+            console.error(`A frame from ${machineId} could not be taken: ${String(error)}`);
           }
-          const end = parseFrame<{ t: string; scope: string; job: string; value: unknown }>(frame);
-          if (end?.t === "job_end") return void ended(machineId, end);
-          link.core.onFrame(frame);
         });
         socket.on("close", () => {
           if (link.socket !== socket) return;
@@ -358,16 +394,25 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
         });
       };
 
-      let served: { version: string; sha256: string; bundle: Buffer } | undefined;
-      const daemon = () => {
-        if (served !== undefined || !existsSync(settings.daemonBundle)) return served;
-        const bundle = readFileSync(settings.daemonBundle);
-        const version = execFileSync(process.execPath, [settings.daemonBundle, "--version"], {
-          encoding: "utf8",
-        }).trim();
-        served = { version, sha256: createHash("sha256").update(bundle).digest("hex"), bundle };
-        return served;
-      };
+      /** The daemon this Machines serves: read once, at start, its version asked within 10 s. */
+      const served = ((): { version: string; sha256: string; bundle: Buffer } | undefined => {
+        if (!existsSync(settings.daemonBundle)) return undefined;
+        try {
+          const bundle = readFileSync(settings.daemonBundle);
+          const version = execFileSync(process.execPath, [settings.daemonBundle, "--version"], {
+            encoding: "utf8",
+            timeout: 10_000,
+            stdio: ["ignore", "pipe", "ignore"],
+          }).trim();
+          return { version, sha256: createHash("sha256").update(bundle).digest("hex"), bundle };
+        } catch (error) {
+          console.error(
+            `The daemon at ${settings.daemonBundle} did not say its version, so none is served: ${(error as Error).message}`,
+          );
+          return undefined;
+        }
+      })();
+      const daemon = () => served;
 
       const open: Record<string, OpenHandlers> = {
         "/api": {

@@ -372,6 +372,121 @@ export type DaemonFrame =
   | WsCloseFrame
   | ErrFrame;
 
+const isString = (value: unknown): value is string => typeof value === "string";
+const isNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value);
+const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const optional =
+  <T>(check: (value: unknown) => value is T) =>
+  (value: unknown): boolean =>
+    value === undefined || check(value);
+const isStat = (value: unknown): boolean =>
+  isRecord(value) &&
+  (value.kind === "file" || value.kind === "directory" || value.kind === "symlink") &&
+  isNumber(value.size) &&
+  isNumber(value.mtimeMs);
+const ERROR_CODES: ReadonlySet<string> = new Set<DaemonErrorCode>([
+  "not_found",
+  "not_directory",
+  "is_directory",
+  "permission_denied",
+  "invalid",
+  "too_large",
+  "io",
+  "bad_request",
+  "read_only",
+]);
+/** What each frame a daemon sends must hold, besides `t`: a check for each field. */
+const DAEMON_FRAMES: Record<DaemonFrame["t"], Record<string, (value: unknown) => boolean>> = {
+  hello: {
+    platform: isString,
+    hostname: isString,
+    home: isString,
+    arch: optional(isString),
+    capabilities: (value) =>
+      value === undefined ||
+      (isRecord(value) &&
+        ["realPrograms", "pty", "ports", "screen", "browser"].every((key) =>
+          isBoolean(value[key]),
+        )),
+    readOnly: optional(isBoolean),
+    version: isString,
+    jobs: optional(isBoolean),
+    updates: optional(isBoolean),
+    terminals: optional(isBoolean),
+    http: optional(isBoolean),
+    ws: optional(isBoolean),
+    images: optional(isBoolean),
+    jobEnds: optional(isBoolean),
+  },
+  exec_result: { id: isString, stdout: isString, stderr: isString, exitCode: isNumber },
+  file_chunk: {
+    id: isString,
+    seq: (value) => Number.isInteger(value) && (value as number) >= 0,
+    data: isString,
+    last: isBoolean,
+  },
+  ok: { id: isString },
+  fs_result: {
+    id: isString,
+    value: (value) =>
+      value === null ||
+      value === true ||
+      isString(value) ||
+      isStat(value) ||
+      (Array.isArray(value) && value.every((one) => isStat(one) && isString(one.name))),
+  },
+  job_result: { id: isString, value: (value) => value !== undefined },
+  job_end: { scope: isString, job: isString, value: isRecord },
+  term_result: { id: isString, value: (value) => value !== undefined },
+  image_result: {
+    id: isString,
+    value: (value) =>
+      value === null ||
+      (isRecord(value) &&
+        isString(value.data) &&
+        isString(value.mimeType) &&
+        isNumber(value.width) &&
+        isNumber(value.height) &&
+        isRecord(value.from)),
+  },
+  http_head: {
+    id: isString,
+    status: isNumber,
+    headers: (value) =>
+      Array.isArray(value) &&
+      value.every((pair) => Array.isArray(pair) && pair.length === 2 && pair.every(isString)),
+  },
+  http_chunk: { id: isString, data: isString, last: isBoolean },
+  ws_open: { id: isString, protocol: isString },
+  ws_data: { id: isString, data: isString, binary: isBoolean },
+  ws_close: { id: isString, code: optional(isNumber), reason: optional(isString) },
+  err: {
+    id: isString,
+    code: (value) => isString(value) && ERROR_CODES.has(value),
+    message: isString,
+  },
+};
+
+/**
+ * One frame from a daemon, if it is one: JSON of a kind the protocol has, with each of its
+ * fields of the type the protocol says. Anything else is null, and is not to be acted on.
+ */
+export function decodeDaemonFrame(raw: unknown): DaemonFrame | null {
+  const frame = parseFrame<{ t: string } & Record<string, unknown>>(raw);
+  if (frame === null || Array.isArray(frame)) return null;
+  const fields = Object.hasOwn(DAEMON_FRAMES, frame.t)
+    ? DAEMON_FRAMES[frame.t as DaemonFrame["t"]]
+    : undefined;
+  if (fields === undefined) return null;
+  for (const [name, check] of Object.entries(fields)) {
+    if (!check(frame[name])) return null;
+  }
+  return frame as unknown as DaemonFrame;
+}
+
 /** Headers that belong to one hop of a connection, and so are never passed through a tunnel. */
 export const HOP_BY_HOP_HEADERS: ReadonlySet<string> = new Set([
   "connection",

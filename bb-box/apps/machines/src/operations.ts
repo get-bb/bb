@@ -29,8 +29,10 @@ type Who = Caller | AppCaller;
 type Ran = { exitCode: number; timedOut: boolean; output: string; omitted: number };
 type Run = { readonly done: Promise<Ran>; settled?: { ran: Ran } | { error: AppError } };
 
-/** A member pairs at most this many computers. */
+/** A member has at most this many computers, paired or enrolled. */
 const MAX_COMPUTERS_PER_MEMBER = 20;
+/** Wrong pairing codes a member may give in a minute before more are refused. */
+const MAX_WRONG_CODES = 5;
 /** How long a run's end, and a handle, are kept after the last look. */
 const KEEP_MS = 60_000;
 /** A stop that came before its start is remembered this long. */
@@ -189,9 +191,14 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
         }
         return { row, core: links.core(row.id) };
       };
-      /** May change or delete it: the member it is theirs, or its app. */
+      /**
+       * May change or delete it: the member it is theirs; one that is an app's, only that app's
+       * backend as itself (never a page, which always has a member, nor a member it acts for).
+       */
       const mayChange = (row: MachineRow, who: Who) =>
-        (who.id !== undefined && row.owner === who.id) || (row.app !== null && row.app === who.app);
+        row.app !== null
+          ? who.id === undefined && row.app === who.app
+          : who.id !== undefined && row.owner === who.id;
       const freeName = (wanted: string, except = "") => {
         const taken = (name: string) =>
           store.get(
@@ -202,6 +209,29 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
         let name = wanted;
         for (let n = 2; taken(name); n++) name = `${wanted}-${n}`;
         return name;
+      };
+
+      /** A member has at most `MAX_COMPUTERS_PER_MEMBER`, however they came by them. */
+      const atMost = (member: string) => {
+        const owned =
+          store.get<{ n: number }>("select count(*) as n from machine where owner = ?", member)
+            ?.n ?? 0;
+        if (owned >= MAX_COMPUTERS_PER_MEMBER) {
+          throw new AppError(
+            "Invalid",
+            `You already have ${MAX_COMPUTERS_PER_MEMBER} computers. Remove one first.`,
+          );
+        }
+      };
+
+      /** Each member's wrong pairing codes in the last minute: a handful, then refused. */
+      const wrongCodes = new Map<string, number[]>();
+      const guessing = (member: string) => {
+        const now = Date.now();
+        const recent = (wrongCodes.get(member) ?? []).filter((at) => at > now - 60_000);
+        if (recent.length === 0) wrongCodes.delete(member);
+        else wrongCodes.set(member, recent);
+        return recent;
       };
 
       type PairingRow = {
@@ -217,13 +247,22 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
         if (who.id === undefined) {
           throw new AppError("Denied", "A computer is paired by a member, not by an app.");
         }
+        const missed = guessing(who.id);
+        if (missed.length >= MAX_WRONG_CODES) {
+          throw new AppError(
+            "TooMany",
+            `That is ${MAX_WRONG_CODES} codes that were not right in a minute. Wait a minute, and check the code the computer shows.`,
+          );
+        }
         const row = store.get<PairingRow>(
           "select * from pairing where code = ? and expires_at >= ? and machine is null",
           code.trim().toUpperCase(),
           Date.now(),
         );
-        if (row === undefined)
+        if (row === undefined) {
+          wrongCodes.set(who.id, [...missed, Date.now()]);
           throw new AppError("NotFound", "That code is not valid or has expired.");
+        }
         return row;
       };
 
@@ -326,6 +365,7 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
           path: string;
           bytes: Buffer;
           parts?: Set<number>;
+          committing?: boolean;
           timer: NodeJS.Timeout;
         }
       >();
@@ -377,6 +417,7 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
             );
             if (asked !== undefined && store.machine(asked.machine) !== undefined)
               return asked.machine;
+            if (who.id !== undefined) atMost(who.id);
             const id = newId("mch");
             store.run(
               "insert into machine (id, name, owner, app, created_at) values (?, ?, ?, ?, ?)",
@@ -461,15 +502,7 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
         },
         "pairing.confirm": ({ code, name, shared }, who) => {
           const row = pending(code, who);
-          const owned =
-            store.get<{ n: number }>("select count(*) as n from machine where owner = ?", who.id!)
-              ?.n ?? 0;
-          if (owned >= MAX_COMPUTERS_PER_MEMBER) {
-            throw new AppError(
-              "Invalid",
-              `You already have ${MAX_COMPUTERS_PER_MEMBER} computers. Remove one first.`,
-            );
-          }
+          atMost(who.id!);
           const id = newId("mch");
           // Both or neither, and only one confirmation of a code: a second loses.
           const made = store.transaction(() => {
@@ -497,8 +530,14 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
         },
         delete: ({ machine }, who) => {
           const row = seen(machine, who);
+          // The workspace's owner removes a member's computer that is shared with her.
           const ownerOfShared =
-            row.owner !== who.id && who.id !== undefined && "role" in who && who.role === "owner";
+            who.id !== undefined &&
+            "role" in who &&
+            who.role === "owner" &&
+            row.app === null &&
+            row.owner !== who.id &&
+            (row.shared === 1 || sharedWithThem(row, who.id));
           if (!mayChange(row, who) && !ownerOfShared) {
             throw new AppError("Denied", `Only whoever ${row.name} belongs to may remove it.`);
           }
@@ -838,12 +877,19 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
         "files.part": ({ machine, handle, seq, data }, who) => {
           usable(machine, who, true);
           const held = handleOf(handle, who, machine);
-          if (held.parts === undefined)
+          if (held.parts === undefined || held.committing === true)
             throw new AppError("Invalid", "That handle is not being written.");
           const bytes = bytesOf(data);
           const at = seq * LIMITS.fileBytes;
-          if (at + bytes.length > held.bytes.length)
-            throw new AppError("Invalid", "That part is past the end.");
+          // Every part is whole: 1 MiB, the last what is left.
+          const expected = Math.min(LIMITS.fileBytes, held.bytes.length - at);
+          if (expected <= 0) throw new AppError("Invalid", "That part is past the end.");
+          if (bytes.length !== expected) {
+            throw new AppError(
+              "Invalid",
+              `Part ${seq} must be ${expected} bytes; it is ${bytes.length}.`,
+            );
+          }
           bytes.copy(held.bytes, at);
           held.parts.add(seq);
           return {};
@@ -855,7 +901,17 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
           if (held.parts === undefined || held.parts.size < parts) {
             throw new AppError("Invalid", "Not every part has arrived.");
           }
-          await core.writeFile(held.path, held.bytes).catch(fromRemote);
+          // Claimed before it is written: a second commit of the same handle is refused.
+          if (held.committing === true) {
+            throw new AppError("Invalid", "That file is being written already.");
+          }
+          held.committing = true;
+          try {
+            await core.writeFile(held.path, held.bytes).catch(fromRemote);
+          } catch (error) {
+            held.committing = false;
+            throw error;
+          }
           clearTimeout(held.timer);
           handles.delete(handle);
           return {};

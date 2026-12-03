@@ -188,7 +188,7 @@ export const machinesApi = defineApi({
       permission: "use",
       input: s.object({ code }),
       output: pairing,
-      errors: ["NotFound", "Denied"],
+      errors: ["NotFound", "Denied", "TooMany"],
     }),
     /**
      * Confirm a pairing code: the computer becomes the member's, shared with nobody unless
@@ -202,11 +202,11 @@ export const machinesApi = defineApi({
         shared: s.optional(s.boolean()),
       }),
       output: machine,
-      errors: ["NotFound", "Denied", "Invalid"],
+      errors: ["NotFound", "Denied", "Invalid", "TooMany"],
     }),
     /**
-     * Rename, share with every member or not, or make read-only: the member it belongs to (or its
-     * app). Sharing lets the apps of whoever it is shared with run commands there as the user its
+     * Rename, share with every member or not, or make read-only: the member it belongs to; one
+     * that is an app's, that app's backend as itself (not a page, not a member it acts for). Sharing lets the apps of whoever it is shared with run commands there as the user its
      * daemon runs as, which can read and change whatever that user can: on the server's own
      * computer, the user who started bb box, which can read everything bb box keeps.
      */
@@ -222,7 +222,8 @@ export const machinesApi = defineApi({
       errors: ["NotFound", "Denied", "Invalid"],
     }),
     /**
-     * Share it with one member, or stop: the member it belongs to (or its app). Their apps may then
+     * Share it with one member, or stop: the member it belongs to (or its app's backend as
+     * itself). Their apps may then
      * run commands there as the user its daemon runs as, which can read and change whatever that
      * user can.
      */
@@ -243,7 +244,10 @@ export const machinesApi = defineApi({
       output: s.object({ told: s.boolean() }),
       errors: ["NotFound", "Denied"],
     }),
-    /** Forget it and close its daemon's link for good: its member, the owner if shared, its app. */
+    /**
+     * Forget it and close its daemon's link for good: its member; the workspace's owner, where
+     * it is a member's and shared with her; an app's, that app's backend as itself.
+     */
     delete: mutation({
       permission: "use",
       input: s.object(ref),

@@ -33,9 +33,12 @@ members, apps and computers, and nothing of what an app does with them.
 - **Who.** A member sees and uses their own computers, those shared with everyone or with them by
   name (`share`), and those of the app asking. An app as itself sees its own. Commands, files and jobs are for an app's
   backend acting for a member it names (`via: app`): a page's call to them is refused, and an
-  app as itself may only stop and remove jobs on its own. Renaming, sharing and making
-  read-only are for whoever the computer belongs to; removing it too, or the owner if it is
-  shared with them. **Sharing a computer lets whoever it is shared with run commands there,
+  app as itself may only stop and remove jobs on its own. Renaming, sharing, making read-only,
+  `daemon.update` and removing are for the member the computer belongs to; on an app's own
+  computer, for that app's backend as itself alone (a page never carries its app's ownership,
+  and a member the app acts for may use the computer but not change or give it away). The
+  workspace's owner may also remove a member's computer that is shared with her. A member has
+  at most 20 computers, paired or enrolled; a member's wrong pairing codes are five a minute. **Sharing a computer lets whoever it is shared with run commands there,
   through the apps they use, as the user its daemon runs as**: each computer's `sharing` says so
   in words for a page, and the operations' descriptions say it. On the server's computer that is
   the user who started bb box, which can read everything bb box keeps: nothing shares it by
@@ -68,8 +71,13 @@ where that is too much. A member has no computer until one is shared with her or
 own, and until then her threads have no machine. Do Code has no shell and no sandboxes of its
 own: every computer a thread works on is one here.
 
-Machines follows the daemon protocol as it is (`@do-code/protocol`), and uses its host side,
-`LinkCore` (`@do-code/computers/link`), as it is.
+Machines follows the daemon protocol (`@do-code/protocol`), and uses its host side, `LinkCore`
+(`@do-code/computers/link`). **A daemon cannot hurt Machines**: every frame is decoded against
+the protocol (`decodeDaemonFrame`) before it touches anything; one that does not fit is dropped,
+the first of a connection's logged with the computer's id, and a connection that sends 20 is
+closed (1008). A handler's failure is caught and logged, and the link carries on. Only a
+computer's current connection speaks for it: one replaced by a newer connection is not heard
+from that moment, `hello` included, and is cut a second later.
 
 ## Files
 

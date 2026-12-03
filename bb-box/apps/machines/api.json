@@ -554,7 +554,8 @@
       },
       "errors": [
         "NotFound",
-        "Denied"
+        "Denied",
+        "TooMany"
       ]
     },
     "pairing.confirm": {
@@ -712,7 +713,8 @@
       "errors": [
         "NotFound",
         "Denied",
-        "Invalid"
+        "Invalid",
+        "TooMany"
       ]
     },
     "update": {

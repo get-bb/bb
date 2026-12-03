@@ -2,7 +2,6 @@ import {
   base64ToBytes,
   FILE_CHUNK_BYTES,
   type DaemonErrorCode,
-  type DaemonFrame,
   DEFAULT_EXEC_TIMEOUT_MS,
   type FsFrame,
   type FsResultFrame,
@@ -16,7 +15,7 @@ import {
   TUNNEL_TIMEOUT_MS,
   bytesToBase64,
   MAX_EXEC_TIMEOUT_MS,
-  parseFrame,
+  decodeDaemonFrame,
   REMOTE_FILE_CAP,
 } from "@do-code/protocol";
 
@@ -641,9 +640,12 @@ export class LinkCore {
     }
   }
 
-  /** Feed one raw socket message from the daemon. */
+  /**
+   * Feed one raw socket message from the daemon. One that is not a frame of the protocol, field
+   * by field, is dropped; so is one nobody waits for.
+   */
   onFrame(raw: unknown): void {
-    const frame = parseFrame<DaemonFrame>(raw);
+    const frame = decodeDaemonFrame(raw);
     if (frame === null || !("id" in frame)) return;
 
     if (frame.t === "err") {
