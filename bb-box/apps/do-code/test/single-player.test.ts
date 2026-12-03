@@ -25,7 +25,16 @@ import {
   withTwo,
 } from "../../../platform/test/platform.ts";
 import { servedOperations } from "../src/api.ts";
-import { API, Client, doCodeApps, echoEnv, requestId, settled, type View } from "./helpers.ts";
+import {
+  API,
+  Client,
+  doCodeApps,
+  echoEnv,
+  requestId,
+  settled,
+  Told,
+  type View,
+} from "./helpers.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "bbx-do-code-single-"));
 /**
@@ -242,6 +251,23 @@ describe("a reader who loses a thread", () => {
     expect((await bea.subscribe(theirs.events, `thread/${threadId}`)).status).toBe(403);
     // Her connection itself carries on: only the thread's subscription ended.
     expect(theirs.events.ended()).toBe(false);
+  });
+
+  test("is not told a title given in the same call that makes the thread private", async () => {
+    const threadId = await threadOf(ada);
+    const [theirs, mine] = [await Told.open(bea), await Told.open(ada)];
+    const [them, me] = [theirs.mark(), mine.mark()];
+    const secret = `Renamed-${requestId()}`;
+    await ada.ok("threads.update", { threadId, title: secret, private: true });
+    // She is told it is gone from her list, and nothing of what it is called now.
+    await theirs.next(them, (event) => event.type === "thread.deleted");
+    expect(JSON.stringify(theirs.since(them))).not.toContain(secret);
+    // Ada, who reads it, is told the new title.
+    await mine.next(
+      me,
+      (event) =>
+        event.type === "thread" && event.thread.id === threadId && event.thread.title === secret,
+    );
   });
 
   test("hears nothing it says while the platform is slow to end her subscription", async () => {

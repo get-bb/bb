@@ -1,6 +1,7 @@
 import { checkpointStoredDocuments } from "../document-checkpoints.ts";
 import {
   audit,
+  type Audience,
   type AuditRecord,
   deny,
   fail,
@@ -44,8 +45,6 @@ const id = (value: unknown): string | null =>
 const MAX_READERS_KEPT = 500;
 /** How long what the app database said of a thread's readers is used before it is asked again. */
 const READERS_KEPT_MS = 30_000;
-
-type AudienceOf = { userId?: string | readonly string[] | undefined };
 
 type HereRow = { socket: string; user_id: string; thread_id: string | null; typing: number };
 
@@ -91,6 +90,8 @@ export type StoreActorOptions = {
   readonly tell?: (userId: string, event: MemberEvent) => Promise<void>;
   /** Every member, by id: who hears what is for all of them. */
   readonly people?: () => Promise<readonly string[]>;
+  /** The server's owners, by id: who also hears what is about one person and theirs to see. */
+  readonly owners?: () => Promise<readonly string[]>;
 };
 
 type Opened = {
@@ -232,9 +233,12 @@ export class StoreActor implements Actor {
             if (typeof threadId !== "string") fail("invalid", `${op.name} needs a threadId`);
             return callActor(this.#options.threads().get(threadId as string), op, input, call);
           },
-          changed: (name, userId) => this.#send({ type: "changed", name }, { userId }),
-          emitted: (event, payload, userId) =>
-            this.#send({ type: "event", name: event.name, payload: payload as Json }, { userId }),
+          changed: (name, audience) => void this.#sendTo({ type: "changed", name }, audience),
+          emitted: (event, payload, audience) =>
+            void this.#sendTo(
+              { type: "event", name: event.name, payload: payload as Json },
+              audience,
+            ),
           store: { id: this.#host.name, person: this.#person, doc: (def) => docs.handle(def) },
           harness: () => ready.promise,
           actor: { name: this.#host.name, sql: this.#host.sql },
@@ -497,17 +501,28 @@ export class StoreActor implements Actor {
   }
 
   /**
-   * Who hears an event a plugin emitted. One that names a thread is for the people who may read
-   * that thread: a private thread's id is not told to anyone else, and neither is that of a
-   * thread that is gone.
+   * Tell whom a plugin said (`Audience`). What names a thread, as its audience or in an event's
+   * payload, is for the people who may read that thread: a private thread's id, or that it is
+   * at work, is not told to anyone else, and nothing is told of a thread that is gone. With
+   * `owners`, the server's owners hear it too.
    */
-  async #audience(payload: Json, userId: string | undefined): Promise<AudienceOf> {
-    const threadId = (payload as { threadId?: unknown } | null)?.threadId;
-    if (typeof threadId !== "string") return { userId };
-    const only = await this.#readersOf(threadId);
-    if (only === undefined) return { userId: [] };
-    if (only === null) return { userId };
-    return { userId: userId === undefined ? only : only.includes(userId) ? userId : [] };
+  async #sendTo(event: MemberEvent, audience: Audience): Promise<void> {
+    const named = event.type === "event" ? (event.payload as { threadId?: unknown } | null) : null;
+    const threadIds = [audience.threadId, named?.threadId].filter(
+      (one): one is string => typeof one === "string",
+    );
+    let people: readonly string[] | undefined =
+      audience.userId === undefined ? undefined : [audience.userId];
+    for (const threadId of new Set(threadIds)) {
+      const only = await this.#readersOf(threadId);
+      if (only === undefined) people = [];
+      else if (only !== null) people = (people ?? only).filter((one) => only.includes(one));
+    }
+    if (audience.owners === true && people !== undefined) {
+      const owners = (await this.#options.owners?.()) ?? [];
+      people = [...new Set([...people, ...owners])];
+    }
+    this.#send(event, people === undefined ? {} : { userId: people });
   }
 
   /** An event about a thread that does not say who may hear it is told to nobody, and logged. */
@@ -671,8 +686,8 @@ export class StoreActor implements Actor {
       }
       // What an operation returns has changed. Whoever shows it asks again.
       case "changed": {
-        const { name, userId } = await body<{ name: string; userId?: string }>();
-        this.#send({ type: "changed", name }, { userId });
+        const { name, ...audience } = await body<{ name: string } & Audience>();
+        await this.#sendTo({ type: "changed", name }, audience);
         return Response.json({ ok: true });
       }
       // A live value for one person's tabs.
@@ -683,13 +698,11 @@ export class StoreActor implements Actor {
       }
       // An event a plugin emitted in a thread: heard here, and by the open tabs.
       case "emit": {
-        const { name, payload, userId } = await body<{
-          name: string;
-          payload: Json;
-          userId?: string;
-        }>();
+        const { name, payload, ...audience } = await body<
+          { name: string; payload: Json } & Audience
+        >();
         const { realm } = await this.#open();
-        this.#send({ type: "event", name, payload }, await this.#audience(payload, userId));
+        await this.#sendTo({ type: "event", name, payload }, audience);
         // Whoever brought the event waits for what it set off here, so that the listeners'
         // work is part of a request and the actor is not unloaded in the middle of it.
         await realm.kernel.deliver(name, payload);

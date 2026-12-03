@@ -679,10 +679,15 @@ export class ThreadActor implements Actor {
             if (refused !== null) throw new OpError(refused.code, refused.message);
             return callActor(this.#options.threads().get(other as string), op, input, call);
           },
-          changed: (name, userId) =>
-            void tell(serverStore, "/changed", { name, userId }, this.#report),
-          emitted: (event, payload, userId) =>
-            void tell(serverStore, "/emit", { name: event.name, payload, userId }, this.#report),
+          changed: (name, audience) =>
+            void tell(serverStore, "/changed", { name, ...audience }, this.#report),
+          emitted: (event, payload, audience) =>
+            void tell(
+              serverStore,
+              "/emit",
+              { name: event.name, payload, ...audience },
+              this.#report,
+            ),
           thread,
           store,
           harness: () => ready.promise,

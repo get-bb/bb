@@ -55,7 +55,8 @@ describe("the panels beside a thread", () => {
     expect(panels).toHaveLength(1);
     expect(panels[0]).toMatchObject({ id: "checklist", title: "Checklist" });
     expect(panels[0]!.url).toMatch(
-      new RegExp(`^/api/v1/pages/panel/${threadId}/checklist\\?u=sawyer&e=\\d+&s=`),
+      // The panel's id written base64url ("checklist").
+      new RegExp(`^/api/v1/pages/panel/${threadId}/Y2hlY2tsaXN0\\?u=sawyer&e=\\d+&s=`),
     );
     const served = await open(panels[0]!.url!);
     expect(served.status).toBe(200);

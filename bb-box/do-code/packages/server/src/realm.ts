@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
   type AgentExtension,
+  type Audience,
   type AuditRecord,
   type CallContext,
   type Caller,
@@ -45,8 +46,8 @@ export type RealmOptions = {
   home(op: Op, input: unknown): boolean;
   /** Carry a call to where it runs. */
   forward(op: Op, input: unknown, context: CallContext): Promise<unknown>;
-  changed?(name: string, userId?: string): void;
-  emitted?(event: EventDef, payload: unknown, userId?: string): void;
+  changed?(name: string, audience: Audience): void;
+  emitted?(event: EventDef, payload: unknown, audience: Audience): void;
   readonly thread?: ThreadApi;
   readonly store?: StoreApi;
   readonly db?: TrustedDatabase;
