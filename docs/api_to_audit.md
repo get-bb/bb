@@ -2479,6 +2479,45 @@ stopped turn.
    should pick the provider answer too (it cannot without knowing each
    protocol) or keep only the warning and the message.
 
+## MCP OAuth sign-in (`bb.sdk.threads.experimental_mcpSignIn`, `experimental_readOAuthSignInTarget`, `experimental_validateLoopbackOAuthCallbackUrl`, `experimental_OAuthCallbackUrlError`)
+
+`threads.experimental_mcpSignIn.start({ threadId, server })`
+(`POST /threads/:id/mcp-sign-in/start`) sends the daemon command
+`thread.mcp_sign_in.start`, which resumes a reaped runtime the way Goal clear
+does, then the bridge request `thread/mcpSignIn/start`. It returns the
+provider's sign-in page, or `authorizationUrl: null` when the server is
+already signed in. `complete({ threadId, server, callbackUrl? })`
+(`POST /threads/:id/mcp-sign-in/complete`, daemon `thread.mcp_sign_in.complete`,
+bridge `thread/mcpSignIn/complete`) finishes it with the address a browser on
+another device ended on, or without `callbackUrl` reports `{ signedIn }` for a
+sign-in a browser on the thread's machine finished. Complete never resumes a
+session: the flow lives in the provider process that started it. The callback
+URL is never stored or logged. Bridges opt in with the `mcpSignIn` handshake
+capability; a runtime without it refuses with `mcp_sign_in_unsupported`.
+
+The bridge kit helpers read the redirect URI and state from a sign-in page and
+accept a pasted address only when it is this sign-in's loopback redirect with
+one `code` or `error`; `OAuthCallbackUrlError.reason` says whether the address
+was off-machine or from another sign-in. Core callers: the Claude Code bridge
+(`mcpAuthenticate`, `mcpSubmitOAuthCallbackUrl`, then `reconnectMcpServer`)
+and the Codex bridge (`mcpServer/oauth/login`, a loopback GET to Codex's
+listener, then `mcpServer/oauthLogin/completed`); the sign-in notice's Sign in
+drawer and `bb thread mcp-sign-in`.
+
+Docs: `backend-sdk.md`, [provider-bridge-protocol.md](provider-bridge-protocol.md).
+
+**Audit before stabilizing.**
+
+1. **Typed Claude calls.** The Claude Agent SDK exposes `mcpAuthenticate` and
+   `mcpSubmitOAuthCallbackUrl` on `Query` at runtime but not in `sdk.d.ts`; the
+   bridge feature-detects them. Stabilize after the SDK types them.
+2. **Completion signal.** The drawer polls `complete` without `callbackUrl`
+   every 2 seconds while open. Decide whether a pushed thread delta should
+   replace the poll once providers report MCP status changes.
+3. **Relayed redirect.** Claude Code accepts a host-supplied `redirectUri`;
+   a bb-relayed callback would remove the paste on phones. Decide whether
+   `start` grows a redirect option before the shape freezes.
+
 ## MCP elicitation forms (`@get-bb/plugin-sdk/provider-bridge`, `@get-bb/plugin-sdk/app`)
 
 A provider bridge passes an MCP server's elicitation request (server name,

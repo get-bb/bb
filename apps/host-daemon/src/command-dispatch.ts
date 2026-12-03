@@ -21,7 +21,12 @@ import {
   type ProviderCliInstallEvent,
   type ThreadStopAim,
 } from "@bb/host-daemon-contract";
-import type { AgentRuntime, AgentRuntimeBridgeLaunch } from "@bb/agent-runtime";
+import {
+  McpSignInUnsupportedError,
+  type AgentRuntime,
+  type AgentRuntimeBridgeLaunch,
+} from "@bb/agent-runtime";
+import { JsonRpcResponseError } from "@bb/provider-bridge-protocol/bridge-kit";
 import semver from "semver";
 import {
   ExpectedCommandDispatchError,
@@ -455,6 +460,28 @@ async function withResolvedBridgeLaunch<TResult>(
   });
 }
 
+async function mapMcpSignInErrors<TResult>(
+  work: () => Promise<TResult>,
+): Promise<TResult> {
+  try {
+    return await work();
+  } catch (error) {
+    if (error instanceof McpSignInUnsupportedError) {
+      throw new ExpectedCommandDispatchError(
+        "mcp_sign_in_unsupported",
+        error.message,
+      );
+    }
+    if (error instanceof JsonRpcResponseError) {
+      throw new ExpectedCommandDispatchError(
+        "mcp_sign_in_failed",
+        error.message,
+      );
+    }
+    throw error;
+  }
+}
+
 const commandHandlers: CommandHandlerMap = {
   "thread.rewind.discard": (command, options) =>
     withRetainedThreadEnvironment(command, options, () =>
@@ -530,6 +557,33 @@ const commandHandlers: CommandHandlerMap = {
       }
     }
     return { stopped: false };
+  },
+  "thread.mcp_sign_in.start": async (command, options) => {
+    const entry = await ensureThreadRuntime(command, options);
+    return mapMcpSignInErrors(() =>
+      entry.runtime.startMcpSignIn({
+        threadId: command.threadId,
+        server: command.server,
+      }),
+    );
+  },
+  "thread.mcp_sign_in.complete": async (command, options) => {
+    const owner = options.runtimeManager.listThreadOwnerEntries(
+      command.threadId,
+    )[0];
+    if (!owner) {
+      throw new ExpectedCommandDispatchError(
+        "mcp_sign_in_session_ended",
+        "The agent session has ended. Start the sign-in again.",
+      );
+    }
+    return mapMcpSignInErrors(() =>
+      owner.runtime.completeMcpSignIn({
+        threadId: command.threadId,
+        server: command.server,
+        callbackUrl: command.callbackUrl ?? null,
+      }),
+    );
   },
   "thread.rename": async (command, options) => {
     const entry = await options.runtimeManager.getOrAwait(

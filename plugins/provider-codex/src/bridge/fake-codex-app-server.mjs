@@ -9,6 +9,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
+import { createServer } from "node:http";
 import { createInterface } from "node:readline";
 
 let threadCounter = 0;
@@ -16,6 +17,8 @@ let turnCounter = 0;
 const openTurnIdsByThreadId = new Map();
 const pendingStartTurnIdsByThreadId = new Map();
 let interruptAttempts = 0;
+const mcpRuntimeStatusByServer = new Map();
+let mcpLoginCounter = 0;
 const processInstanceId = `${process.pid}-${Date.now()}-${Math.random()}`;
 
 function send(message) {
@@ -946,6 +949,56 @@ async function handleRequest(message) {
         respond(id, script?.goalClearResult ?? { cleared: true });
       }
       return;
+    case "mcpServerStatus/list":
+      respond(id, {
+        data: [
+          {
+            name: params.serverName,
+            runtimeStatus:
+              mcpRuntimeStatusByServer.get(params.serverName) ??
+              "authenticationRequired",
+          },
+        ],
+        nextCursor: null,
+      });
+      return;
+    case "mcpServer/oauth/login": {
+      mcpLoginCounter += 1;
+      const loginId = `login-${mcpLoginCounter}`;
+      const state = `fake-state-${mcpLoginCounter}`;
+      const listener = createServer((request, response) => {
+        const url = new URL(request.url ?? "/", "http://127.0.0.1");
+        if (
+          url.pathname !== "/callback" ||
+          url.searchParams.get("state") !== state
+        ) {
+          response.writeHead(400).end();
+          return;
+        }
+        const success = url.searchParams.get("code") === "ok";
+        response.writeHead(200).end("done");
+        listener.close();
+        if (success) {
+          mcpRuntimeStatusByServer.set(params.name, "connected");
+        }
+        notify("mcpServer/oauthLogin/completed", {
+          name: params.name,
+          threadId: params.threadId ?? null,
+          loginId,
+          success,
+          ...(success ? {} : { error: "access_denied" }),
+        });
+      });
+      listener.listen(0, "127.0.0.1", () => {
+        const { port } = listener.address();
+        const redirectUri = `http://127.0.0.1:${port}/callback`;
+        respond(id, {
+          authorizationUrl: `https://auth.example/authorize?client_id=fake&redirect_uri=${encodeURIComponent(redirectUri)}&state=${state}`,
+          loginId,
+        });
+      });
+      return;
+    }
     default:
       respondError(id, -32601, `Unknown method "${method}"`);
   }

@@ -131,6 +131,7 @@ import {
 } from "./timeline-row-containment.js";
 import { NESTED_TIMELINE_GROUP_LINE_CLASS_NAME } from "./timeline-nested-group-line.js";
 import { GeneratedConversationMessage } from "./GeneratedConversationMessage.js";
+import { McpSignInNoticeRow } from "./McpSignInNoticeRow.js";
 import { useThreadTimelineTurnSummaryDetails } from "@/hooks/queries/thread-detail-queries";
 import { useThreadTimelineNavigation } from "./ThreadTimelineNavigationContext.js";
 import { type ThreadTimelineTurnSummaryDetailsQueryIdentity } from "@/hooks/queries/query-keys";
@@ -1725,6 +1726,30 @@ function TimelineRowView({
           </TimelineStaticRowHeader>
         ))}
       </>
+    );
+  }
+
+  if (
+    row.kind === "system" &&
+    row.systemKind === "operation" &&
+    row.operationKind !== "parent-change" &&
+    row.mcpSignIn !== undefined
+  ) {
+    return (
+      <McpSignInNoticeRow
+        className={pastRowDimClassName({
+          activeLatestBundleId,
+          row,
+          scopeActive,
+        })}
+        detail={row.detail}
+        horizontalPadding={horizontalPadding}
+        leadingIconStyle={leadingIconStyleForRow(row)}
+        onTitleAction={onTitleAction}
+        server={row.mcpSignIn.server}
+        threadId={row.threadId}
+        title={titleState.title}
+      />
     );
   }
 

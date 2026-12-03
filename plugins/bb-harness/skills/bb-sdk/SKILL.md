@@ -29,7 +29,7 @@ This page lists the names only. Before calling a method whose arguments you do n
 
 ## What a script cannot call
 
-9 of the 285 methods cannot work from a script. Calling one fails with the reason and what to use instead.
+9 of the 287 methods cannot work from a script. Calling one fails with the reason and what to use instead.
 
 - They subscribe to live events: `experimental_desktopBrowsers.subscribe`, `subscribe`.
 - They need a function as an argument: `experimental_access.pairDevice`.
@@ -154,6 +154,8 @@ Detail in `references/threads.events.md`: `events.list`, `events.wait`
 Detail in `references/threads.experimental_backgroundTasks.md`: `experimental_backgroundTasks.list`, `experimental_backgroundTasks.stop`
 
 Detail in `references/threads.experimental_environments.md`: `experimental_environments.attach`, `experimental_environments.detach`, `experimental_environments.list`
+
+Detail in `references/threads.experimental_mcpSignIn.md`: `experimental_mcpSignIn.complete`, `experimental_mcpSignIn.start`
 
 Detail in `references/threads.interactions.md`: `interactions.cancel`, `interactions.get`, `interactions.list`, `interactions.resolve`, `interactions.respond`
 

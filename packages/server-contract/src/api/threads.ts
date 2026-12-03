@@ -950,6 +950,41 @@ export const threadOpenSignalSchema = z
   .strict();
 export type ThreadOpenSignal = z.infer<typeof threadOpenSignalSchema>;
 
+const mcpSignInServerSchema = z.string().trim().min(1).max(256);
+
+export const threadMcpSignInStartRequestSchema = z
+  .object({ server: mcpSignInServerSchema })
+  .strict();
+export type ThreadMcpSignInStartRequest = z.infer<
+  typeof threadMcpSignInStartRequestSchema
+>;
+
+export const threadMcpSignInStartResponseSchema = z
+  .object({
+    authorizationUrl: z.url({ protocol: /^https?$/ }).nullable(),
+  })
+  .strict();
+export type ThreadMcpSignInStartResponse = z.infer<
+  typeof threadMcpSignInStartResponseSchema
+>;
+
+export const threadMcpSignInCompleteRequestSchema = z
+  .object({
+    server: mcpSignInServerSchema,
+    callbackUrl: z.string().trim().min(1).max(16_384).optional(),
+  })
+  .strict();
+export type ThreadMcpSignInCompleteRequest = z.infer<
+  typeof threadMcpSignInCompleteRequestSchema
+>;
+
+export const threadMcpSignInCompleteResponseSchema = z
+  .object({ signedIn: z.boolean() })
+  .strict();
+export type ThreadMcpSignInCompleteResponse = z.infer<
+  typeof threadMcpSignInCompleteResponseSchema
+>;
+
 export const threadOpenRequestSchema = z
   .object({
     split: threadOpenSplitSchema.optional(),

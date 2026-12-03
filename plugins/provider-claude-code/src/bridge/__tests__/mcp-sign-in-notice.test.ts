@@ -34,6 +34,9 @@ interface ControlledQuery {
   initializationResult: ReturnType<typeof vi.fn>;
   interrupt: ReturnType<typeof vi.fn>;
   mcpServerStatus: ReturnType<typeof vi.fn>;
+  mcpAuthenticate?: ReturnType<typeof vi.fn>;
+  mcpSubmitOAuthCallbackUrl?: ReturnType<typeof vi.fn>;
+  reconnectMcpServer: ReturnType<typeof vi.fn>;
   setModel: ReturnType<typeof vi.fn>;
   setPermissionMode: ReturnType<typeof vi.fn>;
   stopTask: ReturnType<typeof vi.fn>;
@@ -81,6 +84,9 @@ function createControlledQuery(): ControlledQuery {
       { name: "claude-web", status: "needs-auth", scope: "claudeai" },
       { name: "broken", status: "failed", scope: "user" },
     ]),
+    mcpAuthenticate: vi.fn(),
+    mcpSubmitOAuthCallbackUrl: vi.fn().mockResolvedValue({}),
+    reconnectMcpServer: vi.fn().mockResolvedValue(undefined),
     setModel: vi.fn().mockResolvedValue(undefined),
     setPermissionMode: vi.fn().mockResolvedValue(undefined),
     stopTask: vi.fn().mockResolvedValue(undefined),
@@ -222,7 +228,7 @@ describe("Claude Code bridge MCP sign-in notice", () => {
           category: "general",
           summary: 'MCP server "linear" needs you to sign in again',
           details:
-            "Run /mcp in Claude Code on the machine running this thread and sign in, then send a message.",
+            "If Sign in doesn't work, run /mcp in Claude Code on the machine running this thread and sign in, then send a message.",
           mcpSignIn: { server: "linear" },
         }),
       ]);
@@ -237,5 +243,185 @@ describe("Claude Code bridge MCP sign-in notice", () => {
       ]);
     });
     expect(activeQuery.mcpServerStatus).toHaveBeenCalledTimes(1);
+  });
+});
+
+const AUTH_URL =
+  "https://auth.example/authorize?client_id=c&redirect_uri=http%3A%2F%2Flocalhost%3A53682%2Fcallback&state=state-1";
+const CALLBACK_URL = "http://localhost:53682/callback?code=abc&state=state-1";
+
+async function startThread(): Promise<string> {
+  harness.sendRequest(1, "initialize", {
+    protocolVersion: 1,
+    client: { name: "test", version: "1.0.0" },
+  });
+  await harness.waitForResponse(1);
+  harness.sendRequest(2, "thread/start", {
+    threadId: THREAD_ID,
+    cwd: workspaceDir,
+    instructionMode: "append",
+    options: {
+      permissionMode: "full",
+      permissionScope: "full",
+      approvalReviewer: null,
+      permissionEscalation: null,
+    },
+  });
+  const started = await harness.waitForResponse(2);
+  return z.object({ providerThreadId: z.string() }).parse(started.result)
+    .providerThreadId;
+}
+
+async function request(
+  id: number,
+  method: "thread/mcpSignIn/start" | "thread/mcpSignIn/complete",
+  params: Record<string, unknown>,
+  providerThreadId: string,
+) {
+  harness.sendRequest(id, method, {
+    threadId: THREAD_ID,
+    providerThreadId,
+    ...params,
+  });
+  return harness.waitForResponse(id);
+}
+
+describe("Claude Code bridge MCP sign-in", () => {
+  it("starts the CLI's sign-in, refuses a foreign address, then finishes and reconnects", async () => {
+    activeQuery.mcpServerStatus.mockResolvedValue([
+      { name: "exa", status: "needs-auth", scope: "user" },
+    ]);
+    activeQuery.mcpAuthenticate?.mockResolvedValue({
+      authUrl: AUTH_URL,
+      requiresUserAction: true,
+      callbackExpected: true,
+    });
+    const providerThreadId = await startThread();
+
+    const started = await request(
+      10,
+      "thread/mcpSignIn/start",
+      { server: "exa" },
+      providerThreadId,
+    );
+    expect(started.result).toEqual({ authorizationUrl: AUTH_URL });
+    expect(activeQuery.mcpAuthenticate).toHaveBeenCalledWith("exa");
+
+    const foreign = await request(
+      11,
+      "thread/mcpSignIn/complete",
+      {
+        server: "exa",
+        callbackUrl: "http://localhost:53682/callback?code=abc&state=other",
+      },
+      providerThreadId,
+    );
+    expect(foreign.error).toMatchObject({
+      code: -32602,
+      message:
+        "That address isn't from this sign-in. Paste the address your browser went to after you approved.",
+    });
+    expect(activeQuery.mcpSubmitOAuthCallbackUrl).not.toHaveBeenCalled();
+
+    const finished = await request(
+      12,
+      "thread/mcpSignIn/complete",
+      { server: "exa", callbackUrl: CALLBACK_URL },
+      providerThreadId,
+    );
+    expect(finished.result).toEqual({ signedIn: true });
+    expect(activeQuery.mcpSubmitOAuthCallbackUrl).toHaveBeenCalledWith(
+      "exa",
+      CALLBACK_URL,
+    );
+    expect(activeQuery.reconnectMcpServer).toHaveBeenCalledWith("exa");
+  });
+
+  it("reports a sign-in that finished in a browser on the thread's machine", async () => {
+    activeQuery.mcpServerStatus.mockResolvedValue([
+      { name: "exa", status: "needs-auth", scope: "user" },
+    ]);
+    activeQuery.mcpAuthenticate?.mockResolvedValue({
+      authUrl: AUTH_URL,
+      requiresUserAction: true,
+    });
+    const providerThreadId = await startThread();
+    await request(
+      10,
+      "thread/mcpSignIn/start",
+      { server: "exa" },
+      providerThreadId,
+    );
+
+    const waiting = await request(
+      11,
+      "thread/mcpSignIn/complete",
+      { server: "exa" },
+      providerThreadId,
+    );
+    expect(waiting.result).toEqual({ signedIn: false });
+
+    activeQuery.mcpServerStatus.mockResolvedValue([
+      { name: "exa", status: "connected", scope: "user" },
+    ]);
+    const done = await request(
+      12,
+      "thread/mcpSignIn/complete",
+      { server: "exa" },
+      providerThreadId,
+    );
+    expect(done.result).toEqual({ signedIn: true });
+    expect(activeQuery.mcpSubmitOAuthCallbackUrl).not.toHaveBeenCalled();
+  });
+
+  it("returns no page when the server is already signed in", async () => {
+    activeQuery.mcpServerStatus.mockResolvedValue([
+      { name: "exa", status: "connected", scope: "user" },
+    ]);
+    const providerThreadId = await startThread();
+
+    const started = await request(
+      10,
+      "thread/mcpSignIn/start",
+      { server: "exa" },
+      providerThreadId,
+    );
+
+    expect(started.result).toEqual({ authorizationUrl: null });
+    expect(activeQuery.mcpAuthenticate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      label: "an SDK without the sign-in calls",
+      setUp: () => {
+        delete activeQuery.mcpAuthenticate;
+      },
+    },
+    {
+      label: "a Claude CLI that rejects the control request",
+      setUp: () => {
+        activeQuery.mcpAuthenticate?.mockRejectedValue(
+          new Error("Unsupported control request subtype: mcp_authenticate"),
+        );
+      },
+    },
+  ])("falls back to the /mcp instructions with $label", async ({ setUp }) => {
+    activeQuery.mcpServerStatus.mockResolvedValue([
+      { name: "exa", status: "needs-auth", scope: "user" },
+    ]);
+    setUp();
+    const providerThreadId = await startThread();
+
+    const started = await request(
+      10,
+      "thread/mcpSignIn/start",
+      { server: "exa" },
+      providerThreadId,
+    );
+
+    expect(started.error?.message).toBe(
+      "This Claude Code version can't sign in from bb. Run /mcp in Claude Code on the machine running this thread and sign in, then send a message.",
+    );
   });
 });

@@ -1,10 +1,5 @@
 {
-  "protocolVersion": 297,
-  "sha256": "d1eee2b6017626a440010389edd00be42178d98d92de59869937937f4671b78b",
-  "compatibleChanges": [
-    {
-      "sha256": "d1eee2b6017626a440010389edd00be42178d98d92de59869937937f4671b78b",
-      "reason": "DynamicTool gains optional namespace and mcpFallback. A daemon of protocol 297 parses dynamic tools with a non-strict zod object that drops unknown keys (test/contract.test.ts \"dynamic tool fields added after protocol 297\"), so it runs the same commands and only offers a source tool alongside the plugin MCP server it stands in for."
-    }
-  ]
+  "protocolVersion": 298,
+  "sha256": "eab057b4bfedf6a7b16e263e63b80ee55ee704b16fdd1dd4b4844cb54dcdfc30",
+  "compatibleChanges": []
 }

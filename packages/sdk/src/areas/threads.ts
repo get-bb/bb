@@ -43,6 +43,8 @@ import type {
   SidebarThreadPageResponse,
   ThreadMessageResponse,
   ThreadRunningResponse,
+  ThreadMcpSignInCompleteResponse,
+  ThreadMcpSignInStartResponse,
   ThreadOpenResponse,
   ThreadPaneAction,
   ThreadPaneActionResponse,
@@ -261,6 +263,19 @@ export type ThreadRestoreEnvironmentResult = ThreadResponse;
 export type ThreadPinOrderResult = ThreadListResponse;
 export type ThreadPromptHistoryResult = PromptHistoryResponse;
 export type ThreadQueuedMessagesResult = ThreadQueuedMessageListResponse;
+export type ThreadMcpSignInStartResult = ThreadMcpSignInStartResponse;
+export type ThreadMcpSignInCompleteResult = ThreadMcpSignInCompleteResponse;
+
+export interface ThreadMcpSignInStartArgs {
+  threadId: string;
+  server: string;
+}
+
+export interface ThreadMcpSignInCompleteArgs {
+  threadId: string;
+  server: string;
+  callbackUrl?: string;
+}
 export type ThreadQueuedMessageCreateResult = ThreadQueuedMessage;
 export type ThreadQueuedMessageUpdateResult = ThreadQueuedMessage;
 export type ThreadQueuedMessageDeleteResult = OperationResponse;
@@ -762,6 +777,26 @@ export interface ThreadEnvironmentsArea {
   ): Promise<ThreadEnvironmentLinksResult>;
 }
 
+/**
+ * OAuth sign-in for an MCP server that the thread's provider reports as
+ * needing it, run by the provider on the machine where the thread runs.
+ */
+export interface ThreadMcpSignInArea {
+  /**
+   * Start the provider's sign-in. Returns the page to open in a browser, or
+   * `authorizationUrl: null` when the server is already signed in.
+   */
+  start(args: ThreadMcpSignInStartArgs): Promise<ThreadMcpSignInStartResult>;
+  /**
+   * With `callbackUrl` (the address the browser ended on after approving),
+   * finish the sign-in. Without it, report whether a sign-in finished on its
+   * own, as when the browser runs on the thread's machine.
+   */
+  complete(
+    args: ThreadMcpSignInCompleteArgs,
+  ): Promise<ThreadMcpSignInCompleteResult>;
+}
+
 export interface ThreadTabsArea {
   get(args: ThreadStatusArgs): Promise<ThreadTabsResult>;
   update(args: ThreadTabsUpdateArgs): Promise<ThreadTabsUpdateResult>;
@@ -786,6 +821,7 @@ export interface ThreadsArea {
   archiveAll(args: ThreadActionArgs): Promise<ThreadArchiveAllResult>;
   /** Experimental: see docs/api_to_audit.md. */
   experimental_backgroundTasks: ThreadBackgroundTasksArea;
+  experimental_mcpSignIn: ThreadMcpSignInArea;
   /** Experimental: see docs/api_to_audit.md. */
   experimental_environments: ThreadEnvironmentsArea;
   childSummary(args: ThreadStatusArgs): Promise<ThreadChildSummaryResult>;
@@ -1573,6 +1609,29 @@ export function createThreadsArea(args: CreateSdkAreaArgs): ThreadsArea {
       );
     },
   };
+  const mcpSignIn: ThreadMcpSignInArea = {
+    async start(input) {
+      return transport.readJson(
+        transport.api.v1.threads[":id"]["mcp-sign-in"].start.$post({
+          param: { id: input.threadId },
+          json: { server: input.server },
+        }),
+      );
+    },
+    async complete(input) {
+      return transport.readJson(
+        transport.api.v1.threads[":id"]["mcp-sign-in"].complete.$post({
+          param: { id: input.threadId },
+          json: {
+            server: input.server,
+            ...(input.callbackUrl === undefined
+              ? {}
+              : { callbackUrl: input.callbackUrl }),
+          },
+        }),
+      );
+    },
+  };
   const tabs: ThreadTabsArea = {
     async get(input) {
       const body = await transport.readJson(
@@ -2008,6 +2067,7 @@ export function createThreadsArea(args: CreateSdkAreaArgs): ThreadsArea {
     },
     tabs,
     experimental_backgroundTasks: backgroundTasks,
+    experimental_mcpSignIn: mcpSignIn,
     experimental_environments: environments,
     async context(input) {
       return transport.readJson(

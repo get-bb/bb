@@ -360,6 +360,25 @@
 }
 ```
 
+### ThreadMcpSignInCompleteArgs
+
+```ts
+{
+  callbackUrl?: string;
+  server: string;
+  threadId: string;
+}
+```
+
+### ThreadMcpSignInStartArgs
+
+```ts
+{
+  server: string;
+  threadId: string;
+}
+```
+
 ### ThreadMessageArgs
 
 ```ts

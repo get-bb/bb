@@ -84,6 +84,7 @@ const HANDSHAKE_FIELDS = {
   threadArchive: "threadArchive",
   threadRename: "threadRename",
   threadGoalClear: "threadGoalClear",
+  mcpSignIn: "mcpSignIn",
   fork: "fork",
   approvalEnforcedBy: "approvalEnforcedBy",
   steerMode: "steerMode",

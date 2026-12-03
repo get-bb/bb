@@ -414,6 +414,7 @@ type ExpectedThreadsKey =
   | "experimental_listPluginMetadata"
   | "experimental_headState"
   | "experimental_backgroundTasks"
+  | "experimental_mcpSignIn"
   | "experimental_environments"
   | "experimental_regenerateTitle"
   | "experimental_export"

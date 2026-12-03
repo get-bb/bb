@@ -194,6 +194,8 @@ function createFakeRuntime() {
     })),
     clearThreadGoal: vi.fn(async () => ({ cleared: true })),
     stopBackgroundTask: vi.fn(async () => ({ stopped: true })),
+    startMcpSignIn: vi.fn(async () => ({ authorizationUrl: null })),
+    completeMcpSignIn: vi.fn(async () => ({ signedIn: true })),
     renameThread: vi.fn(async (_args: RenameThreadArgs) => undefined),
     archiveThread: vi.fn(async () => undefined),
     unarchiveThread: vi.fn(async () => undefined),

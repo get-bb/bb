@@ -318,6 +318,17 @@ interface StopBackgroundTaskArgs {
   itemId: string;
 }
 
+interface StartMcpSignInArgs {
+  threadId: string;
+  server: string;
+}
+
+interface CompleteMcpSignInArgs {
+  threadId: string;
+  server: string;
+  callbackUrl: string | null;
+}
+
 interface ArchiveThreadArgs {
   bridgeLaunch: AgentRuntimeBridgeLaunch;
   providerId: string;
@@ -386,6 +397,14 @@ export interface AgentRuntime {
   stopBackgroundTask(
     args: StopBackgroundTaskArgs,
   ): Promise<{ stopped: boolean }>;
+
+  startMcpSignIn(
+    args: StartMcpSignInArgs,
+  ): Promise<{ authorizationUrl: string | null }>;
+
+  completeMcpSignIn(
+    args: CompleteMcpSignInArgs,
+  ): Promise<{ signedIn: boolean }>;
 
   renameThread(args: RenameThreadArgs): Promise<void>;
 

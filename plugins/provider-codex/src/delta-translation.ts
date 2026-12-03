@@ -1687,7 +1687,7 @@ export function translateCodexEventToDeltas(
           kind: "provider.warning",
           category: "general",
           summary: `MCP server "${name}" needs you to sign in again`,
-          details: `Run codex mcp login ${name} on the machine running this thread, then send a message.`,
+          details: `If Sign in doesn't work, run codex mcp login ${name} on the machine running this thread, then send a message.`,
           mcpSignIn: { server: name },
         },
       ];
