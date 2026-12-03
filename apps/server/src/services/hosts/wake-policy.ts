@@ -17,6 +17,8 @@ const hostCommandWakePolicy = {
   "thread.goal.clear": "never",
   "thread.plan.cancel": "never",
   "thread.background_task.stop": "never",
+  "thread.mcp_sign_in.start": "never",
+  "thread.mcp_sign_in.complete": "never",
   "thread.rename": "never",
   "thread.archive": "never",
   "thread.unarchive": "never",

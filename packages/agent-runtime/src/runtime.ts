@@ -17,6 +17,8 @@ import {
   requestCancelledNotificationSchema,
   ThreadEventGrammar,
   threadIdentityResultSchema,
+  threadMcpSignInCompleteResultSchema,
+  threadMcpSignInStartResultSchema,
 } from "@bb/provider-bridge-protocol";
 import {
   JsonRpcRequestTimeoutError,
@@ -157,6 +159,13 @@ export class CompetingTurnError extends Error {
   }
 }
 
+export class McpSignInUnsupportedError extends Error {
+  constructor() {
+    super("This agent can't sign in to MCP servers from bb.");
+    this.name = "McpSignInUnsupportedError";
+  }
+}
+
 export class AgentRuntimeRecoveryError extends Error {
   readonly code: "auth_required" | "rate_limited";
   readonly recovery: AgentRuntimeProviderRecoveryHint;
@@ -202,6 +211,7 @@ type ProviderProcess = RuntimeProviderProcess;
 
 const threadGoalClearResultSchema = z.object({ cleared: z.boolean() }).strict();
 const THREAD_GOAL_CLEAR_EVENT_TIMEOUT_MS = 5_000;
+const THREAD_MCP_SIGN_IN_TIMEOUT_MS = 90_000;
 const PREPARED_THREAD_REWIND_TTL_MS = 5 * 60_000;
 const PREPARED_THREAD_REWIND_RETRY_MS = 30_000;
 
@@ -2477,6 +2487,59 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
             resultSchema: ignoredJsonRpcResultSchema,
           });
           return { stopped: true };
+        },
+      });
+    },
+
+    async startMcpSignIn({ threadId, server }) {
+      return runThreadOperation({
+        threadId,
+        work: async () => {
+          const proc = requireProviderProcessForThread(threadId);
+          const adapterCommand: AdapterCommand = {
+            type: "thread/mcpSignIn/start",
+            threadId,
+            providerThreadId: requireProviderThreadId(threadId),
+            server,
+          };
+          const cmd = proc.adapter.buildCommandPlan(adapterCommand);
+          if (cmd.kind !== "request") {
+            throw new McpSignInUnsupportedError();
+          }
+          const result = await sendCommand({
+            proc,
+            message: cmd,
+            resultSchema: threadMcpSignInStartResultSchema,
+            timeoutMs: THREAD_MCP_SIGN_IN_TIMEOUT_MS,
+          });
+          return { authorizationUrl: result.authorizationUrl };
+        },
+      });
+    },
+
+    async completeMcpSignIn({ threadId, server, callbackUrl }) {
+      return runThreadOperation({
+        threadId,
+        work: async () => {
+          const proc = requireProviderProcessForThread(threadId);
+          const adapterCommand: AdapterCommand = {
+            type: "thread/mcpSignIn/complete",
+            threadId,
+            providerThreadId: requireProviderThreadId(threadId),
+            server,
+            callbackUrl,
+          };
+          const cmd = proc.adapter.buildCommandPlan(adapterCommand);
+          if (cmd.kind !== "request") {
+            throw new McpSignInUnsupportedError();
+          }
+          const result = await sendCommand({
+            proc,
+            message: cmd,
+            resultSchema: threadMcpSignInCompleteResultSchema,
+            timeoutMs: THREAD_MCP_SIGN_IN_TIMEOUT_MS,
+          });
+          return { signedIn: result.signedIn };
         },
       });
     },

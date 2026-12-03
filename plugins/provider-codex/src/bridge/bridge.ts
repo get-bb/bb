@@ -26,6 +26,8 @@ import {
   threadDiscardParamsSchema,
   threadForkParamsSchema,
   threadGoalClearParamsSchema,
+  threadMcpSignInCompleteParamsSchema,
+  threadMcpSignInStartParamsSchema,
   threadNameSetParamsSchema,
   threadResumeParamsSchema,
   threadStartParamsSchema,
@@ -52,6 +54,9 @@ import {
   type UnansweredInteractionCause,
   experimental_versionFrom as versionFrom,
   type ProviderRecoveryHint,
+  experimental_OAuthCallbackUrlError as OAuthCallbackUrlError,
+  experimental_readOAuthSignInTarget as readOAuthSignInTarget,
+  experimental_validateLoopbackOAuthCallbackUrl as validateLoopbackOAuthCallbackUrl,
 } from "@get-bb/plugin-sdk/provider-bridge";
 import { z } from "zod";
 import { resumeWithProviderMigration } from "./provider-migration.js";
@@ -181,6 +186,14 @@ const codexBridgeCommandSchema = z.discriminatedUnion("method", [
   z.object({
     method: z.literal("thread/backgroundTask/stop"),
     params: threadBackgroundTaskStopParamsSchema,
+  }),
+  z.object({
+    method: z.literal("thread/mcpSignIn/start"),
+    params: threadMcpSignInStartParamsSchema,
+  }),
+  z.object({
+    method: z.literal("thread/mcpSignIn/complete"),
+    params: threadMcpSignInCompleteParamsSchema,
   }),
   z.object({
     method: z.literal("skills/configure"),
@@ -501,6 +514,7 @@ interface CodexBridgeSession {
   goalStatus: CodexGoalStatus | null;
   stopsRequested: number;
   pendingChildRequests: Map<string | number, AbortController>;
+  mcpSignIns: Map<string, CodexMcpSignIn>;
 }
 
 const sessionsByBbThreadId = new Map<string, CodexBridgeSession>();
@@ -739,6 +753,9 @@ async function handleChildNotification(
   }
   if (method === "thread/status/changed") {
     settleCompactionDispatchesWhenCodexIsNotRunning(session, params);
+  }
+  if (method === "mcpServer/oauthLogin/completed") {
+    settleCodexMcpSignIn(session, params);
   }
   if (method === "serverRequest/resolved") {
     const parsed = codexServerRequestResolvedSchema.safeParse(params);
@@ -1399,6 +1416,7 @@ async function constructThreadSession(
     }),
     openCodexTurnIds: new Set(),
     pendingChildRequests: new Map(),
+    mcpSignIns: new Map(),
     responseOpenedTurns: new Map(),
     unopenedCompactionDispatches: [],
     turnSettledWaiters: new Map(),
@@ -1670,6 +1688,7 @@ function registerResumableSession(session: CodexBridgeSession): void {
     turnPermissionSettings: session.turnPermissionSettings,
     openCodexTurnIds: new Set(),
     pendingChildRequests: new Map(),
+    mcpSignIns: new Map(),
     responseOpenedTurns: new Map(),
     unopenedCompactionDispatches: [],
     turnSettledWaiters: new Map(),
@@ -1788,6 +1807,7 @@ function handleInitialize(id: string | number): void {
       threadArchive: true,
       threadRename: true,
       threadGoalClear: true,
+      mcpSignIn: true,
       fork: "checkpoint",
       approvalEnforcedBy: "runtime",
       grammarVersions: [THREAD_DELTA_GRAMMAR_V3, THREAD_DELTA_GRAMMAR_V3],
@@ -2814,6 +2834,275 @@ async function handleThreadMaintenance(
   }
 }
 
+type CodexMcpSignInOutcome =
+  | { kind: "pending" }
+  | { kind: "succeeded" }
+  | { kind: "failed"; error: string | null };
+
+interface CodexMcpSignIn {
+  loginId: string | null;
+  target: OAuthSignInTarget;
+  outcome: CodexMcpSignInOutcome;
+  settled: Promise<void>;
+  settle: (outcome: CodexMcpSignInOutcome) => void;
+}
+
+type OAuthSignInTarget = NonNullable<ReturnType<typeof readOAuthSignInTarget>>;
+
+const CODEX_MCP_CALLBACK_DELIVERY_TIMEOUT_MS = 10_000;
+const CODEX_MCP_SIGN_IN_COMPLETION_TIMEOUT_MS = 30_000;
+
+const codexMcpServerStatusListResultSchema = z
+  .object({
+    data: z.array(
+      z
+        .object({ name: z.string(), runtimeStatus: z.string().nullable() })
+        .passthrough(),
+    ),
+  })
+  .passthrough();
+
+const codexMcpServerOauthLoginResultSchema = z
+  .object({
+    authorizationUrl: z.string().min(1),
+    loginId: z.string().min(1).nullable().optional(),
+  })
+  .passthrough();
+
+const codexMcpOauthLoginCompletedSchema = z
+  .object({
+    name: z.string().min(1),
+    loginId: z.string().min(1).nullable().optional(),
+    success: z.boolean(),
+    error: z.string().optional(),
+  })
+  .passthrough();
+
+function createCodexMcpSignIn(args: {
+  loginId: string | null;
+  target: OAuthSignInTarget;
+}): CodexMcpSignIn {
+  let resolveSettled: () => void = () => {};
+  const signIn: CodexMcpSignIn = {
+    loginId: args.loginId,
+    target: args.target,
+    outcome: { kind: "pending" },
+    settled: new Promise((resolve) => {
+      resolveSettled = resolve;
+    }),
+    settle: (outcome) => {
+      if (signIn.outcome.kind !== "pending") return;
+      signIn.outcome = outcome;
+      resolveSettled();
+    },
+  };
+  return signIn;
+}
+
+function settleCodexMcpSignIn(
+  session: CodexBridgeSession,
+  params: unknown,
+): void {
+  const parsed = codexMcpOauthLoginCompletedSchema.safeParse(params);
+  if (!parsed.success) return;
+  const signIn = session.mcpSignIns.get(parsed.data.name);
+  if (
+    signIn === undefined ||
+    (signIn.loginId !== null &&
+      parsed.data.loginId != null &&
+      signIn.loginId !== parsed.data.loginId)
+  ) {
+    return;
+  }
+  signIn.settle(
+    parsed.data.success
+      ? { kind: "succeeded" }
+      : { kind: "failed", error: parsed.data.error ?? null },
+  );
+}
+
+function liveMcpSignInSession(threadId: string): {
+  session: CodexBridgeSession;
+  connection: CodexAppServerConnection;
+} | null {
+  const session = sessionsByBbThreadId.get(threadId);
+  const connection = session?.connection ?? null;
+  return session === undefined ||
+    session.closing ||
+    connection === null ||
+    connection.exited
+    ? null
+    : { session, connection };
+}
+
+async function isCodexMcpServerConnected(
+  live: { session: CodexBridgeSession; connection: CodexAppServerConnection },
+  server: string,
+): Promise<boolean> {
+  const status = await live.connection.request({
+    method: "mcpServerStatus/list",
+    params: {
+      serverName: server,
+      threadId: live.session.codexThreadId,
+      detail: "toolsAndAuthOnly",
+    },
+    resultSchema: codexMcpServerStatusListResultSchema,
+    timeoutMs: CHILD_REQUEST_TIMEOUT_MS,
+  });
+  return status.data.some(
+    (entry) => entry.name === server && entry.runtimeStatus === "connected",
+  );
+}
+
+function codexMcpSignInFailure(server: string, error: string | null): string {
+  return error === null
+    ? `${server} didn't accept the sign-in. Start again.`
+    : `${server} didn't accept the sign-in: ${error}`;
+}
+
+async function waitForCodexMcpSignIn(signIn: CodexMcpSignIn): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    signIn.settled,
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, CODEX_MCP_SIGN_IN_COMPLETION_TIMEOUT_MS);
+    }),
+  ]);
+  clearTimeout(timer);
+}
+
+async function handleMcpSignInStart(
+  id: string | number,
+  params: z.infer<typeof threadMcpSignInStartParamsSchema>,
+): Promise<void> {
+  const live = liveMcpSignInSession(params.threadId);
+  if (live === null) {
+    sendError(
+      id,
+      BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
+      "The agent session has ended. Send a message, then sign in again.",
+    );
+    return;
+  }
+  try {
+    if (await isCodexMcpServerConnected(live, params.server)) {
+      live.session.mcpSignIns.delete(params.server);
+      sendResult(id, { authorizationUrl: null });
+      return;
+    }
+    const login = await live.connection.request({
+      method: "mcpServer/oauth/login",
+      params: { name: params.server, threadId: live.session.codexThreadId },
+      resultSchema: codexMcpServerOauthLoginResultSchema,
+      timeoutMs: CHILD_REQUEST_TIMEOUT_MS,
+    });
+    const target = readOAuthSignInTarget(login.authorizationUrl);
+    if (
+      target === null ||
+      !/^https?:$/u.test(new URL(login.authorizationUrl).protocol)
+    ) {
+      sendError(
+        id,
+        BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
+        `Codex returned a sign-in page for ${params.server} that bb can't use.`,
+      );
+      return;
+    }
+    live.session.mcpSignIns
+      .get(params.server)
+      ?.settle({ kind: "failed", error: "A newer sign-in replaced this one." });
+    live.session.mcpSignIns.set(
+      params.server,
+      createCodexMcpSignIn({ loginId: login.loginId ?? null, target }),
+    );
+    sendResult(id, { authorizationUrl: login.authorizationUrl });
+  } catch (error) {
+    rejectWithCodexError(id, error);
+  }
+}
+
+async function handleMcpSignInComplete(
+  id: string | number,
+  params: z.infer<typeof threadMcpSignInCompleteParamsSchema>,
+): Promise<void> {
+  const live = liveMcpSignInSession(params.threadId);
+  if (live === null) {
+    sendError(
+      id,
+      BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
+      "The agent session has ended. Start the sign-in again.",
+    );
+    return;
+  }
+  const signIn = live.session.mcpSignIns.get(params.server);
+  if (signIn === undefined) {
+    if (params.callbackUrl !== undefined) {
+      sendError(
+        id,
+        BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
+        `Start the sign-in to ${params.server} again.`,
+      );
+      return;
+    }
+    try {
+      sendResult(id, {
+        signedIn: await isCodexMcpServerConnected(live, params.server),
+      });
+    } catch (error) {
+      rejectWithCodexError(id, error);
+    }
+    return;
+  }
+  if (params.callbackUrl !== undefined && signIn.outcome.kind === "pending") {
+    let callback: URL;
+    try {
+      callback = validateLoopbackOAuthCallbackUrl({
+        value: params.callbackUrl,
+        target: signIn.target,
+      });
+    } catch (error) {
+      sendError(
+        id,
+        BRIDGE_JSON_RPC_ERRORS.INVALID_PARAMS,
+        error instanceof OAuthCallbackUrlError
+          ? error.message
+          : "That address isn't from this sign-in.",
+      );
+      return;
+    }
+    await fetch(callback, {
+      redirect: "manual",
+      signal: AbortSignal.timeout(CODEX_MCP_CALLBACK_DELIVERY_TIMEOUT_MS),
+    }).catch(() => undefined);
+    await waitForCodexMcpSignIn(signIn);
+  }
+  const { outcome } = signIn;
+  if (outcome.kind === "pending") {
+    if (params.callbackUrl === undefined) {
+      sendResult(id, { signedIn: false });
+      return;
+    }
+    sendError(
+      id,
+      BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
+      `Codex didn't finish the sign-in to ${params.server}. Start again.`,
+    );
+    return;
+  }
+  if (live.session.mcpSignIns.get(params.server) === signIn) {
+    live.session.mcpSignIns.delete(params.server);
+  }
+  if (outcome.kind === "failed") {
+    sendError(
+      id,
+      BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
+      codexMcpSignInFailure(params.server, outcome.error),
+    );
+    return;
+  }
+  sendResult(id, { signedIn: true });
+}
+
 function rejectWithCodexError(id: string | number, error: unknown): void {
   const message = describeCodexLaunchError(error);
   const recovery = archivedSessionHint(message);
@@ -3017,6 +3306,12 @@ async function handleRequest(
       break;
     case "thread/backgroundTask/stop":
       await handleBackgroundTaskStop(request.id, request.params);
+      break;
+    case "thread/mcpSignIn/start":
+      await handleMcpSignInStart(request.id, request.params);
+      break;
+    case "thread/mcpSignIn/complete":
+      await handleMcpSignInComplete(request.id, request.params);
       break;
     case "skills/configure":
       await handleSkillsConfigure(request.id, request.params);

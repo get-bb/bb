@@ -46,6 +46,8 @@ import {
 import { HOST_ARTIFACT_MAX_BYTES } from "./protocol.js";
 import {
   commandListResultSchema as providerCommandListResultSchema,
+  MCP_SIGN_IN_CALLBACK_URL_MAX_LENGTH,
+  mcpServerNameSchema,
   providerHealthResultSchema,
   providerInstallationStatusSchema,
   providerUsageResultSchema,
@@ -399,6 +401,29 @@ const threadBackgroundTaskStopCommandSchema = hostDaemonThreadTargetSchema
   .extend({
     type: z.literal("thread.background_task.stop"),
     itemId: z.string().min(1),
+  })
+  .strict();
+
+const threadMcpSignInStartCommandSchema = hostDaemonThreadTargetSchema
+  .extend({
+    type: z.literal("thread.mcp_sign_in.start"),
+    server: mcpServerNameSchema,
+    options: runtimeThreadExecutionOptionsSchema,
+    bridgeLaunch: hostDaemonBridgeLaunchSchema,
+    resumeContext: turnResumeContextSchema,
+  })
+  .strict();
+
+const threadMcpSignInCompleteCommandSchema = hostDaemonThreadTargetSchema
+  .extend({
+    type: z.literal("thread.mcp_sign_in.complete"),
+    server: mcpServerNameSchema,
+    callbackUrl: z
+      .string()
+      .trim()
+      .min(1)
+      .max(MCP_SIGN_IN_CALLBACK_URL_MAX_LENGTH)
+      .optional(),
   })
   .strict();
 
@@ -1602,6 +1627,28 @@ export const hostDaemonCommandRegistry = {
     transport: "settled",
     retryable: false,
     flushEventsBeforeResult: true,
+    envLane: null,
+  }),
+  "thread.mcp_sign_in.start": defineHostDaemonCommandDescriptor({
+    type: "thread.mcp_sign_in.start",
+    schema: threadMcpSignInStartCommandSchema,
+    resultSchema: z
+      .object({
+        authorizationUrl: z.url({ protocol: /^https?$/ }).nullable(),
+      })
+      .strict(),
+    transport: "settled",
+    retryable: false,
+    flushEventsBeforeResult: false,
+    envLane: null,
+  }),
+  "thread.mcp_sign_in.complete": defineHostDaemonCommandDescriptor({
+    type: "thread.mcp_sign_in.complete",
+    schema: threadMcpSignInCompleteCommandSchema,
+    resultSchema: z.object({ signedIn: z.boolean() }).strict(),
+    transport: "settled",
+    retryable: false,
+    flushEventsBeforeResult: false,
     envLane: null,
   }),
   "thread.rename": defineHostDaemonCommandDescriptor({

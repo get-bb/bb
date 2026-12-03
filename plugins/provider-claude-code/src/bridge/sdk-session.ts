@@ -18,6 +18,7 @@ import {
   experimental_isProviderBridgeRecording,
   experimental_recordProviderChildIo,
 } from "@get-bb/plugin-sdk/provider-bridge";
+import { z } from "zod";
 import type { ClaudePermissionMode } from "../interactive-contract.js";
 import {
   isMissingClaudeCliMessage,
@@ -163,6 +164,32 @@ function buildSdkPermissionOptions(
   };
 }
 
+interface ClaudeMcpAuthControls {
+  mcpAuthenticate(serverName: string): Promise<unknown>;
+  mcpSubmitOAuthCallbackUrl(
+    serverName: string,
+    callbackUrl: string,
+  ): Promise<unknown>;
+}
+
+const claudeMcpAuthenticateReplySchema = z
+  .object({
+    authUrl: z.string().optional(),
+    requiresUserAction: z.boolean().optional(),
+  })
+  .passthrough();
+
+function hasMcpAuthControls(
+  query: Query,
+): query is Query & ClaudeMcpAuthControls {
+  return (
+    "mcpAuthenticate" in query &&
+    typeof query.mcpAuthenticate === "function" &&
+    "mcpSubmitOAuthCallbackUrl" in query &&
+    typeof query.mcpSubmitOAuthCallbackUrl === "function"
+  );
+}
+
 export class SdkSession {
   private query: Query | undefined;
   private sessionId: string | undefined;
@@ -211,6 +238,47 @@ export class SdkSession {
 
   async mcpServerStatus(): Promise<McpServerStatus[]> {
     return this.query ? this.query.mcpServerStatus() : [];
+  }
+
+  supportsMcpSignIn(): boolean {
+    return this.query !== undefined && hasMcpAuthControls(this.query);
+  }
+
+  async authenticateMcpServer(
+    serverName: string,
+  ): Promise<{ authUrl: string | null }> {
+    const query = this.requireMcpAuthControls();
+    const reply = claudeMcpAuthenticateReplySchema.parse(
+      (await query.mcpAuthenticate(serverName)) ?? {},
+    );
+    return {
+      authUrl:
+        reply.requiresUserAction === true && reply.authUrl !== undefined
+          ? reply.authUrl
+          : null,
+    };
+  }
+
+  async submitMcpOAuthCallbackUrl(
+    serverName: string,
+    callbackUrl: string,
+  ): Promise<void> {
+    const query = this.requireMcpAuthControls();
+    await query.mcpSubmitOAuthCallbackUrl(serverName, callbackUrl);
+  }
+
+  async reconnectMcpServer(serverName: string): Promise<void> {
+    if (!this.query) {
+      throw new Error("Claude SDK session is not running");
+    }
+    await this.query.reconnectMcpServer(serverName);
+  }
+
+  private requireMcpAuthControls(): Query & ClaudeMcpAuthControls {
+    if (!this.query || !hasMcpAuthControls(this.query)) {
+      throw new Error("This Claude Agent SDK cannot sign in to MCP servers");
+    }
+    return this.query;
   }
 
   async stopTask(taskId: string): Promise<void> {

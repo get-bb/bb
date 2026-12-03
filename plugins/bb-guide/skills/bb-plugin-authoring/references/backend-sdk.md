@@ -33,7 +33,8 @@ signatures (see "Looking up the exact API" in distribution.md).
   `reorder` `setGroupBoundary` `experimental_holdForEdit`
   `experimental_releaseEditHold`; `update` takes any of `input`, `sendAt`,
   `model`, `reasoningLevel`, `permissionMode`, `serviceTier`),
-  `tabs` (`get` `update`), `experimental_backgroundTasks` (`list` `stop`)
+  `tabs` (`get` `update`), `experimental_backgroundTasks` (`list` `stop`),
+  `experimental_mcpSignIn` (`start` `complete`)
 - `threadSections`: `list` `create` `update` `delete`
 - `projects`: `list` `get` `create` `update` `delete` `reorder` `paths`
   `files` `fileContent` `branches` `commands` `defaultExecutionOptions`
@@ -280,6 +281,11 @@ long turns.
 thread's running background commands and agents, each with its timeline
 `itemId` and `stoppable`; `stop({ threadId, itemId })` stops one stoppable
 task and leaves the thread and its other tasks running.
+`threads.experimental_mcpSignIn.start({ threadId, server })` starts OAuth
+sign-in for an MCP server the thread's agent reported as needing it and
+returns `{ authorizationUrl }` (`null` when already signed in);
+`complete({ threadId, server, callbackUrl? })` finishes it with the address
+the browser ended on, or without `callbackUrl` reports `{ signedIn }`.
 For raw history, `threads.events.list` defaults to ascending order and supports
 exclusive `afterSeq` / `beforeSeq` cursors, `order: "asc" | "desc"`, and a
 non-empty typed `types` array. Combine `order: "desc"` with `beforeSeq` to page

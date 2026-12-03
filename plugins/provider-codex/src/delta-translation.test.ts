@@ -1778,7 +1778,7 @@ describe("codex error and warning translation", () => {
         category: "general",
         summary: 'MCP server "linear" needs you to sign in again',
         details:
-          "Run codex mcp login linear on the machine running this thread, then send a message.",
+          "If Sign in doesn't work, run codex mcp login linear on the machine running this thread, then send a message.",
         mcpSignIn: { server: "linear" },
       }),
     );

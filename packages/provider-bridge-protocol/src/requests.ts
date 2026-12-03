@@ -26,6 +26,8 @@ export const BRIDGE_REQUEST_METHODS = {
   threadUnarchive: "thread/unarchive",
   threadGoalClear: "thread/goal/clear",
   threadBackgroundTaskStop: "thread/backgroundTask/stop",
+  threadMcpSignInStart: "thread/mcpSignIn/start",
+  threadMcpSignInComplete: "thread/mcpSignIn/complete",
   turnStart: "turn/start",
   turnSteer: "turn/steer",
   skillsConfigure: "skills/configure",
@@ -107,6 +109,44 @@ export const threadBackgroundTaskStopParamsSchema = z
     threadId: z.string().min(1),
     providerThreadId: z.string().min(1),
     familyId: z.string().min(1),
+  })
+  .passthrough();
+
+export const mcpServerNameSchema = z.string().trim().min(1).max(256);
+
+export const MCP_SIGN_IN_CALLBACK_URL_MAX_LENGTH = 16_384;
+
+export const threadMcpSignInStartParamsSchema = z
+  .object({
+    threadId: z.string().min(1),
+    providerThreadId: z.string().min(1),
+    server: mcpServerNameSchema,
+  })
+  .passthrough();
+
+export const threadMcpSignInStartResultSchema = z
+  .object({
+    authorizationUrl: z.url({ protocol: /^https?$/ }).nullable(),
+  })
+  .passthrough();
+
+export const threadMcpSignInCompleteParamsSchema = z
+  .object({
+    threadId: z.string().min(1),
+    providerThreadId: z.string().min(1),
+    server: mcpServerNameSchema,
+    callbackUrl: z
+      .string()
+      .trim()
+      .min(1)
+      .max(MCP_SIGN_IN_CALLBACK_URL_MAX_LENGTH)
+      .optional(),
+  })
+  .passthrough();
+
+export const threadMcpSignInCompleteResultSchema = z
+  .object({
+    signedIn: z.boolean(),
   })
   .passthrough();
 

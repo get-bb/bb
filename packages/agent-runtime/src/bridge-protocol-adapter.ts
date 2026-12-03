@@ -460,6 +460,29 @@ export function createBridgeProtocolAdapter(
               familyId: command.familyId,
             },
           };
+        case "thread/mcpSignIn/start":
+          return gate("mcpSignIn", {
+            kind: "request",
+            method: BRIDGE_REQUEST_METHODS.threadMcpSignInStart,
+            params: {
+              threadId: command.threadId,
+              providerThreadId: command.providerThreadId,
+              server: command.server,
+            },
+          });
+        case "thread/mcpSignIn/complete":
+          return gate("mcpSignIn", {
+            kind: "request",
+            method: BRIDGE_REQUEST_METHODS.threadMcpSignInComplete,
+            params: {
+              threadId: command.threadId,
+              providerThreadId: command.providerThreadId,
+              server: command.server,
+              ...(command.callbackUrl === null
+                ? {}
+                : { callbackUrl: command.callbackUrl }),
+            },
+          });
         case "thread/goal/clear":
           return gate("threadGoalClear", {
             kind: "request",

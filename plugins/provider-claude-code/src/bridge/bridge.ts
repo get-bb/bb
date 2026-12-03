@@ -39,6 +39,9 @@ import {
   experimental_unansweredInteractionErrorMessage,
   experimental_unansweredInteractionWarning,
   PLUGIN_INTERACTION_MAX_TITLE_LENGTH,
+  experimental_OAuthCallbackUrlError as OAuthCallbackUrlError,
+  experimental_readOAuthSignInTarget as readOAuthSignInTarget,
+  experimental_validateLoopbackOAuthCallbackUrl as validateLoopbackOAuthCallbackUrl,
 } from "@get-bb/plugin-sdk/provider-bridge";
 import { randomUUID } from "node:crypto";
 import { join as joinPath, resolve as resolvePath } from "node:path";
@@ -97,6 +100,8 @@ import {
   decodeClaudeCodeJsonRpcRequest,
   type ClaudeCodeJsonRpcRequest,
   type ThreadBackgroundTaskStopParams,
+  type ThreadMcpSignInCompleteParams,
+  type ThreadMcpSignInStartParams,
   type ThreadForkParams,
   type ThreadResumeParams,
   type ThreadStartParams,
@@ -289,6 +294,7 @@ interface ThreadSession {
   streamEnded: boolean;
   translator: ClaudeDeltaTranslator;
   checkMcpServerStatusAfterTurn: boolean;
+  pendingMcpSignIns: Map<string, ClaudeMcpSignInTarget>;
   pendingInteractiveRequests: Map<string | number, PendingInteractiveRequest>;
   permissionEscalationByAgentId: Map<string, PermissionEscalation | null>;
   permissionEscalationByPromptId: Map<string, PermissionEscalation | null>;
@@ -1261,6 +1267,7 @@ function createThreadSession(attachment: ThreadAttachment): ThreadSession {
     streamEnded: false,
     translator,
     checkMcpServerStatusAfterTurn: false,
+    pendingMcpSignIns: new Map(),
     pendingInteractiveRequests: new Map(),
     permissionEscalationByAgentId: new Map(),
     permissionEscalationByPromptId: new Map(),
@@ -1674,6 +1681,16 @@ function refreshProviderCommands(threadSession: ThreadSession): void {
   );
 }
 
+const CLAUDE_MCP_MANUAL_SIGN_IN_DETAILS =
+  "If Sign in doesn't work, run /mcp in Claude Code on the machine running this thread and sign in, then send a message.";
+
+const CLAUDE_MCP_SIGN_IN_UNSUPPORTED =
+  "This Claude Code version can't sign in from bb. Run /mcp in Claude Code on the machine running this thread and sign in, then send a message.";
+
+type ClaudeMcpSignInTarget = NonNullable<
+  ReturnType<typeof readOAuthSignInTarget>
+>;
+
 interface ClaudeMcpServerState {
   name: string;
   status: string;
@@ -1706,8 +1723,7 @@ function announceClaudeMcpSignIns(
         kind: "provider.warning",
         category: "general",
         summary: `MCP server "${server.name}" needs you to sign in again`,
-        details:
-          "Run /mcp in Claude Code on the machine running this thread and sign in, then send a message.",
+        details: CLAUDE_MCP_MANUAL_SIGN_IN_DETAILS,
         mcpSignIn: { server: server.name },
       });
     }
@@ -2625,6 +2641,7 @@ async function handleRequest(request: ClaudeCodeJsonRpcRequest): Promise<void> {
           threadArchive: false,
           threadRename: false,
           threadGoalClear: false,
+          mcpSignIn: true,
           fork: "checkpoint",
           approvalEnforcedBy: "provider",
           grammarVersions: [THREAD_DELTA_GRAMMAR_V3, THREAD_DELTA_GRAMMAR_V3],
@@ -2754,6 +2771,12 @@ async function handleRequest(request: ClaudeCodeJsonRpcRequest): Promise<void> {
       break;
     case "thread/backgroundTask/stop":
       await handleBackgroundTaskStop(request.id, request.params);
+      break;
+    case "thread/mcpSignIn/start":
+      await handleMcpSignInStart(request.id, request.params);
+      break;
+    case "thread/mcpSignIn/complete":
+      await handleMcpSignInComplete(request.id, request.params);
       break;
     case "skills/configure":
       configuredSkillRoots = request.params.roots;
@@ -3156,6 +3179,176 @@ async function handleBackgroundTaskStop(
   }
   await threadSession.session.stopTask(params.familyId);
   sendResult(id, {});
+}
+
+function liveMcpSignInSession(threadId: string): ThreadSession | null {
+  const threadSession = threadAttachments.get(threadId)?.residentSession;
+  return threadSession == null ||
+    threadSession.closing ||
+    threadSession.streamEnded
+    ? null
+    : threadSession;
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function isUnsupportedControlRequestError(error: unknown): boolean {
+  return /mcp_authenticate|mcp_oauth_callback_url/u.test(errorText(error));
+}
+
+async function isMcpServerConnected(
+  threadSession: ThreadSession,
+  server: string,
+): Promise<boolean> {
+  const statuses = await threadSession.session.mcpServerStatus();
+  return statuses.some(
+    (status) => status.name === server && status.status === "connected",
+  );
+}
+
+function finishMcpSignIn(threadSession: ThreadSession, server: string): void {
+  threadSession.pendingMcpSignIns.delete(server);
+  threadSession.attachment.mcpServersNeedingSignIn.delete(server);
+}
+
+async function handleMcpSignInStart(
+  id: string | number,
+  params: ThreadMcpSignInStartParams,
+): Promise<void> {
+  const threadSession = liveMcpSignInSession(params.threadId);
+  if (threadSession === null) {
+    sendError(
+      id,
+      BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
+      "The agent session has ended. Send a message, then sign in again.",
+    );
+    return;
+  }
+  if (!threadSession.session.supportsMcpSignIn()) {
+    sendError(
+      id,
+      BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
+      CLAUDE_MCP_SIGN_IN_UNSUPPORTED,
+    );
+    return;
+  }
+  try {
+    if (await isMcpServerConnected(threadSession, params.server)) {
+      finishMcpSignIn(threadSession, params.server);
+      sendResult(id, { authorizationUrl: null });
+      return;
+    }
+    const { authUrl } = await threadSession.session.authenticateMcpServer(
+      params.server,
+    );
+    if (authUrl === null) {
+      finishMcpSignIn(threadSession, params.server);
+      sendResult(id, { authorizationUrl: null });
+      return;
+    }
+    const target = readOAuthSignInTarget(authUrl);
+    if (target === null || !/^https?:$/u.test(new URL(authUrl).protocol)) {
+      sendError(
+        id,
+        BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
+        `Claude returned a sign-in page for ${params.server} that bb can't use.`,
+      );
+      return;
+    }
+    threadSession.pendingMcpSignIns.set(params.server, target);
+    sendResult(id, { authorizationUrl: authUrl });
+  } catch (error) {
+    sendError(
+      id,
+      BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
+      isUnsupportedControlRequestError(error)
+        ? CLAUDE_MCP_SIGN_IN_UNSUPPORTED
+        : `Claude couldn't start the sign-in to ${params.server}: ${errorText(error)}`,
+    );
+  }
+}
+
+async function handleMcpSignInComplete(
+  id: string | number,
+  params: ThreadMcpSignInCompleteParams,
+): Promise<void> {
+  const threadSession = liveMcpSignInSession(params.threadId);
+  if (threadSession === null) {
+    sendError(
+      id,
+      BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
+      "The agent session has ended. Start the sign-in again.",
+    );
+    return;
+  }
+  if (params.callbackUrl === undefined) {
+    try {
+      const signedIn = await isMcpServerConnected(threadSession, params.server);
+      if (signedIn) {
+        finishMcpSignIn(threadSession, params.server);
+      }
+      sendResult(id, { signedIn });
+    } catch (error) {
+      sendError(
+        id,
+        BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
+        `Claude couldn't check the sign-in to ${params.server}: ${errorText(error)}`,
+      );
+    }
+    return;
+  }
+  const target = threadSession.pendingMcpSignIns.get(params.server);
+  if (target === undefined) {
+    sendError(
+      id,
+      BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
+      `Start the sign-in to ${params.server} again.`,
+    );
+    return;
+  }
+  let callback: URL;
+  try {
+    callback = validateLoopbackOAuthCallbackUrl({
+      value: params.callbackUrl,
+      target,
+    });
+  } catch (error) {
+    sendError(
+      id,
+      BRIDGE_JSON_RPC_ERRORS.INVALID_PARAMS,
+      error instanceof OAuthCallbackUrlError
+        ? error.message
+        : "That address isn't from this sign-in.",
+    );
+    return;
+  }
+  try {
+    await threadSession.session.submitMcpOAuthCallbackUrl(
+      params.server,
+      callback.toString(),
+    );
+  } catch (error) {
+    sendError(
+      id,
+      BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
+      `${params.server} didn't accept the sign-in: ${errorText(error)}`,
+    );
+    return;
+  }
+  finishMcpSignIn(threadSession, params.server);
+  try {
+    await threadSession.session.reconnectMcpServer(params.server);
+  } catch (error) {
+    sendError(
+      id,
+      BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
+      `Signed in, but ${params.server} didn't reconnect: ${errorText(error)}. Send a message to try again.`,
+    );
+    return;
+  }
+  sendResult(id, { signedIn: true });
 }
 
 function localAttachmentMarker(args: {

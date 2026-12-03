@@ -515,6 +515,10 @@ const SETTLED_RESPONSE_RESULT_FIXTURES: SettledResponseResultFixtures = {
   "thread.goal.clear": { cleared: true },
   "thread.plan.cancel": { cancelled: true },
   "thread.background_task.stop": { stopped: true },
+  "thread.mcp_sign_in.start": {
+    authorizationUrl: "https://auth.example/authorize?state=s",
+  },
+  "thread.mcp_sign_in.complete": { signedIn: true },
   "thread.rename": {},
   "thread.archive": {},
   "thread.unarchive": {},
@@ -662,6 +666,8 @@ const INTENTIONAL_OPTIONAL_HOST_DAEMON_FIELDS: Record<string, string> = {
     "a described submission carries a payload only when the plugin has something for its own timeline renderer; absence means the row renders from title and detail alone.",
   "hostDaemonCommandSchema.resolution.description.title":
     "a described submission overrides the row title only when the plugin returned one; absence means the presentation's completed label stands.",
+  "hostDaemonCommandSchema.callbackUrl":
+    "thread.mcp_sign_in.complete carries a callback URL only when the user pasted the address their browser reached; absence asks whether a sign-in finished on the thread's machine.",
   "hostDaemonCommandSchema.dynamicTools.presentation":
     "a dynamic tool declares a row presentation only when its plugin wrote one; absence means bb renders the call with the standard tool name and the plugin's branding glyph.",
   "hostDaemonCommandSchema.dynamicTools.presentation.badge":
@@ -1117,7 +1123,7 @@ describe("host-daemon command schemas", () => {
   });
 
   it("uses the current host-daemon protocol version", () => {
-    expect(HOST_DAEMON_PROTOCOL_VERSION).toBe(291);
+    expect(HOST_DAEMON_PROTOCOL_VERSION).toBe(292);
     expect(HOST_ARTIFACT_MAX_BYTES).toBe(256 * 1024 * 1024);
   });
 
@@ -1168,7 +1174,8 @@ describe("host-daemon command schemas", () => {
     expect(contract.isCompatibleHostDaemonProtocolVersion(288)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(289)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(290)).toBe(false);
-    expect(contract.isCompatibleHostDaemonProtocolVersion(291)).toBe(true);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(291)).toBe(false);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(292)).toBe(true);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(247)).toBe(false);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(248)).toBe(true);
   });

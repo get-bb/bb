@@ -251,6 +251,7 @@ semantics in [provider-bridge-protocol.md](provider-bridge-protocol.md),
   threadArchive: boolean,
   threadRename: boolean,
   threadGoalClear: boolean,
+  mcpSignIn: boolean, // handles thread/mcpSignIn/{start,complete}
   fork: "none" | "tip" | "checkpoint",
   approvalEnforcedBy: "runtime" | "provider",
   steerMode: "inject" | "queue", // declared and recorded; nothing acts on it yet
@@ -261,7 +262,8 @@ semantics in [provider-bridge-protocol.md](provider-bridge-protocol.md),
 **Runtime → bridge**: `initialize`, `model/list`,
 `thread/{start,resume,fork,stop,discard,archive,unarchive,name/set,goal/clear}`,
 `thread/backgroundTask/stop` (only for a pending `backgroundTask` item the
-bridge marked `stoppable: true`),
+bridge marked `stoppable: true`), `thread/mcpSignIn/{start,complete}` (only
+when the handshake declares `mcpSignIn`),
 `turn/{start,steer}`, `skills/configure {roots}` (only when the handshake
 declares `skills.configure`),
 `provider/{health,usage,installation/status,installation/run}`.

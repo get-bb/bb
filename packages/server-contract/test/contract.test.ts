@@ -277,10 +277,12 @@ const OPTIONAL_SERVER_FIELD_GROUPS: readonly OptionalServerFieldGroup[] = [
   },
   {
     reason:
-      "A generic operation row carries a reasoning id only when the provider tied the operation to a reasoning block; absence means there is no reasoning to link to.",
+      "A generic operation row carries a reasoning id only when the provider tied the operation to a reasoning block, and an MCP sign-in target only when it is the notice that an MCP server needs the user to sign in; absence means there is no reasoning to link to or Sign in action to offer.",
     fields: [
       "threadTimelineResponseSchema.rows.reasoningId",
       "threadTimelineResponseSchema.timelinePage.olderRowUpdates.reasoningId",
+      "threadTimelineResponseSchema.rows.mcpSignIn",
+      "threadTimelineResponseSchema.timelinePage.olderRowUpdates.mcpSignIn",
     ],
   },
   {

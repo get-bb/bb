@@ -1,6 +1,10 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import type { AgentRuntime } from "@bb/agent-runtime";
+import {
+  McpSignInUnsupportedError,
+  type AgentRuntime,
+} from "@bb/agent-runtime";
+import { JsonRpcResponseError } from "@bb/provider-bridge-protocol/bridge-kit";
 import type {
   HostDaemonInjectedSkillSource,
   ProviderCliInstallEvent,
@@ -153,6 +157,8 @@ function createRuntime(): FakeDispatchRuntime {
     }),
     clearThreadGoal: vi.fn(async () => ({ cleared: true })),
     stopBackgroundTask: vi.fn(async () => ({ stopped: true })),
+    startMcpSignIn: vi.fn(async () => ({ authorizationUrl: null })),
+    completeMcpSignIn: vi.fn(async () => ({ signedIn: true })),
     renameThread: vi.fn(async () => undefined),
     archiveThread: vi.fn(async () => undefined),
     unarchiveThread: vi.fn(async () => undefined),
@@ -844,6 +850,151 @@ describe("dispatchCommand", () => {
       threadId: "thread-1",
     });
     expect(flush).toHaveBeenCalledOnce();
+  });
+
+  describe("MCP sign-in", () => {
+    function signInStartCommand(): CommandOf<"thread.mcp_sign_in.start"> {
+      return {
+        bridgeLaunch: DISPATCH_TEST_BRIDGE_LAUNCH,
+        type: "thread.mcp_sign_in.start",
+        environmentId: "env-1",
+        threadId: "thread-1",
+        server: "exa",
+        options: {
+          model: "claude-opus",
+          serviceTier: "default",
+          reasoningLevel: "medium",
+          providerOptions: {},
+          permissionMode: "full",
+          permissionScope: "full",
+          approvalReviewer: null,
+          permissionEscalation: null,
+        },
+        resumeContext: {
+          bridgeLaunch: DISPATCH_TEST_BRIDGE_LAUNCH,
+          workspaceContext: { workspacePath: WORKSPACE_PATH },
+          projectId: "proj-1",
+          providerId: "claude-code",
+          providerThreadId: "provider-thread-1",
+          providerThreadPrompted: true,
+          instructions: "Be concise.",
+          additionalWorkspaceFolders: [],
+          dynamicTools: [],
+          contributedEnv: [],
+          injectedSkillSources: [],
+          instructionMode: "append",
+        },
+      };
+    }
+
+    function signInDispatchOptions(manager: RuntimeManager) {
+      return {
+        dataDir: "/tmp/bb-data",
+        logger: silentLogger,
+        eventSink: { emit: vi.fn(), flush: vi.fn(async () => undefined) },
+        fetchProjectAttachment: async () => {
+          throw new Error("Unexpected project attachment fetch");
+        },
+        fetchPluginHostArtifact: fetchDispatchTestArtifact,
+        ...unexpectedProviderMaintenance,
+        runtimeManager: manager,
+        threadStorageRootPath: "/tmp/bb-thread-storage",
+      };
+    }
+
+    function managerFor(runtime: FakeDispatchRuntime): RuntimeManager {
+      return new RuntimeManager({
+        createRuntime: () => runtime,
+        provisionWorkspace: async () => createWorkspace(),
+      });
+    }
+
+    it("resumes a reaped runtime, then starts the sign-in on it", async () => {
+      const runtime = createRuntime();
+      vi.mocked(runtime.startMcpSignIn).mockResolvedValueOnce({
+        authorizationUrl: "https://auth.example/authorize?state=s",
+      });
+      const manager = managerFor(runtime);
+
+      const result = await dispatchCommand(
+        signInStartCommand(),
+        signInDispatchOptions(manager),
+      );
+
+      expect(result).toEqual({
+        authorizationUrl: "https://auth.example/authorize?state=s",
+      });
+      expect(runtime.resumeThread).toHaveBeenCalledWith(
+        expect.objectContaining({ threadId: "thread-1" }),
+      );
+      expect(runtime.startMcpSignIn).toHaveBeenCalledWith({
+        threadId: "thread-1",
+        server: "exa",
+      });
+    });
+
+    it("passes the bridge's refusal through as the message the user sees", async () => {
+      const runtime = createRuntime();
+      const manager = managerFor(runtime);
+      await dispatchCommand(
+        signInStartCommand(),
+        signInDispatchOptions(manager),
+      );
+      vi.mocked(runtime.completeMcpSignIn).mockRejectedValueOnce(
+        new JsonRpcResponseError(
+          -32602,
+          "That address isn't from this sign-in.",
+        ),
+      );
+
+      await expect(
+        dispatchCommand(
+          {
+            type: "thread.mcp_sign_in.complete",
+            environmentId: "env-1",
+            threadId: "thread-1",
+            server: "exa",
+            callbackUrl: "http://localhost:1/callback?code=a&state=b",
+          },
+          signInDispatchOptions(manager),
+        ),
+      ).rejects.toMatchObject({
+        code: "mcp_sign_in_failed",
+        message: "That address isn't from this sign-in.",
+      });
+    });
+
+    it("says the agent can't sign in when its bridge lacks the capability", async () => {
+      const runtime = createRuntime();
+      vi.mocked(runtime.startMcpSignIn).mockRejectedValueOnce(
+        new McpSignInUnsupportedError(),
+      );
+
+      await expect(
+        dispatchCommand(
+          signInStartCommand(),
+          signInDispatchOptions(managerFor(runtime)),
+        ),
+      ).rejects.toMatchObject({ code: "mcp_sign_in_unsupported" });
+    });
+
+    it("refuses to finish a sign-in whose session is gone instead of resuming", async () => {
+      const runtime = createRuntime();
+
+      await expect(
+        dispatchCommand(
+          {
+            type: "thread.mcp_sign_in.complete",
+            environmentId: "env-1",
+            threadId: "thread-1",
+            server: "exa",
+          },
+          signInDispatchOptions(managerFor(runtime)),
+        ),
+      ).rejects.toMatchObject({ code: "mcp_sign_in_session_ended" });
+      expect(runtime.resumeThread).not.toHaveBeenCalled();
+      expect(runtime.completeMcpSignIn).not.toHaveBeenCalled();
+    });
   });
 
   it("releases a moved thread from its old environment before resuming it", async () => {
