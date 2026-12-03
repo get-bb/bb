@@ -1,4 +1,8 @@
-import { getAppSettings, getQueuedThreadStartMessage, getThread } from "@bb/db";
+import {
+  getAppSettings,
+  getQueuedThreadStartMessage,
+  getThread,
+} from "@bb/db";
 import {
   DEFAULT_SERVICE_TIER,
   isStandardReasoningLevel,
@@ -70,7 +74,10 @@ interface ResolveThreadPermissionModeArgs {
   hostId: string | null;
   lastExecution: RecordedThreadExecutionOptions | null;
   requested?: PermissionMode;
-  thread: Thread;
+  thread: Pick<
+    NonNullable<ReturnType<typeof getThread>>,
+    "id" | "providerId" | "permissionModeOverride"
+  >;
 }
 
 interface ExistingThreadExecutionPlan {
@@ -113,6 +120,7 @@ function resolveThreadPermissionMode(
     hostId: args.hostId,
     permissionMode:
       args.requested ??
+      args.thread.permissionModeOverride ??
       (args.lastExecution !== null
         ? normalizeRecordedPermissionMode(args.lastExecution.permissionMode)
         : args.defaults.permissionMode),
@@ -205,6 +213,24 @@ function resolveRequestInputSource(
   return sources[field];
 }
 
+export function resolveQueuedExecutionInputSources(
+  request: ExistingThreadExecutionInputRequest,
+): ExistingThreadExecutionInputRequestSources {
+  if (request.executionInputSources !== undefined) {
+    return request.executionInputSources;
+  }
+  return {
+    ...(request.model !== undefined ? { model: "explicit" } : {}),
+    ...(request.permissionMode !== undefined
+      ? { permissionMode: "explicit" }
+      : {}),
+    ...(request.reasoningLevel !== undefined
+      ? { reasoningLevel: "explicit" }
+      : {}),
+    ...(request.serviceTier !== undefined ? { serviceTier: "explicit" } : {}),
+  };
+}
+
 export function buildExistingThreadExecutionInput(
   request: ExistingThreadExecutionInputRequest,
 ): ExistingThreadExecutionInput {
@@ -233,7 +259,7 @@ export function buildExistingThreadExecutionInput(
   };
 }
 
-function validateProviderPermissionMode(
+export function validateProviderPermissionMode(
   registry: ProviderRegistryService,
   providerId: string,
   permissionMode: PermissionMode,

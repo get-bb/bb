@@ -61,6 +61,7 @@ Ownership:
     --section <id>                         Move into a section
     --clear-section                        Remove section assignment
     --model <model>                        Set the sticky model for the next and later turns
+    --permission-mode <mode>               Set the sticky permission mode: accept-edits, auto, or full
     --reasoning-level <level>              Set the sticky reasoning level (provider-dependent)
     --visibility <visibility>              Set visible or hidden
     --parent-notifications <value>         Set auto, stuck, or off (applies to later outcomes)

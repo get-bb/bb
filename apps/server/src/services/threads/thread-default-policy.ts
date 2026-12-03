@@ -245,19 +245,15 @@ export function resolveThreadExecutionDefaults(
     args.parent?.providerId === args.providerId ? args.parent.execution : null;
   return {
     model: parent?.model ?? project?.model ?? null,
-    permissionMode:
-      args.parent !== null
-        ? resolveSupportedPermissionMode(registry, {
-            providerId: args.providerId,
-            preferredPermissionMode: normalizeRecordedPermissionMode(
+    permissionMode: resolveSupportedPermissionMode(registry, {
+      providerId: args.providerId,
+      preferredPermissionMode:
+        args.parent !== null
+          ? normalizeRecordedPermissionMode(
               args.parent.execution.permissionMode,
-            ),
-          })
-        : (project?.permissionMode ??
-          resolveSupportedPermissionMode(registry, {
-            providerId: args.providerId,
-            preferredPermissionMode: DEFAULT_PERMISSION_MODE,
-          })),
+            )
+          : (args.projectDefaults?.permissionMode ?? DEFAULT_PERMISSION_MODE),
+    }),
     reasoningLevel:
       parent?.reasoningLevel ??
       project?.reasoningLevel ??

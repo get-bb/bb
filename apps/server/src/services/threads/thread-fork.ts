@@ -1,4 +1,8 @@
-import { getEnvironment, getThread } from "@bb/db";
+import {
+  getEnvironment,
+  getThread,
+  getThreadExecutionOverride,
+} from "@bb/db";
 import type { EnvironmentRow } from "@bb/db";
 import type { PromptInput, Thread } from "@bb/domain";
 import type { ForkThreadRequest } from "@bb/server-contract";
@@ -100,6 +104,8 @@ export async function createThreadForkFromRequest(
       originKind: "fork",
       permissionMode:
         request.permissionMode ??
+        getThreadExecutionOverride(deps.db, sourceThread.id)
+          ?.permissionModeOverride ??
         sourceExecution?.permissionMode ??
         resolveExistingThreadPermissionMode(deps, sourceThread.id),
       ...(sourceExecution?.model ? { model: sourceExecution.model } : {}),

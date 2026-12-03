@@ -10,12 +10,14 @@ import {
   deleteClaimedQueuedThreadMessageBatchInTransaction,
   getEnvironment,
   getAppSettings,
+  getThreadExecutionOverride,
   hasLiveQueuedRetry,
   isAppUpdateSendHoldSet,
   type EnvironmentRow,
   getThread,
   isThreadQueueAutoSendPaused,
   listRunningThreads,
+  setThreadExecutionOverride,
   type ClaimedQueuedThreadMessageRow,
   type RunningThreadRow,
   FORK_HISTORY_COPY_MARK,
@@ -106,6 +108,7 @@ import {
 } from "./dispatch-author.js";
 import type { TurnRequestRetryMarker } from "./thread-events.js";
 import { restoreInterruptedThreadStartupRequest } from "./thread-provisioning.js";
+import { resolveQueuedExecutionInputSources } from "./thread-execution-plan.js";
 import { markTurnTraceSpan } from "../system/turn-trace.js";
 
 export const pendingThreadStartContextSchema = z.object({
@@ -456,7 +459,8 @@ async function runDispatchAttempt(
     args.executionDefaults ?? { threadId: thread.id },
   );
   const executionInputSources =
-    claimed?.[0]?.executionInputSources ?? payload.executionInputSources ?? {};
+    claimed?.[0]?.executionInputSources ??
+    resolveQueuedExecutionInputSources(payload);
   const { compactFirst: _compactFirst, ...messagePayload } = payload;
   const resolvedPayload = resolveExecutionIntoPayload(
     messagePayload,
@@ -805,6 +809,18 @@ async function runDispatchAttempt(
   }
   if (claimed !== null) {
     settleQueueRowDispatched({ rows: claimed });
+  }
+  if (
+    author.initiator === "user" &&
+    args.originPluginId === null &&
+    executionInputSources.permissionMode === "explicit" &&
+    getThreadExecutionOverride(deps.db, thread.id)?.permissionModeOverride !==
+      execution.permissionMode
+  ) {
+    setThreadExecutionOverride(deps.db, {
+      threadId: thread.id,
+      permissionModeOverride: execution.permissionMode,
+    });
   }
   return { kind: "dispatched", messageSequence };
 }

@@ -200,6 +200,7 @@ export function rewindQueuedMessageRecheckAtMigration(db: DbConnection): void {
   db.$client
     .prepare("DELETE FROM __drizzle_migrations WHERE created_at >= ?")
     .run(QUEUED_MESSAGE_RECHECK_AT_MIGRATION_TIMESTAMP);
+  rewindThreadPermissionModeOverrideColumn(db);
   rewindThreadFailureKindColumn(db);
   rewindThreadPurgeStartedColumn(db);
   dropQueuedMessageSourcesAndCompactFirstColumns(db);
@@ -269,6 +270,19 @@ export function rewindThreadFailureKindColumn(db: DbConnection): void {
     .all();
   if (columns.some((existing) => existing.name === "failure_kind")) {
     db.$client.exec("ALTER TABLE threads DROP COLUMN failure_kind");
+  }
+}
+
+export function rewindThreadPermissionModeOverrideColumn(
+  db: DbConnection,
+): void {
+  const columns = db.$client
+    .prepare<[], { name: string }>("PRAGMA table_info(threads)")
+    .all();
+  if (
+    columns.some((existing) => existing.name === "permission_mode_override")
+  ) {
+    db.$client.exec("ALTER TABLE threads DROP COLUMN permission_mode_override");
   }
 }
 
