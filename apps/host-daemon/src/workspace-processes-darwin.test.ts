@@ -1,6 +1,6 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { constants } from "node:fs";
-import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
@@ -45,7 +45,7 @@ async function start(
   return child.pid!;
 }
 
-function fakeTools(outputs: Record<string, string[]>): void {
+function fakeTools(outputs: Record<string, (string | Error)[]>): void {
   vi.mocked(execFile).mockImplementation(((
     command: string,
     _args: string[],
@@ -55,6 +55,7 @@ function fakeTools(outputs: Record<string, string[]>): void {
     const output = outputs[command]?.shift();
     if (output === undefined)
       callback(Object.assign(new Error("missing"), { code: "ENOENT" }), "");
+    else if (output instanceof Error) callback(output, "");
     else callback(null, output);
   }) as never);
 }
@@ -84,6 +85,46 @@ it.skipIf(process.platform !== "darwin")(
     expect(inspection.supported).toBe(true);
     expect(inspection.pids).toEqual([inside, mapped].sort((a, b) => a - b));
     expect(inspection.unreadablePids).not.toContain(outside);
+  },
+);
+
+it.skipIf(process.getuid === undefined).each([
+  { state: "?E", recheck: "?E", missing: false, cwd: false, unreadable: false },
+  { state: "S", recheck: "?E", missing: true, cwd: false, unreadable: false },
+  { state: "?", recheck: "?", missing: true, cwd: false, unreadable: true },
+  { state: "S", recheck: "S", missing: false, cwd: false, unreadable: true },
+  { state: "?E", recheck: "?E", missing: false, cwd: true, unreadable: false },
+])(
+  "inspects Darwin state $state to $recheck (missing=$missing, cwd=$cwd)",
+  async ({ state, recheck, missing, cwd, unreadable }) => {
+    const uid = process.getuid!();
+    const root = await realpath(await temporaryDirectory());
+    const workspace = missing ? path.join(root, "removed") : root;
+    const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+    fakeTools({
+      "/bin/ps": [state, recheck].map(
+        (stat) => `121 ${uid} ${uid} ${uid} ${stat}\n`,
+      ),
+      "/usr/sbin/lsof": [
+        cwd
+          ? `p121\nfcwd\nn${workspace}\n`
+          : Object.assign(new Error("no matches"), {
+              code: 1,
+              killed: false,
+              signal: null,
+            }),
+      ],
+    });
+    Object.defineProperty(process, "platform", { value: "darwin" });
+    try {
+      expect(await inspectWorkspaceProcesses(workspace)).toEqual({
+        supported: true,
+        pids: cwd ? [121] : [],
+        unreadablePids: unreadable ? [121] : [],
+      });
+    } finally {
+      Object.defineProperty(process, "platform", platform);
+    }
   },
 );
 
