@@ -3,7 +3,8 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     include: ["test/**/*.test.ts"],
-    testTimeout: 60_000,
-    hookTimeout: 60_000,
+    // As the platform's (platform/vitest.config.ts): only there to end a test that hangs.
+    testTimeout: 180_000,
+    hookTimeout: 180_000,
   },
 });

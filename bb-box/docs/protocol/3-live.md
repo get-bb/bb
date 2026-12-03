@@ -81,10 +81,10 @@ The frame then adds and removes subscriptions with ordinary calls:
 
 ```
 POST /api/w/<workspace>/subscribe
-{ "connection": "c_7f3a", "topic": "app.bb.agents/thread/th_123", "from": "<position, optional>" }
+{ "connection": "c_7f3a", "topic": "app.bb.docode/thread/th_123", "from": "<position, optional>" }
 
 POST /api/w/<workspace>/unsubscribe
-{ "connection": "c_7f3a", "topic": "app.bb.agents/thread/th_123" }
+{ "connection": "c_7f3a", "topic": "app.bb.docode/thread/th_123" }
 ```
 
 `subscribe` is checked like an operation (page 2, checks 1 to 5, with the topic's visibility and
@@ -103,7 +103,7 @@ error. Beside page 2's errors it can answer:
 Events then arrive on the connection:
 
 ```
-data: {"topic":"app.bb.agents/thread/th_123","position":"e3:42","event":{"type":"message","id":"m_9","text":"hi"}}
+data: {"topic":"app.bb.docode/thread/th_123","position":"e3:42","event":{"type":"message","id":"m_9","text":"hi"}}
 
 : ping
 ```
@@ -215,7 +215,7 @@ Content-Type: application/json
   more of that address reaches it:
 
   ```
-  data: {"type":"ended","topic":"app.bb.agents/thread/th_123","error":{"name":"Forbidden","message":"This thread is private now."}}
+  data: {"type":"ended","topic":"app.bb.docode/thread/th_123","error":{"name":"Forbidden","message":"This thread is private now."}}
   ```
 
   The connection and the member's other subscriptions carry on: this is not being signed out.

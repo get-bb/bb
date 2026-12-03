@@ -5,8 +5,8 @@
  *
  * With `BB_BOX_PACKAGE_DIR` set (by `pnpm check:package`), the platform is the packed package
  * installed in that folder, started with its one command, `npx <name>`. Given no apps, or
- * exactly the bundled ones (Agents and its UI), it runs the package's own; any other apps folder
- * is passed as `BB_BOX_APPS`, as a person would.
+ * exactly the bundled one (Do Code), it runs the package's own; any other apps folder is passed
+ * as `BB_BOX_APPS`, as a person would.
  */
 import { type ChildProcess, spawn } from "node:child_process";
 import { request as httpRequest } from "node:http";
@@ -23,12 +23,12 @@ export const packageDir = process.env["BB_BOX_PACKAGE_DIR"] || undefined;
 export const packageName: string = JSON.parse(
   readFileSync(new URL("../../package/package.json", import.meta.url), "utf8"),
 ).name;
-const bundledApps = ["agents", "agents-ui", "do-code"].map((name) =>
+const bundledApps = ["do-code"].map((name) =>
   realpathSync(fileURLToPath(new URL(`../../apps/${name}`, import.meta.url))),
 );
 /**
- * Whether this apps folder holds only apps the package bundles (Agents and its UI, say): a test
- * of those runs against the package's own apps, which have them and Do Code beside.
+ * Whether this apps folder holds only apps the package bundles (Do Code): a test of those runs
+ * against the package's own apps.
  */
 const isBundled = (apps: string) => {
   const held = readdirSync(apps).map((name) => realpathSync(join(apps, name)));

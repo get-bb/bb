@@ -1,18 +1,15 @@
 /**
  * The packed package, installed with npm in an empty folder outside the repository and started
  * with its one command. Run by `pnpm check:package`, which sets `BB_BOX_PACKAGE_DIR`; the
- * two-person scenario in three browsers is the Agents UI's own browser test, run against the same
- * install.
+ * two-person scenario in three browsers, against the same install, is scenario.test.ts.
  */
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
-  mkdirSync,
   readdirSync,
   readFileSync,
   statSync,
-  symlinkSync,
   truncateSync,
   utimesSync,
   writeFileSync,
@@ -24,7 +21,6 @@ import { DatabaseSync } from "node:sqlite";
 import { afterAll, describe, expect, test } from "vitest";
 import {
   alive,
-  appsDir,
   cleanUp,
   packageDir,
   packageName,
@@ -39,7 +35,9 @@ if (packageDir === undefined) throw new Error("Run these with pnpm check:package
 const installed = packageDir;
 /** These tests' own platform port; startPlatform's random blocks are below it. */
 const port = portBase + 24;
-const echo = { ANTHROPIC_API_KEY: "" };
+const echo = { OPENROUTER_API_KEY: "", ANTHROPIC_API_KEY: "" };
+/** Do Code on the echo model, with a home of its own (it keeps nothing in this machine's). */
+const doCode = () => ({ ...echo, HOME: tempDir("home") });
 
 afterAll(cleanUp);
 
@@ -166,35 +164,6 @@ describe("the command", () => {
     }
   });
 
-  test("Agents data of another layout is refused with what to do, and left as it was", () => {
-    const data = tempDir("old");
-    const folder = join(data, "apps", "agents");
-    mkdirSync(folder, { recursive: true });
-    const file = join(folder, "agents.sqlite");
-    const db = new DatabaseSync(file);
-    db.exec(firstLayout);
-    db.exec("insert into requests values ('m', 'threads.create', 'r', 'x')");
-    db.close();
-    const before = readFileSync(file);
-    const result = run(["--port", String(port)], { BB_BOX_DATA: data });
-    expect(result.code).toBe(1);
-    expect(result.err).toBe(
-      `The Agents data in ${folder} was written by another version of ${packageName}, which ` +
-        `this one cannot read. Delete that folder to start Agents again with no threads ` +
-        `(accounts and members are kept), or set BB_BOX_DATA to another folder.\n`,
-    );
-    expect(readFileSync(file).equals(before)).toBe(true);
-    expect(readdirSync(data)).toEqual(["apps"]);
-
-    // The bundled Agents, put in another apps folder, is still the bundled Agents.
-    const linked = tempDir("linked");
-    symlinkSync(
-      join(installed, "node_modules", packageName, "apps", "agents"),
-      join(linked, "agents"),
-    );
-    expect(run(["--port", String(port)], { BB_BOX_DATA: data, BB_BOX_APPS: linked }).code).toBe(1);
-  });
-
   test("a data folder it cannot use is one sentence naming the file, and exit code 1", () => {
     const refused = (data: string, sentence: string | RegExp) => {
       const result = run(["--port", String(port)], { BB_BOX_DATA: data });
@@ -247,16 +216,6 @@ describe("the command", () => {
       new RegExp(`^${file} cannot be used \\(database disk image is malformed\\)\\. `),
     );
 
-    const agents = tempDir("agents-garbage");
-    mkdirSync(join(agents, "apps", "agents"), { recursive: true });
-    writeFileSync(join(agents, "apps", "agents", "agents.sqlite"), garbage);
-    refused(
-      agents,
-      `${join(agents, "apps", "agents", "agents.sqlite")} cannot be used (file is not a ` +
-        `database). Move it away to start Agents again with no threads (accounts and members ` +
-        `are kept), or set BB_BOX_DATA to another folder.`,
-    );
-
     const key = tempDir("key");
     writeFileSync(join(key, "signing-key.json"), "{");
     refused(
@@ -265,21 +224,10 @@ describe("the command", () => {
     );
   });
 
-  test("with BB_BOX_APPS holding other apps, the bundled Agents' data is not checked", async () => {
-    const data = tempDir("other-apps");
-    mkdirSync(join(data, "apps", "agents"), { recursive: true });
-    const db = new DatabaseSync(join(data, "apps", "agents", "agents.sqlite"));
-    db.exec(firstLayout);
-    db.close();
-    const platform = await startPlatform({ dataDir: data, apps: appsDir(), port, env: echo });
-    expect(platform.output()).toContain("bb box platform at");
-    await platform.stop("SIGINT");
-  });
-
   test("one data folder, one platform: a second is refused while the first runs", async () => {
     const data = tempDir("twice");
-    const first = await startPlatform({ dataDir: data, port, env: echo });
-    await first.waitFor(/\[agents\] ready/);
+    const first = await startPlatform({ dataDir: data, port, env: doCode() });
+    await first.waitFor(/\[do-code\] ready/, 60_000);
     const lock = JSON.parse(readFileSync(join(data, "platform.lock"), "utf8"));
     expect(tree(first.child.pid!)).toContain(lock.pid);
     expect(lock.port).toBe(port);
@@ -302,7 +250,7 @@ describe("the command", () => {
     // Freed when it stops; then the folder is anyone's.
     await first.stop("SIGINT");
     expect(existsSync(join(data, "platform.lock"))).toBe(false);
-    const again = await startPlatform({ dataDir: data, port, env: echo });
+    const again = await startPlatform({ dataDir: data, port, env: doCode() });
     await again.stop("SIGINT");
   });
 
@@ -315,7 +263,7 @@ describe("the command", () => {
       writeFileSync(lock, JSON.stringify({ pid, port: port + 5 }));
       const old = new Date(Date.now() - 10 * 60 * 1000);
       utimesSync(lock, old, old);
-      const platform = await startPlatform({ dataDir: data, port, env: echo });
+      const platform = await startPlatform({ dataDir: data, port, env: doCode() });
       expect(JSON.parse(readFileSync(lock, "utf8")).pid).not.toBe(pid);
       await platform.stop("SIGINT");
       expect(existsSync(lock)).toBe(false);
@@ -330,9 +278,10 @@ describe("stopping", () => {
   ] as const) {
     test(`${how} stops the platform and every backend, frees the ports, and it starts again on the same data`, async () => {
       const data = tempDir("stop");
-      const first = await startPlatform({ dataDir: data, port, env: echo });
+      const home = tempDir("home");
+      const first = await startPlatform({ dataDir: data, port, env: { ...echo, HOME: home } });
       const backendPort = Number(
-        (await first.waitFor(/\[agents\] ready on 127\.0\.0\.1:(\d+)/))[1],
+        (await first.waitFor(/\[do-code\] ready on 127\.0\.0\.1:(\d+)/, 60_000))[1],
       );
       expect(first.setupToken).toBeDefined();
       const ada = new Person(first.url);
@@ -348,8 +297,8 @@ describe("stopping", () => {
       expect(await free(backendPort)).toBe(true);
       expect(existsSync(join(data, "platform.lock"))).toBe(false);
 
-      const again = await startPlatform({ dataDir: data, port, env: echo });
-      await again.waitFor(/\[agents\] ready/);
+      const again = await startPlatform({ dataDir: data, port, env: { ...echo, HOME: home } });
+      await again.waitFor(/\[do-code\] ready/, 60_000);
       expect(again.setupToken).toBeUndefined();
       expect(again.output()).not.toContain("/setup/");
       const back = new Person(again.url);
@@ -359,23 +308,3 @@ describe("stopping", () => {
     });
   }
 });
-
-/** The Agents store as its first version wrote it (b1e451ea76): no requests.input, no marks. */
-const firstLayout = `
-  create table threads (
-    id text primary key, conversation integer not null, title text not null,
-    titled integer not null, created_by_id text not null, created_by_name text not null,
-    created_at integer not null, updated_at integer not null,
-    messages integer not null default 0, pending integer not null default 0
-  );
-  create table messages (
-    id text primary key, thread text not null references threads (id), seq integer not null,
-    author_kind text not null, author_id text, author_name text, text text not null,
-    state text not null, rev integer not null, created_at integer not null, reply_to text,
-    answered integer not null default 1, unique (thread, seq)
-  );
-  create table requests (
-    member text not null, op text not null, request_id text not null, result text not null,
-    primary key (member, op, request_id)
-  );
-`;

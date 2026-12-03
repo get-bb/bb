@@ -2,9 +2,9 @@
 
 A workspace for a team and its agents, run by one command on your own computer. A workspace is a
 set of apps: each app is a backend with a declared API and, if it has one, a frontend shown in
-the workspace's page. Apps use each other's public APIs, and every call carries who made it. This
-first version has one app, Agents (threads with a chat agent, shared by everyone in the
-workspace), and its UI. It is not published; the name `bb-box` is a stand-in.
+the workspace's page. Apps use each other's public APIs, and every call carries who made it. The
+package holds one app, Do Code (a coding agent that lives on the server, its threads shared by
+everyone in the workspace). It is not published.
 
 ## Run it
 
@@ -32,17 +32,16 @@ Open http://127.0.0.1:4500/setup/<token> to make the owner's account.
   the setting tells the platform to count open-route callers by it rather than all as the proxy.
   Use https: on plain http on a name that is not loopback, browsers hold some things back, and
   the platform says so as it starts.
-- **Agents**: open Agents, start a thread, send a message. Everyone sees the thread and the
-  reply as it is written. With no model key, an echo model answers `You said: ...`.
-- **A real model**: start it with `ANTHROPIC_API_KEY` set, and Agents answers with Claude
-  (`BB_AGENTS_MODEL` picks one; the default is `claude-sonnet-5-5`).
+- **Do Code**: open Do Code, start a thread, send a message. Everyone sees a shared thread and
+  the reply as it is written. With no model, an echo model answers `You said: ...`.
+- **A real model**: sign in to one in Do Code's settings (Models), or start it with
+  `OPENROUTER_API_KEY` set.
 - **The data** is in `~/.bb-box` (`BB_BOX_DATA` moves it): accounts, the signing key, and each
-  app's own data in `apps/<app>/`. There are no migrations yet: if a later version cannot read
-  the Agents data, it says which folder to delete and stops.
+  app's own data in `apps/<app>/`.
 - **The port** is 4500; `--port <n>`, `--port=<n>` or `PORT` changes it. A port in use is
   refused with a sentence.
 - **A data folder it cannot use** (a file where the folder should be, a folder it cannot write
-  to, a damaged `platform.sqlite`, `agents.sqlite` or signing key) is one sentence naming the
+  to, a damaged `platform.sqlite` or signing key) is one sentence naming the
   file and what to do, and exit code 1.
 - **One copy per data folder**: a second start on the same folder is refused with a sentence
   that names the port of the one running.
@@ -60,7 +59,8 @@ own lockfile. It needs Node 24 and pnpm 11. Run pnpm only from inside this folde
 pnpm install
 pnpm check            # oxfmt check, oxlint, typecheck, build, tests (about 3 minutes)
 pnpm check:package    # packs the package, installs it with npm outside the repository, and
-                      # runs its tests and the two-person browser test against it (about 40 s)
+                      # runs its tests against it: the command, and the two-person scenario
+                      # on Do Code in three browsers
 pnpm pack:package     # writes package/bb-box-0.1.0.tgz
 pnpm format           # oxfmt, in place
 ```
@@ -70,13 +70,13 @@ Ports: `pnpm check` takes sixty from `BB_BOX_TEST_PORT` (default 20900), and
 different bases.
 
 From source, without packing: `pnpm build`, then `pnpm start` in `platform/` (it runs the
-TypeScript directly, with `hello` beside the two bundled apps).
+TypeScript directly, with `hello` beside Do Code).
 
 | Folder | What |
 |---|---|
 | [platform/](platform/) | Sign-in, members, running apps, the router, events, the shell |
-| [apps/agents/](apps/agents/) | Backend only: threads and a chat agent on pi-durable, a public API |
-| [apps/agents-ui/](apps/agents-ui/) | Frontend only: uses the Agents API |
+| [apps/do-code/](apps/do-code/) | Do Code as an app: its backend (`../do-code/`) and its page |
+| [do-code/](do-code/) | Do Code's own packages, carried from its repository |
 | [apps/hello/](apps/hello/) | The proof app the platform's tests use; not in the package |
 | [packages/app-kit/](packages/app-kit/) | For apps in TypeScript: declare an API, check identity, typed calls and events |
 | [package/](package/) | The npm package: how it is built, and its tests |

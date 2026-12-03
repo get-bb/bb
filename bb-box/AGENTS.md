@@ -17,7 +17,8 @@ change the page in the same commit and say why in the commit message.
   build. A stand-in is a stand-in: do not grow it.
 - **Written fresh.** bb box and agent-server are references to read, not code to carry over. Copy
   a piece only when this slice needs it and copying is plainly simpler than writing it.
-- **TypeScript on Node 24.** Effect inside the platform and inside the Agents backend.
+- **TypeScript on Node 24.** Effect inside the platform, and inside each app split out of Do Code
+  (Do Code's carried backend stays as it is).
 - **Effect stops at three edges.** The protocol and the manifest are plain JSON over HTTP.
   `packages/app-kit` shows plain TypeScript to an app's author, with no Effect type in its public
   surface. Frontends do not use Effect.

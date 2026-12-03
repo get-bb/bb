@@ -109,11 +109,11 @@ and, from the platform's own environment, only these, when they are set:
 - how the machine reaches the network: `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`
   (and the same in lowercase), `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE` and `SSL_CERT_DIR`;
 - the variables named for the app: `BB_<APP>_...`, where `<APP>` is the app's id in capitals
-  with `_` for `-` (`BB_AGENTS_MODEL` for `agents`, `BB_DO_CODE_...` for `do-code`). A variable
-  that also starts with a longer installed app's prefix is that app's only: `BB_AGENTS_UI_THEME`
-  goes to `agents-ui`, not to `agents` as well; with `agents-ui` not installed, it goes to
-  `agents`. An app id whose prefix would start `BB_BOX_`
-  (`next`, `next-...`) is refused when the app is loaded;
+  with `_` for `-` (`BB_NOTES_MODEL` for `notes`, `BB_DO_CODE_...` for `do-code`). A variable
+  that also starts with a longer installed app's prefix is that app's only: `BB_NOTES_UI_THEME`
+  goes to `notes-ui`, not to `notes` as well; with `notes-ui` not installed, it goes to
+  `notes`. An app id whose prefix would start `BB_BOX_`
+  (`box`, `box-...`) is refused when the app is loaded;
 - the variables the app names in its manifest's `backend.env` (page 1): a name, or a prefix
   ending in `*` (`DOCODE_*`). It may name any variable but the platform's: another app's
   included (backends are trusted code; this keeps accidents out, not a backend that wants

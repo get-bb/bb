@@ -134,14 +134,14 @@ frame is in place, nothing the old one says or loads counts.
   "token": "<frame token>",
   "expiresAt": 1796176200,
   "me": { "id": "mem_...", "name": "Ada", "email": "ada@example.com", "role": "owner" },
-  "app": { "id": "agents-ui", "name": "Agents" },
+  "app": { "id": "do-code", "name": "Do Code" },
   "home": "ws_...",
   "workspaces": [
     {
       "id": "ws_...",
       "name": "Ada's workspace",
       "apis": {
-        "app.bb.agents": { "operations": ["threads.list", "threads.send"], "topics": ["thread", "threads"] }
+        "app.bb.docode": { "operations": ["threads.state", "threads.send"], "topics": ["thread", "member"] }
       }
     }
   ],

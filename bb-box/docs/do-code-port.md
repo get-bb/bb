@@ -40,7 +40,7 @@ the backend and of the web app; their numbers are the ones below.
    A person's own model sign-in serves only what they ask: what another member asks in their
    shared thread runs on the workspace's sign-in, or not at all.
 5. **Do Code stands beside Agents until it runs**, then replaces Agents and its UI in the
-   package.
+   package. Done: Agents and its UI were deleted on 2026-12-03.
 6. Do Code's admins become the owner. The ported backend stays without Effect. It starts with
    no data from a running Do Code. pi is 1.7.0, with Do Code's patch to pi-ai carried.
 

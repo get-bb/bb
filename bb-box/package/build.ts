@@ -1,6 +1,6 @@
 /**
  * Builds the npm package in `dist/`: `node build.ts`, after the workspace's own builds (the
- * shell, the Agents UI, the Agents catalog, and Do Code's catalog, daemon and page).
+ * shell, and Do Code's catalog, daemon and page).
  * `npm pack` in `dist/` makes the tarball.
  *
  * Every program is one JavaScript file with its dependencies inside, made by rolldown, so the
@@ -11,13 +11,11 @@
  *   platform/src/main.js            the platform
  *   platform/src/supervise.js       what runs each backend
  *   platform/shell/dist/            the shell's page
- *   apps/agents/                    app.json (start: node src/main.js), api.json, src/main.js
- *   apps/agents-ui/                 app.json, dist/
  *   apps/do-code/                   app.json (start: node src/main.js), api.json, src/main.js,
  *                                   icon.svg, dist/ (its page)
  *   third-party-licenses.txt        the licenses of the code inside the files
  *
- * Do Code's backend goes into one file as the others do. What it leaves out at run time, each
+ * Do Code's backend goes into one file as the platform does. What it leaves out at run time, each
  * loaded only where it is there and done without otherwise: cbor-x's native decoder
  * (`cbor-extract`, a `.node` file; cbor-x decodes in JavaScript without it), fdir's
  * `picomatch` (its globs, which Do Code does not use), and the Daytona SDK's `tinyglobby` (its
@@ -42,7 +40,6 @@ const programs = [
   ["package/src/cli.ts", "cli.js"],
   ["platform/src/main.ts", "platform/src/main.js"],
   ["platform/src/supervise.ts", "platform/src/supervise.js"],
-  ["apps/agents/src/main.ts", "apps/agents/src/main.js"],
   ["apps/do-code/src/main.ts", "apps/do-code/src/main.js"],
 ] as const;
 
@@ -73,9 +70,6 @@ const copy = (from: string, to: string) => {
   cpSync(join(root, from), join(out, to), { recursive: true });
 };
 copy("platform/shell/dist", "platform/shell/dist");
-copy("apps/agents/api.json", "apps/agents/api.json");
-copy("apps/agents-ui/app.json", "apps/agents-ui/app.json");
-copy("apps/agents-ui/dist", "apps/agents-ui/dist");
 copy("apps/do-code/api.json", "apps/do-code/api.json");
 copy("apps/do-code/icon.svg", "apps/do-code/icon.svg");
 copy("apps/do-code/dist", "apps/do-code/dist");
@@ -92,15 +86,14 @@ const startBuilt = (app: string, start: string) => {
   manifest.backend.start = "node src/main.js";
   writeFileSync(join(out, "apps", app, "app.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 };
-startBuilt("agents", "node src/main.ts");
 startBuilt(
   "do-code",
   "node --experimental-transform-types --disable-warning=ExperimentalWarning src/main.ts",
 );
 
-// The frames' React is inside the shell's and the Agents UI's files.
+// The shell's React is inside the shell's files.
 for (const name of ["react", "react-dom", "scheduler"]) {
-  const from = join(root, "apps/agents-ui/node_modules", name);
+  const from = join(root, "platform/node_modules", name);
   bundled.set(name, existsSync(from) ? from : join(root, "node_modules/.pnpm/node_modules", name));
 }
 const licenses = [...bundled]

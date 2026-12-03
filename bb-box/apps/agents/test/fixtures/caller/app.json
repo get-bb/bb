@@ -1,6 +1,0 @@
-{
-  "id": "caller",
-  "name": "Caller",
-  "frontend": { "dir": "public" },
-  "uses": ["app.bb.agents"]
-}

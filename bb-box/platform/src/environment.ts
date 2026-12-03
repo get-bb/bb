@@ -95,7 +95,7 @@ export const appIdProblem = (appId: string) =>
  * `given`, the platform's own variables for it, which nothing overrides.
  *
  * What is named for the app is `BB_<APP>_...`, unless a longer prefix of another installed app
- * (`installed`) also fits: `BB_AGENTS_UI_THEME` is for `agents-ui`, not for `agents` too.
+ * (`installed`) also fits: `BB_NOTES_UI_THEME` is for `notes-ui`, not for `notes` too.
  */
 export const backendEnvironment = (
   source: Record<string, string | undefined>,

@@ -105,18 +105,18 @@ test("the platform's own variables are never given, however a manifest names the
 
 test("one app's own variables are never another installed app's", () => {
   const source = {
-    BB_AGENTS_IDLE_MS: "1",
-    BB_AGENTS_UI_THEME: "dark",
+    BB_NOTES_IDLE_MS: "1",
+    BB_NOTES_UI_THEME: "dark",
     BB_DO_MODEL: "a",
     BB_DO_CODE_MODEL: "b",
   };
-  const installed = ["agents", "agents-ui", "do", "do-code"];
+  const installed = ["notes", "notes-ui", "do", "do-code"];
   const given = (id: string) =>
     Object.keys(backendEnvironment(source, id, [], {}, installed)).filter((name) =>
       name.startsWith("BB_"),
     );
-  expect(given("agents")).toEqual(["BB_AGENTS_IDLE_MS"]);
-  expect(given("agents-ui")).toEqual(["BB_AGENTS_UI_THEME"]);
+  expect(given("notes")).toEqual(["BB_NOTES_IDLE_MS"]);
+  expect(given("notes-ui")).toEqual(["BB_NOTES_UI_THEME"]);
   expect(given("do")).toEqual(["BB_DO_MODEL"]);
   expect(given("do-code")).toEqual(["BB_DO_CODE_MODEL"]);
 });
