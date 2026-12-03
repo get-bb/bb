@@ -196,8 +196,7 @@ interface ModelReasoningOptions {
 }
 
 type InitialReadyProviderResolution =
-  | { status: "unresolved" }
-  | { status: "resolved"; providerId: string | null };
+  { status: "unresolved" } | { status: "resolved"; providerId: string | null };
 
 const NO_PROMPT_MODEL_REASONING_OPTIONS: UsePromptModelReasoningOptions = {};
 
@@ -256,7 +255,6 @@ export function useThreadCreationOptions(
     preferenceProjectId,
     catalogProjectId,
     resolveProviderRouting,
-    hasHostPermissionCeiling,
     resetKey,
     scope = "new-thread",
     sessionOptionSelections: sessionOptionSelectionsOverride,
@@ -407,9 +405,11 @@ export function useThreadCreationOptions(
       routing: defaultCatalogRouting,
     });
   }
-  const executionOptionsRouting = resolveProviderRouting
-    ? resolveProviderRouting(rawEnvironmentSelectionValue)
-    : defaultCatalogRouting;
+  const providerRouting = resolveProviderRouting?.(
+    rawEnvironmentSelectionValue,
+  );
+  const executionOptionsRouting =
+    providerRouting?.query ?? defaultCatalogRouting;
   const canResolveReadyProvider =
     executionOptionsQueryEnabled &&
     scope === "new-thread" &&
@@ -673,11 +673,9 @@ export function useThreadCreationOptions(
   const routedCeiling = executionOptionsQuery.isPlaceholderData
     ? undefined
     : executionOptionsQuery.data?.permissionCeiling;
-  const appliesHostPermissionCeiling =
-    hasHostPermissionCeiling?.(rawEnvironmentSelectionValue) ?? true;
-  const permissionCeiling: PermissionMode = appliesHostPermissionCeiling
-    ? (routedCeiling ?? routedHostCeiling ?? "full")
-    : "full";
+  const permissionCeiling: PermissionMode = providerRouting?.newMachine
+    ? "full"
+    : (routedCeiling ?? routedHostCeiling ?? "full");
   const allowedPermissionModes = useMemo(
     () =>
       permissionModes.filter(

@@ -44,7 +44,7 @@ export function PluginProviderModelPicker({
     initialReasoningLevel: value.reasoningLevel,
     initialServiceTier: value.serviceTier,
     resetKey: controlledKey,
-    resolveProviderRouting: () => resolvedRouting.query,
+    resolveProviderRouting: () => resolvedRouting.routing,
   });
 
   const emit = useCallback(

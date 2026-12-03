@@ -30,8 +30,12 @@ export interface ThreadPromptSelections {
 export type ThreadPromptField = keyof ThreadPromptSelections;
 
 export type ScopedExecutionInputSources =
-  | CreateExecutionInputSources
-  | ExistingThreadExecutionInputSources;
+  CreateExecutionInputSources | ExistingThreadExecutionInputSources;
+
+export interface ProviderRouting {
+  query: SystemProvidersQuery;
+  newMachine: boolean;
+}
 
 export interface UsePromptModelReasoningOptions {
   enabled?: boolean;
@@ -51,8 +55,7 @@ export interface UsePromptModelReasoningOptions {
   catalogProjectId?: string;
   resolveProviderRouting?: (
     environmentSelectionValue: string,
-  ) => SystemProvidersQuery;
-  hasHostPermissionCeiling?: (environmentSelectionValue: string) => boolean;
+  ) => ProviderRouting;
 }
 
 export interface UseNewThreadCreationOptions extends UsePromptModelReasoningOptions {
@@ -122,8 +125,7 @@ function resolveCreateExecutionInputSource({
   initialSource,
   touched,
 }: ResolveCreateExecutionInputSourceArgs):
-  | ExecutionInputFieldSource
-  | undefined {
+  ExecutionInputFieldSource | undefined {
   if (!hasValue) {
     return undefined;
   }
