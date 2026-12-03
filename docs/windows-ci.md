@@ -109,8 +109,8 @@ the internal `BB_CI_TEST_SHARD` variable (for example `1/3`). Vitest validates
 and applies it, and Turbo hashes it only for those test tasks. Do not pass
 shard selection after Turbo's `--`: those arguments also reach prerequisite
 builds and give identical SDK type builds different cache keys. Linux caps
-workers at two with `VITEST_MAX_WORKERS`, also hashed only for test tasks;
-Windows keeps Vitest's defaults. Run one shard locally from PowerShell after a
+workers at two with `VITEST_MAX_WORKERS`; Turbo passes it through without hashing
+its value. Windows keeps Vitest's defaults. Run one shard locally from PowerShell after a
 full install:
 
 ```powershell
