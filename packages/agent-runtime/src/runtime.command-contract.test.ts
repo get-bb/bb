@@ -86,6 +86,7 @@ describe("createAgentRuntime command contracts", () => {
         projectId: "p1",
         providerId: "fake",
         options: fullRuntimeOptions,
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: t1Roots,
       });
       await runtime.startThread({
@@ -94,9 +95,11 @@ describe("createAgentRuntime command contracts", () => {
         projectId: "p1",
         providerId: "fake",
         options: fullRuntimeOptions,
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: t2Roots,
       });
       await runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: t1Roots,
         clientRequestId: "creq_222222225t",
         threadId: "t1",
@@ -145,9 +148,11 @@ describe("createAgentRuntime command contracts", () => {
         projectId: "p1",
         providerId: "fake",
         options: fullRuntimeOptions,
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: withFolder,
       });
       await runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: withoutFolder,
         clientRequestId: "creq_222222226t",
         threadId: "t1",
@@ -503,6 +508,7 @@ describe("createAgentRuntime command contracts", () => {
       method: "turn/start",
       send: (runtime: LaunchBoundAgentRuntime) =>
         runtime.runTurn({
+          additionalDirectories: [],
           additionalWorkspaceWriteRoots: [],
           clientRequestId: "creq_222222224t",
           threadId: "t1",
@@ -744,6 +750,7 @@ describe("createAgentRuntime command contracts", () => {
       options: fullRuntimeOptions,
     });
     await runtime.runTurn({
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       clientRequestId: "creq_222222224v",
       threadId: "t1",

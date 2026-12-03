@@ -86,6 +86,7 @@ describe("interactive request scenarios", () => {
       });
 
       await ctx.runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_222222222x",
         threadId,
@@ -156,6 +157,7 @@ describe("interactive request scenarios", () => {
       });
 
       await ctx.runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_222222222y",
         threadId,
@@ -225,6 +227,7 @@ describe("interactive request scenarios", () => {
       });
 
       await ctx.runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_222222222z",
         threadId,
@@ -278,6 +281,7 @@ describe("interactive request scenarios", () => {
       });
 
       await ctx.runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_2222222232",
         threadId,
@@ -333,6 +337,7 @@ describe("interactive request scenarios", () => {
       });
 
       await ctx.runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_2222222233",
         threadId,
@@ -401,6 +406,7 @@ describe("interactive request scenarios", () => {
       });
 
       await ctx.runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_2222222234",
         threadId,
@@ -458,6 +464,7 @@ describe("interactive request scenarios", () => {
       });
 
       await ctx.runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_2222222235",
         threadId,
@@ -518,6 +525,7 @@ describe("interactive request scenarios", () => {
       });
 
       await ctx.runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_2222222236",
         threadId,
@@ -576,6 +584,7 @@ describe("interactive request scenarios", () => {
       });
 
       await ctx.runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_2222222237",
         threadId,
@@ -692,6 +701,7 @@ describe("interactive request scenarios", () => {
       });
 
       await ctx.runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_2222222238",
         threadId,
@@ -768,6 +778,7 @@ describe("interactive request scenarios", () => {
       });
 
       await ctx.runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_222222223b",
         threadId,
@@ -849,6 +860,7 @@ describe("interactive request scenarios", () => {
       });
 
       await ctx.runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_222222223c",
         threadId,
@@ -930,6 +942,7 @@ describe("interactive request scenarios", () => {
       });
 
       await ctx.runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_222222223d",
         threadId,
@@ -977,6 +990,7 @@ describe("interactive request scenarios", () => {
       ).toBe(true);
 
       await ctx.runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_222222223e",
         threadId,
@@ -1041,6 +1055,7 @@ describe("interactive request scenarios", () => {
       });
 
       await ctx.runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_222222223f",
         threadId,
@@ -1107,6 +1122,7 @@ describe("interactive request scenarios", () => {
       });
 
       await ctx.runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_222222223g",
         threadId,

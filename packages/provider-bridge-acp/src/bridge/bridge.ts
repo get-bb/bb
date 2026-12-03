@@ -2541,9 +2541,7 @@ function additionalSessionDirectories(
   params: AcpSessionParams,
   capabilities: AcpAgentCapabilities,
 ): { additionalDirectories?: string[] } {
-  const candidateDirectories =
-    params.additionalDirectories ?? params.workspaceWriteRoots;
-  const directories = candidateDirectories.filter(
+  const directories = params.additionalDirectories.filter(
     (root) => root !== params.cwd,
   );
   return directories.length > 0 && capabilities.session.additionalDirectories
@@ -3598,13 +3596,10 @@ function reconcileExecutionSettings(
           ...decodeAdditionalWorkspaceWriteRoots(options.providerOptions),
         ]
       : session.policy.workspaceWriteRoots;
-  const hasAdditionalDirectories =
-    options.providerOptions?.additionalDirectories !== undefined;
-  const additionalDirectories = hasAdditionalDirectories
-    ? decodeAdditionalDirectories(options.providerOptions)
-    : options.providerOptions?.additionalWorkspaceWriteRoots !== undefined
-      ? undefined
-      : session.construction.additionalDirectories;
+  const additionalDirectories =
+    options.providerOptions === undefined
+      ? session.construction.additionalDirectories
+      : decodeAdditionalDirectories(options.providerOptions);
   const modelParams =
     launchSpec === null
       ? session.construction
@@ -3616,7 +3611,7 @@ function reconcileExecutionSettings(
     envVars,
     permissionMode: options.permissionMode,
     workspaceWriteRoots,
-    ...(additionalDirectories === undefined ? {} : { additionalDirectories }),
+    additionalDirectories,
   };
   const launchModelChanged = !isDeepStrictEqual(
     launchModelSelection(session.construction),
@@ -4262,9 +4257,11 @@ function decodeAdditionalWorkspaceWriteRoots(
 
 function decodeAdditionalDirectories(
   providerOptions: Record<string, unknown> | undefined,
-): string[] | undefined {
-  return acpProviderOptionsSchema.parse(providerOptions ?? {})
-    .additionalDirectories;
+): string[] {
+  const parsed = acpProviderOptionsSchema.parse(providerOptions ?? {});
+  return (
+    parsed.additionalDirectories ?? parsed.additionalWorkspaceWriteRoots ?? []
+  );
 }
 
 function decodeDialectId(
@@ -4408,16 +4405,13 @@ async function handleRequest(
         );
         return;
       }
-      const additionalDirectories = decodeAdditionalDirectories(
-        params.options.providerOptions,
-      );
       const sessionParams = buildAcpSessionParams({
+        additionalDirectories: decodeAdditionalDirectories(
+          params.options.providerOptions,
+        ),
         additionalWorkspaceWriteRoots: decodeAdditionalWorkspaceWriteRoots(
           params.options.providerOptions,
         ),
-        ...(additionalDirectories === undefined
-          ? {}
-          : { additionalDirectories }),
         dialectId: decodeDialectId(params.options.providerOptions),
         cwd: params.cwd,
         dynamicTools: params.dynamicTools,

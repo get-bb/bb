@@ -130,7 +130,7 @@ export interface RuntimeEntry {
   terminals: Set<string>;
 }
 
-export interface ResolveThreadWorkspaceWriteRootsArgs {
+export interface ResolveThreadWorkspaceRootsArgs {
   additionalWorkspaceFolders: readonly string[];
   entry: RuntimeEntry;
   threadId: string;
@@ -316,7 +316,7 @@ export class RuntimeManager {
   }
 
   async resolveThreadWorkspaceRoots(
-    args: ResolveThreadWorkspaceWriteRootsArgs,
+    args: ResolveThreadWorkspaceRootsArgs,
   ): Promise<{
     additionalWorkspaceWriteRoots: string[];
     additionalDirectories: string[];

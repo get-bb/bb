@@ -93,6 +93,7 @@ for (const providerId of providers) {
         });
 
         await ctx.runtime.runTurn({
+          additionalDirectories: [],
           additionalWorkspaceWriteRoots: [],
           threadId,
           clientRequestId: "creq_23456789ab",

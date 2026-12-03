@@ -157,9 +157,10 @@ type WithDefaultBridgeLaunch<TMethod extends (args: never) => unknown> = (
 type WithDefaultSessionStart<TMethod extends (args: never) => unknown> = (
   args: Omit<
     Parameters<TMethod>[0],
-    "bridgeLaunch" | "additionalWorkspaceWriteRoots"
+    "bridgeLaunch" | "additionalDirectories" | "additionalWorkspaceWriteRoots"
   > & {
     bridgeLaunch?: AgentRuntimeBridgeLaunch;
+    additionalDirectories?: readonly string[];
     additionalWorkspaceWriteRoots?: readonly string[];
   },
 ) => ReturnType<TMethod>;
@@ -187,18 +188,21 @@ export function withBridgeLaunch(
     startThread: (args) =>
       runtime.startThread({
         bridgeLaunch,
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         ...args,
       }),
     prepareThreadRewind: (args) =>
       runtime.prepareThreadRewind({
         bridgeLaunch,
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         ...args,
       }),
     resumeThread: (args) =>
       runtime.resumeThread({
         bridgeLaunch,
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         ...args,
       }),

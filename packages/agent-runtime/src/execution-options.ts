@@ -10,7 +10,7 @@ interface AssertProviderSupportsExecutionOptionsArgs {
 }
 
 interface ToProviderExecutionContextArgs {
-  additionalDirectories?: readonly string[] | undefined;
+  additionalDirectories: readonly string[];
   additionalWorkspaceWriteRoots: readonly string[];
   envVars: Record<string, string>;
   execOpts: AgentRuntimeExecutionOptions;
@@ -77,8 +77,6 @@ export function toProviderExecutionContext(
     instructions: args.instructions,
     envVars: args.envVars,
     additionalWorkspaceWriteRoots: args.additionalWorkspaceWriteRoots,
-    ...(args.additionalDirectories !== undefined
-      ? { additionalDirectories: args.additionalDirectories }
-      : {}),
+    additionalDirectories: args.additionalDirectories,
   };
 }

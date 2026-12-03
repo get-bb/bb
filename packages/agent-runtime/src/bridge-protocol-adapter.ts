@@ -127,9 +127,7 @@ function toBridgeWireOptions(
     ...(additionalWorkspaceWriteRoots.length > 0
       ? { additionalWorkspaceWriteRoots: [...additionalWorkspaceWriteRoots] }
       : {}),
-    ...(additionalDirectories !== undefined
-      ? { additionalDirectories: [...additionalDirectories] }
-      : {}),
+    additionalDirectories: [...additionalDirectories],
   };
   return {
     ...(model !== undefined ? { model } : {}),
