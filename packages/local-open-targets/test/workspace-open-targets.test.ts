@@ -76,6 +76,7 @@ interface CreateAvailableExecFileArgs {
 
 interface TerminalOpenPaths {
   filePath: string;
+  shell: string;
   workspacePath: string;
 }
 
@@ -2205,14 +2206,14 @@ describe("workspace open targets", () => {
       bundleIds: ["com.mitchellh.ghostty"],
       executables: ["vim"],
       warpInstalled: false,
-      expected: ({ filePath }) => ({
+      expected: ({ filePath, shell }) => ({
         file: "open",
         args: [
           "-na",
           "Ghostty.app",
           "--args",
           "-e",
-          "/bin/zsh",
+          shell,
           "-lc",
           `cd '${path.dirname(filePath)}' && 'vim' '+call cursor(22,4)' '${filePath}'`,
         ],
@@ -2272,11 +2273,16 @@ describe("workspace open targets", () => {
           applicationDirectories: testCase.warpInstalled
             ? [applicationsDirectory]
             : [],
+          env: { SHELL: process.execPath },
           execFile,
         }),
       );
 
-      const expected = testCase.expected({ workspacePath, filePath });
+      const expected = testCase.expected({
+        filePath,
+        shell: process.execPath,
+        workspacePath,
+      });
       const call = calls.find((entry) => entry.file === expected.file);
       if (expected.file === "open") {
         expect(call).toEqual({ file: "open", args: expected.args });
