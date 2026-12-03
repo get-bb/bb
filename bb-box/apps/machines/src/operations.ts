@@ -19,6 +19,7 @@ import { RemoteError } from "@do-code/computers/link";
 import { Context, Effect, Layer } from "effect";
 import { LIMITS, type MachinesApi } from "./api.ts";
 import { forget, Links, slug } from "./links.ts";
+import { ServerComputer } from "./server-computer.ts";
 import { Settings } from "./settings.ts";
 import { type MachineRow, newId, sha256, Store } from "./store.ts";
 
@@ -101,6 +102,7 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
       const settings = yield* Settings;
       const store = yield* Store;
       const links = yield* Links;
+      const serverComputer = yield* ServerComputer;
 
       const hello = (row: MachineRow) =>
         row.hello === null
@@ -349,12 +351,20 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
       };
 
       return Operations.of({
-        list: (_input, who) => ({
-          machines: store
-            .all<MachineRow>("select * from machine order by created_at")
-            .filter((row) => sees(row, who))
-            .map((row) => view(row, who)),
-        }),
+        list: async ({ settle }, who) => {
+          if (settle === true) {
+            await serverComputer.settle((id) => {
+              const row = store.machine(id);
+              return row !== undefined && sees(row, who);
+            });
+          }
+          return {
+            machines: store
+              .all<MachineRow>("select * from machine order by created_at")
+              .filter((row) => sees(row, who))
+              .map((row) => view(row, who)),
+          };
+        },
         get: ({ machine }, who) => view(seen(machine, who), who),
 
         enroll: ({ name, requestId }, who) => {

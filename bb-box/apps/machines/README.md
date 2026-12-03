@@ -5,12 +5,18 @@ backends call to run commands and work with files there. There is one kind of co
 running the daemon (`do-code/apps/daemon`), reached over the daemon's link. Machines knows
 members, apps and computers, and nothing of what an app does with them.
 
-- **The server's own computer** is one of them. The first time Machines starts with an owner in
-  the workspace, it makes its record, owned by the owner, named `server`. At every start it runs
-  the daemon here with a one-time token, by the same enrolling path any computer takes, against
-  its own open routes on loopback. The daemon keeps its token and log in `server-daemon/` in
-  Machines' data folder; its commands run as the user who started bb box, with that user's
-  home. Removed by the owner, it is not made again.
+- **The server's own computer** is one of them. As soon as the workspace has an owner (Machines
+  follows who joins, so the one who signs up on a fresh server is seen at once), it makes its
+  record, owned by the owner, named `server`. At every start it runs the daemon here with a
+  one-time token, by the same enrolling path any computer takes, against its own open routes on
+  loopback. The daemon keeps its token and log in `server-daemon/` in Machines' data folder; its
+  commands run as the user who started bb box, with that user's home. Removed by the owner, it
+  is not made again. `BB_MACHINES_SERVER_DAEMON` names another script for it to run with Node
+  (a test's, which holds the daemon back).
+- **While it starts**, `list` with `settle` (what Do Code asks before it decides a thread has no
+  computer) is answered once it is online, at most 20 s from the daemon's first start, for a
+  caller who sees it: whoever signs up and sends at once has her command run there. After that
+  it is answered at once, the computer offline if it is.
 - **A person pairs a computer of theirs** by running the line `install` answers there (`curl
   -fsSL <BB_OPEN_URL>/install.sh | sh`). The daemon asks to be paired (`/api/computers/pair/start`),
   prints a code and the page to confirm it on (`<BB_PUBLIC_URL>/a/do-code/pair?code=<code>`, or
@@ -73,7 +79,7 @@ Machines follows the daemon protocol as it is (`@do-code/protocol`), and uses it
 - `src/links.ts`: the open routes (`/api/computers/enroll`, `/api/computers/pair/start`,
   `/api/computers/pair/poll`, `/api/computers/connect`, `/api/daemon-version`, `/daemon.js`,
   `/install.sh`) and one link per computer.
-- `src/server-computer.ts`: the server's own computer, enrolled at start.
+- `src/server-computer.ts`: the server's own computer, enrolled at start, and waited for while it starts.
 - `src/operations.ts`: every operation, and who may do what.
 
 ## Tests

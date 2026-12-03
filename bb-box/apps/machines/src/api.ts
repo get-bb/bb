@@ -139,9 +139,14 @@ export const machinesApi = defineApi({
     use: { title: "Use computers", grantedTo: "member", apps: true },
   },
   operations: {
+    /**
+     * `settle`: where the server's own computer is starting (its daemon started at most 20 s ago
+     * and not yet connected) and the caller sees it, answered once it is online, or at the end of
+     * those 20 s. For an app about to decide that a person has no computer.
+     */
     list: query({
       permission: "use",
-      input: none,
+      input: s.object({ settle: s.optional(s.boolean()) }),
       output: s.object({ machines: s.array(machine) }),
     }),
     get: query({
