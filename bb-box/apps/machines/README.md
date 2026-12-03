@@ -55,6 +55,13 @@ members, apps and computers, and nothing of what an app does with them.
   reads someone else's thread does not reach its computer (its terminal, files and repository
   are refused in words), shared with her or not: sharing is for threads of her own.
 
+**Whoever hosts a server**: the owner's threads in Do Code run real commands on the server's
+computer, as the user the server runs as, with that user's home, and can read and change
+whatever that user can, bb box's own data folder included; start bb box as a user of its own
+where that is too much. A member has no computer until one is shared with her or she pairs her
+own, and until then her threads have no machine. Do Code has no shell and no sandboxes of its
+own: every computer a thread works on is one here.
+
 Machines follows the daemon protocol as it is (`@do-code/protocol`), and uses its host side,
 `LinkCore` (`@do-code/computers/link`), as it is.
 

@@ -104,18 +104,32 @@ the backend and of the web app; their numbers are the ones below.
    - Two tabs of one person can bring back a draft one of them deleted: what a page keeps is
      the last value written.
 
+## Whoever hosts a server
+
+The owner's threads run real commands on the server's own computer, which Machines enrolls at
+its first start: as the user the server runs as, with that user's home, so they can read and
+change whatever that user can, bb box's own data folder included. Start bb box as a user of its
+own where that is too much. A member has no computer until one is shared with her (by its owner,
+in Machines) or she pairs one of her own; until then her threads have no machine, and the agent
+answers in words. Do Code has no shell and no sandboxes of its own.
+
 ## Left out of the first pass
 
 Deferred, not deleted: the code comes over and waits.
 
 | Left out | Until then |
 |---|---|
-| Daytona and Modal sandboxes | A thread works on a computer in Machines (its starter's, or one shared with them), or on none |
-| Previews of a machine's ports | None; they need a host of their own per preview |
 | Push notifications | Notices in the app only |
 | Remote MCP connectors | None; their OAuth return needs the platform's open routes |
 | Do Code's own MCP server, API tokens, webhooks | No calls from outside a browser |
 | Profile pictures | Initials |
+
+Deleted (the cut): what Do Code had of its own for reaching computers, now that Machines holds
+them. Its sandboxes (Daytona, Modal, a process on the server), its own pairing and enrolling of
+computers, the daemon's link and the routes the daemon called, a thread starting, stopping and
+deleting a sandbox of its own, and the previews of a machine's ports, which went through that
+link. A kind of computer that comes back comes back as one in Machines. The stand-in computer
+the tests work on (`do-code/plugins/test/stand-in-computer.ts`) stays.
 
 ## Order of work
 
