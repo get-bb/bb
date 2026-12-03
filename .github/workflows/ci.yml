@@ -554,6 +554,9 @@ jobs:
           PNPM_CACHE_RESTORE_OUTCOME: ${{ steps.pnpm-cache.outcome }}
         run: bash .github/actions/setup-workspace/install-dependencies.sh
 
+      - name: Check formatting
+        run: node scripts/check-format.mjs
+
       - name: Lint and typecheck
         run: pnpm exec turbo run lint lint:type-aware typecheck ${{ fromJSON(needs.plan.outputs.selection).staticFilters }} --cache-dir="${TURBO_CACHE_DIR:-.turbo/cache}" --output-logs=new-only --summarize --concurrency=4
 

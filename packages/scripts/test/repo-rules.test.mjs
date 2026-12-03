@@ -67,7 +67,10 @@ describe("repo rules scan", () => {
     put("apps/app/dist/out.css", ".x{font-size:text-[9px]}");
     put("packages/shared-ui/src/s.css", "@scope (.root) { p { color: red } }");
     put("packages/x/src/pkg.ts", 'const name = "@scope/pkg";');
-    put("apps/server/test/db.test.ts", 'vi.mock("@bb/db", () => ({}));');
+    put(
+      "apps/server/test/db.test.ts",
+      ["vi", 'mock("@bb/db", () => ({}));'].join("."),
+    );
     put("packages/x/vitest.config.ts", "export default defineConfig({});");
     put(
       "packages/y/vitest.config.ts",
