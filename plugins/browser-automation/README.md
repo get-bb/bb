@@ -144,22 +144,27 @@ control ends when the last one closes.
 Stopping a desktop session hands its tabs to the user. A session stops through
 `stop`, the user's Stop or Take over, a lease lost before the session's
 deadline, or a run timeout or cancellation. A lease that ends at the deadline
-closes the session instead. Before releasing control, the plugin records the
-handoff with the session's tabs marked as the user's, so a restart during the
-stop cannot close them. It then closes the session's plugin-created tab only
-while it is still `about:blank`, retrying that close on the next `stop` or
-`close` if it fails.
+closes the session instead. A stop runs in a fixed order:
+
+1. While control is still held, list the tabs. If listing fails, nothing is
+   released and `stop` fails with control still held, so it can be retried.
+2. Close the session's plugin-created tab if it is still `about:blank`. If that
+   close fails, the tab is kept and left out of the list; it is not retried.
+3. Save the handoff: the released tab IDs and their labels.
+4. Release control. If the release fails, `stop` says control is not released
+   yet, and the next `stop` retries only the release.
+
+After that, nothing lists or relabels the tabs again, including after a restart.
 
 **Behavior change:** `close` after `stop` no longer closes tabs the session
 opened. Expiry, thread archive/delete/failure, and plugin reload cleanup of a
 stopped session keep them open too. Run `close` without `stop` to dispose them.
 
-`stop` returns the session with `tabs`, listing `{tabId,title,origin}` for up to
-100 released tabs. `origin` is the site only; no path, query, or fragment is
-returned or stored, and a title that repeats the URL is blanked. The list is a
-snapshot taken at the handoff: a repeated `stop`, including after Take over,
-returns the same list without reading the user's later browsing. If the tabs
-cannot be listed, `stop` fails and the next `stop` lists them. An agent names
+`stop` returns the session with `tabs`, listing `{tabId,label,origin}` for up to
+100 released tabs. `label` is a neutral position (`Tab 1`, `Tab 2`) and `origin`
+is the site only; page titles, paths, queries and fragments are never returned
+or stored. A repeated `stop` after a successful one, including after Take over,
+returns the saved list at once without contacting the browser host. An agent names
 the tab from the list and resumes with `open --tab <tabId>`. After that `open`,
 run `pages` and pass the `id` of the entry with `name: null` to
 `browser.getPage(id)`; `getPage("main")` creates a new tab.

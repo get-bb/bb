@@ -122,12 +122,14 @@ for capture limits) while the same message stays on stderr.
 
 When the user must act in a desktop tab (sign in, 2FA, approve, check a page):
 
-1. Run `bb browser-automation stop <session-id> --json` before asking. The user
-   can then type into the tab without pressing Take over. `tabs` lists each
-   released tab's `tabId`, `title`, and `origin` (the site only). If stop fails
-   and says to run stop again, do so; control is already released.
-2. Ask the user to act, naming the tab by its title and site. Never paste the
-   page's full URL into chat: it can carry one-time codes.
+1. Run `bb browser-automation stop <session-id> --json` before asking. `tabs`
+   lists each released tab's `tabId`, a neutral `label` (`Tab 1`, `Tab 2`),
+   and `origin` (the site only). Tell the user the tab is free only after stop
+   succeeds. If stop fails, the tab is not handed over yet: if the error says
+   control is not released, tell the user so, then run stop again.
+2. Ask the user to act, naming the tab by its site, plus its label when several
+   tabs were released. Never paste the page's URL or title into chat: either can
+   carry one-time codes.
 3. After the user replies, resume with `open --backend desktop --machine <host-id>
 --desktop <instance-id> --tab <tabId> --json`.
 4. Run `pages` on the new session before any `getPage`. The attached tab is the

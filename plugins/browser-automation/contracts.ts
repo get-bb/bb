@@ -17,7 +17,7 @@ export const sessionSchema = z
 export type Session = z.infer<typeof sessionSchema>;
 export const maxReleasedTabs = 100;
 export const releasedTabSchema = z
-  .object({ tabId: idSchema, title: z.string(), origin: z.string() })
+  .object({ tabId: idSchema, label: z.string(), origin: z.string() })
   .strict();
 export type ReleasedTab = z.infer<typeof releasedTabSchema>;
 export const stoppedSchema = sessionSchema
