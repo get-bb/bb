@@ -44,9 +44,14 @@ Content-Type: application/json
 - The answer is `200` with `{ "position": "<string>" }`.
 - **A publish waits until the backend is routed.** A backend may publish as soon as it starts:
   what it publishes before the platform routes calls to it (before its first `200` from
-  `GET /bb/health`, page 2) is held, in order, and published, and answered, once it is. So a
-  frame told by an event to read is never told before it can. If that start of the backend
-  ends first, the publish is answered `503 BackendUnavailable` (the backend is gone; a new start
+  `GET /bb/health`, page 2) is held, and published, and answered, once it is. So a frame told
+  by an event to read is never told before it can. What one start publishes meanwhile is held
+  in one queue, in the order each item arrived, across all its requests, and is bounded: at
+  most 1,000 events and 4 MB held, and 100 requests waiting. Past either, the item or request
+  is refused at once with `502 BackendUnavailable`, in words; what was held before it stays. A
+  bad item in a held request refuses it at once, as on a routed start, and the items before it
+  stay held. If that start of the backend ends before it is routed, what it held is dropped and
+  every request waiting is answered `502 BackendUnavailable` (the backend is gone; a new start
   has a new token). It waits for nothing else: a routed backend's publish goes out at once.
 - The body may instead be several such objects, one per line, with
   `Content-Type: application/x-ndjson`, kept open for as long as the backend likes. That is how a

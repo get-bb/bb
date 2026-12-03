@@ -2,13 +2,20 @@
  * A backend in plain Node, for the tests of a backend's life (life.test.ts). As it starts, before
  * the platform has asked for its health, it publishes `{ type: "started" }` on `said`, and says
  * when the answer came. It answers `GET /bb/health` 503 while the file `LIFE_HOLD` names is
- * there, and 200 once it is gone. `exit` answers, then ends the process with code 1.
+ * there, and 200 once it is gone. `exit` answers, then ends the process with code 1. It writes
+ * its token and its process id to `start.json` in its data folder, for a test to publish as this
+ * start or to end it before it is routed.
  */
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { createServer } from "node:http";
 
 const hold = process.env["LIFE_HOLD"];
 const token = process.env["BB_APP_TOKEN"];
+writeFileSync(
+  join(process.env["BB_DATA_DIR"], "start.json"),
+  JSON.stringify({ token, pid: process.pid }),
+);
 
 createServer((request, response) => {
   if (request.url === "/bb/health") {
