@@ -8,7 +8,6 @@ import type {
   CreateExecutionInputSources,
   ExecutionInputFieldSource,
   ExistingThreadExecutionInputSources,
-  SystemProvidersQuery,
 } from "@bb/server-contract";
 import type {
   StoredPermissionMode,
@@ -30,10 +29,17 @@ export interface ThreadPromptSelections {
 export type ThreadPromptField = keyof ThreadPromptSelections;
 
 export type ScopedExecutionInputSources =
-  CreateExecutionInputSources | ExistingThreadExecutionInputSources;
+  | CreateExecutionInputSources
+  | ExistingThreadExecutionInputSources;
+
+export interface ExecutionOptionsRouting {
+  environmentId?: string;
+  hostId?: string;
+  projectId?: string;
+}
 
 export interface ProviderRouting {
-  query: SystemProvidersQuery;
+  query: ExecutionOptionsRouting;
   newMachine: boolean;
 }
 
@@ -125,7 +131,8 @@ function resolveCreateExecutionInputSource({
   initialSource,
   touched,
 }: ResolveCreateExecutionInputSourceArgs):
-  ExecutionInputFieldSource | undefined {
+  | ExecutionInputFieldSource
+  | undefined {
   if (!hasValue) {
     return undefined;
   }

@@ -3479,8 +3479,12 @@ Docs: `frontend-components.md`.
    verified default rather than wait for an explicit model click.
 2. **Routing.** Omitted `routing` follows the server's primary-machine routing;
    `{ kind: "host", hostId }` and `{ kind: "environment", environmentId }`
-   cover machine- and workspace-dependent catalogs. Confirm those two routes
-   are sufficient before stabilizing the discriminated union.
+   cover machine- and workspace-dependent catalogs, and
+   `{ kind: "project", projectId }` follows the machine new threads in that
+   project default to (Automations' "Project default" environment, whose
+   threads run on a non-server machine when the server machine has no checkout
+   of the project). Confirm these three routes are sufficient before
+   stabilizing the discriminated union.
 3. **Capability policy.** Confirm an unsupported provider should omit
    `serviceTier` while supported providers retain the controlled tier, and that
    reasoning should continue using the composer's closest-supported policy.

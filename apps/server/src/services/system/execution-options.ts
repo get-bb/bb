@@ -94,6 +94,7 @@ type ListSystemProviderInfosRequest = Omit<
 > & {
   capability?: ProviderCapabilityFilter;
   onlyProviderId?: string;
+  projectId?: string;
 };
 
 interface ProviderFilter {
