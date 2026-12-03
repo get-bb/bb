@@ -1178,11 +1178,7 @@ async function runRemove(
     row.teardownStatus !== "running"
   )
     return;
-  if (
-    row.resource === null &&
-    row.hostId !== null &&
-    getHost(deps.db, row.hostId)?.destroyedAt
-  ) {
+  if (row.hostId !== null && getHost(deps.db, row.hostId)?.destroyedAt) {
     recordEnvironmentRemoved(deps, environmentId, row);
     return;
   }

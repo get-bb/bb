@@ -1730,8 +1730,14 @@ describe("core environment orchestration", () => {
         throw new Error("Host is not connected");
       });
       const fixture = setup(harness, {
-        policy: { retireGraceMs: 0 },
+        create: async () => ({
+          status: "created",
+          path: "/tmp/worktree-after-machine",
+          ownsPath: true,
+          resource: { ownedBranch: "bb/branch" },
+        }),
         remove,
+        policy: { retireGraceMs: 0 },
       });
       fixture.ask();
       await fixture.settled();
@@ -1745,37 +1751,9 @@ describe("core environment orchestration", () => {
         teardownStatus: "removed",
         teardownMessage: null,
         retireAt: null,
+        resource: null,
         status: "destroyed",
       });
-    }));
-
-  it("still asks the provider to remove a resource after its machine is removed", async () =>
-    withTestHarness(async (harness) => {
-      const resources: JsonValue[] = [];
-      const fixture = setup(harness, {
-        create: async () => ({
-          status: "created",
-          path: "/tmp/resource-after-machine",
-          ownsPath: true,
-          resource: { sandbox: "sb_1" },
-        }),
-        remove: async (context) => {
-          resources.push(context.resource);
-          return { status: "removed" };
-        },
-        policy: { retireGraceMs: 0 },
-      });
-      fixture.ask();
-      await fixture.settled();
-      const environmentId = fixture.attach();
-      updateHost(harness.db, harness.hub, fixture.host.id, {
-        destroyedAt: Date.now(),
-      });
-      await sweepProviderEnvironment(harness.deps, environmentId);
-      expect(resources).toEqual([{ sandbox: "sb_1" }]);
-      expect(getEnvironment(harness.db, environmentId)?.teardownStatus).toBe(
-        "removed",
-      );
     }));
 
   it("cancels retirement when a live thread returns", async () =>
