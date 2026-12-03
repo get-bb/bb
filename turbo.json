@@ -1725,6 +1725,7 @@
       "dependsOn": [
         "//#ensure-native-modules",
         "@get-bb/plugin-sdk#build",
+        "prepare:bundled",
         "topo"
       ],
       "inputs": [
