@@ -20,7 +20,7 @@ import {
   isRoutePath,
   resolveRouteHref,
 } from "@/lib/route-paths";
-import { threadDetailBootstrapQueryOptions } from "@/hooks/queries/thread-queries";
+import { startThreadOpenReads } from "@/hooks/queries/thread-queries";
 import { getDesktopBrowserApi } from "@/lib/bb-desktop";
 import { openPaneContentInSplit } from "@/lib/split-layout/openPaneContentInSplit";
 import { paneContentForPathname } from "@/views/thread-detail/splitThreadNavigation";
@@ -127,13 +127,7 @@ export function RouteNavigationProvider({
       const threadId = isCompact
         ? null
         : getThreadRouteThreadId(path.split(/[?#]/)[0] ?? path);
-      if (threadId !== null) {
-        void queryClient.prefetchQuery(
-          threadDetailBootstrapQueryOptions(queryClient, threadId, {
-            timelinePrefetch: true,
-          }),
-        );
-      }
+      if (threadId !== null) startThreadOpenReads(queryClient, threadId);
       if (options === undefined) {
         void navigateRef.current(path);
         return;
