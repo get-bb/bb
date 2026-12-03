@@ -14,7 +14,7 @@ for itself. Apps own everything that makes a product.
 | **Running apps:** install, the backend process, serving the frontend, storage and backup for each app, logs | The backend's code and how it stores things |
 | **The API catalog and router:** every app's declared API, the permission check before a call reaches an app, routing by workspace and app, follows and streams, calls between apps | The operations themselves, public and private |
 | **The shell and your connections** to other workspaces | Frontends |
-| **A runner's identity:** enrolling a machine, and who owns it | Everything a runner does: that is the Agents app |
+| Nothing of machines: enrolling a machine, pairing it and who owns it are the Machines app's (the owner's decision of 2026-12-03); the platform gives it what any app has, open routes for its daemons and calls from other apps' backends | Machines (an app): enrolling and pairing machines, who owns each, and everything a runner does on one |
 
 A test for any feature: would Notes still work, unchanged, if this were removed? If yes, it is
 not platform. By that test threads, kinds, the inbox of agents' questions, the runner hub, and

@@ -1,0 +1,123 @@
+/**
+ * The client fixture's backend: calls the servant through the platform with app-kit's `call`,
+ * follows its `jobs` topic with `follow`, and says what it got (backend-calls.test.ts).
+ */
+import { request } from "node:http";
+import {
+  appToken,
+  BbError,
+  call,
+  follow,
+  onBackend,
+  serve,
+  type BackendState,
+} from "@bb-box/app-kit";
+import { servantApi } from "../servant/api.ts";
+import { clientApi } from "./api.ts";
+
+const failed = (error: unknown) =>
+  error instanceof BbError
+    ? { error: { name: error.name, message: error.message, status: error.status } }
+    : { error: { name: "Thrown", message: String(error), status: 0 } };
+
+const heard = { events: [] as Array<{ type: string; n: number }>, gone: 0, states: [] as string[] };
+let watching = false;
+
+/** A raw request to the platform with this backend's token, answered with its status and name. */
+const raw = (path: string, headers: Record<string, string>, body: string) =>
+  new Promise<{ status: number; name: string }>((resolve, reject) => {
+    const url = new URL(process.env["BB_PLATFORM_URL"]!);
+    const sent = request(
+      {
+        host: "127.0.0.1",
+        port: Number(url.port),
+        method: "POST",
+        path,
+        headers: {
+          authorization: `Bearer ${appToken()}`,
+          "content-type": "application/json",
+          ...headers,
+        },
+      },
+      (response) => {
+        let text = "";
+        response.on("data", (chunk) => (text += chunk));
+        response.on("end", () => {
+          let name = "";
+          try {
+            name = JSON.parse(text).error?.name ?? "";
+          } catch {
+            // Not JSON.
+          }
+          resolve({ status: response.statusCode!, name });
+        });
+      },
+    );
+    sent.on("error", reject);
+    sent.end(body);
+  });
+
+serve(clientApi, {
+  relay: async ({ op, input, as, member }, caller) => {
+    try {
+      const output = await call(
+        servantApi,
+        op as never,
+        input as never,
+        as === "caller" ? { member: caller.id } : as === "member" ? { member: member! } : {},
+      );
+      return { output: JSON.stringify(output) };
+    } catch (error) {
+      return failed(error);
+    }
+  },
+  cost: async ({ n }) => {
+    const times: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const started = performance.now();
+      await call(servantApi, "whoami", {});
+      times.push(performance.now() - started);
+    }
+    times.sort((a, b) => a - b);
+    return { median: times[Math.floor(n / 2)]!, p95: times[Math.floor(n * 0.95)]! };
+  },
+  together: async ({ n, ms }) => {
+    const started = performance.now();
+    const results = await Promise.allSettled(
+      Array.from({ length: n }, () => call(servantApi, "wait", { ms })),
+    );
+    return {
+      elapsed: performance.now() - started,
+      failed: results.filter((result) => result.status === "rejected").length,
+    };
+  },
+  follow: async ({ topic, key }) => {
+    try {
+      if (!watching) {
+        watching = true;
+        onBackend(servantApi.name, (state: BackendState) => heard.states.push(state));
+      }
+      await follow(
+        servantApi,
+        topic as "jobs",
+        key,
+        (event) => heard.events.push(event as { type: string; n: number }),
+        { onGone: () => heard.gone++ },
+      );
+      return {};
+    } catch (error) {
+      return failed(error);
+    }
+  },
+  heard: () => heard,
+  probe: async ({ what, member }) => {
+    const ws = process.env["BB_WORKSPACE"]!;
+    const port = new URL(process.env["BB_PLATFORM_URL"]!).port;
+    const whoami = `/api/w/${ws}/test.bb.servant/whoami`;
+    if (what === "host") return raw(whoami, { host: `localhost:${port}` }, "{}");
+    if (what === "forwarded") return raw(whoami, { "x-forwarded-for": "198.51.100.1" }, "{}");
+    if (what === "events-member")
+      return raw(`/api/w/${ws}/events`, { "bb-member": member ?? "" }, "");
+    return { status: 0, name: "Unknown probe" };
+  },
+});

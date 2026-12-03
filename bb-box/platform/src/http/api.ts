@@ -12,7 +12,7 @@ import { Effect } from "effect";
 import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/http";
 import { type App, Apps } from "../apps.ts";
 import { Backends } from "../backends.ts";
-import { bearer, type Caller, Callers } from "../callers.ts";
+import { type Caller, callerOf, Callers } from "../callers.ts";
 import {
   backendFailed,
   backendUnavailable,
@@ -20,11 +20,13 @@ import {
   invalidInput,
   Refused,
   unauthenticated,
+  unknownMember,
   unknownOperation,
 } from "../errors.ts";
 import { Keys } from "../keys.ts";
 import { Hub } from "../live/hub.ts";
 import { validate } from "../schema.ts";
+import { Settings } from "../settings.ts";
 import { answer, header, isObject, maxCallBytes, readJson, readJsonBytes } from "./common.ts";
 
 /** How long a backend has to say whether a member may subscribe to a key. */
@@ -81,11 +83,30 @@ export const ApiRoutes = HttpRouter.use((router) =>
     const backends = yield* Backends;
     const callers = yield* Callers;
     const hub = yield* Hub;
+    const settings = yield* Settings;
+
+    const callerFor = (request: HttpServerRequest.HttpServerRequest) =>
+      callerOf(callers, backends.appForToken, settings.port, {
+        authorization: header(request, "authorization"),
+        host: header(request, "host"),
+        forwarded:
+          header(request, "x-forwarded-for") !== undefined ||
+          header(request, "forwarded") !== undefined,
+        member: header(request, "bb-member"),
+      });
+
+    /** The refusal for a caller that may no longer go on (`callers.stillAllowed`). */
+    const ended = (caller: Caller) =>
+      caller.via === "browser"
+        ? unauthenticated("The sign-in this token came from has ended.")
+        : caller.running()
+          ? unknownMember(`${caller.member?.name ?? "The member"} is no longer in this workspace.`)
+          : unauthenticated("This start of the calling backend has ended.");
 
     const call = (request: HttpServerRequest.HttpServerRequest, parts: ReadonlyArray<string>) =>
       Effect.gen(function* () {
         const [workspace, apiName, operation] = parts as [string, string, string];
-        const caller = yield* check(callers.fromToken(bearer(header(request, "authorization"))));
+        const caller = yield* check(callerFor(request));
         yield* check(callers.workspace(workspace));
         // 3: an installed app serves the API, and it has the operation.
         const server = apps.serving(apiName);
@@ -107,9 +128,7 @@ export const ApiRoutes = HttpRouter.use((router) =>
         const problem = validate(op.input, input, server.api.$defs);
         if (problem !== undefined) return yield* invalidInput(problem);
         // Access again, now that the body has arrived: a slow body must not outlive a removal.
-        if (!callers.sessionAlive(caller.sessionId, caller.member.id)) {
-          return yield* unauthenticated("The sign-in this token came from has ended.");
-        }
+        if (!callers.stillAllowed(caller)) return yield* ended(caller);
         // 7: the backend is running.
         const port = backends.port(server.id);
         if (port === undefined) {
@@ -225,7 +244,7 @@ export const ApiRoutes = HttpRouter.use((router) =>
       name: string,
     ) =>
       Effect.gen(function* () {
-        yield* check(callers.fromToken(bearer(header(request, "authorization"))));
+        yield* check(callerFor(request));
         yield* check(callers.workspace(workspace));
         const server = apps.serving(name);
         if (server?.api === undefined)
@@ -243,20 +262,22 @@ export const ApiRoutes = HttpRouter.use((router) =>
       action: "subscribe" | "unsubscribe",
     ) =>
       Effect.gen(function* () {
-        const caller = yield* check(callers.fromToken(bearer(header(request, "authorization"))));
+        const caller = yield* check(callerFor(request));
         yield* check(callers.workspace(workspace));
+        if (caller.via === "app" && caller.member !== undefined) {
+          return yield* invalidInput("A backend follows topics as itself: send no BB-Member.");
+        }
         const body = yield* readJson(request);
         const input = isObject(body) ? body : {};
-        if (!callers.sessionAlive(caller.sessionId, caller.member.id)) {
-          return yield* unauthenticated("The sign-in this token came from has ended.");
-        }
+        if (!callers.stillAllowed(caller)) return yield* ended(caller);
         const connection =
           typeof input["connection"] === "string" ? hub.connection(input["connection"]) : undefined;
         if (
           connection === undefined ||
-          connection.memberId !== caller.member.id ||
-          connection.sessionId !== caller.sessionId ||
-          connection.appId !== caller.appId
+          connection.appId !== caller.appId ||
+          (caller.via === "browser"
+            ? connection.memberId !== caller.member.id || connection.sessionId !== caller.sessionId
+            : connection.appToken !== caller.appToken)
         ) {
           return yield* unknownConnection();
         }
@@ -286,9 +307,11 @@ export const ApiRoutes = HttpRouter.use((router) =>
         }
         // Which keys this member may have (docs/protocol/3-live.md, "Who may subscribe"),
         // decided before anything is subscribed or replayed.
-        if (topic.keys === "own" && key !== caller.member.id) {
+        if (topic.keys === "own" && key !== caller.member?.id) {
           return yield* forbidden(
-            `${apiName}/${topicName} takes only your own member id as its key.`,
+            caller.member === undefined
+              ? `${apiName}/${topicName} takes a member's own id as its key, and a backend follows as itself.`
+              : `${apiName}/${topicName} takes only your own member id as its key.`,
           );
         }
         // A topic whose keys are asked about: the backend is asked first, and the subscribe
@@ -297,7 +320,7 @@ export const ApiRoutes = HttpRouter.use((router) =>
         // the subscribe are one step, after the answer. So they are for any other topic too.
         const asking = topic.keys === "ask" ? hub.asking(connection, address) : undefined;
         const from = typeof input["from"] === "string" ? input["from"] : undefined;
-        const alive = () => callers.sessionAlive(caller.sessionId, caller.member.id);
+        const alive = () => callers.stillAllowed(caller);
         const result =
           asking === "TooMany" || asking === "UnknownConnection"
             ? asking
@@ -320,9 +343,7 @@ export const ApiRoutes = HttpRouter.use((router) =>
                 Effect.sync(() => (asking === undefined ? undefined : asking.done())),
               );
         if (result === "Ended") return yield* forbidden("Your access to this has ended.");
-        if (result === "Unauthenticated") {
-          return yield* unauthenticated("The sign-in this token came from has ended.");
-        }
+        if (result === "Unauthenticated") return yield* ended(caller);
         if (result === "Unsubscribed") {
           return yield* new Refused({
             status: 409,

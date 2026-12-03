@@ -31,7 +31,7 @@ import type { Duplex } from "node:stream";
 import { Access } from "../access.ts";
 import { type App, Apps, type RawRoute } from "../apps.ts";
 import { Backends } from "../backends.ts";
-import { bearer, type Caller, Callers } from "../callers.ts";
+import { bearer, callerOf, Callers, type FrameCaller } from "../callers.ts";
 import {
   backendFailed,
   backendUnavailable,
@@ -44,7 +44,7 @@ import {
 import { sandboxPolicy } from "../frame.ts";
 import { isPlainPath } from "../http/guard.ts";
 import { Keys } from "../keys.ts";
-import { originFor, Settings } from "../settings.ts";
+import { maxOpenTotal, originFor, Settings } from "../settings.ts";
 import { Members } from "../members.ts";
 import { type EventConnection, Hub } from "./hub.ts";
 import { openLimits } from "./limits.ts";
@@ -68,15 +68,18 @@ const backendHandshakeMs = 10_000;
 /** A refused request body is read and dropped for this long, so the refusal arrives whole. */
 const drainMs = 5000;
 
-/** Open routes (docs/protocol/3-live.md, "Open routes"): what one remote address may do... */
-export const maxOpenPerAddress = 50;
+/**
+ * Open routes (docs/protocol/3-live.md, "Open routes"): what one remote address may do (how many
+ * it may hold open at once is a setting, `BB_BOX_OPEN_PER_ADDRESS`, 50 unless set)...
+ */
 export const openBurst = 200;
 export const openRefillPerSecond = 20;
 /**
  * ...and every address together: so many open at once (each takes two of the platform's file
- * descriptors, and members must always have theirs), and so many addresses remembered.
+ * descriptors, and members must always have theirs; `maxOpenTotal`, in settings.ts, 256), and
+ * so many addresses remembered.
  */
-export const maxOpenTotal = 256;
+export { maxOpenTotal };
 export const maxOpenAddresses = 10_000;
 /** An open route's request body may be at most this many bytes. */
 export const maxOpenBodyBytes = 1024 * 1024;
@@ -481,7 +484,23 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         ...backends.state(server.id),
       });
       const servers = apps.all.filter((app) => app.api !== undefined && app.backend !== undefined);
+      /** Event connections backends hold, following topics as themselves, by app. */
+      const appConnections = new Map<string, Set<EventConnection>>();
+      /** Ends those of a start of the backend that is over. */
+      const endAppConnections = (appId: string, all = false) => {
+        for (const connection of appConnections.get(appId) ?? []) {
+          if (all || backends.appForToken(connection.appToken ?? "")?.id !== appId) {
+            connection.close();
+          }
+        }
+      };
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          for (const appId of appConnections.keys()) endAppConnections(appId, true);
+        }),
+      );
       const unlisten = backends.onChange((appId) => {
+        endAppConnections(appId);
         const server = servers.find((app) => app.id === appId);
         if (server === undefined) return;
         hub.tell(
@@ -520,7 +539,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
        * removal runs in, either it sees this or this sees it (access.ts).
        */
       const register = (
-        caller: Caller,
+        caller: FrameCaller,
         kind: "events" | "raw",
         close: (why: "ended" | "stopping") => void,
       ) => {
@@ -922,31 +941,69 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
           return refuse(response, unknownOperation("Open events with POST."));
         if (hasBody(request))
           return refuse(response, invalidInput("The event connection takes no body."));
-        const caller = callers.fromToken(bearer(one(request.headers.authorization)));
+        const caller = callerOf(callers, backends.appForToken, settings.port, {
+          authorization: one(request.headers.authorization),
+          host: one(request.headers.host),
+          forwarded:
+            request.headers["x-forwarded-for"] !== undefined ||
+            request.headers["forwarded"] !== undefined,
+          member: one(request.headers["bb-member"]),
+        });
         if (caller instanceof Refused) return refuse(response, caller);
         const wrongWorkspace = callers.workspace(ws);
         if (wrongWorkspace !== undefined) return refuse(response, wrongWorkspace);
-        if (access.count(caller.sessionId, "events") >= maxEventConnections) {
-          return refuse(response, tooManyConnections("event connections"));
-        }
         let connection: EventConnection | undefined;
-        const forget = register(caller, "events", (why) =>
-          // Stopping: no `closed`, so the frame opens a new connection once the platform is back.
-          why === "stopping"
-            ? connection?.close()
-            : connection?.close({
-                name: "Unauthenticated",
-                message: "Your access here has ended.",
-              }),
-        );
-        if (forget instanceof Refused) return refuse(response, forget);
-        connection = hub.open(
-          response,
-          { memberId: caller.member.id, sessionId: caller.sessionId, appId: caller.appId },
-          cors,
-        );
-        response.on("close", forget);
-        // Where each backend this frame may call stands, after `open`; then each change.
+        if (caller.via === "app") {
+          // A backend following topics as itself: its connections end with its start.
+          if (caller.member !== undefined) {
+            return refuse(
+              response,
+              invalidInput("A backend follows topics as itself: send no BB-Member."),
+            );
+          }
+          let held = appConnections.get(caller.appId);
+          if (held === undefined) appConnections.set(caller.appId, (held = new Set()));
+          const mine = [...held].filter((other) => other.appToken === caller.appToken);
+          if (mine.length >= maxEventConnections) {
+            return refuse(response, tooManyConnections("event connections"));
+          }
+          const own = hub.open(
+            response,
+            {
+              memberId: undefined,
+              sessionId: undefined,
+              appId: caller.appId,
+              appToken: caller.appToken,
+            },
+            cors,
+          );
+          connection = own;
+          held.add(own);
+          response.on("close", () => held.delete(own));
+          if (!caller.running()) own.close();
+        } else {
+          if (access.count(caller.sessionId, "events") >= maxEventConnections) {
+            return refuse(response, tooManyConnections("event connections"));
+          }
+          const forget = register(caller, "events", (why) =>
+            // Stopping: no `closed`, so the frame opens a new connection once the platform is
+            // back.
+            why === "stopping"
+              ? connection?.close()
+              : connection?.close({
+                  name: "Unauthenticated",
+                  message: "Your access here has ended.",
+                }),
+          );
+          if (forget instanceof Refused) return refuse(response, forget);
+          connection = hub.open(
+            response,
+            { memberId: caller.member.id, sessionId: caller.sessionId, appId: caller.appId },
+            cors,
+          );
+          response.on("close", forget);
+        }
+        // Where each backend this caller may call stands, after `open`; then each change.
         const used = usedApis(caller.appId);
         const opened = connection.id;
         for (const server of servers) {
@@ -1213,7 +1270,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
 
       /** Per remote address and in all: what is open, and each address's allowance. */
       const limits = openLimits({
-        perAddress: maxOpenPerAddress,
+        perAddress: settings.openPerAddress,
         burst: openBurst,
         refillPerSecond: openRefillPerSecond,
         total: maxOpenTotal,

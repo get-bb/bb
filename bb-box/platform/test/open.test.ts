@@ -10,12 +10,8 @@ import { connect } from "node:net";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import WebSocket from "ws";
-import {
-  maxOpenPerAddress,
-  openBurst,
-  openRefillPerSecond,
-  openSandbox,
-} from "../src/live/front.ts";
+import { openBurst, openRefillPerSecond, openSandbox } from "../src/live/front.ts";
+import { defaultOpenPerAddress } from "../src/settings.ts";
 import { signJwt } from "../src/jwt.ts";
 import {
   appsDir,
@@ -272,7 +268,7 @@ test("a remote address may hold 50 open at once", async () => {
   expect(refusal["retry-after"]).toBe("1");
   expect(refusal["content-security-policy"]).toBe(openSandbox);
   expect(refusal["x-content-type-options"]).toBe("nosniff");
-  expect(maxOpenPerAddress).toBe(50);
+  expect(defaultOpenPerAddress).toBe(50);
   sockets[0]!.close();
   // Its place comes back once the platform has seen it close.
   let again: WebSocket | undefined;
@@ -312,8 +308,8 @@ test("a refused upgrade gives its place back, though the caller never closes its
       );
     });
   try {
-    const statuses = await Promise.all(Array.from({ length: maxOpenPerAddress }, refusedOnce));
-    expect(statuses).toEqual(Array(maxOpenPerAddress).fill("401"));
+    const statuses = await Promise.all(Array.from({ length: defaultOpenPerAddress }, refusedOnce));
+    expect(statuses).toEqual(Array(defaultOpenPerAddress).fill("401"));
     // Each refused socket is closed by the platform, so the address has its places back.
     let accepted: WebSocket | undefined;
     await waitUntil(async () => {
@@ -476,12 +472,12 @@ test("without BB_BOX_TRUST_PROXY, X-Forwarded-For chooses nothing: the connectio
     await direct.waitFor(/\[door\] ready/);
     // Each says it comes from somewhere else, and is held open by the app.
     const held = await Promise.all(
-      Array.from({ length: maxOpenPerAddress }, (_, i) =>
+      Array.from({ length: defaultOpenPerAddress }, (_, i) =>
         holdOpen(`${direct.url}/open/door/computers/hold`, `203.0.113.${i}`),
       ),
     );
     try {
-      expect(held.map(({ status }) => status)).toEqual(Array(maxOpenPerAddress).fill(200));
+      expect(held.map(({ status }) => status)).toEqual(Array(defaultOpenPerAddress).fill(200));
       // Every request came from this machine, whatever it said: one allowance for all of them.
       const more = await holdOpen(`${direct.url}/open/door/computers/hold`, "203.0.113.99");
       more.close();
@@ -491,6 +487,32 @@ test("without BB_BOX_TRUST_PROXY, X-Forwarded-For chooses nothing: the connectio
     }
   } finally {
     await direct.stop();
+  }
+});
+
+test("BB_BOX_OPEN_PER_ADDRESS sets how many one address may hold open, loopback included", async () => {
+  const few = await startPlatform({
+    apps: appsDir(fixture("apps", "door")),
+    env: { BB_BOX_OPEN_PER_ADDRESS: "3" },
+  });
+  try {
+    await few.waitFor(/\[door\] ready/);
+    // From this machine, with no proxy setting: every caller is loopback, and counts as one.
+    const held = await Promise.all(
+      Array.from({ length: 3 }, (_, i) =>
+        holdOpen(`${few.url}/open/door/computers/hold`, `203.0.113.${i}`),
+      ),
+    );
+    try {
+      expect(held.map(({ status }) => status)).toEqual([200, 200, 200]);
+      const more = await holdOpen(`${few.url}/open/door/computers/hold`, "203.0.113.99");
+      more.close();
+      expect(more.status).toBe(429);
+    } finally {
+      for (const one of held) one.close();
+    }
+  } finally {
+    await few.stop();
   }
 });
 

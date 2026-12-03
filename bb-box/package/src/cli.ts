@@ -28,6 +28,10 @@ Environment:
   BB_BOX_URL         the address people open, if not http://127.0.0.1:<port>
   BB_BOX_HOSTS       more host names to answer to, comma-separated
   BB_BOX_APPS        a folder of apps to run instead of the bundled one, Do Code
+  BB_BOX_TRUST_PROXY 1 when a proxy on this machine is in front and puts the caller's address
+                     last in X-Forwarded-For (tailscale serve does)
+  BB_BOX_OPEN_PER_ADDRESS  how many open-route requests and WebSockets one address may hold
+                     open at once, 1 to 256 (default 50)
   OPENROUTER_API_KEY  Do Code's models through OpenRouter; without it, or a model signed in to
                       in Do Code's settings, an echo model answers
 `;

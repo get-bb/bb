@@ -142,6 +142,47 @@ Each removal arrives at least once, in batches of at most 100. A cursor from ano
 (the platform's data folder started again) starts from the beginning. The function
 `followRemovals` returns stops following, and gives up the request waiting on the platform.
 
+## Call another app (backend)
+
+A backend calls another app's API (one in its manifest's `uses`) through the platform, for a
+member or as itself with no member, and follows its topics as itself
+(docs/protocol/2-calls.md, "One backend calling another"):
+
+```ts
+import { call, follow, onBackend } from "@bb-box/app-kit";
+import { machinesApi } from "machines/api"; // the callee's declared API
+
+// For a member: the one the handler serves (caller.id), or any member the app keeps.
+const { output } = await call(machinesApi, "exec", { machine, command }, { member: caller.id });
+// As itself: only operations whose permission has `apps: true`.
+const box = await call(machinesApi, "create", { kind: "local", owner: "app", requestId });
+
+// Follow a topic as this app: the same reconnects, positions and onGone as a frame's subscribe.
+const stop = await follow(machinesApi, "jobs", "docode.run-1", (event) => ended(event), {
+  onGone: () => checkTheJobsAgain(), // missed events: Machines (or the platform) started again
+});
+onBackend("app.bb.machines", (state) => note(state)); // "running" | "stopped", while following
+```
+
+`call` rejects with a `BbError` (`name`, `status`, `from`): the platform's refusals
+(`Forbidden`, `UnknownMember` for a member who is not here, `BackendUnavailable`) or an error
+the operation declares. It waits 70 seconds unless given `timeoutMs`; the platform gives the
+callee 60. There is no cap on calls at once.
+
+On the callee's side, a permission declared with `apps: true` is held by apps calling as
+themselves, and their calls reach the handler with an `AppCaller` (`id` undefined, `app` the
+calling app, `via: "app"`); the handler's type says so for exactly those operations. A call for
+a member is a `Caller` with `via: "app"` and `app` the calling app; a page's has
+`via: "browser"`:
+
+```ts
+permissions: { use: { title: "Use machines", grantedTo: "member", apps: true } },
+
+serve(machinesApi, {
+  create: (input, caller) => (caller.id === undefined ? forApp(caller.app) : forMember(caller.id)),
+});
+```
+
 ## Call it (frontend in a frame)
 
 ```ts

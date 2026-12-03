@@ -43,7 +43,12 @@ export interface Catalog {
   readonly name: string;
   readonly permissions: Record<
     string,
-    { readonly title: string; readonly grantedTo: "member" | "owner" }
+    {
+      readonly title: string;
+      readonly grantedTo: "member" | "owner";
+      /** Held by a backend calling with no member too (docs/protocol/2-calls.md). */
+      readonly apps?: boolean;
+    }
   >;
   readonly operations: Record<string, Operation>;
   readonly topics: Record<string, Topic>;
@@ -331,9 +336,12 @@ const checkCatalog = (c: Record<string, unknown>, bad: (p: string) => Bad): Cata
     if (
       !isObject(p) ||
       typeof p["title"] !== "string" ||
-      (p["grantedTo"] !== "member" && p["grantedTo"] !== "owner")
+      (p["grantedTo"] !== "member" && p["grantedTo"] !== "owner") ||
+      (p["apps"] !== undefined && typeof p["apps"] !== "boolean")
     ) {
-      throw bad(`permissions.${key} must be { "title": "...", "grantedTo": "member" or "owner" }.`);
+      throw bad(
+        `permissions.${key} must be { "title": "...", "grantedTo": "member" or "owner" }, with "apps": true or false if it says.`,
+      );
     }
   }
   const operations = c["operations"] ?? {};

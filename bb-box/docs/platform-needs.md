@@ -22,7 +22,10 @@ real history cannot be had by a flag, because on one origin the flag that gives 
 
 ## Being built
 
-Nothing at the moment.
+Round 3 of the platform (`platform-round-3.md` in the port's notes). Done so far: a backend's
+life told to frames (page 3, "A backend's state"), and one backend calling another and
+following its topics (page 2, "One backend calling another"; page 3, "Following a topic from a
+backend").
 
 ## Later
 
@@ -36,7 +39,6 @@ Nothing at the moment.
 | A shareable address for a place in an app, from app-kit | Copy link, open in a new tab | The app builds it from its path |
 | Roles beyond owner and member | Do Code's admins | Admins are the owner |
 | Callers that are not a browser | A command line, API tokens, webhooks in, an MCP server | None |
-| One backend calling another, and following another's topics | Splitting machines or credentials out of Do Code into apps of their own | One backend app |
 | Secrets and settings per app, set somewhere other than the command line | Model keys and provider settings: a backend gets the variables its manifest names (`backend.env`), set where the platform starts | The environment |
 | The appearance owned by the shell and told to the frame | Do Code's own light or dark choice and custom themes, which the rail must follow | Both follow the system |
 | One hand-off between the shell's phone row and an app's phone drawer | On a phone Do Code puts its entries in a drawer; the shell's row is always at the foot | The shell's row is always shown |

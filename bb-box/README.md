@@ -30,6 +30,10 @@ Open http://127.0.0.1:4500/setup/<token> to make the owner's account.
   `tailscale serve 4500`) and start it with `BB_BOX_URL=https://<that address>` and
   `BB_BOX_TRUST_PROXY=1`: the proxy puts each caller's address last in `X-Forwarded-For`, and
   the setting tells the platform to count open-route callers by it rather than all as the proxy.
+  `BB_BOX_OPEN_PER_ADDRESS` (default 50) is how many open-route requests and WebSockets one
+  address may hold open at once: raise it when many daemons dial from one address (every
+  sandbox's daemon on this machine dials from loopback, and so does everyone behind a proxy
+  without `BB_BOX_TRUST_PROXY`).
   Use https: on plain http on a name that is not loopback, browsers hold some things back, and
   the platform says so as it starts.
 - **Do Code**: open Do Code, start a thread, send a message. Everyone sees a shared thread and

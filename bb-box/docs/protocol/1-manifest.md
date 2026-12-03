@@ -105,8 +105,11 @@ it in a colour that reads on both light and dark, or style it for each with `@me
   lowercase letters and digits, separated by dots. Frontends depend on an
   API by this name, not on the app that serves it. In a workspace, one app serves a given API.
 - **`permissions`** are the named bundles a grant refers to. `grantedTo` says who has the bundle
-  without being given it: `member` (everyone in the workspace) or `owner`. In this slice that is
-  the whole permission model.
+  without being given it: `member` (everyone in the workspace) or `owner`. `"apps": true`
+  (optional, `false` unless said) gives it also to a backend that calls, or follows a topic, as
+  itself with no member (page 2, "One backend calling another"); a backend calling for a member
+  has that member's bundles, whatever `apps` says. In this slice that is the whole permission
+  model.
 - **`operations`** are keyed by name: parts of letters and digits, each starting with a letter,
   separated by `.` (`threads.list`). No empty part, and never `.` or `..`.
   - `kind`: `query` (reads, no side effects) or `mutation` (writes).

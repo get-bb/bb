@@ -154,6 +154,35 @@ data: {"type":"backend","api":"app.bb.docode","state":"stopped"}
 - A backend that is running but does not answer (busy, or stuck) is still `running`: this is the
   platform's word on its process, not on how well it serves.
 
+## Following a topic from a backend
+
+A backend follows another app's topic (or one of its own) as a frame does, as itself, with no
+member, on the address backends are given and with its `BB_APP_TOKEN` in place of a frame
+token (page 2, "One backend calling another", for where it may call from):
+
+```
+POST <BB_PLATFORM_URL>/api/w/<BB_WORKSPACE>/events          the connection, as above
+POST <BB_PLATFORM_URL>/api/w/<BB_WORKSPACE>/subscribe       { "connection", "topic", "from"? }
+POST <BB_PLATFORM_URL>/api/w/<BB_WORKSPACE>/unsubscribe     { "connection", "topic" }
+```
+
+- It is checked as a frame's `subscribe` is, with the topic's permission held only if its
+  bundle has `"apps": true` (page 1), and never a `private` topic of another app. With
+  `BB-Member` it is refused (`400 InvalidInput`): a backend follows as itself.
+- **Keys.** `any`: any key. `own`: refused, as there is no member. `ask`: the serving backend is
+  asked as for a frame, with a caller token that has no `sub`, `via: "app"` and `app` the
+  follower, so it can say yes to that app only (Machines' `jobs/<app>.<scope>`).
+- The connection is that start of the backend's: only it can subscribe on it, and it ends when
+  that start does. A start may hold 20 at once, each with up to 100 subscriptions. Removals do
+  not touch it (there is no member); `revoke` with no member ends its subscription to that key
+  as it ends everyone's.
+- It is told each backend's state as a frame is ("A backend's state"): those of the APIs its app
+  uses, and its own. A new `start` of the backend it follows means what was not published yet is
+  lost: it reads again. When the platform itself starts again, the follower's connection ends;
+  it opens a new one, which finds its positions gone, and reads again.
+- app-kit's `follow` and `onBackend` (for a backend) do all of this on one connection, as the
+  frame's `subscribe` does: `onGone` is the moment to read again.
+
 ## Positions, and missing nothing
 
 - Every event on a topic address has a **position**: an opaque string, in order, that belongs to
@@ -407,7 +436,10 @@ redirect to an address it was given without checking it, or the platform's addre
 way to send people anywhere. `Content-Disposition` is passed too: `attachment` is how a file is
 downloaded rather than shown.
 
-**Limits.** Per remote address: at most 50 open-route requests and WebSockets open at once, and
+**Limits.** Per remote address: at most 50 open-route requests and WebSockets open at once
+(`BB_BOX_OPEN_PER_ADDRESS` sets another number, from 1 to 256: every daemon on this machine
+dials from the loopback address, and without `BB_BOX_TRUST_PROXY` so does everyone behind a
+proxy, so loopback is not let off the limit; the setting raises it for all), and
 at most 200 requests in a burst, refilled at 20 a second. Across every address: at most 256
 open at once (each takes two of the platform's file descriptors, and the members must always
 have theirs), and at most 10,000 addresses remembered, a quiet one forgotten to make room. Past
