@@ -1,10 +1,4 @@
-import {
-  useCallback,
-  useDeferredValue,
-  useEffect,
-  useMemo,
-  useRef,
-} from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAtom } from "jotai";
 import type { ProviderInfo, ThreadListEntry } from "@bb/domain";
 import { RouteAnchor } from "@/components/ui/app-route-anchor";
@@ -35,10 +29,7 @@ import {
   useThreadTitleDisplayText,
 } from "@/components/thread/ThreadTitleMentions";
 import { formatRelativeTime } from "@/lib/relative-time";
-import {
-  findEnvironmentDisplayProvider,
-  getEnvironmentDisplayIconName,
-} from "@/lib/environment-workspace-display";
+import { getEnvironmentDisplayIconName } from "@/lib/environment-workspace-display";
 import { useSystemEnvironmentProviders } from "@/hooks/queries/environment-provider-queries";
 import {
   resolveEnvironmentDisplayName,
@@ -55,6 +46,13 @@ export const MOBILE_RECENT_ROW_HEIGHT_PX = 60;
 export const MOBILE_RECENT_LABEL_HEIGHT_PX = 24;
 
 const MOBILE_RECENT_ROW_HEIGHT_CLASS = "h-15";
+const MOBILE_RECENT_INITIAL_MIN_ROWS = 30;
+const MOBILE_RECENT_PAGE_SIZE = 40;
+const LOADING_ENVIRONMENT_PROVIDER = { status: "loading" } as const;
+const MISSING_ENVIRONMENT_PROVIDER = {
+  status: "loaded",
+  provider: null,
+} as const;
 
 type ThreadListEntryComparator = (
   left: ThreadListEntry,
@@ -68,6 +66,7 @@ interface GetMobileRecentThreadsArgs {
 }
 
 interface MobileRecentThreadRowProps {
+  environmentProviderLookup: EnvironmentDisplayProviderLookup;
   highlighted: boolean;
   onToggleCollapsed: (threadId: string) => void;
   projectName: string | null;
@@ -222,6 +221,13 @@ function getFirstPaintMobileRecentRowCount(): number {
   return Math.ceil(window.innerHeight / MOBILE_RECENT_ROW_HEIGHT_PX) + 1;
 }
 
+function getInitialVisibleRowCount(): number {
+  return Math.max(
+    MOBILE_RECENT_INITIAL_MIN_ROWS,
+    getFirstPaintMobileRecentRowCount() + 15,
+  );
+}
+
 export function getMobileRecentThreads({
   collapsedThreadIds,
   draftThreadIds,
@@ -237,7 +243,8 @@ export function getMobileRecentThreads({
   return rows;
 }
 
-function MobileRecentThreadRow({
+const MobileRecentThreadRow = memo(function MobileRecentThreadRow({
+  environmentProviderLookup,
   highlighted,
   onToggleCollapsed,
   projectName,
@@ -253,7 +260,6 @@ function MobileRecentThreadRow({
     isCollapsed,
   } = row;
   const touchStartedBeforeLink = useRef(false);
-  const { providers: environmentProviders } = useSystemEnvironmentProviders();
   const threadTitle = useThreadTitleDisplayText(getThreadDisplayTitle(thread));
   const {
     indicator,
@@ -263,10 +269,6 @@ function MobileRecentThreadRow({
     threads: hiddenThreads,
     haveDraft: hiddenThreadsHaveDraft,
   });
-  const environmentProviderLookup = findEnvironmentDisplayProvider(
-    environmentProviders,
-    thread.environmentProviderId,
-  );
   const metadataText = getMobileRecentThreadMetadata({
     environmentProviderLookup,
     projectName,
@@ -399,7 +401,7 @@ function MobileRecentThreadRow({
       </li>
     </ThreadActionsContextMenu>
   );
-}
+});
 
 export function RootComposeMobileRecents({
   highlightedThreadId,
@@ -408,6 +410,20 @@ export function RootComposeMobileRecents({
   showCreatingRow,
   threads,
 }: RootComposeMobileRecentsProps) {
+  const [visibleRowCount, setVisibleRowCount] = useState(
+    getInitialVisibleRowCount,
+  );
+  const loadMoreRef = useRef<HTMLLIElement>(null);
+  const { providers: environmentProviders } = useSystemEnvironmentProviders();
+  const environmentProviderLookup = useMemo(() => {
+    if (environmentProviders === undefined) return undefined;
+    return new Map<string, EnvironmentDisplayProviderLookup>(
+      environmentProviders.map((provider) => [
+        provider.id,
+        { status: "loaded", provider },
+      ]),
+    );
+  }, [environmentProviders]);
   const [collapsedThreadIdList, setCollapsedThreadIdList] = useAtom(
     mobileRecentsCollapsedThreadIdsAtom,
   );
@@ -447,10 +463,44 @@ export function RootComposeMobileRecents({
       }),
     [collapsedThreadIds, draftThreadIds, threads],
   );
-  const hasMountedAllRows = useDeferredValue(true, false);
-  const renderedThreads = hasMountedAllRows
-    ? recentThreads
-    : recentThreads.slice(0, getFirstPaintMobileRecentRowCount());
+  const highlightedRowIndex =
+    highlightedThreadId === null
+      ? -1
+      : recentThreads.findIndex(
+          ({ thread }) => thread.id === highlightedThreadId,
+        );
+  const effectiveVisibleRowCount = Math.max(
+    visibleRowCount,
+    highlightedRowIndex + 1,
+  );
+  const renderedThreads = recentThreads.slice(0, effectiveVisibleRowCount);
+  const hasMoreRows = effectiveVisibleRowCount < recentThreads.length;
+
+  useEffect(() => {
+    const sentinel = loadMoreRef.current;
+    if (
+      !hasMoreRows ||
+      sentinel === null ||
+      typeof IntersectionObserver !== "function"
+    ) {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisibleRowCount((count) =>
+            Math.max(count, effectiveVisibleRowCount + MOBILE_RECENT_PAGE_SIZE),
+          );
+        }
+      },
+      {
+        root: sentinel.closest("[data-page-scroll-viewport]"),
+        rootMargin: "300px 0px",
+      },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [effectiveVisibleRowCount, hasMoreRows]);
 
   if (!showCreatingRow && recentThreads.length === 0) {
     return null;
@@ -498,6 +548,15 @@ export function RootComposeMobileRecents({
           {renderedThreads.map((row) => (
             <MobileRecentThreadRow
               key={row.thread.id}
+              environmentProviderLookup={
+                row.thread.environmentProviderId === null
+                  ? MISSING_ENVIRONMENT_PROVIDER
+                  : environmentProviderLookup === undefined
+                    ? LOADING_ENVIRONMENT_PROVIDER
+                    : (environmentProviderLookup.get(
+                        row.thread.environmentProviderId,
+                      ) ?? MISSING_ENVIRONMENT_PROVIDER)
+              }
               highlighted={row.thread.id === highlightedThreadId}
               onToggleCollapsed={toggleCollapsed}
               provider={providersById.get(row.thread.providerId) ?? null}
@@ -509,6 +568,14 @@ export function RootComposeMobileRecents({
               row={row}
             />
           ))}
+          {hasMoreRows ? (
+            <li
+              ref={loadMoreRef}
+              data-mobile-recents-sentinel=""
+              aria-hidden="true"
+              className="h-px"
+            />
+          ) : null}
         </ul>
       ) : null}
     </section>

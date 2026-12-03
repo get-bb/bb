@@ -147,8 +147,100 @@ function makeIdleThread(
 afterEach(() => {
   cleanup();
   window.localStorage.clear();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
   vi.clearAllMocks();
+});
+
+describe("mobile recents pagination", () => {
+  function renderRecents(highlightedThreadId: string | null = null) {
+    const threads = Array.from({ length: 120 }, (_, index) =>
+      makeIdleThread({
+        id: `thr_recent_${index + 1}`,
+        title: `Recent thread ${index + 1}`,
+        latestAttentionAt: 120 - index,
+      }),
+    );
+    return render(
+      <TestProviders threads={threads}>
+        <div data-page-scroll-viewport="">
+          <RootComposeMobileRecents
+            highlightedThreadId={highlightedThreadId}
+            projectNamesById={new Map()}
+            providersById={new Map()}
+            showCreatingRow={false}
+            threads={threads}
+          />
+        </div>
+      </TestProviders>,
+    );
+  }
+
+  it("keeps the initial window bounded after effects and timers flush", async () => {
+    vi.useFakeTimers();
+    renderRecents();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+
+    expect(screen.getAllByRole("link")).toHaveLength(30);
+    expect(
+      screen.queryByRole("link", { name: /^Open Recent thread 120\b/ }),
+    ).toBeNull();
+  });
+
+  it("loads 40 more rows per sentinel intersection and disconnects at the end", () => {
+    const callbacks: ((entries: { isIntersecting: boolean }[]) => void)[] = [];
+    const observe = vi.fn();
+    const disconnect = vi.fn();
+    const observerOptions = vi.fn();
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(
+          callback: (entries: { isIntersecting: boolean }[]) => void,
+          options: IntersectionObserverInit,
+        ) {
+          callbacks.push(callback);
+          observerOptions(options);
+        }
+
+        observe = observe;
+        disconnect = disconnect;
+      },
+    );
+    const { container } = renderRecents();
+    const sentinel = container.querySelector("[data-mobile-recents-sentinel]");
+    expect(sentinel).not.toBeNull();
+    expect(observe).toHaveBeenCalledWith(sentinel);
+    expect(observerOptions).toHaveBeenCalledWith({
+      root: container.querySelector("[data-page-scroll-viewport]"),
+      rootMargin: "300px 0px",
+    });
+
+    act(() => callbacks[0]?.([{ isIntersecting: false }]));
+    expect(screen.getAllByRole("link")).toHaveLength(30);
+
+    for (const [index, rowCount] of [70, 110, 120].entries()) {
+      act(() => callbacks[index]?.([{ isIntersecting: true }]));
+      expect(screen.getAllByRole("link")).toHaveLength(rowCount);
+    }
+    expect(
+      container.querySelector("[data-mobile-recents-sentinel]"),
+    ).toBeNull();
+    expect(observe).toHaveBeenCalledTimes(3);
+    expect(disconnect).toHaveBeenCalledTimes(3);
+  });
+
+  it("includes a highlighted thread beyond the initial window", () => {
+    renderRecents("thr_recent_85");
+
+    expect(screen.getAllByRole("link")).toHaveLength(85);
+    expect(
+      screen.getByRole("link", { name: /^Open Recent thread 85\b/ }),
+    ).not.toBeNull();
+  });
 });
 
 describe("mobile recents hierarchy interaction", () => {
