@@ -7,22 +7,36 @@ async function downloadSplitAssets(id: string): Promise<void> {
   if (!Array.isArray(urls) || !urls.every((url) => typeof url === "string"))
     return;
   await Promise.all(
-    urls.map(async (path: string) => {
-      const url = new URL(path, document.baseURI).href;
-      if (requested.has(url) || performance.getEntriesByName(url).length > 0)
+    urls.map((path: string) => {
+      const url = new URL(path, document.baseURI);
+      const isScript = /\.(?:m?js)$/i.test(url.pathname);
+      const isStyle = /\.css$/i.test(url.pathname);
+      if (
+        (!isScript && !isStyle) ||
+        requested.has(url.href) ||
+        performance.getEntriesByName(url.href).length > 0
+      )
         return;
-      requested.add(url);
-      try {
-        const response = await fetch(url, {
-          cache: "force-cache",
-          priority: "low",
-        });
-        if (!response.ok)
-          throw new Error(`Prefetch failed: ${response.status}`);
-        await response.arrayBuffer();
-      } catch {
-        requested.delete(url);
-      }
+      requested.add(url.href);
+      return new Promise<void>((resolve) => {
+        const link = document.createElement("link");
+        link.rel = isScript ? "modulepreload" : "preload";
+        if (isStyle) link.as = "style";
+        if ("fetchPriority" in link) link.fetchPriority = "low";
+        link.href = url.href;
+        const finish = (failed: boolean) => {
+          clearTimeout(timeout);
+          link.onload = null;
+          link.onerror = null;
+          link.remove();
+          if (failed) requested.delete(url.href);
+          resolve();
+        };
+        const timeout = setTimeout(() => finish(true), 10000);
+        link.onload = () => finish(false);
+        link.onerror = () => finish(true);
+        document.head.appendChild(link);
+      });
     }),
   );
 }
@@ -32,7 +46,7 @@ const downloads = new Map<string, Promise<void>>();
 
 export function prepareSplitImport(id: string): Promise<void> {
   importing.add(id);
-  return downloads.get(id) ?? Promise.resolve();
+  return Promise.resolve();
 }
 
 export async function downloadSplit(id: string): Promise<void> {
@@ -90,16 +104,36 @@ export function holdSplitPreloads(): () => void {
   };
 }
 
+let activePreloads = 0;
+
 function drainPreloadQueue() {
   drainScheduled = false;
+  const connection = Reflect.get(navigator, "connection");
+  if (
+    connection &&
+    typeof connection === "object" &&
+    (Reflect.get(connection, "saveData") === true ||
+      ["2g", "slow-2g"].includes(Reflect.get(connection, "effectiveType")))
+  )
+    return;
   if (pendingCriticalLoads > 0 || preloadHolds > 0) return;
-  const warmers = [...preloadQueue];
-  preloadQueue.clear();
-  for (const warm of warmers) void warm();
+  while (activePreloads < 4 && preloadQueue.size > 0) {
+    const warm = preloadQueue.values().next().value;
+    if (!warm) break;
+    preloadQueue.delete(warm);
+    activePreloads += 1;
+    void Promise.resolve()
+      .then(warm)
+      .catch(() => undefined)
+      .finally(() => {
+        activePreloads -= 1;
+        scheduleDrain();
+      });
+  }
 }
 
 function scheduleDrain() {
-  if (drainScheduled || preloadQueue.size === 0) return;
+  if (drainScheduled || preloadQueue.size === 0 || activePreloads >= 4) return;
   drainScheduled = true;
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
