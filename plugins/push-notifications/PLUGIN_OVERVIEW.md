@@ -20,7 +20,7 @@ Every thread menu (header, sidebar row, right-click, compact drawer, optional ro
 - `activeDeviceFirst` / **Notify the device you're using first**: notify the device in use first, the others after 90 seconds if still unread. Default: false.
 - `defaultLevel` / **Default notifications**: `all`, `input-only`, or `muted`, for threads you haven't set. Default: `all`.
 - `childLevel` / **Child thread notifications**: `inherit` (same as `defaultLevel`), `all`, `input-only`, or `muted`. Default: `input-only`.
-- `expoPushUrl` / **Expo push relay URL**: mobile relay endpoint. Defaults to `https://exp.host/--/api/v2/push/send`.
+- `expoPushUrl` / **Expo push relay URL**: mobile relay endpoint. Defaults to `https://exp.host/--/api/v2/push/send`. Devices Expo reports as unregistered are removed.
 
 Channel switches apply to this server and save immediately. Browser permission is granted per device with **Allow notifications**. **Send test notification** confirms broadcast, not OS display.
 

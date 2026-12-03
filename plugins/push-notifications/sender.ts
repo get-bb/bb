@@ -36,6 +36,10 @@ const EXPO_PUSH_BATCH_SIZE = 100;
 const DEFAULT_COALESCE_MS = 2_000;
 const DEFAULT_HANDOFF_MS = 90_000;
 const DEFAULT_RECEIPT_MS = 5_000;
+const EXPO_RECEIPT_BATCH_SIZE = 300;
+const EXPO_RECEIPT_DELAY_MS = 15 * 60 * 1_000;
+const EXPO_RECEIPT_RETENTION_MS = 24 * 60 * 60 * 1_000;
+const EXPO_RECEIPT_KEY_PREFIX = "expo-receipt:";
 const NETWORK_WARNING_INTERVAL_MS = 60 * 60 * 1_000;
 const LAST_OUTCOME_KEY = "last-send-outcome";
 const DELIVERED_THREAD_KEY_PREFIX = "delivered-thread:";
@@ -75,6 +79,12 @@ const expoPushResponseSchema = z.object({
   data: z.array(expoPushTicketSchema).optional(),
   errors: z.array(expoPushErrorSchema).optional(),
 });
+const expoPushReceiptResponseSchema = z.object({
+  data: z.record(z.string(), expoPushTicketSchema),
+});
+const pendingExpoReceiptSchema = z
+  .object({ subscriptionId: z.string(), sentAt: z.number() })
+  .strict();
 
 export const lastSendOutcomeSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("never") }).strict(),
@@ -194,7 +204,13 @@ interface BatchResult {
   failure: string | null;
 }
 
+interface PendingExpoReceipt {
+  ticketId: string;
+  subscriptionId: string;
+}
+
 export interface PushSender {
+  checkExpoReceipts(): Promise<void>;
   getLastOutcome(): LastSendOutcome;
   onInteractionPending(
     payload: PluginThreadEventPayloads["interaction.pending"],
@@ -800,6 +816,13 @@ export function createPushSender(args: CreatePushSenderArgs): PushSender {
     return channels;
   }
 
+  function warnNetworkFailure(message: string): void {
+    const warningAt = now();
+    if (warningAt - lastNetworkWarningAt < NETWORK_WARNING_INTERVAL_MS) return;
+    lastNetworkWarningAt = warningAt;
+    bb.log.warn(message);
+  }
+
   async function sendBatch(batch: readonly Delivery[]): Promise<BatchResult> {
     const activeDispatcher = dispatcher;
     if (activeDispatcher === null) {
@@ -820,13 +843,9 @@ export function createPushSender(args: CreatePushSenderArgs): PushSender {
       status = response.status;
       responseText = await response.text();
     } catch {
-      const warningAt = now();
-      if (warningAt - lastNetworkWarningAt >= NETWORK_WARNING_INTERVAL_MS) {
-        lastNetworkWarningAt = warningAt;
-        bb.log.warn(
-          `Expo push request failed for subscription rows ${batch.map((delivery) => delivery.subscription.id).join(", ")}`,
-        );
-      }
+      warnNetworkFailure(
+        `Expo push request failed for subscription rows ${batch.map((delivery) => delivery.subscription.id).join(", ")}`,
+      );
       return { sentCount: 0, failure: "network request failed" };
     }
     const parsed = expoPushResponseSchema.safeParse(
@@ -881,11 +900,18 @@ export function createPushSender(args: CreatePushSenderArgs): PushSender {
     }
     let sentCount = 0;
     let ticketFailure = false;
+    const sentAt = now();
     for (const [index, ticket] of parsed.data.data.entries()) {
       const delivery = batch[index];
       if (!delivery) continue;
       if (ticket.status === "ok") {
         sentCount += 1;
+        if (ticket.id !== undefined) {
+          await bb.storage.kv.set(`${EXPO_RECEIPT_KEY_PREFIX}${ticket.id}`, {
+            subscriptionId: delivery.subscription.id,
+            sentAt,
+          });
+        }
         continue;
       }
       const errorCode = ticket.details?.error ?? "unknown";
@@ -908,6 +934,104 @@ export function createPushSender(args: CreatePushSenderArgs): PushSender {
     };
   }
 
+  async function dueExpoReceipts(): Promise<PendingExpoReceipt[]> {
+    const checkedAt = now();
+    const due: PendingExpoReceipt[] = [];
+    for (const key of await bb.storage.kv.list(EXPO_RECEIPT_KEY_PREFIX)) {
+      const parsed = pendingExpoReceiptSchema.safeParse(
+        await bb.storage.kv.get<unknown>(key),
+      );
+      if (
+        !parsed.success ||
+        checkedAt - parsed.data.sentAt >= EXPO_RECEIPT_RETENTION_MS
+      ) {
+        await bb.storage.kv.delete(key);
+        continue;
+      }
+      if (checkedAt - parsed.data.sentAt < EXPO_RECEIPT_DELAY_MS) continue;
+      due.push({
+        ticketId: key.slice(EXPO_RECEIPT_KEY_PREFIX.length),
+        subscriptionId: parsed.data.subscriptionId,
+      });
+    }
+    return due;
+  }
+
+  async function sweepExpoReceipts(): Promise<void> {
+    if (!running) return;
+    const due = await dueExpoReceipts();
+    if (due.length === 0) return;
+    const receiptsUrl = new URL(
+      "getReceipts",
+      await args.getExpoPushUrl(),
+    ).toString();
+    for (const batch of chunks(due, EXPO_RECEIPT_BATCH_SIZE)) {
+      const activeDispatcher = running ? dispatcher : null;
+      if (activeDispatcher === null) return;
+      let responseText: string;
+      try {
+        const response = await fetchImpl(receiptsUrl, {
+          method: "POST",
+          headers: {
+            accept: "application/json",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            ids: batch.map((pending) => pending.ticketId),
+          }),
+          dispatcher: activeDispatcher,
+        });
+        responseText = await response.text();
+      } catch {
+        warnNetworkFailure(
+          `Expo push receipt request failed for ${due.length} tickets`,
+        );
+        return;
+      }
+      const parsed = expoPushReceiptResponseSchema.safeParse(
+        (() => {
+          try {
+            return JSON.parse(responseText) as unknown;
+          } catch {
+            return null;
+          }
+        })(),
+      );
+      if (!parsed.success) {
+        bb.log.warn(
+          `Expo push receipt response was not understood for ${batch.length} tickets`,
+        );
+        continue;
+      }
+      for (const pending of batch) {
+        const receipt = parsed.data.data[pending.ticketId];
+        if (receipt === undefined) continue;
+        if (receipt.status === "error") {
+          const errorCode = receipt.details?.error ?? "unknown";
+          if (errorCode === "DeviceNotRegistered") {
+            const subscription = (await subscriptions.list()).find(
+              (row) => row.id === pending.subscriptionId,
+            );
+            if (subscription !== undefined) {
+              experienceIdsByToken.delete(subscription.expoPushToken);
+              await subscriptions.remove(subscription.id);
+              bb.log.info(
+                `Removed push subscription row ${subscription.id}: device is not registered`,
+              );
+            }
+          } else {
+            bb.log.warn(
+              `Expo push receipt reported ${errorCode} for subscription row ${pending.subscriptionId}`,
+            );
+          }
+        }
+        await bb.storage.kv.delete(
+          `${EXPO_RECEIPT_KEY_PREFIX}${pending.ticketId}`,
+        );
+      }
+    }
+  }
+
   async function settle(): Promise<void> {
     while (inFlight.size > 0) {
       await Promise.allSettled([...inFlight]);
@@ -915,6 +1039,16 @@ export function createPushSender(args: CreatePushSenderArgs): PushSender {
   }
 
   return {
+    checkExpoReceipts() {
+      const check = sweepExpoReceipts();
+      const tracked = check.then(
+        () => undefined,
+        () => undefined,
+      );
+      inFlight.add(tracked);
+      void tracked.finally(() => inFlight.delete(tracked));
+      return check;
+    },
     getLastOutcome: () => lastOutcome,
     onInteractionPending(payload) {
       schedule(

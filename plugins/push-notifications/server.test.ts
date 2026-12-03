@@ -29,10 +29,14 @@ const COALESCE_MS = 10;
 const HANDOFF_MS = 200;
 const RECEIPT_MS = 100;
 const EXPO_URL = "http://expo.test/push";
+const EXPO_RECEIPT_DELAY_MS = 15 * 60 * 1_000;
 
 interface FakeExpo {
   experienceIds: Map<string, string>;
   fetch: PushSenderFetch;
+  receiptErrors: Map<string, string>;
+  receiptRequests: { url: string; ids: string[] }[];
+  unavailableReceipts: Set<string>;
   requests: ExpoPushMessage[][];
   ticketErrors: Map<string, string>;
   urls: string[];
@@ -41,11 +45,39 @@ interface FakeExpo {
 function createFakeExpo(options: { includeDetails?: boolean } = {}): FakeExpo {
   const experienceIds = new Map<string, string>();
   const requests: ExpoPushMessage[][] = [];
+  const receiptErrors = new Map<string, string>();
+  const receiptRequests: FakeExpo["receiptRequests"] = [];
+  const unavailableReceipts = new Set<string>();
   const ticketErrors = new Map<string, string>();
   const urls: string[] = [];
   const fetch: PushSenderFetch = async (url, init) => {
-    urls.push(url);
     expect(init.dispatcher).toBeInstanceOf(EnvHttpProxyAgent);
+    if (url.endsWith("/getReceipts")) {
+      const { ids } = JSON.parse(init.body) as { ids: string[] };
+      receiptRequests.push({ url, ids });
+      return {
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify({
+            data: Object.fromEntries(
+              ids.flatMap((id) => {
+                if (unavailableReceipts.has(id)) return [];
+                const error = receiptErrors.get(id);
+                return [
+                  [
+                    id,
+                    error === undefined
+                      ? { status: "ok" }
+                      : { status: "error", details: { error } },
+                  ],
+                ];
+              }),
+            ),
+          }),
+      };
+    }
+    urls.push(url);
     const messages = JSON.parse(init.body) as ExpoPushMessage[];
     requests.push(messages);
     const groups = new Map<string, string[]>();
@@ -91,7 +123,16 @@ function createFakeExpo(options: { includeDetails?: boolean } = {}): FakeExpo {
         }),
     };
   };
-  return { experienceIds, fetch, requests, ticketErrors, urls };
+  return {
+    experienceIds,
+    fetch,
+    receiptErrors,
+    receiptRequests,
+    requests,
+    ticketErrors,
+    unavailableReceipts,
+    urls,
+  };
 }
 
 function alertMessage(
@@ -888,6 +929,119 @@ describe("push sender", () => {
       expect(JSON.stringify(host.harness.logEntries)).not.toContain(
         "ExponentPushToken",
       );
+    } finally {
+      await host.cleanup();
+    }
+  });
+
+  it("removes rows whose delivery receipt says the device is not registered, after a restart", async () => {
+    let now = 1_000;
+    const host = await setup({ now: () => now });
+    let reloaded: Awaited<
+      ReturnType<typeof host.harness.lifecycle.reload>
+    > | null = null;
+    try {
+      await host.addSubscription("ExponentPushToken[phone]", "Phone");
+      await host.addSubscription(
+        "ExponentPushToken[old-install]",
+        "Old install",
+        "android",
+      );
+      host.expo.receiptErrors.set(
+        "ticket-ExponentPushToken[phone]",
+        "MessageRateExceeded",
+      );
+      host.expo.receiptErrors.set(
+        "ticket-ExponentPushToken[old-install]",
+        "DeviceNotRegistered",
+      );
+      const thread = host.setThread({ status: "error" });
+      await host.harness.behavior.emitThreadEvent("thread.failed", {
+        thread,
+        error: "Provider failed",
+      });
+      await vi.waitFor(async () => {
+        expect(await host.bb.storage.kv.list("expo-receipt:")).toHaveLength(2);
+      });
+
+      now += EXPO_RECEIPT_DELAY_MS - 1;
+      await host.harness.behavior.runSchedule("expo-receipts");
+      expect(host.expo.receiptRequests).toEqual([]);
+
+      reloaded = await host.harness.lifecycle.reload(
+        createPushNotificationsPlugin({
+          fetch: host.expo.fetch,
+          now: () => now,
+        }),
+      );
+      const service = reloaded.harness.behavior.runService("push-sender");
+      now += 1;
+      const restarted = reloaded;
+      await vi.waitFor(async () => {
+        await restarted.harness.behavior.runSchedule("expo-receipts");
+        const listed = listPushSubscriptionsOutputSchema.parse(
+          await restarted.harness.behavior.callRpc(
+            "pushSubscriptions.list",
+            {},
+          ),
+        );
+        expect(listed.subscriptions.map(({ id }) => id)).toEqual([
+          "subscription-1",
+        ]);
+      });
+      expect(host.expo.receiptRequests).toEqual([
+        {
+          url: "http://expo.test/getReceipts",
+          ids: [
+            "ticket-ExponentPushToken[old-install]",
+            "ticket-ExponentPushToken[phone]",
+          ],
+        },
+      ]);
+      expect(await reloaded.bb.storage.kv.list("expo-receipt:")).toEqual([]);
+      expect(
+        reloaded.harness.logEntries.some(
+          (entry) =>
+            entry.level === "warn" &&
+            entry.message ===
+              "Expo push receipt reported MessageRateExceeded for subscription row subscription-1",
+        ),
+      ).toBe(true);
+      expect(JSON.stringify(reloaded.harness.logEntries)).not.toContain(
+        "ExponentPushToken",
+      );
+      service.controller.abort();
+      await service.done;
+    } finally {
+      await reloaded?.harness.lifecycle.dispose();
+      await host.cleanup();
+    }
+  });
+
+  it("keeps tickets whose receipts are not ready and drops them after a day", async () => {
+    let now = 1_000;
+    const host = await setup({ now: () => now });
+    try {
+      await host.addSubscription();
+      host.expo.unavailableReceipts.add("ticket-ExponentPushToken[phone]");
+      const thread = host.setThread({ status: "error" });
+      await host.harness.behavior.emitThreadEvent("thread.failed", {
+        thread,
+        error: "Provider failed",
+      });
+      await vi.waitFor(async () => {
+        expect(await host.bb.storage.kv.list("expo-receipt:")).toHaveLength(1);
+      });
+
+      now += EXPO_RECEIPT_DELAY_MS;
+      await host.harness.behavior.runSchedule("expo-receipts");
+      expect(host.expo.receiptRequests).toHaveLength(1);
+      expect(await host.bb.storage.kv.list("expo-receipt:")).toHaveLength(1);
+
+      now += 24 * 60 * 60 * 1_000;
+      await host.harness.behavior.runSchedule("expo-receipts");
+      expect(host.expo.receiptRequests).toHaveLength(1);
+      expect(await host.bb.storage.kv.list("expo-receipt:")).toEqual([]);
     } finally {
       await host.cleanup();
     }
