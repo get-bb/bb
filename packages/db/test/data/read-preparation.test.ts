@@ -18,6 +18,8 @@ import {
 import { createProject } from "../../src/data/projects.js";
 import {
   createPromptHistoryEntry,
+  listPromptHistoryPage,
+  listStoredProjectPromptHistoryRows,
   listStoredThreadPromptHistoryRows,
 } from "../../src/data/prompt-history.js";
 import { upsertHost } from "../../src/data/hosts.js";
@@ -38,6 +40,11 @@ import { createMigratedConnection } from "../../src/testing.js";
 interface Subject {
   projectId: string;
   threadId: string;
+  promptHistoryBefore: {
+    createdAt: number;
+    id: string;
+    requestSequence: number;
+  };
   childIds: string[];
   hiddenSourceIds: string[];
   dependentIds: string[];
@@ -221,6 +228,29 @@ const cases: {
     empty: () => 0,
   },
   {
+    name: "project prompt history",
+    read: (db, { projectId }) =>
+      listStoredProjectPromptHistoryRows(db, { limit: 10, projectId }).length,
+    full: () => 1,
+    empty: () => 0,
+  },
+  {
+    name: "prompt history first page",
+    read: (db) => listPromptHistoryPage(db, { before: null, limit: 10 }).length,
+    full: () => 2,
+    empty: () => 2,
+  },
+  {
+    name: "prompt history next page",
+    read: (db, { promptHistoryBefore }) =>
+      listPromptHistoryPage(db, {
+        before: promptHistoryBefore,
+        limit: 10,
+      }).length,
+    full: () => 1,
+    empty: () => 0,
+  },
+  {
     name: "project thread count",
     read: (db, { projectId }) => countThreads(db, { projectId }).total,
     full: ({ projectThreadIds }) => projectThreadIds.length,
@@ -331,10 +361,19 @@ function seedWorld() {
     serviceTier: "default",
   });
   createPromptHistoryEntry(db, {
+    createdAt: 50,
     input: promptInput,
     projectId: fullProject.id,
     requestSequence: 1,
     scope: "thread",
+    threadId: parent.id,
+  });
+  createPromptHistoryEntry(db, {
+    createdAt: 100,
+    input: promptInput,
+    projectId: fullProject.id,
+    requestSequence: 2,
+    scope: "project",
     threadId: parent.id,
   });
 
@@ -342,6 +381,7 @@ function seedWorld() {
   const full: Subject = {
     projectId: fullProject.id,
     threadId: parent.id,
+    promptHistoryBefore: { createdAt: 100, id: "", requestSequence: 2 },
     childIds,
     hiddenSourceIds: [hiddenSource.id],
     dependentIds: [dependent.id],
@@ -351,6 +391,7 @@ function seedWorld() {
   const empty: Subject = {
     projectId: emptyProject.id,
     threadId: lonely.id,
+    promptHistoryBefore: { createdAt: 0, id: "", requestSequence: 0 },
     childIds: [],
     hiddenSourceIds: [],
     dependentIds: [],
