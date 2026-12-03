@@ -29,15 +29,13 @@ describe("host runtime preparation", () => {
           detail = "downloading";
         }),
     );
-    const factory = vi.fn(
-      async (): Promise<RuntimeSession> => ({
-        close: async () => {},
-        preview: null,
-        run: async () => {
-          throw new Error("unused");
-        },
-      }),
-    );
+    const factory = vi.fn(async (): Promise<RuntimeSession> => ({
+      close: async () => {},
+      preview: null,
+      run: async () => {
+        throw new Error("unused");
+      },
+    }));
     const harness = experimental_createHostEntryHarness(
       createHostEntry(factory, resolver, {
         preparePollMs: 50,
