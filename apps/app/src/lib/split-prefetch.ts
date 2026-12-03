@@ -16,7 +16,7 @@ async function downloadSplitAssets(id: string): Promise<void> {
         requested.has(url.href) ||
         performance.getEntriesByName(url.href).length > 0
       )
-        return;
+        return Promise.resolve();
       requested.add(url.href);
       return new Promise<void>((resolve) => {
         const link = document.createElement("link");
