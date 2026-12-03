@@ -215,6 +215,1820 @@
         "Unimplemented"
       ]
     },
+    "modelAccess.accounts": {
+      "kind": "query",
+      "visibility": "private",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "threadId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "providerName": {
+            "type": "string"
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "scope": {
+                  "enum": [
+                    "personal",
+                    "workspace"
+                  ]
+                },
+                "accountId": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "subscription",
+                    "key"
+                  ]
+                },
+                "subscription": {
+                  "type": "boolean"
+                },
+                "default": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "scope",
+                "accountId",
+                "label",
+                "kind",
+                "subscription",
+                "default"
+              ]
+            }
+          },
+          "chosen": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "scope": {
+                    "enum": [
+                      "personal",
+                      "workspace"
+                    ]
+                  },
+                  "workspaceId": {
+                    "type": "string"
+                  },
+                  "accountId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "scope",
+                  "accountId"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "via": {
+            "enum": [
+              "thread",
+              "parent",
+              "default"
+            ]
+          },
+          "inUse": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "scope": {
+                    "enum": [
+                      "personal",
+                      "workspace"
+                    ]
+                  },
+                  "workspaceId": {
+                    "type": "string"
+                  },
+                  "accountId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "scope",
+                  "accountId"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "byDefault": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "scope": {
+                    "enum": [
+                      "personal",
+                      "workspace"
+                    ]
+                  },
+                  "workspaceId": {
+                    "type": "string"
+                  },
+                  "accountId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "scope",
+                  "accountId"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "canChoose": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "provider",
+          "providerName",
+          "accounts",
+          "chosen",
+          "via",
+          "inUse",
+          "byDefault",
+          "canChoose"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "modelAccess.cancelSignIn": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "enum": [
+              "personal",
+              "workspace"
+            ]
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "provider"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "modelAccess.choose": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "threadId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "account": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "scope": {
+                    "enum": [
+                      "personal",
+                      "workspace"
+                    ]
+                  },
+                  "workspaceId": {
+                    "type": "string"
+                  },
+                  "accountId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "scope",
+                  "accountId"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "provider",
+          "account"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "modelAccess.completeSignIn": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "enum": [
+              "personal",
+              "workspace"
+            ]
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 8192
+          },
+          "promptId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "provider",
+          "code"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "rev": {
+                "type": "number"
+              },
+              "provider": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "subscription",
+                  "key"
+                ]
+              },
+              "scope": {
+                "enum": [
+                  "personal",
+                  "workspace"
+                ]
+              },
+              "status": {
+                "enum": [
+                  "waiting",
+                  "done",
+                  "failed",
+                  "cancelled"
+                ]
+              },
+              "prompt": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "enum": [
+                          "text",
+                          "secret",
+                          "select",
+                          "manual_code"
+                        ]
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "allowEmpty": {
+                        "type": "boolean"
+                      },
+                      "placeholder": {
+                        "type": "string"
+                      },
+                      "options": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            },
+                            "description": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "label"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "type",
+                      "message"
+                    ]
+                  }
+                ]
+              },
+              "authUrl": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "url": {
+                        "type": "string"
+                      },
+                      "instructions": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "url"
+                    ]
+                  }
+                ]
+              },
+              "deviceCode": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "userCode": {
+                        "type": "string"
+                      },
+                      "verificationUri": {
+                        "type": "string"
+                      },
+                      "expiresAt": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "userCode",
+                      "verificationUri"
+                    ]
+                  }
+                ]
+              },
+              "progress": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "notes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "links": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "url": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "url"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              },
+              "error": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "signIn": {
+                "type": "object",
+                "properties": {
+                  "provider": {
+                    "type": "string"
+                  },
+                  "accountId": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "default": {
+                    "type": "boolean"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "enum": [
+                      "subscription",
+                      "key"
+                    ]
+                  },
+                  "subscription": {
+                    "type": "boolean"
+                  },
+                  "scope": {
+                    "enum": [
+                      "personal",
+                      "workspace"
+                    ]
+                  },
+                  "by": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "oneOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ]
+                  },
+                  "at": {
+                    "type": "number"
+                  },
+                  "expiresAt": {
+                    "type": "number"
+                  },
+                  "models": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "provider",
+                  "accountId",
+                  "label",
+                  "default",
+                  "name",
+                  "kind",
+                  "subscription",
+                  "scope",
+                  "by",
+                  "at",
+                  "models"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "rev",
+              "provider",
+              "kind",
+              "scope",
+              "status",
+              "prompt",
+              "authUrl",
+              "deviceCode",
+              "progress",
+              "notes",
+              "error"
+            ]
+          }
+        },
+        "required": [
+          "step"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "modelAccess.list": {
+      "kind": "query",
+      "visibility": "private",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "enum": [
+              "personal",
+              "workspace"
+            ]
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string"
+          },
+          "signIns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "provider": {
+                  "type": "string"
+                },
+                "accountId": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "default": {
+                  "type": "boolean"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "subscription",
+                    "key"
+                  ]
+                },
+                "subscription": {
+                  "type": "boolean"
+                },
+                "scope": {
+                  "enum": [
+                    "personal",
+                    "workspace"
+                  ]
+                },
+                "by": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ]
+                },
+                "at": {
+                  "type": "number"
+                },
+                "expiresAt": {
+                  "type": "number"
+                },
+                "models": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "provider",
+                "accountId",
+                "label",
+                "default",
+                "name",
+                "kind",
+                "subscription",
+                "scope",
+                "by",
+                "at",
+                "models"
+              ]
+            }
+          }
+        },
+        "required": [
+          "workspaceId",
+          "signIns"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "modelAccess.providers": {
+      "kind": "query",
+      "visibility": "private",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {}
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "featured": {
+                  "type": "boolean"
+                },
+                "methods": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "subscription",
+                          "key"
+                        ]
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "subscription": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "label",
+                      "subscription"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "featured",
+                "methods"
+              ]
+            }
+          }
+        },
+        "required": [
+          "providers"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "modelAccess.setKey": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "enum": [
+              "personal",
+              "workspace"
+            ]
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192
+          },
+          "accountId": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 60
+          }
+        },
+        "required": [
+          "scope",
+          "provider",
+          "key"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "signIn": {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "type": "string"
+              },
+              "accountId": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "default": {
+                "type": "boolean"
+              },
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "subscription",
+                  "key"
+                ]
+              },
+              "subscription": {
+                "type": "boolean"
+              },
+              "scope": {
+                "enum": [
+                  "personal",
+                  "workspace"
+                ]
+              },
+              "by": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ]
+              },
+              "at": {
+                "type": "number"
+              },
+              "expiresAt": {
+                "type": "number"
+              },
+              "models": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "provider",
+              "accountId",
+              "label",
+              "default",
+              "name",
+              "kind",
+              "subscription",
+              "scope",
+              "by",
+              "at",
+              "models"
+            ]
+          }
+        },
+        "required": [
+          "signIn"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "modelAccess.signIn": {
+      "kind": "query",
+      "visibility": "private",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "enum": [
+              "personal",
+              "workspace"
+            ]
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "rev": {
+            "type": "number"
+          },
+          "wait": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "scope",
+          "provider"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "rev": {
+                    "type": "number"
+                  },
+                  "provider": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "enum": [
+                      "subscription",
+                      "key"
+                    ]
+                  },
+                  "scope": {
+                    "enum": [
+                      "personal",
+                      "workspace"
+                    ]
+                  },
+                  "status": {
+                    "enum": [
+                      "waiting",
+                      "done",
+                      "failed",
+                      "cancelled"
+                    ]
+                  },
+                  "prompt": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "enum": [
+                              "text",
+                              "secret",
+                              "select",
+                              "manual_code"
+                            ]
+                          },
+                          "message": {
+                            "type": "string"
+                          },
+                          "allowEmpty": {
+                            "type": "boolean"
+                          },
+                          "placeholder": {
+                            "type": "string"
+                          },
+                          "options": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "label": {
+                                  "type": "string"
+                                },
+                                "description": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "label"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "type",
+                          "message"
+                        ]
+                      }
+                    ]
+                  },
+                  "authUrl": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "url": {
+                            "type": "string"
+                          },
+                          "instructions": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "url"
+                        ]
+                      }
+                    ]
+                  },
+                  "deviceCode": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "userCode": {
+                            "type": "string"
+                          },
+                          "verificationUri": {
+                            "type": "string"
+                          },
+                          "expiresAt": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "userCode",
+                          "verificationUri"
+                        ]
+                      }
+                    ]
+                  },
+                  "progress": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "notes": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "links": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "url": {
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "url"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ]
+                    }
+                  },
+                  "error": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "signIn": {
+                    "type": "object",
+                    "properties": {
+                      "provider": {
+                        "type": "string"
+                      },
+                      "accountId": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "default": {
+                        "type": "boolean"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "enum": [
+                          "subscription",
+                          "key"
+                        ]
+                      },
+                      "subscription": {
+                        "type": "boolean"
+                      },
+                      "scope": {
+                        "enum": [
+                          "personal",
+                          "workspace"
+                        ]
+                      },
+                      "by": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "oneOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ]
+                      },
+                      "at": {
+                        "type": "number"
+                      },
+                      "expiresAt": {
+                        "type": "number"
+                      },
+                      "models": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "provider",
+                      "accountId",
+                      "label",
+                      "default",
+                      "name",
+                      "kind",
+                      "subscription",
+                      "scope",
+                      "by",
+                      "at",
+                      "models"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "rev",
+                  "provider",
+                  "kind",
+                  "scope",
+                  "status",
+                  "prompt",
+                  "authUrl",
+                  "deviceCode",
+                  "progress",
+                  "notes",
+                  "error"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "step"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "modelAccess.signOut": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "enum": [
+              "personal",
+              "workspace"
+            ]
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "accountId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "provider"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "modelAccess.startSignIn": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "enum": [
+              "personal",
+              "workspace"
+            ]
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "subscription",
+              "key"
+            ]
+          },
+          "accountId": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 60
+          }
+        },
+        "required": [
+          "scope",
+          "provider"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "rev": {
+                "type": "number"
+              },
+              "provider": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "subscription",
+                  "key"
+                ]
+              },
+              "scope": {
+                "enum": [
+                  "personal",
+                  "workspace"
+                ]
+              },
+              "status": {
+                "enum": [
+                  "waiting",
+                  "done",
+                  "failed",
+                  "cancelled"
+                ]
+              },
+              "prompt": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "enum": [
+                          "text",
+                          "secret",
+                          "select",
+                          "manual_code"
+                        ]
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "allowEmpty": {
+                        "type": "boolean"
+                      },
+                      "placeholder": {
+                        "type": "string"
+                      },
+                      "options": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            },
+                            "description": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "label"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "type",
+                      "message"
+                    ]
+                  }
+                ]
+              },
+              "authUrl": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "url": {
+                        "type": "string"
+                      },
+                      "instructions": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "url"
+                    ]
+                  }
+                ]
+              },
+              "deviceCode": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "userCode": {
+                        "type": "string"
+                      },
+                      "verificationUri": {
+                        "type": "string"
+                      },
+                      "expiresAt": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "userCode",
+                      "verificationUri"
+                    ]
+                  }
+                ]
+              },
+              "progress": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "notes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "links": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "url": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "url"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              },
+              "error": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "signIn": {
+                "type": "object",
+                "properties": {
+                  "provider": {
+                    "type": "string"
+                  },
+                  "accountId": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "default": {
+                    "type": "boolean"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "enum": [
+                      "subscription",
+                      "key"
+                    ]
+                  },
+                  "subscription": {
+                    "type": "boolean"
+                  },
+                  "scope": {
+                    "enum": [
+                      "personal",
+                      "workspace"
+                    ]
+                  },
+                  "by": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "oneOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ]
+                  },
+                  "at": {
+                    "type": "number"
+                  },
+                  "expiresAt": {
+                    "type": "number"
+                  },
+                  "models": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "provider",
+                  "accountId",
+                  "label",
+                  "default",
+                  "name",
+                  "kind",
+                  "subscription",
+                  "scope",
+                  "by",
+                  "at",
+                  "models"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "rev",
+              "provider",
+              "kind",
+              "scope",
+              "status",
+              "prompt",
+              "authUrl",
+              "deviceCode",
+              "progress",
+              "notes",
+              "error"
+            ]
+          }
+        },
+        "required": [
+          "step"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "modelAccess.updateAccount": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "enum": [
+              "personal",
+              "workspace"
+            ]
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "accountId": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "default": {
+            "const": true
+          }
+        },
+        "required": [
+          "scope",
+          "accountId"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "signIn": {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "type": "string"
+              },
+              "accountId": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "default": {
+                "type": "boolean"
+              },
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "subscription",
+                  "key"
+                ]
+              },
+              "subscription": {
+                "type": "boolean"
+              },
+              "scope": {
+                "enum": [
+                  "personal",
+                  "workspace"
+                ]
+              },
+              "by": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ]
+              },
+              "at": {
+                "type": "number"
+              },
+              "expiresAt": {
+                "type": "number"
+              },
+              "models": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "provider",
+              "accountId",
+              "label",
+              "default",
+              "name",
+              "kind",
+              "subscription",
+              "scope",
+              "by",
+              "at",
+              "models"
+            ]
+          }
+        },
+        "required": [
+          "signIn"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
     "models.list": {
       "kind": "query",
       "visibility": "private",
@@ -638,6 +2452,61 @@
         ]
       },
       "output": {},
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "threads.configure": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "threadId": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "thinking": {
+            "enum": [
+              "off",
+              "minimal",
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          "interactionMode": {
+            "enum": [
+              "default",
+              "plan"
+            ]
+          }
+        },
+        "required": [
+          "threadId"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "const": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
       "errors": [
         "NotFound",
         "Conflict",

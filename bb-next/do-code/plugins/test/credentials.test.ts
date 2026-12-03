@@ -338,9 +338,6 @@ describe("stored credentials on a sandbox", () => {
       inject: "ask",
     });
     const thread = await newThread(bb, "sawyer", { workspaceId: team });
-    await bb.api("sawyer", "POST", `/api/v1/threads/${thread.id}/collaborators`, {
-      userId: "maya",
-    });
     const held = await bash(thread.id, 'printf %s "$CF_TOKEN" | wc -c');
     expect(held.call.status).toBe("error");
     expect(held.call.output).toContain("CF_TOKEN");

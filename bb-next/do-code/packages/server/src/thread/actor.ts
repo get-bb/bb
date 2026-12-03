@@ -295,6 +295,11 @@ export type ThreadActorOptions = {
    * by the thread's id). Left out, they go nowhere and `threads.state` says no position.
    */
   readonly publish?: (threadId: string, item: Parameters<PublishThreadItem>[0]) => Promise<unknown>;
+  /**
+   * Whether the thread's topic must say nothing for now, because who may read it is changing
+   * (`gateway/holds.ts`): undefined when it may speak, else what to wait for before asking again.
+   */
+  readonly held?: (threadId: string) => Promise<void> | undefined;
 };
 
 class HttpError extends Error {
@@ -2531,7 +2536,12 @@ export class ThreadActor implements Actor {
   async #publishFrom({ harness, realm }: Pick<Opened, "harness" | "realm">): Promise<void> {
     const publish = this.#options.publish;
     if (publish === undefined || this.#publisher !== undefined) return;
-    const publisher = new ThreadPublisher((event) => publish(this.#id, event), this.#report);
+    const held = this.#options.held;
+    const publisher = new ThreadPublisher(
+      (event) => publish(this.#id, event),
+      this.#report,
+      held === undefined ? undefined : () => held(this.#id),
+    );
     this.#publisher = publisher;
     const end = () => {
       publisher.stop();

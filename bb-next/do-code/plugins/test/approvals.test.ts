@@ -294,7 +294,7 @@ describe("approvals", () => {
     expect(workspace.status).toBe(400);
   });
 
-  it("lets whoever the owner invited answer, and says who did", async () => {
+  it("lets every member answer in a shared thread, and says who did", async () => {
     const team = { id: bb.workspaceId };
     await setRules({});
     const teamRules = await setRules({ "tool:bash": "ask" }, team.id);
@@ -306,15 +306,11 @@ describe("approvals", () => {
     const thread = await newThread(bb, "sawyer", { workspaceId: team.id });
     const asked = await callTool(bb, thread.id, "bash", { command: "echo team" });
     expect(asked.state.requests).toHaveLength(1);
-    // Maya sees the request. Answering is writing in the thread, which is for whoever its owner
-    // invited: she is refused until Sawyer does.
+    // Maya sees the request. Answering is writing in the thread, and a shared thread is the
+    // workspace's: she answers, uninvited.
     const seen = await stateOf(thread.id, "maya");
     expect(seen.requests).toHaveLength(1);
     const turns = callsOf(seen);
-    expect((await answer(thread.id, seen.requests[0]!.id, "once", "maya")).status).toBe(403);
-    await bb.api("sawyer", "POST", `/api/v1/threads/${thread.id}/collaborators`, {
-      userId: "maya",
-    });
     expect((await answer(thread.id, seen.requests[0]!.id, "once", "maya")).status).toBe(200);
     const told = await afterAnswer(thread.id, turns);
     expect(JSON.stringify(told.messages)).toContain("Maya allowed: Run commands");

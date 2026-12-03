@@ -6,7 +6,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SignIn, Step } from "../model-access/contract.ts";
 import { modelProviders, signInMethods } from "../model-access/providers.ts";
 import { open, seal } from "../model-access/seal.ts";
-import { createModelAccessPlugin, forTheWeb } from "../model-access/server.ts";
+import {
+  createModelAccessPlugin,
+  forTheWeb,
+  reason,
+  withoutSecrets,
+} from "../model-access/server.ts";
 import type { Summary } from "../usage/contract.ts";
 import { type Bb, callTool, deployment, newThread, settled } from "./helpers.ts";
 
@@ -109,9 +114,36 @@ describe("what a provider says beside its sign-in link", () => {
       ),
     ).toBe("Open the link and sign in, then copy the code Anthropic shows and paste it below.");
     expect(forTheWeb("A browser window should open. Complete login to finish.")).toBe(
-      "Open the link and sign in there.",
+      "Open the link and sign in. The page you end on may not load: copy its whole address from the address bar and paste it below.",
     );
     expect(forTheWeb("Scan the code with your phone.")).toBe("Scan the code with your phone.");
+  });
+});
+
+describe("what a provider's error says", () => {
+  it("leaves out a body, an answer in braces, and anything that looks like a token", () => {
+    expect(
+      reason(
+        new Error(
+          'OpenAI Codex token exchange response missing fields: {"access_token":"eyJhbGciOi.payload.sig","id_token":"x"}',
+        ),
+      ),
+    ).toBe("OpenAI Codex token exchange response missing fields: [not shown]");
+    expect(
+      reason(
+        new Error(
+          "Anthropic token exchange returned invalid JSON. url=https://platform.claude.com/v1/oauth/token; body=access=sk-ant-oat01-abc; details=Unexpected token",
+        ),
+      ),
+    ).toBe(
+      "Anthropic token exchange returned invalid JSON. url=https://platform.claude.com/v1/oauth/token; body=[not shown]; details=Unexpected token",
+    );
+    expect(reason(new Error("Bad code Xk3mQ9vT2pLw8RzY4nBc6HdJ#state1234567890abcdefghij"))).toBe(
+      "Bad code [not shown]#[not shown]",
+    );
+    expect(withoutSecrets("That code is not the one that was shown.")).toBe(
+      "That code is not the one that was shown.",
+    );
   });
 });
 
@@ -235,6 +267,25 @@ describe("model sign-ins", () => {
     // A teammate is not offered it, and a thread of theirs cannot be started on it.
     const refused = await call("maya", "POST", "/threads", { workspaceId: team, model: MODEL });
     expect(refused.status).toBe(400);
+
+    // She writes in his thread, which is shared, but his own key is his alone: she is not
+    // offered its models there, and what she asks is not run on it, in words that say why.
+    const there = await call<{ models: ModelOption[] }>(
+      "maya",
+      "GET",
+      `/models?threadId=${thread.id}`,
+    );
+    expect(there.body.models.map((option) => option.id)).toEqual(["echo/echo-1"]);
+    one.seen.keys.length = 0;
+    const asked = await say("maya", thread.id, "may I?");
+    expect(last(asked).status).toBe("error");
+    expect(last(asked).error).toMatch(
+      /^Not signed in to Stand-in: .*the workspace is not signed in .*A person's own sign-in serves only their own requests, so Sawyer's does not serve yours/,
+    );
+    expect(one.seen.keys).toEqual([]);
+    // What he asks of it next runs on his key again.
+    expect(text(await say("sawyer", thread.id, "mine"))).toBe("This is Stand-in answering.");
+    expect(one.seen.keys).toEqual(["sk-sawyer-own"]);
   });
 
   it("counts what a person's own sign-in spent apart, and against no limit", async () => {
@@ -298,6 +349,17 @@ describe("model sign-ins", () => {
     const his = await newThread(bb, "sawyer", { workspaceId: team });
     await say("sawyer", his.id);
     expect(one.seen.keys).toEqual(["sk-sawyer-own"]);
+
+    // What she asks in his thread runs on the workspace's account, never on his own.
+    one.seen.keys.length = 0;
+    await say("maya", his.id, "from maya");
+    expect(one.seen.keys).toEqual(["sk-team-shared"]);
+    const there = await call<{ models: ModelOption[] }>(
+      "maya",
+      "GET",
+      `/models?threadId=${his.id}`,
+    );
+    expect(there.body.models.map((option) => option.id)).toEqual([MODEL]);
   });
 
   it("fails a run in words when the sign-in its model needs is gone", async () => {

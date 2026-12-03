@@ -140,8 +140,8 @@ describe("usage", () => {
     expect(tokens(row(hers.id))).toBe(tokens(of("maya")));
     expect(tokens(row(his.id))).toBe(tokens(of("sawyer")));
 
-    // The spend is the person's who wrote, not the person's who started the thread.
-    await bb.api("sawyer", "POST", `/api/v1/threads/${his.id}/collaborators`, { userId: "maya" });
+    // The spend is the person's who wrote, not the person's who started the thread: she writes
+    // in his shared thread as any member does.
     await say(bb, "maya", his.id, "me too");
     const after = await summaryWhen(
       bb,

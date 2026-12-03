@@ -168,7 +168,7 @@ describe("ask", () => {
     expect(told.requests).toEqual([]);
   });
 
-  it("lets a teammate the owner invited answer, and says who did", async () => {
+  it("lets a teammate answer in a shared thread, and says who did", async () => {
     const team = { id: bb.workspaceId };
     const { threadId } = await asked("sawyer", { workspaceId: team.id });
     // Someone outside the workspace cannot see the thread, let alone answer.
@@ -176,11 +176,7 @@ describe("ask", () => {
     expect(seen.requests).toHaveLength(1);
     const outside = await answer(threadId, seen.requests[0]!.id, { action: "0" }, "jon");
     expect(outside.status).toBeGreaterThanOrEqual(400);
-    // Maya sees the question, and answers it once Sawyer has invited her to write in the thread.
-    expect((await answer(threadId, seen.requests[0]!.id, { action: "0" }, "maya")).status).toBe(
-      403,
-    );
-    await bb.api("sawyer", "POST", `/api/v1/threads/${threadId}/collaborators`, { userId: "maya" });
+    // Maya sees the question, and answers it: a shared thread is the workspace's.
     expect((await answer(threadId, seen.requests[0]!.id, { action: "0" }, "maya")).status).toBe(
       200,
     );

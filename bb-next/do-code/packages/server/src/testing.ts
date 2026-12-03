@@ -246,11 +246,17 @@ export async function createTestDeployment(
     evictBetweenCalls?: boolean;
     /** What a thread's actor is given as its host, to watch its wake-ups or fail its store. */
     threadHost?: NodeDeploymentOptions["threadHost"];
+    /**
+     * What the platform does from the start (`faults`), for what the deployment does as it
+     * starts, before a test could set them.
+     */
+    faults?: TopicFaults;
   } = {},
 ): Promise<TestDeployment> {
   const dataDir = options.dataDir ?? mkdtempSync(join(tmpdir(), "docode-test-"));
   const people = new Map<string, Member>();
   const published = topics();
+  Object.assign(published.faults, options.faults);
   const deployment = createNodeDeployment({
     dataDir,
     workspace: TEST_WORKSPACE,

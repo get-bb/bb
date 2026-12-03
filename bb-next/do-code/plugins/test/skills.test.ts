@@ -736,10 +736,8 @@ describe("skills in a workspace other people are in", () => {
     expect(again.call.output).toContain("which an admin of the workspace removes");
     expect(await written("maya", team)).toEqual(["release-steps"]);
 
-    // Someone she let write in her thread is not her: what is kept for her is not theirs to add to.
-    await bb.api("maya", "POST", `/api/v1/threads/${thread.id}/collaborators`, {
-      userId: "sawyer",
-    });
+    // Someone who writes in her shared thread is not her: what is kept for her is not theirs to
+    // add to.
     const planted = await callTool(bb, thread.id, "skill", {
       action: "create",
       name: "planted",

@@ -117,6 +117,16 @@ const hears = async (stream: Open, threadId: string, title: string) => {
   });
   untouched(stream);
 };
+/**
+ * A shared thread Maya was invited to while it was private: nobody is invited to a shared one,
+ * but an invitation made before it was shared stands.
+ */
+const invitedThenShared = async (title: string) => {
+  const thread = await start(title, { private: true });
+  await bb.api("sawyer", "POST", `/api/v1/threads/${thread.id}/collaborators`, { userId: "maya" });
+  await bb.api("sawyer", "PATCH", `/api/v1/threads/${thread.id}`, { private: false });
+  return thread;
+};
 const status = async (who: string, path: string) => (await bb.request(who, "GET", path)).status;
 const start = (title: string, body: Record<string, unknown> = {}) =>
   bb.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {
@@ -170,10 +180,8 @@ afterAll(async () => {
 
 describe("a stream that is open when its reader loses the thread", () => {
   it("ends when the thread is made private, for the events and for a terminal; a writer's goes on", async () => {
-    const thread = await start("The harbour survey");
-    await bb.api("sawyer", "POST", `/api/v1/threads/${thread.id}/collaborators`, {
-      userId: "maya",
-    });
+    // Maya was invited while it was private, and stays invited.
+    const thread = await invitedThenShared("The harbour survey");
     const his = [await events("jon", thread.id), await terminal("jon", thread.id)];
     const hers = [await events("maya", thread.id), await terminal("maya", thread.id)];
     const own = [await events("sawyer", thread.id), await terminal("sawyer", thread.id)];
@@ -229,10 +237,7 @@ describe("a stream that is open when its reader loses the thread", () => {
   });
 
   it("is left alone when a collaborator is taken out of a thread everyone reads", async () => {
-    const thread = await start("The open day");
-    await bb.api("sawyer", "POST", `/api/v1/threads/${thread.id}/collaborators`, {
-      userId: "maya",
-    });
+    const thread = await invitedThenShared("The open day");
     const hers = [await events("maya", thread.id), await terminal("maya", thread.id)];
     await bb.api("sawyer", "DELETE", `/api/v1/threads/${thread.id}/collaborators/maya`);
     await hears(hers[0]!, thread.id, "The open day, still open");

@@ -8,6 +8,7 @@ import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { describe, expect, it } from "vitest";
 import { checkSchema, validate } from "../../../platform/src/schema.ts";
+import { catalogOperationName } from "@do-code/protocol";
 import { API_NAME, SERVED, servedOperations } from "../src/api.ts";
 import { catalogOf, lower } from "../src/catalog.ts";
 
@@ -19,7 +20,13 @@ describe("Do Code's catalog", () => {
   });
 
   it("serves the operations it lists, privately, each with Do Code's errors", () => {
-    expect(Object.keys(onDisk.operations).sort()).toEqual([...SERVED].sort());
+    expect(Object.keys(onDisk.operations).sort()).toEqual(SERVED.map(catalogOperationName).sort());
+    // A name with a "-" is not one a catalog takes: Do Code's is written in camel case there.
+    expect(onDisk.operations["modelAccess.completeSignIn"]).toMatchObject({
+      kind: "mutation",
+      permission: "write",
+    });
+    expect(onDisk.operations["model-access.completeSignIn"]).toBeUndefined();
     for (const [name, op] of Object.entries<{ visibility: string; errors: string[] }>(
       onDisk.operations,
     )) {

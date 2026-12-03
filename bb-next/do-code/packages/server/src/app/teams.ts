@@ -52,7 +52,10 @@ export type ThreadAccess = {
   role: WorkspaceRole;
   /** What the user is in the thread itself. Null for a member who only reads. */
   part: ThreadPart | null;
-  /** Whether the user may write in it, stop it and answer what it asks: its owner, or invited. */
+  /**
+   * Whether the user may write in it, stop it and answer what it asks: every member of its
+   * workspace when it is shared; its owner and the people they invited when it is private.
+   */
   writes: boolean;
 };
 
@@ -130,8 +133,11 @@ export async function threadAccess(
     parentId = parent.parent_id;
   }
   if (parentId !== null) hidden = true;
-  const writes = writer(part);
-  if (hidden && !writes) return undefined;
+  // A shared thread is the workspace's: everyone in it writes there. A private one is its
+  // owner's and the people they invited, and nobody else reads it.
+  const invited = writer(part);
+  if (hidden && !invited) return undefined;
+  const writes = invited || !hidden;
   return {
     id: row.id,
     workspaceId: row.workspace_id,
@@ -172,9 +178,11 @@ export function threadRefusal(access: ThreadAccess, need: ThreadNeed): string | 
   if (need === "manage") {
     return mayManageThread(access)
       ? null
-      : "Only a thread's owner, the people they invited, or an admin can do that";
+      : "Only a private thread's owner, the people they invited, or an admin can do that";
   }
-  return access.writes ? null : "Only a thread's owner and the people they invited can do that";
+  return access.writes
+    ? null
+    : "Only a private thread's owner and the people they invited can do that";
 }
 
 /** The ids of every workspace the user is in, their own first. */

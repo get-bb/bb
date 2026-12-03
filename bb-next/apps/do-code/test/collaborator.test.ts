@@ -4,9 +4,27 @@
  * she hears nothing published after, and `threads.state` no longer answers her (the backend's
  * `endFollowing`, which ends a subscription with the platform's `Live.revoke`).
  */
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { cleanUp, type Person, type Running, withTwo } from "../../../platform/test/platform.ts";
-import { API, Client, doCodeApps, echoEnv, requestId, settled } from "./helpers.ts";
+import {
+  cleanUp,
+  type Person,
+  type Running,
+  waitUntil,
+  withTwo,
+} from "../../../platform/test/platform.ts";
+import { API, Client, doCodeApps, echoEnv, requestId, settled, type View } from "./helpers.ts";
+
+const folder = mkdtempSync(join(tmpdir(), "bbn-do-code-revoke-"));
+/**
+ * While this file is there, the backend's revokes are answered late, or refused, as it says
+ * (`DOCODE_REVOKE_FAULT`); each one asked adds a line to `<file>.tries`.
+ */
+const fault = join(folder, "revoke");
+const tries = () =>
+  existsSync(`${fault}.tries`) ? readFileSync(`${fault}.tries`, "utf8").split("\n").length - 1 : 0;
 
 let platform: Running;
 let ws: string;
@@ -15,7 +33,14 @@ let bea: Client;
 
 beforeAll(async () => {
   let people: { ada: Person; bea: Person };
-  ({ platform, workspace: ws, ...people } = await withTwo({ apps: doCodeApps(), env: echoEnv }));
+  ({
+    platform,
+    workspace: ws,
+    ...people
+  } = await withTwo({
+    apps: doCodeApps(),
+    env: { ...echoEnv, DOCODE_REVOKE_FAULT: fault },
+  }));
   await platform.waitFor(/\[do-code\] ready/);
   ada = new Client(platform, people.ada, ws);
   bea = new Client(platform, people.bea, ws);
@@ -23,6 +48,7 @@ beforeAll(async () => {
 afterAll(async () => {
   if (process.env.SHOW) console.log(platform.output());
   await cleanUp();
+  rmSync(folder, { recursive: true, force: true });
 });
 
 /** Whether a reply that says this is in the thread. */
@@ -76,4 +102,78 @@ test("a collaborator taken out of a private thread stops hearing it, and may not
   expect((await bea.subscribe(theirs.events, `thread/${thread.id}`)).status).toBe(403);
   // Her connection itself carries on: only the thread's subscription ended.
   expect(theirs.events.ended()).toBe(false);
+});
+
+/** Ada's private thread, Bea its collaborator, both following it, and a first reply seen. */
+async function together(): Promise<{ threadId: string; beaId: string; mine: View; theirs: View }> {
+  const thread = await ada.ok("threads.create", {
+    workspaceId: ws,
+    private: true,
+    requestId: requestId(),
+  });
+  const { id: beaId } = await bea.ok("users.current", {});
+  await ada.ok("threads.addCollaborator", { threadId: thread.id, userId: beaId });
+  const [mine, theirs] = await Promise.all([ada.follow(thread.id), bea.follow(thread.id)]);
+  await ada.ok("threads.send", { threadId: thread.id, text: "before", requestId: requestId() });
+  await mine.until(replied("before"));
+  await theirs.until(replied("before"));
+  return { threadId: thread.id, beaId, mine, theirs };
+}
+
+/** Ada's reply to this has been written, as `threads.state` says, whatever her page has heard. */
+const answered = (threadId: string, text: string) =>
+  waitUntil(async () => {
+    const { status, body } = await ada.call("threads.state", { threadId });
+    return status === 200 && replied(text)(body);
+  }, 60_000);
+
+/** Bea's subscription to the thread's topic has ended. */
+const ended = (theirs: View) =>
+  theirs.events.waitFor(
+    (messages) =>
+      messages.some(
+        (message) =>
+          message["type"] === "ended" && message["topic"] === `${API}/thread/${theirs.threadId}`,
+      ),
+    60_000,
+  );
+
+test("what the thread says while the platform is slow to end a removed collaborator's subscription never reaches her", async () => {
+  const { threadId, beaId, mine, theirs } = await together();
+  writeFileSync(fault, "late");
+  try {
+    const removing = ada.ok("threads.removeCollaborator", { threadId, userId: beaId });
+    // The removal is written and its revoke asked for; the platform has not answered it.
+    await waitUntil(() => tries() > 0, 60_000);
+    await ada.ok("threads.send", { threadId, text: "harbourmaster", requestId: requestId() });
+    await answered(threadId, "harbourmaster");
+    rmSync(fault);
+    await removing;
+  } finally {
+    rmSync(fault, { force: true });
+    rmSync(`${fault}.tries`, { force: true });
+  }
+  await ended(theirs);
+  await mine.until(replied("harbourmaster"));
+  expect(JSON.stringify(theirs.events.messages)).not.toContain("harbourmaster");
+});
+
+test("a platform that refuses to end a removed collaborator's subscription for a while carries nothing more to her, and everything to the owner after", async () => {
+  const { threadId, beaId, mine, theirs } = await together();
+  writeFileSync(fault, "refuse");
+  try {
+    await ada.ok("threads.removeCollaborator", { threadId, userId: beaId });
+    await ada.ok("threads.send", { threadId, text: "lighthouse", requestId: requestId() });
+    await answered(threadId, "lighthouse");
+    // Refused more often than a few tries would ask: it is asked again, without end.
+    await waitUntil(() => tries() > 4, 60_000);
+    expect(JSON.stringify(theirs.events.messages)).not.toContain("lighthouse");
+    rmSync(fault);
+  } finally {
+    rmSync(fault, { force: true });
+    rmSync(`${fault}.tries`, { force: true });
+  }
+  await ended(theirs);
+  await mine.until(replied("lighthouse"), 60_000);
+  expect(JSON.stringify(theirs.events.messages)).not.toContain("lighthouse");
 });

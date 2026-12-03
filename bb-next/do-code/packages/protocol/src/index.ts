@@ -11,6 +11,7 @@ export * from "./jobs.ts";
 export * from "./links.ts";
 export * from "./machines.ts";
 export * from "./modes.ts";
+export * from "./operations.ts";
 export * from "./runs.ts";
 export * from "./settings.ts";
 export * from "./sse.ts";

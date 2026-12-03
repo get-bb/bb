@@ -463,17 +463,20 @@ export const threads = contract("threads", {
     output: shaped<{
       people: { userId: string; name: string; role: Exclude<ThreadPart, "watcher"> }[];
     }>(),
-    description: "The thread's owner and the people invited to write in it",
+    description:
+      "The thread's owner and the people invited to it. Invitations matter in a private thread: everyone in the workspace writes in a shared one",
     doors: { http: { method: "GET", path: "/threads/:threadId/collaborators" } },
   }),
-  // The owner alone invites, which the implementation checks: a collaborator writes, and does
-  // not decide who else does.
+  // The owner alone invites, which the implementation checks: a collaborator reads and writes in
+  // the private thread, and does not decide who else does. A shared thread is the workspace's,
+  // and nobody is invited to it (`Conflict`).
   addCollaborator: op({
     scope: "app",
     kind: "write",
     input: Type.Object({ threadId: Type.String(), userId: Type.String() }),
     output: Ok,
-    description: "Invite a member of the thread's workspace to write in it",
+    description:
+      "Invite a member of the workspace to a private thread, to read it and write in it. Refused for a shared thread, where everyone in the workspace writes",
     doors: { http: { method: "POST", path: "/threads/:threadId/collaborators" } },
   }),
   removeCollaborator: op({

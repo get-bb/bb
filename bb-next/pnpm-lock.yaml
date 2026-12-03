@@ -222,6 +222,9 @@ importers:
         specifier: workspace:*
         version: link:../../do-code/packages/server
     devDependencies:
+      '@earendil-works/pi-ai':
+        specifier: catalog:backend
+        version: 1.7.0(patch_hash=a02228a7067f2c41e18336f87e2d81e82110d64465bdb5dd231af74c1ca2e924)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(undici@8.14.0)(ws@8.23.1)(zod@4.6.7)
       '@types/node':
         specifier: ^24
         version: 24.19.4

@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import {
   reduceThread,
+  THREAD_ALIVE_MS,
   type ThreadEvent,
   type ThreadMark,
   type ThreadState,
@@ -20,13 +21,6 @@ export const MAX_EVENT_BYTES = 60 * 1024;
  * slow to answer, or does not) are folded into the state and said as one `reread`.
  */
 export const MAX_PENDING_EVENTS = 256;
-
-/**
- * How often a thread at work says `{ type: "alive" }` when it has said nothing else: the platform
- * does not tell a page that the backend stopped, so a page that hears nothing from a busy thread
- * for a few of these knows it is away, without asking.
- */
-export const ALIVE_MS = 1_000;
 
 /** How long the publisher waits before it tries again after a publish failed, by attempt. */
 export const RETRY_MS = [250, 1000, 5000, 15_000];
@@ -63,10 +57,13 @@ export class PublisherStopped extends Error {
  * state and said as one `reread`. The first item of each publisher is a `reread`: a page may
  * hold what an earlier one said, of another generation.
  *
- * While the thread is busy and nothing has gone out for `ALIVE_MS`, it says `{ type: "alive" }`
- * with the mark of the last item numbered. That is not an item of the thread's: it takes no
- * number, a page never places it (`placeThreadItem` skips it), and it goes only while no item is
- * on its way or owed, so it never stands between two items.
+ * While the thread is busy and nothing has been sent for `THREAD_ALIVE_MS`, it says
+ * `{ type: "alive" }` with the mark of the last item numbered, whatever else is on its way (the
+ * promise is the protocol's, `THREAD_ALIVE_MS`). That is not an item of the thread's: it takes
+ * no number, nothing waits for it, and a page never places it (`placeThreadItem` skips it).
+ *
+ * While the thread is held (`held`: who may read it is changing), nothing is sent, not even
+ * `alive`: what the thread says meanwhile is folded into its state, and one `reread` follows.
  */
 export class ThreadPublisher {
   readonly generation = randomBytes(8).toString("hex");
@@ -90,14 +87,23 @@ export class ThreadPublisher {
   /** When the last thing went out, item or `alive`. */
   #saidAt = 0;
   #alive: ReturnType<typeof setInterval>;
+  #held: (() => Promise<void> | undefined) | undefined;
+  /** Held now: what the thread says goes into the state at once. */
+  #holding = false;
 
-  constructor(publish: PublishThreadItem, report: (error: unknown) => void) {
+  constructor(
+    publish: PublishThreadItem,
+    report: (error: unknown) => void,
+    held?: () => Promise<void> | undefined,
+  ) {
     this.#publish = publish;
     this.#report = report;
+    this.#held = held;
     let resolve!: () => void;
     const promise = new Promise<void>((done) => (resolve = done));
     this.#first = { promise, resolve };
-    this.#alive = setInterval(this.#beat, ALIVE_MS);
+    // Looked at four times as often as one is due: never quiet longer than `THREAD_QUIET_MS`.
+    this.#alive = setInterval(this.#beat, THREAD_ALIVE_MS / 4);
     this.#alive.unref?.();
   }
 
@@ -105,11 +111,10 @@ export class ThreadPublisher {
   emit = (value: unknown): Promise<void> => {
     if (this.#stopped) return Promise.resolve();
     this.#pending.push(value as ThreadEvent);
-    if (this.#pending.length > MAX_PENDING_EVENTS && this.#state !== undefined) {
-      // Too many wait: they are in the state a page reads from now on, and the next item says to
-      // read it. Nothing waits for the platform but that one item.
-      for (const one of this.#pending.splice(0)) this.#state = this.#reduce(one);
-      this.#owed = true;
+    if ((this.#holding || this.#pending.length > MAX_PENDING_EVENTS) && this.#state !== undefined) {
+      // Held, or too many wait: they are in the state a page reads from now on, and the next
+      // item says to read it. Nothing waits for the platform but that one item.
+      this.#fold();
     }
     void this.#run();
     return Promise.resolve();
@@ -157,6 +162,18 @@ export class ThreadPublisher {
           // A new view of the thread: whatever a page holds may be older than it.
           this.#owed = true;
         }
+        if (!this.#owed && this.#pending.length === 0) return;
+        const hold = this.#held?.();
+        if (hold !== undefined) {
+          // Who may read the thread is changing: nothing goes until those who lost it are cut
+          // off. What it says meanwhile is in the state (a read of it is answered as it is now),
+          // and the one reread after says to read it.
+          this.#holding = true;
+          this.#fold();
+          await this.#until(hold);
+          this.#holding = false;
+          continue;
+        }
         let event: ThreadTopicEvent;
         if (this.#owed) {
           // Everything waiting is in the state a page reads again.
@@ -186,14 +203,7 @@ export class ThreadPublisher {
           this.#owed = true;
           const wait = RETRY_MS[Math.min(this.#failures, RETRY_MS.length - 1)]!;
           this.#failures++;
-          await new Promise<void>((resume) => {
-            const timer = setTimeout(resume, wait);
-            this.#wake = () => {
-              clearTimeout(timer);
-              resume();
-            };
-          });
-          this.#wake = undefined;
+          await this.#until(new Promise((resume) => setTimeout(resume, wait)));
         }
       }
     } finally {
@@ -203,11 +213,32 @@ export class ThreadPublisher {
     }
   }
 
-  /** A thread at work that has said nothing for a while says it is there. */
+  /** Everything waiting into the state, and a reread owed for it. */
+  #fold(): void {
+    for (const one of this.#pending.splice(0)) this.#state = this.#reduce(one);
+    this.#owed = true;
+  }
+
+  /** Waits for this, or for the publisher to stop. */
+  async #until(done: Promise<unknown>): Promise<void> {
+    await new Promise<void>((resume) => {
+      this.#wake = resume;
+      void done.then(
+        () => resume(),
+        () => resume(),
+      );
+    });
+    this.#wake = undefined;
+  }
+
+  /**
+   * A thread at work that has sent nothing for `THREAD_ALIVE_MS` says it is there, whether or
+   * not an item is on its way: one the platform is slow to take does not hold it back.
+   */
   #beat = () => {
-    if (this.#stopped || this.#running || this.#owed || this.#pending.length > 0) return;
-    if (this.#state?.busy !== true || this.#seq === 0) return;
-    if (Date.now() - this.#saidAt < ALIVE_MS) return;
+    if (this.#stopped || this.#state?.busy !== true || this.#seq === 0) return;
+    if (Date.now() - this.#saidAt < THREAD_ALIVE_MS) return;
+    if (this.#held?.() !== undefined) return;
     this.#saidAt = Date.now();
     const at = { generation: this.generation, seq: this.#seq };
     // Nothing rests on it: one that does not go is followed by the next, or by an item.
