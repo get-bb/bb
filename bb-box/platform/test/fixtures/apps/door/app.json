@@ -3,6 +3,7 @@
   "name": "Door",
   "backend": {
     "start": "node main.ts",
+    "env": ["DOOR_*"],
     "open": [
       "/pictures",
       "/computers",

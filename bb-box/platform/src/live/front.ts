@@ -91,16 +91,19 @@ export { maxOpenTotal };
 export const maxOpenAddresses = 10_000;
 /**
  * An open route's body is limited by its manifest entry (apps.ts: 1 MB unless it says more, 64 MB
- * at most). One that may be larger than 1 MB has an idle limit (`bodyMs` with no byte) and this
- * long in all, in place of `bodyMs` for the whole of it: an upload on a slow link takes minutes.
+ * at most). One that may be larger than 1 MB has an idle limit (`bodyMs` with no byte) and
+ * `settings.largeBodyMs` in all (ten minutes), in place of `bodyMs` for the whole of it: an
+ * upload on a slow link takes minutes. The same in all also covers the backend: it must have
+ * taken the body and begun to answer by then.
  */
-export const largeBodyMs = 10 * 60 * 1000;
 
-/** A size as a person reads it: "1 MB", "25 MB", "1.5 MB", "300 KB". */
-const sizeOf = (bytes: number) =>
-  bytes >= 1024 * 1024
-    ? `${Number((bytes / (1024 * 1024)).toFixed(1))} MB`
-    : `${Math.ceil(bytes / 1024)} KB`;
+/** A limit as a person reads it, exactly: "25 MB", "1536 KB", "1000 bytes". */
+export const sizeOf = (bytes: number) =>
+  bytes % (1024 * 1024) === 0
+    ? `${bytes / (1024 * 1024)} MB`
+    : bytes % 1024 === 0
+      ? `${bytes / 1024} KB`
+      : `${bytes} ${bytes === 1 ? "byte" : "bytes"}`;
 /** Every answer on an open route carries the frame's sandbox, beside any the backend's policy. */
 export const openSandbox = sandboxPolicy;
 
@@ -207,7 +210,7 @@ const openCors = {
 };
 /** The platform's answer to a preflight on such a route; the backend never sees it. */
 const openPreflight = {
-  "access-control-allow-methods": "GET, HEAD, POST, PUT, PATCH, DELETE",
+  "access-control-allow-methods": "GET, HEAD, POST",
   "access-control-allow-headers": "Content-Type, Range",
   "access-control-max-age": "7200",
 };
@@ -685,7 +688,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         });
         // The whole body within `bodyMs`; a large one, a byte every `bodyMs` and all of it
         // within `largeBodyMs`.
-        const timer = setTimeout(cut, large ? largeBodyMs : bodyMs);
+        const timer = setTimeout(cut, large ? settings.largeBodyMs : bodyMs);
         timer.unref();
         let idle: NodeJS.Timeout | undefined;
         if (large) {
@@ -1517,6 +1520,31 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         return { port, path: `/bb/open${prefix}${path.slice(prefix.length)}`, maxBodyBytes };
       };
 
+      /**
+       * A preflight on a route that says `crossOrigin`: counted against the address's limits as
+       * any request is, holding its place until its answer is written. It takes no body.
+       */
+      const preflight = (request: IncomingMessage, response: ServerResponse) => {
+        const release = admitOpen(remoteOf(request));
+        if (release instanceof Refused) {
+          return refuseAndDrain(request, response, release, (to, error) =>
+            refuseOpen(to, error, { "retry-after": "1" }),
+          );
+        }
+        response.once("close", release);
+        if (hasBody(request)) {
+          return refuseAndDrain(
+            request,
+            response,
+            invalidInput("A preflight takes no body."),
+            refuseOpen,
+          );
+        }
+        request.resume();
+        response.writeHead(204, { ...openAnswerHeaders({}, 204, true), ...openPreflight });
+        response.end();
+      };
+
       const openHttp = (
         request: IncomingMessage,
         response: ServerResponse,
@@ -1524,6 +1552,15 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         proceed: () => void,
         safe: ReturnType<typeof shield>,
       ) => {
+        const crossOrigin = crossOriginRequests.has(request);
+        // A preflight on a route that says `crossOrigin` is the platform's to answer (page 3),
+        // whether or not the backend is up, so that the page can then read why a request fails.
+        if (crossOrigin && request.method === "OPTIONS") {
+          const ambiguous = ambiguousPath(request);
+          if (ambiguous !== undefined)
+            return refuseAndDrain(request, response, ambiguous, refuseOpen);
+          return preflight(request, response);
+        }
         const target = ambiguousPath(request) ?? openTarget(rest);
         if (target instanceof Refused) return refuseAndDrain(request, response, target, refuseOpen);
         if (Number(request.headers["content-length"] ?? "0") > target.maxBodyBytes) {
@@ -1541,16 +1578,6 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
           return refuseAndDrain(request, response, release, (to, error) =>
             refuseOpen(to, error, { "retry-after": "1" }),
           );
-        }
-        const crossOrigin = crossOriginRequests.has(request);
-        if (crossOrigin && request.method === "OPTIONS") {
-          // A preflight is the platform's to answer (page 3): it counted against the address's
-          // limits above, as any request does, and holds its place only while answered.
-          request.resume();
-          response.writeHead(204, { ...openAnswerHeaders({}, 204, true), ...openPreflight });
-          response.end();
-          release();
-          return;
         }
         let upstream: ReturnType<typeof httpRequest> | undefined;
         const held = {
@@ -1592,9 +1619,33 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         });
         upstream.once("finish", uploaded);
         upstream.once("close", uploaded);
+        // On a route that takes more than 1 MB, the backend too has `largeBodyMs` from the start
+        // of the request to take the body and begin its answer (a body still arriving then is
+        // cut by `deadline`). Past it, the place is given back with the platform's refusal.
+        const answerBy =
+          target.maxBodyBytes > defaultOpenBodyBytes
+            ? setTimeout(
+                safe(() => {
+                  if (response.headersSent) return;
+                  // The connection to the backend goes once the refusal is out.
+                  response.once("close", () => upstream?.destroy());
+                  refuseOpen(
+                    response,
+                    backendUnavailable(
+                      "The app's backend did not take the body and answer in time.",
+                    ),
+                    { connection: "close" },
+                  );
+                }),
+                settings.largeBodyMs,
+              )
+            : undefined;
+        answerBy?.unref();
+        response.once("close", () => clearTimeout(answerBy));
         upstream.on(
           "response",
           safe((answer: IncomingMessage) => {
+            clearTimeout(answerBy);
             answer.on("error", held.destroy);
             const status = answer.statusCode ?? 502;
             response.writeHead(status, openAnswerHeaders(answer.headers, status, crossOrigin));

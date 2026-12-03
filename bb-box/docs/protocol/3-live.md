@@ -408,8 +408,11 @@ backend can read an upload as a stream, and the request holds one of its address
 (above) until the body is all written to the backend and the answer is done. A body must have
 arrived within 30 seconds, like any; on a route that takes more than 1 MB, the body may take
 up to 10 minutes as long as no 30 seconds pass without a byte. Past either, `408 TimedOut`,
-or, if the backend's answer has started, the connection is cut. An answer that ends while the
-body is still coming stops the upload.
+or, if the backend's answer has started, the connection is cut. On such a route the same 10
+minutes cover the backend too: a backend that has not taken the body and begun its answer 10
+minutes after the request began (it stopped reading, or took it all and never answers) is cut
+off, and the caller is answered `502 BackendUnavailable`, so the place is given back. An answer
+that ends while the body is still coming stops the upload.
 
 **What comes back.** Only these of the backend's headers, once the hop-by-hop ones (and any its
 `Connection` names) are gone: `Content-Type`, `Content-Length`, `Content-Encoding`,
@@ -453,15 +456,17 @@ and to a browser every open route is another site's: by default it can only show
 answer, see an upload's progress, or send a type a form could not. A manifest entry with
 `"crossOrigin": true` (page 1) makes that route readable by a page of any origin:
 
-- The platform answers every `OPTIONS` on that route (a preflight) itself, `204`, and the
-  backend never sees it:
-  `Access-Control-Allow-Methods: GET, HEAD, POST, PUT, PATCH, DELETE`,
+- The platform answers every `OPTIONS` on that route (a preflight) itself, `204`, whether or
+  not the backend is up, and the backend never sees it:
+  `Access-Control-Allow-Methods: GET, HEAD, POST`,
   `Access-Control-Allow-Headers: Content-Type, Range`, `Access-Control-Max-Age: 7200`. A
-  preflight counts against the limits below like any request.
-- Every answer on the route, the backend's and the platform's own refusals alike (`400` for a
-  body too large, `408`, `429`, `502`, `503`), carries `Access-Control-Allow-Origin: *` and
-  `Access-Control-Expose-Headers: Content-Length, Content-Range, Content-Disposition,
-  Retry-After`.
+  preflight takes no body (one with a body is `400 InvalidInput`), counts against the limits
+  below like any request, and holds its place until its answer is written.
+- Every final HTTP answer on the route, the backend's (a `HEAD`, a `304` included) and the
+  platform's own refusals alike (`400` for a body too large, `404`, `408`, `429`, `502`),
+  carries `Access-Control-Allow-Origin: *` and `Access-Control-Expose-Headers: Content-Length,
+  Content-Range, Content-Disposition, Retry-After`. A WebSocket handshake, accepted or refused,
+  carries none: there is no CORS for WebSockets.
 - Never `Access-Control-Allow-Credentials`: a request with credentials is refused by the
   browser. The backend's own `Access-Control-*` are dropped here too: the declaration is the
   whole of it.
