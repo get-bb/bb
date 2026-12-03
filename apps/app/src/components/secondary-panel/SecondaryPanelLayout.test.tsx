@@ -23,6 +23,7 @@ import {
   SecondaryPanelLayout,
   type SecondaryPanelRenderArgs,
 } from "./SecondaryPanelLayout";
+import { usePanelCollapseTransitionsReadyContext } from "./panelTransitionTokens";
 import { panelGroupState } from "@/test/react-resizable-panels-stub";
 import {
   getPluginPageSecondaryPanelWidthPercentAtom,
@@ -318,9 +319,7 @@ describe("SecondaryPanelLayout", () => {
     });
     const panelGroup = screen.getByTestId("panel-group");
     const mainContent = screen.getByTestId("main-content");
-    expect(panelGroup.style.getPropertyValue("--panel-collapse-duration")).toBe(
-      "220ms",
-    );
+    expect(mainContent.parentElement?.classList).toContain("duration-[220ms]");
     expect(mainContent.parentElement?.className).toContain(
       "motion-reduce:transition-none",
     );
@@ -329,35 +328,45 @@ describe("SecondaryPanelLayout", () => {
 
     expect(screen.getByTestId("panel-group")).toBe(panelGroup);
     expect(screen.getByTestId("main-content")).toBe(mainContent);
-    expect(panelGroup.style.getPropertyValue("--panel-collapse-duration")).toBe(
-      "0ms",
-    );
+    expect(mainContent.parentElement?.classList).toContain("duration-0");
+    expect(screen.getByTestId("panel").classList).toContain("duration-0");
+    act(() => frames.flushAll());
+    expect(screen.getByTestId("panel").classList).toContain("duration-0");
+    act(() => frames.flushAll());
+    expect(screen.getByTestId("panel").classList).toContain("duration-[220ms]");
   });
 
   it("settles mount-time panel state before enabling layout transitions", () => {
     const frames = installAnimationFrameQueue();
+    function PanelReady() {
+      return (
+        <output>{String(usePanelCollapseTransitionsReadyContext())}</output>
+      );
+    }
     const view = renderLayout({
       isCompactViewport: false,
       open: true,
-      renderPanel: createPanelRenderer(),
+      renderPanel: () => <PanelReady />,
       resetKey: "plugin-page",
     });
-
-    const panelGroup = screen.getByTestId("panel-group");
-    expect(panelGroup.style.getPropertyValue("--panel-collapse-duration")).toBe(
-      "0ms",
-    );
-
+    const expectReady = (ready: boolean) => {
+      const group = screen.getByTestId("panel-group");
+      expect(group.style.getPropertyValue("--panel-collapse-duration")).toBe(
+        "",
+      );
+      const duration = ready ? "duration-[220ms]" : "duration-0";
+      expect(
+        screen.getByTestId("main-content").parentElement?.classList,
+      ).toContain(duration);
+      expect(screen.getByTestId("panel").classList).toContain(duration);
+      expect(screen.getByRole("status").textContent).toBe(String(ready));
+    };
+    expectReady(false);
     view.rerenderWith({ open: false });
     act(() => frames.flushAll());
-    expect(panelGroup.style.getPropertyValue("--panel-collapse-duration")).toBe(
-      "0ms",
-    );
-
+    expectReady(false);
     act(() => frames.flushAll());
-    expect(panelGroup.style.getPropertyValue("--panel-collapse-duration")).toBe(
-      "220ms",
-    );
+    expectReady(true);
   });
 
   it("waits for a secondary panel before applying a two-panel layout", () => {
