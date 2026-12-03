@@ -17,12 +17,15 @@ export { SerialQueue } from "./serial-queue.ts";
 
 export type BlobMetadata = {
   readonly contentType?: string;
+  /** The name the file had where it came from, to save it under again. */
+  readonly name?: string;
 };
 
 export type BlobObject = {
   readonly key: string;
   readonly size: number;
   readonly contentType?: string;
+  readonly name?: string;
   readonly uploadedAt: number;
 };
 

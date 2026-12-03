@@ -221,6 +221,81 @@ describe("uploads and links on open routes", () => {
     expect((await ask(saved)).status).toBe(404);
   });
 
+  test("a file is saved under the name it was uploaded with, cleaned, from its place and from the message that sent it, and a picture under one made up", async () => {
+    const bytes = new TextEncoder().encode("the plan\n");
+    // A space, a letter beyond ASCII, and folders someone tried to save it into.
+    const name = "../Résumé notes/plan.txt";
+    const place = (await ada.ok("uploads.place", {
+      size: bytes.length,
+      contentType: "text/plain",
+      name,
+    })) as { id: string; url: string };
+    expect(new URL(place.url).pathname).not.toMatch(/%2F|Résumé|R%C3%A9sum/i);
+    expect((await ask(place.url, { method: "POST", body: bytes })).status).toBe(204);
+    const kept = "Résumé notes_plan.txt";
+    expect(await ada.ok("uploads.about", { id: place.id })).toMatchObject({
+      upload: { name: kept },
+    });
+    // Saved with its own name, and an ASCII one for whatever cannot read that.
+    const disposition = `attachment; filename="R_sum_ notes_plan.txt"; filename*=UTF-8''R%C3%A9sum%C3%A9%20notes_plan.txt`;
+    const linkTo = async (client: Client, input: object) => {
+      const { url } = (await client.ok("pages.link", input)) as { url: string };
+      // Nothing of the name is in the link's path: the open route is never asked to pass it.
+      expect(new URL(url, platform.url).pathname).not.toMatch(/%2F|plan|R%C3%A9sum/i);
+      return url;
+    };
+    const upload = await ask(await linkTo(ada, { kind: "upload", id: place.id, download: true }));
+    expect([upload.status, upload.headers.get("content-disposition")]).toEqual([200, disposition]);
+    expect(new Uint8Array(await upload.arrayBuffer())).toEqual(bytes);
+
+    // Sent in a message, under the name the page has for it, with a picture that has none, and a
+    // file whose name is longer on disk, escaped, than any file's there may be.
+    const long = `${"é".repeat(60)}.txt`;
+    const second = (await ada.ok("uploads.place", {
+      size: bytes.length,
+      contentType: "text/plain",
+      name: long,
+    })) as { id: string; url: string };
+    expect((await ask(second.url, { method: "POST", body: bytes })).status).toBe(204);
+    const thread = (await ada.ok("threads.create", { requestId: requestId() })) as { id: string };
+    const messageId = `m-${requestId()}`;
+    await ada.ok("threads.send", {
+      threadId: thread.id,
+      text: "the plan, and a picture",
+      images: [{ mimeType: "image/png", data: PIXEL.toString("base64") }],
+      files: [
+        { id: place.id, name, mimeType: "text/plain", size: bytes.length },
+        { id: second.id, name: long, mimeType: "text/plain", size: bytes.length },
+      ],
+      messageId,
+      requestId: requestId(),
+    });
+    await (
+      await bea.follow(thread.id)
+    ).until(
+      (state: ThreadState) =>
+        settled(state) &&
+        state.messages.some((one) => one.parts.some((part) => part.type === "image")),
+    );
+    const file = await ask(await linkTo(bea, { kind: "file", threadId: thread.id, id: place.id }));
+    expect([file.status, file.headers.get("content-disposition")]).toEqual([200, disposition]);
+    const longFile = await ask(
+      await linkTo(bea, { kind: "file", threadId: thread.id, id: second.id }),
+    );
+    expect([longFile.status, longFile.headers.get("content-disposition")]).toEqual([
+      200,
+      `attachment; filename="${"_".repeat(60)}.txt"; filename*=UTF-8''${"%C3%A9".repeat(60)}.txt`,
+    ]);
+    const id = imageAttachmentId(thread.id, messageId, 0)!;
+    const picture = await ask(
+      await linkTo(bea, { kind: "image", threadId: thread.id, id, download: true }),
+    );
+    expect([picture.status, picture.headers.get("content-disposition")]).toEqual([
+      200,
+      `attachment; filename="picture.png"; filename*=UTF-8''picture.png`,
+    ]);
+  });
+
   test("a person sends at most four at once, and keeps at most 200 unsent, refused in words", async () => {
     const one = new Uint8Array([7]);
     const place = async () =>

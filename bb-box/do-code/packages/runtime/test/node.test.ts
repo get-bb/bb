@@ -386,10 +386,11 @@ describe("file blobs, taking a body in as it arrives", () => {
     const kept = await blobs.receive(pieces("one ", "two"));
     expect(kept.size).toBe(7);
     expect(await blobs.list("")).toEqual([]);
-    await kept.keep("people/ada/u1", { contentType: "text/plain" });
+    await kept.keep("people/ada/u1", { contentType: "text/plain", name: "Résumé.txt" });
     const read = await blobs.get("people/ada/u1");
-    expect([read?.contentType, new TextDecoder().decode(await read!.bytes())]).toEqual([
+    expect([read?.contentType, read?.name, new TextDecoder().decode(await read!.bytes())]).toEqual([
       "text/plain",
+      "Résumé.txt",
       "one two",
     ]);
 
@@ -399,5 +400,28 @@ describe("file blobs, taking a body in as it arrives", () => {
     expect((await blobs.list("")).map((one) => one.key)).toEqual(["people/ada/u1"]);
     // Nothing half-written is left behind.
     expect(readdirSync(join(root, ".receiving"))).toEqual([]);
+  });
+});
+
+describe("file blobs under a key too long to be a file's name", () => {
+  it("are kept, read, listed under their key, and deleted", async () => {
+    const blobs = fileBlobs(join(directory, "long-names"));
+    // A message's file under its name, escaped as `messageFileKey` does: 10 bytes a letter on disk.
+    const key = `attachments/f1/${encodeURIComponent(`${"é".repeat(150)}.txt`)}`;
+    const nested = `${"x".repeat(300)}/inner.bin`;
+    await blobs.put(key, new TextEncoder().encode("long"), { contentType: "text/plain" });
+    await blobs.put(nested, new Uint8Array([1, 2]));
+    const read = await blobs.get(key);
+    expect([read?.key, read?.contentType, new TextDecoder().decode(await read!.bytes())]).toEqual([
+      key,
+      "text/plain",
+      "long",
+    ]);
+    expect((await blobs.list("attachments/f1/")).map((one) => one.key)).toEqual([key]);
+    expect((await blobs.list("")).map((one) => one.key).sort()).toEqual([key, nested].sort());
+    expect(await blobs.getRange(nested, 1, 1)).toEqual(new Uint8Array([2]));
+    await blobs.delete(key);
+    expect(await blobs.head(key)).toBeUndefined();
+    expect((await blobs.list("")).map((one) => one.key)).toEqual([nested]);
   });
 });
