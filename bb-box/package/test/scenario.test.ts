@@ -2,8 +2,10 @@
  * The two-person scenario, on Do Code in the installed package (`pnpm check:package`, which
  * sets `BB_BOX_PACKAGE_DIR`), in Chromium, Firefox and WebKit at once: the package started with
  * its own apps; Ada makes the owner's account and invites Bea; each lands on Do Code, the first app; a thread
- * Ada starts on the echo model reaches Bea's page without a reload, and what Bea writes in it
- * reaches Ada's; Ada removes Bea, and Bea's page is signed out. No page says an uncaught error.
+ * Ada starts on the echo model reaches Bea's page without a reload, and so does what Ada writes
+ * next; only a thread's creator writes in it, so Bea starts one of her own, which has no machine
+ * and is answered all the same, and it reaches Ada's page; Ada removes Bea, and Bea's page is
+ * signed out. No page says an uncaught error.
  */
 import type { Browser, Locator, Page } from "playwright-core";
 import { afterAll, describe, type ExpectStatic, test } from "vitest";
@@ -107,8 +109,20 @@ for (const engine of engines) {
         await row.first().click();
         await shows(app(bea).getByText("You said: hello"));
 
-        // Bea writes in it; her message and its answer reach Ada's page.
+        // What Ada writes next reaches Bea's page too.
+        await send(expect, ada, "hello again");
+        await shows(app(bea).getByText("You said: hello again"));
+
+        // Only a thread's creator writes in it: Bea starts a thread of her own. She has no
+        // computer, so it has no machine, and the echo model answers all the same. It reaches
+        // Ada's Inbox without a reload.
+        await app(bea).getByTestId("sidebar-new-thread").click();
+        await shows(app(bea).getByText("What should we work on?"));
         await send(expect, bea, "Hello from Bea");
+        await shows(app(bea).getByText("You said: Hello from Bea"));
+        const beas = app(ada).locator("[data-thread-item]", { hasText: "Hello from Bea" });
+        await shows(beas);
+        await beas.click();
         await shows(app(ada).getByText("You said: Hello from Bea"));
 
         // Ada removes Bea: Bea's page is signed out.

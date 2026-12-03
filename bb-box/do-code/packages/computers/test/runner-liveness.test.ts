@@ -6,64 +6,6 @@ import { expect, it } from "vitest";
 import { DaemonCore } from "../src/daemon-core.ts";
 import { LinkCore } from "../src/link-core.ts";
 import { nodeDaemonIO } from "../src/node-io.ts";
-import { computerSandbox } from "../src/sandbox.ts";
-
-it("sends no exec or job wait that was stopped before it began", async () => {
-  const controller = new AbortController();
-  controller.abort();
-  let calls = 0;
-  const sandbox = computerSandbox({
-    id: "test",
-    home: "/tmp",
-    link: {
-      async fetch() {
-        calls++;
-        throw new Error("must not send");
-      },
-    } as never,
-  });
-  await expect(sandbox.exec("true", { signal: controller.signal })).rejects.toThrow(
-    "Command was aborted",
-  );
-  await expect(
-    sandbox.jobs!("test").follow("job", { from: 0, waitMs: 60_000, signal: controller.signal }),
-  ).rejects.toThrow("Command was aborted");
-  expect(calls).toBe(0);
-});
-
-it.each(["exec", "follow"])("ends a stopped %s wait even when the link is stuck", async (kind) => {
-  const controller = new AbortController();
-  const paths: string[] = [];
-  const answer = Promise.withResolvers<Response>();
-  const sandbox = computerSandbox({
-    id: "test",
-    home: "/tmp",
-    link: {
-      fetch(request: Request) {
-        paths.push(new URL(request.url).pathname);
-        return request.url.endsWith("/cancel")
-          ? Promise.resolve(Response.json({ ok: true }))
-          : answer.promise;
-      },
-    } as never,
-  });
-  const pending =
-    kind === "exec"
-      ? sandbox.exec("sleep 30", { signal: controller.signal })
-      : sandbox.jobs!("test").follow("job", {
-          from: 0,
-          waitMs: 60_000,
-          signal: controller.signal,
-        });
-  const rejected = expect(pending).rejects.toThrow("Command was aborted");
-  controller.abort();
-  await rejected;
-  // Following a background job stops only the wait, never the job.
-  expect(paths).toEqual(kind === "exec" ? ["/exec", "/cancel"] : ["/job"]);
-  answer.resolve(
-    Response.json(kind === "exec" ? { stdout: "", stderr: "", exitCode: 0 } : { value: {} }),
-  );
-});
 
 it("keeps an exec from starting when its cancel arrives first", async () => {
   const frames: string[] = [];

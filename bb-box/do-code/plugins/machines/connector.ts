@@ -1,7 +1,7 @@
 import type { Sandbox } from "@do-code/sandbox";
 
 /**
- * What differs between one kind of machine and another, as four answers. Every rule about
+ * What differs between one kind of machine and another, as three answers. Every rule about
  * machines is written against these, and none against what a machine is called: a person's own
  * computer is the machine whose answers are `enrolled`, `external`, `lived-in`.
  */
@@ -12,8 +12,6 @@ export type ConnectorTraits = {
   lifecycle: "managed" | "external";
   /** It starts empty from an image, or it has someone's things on it. */
   state: "blank" | "lived-in";
-  /** The machine's daemon dials in, or the server calls the provider. */
-  transport: "link" | "direct";
 };
 
 /** What a machine can do, as its daemon said when it connected, or as its connector says. */
@@ -34,22 +32,6 @@ export type MachineReport = {
   capabilities: MachineCapabilities;
 };
 
-/**
- * How the daemon is started on a machine so that it dials in and enrolls as that machine: a
- * shell command, and the environment it reads the server's address and its token from. The
- * token enrolls once, and is good for nothing else.
- */
-export type Boot = { command: string; env: Record<string, string> };
-
-/**
- * Called by a connector as each step of making or starting a machine finishes, with the step's
- * name: the app times them, and says in one log line where the time of a start went.
- */
-export type Lap = (step: string) => void;
-
-/** What a connector is asked to make. */
-export type MachineSpec = { name: string; boot: Boot; size?: string; image?: string; lap?: Lap };
-
 type ConnectorBase = {
   id: string;
   label: string;
@@ -60,12 +42,10 @@ type ConnectorBase = {
 };
 
 /**
- * A place that cannot run a process of ours, or that is driven through its provider: the whole
- * `Sandbox` is the connector's to supply. It is cheap to open and starts nothing until used,
- * and the same key must always lead to the same machine.
+ * A kind of machine: the whole `Sandbox` is the connector's to supply. It is cheap to open and
+ * starts nothing until used, and the same key must always lead to the same machine.
  */
 export type DirectConnector = ConnectorBase & {
-  traits: ConnectorTraits & { transport: "direct" };
   /** Whether it has real programs: git, a package manager, a compiler. */
   realPrograms: boolean;
   /**
@@ -162,44 +142,7 @@ export type HeldComputers = {
   updateDaemon(key: string, member: string): Promise<boolean>;
 };
 
-/**
- * A sandbox at a provider, with the daemon in it. The connector is only how one comes to exist
- * and how it is switched on and off: commands, files, jobs and ports are the daemon's, over the
- * link, and so nothing here knows about them.
- */
-export type ProvisionedConnector = ConnectorBase & {
-  traits: ConnectorTraits & { provision: "api"; transport: "link" };
-  /** Make one and start the daemon in it with `spec.boot`. */
-  create(spec: MachineSpec): Promise<{ externalId: string }>;
-  /** Start one that was stopped. Its daemon enrolls again, with the fresh token in `boot`. */
-  start(externalId: string, boot: Boot, lap?: Lap): Promise<void>;
-  stop(externalId: string): Promise<void>;
-  /** Delete it with everything on it. One that is already gone is not an error. */
-  destroy(externalId: string): Promise<void>;
-  status(externalId: string): Promise<"running" | "stopped" | "missing">;
-  /**
-   * Word that the machine is being worked on, for a provider that stops what it takes to be
-   * idle and cannot see what goes over the daemon's link. Sent while it is used, not more often
-   * than every few minutes. Absent where the provider stops nothing by itself.
-   */
-  used?(externalId: string): Promise<void>;
-  /** What the daemon last wrote on the machine, where that can be read without the daemon. */
-  daemonLog?(externalId: string): Promise<string>;
-};
-
-/** A place a person brings. There is nothing to call: only what to tell them to run. */
-export type EnrolledConnector = ConnectorBase & {
-  traits: ConnectorTraits & { provision: "enrolled"; transport: "link" };
-  /** What a person runs on the machine to add it, given the app's address. */
-  instructions(origin: string): string;
-};
-
-export type MachineConnector = DirectConnector | ProvisionedConnector | EnrolledConnector;
-
-export const isDirect = (connector: MachineConnector): connector is DirectConnector =>
-  connector.traits.transport === "direct";
-export const isProvisioned = (connector: MachineConnector): connector is ProvisionedConnector =>
-  connector.traits.provision === "api" && connector.traits.transport === "link";
+export type MachineConnector = DirectConnector;
 
 /**
  * How a kind of machine was described before connectors. Still accepted, as a direct connector
@@ -221,7 +164,7 @@ export function fromProvider(provider: MachineProvider): DirectConnector {
     id: provider.kind,
     label: provider.label,
     description: provider.description,
-    traits: { provision: "api", lifecycle: "managed", state: "blank", transport: "direct" },
+    traits: { provision: "api", lifecycle: "managed", state: "blank" },
     realPrograms: provider.realPrograms,
     perThread: !provider.shared,
     ...(provider.lacks === undefined ? {} : { lacks: () => provider.lacks!() }),
@@ -249,18 +192,9 @@ export const rules = {
   neverByDefault: (machine: Ruled): boolean => machine.traits.state === "lived-in",
   /** Whether a thread may still use it is asked at every use, and not every few seconds. */
   checkedEveryUse: (machine: Ruled): boolean => machine.traits.state === "lived-in",
-  /** A thread that needs a machine and was told none is given one of these, of its own. */
-  startedForAThread: (traits: ConnectorTraits): boolean =>
-    traits.provision === "api" && traits.state === "blank" && traits.transport === "link",
-  /** The agent may start one itself; any other has to be brought by a person. */
-  agentMayAdd: (traits: ConnectorTraits): boolean =>
-    traits.provision === "api" && traits.transport === "link",
   /** Stopped when its thread lets go of it, and deleted with its thread. */
   endsWithThread: (machine: Ruled, threadId: string): boolean =>
     machine.traits.lifecycle === "managed" && machine.owner === `thread:${threadId}`,
-  /** The app can switch it on and off; any other is there or it is not. */
-  switchable: (traits: ConnectorTraits): boolean =>
-    traits.lifecycle === "managed" && traits.transport === "link",
   /** Has a person who decides who else uses it: sharing and requests are about these. */
   hasAPersonToAsk: (machine: Ruled): boolean =>
     machine.traits.provision === "enrolled" && machine.owner.startsWith("user:"),
@@ -277,6 +211,5 @@ export const rules = {
         ? "started and stopped by the app"
         : "online when its owner has it on",
       traits.state === "blank" ? "starts empty" : "has someone's things on it",
-      traits.transport === "link" ? "reached through its daemon" : "reached through its provider",
     ].join(", "),
 };

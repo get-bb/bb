@@ -19,9 +19,8 @@
  *
  * Do Code's backend goes into one file as the platform does. What it leaves out at run time, each
  * loaded only where it is there and done without otherwise: cbor-x's native decoder
- * (`cbor-extract`, a `.node` file; cbor-x decodes in JavaScript without it), fdir's
- * `picomatch` (its globs, which Do Code does not use), and the Daytona SDK's `tinyglobby` (its
- * folder uploads, for Daytona machines only).
+ * (`cbor-extract`, a `.node` file; cbor-x decodes in JavaScript without it), and fdir's
+ * `picomatch` (its globs, which Do Code does not use).
  */
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { rmSync, writeFileSync } from "node:fs";

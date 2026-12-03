@@ -18,7 +18,7 @@ import {
 } from "../github/api.ts";
 import { fakeGithub } from "./fake-github.ts";
 import { type Bb, callTool, deployment, newThread } from "./helpers.ts";
-import { pairedComputer } from "./paired.ts";
+import { ownComputer } from "./stand-in-computer.ts";
 
 // Everything here runs against the fake GitHub in `fake-github.ts`. None of it has been run
 // against GitHub itself.
@@ -329,7 +329,7 @@ describe("the pull requests of a thread whose owner has not connected GitHub", (
       DOCODE_GITHUB_REFRESH_IDLE_MS: "150",
       DOCODE_GITHUB_UNREADABLE_MS: "2000",
     });
-    const laptop = await pairedComputer(bb, "laptop");
+    const laptop = await ownComputer(bb, "laptop");
     closing.push(laptop.close);
   });
   afterAll(async () => {
@@ -681,7 +681,7 @@ describe("a person's GitHub", () => {
     expect(refused.call.status).toBe("error");
     expect(String(refused.call.output)).toContain("has not connected GitHub");
 
-    const desk = await pairedComputer(bb, "desk");
+    const desk = await ownComputer(bb, "desk");
     closing.push(desk.close);
     const thread = await newThread(bb);
     const there = await bash(

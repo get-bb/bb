@@ -1,8 +1,0 @@
-{
-  "extends": "../../tsconfig.base.json",
-  "compilerOptions": {
-    "types": ["node"],
-    "lib": ["ES2024", "DOM"]
-  },
-  "include": ["test", "vitest.config.ts"]
-}

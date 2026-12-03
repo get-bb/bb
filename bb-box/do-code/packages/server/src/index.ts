@@ -1,6 +1,6 @@
 export { CALLER_HEADER, encodeCaller, readCaller, sentMeta, type WireCaller } from "./caller.ts";
 export { type Config, readConfig } from "./config.ts";
-export { CONNECT_PATH, createDeployment, type Deployment, type Member } from "./deployment.ts";
+export { createDeployment, type Deployment, type Member } from "./deployment.ts";
 export { DocStore, remoteDoc } from "./docs.ts";
 export {
   createDeploymentModels,
@@ -10,7 +10,7 @@ export {
   parseModel,
   threadModels,
 } from "./models.ts";
-export type { DaemonBundle, Live, Platform } from "./platform.ts";
+export type { Live, Platform } from "./platform.ts";
 export { createRealm, type RealmHost, type RealmOptions } from "./realm.ts";
 export {
   type AppCalls,
@@ -29,18 +29,6 @@ export {
   type Role,
   threadAccess,
 } from "./app/access.ts";
-export {
-  type Preview,
-  type PreviewClientSocket,
-  type PreviewSocket,
-  previewAddress,
-  previewIdOf,
-  PREVIEW_USE_EVERY_MS,
-  previewStore,
-  seldom,
-  servePreview,
-  VIA_PREVIEW_HEADER,
-} from "./previews.ts";
 export { keepLoaded, LOAD_TOOLS, summaryOf } from "./thread/deferred.ts";
 export {
   fileResponse,

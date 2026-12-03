@@ -5,15 +5,6 @@ import type { ActorNamespace, AppDatabase, BlobStore } from "@do-code/runtime";
 import type { Config } from "./config.ts";
 import type { DeploymentModels } from "./models.ts";
 
-/** The daemon as `apps/daemon/build.mjs` built it. */
-export type DaemonBundle = {
-  /** Changes exactly when the daemon's code does. */
-  readonly version: string;
-  /** Of `bundle`, in hex, so that a daemon updating itself does not install half a download. */
-  readonly sha256: string;
-  readonly bundle: string;
-};
-
 /** Where what changes is told to the people following it: bb box's topics. */
 export type Live = {
   /** One item of a thread, on its `thread` topic; resolves once the platform has taken it. */
@@ -40,20 +31,10 @@ export type Platform = {
   /** The stores (`store/ids.ts`): the server's, and each person's own. */
   readonly stores: ActorNamespace;
   /**
-   * One actor per paired computer, named by the computer's id: it holds the socket of the daemon
-   * a person runs on their own machine.
-   */
-  readonly computers: ActorNamespace;
-  /**
    * Files people uploaded for a message they have not sent yet, kept under `<user id>/<upload
    * id>`. A thread takes a message's files into its own blobs when the message is sent.
    */
   readonly uploads: BlobStore;
-  /**
-   * The daemon this deployment hands out at `/daemon.js`. Undefined when it was not built, and
-   * then there is nothing to download.
-   */
-  readonly daemon?: () => Promise<DaemonBundle | undefined>;
   readonly models: DeploymentModels;
   /** Where a server drains before it stops: threads hold new requests and calls there. */
   readonly drain?: Drain;

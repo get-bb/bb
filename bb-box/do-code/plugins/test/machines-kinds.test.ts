@@ -15,8 +15,8 @@ describe("the machine kinds a deployment names", () => {
   };
 
   it("are any connector a plugin adds, and need no list in the server", async () => {
-    const answer = await kindsWith({ DOCODE_SANDBOX: "process" });
-    expect(answer.default).toBe("process");
+    const answer = await kindsWith({ DOCODE_SANDBOX: "stand-in" });
+    expect(answer.default).toBe("stand-in");
     expect(answer.misnamed).toBeUndefined();
     expect((await kindsWith({ DOCODE_SANDBOX: "none" })).misnamed).toBeUndefined();
   });
@@ -24,13 +24,13 @@ describe("the machine kinds a deployment names", () => {
   it("say which name no connector has, and the server starts all the same", async () => {
     const answer = await kindsWith({ DOCODE_SANDBOX: "daytonna" });
     expect(answer.misnamed).toMatch(/^DOCODE_SANDBOX is "daytonna", which no machine kind/);
-    expect(answer.misnamed).toContain("process");
+    expect(answer.misnamed).toContain("stand-in");
     const kinds = await kindsWith({
       DOCODE_SANDBOX: "none",
-      DOCODE_SANDBOX_KINDS: "process, nope",
+      DOCODE_SANDBOX_KINDS: "stand-in, nope",
     });
     expect(kinds.misnamed).toMatch(/^DOCODE_SANDBOX_KINDS names "nope"/);
-    expect(kinds.kinds.map((kind) => kind.id)).toEqual(["process"]);
+    expect(kinds.kinds.map((kind) => kind.id)).toEqual(["stand-in"]);
   });
 
   it("have no built-in shell, and not the server's own computer as it is", async () => {

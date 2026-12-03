@@ -16,14 +16,11 @@
   },
   "dependencies": {
     "@do-code/protocol": "workspace:*",
-    "@do-code/runtime": "workspace:*",
     "@do-code/sandbox": "workspace:*",
     "jpeg-js": "^0.4.4",
     "pngjs": "^7.0.0"
   },
   "devDependencies": {
-    "@earendil-works/chord": "catalog:backend",
-    "@earendil-works/pi-durable": "catalog:backend",
     "@types/node": "catalog:backend",
     "@types/pngjs": "^6.0.5",
     "typescript": "catalog:backend",

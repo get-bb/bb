@@ -55,11 +55,8 @@ const spawnPlugin = definePlugin({
   },
 });
 
-/**
- * What asks first with no rule set: keeping a new machine for everyone costs money, and a
- * forced push overwrites what is on the remote.
- */
-const ASKS = { "tool:machines-keep": "ask", "github:force-push": "ask" };
+/** What asks first with no rule set: a forced push overwrites what is on the remote. */
+const ASKS = { "github:force-push": "ask" };
 
 describe("approvals", () => {
   let bb: Bb;
