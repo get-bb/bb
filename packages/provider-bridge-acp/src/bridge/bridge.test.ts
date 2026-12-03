@@ -500,6 +500,68 @@ function loggedAcpRequests(path: string): LoggedAcpRequest[] {
     .map((line) => JSON.parse(line) as LoggedAcpRequest);
 }
 
+const ECHO_ENV_PROMPT =
+  "echo-env:ACP_OPTIONS_ENV,ACP_LAUNCH_ENV,ACP_INHERITED_ENV";
+const INITIAL_ECHOED_ENV = `env:${JSON.stringify({
+  ACP_OPTIONS_ENV: "A-options",
+  ACP_LAUNCH_ENV: null,
+  ACP_INHERITED_ENV: "A-inherited",
+})}`;
+const CHANGED_ECHOED_ENV = `env:${JSON.stringify({
+  ACP_OPTIONS_ENV: "B-options",
+  ACP_LAUNCH_ENV: "B-launch",
+  ACP_INHERITED_ENV: "B-from-options",
+})}`;
+
+function initialEchoEnv(requestLog: string): Record<string, string> {
+  return {
+    FAKE_ACP_LOAD_SESSION: "1",
+    FAKE_ACP_REQUEST_LOG: requestLog,
+    ACP_OPTIONS_ENV: "A-options",
+    ACP_INHERITED_ENV: "A-inherited",
+  };
+}
+
+function changedEchoEnvOptions(
+  requestLog: string,
+  permissionMode: "accept-edits" | "full",
+): Record<string, unknown> {
+  return executionOptions({
+    permissionMode,
+    envVars: {
+      ACP_OPTIONS_ENV: "B-options",
+      ACP_INHERITED_ENV: "B-from-options",
+    },
+    providerOptions: {
+      acpLaunchSpec: acpLaunchSpec({
+        envVars: {
+          FAKE_ACP_LOAD_SESSION: "1",
+          FAKE_ACP_REQUEST_LOG: requestLog,
+          ACP_LAUNCH_ENV: "B-launch",
+          ACP_INHERITED_ENV: "B-from-launch",
+        },
+      }),
+    },
+  });
+}
+
+function agentLaunches(requestLog: string): {
+  initialize: number;
+  sessionNew: number;
+  sessionLoads: unknown[];
+} {
+  const requests = loggedAcpRequests(requestLog);
+  return {
+    initialize: requests.filter((entry) => entry.method === "initialize")
+      .length,
+    sessionNew: requests.filter((entry) => entry.method === "session/new")
+      .length,
+    sessionLoads: requests
+      .filter((entry) => entry.method === "session/load")
+      .map((entry) => entry.params?.sessionId),
+  };
+}
+
 async function advanceBusyQuietTimer(): Promise<void> {
   await waitFor(
     () => (vi.getTimerCount() > 0 ? true : undefined),
@@ -508,11 +570,13 @@ async function advanceBusyQuietTimer(): Promise<void> {
   await vi.advanceTimersByTimeAsync(2_000);
 }
 
-async function waitForTurnCompleted(): Promise<Record<string, unknown>> {
-  return waitFor(
-    () => threadEventsOfType("turn/completed").at(-1),
-    "turn/completed thread event",
-  );
+async function waitForTurnCompleted(
+  afterCount = 0,
+): Promise<Record<string, unknown>> {
+  return waitFor(() => {
+    const completed = threadEventsOfType("turn/completed");
+    return completed.length > afterCount ? completed.at(-1) : undefined;
+  }, "turn/completed thread event");
 }
 
 async function completeTurnWith(
@@ -4045,6 +4109,93 @@ describe("acp bridge", () => {
     ).toEqual(["failed"]);
   });
 
+  it("keeps the running agent's env for a steer and applies the change on the next turn/start", async () => {
+    const requestLog = join(workspaceDir, "steer-env-ordinary.jsonl");
+    const { providerThreadId } = await startThread({
+      envVars: initialEchoEnv(requestLog),
+    });
+    await waitForResponse(
+      sendTurnRequest("turn/start", providerThreadId, {
+        input: [{ type: "text", text: "hang", mentions: [] }],
+      }),
+    );
+
+    const steer = sendTurnRequest("turn/steer", providerThreadId, {
+      expectedTurnId: "turn-1",
+      clientRequestId: "creq_abcdefghjp",
+      input: [{ type: "text", text: ECHO_ENV_PROMPT, mentions: [] }],
+      options: changedEchoEnvOptions(requestLog, "full"),
+    });
+    expect((await waitForResponse(steer)).error).toBeUndefined();
+    expect(await waitForTurnCompleted()).toMatchObject({ status: "completed" });
+    expect(notifications("session/replaced")).toEqual([]);
+    expect(agentMessageTexts()).toContain(INITIAL_ECHOED_ENV);
+
+    const completedBeforeNextTurn = threadEventsOfType("turn/completed").length;
+    await waitForResponse(
+      sendTurnRequest("turn/start", providerThreadId, {
+        input: [{ type: "text", text: ECHO_ENV_PROMPT, mentions: [] }],
+        options: changedEchoEnvOptions(requestLog, "full"),
+      }),
+    );
+    expect(await waitForTurnCompleted(completedBeforeNextTurn)).toMatchObject({
+      status: "completed",
+    });
+    expect(notifications("session/replaced")).toHaveLength(1);
+    expect(agentMessageTexts().at(-1)).toBe(CHANGED_ECHOED_ENV);
+    expect(agentLaunches(requestLog)).toEqual({
+      initialize: 2,
+      sessionNew: 1,
+      sessionLoads: [providerThreadId],
+    });
+  });
+
+  it("applies a steer's env change in the restart its permission change already requires", async () => {
+    const requestLog = join(workspaceDir, "steer-env-permission.jsonl");
+    const { providerThreadId } = await startThread({
+      envVars: initialEchoEnv(requestLog),
+      permissionCli: {
+        full: ["--full"],
+        workspaceWrite: ["--workspace"],
+        insertAfterArgs: 1,
+      },
+    });
+    await waitForResponse(
+      sendTurnRequest("turn/start", providerThreadId, {
+        input: [{ type: "text", text: "hang", mentions: [] }],
+      }),
+    );
+
+    const steer = sendTurnRequest("turn/steer", providerThreadId, {
+      expectedTurnId: "turn-1",
+      clientRequestId: "creq_abcdefghjs",
+      input: [{ type: "text", text: ECHO_ENV_PROMPT, mentions: [] }],
+      options: changedEchoEnvOptions(requestLog, "accept-edits"),
+    });
+    expect((await waitForResponse(steer)).error).toBeUndefined();
+    expect(await waitForTurnCompleted()).toMatchObject({ status: "completed" });
+    expect(notifications("session/replaced")).toHaveLength(1);
+    expect(agentMessageTexts().at(-1)).toBe(CHANGED_ECHOED_ENV);
+
+    const completedBeforeNextTurn = threadEventsOfType("turn/completed").length;
+    await waitForResponse(
+      sendTurnRequest("turn/start", providerThreadId, {
+        input: [{ type: "text", text: ECHO_ENV_PROMPT, mentions: [] }],
+        options: changedEchoEnvOptions(requestLog, "accept-edits"),
+      }),
+    );
+    expect(await waitForTurnCompleted(completedBeforeNextTurn)).toMatchObject({
+      status: "completed",
+    });
+    expect(notifications("session/replaced")).toHaveLength(1);
+    expect(agentMessageTexts().at(-1)).toBe(CHANGED_ECHOED_ENV);
+    expect(agentLaunches(requestLog)).toEqual({
+      initialize: 2,
+      sessionNew: 1,
+      sessionLoads: [providerThreadId],
+    });
+  });
+
   it("denies client fs writes outside the workspace in accept-edits mode", async () => {
     const outsideDir = mkdtempSync(join(tmpdir(), "bb-acp-outside-"));
     const targetPath = join(outsideDir, "outside.txt");
@@ -5873,6 +6024,43 @@ describe("acp bridge: work the agent starts on its own", () => {
     expect(turnStatuses()).toEqual(["completed", "completed"]);
     expect(agentMessageTexts().at(-1)).toBe("echo:what is running?");
     expect(threadEventsOfType("turn/input/accepted")).toHaveLength(2);
+  });
+
+  it("keeps the running agent's env for a steer into the agent's own turn and applies the change on the next turn/start", async () => {
+    const requestLog = join(workspaceDir, "steer-env-agent-turn.jsonl");
+    const { providerThreadId } = await startThread({
+      envVars: initialEchoEnv(requestLog),
+    });
+    await runPromptedTurn(providerThreadId, "then-unprompted-open-tool");
+    await waitForTurnStartedCount(2);
+
+    const steer = await waitForResponse(
+      sendTurnRequest("turn/steer", providerThreadId, {
+        expectedTurnId: "turn-2",
+        input: [{ type: "text", text: ECHO_ENV_PROMPT, mentions: [] }],
+        options: changedEchoEnvOptions(requestLog, "full"),
+      }),
+    );
+    expect(steer.error).toBeUndefined();
+    await waitFor(
+      () => (turnStatuses().length === 2 ? true : undefined),
+      "steered agent turn completion",
+    );
+    expect(notifications("session/replaced")).toEqual([]);
+    expect(agentMessageTexts().at(-1)).toBe(INITIAL_ECHOED_ENV);
+
+    await runPromptedTurn(
+      providerThreadId,
+      ECHO_ENV_PROMPT,
+      changedEchoEnvOptions(requestLog, "full"),
+    );
+    expect(notifications("session/replaced")).toHaveLength(1);
+    expect(agentMessageTexts().at(-1)).toBe(CHANGED_ECHOED_ENV);
+    expect(agentLaunches(requestLog)).toEqual({
+      initialize: 2,
+      sessionNew: 1,
+      sessionLoads: [providerThreadId],
+    });
   });
 
   it("shows a permission request the agent raises with no prompt in flight instead of cancelling it", async () => {
