@@ -246,9 +246,9 @@
     "grammarDrops": 0
   },
   "pi/compaction": {
-    "events": 39,
+    "events": 37,
     "rows": 3,
-    "unhandled": 2,
+    "unhandled": 0,
     "grammarDrops": 0
   },
   "pi/fork": {
@@ -270,9 +270,9 @@
     "grammarDrops": 0
   },
   "pi/steer": {
-    "events": 39,
+    "events": 37,
     "rows": 3,
-    "unhandled": 2,
+    "unhandled": 0,
     "grammarDrops": 0
   },
   "pi/stop-interrupt": {
