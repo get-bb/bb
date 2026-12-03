@@ -9,6 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createNativeChromeStore,
   measureChromeSlot,
+  menuLabelUnits,
+  NATIVE_MENU_LINE_UNITS,
+  NATIVE_MENU_SUBTITLE_UNITS,
 } from "./native-chrome-store";
 
 const VIEW = { width: 390, height: 844, offsetLeft: 0, offsetTop: 0 };
@@ -105,6 +108,7 @@ describe("createNativeChromeStore", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    Reflect.deleteProperty(document, "getAnimations");
     document.body.replaceChildren();
   });
 
@@ -428,7 +432,48 @@ describe("createNativeChromeStore", () => {
     expect(published.at(-1)?.items[0]?.hidden).toBe(false);
   });
 
-  it("settles over several frames only for motion that can cover or move the controls", () => {
+  function stubAnimations(
+    running: readonly { target: Element; endTime: number }[],
+  ) {
+    Object.defineProperty(document, "getAnimations", {
+      configurable: true,
+      value: () =>
+        running.map(({ target, endTime }) => ({
+          playState: "running",
+          effect: { target, getComputedTiming: () => ({ endTime }) },
+        })),
+    });
+  }
+
+  it("follows a moving toolbar ancestor every frame until its motion ends", () => {
+    const store = createStore();
+    const handle = store.register("sidebar-toggle", sidebar);
+    const header = document.createElement("header");
+    document.getElementById("root")?.append(header);
+    const rect = { x: 15, y: 68, size: 36 };
+    const button = document.createElement("button");
+    button.getBoundingClientRect = () =>
+      DOMRect.fromRect({ x: rect.x, y: rect.y, width: 36, height: 36 });
+    header.append(button);
+    handle.setElement(button);
+    store.flush();
+    runFrames();
+
+    const running = [{ target: header, endTime: 600 }];
+    stubAnimations(running);
+    header.dispatchEvent(new Event("transitionrun", { bubbles: true }));
+    for (const x of [40, 70, 100]) {
+      rect.x = x;
+      runFrames();
+      expect(published.at(-1)?.items[0]?.frame.x).toBe(x);
+      expect(frames).toHaveLength(1);
+    }
+    running.length = 0;
+    runFrames();
+    expect(frames).toHaveLength(0);
+  });
+
+  it("re-measures while a cover layer moves but ignores transcript and endless animations", () => {
     const store = createStore();
     const handle = store.register("sidebar-toggle", sidebar);
     const header = document.createElement("header");
@@ -441,27 +486,145 @@ describe("createNativeChromeStore", () => {
 
     const spinner = document.createElement("span");
     document.getElementById("root")?.append(spinner);
+    const running = [
+      { target: spinner, endTime: 400 },
+      { target: header, endTime: Number.POSITIVE_INFINITY },
+    ];
+    stubAnimations(running);
     spinner.dispatchEvent(new Event("animationstart", { bubbles: true }));
     expect(frames).toHaveLength(0);
-
-    header.dispatchEvent(new Event("transitionrun", { bubbles: true }));
-    expect(frames).toHaveLength(1);
+    header.dispatchEvent(new Event("animationstart", { bubbles: true }));
     runFrames();
     expect(frames).toHaveLength(0);
 
     const drawer = document.createElement("div");
-    const fade = document.createElement("div");
-    document.body.append(drawer, fade);
+    document.body.append(drawer);
+    running.push({ target: drawer, endTime: 300 });
     drawer.dispatchEvent(new Event("transitionrun", { bubbles: true }));
-    fade.dispatchEvent(new Event("animationstart", { bubbles: true }));
+    runFrames();
     runFrames();
     expect(frames).toHaveLength(1);
-    fade.dispatchEvent(new Event("animationend", { bubbles: true }));
-    runFrames();
-    expect(frames).toHaveLength(1);
-    drawer.dispatchEvent(new Event("transitionend", { bubbles: true }));
+    running.pop();
+    drawer.remove();
     runFrames();
     expect(frames).toHaveLength(0);
+  });
+
+  it("discards an in-flight pick whose operation changed on the same thread", () => {
+    const store = createStore();
+    const pin = vi.fn();
+    const unpin = vi.fn();
+    const menu = (label: string, onPick: () => void) =>
+      threadMenu("thread:A", [[{ key: "bb--core/pin", label, onPick }]]);
+    const handle = store.register("thread-menu", menu("Pin", pin));
+    handle.setElement(placeButton({ x: 302, y: 68, size: 36 }));
+    store.flush();
+    const pinRevision = published.at(-1)?.revision ?? 0;
+
+    handle.update(menu("Unpin", unpin));
+    store.flush();
+    const unpinRevision = published.at(-1)?.revision ?? 0;
+    expect(unpinRevision).toBe(pinRevision + 1);
+
+    pick(pinRevision, "thread-menu", "bb--core%2Fpin");
+    expect(pin).not.toHaveBeenCalled();
+    expect(unpin).not.toHaveBeenCalled();
+    pick(unpinRevision, "thread-menu", "bb--core%2Fpin");
+    expect(unpin).toHaveBeenCalledOnce();
+  });
+
+  it("discards an in-flight button tap whose label changed", () => {
+    const store = createStore();
+    const star = { ...sidebar, label: "Star", symbol: "star", order: 20 };
+    const handle = store.register("header-action:star", star);
+    const button = placeButton({ x: 312, y: 68, size: 36 });
+    const click = vi.fn();
+    button.addEventListener("click", click);
+    handle.setElement(button);
+    store.flush();
+    const starRevision = published.at(-1)?.revision ?? 0;
+
+    handle.update({ ...star, label: "Unstar", symbol: "star.fill" });
+    store.flush();
+    pick(starRevision, "header-action%3Astar");
+    expect(click).not.toHaveBeenCalled();
+    pick(published.at(-1)?.revision ?? 0, "header-action%3Astar");
+    expect(click).toHaveBeenCalledOnce();
+  });
+
+  it("hides a glass button under a cover that mounts inside a plugin overlay host", async () => {
+    const store = createStore();
+    const handle = store.register("sidebar-toggle", sidebar);
+    handle.setElement(placeButton({ x: 12, y: 68, size: 36 }));
+    store.flush();
+    const host = document.createElement("div");
+    document.getElementById("root")?.append(host);
+    const release = store.observeLayerHost(host);
+    runFrames();
+
+    const overlay = document.createElement("div");
+    host.append(overlay);
+    await Promise.resolve();
+    runFrames();
+    const cover = document.createElement("div");
+    cover.setAttribute("data-cover", "");
+    cover.getBoundingClientRect = () =>
+      DOMRect.fromRect({ x: 0, y: 0, width: 390, height: 844 });
+    overlay.append(cover);
+    await Promise.resolve();
+    runFrames();
+    expect(published.at(-1)?.items[0]?.hidden).toBe(true);
+
+    cover.remove();
+    await Promise.resolve();
+    runFrames();
+    expect(published.at(-1)?.items[0]?.hidden).toBe(false);
+    release();
+  });
+
+  it("keeps a menu on the web when any row would wrap in a system menu", () => {
+    const store = createStore();
+    const choice = (label: string) =>
+      threadMenu("thread:A", [
+        [
+          {
+            key: "core/move",
+            label: "Move to section",
+            onPick: () => undefined,
+            children: [{ key: "s1", label, onPick: () => undefined }],
+          },
+        ],
+      ]);
+    const handle = store.register(
+      "thread-menu",
+      choice("x".repeat(NATIVE_MENU_LINE_UNITS)),
+    );
+    handle.setElement(placeButton({ x: 302, y: 68, size: 36 }));
+    store.flush();
+    expect(published.at(-1)?.items[0]?.menu).toBeDefined();
+
+    handle.update(
+      choice("Customer communications and escalation follow-up for Wednesday"),
+    );
+    store.flush();
+    expect(published.at(-1)?.items[0]?.menu).toBeUndefined();
+    expect(published.at(-1)?.items).toHaveLength(1);
+    expect(menuLabelUnits("会議メモ")).toBe(8);
+
+    handle.update(
+      threadMenu("thread:A", [
+        [
+          {
+            key: "push/notifications",
+            label: "Notifications",
+            detail: "x".repeat(NATIVE_MENU_SUBTITLE_UNITS + 1),
+            onPick: () => undefined,
+          },
+        ],
+      ]),
+    );
+    store.flush();
+    expect(published.at(-1)?.items[0]?.menu).toBeUndefined();
   });
 
   it("clears the shell's chrome when the last slot leaves", () => {

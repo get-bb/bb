@@ -15,6 +15,14 @@ import {
   type ThreadActionMenuEntry,
   type ThreadActionMenuModel,
 } from "./thread-action-menu-model";
+import {
+  CHROME_MENU_CONTRACT,
+  type ChromeMenuContractRow,
+} from "@bb/mobile-bridge/testing";
+import {
+  encodeChromeKey,
+  toChromeMenuWire,
+} from "@/lib/native-chrome/native-chrome-store";
 
 function action(
   fields: Partial<PluginBoundThreadAction> & { label: string },
@@ -107,82 +115,91 @@ function renderWebMenu(drawerStep: string | null) {
   return screen.getByRole("menu");
 }
 
+function entryKey(id: string): string {
+  const entry = model.sections
+    .flat()
+    .find((candidate) => encodeChromeKey(candidate.key) === id);
+  if (entry === undefined) throw new Error(`no menu entry for ${id}`);
+  return entry.key;
+}
+
+function webChoices(id: string): ChromeMenuContractRow["choices"] {
+  const menu = renderWebMenu(entryKey(id));
+  const rows = within(menu)
+    .getAllByRole("menuitem")
+    .filter((row) => row.textContent !== "Back");
+  const separators = within(menu).getAllByRole("separator");
+  const lastRow = rows.at(-1);
+  const hintSeparator = separators.at(-1);
+  const hint =
+    hintSeparator !== undefined &&
+    lastRow !== undefined &&
+    lastRow.compareDocumentPosition(hintSeparator) &
+      Node.DOCUMENT_POSITION_FOLLOWING
+      ? hintSeparator.nextElementSibling?.textContent?.trim()
+      : undefined;
+  const heading = separators[0]?.nextElementSibling?.textContent?.trim();
+  cleanup();
+  return {
+    heading: heading ?? null,
+    items: rows.map((row) => ({
+      label: row.textContent?.trim() ?? "",
+      selected: row.getAttribute("aria-current") === "true",
+      disabled: row.getAttribute("aria-disabled") === "true",
+    })),
+    hint: hint ?? null,
+  };
+}
+
+function webRows(): ChromeMenuContractRow[] {
+  const menu = renderWebMenu(null);
+  let section = 0;
+  const rows: Omit<ChromeMenuContractRow, "id">[] = [];
+  for (const node of menu.querySelectorAll(
+    '[role="menuitem"], [role="separator"]',
+  )) {
+    if (node.getAttribute("role") === "separator") {
+      section += 1;
+      continue;
+    }
+    rows.push({
+      section,
+      name: node.textContent?.replace(/\s+/gu, " ").trim() ?? "",
+      disabled: node.getAttribute("aria-disabled") === "true",
+      destructive: node.classList.contains("text-destructive"),
+    });
+  }
+  cleanup();
+  return rows.map((row, index) => {
+    const id = CHROME_MENU_CONTRACT.rows[index]?.id ?? "";
+    const contract = CHROME_MENU_CONTRACT.rows[index];
+    return {
+      id,
+      ...row,
+      ...(contract?.choices === undefined ? {} : { choices: webChoices(id) }),
+    };
+  });
+}
+
 describe("thread menu parity between the web and native renderers", () => {
   afterEach(() => {
     cleanup();
   });
 
-  it("shows the same rows, states and accessible names", () => {
-    const menu = renderWebMenu(null);
-    const webRows = within(menu)
-      .getAllByRole("menuitem")
-      .map((row) => ({
-        name: row.textContent?.replace(/\s+/gu, " ").trim(),
-        disabled: row.getAttribute("aria-disabled") === "true",
-      }));
-    const nativeRows = toNativeChromeMenu(model)
-      .flat()
-      .map((row) => ({
-        name: row.accessibilityLabel ?? row.label,
-        disabled: row.disabled === true,
-        hasChoices: row.children !== undefined,
-      }));
-
-    expect(nativeRows.map((row) => row.disabled)).toEqual(
-      webRows.map((row) => row.disabled),
+  it("projects the menu model to the contract's wire rows", () => {
+    expect(toChromeMenuWire(toNativeChromeMenu(model))).toEqual(
+      CHROME_MENU_CONTRACT.wire,
     );
-    expect(webRows.map((row) => row.name)).toEqual([
-      "Copy link",
-      "New thread in environment",
-      "Pin",
-      "Notifications, Needs input only",
-      "Delete",
-      "Archive",
-    ]);
-    expect(nativeRows.map((row) => row.name)).toEqual(
-      webRows.map((row) => row.name),
-    );
-    expect(toNativeChromeMenu(model).map((section) => section.length)).toEqual(
-      model.sections.map((section) => section.length),
-    );
-    const [newThread] = toNativeChromeMenu(model)[0]?.slice(1) ?? [];
-    expect(newThread?.label).toBe("New thread here");
-    expect(
-      toNativeChromeMenu(model)
-        .flat()
-        .find((row) => row.key === "bb--core/delete")?.destructive,
-    ).toBe(true);
   });
 
-  it("shows a choice list's heading, picks, selection and hint on both", () => {
-    const menu = renderWebMenu(notifications.key);
-    const web = {
-      heading: within(menu).getByText("Notify me about").textContent,
-      choices: within(menu)
-        .getAllByRole("menuitem")
-        .filter((row) => row.textContent !== "Back")
-        .map((row) => ({
-          label: row.textContent?.trim(),
-          selected: row.getAttribute("aria-current") === "true",
-          disabled: row.getAttribute("aria-disabled") === "true",
-        })),
-      hint: within(menu).getByText("Limited by a parent thread").textContent,
-    };
+  it("renders the contract's rows, states, names, headings and hints on the web", () => {
+    expect(webRows()).toEqual(CHROME_MENU_CONTRACT.rows);
+  });
+
+  it("runs the picked choice's action", () => {
     const row = toNativeChromeMenu(model)
       .flat()
       .find((entry) => entry.key === notifications.key);
-    const native = {
-      heading: row?.heading,
-      choices: row?.children?.map((child) => ({
-        label: child.label,
-        selected: child.selected === true,
-        disabled: child.disabled === true,
-      })),
-      hint: row?.hint,
-    };
-    expect(native).toEqual(web);
-    expect(row?.detail).toBe("Needs input only");
-
     row?.children?.[1]?.onPick();
     expect(notifications.action.run).toHaveBeenCalledWith("all");
   });

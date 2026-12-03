@@ -56,6 +56,7 @@ import { getThreadReadToggleAction } from "@bb/client-core";
 import {
   getRootComposeRoutePath,
   getThreadLocationPath,
+  getThreadRouteThreadId,
 } from "@/lib/route-paths";
 import { getDesktopBrowserApi } from "@/lib/bb-desktop";
 import { useRouteNavigate } from "@/components/ui/app-route-anchor";
@@ -274,7 +275,9 @@ export function ThreadActionsProvider({
   const deleteDialog = useDialogState<DeleteDialogRequest>();
   const archiveDialog = useDialogState<ArchiveDialogRequest>();
 
-  const usesNativeGlassChrome = useNativeGlassChrome();
+  const presentsNativeSheet =
+    useNativeGlassChrome() &&
+    getThreadRouteThreadId(location.pathname) !== null;
   const [deleteSettlements] = useState(createDialogSettlements);
   const [archiveSettlements] = useState(createDialogSettlements);
   const {
@@ -439,7 +442,7 @@ export function ThreadActionsProvider({
           ? { childThreadCount: plan.childThreadCount }
           : {}),
       };
-      const sheet = usesNativeGlassChrome
+      const sheet = presentsNativeSheet
         ? shellPresentActionSheet(describeDeleteActionSheet(target))
         : null;
       if (sheet === null) {
@@ -458,7 +461,7 @@ export function ThreadActionsProvider({
       deleteSettlements,
       openDeleteDialog,
       performDeleteThreads,
-      usesNativeGlassChrome,
+      presentsNativeSheet,
     ],
   );
 

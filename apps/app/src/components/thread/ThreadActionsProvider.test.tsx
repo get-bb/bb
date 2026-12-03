@@ -42,6 +42,18 @@ const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   pathname: "/",
   viewedThreadId: undefined as string | undefined,
+  nativeGlass: false,
+  presentActionSheet: vi.fn<() => Promise<string | null> | null>(),
+}));
+
+vi.mock("@/lib/native-chrome", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/native-chrome")>()),
+  useNativeGlassChrome: () => mocks.nativeGlass,
+}));
+
+vi.mock("@/lib/native-shell", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/native-shell")>()),
+  shellPresentActionSheet: mocks.presentActionSheet,
 }));
 
 vi.mock("react-router-dom", async (importOriginal) => {
@@ -227,6 +239,9 @@ beforeEach(() => {
   mocks.confirmThreadArchive = true;
   mocks.pathname = "/";
   mocks.viewedThreadId = undefined;
+  mocks.nativeGlass = false;
+  mocks.presentActionSheet.mockReset();
+  mocks.presentActionSheet.mockReturnValue(Promise.resolve(null));
   queryClient = new QueryClient({
     defaultOptions: {
       mutations: { retry: false },
@@ -907,6 +922,24 @@ describe("ThreadActionsProvider selections", () => {
       [{ id: "thr_other", childThreadsConfirmed: true }],
     ]);
     expect(mocks.navigate).toHaveBeenCalledWith("/");
+  });
+
+  it("asks with the native sheet only on the thread screen in the phone app", async () => {
+    mocks.nativeGlass = true;
+    renderProvider(<SelectionButtons threads={[other]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Delete selection" }));
+    expect(await screen.findByRole("alertdialog")).not.toBeNull();
+    expect(mocks.presentActionSheet).not.toHaveBeenCalled();
+    cleanup();
+
+    mocks.pathname = "/projects/proj_1/threads/thr_other";
+    renderProvider(<SelectionButtons threads={[other]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Delete selection" }));
+    await vi.waitFor(() =>
+      expect(mocks.presentActionSheet).toHaveBeenCalledOnce(),
+    );
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(mocks.deleteThread).not.toHaveBeenCalled();
   });
 
   it("counts a single thread's whole delete cascade, grandchildren and lifecycle dependents included", async () => {

@@ -87,7 +87,7 @@ beforeEach(() => {
 
 it("answers a recording request from another page with an error instead of leaving it waiting", async () => {
   const { injectJavaScript, webViewRef, callbacks } = bridgeInputs();
-  const bridge = useShellBridge(webViewRef, callbacks);
+  const bridge = useShellBridge(webViewRef, SERVER_URL, callbacks);
   const scripts = await startRecording(
     bridge,
     injectJavaScript,
@@ -101,7 +101,7 @@ it("answers a recording request from another page with an error instead of leavi
 
 it("starts recording for the configured server's page", async () => {
   const { injectJavaScript, webViewRef, callbacks } = bridgeInputs();
-  const bridge = useShellBridge(webViewRef, callbacks);
+  const bridge = useShellBridge(webViewRef, SERVER_URL, callbacks);
   const scripts = await startRecording(
     bridge,
     injectJavaScript,

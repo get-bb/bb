@@ -48,6 +48,7 @@ import {
   resolveShellLoadPath,
   resolveShellOpen,
   resolveShellScreenState,
+  resolveTopLevelNavigation,
   revealsShellFailure,
   SHELL_ORIGIN_WHITELIST,
   shellPathFromUrl,
@@ -196,7 +197,13 @@ export function ProfileWebViewScreen() {
     Platform.OS === "ios" && profile?.serverUrl.startsWith("https://")
       ? profile.serverUrl
       : null;
-  const bridge = useShellBridge(webViewRef, {
+  const saveServerFile = (url: string) => {
+    webViewRef.current?.injectJavaScript(
+      `var link = document.createElement("a");link.href = ${JSON.stringify(url)};link.download = "";document.body.append(link);link.click();link.remove();true;`,
+    );
+  };
+
+  const bridge = useShellBridge(webViewRef, profile?.serverUrl ?? null, {
     voiceServerUrl,
     onReady: (path) => {
       setLoad({ kind: "ready" });
@@ -536,17 +543,35 @@ export function ProfileWebViewScreen() {
           bridge.onMessage(event);
         }}
         onShouldStartLoadWithRequest={(request) => {
-          if (
-            request.isTopFrame === false &&
-            allowsSubframeLoad(request.url, profile.serverUrl)
-          ) {
-            return true;
+          if (request.isTopFrame !== true) {
+            if (
+              request.isTopFrame === false &&
+              allowsSubframeLoad(request.url, profile.serverUrl)
+            ) {
+              return true;
+            }
+            if (isShellNavigation(request.url, profile.serverUrl)) return true;
+            if (isExternallyOpenable(request.url)) {
+              void Linking.openURL(request.url).catch(() => undefined);
+            }
+            return false;
           }
-          if (isShellNavigation(request.url, profile.serverUrl)) return true;
-          if (isExternallyOpenable(request.url)) {
-            void Linking.openURL(request.url).catch(() => undefined);
+          switch (resolveTopLevelNavigation(request.url, profile.serverUrl)) {
+            case "load":
+              return true;
+            case "save":
+              if (SHELL_NATIVE_DOWNLOADS_SUPPORTED) {
+                saveServerFile(request.url);
+              } else {
+                void Linking.openURL(request.url).catch(() => undefined);
+              }
+              return false;
+            case "external":
+              void Linking.openURL(request.url).catch(() => undefined);
+              return false;
+            case "ignore":
+              return false;
           }
-          return false;
         }}
         onFileDownload={
           SHELL_NATIVE_DOWNLOADS_SUPPORTED ? onFileDownload : undefined
@@ -558,9 +583,7 @@ export function ProfileWebViewScreen() {
                 const { targetUrl } = event.nativeEvent;
                 switch (resolveOpenWindowAction(targetUrl, profile.serverUrl)) {
                   case "save":
-                    webViewRef.current?.injectJavaScript(
-                      `var link = document.createElement("a");link.href = ${JSON.stringify(targetUrl)};link.download = "";document.body.append(link);link.click();link.remove();true;`,
-                    );
+                    saveServerFile(targetUrl);
                     return;
                   case "navigate":
                     webViewRef.current?.injectJavaScript(

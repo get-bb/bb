@@ -17,8 +17,10 @@ export { resolveShellIncomingLink } from "./shell-links";
 export { sendShellCommand, subscribeToShellCommands } from "./shell-commands";
 export {
   allowsSubframeLoad,
+  isAppDocumentUrl,
   isServerApiUrl,
   resolveOpenWindowAction,
+  resolveTopLevelNavigation,
   resolveServerFileUrl,
   SHELL_ORIGIN_WHITELIST,
   supportsNativeDownloads,
