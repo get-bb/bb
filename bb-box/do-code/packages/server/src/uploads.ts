@@ -46,22 +46,8 @@ export const uploadsBase = (platform: Pick<Platform, "config">): string =>
   platform.config.linksUrl === undefined ? UPLOADS_PREFIX : `${platform.config.linksUrl}/uploads/`;
 
 /**
- * The largest upload this deployment takes: a message's file's limit, or less where whatever
- * carries the bytes takes less (`maxUploadBytes`: bb box's open routes take 1 MB for now).
- */
-export const maxUploadBytes = (platform: Pick<Platform, "config">): number =>
-  Math.min(platform.config.maxUploadBytes ?? MAX_MESSAGE_FILE_BYTES, MAX_MESSAGE_FILE_BYTES);
-
-/** A size as a person reads it: `1 MB`, `25 MB`, `512 KB`. */
-const sizeInWords = (bytes: number): string =>
-  bytes >= 1024 * 1024
-    ? `${Math.round((bytes / (1024 * 1024)) * 10) / 10} MB`
-    : `${Math.max(1, Math.round(bytes / 1024))} KB`;
-
-/**
  * A place for this person to post this upload of at most `size` bytes to, until `expiresAt`. A
- * `contentType` it names is what the upload is kept as, whatever the post says: a page whose
- * origin is opaque can post only without one (`mode: "no-cors"`).
+ * `contentType` it names is what the upload is kept as, whatever the post says.
  */
 export async function signUploadPlace(
   secret: string,
@@ -204,11 +190,10 @@ export function implementUploads(
     const userId = person(caller);
     const secret = linkSecret(platform);
     if (secret === "") fail("invalid", "This server has no secret to sign an upload's place with.");
-    const most = maxUploadBytes(platform);
-    if (size > most) {
+    if (size > MAX_MESSAGE_FILE_BYTES) {
       fail(
         "invalid",
-        `That file is larger than ${sizeInWords(most)}, the most this server takes for now.`,
+        `That file is larger than ${MAX_MESSAGE_FILE_BYTES / (1024 * 1024)} MB, the most a message's file may be.`,
       );
     }
     const id = `u${crypto.randomUUID().replaceAll("-", "")}`;

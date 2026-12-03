@@ -192,7 +192,6 @@ export const TOPICS = {
     marked: true,
     events: [
       "reread",
-      "alive",
       "snapshot",
       "message",
       "delta",

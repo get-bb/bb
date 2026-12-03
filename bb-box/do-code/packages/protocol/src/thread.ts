@@ -259,40 +259,18 @@ export type ThreadEvent =
   | { type: "closed"; reason: "access" };
 
 /**
- * What `alive` promises. While a thread is busy, its backend sends something on the thread's
- * topic at least every `THREAD_ALIVE_MS`: an item of the thread, or `alive` when it has sent
- * nothing else for that long. It does so whatever else is on its way: an item the platform is
- * slow to take does not hold `alive` back. Each `alive` is given `THREAD_ALIVE_MS` to be taken,
- * and the next goes anyway. The one time a busy thread says nothing longer is while who may read
- * it is changing: from before the change until the platform has ended the subscriptions of those
- * who lost it (a moment; as long as the platform refuses, if it does). A private thread goes
- * quiet rather than tell someone it is busy who may no longer know.
- *
- * The platform does not tell a page that an app's backend stopped. So a page that hears nothing
- * at all from a busy thread for `THREAD_AWAY_MS` takes its backend to be away.
+ * How long the page lets a busy thread be quiet before it says the backend is away. The backend
+ * no longer sends `alive`: the platform tells a page when its backend stopped and when it is
+ * running again. This and `alive` below go with the page's quiet timer, in the page's commit on
+ * round 3's platform; nothing of the backend's uses them.
  */
-export const THREAD_ALIVE_MS = 1_000;
-
-/**
- * The longest a busy thread's topic is quiet while its backend is well, as its backend sends: an
- * `alive` is due `THREAD_ALIVE_MS` after the last thing sent, and the backend looks whether one
- * is due every quarter of that.
- */
-export const THREAD_QUIET_MS = THREAD_ALIVE_MS * 1.25;
-
-/**
- * How long a page lets a busy thread be quiet before it says the backend is away: three times
- * the longest a well backend is quiet, for the platform to carry what was sent and for a page's
- * timers to be late. Above `THREAD_QUIET_MS` by construction; a page takes it from here.
- */
-export const THREAD_AWAY_MS = THREAD_QUIET_MS * 3;
+export const THREAD_AWAY_MS = 3_750;
 
 /**
  * What a thread's `thread` topic carries (bb box): its events, and `reread` where an event was
  * too large to publish, could not be, or a new view of the thread began. A page that hears
- * `reread` reads `threads.state` again. `alive` changes nothing: a busy thread's backend says it
- * is there (`THREAD_ALIVE_MS`). It is not numbered: it carries the mark of the last item
- * numbered, which may still be on its way, and is never placed (`placeThreadItem` skips it).
+ * `reread` reads `threads.state` again. `alive` is sent no more (see `THREAD_AWAY_MS`); a page
+ * never places it (`placeThreadItem` skips it).
  */
 export type ThreadTopicEvent =
   | Exclude<ThreadEvent, { type: "closed" }>

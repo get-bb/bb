@@ -6,7 +6,10 @@
     "start": "node --experimental-transform-types --disable-warning=ExperimentalWarning src/main.ts",
     "env": ["DOCODE_*", "OPENROUTER_API_KEY", "DAYTONA_*", "MODAL_*"],
     "stopSeconds": 10,
-    "open": ["/pages", "/uploads"]
+    "open": [
+      { "prefix": "/pages", "crossOrigin": true },
+      { "prefix": "/uploads", "maxBodyBytes": 26214400, "crossOrigin": true }
+    ]
   },
   "frontend": { "dir": "dist" },
   "api": "api.json",

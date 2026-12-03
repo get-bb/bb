@@ -49,7 +49,6 @@ export const SERVED: readonly string[] = [
   "server.settings",
   "server.setSettings",
   "users.current",
-  "users.list",
   "users.updateDefaults",
   "users.appSettings",
   "users.saveAppSettings",

@@ -6855,24 +6855,6 @@
         "Unimplemented"
       ]
     },
-    "users.list": {
-      "kind": "query",
-      "visibility": "private",
-      "permission": "read",
-      "input": {
-        "type": "object",
-        "properties": {}
-      },
-      "output": {},
-      "errors": [
-        "NotFound",
-        "Conflict",
-        "Invalid",
-        "Unavailable",
-        "Denied",
-        "Unimplemented"
-      ]
-    },
     "users.saveAppSettings": {
       "kind": "mutation",
       "visibility": "private",
@@ -7063,33 +7045,6 @@
             "properties": {
               "type": {
                 "const": "reread"
-              },
-              "at": {
-                "type": "object",
-                "properties": {
-                  "generation": {
-                    "type": "string"
-                  },
-                  "seq": {
-                    "type": "integer"
-                  }
-                },
-                "required": [
-                  "generation",
-                  "seq"
-                ]
-              }
-            },
-            "required": [
-              "type",
-              "at"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "const": "alive"
               },
               "at": {
                 "type": "object",

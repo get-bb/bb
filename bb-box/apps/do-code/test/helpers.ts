@@ -3,7 +3,9 @@
  * own test helpers: calls with the frame token of Do Code's own frame, and a thread followed on
  * its `thread` topic from a read of `threads.state`.
  */
-import { randomBytes } from "node:crypto";
+import { hkdfSync, randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   type MemberEvent,
   placeThreadItem,
@@ -264,3 +266,19 @@ export const toolsOf = (state: ThreadState): ToolPart[] =>
 /** A thread that has come to rest with the agent's answer last. */
 export const settled = (state: ThreadState) =>
   !state.busy && state.status !== "working" && state.messages.at(-1)?.role === "assistant";
+
+/**
+ * The key Do Code seals sign-ins and signs links with, as its backend derives it: from its app's
+ * secret, which the platform derives from the key in its data folder (docs/protocol/2-calls.md,
+ * "An app's secret").
+ */
+export function doCodeSecret(platformDataDir: string): string {
+  const key = Buffer.from(
+    readFileSync(join(platformDataDir, "app-secrets.key"), "utf8").trim(),
+    "base64url",
+  );
+  const app = Buffer.from(
+    hkdfSync("sha256", key, Buffer.alloc(0), "bb-box app secret\0do-code", 32),
+  ).toString("base64url");
+  return Buffer.from(hkdfSync("sha256", app, "", "do-code auth", 32)).toString("base64url");
+}

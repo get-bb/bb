@@ -2,9 +2,6 @@ import { definePlugin, type ServerApi } from "@do-code/plugin";
 import {
   placeThreadItem,
   reduceThread,
-  THREAD_ALIVE_MS,
-  THREAD_AWAY_MS,
-  THREAD_QUIET_MS,
   type ThreadEvent,
   type ThreadMark,
   type ThreadState,
@@ -468,49 +465,7 @@ describe("a thread's publisher", () => {
     expect(textOf(page.state)).toBe(`a${"b".repeat(MAX_PENDING_EVENTS * 4)}`);
   });
 
-  it("says it is alive while busy and quiet, with the last mark, and not while at rest", async () => {
-    const topic = platform();
-    const publisher = new ThreadPublisher(topic.publish, () => {});
-    await publisher.emit({ type: "snapshot", state: snapshot });
-    await settle();
-    await new Promise((resolve) => setTimeout(resolve, THREAD_ALIVE_MS * 2.5));
-    expect(topic.items.map((one) => one.type)).toEqual(["reread"]);
-    await publisher.emit({ type: "busy", busy: true });
-    await settle();
-    await new Promise((resolve) => setTimeout(resolve, THREAD_ALIVE_MS * 2.5));
-    const alive = topic.items.filter((one) => one.type === "alive");
-    expect(alive.length).toBeGreaterThan(0);
-    // It takes no number: the mark of the last item, which a page that has it skips.
-    const { generation } = publisher;
-    for (const one of alive) expect(one.at).toEqual({ generation, seq: 2 });
-    expect(await publisher.state()).toMatchObject({ at: { seq: 2 } });
-    expect(placeThreadItem({ generation, seq: 2 }, alive[0]!)).toBe("skip");
-    publisher.stop();
-  });
-
-  it("says it is alive while an item waits on a slow platform, so a page does not take it to be away", async () => {
-    const topic = platform();
-    const publisher = new ThreadPublisher(topic.publish, () => {});
-    await publisher.emit({ type: "snapshot", state: snapshot });
-    await publisher.emit({ type: "busy", busy: true });
-    await settle();
-    // The platform takes the next item, and is slow to answer for it.
-    topic.set("held");
-    await publisher.emit(message("Working on it"));
-    await settle();
-    const waiting = topic.items.length;
-    await vi.waitFor(
-      () => expect(topic.items.slice(waiting).some((one) => one.type === "alive")).toBe(true),
-      { timeout: 30_000 },
-    );
-    topic.answer(true);
-    publisher.stop();
-    // A page waits longer than a well backend is ever quiet: the two numbers are one.
-    expect(THREAD_QUIET_MS).toBeGreaterThanOrEqual(THREAD_ALIVE_MS);
-    expect(THREAD_AWAY_MS).toBeGreaterThan(THREAD_QUIET_MS);
-  }, 60_000);
-
-  it("says nothing while held, not even alive, and one reread with all of it after", async () => {
+  it("says nothing while held, and one reread with all of it after", async () => {
     const topic = platform();
     let hold: Promise<void> | undefined;
     const publisher = new ThreadPublisher(
@@ -528,7 +483,7 @@ describe("a thread's publisher", () => {
     let release!: () => void;
     hold = new Promise((resolve) => (release = resolve));
     for (const piece of ["The ", "plan ", "is ", "held"]) await publisher.emit(delta(piece));
-    await new Promise((resolve) => setTimeout(resolve, THREAD_ALIVE_MS * 2.5));
+    await settle();
     expect(topic.items.length).toBe(before);
     hold = undefined;
     release();

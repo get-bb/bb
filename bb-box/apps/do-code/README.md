@@ -5,7 +5,8 @@ and calls it with a caller token; Do Code decides the rest as it always has.
 
 - `app.json`: the backend's start command, the settings it is given (`DOCODE_*`, the model keys,
   Daytona's and Modal's), ten seconds to drain when it is stopped, and two open routes,
-  `/pages` and `/uploads` (see "Links").
+  `/pages` and `/uploads`, both read across origins, `/uploads` taking a message's file of up to
+  25 MB (see "Links").
 - `api.json`: the catalog (`app.bb.docode`), made from Do Code's contracts by `pnpm build`
   (`scripts/catalog.ts`, `src/catalog.ts`). Every operation is private: they are shaped for Do
   Code's own page, which this app serves. `src/api.ts` lists which of Do Code's operations are
@@ -16,9 +17,12 @@ and calls it with a caller token; Do Code decides the rest as it always has.
 - `src/main.ts`: one handler for every operation. The member the platform vouched for becomes Do
   Code's caller; a thread's events go out on the `thread` topic, keyed by its id, and what one
   member's open pages are told about the threads on the `member` topic, keyed by their id. Who
-  may follow a thread is asked of Do Code each time (`keys: "ask"`). Its publishes wait until
-  the platform has checked its health once, so that a page told to read again is not answered
-  502 by a backend that is not called yet.
+  may follow a thread is asked of Do Code each time (`keys: "ask"`). It publishes at once: the
+  platform holds what is published before it routes calls to the backend. It follows who joins
+  and who is removed from cursors kept in its data folder (`joins-cursor`, `removals-cursor`), so
+  someone who joined can be asked into a private thread at once. Sign-ins are sealed, and links
+  signed, under a key derived from the app's own secret (`appSecret()`), which the platform keeps
+  apart from the data folder.
 - `dist/`: the page, Do Code's web app (`../../do-code/apps/web`), built by `pnpm build` for
   `/apps/do-code/` and copied here without its source maps (`scripts/frontend.ts`). Not kept in
   git.
@@ -46,14 +50,13 @@ to that person's own pages on their `member` topic as `{ "type": "live", "name":
 wrote it knows its number. At most 256 KB a value, 4 MB and 500 keys a person; a member the
 platform removed loses theirs.
 
-While a thread is busy and has said nothing for a second, its topic says `{ "type": "alive" }`,
-with the mark of the last item numbered; it takes no number and is never placed. The platform
-does not tell a page that the backend went away; a page that hears nothing on a busy thread for
-3.5 s takes it as gone and says Do Code is reconnecting, without asking (a call to a backend that
-is down is answered 502, which a browser prints as an error). A backend that starts again
-publishes `reread` on each thread's topic, and the page reads the thread whole. It publishes
-nothing until the platform has asked for its health: before then the platform does not route
-calls to it, and a page that read on its word would be answered 502.
+Whether the backend is there is the platform's to say: it tells the page when the backend stopped
+and when it is running again. A backend that starts again publishes `reread` on each thread's
+topic, and the page reads the thread whole.
+
+**Upgrading from before round 3's platform:** Do Code no longer makes or reads
+`<data>/apps/do-code/auth-secret`. Delete it; model sign-ins sealed under it cannot be opened
+under the new key, so the server's owner and each member sign in to their model provider again.
 
 ## Links
 
@@ -61,22 +64,20 @@ What a page shows by a link (a picture of a message, a thread's file, an upload,
 panel an agent made) and the place a file's bytes are posted to are Do Code's own signed links,
 served on the app's open routes with no session: `<BB_OPEN_URL>/pages/<kind>/<thread>/<id>?u=&e=&s=`
 from `pages.link` and `pages.panels`, `<BB_OPEN_URL>/uploads/<id>?u=&n=&e=&s=` from
-`uploads.place`. Each is signed for one person and one thing with the backend's secret (made in
-its data folder, `auth-secret`). A link to read lasts 15 minutes and what it names is read as that
+`uploads.place`. Each is signed for one person and one thing with the backend's key (from the
+app's secret). A link to read lasts 15 minutes and what it names is read as that
 person again each time, so it stops when they may no longer read it (taken out of the thread, or
 of the workspace); a place to upload to lasts 10 minutes, for at most the size that was asked.
 Without a good signature, for anything that is not there or not theirs, and for any other method,
 the answer is the same: 404, "There is nothing here."
 
-The platform takes an open route's body of at most 1 MB for now, so `uploads.place` refuses a
-larger file in words ("That file is larger than 1 MB, the most this server takes for now."). An
-open route answers no preflight and passes no `Access-Control-*`, and the page's frame has an
-opaque origin, so the page posts the bytes as `fetch(url, { method: "POST", mode: "no-cors",
-body: file })`: the browser sends no type and lets it read no answer. So the page asks for the
-place with the file's type (`uploads.place { size, contentType }`, signed into the place), and
-asks `uploads.about` afterwards whether the upload arrived. It names the upload in the message
-(`files`); pictures still travel inside `threads.send` (`images`), read back with
-`uploads.read`.
+Both routes say `crossOrigin`, so the page's frame, whose origin is opaque, reads their answers
+and posts to them as Do Code's page always did: by XHR, with the file's type and its progress,
+after the platform answers the preflight itself. `/uploads` takes a body of up to 25 MB, a
+message's file's limit; `uploads.place` refuses a larger file in words ("That file is larger than
+25 MB, the most a message's file may be."). The place keeps the type it was asked with, whatever
+the post says. The message names the upload (`files`); pictures still travel inside
+`threads.send` (`images`), read back with `uploads.read`.
 
 What is served runs in no origin of the platform's: the platform puts a sandbox
 `Content-Security-Policy` and `nosniff` on every answer of an open route, and Do Code's own policy
