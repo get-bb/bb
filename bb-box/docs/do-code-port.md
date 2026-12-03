@@ -37,8 +37,11 @@ the backend and of the web app; their numbers are the ones below.
    it and write in it. So collaborators matter only for a private thread; inviting someone to a
    shared one is refused. Making a thread private, and deleting it, stay its owner's (deleting
    the server owner's too). A person's memory, credentials, model sign-ins and skills stay their
-   own. A person's own model sign-in serves only what they ask: what another member asks in
-   their shared thread runs on the server's sign-in, or not at all.
+   own. A person's own model sign-in, stored credentials and GitHub connection serve only what
+   they ask: what another member asks in their shared thread runs on the server's sign-in and
+   the server's credentials, with none of the owner's (a file of theirs is taken off the
+   sandbox first), and is not pushed, opened or tracked on GitHub as them. Their memory and
+   skills are read in the threads they start, whoever writes there, as Do Code always did.
 5. **Do Code stands beside Agents until it runs**, then replaces Agents and its UI in the
    package.
 6. Do Code's admins become the owner. The ported backend stays without Effect. It starts with

@@ -32,7 +32,8 @@ export const API_NAME = "app.bb.docode";
  * visual in its timeline and the panels pinned beside it (`pages.*`, `visuals.*`, `panels.*`),
  * each served by a link signed for the person on the app's open routes. The rest of the
  * agent: memory and skills (a person's own, and the server's), usage and its limits (the
- * owner's to set), sub-threads, and the search of what was said. A shared thread is
+ * owner's to set), sub-threads, the search of what was said, stored credentials and GitHub. A
+ * person's own credentials and GitHub serve only their own requests. A shared thread is
  * every member's: every member writes in it. A private one is its owner's and the people they
  * invite (its collaborators). Do Code has no workspace of its own: the server is the one the platform runs
  * it in, and a person's own things are kept for them on it.
@@ -140,6 +141,22 @@ export const SERVED: readonly string[] = [
   "subthreads.stop",
   "history.search",
   "history.searchThread",
+  "credentials.list",
+  "credentials.set",
+  "credentials.setInject",
+  "credentials.remove",
+  "credentials.answer",
+  "github.connection",
+  "github.connect",
+  "github.startConnect",
+  "github.pollConnect",
+  "github.disconnect",
+  "github.pullRequests",
+  "github.status",
+  "github.push",
+  "github.openPullRequest",
+  "github.track",
+  "github.refresh",
 ];
 
 /** Every operation Do Code declares, by name: core's and its features'. */
