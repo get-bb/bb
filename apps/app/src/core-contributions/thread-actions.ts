@@ -182,6 +182,7 @@ export default definePluginApp((app) => {
       if (!isCompact || !acceptsNewThreads(environment)) return null;
       return {
         label: "New thread in environment",
+        experimental_shortLabel: "New thread here",
         icon: "MessageSquarePlus",
         run: () =>
           navigate.toCompose({

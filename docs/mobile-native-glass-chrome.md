@@ -1,10 +1,11 @@
 # Native Liquid Glass chrome on iPhone (phase 1)
 
 The iPhone app is a WebView around the web app. On iOS 26+ the shell can draw
-real Liquid Glass controls over the page for chrome that does not scroll:
-the thread screen's floating buttons, its thread menu, and confirmation action
-sheets. The page keeps owning layout, state and behavior; the shell only draws
-and reports taps. Browsers, desktop and older shells keep the web controls.
+real Liquid Glass controls over the page for chrome that does not scroll on
+the thread screen: the floating buttons, the thread menu, and confirmation
+action sheets. The page keeps owning layout, state and behavior; the shell
+only draws and reports taps. Browsers, desktop and older shells keep the web
+controls, and other routes stay web-only in phase 1.
 
 ## Capability
 
@@ -18,42 +19,65 @@ chrome when the capability is present and the viewport is compact
 
 Schemas live in `packages/mobile-bridge/src/chrome.ts`.
 
-| Direction    | Message                                                 | Purpose                                                                                                                     |
-| ------------ | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| page → shell | `{type: "chrome", snapshot}`                            | Full list of items: `{revision, colorScheme, items[]}`; each item is `{id, label, symbol, frame, hidden, disabled?, menu?}` |
-| shell → page | `{type: "chrome-activate", revision, itemId, entryId?}` | A button tap (no `entryId`) or a menu pick                                                                                  |
-| page → shell | `{type: "action-sheet", sheet}`                         | `{id, title?, message?, entries[]}`, fire-and-forget                                                                        |
-| shell → page | `{type: "action-sheet-result", id, entryId \| null}`    | The pick, or `null` on cancel                                                                                               |
+| Direction    | Message                                                 | Purpose                                                                                         |
+| ------------ | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| page → shell | `{type: "chrome", snapshot}`                            | `{revision, colorScheme, items[]}`; item `{id, label, symbol, frame, hidden, disabled?, menu?}` |
+| shell → page | `{type: "chrome-activate", revision, itemId, entryId?}` | A button tap (no `entryId`) or a menu pick                                                      |
+| page → shell | `{type: "action-sheet", sheet}`                         | `{id, title?, message?, entries[]}`, fire-and-forget                                            |
+| shell → page | `{type: "action-sheet-result", id, entryId \| null}`    | The pick, or `null` on cancel                                                                   |
 
-- Snapshots are whole, deduplicated by content, and carry an increasing
-  `revision`. The shell drops older revisions. An empty `items` list clears
-  the overlay; the shell also clears it on page load and content-process
-  termination.
-- Menus are sections of entries; an entry may hold one level of `children`
-  (a submenu). Entry ids are positional per revision, and the page keeps the
-  handlers of the last 8 revisions, so a pick that races a republish still
-  reaches the handler the user saw.
-- Symbols are SF Symbol names validated by `^[a-z0-9.]+$`; ids by
-  `^[A-Za-z0-9_.:/-]+$`. At most 16 items and 32 sheet entries.
-- The action sheet is a post plus result event rather than a `request`, so it
-  is not subject to the 10 s request timeout while the user decides.
+- **Main frame only.** The shell accepts `chrome` and `action-sheet` only from
+  the main frame. The repo's react-native-webview patch adds the sender's
+  `WKFrameInfo.isMainFrame` to each message as `isTopFrame`, and
+  `receivePageMessage` rejects these two types unless it is `true`. A script in
+  a file-preview iframe cannot draw or open native UI.
+- **Snapshots** are whole, carry an increasing `revision`, and are
+  deduplicated by what they draw plus each slot's target. The shell drops
+  older revisions. An empty `items` list clears the overlay; the shell also
+  clears it on page load and content-process termination.
+- **Identity.** Menu entry ids are the action key, and a choice's id is the
+  action key plus the choice id, percent-encoded. The page keeps each slot's
+  target (`thread:<id>`) for the last 8 revisions. A pick runs only when the
+  revision is still kept, the slot's current target matches the one the user
+  saw, and the entry still exists and is enabled; the page then runs the
+  current action. A pick for another thread or a removed choice is
+  discarded, never re-pointed.
+- **Limits.** Ids match `^[A-Za-z0-9_.:/%-]+$`, symbols `^[a-z0-9.]+$`. A
+  snapshot holds at most 16 items, each menu at most 128 rows and the
+  snapshot 256 rows (sections ≤ 16, rows per section ≤ 64, choices ≤ 64).
+  The page validates every snapshot with the same schema before posting. A
+  menu that does not fit is dropped from the snapshot, largest first; its
+  glass button then forwards the tap to the web menu, so the toolbar is never
+  dropped or frozen.
+- **Rows** carry `label`, optional `accessibilityLabel`, `symbol`, `detail`
+  (a subtitle), `destructive`, `disabled`; a submenu adds `heading` (a section
+  title) and `hint` (a footnote row) and its choices carry `selected`.
+- **Action sheets** are a post plus result event rather than a `request`, so
+  there is no 10 s request timeout while the user decides. A new sheet that
+  replaces an open one answers the old one with `null`, and a late dismissal
+  only clears the sheet whose id is visible.
 
 ## Layout sync
 
 - The page registers a slot per control (`useNativeChromeSlot(id, spec)`) and
-  renders an invisible placeholder (`opacity-0`, `aria-hidden`,
-  `tabIndex=-1`) where the web button was. The placeholder keeps the web
-  layout identical in both modes.
+  keeps the real web control in place as an `opacity-0` placeholder, so the
+  web layout is identical in both modes.
 - `measureChromeSlot` reads `getBoundingClientRect()` and subtracts the
   `visualViewport` offset, so frames are in the WebView's visible coordinate
   space. The WebView is full screen and the page already pads for the safe
-  area, so no extra safe-area math is needed natively.
-- The store republishes in one `requestAnimationFrame` after: size changes
-  of each placeholder (the shared `observeSharedResize`), DOM mutations that
-  toggle `inert`, `hidden`, `data-state` or drawer state, window and `visualViewport` resize/scroll
-  (keyboard), CSS transitions and animations (re-measured each frame for
-  700 ms), visibility changes, and the shell's `resume` and `safe-area`
-  events.
+  area, so the native side adds no offsets.
+- One `requestAnimationFrame` republish follows: placeholder size changes
+  (`observeSharedResize`), body child-list changes (portals mounting or
+  leaving), `data-state`/`inert`/`hidden` changes, `<html>` class/style
+  changes, window and `visualViewport` resize/scroll (keyboard), visibility
+  changes, and the shell's `resume` and `safe-area` events. The two body
+  observations use separate observers, so neither replaces the other.
+- Motion: a transition or animation on an ancestor of a control republishes
+  at its start and end. One on a layer that can cover the controls (outside
+  `#root`, or an out-of-flow `[data-state]` layer such as a drawer)
+  re-measures every frame until it ends, at most 700 ms. Other animations,
+  such as timeline content, are ignored. Menus are built once per spec and
+  reused across frames.
 - The native side centers a 36–44 pt circle on each frame.
 
 ## Hit-testing
@@ -63,9 +87,9 @@ Schemas live in `packages/mobile-bridge/src/chrome.ts`.
 - A slot is `hidden` when its placeholder is detached, off screen, under an
   `inert` ancestor, or covered: `document.elementFromPoint` at the frame's
   center must return the placeholder or a descendant. That hides the glass
-  when a drawer, dialog or popover covers its spot.
-- A button tap calls `element.click()` on the placeholder, so existing web
-  handlers (Radix popovers, drawers, route changes) run unchanged.
+  when a drawer, dialog, popover or static portal covers its spot.
+- A button tap calls `element.click()` on the placeholder, so the web handlers
+  run unchanged. The "…" placeholder is the real web menu trigger.
 
 ## Plugin path
 
@@ -73,38 +97,53 @@ Plugins use the existing `app.slots.experimental_threadAction`. A
 `placement: "header"` action becomes a glass toolbar button; a menu action
 becomes a native menu row; `choices` become a native submenu with a checkmark
 on the selected choice. `PluginThreadAction.experimental_sfSymbol` picks the
-SF Symbol; without it the Lucide icon maps through `SF_SYMBOL_BY_ICON`, and
-falls back to `circle`. Core's own thread actions are registrations on the
-same slot (core's Copy link sets `experimental_sfSymbol: "link"`), and the
-native thread menu is built from the same `useThreadActionMenuGroups` as the
-web menu. Core's sidebar toggle, right-panel toggle and thread menu button are
-not thread actions; they register through the same internal slot store that
-renders plugin header actions.
+SF Symbol (otherwise the icon maps through `SF_SYMBOL_BY_ICON`, then
+`circle`). `PluginThreadAction.experimental_shortLabel` replaces a label that
+would wrap in the native menu, where `label` stays the accessible name. The
+first four header actions become glass buttons; the rest move into the thread
+menu, as they do in the compact web header. The page publishes at most 16
+slots, lowest `order` first.
+
+Both renderers read one model, `useThreadActionMenuModel`: the web menu
+renders its sections, and `toNativeChromeMenu` projects the same sections to
+native rows. A parity test renders the web menu and compares rows, states,
+accessible names, choice headings, selection and hints with the projection.
+Core's thread actions are registrations on the same slot (Copy link sets an
+SF Symbol, "New thread in environment" sets the short label "New thread
+here"), and Notifications sets a symbol per effective level. The sidebar
+toggle, right-panel toggle and "…" button are not thread actions; they
+register through the same internal slot store that renders plugin header
+buttons.
 
 ## Press feedback
 
 Glass buttons use `glassEffect` with `interactive: false` and an `Image`
 with `onTapGesture` instead of a SwiftUI `Button`, so pressing one neither
-lights the glass nor dims the glyph. The `…` button is a system `Menu`, which
-opens on touch-down. Menu rows are drawn by iOS: long labels wrap to a second
-line, and `lineLimit` does not apply inside a system menu.
+lights the glass nor dims the glyph. The "…" button is a system `Menu`, which
+opens on touch-down. Menu rows are drawn by iOS, which wraps long labels;
+`experimental_shortLabel` keeps a row on one line.
 
 ## Accessibility
 
-- Native controls carry `accessibilityLabel` from the item label and the
-  button trait (the menu is a pop-up button); menu rows are native menu items
-  with roles (destructive) and selection.
-- Placeholders are `aria-hidden` and unfocusable, so the accessibility tree
-  holds each control once, from the native layer.
-- Untested: VoiceOver swipe order. The overlay is a sibling of the WebView,
-  so its controls may be read before or after the page instead of in visual
-  order.
+- VoiceOver, Voice Control and Switch Control use the web placeholders: they
+  stay in the accessibility tree with their labels at the glass frames, and
+  the glass layer is hidden from assistive technology. Order is DOM order:
+  the sidebar toggle renders before the content inset, so VoiceOver reads the
+  sidebar toggle, the header, Thread actions, plugin buttons and the
+  right-panel toggle, then the timeline and composer.
+- Activating a placeholder runs the web control, so a VoiceOver user gets the
+  web thread menu, which shows the same model as the native one.
+- Native menu rows set `accessibilityLabel` to the full label plus `detail`
+  when the row shows a short label or a subtitle.
+- Tested: VoiceOver reading order on iOS 27.2. Not yet tested: VoiceOver
+  double-tap activation, Voice Control and Switch Control.
 
 ## Fallback
 
 - Shell without `glass-chrome` (older app, Android, iOS < 26): the page
   renders the web buttons, web menu and web confirm dialog.
 - Browser and desktop: no native shell, same web components.
+- A menu over the limits stays on the web behind a glass button.
 - A shell bundle without the overlay renders nothing; the platform-default
   `NativeChromeOverlay.tsx` reports the feature unsupported.
 
@@ -114,7 +153,5 @@ line, and `lineLimit` does not apply inside a system menu.
   tracking driven by the native keyboard frame instead of `visualViewport`.
 - Native sheets filled from plugin data (SwiftUI `Form`/`List`) for pickers
   such as model, project and environment.
-- Tab or bottom toolbar for top-level navigation, and context menus on
+- Glass chrome on other routes, a bottom toolbar, and context menus on
   timeline rows.
-- A VoiceOver ordering fix (accessibility container ordering across the
-  overlay and WebView).

@@ -7,6 +7,7 @@ export {
   type NativeChromeSlot,
 } from "./use-native-chrome-slot";
 export type {
+  NativeChromeMenu,
   NativeChromeMenuEntry,
   NativeChromeMenuLeaf,
   NativeChromeSlotSpec,

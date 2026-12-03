@@ -1,7 +1,6 @@
 import { openApplicationUrl } from "@/lib/shell/application-url";
 import {
   buildBridgeEventScript,
-  parsePageToShellMessage,
   type ActionSheet,
   type BridgeResponse,
   type ChromeSnapshot,
@@ -28,6 +27,7 @@ import {
 } from "@/lib/shell";
 import { updateAppBadgeCount } from "@/notifications/AppBadgeSync";
 import { ShellVoiceRecorder } from "@/lib/shell/voice-recorder";
+import { receivePageMessage } from "./receive-page-message";
 
 export interface ShellBridgeCallbacks {
   voiceServerUrl: string | null;
@@ -201,7 +201,7 @@ export function useShellBridge(
 
   const onMessage = useCallback(
     (event: WebViewMessageEvent) => {
-      const parsed = parsePageToShellMessage(event.nativeEvent.data);
+      const parsed = receivePageMessage(event.nativeEvent);
       if (!parsed.ok) {
         if (__DEV__)
           console.warn("shell bridge dropped a message", parsed.reason);

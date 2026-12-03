@@ -117,6 +117,8 @@ function isInteractiveTitleTarget(event: ReactPointerEvent): boolean {
   return interactive !== null && event.currentTarget.contains(interactive);
 }
 
+const NATIVE_GLASS_HEADER_ACTION_LIMIT = 4;
+
 export interface ThreadDetailHeaderActionsMenuArgs {
   includeResponsiveActions: boolean;
   headerActions: readonly PluginThreadActionEntry[];
@@ -246,7 +248,12 @@ export function ThreadDetailHeader({
     useNativeChromeSlot<HTMLButtonElement>(
       "right-panel-toggle",
       mountRightPanelToggle && showRightPanelToggle
-        ? { label: rightPanelLabel, symbol: "sidebar.right", order: 40 }
+        ? {
+            label: rightPanelLabel,
+            symbol: "sidebar.right",
+            order: 40,
+            target: `thread:${threadId}`,
+          }
         : null,
     );
 
@@ -304,7 +311,9 @@ export function ThreadDetailHeader({
         >
           {actionsMenu({
             includeResponsiveActions: usesResponsiveActionOverflow,
-            headerActions: usesNativeGlassChrome ? [] : headerActions,
+            headerActions: usesNativeGlassChrome
+              ? headerActions.slice(NATIVE_GLASS_HEADER_ACTION_LIMIT)
+              : headerActions,
             requestRename: startEditingFromMenu,
             onCloseAutoFocus,
           })}
@@ -321,13 +330,16 @@ export function ThreadDetailHeader({
       >
         {pluginActions}
         {usesNativeGlassChrome
-          ? headerActions.map((entry, index) => (
-              <NativeGlassHeaderActionButton
-                key={entry.key}
-                entry={entry}
-                order={20 + index}
-              />
-            ))
+          ? headerActions
+              .slice(0, NATIVE_GLASS_HEADER_ACTION_LIMIT)
+              .map((entry, index) => (
+                <NativeGlassHeaderActionButton
+                  key={entry.key}
+                  entry={entry}
+                  order={20 + index}
+                  target={`thread:${threadId}`}
+                />
+              ))
           : null}
         {!usesResponsiveActionOverflow && workspaceOpenButton ? (
           <span className="inline-flex" data-thread-header-responsive-action="">
@@ -475,9 +487,11 @@ export function ThreadDetailHeader({
 function NativeGlassHeaderActionButton({
   entry,
   order,
+  target,
 }: {
   entry: PluginThreadActionEntry;
   order: number;
+  target: string;
 }) {
   const { action } = entry;
   const { attach } = useNativeChromeSlot<HTMLButtonElement>(
@@ -486,6 +500,7 @@ function NativeGlassHeaderActionButton({
       label: action.label,
       symbol: resolveSfSymbol(action.icon, action.experimental_sfSymbol),
       order,
+      target,
       ...(action.disabled ? { disabled: true } : {}),
     },
   );

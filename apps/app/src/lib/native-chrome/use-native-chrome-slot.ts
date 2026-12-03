@@ -89,8 +89,6 @@ export function useNativeChromeSlot<T extends HTMLElement>(
 }
 
 export const NATIVE_CHROME_PLACEHOLDER_PROPS = {
-  "aria-hidden": true,
-  tabIndex: -1,
   "data-native-chrome-placeholder": "",
 } as const;
 
