@@ -1560,6 +1560,11 @@ export interface PluginProviderOptionsContext {
    */
   promptMode?: "plan";
   /**
+   * Latest non-null extension state payloads for this thread, keyed by
+   * declared extension kind (for example `"provider-claude-code/plan-mode"`).
+   */
+  extensionStates?: Readonly<Record<string, JsonValue>>;
+  /**
    * This plugin's own settings values (`bb.settings.define`), read at call
    * time. Secret settings are omitted — provider options ride the daemon
    * wire and are persisted with the session, so a secret must never be

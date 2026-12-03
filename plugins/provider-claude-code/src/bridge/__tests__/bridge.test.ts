@@ -4703,6 +4703,187 @@ describe("bridge", () => {
     }
   });
 
+  it("preserves active Plan mode after idle release and resume", async () => {
+    const bridge = createBridgeJsonRpcTestHarness(handleLine);
+    const queries: ControlledClaudeQuery[] = [];
+    queryMock.mockImplementation(() => {
+      const query = createControlledClaudeQuery();
+      queries.push(query);
+      return query;
+    });
+    const cwd = mkdtempSync(join(tmpdir(), "bb-plan-resume-"));
+    tempDirs.push(cwd);
+    const threadId = "thread-plan-idle-release";
+    const options = {
+      ...canonicalOptions(),
+      permissionMode: "auto",
+      approvalReviewer: "automatic",
+      envVars: { CLAUDE_CONFIG_DIR: join(cwd, "claude") },
+    };
+    const planOptions = {
+      ...options,
+      providerOptions: {
+        workflowsEnabled: false,
+        claudeCodePermissionMode: "plan",
+      },
+    };
+    try {
+      bridge.sendRequest(1, "thread/start", {
+        cwd,
+        instructionMode: "append",
+        options: planOptions,
+        threadId,
+      });
+      const start = await bridge.waitForResponse(1);
+      expect(start.error).toBeUndefined();
+      const providerThreadId = getProviderThreadIdFromResult(start);
+      expect(getLatestQueryOptions().permissionMode).toBe("plan");
+      const sendTurn = async (
+        requestId: number,
+        text: string,
+        turnOptions: typeof options,
+      ) => {
+        bridge.sendRequest(requestId, "turn/start", {
+          ...canonicalTurnParams({
+            threadId,
+            providerThreadId,
+            input: [{ type: "text", text }],
+          }),
+          options: turnOptions,
+        });
+        await expect(readNextPromptText(getLatestQueryCall())).resolves.toBe(
+          text,
+        );
+        expect((await bridge.waitForResponse(requestId)).error).toBeUndefined();
+      };
+      await sendTurn(2, "Draft a proposal", planOptions);
+      queries[0]?.emit(createSystemInitMessage(providerThreadId));
+      queries[0]?.emit(createSuccessfulResultMessage(providerThreadId));
+      await bridge.flushWork();
+      await sendTurn(3, "Refine the proposal", options);
+      queries[0]?.emit(createSuccessfulResultMessage(providerThreadId));
+      await bridge.flushWork();
+      expect(queries).toHaveLength(1);
+      expect(queries[0]?.setPermissionMode).not.toHaveBeenCalled();
+      bridge.sendRequest(4, "thread/stop", {
+        threadId,
+        providerThreadId,
+        intent: "release",
+        activeTurnId: null,
+      });
+      expect((await bridge.waitForResponse(4)).result).toEqual({ ok: true });
+      expect(queries[0]?.close).toHaveBeenCalledOnce();
+      bridge.sendRequest(5, "thread/resume", {
+        cwd,
+        instructionMode: "append",
+        options,
+        providerThreadId,
+        threadId,
+      });
+      expect(
+        getProviderThreadIdFromResult(await bridge.waitForResponse(5)),
+      ).toBe(providerThreadId);
+      await sendTurn(6, "Review the proposal", options);
+      expect(queries).toHaveLength(2);
+      expect(getLatestQueryOptions()).toMatchObject({
+        resume: providerThreadId,
+      });
+      expect(
+        queries[1]?.setPermissionMode.mock.lastCall?.[0] ??
+          getLatestQueryOptions().permissionMode,
+      ).toBe("plan");
+    } finally {
+      queries.forEach((query) => query.finish());
+      bridge.restore();
+    }
+  });
+
+  it("resumes in the approved permission mode after ExitPlanMode and idle release", async () => {
+    const bridge = createBridgeJsonRpcTestHarness(handleLine);
+    const queries: ControlledClaudeQuery[] = [];
+    queryMock.mockImplementation(() => {
+      const query = createControlledClaudeQuery();
+      queries.push(query);
+      return query;
+    });
+    const cwd = mkdtempSync(join(tmpdir(), "bb-plan-exit-release-"));
+    tempDirs.push(cwd);
+    const threadId = "thread-plan-exit-release";
+    const options = {
+      ...canonicalOptions(),
+      permissionMode: "auto",
+      approvalReviewer: "automatic",
+      envVars: { CLAUDE_CONFIG_DIR: join(cwd, "claude") },
+    };
+    const planOptions = {
+      ...options,
+      providerOptions: {
+        workflowsEnabled: false,
+        claudeCodePermissionMode: "plan",
+      },
+    };
+    try {
+      bridge.sendRequest(1, "thread/start", {
+        cwd,
+        instructionMode: "append",
+        options: planOptions,
+        threadId,
+      });
+      const start = await bridge.waitForResponse(1);
+      const providerThreadId = getProviderThreadIdFromResult(start);
+
+      const canUseTool = getLastCanUseTool();
+      const planPromise = canUseTool(
+        "ExitPlanMode",
+        { plan: "# Plan" },
+        {
+          requestId: "control-request",
+          signal: new AbortController().signal,
+          toolUseID: "tool-exit-plan-release",
+        },
+      );
+      const approvalRequest = await waitForBridgeRequest(bridge, (message) =>
+        isApprovalInteraction(message),
+      );
+      if (approvalRequest?.id === undefined) {
+        throw new Error("Expected ExitPlanMode to request user approval");
+      }
+      handleLine(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: approvalRequest.id,
+          result: { decision: "allow_once", grantedPermissions: null },
+        }),
+      );
+      await expect(planPromise).resolves.toMatchObject({ behavior: "allow" });
+      await bridge.flushWork();
+
+      bridge.sendRequest(2, "thread/stop", {
+        threadId,
+        providerThreadId,
+        intent: "release",
+        activeTurnId: null,
+      });
+      expect((await bridge.waitForResponse(2)).result).toEqual({ ok: true });
+
+      bridge.sendRequest(3, "thread/resume", {
+        cwd,
+        instructionMode: "append",
+        options,
+        providerThreadId,
+        threadId,
+      });
+      await bridge.waitForResponse(3);
+      expect(getLatestQueryOptions()).toMatchObject({
+        resume: providerThreadId,
+        permissionMode: "auto",
+      });
+    } finally {
+      queries.forEach((query) => query.finish());
+      bridge.restore();
+    }
+  });
+
   it("returns an existing live same-provider thread/resume session", async () => {
     const bridge = createBridgeJsonRpcTestHarness(handleLine);
     const queries: ControlledClaudeQuery[] = [];

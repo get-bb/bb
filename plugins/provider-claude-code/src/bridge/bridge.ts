@@ -82,6 +82,7 @@ import {
   createClaudeCodeBridgeModelListMemo,
   listClaudeCodeBridgeModels,
 } from "./model-list.js";
+import { CLAUDE_PLAN_MODE_EXTENSION_KIND } from "../extension-kinds.js";
 import {
   PROVIDER_COMMANDS_STATE_KIND,
   createClaudeCodeBridgeCommandListMemo,
@@ -464,6 +465,7 @@ const { send, sendResult, sendError } = createBridgeIo<
 >();
 
 const threadAttachments = new Map<string, ThreadAttachment>();
+const releasedPlanThreads = new Set<string>();
 const closingSessions = new Map<string, Promise<void>>();
 const toolCallTracker = createPendingToolCallTracker({ sendToolCall: send });
 const { forwardToolCall, handleToolCallResponse } = toolCallTracker;
@@ -1422,6 +1424,13 @@ function buildSessionTrackingHooks(
         );
       }
       if (
+        input.permission_mode === "plan" &&
+        threadSession.attachment.permissionMode !== "plan"
+      ) {
+        threadSession.attachment.permissionMode = "plan";
+        emitPlanModeState(threadIdRef.current, true);
+      }
+      if (
         !threadSession.attachment.liveSettings.providerSubagentsEnabled &&
         CLAUDE_PROVIDER_SUBAGENT_TOOL_NAMES.has(input.tool_name)
       ) {
@@ -1488,11 +1497,20 @@ function buildSessionTrackingHooks(
       input.hook_event_name === "PostToolUseFailure" ||
       input.hook_event_name === "PermissionDenied"
     ) {
-      threadAttachments
-        .get(threadIdRef.current)
-        ?.residentSession?.permissionEscalationByToolUseId.delete(
-          input.tool_use_id,
-        );
+      const threadSession = threadAttachments.get(
+        threadIdRef.current,
+      )?.residentSession;
+      if (
+        input.hook_event_name === "PostToolUse" &&
+        threadSession &&
+        threadSession.attachment.permissionMode !== "plan" &&
+        (input.tool_name === "EnterPlanMode" ||
+          input.permission_mode === "plan")
+      ) {
+        threadSession.attachment.permissionMode = "plan";
+        emitPlanModeState(threadIdRef.current, true);
+      }
+      threadSession?.permissionEscalationByToolUseId.delete(input.tool_use_id);
     }
     return { continue: true };
   };
@@ -2441,6 +2459,16 @@ function createOnElicitation(threadIdRef: ThreadIdRef): OnElicitation {
     });
 }
 
+function emitPlanModeState(threadId: string, active: boolean): void {
+  sendThreadDeltas(threadId, [
+    {
+      kind: "extension.state",
+      extensionKind: CLAUDE_PLAN_MODE_EXTENSION_KIND,
+      payload: { active },
+    },
+  ]);
+}
+
 async function enterPlanModeIfRequested(
   threadSession: ThreadSession,
   params: TurnStartParams | TurnSteerParams,
@@ -2453,6 +2481,7 @@ async function enterPlanModeIfRequested(
   }
   await threadSession.session.setPermissionMode("plan");
   threadSession.attachment.permissionMode = "plan";
+  emitPlanModeState(threadSession.attachment.threadIdRef.current, true);
 }
 
 async function restoreApprovedPlanPermissionMode(
@@ -2468,6 +2497,7 @@ async function restoreApprovedPlanPermissionMode(
   attachment.permissionMode = attachment.approvedPlanPermissionMode;
   attachment.sessionConstructionConfig.sessionOptions.permissionMode =
     attachment.permissionMode;
+  emitPlanModeState(attachment.threadIdRef.current, false);
 }
 
 function createCanUseTool(threadIdRef: ThreadIdRef): CanUseTool {
@@ -2750,6 +2780,7 @@ async function handleRequest(request: ClaudeCodeJsonRpcRequest): Promise<void> {
       await handleThreadStop(request.id, request.params);
       break;
     case "thread/discard":
+      releasedPlanThreads.delete(request.params.threadId);
       sendResult(request.id, await closeThreadForStop(request.params.threadId));
       break;
     case "thread/backgroundTask/stop":
@@ -2808,6 +2839,9 @@ function attachThreadSession(
 
   sendThreadIdentity(params.threadId, providerThreadId);
   sendSessionReset(params.threadId, origin === "resume" ? "kept" : "replaced");
+  if (origin === "start" && params.permissionMode === "plan") {
+    emitPlanModeState(params.threadId, true);
+  }
   sendResult(id, { providerThreadId, sessionRestorable: true });
 }
 
@@ -2815,6 +2849,7 @@ async function handleThreadStart(
   id: string | number,
   params: ThreadStartParams,
 ): Promise<void> {
+  releasedPlanThreads.delete(params.threadId);
   const existing = threadAttachments.get(params.threadId);
   if (existing) {
     await closeThreadSession({
@@ -2895,9 +2930,14 @@ async function handleThreadResume(
     });
   }
 
+  const wasReleasedInPlanMode = releasedPlanThreads.delete(threadId);
+  const effectiveParams =
+    wasReleasedInPlanMode && params.permissionMode !== "plan"
+      ? { ...params, permissionMode: "plan" as const }
+      : params;
   attachThreadSession(
     id,
-    params,
+    effectiveParams,
     requestedProviderThreadId,
     "resume",
     forkBoundary,
@@ -3127,7 +3167,13 @@ async function handleThreadStop(
   id: string | number,
   params: ThreadStopParams,
 ): Promise<void> {
-  const threadSession = threadAttachments.get(params.threadId)?.residentSession;
+  const attachment = threadAttachments.get(params.threadId);
+  if (params.intent === "release" && attachment?.permissionMode === "plan") {
+    releasedPlanThreads.add(params.threadId);
+  } else {
+    releasedPlanThreads.delete(params.threadId);
+  }
+  const threadSession = attachment?.residentSession;
   if (
     params.intent === "interrupt" &&
     threadSession != null &&

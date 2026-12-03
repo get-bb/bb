@@ -3,6 +3,7 @@ import {
   getThread,
   hasLiveChildThread,
   hasStoredSpawnAgentToolCall,
+  listLatestThreadStateEventRowsByThreadIds,
 } from "@bb/db";
 import {
   PromptInput,
@@ -14,6 +15,7 @@ import {
   ClientTurnRequestId,
   EnvironmentStatus,
   promptInputHasCommandMention,
+  type JsonValue,
 } from "@bb/domain";
 import {
   type HostDaemonCommand,
@@ -33,6 +35,8 @@ import {
   requireDispatchableProviderThreadId,
 } from "./thread-events.js";
 import { resolvePendingThreadSessionOptions } from "./thread-session-options.js";
+import { decodeStoredEventRowCached } from "./stored-event-decode-cache.js";
+import { extractThreadExtensionStates } from "@bb/thread-view";
 import type { ThreadForkDescriptor } from "./thread-startup-store.js";
 import {
   resolveThreadRuntimeCommandConfig,
@@ -202,6 +206,31 @@ function resolvePromptMode(
     : undefined;
 }
 
+function readProviderThreadExtensionStates(
+  deps: Pick<AppDeps, "db" | "providerRegistry">,
+  args: { providerId: string; threadId: string },
+): Record<string, JsonValue> {
+  const kinds = Object.entries(
+    deps.providerRegistry.get(args.providerId)?.info.extensionKinds ?? {},
+  ).flatMap(([kind, declared]) => (declared.state ? [kind] : []));
+  if (kinds.length === 0) {
+    return {};
+  }
+  const events = kinds
+    .flatMap((kind) =>
+      listLatestThreadStateEventRowsByThreadIds(deps.db, {
+        threadIds: [args.threadId],
+        kind,
+      }),
+    )
+    .sort((left, right) => left.sequence - right.sequence)
+    .map((row) => ({
+      event: decodeStoredEventRowCached(deps.db, row),
+      meta: { id: row.id, seq: row.sequence, createdAt: row.createdAt },
+    }));
+  return extractThreadExtensionStates(events, kinds);
+}
+
 function toRuntimeExecutionOptions(
   args: RuntimeExecutionOptionsArgs,
 ): RuntimeThreadExecutionOptions {
@@ -214,6 +243,10 @@ function toRuntimeExecutionOptions(
     input: args.input,
     providerId: args.providerId,
   });
+  const extensionStates = readProviderThreadExtensionStates(args.deps, {
+    providerId: args.providerId,
+    threadId: args.threadId,
+  });
   const providerOptions =
     args.deps.providerRegistry.get(args.providerId)?.deriveProviderOptions({
       threadId: args.threadId,
@@ -221,6 +254,7 @@ function toRuntimeExecutionOptions(
       model: args.execution.model,
       permissionMode,
       ...(promptMode !== undefined ? { promptMode } : {}),
+      ...(Object.keys(extensionStates).length > 0 ? { extensionStates } : {}),
     }) ?? {};
   const sessionOptions = resolvePendingThreadSessionOptions(
     args.deps.db,
