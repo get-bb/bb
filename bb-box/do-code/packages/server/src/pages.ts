@@ -65,7 +65,12 @@ export type PageLink = {
   userId: string;
   /** Milliseconds since the epoch. */
   expiresAt: number;
+  /** Served as a file to save, not shown (a message's picture, an upload). */
+  download?: true;
 };
+
+/** The kinds a link can serve as a file to save. */
+const DOWNLOADS: readonly PageKind[] = ["image", "upload"];
 
 /** How long a link lasts. The web app asks again once one has under five minutes left. */
 export const PAGE_LINK_TTL_MS = 15 * 60_000;
@@ -77,12 +82,19 @@ export const linkSecret = (platform: Pick<Platform, "env" | "config">): string =
 const encoder = new TextEncoder();
 /** What is signed. No field can hold a line break: the reader refuses one that does. */
 const statement = (link: PageLink) =>
-  ["do-code.page.v1", link.kind, link.threadId, link.id, link.userId, String(link.expiresAt)].join(
-    "\n",
-  );
+  [
+    "do-code.page.v2",
+    link.kind,
+    link.threadId,
+    link.id,
+    link.userId,
+    String(link.expiresAt),
+    link.download ? "download" : "show",
+  ].join("\n");
 const wellFormed = (link: PageLink) =>
   [link.threadId, link.id, link.userId].every((field) => field !== "" && !/[\r\n]/.test(field)) &&
-  Number.isSafeInteger(link.expiresAt);
+  Number.isSafeInteger(link.expiresAt) &&
+  (link.download !== true || DOWNLOADS.includes(link.kind));
 
 export const hmacKey = (secret: string, usage: "sign" | "verify") =>
   crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, [
@@ -129,6 +141,7 @@ export async function signPageLink(
   const query = new URLSearchParams({
     u: link.userId,
     e: String(link.expiresAt),
+    ...(link.download ? { d: "1" } : {}),
     s: toBase64Url(new Uint8Array(signature)),
   });
   return `${base}${link.kind}/${encodeURIComponent(link.threadId)}/${encodeURIComponent(link.id)}?${query}`;
@@ -166,7 +179,9 @@ export async function readPageLink(
   const [kind, thread, page] = parts;
   if (parts.length !== 3 || !KINDS.includes(kind!)) return undefined;
   const expiresAt = Number(url.searchParams.get("e") ?? "");
+  const download = url.searchParams.get("d");
   const signature = fromBase64Url(url.searchParams.get("s") ?? "");
+  if (download !== null && download !== "1") return undefined;
   let link: PageLink;
   try {
     link = {
@@ -175,6 +190,7 @@ export async function readPageLink(
       id: decodeURIComponent(page!),
       userId: url.searchParams.get("u") ?? "",
       expiresAt,
+      ...(download === "1" ? { download: true as const } : {}),
     };
   } catch {
     return undefined;
@@ -262,9 +278,14 @@ const SHOWN_IN_PLACE = /^(video|audio)\/[a-z0-9.+-]+$|^image\/(png|jpeg|gif|webp
  * there (a page, an SVG) is only ever a download, and nothing is guessed about what it is. A
  * video is played from wherever the player asks (`Range`), which some browsers insist on.
  */
-export function fileResponse(file: StoredFile, range: string | null, maxAge: number): Response {
+export function fileResponse(
+  file: StoredFile,
+  range: string | null,
+  maxAge: number,
+  download = false,
+): Response {
   const mimeType = file.mimeType.toLowerCase().split(";")[0]!.trim();
-  const inline = SHOWN_IN_PLACE.test(mimeType);
+  const inline = !download && SHOWN_IN_PLACE.test(mimeType);
   const name = file.name === undefined ? "" : `; filename*=UTF-8''${encodeURIComponent(file.name)}`;
   const headers: Record<string, string> = {
     "content-type": inline ? mimeType : "application/octet-stream",
@@ -372,17 +393,26 @@ export function implementPages(host: RealmHost, platform: Platform, now: () => n
 
   // One thing of a thread's, signed for the caller. Nothing is read here: serving the link
   // reads it as the caller, and a thread named here was already held to what they may read.
-  host.core.implement(pagesContract.link, async ({ kind, threadId, id }, { caller }) => {
+  host.core.implement(pagesContract.link, async ({ kind, threadId, id, download }, { caller }) => {
     if (caller.user === null) throw new OpError("forbidden", "Sign in first");
     const place = kind === "upload" ? UPLOAD_LINK_THREAD : threadId;
     if (place === undefined || (kind === "upload") !== (threadId === undefined)) {
       fail("invalid", kind === "upload" ? "An upload is no thread's." : "Name the thread.");
     }
     if (kind === "upload" && !isUploadId(id)) fail("invalid", "That is not an upload.");
+    if (download === true && !DOWNLOADS.includes(kind)) {
+      fail("invalid", "Only a message's picture or an upload is given as a file to save.");
+    }
     if (secret() === "") fail("invalid", "This server has no secret to sign links with.");
     return pageLinkFor(
       secret(),
-      { kind, threadId: place!, id, userId: caller.user },
+      {
+        kind,
+        threadId: place!,
+        id,
+        userId: caller.user,
+        ...(download === true ? { download: true as const } : {}),
+      },
       now(),
       pagesBase(platform),
     );
@@ -479,7 +509,7 @@ export async function servePage(
       headers: {
         "content-type": image.mimeType,
         "content-length": String(image.size),
-        "content-disposition": "inline",
+        "content-disposition": named.download ? "attachment" : "inline",
         "x-content-type-options": "nosniff",
         "referrer-policy": "no-referrer",
         // A message's picture never changes.
@@ -490,7 +520,7 @@ export async function servePage(
   if (named.kind === "file" || named.kind === "upload") {
     const file = await reads.file(named).catch(() => undefined);
     if (file === undefined) return gone();
-    return fileResponse(file, request.headers.get("range"), left);
+    return fileResponse(file, request.headers.get("range"), left, named.download === true);
   }
   if (named.kind === "media") {
     const file = await reads.media(named).catch(() => undefined);

@@ -54,6 +54,7 @@ export const history = contract("history", {
   }),
   searchThread: op({
     scope: "thread",
+    thread: "read",
     input: Type.Object({ threadId: Type.String(), query, limit }),
     output: ThreadSearchShape,
     description: "Search what was said in one thread",

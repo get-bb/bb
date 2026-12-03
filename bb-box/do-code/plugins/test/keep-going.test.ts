@@ -1,3 +1,4 @@
+import { definePlugin, type ServerApi, threadHost } from "@do-code/plugin";
 import type { JobSummary, ThreadState } from "@do-code/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { askPlugin } from "../ask/server.ts";
@@ -19,12 +20,44 @@ type World = {
   judged: string[];
   /** What it answers next; the last one repeats. An Error fails the call. */
   verdicts: (string | Error)[];
+  /** The key it was asked with, each time. */
+  keys: string[];
+  /** Whether the thread's creator is signed in to OpenRouter. */
+  signedIn: boolean;
 };
 const worlds: World[] = [];
 
+/**
+ * What a thread's requests sign in to providers with, as the model-access plugin says: the
+ * creator's OpenRouter key while they are signed in, and nothing else (the echo model answers).
+ */
+const accessOf = (world: World) =>
+  definePlugin({
+    manifest: { id: "model-access", name: "Model access", core: true },
+    server(bb: ServerApi) {
+      bb.add(threadHost.modelAccess, {
+        providers: () => [],
+        resolve: async (providerId) =>
+          providerId === "openrouter" && world.signedIn
+            ? { credential: { type: "api_key", key: "sk-or-sawyer" }, missing: "" }
+            : { missing: "" },
+      });
+    },
+  });
+
 /** A deployment with the plugin in it, and a judge that answers from `verdicts`. */
-async function open(judge = true, env: Record<string, string | undefined> = {}): Promise<World> {
-  const world: World = { bb: undefined as never, judged: [], verdicts: [] };
+async function open(
+  judge = true,
+  env: Record<string, string | undefined> = {},
+  signedIn = judge,
+): Promise<World> {
+  const world: World = {
+    bb: undefined as never,
+    judged: [],
+    verdicts: [],
+    keys: [],
+    signedIn: false,
+  };
   const reply = (content: string) =>
     Response.json({
       choices: [{ message: { content } }],
@@ -33,9 +66,9 @@ async function open(judge = true, env: Record<string, string | undefined> = {}):
   const plugin = judge
     ? createKeepGoingPlugin({
         judge: {
-          apiKey: "key",
           model: "tiny/judge",
           fetch: async (_url, init) => {
+            world.keys.push(new Headers(init.headers).get("authorization") ?? "");
             const sent = JSON.parse(String(init.body)) as {
               messages: { role: string; content: string }[];
             };
@@ -50,7 +83,8 @@ async function open(judge = true, env: Record<string, string | undefined> = {}):
       })
     : // As the deployment loads it: with no model key, there is nobody to judge.
       keepGoingPlugin;
-  world.bb = await deployment(env, [plugin, askPlugin]);
+  world.signedIn = signedIn;
+  world.bb = await deployment(env, [plugin, askPlugin, accessOf(world)]);
   worlds.push(world);
   return world;
 }
@@ -203,6 +237,23 @@ describe("an agent that stops on what could be a progress update", () => {
     expect(reports.mock.calls.map((call) => call.map(String).join(" ")).join("\n")).toContain(
       "Could not check whether the agent meant to stop: overloaded",
     );
+  });
+
+  it("is asked with the creator's own sign-in, and not at all without one", async () => {
+    // The thread's creator has signed in to nothing the judge could be asked with. (The
+    // deployment's own key is no longer read for it at all.)
+    const world = await open(true, {}, false);
+    world.verdicts = ["CONTINUE", "DONE"];
+    const thread = await newThread(world.bb);
+    const ended = await converse(world, thread.id, step("echo a-is-made"));
+    await pause(200);
+    expect(world.judged).toEqual([]);
+    expect(saidBy(await stateOf(world, thread.id))).toEqual(saidBy(ended));
+
+    world.signedIn = true;
+    const other = await newThread(world.bb);
+    await converse(world, other.id, step("echo b-is-made"), (next) => saidBy(next).includes(NOTED));
+    expect(world.keys).toEqual(["Bearer sk-or-sawyer", "Bearer sk-or-sawyer"]);
   });
 
   it("is not asked about when it ends on a question", async () => {

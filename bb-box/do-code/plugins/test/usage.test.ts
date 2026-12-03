@@ -1,3 +1,4 @@
+import { definePlugin, type ServerApi, threadHost } from "@do-code/plugin";
 import type { ThreadState, ThreadSummary } from "@do-code/protocol";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createKeepGoingPlugin } from "../keep-going/server.ts";
@@ -384,7 +385,6 @@ describe("usage: a round stopped for its limit, and the check that keeps an agen
     let asked = 0;
     const eager = createKeepGoingPlugin({
       judge: {
-        apiKey: "key",
         model: "tiny/judge",
         fetch: async () => {
           asked += 1;
@@ -392,7 +392,24 @@ describe("usage: a round stopped for its limit, and the check that keeps an agen
         },
       },
     });
-    const bb = await deployment({ DOCODE_TEST_PRICE_PER_MTOK: "1000000" }, [usagePlugin, eager]);
+    // Its creator signed in to OpenRouter, so that the judge would be asked if anything asked.
+    const signedIn = definePlugin({
+      manifest: { id: "model-access", name: "Model access", core: true },
+      server(bb: ServerApi) {
+        bb.add(threadHost.modelAccess, {
+          providers: () => [],
+          resolve: async (providerId) =>
+            providerId === "openrouter"
+              ? { credential: { type: "api_key", key: "sk-or-sawyer" }, missing: "" }
+              : { missing: "" },
+        });
+      },
+    });
+    const bb = await deployment({ DOCODE_TEST_PRICE_PER_MTOK: "1000000" }, [
+      usagePlugin,
+      eager,
+      signedIn,
+    ]);
     try {
       await bb.api("sawyer", "PUT", "/api/v1/usage/limits", { perRoundUsd: 1 });
       const thread = await newThread(bb);

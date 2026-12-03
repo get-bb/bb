@@ -144,6 +144,7 @@ export const credentials = contract("credentials", {
   answer: op({
     scope: "thread",
     kind: "write",
+    thread: "write",
     input: Type.Object({
       threadId: Type.String(),
       requestId: Type.String(),

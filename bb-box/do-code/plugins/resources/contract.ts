@@ -32,6 +32,7 @@ export type ResourceKind = {
 export const resources = contract("resources", {
   list: op({
     scope: "thread",
+    thread: "read",
     input: Type.Object({ threadId: Type.String() }),
     output: Type.Object({ resources: Type.Array(ResourceShape) }),
     description: "What a thread is working on",
@@ -40,6 +41,7 @@ export const resources = contract("resources", {
   track: op({
     scope: "thread",
     kind: "write",
+    thread: "write",
     input: Type.Object({
       threadId: Type.String(),
       kind: Type.String({ pattern: "^[a-z][a-z0-9-]*$" }),
@@ -63,6 +65,7 @@ export const resources = contract("resources", {
   untrack: op({
     scope: "thread",
     kind: "write",
+    thread: "write",
     input: Type.Object({ threadId: Type.String(), resourceId: Type.String() }),
     output: Type.Object({ ok: Type.Literal(true) }),
     description: "Take something off a thread's list. The thing itself is left alone.",
@@ -87,6 +90,7 @@ export const resources = contract("resources", {
   refresh: op({
     scope: "thread",
     kind: "write",
+    thread: "write",
     audit: false,
     input: Type.Object({ threadId: Type.String(), resourceId: Type.Optional(Type.String()) }),
     output: Type.Object({ resources: Type.Array(ResourceShape) }),
@@ -96,6 +100,7 @@ export const resources = contract("resources", {
   act: op({
     scope: "thread",
     kind: "write",
+    thread: "write",
     input: Type.Object({
       threadId: Type.String(),
       resourceId: Type.String(),
@@ -108,6 +113,7 @@ export const resources = contract("resources", {
   /** What a thread made that can be undone: what archiving it offers to clean up. */
   owned: op({
     scope: "thread",
+    thread: "read",
     audit: false,
     input: Type.Object({ threadId: Type.String() }),
     output: Type.Object({ resources: Type.Array(ResourceShape) }),
@@ -121,6 +127,7 @@ export const resources = contract("resources", {
   cleanup: op({
     scope: "thread",
     kind: "write",
+    thread: "write",
     person: true,
     input: Type.Object({ threadId: Type.String() }),
     output: Type.Object({

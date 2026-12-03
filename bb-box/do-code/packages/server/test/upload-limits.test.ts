@@ -110,3 +110,36 @@ it("keeps nothing of an upload whose person was removed while its bytes were on 
   expect(answer?.status).toBe(404);
   expect(put).toEqual([]);
 });
+
+it("keeps nothing of an upload whose place's time ran out while its bytes were on their way", async () => {
+  let clock = 1_000_000;
+  const expiresAt = clock + 60_000;
+  const place = await signUploadPlace(secret, {
+    userId: "sawyer",
+    id,
+    size: 1024,
+    contentType: "text/plain",
+    expiresAt,
+  });
+  const { put, platform: given } = await platform();
+  // Admitted in time; the last bytes come after the place's time is over.
+  let sent = 0;
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (sent === 1) clock = expiresAt + 1;
+      if (sent++ === 2) return controller.close();
+      controller.enqueue(new Uint8Array(16));
+    },
+  });
+  const answer = await receiveUpload(
+    new Request(`http://docode.test${place}`, {
+      method: "POST",
+      body,
+      duplex: "half",
+    } as RequestInit),
+    given,
+    () => clock,
+  );
+  expect(answer?.status).toBe(404);
+  expect(put).toEqual([]);
+});

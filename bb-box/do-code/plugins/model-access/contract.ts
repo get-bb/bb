@@ -284,6 +284,7 @@ export const modelAccess = contract("model-access", {
    */
   accounts: op({
     scope: "app",
+    thread: "read",
     audit: false,
     input: Type.Object({
       provider: Type.String(),
@@ -314,6 +315,7 @@ export const modelAccess = contract("model-access", {
   choose: op({
     scope: "app",
     kind: "write",
+    thread: "write",
     input: Type.Object({
       provider: Type.String(),
       threadId: Type.Optional(Type.String()),

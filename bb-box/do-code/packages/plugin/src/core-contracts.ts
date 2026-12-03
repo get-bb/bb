@@ -288,6 +288,7 @@ export const threads = contract("threads", {
   }),
   get: op({
     scope: "app",
+    thread: "read",
     input: ThreadId,
     output: shaped<ThreadSummary>(),
     doors: {
@@ -298,6 +299,7 @@ export const threads = contract("threads", {
   /** What the caller is in a thread: whether they may type in it. Refused where they may not read it. */
   access: op({
     scope: "app",
+    thread: "read",
     audit: false,
     input: ThreadId,
     output: Type.Object({ writes: Type.Boolean() }),
@@ -307,6 +309,7 @@ export const threads = contract("threads", {
   update: op({
     scope: "app",
     kind: "write",
+    thread: "write",
     input: Type.Object({
       threadId: Type.String(),
       title: Type.Optional(Type.String()),
@@ -322,6 +325,7 @@ export const threads = contract("threads", {
   archive: op({
     scope: "app",
     kind: "write",
+    thread: "write",
     input: ThreadId,
     output: shaped<ThreadSummary>(),
     doors: { http: { method: "POST", path: "/threads/:threadId/archive" } },
@@ -329,6 +333,7 @@ export const threads = contract("threads", {
   unarchive: op({
     scope: "app",
     kind: "write",
+    thread: "write",
     input: ThreadId,
     output: shaped<ThreadSummary>(),
     doors: { http: { method: "POST", path: "/threads/:threadId/unarchive" } },
@@ -433,6 +438,7 @@ export const threads = contract("threads", {
   setAutoSettle: op({
     scope: "app",
     kind: "write",
+    thread: "write",
     input: Type.Object({ threadId: Type.String(), enabled: Type.Boolean() }),
     output: shaped<ThreadSummary>(),
     description: "Whether the thread may settle by itself",
@@ -470,6 +476,7 @@ export const threads = contract("threads", {
   }),
   state: op({
     scope: "thread",
+    thread: "read",
     input: ThreadId,
     output: shaped<ThreadStateAt>(),
     description: "Everything a client needs to draw the thread, as of now",
@@ -477,6 +484,7 @@ export const threads = contract("threads", {
   }),
   flight: op({
     scope: "thread",
+    thread: "read",
     input: ThreadId,
     output: shaped<ThreadFlight>(),
     description:
@@ -486,6 +494,7 @@ export const threads = contract("threads", {
   send: op({
     scope: "thread",
     kind: "write",
+    thread: "write",
     hooks: "answer",
     input: Type.Object({
       threadId: Type.String(),
@@ -552,6 +561,7 @@ export const threads = contract("threads", {
   stop: op({
     scope: "thread",
     kind: "write",
+    thread: "write",
     input: Type.Object({
       threadId: Type.String(),
       /** Hold what waits in the queue, so that stopping does not start the next message. */
@@ -585,6 +595,7 @@ export const threads = contract("threads", {
   queueEdit: op({
     scope: "thread",
     kind: "write",
+    thread: "write",
     input: Type.Object({
       threadId: Type.String(),
       queuedId: Type.String(),
@@ -597,6 +608,7 @@ export const threads = contract("threads", {
   queueRemove: op({
     scope: "thread",
     kind: "write",
+    thread: "write",
     input: Type.Object({ threadId: Type.String(), queuedId: Type.String() }),
     output: Ok,
     description: "Take a message out of the queue unsent",
@@ -605,6 +617,7 @@ export const threads = contract("threads", {
   queueReorder: op({
     scope: "thread",
     kind: "write",
+    thread: "write",
     input: Type.Object({
       threadId: Type.String(),
       queuedId: Type.String(),
@@ -618,6 +631,7 @@ export const threads = contract("threads", {
   queuePromote: op({
     scope: "thread",
     kind: "write",
+    thread: "write",
     input: Type.Object({ threadId: Type.String(), queuedId: Type.String() }),
     output: Ok,
     description:
@@ -627,6 +641,7 @@ export const threads = contract("threads", {
   queueResume: op({
     scope: "thread",
     kind: "write",
+    thread: "write",
     input: ThreadId,
     output: Ok,
     description: "Let a held queue go again, and start its first message if no run is going",
@@ -635,6 +650,7 @@ export const threads = contract("threads", {
   configure: op({
     scope: "thread",
     kind: "write",
+    thread: "write",
     input: Type.Object({
       threadId: Type.String(),
       model: Type.Optional(Type.String()),
@@ -657,6 +673,7 @@ export const threads = contract("threads", {
   }),
   history: op({
     scope: "thread",
+    thread: "read",
     input: Type.Object({
       threadId: Type.String(),
       before: Type.Optional(Type.String()),
@@ -765,6 +782,7 @@ export const threads = contract("threads", {
 export const models = contract("models", {
   list: op({
     scope: "app",
+    thread: "write",
     input: Type.Object({
       /**
        * Instead: what the owner of this thread can run, for a picker of someone else's session,
@@ -910,6 +928,7 @@ export type PreviewRow = {
 export const pages = contract("pages", {
   panels: op({
     scope: "app",
+    thread: "read",
     audit: false,
     input: ThreadId,
     output: shaped<{ panels: PanelRow[] }>(),
@@ -930,9 +949,11 @@ export const pages = contract("pages", {
    * picture (`image`), a file a thread keeps (`file`), an agent's visual (`visual`), a picture
    * on a machine (`media`, `id` its path), or an upload of the caller's waiting for its message
    * (`upload`, with no thread). Served like the lists' links, read as the caller each time.
+   * With `download`, a message's picture or an upload is served as a file to save, not shown.
    */
   link: op({
     scope: "app",
+    thread: "read",
     audit: false,
     input: Type.Object({
       kind: Type.Union([
@@ -944,6 +965,8 @@ export const pages = contract("pages", {
       ]),
       threadId: Type.Optional(Type.String()),
       id: Type.String({ minLength: 1, maxLength: 4096 }),
+      /** As a file to save (`image` and `upload` only): signed into the link. */
+      download: Type.Optional(Type.Boolean()),
     }),
     output: Type.Object({ url: Type.String(), expiresAt: Type.Number() }),
     description: "A link signed for the caller to a picture, a file or a visual of a thread",

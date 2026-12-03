@@ -27,6 +27,7 @@ export const secrets = contract("secrets", {
   answer: op({
     scope: "thread",
     kind: "write",
+    thread: "write",
     // What is typed is written to the file and nowhere else: the audit log keeps "[secret]".
     secret: ["values"],
     input: Type.Object({
