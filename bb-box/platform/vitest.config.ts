@@ -10,7 +10,7 @@ export default defineConfig({
     hookTimeout: 180_000,
     // Platforms take ports in eight blocks (test/platform.ts): more files at once than that
     // only wait for each other's ports. One block is left over for a file that holds two for a
-    // moment (open.test.ts starts a second platform).
+    // moment (open.test.ts and open-limits.test.ts start a second platform).
     maxWorkers: 7,
   },
 });

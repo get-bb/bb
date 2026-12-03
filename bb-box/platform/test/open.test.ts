@@ -266,50 +266,6 @@ test("a large body reaches the backend as it comes, not once it is all here, and
   }
 });
 
-test.concurrent("a large body may take longer than 30 s, as long as it keeps coming", async () => {
-  const answer = await new Promise<{ status: number; body: string }>((resolve, reject) => {
-    const request = httpRequest(`${links["openUrl"]}/uploads`, {
-      method: "POST",
-      headers: { "x-forwarded-for": "198.51.100.61", "content-length": String(8 * 1024) },
-    });
-    request.on("response", (response) => {
-      let body = "";
-      response.on("data", (chunk) => (body += chunk));
-      response.on("end", () => resolve({ status: response.statusCode!, body }));
-    });
-    request.on("error", reject);
-    // 1 KB every 5 s: 35 s in all, past the 30 s a body has on any other route.
-    let sent = 0;
-    const more = setInterval(() => {
-      request.write(Buffer.alloc(1024));
-      if (++sent === 8) {
-        clearInterval(more);
-        request.end();
-      }
-    }, 5000);
-  });
-  expect(answer).toEqual({ status: 200, body: JSON.stringify({ bytes: 8 * 1024 }) });
-}, 60_000);
-
-test.concurrent("a large body that stops coming is cut off after 30 s without a byte", async () => {
-  const status = await new Promise<{ code: number; cors: unknown }>((resolve, reject) => {
-    const request = httpRequest(`${links["openUrl"]}/uploads`, {
-      method: "POST",
-      headers: { "x-forwarded-for": "198.51.100.62", "content-length": String(8 * 1024) },
-    });
-    request.on("response", (response) => {
-      response.resume();
-      resolve({
-        code: response.statusCode!,
-        cors: response.headers["access-control-allow-origin"],
-      });
-    });
-    request.on("error", reject);
-    request.write(Buffer.alloc(1024));
-  });
-  expect(status).toEqual({ code: 408, cors: "*" });
-}, 60_000);
-
 test("a route that says crossOrigin is read from any origin, never with credentials, and only on the platform's word", async () => {
   const uploads = `${links["openUrl"]}/uploads`;
   const exposed = "Content-Length, Content-Range, Content-Disposition, Retry-After";
@@ -438,33 +394,6 @@ test("a declared body's route gives its place back when the backend takes the bo
     await stuck.stop();
   }
 });
-
-test("an open request whose backend never answers gets the platform's refusal at 60 s, its place given back", async () => {
-  // At its real length: 60 s, as a call's answer has.
-  const silent = await startPlatform({
-    apps: appsDir(fixture("apps", "door")),
-    env: { BB_BOX_OPEN_PER_ADDRESS: "1" },
-  });
-  try {
-    await silent.waitFor(/\[door\] ready on/);
-    const started = Date.now();
-    const answer = await fetch(`${silent.url}/open/door/computers/silent`, {
-      method: "POST",
-      body: "all of it",
-    });
-    expect(answer.status).toBe(502);
-    expect((await answer.json()).error).toMatchObject({
-      name: "BackendUnavailable",
-      message: "The app's backend did not answer in time.",
-    });
-    expect(Date.now() - started).toBeGreaterThanOrEqual(59_900);
-    // Its one place is free again.
-    const next = await fetch(`${silent.url}/open/door/computers/install.sh`);
-    expect(next.status).toBe(200);
-  } finally {
-    await silent.stop();
-  }
-}, 120_000);
 
 test("a remote address has a burst of requests, then waits; another address does not", async () => {
   // The burst refills as time passes (limits.test.ts runs that on a clock of its own): here what
@@ -717,48 +646,6 @@ test("an answer that ends before the upload has stops the upload", async () => {
     request.write(Buffer.alloc(1024));
   });
   expect(closed).toBe("closed after early");
-});
-
-test.concurrent("a body that stops coming is cut off at 30 s, dressed as every open answer", async () => {
-  const answer = await new Promise<{ status: number; headers: Record<string, unknown> }>(
-    (resolve, reject) => {
-      // The echo reads the whole body before it answers.
-      const request = httpRequest(links["echo"]!, {
-        method: "POST",
-        headers: { "x-forwarded-for": "198.51.100.41", "content-length": "10" },
-      });
-      request.on("response", (response) => {
-        response.resume();
-        resolve({ status: response.statusCode!, headers: response.headers });
-      });
-      request.on("error", reject);
-      request.write("12345");
-    },
-  );
-  expect(answer.status).toBe(408);
-  expect(answer.headers["content-security-policy"]).toBe(openSandbox);
-  expect(answer.headers["x-content-type-options"]).toBe("nosniff");
-  expect(answer.headers["access-control-allow-origin"]).toBeUndefined();
-});
-
-test.concurrent("an answer already started when the body stops coming is cut off, not written over", async () => {
-  // Every byte that arrives, as the socket has them: a second status line would be among them.
-  const bytes = await new Promise<string>((resolve) => {
-    const socket = connect(platform.port, "127.0.0.1");
-    let text = "";
-    socket.setEncoding("latin1");
-    socket.on("data", (chunk) => (text += chunk));
-    socket.on("close", () => resolve(text));
-    socket.on("error", () => undefined);
-    socket.write(
-      `POST /open/door/computers/hold HTTP/1.1\r\nHost: 127.0.0.1:${platform.port}\r\n` +
-        "X-Forwarded-For: 198.51.100.42\r\nContent-Length: 10\r\n\r\n12345",
-    );
-  });
-  expect(bytes).toMatch(/^HTTP\/1\.1 200 /);
-  expect(bytes).toContain("started");
-  expect(bytes).not.toContain("408");
-  expect(bytes).not.toContain("ended");
 });
 
 test("without BB_BOX_TRUST_PROXY, X-Forwarded-For chooses nothing: the connection's address counts", async () => {
