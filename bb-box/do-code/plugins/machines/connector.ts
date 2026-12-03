@@ -84,13 +84,13 @@ export type DirectConnector = ConnectorBase & {
   ): Sandbox | undefined;
   /**
    * For a connector whose machines belong to people and are held elsewhere (the Machines app):
-   * the ones a thread `member` started works on, the one it works on by default first, and
-   * none where they have none, each with the member it belongs to. A thread is then given one of
-   * these, or no machine.
+   * the ones a thread `member` started may use, each with the member it belongs to, and none
+   * where they have none. The first is where `member` works by default: the thread is given it,
+   * and works there until it settles on another, though it has someone's things on it.
    */
   startersMachines?(
     member: string,
-  ): Promise<{ key: string; name: string; home: string; owner: string }[]>;
+  ): Promise<{ key: string; name: string; home: string; owner: string; shared: boolean }[]>;
   /** Whether `member` may use the machine behind `key`: who a thread answers may not. */
   mayUse?(key: string, member: string): Promise<boolean>;
 };

@@ -106,9 +106,26 @@ type MachineRow = {
   report: string | null;
 };
 
-type UsableMachine = Machine & { machineKey: string; home: string | null };
+/**
+ * `given`: the computer the thread's starter works on by default, which the thread works on
+ * until it settles on another (see `startersMachines`). It is said of one machine at most.
+ */
+type UsableMachine = Machine & { machineKey: string; home: string | null; given?: boolean };
 /** A machine as it is put to people: without what only reaching it needs. */
-const shown = ({ machineKey: _key, home: _home, ...machine }: UsableMachine): Machine => machine;
+const shown = ({
+  machineKey: _key,
+  home: _home,
+  given: _given,
+  ...machine
+}: UsableMachine): Machine => machine;
+/**
+ * The machine a call that names none works on: the one the thread settled on, else the one it
+ * was given, else the first that may be picked without being named.
+ */
+const workingOf = (list: UsableMachine[], settled: string | null): UsableMachine | undefined =>
+  list.find((one) => one.id === settled) ??
+  list.find((one) => one.given === true) ??
+  list.find(rules.pickedUnnamed);
 type Target = MachineTarget & { machine: UsableMachine };
 
 /** Where a thread is working: the machine it settled on, and the directory there. */
@@ -1166,22 +1183,26 @@ export const machinesPlugin = definePlugin({
               : await fallback.startersMachines(thread.created_by).catch(() => []);
           return {
             machines: [
-              ...theirs.map((one): UsableMachine => ({
+              ...theirs.map((one, at): UsableMachine => ({
                 id: `${fallback.id}:${one.key}`,
                 name: one.name,
                 connector: fallback.id,
                 kind: fallback.id,
                 traits: fallback.traits,
-                // Its owner's: what they stored for themselves goes to it in their own threads.
                 owner: `user:${one.owner}`,
                 ownerId: one.owner,
-                personal: false,
+                personal: rules.neverByDefault({
+                  traits: fallback.traits,
+                  owner: `user:${one.owner}`,
+                }),
                 realPrograms: fallback.realPrograms,
                 readOnly: false,
-                shared: false,
+                shared: one.shared,
                 createdAt: 0,
                 machineKey: one.key,
                 home: one.home,
+                // The first is where its starter works by default, and so this thread.
+                ...(at === 0 ? { given: true } : {}),
               })),
               ...found.usable,
             ],
@@ -1566,8 +1587,7 @@ export const machinesPlugin = definePlugin({
         !named &&
         start &&
         (await ownSandbox()) !== undefined &&
-        !list.some((one) => one.id === settled.machineId) &&
-        !list.some(rules.pickedUnnamed)
+        workingOf(list, settled.machineId) === undefined
       ) {
         const made = await startFirst();
         if (typeof made === "string") return made;
@@ -1587,8 +1607,7 @@ export const machinesPlugin = definePlugin({
             : `There is no machine called "${name}". The machines you can use: ${list.map((one) => one.name).join(", ")}.`;
         }
       } else {
-        machine =
-          list.find((one) => one.id === settledNow.machineId) ?? list.find(rules.pickedUnnamed);
+        machine = workingOf(list, settledNow.machineId);
         if (machine === undefined) {
           return `Say which machine to use: ${list.map((one) => one.name).join(", ")}. A machine with someone's things on it is only used when it is named.`;
         }
@@ -1763,8 +1782,7 @@ export const machinesPlugin = definePlugin({
         // Asked afresh, and not kept: what a call finds is looked up on its own.
         const { machines: list } = await bb.call(machines.usable, { threadId });
         const settled = await current.get();
-        const machine =
-          list.find((one) => one.id === settled.machineId) ?? list.find(rules.pickedUnnamed);
+        const machine = workingOf(list, settled.machineId);
         const connector = machine === undefined ? null : connectorOf(machine.connector);
         const may =
           machine === undefined
@@ -1802,18 +1820,19 @@ export const machinesPlugin = definePlugin({
                 : `You have no machine to work on, so the file and shell tools are not offered. Answer in words, and say so if a task needs one: the person who started this thread can pair a computer of their own, or have one shared with them, and start a thread there. ${TOOL}`;
             }
             const settled = await current.get();
-            const working =
-              list.find((one) => one.id === settled.machineId) ?? list.find(rules.pickedUnnamed);
+            const working = workingOf(list, settled.machineId);
             const lines = list.map((machine) => {
               const sandbox = sandboxOf(machine);
               const notes = [
                 rules.endsWithThread(machine, threadId)
                   ? "this thread's own sandbox, stopped and deleted with the thread"
-                  : rules.neverByDefault(machine)
-                    ? "a person's own computer: use it only when it is named, by a person or by what you remember about where their work lives"
-                    : machine.owner === "workspace"
-                      ? "a machine of this workspace, which other threads may be using too"
-                      : "a sandbox of the thread that started this one",
+                  : rules.neverByDefault(machine) && machine.id === working?.id
+                    ? "a person's own computer, the one this thread works on"
+                    : rules.neverByDefault(machine)
+                      ? "a person's own computer: use it only when it is named, by a person or by what you remember about where their work lives"
+                      : machine.owner === "workspace"
+                        ? "a machine of this workspace, which other threads may be using too"
+                        : "a sandbox of the thread that started this one",
                 rules.advice(machine.traits),
                 machine.realPrograms
                   ? "has real programs"

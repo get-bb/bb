@@ -19,6 +19,16 @@ export const LINKED_SANDBOX: ConnectorTraits & { provision: "api"; transport: "l
   state: "blank",
   transport: "link",
 };
+/**
+ * Somebody's own computer, held by another app (bb box's Machines) and reached through it: the
+ * same as one paired here in every rule, but for how calls reach it.
+ */
+export const HELD_COMPUTER: ConnectorTraits & { transport: "direct" } = {
+  provision: "enrolled",
+  lifecycle: "external",
+  state: "lived-in",
+  transport: "direct",
+};
 /** Somebody's own computer. */
 export const OWN_COMPUTER: ConnectorTraits & { provision: "enrolled"; transport: "link" } = {
   provision: "enrolled",

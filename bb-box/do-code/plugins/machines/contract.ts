@@ -195,7 +195,9 @@ export const machines = contract("machines", {
     input: Type.Object({ threadId: Type.String() }),
     output: Type.Object({
       machines: Type.Array(
-        Type.Unsafe<Machine & { machineKey: string; home: string | null }>(Type.Any()),
+        Type.Unsafe<Machine & { machineKey: string; home: string | null; given?: boolean }>(
+          Type.Any(),
+        ),
       ),
     }),
   }),

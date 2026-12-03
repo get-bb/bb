@@ -181,7 +181,7 @@ test("a member with no computer and none shared has a thread with no machine", a
   expect(toolsOf(view.state!)).toEqual([]);
 });
 
-test("a member's thread works on a computer of hers, else on one shared with her", async () => {
+test("a member's thread works on a computer of hers, else on one shared with her, and the agent is told each is a person's own", async () => {
   const { bea, viaAda, viaBea, server } = await start();
   // Shared by the owner, the server's computer is her threads' machine.
   await viaAda.ok("update", { machine: server.id, shared: true });
@@ -205,4 +205,21 @@ test("a member's thread works on a computer of hers, else on one shared with her
   expect(await tool(bea, there, "bash", { command: "pwd" })).toMatchObject({
     output: `${server.home}\n`,
   });
+  // What the agent is told of each is the same, and true: a person's own computer, the one the
+  // thread works on, to look at before touching; the server's no different from her laptop.
+  const ADVICE =
+    "it has someone's files and logins on it: look before you touch, and consider a worktree instead of working in their checkout";
+  const onServer = await answer(bea, there, "/prompt machines");
+  expect(onServer).toContain(
+    `- server: a person's own computer, the one this thread works on; ${ADVICE}`,
+  );
+  expect(onServer).toContain("Calls run on server unless you pass `machine` to name another.");
+  const onLaptop = await answer(bea, hers, "/prompt machines");
+  expect(onLaptop).toContain(
+    `- bea-laptop: a person's own computer, the one this thread works on; ${ADVICE}`,
+  );
+  expect(onLaptop).toContain(
+    `- server: a person's own computer: use it only when it is named, by a person or by what you remember about where their work lives; ${ADVICE}`,
+  );
+  for (const told of [onServer, onLaptop]) expect(told).not.toContain("started empty");
 });

@@ -5,8 +5,9 @@
  * sign-in. The server's credentials are everyone's, and only the owner changes them.
  *
  * Commands run on computers in Machines: Ada's threads on the server's computer (hers, shared
- * with Bea), Bea's on a computer of her own; a person's own stored credentials go to their own
- * computer, for their own requests. GitHub is the stand-in of Do Code's own tests (`fake-github.ts`).
+ * with Bea), Bea's on a computer of her own. Each is a person's own computer, with its own
+ * logins, so no stored item and no GitHub token is given to a command there. GitHub is the
+ * stand-in of Do Code's own tests (`fake-github.ts`).
  */
 import type { ThreadState } from "@do-code/protocol";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
@@ -110,7 +111,7 @@ const refusal = async (client: Client, op: string, input: unknown) => {
 };
 
 describe("stored credentials", () => {
-  test("a person's own serve only their own requests; the server's serve everyone, and only the owner changes them", async () => {
+  test("each changes only what is theirs to, and a command on a person's own computer is given none", async () => {
     await ada.ok("credentials.set", {
       scope: "personal",
       kind: "env",
@@ -163,22 +164,31 @@ describe("stored credentials", () => {
     expect(await names(bea, "personal")).toEqual(["BEA_KEY"]);
     expect(await names(bea, "workspace")).toEqual(["SHARED_KEY"]);
 
-    // What a command is given: by length, since a value is masked wherever it is printed.
+    // What a command is given: none of them. Every computer in bb box is somebody's own, with
+    // its own logins on it, and Do Code gives stored items only to a sandbox that started empty.
     const look =
       'echo "ada=${#ADA_KEY} bea=${#BEA_KEY} shared=${#SHARED_KEY}"; test -f ~/.ada-file && echo file=yes || echo file=no';
     const shared = await thread(ada);
-    expect(await run(ada, shared, look)).toContain("ada=12 bea=0 shared=8\nfile=yes");
-    // Bea asks in Ada's shared thread: none of Ada's, and Ada's file is off the machine.
-    expect(await run(bea, shared, look)).toContain("ada=0 bea=0 shared=8\nfile=no");
-    // Ada again: hers are back.
-    expect(await run(ada, shared, look)).toContain("ada=12 bea=0 shared=8\nfile=yes");
-    // In Bea's own thread, hers.
+    expect(await run(ada, shared, look)).toContain("ada=0 bea=0 shared=0\nfile=no");
+    expect(await run(bea, shared, look)).toContain("ada=0 bea=0 shared=0\nfile=no");
     const hers = await thread(bea);
-    expect(await run(bea, hers, look)).toContain("ada=0 bea=13 shared=8\nfile=no");
-    // A value printed is masked by its name.
-    expect(await run(ada, shared, "echo $ADA_KEY")).not.toContain("ada-secret-1");
+    expect(await run(bea, hers, look)).toContain("ada=0 bea=0 shared=0\nfile=no");
+    // And the agent is told so.
+    const view = await ada.follow(shared);
+    const before = view.state!.messages.length;
+    await ada.ok("threads.send", {
+      threadId: shared,
+      text: "/prompt credentials",
+      requestId: requestId(),
+    });
+    const told = await view.until(
+      (one: ThreadState) => settled(one) && one.messages.length >= before + 2,
+    );
+    expect(JSON.stringify(told.messages.at(-1))).toContain(
+      "on a person's own computer none of them are, since it has its owner's own",
+    );
 
-    // One kept to be asked about first: the thread's owner is asked, and only she may answer.
+    // One kept to be asked about first is not asked about: nothing would be given.
     const { item: askedItem } = (await ada.ok("credentials.set", {
       scope: "personal",
       kind: "env",
@@ -186,20 +196,13 @@ describe("stored credentials", () => {
       value: "asked-value",
       inject: "ask",
     })) as { item: { id: string } };
-    const askLook = 'echo "asked=${#ASKED_KEY}"';
-    expect(await run(ada, shared, askLook)).toContain("has now been asked whether to use them");
+    expect(await run(ada, shared, 'echo "asked=${#ASKED_KEY}"')).toContain("asked=0");
     const state = (await ada.ok("threads.state", { threadId: shared })) as {
       requests?: { id: string; kind?: string }[];
     };
-    const request = state.requests?.find((one) => JSON.stringify(one).includes("ASKED_KEY"));
-    expect(request).toBeDefined();
-    const answer = { threadId: shared, requestId: request!.id, action: "all" };
-    expect((await refusal(bea, "credentials.answer", answer)).message).toBe(
-      "Only the thread's owner decides which stored credentials are used in it.",
+    expect(state.requests?.find((one) => JSON.stringify(one).includes("ASKED_KEY"))).toBe(
+      undefined,
     );
-    await ada.ok("credentials.answer", answer);
-    expect(await run(ada, shared, askLook)).toContain("asked=11");
-    expect(await run(bea, shared, askLook)).toContain("asked=0");
     await ada.ok("credentials.remove", { scope: "personal", id: askedItem.id });
   });
 });
@@ -218,10 +221,10 @@ describe("GitHub", () => {
     });
     expect(await bea.ok("github.status", { threadId: shared })).toEqual({ connected: false });
 
-    // On the thread's computer, which is Ada's and shared: her name on commits for her
-    // requests, and not her token, which only a thread's own sandbox is given; nothing for Bea's.
+    // On the thread's computer, Ada's own: its own git and `gh`, and nothing of her connection
+    // for anyone's requests.
     const look = 'echo "gh=${#GH_TOKEN} author=${GIT_AUTHOR_NAME:-none}"';
-    expect(await run(ada, shared, look)).toContain("gh=0 author=Ada Gh");
+    expect(await run(ada, shared, look)).toContain("gh=0 author=none");
     expect(await run(bea, shared, look)).toContain("gh=0 author=none");
 
     const notYours =

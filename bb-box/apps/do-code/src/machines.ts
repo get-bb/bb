@@ -19,7 +19,7 @@ import { BbError, call } from "@bb-box/app-kit";
 import { definePlugin } from "@do-code/plugin";
 import type { TrustedServerApi } from "@do-code/plugin/trusted";
 import { machines } from "@do-code/builtin-plugins/machines/contract.ts";
-import { DIRECT_SANDBOX } from "@do-code/builtin-plugins/machines/providers.ts";
+import { HELD_COMPUTER } from "@do-code/builtin-plugins/machines/providers.ts";
 import {
   type DirectoryEntry,
   type ExecOptions,
@@ -306,8 +306,10 @@ export function machineSandbox(options: MachineSandboxOptions): Sandbox {
 /**
  * The connector `machines`: the computers in Machines a thread's starter may use, theirs first
  * (oldest first: for the workspace's owner that is the server's own computer, made when Machines
- * first started), then those shared with them; none where there are none. Each call is for the
- * person the thread is answering; Machines says whether they may use the computer.
+ * first started), then those shared with them; none where there are none. The first is the one
+ * the thread is given. Each is a person's own computer to Do Code, as a computer paired with it
+ * is, the server's no different. Each call is for the person the thread is answering; Machines
+ * says whether they may use the computer.
  */
 export const machinesAppPlugin = definePlugin({
   manifest: {
@@ -324,8 +326,9 @@ export const machinesAppPlugin = definePlugin({
     bb.add(machines.connector, {
       id: "machines",
       label: "A computer",
-      description: "A computer the Machines app holds, reached through its daemon.",
-      traits: DIRECT_SANDBOX,
+      description:
+        "A person's own computer, with their files and logins on it, which the Machines app holds and reaches through its daemon.",
+      traits: HELD_COMPUTER,
       realPrograms: true,
       open: (key, _actor, about) =>
         about?.home == null
@@ -337,7 +340,13 @@ export const machinesAppPlugin = definePlugin({
         return [
           ...known.filter((one) => one.owner === starter),
           ...known.filter((one) => one.owner !== starter && one.shared),
-        ].map((one) => ({ key: one.id, name: one.name, home: one.home!, owner: one.owner! }));
+        ].map((one) => ({
+          key: one.id,
+          name: one.name,
+          home: one.home!,
+          owner: one.owner!,
+          shared: one.shared,
+        }));
       },
       mayUse: async (key, someone) => {
         try {
