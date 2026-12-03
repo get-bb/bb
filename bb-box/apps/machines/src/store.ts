@@ -72,12 +72,14 @@ const schema = `
     at integer not null,
     primary key (machine, on_machine, job)
   );
-  -- Every job start sent, so that the same (machine, scope, job) is never started twice.
+  -- Every job start sent, so that the same (machine, scope, job) is never started twice; with
+  -- the member it was started for (none for an app as itself), stopped when they are removed.
   create table if not exists job (
     machine text not null,
     scope text not null,
     id text not null,
     at integer not null,
+    member text,
     primary key (machine, scope, id)
   );
 `;

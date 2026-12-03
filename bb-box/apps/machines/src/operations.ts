@@ -576,11 +576,12 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
           // Started once: asked again (a retry, a restart), it is followed from the start.
           const fresh =
             store.run(
-              "insert or ignore into job (machine, scope, id, at) values (?, ?, ?, ?)",
+              "insert or ignore into job (machine, scope, id, at, member) values (?, ?, ?, ?, ?)",
               row.id,
               scope,
               input.id,
               Date.now(),
+              who.id ?? null,
             ) === 1;
           const first = fresh
             ? (waitMs: number) =>

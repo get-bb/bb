@@ -4,10 +4,11 @@
  * folder here), or on none. The prober fixture (apps/machines/test) stands in for Computers
  * settings: to share a computer, and to enroll one for a member.
  */
+import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
-import { appsDir, cleanUp, tempDir, withTwo } from "../../../platform/test/platform.ts";
+import { appsDir, cleanUp, tempDir, waitUntil, withTwo } from "../../../platform/test/platform.ts";
 import {
   machinesApp,
   online,
@@ -41,6 +42,7 @@ const start = async (env: Record<string, string> = {}) => {
     server,
     viaAda,
     viaBea: new Via(two.platform, two.bea, two.workspace),
+    people: { ada: two.ada, bea: two.bea },
     ada: new Client(two.platform, two.ada, two.workspace),
     bea: new Client(two.platform, two.bea, two.workspace),
   };
@@ -185,6 +187,37 @@ test("a member reads the owner's thread and does not reach its computer, shared 
     status: "done",
     output: `hers\n${server.home}\n`,
   });
+});
+
+test("a command a member's thread left running on a computer shared with her stops when she is removed", async () => {
+  const { bea, viaAda, server, people } = await start();
+  await viaAda.ok("update", { machine: server.id, shared: true });
+  const hers = await bea.ok("threads.create", { requestId: requestId() });
+  const there = await bea.follow(hers.id);
+  // A number of seconds nothing else here sleeps for, to find it among the processes by.
+  const command = "sleep 2743";
+  const alive = () => {
+    try {
+      execFileSync("pgrep", ["-f", command]);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  try {
+    const started = await tool(bea, there, "bash", { command, run_in_background: true });
+    expect(String(started.output)).toContain("Started in the background as b1");
+    expect(alive()).toBe(true);
+    // Do Code can no longer act for her once she is removed, so Machines stops it.
+    const member = (await people.bea.call("GET", "/shell/me")).body.me.id as string;
+    expect((await people.ada.call("DELETE", `/shell/members/${member}`)).status).toBe(200);
+    await waitUntil(() => !alive(), 30_000);
+  } finally {
+    // Not left behind by a run of this test that fails.
+    try {
+      execFileSync("pkill", ["-f", command]);
+    } catch {}
+  }
 });
 
 test("a member with no computer and none shared has a thread with no machine", async () => {

@@ -5,7 +5,9 @@
  *
  * A member the platform removed loses their computers: each is forgotten and its daemon told
  * (`REVOKED`), and what was shared with them one by one is unshared, from a cursor kept in the
- * store, so a removal made while Machines was down is still dealt with.
+ * store, so a removal made while Machines was down is still dealt with. Every job an app started
+ * for them is stopped first, on whichever computer it runs: an app can no longer act for them,
+ * so it could not stop one itself. A computer offline then keeps it until its life runs out.
  */
 import { followRemovals, serve } from "@bb-box/app-kit";
 import { NodeRuntime } from "@effect/platform-node";
@@ -38,6 +40,15 @@ const program = Effect.gen(function* () {
     after: store.meta("removals") ?? "0",
     onRemoved: async (removed, cursor) => {
       for (const { id } of removed) {
+        const jobs = store.all<{ machine: string; scope: string; id: string }>(
+          "select machine, scope, id from job where member = ?",
+          id,
+        );
+        await Promise.allSettled(
+          jobs.map((job) =>
+            links.core(job.machine).job({ op: "stop", scope: job.scope, job: job.id }),
+          ),
+        );
         for (const row of store.all<{ id: string }>("select id from machine where owner = ?", id)) {
           forget(store, links, row.id);
         }
