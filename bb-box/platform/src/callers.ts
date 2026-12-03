@@ -100,6 +100,11 @@ export interface CallerHeaders {
   readonly host: string | undefined;
   readonly forwarded: boolean;
   readonly member: string | undefined;
+  /**
+   * For the event connection and `subscribe`/`unsubscribe`: a backend follows topics as itself,
+   * so `BB-Member` there is refused by its presence, before any member is looked up.
+   */
+  readonly asItself?: boolean;
 }
 
 /**
@@ -120,6 +125,9 @@ export const callerOf = (
   const loopback = `127.0.0.1:${port}`;
   if (headers.host !== loopback || headers.forwarded) {
     return forbidden(`A backend calls only on http://${loopback}.`);
+  }
+  if (headers.asItself === true && headers.member !== undefined) {
+    return invalidInput("A backend follows topics as itself: send no BB-Member.");
   }
   return callers.fromApp(app, token, headers.member, () => appForToken(token)?.id === app.id);
 };

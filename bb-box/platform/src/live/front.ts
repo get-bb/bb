@@ -56,6 +56,14 @@ export interface FrontDoorShape {
 
 /** One published event (a JSON body, or one line of ndjson) may be at most this many bytes. */
 export const maxEventBytes = 64 * 1024;
+/**
+ * What one start of a backend may publish before the platform routes calls to it (page 3), held
+ * in one queue in the order it arrived: at most this many events, bytes, and requests waiting.
+ */
+export const maxHeldEvents = 1000;
+export const maxHeldBytes = 4 * 1024 * 1024;
+export const maxHeldRequests = 100;
+
 /** A request's body must have arrived this long after its headers (Node's own limit is off). */
 export const bodyMs = 30_000;
 /** An ndjson publish with no line (a blank one counts) for this long is ended. */
@@ -83,16 +91,19 @@ export { maxOpenTotal };
 export const maxOpenAddresses = 10_000;
 /**
  * An open route's body is limited by its manifest entry (apps.ts: 1 MB unless it says more, 64 MB
- * at most). One that may be larger than 1 MB has an idle limit (`bodyMs` with no byte) and this
- * long in all, in place of `bodyMs` for the whole of it: an upload on a slow link takes minutes.
+ * at most). One that may be larger than 1 MB has an idle limit (`bodyMs` with no byte) and
+ * `settings.largeBodyMs` in all (ten minutes), in place of `bodyMs` for the whole of it: an
+ * upload on a slow link takes minutes. The same in all also covers the backend: it must have
+ * taken the body and begun to answer by then.
  */
-export const largeBodyMs = 10 * 60 * 1000;
 
-/** A size as a person reads it: "1 MB", "25 MB", "1.5 MB", "300 KB". */
-const sizeOf = (bytes: number) =>
-  bytes >= 1024 * 1024
-    ? `${Number((bytes / (1024 * 1024)).toFixed(1))} MB`
-    : `${Math.ceil(bytes / 1024)} KB`;
+/** A limit as a person reads it, exactly: "25 MB", "1536 KB", "1000 bytes". */
+export const sizeOf = (bytes: number) =>
+  bytes % (1024 * 1024) === 0
+    ? `${bytes / (1024 * 1024)} MB`
+    : bytes % 1024 === 0
+      ? `${bytes / 1024} KB`
+      : `${bytes} ${bytes === 1 ? "byte" : "bytes"}`;
 /** Every answer on an open route carries the frame's sandbox, beside any the backend's policy. */
 export const openSandbox = sandboxPolicy;
 
@@ -199,7 +210,7 @@ const openCors = {
 };
 /** The platform's answer to a preflight on such a route; the backend never sees it. */
 const openPreflight = {
-  "access-control-allow-methods": "GET, HEAD, POST, PUT, PATCH, DELETE",
+  "access-control-allow-methods": "GET, HEAD, POST",
   "access-control-allow-headers": "Content-Type, Range",
   "access-control-max-age": "7200",
 };
@@ -506,6 +517,52 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
       const waiting = new Set<() => void>();
       const publishing = new Set<IncomingMessage>();
 
+      /** A publish request with items in, or waiting on, a start's held queue. */
+      type Holder = { position?: string; readonly settle: (routed: boolean) => void };
+      /** One start's queue of what it published before it was routed (page 3). */
+      type Held = {
+        done: boolean;
+        bytes: number;
+        readonly items: Array<{
+          readonly address: string;
+          readonly event: Record<string, unknown>;
+          readonly holder: Holder;
+        }>;
+        readonly holders: Set<Holder>;
+      };
+      /** By the start's `whenRouted`, which is one promise for each start. */
+      const heldQueues = new WeakMap<Promise<boolean>, Held>();
+      /**
+       * The start's queue. When the start is routed its items are published in the order they
+       * came, across requests; if it ends first they are dropped. Either way every holder is
+       * settled and the queue let go.
+       */
+      const heldFor = (routed: Promise<boolean>): Held => {
+        const known = heldQueues.get(routed);
+        if (known !== undefined) return known;
+        const held: Held = { done: false, bytes: 0, items: [], holders: new Set() };
+        heldQueues.set(routed, held);
+        void routed.then((yes) => {
+          held.done = true;
+          heldQueues.delete(routed);
+          const items = held.items.splice(0);
+          held.bytes = 0;
+          if (yes) {
+            for (const item of items) {
+              try {
+                item.holder.position = hub.publish(item.address, item.event);
+              } catch (error) {
+                console.error("A held event could not be published:", error);
+              }
+            }
+          }
+          const holders = [...held.holders];
+          held.holders.clear();
+          for (const holder of holders) holder.settle(yes);
+        });
+        return held;
+      };
+
       // ---- A backend's life, told to frames (page 3, "A backend's state") ----------------
 
       /** The APIs an app's frames may call: those it uses, and its own. */
@@ -546,6 +603,9 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         );
       });
       yield* Effect.addFinalizer(() => Effect.sync(unlisten));
+      // Every start's end, routed or not: its event connections end with it.
+      const unlistenEnded = backends.onEnded((appId) => endAppConnections(appId));
+      yield* Effect.addFinalizer(() => Effect.sync(unlistenEnded));
 
       /** Which of these routes a request is for, if any. */
       const route = (request: IncomingMessage) => {
@@ -631,7 +691,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         });
         // The whole body within `bodyMs`; a large one, a byte every `bodyMs` and all of it
         // within `largeBodyMs`.
-        const timer = setTimeout(cut, large ? largeBodyMs : bodyMs);
+        const timer = setTimeout(cut, large ? settings.largeBodyMs : bodyMs);
         timer.unref();
         let idle: NodeJS.Timeout | undefined;
         if (large) {
@@ -888,18 +948,52 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         /** Bytes of the item not ended yet. */
         let pending: Buffer[] = [];
         let pendingBytes = 0;
-        let position: string | undefined;
         let count = 0;
         let failed = false;
-        /** Items taken before the backend was routed, in order; undefined once it is. */
-        let held: Array<{ address: string; event: Record<string, unknown> }> | undefined = [];
+        let ended = false;
         let idle: NodeJS.Timeout | undefined;
+        const queue = heldFor(routed);
+        const answer = () => {
+          if (failed || holder.position === undefined) return;
+          send(
+            response,
+            200,
+            ndjson ? { position: holder.position, count } : { position: holder.position },
+          );
+        };
+        const holder: Holder = {
+          settle: safe((yes: boolean) => {
+            if (failed) return;
+            if (!yes) {
+              return fail(
+                backendUnavailable(
+                  `This start of ${app.name}'s backend ended before the platform routed calls to it.`,
+                ),
+              );
+            }
+            if (ended) answer();
+          }),
+        };
         const fail = (error: Refused) => {
           failed = true;
           clearTimeout(idle);
           pending = [];
+          // What it published before this stays held, as a routed start's would stay published.
+          queue.holders.delete(holder);
           refuseAndDrain(request, response, error);
         };
+        if (!queue.done) {
+          if (queue.holders.size >= maxHeldRequests) {
+            return refuseAndDrain(
+              request,
+              response,
+              backendUnavailable(
+                `${app.name}'s backend is not routed yet, and ${maxHeldRequests} of its publishes are already waiting for it.`,
+              ),
+            );
+          }
+          queue.holders.add(holder);
+        }
         const tooLarge = () => fail(invalidInput("An event is larger than 64 KB."));
         const take = (bytes: Buffer) => {
           let line: string;
@@ -913,26 +1007,22 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
           }
           const target = addressOf(item);
           if (target instanceof Refused) return fail(target);
+          if (queue.done) {
+            count++;
+            holder.position = hub.publish(target.address, target.event);
+            return;
+          }
+          if (queue.items.length >= maxHeldEvents || queue.bytes + bytes.length > maxHeldBytes) {
+            return fail(
+              backendUnavailable(
+                `${app.name}'s backend is not routed yet, and what it published meanwhile is already as much as is held for it (${maxHeldEvents} events or 4 MB).`,
+              ),
+            );
+          }
           count++;
-          if (held !== undefined) held.push(target);
-          else position = hub.publish(target.address, target.event);
+          queue.items.push({ ...target, holder });
+          queue.bytes += bytes.length;
         };
-        /** Resolves once what was held is published, or the start ended before it was routed. */
-        const flushed = routed.then(
-          safe((yes: boolean) => {
-            const items = held ?? [];
-            held = undefined;
-            if (failed) return;
-            if (!yes) {
-              return fail(
-                backendUnavailable(
-                  `This start of ${app.name}'s backend ended before the platform routed calls to it.`,
-                ),
-              );
-            }
-            for (const item of items) position = hub.publish(item.address, item.event);
-          }),
-        );
         const keepIdle = () => {
           clearTimeout(idle);
           idle = setTimeout(
@@ -985,18 +1075,23 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
             if (failed) return;
             take(Buffer.concat(pending));
             if (failed) return;
-            if (count === 0) return refuse(response, invalidInput("Nothing was published."));
-            void flushed.then(
-              safe(() => {
-                if (failed || position === undefined) return;
-                send(response, 200, ndjson ? { position, count } : { position });
-              }),
-            );
+            if (count === 0) {
+              queue.holders.delete(holder);
+              return refuse(response, invalidInput("Nothing was published."));
+            }
+            ended = true;
+            // Answered now, or once what it holds is published.
+            if (!queue.holders.has(holder)) answer();
           }),
         );
         request.on("close", () => {
           publishing.delete(request);
           clearTimeout(idle);
+        });
+        // A request gone before its answer (its connection closed) lets go of its place among
+        // those waiting; what it published stays held.
+        response.on("close", () => {
+          if (!response.writableFinished) queue.holders.delete(holder);
         });
       };
 
@@ -1015,6 +1110,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
             request.headers["x-forwarded-for"] !== undefined ||
             request.headers["forwarded"] !== undefined,
           member: one(request.headers["bb-member"]),
+          asItself: true,
         });
         if (caller instanceof Refused) return refuse(response, caller);
         const wrongWorkspace = callers.workspace(ws);
@@ -1022,12 +1118,6 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         let connection: EventConnection | undefined;
         if (caller.via === "app") {
           // A backend following topics as itself: its connections end with its start.
-          if (caller.member !== undefined) {
-            return refuse(
-              response,
-              invalidInput("A backend follows topics as itself: send no BB-Member."),
-            );
-          }
           let held = appConnections.get(caller.appId);
           if (held === undefined) appConnections.set(caller.appId, (held = new Set()));
           const mine = [...held].filter((other) => other.appToken === caller.appToken);
@@ -1428,6 +1518,31 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         return { port, path: `/bb/open${prefix}${path.slice(prefix.length)}`, maxBodyBytes };
       };
 
+      /**
+       * A preflight on a route that says `crossOrigin`: counted against the address's limits as
+       * any request is, holding its place until its answer is written. It takes no body.
+       */
+      const preflight = (request: IncomingMessage, response: ServerResponse) => {
+        const release = admitOpen(remoteOf(request));
+        if (release instanceof Refused) {
+          return refuseAndDrain(request, response, release, (to, error) =>
+            refuseOpen(to, error, { "retry-after": "1" }),
+          );
+        }
+        response.once("close", release);
+        if (hasBody(request)) {
+          return refuseAndDrain(
+            request,
+            response,
+            invalidInput("A preflight takes no body."),
+            refuseOpen,
+          );
+        }
+        request.resume();
+        response.writeHead(204, { ...openAnswerHeaders({}, 204, true), ...openPreflight });
+        response.end();
+      };
+
       const openHttp = (
         request: IncomingMessage,
         response: ServerResponse,
@@ -1435,6 +1550,15 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         proceed: () => void,
         safe: ReturnType<typeof shield>,
       ) => {
+        const crossOrigin = crossOriginRequests.has(request);
+        // A preflight on a route that says `crossOrigin` is the platform's to answer (page 3),
+        // whether or not the backend is up, so that the page can then read why a request fails.
+        if (crossOrigin && request.method === "OPTIONS") {
+          const ambiguous = ambiguousPath(request);
+          if (ambiguous !== undefined)
+            return refuseAndDrain(request, response, ambiguous, refuseOpen);
+          return preflight(request, response);
+        }
         const target = ambiguousPath(request) ?? openTarget(rest);
         if (target instanceof Refused) return refuseAndDrain(request, response, target, refuseOpen);
         if (Number(request.headers["content-length"] ?? "0") > target.maxBodyBytes) {
@@ -1452,16 +1576,6 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
           return refuseAndDrain(request, response, release, (to, error) =>
             refuseOpen(to, error, { "retry-after": "1" }),
           );
-        }
-        const crossOrigin = crossOriginRequests.has(request);
-        if (crossOrigin && request.method === "OPTIONS") {
-          // A preflight is the platform's to answer (page 3): it counted against the address's
-          // limits above, as any request does, and holds its place only while answered.
-          request.resume();
-          response.writeHead(204, { ...openAnswerHeaders({}, 204, true), ...openPreflight });
-          response.end();
-          release();
-          return;
         }
         let upstream: ReturnType<typeof httpRequest> | undefined;
         const held = {
@@ -1503,9 +1617,33 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
         });
         upstream.once("finish", uploaded);
         upstream.once("close", uploaded);
+        // On a route that takes more than 1 MB, the backend too has `largeBodyMs` from the start
+        // of the request to take the body and begin its answer (a body still arriving then is
+        // cut by `deadline`). Past it, the place is given back with the platform's refusal.
+        const answerBy =
+          target.maxBodyBytes > defaultOpenBodyBytes
+            ? setTimeout(
+                safe(() => {
+                  if (response.headersSent) return;
+                  // The connection to the backend goes once the refusal is out.
+                  response.once("close", () => upstream?.destroy());
+                  refuseOpen(
+                    response,
+                    backendUnavailable(
+                      "The app's backend did not take the body and answer in time.",
+                    ),
+                    { connection: "close" },
+                  );
+                }),
+                settings.largeBodyMs,
+              )
+            : undefined;
+        answerBy?.unref();
+        response.once("close", () => clearTimeout(answerBy));
         upstream.on(
           "response",
           safe((answer: IncomingMessage) => {
+            clearTimeout(answerBy);
             answer.on("error", held.destroy);
             const status = answer.statusCode ?? 502;
             response.writeHead(status, openAnswerHeaders(answer.headers, status, crossOrigin));

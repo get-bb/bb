@@ -116,7 +116,7 @@ test("a backend has a secret of its app's own, kept apart from its data, which n
     () => "started",
     (error: Error) => error.message,
   );
-  expect(refused).toContain(`${file} is not a key the platform made.`);
+  expect(refused).toContain(`${file} is malformed: it is not a key of 32 bytes in base64url.`);
 });
 
 test("an app's own variables are BB_<APP>_..., never the platform's BB_BOX_...", () => {

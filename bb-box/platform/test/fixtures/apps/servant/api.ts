@@ -22,17 +22,20 @@ export const servantApi = defineApi({
   },
   operations: {
     whoami: query({ permission: "use", input: s.object({}), output: seen }),
+    // Held `ms`; answers how many calls to it were held at once, at most, while it was.
     wait: mutation({
       permission: "use",
       input: s.object({ ms: s.integer() }),
-      output: s.object({}),
+      output: s.object({ peak: s.integer() }),
     }),
+    // Publishes on `jobs/<key>`, answering the event's position.
     poke: mutation({
       permission: "use",
       input: s.object({ key: s.string() }),
-      output: s.object({}),
+      output: s.object({ position: s.string() }),
     }),
     exit: mutation({ permission: "use", input: s.object({}), output: s.object({}) }),
+    say: mutation({ permission: "use", input: s.object({}), output: s.object({}) }),
     people: query({ permission: "people", input: s.object({}), output: seen }),
     admin: mutation({ permission: "admin", input: s.object({}), output: seen }),
     secret: query({
@@ -50,6 +53,17 @@ export const servantApi = defineApi({
       keys: "ask",
       events: { poked: s.object({ n: s.integer() }) },
     }),
-    news: topic({ permission: "people", keyed: false, events: { said: s.object({}) } }),
+    // Keyed by a member's id: that member's only, and no backend's.
+    mine: topic({
+      permission: "use",
+      keyed: true,
+      keys: "own",
+      events: { noted: s.object({}) },
+    }),
+    news: topic({
+      permission: "people",
+      keyed: false,
+      events: { said: s.object({ n: s.integer() }) },
+    }),
   },
 });

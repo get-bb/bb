@@ -207,6 +207,10 @@ test("an open route the manifest gives a larger body takes it, up to what it say
     request.end();
   });
   expect(chunked).toBe("cut");
+  // The backend had at most the limit of it.
+  const last = await (await fetch(`${uploads}/last`)).json();
+  expect(last.bytes).toBeGreaterThan(0);
+  expect(last.bytes).toBeLessThanOrEqual(25 * 1024 * 1024);
   // Another route of the same app keeps the 1 MB.
   expect(
     (await fetch(links["echo"]!, { method: "POST", body: Buffer.alloc(1024 * 1024 + 1) })).status,
@@ -331,7 +335,7 @@ test("a route that says crossOrigin is read from any origin, never with credenti
   expect(await preflight.text()).toBe("");
   expect(Object.fromEntries(preflight.headers)).toMatchObject({
     "access-control-allow-origin": "*",
-    "access-control-allow-methods": "GET, HEAD, POST, PUT, PATCH, DELETE",
+    "access-control-allow-methods": "GET, HEAD, POST",
     "access-control-allow-headers": "Content-Type, Range",
     "access-control-max-age": "7200",
   });
@@ -359,6 +363,80 @@ test("a route that says crossOrigin is read from any origin, never with credenti
   });
   expect(refused.status).toBe(400);
   expect(refused.headers.get("access-control-allow-origin")).toBeNull();
+});
+
+test("an undeclared route's OPTIONS reaches its backend, and none of the backend's Access-Control-* passes", async () => {
+  const answer = await fetch(`${links["openUrl"]}/computers/cors`, {
+    method: "OPTIONS",
+    headers: { origin: "null", "access-control-request-method": "PUT" },
+  });
+  expect(answer.status).toBe(200);
+  expect(await answer.text()).toBe("backend OPTIONS");
+  expect(headerList(answer).filter((name) => name.startsWith("access-control-"))).toEqual([]);
+});
+
+test("HEAD and a 304 on a declared route carry its CORS headers, and only the platform's", async () => {
+  const file = `${links["openUrl"]}/uploads/file`;
+  const head = await fetch(file, { method: "HEAD", headers: { origin: "null" } });
+  expect(head.status).toBe(200);
+  expect(await head.text()).toBe("");
+  expect(head.headers.get("access-control-allow-origin")).toBe("*");
+  const unchanged = await fetch(file, { headers: { origin: "null", "if-none-match": '"f1"' } });
+  expect(unchanged.status).toBe(304);
+  expect(unchanged.headers.get("access-control-allow-origin")).toBe("*");
+  expect(unchanged.headers.get("access-control-allow-credentials")).toBeNull();
+});
+
+test("a declared route's preflight is the platform's with its backend down, and takes no body", async () => {
+  const down = await startPlatform({
+    apps: appsDir(fixture("apps", "door")),
+    env: { DOOR_DOWN: "1" },
+  });
+  try {
+    const url = `${down.url}/open/door/uploads`;
+    const preflight = await fetch(url, {
+      method: "OPTIONS",
+      headers: { origin: "null", "access-control-request-method": "POST" },
+    });
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get("access-control-allow-origin")).toBe("*");
+    // So the page can then read why the request itself fails.
+    const post = await fetch(url, { method: "POST", headers: { origin: "null" }, body: "x" });
+    expect(post.status).toBe(502);
+    expect(post.headers.get("access-control-allow-origin")).toBe("*");
+    expect((await post.json()).error.name).toBe("BackendUnavailable");
+    const withBody = await fetch(url, { method: "OPTIONS", body: "x" });
+    expect(withBody.status).toBe(400);
+    expect((await withBody.json()).error.name).toBe("InvalidInput");
+    expect(withBody.headers.get("access-control-allow-origin")).toBe("*");
+  } finally {
+    await down.stop();
+  }
+});
+
+test("a declared body's route gives its place back when the backend takes the body and never answers", async () => {
+  const stuck = await startPlatform({
+    apps: appsDir(fixture("apps", "door")),
+    env: { BB_BOX_OPEN_PER_ADDRESS: "1", BB_BOX_LARGE_BODY_SECONDS: "3" },
+  });
+  try {
+    await stuck.waitFor(/\[door\] ready on/);
+    const started = Date.now();
+    const answer = await fetch(`${stuck.url}/open/door/uploads/stuck`, {
+      method: "POST",
+      body: Buffer.alloc(1024),
+    });
+    expect(answer.status).toBe(502);
+    expect((await answer.json()).error).toMatchObject({
+      name: "BackendUnavailable",
+      message: "The app's backend did not take the body and answer in time.",
+    });
+    expect(Date.now() - started).toBeGreaterThanOrEqual(2900);
+    // Its one place is free again.
+    expect((await fetch(`${stuck.url}/open/door/uploads/last`)).status).toBe(200);
+  } finally {
+    await stuck.stop();
+  }
 });
 
 test("a remote address has a burst of requests, then waits; another address does not", async () => {

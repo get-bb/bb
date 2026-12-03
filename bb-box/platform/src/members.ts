@@ -183,22 +183,26 @@ export class Members extends Context.Service<Members, MembersShape>()("bb-box/Me
       };
 
       const listeners = new Set<() => void>();
-      /** What names this database in a cursor: `<database>.<seq>`. */
+      /**
+       * What names this database in a cursor: `<database>.<seq>` for removals (the form backends
+       * already keep), `<database>.j<seq>` for joins, so that neither is read as the other's.
+       */
       const database = db.get<{ value: string }>(
         "select value from platform_meta where name = 'database'",
       )!.value;
       // Sequence numbers are SQLite's 64-bit integers, read as text and compared as BigInt:
       // past 2^53 a double would round them.
       /** The records of one table (`member_removed`, `member_joined`) after a cursor. */
-      const since = (table: string, at: string, after: string) => {
-        const cursor = /^(?:(\d{1,19})|([0-9a-f]{16})\.(\d{1,19}))$/.exec(after);
+      const since = (table: string, at: string, tag: "" | "j", after: string) => {
+        const cursor = /^(?:(\d{1,19})|([0-9a-f]{16})\.(j?)(\d{1,19}))$/.exec(after);
         if (cursor === null) return undefined;
         const last = BigInt(
           db.get<{ seq: string | null }>(`select cast(max(seq) as text) as seq from ${table}`)
             ?.seq ?? "0",
         );
-        // Only a cursor this database gave goes on from where it was.
-        const given = cursor[2] === database ? BigInt(cursor[3]!) : 0n;
+        // Only a cursor this database gave, for this record, goes on from where it was; the
+        // other record's is a cursor from elsewhere.
+        const given = cursor[2] === database && cursor[3] === tag ? BigInt(cursor[4]!) : 0n;
         const from = given > last ? 0n : given;
         const rows = db.all<{ number: string; member_id: string; at: number }>(
           `select cast(seq as text) as number, member_id, ${at} as at from ${table} where seq > ? order by seq limit ?`,
@@ -207,15 +211,15 @@ export class Members extends Context.Service<Members, MembersShape>()("bb-box/Me
         );
         return {
           members: rows.map((row) => ({ id: row.member_id, at: row.at })),
-          cursor: `${database}.${rows.at(-1)?.number ?? from}`,
+          cursor: `${database}.${tag}${rows.at(-1)?.number ?? from}`,
         };
       };
       const removedSince = (after: string) => {
-        const page = since("member_removed", "removed_at", after);
+        const page = since("member_removed", "removed_at", "", after);
         return page && { removed: page.members, cursor: page.cursor };
       };
       const joinedSince = (after: string) => {
-        const page = since("member_joined", "joined_at", after);
+        const page = since("member_joined", "joined_at", "j", after);
         return page && { joined: page.members, cursor: page.cursor };
       };
       const joinedListeners = new Set<() => void>();

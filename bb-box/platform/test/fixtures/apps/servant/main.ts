@@ -1,7 +1,7 @@
 /**
  * The servant fixture's backend: says who called (`whoami`, `people`, `admin`), holds a call as
- * long as asked (`wait`), publishes on `jobs/<key>` (`poke`), and ends itself (`exit`), so the
- * platform starts it again.
+ * long as asked, counting how many are held at once (`wait`), publishes on `jobs/<key>` (`poke`) and on `news` (`say`), and ends
+ * itself (`exit`), so the platform starts it again.
  */
 import { type AppCaller, type Caller, publish, serve } from "@bb-box/app-kit";
 import { servantApi } from "./api.ts";
@@ -11,17 +11,29 @@ const seen = (caller: Caller | AppCaller) =>
     ? { app: caller.app, via: caller.via }
     : { id: caller.id, name: caller.name, role: caller.role, app: caller.app, via: caller.via };
 let pokes = 0;
+let says = 0;
+/** Calls to `wait` held now, and the most held at once. */
+let holding = 0;
+let peak = 0;
 
 serve(
   servantApi,
   {
     whoami: (_, caller) => seen(caller),
     wait: async ({ ms }) => {
-      await new Promise((resolve) => setTimeout(resolve, ms));
-      return {};
+      peak = Math.max(peak, ++holding);
+      try {
+        await new Promise((resolve) => setTimeout(resolve, ms));
+        return { peak };
+      } finally {
+        holding--;
+      }
     },
-    poke: async ({ key }) => {
-      await publish(servantApi, "jobs", key, { type: "poked", n: ++pokes });
+    poke: async ({ key }) => ({
+      position: await publish(servantApi, "jobs", key, { type: "poked", n: ++pokes }),
+    }),
+    say: async () => {
+      await publish(servantApi, "news", undefined, { type: "said", n: ++says });
       return {};
     },
     exit: () => {

@@ -25,7 +25,8 @@ cannot check it (protocol page 3, "A route a page may read").
 
 A test for any feature: would Notes still work, unchanged, if this were removed? If yes, it is
 not platform. By that test threads, kinds, the inbox of agents' questions, the runner hub, and
-model and git logins are all Agents, which is an app that happens to be built in.
+model and git logins are all an app's: Agents' in the example below, Do Code's in bb box, which
+ships Do Code as an app like any other.
 
 ## An example workspace with six apps
 
@@ -38,7 +39,7 @@ flowchart TB
   SHELL["Shell (platform)<br/>rail: Agents, Do Computer, Notes, Linear board, Dashboard"]
 
   subgraph APPSPACE["App space: what is installed in this workspace"]
-    AG["<b>Agents</b>, built in<br/>Frontend: thread list, thread view<br/>Backend: kinds, threads, standing agents,<br/>inbox, runner hub, model and git logins"]
+    AG["<b>Agents</b><br/>Frontend: thread list, thread view<br/>Backend: kinds, threads, standing agents,<br/>inbox, runner hub, model and git logins"]
     DC["<b>Do Computer</b><br/>Frontend: one main chat<br/>Backend: assistant kinds, memory, schedules"]
     NO["<b>Notes</b><br/>Frontend: editor<br/>Backend: notes and their history"]
     LI["<b>Linear board</b><br/>Frontend: the board<br/>Backend: issues kept in step with Linear"]

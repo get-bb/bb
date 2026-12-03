@@ -273,24 +273,28 @@ function SignedOut({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
 
 function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   const [apps, setApps] = useState<AppInfo[]>([]);
-  const [location_, setLocation] = useState(() => {
-    // The workspace's first page, and Members' old address, is Settings.
-    if (location.pathname === "/") {
-      // Its query and fragment as written, a bare `?` or `#` included, as `here()` reads them.
-      history.replaceState(
-        null,
-        "",
-        settingsPath + location.href.slice(location.origin.length + location.pathname.length),
-      );
-    }
-    return here();
-  });
+  const [location_, setLocation] = useState(here);
+  /** Whether the shell is at `/`, the workspace's first page, which opens once the apps are known. */
+  const [atFirst, setAtFirst] = useState(() => location.pathname === "/");
   const phone = usePhone();
 
   useEffect(() => {
+    // The workspace's first page is its first app with a frontend, or Settings when there is
+    // none; its query and fragment as written, a bare `?` or `#` included, as `here()` reads them.
+    const opened = (apps: AppInfo[]) => {
+      setApps(apps);
+      if (location.pathname !== "/") return setAtFirst(false);
+      const first = apps[0];
+      const path =
+        (first === undefined ? settingsPath : `/a/${first.id}/`) +
+        location.href.slice(location.origin.length + location.pathname.length);
+      history.replaceState(null, "", path);
+      setLocation(path);
+      setAtFirst(false);
+    };
     api.apps().then(
-      ({ apps }) => setApps(apps),
-      () => setApps([]),
+      ({ apps }) => opened(apps),
+      () => opened([]),
     );
     const onPop = () => setLocation(here());
     window.addEventListener("popstate", onPop);
@@ -320,7 +324,7 @@ function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
     <div className="shell" data-phone={phone ? "" : undefined}>
       {!phone && <Rail {...rail} />}
       <main className="sheet" data-app={app === undefined ? undefined : ""}>
-        {shown === undefined ? (
+        {atFirst ? null : shown === undefined ? (
           <SettingsPage me={me} onSignedOut={onSignedOut} />
         ) : app === undefined ? (
           apps.length > 0 && (

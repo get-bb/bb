@@ -88,8 +88,9 @@ export const ApiRoutes = HttpRouter.use((router) =>
     const settings = yield* Settings;
     const members = yield* Members;
 
-    const callerFor = (request: HttpServerRequest.HttpServerRequest) =>
+    const callerFor = (request: HttpServerRequest.HttpServerRequest, asItself = false) =>
       callerOf(callers, backends.appForToken, settings.port, {
+        asItself,
         authorization: header(request, "authorization"),
         host: header(request, "host"),
         forwarded:
@@ -278,11 +279,9 @@ export const ApiRoutes = HttpRouter.use((router) =>
       action: "subscribe" | "unsubscribe",
     ) =>
       Effect.gen(function* () {
-        const caller = yield* check(callerFor(request));
+        // A backend follows topics as itself: `BB-Member` is refused by its presence.
+        const caller = yield* check(callerFor(request, true));
         yield* check(callers.workspace(workspace));
-        if (caller.via === "app" && caller.member !== undefined) {
-          return yield* invalidInput("A backend follows topics as itself: send no BB-Member.");
-        }
         const body = yield* readJson(request);
         const input = isObject(body) ? body : {};
         if (!callers.stillAllowed(caller)) return yield* ended(caller);
