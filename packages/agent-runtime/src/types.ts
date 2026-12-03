@@ -321,11 +321,13 @@ interface StopBackgroundTaskArgs {
 interface StartMcpSignInArgs {
   threadId: string;
   server: string;
+  scope: string | null;
 }
 
 interface CompleteMcpSignInArgs {
   threadId: string;
   server: string;
+  scope: string | null;
   callbackUrl: string | null;
 }
 

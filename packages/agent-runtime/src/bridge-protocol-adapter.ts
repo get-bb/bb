@@ -478,6 +478,7 @@ export function createBridgeProtocolAdapter(
               threadId: command.threadId,
               providerThreadId: command.providerThreadId,
               server: command.server,
+              scope: command.scope,
             },
           });
         case "thread/mcpSignIn/complete":
@@ -488,6 +489,7 @@ export function createBridgeProtocolAdapter(
               threadId: command.threadId,
               providerThreadId: command.providerThreadId,
               server: command.server,
+              scope: command.scope,
               ...(command.callbackUrl === null
                 ? {}
                 : { callbackUrl: command.callbackUrl }),

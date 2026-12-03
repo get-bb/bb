@@ -218,6 +218,9 @@ function scriptPathFromArgs(args) {
 const scriptPath = scriptPathFromArgs(process.argv.slice(2));
 const script = scriptPath ? JSON.parse(readFileSync(scriptPath, "utf8")) : null;
 const scriptedTurns = script?.turns ?? null;
+for (const registration of script?.mcpConnected ?? []) {
+  mcpRuntimeStatusByServer.set(registration, "connected");
+}
 const requestLogPath = script?.requestLogPath ?? null;
 const responseLogPath = script?.responseLogPath ?? null;
 const modelListFailOnceMarkerPath = script?.modelListFailOnceMarkerPath ?? null;
@@ -949,23 +952,46 @@ async function handleRequest(message) {
         respond(id, script?.goalClearResult ?? { cleared: true });
       }
       return;
-    case "mcpServerStatus/list":
+    case "mcpServerStatus/list": {
+      const legacy = script?.mcpLegacyProtocol === true;
+      const registrations = script?.mcpRegistrations ?? [
+        { name: params.serverName, environmentId: null },
+      ];
+      const matching = registrations.filter(
+        (registration) =>
+          registration.name === params.serverName &&
+          (params.environmentId === undefined ||
+            registration.environmentId === params.environmentId),
+      );
+      const connected = (registration) =>
+        mcpRuntimeStatusByServer.get(
+          `${registration.environmentId ?? ""}:${registration.name}`,
+        ) === "connected";
       respond(id, {
-        data: [
-          {
-            name: params.serverName,
-            runtimeStatus:
-              mcpRuntimeStatusByServer.get(params.serverName) ??
-              "authenticationRequired",
-          },
-        ],
+        data: matching.map((registration) =>
+          legacy
+            ? {
+                name: registration.name,
+                authStatus: connected(registration) ? "oAuth" : "notLoggedIn",
+              }
+            : {
+                name: registration.name,
+                environmentId: registration.environmentId,
+                runtimeStatus: connected(registration)
+                  ? "connected"
+                  : "authenticationRequired",
+              },
+        ),
         nextCursor: null,
       });
       return;
+    }
     case "mcpServer/oauth/login": {
+      const legacy = script?.mcpLegacyProtocol === true;
       mcpLoginCounter += 1;
       const loginId = `login-${mcpLoginCounter}`;
       const state = `fake-state-${mcpLoginCounter}`;
+      const registrationKey = `${params.environmentId ?? ""}:${params.name}`;
       const listener = createServer((request, response) => {
         const url = new URL(request.url ?? "/", "http://127.0.0.1");
         if (
@@ -979,12 +1005,11 @@ async function handleRequest(message) {
         response.writeHead(200).end("done");
         listener.close();
         if (success) {
-          mcpRuntimeStatusByServer.set(params.name, "connected");
+          mcpRuntimeStatusByServer.set(registrationKey, "connected");
         }
         notify("mcpServer/oauthLogin/completed", {
           name: params.name,
-          threadId: params.threadId ?? null,
-          loginId,
+          ...(legacy ? {} : { threadId: params.threadId ?? null, loginId }),
           success,
           ...(success ? {} : { error: "access_denied" }),
         });
@@ -994,7 +1019,7 @@ async function handleRequest(message) {
         const redirectUri = `http://127.0.0.1:${port}/callback`;
         respond(id, {
           authorizationUrl: `https://auth.example/authorize?client_id=fake&redirect_uri=${encodeURIComponent(redirectUri)}&state=${state}`,
-          loginId,
+          ...(legacy ? {} : { loginId }),
         });
       });
       return;

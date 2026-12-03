@@ -663,20 +663,26 @@ content.
    "stopped"`); the request does not settle it. Omit the flag when the
    provider has no per-task stop, and core hides the Stop control.
 7. A bridge that advertises `mcpSignIn` runs MCP OAuth sign-in for a server
-   it reported with `provider.warning` `mcpSignIn: {server}`.
-   `thread/mcpSignIn/start {threadId, providerThreadId, server}` starts the
+   it reported with `provider.warning` `mcpSignIn: {server, scope?}`. Set
+   `scope` only when the provider registers the same server name in more than
+   one scope (Codex's `environmentId`); omit it for the default registration.
+   `thread/mcpSignIn/start {threadId, providerThreadId, server, scope}` starts the
    provider's own flow and answers `{authorizationUrl}`, or
    `{authorizationUrl: null}` when the server is already signed in. The
    provider keeps its tokens; the redirect goes to the provider's loopback
    listener on the bridge's machine.
-   `thread/mcpSignIn/complete {threadId, providerThreadId, server,
-   callbackUrl?}` answers `{signedIn}`. With `callbackUrl` (the address a
+   `thread/mcpSignIn/complete {threadId, providerThreadId, server, scope,
+   callbackUrl?}` answers `{signedIn}`. `scope` is the notice's scope or null; a
+   bridge that can't target a non-null scope refuses. With `callbackUrl` (the address a
    browser on another device ended on), the bridge validates it against the
    started sign-in's redirect URI and state, loopback only, and delivers it.
    Without it, the bridge only reports whether a sign-in finished, as when the
    browser ran on the bridge's machine. Refusals are JSON-RPC errors whose
    message the user sees; `-32602` means the address does not belong to this
-   sign-in. Never log or persist `callbackUrl`.
+   sign-in. A bridge that can't learn the provider's outcome bounds the wait and
+   answers a status check with an error once it gives up. Never log or persist
+   `callbackUrl`; the bridge recorder replaces every `code` and `state` query
+   value with `[redacted]`.
 
 ## Ordering guarantees
 

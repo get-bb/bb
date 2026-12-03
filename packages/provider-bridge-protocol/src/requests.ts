@@ -125,6 +125,8 @@ export const threadBackgroundTaskStopParamsSchema = z
 
 export const mcpServerNameSchema = z.string().trim().min(1).max(256);
 
+export const mcpServerScopeSchema = mcpServerNameSchema.nullable();
+
 export const MCP_SIGN_IN_CALLBACK_URL_MAX_LENGTH = 16_384;
 
 export const threadMcpSignInStartParamsSchema = z
@@ -132,6 +134,7 @@ export const threadMcpSignInStartParamsSchema = z
     threadId: z.string().min(1),
     providerThreadId: z.string().min(1),
     server: mcpServerNameSchema,
+    scope: mcpServerScopeSchema.default(null),
   })
   .passthrough();
 
@@ -146,6 +149,7 @@ export const threadMcpSignInCompleteParamsSchema = z
     threadId: z.string().min(1),
     providerThreadId: z.string().min(1),
     server: mcpServerNameSchema,
+    scope: mcpServerScopeSchema.default(null),
     callbackUrl: z
       .string()
       .trim()

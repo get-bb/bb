@@ -286,7 +286,12 @@ function buildGenericOperationSystemRow({
     operationKind,
     ...(operationKind === "reasoning" ? { reasoningId: message.id } : {}),
     ...(message.mcpSignIn !== undefined
-      ? { mcpSignIn: { server: message.mcpSignIn.server } }
+      ? {
+          mcpSignIn: {
+            server: message.mcpSignIn.server,
+            scope: message.mcpSignIn.scope,
+          },
+        }
       : {}),
     title: message.title,
     detail: buildTimelineOperationDetail(message),

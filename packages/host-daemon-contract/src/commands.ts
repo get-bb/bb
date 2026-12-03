@@ -48,6 +48,7 @@ import {
   commandListResultSchema as providerCommandListResultSchema,
   MCP_SIGN_IN_CALLBACK_URL_MAX_LENGTH,
   mcpServerNameSchema,
+  mcpServerScopeSchema,
   providerHealthResultSchema,
   providerInstallationStatusSchema,
   providerUsageResultSchema,
@@ -425,6 +426,7 @@ const threadMcpSignInStartCommandSchema = hostDaemonThreadTargetSchema
   .extend({
     type: z.literal("thread.mcp_sign_in.start"),
     server: mcpServerNameSchema,
+    scope: mcpServerScopeSchema,
     options: runtimeThreadExecutionOptionsSchema,
     bridgeLaunch: hostDaemonBridgeLaunchSchema,
     resumeContext: turnResumeContextSchema,
@@ -435,6 +437,7 @@ const threadMcpSignInCompleteCommandSchema = hostDaemonThreadTargetSchema
   .extend({
     type: z.literal("thread.mcp_sign_in.complete"),
     server: mcpServerNameSchema,
+    scope: mcpServerScopeSchema,
     callbackUrl: z
       .string()
       .trim()

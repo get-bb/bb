@@ -100,6 +100,7 @@ describe("public thread MCP sign-in", () => {
             environmentId: fixture.environmentId,
             threadId: fixture.threadId,
             server: "exa",
+            scope: null,
             resumeContext: { providerThreadId: "provider-thread-1" },
           });
           return {
@@ -139,6 +140,7 @@ describe("public thread MCP sign-in", () => {
             environmentId: fixture.environmentId,
             threadId: fixture.threadId,
             server: "exa",
+            scope: null,
             callbackUrl: CALLBACK_URL,
           });
           return { ok: true, result: { signedIn: true } };
@@ -168,6 +170,7 @@ describe("public thread MCP sign-in", () => {
             environmentId: fixture.environmentId,
             threadId: fixture.threadId,
             server: "exa",
+            scope: null,
           });
           return { ok: true, result: { signedIn: false } };
         },

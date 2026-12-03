@@ -17,10 +17,10 @@ let workspaceDir: string;
 let providerThreadId: string;
 let nextRequestId = 100;
 
-beforeEach(async () => {
+async function startSession(script: Record<string, unknown>): Promise<void> {
   workspaceDir = mkdtempSync(join(tmpdir(), "bb-codex-mcp-sign-in-"));
   const scriptPath = join(workspaceDir, "script.json");
-  writeFileSync(scriptPath, JSON.stringify({}));
+  writeFileSync(scriptPath, JSON.stringify(script));
   stubFakeCodexAppServer(scriptPath);
   harness = createBridgeJsonRpcTestHarness(handleLine);
   harness.sendRequest(1, "thread/start", {
@@ -32,7 +32,7 @@ beforeEach(async () => {
   providerThreadId = z
     .object({ providerThreadId: z.string() })
     .parse((await harness.waitForResponse(1)).result).providerThreadId;
-});
+}
 
 afterEach(async () => {
   const cleanupId = 995_002;
@@ -62,19 +62,24 @@ async function send(
   return harness.waitForResponse(id);
 }
 
-async function startSignIn(): Promise<{ redirectUri: string; state: string }> {
-  const started = await send("thread/mcpSignIn/start", {});
+async function startSignIn(
+  params: Record<string, unknown> = {},
+): Promise<{ authorizationUrl: string; redirectUri: string; state: string }> {
+  const started = await send("thread/mcpSignIn/start", params);
   const { authorizationUrl } = z
     .object({ authorizationUrl: z.string() })
     .parse(started.result);
   const url = new URL(authorizationUrl);
   return {
+    authorizationUrl,
     redirectUri: url.searchParams.get("redirect_uri") ?? "",
     state: url.searchParams.get("state") ?? "",
   };
 }
 
 describe("Codex bridge MCP sign-in", () => {
+  beforeEach(() => startSession({}));
+
   it("delivers a pasted address to Codex's listener and reports the result", async () => {
     const { redirectUri, state } = await startSignIn();
 
@@ -126,6 +131,104 @@ describe("Codex bridge MCP sign-in", () => {
 
     expect(denied.error?.message).toBe(
       "exa didn't accept the sign-in: access_denied",
+    );
+  });
+});
+
+describe("Codex bridge MCP sign-in on app-servers without login ids (0.136 to 0.160)", () => {
+  beforeEach(() => startSession({ mcpLegacyProtocol: true }));
+
+  it("reads sign-in state from authStatus when runtimeStatus is absent", async () => {
+    const { redirectUri, state } = await startSignIn();
+
+    const finished = await send("thread/mcpSignIn/complete", {
+      callbackUrl: `${redirectUri}?code=ok&state=${state}`,
+    });
+
+    expect(finished.result).toEqual({ signedIn: true });
+    expect((await send("thread/mcpSignIn/start", {})).result).toEqual({
+      authorizationUrl: null,
+    });
+  });
+
+  it("reuses the unfinished attempt, so an earlier tab's denial can't settle a newer one", async () => {
+    const first = await startSignIn();
+    const second = await startSignIn();
+    expect(second.authorizationUrl).toBe(first.authorizationUrl);
+
+    await fetch(`${first.redirectUri}?code=reject&state=${first.state}`);
+
+    await vi.waitFor(async () => {
+      expect((await send("thread/mcpSignIn/complete", {})).error?.message).toBe(
+        "exa didn't accept the sign-in: access_denied",
+      );
+    });
+    const retry = await startSignIn();
+    expect(retry.authorizationUrl).not.toBe(first.authorizationUrl);
+    expect(
+      (
+        await send("thread/mcpSignIn/complete", {
+          callbackUrl: `${retry.redirectUri}?code=ok&state=${retry.state}`,
+        })
+      ).result,
+    ).toEqual({ signedIn: true });
+  });
+});
+
+describe("Codex bridge MCP sign-in with environment-scoped registrations", () => {
+  it("signs in to the registration the notice named, not the default one", async () => {
+    await startSession({
+      mcpRegistrations: [
+        { name: "exa", environmentId: null },
+        { name: "exa", environmentId: "env-a" },
+      ],
+      mcpConnected: [":exa"],
+    });
+
+    const { redirectUri, state } = await startSignIn({ scope: "env-a" });
+    const finished = await send("thread/mcpSignIn/complete", {
+      scope: "env-a",
+      callbackUrl: `${redirectUri}?code=ok&state=${state}`,
+    });
+
+    expect(finished.result).toEqual({ signedIn: true });
+    expect(
+      (await send("thread/mcpSignIn/start", { scope: "env-a" })).result,
+    ).toEqual({ authorizationUrl: null });
+  });
+
+  it("signs in to the default registration when the notice names no scope", async () => {
+    await startSession({
+      mcpRegistrations: [
+        { name: "exa", environmentId: null },
+        { name: "exa", environmentId: "env-a" },
+      ],
+      mcpConnected: ["env-a:exa"],
+    });
+
+    const { redirectUri, state } = await startSignIn();
+    const finished = await send("thread/mcpSignIn/complete", {
+      callbackUrl: `${redirectUri}?code=ok&state=${state}`,
+    });
+
+    expect(finished.result).toEqual({ signedIn: true });
+    expect((await send("thread/mcpSignIn/start", {})).result).toEqual({
+      authorizationUrl: null,
+    });
+  });
+
+  it("refuses when Codex lists the name more than once and can't pick one", async () => {
+    await startSession({
+      mcpRegistrations: [
+        { name: "exa", environmentId: null },
+        { name: "exa", environmentId: null },
+      ],
+    });
+
+    const refused = await send("thread/mcpSignIn/start", {});
+
+    expect(refused.error?.message).toBe(
+      'Codex has more than one MCP server named "exa", and bb can\'t tell which one needs sign-in. Run codex mcp login exa on the machine running this thread, then send a message.',
     );
   });
 });

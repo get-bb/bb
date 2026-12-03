@@ -13,6 +13,7 @@ With `callbackUrl` (the address the browser ended on after approving), finish th
 ```ts
 {
   callbackUrl?: string;
+  scope?: string | null;
   server: string;
   threadId: string;
 }
@@ -28,6 +29,7 @@ Start the provider's sign-in. Returns the page to open in a browser, or `authori
 
 ```ts
 {
+  scope?: string | null;
   server: string;
   threadId: string;
 }

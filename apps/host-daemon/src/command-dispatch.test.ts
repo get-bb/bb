@@ -876,6 +876,7 @@ describe("dispatchCommand", () => {
         environmentId: "env-1",
         threadId: "thread-1",
         server: "exa",
+        scope: null,
         options: {
           model: "claude-opus",
           serviceTier: "default",
@@ -947,6 +948,7 @@ describe("dispatchCommand", () => {
       expect(runtime.startMcpSignIn).toHaveBeenCalledWith({
         threadId: "thread-1",
         server: "exa",
+        scope: null,
       });
     });
 
@@ -971,6 +973,7 @@ describe("dispatchCommand", () => {
             environmentId: "env-1",
             threadId: "thread-1",
             server: "exa",
+            scope: null,
             callbackUrl: "http://localhost:1/callback?code=a&state=b",
           },
           signInDispatchOptions(manager),
@@ -995,6 +998,45 @@ describe("dispatchCommand", () => {
       ).rejects.toMatchObject({ code: "mcp_sign_in_unsupported" });
     });
 
+    it("finishes only in the environment the command names", async () => {
+      const runtime = createRuntime();
+      const manager = managerFor(runtime);
+      await dispatchCommand(
+        signInStartCommand(),
+        signInDispatchOptions(manager),
+      );
+      vi.mocked(runtime.completeMcpSignIn).mockResolvedValue({
+        signedIn: true,
+      });
+
+      await expect(
+        dispatchCommand(
+          {
+            type: "thread.mcp_sign_in.complete",
+            environmentId: "env-2",
+            threadId: "thread-1",
+            server: "exa",
+            scope: null,
+          },
+          signInDispatchOptions(manager),
+        ),
+      ).rejects.toMatchObject({ code: "mcp_sign_in_session_ended" });
+      expect(runtime.completeMcpSignIn).not.toHaveBeenCalled();
+
+      await expect(
+        dispatchCommand(
+          {
+            type: "thread.mcp_sign_in.complete",
+            environmentId: "env-1",
+            threadId: "thread-1",
+            server: "exa",
+            scope: null,
+          },
+          signInDispatchOptions(manager),
+        ),
+      ).resolves.toEqual({ signedIn: true });
+    });
+
     it("refuses to finish a sign-in whose session is gone instead of resuming", async () => {
       const runtime = createRuntime();
 
@@ -1005,6 +1047,7 @@ describe("dispatchCommand", () => {
             environmentId: "env-1",
             threadId: "thread-1",
             server: "exa",
+            scope: null,
           },
           signInDispatchOptions(managerFor(runtime)),
         ),

@@ -365,6 +365,7 @@
 ```ts
 {
   callbackUrl?: string;
+  scope?: string | null;
   server: string;
   threadId: string;
 }
@@ -374,6 +375,7 @@
 
 ```ts
 {
+  scope?: string | null;
   server: string;
   threadId: string;
 }
