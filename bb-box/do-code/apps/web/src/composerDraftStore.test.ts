@@ -2007,7 +2007,9 @@ describe("composer draft persistence", () => {
 
       await vi.advanceTimersByTimeAsync(300);
       expect(attachmentReads).toBe(1);
-      expect(stringify).toHaveBeenCalledTimes(1);
+      // Once for the store's value, then once for each part it is kept as
+      // (composerDraftKeeping.ts): the rest, each draft's words, the heavy draft's pictures.
+      expect(stringify).toHaveBeenCalledTimes(5);
 
       resetComposerDraftStore();
       await useComposerDraftStore.persist.rehydrate();

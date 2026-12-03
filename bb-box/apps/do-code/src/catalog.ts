@@ -17,7 +17,7 @@
  *   must match exactly once;
  * - an intersection of objects is one object with all their properties; any other is anything.
  */
-import { MAX_APP_SETTINGS_BYTES, type Op } from "@do-code/plugin";
+import { MAX_APP_SETTINGS_BYTES, MAX_KEPT_VALUE_BYTES, type Op } from "@do-code/plugin";
 
 type Json = Record<string, unknown>;
 
@@ -52,6 +52,11 @@ const LARGE_INPUTS: Readonly<Record<string, number>> = {
   "threads.create": 2 * 1024 * 1024,
   // The settings the handler keeps, in bytes of JSON, and `{"settings":}` around them.
   "users.saveAppSettings": MAX_APP_SETTINGS_BYTES + 1024,
+  // A queued message's words: as long as a message's.
+  "threads.queueEdit": 1024 * 1024,
+  // One value a page keeps, with its key around it, however JSON writes it: a control character
+  // is six (`\u0001`).
+  "users.keep": 6 * MAX_KEPT_VALUE_BYTES + 1024,
 };
 
 const isObject = (value: unknown): value is Json =>

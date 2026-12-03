@@ -1730,7 +1730,7 @@ function ArchivedThreadsList() {
                 description={
                   <span>
                     Archived <RelativeTime timestamp={thread.archivedAt ?? thread.createdAt} />
-                    {" \u00b7 Created "}
+                    {", created "}
                     <RelativeTime timestamp={thread.createdAt} />
                   </span>
                 }

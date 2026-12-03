@@ -6,7 +6,11 @@ import {
   type CurrentUser,
   fail,
   type In,
+  type KeptItem,
   MAX_APP_SETTINGS_BYTES,
+  MAX_KEPT_BYTES,
+  MAX_KEPT_KEYS,
+  MAX_KEPT_VALUE_BYTES,
   models,
   OpError,
   push,
@@ -262,6 +266,81 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
       encoded,
     );
     return { ok: true as const };
+  });
+
+  // What a person's page keeps across a reload, as it would have in `localStorage`: theirs
+  // alone, read by nothing here.
+  core.implement(users.kept, async ({ keys }, { caller }) => {
+    const person = await who(caller);
+    if (keys === undefined) {
+      return {
+        items: await db.all<KeptItem>(
+          "SELECT key, value, revision FROM docode_kept WHERE user_id = ? ORDER BY key",
+          person.id,
+        ),
+      };
+    }
+    if (keys.length === 0) return { items: [] };
+    return {
+      items: await db.all<KeptItem>(
+        `SELECT key, value, revision FROM docode_kept
+          WHERE user_id = ? AND key IN (${keys.map(() => "?").join(", ")}) ORDER BY key`,
+        person.id,
+        ...keys,
+      ),
+    };
+  });
+  core.implement(users.keep, async ({ key, value }, { caller }) => {
+    const person = await who(caller);
+    if (value !== null) {
+      const bytes = new TextEncoder().encode(value).length;
+      if (bytes > MAX_KEPT_VALUE_BYTES) fail("invalid", "That is too large to keep.");
+      const others = (await db.get<{ count: number; bytes: number }>(
+        `SELECT COUNT(*) AS count, COALESCE(SUM(LENGTH(CAST(value AS BLOB))), 0) AS bytes
+           FROM docode_kept WHERE user_id = ? AND key <> ?`,
+        person.id,
+        key,
+      ))!;
+      if (others.count >= MAX_KEPT_KEYS) {
+        fail("invalid", `A page keeps at most ${MAX_KEPT_KEYS} things.`);
+      }
+      if (others.bytes + bytes > MAX_KEPT_BYTES) {
+        fail("invalid", "That is more than a page keeps in all.");
+      }
+    }
+    const { revision } = (await db.get<{ revision: number }>(
+      `INSERT INTO docode_user_settings (user_id, kept_revision) VALUES (?, 1)
+       ON CONFLICT (user_id) DO UPDATE SET kept_revision = kept_revision + 1
+       RETURNING kept_revision AS revision`,
+      person.id,
+    ))!;
+    // Two writes of one key that cross on the way: the later-numbered one stays.
+    if (value === null) {
+      await db.run(
+        "DELETE FROM docode_kept WHERE user_id = ? AND key = ? AND revision < ?",
+        person.id,
+        key,
+        revision,
+      );
+    } else {
+      await db.run(
+        `INSERT INTO docode_kept (user_id, key, value, revision) VALUES (?, ?, ?, ?)
+         ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value, revision = excluded.revision
+          WHERE excluded.revision > docode_kept.revision`,
+        person.id,
+        key,
+        value,
+        revision,
+      );
+    }
+    // The person's other pages read it again; the one that wrote it knows the number.
+    await tell(
+      platform.stores.get(SERVER_STORE),
+      "/live",
+      { name: "users.kept", value: { key, revision }, userId: person.id },
+      platform.onReport,
+    );
+    return { revision };
   });
 
   // What a person wrote, counted by the hour: a year at most, so one answer stays small.

@@ -54,6 +54,10 @@ the backend and of the web app; their numbers are the ones below.
    private threads. Members and roles are the platform's: Do Code keeps no teams, and asks who
    is a member and who the owner is; what only an admin of a workspace could change is the
    owner's. Until this, the port kept Do Code's personal workspace beside the platform's.
+8. **What a page keeps is the backend's.** A frame has no storage of its own, so what Do Code's
+   page kept in the browser (drafts, the prompt stash, its own settings and layout) is kept by
+   the backend for each member (`users.kept`, `users.keep`), and a page keeps nothing of its own
+   across a reload.
 
 ## Left out of the first pass
 
@@ -74,7 +78,7 @@ Deferred, not deleted: the code comes over and waits.
 |---|---|---|
 | 0 | Carry the backend in and cut Cloudflare, Channels and the plugin system | Do Code's own server starts from this repository and its kept tests pass |
 | 1 | A thread through the platform; the web app's first cut in the frame | Create a thread, run a tool with the echo model, see it live; the Inbox and one thread drawn in the sandbox |
-| 2 | Threads as Do Code has them: queue, steer, stop, private threads, uploads | Two members, one private thread, a removal |
+| 2 | Threads as Do Code has them: rename, title, pin, archive, settle, snooze, unread, watch, delete, private and shared, the queue, older messages, drafts and the page's own settings kept by the backend; uploads once the platform signs links | Two members, one private thread, a removal |
 | 3 | Links and pages: pictures, files, visuals, panels | A signed link that works with no token and stops when access does |
 | 4 | Machines: terminal, files, diff, git, paired computers | A thread works in a sandbox; a second computer pairs |
 | 5 | The rest of the agent: credentials, GitHub, memory, skills, schedules (model sign-ins came early, after slice 1) | Their tests pass through the platform |
