@@ -10,10 +10,10 @@ import {
   Host,
   Image,
   Menu,
+  Section,
   Text,
 } from "@expo/ui/swift-ui";
 import {
-  accessibilityAddTraits,
   accessibilityLabel,
   buttonStyle,
   contentShape,
@@ -45,6 +45,54 @@ function symbolName(value: string): SFSymbol {
   return value as SFSymbol;
 }
 
+function rowModifiers(entry: {
+  accessibilityLabel?: string;
+  disabled?: boolean;
+}) {
+  return [
+    ...(entry.accessibilityLabel === undefined
+      ? []
+      : [accessibilityLabel(entry.accessibilityLabel)]),
+    ...(entry.disabled ? [disabled(true)] : []),
+  ];
+}
+
+function RowLabel({
+  label,
+  detail,
+  symbol,
+}: {
+  label: string;
+  detail: string;
+  symbol: string | undefined;
+}) {
+  return (
+    <>
+      {symbol === undefined ? null : <Image systemName={symbolName(symbol)} />}
+      <Text>{label}</Text>
+      <Text>{detail}</Text>
+    </>
+  );
+}
+
+function ChoiceButton({
+  child,
+  onPick,
+}: {
+  child: NonNullable<ChromeMenuEntry["children"]>[number];
+  onPick(entryId: string): void;
+}) {
+  const symbol = child.selected ? "checkmark" : child.symbol;
+  return (
+    <Button
+      label={child.label}
+      {...(symbol === undefined ? {} : { systemImage: symbolName(symbol) })}
+      onPress={() => onPick(child.id)}
+      modifiers={rowModifiers(child)}
+    />
+  );
+}
+
 function MenuEntryView({
   entry,
   onPick,
@@ -52,27 +100,55 @@ function MenuEntryView({
   entry: ChromeMenuEntry;
   onPick(entryId: string): void;
 }) {
-  if (entry.children !== undefined) {
+  const children = entry.children;
+  if (children !== undefined) {
+    const choices = children.map((child) => (
+      <ChoiceButton key={child.id} child={child} onPick={onPick} />
+    ));
     return (
       <Menu
-        label={entry.label}
-        {...(entry.symbol === undefined ? {} : { systemImage: entry.symbol })}
-        modifiers={entry.disabled ? [disabled(true)] : []}
+        label={
+          entry.detail === undefined ? (
+            entry.label
+          ) : (
+            <RowLabel
+              label={entry.label}
+              detail={entry.detail}
+              symbol={entry.symbol}
+            />
+          )
+        }
+        {...(entry.symbol === undefined || entry.detail !== undefined
+          ? {}
+          : { systemImage: entry.symbol })}
+        modifiers={rowModifiers(entry)}
       >
-        {entry.children.map((child) => (
-          <Button
-            key={child.id}
-            label={child.label}
-            {...(child.selected
-              ? { systemImage: symbolName("checkmark") }
-              : child.symbol === undefined
-                ? {}
-                : { systemImage: symbolName(child.symbol) })}
-            onPress={() => onPick(child.id)}
-            modifiers={child.disabled ? [disabled(true)] : []}
-          />
-        ))}
+        {entry.heading === undefined ? (
+          choices
+        ) : (
+          <Section title={entry.heading}>{choices}</Section>
+        )}
+        {entry.hint === undefined ? null : (
+          <Section>
+            <Text>{entry.hint}</Text>
+          </Section>
+        )}
       </Menu>
+    );
+  }
+  if (entry.detail !== undefined) {
+    return (
+      <Button
+        role={entry.destructive ? "destructive" : "default"}
+        onPress={() => onPick(entry.id)}
+        modifiers={rowModifiers(entry)}
+      >
+        <RowLabel
+          label={entry.label}
+          detail={entry.detail}
+          symbol={entry.symbol}
+        />
+      </Button>
     );
   }
   return (
@@ -83,7 +159,7 @@ function MenuEntryView({
         : { systemImage: symbolName(entry.symbol) })}
       role={entry.destructive ? "destructive" : "default"}
       onPress={() => onPick(entry.id)}
-      modifiers={entry.disabled ? [disabled(true)] : []}
+      modifiers={rowModifiers(entry)}
     />
   );
 }
@@ -112,7 +188,6 @@ function ChromeItemView({
       shape: "circle",
     }),
   ];
-  const label = accessibilityLabel(item.label);
   const disabledModifiers = item.disabled ? [disabled(true)] : [];
   return (
     <Host
@@ -131,8 +206,6 @@ function ChromeItemView({
             ...(item.disabled
               ? [disabled(true)]
               : [onTapGesture(() => onActivate(revision, item.id))]),
-            label,
-            accessibilityAddTraits(["isButton"]),
           ]}
         />
       ) : (
@@ -148,7 +221,6 @@ function ChromeItemView({
             menuStyle("button"),
             menuIndicator("hidden"),
             buttonStyle("plain"),
-            label,
             ...disabledModifiers,
           ]}
         >
@@ -236,17 +308,24 @@ export function NativeChromeOverlay({
   if (!NATIVE_GLASS_CHROME_SUPPORTED) return null;
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-      {snapshot?.items
-        .filter((item) => !item.hidden)
-        .map((item) => (
-          <ChromeItemView
-            key={item.id}
-            item={item}
-            revision={snapshot.revision}
-            colorScheme={snapshot.colorScheme}
-            onActivate={onActivate}
-          />
-        ))}
+      <View
+        pointerEvents="box-none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={StyleSheet.absoluteFill}
+      >
+        {snapshot?.items
+          .filter((item) => !item.hidden)
+          .map((item) => (
+            <ChromeItemView
+              key={item.id}
+              item={item}
+              revision={snapshot.revision}
+              colorScheme={snapshot.colorScheme}
+              onActivate={onActivate}
+            />
+          ))}
+      </View>
       {actionSheet === null ? null : (
         <ActionSheetView
           key={actionSheet.id}

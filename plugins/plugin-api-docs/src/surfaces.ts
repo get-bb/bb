@@ -292,7 +292,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
         summary:
           "Add an action to every thread menu and the sidebar row's quick actions. With this, a plugin can:",
         bullets: [
-          "Appear in every thread menu, the long-press drawer, and the menu for several selected threads",
+          "Appear in every thread menu and drawer, the phone app's native menu, and multi-thread menus",
           "Offer a list of choices that bb renders as a submenu, a drawer step, or a popover",
           "Read app-wide data once and derive each thread's entry from it",
           "Render bb's thread menus in your own list, or run its Archive and Delete with confirmation and Undo",
@@ -305,6 +305,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "PluginThreadActionBulkItemInput",
           "PluginThreadActionTarget",
           "PluginThreadAction",
+          "PluginThreadAction.experimental_shortLabel",
           "PluginThreadActionChoices",
           "PluginThreadActionChoice",
           "PluginThreadActionEntry",

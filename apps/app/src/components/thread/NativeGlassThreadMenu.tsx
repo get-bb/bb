@@ -1,72 +1,65 @@
-import type { PluginThreadActionsInlineItem } from "@get-bb/plugin-sdk";
+import type {
+  PluginThreadActionsInlineItem,
+  PluginThreadActionsTriggerProps,
+} from "@get-bb/plugin-sdk";
+import { useComposedRefs } from "@radix-ui/react-compose-refs";
 import type { ReactNode } from "react";
 import {
-  resolveMenuSfSymbol,
+  NATIVE_CHROME_PLACEHOLDER_PROPS,
   useNativeChromeSlot,
-  type NativeChromeMenuEntry,
 } from "@/lib/native-chrome";
-import {
-  useThreadActionMenuGroups,
-  type ThreadActionMenuEntry,
-} from "./ThreadActionMenuItems";
+import { useThreadActionMenuModel } from "./ThreadActionMenuItems";
+import { ThreadActionsMenu } from "./ThreadActionsMenu";
+import { toNativeChromeMenu } from "./thread-action-menu-model";
 
 const MENU_LABEL = "Thread actions";
 
-function withSymbol(symbol: string | undefined): { symbol?: string } {
-  return symbol === undefined ? {} : { symbol };
+interface NativeGlassThreadMenuProps {
+  thread: { id: string };
+  inline?: readonly PluginThreadActionsInlineItem[];
+  requestRename?: (threadId: string) => void;
+  onCloseAutoFocus?: (event: Event) => void;
+  trigger(props: PluginThreadActionsTriggerProps): ReactNode;
 }
 
-function toNativeMenuEntry({
-  action,
-}: ThreadActionMenuEntry): NativeChromeMenuEntry {
-  const symbol = resolveMenuSfSymbol(action.icon, action.experimental_sfSymbol);
-  const base = {
-    label: action.label,
-    ...(symbol === undefined ? {} : { symbol }),
-    ...(action.variant === "destructive" ? { destructive: true } : {}),
-    ...(action.disabled ? { disabled: true } : {}),
-  };
-  const choices = action.choices;
-  if (choices === undefined) {
-    return { ...base, onPick: () => void action.run() };
-  }
-  return {
-    ...base,
-    onPick: () => undefined,
-    children: choices.items.map((choice) => ({
-      label: choice.label,
-      ...withSymbol(resolveMenuSfSymbol(choice.icon, undefined)),
-      ...(choice.disabled ? { disabled: true } : {}),
-      ...(choice.selected ? { selected: true } : {}),
-      onPick: () => void action.run(choice.id),
-    })),
-  };
+function GlassMenuTrigger({
+  props,
+  attach,
+  render,
+}: {
+  props: PluginThreadActionsTriggerProps;
+  attach: (element: HTMLButtonElement | null) => void;
+  render: (props: PluginThreadActionsTriggerProps) => ReactNode;
+}) {
+  const { ref, ...rest } = props;
+  const composed = useComposedRefs(ref, attach);
+  return render({ ...rest, ...NATIVE_CHROME_PLACEHOLDER_PROPS, ref: composed });
 }
 
-export function useNativeGlassThreadMenu({
+export function NativeGlassThreadMenu({
   thread,
   inline,
   requestRename,
-}: {
-  thread: { id: string };
-  inline?: readonly PluginThreadActionsInlineItem[];
-  requestRename?: (threadId: string) => void;
-}) {
-  const groups = useThreadActionMenuGroups({ thread, inline, requestRename });
-  return useNativeChromeSlot<HTMLButtonElement>("thread-menu", {
+  onCloseAutoFocus,
+  trigger,
+}: NativeGlassThreadMenuProps) {
+  const model = useThreadActionMenuModel({ thread, inline, requestRename });
+  const { attach } = useNativeChromeSlot<HTMLButtonElement>("thread-menu", {
     label: MENU_LABEL,
     symbol: "ellipsis",
     order: 10,
-    menu: groups.map((group) => group.map(toNativeMenuEntry)),
+    target: model.target,
+    menu: toNativeChromeMenu(model),
   });
-}
-
-export function NativeGlassThreadMenu(props: {
-  thread: { id: string };
-  inline?: readonly PluginThreadActionsInlineItem[];
-  requestRename?: (threadId: string) => void;
-  children(slotRef: (element: HTMLButtonElement | null) => void): ReactNode;
-}) {
-  const { attach } = useNativeGlassThreadMenu(props);
-  return props.children(attach);
+  return (
+    <ThreadActionsMenu
+      thread={thread}
+      {...(inline === undefined ? {} : { inline })}
+      {...(requestRename === undefined ? {} : { requestRename })}
+      {...(onCloseAutoFocus === undefined ? {} : { onCloseAutoFocus })}
+      trigger={(props) => (
+        <GlassMenuTrigger props={props} attach={attach} render={trigger} />
+      )}
+    />
+  );
 }

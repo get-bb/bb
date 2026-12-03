@@ -1,7 +1,6 @@
 import { openApplicationUrl } from "@/lib/shell/application-url";
 import {
   buildBridgeEventScript,
-  parsePageToShellMessage,
   type ActionSheet,
   type BridgeResponse,
   type ChromeSnapshot,
@@ -17,6 +16,7 @@ import { describeError } from "@/lib/describe-error";
 import { haptic } from "@/lib/haptics";
 import { buildBridgeSharePayload, isExternallyOpenable } from "@/lib/shell";
 import { updateAppBadgeCount } from "@/notifications/AppBadgeSync";
+import { receivePageMessage } from "./receive-page-message";
 
 export interface ShellBridgeCallbacks {
   onReady(path: string): void;
@@ -153,7 +153,7 @@ export function useShellBridge(
 
   const onMessage = useCallback(
     (event: WebViewMessageEvent) => {
-      const parsed = parsePageToShellMessage(event.nativeEvent.data);
+      const parsed = receivePageMessage(event.nativeEvent);
       if (!parsed.ok) {
         if (__DEV__)
           console.warn("shell bridge dropped a message", parsed.reason);

@@ -99,6 +99,7 @@ import {
   getLegacyProjectComposeRoutePath,
   getRootComposeRoutePath,
   getThreadLocationPath,
+  getThreadRouteThreadId,
   isProjectlessProjectId,
   SETTINGS_ROUTE_PATH,
 } from "@/lib/route-paths";
@@ -255,6 +256,8 @@ function SidebarTriggerOverlay({
     isSidebarDrawerOpen: openMobile,
   });
   const shortcut = useAppCommandShortcut("sidebar.toggle");
+  const { pathname } = useLocation();
+  const onThreadRoute = getThreadRouteThreadId(pathname) !== null;
   const triggerProps = {
     "aria-label": shortcut
       ? `Toggle sidebar (${shortcut.label})`
@@ -264,9 +267,14 @@ function SidebarTriggerOverlay({
   const { active: sidebarGlass, attach: attachSidebarSlot } =
     useNativeChromeSlot<HTMLButtonElement>(
       "sidebar-toggle",
-      isFramed || usesDesktopChrome
+      isFramed || usesDesktopChrome || !onThreadRoute
         ? null
-        : { label: "Toggle sidebar", symbol: "sidebar.left", order: 0 },
+        : {
+            label: "Toggle sidebar",
+            symbol: "sidebar.left",
+            order: 0,
+            target: "app",
+          },
     );
   if (isFramed) {
     return (
@@ -844,6 +852,10 @@ function AppLayoutContent({ children }: AppLayoutProps) {
                 settingsRoutePath={settingsRoutePath}
                 backToAppRoutePath={backToAppRoutePath}
               />
+              <SidebarTriggerOverlay
+                reserveMacosTrafficLights={reserveMacosTrafficLights}
+                usesDesktopChrome={usesDesktopChrome}
+              />
               <SidebarInset>
                 <div
                   ref={setContentShell}
@@ -869,10 +881,6 @@ function AppLayoutContent({ children }: AppLayoutProps) {
                   </main>
                 </div>
               </SidebarInset>
-              <SidebarTriggerOverlay
-                reserveMacosTrafficLights={reserveMacosTrafficLights}
-                usesDesktopChrome={usesDesktopChrome}
-              />
             </SidebarStateBridge>
             <PluginAppOverlays />
             <ThreadRowMetadataCollectors />

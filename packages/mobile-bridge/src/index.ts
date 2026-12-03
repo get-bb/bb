@@ -20,6 +20,7 @@ export {
   parsePageToShellMessage,
   type BridgeSharePayload,
   type PageToShellMessage,
+  type ParsedPageMessage,
 } from "./messages.js";
 export {
   parseShellToPageEvent,
@@ -32,8 +33,13 @@ export {
   type NativeShellApi,
 } from "./inject.js";
 export {
+  CHROME_MENU_NODE_LIMIT,
+  CHROME_ITEM_LIMIT,
+  CHROME_SNAPSHOT_NODE_LIMIT,
   chromeFrameSchema,
+  chromeItemSchema,
   chromeSnapshotSchema,
+  countChromeMenuNodes,
   type ActionSheet,
   type ChromeFrame,
   type ChromeItem,

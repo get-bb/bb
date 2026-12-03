@@ -76,7 +76,7 @@ describe("glass chrome messages", () => {
     expect(parsed.ok).toBe(false);
   });
 
-  it("rejects ids outside the wire alphabet; pages send positional ids, never user text", () => {
+  it("rejects ids outside the wire alphabet; pages percent-encode identities, never raw text", () => {
     const [first] = snapshot.items;
     const parsed = parse({
       type: "chrome",
@@ -169,5 +169,81 @@ describe("glass chrome capability", () => {
       capabilities: ["haptic", "glass-chrome"],
     });
     expect(parsed?.capabilities).toEqual(["haptic", "glass-chrome"]);
+  });
+});
+
+describe("glass chrome limits", () => {
+  function menuWith(rows: number) {
+    return [
+      {
+        entries: [
+          {
+            id: "move",
+            label: "Move to section",
+            children: Array.from(
+              { length: Math.min(rows - 1, 64) },
+              (_, i) => ({
+                id: `move/${String(i)}`,
+                label: `Section ${String(i)}`,
+              }),
+            ),
+          },
+          ...Array.from({ length: Math.max(0, rows - 65) }, (_, i) => ({
+            id: `row-${String(i)}`,
+            label: `Row ${String(i)}`,
+          })),
+        ],
+      },
+    ];
+  }
+
+  function itemWith(id: string, rows: number) {
+    return {
+      id,
+      label: "Thread actions",
+      symbol: "ellipsis",
+      frame: { x: 0, y: 0, width: 40, height: 40 },
+      hidden: false,
+      menu: menuWith(rows),
+    };
+  }
+
+  it("bounds each menu and the whole snapshot, not just each list", () => {
+    const fits = {
+      revision: 1,
+      colorScheme: "light",
+      items: [itemWith("a", 128)],
+    };
+    expect(parse({ type: "chrome", snapshot: fits }).ok).toBe(true);
+    const tooLong = { ...fits, items: [itemWith("a", 129)] };
+    expect(parse({ type: "chrome", snapshot: tooLong }).ok).toBe(false);
+    const tooMany = {
+      ...fits,
+      items: [itemWith("a", 128), itemWith("b", 128), itemWith("c", 2)],
+    };
+    expect(parse({ type: "chrome", snapshot: tooMany }).ok).toBe(false);
+  });
+
+  it("accepts percent-encoded identity ids", () => {
+    const item = {
+      ...itemWith("thread-menu", 2),
+      menu: [
+        {
+          entries: [
+            {
+              id: "bb--core%2Fmove",
+              label: "Move",
+              children: [{ id: "bb--core%2Fmove/sec%20one", label: "One" }],
+            },
+          ],
+        },
+      ],
+    };
+    expect(
+      parse({
+        type: "chrome",
+        snapshot: { revision: 1, colorScheme: "light", items: [item] },
+      }).ok,
+    ).toBe(true);
   });
 });

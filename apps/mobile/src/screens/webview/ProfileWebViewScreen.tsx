@@ -66,6 +66,11 @@ import { describeError } from "@/lib/describe-error";
 import { Linking } from "react-native";
 import { useShellBridge } from "./useShellBridge";
 import {
+  presentActionSheet,
+  settleActionSheet,
+  type VisibleActionSheet,
+} from "./action-sheet-presence";
+import {
   NATIVE_GLASS_CHROME_SUPPORTED,
   NativeChromeOverlay,
 } from "./NativeChromeOverlay";
@@ -121,6 +126,7 @@ export function ProfileWebViewScreen() {
   const [reloadKey, setReloadKey] = useState(0);
   const [openPath, setOpenPath] = useState<string | null>(null);
   const [overlay, setOverlay] = useState<NativeOverlayState>(EMPTY_OVERLAY);
+  const visibleSheet = useRef<VisibleActionSheet | null>(null);
   const [visited, setVisited] = useState<{
     scope: string;
     path: string;
@@ -131,7 +137,10 @@ export function ProfileWebViewScreen() {
   const pageKey = `${loadScope}#${reloadKey}`;
   const { chrome, actionSheet } =
     overlay.page === pageKey ? overlay : EMPTY_OVERLAY;
-  const clearOverlay = () => setOverlay(EMPTY_OVERLAY);
+  const clearOverlay = () => {
+    visibleSheet.current = null;
+    setOverlay(EMPTY_OVERLAY);
+  };
 
   useEffect(() => {
     canGoBack.current = false;
@@ -228,11 +237,23 @@ export function ProfileWebViewScreen() {
       });
     },
     onActionSheet: (sheet) => {
+      const { visible, displaced } = presentActionSheet(visibleSheet.current, {
+        page: pageKey,
+        id: sheet.id,
+      });
+      visibleSheet.current = visible;
       setOverlay((previous) => ({
         ...(previous.page === pageKey ? previous : EMPTY_OVERLAY),
         page: pageKey,
         actionSheet: sheet,
       }));
+      if (displaced !== null) {
+        bridge.send({
+          type: "action-sheet-result",
+          id: displaced,
+          entryId: null,
+        });
+      }
     },
     onSwitchServer: (id) => {
       if (!canSwitchToProfile(profiles, activeProfile?.id ?? null, id)) return;
@@ -591,7 +612,17 @@ export function ProfileWebViewScreen() {
           })
         }
         onActionSheetResult={(id, entryId) => {
-          setOverlay((previous) => ({ ...previous, actionSheet: null }));
+          const { visible, report } = settleActionSheet(visibleSheet.current, {
+            page: pageKey,
+            id,
+          });
+          if (!report) return;
+          visibleSheet.current = visible;
+          setOverlay((previous) =>
+            previous.actionSheet?.id === id
+              ? { ...previous, actionSheet: null }
+              : previous,
+          );
           bridge.send({ type: "action-sheet-result", id, entryId });
         }}
       />
