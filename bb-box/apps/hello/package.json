@@ -7,10 +7,19 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@bb-box/app-kit": "workspace:*"
+    "@astryxdesign/core": "catalog:",
+    "@astryxdesign/theme-neutral": "catalog:",
+    "@bb-box/app-kit": "workspace:*",
+    "@bb-box/ui": "workspace:*",
+    "@stylexjs/stylex": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
   },
   "devDependencies": {
     "@types/node": "^24",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
     "typescript": "7.0.2",
     "vite": "8.4.0"
   }

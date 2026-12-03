@@ -354,7 +354,7 @@ describe("around the router", () => {
     );
     expect(page.headers["access-control-allow-origin"]).toBe("*");
     const route = await file("/apps/hello/sandbox");
-    expect(route.body.text).toContain('<main id="page">');
+    expect(route.body.text).toContain('<div id="root">');
     expect(route.headers["content-security-policy"]).toMatch(/^sandbox/);
     const script = /src="(\/apps\/hello\/assets\/[^"]+\.js)"/.exec(page.body.text)![1]!;
     const js = await file(script, "script");

@@ -11,7 +11,7 @@
  */
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { allowAttribute, frameSandbox } from "../../src/frame.ts";
 import { isPlainPath } from "../../src/plain.ts";
 import { api, CallFailed, type AppInfo, type FrameToken, type Me } from "./api.ts";
@@ -45,6 +45,21 @@ export const appAddress = (text: unknown) => {
   return url.href.slice(url.origin.length);
 };
 
+const darkQuery = "(prefers-color-scheme: dark)";
+/**
+ * Light or dark, as the shell draws itself now (it follows the system): what a frame is told in
+ * `init` and with `theme` each time it changes, so the app's page draws the same.
+ */
+const useShellTheme = () =>
+  useSyncExternalStore(
+    (changed) => {
+      const query = matchMedia(darkQuery);
+      query.addEventListener("change", changed);
+      return () => query.removeEventListener("change", changed);
+    },
+    () => (matchMedia(darkQuery).matches ? "dark" : "light"),
+  );
+
 /** How long the shell waits for a frame to say it has seen `signed-out` before replacing it. */
 const signedOutWaitMs = 1000;
 
@@ -60,6 +75,7 @@ export function AppFrame({
   me,
   path,
   onNavigate,
+  onOpen,
   onSignedOut,
 }: {
   app: AppInfo;
@@ -67,6 +83,8 @@ export function AppFrame({
   path: string;
   /** Changes the shell's address (pushing, or replacing), as the shell's own navigation does. */
   onNavigate: (address: string, replace?: boolean) => void;
+  /** Opens an app (this one or another) at its own address; false if the workspace has no such app. */
+  onOpen: (appId: string, address: string) => boolean;
   onSignedOut: () => void;
 }) {
   // Each build of the frame: where it starts, and a number that makes React make a new one.
@@ -85,6 +103,11 @@ export function AppFrame({
   const retired = useRef<HTMLIFrameElement | null>(null);
   const signedOut = useRef(onSignedOut);
   signedOut.current = onSignedOut;
+  const open = useRef(onOpen);
+  open.current = onOpen;
+  const theme = useShellTheme();
+  const themeNow = useRef(theme);
+  themeNow.current = theme;
   // What the sheet shows over the frame, and nothing else reads: until the build's page has
   // loaded, a word that it is opening; while its first token cannot be had, that the platform
   // cannot be reached.
@@ -214,6 +237,17 @@ export function AppFrame({
         onNavigate(`/a/${app.id}${address}`, message.replace === true);
       } else if (message.type === "title" && typeof message.title === "string") {
         document.title = message.title;
+      } else if (message.type === "open") {
+        // Another app (or this one) at its own address, in the shell's history as a click on the
+        // rail would be. Always answered, so the frame knows whether it happened.
+        const address = appAddress(message.path);
+        const refusal =
+          typeof message.app !== "string" || address === undefined
+            ? { name: "InvalidInput", message: "That is not an app and an address in it." }
+            : open.current(message.app, address)
+              ? undefined
+              : { name: "NotFound", message: `There is no app called ${message.app} here.` };
+        to.postMessage({ bb: 1, type: "open", ask: message.ask, ...(refusal && { refusal }) });
       }
     };
 
@@ -249,11 +283,17 @@ export function AppFrame({
         home: me.workspace.id,
         workspaces: issued.workspaces,
         path: build.path,
+        theme: themeNow.current,
       });
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, [app, me, onNavigate, rebuild, build, token, tokenWhile]);
+
+  // The shell went light or dark: tell the frame, so its page follows.
+  useEffect(() => {
+    port.current?.postMessage({ bb: 1, type: "theme", theme });
+  }, [theme]);
 
   // Back and forward within the app: tell the frame.
   useEffect(() => {

@@ -8,7 +8,7 @@
 import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { type AddressInfo, createServer as createNetServer } from "node:net";
-import { type Browser, type Page } from "playwright-core";
+import { type Browser, type Page, type Request } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { type Engine, inEngines, launch } from "./browsers.ts";
 import {
@@ -517,6 +517,13 @@ export const browserSuite = (engine: Engine) =>
       await bea.frameLocator("iframe.app-frame").locator("#count").waitFor();
       await rail(ada, "Settings").click();
       await ada.getByRole("button", { name: "Remove Bea" }).click();
+      // Asked first; Cancel leaves her in, Remove takes her out.
+      const asked = ada.getByRole("alertdialog", { name: "Remove Bea?" });
+      await asked.getByRole("button", { name: "Cancel" }).click();
+      await asked.waitFor({ state: "hidden" });
+      expect(said).not.toContain("hello: connection signed-out");
+      await ada.getByRole("button", { name: "Remove Bea" }).click();
+      await asked.getByRole("button", { name: "Remove" }).click();
       await bea.getByRole("heading", { name: "Sign in" }).waitFor({ timeout: 5000 });
       expect(said).toContain("hello: connection signed-out");
       // Told why, once: a reload is an ordinary sign-in page. (A button has an empty status of
@@ -876,6 +883,58 @@ export const browserSuite = (engine: Engine) =>
       await page.close();
     });
 
+    test("a frame opens another app at an address of its own; one the workspace does not run is refused", async () => {
+      const page = await ada.context().newPage();
+      await page.goto(`${platform.url}/a/router/`);
+      const frame = page.frameLocator("iframe.app-frame");
+      await expect.poll(() => frame.locator("#path").textContent()).toBe("/");
+      const address = () => page.url().slice(platform.url.length);
+      const open = async (app: string, to: string) => {
+        await frame.getByLabel("App").fill(app);
+        await frame.getByLabel("Address").fill(to);
+        await frame.getByRole("button", { name: "Open" }).click();
+      };
+      await open("nope", "/x");
+      await expect.poll(() => frame.locator("#opened").textContent()).toBe("NotFound");
+      await open("hello", "//elsewhere.example/x");
+      await expect.poll(() => frame.locator("#opened").textContent()).toBe("InvalidInput");
+      expect(address()).toBe("/a/router/");
+      await open("hello", "/live?x=1#y");
+      await expect.poll(address).toBe("/a/hello/live?x=1#y");
+      await frame.getByText(/Ticks:/).waitFor();
+      // A step in the shell's history, as a click on the rail is: Back is the app that opened it.
+      await page.goBack();
+      await expect.poll(address).toBe("/a/router/");
+      await expect.poll(() => frame.locator("#path").textContent()).toBe("/");
+      await page.close();
+    });
+
+    test("a frame is told the shell's light or dark, in init and as it changes; hello's page follows", async () => {
+      const page = await ada.context().newPage();
+      await page.emulateMedia({ colorScheme: "dark" });
+      await page.goto(`${platform.url}/a/router/`);
+      const router = page.frameLocator("iframe.app-frame");
+      await expect.poll(() => router.locator("#theme").textContent()).toBe("dark");
+      await page.emulateMedia({ colorScheme: "light" });
+      await expect.poll(() => router.locator("#theme").textContent()).toBe("light");
+      // Through app-kit to @bb-box/ui's provider: the page is drawn as the shell says.
+      await page.goto(`${platform.url}/a/hello/`);
+      const hello = page.frameLocator("iframe.app-frame");
+      await hello.locator("#greeting").waitFor();
+      const html = hello.locator("html");
+      const looks = () =>
+        html.evaluate((element) => [
+          element.getAttribute("data-theme"),
+          getComputedStyle(element).backgroundColor,
+        ]);
+      const [scheme, light] = await looks();
+      expect(scheme).toBe("light");
+      await page.emulateMedia({ colorScheme: "dark" });
+      await expect.poll(async () => (await looks())[0]).toBe("dark");
+      expect((await looks())[1]).not.toBe(light);
+      await page.close();
+    });
+
     onlyInEngines(
       "hello's first page, read again while its backend starts, gives way to where the person went",
       async () => {
@@ -883,6 +942,8 @@ export const browserSuite = (engine: Engine) =>
         const said: string[] = [];
         page.on("console", (message) => said.push(message.text()));
         // Hello's backend is gone, and is started again by the platform a moment later.
+        const readies = () => platform.output().match(/\[hello\] ready/g)?.length ?? 0;
+        const before = readies();
         process.kill(helloBackend(platform), "SIGKILL");
         await page.goto(`${platform.url}/a/hello/`);
         const frame = page.frameLocator("iframe.app-frame");
@@ -897,6 +958,9 @@ export const browserSuite = (engine: Engine) =>
           .toBe(true);
         expect(await frame.locator("h1").textContent()).toBe("Sandbox");
         await page.close();
+        // Hello's backend is back and ready (started again by the platform) for the tests after
+        // this one.
+        await expect.poll(readies, { timeout: 30_000 }).toBeGreaterThan(before);
       },
     );
 
@@ -908,6 +972,7 @@ export const browserSuite = (engine: Engine) =>
           const said: string[] = [];
           page.on("console", (message) => said.push(message.text()));
           const backend = helloBackend(platform);
+          let held: Request | undefined;
           // Hello's backend answers nothing for now: the page waits on it.
           process.kill(backend, "SIGSTOP");
           try {
@@ -915,7 +980,7 @@ export const browserSuite = (engine: Engine) =>
               /\/(greeting|echo\/ticks)$/.test(new URL(request.url()).pathname),
             );
             await page.goto(`${platform.url}/a/hello${path}`);
-            await asked;
+            held = await asked;
             await page
               .frameLocator("iframe.app-frame")
               .getByRole("link", { name: "Sandbox" })
@@ -924,8 +989,10 @@ export const browserSuite = (engine: Engine) =>
           } finally {
             process.kill(backend, "SIGCONT");
           }
-          // The page left behind finishes loading now: it says it was dropped (or, as it did
-          // before, takes the title back).
+          // What the page left behind was waiting for is answered now.
+          await held!.response();
+          // The page left behind says it was dropped (or, as it did before, takes the title
+          // back).
           await expect
             .poll(
               async () =>

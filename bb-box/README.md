@@ -87,6 +87,7 @@ TypeScript directly, with `hello` beside Do Code).
 | [do-code/](do-code/) | Do Code's own packages, carried from its repository |
 | [apps/hello/](apps/hello/) | The proof app the platform's tests use; not in the package |
 | [packages/app-kit/](packages/app-kit/) | For apps in TypeScript: declare an API, check identity, typed calls and events |
+| [packages/ui/](packages/ui/) | bb box's look for a page, the shell's and every app's: Astryx set up once, and the pieces they share |
 | [package/](package/) | The npm package: how it is built, and its tests |
 | [spikes/](spikes/) | Experiments that answer one question each |
 
@@ -97,6 +98,7 @@ The package's name is in one place, `package/package.json`; its command is the s
 - [docs/platform-vs-apps.md](docs/platform-vs-apps.md): what the platform owns and what apps own
 - [docs/slice-1.md](docs/slice-1.md): the first slice, what it is and what it proved
 - [docs/protocol/](docs/protocol/): the contract between the platform and apps, in four pages
+- [docs/app-page.md](docs/app-page.md): an app's page, with `@bb-box/ui` and app-kit's React hooks
 
 The repository's root `oxfmt` check skips this folder, which has its own `.oxfmtrc.json`.
 Markdown is left out of the format check.
