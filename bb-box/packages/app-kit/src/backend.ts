@@ -9,7 +9,8 @@
  * verifies the caller token before the handler runs: signed by a key from `BB_JWKS_URL`, not
  * expired, `aud` equal to `BB_APP`, `op` equal to the operation asked for. Anything else is
  * answered `401` and the handler never runs. As it loads, it takes `BB_APP_TOKEN` out of the
- * environment (`appToken()` has it), so no process the backend starts inherits it. Raw routes (docs/protocol/3-live.md) are served
+ * environment (`appToken()` has it), as it does `BB_APP_SECRET` (`appSecret()`), so no process the
+ * backend starts inherits either. Raw routes (docs/protocol/3-live.md) are served
  * under `/bb/raw/<prefix>/...`, HTTP or WebSocket, verified the same way with `op` `raw:<prefix>`.
  */
 import { createPublicKey, type KeyObject, verify } from "node:crypto";
@@ -147,6 +148,23 @@ export const appToken = () => {
   if (takenAppToken === undefined || takenAppToken === "")
     throw new Error("BB_APP_TOKEN is not set; the platform sets it.");
   return takenAppToken;
+};
+
+/** The app's secret (docs/protocol/2-calls.md), taken out of the environment as the token is. */
+const takenAppSecret = process.env["BB_APP_SECRET"];
+delete process.env["BB_APP_SECRET"];
+
+/**
+ * The app's own secret, 32 random bytes as base64url: the same on every start, another for every
+ * app, kept by the platform apart from the app's data folder (`BB_DATA_DIR`), so that the folder
+ * alone does not open what the app sealed with it. For keys that seal what the app stores (model
+ * sign-ins, say) or sign its links: derive one per use (HKDF with a label) rather than use it as
+ * it is.
+ */
+export const appSecret = () => {
+  if (takenAppSecret === undefined || takenAppSecret === "")
+    throw new Error("BB_APP_SECRET is not set; the platform sets it.");
+  return takenAppSecret;
 };
 
 const env = (name: string) => {

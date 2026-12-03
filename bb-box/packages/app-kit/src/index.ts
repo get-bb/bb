@@ -17,6 +17,7 @@ export type {
 } from "./api.ts";
 export {
   AppError,
+  appSecret,
   appToken,
   backendCallTimeoutMs,
   call,

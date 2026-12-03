@@ -16,6 +16,7 @@ export const platformSets = [
   "BB_JWKS_URL",
   "BB_DATA_DIR",
   "BB_APP_TOKEN",
+  "BB_APP_SECRET",
 ] as const;
 
 /** Passed to every backend when set: what any program needs, and the way to the network. */

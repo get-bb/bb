@@ -105,6 +105,7 @@ The platform starts each backend with this environment, and nothing else:
 | `BB_JWKS_URL` | Where the platform's public keys are |
 | `BB_DATA_DIR` | A directory of the app's own that survives restarts |
 | `BB_APP_TOKEN` | A secret for this start of this backend. It proves which app is calling when the backend calls the platform (below, "A backend calling the platform"). |
+| `BB_APP_SECRET` | The app's own secret, the same on every start (below, "An app's secret"). |
 
 and, from the platform's own environment, only these, when they are set:
 
@@ -135,11 +136,24 @@ Nothing else of the platform's environment reaches a backend: not the platform's
 not a variable the person happened to have set for something else. A variable the manifest names
 that the platform also sets is refused when the app is loaded.
 
+**An app's secret.** `BB_APP_SECRET` is 32 random bytes as base64url (43 characters), for the
+app to seal what it stores (a model sign-in) or to sign its own links. It is the same on every
+start and another for every app: the platform makes it from a key of its own,
+`app-secrets.key` in its data folder (made on first start, mode 0600), with HKDF-SHA256 and the
+app's id, and keeps nothing of it in the app's folder (`BB_DATA_DIR`). So that folder alone (a
+copy of it, a backup of one app) does not open what the app sealed. The platform's whole data
+folder does, as it holds every app's data and the key; keeping that safe is the person's, as for
+the signing key. Losing `app-secrets.key` loses every app's secret: what they sealed cannot be
+opened again, and new secrets are made. A file there that is not a key the platform made stops
+the platform at start, with one sentence. An app derives a key for each use from it (HKDF with a
+label of its own) rather than using it as it is.
+
 **The app token must not reach what the backend starts.** A backend reads `BB_APP_TOKEN` at
 start and removes it from its environment before it starts any process, so that a command it
-runs (an agent's shell, say) cannot publish as the app. app-kit does this as it loads, and
-`appToken()` gives the token to the backend's own code (page 3). A backend in another language
-does the same first thing (in Python, `token = os.environ.pop("BB_APP_TOKEN")`). Removing it
+runs (an agent's shell, say) cannot publish as the app. It does the same with `BB_APP_SECRET`.
+app-kit does both as it loads, and `appToken()` and `appSecret()` give them to the backend's own
+code (page 3). A backend in another language
+does the same first thing (in Python, `token = os.environ.pop("BB_APP_TOKEN")`, and the secret too). Removing it
 stops it being passed on; it does not hide it from a process running as the same user, which can
 read the backend's starting environment (`/proc/<pid>/environ` on Linux), as it can read every
 other file the platform's user can (below).

@@ -10,8 +10,8 @@
  */
 import { Context, Effect, Layer } from "effect";
 import { type ChildProcess, spawn } from "node:child_process";
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { createHash, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -19,13 +19,47 @@ import { fileURLToPath } from "node:url";
 import { type App, Apps } from "./apps.ts";
 import { Db } from "./db.ts";
 import { backendEnvironment } from "./environment.ts";
-import { privateDir } from "./files.ts";
+import { CannotStart } from "./errors.ts";
+import { privateDir, privateFiles } from "./files.ts";
 import { Settings } from "./settings.ts";
 
 // supervise.js beside a built main.js (the package), supervise.ts in the repository.
 const supervisor = fileURLToPath(
   new URL(import.meta.url.endsWith(".js") ? "./supervise.js" : "./supervise.ts", import.meta.url),
 );
+
+/**
+ * The key every app's secret is made from (docs/protocol/2-calls.md, "An app's secret"): 32
+ * random bytes, made on first start and kept in `app-secrets.key` in the platform's data
+ * folder, beside the signing key and never in an app's own folder.
+ */
+const appSecretsKey = (dataDir: string): Buffer => {
+  const file = join(dataDir, "app-secrets.key");
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8").trim();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+      throw new CannotStart(`${file} cannot be read: ${(error as Error).message}`);
+    }
+    text = randomBytes(32).toString("base64url");
+    writeFileSync(file, text, { mode: 0o600, flag: "wx" });
+  }
+  const key = Buffer.from(text, "base64url");
+  if (key.length !== 32 || key.toString("base64url") !== text) {
+    throw new CannotStart(
+      `${file} is not a key the platform made. Every app's secret comes from it: put back the one that was there, or move it away to make new secrets (what apps sealed with the old ones can no longer be opened).`,
+    );
+  }
+  privateFiles(file);
+  return key;
+};
+
+/** One app's secret: the same on every start, another for every app and every data folder. */
+const appSecret = (key: Buffer, appId: string) =>
+  Buffer.from(hkdfSync("sha256", key, Buffer.alloc(0), `bb-box app secret\0${appId}`, 32)).toString(
+    "base64url",
+  );
 
 /** Set by a second Ctrl-C (or SIGTERM): backends are stopped at once, now or when they stop. */
 let atOnce = false;
@@ -90,6 +124,8 @@ export class Backends extends Context.Service<Backends, BackendsShape>()("bb-box
         }
       };
       const lifecycle = { changed, nextStart: () => `${epoch}.${(++starts).toString(36)}` };
+      // A key it cannot use is one sentence at start (main.ts), as the signing key's is.
+      const secretsKey = yield* Effect.sync(() => appSecretsKey(settings.dataDir));
       const backends = yield* Effect.acquireRelease(
         Effect.sync(() =>
           apps.all
@@ -106,6 +142,7 @@ export class Backends extends Context.Service<Backends, BackendsShape>()("bb-box
                 BB_OPEN_URL: `${settings.publicUrl}/open/${app.id}`,
                 BB_JWKS_URL: `${settings.loopbackUrl}/.well-known/jwks.json`,
                 BB_DATA_DIR: dataDir,
+                BB_APP_SECRET: appSecret(secretsKey, app.id),
               });
               void backend.start();
               return backend;
