@@ -1,0 +1,38 @@
+name: Deploy Telemetry Database
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/deploy-telemetry-db.yml"
+      - "apps/telemetry/db/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: telemetry-db-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy the telemetry ClickHouse server
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Deploy
+        env:
+          TELEMETRY_DB_SSH_KEY: ${{ secrets.TELEMETRY_DB_SSH_KEY }}
+          TELEMETRY_DB_KNOWN_HOSTS: ${{ secrets.TELEMETRY_DB_KNOWN_HOSTS }}
+        run: |
+          install -d -m 0700 "$RUNNER_TEMP/telemetry-db"
+          (umask 077 && printf '%s\n' "$TELEMETRY_DB_SSH_KEY" > "$RUNNER_TEMP/telemetry-db/key")
+          printf '%s\n' "$TELEMETRY_DB_KNOWN_HOSTS" > "$RUNNER_TEMP/telemetry-db/known_hosts"
+          export TELEMETRY_DB_SSH_OPTIONS="-i $RUNNER_TEMP/telemetry-db/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/telemetry-db/known_hosts -o StrictHostKeyChecking=yes"
+          apps/telemetry/db/deploy.sh

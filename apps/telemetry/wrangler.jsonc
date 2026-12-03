@@ -20,6 +20,8 @@
     // Project key of the "bb" PostHog project. Write-only and public by
     // design (it shipped inside every bb release until now).
     "POSTHOG_PROJECT_KEY": "phc_tejoYoNLV6vG8QAd5eYXXvcsENFYnP4brpZDGqG7zvpy",
+    "CLICKHOUSE_URL": "https://telemetry-db.getbb.app",
+    "CLICKHOUSE_USER": "ingest",
   },
   "ratelimits": [
     {
