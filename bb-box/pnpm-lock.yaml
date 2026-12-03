@@ -513,9 +513,6 @@ importers:
       '@do-code/protocol':
         specifier: workspace:*
         version: link:../protocol
-      '@do-code/runtime':
-        specifier: workspace:*
-        version: link:../runtime
       '@do-code/sandbox':
         specifier: workspace:*
         version: link:../sandbox
@@ -526,12 +523,6 @@ importers:
         specifier: ^7.0.0
         version: 7.0.0
     devDependencies:
-      '@earendil-works/chord':
-        specifier: catalog:backend
-        version: 1.7.0(esbuild@0.28.2)(react@19.3.1)(ws@8.23.1)
-      '@earendil-works/pi-durable':
-        specifier: catalog:backend
-        version: 1.7.0(esbuild@0.28.2)(react@19.3.1)(ws@8.23.1)
       '@types/node':
         specifier: catalog:backend
         version: 24.19.4

@@ -1,4 +1,4 @@
-import { definePlugin, doc, fail, OpError, threadHost, threads, timeline } from "@do-code/plugin";
+import { definePlugin, doc, fail, OpError, threadHost, timeline } from "@do-code/plugin";
 import {
   defineExtension,
   defineTool,
@@ -20,7 +20,7 @@ import {
   SAVE_ATTACHMENT_TOOL,
 } from "@do-code/protocol";
 import type { Sandbox } from "@do-code/sandbox";
-import { isMember, previewAddress, previewStore, readableFrom, readConfig } from "@do-code/server";
+import { isMember, readableFrom, readConfig } from "@do-code/server";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
   createBashTool,
@@ -28,20 +28,15 @@ import {
   createReadTool,
   createWriteTool,
 } from "@earendil-works/pi-durable/tools";
-import { approvals } from "../approvals/contract.ts";
 import { credentials } from "../credentials/contract.ts";
 import { resources } from "../resources/contract.ts";
 import {
-  type Boot,
   type ConnectorTraits,
   fromProvider,
-  isDirect,
-  isProvisioned,
   type MachineConnector,
   type MachineOwner,
   type HeldComputer,
   type MachineReport,
-  type ProvisionedConnector,
   rules,
 } from "./connector.ts";
 import { type ListedMachine, type Machine, type MachineKind, machines } from "./contract.ts";
@@ -50,17 +45,8 @@ import { MachineEnv, type MachineTarget } from "./env.ts";
 import { readPreparedImage } from "./images.ts";
 import { capText, cutFromRead, OUTPUT_CAP_CHARS } from "./output-cap.ts";
 import { stopIfAborted, unlessStopped } from "./stopping.ts";
-import { implementPanels, NO_PREVIEWS } from "./panels.ts";
-import {
-  implementPairing,
-  isOnline,
-  linkReport,
-  linkSandbox,
-  pairedConnector,
-  revokeLink,
-  sha256 as sha,
-  TOKEN_PREFIX,
-} from "./pairing.ts";
+import { implementPanels } from "./panels.ts";
+import { implementPairing } from "./pairing.ts";
 import { DIRECT_SANDBOX, NONE } from "./providers.ts";
 
 const context = BACKGROUND_CONTEXT;
@@ -70,22 +56,9 @@ const USABLE_FOR_MS = 5_000;
 const SLOW_FIND_MS = 150;
 const DEFAULT_EXEC_TIMEOUT_MS = 120_000;
 const MAX_EXEC_TIMEOUT_MS = 600_000;
-/** How long an enrollment token is good for. A daemon that has not dialled in by then never will. */
-const ENROLL_TTL_MS = 10 * 60_000;
-/** What every enrollment token starts with, so that anything else is refused unread. */
-const ENROLL_PREFIX = "docodee_";
-/** How many sandboxes of its own a thread may have, unless the deployment says otherwise. */
-const DEFAULT_THREAD_MACHINES = 3;
+
 /** How many other threads are asked what they are working on, when a thread looks at machines. */
 const MAX_THREADS_ASKED = 20;
-/**
- * How the daemon is started on a machine that has only a shell: fetched from the server it is
- * about to dial, and run in the foreground. A connector that has the daemon already runs that.
- */
-const BOOT_COMMAND =
-  'mkdir -p "$HOME/.do-code/bin" && curl -fsSL "$DOCODE_SERVER/daemon.js" -o "$HOME/.do-code/bin/daemon.cjs" && exec node "$HOME/.do-code/bin/daemon.cjs"';
-/** The entries a thread's timeline gets from here. */
-const STARTED = "machines.started";
 /** The machine a server with none its threads could use is given (`machines.usable`). */
 const SHARED_MACHINE = "mch_server";
 const ANSWERED = "machines.request";
@@ -172,36 +145,6 @@ const said = (text: string): ToolExecutionResult => ({ output: [{ type: "text", 
 /** `read` as pi-durable describes it, with what is sent of a long file as it is here. */
 const READ_DESCRIPTION = `Read the contents of a file. Supports text files and images (jpg, png, gif, webp). Images are sent as attachments. Text is read up to 2000 lines or 50KB, and of that you are sent at most ${OUTPUT_CAP_CHARS / 1000}k characters: the start and the end, with the lines left out named between them. Use offset/limit to read a part of a large file, and search it (grep) to find the part you need.`;
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/**
- * Times the steps of one piece of work: `lap` puts the time since the last lap under a name.
- * A sandbox's start is slow in several places that are not ours, and one log line with these
- * says which.
- */
-function stopwatch() {
-  const began = Date.now();
-  let last = began;
-  const ms: Record<string, number> = {};
-  return {
-    ms,
-    lap(step: string) {
-      const now = Date.now();
-      ms[step] = (ms[step] ?? 0) + now - last;
-      last = now;
-    },
-    total: () => Date.now() - began,
-  };
-}
-type Stopwatch = ReturnType<typeof stopwatch>;
-
-function randomToken(): string {
-  const raw = crypto.getRandomValues(new Uint8Array(32));
-  return btoa(String.fromCharCode(...raw))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replaceAll("=", "");
-}
 
 /**
  * What was written to each machine for this thread from the credential store: each file's path
@@ -240,8 +183,6 @@ export const machinesPlugin = definePlugin({
   contracts: [machines],
   server(bb: TrustedServerApi) {
     const config = readConfig(bb.env);
-    const links = bb.computers;
-    if (links !== null) bb.add(machines.connector, pairedConnector);
 
     /** A connector by id. What was added the older way is a direct connector. */
     const connectorOf = (id: string): MachineConnector | null => {
@@ -296,26 +237,6 @@ export const machinesPlugin = definePlugin({
               ? connector.lacks?.() === undefined
               : config.sandboxKinds.includes(connector.id) && connector.lacks?.() === undefined,
         );
-    /** The connector a thread with no machine is given a sandbox from, where there is one. */
-    const ownSandboxConnector = (kind: string = config.sandbox): MachineConnector | undefined => {
-      const connector = kind === NONE ? null : connectorOf(kind);
-      return connector !== null &&
-        rules.startedForAThread(connector.traits) &&
-        connector.lacks?.() === undefined
-        ? connector
-        : undefined;
-    };
-    const threadMachines = Math.max(
-      0,
-      Number(bb.env.DOCODE_THREAD_MACHINES ?? DEFAULT_THREAD_MACHINES) || 0,
-    );
-    // How long a started machine's daemon is waited for in all: half of it, then the daemon is
-    // started once more with a token of its own and waited for as long again.
-    const startWaitMs = Number(bb.env.DOCODE_MACHINE_START_MS ?? 30_000);
-    const attemptWaitMs = Math.max(1, Math.round(startWaitMs / 2));
-    // The most a connector is waited for to make or start a machine, whatever it is: a
-    // connector has shorter waits of its own for each thing it asks of its provider.
-    const providerWaitMs = Number(bb.env.DOCODE_MACHINE_PROVIDER_MS ?? 120_000);
 
     const toMachine = (row: MachineRow): UsableMachine => {
       const connector = connectorOf(row.kind);
@@ -335,9 +256,7 @@ export const machinesPlugin = definePlugin({
         ...(row.external_id === null ? {} : { externalId: row.external_id }),
         ownerId: row.owner_id === "" ? null : row.owner_id,
         personal: rules.neverByDefault({ traits, owner }) && owner.startsWith("user:"),
-        realPrograms:
-          report?.capabilities.realPrograms ??
-          (connector !== null && isDirect(connector) ? connector.realPrograms : true),
+        realPrograms: report?.capabilities.realPrograms ?? connector?.realPrograms ?? true,
         readOnly: row.read_only === 1,
         shared: owner === "workspace" ? true : owner.startsWith("user:") && row.shared === 1,
         ...(report === undefined ? {} : { report }),
@@ -383,20 +302,6 @@ export const machinesPlugin = definePlugin({
         await ready();
         return db.get<MachineRow>(`${select} WHERE c.id = ?`, id);
       };
-      /** A machine as people see it: with what its daemon says of it now, where it has one. */
-      const withOnline = async (machine: UsableMachine): Promise<Machine> => {
-        if (machine.traits.transport !== "link") return shown(machine);
-        const { online, report, readOnly, daemon } = await linkReport(links, machine.id);
-        return {
-          ...shown(machine),
-          online,
-          ...(daemon === undefined ? {} : { daemon }),
-          ...(report === undefined ? {} : { report }),
-          // What its daemon said when it last connected holds too: one that was paired to be
-          // written to and has since been set to refuse writes is read-only.
-          readOnly: machine.readOnly || readOnly === true,
-        };
-      };
       const forget = async (id: string) => {
         await db.batch([
           { sql: "DELETE FROM docode_computers WHERE id = ?", params: [id] },
@@ -433,203 +338,6 @@ export const machinesPlugin = definePlugin({
         return { ...thread, lineage };
       };
 
-      /**
-       * A token that enrolls one machine's daemon once, and how to start the daemon with it.
-       * Only the token's hash is kept. The token the machine had before stops admitting anyone:
-       * a daemon started again is the machine from then on.
-       */
-      const mintBoot = async (machineId: string): Promise<Boot> => {
-        if (config.baseUrl === undefined) {
-          fail(
-            "unavailable",
-            "A sandbox's daemon dials the server, so DOCODE_BASE_URL must be set",
-          );
-        }
-        const token = `${ENROLL_PREFIX}${randomToken()}`;
-        await db.batch([
-          {
-            sql: "UPDATE machines_facts SET enroll_hash = ?, enroll_expires = ? WHERE id = ?",
-            params: [await sha(token), bb.now() + ENROLL_TTL_MS, machineId],
-          },
-          {
-            sql: "UPDATE docode_computers SET token_hash = NULL WHERE id = ?",
-            params: [machineId],
-          },
-        ]);
-        return {
-          command: BOOT_COMMAND,
-          env: { DOCODE_SERVER: config.baseUrl!.replace(/\/+$/, ""), DOCODE_ENROLL_TOKEN: token },
-        };
-      };
-      /** One line for each sandbox made or woken: whether it came up, and where the time went. */
-      const started = (
-        how: "create" | "wake",
-        machine: string,
-        connector: string,
-        externalId: string | undefined,
-        ok: boolean,
-        watch: Stopwatch,
-      ) =>
-        bb.log.info("sandbox start", {
-          how,
-          machine,
-          connector,
-          externalId,
-          ok,
-          // Whether the daemon had to be started a second time before it dialled in.
-          again: watch.ms.missed !== undefined,
-          total: watch.total(),
-          ms: watch.ms,
-        });
-      const dialledIn = async (machineId: string): Promise<boolean> => {
-        const until = Date.now() + attemptWaitMs;
-        for (;;) {
-          // A look that is not answered, or fails, is not waited for past the deadline either.
-          const looked = await Promise.race([
-            isOnline(links, machineId).catch(() => false),
-            sleep(Math.max(0, until - Date.now()) + 250).then(() => false),
-          ]);
-          if (looked) return true;
-          if (Date.now() >= until) return false;
-          await sleep(100);
-        }
-      };
-      /**
-       * Wait for the daemon of a machine that was just stopped to have hung up. Its link goes
-       * when its socket closes, a moment after the machine does, and until then the machine
-       * counts as online: a look taken in that moment (`wake: false`, which starts nothing) was
-       * sent to a daemon that was gone, and waited for it to come back for as long as a dropped
-       * connection is waited for. A few looks, further and further apart, and no longer than a
-       * couple of seconds in all: a machine whose daemon lingers is stopped all the same.
-       */
-      const hungUp = async (machineId: string): Promise<void> => {
-        for (let pause = 10; pause <= 640; pause *= 2) {
-          if (!(await isOnline(links, machineId))) return;
-          await sleep(pause);
-        }
-      };
-      /** The answer, or an error once the connector has been waited for as long as anything is. */
-      const bounded = async <T>(work: Promise<T>, what: string): Promise<T> => {
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        const late = new Promise<never>((_, reject) => {
-          timer = setTimeout(
-            () =>
-              reject(
-                new Error(
-                  `${what} did not finish within ${Math.round(providerWaitMs / 1000)} seconds`,
-                ),
-              ),
-            providerWaitMs,
-          );
-        });
-        work.catch(() => {});
-        try {
-          return await Promise.race([work, late]);
-        } finally {
-          clearTimeout(timer);
-        }
-      };
-      const seconds = Math.max(1, Math.round(attemptWaitMs / 1000));
-      /**
-       * Wait for the daemon of a machine that was just started. One that has not dialled in by
-       * the deadline is started once more, with a token of its own, and waited for as long
-       * again: the first may have been refused, or never have run. After that the start has
-       * failed, and says so, so that whoever waits is never left waiting.
-       */
-      const arrive = async (
-        machineId: string,
-        connector: ProvisionedConnector,
-        externalId: string,
-        watch: Stopwatch,
-      ): Promise<void> => {
-        if (await dialledIn(machineId)) return void watch.lap("dial");
-        watch.lap("missed");
-        // What the daemon wrote there says where it stopped: kept in the log for whoever looks.
-        const wrote = await (connector.daemonLog === undefined
-          ? Promise.resolve(undefined)
-          : bounded(connector.daemonLog(externalId), "reading the daemon's log").catch(
-              (error) => `unread: ${reason(error)}`,
-            ));
-        bb.log.warn("sandbox daemon did not dial in, starting it again", {
-          machine: machineId,
-          connector: connector.id,
-          externalId,
-          waited: attemptWaitMs,
-          daemon: wrote?.slice(-1500),
-        });
-        watch.lap("look");
-        const boot = await mintBoot(machineId);
-        await bounded(connector.start(externalId, boot, watch.lap), "starting its daemon again");
-        if (await dialledIn(machineId)) return void watch.lap("redial");
-        throw new Error(
-          `its daemon was started twice and did not dial in to ${config.baseUrl} either time, waited for ${seconds} seconds each`,
-        );
-      };
-
-      bb.implement(machines.enroll, async (input) => {
-        const text = (value: unknown, limit: number, otherwise: string) =>
-          typeof value === "string" && value !== "" && value.length <= limit ? value : otherwise;
-        const token = typeof input.token === "string" ? input.token : "";
-        if (!token.startsWith(ENROLL_PREFIX)) throw new OpError("forbidden", "Not a token");
-        await ready();
-        const hash = await sha(token);
-        const found = await db.get<{ id: string }>(
-          "SELECT id FROM machines_facts WHERE enroll_hash = ? AND enroll_expires >= ?",
-          hash,
-          bb.now(),
-        );
-        if (found === undefined) {
-          throw new OpError("forbidden", "That token is not valid, was used, or has expired.");
-        }
-        const linkToken = `${TOKEN_PREFIX}${randomToken()}`;
-        const linkHash = await sha(linkToken);
-        const home = text(input.home, 1000, "/");
-        const said = (input.capabilities ?? {}) as Record<string, unknown>;
-        const report: MachineReport = {
-          platform: text(input.platform, 40, "linux"),
-          arch: text(input.arch, 40, "unknown"),
-          home,
-          capabilities: {
-            realPrograms: said.realPrograms !== false,
-            pty: said.pty === true,
-            ports: said.ports === true,
-            screen: said.screen === true,
-            browser: said.browser === true,
-          },
-        };
-        // The token is spent by being replaced with a mark only this call knows. Whoever reads
-        // their own mark back is the one daemon that becomes the machine.
-        await db.run(
-          "UPDATE machines_facts SET enroll_hash = ?, report = ? WHERE id = ? AND enroll_hash = ?",
-          `spent:${linkHash}`,
-          JSON.stringify(report),
-          found.id,
-          hash,
-        );
-        const spent = await db.get<{ enroll_hash: string | null }>(
-          "SELECT enroll_hash FROM machines_facts WHERE id = ?",
-          found.id,
-        );
-        if (spent?.enroll_hash !== `spent:${linkHash}`) {
-          throw new OpError("forbidden", "That token is not valid, was used, or has expired.");
-        }
-        await db.run(
-          "UPDATE docode_computers SET token_hash = ?, home = ?, platform = ?, hostname = ? WHERE id = ?",
-          linkHash,
-          home,
-          report.platform,
-          text(input.hostname, 200, ""),
-          found.id,
-        );
-        const row = await db.get<{ name: string }>(
-          "SELECT name FROM docode_computers WHERE id = ?",
-          found.id,
-        );
-        if (row === undefined) throw new OpError("forbidden", "That machine was removed.");
-        bb.changed(machines.list);
-        return { computerId: found.id, name: row.name, token: linkToken };
-      });
-
       /** The connector threads get their own sandbox from: the owner's choice, or ours. */
       const defaultOf = async (): Promise<string> => {
         await ready();
@@ -640,12 +348,7 @@ export const machinesPlugin = definePlugin({
           : config.sandbox;
       };
       /** Whether a kind is one a thread with no machine can be given: built in, or started. */
-      const givesAThreadOne = (kind: string): boolean => {
-        const connector = connectorOf(kind);
-        return (
-          connector !== null && (isDirect(connector) || ownSandboxConnector(kind) !== undefined)
-        );
-      };
+      const givesAThreadOne = (kind: string): boolean => connectorOf(kind) !== null;
 
       bb.implement(machines.kinds, async () => {
         const kinds: MachineKind[] = offered().map((connector) => ({
@@ -654,7 +357,7 @@ export const machinesPlugin = definePlugin({
           description: connector.description,
           traits: connector.traits,
           // What `create` refuses is said here, so that nobody is offered it.
-          addable: !(isDirect(connector) && connector.perThread === true),
+          addable: connector.perThread !== true,
         }));
         const wrong = misnamed();
         return {
@@ -696,7 +399,7 @@ export const machinesPlugin = definePlugin({
        */
       const holders = () =>
         everyConnector().flatMap((connector) =>
-          isDirect(connector) && connector.held !== undefined
+          connector.held !== undefined
             ? [{ id: connector.id, traits: connector.traits, held: connector.held }]
             : [],
         );
@@ -774,18 +477,12 @@ export const machinesPlugin = definePlugin({
             }
           }
         }
-        return { machines: [...(await Promise.all(listed.map(withOnline))), ...held] };
+        return { machines: [...(await Promise.all(listed.map(shown))), ...held] };
       });
 
       bb.implement(machines.install, async (_input, { caller }) => {
         const holder = holders()[0];
-        if (holder === undefined) {
-          const origin = bb.env.DOCODE_BASE_URL;
-          if (origin === undefined || origin === "") {
-            return fail("unavailable", "This deployment has no address to pair a computer with.");
-          }
-          return { command: pairedConnector.instructions(origin), server: origin };
-        }
+        if (holder === undefined) return fail("unavailable", "This server pairs no computers.");
         return holder.held.install(personOf(caller));
       });
 
@@ -802,20 +499,12 @@ export const machinesPlugin = definePlugin({
         return heldMachine(holder, one);
       });
 
-      implementPairing(
-        bb,
-        db,
-        async (id) => {
-          const row = await rowOf(id);
-          return row === undefined ? undefined : withOnline(toMachine(row));
-        },
-        async (id) => {
-          const row = await rowOf(id);
-          return row === undefined ? undefined : toMachine(row);
-        },
-        links,
-        { first: () => holders()[0], of: heldOf, machine: heldMachine, person: personOf },
-      );
+      implementPairing(bb, {
+        first: () => holders()[0],
+        of: heldOf,
+        machine: heldMachine,
+        person: personOf,
+      });
 
       /** Make a machine's row, with what the rules will go by. */
       const record = async (
@@ -849,78 +538,6 @@ export const machinesPlugin = definePlugin({
         return id;
       };
 
-      /**
-       * Start a sandbox whose daemon dials in. The row comes first, so that the token has a
-       * machine to be for; a sandbox that cannot be made, or whose daemon never arrives, is
-       * taken down again instead of being left to be paid for.
-       */
-      const startSandbox = async (
-        connector: MachineConnector & { create: unknown },
-        about: { ownerId: string; name: string; owner: MachineOwner },
-        thread: string | null,
-        watch: Stopwatch = stopwatch(),
-      ): Promise<Machine> => {
-        if (!isProvisioned(connector)) return fail("invalid", "Not a sandbox");
-        const id = await record(connector, about, thread);
-        watch.lap("record");
-        let externalId: string | undefined;
-        let ok = false;
-        try {
-          const boot = await mintBoot(id);
-          watch.lap("token");
-          const making = connector.create({
-            name: `${about.name}-${id.slice(4, 12)}`,
-            boot,
-            lap: watch.lap,
-          });
-          // One that is made after it was given up on is nobody's: it is deleted when it comes.
-          let waiting = true;
-          making.then(
-            (late) => (waiting ? undefined : connector.destroy(late.externalId).catch(() => {})),
-            () => {},
-          );
-          try {
-            externalId = (await bounded(making, "making the sandbox")).externalId;
-          } finally {
-            waiting = false;
-          }
-          await db.run("UPDATE machines_facts SET external_id = ? WHERE id = ?", externalId, id);
-          watch.lap("save");
-          await arrive(id, connector, externalId, watch);
-          ok = true;
-        } catch (error) {
-          // Deleted at its provider, asked twice. One that cannot be deleted keeps its record,
-          // so that it is still somebody's: its thread's, deleted with it, or the server's.
-          let gone = externalId === undefined;
-          if (externalId !== undefined) {
-            const delete_ = () => bounded(connector.destroy(externalId!), "deleting the sandbox");
-            gone = await delete_()
-              .catch(delete_)
-              .then(
-                () => true,
-                () => false,
-              );
-          }
-          if (gone) await forget(id);
-          else {
-            bb.log.warn("sandbox could not be deleted after it failed to start", {
-              machine: id,
-              connector: connector.id,
-              externalId,
-            });
-          }
-          if (error instanceof OpError) throw error;
-          fail(
-            "unavailable",
-            `${connector.label} could not start a sandbox: ${reason(error)}. ${gone ? "Nothing was left running" : "It is kept on the list of machines, to be removed there"}; the call can be tried again.`,
-          );
-        } finally {
-          started("create", id, connector.id, externalId, ok, watch);
-        }
-        bb.changed(machines.list);
-        return withOnline(toMachine((await rowOf(id))!));
-      };
-
       bb.implement(machines.create, async (input, { caller }) => {
         if (caller.user === null) {
           throw new OpError("forbidden", "A machine is added by a person");
@@ -928,7 +545,7 @@ export const machinesPlugin = definePlugin({
         const connector = offered().find((one) => one.id === input.kind);
         if (connector === undefined)
           return fail("invalid", `This deployment offers no "${input.kind}"`);
-        if (isDirect(connector) && connector.perThread === true) {
+        if (connector.perThread === true) {
           fail(
             "invalid",
             `${connector.label} is one thread's alone: every thread already has its own.`,
@@ -940,132 +557,10 @@ export const machinesPlugin = definePlugin({
           name: await freeName(base),
           owner: "workspace" as const,
         };
-        if (isProvisioned(connector)) return startSandbox(connector, about, caller.thread);
         const id = await record(connector, about, caller.thread);
         bb.changed(machines.list);
         return shown(toMachine((await rowOf(id))!));
       });
-
-      bb.implement(machines.provision, async (input) => {
-        const watch = stopwatch();
-        const thread = await lineageOf(input.threadId);
-        if (thread === undefined) return fail("not_found", "There is no such thread");
-        const can = offered().filter((one) => rules.agentMayAdd(one.traits));
-        // The owner's choice of where threads' own sandboxes come from, or ours.
-        const chosenFor = await defaultOf();
-        const connector =
-          input.connector === undefined
-            ? (can.find((one) => one.id === chosenFor) ?? can[0])
-            : can.find((one) => one.id === input.connector);
-        if (connector === undefined) {
-          return fail(
-            "invalid",
-            can.length === 0
-              ? "This deployment has no connector that starts a sandbox on demand. A person can add a machine to the workspace, or pair a computer of their own."
-              : `There is no connector "${input.connector}" to start a sandbox with. The ones there are: ${can.map((one) => one.id).join(", ")}.`,
-          );
-        }
-        await ready();
-        const owner: MachineOwner =
-          input.keep === "workspace" ? "workspace" : `thread:${input.threadId}`;
-        if (input.keep === "thread") {
-          const own = await db.get<{ n: number }>(
-            "SELECT COUNT(*) AS n FROM machines_facts WHERE owner = ?",
-            owner,
-          );
-          if ((own?.n ?? 0) >= threadMachines) {
-            fail(
-              "conflict",
-              `This thread already has ${own!.n} sandbox${own!.n === 1 ? "" : "es"} of its own, and ${threadMachines} is the most a thread may have. Use one it has, or remove one first.`,
-            );
-          }
-        }
-        const base = (input.name ?? "sandbox")
-          .trim()
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, "-");
-        const name = await freeName(base.replace(/^-+|-+$/g, "") || "sandbox");
-        watch.lap("prepare");
-        return startSandbox(
-          connector as MachineConnector & { create: unknown },
-          { ownerId: thread.created_by ?? "", name, owner },
-          input.threadId,
-          watch,
-        );
-      });
-
-      /**
-       * The starts under way, by machine. Two callers that both find a machine's daemon gone
-       * (a call and a panel, say) wait for one start: each start gives the machine a token of
-       * its own and ends the one before, so the daemon of the first would be refused, and
-       * where the second could not start one either nobody would ever dial in.
-       */
-      const waking = new Map<string, Promise<{ ok: true }>>();
-      bb.implement(machines.power, async (input) => {
-        if (input.to !== "running") return power(input);
-        const under = waking.get(input.machineId);
-        if (under !== undefined) return under;
-        const mine = power(input).finally(() => waking.delete(input.machineId));
-        waking.set(input.machineId, mine);
-        return mine;
-      });
-      const power = async ({
-        machineId,
-        to,
-      }: {
-        machineId: string;
-        to: "running" | "stopped";
-      }): Promise<{ ok: true }> => {
-        const row = await rowOf(machineId);
-        const machine = row === undefined ? undefined : toMachine(row);
-        const connector = machine === undefined ? null : connectorOf(machine.connector);
-        if (
-          machine === undefined ||
-          connector === null ||
-          !isProvisioned(connector) ||
-          !rules.switchable(machine.traits) ||
-          machine.externalId === undefined
-        ) {
-          return fail("invalid", "This machine is not one the app starts and stops");
-        }
-        const watch = stopwatch();
-        let waking = false;
-        let woken = false;
-        try {
-          if (to === "stopped") {
-            await bounded(connector.stop(machine.externalId), "stopping it");
-            await hungUp(machineId);
-          } else if (!(await isOnline(links, machineId))) {
-            waking = true;
-            watch.lap("online");
-            if (
-              (await bounded(connector.status(machine.externalId), "asking for its state")) ===
-              "missing"
-            ) {
-              throw new Error("it no longer exists at its provider");
-            }
-            watch.lap("status");
-            // Stopped, or running with a daemon that is gone: either way it is started again,
-            // with a token of its own to enroll with.
-            const boot = await mintBoot(machineId);
-            watch.lap("token");
-            await bounded(connector.start(machine.externalId, boot, watch.lap), "starting it");
-            watch.lap("start");
-            await arrive(machineId, connector, machine.externalId, watch);
-            woken = true;
-          }
-        } catch (error) {
-          if (waking) started("wake", machineId, connector.id, machine.externalId, false, watch);
-          if (error instanceof OpError) throw error;
-          fail(
-            "unavailable",
-            `${machine.name} could not be ${to === "stopped" ? "stopped" : "started"}: ${reason(error)}${to === "stopped" ? "" : ". It is still this thread's or the server's machine, and the call can be tried again"}`,
-          );
-        }
-        if (woken) started("wake", machineId, connector.id, machine.externalId, true, watch);
-        bb.changed(machines.list);
-        return { ok: true as const };
-      };
 
       bb.implement(machines.run, async (input, { signal }) => {
         const row = await rowOf(input.machineId);
@@ -1080,18 +575,10 @@ export const machinesPlugin = definePlugin({
         if (!machine.realPrograms)
           return fail("unavailable", `${machine.name} cannot run commands`);
         const connector = connectorOf(machine.connector);
-        let sandbox: Sandbox | undefined;
-        if (machine.traits.transport === "link") {
-          if (links === null || machine.home === null || !(await isOnline(links, machine.id))) {
-            return fail("unavailable", `${machine.name} is not connected`);
-          }
-          sandbox = linkSandbox(links, machine.id, { name: machine.name, home: machine.home });
-        } else if (connector !== null && isDirect(connector) && connector.perThread !== true) {
-          sandbox = connector.open(machine.machineKey, null, {
-            name: machine.name,
-            home: machine.home,
-          });
-        }
+        const sandbox =
+          connector !== null && connector.perThread !== true
+            ? connector.open(machine.machineKey, null, { name: machine.name, home: machine.home })
+            : undefined;
         if (sandbox === undefined) return fail("unavailable", `${machine.name} cannot be reached`);
         const outcome = await sandbox.exec(input.command, {
           cwd: input.cwd ?? sandbox.home,
@@ -1106,33 +593,6 @@ export const machinesPlugin = definePlugin({
         };
       });
 
-      bb.implement(machines.inUse, async ({ machineId }) => {
-        const row = await rowOf(machineId);
-        const machine = row === undefined ? undefined : toMachine(row);
-        const connector = machine === undefined ? null : connectorOf(machine.connector);
-        if (
-          machine?.externalId === undefined ||
-          connector === null ||
-          !isProvisioned(connector) ||
-          connector.used === undefined
-        ) {
-          return { told: false };
-        }
-        try {
-          await bounded(connector.used(machine.externalId), "telling its provider it is in use");
-        } catch (error) {
-          // The provider's own stop is then that much nearer: said in the log, and tried again
-          // by whoever uses the machine next.
-          bb.log.info("a provider was not told its machine is in use", {
-            machine: machineId,
-            connector: connector.id,
-            why: reason(error),
-          });
-          return fail("unavailable", `${machine.name}'s provider was not told: ${reason(error)}`);
-        }
-        return { told: true };
-      });
-
       /** Delete a machine at its provider, then everything the app knows of it. */
       const remove = async (machine: UsableMachine) => {
         const connector = connectorOf(machine.connector);
@@ -1141,11 +601,7 @@ export const machinesPlugin = definePlugin({
           // the record is left, so that it can be tried again instead of paying for a machine
           // nobody can find.
           try {
-            if (isProvisioned(connector)) {
-              if (machine.externalId !== undefined) await connector.destroy(machine.externalId);
-            } else if (isDirect(connector)) {
-              await connector.open(machine.machineKey, null)?.destroy?.();
-            }
+            await connector.open(machine.machineKey, null)?.destroy?.();
           } catch (error) {
             fail(
               "unavailable",
@@ -1153,11 +609,7 @@ export const machinesPlugin = definePlugin({
             );
           }
         }
-        // For a machine reached through its daemon this is where it stops being usable: its
-        // token goes with the record. Then the connection it has is closed, and its link
-        // refuses it for good.
         await forget(machine.id);
-        if (machine.traits.transport === "link") await revokeLink(links, machine.id);
         bb.changed(machines.list);
       };
 
@@ -1193,52 +645,6 @@ export const machinesPlugin = definePlugin({
         }
         await remove(machine);
         return { ok: true as const };
-      });
-
-      // The previews that are open are the app's to keep: the gateway answers their addresses.
-      const previews = previewStore(db, previewAddress(bb.env));
-      bb.implement(machines.previewBook, async ({ threadId, open, close }, { caller }) => {
-        if (open !== undefined) {
-          if (previewAddress(bb.env) === null) return fail("unavailable", NO_PREVIEWS);
-          const {
-            threadId: _thread,
-            machineId: _machine,
-            ...made
-          } = await previews.open({ threadId, ...open }, caller.user, bb.now());
-          return { previews: [made] };
-        }
-        if (close !== undefined) await previews.close(threadId, close);
-        return {
-          previews: (await previews.list(threadId, bb.now())).map(
-            ({ threadId: _thread, machineId: _machine, ...one }) => one,
-          ),
-        };
-      });
-
-      // A thread that is settled, or put away, has its own sandboxes stopped now, and the days
-      // they are kept start counting. Using the thread again starts them and stops the count.
-      const letGo = ({ threadId }: { threadId: string }) =>
-        bb.call(machines.settleThread, { threadId }).then(
-          () => {},
-          (error) =>
-            bb.log.warn(`machines: a thread's sandboxes were not stopped: ${reason(error)}`),
-        );
-      bb.on(threads.settled, letGo);
-      bb.on(threads.archived, letGo);
-      // A thread that is deleted takes its own sandboxes with it: nothing else could find them.
-      bb.on(threads.deleted, async ({ threadId }) => {
-        await previews.close(threadId);
-        await ready();
-        const rows = await db.all<MachineRow>(`${select} WHERE f.owner = ?`, `thread:${threadId}`);
-        for (const row of rows) {
-          const machine = toMachine(row);
-          if (!rules.endsWithThread(machine, threadId)) continue;
-          await remove(machine).catch((error) =>
-            bb.log.warn(
-              `machines: ${machine.name} was not deleted with its thread: ${reason(error)}`,
-            ),
-          );
-        }
       });
 
       /** Every machine a thread could name, and for each whether it may use it now. */
@@ -1283,7 +689,7 @@ export const machinesPlugin = definePlugin({
         const { thread } = found;
         const chosen = await defaultOf();
         const fallback = chosen === NONE ? null : connectorOf(chosen);
-        if (fallback !== null && isDirect(fallback) && fallback.startersMachines !== undefined) {
+        if (fallback !== null && fallback.startersMachines !== undefined) {
           // The computers its starter may use, held elsewhere, before what the app keeps.
           const theirs =
             thread.created_by === null
@@ -1318,7 +724,7 @@ export const machinesPlugin = definePlugin({
         }
         const own: UsableMachine[] = [];
         const has = found.usable.some((one) => !one.owner.startsWith("user:"));
-        if (!has && fallback !== null && isDirect(fallback)) {
+        if (!has && fallback !== null) {
           if (fallback.perThread !== true) {
             // A server with no machine its threads could use is given one, which they share. It
             // has one id, so that two threads asking at once get the same one.
@@ -1410,7 +816,7 @@ export const machinesPlugin = definePlugin({
           name: machine.name,
           connector: connectorOf(machine.connector)?.label ?? machine.connector,
           traits: rules.inWords(machine.traits),
-          up: machine.traits.transport === "link" ? await isOnline(links, machine.id) : null,
+          up: null,
           own: machine.owner === `thread:${threadId}`,
           usable: may,
           working: working.get(machine.name.toLowerCase()) ?? [],
@@ -1446,32 +852,6 @@ export const machinesPlugin = definePlugin({
       });
     }
 
-    bb.add(approvals.ability, {
-      id: "tool:machines-keep",
-      label: "Keep a new machine for the workspace",
-      description:
-        "A machine added to the workspace stays, and is paid for, until someone removes it.",
-      tools: ["machines"],
-      actions: ["add"],
-      when: (args) => args.keep === "workspace",
-      // It costs money to keep.
-      default: "ask",
-    });
-    bb.add(timeline.row, {
-      kind: STARTED,
-      render: (data) => {
-        const started = data as { machine: string; connector: string };
-        // Clients show a row's title and detail together, the web app on one line. The
-        // name a sandbox gets when nobody chose one ("sandbox", "sandbox-2") says nothing
-        // there, and read as "Working in a new sandbox sandbox": only a chosen name is said.
-        const chosen = !/^sandbox(-\d+)?$/.test(started.machine);
-        return {
-          title: "Working in a new sandbox",
-          detail: chosen ? `${started.machine}, ${started.connector}` : started.connector,
-          status: "done",
-        };
-      },
-    });
     bb.add(timeline.row, {
       kind: ANSWERED,
       render: (data) => {
@@ -1484,39 +864,10 @@ export const machinesPlugin = definePlugin({
         };
       },
     });
-    // A machine on a thread's list. One the thread started is deleted when the thread is
-    // archived and a person says to clean up; one it only uses is left alone.
-    bb.add(resources.kind, {
-      kind: "machine",
-      label: "Machine",
-      cleanup: async (resource) => {
-        const data = resource.data as { machineId?: unknown } | null;
-        if (typeof data?.machineId !== "string") return;
-        await bb.call(machines.delete, { machineId: data.machineId }).catch((error) => {
-          // Already gone is what was wanted.
-          if (!(error instanceof OpError) || error.code !== "not_found") throw error;
-        });
-      },
-    });
 
     const thread = bb.thread;
     if (bb.realm !== "thread" || thread === null) return;
     const threadId = thread.id;
-    /**
-     * The connector threads get their own sandboxes from, asked for
-     * again after a moment. Until it has been asked, and where it cannot be, the deployment's.
-     */
-    let ownKind: { at: number; kind: string } | undefined;
-    const ownSandbox = async (): Promise<MachineConnector | undefined> => {
-      if (ownKind === undefined || bb.now() - ownKind.at > 15_000) {
-        const kind = await bb
-          .call(machines.kinds, {})
-          .then((result) => result.default)
-          .catch(() => ownKind?.kind ?? config.sandbox);
-        ownKind = { at: bb.now(), kind };
-      }
-      return ownSandboxConnector(ownKind.kind);
-    };
 
     /** The machines built so far, by machine id. Cheap to build; nothing starts until used. */
     const sandboxes = new Map<string, Sandbox>();
@@ -1534,15 +885,7 @@ export const machinesPlugin = definePlugin({
       if (built !== undefined) return built;
       const about = { name: machine.name, home: machine.home };
       const connector = connectorOf(machine.connector);
-      // Reached through its daemon, a laptop and a sandbox are the same thing to work on.
-      const sandbox =
-        machine.traits.transport === "link"
-          ? links === null || machine.home === null
-            ? undefined
-            : linkSandbox(links, machine.id, about)
-          : connector !== null && isDirect(connector)
-            ? connector.open(machine.machineKey, bb.actor, about)
-            : undefined;
+      const sandbox = connector?.open(machine.machineKey, bb.actor, about);
       if (sandbox !== undefined) sandboxes.set(machine.id, sandbox);
       return sandbox;
     };
@@ -1593,79 +936,6 @@ export const machinesPlugin = definePlugin({
     };
 
     /**
-     * Start a sandbox for this thread, which is then the thread's own: on its list as a thing
-     * it made, so that archiving the thread offers to delete it, and where it works from now on.
-     */
-    const startOwn = async (
-      input: { connector?: string; name?: string },
-      keep: "thread" | "workspace" = "thread",
-    ): Promise<UsableMachine | string> => {
-      let made: Machine;
-      const watch = stopwatch();
-      try {
-        made = await bb.call(machines.provision, { threadId, keep, ...input });
-      } catch (error) {
-        return reason(error);
-      }
-      watch.lap("provision");
-      const label = connectorOf(made.connector)?.label ?? made.connector;
-      if (keep === "thread") {
-        await bb.call(resources.track, {
-          threadId,
-          kind: "machine",
-          title: made.name,
-          detail: `${label}, this thread's own`,
-          ownership: "owned",
-          key: made.id,
-          data: { machineId: made.id, machine: made.name },
-        });
-      }
-      watch.lap("track");
-      const machine = (await usable(true)).find((one) => one.id === made.id);
-      if (machine === undefined) return `${made.name} was started but could not be found again.`;
-      watch.lap("list");
-      up.set(machine.id, bb.now());
-      await settle(machine.id, null);
-      watch.lap("settle");
-      await thread.report({
-        kind: STARTED,
-        data: { machine: machine.name, connector: label },
-        key: `machines:started:${machine.id}`,
-      });
-      watch.lap("report");
-      // The thread's side of the same start: what it did around the sandbox coming up.
-      bb.log.info("sandbox for a thread", {
-        thread: threadId,
-        machine: machine.id,
-        total: watch.total(),
-        ms: watch.ms,
-      });
-      return machine;
-    };
-    /** One at a time: two calls that both find no machine get the same sandbox. */
-    let starting: Promise<UsableMachine | string> | undefined;
-    const startFirst = () =>
-      (starting ??= startOwn({}).finally(() => {
-        starting = undefined;
-      }));
-    /** When each machine the app switches on and off was last seen with its daemon connected. */
-    const up = new Map<string, number>();
-    /** Have a machine the app manages running, with its daemon dialled in, or say why not. */
-    const wake = async (machine: UsableMachine): Promise<string | undefined> => {
-      if (!rules.switchable(machine.traits)) return undefined;
-      if (bb.now() - (up.get(machine.id) ?? 0) < USABLE_FOR_MS) return undefined;
-      if (!(await isOnline(links, machine.id))) {
-        try {
-          await bb.call(machines.power, { machineId: machine.id, to: "running" });
-        } catch (error) {
-          return reason(error);
-        }
-      }
-      up.set(machine.id, bb.now());
-      return undefined;
-    };
-
-    /**
      * The machine a call is for, ready to be worked on, or why there is none. Named, it is that
      * one. Otherwise it is the one the thread settled on, else the first that may be picked
      * without being named: a machine with someone's things on it is never meant by default.
@@ -1675,7 +945,7 @@ export const machinesPlugin = definePlugin({
     const resolve = async (
       name: string | undefined,
       start = false,
-      took?: (step: "list" | "own" | "wake") => void,
+      took?: (step: "list" | "own") => void,
     ): Promise<Target | string> => {
       const wanted = name?.trim().toLowerCase() ?? "";
       const told = known;
@@ -1691,17 +961,6 @@ export const machinesPlugin = definePlugin({
       const settled = await current.get();
       let machine: UsableMachine | undefined;
       const named = name !== undefined && name.trim() !== "";
-      if (
-        !named &&
-        start &&
-        (await ownSandbox()) !== undefined &&
-        workingOf(list, settled.machineId) === undefined
-      ) {
-        const made = await startFirst();
-        if (typeof made === "string") return made;
-        list = await usable();
-        fresh = true;
-      }
       took?.("own");
       if (list.length === 0 && !named) {
         return "This thread has no machine to work on. A person can add one to the workspace, or pair a computer of their own.";
@@ -1736,18 +995,9 @@ export const machinesPlugin = definePlugin({
           return `This thread can no longer use "${name ?? "that computer"}": it was removed, or is no longer shared.`;
         }
       }
-      if (start) {
-        const asleep = await wake(machine);
-        took?.("wake");
-        if (asleep !== undefined) return asleep;
-        // Being used is what keeps a sandbox of the thread's own from being stopped as idle.
-        void panels?.touch(machine.id);
-      }
       const sandbox = reached(machine);
       if (sandbox === undefined) {
-        return machine.traits.transport === "link"
-          ? `The machine "${machine.name}" has not connected yet.`
-          : `The machine "${machine.name}" cannot be reached: this deployment no longer offers its kind.`;
+        return `The machine "${machine.name}" cannot be reached: this deployment no longer offers its kind.`;
       }
       // A machine a call named may hold the pictures a reply shows (panels' `keepPictures`).
       if (named && start) panels?.named(machine.id);
@@ -1759,23 +1009,7 @@ export const machinesPlugin = definePlugin({
     };
 
     let panels: ReturnType<typeof implementPanels> | undefined;
-    /**
-     * Work on a machine, from its first moment to its last: the machine counts as used for as
-     * long as it goes on, so a command that runs longer than the idle time is not stopped
-     * under itself, by the app or by its provider. What its use set going (the use written
-     * down, the provider told) is waited for before the call answers.
-     */
-    const whileUsed = async <T>(machineId: string, work: () => Promise<T>): Promise<T> => {
-      const release = panels?.hold(machineId);
-      try {
-        return await work();
-      } finally {
-        release?.();
-        await panels?.written();
-      }
-    };
-    // For work that outlasts a call, such as a look at a command left running: each such look
-    // is a use of the machine, which is what keeps one with a command running from being idle.
+    // For work that outlasts a call, such as a look at a command left running.
     bb.add(machines.target, async (name, signal) => {
       const target = await unlessStopped(resolve(name, true), signal);
       await panels?.written();
@@ -1847,25 +1081,23 @@ export const machinesPlugin = definePlugin({
           }
           const named = typeof machine === "string" && machine.trim() !== "";
           try {
-            return await whileUsed(target.machine.id, async () => {
-              // A call for the machine the thread is working on keeps the directory it works in.
-              const env = named || api.env === undefined ? new MachineEnv(target) : api.env;
-              // A picture is made smaller on the machine, where that is cheap, before the
-              // thread keeps it for good; `read` does anything else.
-              const image =
-                inner.name === "read"
-                  ? await readPreparedImage(rest, env, target.sandbox, api, c)
-                  : undefined;
-              if (image !== undefined) return image;
-              const result = await inner.execute(
-                rest as never,
-                env === api.env ? api : { ...api, env },
-                c,
-              );
-              return inner.name === "read" && result.kind === undefined
-                ? capRead(result, rest)
-                : result;
-            });
+            // A call for the machine the thread is working on keeps the directory it works in.
+            const env = named || api.env === undefined ? new MachineEnv(target) : api.env;
+            // A picture is made smaller on the machine, where that is cheap, before the
+            // thread keeps it for good; `read` does anything else.
+            const image =
+              inner.name === "read"
+                ? await readPreparedImage(rest, env, target.sandbox, api, c)
+                : undefined;
+            if (image !== undefined) return image;
+            const result = await inner.execute(
+              rest as never,
+              env === api.env ? api : { ...api, env },
+              c,
+            );
+            return inner.name === "read" && result.kind === undefined
+              ? capRead(result, rest)
+              : result;
           } finally {
             // What a call cost besides the work itself: finding its machine, then the trip there.
             bb.log.info("call on a machine", {
@@ -1889,9 +1121,7 @@ export const machinesPlugin = definePlugin({
         // Asked afresh, and not kept: what a call finds is looked up on its own.
         const { machines: list } = await bb.call(machines.usable, { threadId });
         const settled = await current.get();
-        const may =
-          workingOf(list, settled.machineId) !== undefined || (await ownSandbox()) !== undefined;
-        if (may) return [];
+        if (workingOf(list, settled.machineId) !== undefined) return [];
         return (await thread.tools())
           .map((tool) => tool.name)
           .filter((name) => NEEDS_A_MACHINE.has(name));
@@ -1905,14 +1135,12 @@ export const machinesPlugin = definePlugin({
           section("machines", async () => {
             const list = await usable().catch(() => []);
             const TOOL =
-              "The `machines` tool lists machines and who is working where on them, starts a sandbox of your own (`add`), settles on one (`use`), and asks a person for a computer of theirs (`request`).";
+              "The `machines` tool lists machines and who is working where on them, settles on one (`use`), and asks a person for a computer of theirs (`request`).";
             // What the web app does with `![](path)` (`@do-code/client/pages`' `pages.link`, `readMedia`).
             const PICTURES =
               "To show people a picture that is a file on the machine you are working on (a screenshot, a chart you saved), write it in your reply as a Markdown image with its absolute path, on a line of its own: `![what it shows](/path/to/shot.png)`. PNG, JPEG, GIF and WebP files up to 10 MB are drawn in the conversation. The picture is kept with the thread as it is when you reply, so make it before you name it, and give a later version a new file name.";
             if (list.length === 0) {
-              return ownSandboxConnector(ownKind?.kind) !== undefined
-                ? `The file and shell tools (read, write, edit, bash) run on a machine. You have none yet: the first call starts a sandbox of this thread's own. ${rules.advice(ownSandboxConnector()!.traits).replace(/^it/, "It")}. ${TOOL}\n${PICTURES}`
-                : `You have no machine to work on, so the file and shell tools are not offered. Answer in words, and say so if a task needs one: the person who started this thread can pair a computer of their own, or have one shared with them, and start a thread there. ${TOOL}`;
+              return `You have no machine to work on, so the file and shell tools are not offered. Answer in words, and say so if a task needs one: the person who started this thread can pair a computer of their own, or have one shared with them, and start a thread there. ${TOOL}`;
             }
             const settled = await current.get();
             const working = workingOf(list, settled.machineId);
@@ -1976,27 +1204,13 @@ export const machinesPlugin = definePlugin({
           defineTool({
             name: "machines",
             description:
-              'Look at and manage the machines you work on. `list`: every machine you may use or ask for, its traits, whether it is up, and who else is working where on it. `use`: settle on one, by name. `add`: start a sandbox (keep "thread", the default, makes it this thread\'s own, deleted with it; keep "workspace" adds it to the workspace for good, which asks a person first). `release`: stop using one; your own sandbox is stopped and its files kept. `remove`: delete a sandbox of your own. `request`: ask the owner of a computer you may not use, with a reason. `preview`: put a port a server of yours listens on onto the thread\'s list, so a person can open it.',
+              "Look at and manage the machines you work on. `list`: every machine you may use or ask for, its traits, whether it is up, and who else is working where on it. `use`: settle on one, by name. `release`: stop using one. `request`: ask the owner of a computer you may not use, with a reason.",
             parameters: Type.Object({
               action: Type.Union(
-                ["list", "use", "add", "release", "remove", "request", "preview"].map((id) =>
-                  Type.Literal(id),
-                ),
+                ["list", "use", "release", "request"].map((id) => Type.Literal(id)),
               ),
-              name: Type.Optional(
-                Type.String({ description: "The machine, or what to call a new one" }),
-              ),
-              connector: Type.Optional(
-                Type.String({
-                  description: "For add: which connector. Leave out for the default.",
-                }),
-              ),
-              keep: Type.Optional(Type.Union([Type.Literal("thread"), Type.Literal("workspace")])),
+              name: Type.Optional(Type.String({ description: "The machine" })),
               reason: Type.Optional(Type.String({ description: "For request: why you need it" })),
-              port: Type.Optional(
-                Type.Number({ description: "For preview: the port your server listens on" }),
-              ),
-              title: Type.Optional(Type.String({ description: "For preview: what to call it" })),
             }),
             execute: async (args) => {
               const input = args as Record<string, unknown>;
@@ -2060,13 +1274,11 @@ export const machinesPlugin = definePlugin({
                 if (stored === undefined)
                   return failed("That file is no longer kept by the server.");
                 const bytes = await stored.bytes();
-                await whileUsed(target.machine.id, async () => {
-                  if (directory !== "") {
-                    await target.sandbox.fs.mkdir(directory, { recursive: true });
-                  }
-                  await target.sandbox.fs.writeFile(path, bytes);
-                  await target.sandbox.flush();
-                });
+                if (directory !== "") {
+                  await target.sandbox.fs.mkdir(directory, { recursive: true });
+                }
+                await target.sandbox.fs.writeFile(path, bytes);
+                await target.sandbox.flush();
               } catch (error) {
                 return failed(
                   `"${name}" could not be written to ${target.machine.name}: ${reason(error)}`,
@@ -2095,15 +1307,6 @@ export const machinesPlugin = definePlugin({
         list.find((one) => one.name.toLowerCase() === name.trim().toLowerCase()) ??
         `There is no machine called "${name}" that this thread may use. The ones it may: ${list.map((one) => one.name).join(", ") || "none"}.`
       );
-    };
-    const untrack = async (machineId: string) => {
-      const { resources: list } = await bb.call(resources.list, { threadId });
-      for (const resource of list) {
-        const data = resource.data as { machineId?: unknown } | null;
-        if (resource.kind === "machine" && data?.machineId === machineId) {
-          await bb.call(resources.untrack, { threadId, resourceId: resource.id });
-        }
-      }
     };
 
     const actions: Record<string, (args: Record<string, unknown>) => Promise<string>> = {
@@ -2134,19 +1337,6 @@ export const machinesPlugin = definePlugin({
         await settle(machine.id, null);
         return `Calls now run on ${machine.name}, starting in ${target.sandbox.home}. ${rules.advice(machine.traits).replace(/^it/, "It")}.`;
       },
-      add: async ({ connector, name, keep }) => {
-        const made = await startOwn(
-          {
-            ...(typeof connector === "string" ? { connector } : {}),
-            ...(typeof name === "string" ? { name } : {}),
-          },
-          keep === "workspace" ? "workspace" : "thread",
-        );
-        if (typeof made === "string") return made;
-        return keep === "workspace"
-          ? `Started ${made.name} and added it to the workspace: its threads may all use it, and it stays until someone removes it. Calls now run on it.`
-          : `Started ${made.name}, a sandbox of this thread's own. Calls now run on it. It is deleted when the thread is archived and cleaned up.`;
-      },
       release: async ({ name }) => {
         const machine = await byName(name);
         if (typeof machine === "string") return machine;
@@ -2157,56 +1347,7 @@ export const machinesPlugin = definePlugin({
         });
         // Its terminals were this thread's use of it, and end with that.
         await panels?.releaseTerminals(machine.id);
-        if (!rules.endsWithThread(machine, threadId))
-          return `No longer working on ${machine.name}.`;
-        up.delete(machine.id);
-        try {
-          await bb.call(machines.power, { machineId: machine.id, to: "stopped" });
-        } catch (error) {
-          return `No longer working on ${machine.name}, but it could not be stopped: ${reason(error)}`;
-        }
-        return `Stopped ${machine.name}. Its files are kept: using it again starts it.`;
-      },
-      remove: async ({ name }) => {
-        const machine = await byName(name);
-        if (typeof machine === "string") return machine;
-        if (!rules.endsWithThread(machine, threadId)) {
-          return `${machine.name} is not this thread's own, so it is not this thread's to delete. \`release\` stops using it.`;
-        }
-        try {
-          await bb.call(machines.delete, { machineId: machine.id });
-        } catch (error) {
-          return reason(error);
-        }
-        await untrack(machine.id);
-        sandboxes.delete(machine.id);
-        up.delete(machine.id);
-        known = undefined;
-        return `Deleted ${machine.name}, with everything on it.`;
-      },
-      preview: async ({ name, port, title }) => {
-        if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) {
-          return "Say which port: pass `port`, a number.";
-        }
-        // Where the deployment has no host for previews nothing is put on the list: a preview
-        // there could never be opened, and the agent would have told its person that it can.
-        if (previewAddress(bb.env) === null) {
-          return `${NO_PREVIEWS} Nothing was put on this thread's list. What is served on port ${port} can still be reached from the machine itself (with curl, say); tell the person that they cannot open it from here.`;
-        }
-        const target = await resolve(typeof name === "string" ? name : undefined, true);
-        if (typeof target === "string") return target;
-        const label =
-          typeof title === "string" && title.trim() !== "" ? title.trim() : `Port ${port}`;
-        await bb.call(resources.track, {
-          threadId,
-          kind: "preview",
-          title: label,
-          detail: `Port ${port} on ${target.machine.name}`,
-          ownership: "owned",
-          key: `${target.machine.name}:${port}`,
-          data: { machine: target.machine.name, port, title: label },
-        });
-        return `Put port ${port} of ${target.machine.name} on this thread's list as a preview. People open it from there, at an address of its own.`;
+        return `No longer working on ${machine.name}.`;
       },
       request: async ({ name, reason: why }) => {
         if (typeof name !== "string" || name.trim() === "")
@@ -2305,28 +1446,22 @@ export const machinesPlugin = definePlugin({
       return target as Target;
     };
 
-    /** A machine as it stands: one that was stopped is left stopped, and is not a use of it. */
+    /** A machine as it stands, without counting as a use of it. */
     const asItIs = async (name: string | undefined): Promise<Target> => {
       const target = await resolve(name, false);
       if (typeof target === "string") return fail("unavailable", target);
-      if (rules.switchable(target.machine.traits) && !(await isOnline(links, target.machine.id))) {
-        return fail("unavailable", `${target.machine.name} is stopped`);
-      }
       return target as Target;
     };
 
     bb.implement(machines.exec, async (input, { signal }) => {
       const target = input.wake === false ? await asItIs(input.machine) : await need(input.machine);
       if (target.machine.readOnly) fail("conflict", `${target.machine.name} is read-only`);
-      const run = () =>
-        target.sandbox.exec(input.command, {
-          cwd: input.cwd ?? target.cwd,
-          timeoutMs: Math.min(input.timeoutMs ?? DEFAULT_EXEC_TIMEOUT_MS, MAX_EXEC_TIMEOUT_MS),
-          signal,
-          ...(input.env === undefined ? {} : { env: input.env }),
-        });
-      // A look (`wake: false`) is no use of the machine, however long it takes.
-      const outcome = await (input.wake === false ? run() : whileUsed(target.machine.id, run));
+      const outcome = await target.sandbox.exec(input.command, {
+        cwd: input.cwd ?? target.cwd,
+        timeoutMs: Math.min(input.timeoutMs ?? DEFAULT_EXEC_TIMEOUT_MS, MAX_EXEC_TIMEOUT_MS),
+        signal,
+        ...(input.env === undefined ? {} : { env: input.env }),
+      });
       await target.sandbox.flush();
       return {
         exitCode: outcome.exitCode,
@@ -2354,7 +1489,6 @@ export const machinesPlugin = definePlugin({
       within,
       mask: async () => bb.pick(credentials.mask)?.(threadId),
       forget: (machineId, deleted) => {
-        up.delete(machineId);
         if (!deleted) return;
         sandboxes.delete(machineId);
         known = undefined;

@@ -3,8 +3,8 @@
 Do Code's backend (`../../do-code/`) as a bb box app. The platform starts it, signs people in,
 and calls it with a caller token; Do Code decides the rest as it always has.
 
-- `app.json`: the backend's start command, the settings it is given (`DOCODE_*`, the model keys,
-  Daytona's and Modal's), ten seconds to drain when it is stopped, and two open routes,
+- `app.json`: the backend's start command, the settings it is given (`DOCODE_*`, the model keys),
+  ten seconds to drain when it is stopped, and two open routes,
   `/pages` and `/uploads`, both read across origins, `/uploads` taking a message's file of up to
   25 MB (see "Links").
 - `api.json`: the catalog (`app.bb.docode`), made from Do Code's contracts by `pnpm build`

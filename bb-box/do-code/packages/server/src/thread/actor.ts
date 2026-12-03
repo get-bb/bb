@@ -267,8 +267,6 @@ export type ThreadActorOptions = {
   readonly threads: () => ActorNamespace;
   readonly app: () => AppCalls;
   readonly env?: Readonly<Record<string, string | undefined>>;
-  /** The links to paired computers, which a thread's tools run commands through. */
-  readonly computers?: ActorNamespace;
   /** Where people's uploads wait for the message they are sent with (`Platform.uploads`). */
   readonly uploads?: BlobStore;
   /** Receives failures that did not fail a request. */
@@ -693,7 +691,6 @@ export class ThreadActor implements Actor {
             return known && { ...known, member: await this.#options.directory.member(userId) };
           },
           ...(this.#options.env === undefined ? {} : { env: this.#options.env }),
-          ...(this.#options.computers === undefined ? {} : { computers: this.#options.computers }),
           // Tools that come and go while the thread runs are installed as they change.
           extended: install,
           agentCaller: () => this.#agentCaller(),

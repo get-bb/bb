@@ -11,17 +11,13 @@ import type {
 } from "./connector.ts";
 
 export type {
-  Boot,
   ConnectorTraits,
   DirectConnector,
-  EnrolledConnector,
   MachineCapabilities,
   MachineConnector,
   MachineOwner,
   MachineProvider,
   MachineReport,
-  MachineSpec,
-  ProvisionedConnector,
 } from "./connector.ts";
 
 /** A connector a deployment offers, as it is put to whoever is choosing one. */
@@ -123,17 +119,6 @@ export const MAX_MEDIA_BYTES = 10 * 1024 * 1024;
 /** The pictures `readMedia` answers with, by the end of the file's name: ones that cannot run anything. */
 // What kind of picture a path names: shared with the page, which asks for links to them.
 export { MEDIA_TYPES, mediaTypeOf } from "@do-code/protocol";
-/** What a `preview` resource carries: a port of a machine that a person can open. */
-export type PreviewData = { machine: string; port: number; title?: string };
-/** A preview that is open: where it is loaded, and until when unless it is used. */
-export type OpenPreview = {
-  previewId: string;
-  url: string;
-  expiresAt: number;
-  machine: string;
-  port: number;
-};
-
 export const machines = contract("machines", {
   kinds: op({
     scope: "app",
@@ -209,61 +194,9 @@ export const machines = contract("machines", {
   }),
 
   /**
-   * Pairing a person's own computer. The program on it asks, is given a code to show, and
-   * waits; a signed-in person confirms the code; the program then collects its token, once.
-   * The three operations the program reaches are called by the gateway on its behalf, from
-   * routes that need no session: nothing they do matters until a person confirms.
+   * Pairing a person's own computer, which the app that holds computers (bb box's Machines)
+   * does: each of these is answered there.
    */
-  pairStart: op({
-    scope: "app",
-    kind: "write",
-    internal: true,
-    // What it answers is the secret that later collects the token.
-    audit: false,
-    input: Type.Object({
-      name: Type.Optional(Type.Unknown()),
-      hostname: Type.Optional(Type.Unknown()),
-      platform: Type.Optional(Type.Unknown()),
-      home: Type.Optional(Type.Unknown()),
-      readOnly: Type.Optional(Type.Unknown()),
-      /** The app's own address, which the link a person opens starts with. */
-      origin: Type.String(),
-    }),
-    output: Type.Object({
-      code: Type.String(),
-      pollToken: Type.String(),
-      verifyUrl: Type.String(),
-      expiresAt: Type.Number(),
-    }),
-  }),
-  pairPoll: op({
-    scope: "app",
-    kind: "write",
-    internal: true,
-    audit: false,
-    secret: ["pollToken"],
-    input: Type.Object({ pollToken: Type.Optional(Type.Unknown()) }),
-    /** `approved` comes with the computer and its token, and is answered exactly once. */
-    output: Type.Object({
-      status: Type.Union([
-        Type.Literal("pending"),
-        Type.Literal("approved"),
-        Type.Literal("expired"),
-      ]),
-      computerId: Type.Optional(Type.String()),
-      name: Type.Optional(Type.String()),
-      token: Type.Optional(Type.String()),
-    }),
-  }),
-  /** The computer a connecting program's token belongs to, or null. */
-  daemonAuth: op({
-    scope: "app",
-    internal: true,
-    audit: false,
-    secret: ["token"],
-    input: Type.Object({ token: Type.String() }),
-    output: Type.Object({ computerId: Type.Union([Type.String(), Type.Null()]) }),
-  }),
   pairing: op({
     scope: "app",
     input: Type.Object({ code: Type.String() }),
@@ -344,73 +277,8 @@ export const machines = contract("machines", {
   provider: slot<MachineProvider>({ key: "kind", description: "A kind of machine" }),
 
   /**
-   * A daemon started with an enrollment token, becoming the machine the token was made for.
-   * Called by the gateway on the daemon's behalf, from a route that needs no session: the token
-   * is what guards it, it works once, and what it answers is that machine's own token.
-   */
-  enroll: op({
-    scope: "app",
-    kind: "write",
-    internal: true,
-    audit: false,
-    secret: ["token"],
-    input: Type.Object({
-      token: Type.Optional(Type.Unknown()),
-      platform: Type.Optional(Type.Unknown()),
-      arch: Type.Optional(Type.Unknown()),
-      hostname: Type.Optional(Type.Unknown()),
-      home: Type.Optional(Type.Unknown()),
-      capabilities: Type.Optional(Type.Unknown()),
-      origin: Type.Optional(Type.String()),
-    }),
-    output: Type.Object({ computerId: Type.String(), name: Type.String(), token: Type.String() }),
-  }),
-  /**
-   * Start a sandbox through a connector the app can make machines with. For a thread, the
-   * sandbox is the thread's own; kept (`workspace`), it is one of the server's machines.
-   * Resolves once its daemon has dialled in, or says why it did not.
-   */
-  provision: op({
-    scope: "app",
-    kind: "write",
-    internal: true,
-    input: Type.Object({
-      threadId: Type.String(),
-      connector: Type.Optional(Type.String()),
-      name: Type.Optional(Type.String({ maxLength: 40 })),
-      keep: Type.Union([Type.Literal("thread"), Type.Literal("workspace")]),
-    }),
-    output: MachineShape,
-  }),
-  /** Switch a machine the app manages on or off. Starting waits for its daemon to dial in. */
-  power: op({
-    scope: "app",
-    kind: "write",
-    internal: true,
-    input: Type.Object({
-      machineId: Type.String(),
-      to: Type.Union([Type.Literal("running"), Type.Literal("stopped")]),
-    }),
-    output: Type.Object({ ok: Type.Literal(true) }),
-  }),
-  /**
-   * Word to a machine's provider that the machine is being worked on, where the provider stops
-   * what it takes to be idle and cannot see the work (`ProvisionedConnector.used`). A thread
-   * sends it for a machine it uses, every few minutes at most. `told` is false where there is
-   * nobody to tell: a person's computer, or a provider that stops nothing by itself. A provider
-   * that did not take the word fails the call.
-   */
-  inUse: op({
-    scope: "app",
-    kind: "write",
-    internal: true,
-    audit: false,
-    input: Type.Object({ machineId: Type.String() }),
-    output: Type.Object({ told: Type.Boolean() }),
-  }),
-  /**
    * Run a command on a machine with no thread behind it: for a plugin's own upkeep, such as the
-   * git plugin's worktree sweep. Not a computer of someone who is no longer a member. Never wakes one: a machine that is not up is unavailable.
+   * git plugin's worktree sweep. Not a computer of someone who is no longer a member.
    */
   run: op({
     scope: "app",
@@ -650,77 +518,6 @@ export const machines = contract("machines", {
     description: "Read what a terminal printed from an offset on",
     doors: { http: { method: "GET", path: "/threads/:threadId/terminals/:terminalId/output" } },
   }),
-  /**
-   * The machine whose port a thread means, awake. For the gateway, which then asks the port
-   * through the machine's link: `/api/v1/threads/:threadId/ports/:port/<path>`.
-   */
-  portTarget: op({
-    scope: "thread",
-    internal: true,
-    audit: false,
-    input: Type.Object({ threadId: Type.String(), machine: Type.Optional(Type.String()) }),
-    output: Type.Object({ machineId: Type.String(), machine: Type.String() }),
-  }),
-  /**
-   * Give a port of a thread's machine a place of its own in a browser: `url` is
-   * `<previewId>.<preview host>`, an origin to itself, where the server on the port is loaded
-   * as it would be on the machine. The id is the whole permission, so the address is to be
-   * shared no further than the thread: it lasts eight hours from its last use, until it is
-   * closed, or until its thread is deleted. Asked again for the same port, the same address.
-   */
-  previewOpen: op({
-    scope: "thread",
-    kind: "write",
-    thread: "read",
-    audit: false,
-    input: Type.Object({
-      threadId: Type.String(),
-      port: Type.Integer({ minimum: 1, maximum: 65535 }),
-      machine: Type.Optional(Type.String()),
-      /** How long it lasts unused, where less than the eight hours it otherwise does. */
-      ttlMs: Type.Optional(Type.Number({ minimum: 1 })),
-    }),
-    output: Type.Unsafe<OpenPreview>(Type.Any()),
-    description: "Open a port of the thread's machine as a preview with an address of its own",
-    doors: { http: { method: "POST", path: "/threads/:threadId/previews", status: 201 } },
-  }),
-  previewClose: op({
-    scope: "thread",
-    kind: "write",
-    thread: "read",
-    audit: false,
-    input: Type.Object({ threadId: Type.String(), previewId: Type.String() }),
-    output: Type.Object({ ok: Type.Literal(true) }),
-    description: "Close a preview: its address stops answering",
-    doors: { http: { method: "DELETE", path: "/threads/:threadId/previews/:previewId" } },
-  }),
-  previewList: op({
-    scope: "thread",
-    input: Type.Object({ threadId: Type.String() }),
-    output: Type.Object({ previews: Type.Array(Type.Unsafe<OpenPreview>(Type.Any())) }),
-    description: "A thread's open previews",
-    doors: { http: { method: "GET", path: "/threads/:threadId/previews" } },
-  }),
-  /** The app's record of the previews that are open. For the thread's own operations above. */
-  previewBook: op({
-    scope: "app",
-    kind: "write",
-    internal: true,
-    audit: false,
-    input: Type.Object({
-      threadId: Type.String(),
-      open: Type.Optional(
-        Type.Object({
-          machineId: Type.String(),
-          machine: Type.String(),
-          port: Type.Number(),
-          ttlMs: Type.Optional(Type.Number()),
-        }),
-      ),
-      close: Type.Optional(Type.String()),
-    }),
-    output: Type.Object({ previews: Type.Array(Type.Unsafe<OpenPreview>(Type.Any())) }),
-  }),
   listDir: op({
     scope: "thread",
     // The thread's machine, looked at: its creator's alone, as everything that acts is.
@@ -780,43 +577,6 @@ export const machines = contract("machines", {
       ),
       truncated: Type.Boolean(),
     }),
-  }),
-  /**
-   * Stop the sandboxes a thread owns now, and note that they were let go of: one that is not
-   * used again is deleted `DOCODE_SANDBOX_KEEP_DAYS` later. For whatever decides a thread is
-   * settled.
-   */
-  settleThread: op({
-    scope: "thread",
-    kind: "write",
-    internal: true,
-    input: Type.Object({ threadId: Type.String() }),
-    output: Type.Object({ stopped: Type.Array(Type.String()) }),
-  }),
-  /**
-   * What the thread's alarm does, callable with a time: stop its own sandboxes that sat unused
-   * past `DOCODE_SANDBOX_IDLE_MS`, and delete the ones a settle stopped that long ago.
-   */
-  sweep: op({
-    scope: "thread",
-    kind: "write",
-    internal: true,
-    input: Type.Object({ threadId: Type.String(), now: Type.Optional(Type.Number()) }),
-    output: Type.Object({ stopped: Type.Array(Type.String()), deleted: Type.Array(Type.String()) }),
-  }),
-  /**
-   * A machine of the thread was used from outside it: someone's browser asked a preview of one
-   * of its ports. For a sandbox of the thread's own that is use like any other, so it is not
-   * stopped as idle under whoever is looking. Answers when its last use is now written down as,
-   * or null for a machine whose use is not kept (a person's computer, a shared one).
-   */
-  noteUse: op({
-    scope: "thread",
-    kind: "write",
-    internal: true,
-    audit: false,
-    input: Type.Object({ threadId: Type.String(), machineId: Type.String() }),
-    output: Type.Object({ usedAt: Type.Union([Type.Number(), Type.Null()]) }),
   }),
   /**
    * A machine by name, ready to be worked on, or why it cannot be; without a name, the one the
