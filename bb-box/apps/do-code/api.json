@@ -1995,6 +1995,60 @@
         "Unimplemented"
       ]
     },
+    "pages.link": {
+      "kind": "query",
+      "visibility": "private",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "image",
+              "file",
+              "visual",
+              "media",
+              "upload"
+            ]
+          },
+          "threadId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "url",
+          "expiresAt"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
     "resources.act": {
       "kind": "mutation",
       "visibility": "private",
@@ -3583,6 +3637,156 @@
         ]
       },
       "output": {},
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "uploads.about": {
+      "kind": "query",
+      "visibility": "private",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "upload": {}
+        },
+        "required": [
+          "upload"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "uploads.delete": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "const": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "uploads.place": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "size": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "contentType": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "size"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "expiresAt"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "uploads.read": {
+      "kind": "query",
+      "visibility": "private",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "upload": {}
+        },
+        "required": [
+          "upload"
+        ]
+      },
       "errors": [
         "NotFound",
         "Conflict",

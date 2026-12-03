@@ -193,11 +193,13 @@ describe("a page under its link", () => {
     const url = new URL(await linkFor("visual", "thr1", "vis_abcdefghij"), ORIGIN);
     const forged = new URL(url);
     forged.searchParams.set("u", "eve");
-    expect((await serve(forged)).status).toBe(403);
-    expect((await serve("/api/v1/pages/visual/thr1/vis_abcdefghij")).status).toBe(403);
-    expect((await serve(url, { method: "POST" })).status).toBe(405);
+    const nothing = async (response: Response) => [response.status, await response.text()];
+    const refused = [404, "There is nothing here."];
+    expect(await nothing(await serve(forged))).toEqual(refused);
+    expect(await nothing(await serve("/api/v1/pages/visual/thr1/vis_abcdefghij"))).toEqual(refused);
+    expect(await nothing(await serve(url, { method: "POST" }))).toEqual(refused);
     later(PAGE_LINK_TTL_MS);
-    expect((await serve(url)).status).toBe(403);
+    expect(await nothing(await serve(url))).toEqual(refused);
     expect(asked).toEqual([]);
   });
 
@@ -281,7 +283,7 @@ describe("a picture, a file and an upload under a link", () => {
     expect(response.headers.get("cache-control")).toBe("private, max-age=60");
     expect((await serve(await linkFor("media", "thr1", "/tmp/none.png"))).status).toBe(404);
     const forged = url.replace("shot.png", "other.png");
-    expect((await serve(forged)).status).toBe(403);
+    expect((await serve(forged)).status).toBe(404);
     readers.delete("ada");
     expect((await serve(url)).status).toBe(404);
   });

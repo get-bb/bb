@@ -105,6 +105,11 @@ export const SERVED: readonly string[] = [
   "model-access.updateAccount",
   "model-access.accounts",
   "model-access.choose",
+  "uploads.place",
+  "uploads.about",
+  "uploads.read",
+  "uploads.delete",
+  "pages.link",
 ];
 
 /** Every operation Do Code declares, by name: core's and its features'. */

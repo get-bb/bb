@@ -1081,13 +1081,21 @@ export type UploadAbout = { size: number; contentType: string | null; uploadedAt
  * uploads by id until the message goes. Each is the caller's alone.
  */
 export const uploads = contract("uploads", {
-  /** A place to post one upload of at most `size` bytes to, good for ten minutes. */
+  /**
+   * A place to post one upload of at most `size` bytes to, good for ten minutes. With
+   * `contentType`, the upload is kept as that type whatever the post says: a page with an opaque
+   * origin (bb box's frame) posts with `mode: "no-cors"`, which sends none and reads no answer,
+   * and then asks `about` whether it arrived.
+   */
   place: op({
     scope: "app",
     kind: "write",
     person: true,
     audit: false,
-    input: Type.Object({ size: Type.Integer({ minimum: 1 }) }),
+    input: Type.Object({
+      size: Type.Integer({ minimum: 1 }),
+      contentType: Type.Optional(Type.String({ minLength: 1, maxLength: 100 })),
+    }),
     output: Type.Object({ id: Type.String(), url: Type.String(), expiresAt: Type.Number() }),
     description: "A place to upload a file to before the message that carries it",
   }),
