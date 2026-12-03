@@ -10,8 +10,7 @@ import {
 } from "node:fs/promises";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
-import { Header } from "tar/header";
-import type { EntryTypeName } from "tar/types";
+import { Header, type types } from "tar";
 import { makeTempDir } from "@bb/test-helpers";
 import { describe, expect, it } from "vitest";
 import {
@@ -131,7 +130,7 @@ function sha256(body: Buffer): string {
 interface CraftedEntry {
   path: string;
   body?: Buffer;
-  type?: EntryTypeName;
+  type?: types.EntryTypeName;
   linkpath?: string;
   size?: number;
 }
@@ -155,7 +154,7 @@ function craftArchive(entries: CraftedEntry[]): Buffer {
       throw new Error("failed to encode crafted header");
     }
     chunks.push(
-      header.block,
+      Buffer.from(header.block),
       body,
       Buffer.alloc((512 - (body.length % 512)) % 512),
     );

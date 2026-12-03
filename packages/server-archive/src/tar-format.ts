@@ -1,5 +1,4 @@
-import { Header } from "tar/header";
-import { Pax } from "tar/pax";
+import { Header, Pax } from "tar";
 import { ServerArchiveError } from "./errors.js";
 
 const BLOCK_BYTES = 512;
@@ -39,7 +38,7 @@ export function encodeTarFileHeader(args: EncodeTarFileHeaderArgs): Buffer {
     throw new Error(`Failed to encode tar header for ${args.path}`);
   }
   if (!needsExtendedHeader) {
-    return block;
+    return Buffer.from(block);
   }
   const extendedHeader = new Pax({
     path: args.path,
