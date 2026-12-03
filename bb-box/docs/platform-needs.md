@@ -22,10 +22,15 @@ real history cannot be had by a flag, because on one origin the flag that gives 
 
 ## Being built
 
-Round 3 of the platform (`platform-round-3.md` in the port's notes). Done so far: a backend's
-life told to frames (page 3, "A backend's state"), and one backend calling another and
-following its topics (page 2, "One backend calling another"; page 3, "Following a topic from a
-backend").
+Round 3 of the platform (`platform-round-3.md` in the port's notes) is done:
+
+- a backend's life told to frames (page 3, "A backend's state");
+- one backend calling another and following its topics (page 2, "One backend calling another";
+  page 3, "Following a topic from a backend");
+- the members for a page, and joins told to a backend (page 4, "The members");
+- an app's secret, kept apart from its data (page 2, "An app's secret");
+- a larger request body on a declared open route, up to 64 MB, streamed (page 1,
+  `backend.open`; page 3, "Open routes").
 
 ## Later
 
