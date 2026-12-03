@@ -46,6 +46,7 @@ import {
   reserveEnvironment,
   updatePreparingEnvironment,
   threads,
+  updateHost,
   updateThread,
 } from "@bb/db";
 import type { JsonValue } from "@bb/domain";
@@ -1721,6 +1722,75 @@ describe("core environment orchestration", () => {
       expect(getEnvironment(harness.db, environmentId)?.status).toBe(
         "destroyed",
       );
+    }));
+
+  it("records removal without the provider once its machine is removed", async () =>
+    withTestHarness(async (harness) => {
+      const remove = vi.fn(async () => {
+        throw new Error("Host is not connected");
+      });
+      const fixture = setup(harness, {
+        create: async () => ({
+          status: "created",
+          path: "/tmp/worktree-after-machine",
+          ownsPath: true,
+          resource: { ownedBranch: "bb/branch" },
+        }),
+        remove,
+        policy: { retireGraceMs: 0 },
+      });
+      fixture.ask();
+      await fixture.settled();
+      const environmentId = fixture.attach();
+      updateHost(harness.db, harness.hub, fixture.host.id, {
+        destroyedAt: Date.now(),
+      });
+      await sweepProviderEnvironment(harness.deps, environmentId);
+      expect(remove).not.toHaveBeenCalled();
+      expect(getEnvironment(harness.db, environmentId)).toMatchObject({
+        teardownStatus: "removed",
+        teardownMessage: null,
+        retireAt: null,
+        resource: null,
+        status: "destroyed",
+      });
+    }));
+
+  it("forgets an environment whose cleanup gave up once its machine is removed", async () =>
+    withTestHarness(async (harness) => {
+      const remove = vi.fn(async () => {
+        throw new Error("Host is not connected");
+      });
+      const fixture = setup(harness, {
+        create: async () => ({
+          status: "created",
+          path: "/tmp/stuck-worktree",
+          ownsPath: true,
+          resource: { ownedBranch: "bb/branch" },
+        }),
+        remove,
+        policy: { retireGraceMs: 0 },
+      });
+      fixture.ask();
+      await fixture.settled();
+      const environmentId = fixture.attach();
+      await sweepProviderEnvironment(harness.deps, environmentId);
+      expect(fixture.row().teardownStatus).toBe("failed");
+      harness.db
+        .update(environments)
+        .set({ teardownAttempt: 5, retireAt: null })
+        .where(eq(environments.id, environmentId))
+        .run();
+      updateHost(harness.db, harness.hub, fixture.host.id, {
+        destroyedAt: Date.now(),
+      });
+      await sweepProviderLifecycles(harness.deps);
+      expect(remove).toHaveBeenCalledTimes(1);
+      expect(getEnvironment(harness.db, environmentId)).toMatchObject({
+        teardownStatus: "removed",
+        teardownMessage: null,
+        status: "destroyed",
+      });
     }));
 
   it("cancels retirement when a live thread returns", async () =>
