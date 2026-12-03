@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   archiveThread,
+  createEnvironment,
   createQueuedThreadMessage,
   createProject,
   createPromptHistoryEntry,
@@ -15,6 +16,7 @@ import { createMigratedConnection } from "@bb/db/testing";
 import type { PromptHistoryScope, PromptInput } from "@bb/domain";
 import {
   listProjectPromptHistory,
+  listPromptHistory,
   listThreadPromptHistory,
   recordAcceptedPromptHistoryEntry,
 } from "../../src/services/prompt-history.js";
@@ -55,6 +57,44 @@ function insertPromptHistoryEntry(args: InsertPromptHistoryEntryArgs) {
     input: args.input,
     createdAt: args.createdAt,
   });
+}
+
+function countThreadAndEnvironmentQueries(db: DbConnection) {
+  let threadQueries = 0;
+  let environmentQueries = 0;
+  const originalPrepare = db.$client.prepare.bind(db.$client);
+  db.$client.prepare = ((source: string) => {
+    const statement = originalPrepare(source);
+    const isThreadQuery = source.includes('from "threads"');
+    const isEnvironmentQuery = source.includes('from "environments"');
+    for (const method of ["all", "get", "run", "iterate"] as const) {
+      const original = statement[method].bind(statement) as (
+        ...params: unknown[]
+      ) => unknown;
+      Object.defineProperty(statement, method, {
+        configurable: true,
+        writable: true,
+        value: (...params: unknown[]) => {
+          if (isThreadQuery) threadQueries += 1;
+          if (isEnvironmentQuery) environmentQueries += 1;
+          return original(...params);
+        },
+      });
+    }
+    return statement;
+  }) as typeof db.$client.prepare;
+  return {
+    reset() {
+      threadQueries = 0;
+      environmentQueries = 0;
+    },
+    counts() {
+      return { threadQueries, environmentQueries };
+    },
+    restore() {
+      db.$client.prepare = originalPrepare;
+    },
+  };
 }
 
 describe("prompt history service", () => {
@@ -539,5 +579,142 @@ describe("prompt history service", () => {
         input: visibleInput,
       },
     ]);
+  });
+
+  it("skips thread and environment lookups for plain-text prompt history", () => {
+    const db = createMigratedConnection();
+    const tracker = countThreadAndEnvironmentQueries(db);
+    try {
+      const host = upsertHost(db, noopNotifier, { name: "test-host" });
+      const project = createProject(db, noopNotifier, {
+        name: "Project A",
+        source: { type: "local_path", hostId: host.id, path: "/tmp/project-a" },
+      }).project;
+      const firstThread = createThread(db, noopNotifier, {
+        projectId: project.id,
+        providerId: "codex",
+      });
+      const secondThread = createThread(db, noopNotifier, {
+        projectId: project.id,
+        providerId: "codex",
+      });
+      insertPromptHistoryEntry({
+        db,
+        projectId: project.id,
+        threadId: firstThread.id,
+        scope: "project",
+        requestSequence: 1,
+        createdAt: 10,
+        input: textInput("Plain prompt one"),
+      });
+      insertPromptHistoryEntry({
+        db,
+        projectId: project.id,
+        threadId: secondThread.id,
+        scope: "project",
+        requestSequence: 2,
+        createdAt: 20,
+        input: textInput("Plain prompt two"),
+      });
+
+      tracker.reset();
+      expect(
+        listProjectPromptHistory({ db }, { projectId: project.id, limit: 50 }),
+      ).toHaveLength(2);
+      expect(tracker.counts()).toEqual({
+        threadQueries: 0,
+        environmentQueries: 0,
+      });
+
+      tracker.reset();
+      expect(
+        listPromptHistory({ db }, { before: null, limit: 50 }).entries,
+      ).toHaveLength(2);
+      expect(tracker.counts()).toEqual({
+        threadQueries: 0,
+        environmentQueries: 0,
+      });
+    } finally {
+      tracker.restore();
+      db.$client.close();
+    }
+  });
+
+  it("resolves hostId lazily and caches thread host lookups per threadId", () => {
+    const db = createMigratedConnection();
+    const tracker = countThreadAndEnvironmentQueries(db);
+    try {
+      const host = upsertHost(db, noopNotifier, { name: "test-host" });
+      const { project } = createProject(db, noopNotifier, {
+        name: "Project A",
+        source: { type: "local_path", hostId: host.id, path: "/tmp/project-a" },
+      });
+      const environment = createEnvironment(db, noopNotifier, {
+        projectId: project.id,
+        hostId: host.id,
+        path: "/tmp/project-a",
+        providerOwnsPath: false,
+      });
+      const thread = createThread(db, noopNotifier, {
+        projectId: project.id,
+        providerId: "codex",
+        environmentId: environment.id,
+      });
+      insertPromptHistoryEntry({
+        db,
+        projectId: project.id,
+        threadId: thread.id,
+        scope: "project",
+        requestSequence: 1,
+        createdAt: 10,
+        input: [
+          ...textInput("First file"),
+          { type: "localFile", path: "/tmp/first.txt" },
+        ],
+      });
+      insertPromptHistoryEntry({
+        db,
+        projectId: project.id,
+        threadId: thread.id,
+        scope: "project",
+        requestSequence: 2,
+        createdAt: 20,
+        input: [
+          ...textInput("Second image"),
+          { type: "localImage", path: "/tmp/second.png" },
+        ],
+      });
+
+      tracker.reset();
+      const projectEntries = listProjectPromptHistory(
+        { db },
+        { projectId: project.id, limit: 50 },
+      );
+      expect(projectEntries.map((entry) => entry.input[1])).toEqual([
+        { type: "localImage", path: "/tmp/second.png", hostId: host.id },
+        { type: "localFile", path: "/tmp/first.txt", hostId: host.id },
+      ]);
+      expect(tracker.counts()).toEqual({
+        threadQueries: 1,
+        environmentQueries: 1,
+      });
+
+      tracker.reset();
+      const globalEntries = listPromptHistory(
+        { db },
+        { before: null, limit: 50 },
+      ).entries;
+      expect(globalEntries.map((entry) => entry.input[1])).toEqual([
+        { type: "localImage", path: "/tmp/second.png", hostId: host.id },
+        { type: "localFile", path: "/tmp/first.txt", hostId: host.id },
+      ]);
+      expect(tracker.counts()).toEqual({
+        threadQueries: 1,
+        environmentQueries: 1,
+      });
+    } finally {
+      tracker.restore();
+      db.$client.close();
+    }
   });
 });
