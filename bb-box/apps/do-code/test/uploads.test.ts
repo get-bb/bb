@@ -8,7 +8,13 @@
  */
 import { imageAttachmentId, type ThreadState } from "@do-code/protocol";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { cleanUp, type Person, type Running, withTwo } from "../../../platform/test/platform.ts";
+import {
+  cleanUp,
+  type Person,
+  type Running,
+  waitUntil,
+  withTwo,
+} from "../../../platform/test/platform.ts";
 import { Client, doCodeApps, echoEnv, requestId, settled } from "./helpers.ts";
 
 let platform: Running;
@@ -213,6 +219,75 @@ describe("uploads and links on open routes", () => {
     expect(other.status).toBe(422);
     await ada.ok("uploads.delete", { id: place.id });
     expect((await ask(saved)).status).toBe(404);
+  });
+
+  test("a person sends at most four at once, and keeps at most 200 unsent, refused in words", async () => {
+    const one = new Uint8Array([7]);
+    const place = async () =>
+      (await bea.ok("uploads.place", { size: 1 })) as { id: string; url: string };
+    /** Bea's uploads no message took, as they are posted here. */
+    let unsent = 0;
+
+    // Four bodies that have begun, and wait.
+    const release: (() => void)[] = [];
+    const waiting = () => {
+      let sent = false;
+      return new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          if (sent) {
+            await new Promise<void>((resolve) => release.push(resolve));
+            return controller.close();
+          }
+          sent = true;
+          controller.enqueue(one);
+        },
+      });
+    };
+    const posts = (await Promise.all([0, 1, 2, 3].map(() => place()))).map(({ url }) =>
+      ask(url, { method: "POST", body: waiting(), duplex: "half" } as RequestInit),
+    );
+    // A fifth, once the four are under way, is refused in words.
+    let refused: Response | undefined;
+    await waitUntil(async () => {
+      const answer = await ask((await place()).url, { method: "POST", body: one });
+      if (answer.status === 204) unsent += 1;
+      if (answer.status === 429) refused = answer;
+      return refused !== undefined;
+    }, 60_000);
+    expect(await refused!.text()).toBe(
+      "You are sending 4 files already. Send this one once one of them is done.",
+    );
+    // Another person is not held to Bea's four.
+    const adas = (await ada.ok("uploads.place", { size: 1 })) as { id: string; url: string };
+    expect((await ask(adas.url, { method: "POST", body: one })).status).toBe(204);
+    await ada.ok("uploads.delete", { id: adas.id });
+    for (const done of release) done();
+    expect((await Promise.all(posts)).map((answer) => answer.status)).toEqual([204, 204, 204, 204]);
+    unsent += 4;
+
+    // What waits for a message is counted: 200 files at most. Sent four at a time.
+    while (unsent < 199) {
+      const batch = await Promise.all(
+        Array.from({ length: Math.min(4, 199 - unsent) }, async () => {
+          const { url } = await place();
+          return (await ask(url, { method: "POST", body: one })).status;
+        }),
+      );
+      expect(batch.filter((status) => status !== 204)).toEqual([]);
+      unsent += batch.length;
+    }
+    const [last, over] = [await place(), await place()];
+    expect((await ask(last.url, { method: "POST", body: one })).status).toBe(204);
+    const full =
+      "You have 200 files waiting to be sent already. Send them, or take some off, first.";
+    // Refused where it is posted, and where a place is asked for.
+    const posted = await ask(over.url, { method: "POST", body: one });
+    expect([posted.status, await posted.text()]).toEqual([409, full]);
+    const asked = await bea.call("uploads.place", { size: 1 });
+    expect([asked.status, asked.body.error?.message]).toEqual([422, full]);
+    // One taken off, there is room again.
+    await bea.ok("uploads.delete", { id: last.id });
+    expect((await ask(over.url, { method: "POST", body: one })).status).toBe(204);
   });
 
   test("a file of up to a message's 25 MB goes through, and one larger is refused in words", async () => {

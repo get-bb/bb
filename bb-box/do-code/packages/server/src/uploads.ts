@@ -5,18 +5,68 @@
 // message goes (the page: packages/client/src/page/uploads.ts).
 // What is posted is kept in the deployment's uploads under the person and the upload's id.
 import { fail, OpError, uploads as uploadOps } from "@do-code/plugin";
-import {
-  BodyTooLarge,
-  MAX_MESSAGE_FILE_BYTES,
-  MAX_MESSAGE_IMAGE_CHARS,
-  readLimited,
-} from "@do-code/protocol";
+import { BodyTooLarge, MAX_MESSAGE_FILE_BYTES, MAX_MESSAGE_IMAGE_CHARS } from "@do-code/protocol";
+import type { BlobStore } from "@do-code/runtime";
 import { wasRemoved } from "./app/access.ts";
 import type { Platform } from "./platform.ts";
 import type { RealmHost } from "./realm.ts";
 import { hmacKey, isUploadId, linkSecret, nothingHere, toBase64Url, uploadKey } from "./pages.ts";
 
 export const UPLOADS_PREFIX = "/api/v1/uploads/";
+
+/** How many uploads one person may be sending at once. */
+export const MAX_UPLOADS_AT_ONCE = 4;
+/** How many uploads, and how many bytes of them, one person may have that no message took yet. */
+export const MAX_UNSENT_UPLOADS = 200;
+export const MAX_UNSENT_BYTES = 1024 * 1024 * 1024;
+
+/** What a person has waiting for a message, as a refusal in words where one more is too many. */
+async function unsentRefusal(
+  store: BlobStore,
+  userId: string,
+  adding: number,
+): Promise<string | null> {
+  const waiting = await store.list(uploadKey(userId, ""));
+  if (waiting.length + 1 > MAX_UNSENT_UPLOADS) {
+    return `You have ${MAX_UNSENT_UPLOADS} files waiting to be sent already. Send them, or take some off, first.`;
+  }
+  const bytes = waiting.reduce((sum, one) => sum + one.size, 0);
+  if (bytes + adding > MAX_UNSENT_BYTES) {
+    return "Your files waiting to be sent would come to more than 1 GB. Send them, or take some off, first.";
+  }
+  return null;
+}
+
+/**
+ * Who is sending how many uploads now, and each person's claims one after the other, so that
+ * what they have waiting is counted once for each: for each deployment's store of uploads.
+ */
+const sending = new WeakMap<
+  BlobStore,
+  { now: Map<string, number>; claims: Map<string, Promise<unknown>> }
+>();
+const sendingOf = (store: BlobStore) => {
+  let known = sending.get(store);
+  if (known === undefined) {
+    known = { now: new Map(), claims: new Map() };
+    sending.set(store, known);
+  }
+  return known;
+};
+/** One person's claims, one at a time. */
+function oneAtATime<T>(store: BlobStore, userId: string, work: () => Promise<T>): Promise<T> {
+  const { claims } = sendingOf(store);
+  const done = (claims.get(userId) ?? Promise.resolve()).then(work, work);
+  const settled = done.then(
+    () => {},
+    () => {},
+  );
+  claims.set(userId, settled);
+  void settled.then(() => {
+    if (claims.get(userId) === settled) claims.delete(userId);
+  });
+  return done;
+}
 
 const encoder = new TextEncoder();
 /**
@@ -126,41 +176,96 @@ export async function receiveUpload(
   // Said before the bytes are read, where the browser says how many are coming.
   const declared = Number(request.headers.get("content-length") ?? "0");
   if (declared > size) return text(413, "That is more than was said would be uploaded.");
-  // Counted as they arrive: a body sent without a length, or with a false one, is refused once
-  // it passes the size that was signed, not after all of it is held.
-  let bytes: Uint8Array;
+  const store = platform.uploads;
+  const { now: under } = sendingOf(store);
+  const already = under.get(userId) ?? 0;
+  if (already >= MAX_UPLOADS_AT_ONCE) {
+    await request.body?.cancel().catch(() => {});
+    return text(
+      429,
+      `You are sending ${MAX_UPLOADS_AT_ONCE} files already. Send this one once one of them is done.`,
+    );
+  }
+  under.set(userId, already + 1);
   try {
-    bytes = await readLimited(request.body, size);
+    return await receive(request, platform, now, { userId, id, size, placeType, expiresAt });
+  } finally {
+    const left = (under.get(userId) ?? 1) - 1;
+    if (left === 0) under.delete(userId);
+    else under.set(userId, left);
+  }
+}
+
+/** The bytes of an upload whose place was signed for it, written as they arrive. */
+async function receive(
+  request: Request,
+  platform: Pick<Platform, "uploads" | "db">,
+  now: () => number,
+  place: { userId: string; id: string; size: number; placeType: string; expiresAt: number },
+): Promise<Response> {
+  const { userId, id, size, placeType, expiresAt } = place;
+  const store = platform.uploads;
+  if (request.body === null) return text(400, "Nothing was uploaded.");
+  // Counted as they arrive, and written as they do, never held whole: a body sent without a
+  // length, or with a false one, is refused once it passes the size that was signed.
+  let counted = 0;
+  const limited = request.body.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(piece, controller) {
+        counted += piece.byteLength;
+        if (counted > size) throw new BodyTooLarge(size);
+        controller.enqueue(piece);
+      },
+    }),
+  );
+  let received;
+  try {
+    received = await store.receive(limited);
   } catch (error) {
     if (error instanceof BodyTooLarge) {
       return text(413, "That is more than was said would be uploaded.");
     }
     throw error;
   }
-  if (bytes.length === 0) return text(400, "Nothing was uploaded.");
-  // A place takes one upload. Taken here, in one statement, before the bytes are kept: of two
-  // posts to it, one is kept, and a place used once is not used again, even after a delete. Its
-  // time and its person are asked again in that statement, now that the bytes are here: a place
-  // whose time ran out, or whose member was removed, while they came keeps nothing.
-  const at = now();
-  await platform.db.run("DELETE FROM docode_used_uploads WHERE expires_at <= ?", at);
-  const taken = await platform.db.get<{ id: string }>(
-    `INSERT INTO docode_used_uploads (id, expires_at)
-       SELECT ?, ? WHERE ? > ?
-          AND NOT EXISTS (SELECT 1 FROM docode_removed_people WHERE id = ?)
-     ON CONFLICT (id) DO NOTHING RETURNING id`,
-    id,
-    expiresAt,
-    expiresAt,
-    at,
-    userId,
-  );
-  if (taken === undefined) {
-    if (at >= expiresAt || (await wasRemoved(platform.db, userId))) return nothingHere();
-    return text(409, "Something was uploaded to this place already.");
+  if (received.size === 0) {
+    await received.drop();
+    return text(400, "Nothing was uploaded.");
   }
-  // The type is the one signed into the place, never what the post says.
-  await platform.uploads.put(uploadKey(userId, id), bytes, { contentType: placeType });
+  // What the person has waiting is counted and the place taken for one of their uploads at a
+  // time, so that two at once cannot both pass the count.
+  const refused = await oneAtATime(store, userId, async () => {
+    const tooMany = await unsentRefusal(store, userId, received.size);
+    if (tooMany !== null) return text(409, tooMany);
+    // A place takes one upload. Taken here, in one statement, before the bytes are kept: of
+    // two posts to it, one is kept, and a place used once is not used again, even after a
+    // delete. Its time and its person are asked again in that statement, now that the bytes
+    // are here: a place whose time ran out, or whose member was removed, while they came keeps
+    // nothing.
+    const at = now();
+    await platform.db.run("DELETE FROM docode_used_uploads WHERE expires_at <= ?", at);
+    const taken = await platform.db.get<{ id: string }>(
+      `INSERT INTO docode_used_uploads (id, expires_at)
+         SELECT ?, ? WHERE ? > ?
+            AND NOT EXISTS (SELECT 1 FROM docode_removed_people WHERE id = ?)
+       ON CONFLICT (id) DO NOTHING RETURNING id`,
+      id,
+      expiresAt,
+      expiresAt,
+      at,
+      userId,
+    );
+    if (taken === undefined) {
+      if (at >= expiresAt || (await wasRemoved(platform.db, userId))) return nothingHere();
+      return text(409, "Something was uploaded to this place already.");
+    }
+    // The type is the one signed into the place, never what the post says.
+    await received.keep(uploadKey(userId, id), { contentType: placeType });
+    return null;
+  });
+  if (refused !== null) {
+    await received.drop();
+    return refused;
+  }
   return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
 }
 
@@ -213,6 +318,9 @@ export function implementUploads(
         `That file is larger than ${MAX_MESSAGE_FILE_BYTES / (1024 * 1024)} MB, the most a message's file may be.`,
       );
     }
+    await sweep(userId).catch(() => {});
+    const tooMany = await unsentRefusal(store, userId, size);
+    if (tooMany !== null) fail("conflict", tooMany);
     const id = `u${crypto.randomUUID().replaceAll("-", "")}`;
     const expiresAt = now() + UPLOAD_URL_TTL_MS;
     // Always signed: a place asked for with no type keeps what is posted as plain bytes.
@@ -223,7 +331,6 @@ export function implementUploads(
       { userId, id, size, contentType: type, expiresAt },
       uploadsBase(platform),
     );
-    void sweep(userId).catch(() => {});
     return { id, url, expiresAt };
   });
   host.core.implement(uploadOps.about, async ({ id }, { caller }) => {

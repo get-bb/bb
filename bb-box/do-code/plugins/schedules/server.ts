@@ -30,7 +30,9 @@ import {
 import { formatTime, isValidTimezone, nextRunAt, parseSchedule } from "./time.ts";
 
 export const SILENT_MARKER = "[SILENT]";
+/** How many active schedules one person may have. Their own: nobody else's fill it. */
 export const MAX_ENABLED_SCHEDULES = 20;
+const TOO_MANY = `You already have ${MAX_ENABLED_SCHEDULES} active tasks. Pause or remove one first.`;
 /** A check that could not be run this many times in a row pauses its schedule. */
 export const MAX_CHECK_FAILURES = 5;
 const MAX_TITLE_CHARS = 80;
@@ -542,8 +544,40 @@ function scheduler(bb: ServerApi) {
     }
   }
 
-  const enabledCount = (state: { schedules: Record<string, ScheduleRecord> }) =>
-    Object.values(state.schedules).filter((schedule) => schedule.enabled).length;
+  /** How many active schedules a person made. */
+  const enabledCount = (
+    state: { schedules: Record<string, ScheduleRecord> },
+    person: string | null,
+  ) =>
+    Object.values(state.schedules).filter(
+      (schedule) => schedule.enabled && schedule.createdBy === person,
+    ).length;
+
+  /**
+   * Tell whom a change to these schedules is about: those who may read the thread each was
+   * made in (nobody else hears that a private thread's tasks changed, or that it has any).
+   */
+  const tellAbout = (threadIds: Iterable<string>) => {
+    for (const threadId of new Set(threadIds)) bb.changed(schedules.list, { threadId });
+  };
+  /** Do some work on the schedules, and tell about those it changed. */
+  const telling = async (work: () => Promise<void>) => {
+    const before = new Map(
+      Object.entries(await all()).map(([id, record]) => [
+        id,
+        { threadId: record.threadId, seen: JSON.stringify(record) },
+      ]),
+    );
+    await work();
+    const after = await all();
+    const touched: string[] = [];
+    for (const [id, record] of Object.entries(after)) {
+      if (before.get(id)?.seen !== JSON.stringify(record)) touched.push(record.threadId);
+    }
+    for (const [id, { threadId }] of before)
+      if (own(after, id) === undefined) touched.push(threadId);
+    tellAbout(touched);
+  };
 
   bb.implement(schedules.list, async (_input, { caller }) => {
     const shown: ScheduleSummary[] = [];
@@ -591,15 +625,12 @@ function scheduler(bb: ServerApi) {
       ...(check == null ? {} : { check }),
     };
     await list.update((state) => {
-      if (enabledCount(state) >= MAX_ENABLED_SCHEDULES) {
-        fail(
-          "conflict",
-          `There are already ${MAX_ENABLED_SCHEDULES} active schedules. Pause or remove one first.`,
-        );
+      if (enabledCount(state, record.createdBy) >= MAX_ENABLED_SCHEDULES) {
+        fail("conflict", TOO_MANY);
       }
       state.schedules[id] = record;
     });
-    bb.changed(schedules.list);
+    tellAbout([record.threadId]);
     return summarize(id, record);
   });
 
@@ -637,8 +668,12 @@ function scheduler(bb: ServerApi) {
       // Read in another timezone, the same words mean another time.
       const rescheduled = retimed || (moved && record.enabled);
       if (input.enabled !== undefined) {
-        if (input.enabled && !record.enabled && enabledCount(state) >= MAX_ENABLED_SCHEDULES) {
-          fail("conflict", `There are already ${MAX_ENABLED_SCHEDULES} active schedules.`);
+        if (
+          input.enabled &&
+          !record.enabled &&
+          enabledCount(state, record.createdBy) >= MAX_ENABLED_SCHEDULES
+        ) {
+          fail("conflict", TOO_MANY);
         }
         record.enabled = input.enabled;
         // Resumed by someone, its check gets another go.
@@ -655,25 +690,25 @@ function scheduler(bb: ServerApi) {
         if (record.nextRunAt === null) record.enabled = false;
       }
     });
-    bb.changed(schedules.list);
+    tellAbout([reached.threadId]);
     return summarize(id, await find(id));
   });
 
   bb.implement(schedules.remove, async ({ id }, { caller }) => {
-    await control(id, caller);
+    const removed = await control(id, caller);
     await list.update((state) => void delete state.schedules[id]);
-    bb.changed(schedules.list);
+    tellAbout([removed.threadId]);
     return { ok: true };
   });
 
   bb.implement(schedules.run, async ({ id }, { caller }) => {
-    if ((await control(id, caller)).pending !== null)
-      fail("conflict", "That schedule is already running.");
+    const reached = await control(id, caller);
+    if (reached.pending !== null) fail("conflict", "That schedule is already running.");
     await fire(id, false);
     // Its check is waited for, so that whoever asked hears at once of a time that was skipped.
     // The run itself is not: it happens in its own thread, which is made by the plugin.
     await asPlugin(() => advance(id));
-    bb.changed(schedules.list);
+    tellAbout([reached.threadId]);
     return summarize(id, await find(id));
   });
 
@@ -725,17 +760,34 @@ function scheduler(bb: ServerApi) {
       const record = own(await all(), id);
       if (record?.pending?.threadId !== threadId) return;
       await finish(id, record, false);
-      bb.changed(schedules.list);
+      tellAbout([record.threadId]);
     }).catch((error) => bb.log.error("schedules: settling failed", { error: messageOf(error) }));
+  });
+
+  // A thread's tasks go with it: the delete waits for this (each thread under it is told of
+  // too). Its creator alone is told, as nobody may read the thread any more.
+  bb.on(threads.deleted, async ({ threadId }) => {
+    const gone: ScheduleRecord[] = [];
+    await list.update((state) => {
+      for (const [id, record] of Object.entries(state.schedules)) {
+        if (record.threadId !== threadId) continue;
+        gone.push(record);
+        delete state.schedules[id];
+      }
+    });
+    for (const person of new Set(gone.map((record) => record.createdBy))) {
+      if (person !== null) bb.changed(schedules.list, { userId: person });
+    }
   });
 
   bb.wake({
     tick: () =>
-      asPlugin(async () => {
-        await fireDue();
-        await settle();
-        bb.changed(schedules.list);
-      }),
+      asPlugin(() =>
+        telling(async () => {
+          await fireDue();
+          await settle();
+        }),
+      ),
     // A run waiting on its check or its thread is in flight; one in its thread is that thread's.
     working: async () =>
       Object.values(await all()).some((record) => record.pending?.threadId === null),

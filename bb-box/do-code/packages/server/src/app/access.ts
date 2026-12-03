@@ -256,6 +256,15 @@ export async function listPeople(db: AppDatabase): Promise<Who[]> {
   );
 }
 
+/** The server's owners, as the platform last said, who were not removed. */
+export async function listOwners(db: AppDatabase): Promise<string[]> {
+  const rows = await db.all<{ id: string }>(
+    `SELECT id FROM docode_people p WHERE role = 'owner'
+      AND NOT EXISTS (SELECT 1 FROM docode_removed_people r WHERE r.id = p.id)`,
+  );
+  return rows.map((row) => row.id);
+}
+
 /** Whether someone is a member: the platform said so, and has not removed them. */
 export async function isMember(db: AppDatabase, userId: string): Promise<boolean> {
   return (

@@ -47,9 +47,12 @@ the backend and of the web app; their numbers are the ones below.
    asked to be still a member, at every point where work is taken up: a send, a queued
    message, a retry or a wake, a word coming back from a plugin, and opening the thread. A
    thread whose creator was removed does not run, and says why; its schedules pause with the
-   reason, and removal stops it and the commands it left running. A member sees the usage of their own threads and
-   the server's limits; the owner sees everyone's. The refusal is "Only <name>, who created
-   this thread, can write in it."
+   reason, and removal stops it and the commands it left running. A person has at most 20
+   active tasks of their own, and a thread's tasks are deleted with it. A member sees the usage
+   of their own threads and the server's limits; the owner sees everyone's. What is told to
+   members' pages as it happens follows the same lines: a thread's changes, its tasks and its
+   sub-threads only to those who may read it, and a person's use to them and the owner. The
+   refusal is "Only <name>, who created this thread, can write in it."
 5. **Do Code stands beside Agents until it runs**, then replaces Agents and its UI in the
    package. Done: Agents and its UI were deleted on 2026-12-03.
 6. Do Code's admins become the owner. The ported backend stays without Effect. It starts with
@@ -78,9 +81,14 @@ the backend and of the web app; their numbers are the ones below.
    as a file to save (`pages.link` with `download`), which is signed into the link. A place to upload to takes one file, of the size
    and type signed into it (a place asked for with no type keeps plain bytes), within ten
    minutes, last byte included, from a person who is still a member when it arrives; a second post to it
-   is refused (409), even after the first was deleted. An upload no message took is kept seven
-   days. What a page keeps is at most 256 KiB a value, and 4 MiB and 500 values a person, and
-   is checked in the same statement that writes it, as is that they are still a member.
+   is refused (409), even after the first was deleted. Its bytes are written as they arrive,
+   never held whole. A person sends at most 4 uploads at once (a fifth is refused, 429), and has
+   at most 200 uploads, and 1 GB of them, that no message took yet: asked when a place is
+   given and again when the upload is kept, refused in words (409). An upload no message took
+   is kept seven days. What a link names is written in its path base64url, as a picture's path
+   holds a `/`, which the platform's open routes refuse escaped. What a page keeps is at most
+   256 KiB a value, and 4 MiB and 500 values a person, and is checked in the same statement
+   that writes it, as is that they are still a member.
    Accepted limits of losing access (the read review's finding 7):
    a removal reaches Do Code from the platform's journal, a moment after it is made, and until
    then a link of the removed member's still opens; a visual, a message's picture and a sent
@@ -94,7 +102,10 @@ the backend and of the web app; their numbers are the ones below.
    - A picture a reply shows from the creator's machine is kept by its path, so a reader sees
      the latest capture of that path, not the one the reply was made with.
    - `threads.create` with the id of a private thread that exists is refused as taken, which
-     says that a thread of that id exists. Ids are random, 122 bits, so none is guessed.
+     says that a thread of that id exists. An id is `thr_` and 12 random characters of 36,
+     about 62 bits, so none is guessed over the network.
+   - A place to upload to is a bearer too, for its ten minutes: whoever holds it posts the one
+     upload it takes, which is kept as the upload of the person it was given to.
    - A removal reaches Do Code within moments (above); a transfer under way finishes, and a
      browser keeps what it read for as long as its link lasts.
    - The server's spending is the server's: every member sees what is left of a shared budget,

@@ -368,3 +368,36 @@ describe("a time limit that is cleared", () => {
     expect(using.map((path) => relative(root, path))).toEqual([]);
   });
 });
+
+describe("file blobs, taking a body in as it arrives", () => {
+  const pieces = (...parts: (string | Error)[]) =>
+    new ReadableStream<Uint8Array>({
+      pull(controller) {
+        const next = parts.shift();
+        if (next === undefined) return controller.close();
+        if (next instanceof Error) return controller.error(next);
+        controller.enqueue(new TextEncoder().encode(next));
+      },
+    });
+
+  it("keeps it under a key only when told to, and nothing of one that fails or is dropped", async () => {
+    const root = join(directory, "receiving");
+    const blobs = fileBlobs(root);
+    const kept = await blobs.receive(pieces("one ", "two"));
+    expect(kept.size).toBe(7);
+    expect(await blobs.list("")).toEqual([]);
+    await kept.keep("people/ada/u1", { contentType: "text/plain" });
+    const read = await blobs.get("people/ada/u1");
+    expect([read?.contentType, new TextDecoder().decode(await read!.bytes())]).toEqual([
+      "text/plain",
+      "one two",
+    ]);
+
+    const dropped = await blobs.receive(pieces("three"));
+    await dropped.drop();
+    await expect(blobs.receive(pieces("four", new Error("cut off")))).rejects.toThrow("cut off");
+    expect((await blobs.list("")).map((one) => one.key)).toEqual(["people/ada/u1"]);
+    // Nothing half-written is left behind.
+    expect(readdirSync(join(root, ".receiving"))).toEqual([]);
+  });
+});

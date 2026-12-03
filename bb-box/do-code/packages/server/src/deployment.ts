@@ -25,6 +25,7 @@ import { migrateAppDatabase } from "./app/schema.ts";
 import {
   admitMember,
   agentRefusal,
+  listOwners,
   listPeople,
   type Member,
   readersOfThread,
@@ -279,12 +280,12 @@ export function createDeployment(platform: Platform): Deployment {
           }
           return callActor(platform.stores.get(SERVER_STORE), op, input, call);
         },
-        emitted: (event, payload, userId) => {
+        emitted: (event, payload, audience) => {
           later(
             tell(
               platform.stores.get(SERVER_STORE),
               "/emit",
-              { name: event.name, payload, userId },
+              { name: event.name, payload, ...audience },
               platform.onReport,
             ),
           );
@@ -767,6 +768,7 @@ exec node "$DIR/bin/daemon.cjs" "${origin}" "$@"
         onReport: (error) => platform.onReport?.(error),
         ...(platform.live === undefined ? {} : { tell: platform.live.member }),
         people: async () => (await listPeople(platform.db)).map((person) => person.id),
+        owners: () => listOwners(platform.db),
       }),
   };
 }

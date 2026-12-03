@@ -170,7 +170,8 @@ export const subthreadsPlugin = definePlugin({
 
     const announce = () => {
       bb.emit(subthreads.changed, { threadId });
-      bb.changed(subthreads.list);
+      // Only those who may read the thread are told its sub-threads changed.
+      bb.changed(subthreads.list, { threadId });
     };
 
     /** Say on the thread's list of resources how a sub-thread is getting on. */

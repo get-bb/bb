@@ -245,6 +245,50 @@ describe("a tree of threads", () => {
   });
 });
 
+describe("a thread deleted while something is made under it", () => {
+  /** The deployment, and the thread whose delete has a run made under it on the way. */
+  let racing: TestDeployment;
+  let underway: string | null = null;
+  /** Made under the thread as its own store is let go, before its row is: a schedule's run. */
+  const madeOnTheWay = definePlugin({
+    manifest: { id: "on-the-way", name: "On the way", core: true },
+    server(bb: ServerApi) {
+      if (bb.realm !== "thread") return;
+      bb.on(threads.destroy, async (input, next) => {
+        if (input.threadId === underway) {
+          underway = null;
+          await racing.app.call(SYSTEM_CALLER, threads.create, {
+            parentId: input.threadId,
+            kind: "schedule",
+          });
+        }
+        return next();
+      });
+    },
+  });
+  beforeAll(async () => {
+    racing = await createTestDeployment({ plugins: [madeOnTheWay] });
+    await racing.person("sawyer");
+  });
+  afterAll(async () => {
+    await racing.close();
+  });
+
+  it("takes that with it too", async () => {
+    const top = await racing.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {
+      text: "first words",
+    });
+    await racing.follow("sawyer", top.id, rested);
+    underway = top.id;
+    await racing.api("sawyer", "DELETE", `/api/v1/threads/${top.id}`);
+    expect(underway).toBeNull();
+    expect(
+      await racing.platform.db.all("SELECT id FROM docode_threads WHERE parent_id = ?", top.id),
+    ).toEqual([]);
+    expect(await racing.platform.db.all("SELECT id FROM docode_threads")).toEqual([]);
+  });
+});
+
 /**
  * Between the platform's word that someone was removed and the stop of what they had under way,
  * and after it for whatever the stop did not reach, the thread asks itself: work of a creator

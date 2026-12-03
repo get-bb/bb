@@ -17,6 +17,7 @@ import {
   readPageLink,
   servePage,
   signPageLink,
+  toBase64Url,
   UPLOAD_LINK_THREAD,
 } from "../src/pages.ts";
 
@@ -33,11 +34,15 @@ const link: PageLink = {
   expiresAt: NOW + 60_000,
 };
 const urlOf = (path: string) => new URL(path, ORIGIN);
+/** How a link writes what it names in its path: base64url, which holds no `/`. */
+const written = (id: string) => toBase64Url(new TextEncoder().encode(id));
 
 describe("a signed link to a page", () => {
   it("reads back as what was signed, until it runs out", async () => {
     const path = await signPageLink(SECRET, link);
-    expect(path.startsWith("/api/v1/pages/visual/thr%3A1.a/vis_abcdefghij?")).toBe(true);
+    expect(path.startsWith(`/api/v1/pages/visual/thr%3A1.a/${written("vis_abcdefghij")}?`)).toBe(
+      true,
+    );
     expect(await readPageLink(SECRET, urlOf(path), NOW)).toEqual(link);
     expect(await readPageLink(SECRET, urlOf(path), link.expiresAt - 1)).toEqual(link);
     expect(await readPageLink(SECRET, urlOf(path), link.expiresAt)).toBeUndefined();
@@ -66,7 +71,11 @@ describe("a signed link to a page", () => {
     expect(await changed((url) => url.searchParams.set("u", "eve"))).toBeUndefined();
     expect(
       await changed(
-        (url) => (url.pathname = url.pathname.replace("vis_abcdefghij", "vis_zzzzzzzzzz")),
+        (url) =>
+          (url.pathname = url.pathname.replace(
+            written("vis_abcdefghij"),
+            written("vis_zzzzzzzzzz"),
+          )),
       ),
     ).toBeUndefined();
     expect(
@@ -282,7 +291,8 @@ describe("a picture, a file and an upload under a link", () => {
     // The file may be written again under the same name.
     expect(response.headers.get("cache-control")).toBe("private, max-age=60");
     expect((await serve(await linkFor("media", "thr1", "/tmp/none.png"))).status).toBe(404);
-    const forged = url.replace("shot.png", "other.png");
+    expect(new URL(url, ORIGIN).pathname).not.toContain("%2F");
+    const forged = url.replace(written("/tmp/shot.png"), written("/tmp/other.png"));
     expect((await serve(forged)).status).toBe(404);
     readers.delete("ada");
     expect((await serve(url)).status).toBe(404);

@@ -42,7 +42,11 @@ export {
   uploadKey,
 } from "@do-code/protocol";
 
-/** Where a page under its link is served: `/api/v1/pages/<kind>/<thread>/<id>?u=&e=&s=`. */
+/**
+ * Where a page under its link is served: `/api/v1/pages/<kind>/<thread>/<id>?u=&e=&s=`. The id is
+ * written base64url, as one can hold a `/` (a picture's path on a machine) and a path that holds
+ * an escaped one is refused on the way (bb box's open routes).
+ */
 export const PAGES_PREFIX = "/api/v1/pages/";
 
 /**
@@ -144,7 +148,7 @@ export async function signPageLink(
     ...(link.download ? { d: "1" } : {}),
     s: toBase64Url(new Uint8Array(signature)),
   });
-  return `${base}${link.kind}/${encodeURIComponent(link.threadId)}/${encodeURIComponent(link.id)}?${query}`;
+  return `${base}${link.kind}/${encodeURIComponent(link.threadId)}/${toBase64Url(encoder.encode(link.id))}?${query}`;
 }
 
 /** A link for this person to this page, good for `PAGE_LINK_TTL_MS` from `now`. */
@@ -187,7 +191,7 @@ export async function readPageLink(
     link = {
       kind: kind as PageKind,
       threadId: decodeURIComponent(thread!),
-      id: decodeURIComponent(page!),
+      id: new TextDecoder("utf-8", { fatal: true }).decode(fromBase64Url(page!)),
       userId: url.searchParams.get("u") ?? "",
       expiresAt,
       ...(download === "1" ? { download: true as const } : {}),
@@ -646,8 +650,8 @@ export function deploymentPageReads(deps: PagesDeps): PageReads {
       if (place === undefined || reader === undefined) return undefined;
       try {
         // A picture a reply showed is kept with the thread when the reply is made, and that is
-        // what whoever reads the thread is served. Only its creator, whose machine it is, has a
-        // path on it read as it is now.
+        // what is served of it. Only the thread's creator, whose machine it is, has any other
+        // path on it read, as it is now.
         const read = (await call(reader.caller, "machines.readMedia", {
           threadId: link.threadId,
           ...place,
