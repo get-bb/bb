@@ -62,6 +62,7 @@ locally, but its remote access and hosted services stop.
 
 ## Imported servers
 
-A server imported with `bb server import` starts with bb account and bb
-connect held off, so a copy can't use the original server's account. Stop
-the original server, run `bb server allow-connect`, then restart bb.
+A server imported with `bb server import`, or started on a database copied
+from another data directory, starts with bb account and bb connect held off,
+so a copy can't use the original server's account. Stop the original server,
+run `bb server allow-connect`, then restart bb.

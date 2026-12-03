@@ -575,11 +575,11 @@ export function registerServerCommands(
   server
     .command("allow-connect")
     .description(
-      "Let bb account and bb connect start from an imported server copy (does not call a server)",
+      "Let bb account and bb connect start from an imported or copied server (does not call a server)",
     )
     .option(
       "--data-dir <dir>",
-      "Data directory of the imported server (default: BB_DATA_DIR or ~/.bb)",
+      "Data directory of the imported or copied server (default: BB_DATA_DIR or ~/.bb)",
     )
     .option("--yes", "Skip the confirmation prompt")
     .option("--json", "Print machine-readable JSON output")
@@ -598,7 +598,7 @@ export function registerServerCommands(
         if (
           !opts.yes &&
           !(await confirmDestructiveAction(
-            `Let bb account and bb connect start from the imported bb server in ${dataDir}?`,
+            `Let bb account and bb connect start from the bb server in ${dataDir}?`,
           ))
         ) {
           return;

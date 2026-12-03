@@ -448,7 +448,7 @@ checkouts stay on the machines that own them.
     --data-dir <dir>                      Target data directory
   bb server unlock                        Let this computer's old copy start again
     --force                               Skip the new-server health check
-  bb server allow-connect                 Turn bb connect and bb account on for an imported copy
+  bb server allow-connect                 Turn bb connect and bb account on for an imported or copied server
   bb server delete-old-copy               Delete the old copy a move left here
   bb server install-machine-service       Keep this computer connected after a move
 
@@ -478,7 +478,10 @@ private. `bb server import` works offline: it refuses a data directory that has
 first (`--json` reports `rolledBackInterruptedImport: true`). An imported
 server starts with bb connect and bb account off so it can't take the original
 server's tunnel or account; stop the original server, then run
-`bb server allow-connect` to turn them on at the next start.
+`bb server allow-connect` to turn them on at the next start. The same hold
+applies when a server starts on a database copied from another data directory
+(for example with `VACUUM INTO` or `cp -r`): bb records each database's data
+directory and holds bb connect and bb account when they don't match.
 
 After a move, bb on the old computer refuses to start the old server and runs as
 a regular machine. `bb server delete-old-copy` deletes the server files left

@@ -14,4 +14,4 @@ Click Sign in, or run `bb account login`. Open the getbb.app link, sign in with 
 
 ## Requirements
 
-A GitHub account to sign in to getbb.app. An imported server keeps bb account off until you run `bb server allow-connect`.
+A GitHub account to sign in to getbb.app. An imported server, or one started on a copied database, keeps bb account off until you run `bb server allow-connect`.
