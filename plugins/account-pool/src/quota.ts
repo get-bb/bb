@@ -85,12 +85,20 @@ function hasUnifiedRateLimitHeaders(headers: Headers): boolean {
   return false;
 }
 
+function hasWindowHeaders(headers: Headers): boolean {
+  return Object.values(CLAUDE_WINDOWS).some(({ header }) =>
+    ["utilization", "reset", "status"].some((field) =>
+      headers.has(`${PREFIX}${header}-${field}`),
+    ),
+  );
+}
+
 function windowFromHeaders(
   headers: Headers,
   slot: LimitWindowSlot,
   previous: AccountQuota,
   now: number,
-  hasUnifiedHeaders: boolean,
+  windowsReported: boolean,
 ): LimitWindow | null {
   const { minutes, header } = CLAUDE_WINDOWS[slot];
   const utilization = parseNumber(
@@ -101,7 +109,7 @@ function windowFromHeaders(
   const prior =
     previous.limitWindows.find((window) => window.slot === slot) ?? null;
   if (utilization === null && resetAt === null && status === null) {
-    return hasUnifiedHeaders ? null : prior;
+    return windowsReported ? null : prior;
   }
   return {
     slot,
@@ -121,20 +129,20 @@ export function quotaFromHeaders(
   family: ModelFamily,
   now: number,
 ): AccountQuota {
-  const hasUnifiedHeaders = hasUnifiedRateLimitHeaders(headers);
+  const windowsReported = hasWindowHeaders(headers);
   const primary = windowFromHeaders(
     headers,
     "primary",
     previous,
     now,
-    hasUnifiedHeaders,
+    windowsReported,
   );
   const secondary = windowFromHeaders(
     headers,
     "secondary",
     previous,
     now,
-    hasUnifiedHeaders,
+    windowsReported,
   );
   const limitWindows = [primary, secondary].filter(
     (window): window is LimitWindow => window !== null,
@@ -173,7 +181,7 @@ export function quotaFromHeaders(
     representativeClaim: representativeClaim ?? previous.representativeClaim,
     familyWeekly,
     limitWindows,
-    observedAt: hasUnifiedHeaders ? now : previous.observedAt,
+    observedAt: hasUnifiedRateLimitHeaders(headers) ? now : previous.observedAt,
     heldUntil: previous.heldUntil,
     error: previous.error,
   };

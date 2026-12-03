@@ -168,19 +168,24 @@ describe("quotaFromHeaders", () => {
     expect(isQuotaExhausted(next, null, HEADER_NOW)).toBe(false);
   });
 
-  it("drops stale windows when a unified status header appears without window headers", () => {
+  it("keeps windows when unified headers report no window at all", () => {
     const previous = headerQuota([
-      headerWindow("primary", 0.8, FUTURE_RESET, "allowed"),
+      headerWindow("primary", 0.5, FUTURE_RESET, "allowed"),
+      headerWindow("secondary", 1, SEVEN_DAY_RESET, "rejected"),
     ]);
     const next = quotaFromHeaders(
       ACCOUNT_ID,
-      new Headers({ "anthropic-ratelimit-unified-status": "allowed" }),
+      new Headers({
+        "anthropic-ratelimit-unified-status": "rejected",
+        "anthropic-ratelimit-unified-representative-claim": "seven_day",
+      }),
       previous,
       "sonnet",
       HEADER_NOW,
     );
-    expect(next.limitWindows).toEqual([]);
+    expect(next.limitWindows).toEqual(previous.limitWindows);
     expect(next.observedAt).toBe(HEADER_NOW);
+    expect(isQuotaExhausted(next, null, HEADER_NOW)).toBe(true);
   });
 
   it("preserves existing windows when a response has no unified rate-limit headers", () => {
