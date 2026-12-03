@@ -87,7 +87,7 @@ describe("a page under its link", () => {
     expect((await open(await linkFor("visual", threadId, id, "eve"))).status).toBe(404);
     const forged = new URL(url, "http://docode.test");
     forged.searchParams.set("u", "eve");
-    expect((await open(forged.pathname + forged.search)).status).toBe(403);
+    expect((await open(forged.pathname + forged.search)).status).toBe(404);
   });
 
   it("serves a picture of a message and an upload that waits for its message", async () => {

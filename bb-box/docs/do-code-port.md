@@ -58,6 +58,11 @@ the backend and of the web app; their numbers are the ones below.
    page kept in the browser (drafts, the prompt stash, its own settings and layout) is kept by
    the backend for each member (`users.kept`, `users.keep`), and a page keeps nothing of its own
    across a reload.
+9. **Links are Do Code's own, on its open routes.** A picture, a file, a visual, a panel and a
+   place to upload to are links Do Code signs for one person and one thing (HMAC with the
+   backend's secret), served on the app's open routes `/pages` and `/uploads` with no session.
+   What a link names is read as the person each time, so it stops when their access does.
+   Without a good signature every answer is the same 404.
 
 ## Left out of the first pass
 
@@ -69,6 +74,8 @@ Deferred, not deleted: the code comes over and waits.
 | Previews of a machine's ports | None; they need a host of their own per preview |
 | Push notifications | Notices in the app only |
 | Remote MCP connectors | None; their OAuth return needs the platform's open routes |
+| Uploads over 1 MB | Refused in words at `uploads.place`; the platform's open routes take a body of 1 MB for now |
+| Attaching from the web app in the frame | Attach is not drawn (`apps/web/src/served.ts`): the page cannot post to an upload's place, which answers no page of another origin, until the backend declares its open routes `crossOrigin` (the platform's round 3). A file's preview in the page reads its link the same way and fails until then; saving it works |
 | Do Code's own MCP server, API tokens, webhooks | No calls from outside a browser |
 | Profile pictures | Initials |
 

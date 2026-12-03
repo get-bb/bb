@@ -39,8 +39,15 @@ import { announceReaders, threadDirectory } from "./gateway/directory.ts";
 import type { Platform } from "./platform.ts";
 import { createRealm, type RealmHost, realmLog } from "./realm.ts";
 import { serveMachineDoor } from "./machine-doors.ts";
-import { deploymentPageReads, implementPages, linkSecret, servePage } from "./pages.ts";
-import { implementUploads, receiveUpload } from "./uploads.ts";
+import {
+  deploymentPageReads,
+  implementPages,
+  linkSecret,
+  nothingHere,
+  PAGES_PREFIX,
+  servePage,
+} from "./pages.ts";
+import { implementUploads, receiveUpload, UPLOADS_PREFIX } from "./uploads.ts";
 import {
   openPreviewSocket,
   PREVIEW_USE_EVERY_MS,
@@ -146,6 +153,13 @@ export type Deployment = {
    * says is asking, or null on an open route. Undefined when the request is none of these.
    */
   serve(request: Request, member: Member | null): Promise<Response | undefined>;
+  /**
+   * A request to a link the server signed, on bb box's open routes (`linksUrl`): `/pages` for a
+   * page, a picture or a file, `/uploads` for a place to upload to. `request`'s path is what
+   * follows the route's prefix. Anyone on the network may ask, with no session: without a good
+   * signature it answers `nothingHere`, whatever the path, the method or what is there.
+   */
+  serveLink(route: "pages" | "uploads", request: Request): Promise<Response>;
   threadActor(host: ActorHost): Actor;
   storeActor(host: ActorHost): Actor;
   /**
@@ -600,6 +614,32 @@ exec node "$DIR/bin/daemon.cjs" "${origin}" "$@"
     });
   };
 
+  const serveLink: Deployment["serveLink"] = async (route, request) => {
+    const url = new URL(request.url);
+    // The path as Do Code's own server has it, which is what the links' readers parse.
+    const prefix = route === "pages" ? PAGES_PREFIX : UPLOADS_PREFIX;
+    const rest = url.pathname.replace(/^\/+/, "");
+    const own = new Request(`http://do-code${prefix}${rest}${url.search}`, {
+      method: request.method,
+      headers: request.headers,
+      ...(request.body === null ? {} : { body: request.body, duplex: "half" }),
+    } as RequestInit);
+    try {
+      const answer =
+        route === "pages"
+          ? await servePage(own, {
+              secret: linkSecret(platform),
+              reads: pageReads,
+              decoratePage: platform.decoratePage,
+            })
+          : await receiveUpload(own, platform);
+      return answer ?? nothingHere();
+    } catch (error) {
+      platform.onReport?.(error);
+      return nothingHere();
+    }
+  };
+
   const doors = async (request: Request, member: Member | null): Promise<Response | undefined> => {
     const url = new URL(request.url);
     const looped = loop(request);
@@ -644,6 +684,7 @@ exec node "$DIR/bin/daemon.cjs" "${origin}" "$@"
     operations: async () =>
       new Map([...(await catalogued()).ops].filter(([, op]) => op.internal !== true)),
     serve,
+    serveLink,
     app,
     admitDaemon,
     previewSocket: async (request) => loop(request) ?? openPreviewSocket(request, previews),
