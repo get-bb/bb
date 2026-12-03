@@ -2190,8 +2190,9 @@ a user-installed CLI.
 - Probes: `resolveExecutablePath` returns an absolute path or null, and on
   Windows prefers a PATHEXT match such as an npm `.cmd` launcher.
   `readCliVersion` runs `--version` with stdin closed and returns the first
-  valid SemVer token or null. `commandOutput` returns trimmed stdout+stderr
-  or null. `versionFrom` is a pure parser that returns a SemVer token, or null,
+  valid SemVer token or null. `commandOutput` returns trimmed stdout, or
+  null when the command fails; stderr is ignored so warnings cannot corrupt
+  JSON output such as `npm view --json`. `versionFrom` is a pure parser that returns a SemVer token, or null,
   from a string. The others are `npmLatestVersion` and
   `probeNpmGlobalPackage`. Every probe except `versionFrom` takes an optional
   env to search and run with; without one it uses the bridge's own

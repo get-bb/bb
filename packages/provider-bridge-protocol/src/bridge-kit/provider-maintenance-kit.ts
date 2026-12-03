@@ -26,13 +26,13 @@ export async function commandOutput(
   env?: NodeJS.ProcessEnv,
 ): Promise<string | null> {
   try {
-    const { stdout, stderr } = await execPortableFile(command, [...args], {
+    const { stdout } = await execPortableFile(command, [...args], {
       cwd: process.cwd(),
       env: env ?? process.env,
       maxBuffer: 1024 * 1024,
       timeout: INSTALLATION_CHECK_TIMEOUT_MS,
     });
-    return `${stdout}\n${stderr}`.trim();
+    return stdout.trim();
   } catch {
     return null;
   }
