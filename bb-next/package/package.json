@@ -12,6 +12,7 @@
   "devDependencies": {
     "@bb-next/agents": "workspace:*",
     "@bb-next/agents-ui": "workspace:*",
+    "@bb-next/do-code": "workspace:*",
     "@bb-next/platform": "workspace:*",
     "@types/node": "^24",
     "playwright-core": "1.65.1",

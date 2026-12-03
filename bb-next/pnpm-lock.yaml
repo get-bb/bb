@@ -867,6 +867,9 @@ importers:
       '@bb-next/agents-ui':
         specifier: workspace:*
         version: link:../apps/agents-ui
+      '@bb-next/do-code':
+        specifier: workspace:*
+        version: link:../apps/do-code
       '@bb-next/platform':
         specifier: workspace:*
         version: link:../platform
