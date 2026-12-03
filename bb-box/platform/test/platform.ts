@@ -222,19 +222,17 @@ const portFree = (port: number) =>
   });
 
 /**
- * A port for a platform: the first of a block nobody is on, tried in random order, or the one
- * asked for once it is free. Looking costs no start, so waiting for one does not load the machine.
+ * A port for a platform: the first of a block nobody is on, tried in random order (of `blocks`,
+ * the tests' own by default), or the one asked for once it is free. Looking costs no start, so waiting for one does not load the machine.
  */
-export const freeStartPort = async (wanted: number | undefined, until: number) => {
+export const freeStartPort = async (
+  wanted: number | undefined,
+  until: number,
   // The packed package's check has thirty ports (`portBase` 20960): four blocks of six.
-  const blocks = packageDir === undefined ? 8 : 4;
+  blocks = Array.from({ length: packageDir === undefined ? 8 : 4 }, (_, i) => portBase + 6 * i),
+) => {
   while (Date.now() < until) {
-    const candidates =
-      wanted !== undefined
-        ? [wanted]
-        : Array.from({ length: blocks }, (_, i) => portBase + 6 * i).sort(
-            () => Math.random() - 0.5,
-          );
+    const candidates = wanted !== undefined ? [wanted] : blocks.toSorted(() => Math.random() - 0.5);
     for (const port of candidates) {
       if ((wanted !== undefined || !heldByAnother(port)) && (await portFree(port))) return port;
     }
