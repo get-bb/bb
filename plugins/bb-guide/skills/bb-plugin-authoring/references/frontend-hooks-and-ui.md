@@ -76,7 +76,7 @@ experimental_threadHref(id, options?), experimental_settingsHref(target?) }`; se
   directly (no `useRef` copy). Its reactive fields re-render the component
   when they change; depend on those fields, not on the handle, in memo
   dependency lists.
-  - State: `scope` (`thread`, `queued-message`, or `new-thread`, with that
+  - State: `scope` (`thread`, `queued-message`, `new-thread` or `threads`, with that
     surface's ids and project; thread scopes add `environmentId`), `key` (stable identity for the composer's draft:
     the same across remounts and reloads, per editing session for queued and
     sent-message editors), `layout`
@@ -197,7 +197,7 @@ Composer customizations:
 
 - Register with `app.composer.customize({ id, scopes?, actions?, experimental_popups?, plusMenu?,
 sendMenu?, banners?, richText? })`. Omitted `scopes` means all thread,
-  queued-message, and new-thread composers.
+  queued-message, new-thread and threads composers.
 - `actions` and `banners` are plugin React components. `useComposer()` inside
   them is bound to the composer that mounted the component. Actions render
   before native voice/submit and are unavailable in compact layout; banners
@@ -243,7 +243,7 @@ sendMenu?, banners?, richText? })`. Omitted `scopes` means all thread,
 UI components use vendored shadcn source that you own. The app module exports
 only focused BB capability components (frontend-components.md): `ThreadChat`,
 `Markdown`, file links, pickers, source and diff viewers, and the new-thread
-composer.
+and follow-up composers.
 
 - Most builtin plugins in this repo import shared UI from `@bb/shared-ui`
   (the single source of truth the app also consumes and the registry

@@ -7,6 +7,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
@@ -36,9 +37,10 @@ import {
 } from "@/components/plugin/plugin-composer-host";
 import { FollowUpPromptBox } from "@/components/promptbox/FollowUpPromptBox";
 import { NewThreadPromptBoxUI } from "@/components/promptbox/NewThreadPromptBox";
-import type {
-  AttachmentsConfig,
-  PromptBoxHandle,
+import { FollowUpComposerBox } from "@/components/plugin/PluginFollowUpComposer";
+import {
+  type AttachmentsConfig,
+  type PromptBoxHandle,
 } from "@/components/promptbox/ComposerBox";
 import { focusPaneComposer } from "@/lib/pane-composer-focus";
 import { useComposers } from "@/lib/plugin-sdk-hooks";
@@ -284,6 +286,43 @@ const THREAD_SCOPE = {
   environmentId: null,
 } as const;
 
+const cancelDestination = vi.fn();
+
+const FOLLOW_UP_SURFACE: Surface = {
+  name: "follow-up composer for several threads",
+  scope: {
+    kind: "threads",
+    threadIds: ["thr_contract", "thr_other"],
+    projectId: "proj_test",
+    environmentId: null,
+  },
+  customizable: true,
+  enter: "submit",
+  pluginSubmit: "submit",
+  running: false,
+  render: ({ host, store, onSubmit }) => (
+    <FollowUpComposerBox
+      host={host}
+      draft={store}
+      threadIds={["thr_contract", "thr_other"]}
+      projectId="proj_test"
+      environmentId={null}
+      providerId={null}
+      onSubmit={onSubmit}
+      destination={
+        <div>
+          <span>To 3 threads</span>
+          <button
+            type="button"
+            aria-label="Cancel reply"
+            onClick={cancelDestination}
+          />
+        </div>
+      }
+    />
+  ),
+};
+
 const SURFACES: readonly Surface[] = [
   followUpSurface({
     name: "thread composer",
@@ -374,6 +413,7 @@ const SURFACES: readonly Surface[] = [
       />
     ),
   },
+  FOLLOW_UP_SURFACE,
 ];
 
 const COMPOSERS: readonly Composer[] = [
@@ -571,6 +611,15 @@ describe.each(SURFACES)("typing in the $name", (surface) => {
   });
 });
 
+it("passes the destination as handoff to composers built before its rename", async () => {
+  registerMinimalComposer();
+  renderSurface(FOLLOW_UP_SURFACE);
+  await composerBox();
+  const input = minimalComposerLastRender.renderer?.input;
+  expect(input?.destination).toBeTruthy();
+  expect(Reflect.get(input ?? {}, "handoff")).toBe(input?.destination);
+});
+
 describe.each(SURFACES)("retired renderer members in the $name", (surface) => {
   it("still match useComposer() for composers built before their removal", async () => {
     registerMinimalComposer();
@@ -588,6 +637,15 @@ describe.each(SURFACES)("retired renderer members in the $name", (surface) => {
 describe.each(COMPOSERS)("$name", (composer) => {
   beforeEach(async () => {
     await composer.register();
+  });
+
+  it("renders the host's destination inside the box with its controls", async () => {
+    cancelDestination.mockClear();
+    renderSurface(FOLLOW_UP_SURFACE);
+    const box = await composerBox();
+    expect(within(box).getByText("To 3 threads")).toBeTruthy();
+    fireEvent.click(within(box).getByRole("button", { name: "Cancel reply" }));
+    expect(cancelDestination).toHaveBeenCalledTimes(1);
   });
 
   describe.each(SURFACES)("in the $name", (surface) => {

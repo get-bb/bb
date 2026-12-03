@@ -32,7 +32,7 @@ const saveDraft: ComposerSendMenuItem = {
 export default definePluginApp((app) => {
   app.composer.customize({
     id: "drafts",
-    scopes: ["thread", "new-thread"],
+    scopes: ["thread", "new-thread", "threads"],
     sendMenu: [saveDraft],
   });
 });

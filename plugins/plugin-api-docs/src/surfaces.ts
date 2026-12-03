@@ -765,7 +765,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
         bullets: [
           "Bring its own editor, from a plain textarea to a code editor",
           "Search bb's @-mentions and commands, and keep bb's pills, attachments, history and voice input",
-          "Place bb's model, mode and handoff controls where it wants them",
+          "Place bb's model and mode controls, and show where a handoff or reply sends",
           "Keep other plugins' actions, popups and menu entries working inside it",
         ],
         apiSymbols: [
@@ -1963,7 +1963,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
         summary:
           "Use bb's own chat, prompt box, and pickers inside plugin pages. With this, a plugin can:",
         bullets: [
-          "Embed a thread, a new-thread prompt box, or a textarea with editable voice input",
+          "Embed a thread, a prompt box for new or existing threads, or a voice textarea",
           "Render Markdown, code, diffs, and file links, copy text, save files, and toast errors as bb does",
           "Open app links with device approval, remember allowed apps, and revoke approvals in Settings",
           "Add or override app icons while matching bb's styling",
@@ -1984,6 +1984,9 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "MarkdownProps.experimental_message",
           "experimental_NewThreadComposer",
           "NewThreadRequest.pluginSubmission",
+          "experimental_FollowUpComposer",
+          "FollowUpComposerProps",
+          "FollowUpRequest",
           "experimental_VoiceInputTextarea",
           "ExperimentalVoiceInputTextareaProps",
           "experimental_ProviderModelPicker",

@@ -1188,6 +1188,11 @@ const EXPERIMENT_DEFINITIONS: Record<
     description:
       "Inline visualizations of HTML files carry the images, stylesheets, scripts and media they reference, so those load when you use bb through bb connect. A page with many or large files takes longer to appear.",
   },
+  replyToThreads: {
+    label: "Reply to several threads",
+    description:
+      "Select threads in the sidebar and choose Reply to N threads to send one follow-up to all of them from a single composer. Threads that are working queue it behind their turn, or take it now with the steer shortcut.",
+  },
   serverMove: {
     label: "Server move",
     description:

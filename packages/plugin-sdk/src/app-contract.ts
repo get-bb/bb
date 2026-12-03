@@ -3544,8 +3544,9 @@ export interface ExperimentalComposerPromptAction {
  * Everything the host passes to a composer box for one surface. Read and
  * write the draft with `useComposer().draft` and `replace`, and submit with
  * `useComposer().submit()`; inside a composer box they are bound to this box.
- * The box decides where bb's controls (`executionControls`, `handoff`,
- * `compactBeforeSend`) go, or whether to show them.
+ * The box decides where bb's controls (`executionControls`,
+ * `compactBeforeSend`) go, or whether to show them. `destination` is not
+ * optional to show: render it whenever the host passes it.
  */
 export interface ExperimentalComposerInput {
   id?: string;
@@ -3559,8 +3560,16 @@ export interface ExperimentalComposerInput {
   autoFocus?: boolean;
   /** bb's model, reasoning effort and mode controls for this composer. */
   executionControls?: ReactNode;
-  /** The "Handoff to new thread" banner, while a handoff is active. */
-  handoff?: ReactNode;
+  /**
+   * Where this message goes when that is not simply the box's thread or the
+   * New thread screen: the "Handoff to new thread" banner during a handoff,
+   * or the recipients a plugin passes to `experimental_FollowUpComposer`.
+   * Every composer must render it while present, above or beside the editor,
+   * at the box's full width; without it the user cannot tell where Enter
+   * sends. Composers built against SDKs before 0.6.226 read the same node as
+   * `handoff`, which bb still passes and no longer documents.
+   */
+  destination?: ReactNode;
   /** bb's chip offering to compact the context before sending. */
   compactBeforeSend?: ReactNode;
   submission: ExperimentalComposerSubmission;
@@ -5093,6 +5102,18 @@ export type PluginComposerScope =
       kind: "new-thread";
       /** Root compose's effective selected project; null only while unresolved. */
       projectId: string | null;
+    }
+  | {
+      /**
+       * An `experimental_FollowUpComposer` whose message goes to several
+       * existing threads at once.
+       */
+      kind: "threads";
+      threadIds: readonly string[];
+      /** The project every thread shares; null when they differ. */
+      projectId: string | null;
+      /** The environment every thread shares; null when they differ or have none. */
+      environmentId: string | null;
     };
 
 /** One plugin-owned composer customization registration. */
@@ -5745,6 +5766,13 @@ export interface ExperimentalProviderModelPickerProps {
   align?: "start" | "center" | "end";
   /** Render the shared selection summary without allowing changes. */
   disabled?: boolean;
+  /**
+   * Show "Mixed" with no model checked, for a picker that stands for several
+   * threads whose settings differ. `value` still seeds the menu. The picker
+   * reports nothing until the user picks a model; clear `mixed` once
+   * `onChange` reports that pick.
+   */
+  mixed?: boolean;
   className?: string;
 }
 
@@ -6010,6 +6038,93 @@ export interface NewThreadComposerProps {
    * user typed.
    */
   onSubmit: (request: NewThreadRequest) => void | Promise<void>;
+}
+
+// ---------------------------------------------------------------------------
+// experimental_FollowUpComposer — the host-owned compose surface for existing
+// threads.
+// ---------------------------------------------------------------------------
+
+/**
+ * What `experimental_FollowUpComposer` submits. Forward each field unchanged
+ * to `bb.sdk.threads.send` for every thread it is meant for.
+ */
+export interface FollowUpRequest {
+  input: PromptInput[];
+  /**
+   * `"queue-if-active"` for Enter; `"steer-if-active"` for the steer action,
+   * which the composer offers only while `steerable` is true.
+   */
+  mode: "queue-if-active" | "steer-if-active";
+  /**
+   * Epoch ms the message should send at. Present only when a plugin's
+   * `useComposer().submit` scheduled it, such as Send later's.
+   */
+  sendAt?: number;
+  /**
+   * The `experimental_data` a plugin passed to `useComposer().submit` from
+   * this composer, such as Drafts' "Save draft", stamped with that plugin's
+   * id. Forward it unchanged so that plugin's dispatch hook can act on it.
+   */
+  pluginSubmission?: { pluginId: string; data: JsonValue };
+}
+
+/**
+ * Props of the host-owned `experimental_FollowUpComposer` component — bb's
+ * composer box (editor with @-mentions and slash commands, attachments,
+ * voice, other plugins' composer customizations, and submit) for a message
+ * to threads that already exist. The plugin decides which threads receive
+ * it and sends it with `bb.sdk.threads.send`; the composer reports the
+ * `"threads"` composer scope to other plugins.
+ *
+ * It is the follow-up counterpart to `experimental_NewThreadComposer`, with
+ * the same exception to the no-host-components rule.
+ */
+export interface FollowUpComposerProps {
+  /** The threads the message goes to, reported in the composer scope. */
+  threadIds: readonly string[];
+  /**
+   * The project every thread shares, or null when they differ. Attachments
+   * and @-mentions of project files need it; without it the composer offers
+   * neither.
+   */
+  projectId: string | null;
+  /** The environment every thread shares, or null. Scopes @-mentions. */
+  environmentId: string | null;
+  /** The provider every thread shares, or null. Scopes slash commands. */
+  providerId: string | null;
+  /**
+   * Names where bb keeps this composer's draft, across closing and reopening
+   * it, scoped to the calling plugin. Defaults to the plugin's id.
+   */
+  draftKey?: string;
+  placeholder?: string;
+  /** Tooltip and accessible name of the send button. */
+  submitLabel?: string;
+  /**
+   * Rendered inside the box above the editor, such as a recipients row with
+   * its own controls. Every composer renders it (see
+   * `ExperimentalComposerInput.destination`).
+   */
+  destination?: ReactNode;
+  /**
+   * Rendered in the composer's toolbar where bb puts its model picker, such
+   * as an `experimental_ProviderModelPicker`.
+   */
+  executionControls?: ReactNode;
+  /**
+   * Offer the steer action (⌘ Enter, or the send button's alternate action)
+   * that submits with `mode: "steer-if-active"`.
+   */
+  steerable?: boolean;
+  autoFocus?: boolean;
+  /**
+   * Called on Enter and on other plugins' `useComposer().submit`. The
+   * composer clears its draft at once and puts it back if the returned
+   * promise rejects, so a plugin can reject after a failed send to keep the
+   * message for another try.
+   */
+  onSubmit(request: FollowUpRequest): void | Promise<void>;
 }
 
 /**
@@ -7230,6 +7345,11 @@ export interface PluginSdkApp {
    * docs/api_to_audit.md for what to audit before the prefix drops.
    */
   experimental_NewThreadComposer: ComponentType<NewThreadComposerProps>;
+  /**
+   * The host-owned compose surface for a message to existing threads (see
+   * {@link FollowUpComposerProps}). Experimental: see docs/api_to_audit.md.
+   */
+  experimental_FollowUpComposer: ComponentType<FollowUpComposerProps>;
   /**
    * BB's textarea with voice input (see
    * {@link ExperimentalVoiceInputTextareaProps}): the same microphone
