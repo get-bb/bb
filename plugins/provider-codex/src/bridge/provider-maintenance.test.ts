@@ -122,7 +122,81 @@ describe("Codex provider maintenance", () => {
       message: "Codex install is no longer available on this host.",
     });
   });
+
+  it("reinstalls an npm-installed Codex that cannot report its version instead of running it", () => {
+    expect(
+      __testing.buildProviderInstallationRun(
+        { ...installationStatus(), currentVersion: null },
+        "update",
+      ),
+    ).toEqual({
+      available: true,
+      command: {
+        command: process.platform === "win32" ? "npm.cmd" : "npm",
+        args: ["install", "-g", "@openai/codex@latest"],
+        displayCommand: `${process.platform === "win32" ? "npm.cmd" : "npm"} install -g @openai/codex@latest`,
+      },
+      verification: { kind: "version_at_least", version: "1.1.0" },
+    });
+  });
 });
+
+describe.skipIf(process.platform === "win32")(
+  "Codex installation status with a broken CLI",
+  () => {
+    let rootDir: string;
+
+    beforeEach(async () => {
+      rootDir = await fs.mkdtemp(path.join(os.tmpdir(), "bb-codex-broken-"));
+      const binDir = path.join(rootDir, "bin");
+      await fs.mkdir(binDir);
+      await fs.writeFile(
+        path.join(binDir, "codex"),
+        "#!/bin/sh\necho 'Error: Missing optional dependency @openai/codex-linux-x64.' >&2\nexit 1\n",
+        { mode: 0o755 },
+      );
+      await fs.writeFile(
+        path.join(binDir, "npm"),
+        [
+          "#!/bin/sh",
+          'case "$1" in',
+          `  prefix) echo '${rootDir}' ;;`,
+          "  view) echo 0.173.0 ;;",
+          `  list) echo '{"dependencies":{"@openai/codex":{"version":"0.173.0"}}}' ;;`,
+          "esac",
+          "",
+        ].join("\n"),
+        { mode: 0o755 },
+      );
+      vi.stubEnv("PATH", `${binDir}${path.delimiter}/usr/bin:/bin`);
+    });
+
+    afterEach(async () => {
+      vi.unstubAllEnvs();
+      await fs.rm(rootDir, { force: true, recursive: true });
+    });
+
+    it("offers an npm reinstall when the installed CLI cannot report its version", async () => {
+      const status = await getCodexProviderInstallationStatus(
+        process.env,
+        undefined,
+        true,
+      );
+
+      expect(status).toMatchObject({
+        installed: true,
+        installSource: "npmGlobal",
+        currentVersion: null,
+        latestVersion: "0.173.0",
+        needsUpdate: true,
+        installAction: {
+          kind: "update",
+          command: "npm install -g @openai/codex@latest",
+        },
+      });
+    });
+  },
+);
 
 describe("Codex credential health and usage", () => {
   const tempDirs: string[] = [];
