@@ -9,6 +9,7 @@ import {
   formatCommand,
   installationVerification,
   npmGlobalInstallSource,
+  probeNpmGlobalPackage,
   readCliVersion,
   resolveExecutablePath,
   versionFrom,
@@ -69,6 +70,41 @@ describe("provider maintenance kit", () => {
             PROBE_CLI_MARKER: "explicit",
           }),
         ).toBe("probe-cli 4.5.6 explicit");
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    },
+    15_000,
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "reads npm's JSON when npm prints warnings to stderr",
+    async () => {
+      const dir = await mkdtemp(path.join(tmpdir(), "bb-npm-warnings-"));
+      try {
+        const executable = path.join(dir, "npm");
+        await writeFile(
+          executable,
+          [
+            "#!/bin/sh",
+            `echo 'npm warn Unknown user config "clang". [see npm help npmrc]' >&2`,
+            `if [ "$1" = prefix ]; then echo '${dir}'; exit 0; fi`,
+            `echo '{"dependencies":{"@scope/tool":{"version":"1.2.3"}}}'`,
+            "",
+          ].join("\n"),
+          { mode: 0o755 },
+        );
+        await chmod(executable, 0o755);
+
+        expect(
+          await probeNpmGlobalPackage("@scope/tool", {
+            ...process.env,
+            PATH: `${dir}${path.delimiter}${process.env.PATH ?? ""}`,
+          }),
+        ).toEqual({
+          npmBin: path.join(dir, "bin"),
+          npmGlobalPackageVersion: "1.2.3",
+        });
       } finally {
         await rm(dir, { recursive: true, force: true });
       }
