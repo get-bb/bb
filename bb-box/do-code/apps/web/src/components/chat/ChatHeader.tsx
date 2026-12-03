@@ -49,9 +49,9 @@ interface ChatHeaderProps {
 export function resolveRenameCommit(input: {
   readonly title: string;
   readonly originalTitle: string;
-}): { action: "commit"; title: string } | { action: "reject-empty" } | { action: "noop" } {
+}): { action: "commit"; title: string } | { action: "noop" } {
   const trimmed = input.title.trim();
-  if (trimmed.length === 0) return { action: "reject-empty" };
+  // do-code: an empty title is sent too: the backend refuses it, in its own words.
   if (trimmed === input.originalTitle) return { action: "noop" };
   return { action: "commit", title: trimmed };
 }
@@ -141,10 +141,6 @@ export const ChatHeader = memo(function ChatHeader({
     setRenaming(null);
     if (!readEnvironmentScope(AuthOrchestrationOperateScope)) return;
     const resolution = resolveRenameCommit({ title, originalTitle: activeThreadTitle });
-    if (resolution.action === "reject-empty") {
-      toastManager.add({ type: "warning", title: "Thread title cannot be empty" });
-      return;
-    }
     if (resolution.action === "noop") return;
     void updateThreadMetadata({ threadId: activeThreadId, title: resolution.title }).then(
       (result) => {

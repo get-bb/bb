@@ -9,9 +9,10 @@ describe("resolveRenameCommit", () => {
     });
   });
 
-  it("rejects empty and whitespace-only titles", () => {
+  it("commits an empty title too, for the backend to refuse in its own words", () => {
     expect(resolveRenameCommit({ title: "   ", originalTitle: "Old" })).toEqual({
-      action: "reject-empty",
+      action: "commit",
+      title: "",
     });
   });
 

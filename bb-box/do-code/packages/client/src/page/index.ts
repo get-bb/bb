@@ -188,6 +188,7 @@ const WAITS_WHILE_AWAY = new Set([
   "uploads.read",
   "users.appSettings",
   "users.current",
+  "users.kept",
   "users.list",
   "server.settings",
 ]);

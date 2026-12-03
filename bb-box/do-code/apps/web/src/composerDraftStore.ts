@@ -1,4 +1,8 @@
-import { frameStorage } from "@do-code/client/frameStorage";
+import {
+  COMPOSER_DRAFT_KEY_PREFIX,
+  composerDraftStorage,
+  keptComposerDrafts,
+} from "./composerDraftKeeping";
 import { withoutLegacyEnvironment, withoutLegacyEnvironmentKeys } from "./legacyEnvironmentKeys";
 import { stripInlineContextReferences } from "./lib/composerContextReferences";
 import { elementContextToPreviewAnnotation } from "./lib/elementContext";
@@ -21,7 +25,6 @@ import * as Effect from "effect/Effect";
 import { DeepMutable } from "effect/Types";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 import type { EnvironmentThreadShell } from "~/model/state/shell";
-import { getLocalStorageItem } from "./hooks/useLocalStorage";
 import { readThreadPreviewState } from "./previewStateStore";
 import {
   DEFAULT_INTERACTION_MODE,
@@ -84,8 +87,10 @@ type ComposerPersistState =
   | { capturedState: ComposerDraftStoreState }
   | PersistedComposerDraftStoreState;
 
+// do-code: kept by the backend as a value for the store and one for each draft
+// (composerDraftKeeping.ts).
 const composerDebouncedStorage = createDeferredStorage<StorageValue<ComposerPersistState>>(
-  frameStorage,
+  composerDraftStorage,
   (value) =>
     JSON.stringify({
       state:
@@ -1480,10 +1485,12 @@ function readPersistedAttachmentIdsFromStorage(threadKey: string): string[] {
     return [];
   }
   try {
-    const persisted = getLocalStorageItem(
-      COMPOSER_DRAFT_STORAGE_KEY,
-      PersistedComposerDraftStoreStorage,
-    );
+    // What outlasts the page: a picture in a draft does not (composerDraftKeeping.ts).
+    const kept = keptComposerDrafts(COMPOSER_DRAFT_STORAGE_KEY);
+    const persisted =
+      kept === null
+        ? null
+        : Schema.decodeSync(Schema.fromJsonString(PersistedComposerDraftStoreStorage))(kept);
     if (!persisted || persisted.version !== COMPOSER_DRAFT_STORAGE_VERSION) {
       return [];
     }
@@ -3014,6 +3021,22 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
 );
 
 export const useComposerDraftStore = composerDraftStore;
+
+// do-code: a draft another tab of the person's kept reaches this one (kept.ts says it as a
+// `storage` event): the store reads its drafts again, once for the changes that came together.
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  let reading = false;
+  window.addEventListener("storage", (event) => {
+    const key = event.key ?? "";
+    if (key !== COMPOSER_DRAFT_STORAGE_KEY && !key.startsWith(COMPOSER_DRAFT_KEY_PREFIX)) return;
+    if (reading) return;
+    reading = true;
+    queueMicrotask(() => {
+      reading = false;
+      void composerDraftStore.persist.rehydrate();
+    });
+  });
+}
 
 export function subscribeComposerDraftModelReconciliation(input: {
   readonly registry: AtomRegistry.AtomRegistry;

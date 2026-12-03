@@ -2707,10 +2707,7 @@ export default function Sidebar() {
       if (!readEnvironmentScope(AuthOrchestrationOperateScope)) return;
       const trimmed = title.trim();
       setRenamingThreadKey(null);
-      if (trimmed.length === 0) {
-        toastManager.add({ type: "warning", title: "Thread title cannot be empty" });
-        return;
-      }
+      // do-code: an empty title is sent too: the backend refuses it, in its own words.
       if (trimmed === originalTitle) return;
       const result = await updateThreadMetadata({ threadId: threadRef.threadId, title: trimmed });
       if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {

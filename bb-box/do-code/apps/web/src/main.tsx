@@ -4,14 +4,18 @@ import ReactDOM from "react-dom/client";
 import "@fontsource-variable/inter";
 import "./index.css";
 
-import { getRouter } from "./router";
-import { AppRoot } from "./AppRoot";
 import { connectFrame } from "./frame";
 import { frameHistory } from "./frameHistory";
+import { keepWhatThePageKeeps } from "./kept";
 
-// do-code: the shell says who is signed in, the workspace and where the app starts (its `init`)
-// before anything of the app is made; the router's place is kept with the shell's (frameHistory).
-const router = getRouter(frameHistory(await connectFrame()));
+// do-code: the shell says who is signed in and where the app starts (its `init`) before anything
+// of the app is made; the router's place is kept with the shell's (frameHistory). Then what the
+// person's pages keep is read from the backend, before the app's stores are made and read it:
+// the app is loaded only after that.
+const session = await connectFrame();
+await keepWhatThePageKeeps();
+const [{ getRouter }, { AppRoot }] = await Promise.all([import("./router"), import("./AppRoot")]);
+const router = getRouter(frameHistory(session));
 
 // do-code: a split chunk that fails to load (the hashed assets went stale under a new build) is
 // not answered with a reload: in a frame nothing survives one to say it was tried already, so
