@@ -23,13 +23,16 @@ export const packageDir = process.env["BB_NEXT_PACKAGE_DIR"] || undefined;
 export const packageName: string = JSON.parse(
   readFileSync(new URL("../../package/package.json", import.meta.url), "utf8"),
 ).name;
-const bundledApps = ["agents", "agents-ui"].map((name) =>
+const bundledApps = ["agents", "agents-ui", "do-code"].map((name) =>
   realpathSync(fileURLToPath(new URL(`../../apps/${name}`, import.meta.url))),
 );
-/** Whether this apps folder holds exactly the apps the package bundles. */
+/**
+ * Whether this apps folder holds only apps the package bundles (Agents and its UI, say): a test
+ * of those runs against the package's own apps, which have them and Do Code beside.
+ */
 const isBundled = (apps: string) => {
   const held = readdirSync(apps).map((name) => realpathSync(join(apps, name)));
-  return held.length === bundledApps.length && bundledApps.every((app) => held.includes(app));
+  return held.length > 0 && held.every((app) => bundledApps.includes(app));
 };
 export const fixture = (...parts: string[]) =>
   fileURLToPath(new URL(["fixtures", ...parts].join("/"), import.meta.url));

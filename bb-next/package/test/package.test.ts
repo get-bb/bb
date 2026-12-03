@@ -86,12 +86,19 @@ describe("the install", () => {
         const path = join(dir, entry.name);
         if (entry.isDirectory()) walk(path);
         else if (entry.name === "package.json") packages.push(path.slice(modules.length + 1));
-        else files.push(entry.name);
+        else files.push(path.slice(modules.length + 1));
       }
     };
     walk(modules);
     expect(packages).toEqual([`${packageName}/package.json`]);
-    expect(files.filter((name) => /\.(node|wasm)$|^binding\.gyp$/.test(name))).toEqual([]);
+    // WebAssembly a page loads in the browser (Do Code's terminal) is the page's, not Node's.
+    const page = new RegExp(`^${packageName}/apps/[^/]+/dist/`);
+    expect(
+      files.filter(
+        (path) =>
+          /\.node$|(^|\/)binding\.gyp$/.test(path) || (path.endsWith(".wasm") && !page.test(path)),
+      ),
+    ).toEqual([]);
     const manifest = JSON.parse(readFileSync(join(modules, packageName, "package.json"), "utf8"));
     expect(manifest.dependencies).toBeUndefined();
     expect(manifest.scripts).toBeUndefined();

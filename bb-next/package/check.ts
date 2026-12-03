@@ -3,9 +3,12 @@
  * with npm in an empty folder outside the repository (so nothing resolves from the workspace),
  * and runs against that install, started with its one command:
  *
- * 1. package/test: the command's own refusals, and stopping and starting again.
+ * 1. package/test: the command's own refusals, and stopping and starting again; and Do Code:
+ *    on the rail beside Agents, its page loaded in its frame (Chromium), and a thread on the
+ *    echo model answered through the platform.
  * 2. The Agents UI's browser test of the two-person scenario of docs/slice-1.md, in Chromium,
- *    Firefox and WebKit (only that test: the others use apps the package does not hold).
+ *    Firefox and WebKit (only that test: the others use apps the package does not hold), with
+ *    Do Code running beside.
  *
  * Ports: thirty, from 60 above `BB_NEXT_TEST_PORT` (so 20960 to 20989 by default), just past
  * the sixty `pnpm check` takes from the same variable.
