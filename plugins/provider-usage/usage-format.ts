@@ -22,8 +22,8 @@ export function formatUsageReset(resetsAt: string | null): string | null {
   const withinWeek = diffMs < 7 * 24 * 60 * 60_000;
   const formatted = reset.toLocaleString(undefined, {
     weekday: withinWeek ? "short" : undefined,
-    month: withinWeek ? undefined : "short",
-    day: withinWeek ? undefined : "numeric",
+    month: "short",
+    day: "numeric",
     hour: "numeric",
     minute: "2-digit",
   });

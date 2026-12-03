@@ -1,8 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { installTestPluginRuntime } from "@get-bb/plugin-sdk/testing/app";
 import type { UsageRequest } from "./server.js";
 import { loadUsage, UsageSettingsContent } from "./settings.js";
+import { formatUsageReset } from "./usage-format.js";
 import type {
   UsageMachine,
   UsageProvider,
@@ -11,7 +12,11 @@ import type {
 
 installTestPluginRuntime();
 
-function account(id: string, providerId = "codex"): UsageProvider {
+function account(
+  id: string,
+  providerId = "codex",
+  resetsAt = new Date(Date.now() + 3600_000).toISOString(),
+): UsageProvider {
   return {
     id,
     providerId,
@@ -30,7 +35,7 @@ function account(id: string, providerId = "codex"): UsageProvider {
         {
           label: "Weekly limit",
           usedPercent: 42,
-          resetsAt: new Date(Date.now() + 3600_000).toISOString(),
+          resetsAt,
           cost: null,
         },
       ],
@@ -199,6 +204,34 @@ describe("UsageSettingsContent", () => {
 
   it("renders loading before any source is known", () => {
     expect(renderContent({ loading: true })).toContain("Loading usage…");
+  });
+
+  it("shows the calendar date when a weekly reset falls on the current weekday", () => {
+    const now = vi
+      .spyOn(Date, "now")
+      .mockReturnValue(new Date(2026, 1, 9, 17).getTime());
+    try {
+      const reset = new Date(2026, 1, 16, 15);
+      const resetsAt = reset.toISOString();
+      const expected = `Resets ${reset.toLocaleString(undefined, {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+      })}`;
+      const html = renderContent({
+        machines: [machine("host", [account("local", "codex", resetsAt)])],
+      });
+      expect
+        .soft(formatUsageReset(resetsAt), "footer formatter")
+        .toBe(expected);
+      expect
+        .soft(html.match(/>(Resets [^<]+)</)?.[1], "settings text")
+        .toBe(expected);
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it("shows pending measurements without inventing usage, then reports an unavailable account gracefully", () => {
