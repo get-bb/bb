@@ -752,10 +752,9 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
         // Made only while the thread above is there, in the same statement, and as private as
         // it is then: a thread deleted or changed meanwhile has nothing made under it, or wider.
         sql: `INSERT INTO docode_threads (id, kind, title, status, private, created_by, owner_id,
-                answering, parent_id, model, thinking, request_id, created_at, updated_at,
-                interaction_mode)
+                parent_id, model, thinking, request_id, created_at, updated_at, interaction_mode)
               SELECT ?, ?, ?, 'idle', COALESCE((SELECT private FROM docode_threads WHERE id = ?), ?),
-                     ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                     ?, ?, ?, ?, ?, ?, ?, ?, ?
                WHERE ? IS NULL OR EXISTS (SELECT 1 FROM docode_threads WHERE id = ?)`,
         params: [
           id,
@@ -764,7 +763,6 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
           parentId ?? null,
           hidden ? 1 : 0,
           userId,
-          ownerId,
           ownerId,
           parentId ?? null,
           model,

@@ -24,7 +24,6 @@ const summaryOf = (over: Partial<ThreadSummary> = {}): ThreadSummary =>
     settledAt: null,
     settledBy: null,
     autoSettleDisabledAt: null,
-    answering: null,
     parentId: null,
     place: null,
     model: "anthropic/claude",

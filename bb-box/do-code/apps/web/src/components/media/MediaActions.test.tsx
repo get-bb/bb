@@ -27,6 +27,9 @@ const state = vi.hoisted(() => ({
   clipboard: vi.fn(),
   copyText: vi.fn(),
   menuFinished: null as (() => void) | null,
+  // do-code: these tests are of the page outside bb box's frame unless one says it is in it.
+  inFrame: false,
+  saveByLink: vi.fn(),
 }));
 
 vi.mock("react", async (importOriginal) => ({
@@ -61,6 +64,7 @@ vi.mock("../../rpc/atomRegistry", () => ({
 }));
 vi.mock("./mediaContent", () => ({ downloadMedia: state.download, readMediaPng: state.png }));
 vi.mock("@astryxdesign/core/Tooltip", () => ({ Tooltip: "Tooltip" }));
+vi.mock("~/frame", () => ({ inFrame: () => state.inFrame, saveByLink: state.saveByLink }));
 vi.mock("~/toasts", () => ({
   stackedThreadToast: <A,>(toast: A) => toast,
   toastManager: {
@@ -127,6 +131,8 @@ beforeEach(() => {
   state.openFile.mockReset();
   state.copyText.mockReset().mockResolvedValue(true);
   state.menuFinished = null;
+  state.inFrame = false;
+  state.saveByLink.mockReset();
   class TestClipboardItem {
     constructor(readonly items: Record<string, Promise<Blob>>) {}
   }
@@ -341,3 +347,66 @@ it.each(["https://cdn.test/image.png", "blob:local-image"])(
     expect(state.download).toHaveBeenCalledWith(src, "image.png");
   },
 );
+
+// do-code: in bb box's frame a picture is saved by a link to save, which a message's picture and
+// an upload not yet sent have; a `blob:` address of its bytes Firefox and WebKit would load as a
+// frame the shell refuses.
+const messagePicture = "img0-12-media-threadm1";
+const UPLOAD = `u${"ab".repeat(16)}`;
+
+it("in the frame, saves a message's picture and an upload by their links to save", async () => {
+  state.inFrame = true;
+  for (const attachmentId of [messagePicture, UPLOAD]) {
+    await useMediaActions({
+      kind: "image",
+      name: "image.png",
+      src: "https://host.test/shown.png",
+      asset: { resource: { _tag: "attachment", attachmentId } },
+    }).save();
+  }
+  expect(state.mint.mock.calls.map(([{ resource }]) => resource)).toEqual([
+    { _tag: "attachment", attachmentId: messagePicture, disposition: "attachment" },
+    { _tag: "attachment", attachmentId: UPLOAD, disposition: "attachment" },
+  ]);
+  expect(state.saveByLink.mock.calls).toEqual([
+    ["https://host.test/api/assets/image.png"],
+    ["https://host.test/api/assets/image.png"],
+  ]);
+  expect(state.download).not.toHaveBeenCalled();
+});
+
+it("in the frame, offers no Save for what has no link to save: a machine's picture, a file a thread keeps, an address", async () => {
+  state.inFrame = true;
+  state.sessions.set(environmentId, granted);
+  const offered = async (source: MediaActionSource) => {
+    const finished = new Promise<void>((resolve) => {
+      state.menuFinished = resolve;
+    });
+    state.showMenu.mockClear().mockResolvedValue(null);
+    openMenu(source);
+    await vi.waitFor(() => expect(state.showMenu).toHaveBeenCalled());
+    state.menuFinished = null;
+    void finished;
+    return (state.showMenu.mock.calls[0]![0] as { id: string }[]).map((item) => item.id);
+  };
+  const file = `u${"cd".repeat(16)}-media-thread`;
+  for (const source of [
+    hostSource(),
+    {
+      kind: "video",
+      name: "clip.mp4",
+      src: null,
+      asset: { resource: { _tag: "attachment", attachmentId: file } },
+    },
+    { kind: "image", name: "image.png", src: "https://cdn.test/image.png" },
+  ] satisfies MediaActionSource[])
+    expect(await offered(source)).not.toContain("save");
+  expect(
+    await offered({
+      kind: "image",
+      name: "image.png",
+      src: null,
+      asset: { resource: { _tag: "attachment", attachmentId: messagePicture } },
+    }),
+  ).toContain("save");
+});

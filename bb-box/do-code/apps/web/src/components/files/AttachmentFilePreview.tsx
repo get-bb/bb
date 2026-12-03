@@ -167,7 +167,10 @@ export function AttachmentFilePreview(props: {
     setSaving(true);
     void settlePromise(async () => {
       let file = props.file;
-      if (!file) {
+      // do-code: in bb box's frame, a file not sent yet is saved by its link too (an upload's link
+      // to save); its bytes, as a `blob:` address, Firefox and WebKit load as a frame the shell
+      // refuses.
+      if (!file || inFrame()) {
         const target = await prepareDownload();
         if (!target) throw new Error("Reconnect to the environment and try again.");
         // do-code: in bb box's frame, the link is answered as a download and saved by it, as
@@ -308,7 +311,8 @@ export function AttachmentFilePreview(props: {
             <MorphIcon className="size-3.5" icon={isCopied ? Check : Copy} />
           </FileSurfaceAction>
         ) : null}
-        {url ? (
+        {/* do-code: in bb box's frame, by a link to save: a sent file's, or an upload's. */}
+        {url && !(inFrame() && downloadResource === null) ? (
           <FileSurfaceAction
             label={saving ? "Preparing file…" : "Save file"}
             disabled={saving}

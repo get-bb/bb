@@ -19,10 +19,9 @@ export type ThreadKind = "chat" | "sub" | "schedule";
 /** A thread as a list shows it. The last two fields are the signed-in person's own. */
 /**
  * What a person is in a thread, beyond a member who may read it: its creator, or someone who
- * watches it. Nobody is a `collaborator` any more (nobody is invited to a thread); it goes with
- * the page's commit that stops naming it.
+ * watches it.
  */
-export type ThreadPart = "owner" | "collaborator" | "watcher";
+export type ThreadPart = "owner" | "watcher";
 
 /**
  * What one person keeps about one thread: what they are in it, and where it sits in their own
@@ -104,11 +103,6 @@ export type ThreadSummary = {
    * person: an event told to everyone, a call the host made.
    */
   viewer?: ThreadViewer;
-  /**
-   * Its creator, who alone writes in it. Says nothing the thread's owner does not; it goes with
-   * the page's commit that stops reading it.
-   */
-  answering: string | null;
   /** The thread that started this one. */
   parentId: string | null;
   /** The place it mainly works in, by name. Null until it has settled on one. */
@@ -221,8 +215,6 @@ export type ThreadInfo = {
   kind: ThreadKind;
   private: boolean;
   createdBy: string | null;
-  /** Its creator: see `ThreadSummary.answering`. Goes with the page's commit. */
-  answering: string | null;
   parentId: string | null;
   model: string;
   thinking: ThinkingLevel;

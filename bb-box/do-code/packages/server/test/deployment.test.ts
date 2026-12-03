@@ -58,7 +58,7 @@ describe("a deployment", () => {
     expect(text(state, 0)).toBe("hello there");
     expect(state.messages[0]!.author).toEqual({ id: "sawyer", name: "Sawyer" });
     expect(text(state, 1)).toContain("You said: hello there");
-    expect(state.info).toMatchObject({ title: "hello there", answering: "sawyer" });
+    expect(state.info).toMatchObject({ title: "hello there", createdBy: "sawyer" });
 
     // The list shows it without waking the thread: its title and that it is at rest.
     const { threads } = await bb.api<{ threads: ThreadSummary[] }>(
@@ -137,7 +137,7 @@ describe("a deployment", () => {
     });
     const state = await bb.follow("maya", shared.id, settled);
     expect(state.messages).toHaveLength(2);
-    expect(state.info.answering).toBe("sawyer");
+    expect(state.info.createdBy).toBe("sawyer");
 
     // The private one is not hers to see, list or follow, and nobody who is not a member sees
     // either.

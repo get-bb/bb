@@ -1,4 +1,5 @@
 import type { SnapShotSource } from "@do-code/shared/types";
+import { imageOfAttachmentId } from "@do-code/protocol"; // do-code
 
 import type { ComposerFileAttachment } from "../../composerDraftStore";
 import { type ChatFileAttachment, type ChatImageAttachment, isVideoAttachment } from "../../types";
@@ -191,6 +192,18 @@ export function buildExpandedImagePreview(
       name: image.name,
       mimeType: image.mimeType,
       ...(image.source?.kind === "snap-shot" ? { source: image.source } : {}),
+      // do-code: a message's picture is named by its attachment, so its menu can ask a link to
+      // save it (MediaActions `savesHere`).
+      ...(imageOfAttachmentId(image.id) === undefined
+        ? {}
+        : {
+            actionsSource: {
+              kind: "image" as const,
+              name: image.name,
+              src: image.src,
+              asset: { resource: { _tag: "attachment" as const, attachmentId: image.id } },
+            },
+          }),
     })),
     index: selectedIndex,
   };

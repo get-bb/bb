@@ -4,6 +4,7 @@
 // "Translating a thread"). Every kind of row is made here, and so is their order (`OwnItems.at`);
 // the list the timeline draws, with a long thread's window and the pages of its past, is
 // threadTimelineList.ts.
+import { offeredRequest } from "./offeredRequest"; // do-code
 import {
   credentialChoices,
   decisionsOf,
@@ -1253,7 +1254,9 @@ export function createMessageItems() {
           request: placed.request,
           answered: placed.answered,
           item: requestItem(
-            placed.answered === undefined ? raisedRequest(placed.request) : placed.request,
+            placed.answered === undefined
+              ? offeredRequest(raisedRequest(placed.request))
+              : placed.request,
             placed.answered,
             base(
               threadId,

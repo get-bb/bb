@@ -3,9 +3,8 @@ import { serves } from "~/served";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   accessOf,
-  ownsOrCollaborates,
+  owns,
   isWatching,
-  mayStopAsOwner,
   peopleState,
   usePeople,
   type PeopleRoster,
@@ -79,13 +78,6 @@ export function usePeopleThreadAccess(threadId: string | null): ThreadAccess {
   return threadId === null ? "write" : accessOf(people, threadId);
 }
 
-/** The writer's name above their message, in a thread that more than one person may write in. */
-/** For the open thread: whether this person may stop its run as the owner here. */
-export function usePeopleMayStop(threadId: string | null): boolean {
-  const people = usePeople();
-  return threadId !== null && mayStopAsOwner(people, threadId);
-}
-
 export function MessageAuthor({ messageId }: { messageId: string }) {
   const known = useSyncExternalStore(
     subscribeAuthors,
@@ -103,8 +95,8 @@ export function MessageAuthor({ messageId }: { messageId: string }) {
 }
 
 /**
- * The threads this person's own agents are: those they own or collaborate on. A teammate's
- * thread they only read is left out (where a new thread would work is offered from these, and
+ * The threads this person's own agents are: those they created. A teammate's thread they only
+ * read is left out (where a new thread would work is offered from these, and
  * a teammate's computer is not theirs to send an agent to).
  */
 export function usePeopleOwnThreads<T extends { id: string }>(
@@ -115,14 +107,14 @@ export function usePeopleOwnThreads<T extends { id: string }>(
   if (!ready) return threads;
   const own = threads.filter((thread) => {
     const known = roster.threads.get(thread.id);
-    return known === undefined || ownsOrCollaborates(roster, known);
+    return known === undefined || owns(roster, known);
   });
   return own.length === threads.length ? threads : own;
 }
 
 /**
- * Who a thread with no repository is open to, for its row: "Private" for one only its owner and
- * whom they invite see, "Shared" for one everyone here sees (when anyone else is here), and
+ * Who a thread with no repository is open to, for its row: "Private" for one only its creator
+ * sees, "Shared" for one everyone here sees (when anyone else is here), and
  * nothing where nobody else is.
  */
 export function usePeopleRowReach(threadId: string): "Private" | "Shared" | null {
@@ -138,15 +130,17 @@ export function usePeopleReads(threadId: string): boolean {
 }
 
 /**
- * What a row's menu offers a reader: nothing that changes the thread (its name, its archive,
- * its deletion are its writers'), and "Stop watching" when it is in their inbox by watching.
+ * What a row's menu offers a reader: their own marks (pin, settle, snooze, unread, watch), and
+ * nothing that changes the thread: its name, its archive and its settling are its creator's.
+ * Delete stays for the server's owner, who may delete a shared thread. "Stop watching" when it
+ * is in their inbox by watching.
  */
 export const PEOPLE_STOP_WATCHING = "do-code-stop-watching";
 const WRITERS_ONLY = new Set([
   "rename",
   "regenerate-title",
   "archive",
-  "delete",
+  "auto-settle",
   "new-thread-on-branch",
   "auto-settle:enabled",
   "auto-settle:disabled",
@@ -158,7 +152,7 @@ export function peopleRowMenu<T extends { id: string; label: string }>(
   const people = peopleState();
   if (accessOf(people, threadId) !== "read") return items;
   const kept: (T | { id: string; label: string })[] = items.filter(
-    (item) => !WRITERS_ONLY.has(item.id),
+    (item) => !WRITERS_ONLY.has(item.id) && (item.id !== "delete" || people.owner),
   );
   if (isWatching(people.threads.get(threadId)) && serves("threads.watch"))
     kept.push({ id: PEOPLE_STOP_WATCHING, label: "Stop watching" });
@@ -229,8 +223,7 @@ export function ThreadNoAccess() {
     >
       <h1 className="font-medium text-base">This thread is not here</h1>
       <p className="max-w-sm text-muted-foreground text-sm">
-        It was deleted, or it is private and you have not been added to it. Its owner can add you
-        from Share.
+        It was deleted, or it is private: only the person who created it can see it.
       </p>
     </div>
   );

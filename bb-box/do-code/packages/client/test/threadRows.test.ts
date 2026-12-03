@@ -29,7 +29,6 @@ function summaryOf(patch: Partial<ThreadSummary> = {}): ThreadSummary {
     status: "idle",
     private: false,
     createdBy: "me",
-    answering: null,
     parentId: null,
     place: null,
     model: "anthropic/claude",
@@ -263,7 +262,7 @@ describe("a teammate's thread open here", () => {
     // A page that read it and lets go of it lets go of the row.
     rows.read("theirs")();
     expect(ids()).toEqual(["mine"]);
-    // Refused (a private thread they were not added to), or not there at all: not a row.
+    // Refused (a private thread, its creator's alone), or not there at all: not a row.
     expect(await rows.open("secret")).toBe(false);
     expect(await rows.open("nowhere")).toBe(false);
     expect(ids()).toEqual(["mine"]);
@@ -288,12 +287,12 @@ describe("a thread the person lost here", () => {
     event({ type: "thread.deleted", threadId: "secret" });
     await settle();
     expect(calls.slice(before).map((call) => call.op)).toEqual([]);
-    // Added again: theirs to read, a row again.
+    // Theirs to read again (shared again, and watched): a row again.
     kept.set("secret", secret);
     event({
       type: "thread.viewer",
       threadId: "secret",
-      viewer: viewerOf({ role: "collaborator" }),
+      viewer: viewerOf({ role: "watcher" }),
     });
     await expect.poll(ids).toEqual(["mine", "secret"]);
     release();

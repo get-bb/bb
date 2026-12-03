@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
-import { accessOf, notifiesOf, type PeopleState, type PeopleThread } from "./store";
+import {
+  accessOf,
+  choosesAudience,
+  creatorGone,
+  notifiesOf,
+  type PeopleState,
+  type PeopleThread,
+} from "./store";
 
 const thread = (id: string, patch: Partial<PeopleThread>): PeopleThread => ({
   id,
@@ -14,7 +21,7 @@ const thread = (id: string, patch: Partial<PeopleThread>): PeopleThread => ({
   updatedAt: 0,
   ...patch,
 });
-const viewer = (role: "owner" | "collaborator" | "watcher" | null, inboxAt: number | null) => ({
+const viewer = (role: "owner" | "watcher" | null, inboxAt: number | null) => ({
   role,
   inboxAt,
   pinnedAt: null,
@@ -24,11 +31,16 @@ const people = (): PeopleState => ({
   ready: true,
   me: { id: "ben", name: "Ben" },
   owner: false,
-  members: [],
+  members: [
+    { id: "ada", name: "Ada", email: "ada@example.com" },
+    { id: "ben", name: "Ben", email: "ben@example.com" },
+  ],
   threads: new Map(
     [
       thread("mine", { ownerId: "ben", viewer: viewer("owner", 1) }),
-      thread("shared", { viewer: viewer("collaborator", 1) }),
+      thread("mine-child", { ownerId: "ben", parentId: "mine", viewer: viewer("owner", 1) }),
+      thread("watched-shared", { viewer: viewer("watcher", 1) }),
+      thread("left", { ownerId: "cy", viewer: viewer(null, null) }),
       thread("watched", { private: true, viewer: viewer("watcher", 1) }),
       thread("open", { private: true, viewer: viewer(null, null) }),
       thread("open-child", { private: true, parentId: "open", viewer: viewer(null, null) }),
@@ -40,20 +52,44 @@ const people = (): PeopleState => ({
 });
 
 describe("what a person is told of a thread", () => {
-  it("is everything of their own and of one they write in, only a finished run of a private one they watch, and nothing of one merely open", () => {
+  it("is everything of their own, only a finished run of one they watch, and nothing of one merely open", () => {
     const state = people();
     expect(notifiesOf(state, "personal-thread")).toBe("all");
     expect(notifiesOf(state, "mine")).toBe("all");
-    expect(notifiesOf(state, "shared")).toBe("all");
     expect(notifiesOf(state, "watched")).toBe("completion");
+    expect(notifiesOf(state, "watched-shared")).toBe("completion");
     expect(notifiesOf(state, "open")).toBe("none");
-    expect(accessOf(state, "watched")).toBe("read");
+    expect(notifiesOf(state, "teammates")).toBe("none");
+  });
+});
+
+describe("who writes in a thread", () => {
+  it("is its creator alone: a teammate's thread, shared or private, is read", () => {
+    const state = people();
+    expect(accessOf(state, "mine")).toBe("write");
+    // One just made, not listed yet, is the person's own.
+    expect(accessOf(state, "personal-thread")).toBe("write");
+    for (const id of ["teammates", "watched-shared", "watched", "open", "open-child"])
+      expect(accessOf(state, id)).toBe("read");
   });
 
-  it("writes in a teammate's shared thread: a thread that is not private is every member's", () => {
+  it("knows a thread whose creator is no longer a member here", () => {
     const state = people();
-    expect(accessOf(state, "teammates")).toBe("write");
-    expect(notifiesOf(state, "teammates")).toBe("all");
+    expect(creatorGone(state, state.threads.get("left"))).toBe(true);
+    expect(creatorGone(state, state.threads.get("teammates"))).toBe(false);
+    // Nobody read yet: not said to be gone.
+    expect(creatorGone({ ...state, members: [] }, state.threads.get("left"))).toBe(false);
+  });
+
+  it("chooses shared or private only on a thread of their own at the top of its tree", () => {
+    const state = people();
+    const chooses = (id: string) => choosesAudience(state, state.threads.get(id)!);
+    expect(["mine", "mine-child", "teammates", "open-child"].map(chooses)).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
   });
 });
 

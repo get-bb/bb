@@ -172,7 +172,6 @@ const WAITS_WHILE_AWAY = new Set([
   "resources.list",
   "resources.owned",
   "threads.access",
-  "threads.collaborators",
   "threads.flight",
   "threads.get",
   "threads.history",

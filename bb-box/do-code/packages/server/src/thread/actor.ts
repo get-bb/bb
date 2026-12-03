@@ -2019,8 +2019,6 @@ export class ThreadActor implements Actor {
       kind: doc.kind,
       private: doc.private,
       createdBy: doc.createdBy,
-      // Only its creator writes in it.
-      answering: doc.createdBy,
       parentId: doc.parentId,
       model: doc.model,
       thinking: doc.thinking ?? DEFAULT_THINKING,

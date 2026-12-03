@@ -48,7 +48,6 @@ function mockThreadShell() {
     settledAt: null,
     settledBy: null,
     autoSettleDisabledAt: null,
-    answering: null,
     parentId: state.subagent ? "parent" : null,
     place: null,
     model: "openai/gpt-5.4",

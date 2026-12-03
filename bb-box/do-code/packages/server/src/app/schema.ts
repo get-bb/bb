@@ -53,7 +53,6 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
       status TEXT NOT NULL,
       private INTEGER NOT NULL,
       created_by TEXT,
-      answering TEXT,
       parent_id TEXT,
       place TEXT,
       model TEXT NOT NULL,
