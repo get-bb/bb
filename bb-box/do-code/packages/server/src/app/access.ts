@@ -144,8 +144,15 @@ const chainOf = (start: string) => `WITH RECURSIVE chain (level, id) AS (
 export const mayRemoveThread = (access: ThreadAccess) =>
   access.part === "owner" || (access.role === "owner" && !access.private);
 
-/** What a member who may not write in a thread is told: whose it is. */
-export async function onlyTheCreator(db: AppDatabase, access: ThreadAccess): Promise<string> {
+/**
+ * What a member who may not write in a thread is told: whose it is. `look`: what they were
+ * refused is a look at the thread's machine.
+ */
+export async function onlyTheCreator(
+  db: AppDatabase,
+  access: ThreadAccess,
+  need: ThreadNeed = "write",
+): Promise<string> {
   const creator =
     access.ownerId === null
       ? undefined
@@ -153,6 +160,11 @@ export async function onlyTheCreator(db: AppDatabase, access: ThreadAccess): Pro
           "SELECT name FROM docode_people WHERE id = ?",
           access.ownerId,
         );
+  if (need === "look") {
+    return creator === undefined
+      ? "Nobody can look at this thread's machine."
+      : `Only ${creator.name}, who created this thread, can look at its machine.`;
+  }
   return creator === undefined
     ? "Nobody can write in this thread."
     : `Only ${creator.name}, who created this thread, can write in it.`;
@@ -171,7 +183,7 @@ export async function threadRefusal(
 ): Promise<string | null> {
   if (need === "read" || access.writes) return null;
   if (need === "manage" && mayRemoveThread(access)) return null;
-  return onlyTheCreator(db, access);
+  return onlyTheCreator(db, access, need);
 }
 
 /** Everyone who should hear from a thread: every member, or for a private one its owner. */

@@ -23,6 +23,7 @@ import { Links, slug } from "./links.ts";
 import { ServerComputer } from "./server-computer.ts";
 import { Settings } from "./settings.ts";
 import { type MachineRow, newId, sha256, Store } from "./store.ts";
+import { seers, tell } from "./told.ts";
 import { type Run, Work } from "./work.ts";
 
 type Who = Caller | AppCaller;
@@ -493,6 +494,7 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
             return id;
           });
           const token = links.enrollToken(id);
+          tell(store, id);
           return { machine: view(store.machine(id)!, who), token, server: settings.openUrl };
         },
         update: async ({ machine, name, shared, readOnly: only }, who) => {
@@ -500,6 +502,7 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
           if (!mayChange(row, who)) {
             throw new AppError("Denied", `Only whoever ${row.name} belongs to may change it.`);
           }
+          const before = seers(store, row);
           store.run(
             "update machine set name = ?, shared = ?, read_only = ? where id = ?",
             name === undefined ? row.name : freeName(name, row.id),
@@ -508,6 +511,7 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
             row.id,
           );
           const now = store.machine(row.id)!;
+          tell(store, row.id, before);
           // Made read-only: what runs there was started to change things, and is stopped.
           if (row.read_only === 0 && now.read_only === 1) {
             await work.stop(row.id, undefined, `${now.name} was made read-only.`);
@@ -523,6 +527,7 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
           if (member === row.owner) {
             throw new AppError("Invalid", `${row.name} is theirs already.`);
           }
+          const before = seers(store, row);
           if (shared) {
             const all = await members();
             if (!all.some((one) => one.id === member)) {
@@ -537,6 +542,7 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
             store.run("delete from share where machine = ? and member = ?", row.id, member);
             await taken(row, member);
           }
+          tell(store, row.id, before);
           return view(store.machine(row.id)!, who);
         },
         "daemon.update": ({ machine }, who) => {
@@ -590,6 +596,7 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
             return true;
           });
           if (!made) throw new AppError("NotFound", "That code is not valid or has expired.");
+          tell(store, id);
           return view(store.machine(id)!, who);
         },
         delete: ({ machine }, who) => {

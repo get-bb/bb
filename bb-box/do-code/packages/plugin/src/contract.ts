@@ -20,11 +20,13 @@ export type OpScope = "app" | "store" | "thread";
 /**
  * What a person must be in the thread an operation's input names. `read`: anyone who may read
  * it (every member for a shared thread, its creator alone for a private one). `write`: its
- * creator, the one person who changes it or makes it act. `manage`: deleting it, which is its
- * creator's, or the server owner's for a shared thread. An operation that says nothing needs what its kind is,
- * so a write to a thread is its creator's unless it says it is about the caller's own row.
+ * creator, the one person who changes it or makes it act. `look`: looking at what the thread
+ * works on (its machine, its repository), which is its creator's alone too, and is refused in
+ * words about looking. `manage`: deleting it, which is its creator's, or the server owner's for
+ * a shared thread. An operation that says nothing needs what its kind is, so a write to a
+ * thread is its creator's unless it says it is about the caller's own row.
  */
-export type ThreadNeed = "read" | "write" | "manage";
+export type ThreadNeed = "read" | "write" | "look" | "manage";
 
 export const threadNeed = (op: Pick<Op, "kind" | "thread">): ThreadNeed =>
   op.thread ?? (op.kind === "write" ? "write" : "read");

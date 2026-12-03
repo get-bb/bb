@@ -126,15 +126,21 @@ describe("a shared thread", () => {
   test("is read by every member, and everything that changes it or makes it act is its creator's, refused to anyone else in words", async () => {
     const threadId = await threadOf(ada);
     const ops = onThread(threadId);
-    // Each kind of operation is here: reading, writing and deleting.
-    expect(new Set(ops.map((one) => one.need))).toEqual(new Set(["read", "write", "manage"]));
-    const only = "Only Ada, who created this thread, can write in it.";
+    // Each kind of operation is here: reading, writing, looking at its machine and deleting.
+    expect(new Set(ops.map((one) => one.need))).toEqual(
+      new Set(["read", "write", "look", "manage"]),
+    );
+    const only = {
+      write: "Only Ada, who created this thread, can write in it.",
+      manage: "Only Ada, who created this thread, can write in it.",
+      look: "Only Ada, who created this thread, can look at its machine.",
+    };
     for (const { name, need, input } of ops) {
       const got = await answer(bea, name, input);
       if (need === "read") {
         expect(got.name, `${name}: ${JSON.stringify(got)}`).not.toBe("Denied");
       } else {
-        expect(got, name).toEqual({ status: 422, name: "Denied", message: only });
+        expect(got, name).toEqual({ status: 422, name: "Denied", message: only[need] });
       }
     }
     // She read it all along, and it is as Ada left it: nothing she asked was done.
@@ -151,13 +157,15 @@ describe("a shared thread", () => {
 
   test("is the server's owner's to read and delete, and no more", async () => {
     const threadId = await threadOf(bea);
-    const only = "Only Bea, who created this thread, can write in it.";
     for (const { name, need, input } of onThread(threadId)) {
       if (need === "read" || name === "threads.delete") continue;
       expect(await answer(ada, name, input), name).toEqual({
         status: 422,
         name: "Denied",
-        message: only,
+        message:
+          need === "look"
+            ? "Only Bea, who created this thread, can look at its machine."
+            : "Only Bea, who created this thread, can write in it.",
       });
     }
     expect(await ada.ok("threads.delete", { threadId })).toEqual({ ok: true });

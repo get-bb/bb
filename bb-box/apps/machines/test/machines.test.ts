@@ -6,7 +6,8 @@
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
-import { cleanUp, waitUntil } from "../../../platform/test/platform.ts";
+import { isOpen, openEvents } from "../../../platform/test/events.ts";
+import { cleanUp, frameCall, waitUntil } from "../../../platform/test/platform.ts";
 import {
   connectAs,
   connectRaw,
@@ -899,5 +900,91 @@ describe("Machines", () => {
         refused,
       );
     });
+  });
+
+  test("the topic computers tells whoever may see a computer that it changed, and one who no longer may that it is gone", async () => {
+    const { platform, ada, bea, workspace } = await start();
+    const viaAda = new Via(platform, ada, workspace);
+    await ready(viaAda);
+    const adaId = (await ada.call("GET", "/shell/me")).body.me.id as string;
+    const beaId = (await bea.call("GET", "/shell/me")).body.me.id as string;
+    /** A page of the prober's for a person, following a key of `computers`. */
+    const follow = async (person: typeof ada, key: string) => {
+      const token = await person.frameToken("prober");
+      const live = await openEvents(platform.port, workspace, token);
+      if (!isOpen(live)) throw new Error(JSON.stringify(live));
+      const answer = await frameCall(platform.url, token, `/api/w/${workspace}/subscribe`, {
+        connection: live.connection,
+        topic: `app.bb.machines/computers/${key}`,
+      });
+      const heard = () =>
+        live.messages
+          .filter((message) => message["event"] !== undefined)
+          .map((message) => `${message["event"]["type"]} ${message["event"]["machine"]}`);
+      return { status: answer.status, heard };
+    };
+    // Her own key alone.
+    expect((await follow(bea, adaId)).status).not.toBe(200);
+    const adas = await follow(ada, adaId);
+    const beas = await follow(bea, beaId);
+    expect(adas.status).toBe(200);
+    expect(beas.status).toBe(200);
+
+    const fake = await fakeComputer(viaAda, "told-box");
+    await waitUntil(() => adas.heard().includes(`changed ${fake.id}`), 10_000);
+    await viaAda.ok("share", { machine: fake.id, member: beaId, shared: true });
+    await waitUntil(() => beas.heard().includes(`changed ${fake.id}`), 10_000);
+    const count = (heard: string[]) => heard.filter((one) => one === `changed ${fake.id}`).length;
+    const [adaBefore, beaBefore] = [count(adas.heard()), count(beas.heard())];
+    // Online: both are told.
+    const daemon = await connectAs(fake.server, fake.token);
+    daemon.socket.send(JSON.stringify(fakeHello(fake.home)));
+    await waitUntil(
+      () => count(adas.heard()) > adaBefore && count(beas.heard()) > beaBefore,
+      10_000,
+    );
+    // Unshared: Bea is told it is gone; Ada that it changed.
+    await viaAda.ok("share", { machine: fake.id, member: beaId, shared: false });
+    await waitUntil(() => beas.heard().includes(`removed ${fake.id}`), 10_000);
+    await viaAda.ok("delete", { machine: fake.id });
+    await waitUntil(() => adas.heard().includes(`removed ${fake.id}`), 10_000);
+    // An app's own computer is nobody's page's.
+    const own = await viaAda.ok("enroll", { name: "app-box", requestId: "own" }, true);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect([...adas.heard(), ...beas.heard()].some((one) => one.endsWith(own.machine.id))).toBe(
+      false,
+    );
+    daemon.socket.close();
+  });
+
+  test("a page manages its member's computers itself: list, get, enroll, rename, share, read-only, update, remove, install, pairing", async () => {
+    const { platform, ada, bea, workspace } = await start();
+    const viaAda = new Via(platform, ada, workspace);
+    const viaBea = new Via(platform, bea, workspace);
+    await ready(viaAda);
+    const adaId = (await ada.call("GET", "/shell/me")).body.me.id as string;
+    const ok = async (via: Via, op: string, input: unknown) => {
+      const answered = await via.page(op, input);
+      expect(answered.status, `${op}: ${JSON.stringify(answered.body)}`).toBe(200);
+      return answered.body;
+    };
+    const made = await ok(viaBea, "enroll", { name: "page-box", requestId: "page" });
+    const machine = made.machine.id as string;
+    expect((await ok(viaBea, "list", {})).machines.map((one: Machine) => one.id)).toEqual([
+      machine,
+    ]);
+    await ok(viaBea, "get", { machine });
+    await ok(viaBea, "update", { machine, name: "renamed", readOnly: true });
+    await ok(viaBea, "update", { machine, readOnly: false, shared: true });
+    await ok(viaBea, "share", { machine, member: adaId, shared: true });
+    await ok(viaBea, "share", { machine, member: adaId, shared: false });
+    await ok(viaBea, "daemon.update", { machine });
+    await ok(viaBea, "install", {});
+    expect((await viaBea.page("pairing.get", { code: "AAAA-AAAA" })).body).toMatchObject({
+      error: { name: "NotFound" },
+    });
+    // The workspace's owner removes it, shared with her, from her page.
+    await ok(viaAda, "delete", { machine });
+    expect((await ok(viaBea, "list", {})).machines).toEqual([]);
   });
 });

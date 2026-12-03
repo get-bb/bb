@@ -159,21 +159,23 @@ test("a member reads the owner's thread and does not reach its computer, shared 
   await theirs.until((state) => toolsOf(state).some((call) => call.output === "mine\n"));
   // Its terminal, files and repository are Ada's alone, whether or not the computer is shared
   // with Bea: sharing is for threads of her own.
-  const REFUSED = "Only Ada, who created this thread, can write in it.";
+  // A look is refused in words about looking; opening a terminal, which acts, about writing.
+  const LOOK = "Only Ada, who created this thread, can look at its machine.";
+  const WRITE = "Only Ada, who created this thread, can write in it.";
   const reach = async () => {
-    for (const [op, input] of [
-      ["machines.terminalOpen", { cols: 80, rows: 24 }],
-      ["machines.terminalList", {}],
-      ["machines.listDir", { path: server.home }],
-      ["machines.search", { query: "x" }],
-      ["machines.readFile", { path: `${server.home}/.profile` }],
-      ["git.status", {}],
-      ["git.diff", {}],
-      ["git.fileAt", { path: "a", rev: "head" }],
+    for (const [op, input, words] of [
+      ["machines.terminalOpen", { cols: 80, rows: 24 }, WRITE],
+      ["machines.terminalList", {}, LOOK],
+      ["machines.listDir", { path: server.home }, LOOK],
+      ["machines.search", { query: "x" }, LOOK],
+      ["machines.readFile", { path: `${server.home}/.profile` }, LOOK],
+      ["git.status", {}, LOOK],
+      ["git.diff", {}, LOOK],
+      ["git.fileAt", { path: "a", rev: "head" }, LOOK],
     ] as const) {
       const answered = await bea.call(op, { threadId: thread.id, ...input });
       expect(answered.status, op).toBe(422);
-      expect(answered.body.error.message, op).toBe(REFUSED);
+      expect(answered.body.error.message, op).toBe(words);
     }
   };
   await reach();

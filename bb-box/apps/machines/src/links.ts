@@ -36,6 +36,7 @@ import { publish } from "@bb-box/app-kit";
 import { machinesApi } from "./api.ts";
 import { Settings } from "./settings.ts";
 import { randomToken, sha256, Store } from "./store.ts";
+import { tell } from "./told.ts";
 
 /** An enroll token is good for this long. */
 export const ENROLL_TTL_MS = 60 * 60_000;
@@ -389,6 +390,7 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
         const ready = runStops(machineId, link).then(() => {
           if (link.socket !== socket) return;
           link.ready = true;
+          tell(store, machineId);
           // Requests about jobs asked over the connection before are asked again over this one.
           link.core.onOnline((frame) => send(link, frame));
           if (said) for (const wake of helloWaiters.get(machineId) ?? []) wake();
@@ -412,6 +414,7 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
                 machineId,
               );
               said = true;
+              tell(store, machineId);
               void ready.then(() => {
                 if (link.socket !== socket) return;
                 // A daemon that started again forgot what it watched; a new one never knew.
@@ -439,6 +442,7 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
           link.socket = undefined;
           link.ready = false;
           link.core.onOffline();
+          tell(store, machineId);
         });
       };
 

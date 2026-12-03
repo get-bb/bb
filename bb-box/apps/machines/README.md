@@ -43,6 +43,15 @@ members, apps and computers, and nothing of what an app does with them.
   in words for a page, and the operations' descriptions say it. On the server's computer that is
   the user who started bb box, which can read everything bb box keeps: nothing shares it by
   default. `daemon.update` tells a computer's daemon to update itself now.
+- **A page** (Machines' own, or any app's, as the member signed in) manages the member's
+  computers itself: `list`, `get`, `enroll`, `update` (rename, share with everyone,
+  read-only), `share`, `daemon.update`, `delete` (hers, and as the workspace's owner one shared
+  with her), `install`, `pairing.get` and `pairing.confirm`. Commands, files, jobs and
+  terminals are refused to a page, as is changing an app's own computer. The topic
+  `computers`, keyed by the member and followed by her alone, says `changed` (named, shared,
+  read-only, its daemon, online or offline) or `removed` (removed, or no longer hers to see)
+  of a computer she may see, for a page to read it again; an app's own computer is told to
+  nobody.
 - **Read-only** (its record, or the daemon started with `--read-only`, paired or enrolled, which
   is then read-only on record too) refuses everything that starts work or changes a file:
   commands, jobs started or removed, terminals opened or typed into, writes, folders made,
@@ -127,6 +136,7 @@ from that moment, `hello` included, and is cut a second later.
 - `src/server-computer.ts`: the server's own computer, enrolled at start, and waited for while it starts.
 - `src/operations.ts`: every operation, and who may do what.
 - `src/work.ts`: whose each run, terminal and job is, and how it is stopped when access ends.
+- `src/told.ts`: the topic `computers`, told to whoever may see a computer.
 
 ## Tests
 
@@ -140,7 +150,7 @@ printed; what a daemon, a page or a member cannot do (frames that do not fit, a 
 connection, an app's own computer, a staged write, the limits); and ending access (whose work
 is whose, a computer removed, unshared, made read-only, a member removed while its daemon is
 away, Machines stopping, a daemon killed outright, a job id, a daemon enrolled `--read-only`),
-each watched in `/proc`. Do Code on a computer here is `apps/do-code/test/machines-app.test.ts`; a computer a
+each watched in `/proc`; the topic `computers`; and what a page manages itself. Do Code on a computer here is `apps/do-code/test/machines-app.test.ts`; a computer a
 member pairs by its code, shares, makes read-only and loses with her membership, through Do
 Code's catalog, is `apps/do-code/test/computers.test.ts`; a thread's terminal, worktree diff and
 files, a command's end said on the topic, and a daemon followed again after Machines restarts,

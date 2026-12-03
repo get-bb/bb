@@ -18,6 +18,7 @@ import { AppError } from "@bb-box/app-kit";
 import { Context, Effect, Layer } from "effect";
 import { Links } from "./links.ts";
 import { Store } from "./store.ts";
+import { seers, tell } from "./told.ts";
 
 /** A run's outcome, or the error it ended with. */
 export type Ran = { exitCode: number; timedOut: boolean; output: string; omitted: number };
@@ -174,6 +175,7 @@ export class Work extends Context.Service<Work, WorkShape>()("machines/Work") {
         stop,
         forget: (machine) => {
           const row = store.machine(machine);
+          const before = seers(store, row);
           endRuns(
             machine,
             undefined,
@@ -195,6 +197,7 @@ export class Work extends Context.Service<Work, WorkShape>()("machines/Work") {
           }
           // Its daemon stops everything it runs, forgets its token and exits.
           links.revoke(machine);
+          tell(store, machine, before);
         },
         lost: (machine, member, name) => remember(machine, member, name),
         whyGone: (machine, member) => {

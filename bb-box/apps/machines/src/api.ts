@@ -549,6 +549,21 @@ export const machinesApi = defineApi({
      * A watched job ended (`jobs.watch`): a word to look, not a log. Keyed by the app that
      * watched it, and followed only by that app's backend, as itself.
      */
+    /**
+     * A word to look again at one computer: told to each member who may see it, on her own key
+     * (her member id, which she alone follows), when what a page shows of it changes (`changed`:
+     * named, shared, made read-only, its daemon, online or offline), and `removed` when it is
+     * removed or she may no longer see it. An app's own computer is told to nobody.
+     */
+    computers: topic({
+      permission: "use",
+      keyed: true,
+      keys: "own",
+      events: {
+        changed: s.object({ machine: s.string() }),
+        removed: s.object({ machine: s.string() }),
+      },
+    }),
     jobs: topic({
       permission: "use",
       keyed: true,

@@ -3052,6 +3052,46 @@
     }
   },
   "topics": {
+    "computers": {
+      "visibility": "public",
+      "permission": "use",
+      "keyed": true,
+      "keys": "own",
+      "event": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "changed"
+              },
+              "machine": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "machine"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "removed"
+              },
+              "machine": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "machine"
+            ]
+          }
+        ]
+      }
+    },
     "jobs": {
       "visibility": "public",
       "permission": "use",

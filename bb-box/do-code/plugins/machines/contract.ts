@@ -369,8 +369,8 @@ export const machines = contract("machines", {
   }),
   readFile: op({
     scope: "thread",
-    // The thread's machine, looked at: its creator's alone, as everything that acts is.
-    thread: "write",
+    // The thread's machine, looked at: its creator's alone, as everything that acts is (`look`).
+    thread: "look",
     // Asked by the app's files panel as the person, who must be able to read the thread.
     description: "Read a file on a machine the thread may use",
     input: Type.Object({
@@ -495,8 +495,8 @@ export const machines = contract("machines", {
   }),
   terminalList: op({
     scope: "thread",
-    // The thread's machine, looked at: its creator's alone, as everything that acts is.
-    thread: "write",
+    // The thread's machine, looked at: its creator's alone, as everything that acts is (`look`).
+    thread: "look",
     input: Type.Object({ threadId: Type.String() }),
     output: Type.Object({ terminals: Type.Array(Type.Unsafe<Terminal>(Type.Any())) }),
     description: "A thread's terminals",
@@ -505,8 +505,8 @@ export const machines = contract("machines", {
   /** What a terminal printed after byte `after`, waiting up to `waitMs` for more or its end. */
   terminalRead: op({
     scope: "thread",
-    // The thread's machine, looked at: its creator's alone, as everything that acts is.
-    thread: "write",
+    // The thread's machine, looked at: its creator's alone, as everything that acts is (`look`).
+    thread: "look",
     audit: false,
     input: Type.Object({
       threadId: Type.String(),
@@ -520,8 +520,8 @@ export const machines = contract("machines", {
   }),
   listDir: op({
     scope: "thread",
-    // The thread's machine, looked at: its creator's alone, as everything that acts is.
-    thread: "write",
+    // The thread's machine, looked at: its creator's alone, as everything that acts is (`look`).
+    thread: "look",
     // Asked by the app's files panel as the person, who must be able to read the thread.
     description: "List a directory on a machine the thread may use",
     input: Type.Object({
@@ -555,8 +555,8 @@ export const machines = contract("machines", {
   /** File names under a directory that contain `query`, as paths from that directory. */
   search: op({
     scope: "thread",
-    // The thread's machine, looked at: its creator's alone, as everything that acts is.
-    thread: "write",
+    // The thread's machine, looked at: its creator's alone, as everything that acts is (`look`).
+    thread: "look",
     // Asked by the app's files panel as the person, who must be able to read the thread.
     description: "Find files by name under a directory on a machine the thread may use",
     input: Type.Object({
@@ -596,7 +596,7 @@ export const machines = contract("machines", {
     scope: "thread",
     // Asked by the app's files panel as the person: the thread's creator, whose machine it is.
     // Whoever else reads the thread does not reach its machine.
-    thread: "write",
+    thread: "look",
     description: "The machine a thread works on, and where",
     input: Type.Object({ threadId: Type.String() }),
     output: Type.Object({

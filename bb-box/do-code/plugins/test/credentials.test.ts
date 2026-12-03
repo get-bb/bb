@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from "node:fs";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ThreadState } from "@do-code/protocol";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -309,6 +309,13 @@ describe("stored credentials on a sandbox", () => {
     const read = await callTool(bb, thread.id, "read", { path: ".npmrc" });
     expect(read.call.output).toContain("‹~/.npmrc");
     expect(JSON.stringify(read.state)).not.toContain("file-token-8sD4fG6h");
+    // Read by its creator's Files panel, the same: a stored file, and a stored value in another.
+    const panel = (path: string) =>
+      bb.op<{ text: string | null }>("sawyer", "machines.readFile", { threadId: thread.id, path });
+    expect((await panel(file)).text).toContain("‹~/.npmrc");
+    expect((await panel(file)).text).not.toContain("file-token-8sD4fG6h");
+    writeFileSync(join(home, "notes.txt"), `the token is ${NPM}\n`);
+    expect((await panel(join(home, "notes.txt"))).text).toBe("the token is ‹NPM_TOKEN›\n");
 
     const changed = "//registry.npmjs.org/:_authToken=file-token-NEW-1a2b3c\n";
     await stored("sawyer", {

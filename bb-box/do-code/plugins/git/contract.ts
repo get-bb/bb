@@ -180,7 +180,7 @@ export const git = contract("git", {
   status: op({
     scope: "thread",
     // The repository on the thread's machine: its creator's alone, as everything that acts is.
-    thread: "write",
+    thread: "look",
     input: Type.Object({
       ...OnWork,
       /**
@@ -204,7 +204,7 @@ export const git = contract("git", {
   diff: op({
     scope: "thread",
     // The repository on the thread's machine: its creator's alone, as everything that acts is.
-    thread: "write",
+    thread: "look",
     input: Type.Object({
       ...OnWork,
       path: Type.Optional(Type.String()),
@@ -230,7 +230,7 @@ export const git = contract("git", {
   fileAt: op({
     scope: "thread",
     // The repository on the thread's machine: its creator's alone, as everything that acts is.
-    thread: "write",
+    thread: "look",
     input: Type.Object({
       ...OnWork,
       path: Type.String(),

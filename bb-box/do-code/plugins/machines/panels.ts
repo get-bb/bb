@@ -310,7 +310,13 @@ export function implementPanels(
     // As git tells them apart: a text file has no NUL in its first part.
     if (bytes.subarray(0, 8000).includes(0))
       return { text: null, size: bytes.length, binary: true };
-    return { text: new TextDecoder().decode(bytes), size: bytes.length };
+    // A stored value in the file is shown as its name, as the read tool and the terminal show it.
+    const mask = await deps.mask?.().catch((error: unknown) => {
+      bb.log.warn("Stored values could not be masked in a file", { error });
+      return undefined;
+    });
+    const text = new TextDecoder().decode(bytes);
+    return { text: mask === undefined || mask.count === 0 ? text : mask(text), size: bytes.length };
   });
   const pictures = thread.doc(PicturesDoc);
   /** Bytes as base64, in pieces: one call with every byte as an argument is more than a stack holds. */

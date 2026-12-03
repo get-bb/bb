@@ -34,6 +34,7 @@ import { Context, Effect, Layer } from "effect";
 import { Links } from "./links.ts";
 import { Settings } from "./settings.ts";
 import { newId, Store } from "./store.ts";
+import { tell } from "./told.ts";
 
 /** The record's name, unless a computer already answers to it. */
 const NAME = "server";
@@ -94,6 +95,7 @@ export class ServerComputer extends Context.Service<ServerComputer, ServerComput
             Date.now(),
           );
           store.setMeta("server", id);
+          tell(store, id);
           return id;
         });
       };
