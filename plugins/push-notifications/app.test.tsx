@@ -92,7 +92,7 @@ describe("notification delivery", () => {
       });
     }
     await view.emitRealtime("notification-dismiss", { threadId: "thr_read" });
-    await waitFor(() => expect(closed).toEqual(["bb-thr_read"]));
+    await waitFor(() => expect(closed).toEqual(["bb-event-thr_read"]));
   });
 });
 

@@ -84,7 +84,7 @@ export function createClientDelivery(
   navigate: (threadId: string) => void,
   currentThreadId: () => string | null = () => null,
 ) {
-  const active = new Set<Notification>();
+  const active = new Map<string, Notification>();
   let disposed = false;
   let focusLock: { threadId: string; release: () => void } | null = null;
 
@@ -132,15 +132,19 @@ export function createClientDelivery(
       window.bbDesktop !== null &&
       "platform" in window.bbDesktop &&
       window.bbDesktop.platform === "macos";
+    const key = message.threadId ?? message.id;
+    active.get(key)?.close();
     const notification = new Notification(message.title, {
       body: message.body,
       ...(isMacDesktop
         ? {}
         : { icon: new URL("/icon-192.png", window.location.origin).href }),
-      tag: `bb-${message.threadId ?? message.id}`,
+      tag: `bb-${message.id}`,
     });
-    active.add(notification);
-    notification.onclose = () => active.delete(notification);
+    active.set(key, notification);
+    notification.onclose = () => {
+      if (active.get(key) === notification) active.delete(key);
+    };
     notification.onclick = () => {
       if (disposed) return;
       window.focus();
@@ -155,7 +159,7 @@ export function createClientDelivery(
       }
       if (message.threadId !== null) navigate(message.threadId);
       notification.close();
-      active.delete(notification);
+      if (active.get(key) === notification) active.delete(key);
     };
   }
 
@@ -216,12 +220,9 @@ export function createClientDelivery(
   function dismiss(payload: unknown): void {
     const parsed = clientNotificationDismissalSchema.safeParse(payload);
     if (!parsed.success) return;
-    const tag = `bb-${parsed.data.threadId}`;
-    for (const notification of active) {
-      if (notification.tag !== tag) continue;
-      notification.close();
-      active.delete(notification);
-    }
+    const { threadId } = parsed.data;
+    active.get(threadId)?.close();
+    active.delete(threadId);
   }
 
   return {
@@ -234,7 +235,7 @@ export function createClientDelivery(
       window.removeEventListener("blur", syncFocus);
       document.removeEventListener("visibilitychange", syncFocus);
       syncFocus();
-      for (const notification of active) notification.close();
+      for (const notification of active.values()) notification.close();
       active.clear();
     },
   };

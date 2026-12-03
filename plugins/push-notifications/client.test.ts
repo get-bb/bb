@@ -236,6 +236,21 @@ describe("client system notifications", () => {
     delivery.dispose();
   });
 
+  it("shows a thread's next notification as new and closes the previous one", async () => {
+    const delivery = createClientDelivery(vi.fn());
+    await delivery.deliver(message, true);
+    await delivery.deliver({ ...message, id: "event-2" }, true);
+    const [previous, next] = TestNotification.instances;
+
+    expect(next?.tag).not.toBe(previous?.tag);
+    expect(previous?.close).toHaveBeenCalledOnce();
+    expect(next?.close).not.toHaveBeenCalled();
+
+    delivery.dismiss({ threadId: "thread-1" });
+    expect(next?.close).toHaveBeenCalledOnce();
+    delivery.dispose();
+  });
+
   it("respects channel, permission, disabled state, and malformed input", async () => {
     const delivery = createClientDelivery(vi.fn());
     await delivery.deliver(message, false);
