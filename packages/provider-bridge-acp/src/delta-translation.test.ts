@@ -2602,6 +2602,63 @@ describe("acp delta translation (raw payloads and real results)", () => {
     });
   });
 
+  function completedToolResult(rawOutput: unknown): unknown {
+    const events = startedHarness().translate(
+      updateEvent({
+        sessionUpdate: "tool_call",
+        toolCallId: "call-result",
+        title: "MCP: browser_snapshot",
+        kind: "other",
+        status: "completed",
+        rawOutput,
+      }),
+    );
+    const item =
+      events[0]?.type === "item/completed" ? events[0].item : undefined;
+    return item?.type === "toolCall" ? item.result : undefined;
+  }
+
+  it.each([
+    {
+      name: "text blocks",
+      rawOutput: [
+        { type: "text", text: "Heading\nBody" },
+        { type: "text", text: String.raw`A literal \n escape` },
+      ],
+    },
+    {
+      name: "an MCP result's text content",
+      rawOutput: {
+        content: [
+          { type: "text", text: "Heading\nBody" },
+          { type: "text", text: String.raw`A literal \n escape` },
+        ],
+        isError: false,
+      },
+    },
+  ])("stores $name as the text they carry", ({ rawOutput }) => {
+    expect(completedToolResult(rawOutput)).toBe(
+      "Heading\nBody\nA literal \\n escape",
+    );
+  });
+
+  it.each([
+    {
+      name: "mixed blocks",
+      rawOutput: [
+        { type: "text", text: "Heading\nBody" },
+        { type: "data", value: 42 },
+      ],
+    },
+    {
+      name: "an MCP result with non-text content",
+      rawOutput: { content: [{ type: "resource_link", uri: "file:///a" }] },
+    },
+    { name: "an empty block list", rawOutput: [] },
+  ])("keeps $name as structured JSON", ({ rawOutput }) => {
+    expect(completedToolResult(rawOutput)).toEqual(rawOutput);
+  });
+
   it("caps an oversized raw payload instead of putting megabytes on the row", () => {
     const events = startedHarness().translate(
       updateEvent({

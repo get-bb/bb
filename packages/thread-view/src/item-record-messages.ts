@@ -6,7 +6,6 @@ import {
   type ThreadEventItemApprovalStatus,
   type ThreadEventItemStatus,
 } from "@bb/domain";
-import { z } from "zod";
 import type { EventProjection } from "./event-projection.js";
 import type {
   EventProjectionApprovalLifecycleStatus,
@@ -36,20 +35,6 @@ type CallStatus = EventProjectionToolCallMessage["status"];
 
 const DELEGATION_ITEM_TOOL_NAME = "delegation";
 const MAX_REASONING_DETAIL_CHARS = 32_000;
-const toolResultTextBlocksSchema = z
-  .array(z.object({ type: z.literal("text"), text: z.string() }))
-  .nonempty();
-
-function formatToolResult(result: unknown): string | undefined {
-  if (typeof result === "string" || result === undefined) return result;
-  if (Array.isArray(result)) {
-    const blocks = toolResultTextBlocksSchema.safeParse(result);
-    if (blocks.success) {
-      return blocks.data.map((block) => block.text).join("\n");
-    }
-  }
-  return JSON.stringify(result);
-}
 
 function itemStatusToExecStatus(status: ThreadEventItemStatus): CallStatus {
   switch (status) {
@@ -400,7 +385,13 @@ function itemRecordMessages(
       ];
     }
     case "toolCall": {
-      const output = formatToolResult(item.result);
+      const result = item.result;
+      const output =
+        typeof result === "string"
+          ? result
+          : result !== undefined
+            ? JSON.stringify(result)
+            : undefined;
       return [
         {
           kind: "tool-call",
