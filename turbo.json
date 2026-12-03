@@ -1154,7 +1154,11 @@
         "@get-bb/plugin-sdk#build:types",
         "topo"
       ],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest*.ts"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/vitest*.ts",
+        "$TURBO_ROOT$/docs/api_to_audit.md"
+      ]
     },
     "@get-bb/plugin-sdk#build:runtime": {
       "inputs": [
