@@ -101,6 +101,44 @@ describe("completed turn summary rendering", () => {
     expect(turnRows(timeline.rows)).toHaveLength(0);
   });
 
+  it("keeps an assistant answer visible when only reasoning separates it from the next answer", () => {
+    const event = createTimelineEventFactory({ threadId: "thread-1" });
+    const request = event.clientTurnRequested({
+      target: { kind: "new-turn" },
+      text: "Are the suites done?",
+    });
+    const progress = "Suites still running; I'll pick up when they finish.";
+    const answer = "All suites passed.";
+
+    const timeline = renderCompletedTimeline({
+      events: [
+        request,
+        event.turnStarted(),
+        event.inputAccepted({ clientRequestId: request.data.requestId }),
+        event.assistantCompleted({ itemId: "progress", text: progress }),
+        event.reasoningCompleted({
+          itemId: "reasoning-1",
+          text: "The suites finished; report the result.",
+        }),
+        event.assistantCompleted({ itemId: "answer", text: answer }),
+        event.turnCompleted(),
+      ],
+    });
+
+    expect(
+      timeline.rows.flatMap((row) =>
+        row.kind === "conversation" && row.role === "assistant"
+          ? [row.text]
+          : [],
+      ),
+    ).toEqual([progress, answer]);
+    expect(
+      turnRows(timeline.rows).flatMap((row) =>
+        rowSignatures(row.children ?? []),
+      ),
+    ).toEqual(["system:operation"]);
+  });
+
   it("folds narration before work but keeps the answer that precedes a hook reply", () => {
     const event = createTimelineEventFactory({ threadId: "thread-1" });
     const request = event.clientTurnRequested({
@@ -659,6 +697,81 @@ describe("completed turn summary rendering", () => {
     ]);
     expect(turnRows(timeline.rows)).toHaveLength(0);
   });
+
+  it.each([
+    {
+      label: "built-in user question",
+      interactionEvent: (event: TimelineEventFactory) =>
+        event.userQuestionLifecycle(),
+      expectedWorkKind: "question" as const,
+    },
+    {
+      label: "plugin question form",
+      interactionEvent: (event: TimelineEventFactory) =>
+        event.pluginFormLifecycle({
+          pluginId: "better-ask",
+          rendererId: "better-ask-question",
+          title: "Which split?",
+        }),
+      expectedWorkKind: "form" as const,
+    },
+  ])(
+    "keeps the assistant message before a $label visible when a finished turn collapses",
+    ({ interactionEvent, expectedWorkKind }) => {
+      const event = createTimelineEventFactory({ threadId: "thread-1" });
+      const request = event.clientTurnRequested({
+        target: { kind: "new-turn" },
+        text: "Explain how you would split this PR, then ask which split I prefer.",
+      });
+      const narration = "Let me inspect the changed files first.";
+      const findings =
+        "Option A splits by package; Option B splits by feature.";
+      const followUp = "Proceeding with Option A.";
+
+      const timeline = renderCompletedTimeline({
+        events: [
+          request,
+          event.turnStarted(),
+          event.inputAccepted({ clientRequestId: request.data.requestId }),
+          event.assistantCompleted({ itemId: "narration", text: narration }),
+          event.commandCompleted({ itemId: "cmd-1", command: "git status" }),
+          event.assistantCompleted({ itemId: "findings", text: findings }),
+          event.reasoningCompleted({
+            itemId: "reasoning-1",
+            text: "Now ask the user to choose.",
+          }),
+          interactionEvent(event),
+          event.assistantCompleted({ itemId: "follow-up", text: followUp }),
+          event.turnCompleted(),
+        ],
+      });
+
+      const signatures = rowSignatures(timeline.rows);
+      expect(signatures).toEqual([
+        "conversation:user",
+        expect.stringMatching(/^turn:/),
+        "conversation:assistant",
+        expect.stringMatching(/^turn:/),
+        "conversation:assistant",
+      ]);
+      expect(
+        timeline.rows.flatMap((row) =>
+          row.kind === "conversation" && row.role === "assistant"
+            ? [row.text]
+            : [],
+        ),
+      ).toEqual([findings, followUp]);
+      const turns = turnRows(timeline.rows);
+      expect(turns[0]?.children?.map(rowSignature)).toEqual([
+        "conversation:assistant",
+        "work:command",
+      ]);
+      expect(turns[1]?.children?.map(rowSignature)).toEqual([
+        "system:operation",
+        `work:${expectedWorkKind}`,
+      ]);
+    },
+  );
 });
 
 describe("flat completed turn display", () => {
