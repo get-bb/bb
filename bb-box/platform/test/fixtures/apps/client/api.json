@@ -4,6 +4,11 @@
     "use": {
       "title": "Use the client",
       "grantedTo": "member"
+    },
+    "bounce": {
+      "title": "Bounce a call back",
+      "grantedTo": "member",
+      "apps": true
     }
   },
   "operations": {
@@ -231,6 +236,33 @@
           }
         },
         "required": ["status", "name"]
+      },
+      "errors": []
+    },
+    "bounce": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "bounce",
+      "input": {
+        "type": "object",
+        "properties": {
+          "depth": {
+            "type": "integer"
+          }
+        },
+        "required": ["depth"]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "depth": {
+            "type": "integer"
+          },
+          "ended": {
+            "type": "string"
+          }
+        },
+        "required": ["depth", "ended"]
       },
       "errors": []
     },

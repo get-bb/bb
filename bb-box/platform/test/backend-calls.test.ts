@@ -5,6 +5,7 @@
  * will call Machines; the tests drive the client through its own operations.
  */
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { maxCallsInFlight } from "../src/http/api.ts";
 import { openEvents } from "./events.ts";
 import {
   appsDir,
@@ -144,13 +145,25 @@ test("a backend's token is taken only on the loopback address, and follows topic
   // BB-Member on the event connection or a subscription is refused by its presence, whoever it
   // names, a member who is not here included.
   for (const what of ["events-member", "subscribe-member"]) {
-    for (const member of [adaId, "mem_nobody", "not a member id"]) {
+    for (const member of [adaId, "mem_nobody", "not a member id", ""]) {
       expect(await client("probe", { what, member }), `${what} ${member}`).toEqual({
         status: 400,
         name: "InvalidInput",
       });
     }
-  }
+  } // A call's BB-Member, present but empty, is refused: never read as a call by the app itself.
+  expect(await client("probe", { what: "call-member", member: "" })).toEqual({
+    status: 400,
+    name: "InvalidInput",
+  });
+  // And app-kit does not send one.
+  expect(await relay("whoami", "member", "")).toEqual({
+    error: {
+      name: "InvalidInput",
+      message: "A call's member is empty: give a member's id, or leave it out.",
+      status: 400,
+    },
+  });
 });
 
 test("no small cap on calls between backends: 200 held at once answer together", async () => {
@@ -278,6 +291,41 @@ test("a backend is refused a member's own key, and a replay of a topic it may no
   events.close();
 });
 
+test("a backend's refusals speak of a backend: a token not given, and one start's event connections", async () => {
+  const { token } = await client("token", {});
+  // Up to 20 for this start, its own follows included; then the refusal.
+  const held = [];
+  let refused: unknown;
+  while (refused === undefined && held.length <= 20) {
+    const events = await openEvents(platform.port, ws, token);
+    if ("connection" in events) held.push(events);
+    else refused = events;
+  }
+  expect(refused).toEqual({
+    status: 429,
+    body: {
+      error: {
+        name: "TooManyConnections",
+        message: "This start of the backend already holds as many event connections as it may.",
+        from: "platform",
+      },
+    },
+  });
+  for (const events of held) events.close();
+  // A token no backend of this platform holds (one of a start that ended, say).
+  expect(await openEvents(platform.port, ws, "x".repeat(43))).toEqual({
+    status: 401,
+    body: {
+      error: {
+        name: "Unauthenticated",
+        message:
+          "The token is missing, expired, or not one this platform gave (a backend's ends with its start).",
+        from: "platform",
+      },
+    },
+  });
+});
+
 test("a call for a named member removed while its body was still arriving is refused, and later ones", async () => {
   const { body: invitation } = await ada.call("POST", "/shell/invitations");
   const cy = new Person(platform.url);
@@ -300,6 +348,24 @@ test("a call for a named member removed while its body was still arriving is ref
   });
 });
 
+test("a loop of calls between two backends stops at a start's ceiling of calls in flight, and both carry on", async () => {
+  // The client calls the servant, which calls the client, and so on, each waiting.
+  const { depth, ended } = await client("bounce", { depth: 0 });
+  expect(ended).toBe("TooManyCalls");
+  // 2,000 in flight from one of the two: about twice that deep in all.
+  expect(depth).toBeGreaterThanOrEqual(2 * maxCallsInFlight - 1);
+  expect(depth).toBeLessThanOrEqual(2 * maxCallsInFlight + 1);
+  // Every call of the loop has been answered: both answer other calls, as before.
+  expect((await relay("whoami", "none")).output).toMatchObject({ app: "client", via: "app" });
+  const servant = await frameCall(
+    platform.url,
+    await ada.frameToken("client"),
+    `/api/w/${ws}/test.bb.servant/whoami`,
+    {},
+  );
+  expect(servant.status).toBe(200);
+}, 120_000);
+
 test("a call for a member who was removed is refused", async () => {
   expect((await ada.call("DELETE", `/shell/members/${beaId}`)).status).toBe(200);
   expect(await relay("whoami", "member", beaId)).toEqual({
@@ -309,4 +375,17 @@ test("a call for a member who was removed is refused", async () => {
       status: 404,
     },
   });
+});
+
+test("the platform stops at once with a backend's follow open and a backend's call held", async () => {
+  // The client follows the servant's topic as itself, and holds a call the servant keeps 30 s.
+  expect(await client("follow", { topic: "jobs", key: "client.stop" })).toEqual({});
+  const held = client("relay", { op: "wait", input: { ms: 30_000 }, as: "none" }).catch(
+    () => "cut",
+  );
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  const started = Date.now();
+  await platform.stop();
+  expect(Date.now() - started).toBeLessThan(2000);
+  expect(await held).toBe("cut");
 });

@@ -112,6 +112,33 @@
       },
       "errors": []
     },
+    "bounce": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "depth": {
+            "type": "integer"
+          }
+        },
+        "required": ["depth"]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "depth": {
+            "type": "integer"
+          },
+          "ended": {
+            "type": "string"
+          }
+        },
+        "required": ["depth", "ended"]
+      },
+      "errors": []
+    },
     "say": {
       "kind": "mutation",
       "visibility": "public",

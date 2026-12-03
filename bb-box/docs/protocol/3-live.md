@@ -414,8 +414,13 @@ up to 10 minutes as long as no 30 seconds pass without a byte. Past either, `408
 or, if the backend's answer has started, the connection is cut. On such a route the same 10
 minutes cover the backend too: a backend that has not taken the body and begun its answer 10
 minutes after the request began (it stopped reading, or took it all and never answers) is cut
-off, and the caller is answered `502 BackendUnavailable`, so the place is given back. An answer
-that ends while the body is still coming stops the upload.
+off, and the caller is answered `502 BackendUnavailable`, so the place is given back. On any
+other route the backend has 60 seconds from when the request has all come to begin its answer,
+as for a call, then the same refusal (a WebSocket, once open, has no such limit). An answer
+that ends while the body is still coming stops the upload. The platform holds these deadlines:
+a backend's own server must not cut a request sooner (Node's `requestTimeout` is 5 minutes by
+default; app-kit's `serve` turns it off), or an upload on a slow link fails in the backend
+whatever the platform allows.
 
 **What comes back.** Only these of the backend's headers, once the hop-by-hop ones (and any its
 `Connection` names) are gone: `Content-Type`, `Content-Length`, `Content-Encoding`,

@@ -3,7 +3,8 @@
  * long as asked, counting how many are held at once (`wait`), publishes on `jobs/<key>` (`poke`) and on `news` (`say`), and ends
  * itself (`exit`), so the platform starts it again.
  */
-import { type AppCaller, type Caller, publish, serve } from "@bb-box/app-kit";
+import { type AppCaller, BbError, type Caller, call, publish, serve } from "@bb-box/app-kit";
+import { clientApi } from "../client/api.ts";
 import { servantApi } from "./api.ts";
 
 const seen = (caller: Caller | AppCaller) =>
@@ -35,6 +36,13 @@ serve(
     say: async () => {
       await publish(servantApi, "news", undefined, { type: "said", n: ++says });
       return {};
+    },
+    bounce: async ({ depth }) => {
+      try {
+        return await call(clientApi, "bounce", { depth: depth + 1 });
+      } catch (error) {
+        return { depth, ended: error instanceof BbError ? error.name : String(error) };
+      }
     },
     exit: () => {
       setTimeout(() => process.exit(1), 50);
