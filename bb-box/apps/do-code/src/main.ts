@@ -9,8 +9,7 @@
  * little for the ones under way, then closes. What was cut short is taken up at the next start.
  *
  * Settings: what the manifest lets through (`backend.env`: `DOCODE_*`, `OPENROUTER_API_KEY`, the
- * machine providers'), and `BB_DO_CODE_WORKSPACE_NAME` for what the workspace is called. Not
- * `DOCODE_EXTRA_MODELS_FOR`: it grants models by email address, and an email here is whatever
+ * machine providers'). Not `DOCODE_EXTRA_MODELS_FOR`: it grants models by email address, and an email here is whatever
  * the person typed when they joined (platform-needs-inbox.md).
  *
  * Sign-ins to model providers are sealed under `DOCODE_AUTH_SECRET`, or where it is not set under
@@ -142,10 +141,6 @@ const plugins =
 
 const deployment = createNodeDeployment({
   dataDir: env("BB_DATA_DIR"),
-  workspace: {
-    id: env("BB_WORKSPACE"),
-    name: process.env["BB_DO_CODE_WORKSPACE_NAME"] || "Do Code",
-  },
   // Links the app hands out (a page, a file, the daemon's installer) are on its open routes.
   // What Do Code keeps in folders of its own (the opt-in machines on this computer) is kept in
   // the app's data folder, as its databases are: not under the folder it was started in.

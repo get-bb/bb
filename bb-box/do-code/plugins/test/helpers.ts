@@ -69,10 +69,11 @@ export async function callTool(
   return { state, call: toolsOf(state).at(-1)! };
 }
 
+/** A thread of the person's own: private unless `body` says otherwise, so only they read it. */
 export async function newThread(
   bb: Bb,
   user = "sawyer",
   body: object = {},
 ): Promise<ThreadSummary> {
-  return bb.api<ThreadSummary>(user, "POST", "/api/v1/threads", body);
+  return bb.api<ThreadSummary>(user, "POST", "/api/v1/threads", { private: true, ...body });
 }

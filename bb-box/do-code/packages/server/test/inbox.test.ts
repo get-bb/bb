@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { definePlugin, type ServerApi, SYSTEM_CALLER, threads } from "@do-code/plugin";
-import type { ThreadState, ThreadSummary, WorkspaceSettings } from "@do-code/protocol";
+import type { ServerSettings, ThreadState, ThreadSummary } from "@do-code/protocol";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { migrateAppDatabase } from "../src/app/schema.ts";
 import { openNodeAppDatabase } from "@do-code/runtime/node";
@@ -23,14 +23,12 @@ const listener = definePlugin({
 });
 
 let bb: TestDeployment;
-let team: { id: string };
 
 const rested = (state: ThreadState) =>
   !state.busy && state.status === "idle" && state.messages.at(-1)?.role === "assistant";
 
 const start = async (who: string, text: string, more: Record<string, unknown> = {}) => {
   const thread = await bb.api<ThreadSummary>(who, "POST", "/api/v1/threads", {
-    workspaceId: team.id,
     text,
     ...more,
   });
@@ -50,7 +48,6 @@ const ids = (found: ThreadSummary[]) => found.map((thread) => thread.id);
 beforeAll(async () => {
   bb = await createTestDeployment({ plugins: [listener] });
   for (const id of ["sawyer", "maya", "jon"]) await bb.person(id);
-  team = { id: bb.workspaceId };
   await bb.person("jon", undefined, "owner");
 });
 afterAll(async () => {
@@ -239,9 +236,9 @@ describe("a row for each person and thread", () => {
 
 describe("who may do what in a thread", () => {
   it("lets every member read and write in a shared thread; who sees it, and deleting it, stay its owner's", async () => {
-    const thread = await start("sawyer", "the workspace's");
+    const thread = await start("sawyer", "everyone's");
     const at = `/api/v1/threads/${thread.id}`;
-    // Reading: a member who is nothing in the thread, and an admin.
+    // Reading: a member who is nothing in the thread, and the owner.
     for (const who of ["maya", "jon"]) {
       for (const door of ["", "/state", "/history", "/collaborators"]) {
         expect(await status(who, "GET", `${at}${door}`)).toBe(200);
@@ -255,7 +252,7 @@ describe("who may do what in a thread", () => {
       (next) => rested(next) && next.messages.length === 4,
     );
     expect(state.messages[2]!.author).toEqual({ id: "maya", name: "Maya" });
-    // She and an admin stop it, resume its queue, rename it and set it to settle or not.
+    // She and the owner stop it, resume its queue, rename it and set it to settle or not.
     for (const who of ["maya", "jon"]) {
       expect(await status(who, "POST", `${at}/stop`, {})).toBe(200);
       expect(await status(who, "POST", `${at}/queue/resume`, {})).toBe(200);
@@ -268,7 +265,7 @@ describe("who may do what in a thread", () => {
       ).toBeNull();
     }
     // Who sees it and who is invited to it are the owner's, and nobody is invited to a shared
-    // thread: everyone writes in it already. Deleting it is the owner's or an admin's.
+    // thread: everyone writes in it already. Deleting it is its owner's or the server's owner's.
     expect(await status("maya", "PATCH", at, { private: true })).toBe(403);
     expect(await status("maya", "POST", `${at}/collaborators`, { userId: "jon" })).toBe(403);
     expect(await status("sawyer", "POST", `${at}/collaborators`, { userId: "maya" })).toBe(409);
@@ -283,11 +280,11 @@ describe("who may do what in a thread", () => {
     expect((await get("sawyer", thread.id)).settledAt).toBeNull();
     expect(await status("maya", "POST", `${at}/watch`, { watching: false })).toBe(200);
     expect(ids(await list("maya", "scope=inbox"))).not.toContain(thread.id);
-    // Someone outside the workspace is let through to nothing, whatever they ask.
+    // Someone who is not a member is let through to nothing, whatever they ask.
     expect(await status("priya", "GET", at)).toBe(401);
     expect(await status("priya", "POST", `${at}/watch`, { watching: true })).toBe(401);
 
-    // An admin archives and deletes what is not theirs; a member archives a shared thread too.
+    // The owner archives and deletes what is not theirs; a member archives a shared thread too.
     expect(await status("maya", "POST", `${at}/archive`)).toBe(200);
     expect(await status("jon", "POST", `${at}/unarchive`)).toBe(200);
     expect(await status("jon", "DELETE", at)).toBe(200);
@@ -322,10 +319,10 @@ describe("who may do what in a thread", () => {
     expect(await status("maya", "POST", `${at}/watch`, { watching: false })).toBe(409);
     await post("maya", thread.id, "settle", { settled: true });
     expect((await get("sawyer", thread.id)).settledAt).toBeNull();
-    // An admin who is not invited does not see it, so writes nothing there either.
+    // The owner, not invited, does not see it, so writes nothing there either.
     expect(await status("jon", "POST", `${at}/stop`, {})).toBe(404);
 
-    // Only a member of the workspace can be invited, and taking the invitation back ends it.
+    // Only a member can be invited, and taking the invitation back ends it.
     expect(await status("sawyer", "POST", `${at}/collaborators`, { userId: "priya" })).toBe(400);
     await bb.api("sawyer", "DELETE", `${at}/collaborators/maya`);
     expect(await status("maya", "POST", `${at}/stop`, {})).toBe(404);
@@ -338,16 +335,17 @@ describe("who may do what in a thread", () => {
     expect(await status("maya", "GET", at)).toBe(404);
     expect(await status("jon", "GET", `${at}/state`)).toBe(404);
     expect(await status("maya", "POST", `${at}/watch`, { watching: true })).toBe(404);
-    expect(ids(await list("jon", `workspaceId=${team.id}`))).not.toContain(thread.id);
+    expect(ids(await list("jon", "scope=all"))).not.toContain(thread.id);
     await bb.api("sawyer", "POST", `${at}/collaborators`, { userId: "maya" });
     expect(await status("maya", "GET", `${at}/state`)).toBe(200);
-    expect(ids(await list("maya", `workspaceId=${team.id}`))).toContain(thread.id);
+    expect(ids(await list("maya", "scope=all"))).toContain(thread.id);
     expect(await status("jon", "GET", at)).toBe(404);
   });
 
-  it("leaves a personal workspace as it was: its one person does everything", async () => {
+  it("lets whoever started a private thread and invited nobody do everything in it", async () => {
     const thread = await bb.api<ThreadSummary>("maya", "POST", "/api/v1/threads", {
       text: "alone",
+      private: true,
     });
     await bb.follow("maya", thread.id, rested);
     const at = `/api/v1/threads/${thread.id}`;
@@ -359,9 +357,8 @@ describe("who may do what in a thread", () => {
 
 describe("whose a thread is when no person started it", () => {
   it("is the person's the host names, and under a parent is the parent's owner's", async () => {
-    const host = { ...SYSTEM_CALLER, workspace: team.id };
+    const host = SYSTEM_CALLER;
     const run = (await bb.app.call(host, threads.create, {
-      workspaceId: team.id,
       kind: "schedule",
       ownerId: "maya",
     })) as ThreadSummary;
@@ -376,7 +373,6 @@ describe("whose a thread is when no person started it", () => {
     // keeps no people of its own, and is listed in the owner's inbox under its parent.
     const parent = await start("sawyer", "a parent");
     const child = (await bb.app.call(host, threads.create, {
-      workspaceId: team.id,
       parentId: parent.id,
       ownerId: "maya",
     })) as ThreadSummary;
@@ -388,13 +384,12 @@ describe("whose a thread is when no person started it", () => {
     expect(ids(await list("maya", "scope=inbox"))).not.toContain(child.id);
     // A scheduled run is its maker's even under the thread that asked for it: on their sign-in.
     const ran = (await bb.app.call(host, threads.create, {
-      workspaceId: team.id,
       parentId: parent.id,
       kind: "schedule",
       ownerId: "maya",
     })) as ThreadSummary;
     expect(ran).toMatchObject({ parentId: parent.id, ownerId: "maya", kind: "schedule" });
-    // Under a shared parent it is the workspace's: a teammate manages it as its owner does.
+    // Under a shared parent it is everyone's: another member manages it as its owner does.
     expect(await status("maya", "POST", `/api/v1/threads/${child.id}/archive`)).toBe(200);
     expect(await status("sawyer", "POST", `/api/v1/threads/${child.id}/unarchive`)).toBe(200);
     expect(await status("sawyer", "POST", `/api/v1/threads/${child.id}/archive`)).toBe(200);
@@ -402,14 +397,17 @@ describe("whose a thread is when no person started it", () => {
 });
 
 describe("the inbox and the Team page", () => {
-  it("lists a person's own threads across their workspaces, and a workspace's threads to anyone in it", async () => {
+  it("lists a person's own threads and what they watch, and every thread to anyone who may read it", async () => {
     const theirs = await start("sawyer", "on the team page");
     const watched = await start("sawyer", "watched by Maya");
-    const own = await bb.api<ThreadSummary>("maya", "POST", "/api/v1/threads", { text: "at home" });
+    const own = await bb.api<ThreadSummary>("maya", "POST", "/api/v1/threads", {
+      text: "at home",
+      private: true,
+    });
     await bb.follow("maya", own.id, rested);
     await post("maya", watched.id, "watch", { watching: true });
 
-    // Her inbox: what she started, in her own workspace, and what she watches in the team.
+    // Her inbox: what she started, her private one too, and what she watches.
     const inbox = await list("maya", "scope=inbox");
     expect(ids(inbox)).toContain(own.id);
     expect(ids(inbox)).toContain(watched.id);
@@ -418,24 +416,17 @@ describe("the inbox and the Team page", () => {
     expect(row.viewer).toMatchObject({ role: "watcher" });
     expect(row).toMatchObject({ ownerId: "sawyer", ownerName: "Sawyer", settledAt: null });
     expect(row.facts?.latestRun?.status).toBe("completed");
-    // Narrowed to one workspace, and never one she is not in.
-    const narrowed = ids(await list("maya", `scope=inbox&workspaceId=${team.id}`));
-    expect(narrowed).toContain(watched.id);
-    expect(narrowed).not.toContain(own.id);
-    expect(await status("maya", "GET", "/api/v1/threads?scope=inbox&workspaceId=ws_other")).toBe(
-      404,
-    );
-    expect(await status("priya", "GET", `/api/v1/threads?scope=inbox&workspaceId=${team.id}`)).toBe(
-      401,
-    );
+    // Nobody who is not a member has an inbox here.
+    expect(await status("priya", "GET", "/api/v1/threads?scope=inbox")).toBe(401);
 
-    // The Team page: every thread of the workspace she may read, with her row where she has one.
-    const page = await list("maya", `scope=workspace&workspaceId=${team.id}`);
+    // The Team page: every thread she may read, with her row where she has one.
+    const page = await list("maya", "scope=all");
     expect(ids(page)).toEqual(expect.arrayContaining([theirs.id, watched.id]));
     expect(page.find((thread) => thread.id === theirs.id)!.viewer!.role).toBeNull();
     expect(page.find((thread) => thread.id === watched.id)!.viewer!.role).toBe("watcher");
-    // No scope is the workspace, as before.
-    expect(ids(await list("maya", `workspaceId=${team.id}`))).toEqual(ids(page));
+    // Someone else's private thread is not on it; no scope is all of it.
+    expect(ids(await list("sawyer", "scope=all"))).not.toContain(own.id);
+    expect(ids(await list("maya", ""))).toEqual(ids(page));
 
     // Archived ones are out of the inbox unless asked for, and un-watching takes one out.
     await bb.api("sawyer", "POST", `/api/v1/threads/${watched.id}/archive`);
@@ -457,18 +448,13 @@ describe("settling by itself", () => {
     await quick.follow("sawyer", thread.id, rested);
     return thread;
   };
-  const settings = (body: Partial<WorkspaceSettings>) =>
-    quick.api<WorkspaceSettings>(
-      "sawyer",
-      "PATCH",
-      `/api/v1/workspaces/${encodeURIComponent("personal:sawyer")}/settings`,
-      body,
-    );
+  const settings = (body: Partial<ServerSettings>) =>
+    quick.api<ServerSettings>("sawyer", "PATCH", "/api/v1/server/settings", body);
   /** Long enough for a thread due to settle to have done so several times over. */
   const pause = () => new Promise((resolve) => setTimeout(resolve, 900));
 
   beforeAll(async () => {
-    // What a workspace counts in days, this deployment counts as a fifth of a second.
+    // What the server counts in days, this deployment counts as a fifth of a second.
     quick = await createTestDeployment({ env: { DOCODE_AUTO_SETTLE_MS: "200" } });
     await quick.person("sawyer");
   });
@@ -476,7 +462,7 @@ describe("settling by itself", () => {
     await quick.close();
   });
 
-  it("settles a thread at rest that nobody has written in for the workspace's time, from its own alarm", async () => {
+  it("settles a thread at rest that nobody has written in for the server's time, from its own alarm", async () => {
     const thread = await begin("left alone");
     expect(await settledBy(thread.id)).toBeNull();
     await vi.waitFor(async () => expect(await settledBy(thread.id)).toBe("auto"), {
@@ -507,11 +493,10 @@ describe("settling by itself", () => {
     /** A sub-thread's row alone: all the directory reads of it. */
     const sub = (id: string, parentId: string, status: string) =>
       db.run(
-        `INSERT INTO docode_threads (id, workspace_id, kind, title, status, private, created_by,
+        `INSERT INTO docode_threads (id, kind, title, status, private, created_by,
            owner_id, parent_id, model, thinking, created_at, updated_at)
-         VALUES (?, ?, 'sub', ?, ?, 0, NULL, 'sawyer', ?, 'echo', 'off', 1, 1)`,
+         VALUES (?, 'sub', ?, ?, 0, NULL, 'sawyer', ?, 'echo', 'off', 1, 1)`,
         id,
-        parent.workspaceId,
         id,
         status,
         parentId,
@@ -549,7 +534,7 @@ describe("settling by itself", () => {
     });
   });
 
-  it("never settles a thread set not to, an archived one, or any in a workspace that turned it off", async () => {
+  it("never settles a thread set not to, an archived one, or any once the server turned it off", async () => {
     const kept = await begin("never by itself");
     await quick.api("sawyer", "POST", `/api/v1/threads/${kept.id}/auto-settle`, { enabled: false });
     const shelved = await begin("archived");
@@ -558,13 +543,13 @@ describe("settling by itself", () => {
     expect(await settledBy(kept.id)).toBeNull();
     expect(await settledBy(shelved.id)).toBeNull();
 
-    // The workspace's own setting: three days and on merge unless it says otherwise.
+    // The server's own setting: three days and on merge unless it says otherwise.
     expect(await settings({})).toEqual({ autoSettleAfterDays: 3, autoSettleOnMerge: true });
     expect(await settings({ autoSettleAfterDays: null, autoSettleOnMerge: false })).toEqual({
       autoSettleAfterDays: null,
       autoSettleOnMerge: false,
     });
-    const off = await begin("in a workspace that does not");
+    const off = await begin("on a server that does not");
     await pause();
     expect(await settledBy(off.id)).toBeNull();
     // Turned back on, a thread that is set to settle does, once it is next looked at.

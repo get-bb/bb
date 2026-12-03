@@ -8,7 +8,7 @@ export const WITHHELD = "[not kept: the stored values in it could not be masked]
  * A line of the audit log as it may be kept: with the values of stored credentials replaced by
  * their names in its input and its detail. This is the one place that is done, for a call of
  * any scope: the thread's actor passes what its realm recorded through here before handing it
- * to the workspace, and the workspace's actor passes every line through here before writing
+ * to the server's store, and a store's actor passes every line through here before writing
  * it, its own and the ones the gateway and its threads hand it. The masker is whatever the
  * realm's plugins provide as `audit.mask`; a realm with none keeps the line as it is.
  *

@@ -83,7 +83,7 @@ type ScheduleRecord = {
 };
 
 /**
- * The workspace's schedules, and which threads are runs of one (by thread id, the schedule's
+ * The schedules, and which threads are runs of one (by thread id, the schedule's
  * id): how a thread that has come to rest is matched to the run it was.
  */
 export const SchedulesDoc = doc<{
@@ -177,7 +177,7 @@ export function afterFiring(record: { schedule: string; timezone: string | null 
 }
 
 /**
- * The workspace's schedules and the firing of due ones.
+ * The schedules, kept in the server's store, and the firing of due ones.
  *
  * A fire marks the run as pending and moves the schedule on in one write, so a crash can lose a
  * run's start but never fire it twice. The run's thread is made after that; a crash between
@@ -188,8 +188,7 @@ export function afterFiring(record: { schedule: string; timezone: string | null 
  * the command twice, which is why a check only looks.
  */
 function scheduler(bb: ServerApi) {
-  const list = bb.workspace!.doc(SchedulesDoc);
-  const workspaceId = bb.workspace!.id;
+  const list = bb.store!.doc(SchedulesDoc);
 
   /**
    * Do something as the plugin itself, whoever asked for it, and wait for it: a run's thread is
@@ -369,7 +368,6 @@ function scheduler(bb: ServerApi) {
       const parent = (await exists(record.threadId)) ? { parentId: record.threadId } : {};
       runThreadId = (
         await bb.call(threads.create, {
-          workspaceId,
           text,
           kind: "schedule",
           ...parent,
@@ -671,8 +669,8 @@ function scheduler(bb: ServerApi) {
     };
   });
 
-  // Any thread of the workspace coming to rest may be a run's. Whoever brings the word waits for
-  // this, so the report is written before the workspace can be unloaded.
+  // Any thread coming to rest may be a run's. Whoever brings the word waits for this, so the
+  // report is written before the store can be unloaded.
   bb.on(threads.idle, async ({ threadId }) => {
     const id = own((await list.get()).runs, threadId);
     if (id === undefined) return;
@@ -897,7 +895,7 @@ export const schedulesPlugin = definePlugin({
         };
       },
     });
-    if (bb.realm === "workspace" && bb.workspace !== null) scheduler(bb);
+    if (bb.realm === "store" && bb.store?.person === null) scheduler(bb);
     if (bb.realm === "thread" && bb.thread !== null) threadPart(bb);
   },
 });

@@ -168,16 +168,9 @@ describe("a call to a model that was added", () => {
 describe("a deployment with a model added", () => {
   const ID = `anthropic/${ADDED}`;
   let bb: Bb;
-  let team: string;
 
-  const offered = async (user: string, workspaceId?: string) =>
-    (
-      await bb.api<{ models: ModelOption[] }>(
-        user,
-        "GET",
-        workspaceId === undefined ? "/api/v1/models" : `/api/v1/models?workspaceId=${workspaceId}`,
-      )
-    ).models;
+  const offered = async (user: string) =>
+    (await bb.api<{ models: ModelOption[] }>(user, "GET", "/api/v1/models")).models;
   const signIns = async (user: string) =>
     (
       await bb.api<{ signIns: SignIn[] }>(
@@ -206,51 +199,37 @@ describe("a deployment with a model added", () => {
         key: `sk-ant-api-${user}`,
       });
     }
-    // The one workspace, with Maya in it.
-    team = bb.workspaceId;
   });
   afterAll(() => bb.close());
   afterEach(() => vi.unstubAllGlobals());
 
-  it("is offered to the person it is for, as the model its entry describes", async () => {
+  it("is offered to nobody while a member is someone it is not for, who cannot start a thread on it", async () => {
+    // A thread on it could be read by all of them.
+    for (const user of ["sawyer", "maya"]) {
+      const theirs = await offered(user);
+      expect(theirs.some((option) => option.id === "anthropic/claude-sonnet-5-5")).toBe(true);
+      expect(theirs.some((option) => option.id === ID)).toBe(false);
+      const refused = await bb.request(user, "POST", "/api/v1/threads", { model: ID });
+      expect(refused.status).toBe(400);
+    }
+    // Maya's sign-in counts none of it among its models.
+    expect((await signIns("maya"))[0]!.models).toBe(
+      (await offered("maya")).filter((option) => option.source === "personal").length,
+    );
+  });
+
+  it("is offered to the person it is for once everyone is, as the model its entry describes", async () => {
+    // Once Maya is no longer a member, everyone here is someone it is for.
+    await bb.remove("maya");
     const mine = await offered("sawyer");
     const added = mine.find((option) => option.id === ID)!;
     const sonnet = mine.find((option) => option.id === "anthropic/claude-sonnet-5-5")!;
     expect(added).toEqual({ ...sonnet, id: ID, name: ADDED, contextWindow: 1_000_000 });
     expect(added.source).toBe("personal");
     // Their sign-in counts it among its models.
-    const theirs = (await offered("maya")).filter((option) => option.source === "personal");
-    expect((await signIns("sawyer"))[0]!.models).toBe(theirs.length + 1);
-  });
-
-  it("is not offered to anyone else, who cannot start a thread on it either", async () => {
-    const theirs = await offered("maya");
-    expect(theirs.some((option) => option.id === "anthropic/claude-sonnet-5-5")).toBe(true);
-    expect(theirs.some((option) => option.id === ID)).toBe(false);
-    expect((await signIns("maya"))[0]!.models).toBe(
-      theirs.filter((option) => option.source === "personal").length,
+    expect((await signIns("sawyer"))[0]!.models).toBe(
+      mine.filter((option) => option.source === "personal").length,
     );
-    const refused = await bb.request("maya", "POST", "/api/v1/threads", { model: ID });
-    expect(refused.status).toBe(400);
-  });
-
-  it("is offered in a workspace of the people it is for alone", async () => {
-    // With someone else in the workspace, nobody there has it: a thread on it would be read by
-    // all of them.
-    expect((await offered("sawyer", team)).some((option) => option.id === ID)).toBe(false);
-    expect((await offered("maya", team)).some((option) => option.id === ID)).toBe(false);
-    const refused = await bb.request("sawyer", "POST", "/api/v1/threads", {
-      workspaceId: team,
-      model: ID,
-    });
-    expect(refused.status).toBe(400);
-    // A workspace of one such person has it: once Maya is no longer in it, Sawyer's does.
-    await bb.remove("maya");
-    try {
-      expect((await offered("sawyer", team)).some((option) => option.id === ID)).toBe(true);
-    } finally {
-      await bb.person("maya");
-    }
   });
 
   it("is for everyone where the deployment names `*`", async () => {

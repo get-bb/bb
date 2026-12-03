@@ -112,7 +112,6 @@ type Polled = { status: string; computerId?: string; name?: string; token?: stri
 
 describe("a person's own computer", () => {
   let bb: Bb;
-  let team: string;
   beforeAll(async () => {
     // A request about a command waits this long for a dropped connection to come back.
     // A command waited for is followed in one call for this long, before its end is waited for.
@@ -120,9 +119,6 @@ describe("a person's own computer", () => {
       pictures,
     ]);
     await bb.person("maya");
-    // A team of sawyer's that maya has joined.
-    const made = { id: bb.workspaceId };
-    team = made.id;
   });
   /** The server's end of every daemon's connection, to hang up before the deployment closes. */
   const open: SocketLike[] = [];
@@ -143,10 +139,7 @@ describe("a person's own computer", () => {
     });
 
   /** What the daemon does on its first run, up to holding a token. A person confirms the code. */
-  async function pair(
-    name: string,
-    options: { readOnly?: boolean; workspaceId?: string; shared?: boolean } = {},
-  ) {
+  async function pair(name: string, options: { readOnly?: boolean; shared?: boolean } = {}) {
     const home = mkdtempSync(join(tmpdir(), "docode-paired-home-"));
     const started = await post<Started>("/api/computers/pair/start", {
       name,
@@ -161,7 +154,7 @@ describe("a person's own computer", () => {
       "sawyer",
       "POST",
       `/api/v1/machines/pairing/${started.code}`,
-      { workspaceId: options.workspaceId, shared: options.shared },
+      { shared: options.shared },
     );
     const polled = await post<Polled>("/api/computers/pair/poll", {
       pollToken: started.pollToken,
@@ -340,10 +333,10 @@ describe("a person's own computer", () => {
   });
 
   it("serves only its owner's threads until it is shared", async () => {
-    const { home, polled, machine } = await pair("studio", { workspaceId: team });
-    expect(machine).toMatchObject({ workspaceId: team, shared: false });
+    const { home, polled, machine } = await pair("studio");
+    expect(machine).toMatchObject({ ownerId: "sawyer", shared: false });
     await connect(polled.token!, home);
-    const before = await newThread(bb, "maya", { workspaceId: team });
+    const before = await newThread(bb, "maya", { private: false });
     const refused = await callTool(
       bb,
       before.id,
@@ -355,22 +348,22 @@ describe("a person's own computer", () => {
     expect(refused.call.output).toContain('no machine called "studio"');
     expect(existsSync(join(home, "maya.txt"))).toBe(false);
     const seen = async () =>
-      (
-        await bb.api<{ machines: Machine[] }>("maya", "GET", `/api/v1/machines?workspaceId=${team}`)
-      ).machines.map((one) => one.name);
+      (await bb.api<{ machines: Machine[] }>("maya", "GET", "/api/v1/machines")).machines.map(
+        (one) => one.name,
+      );
     expect(await seen()).not.toContain("studio");
 
-    // Sharing is the owner's to do.
+    // Sharing is the owner's to do: to anyone else, an unshared computer is not there.
     const path = `/api/v1/machines/${machine.id}`;
     // So is telling its daemon to update. This one does not keep itself up to date.
-    expect((await bb.request("maya", "POST", `${path}/update-daemon`, {})).status).toBe(403);
+    expect((await bb.request("maya", "POST", `${path}/update-daemon`, {})).status).toBe(404);
     expect(await bb.api("sawyer", "POST", `${path}/update-daemon`, {})).toEqual({ told: false });
-    expect((await bb.request("maya", "PATCH", path, { shared: true })).status).toBe(403);
+    expect((await bb.request("maya", "PATCH", path, { shared: true })).status).toBe(404);
     expect(await bb.api<Machine>("sawyer", "PATCH", path, { shared: true })).toMatchObject({
       shared: true,
     });
     expect(await seen()).toContain("studio");
-    const after = await newThread(bb, "maya", { workspaceId: team });
+    const after = await newThread(bb, "maya", { private: false });
     const allowed = await callTool(
       bb,
       after.id,
@@ -401,9 +394,9 @@ describe("a person's own computer", () => {
   });
 
   it("lets a thread ask for a computer it may not use, and onto it once its owner allows", async () => {
-    const { home, polled } = await pair("cellar", { workspaceId: team });
+    const { home, polled } = await pair("cellar");
     await connect(polled.token!, home);
-    const thread = await newThread(bb, "maya", { workspaceId: team });
+    const thread = await newThread(bb, "maya", { private: false });
     const listed = await callTool(bb, thread.id, "machines", { action: "list" }, "maya");
     expect(listed.call.output).toContain("- cellar (Your computer)");
     expect(listed.call.output).toContain("not shared with this thread: `request` it");
@@ -454,7 +447,7 @@ describe("a person's own computer", () => {
     expect(ran.call.status).toBe("done");
     expect(ran.call.output).toContain(home);
     // One thread was let on, and no other: the computer is still not shared.
-    const other = await newThread(bb, "maya", { workspaceId: team });
+    const other = await newThread(bb, "maya", { private: false });
     const refused = await callTool(
       bb,
       other.id,
@@ -514,7 +507,7 @@ describe("a person's own computer", () => {
     const back = await callTool(bb, thread.id, "bash", { command: "echo back", machine: "attic" });
     expect(back.call.output).toContain("back");
 
-    // Somebody who neither owns it nor runs its workspace cannot remove it.
+    // Somebody who neither owns it nor is the server's owner cannot remove it.
     expect((await bb.request("maya", "DELETE", `/api/v1/machines/${machine.id}`)).status).toBe(404);
     await bb.api("sawyer", "DELETE", `/api/v1/machines/${machine.id}`);
     // The connection it had is closed from the server's side.
@@ -675,26 +668,18 @@ describe("a person's own computer", () => {
     expect(await listed("ledger")).toMatchObject({ online: true, readOnly: false });
   });
 
-  it("moves a paired computer to another workspace of its owner's, unshared", async () => {
+  it("lets only its owner stop sharing a paired computer, and share it again", async () => {
     await bb.person("maya");
-    const team = { id: bb.workspaceId };
-    // A workspace that is not this server's.
-    const theirs = { id: "ws_elsewhere" };
     const made = await pair("rover", { shared: true });
     expect(made.machine.shared).toBe(true);
     const patch = (user: string, body: object) =>
       bb.request(user, "PATCH", `/api/v1/machines/${made.machine.id}`, body);
-    // Not to a workspace its owner is not in, and not by anyone else.
-    expect((await patch("sawyer", { workspaceId: theirs.id })).status).toBe(404);
-    expect((await patch("maya", { workspaceId: theirs.id })).status).toBe(404);
-    const moved = await patch("sawyer", { workspaceId: team.id });
-    expect(moved.status).toBe(200);
-    expect(await moved.json()).toMatchObject({
-      name: "rover",
-      workspaceId: team.id,
-      shared: false,
-    });
-    // It is its owner's alone there until they share it again.
+    // Not by anyone else, who knows of it only because it is shared.
+    expect((await patch("maya", { shared: false })).status).toBe(403);
+    const unshared = await patch("sawyer", { shared: false });
+    expect(unshared.status).toBe(200);
+    expect(await unshared.json()).toMatchObject({ name: "rover", shared: false });
+    // It is its owner's alone until they share it again.
     expect((await patch("sawyer", { shared: true })).status).toBe(200);
   });
 });

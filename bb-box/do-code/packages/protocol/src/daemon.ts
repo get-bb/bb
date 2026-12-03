@@ -7,7 +7,7 @@
  * otherwise. File bytes travel base64-encoded in chunks of a size every WebSocket takes.
  */
 
-import type { Person } from "./workspace.ts";
+import type { Person } from "./people.ts";
 
 /** Cap on each of stdout and stderr, so a result always fits in a frame. */
 export const EXEC_STDIO_CAP = 256 * 1024;
@@ -431,7 +431,7 @@ export const PAIRED_COMPUTER = "paired";
 
 /**
  * A computer as the app lists it to someone who can see it: one somebody paired, or a machine
- * of a workspace, which the app made and which the workspace's agents work on.
+ * of the server's, which the app made and which everyone's agents work on.
  */
 export type ComputerSummary = {
   id: string;
@@ -441,12 +441,10 @@ export type ComputerSummary = {
   kind: string;
   platform: string;
   hostname: string;
-  /** Whose it is: the own workspace of whoever paired or added it, or a team's. */
-  workspaceId: string;
   /** Who paired or added it. A paired computer's daemon runs as them on that machine. */
   pairedBy: Person;
   /**
-   * Who can use it. `open`: every agent of its workspace, as long as it is one. `chosen`: the
+   * Who can use it. `open`: every agent, as long as it is one. `chosen`: the
    * agents it was connected to, one by one. A paired computer is always `chosen`.
    */
   access: "open" | "chosen";
@@ -456,7 +454,7 @@ export type ComputerSummary = {
   agentIds: string[];
   /** The folder each agent has to itself on a machine, once it has worked there. */
   folders: { agentId: string; path: string }[];
-  /** Whether the signed-in user may remove it: whoever paired or added it, or an admin of its team. */
+  /** Whether the signed-in user may remove it: whoever paired or added it, or the owner. */
   canManage: boolean;
   createdAt: number;
   online: boolean;
@@ -473,7 +471,7 @@ export type ComputerSummary = {
 /** An agent asking to work on a computer it is not connected to, until someone answers. */
 export type ComputerRequest = {
   id: string;
-  computer: { id: string; name: string; workspaceId: string; pairedBy: Person; readOnly: boolean };
+  computer: { id: string; name: string; pairedBy: Person; readOnly: boolean };
   agentId: string;
   /** The chat it asked from, where the answer is sent. */
   chatId: string | null;
@@ -484,10 +482,8 @@ export type ComputerRequest = {
   createdAt: number;
 };
 
-/** What adding a machine to a workspace says about it. */
+/** What adding a machine says about it. */
 export type AddComputerRequest = {
-  /** The workspace it is for: the user's own unless a team of theirs is named. */
-  workspaceId?: string;
   /** The kind of machine: one the deployment offers, that can be shared. */
   kind: string;
   /** What agents call it. One is made up when this is left out. */
@@ -497,8 +493,6 @@ export type AddComputerRequest = {
 /** What confirming a pairing code says about the computer behind it. */
 export type ConfirmPairingRequest = {
   code: string;
-  /** Whose it is to be: the user's own workspace unless a team of theirs is named. */
-  workspaceId?: string;
   /** The agents to connect it to straight away. More can be connected later. */
   agentIds?: string[];
 };

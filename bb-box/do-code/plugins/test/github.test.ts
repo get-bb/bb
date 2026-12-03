@@ -422,7 +422,6 @@ describe("the pull requests of a thread whose owner has not connected GitHub", (
 describe("a person's GitHub", () => {
   let bb: Bb;
   let gh: Awaited<ReturnType<typeof fakeGithub>>;
-  let team: string;
   const closing: (() => void)[] = [];
   const said: string[] = [];
   const api = async <T>(user: string, method: string, path: string, body?: unknown): Promise<T> => {
@@ -460,8 +459,6 @@ describe("a person's GitHub", () => {
       DOCODE_GITHUB_REFRESH_IDLE_MS: "150",
     });
     await bb.person("maya");
-    const made = { id: bb.workspaceId };
-    team = made.id;
   });
   afterAll(async () => {
     for (const close of closing) close();
@@ -642,14 +639,14 @@ describe("a person's GitHub", () => {
     }
   });
 
-  it("says who the owner is in their thread's commands on a machine the workspace shares, and keeps the token out", async () => {
+  it("says who the owner is in their thread's commands on a machine everyone shares, and keeps the token out", async () => {
     const thread = await newThread(bb);
     const ran = await bash(
       thread.id,
       `printf %s "$GH_TOKEN" | wc -c; echo "gh=$GH_TOKEN github=$GITHUB_TOKEN prompt=$GIT_TERMINAL_PROMPT"; echo "who=$GIT_AUTHOR_NAME <$GIT_AUTHOR_EMAIL> / $GIT_COMMITTER_NAME <$GIT_COMMITTER_EMAIL>"; printf 'protocol=https\\nhost=${gh.host}\\n\\n' | git credential fill; echo "dotfiles=$(ls -a | grep -c -e gitconfig -e git-credentials)"`,
     );
     const output = String(ran.call.output);
-    // The machine is the workspace's: a teammate's thread could read a command's environment.
+    // The machine is the server's: another member's thread could read a command's environment.
     expect(output.trim().split("\n")[0]!.trim()).toBe("0");
     expect(output).toContain("gh= github= prompt=");
     expect(output).toContain(
@@ -665,8 +662,8 @@ describe("a person's GitHub", () => {
     });
   });
 
-  it("gives a teammate's thread nothing, and a person's own computer nothing", async () => {
-    const mayas = await newThread(bb, "maya", { workspaceId: team });
+  it("gives another member's thread nothing, and a person's own computer nothing", async () => {
+    const mayas = await newThread(bb, "maya", { private: false });
     const hers = await bash(
       mayas.id,
       'echo "gh=${GH_TOKEN:-none} count=${GIT_CONFIG_COUNT:-none}"',
@@ -913,8 +910,8 @@ describe("a person's GitHub", () => {
     );
     expect(rested.settledBy).toBe("auto");
 
-    // With the workspace's setting off, a merge settles nothing.
-    await api("sawyer", "PATCH", `/workspaces/${encodeURIComponent("personal:sawyer")}/settings`, {
+    // With the server's setting off, a merge settles nothing.
+    await api("sawyer", "PATCH", "/server/settings", {
       autoSettleOnMerge: false,
     });
     gh.pulls.set("acme/tools#8", {
@@ -947,7 +944,7 @@ describe("a person's GitHub", () => {
     expect(linked.facts!.pullRequests![0]!.trackedBy).toBe("user");
     await wait(600);
     expect(await summary(off.id)).toMatchObject({ settledAt: null, settledBy: null });
-    await api("sawyer", "PATCH", `/workspaces/${encodeURIComponent("personal:sawyer")}/settings`, {
+    await api("sawyer", "PATCH", "/server/settings", {
       autoSettleOnMerge: true,
     });
 
@@ -978,10 +975,10 @@ describe("a person's GitHub", () => {
       expect(text).not.toContain(TOKEN);
       expect(text).not.toContain(DEVICE_TOKEN);
     }
-    const audit = await (
-      await bb.request("sawyer", "GET", "/api/v1/audit?workspaceId=personal:sawyer")
-    ).text();
-    expect(audit).not.toContain(TOKEN);
+    for (const log of ["/api/v1/audit", "/api/v1/audit?scope=personal"]) {
+      const audit = await (await bb.request("sawyer", "GET", log)).text();
+      expect(audit).not.toContain(TOKEN);
+    }
     const threads = await bb.api<{ threads?: ThreadSummary[] } | ThreadSummary[]>(
       "sawyer",
       "GET",

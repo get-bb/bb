@@ -16,17 +16,14 @@ import { createDeployment, type Deployment } from "./deployment.ts";
 import { Drain, type DrainReport } from "./drain.ts";
 import { createDeploymentModels, type DeploymentModels } from "./models.ts";
 import { tellJobsEnded } from "./rpc.ts";
-import type { TheWorkspace } from "./app/teams.ts";
 import type { DaemonBundle, Live, Platform } from "./platform.ts";
 
 export type NodeDeploymentOptions = {
-  /** Where everything is kept: one SQLite file for the workspace, and one per thread and workspace actor. */
+  /** Where everything is kept: the app's SQLite file, and one for each thread and store actor. */
   readonly dataDir: string;
   readonly env: Readonly<Record<string, string | undefined>>;
   /** The plugins compiled into the deployment. */
   readonly plugins: readonly PluginDefinition[];
-  /** The one workspace this server is. */
-  readonly workspace: TheWorkspace;
   /** Where events go: bb box's topics. */
   readonly live?: Live;
   readonly models?: DeploymentModels;
@@ -36,7 +33,7 @@ export type NodeDeploymentOptions = {
   /** The daemon to hand out at `/daemon.js`, where one was built. */
   readonly daemon?: () => Promise<DaemonBundle | undefined>;
   /**
-   * Unload a thread or a workspace that has had nothing to do for this long. Default: `DOCODE_IDLE_MS` from the environment, else ten minutes.
+   * Unload a thread or a store that has had nothing to do for this long. Default: `DOCODE_IDLE_MS` from the environment, else ten minutes.
    */
   readonly idleMs?: number;
   /**
@@ -54,7 +51,7 @@ export type NodeDeployment = Deployment & {
   /** Attach a daemon's accepted WebSocket to its computer's link, after `admitDaemon`. */
   connectComputer(computerId: string, socket: SocketLike, request: Request): Promise<void>;
   /**
-   * Unload every thread and workspace that is not in the middle of something, as a runtime may
+   * Unload every thread and store that is not in the middle of something, as a runtime may
    * at any moment. What they were doing carries on from their databases at their next use.
    */
   evict(): Promise<void>;
@@ -121,14 +118,13 @@ export function createNodeDeployment(options: NodeDeploymentOptions): NodeDeploy
     idleMs,
     onError: (error, name) => report(new Error(`[thread ${name}] alarm failed`, { cause: error })),
   });
-  const workspaces = new NodeActorNamespace({
-    directory: join(directory, "workspaces"),
-    blobs: (name) => blobsOf("workspaces", name),
-    factory: (host) => deployment!.workspaceActor(host),
+  const stores = new NodeActorNamespace({
+    directory: join(directory, "stores"),
+    blobs: (name) => blobsOf("stores", name),
+    factory: (host) => deployment!.storeActor(host),
     idleMs,
     socketAutoResponse: { request: PING_FRAME, response: PONG_FRAME },
-    onError: (error, name) =>
-      report(new Error(`[workspace ${name}] alarm failed`, { cause: error })),
+    onError: (error, name) => report(new Error(`[store ${name}] alarm failed`, { cause: error })),
   });
   // A link keeps almost nothing: whether its computer was removed, and what its daemon said of
   // itself. It is never unloaded for being idle, because the daemon's socket lives in it.
@@ -155,9 +151,8 @@ export function createNodeDeployment(options: NodeDeploymentOptions): NodeDeploy
     // seals under the deployment's secret has to open again after a restart.
     env: { ...options.env, DOCODE_AUTH_SECRET: config.authSecret },
     db: app,
-    workspace: options.workspace,
     threads,
-    workspaces,
+    stores,
     computers,
     uploads: blobsOf("uploads"),
     ...(options.daemon === undefined ? {} : { daemon: options.daemon }),
@@ -176,7 +171,7 @@ export function createNodeDeployment(options: NodeDeploymentOptions): NodeDeploy
     .catch(report)
     .then(() => {
       threads.start();
-      workspaces.start();
+      stores.start();
       computers.start();
     });
   return {
@@ -185,7 +180,7 @@ export function createNodeDeployment(options: NodeDeploymentOptions): NodeDeploy
       computers.connect(computerId, socket, request),
     async evict() {
       await threads.evict();
-      await workspaces.evict();
+      await stores.evict();
     },
     evictThread: (threadId) => threads.evict(threadId),
     drain: (withinMs) => drain.drain(withinMs),
@@ -193,7 +188,7 @@ export function createNodeDeployment(options: NodeDeploymentOptions): NodeDeploy
     async close() {
       await woken;
       await threads.close();
-      await workspaces.close();
+      await stores.close();
       await computers.close();
       // After the actors, which may still call into it, and before its database goes.
       await deployment.dispose().catch(report);

@@ -54,7 +54,7 @@ type Child = SubThread & {
 const ChildrenDoc = doc<{
   children: Record<string, Child>;
   order: string[];
-  /** Messages waiting to be carried to a sub-thread by the workspace's copy of the plugin. */
+  /** Messages waiting to be carried to a sub-thread by the server store's copy of the plugin. */
   outbox: Record<string, { childId: string; text: string }>;
 }>("subthreads.children", () => ({ children: {}, order: [], outbox: {} }));
 
@@ -115,9 +115,8 @@ const STOP = [{ id: "stop", label: "Stop", confirm: "Stop this sub-thread's work
  * and its own resources; what makes it a sub-thread is that the thread that started it is the
  * only one that writes in it, and that its answer goes back there.
  *
- * Word comes back by way of the workspace: a thread's events are heard in its own realm and in
- * its workspace's, so the workspace's copy of this plugin hears a sub-thread come to rest and
- * tells the parent, which reads the answer and reports it to its own agent.
+ * Word comes back by way of the server's store: a thread's events are heard in its own realm and
+ * there, so the store's copy of this plugin hears a sub-thread come to rest and tells the parent, which reads the answer and reports it to its own agent.
  */
 export const subthreadsPlugin = definePlugin({
   manifest: {
@@ -129,7 +128,7 @@ export const subthreadsPlugin = definePlugin({
   },
   contracts: [subthreads],
   server(bb: ServerApi) {
-    if (bb.realm === "workspace") {
+    if (bb.realm === "store" && bb.store?.person === null) {
       const tell = async ({ threadId }: { threadId: string }) => {
         try {
           const summary = await bb.call(threads.get, { threadId });
@@ -460,7 +459,7 @@ export const subthreadsPlugin = definePlugin({
     type RunsOn = { model?: string; thinking?: ThinkingLevel };
 
     const listModels = async () => {
-      const offered = await bb.call(models.list, { workspaceId: thread.workspaceId });
+      const offered = await bb.call(models.list, {});
       const lines = offered.models.map((model) => {
         const levels = model.thinking?.length ? ` thinking: ${model.thinking.join("/")}` : "";
         const images = model.images === false ? " no images" : "";
@@ -488,7 +487,6 @@ export const subthreadsPlugin = definePlugin({
       let created;
       try {
         created = await bb.call(threads.create, {
-          workspaceId: thread.workspaceId,
           parentId: threadId,
           text: task,
           private: info.private,
@@ -504,7 +502,7 @@ export const subthreadsPlugin = definePlugin({
         throw error;
       }
       const childId = created.id;
-      // The thread is named for people, who see it in the workspace's list. Not worth failing for.
+      // The thread is named for people, who see it in their list. Not worth failing for.
       await bb.call(threads.update, { threadId: childId, title }).catch(() => {});
       const resource = await bb
         .call(resources.track, {
@@ -569,7 +567,7 @@ export const subthreadsPlugin = definePlugin({
         one.task = said;
         one.asked += 1;
       });
-      // Only the host writes in a sub-thread, and a tool runs as the agent. The workspace's copy
+      // Only the host writes in a sub-thread, and a tool runs as the agent. The server store's copy
       // of this plugin does its work as the host, so the message goes by way of it.
       bb.emit(subthreads.outbound, { threadId, childId, messageId });
       return text(

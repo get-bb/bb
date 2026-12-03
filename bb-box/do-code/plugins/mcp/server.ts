@@ -31,7 +31,6 @@ const CODE_VERIFIER = /^[A-Za-z0-9\-._~]{43,128}$/;
 type GrantRow = {
   id: string;
   user_id: string;
-  workspace_id: string;
   client_id: string;
   client_name: string;
   redirect_host: string;
@@ -42,12 +41,11 @@ type GrantRow = {
   last_used_at: number | null;
 };
 const GRANT_COLUMNS =
-  "id, user_id, workspace_id, client_id, client_name, redirect_host, access, access_expires_at, refresh_expires_at, created_at, last_used_at";
+  "id, user_id, client_id, client_name, redirect_host, access, access_expires_at, refresh_expires_at, created_at, last_used_at";
 
 type CodeRow = {
   code_hash: string;
   user_id: string;
-  workspace_id: string;
   client_id: string;
   client_name: string;
   redirect_uri: string;
@@ -65,7 +63,6 @@ const toClient = (row: GrantRow): McpClient => ({
   name: row.client_name,
   redirectHost: row.redirect_host,
   access: accessOf(row.access),
-  workspaceId: row.workspace_id,
   createdBy: row.user_id,
   createdAt: row.created_at,
   lastUsedAt: row.last_used_at,
@@ -90,7 +87,7 @@ function implement(bb: TrustedServerApi, db: TrustedDatabase, options: McpOption
   const accessTtl = options.accessTtlMs ?? DAY_MS;
   const refreshTtl = options.refreshTtlMs ?? 90 * DAY_MS;
   const codeTtl = options.codeTtlMs ?? 60_000;
-  const isAdmin = (role: string) => role !== "member";
+  const isOwner = (role: string) => role !== "member";
   /** Nothing signed in with a token, of either kind, manages who is signed in. */
   const notByToken = (caller: { token?: unknown; via: readonly string[] }) => {
     if (caller.token !== undefined || caller.via.some((step) => step.startsWith("token:"))) {
@@ -126,11 +123,10 @@ function implement(bb: TrustedServerApi, db: TrustedDatabase, options: McpOption
     notByToken(caller);
     const rows = await db.all<GrantRow>(
       `SELECT ${GRANT_COLUMNS} FROM docode_mcp_grants
-        WHERE workspace_id = ? AND (user_id = ? OR ? = 1) AND refresh_expires_at > ?
+        WHERE (user_id = ? OR ? = 1) AND refresh_expires_at > ?
         ORDER BY created_at`,
-      caller.workspace ?? "",
       caller.user ?? "",
-      isAdmin(caller.role) ? 1 : 0,
+      isOwner(caller.role) ? 1 : 0,
       bb.now(),
     );
     return { clients: rows.map(toClient) };
@@ -139,11 +135,10 @@ function implement(bb: TrustedServerApi, db: TrustedDatabase, options: McpOption
   bb.implement(mcp.revoke, async ({ clientId }, { caller }) => {
     notByToken(caller);
     const row = await db.get<GrantRow>(
-      `SELECT ${GRANT_COLUMNS} FROM docode_mcp_grants WHERE id = ? AND workspace_id = ?`,
+      `SELECT ${GRANT_COLUMNS} FROM docode_mcp_grants WHERE id = ?`,
       clientId,
-      caller.workspace ?? "",
     );
-    if (row === undefined || (row.user_id !== caller.user && !isAdmin(caller.role))) {
+    if (row === undefined || (row.user_id !== caller.user && !isOwner(caller.role))) {
       return fail("not_found", "There is no such agent");
     }
     await db.run("DELETE FROM docode_mcp_grants WHERE id = ?", row.id);
@@ -157,12 +152,11 @@ function implement(bb: TrustedServerApi, db: TrustedDatabase, options: McpOption
     // Codes nobody traded are of no use to anyone: they go whenever another is made.
     await db.run("DELETE FROM docode_mcp_codes WHERE expires_at <= ?", now);
     await db.run(
-      `INSERT INTO docode_mcp_codes (code_hash, user_id, workspace_id, client_id, client_name,
-         redirect_uri, code_challenge, resource, access, expires_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO docode_mcp_codes (code_hash, user_id, client_id, client_name, redirect_uri,
+         code_challenge, resource, access, expires_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       await sha256(code),
       input.userId,
-      input.workspaceId,
       input.clientId,
       input.clientName,
       input.redirectUri,
@@ -200,16 +194,14 @@ function implement(bb: TrustedServerApi, db: TrustedDatabase, options: McpOption
     // An agent signed in again (Claude Code after `/mcp` → re-authenticate) takes the place of
     // its last sign-in here, rather than piling up beside it.
     await db.run(
-      "DELETE FROM docode_mcp_grants WHERE user_id = ? AND workspace_id = ? AND client_id = ?",
+      "DELETE FROM docode_mcp_grants WHERE user_id = ? AND client_id = ?",
       row.user_id,
-      row.workspace_id,
       row.client_id,
     );
     const held = await db.all<{ id: string }>(
-      `SELECT id FROM docode_mcp_grants WHERE user_id = ? AND workspace_id = ?
+      `SELECT id FROM docode_mcp_grants WHERE user_id = ?
         ORDER BY COALESCE(last_used_at, created_at) DESC`,
       row.user_id,
-      row.workspace_id,
     );
     for (const old of held.slice(MAX_MCP_CLIENTS - 1)) {
       await db.run("DELETE FROM docode_mcp_grants WHERE id = ?", old.id);
@@ -217,13 +209,12 @@ function implement(bb: TrustedServerApi, db: TrustedDatabase, options: McpOption
     const id = `mcp_${randomToken(9)}`;
     // Placeholders, replaced at once by `issue`: the hashes are unique, so each is random.
     await db.run(
-      `INSERT INTO docode_mcp_grants (id, user_id, workspace_id, client_id, client_name,
-         redirect_host, access, access_hash, access_expires_at, refresh_hash, refresh_expires_at,
-         created_at, last_used_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, ?, NULL)`,
+      `INSERT INTO docode_mcp_grants (id, user_id, client_id, client_name, redirect_host, access,
+         access_hash, access_expires_at, refresh_hash, refresh_expires_at, created_at,
+         last_used_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, 0, ?, NULL)`,
       id,
       row.user_id,
-      row.workspace_id,
       row.client_id,
       row.client_name,
       redirectHost,
@@ -266,7 +257,6 @@ function implement(bb: TrustedServerApi, db: TrustedDatabase, options: McpOption
     return {
       tokenId: row.id,
       userId: row.user_id,
-      workspaceId: row.workspace_id,
       scope: access === "read-only" ? ("read" as const) : ("write" as const),
       access,
       clientName: row.client_name,

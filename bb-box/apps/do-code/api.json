@@ -10,7 +10,7 @@
       "grantedTo": "member"
     },
     "admin": {
-      "title": "Change what the workspace has chosen",
+      "title": "Change what everyone shares",
       "grantedTo": "owner"
     }
   },
@@ -69,9 +69,6 @@
       "input": {
         "type": "object",
         "properties": {
-          "workspaceId": {
-            "type": "string"
-          },
           "scope": {
             "enum": [
               "workspace",
@@ -97,9 +94,6 @@
       "input": {
         "type": "object",
         "properties": {
-          "workspaceId": {
-            "type": "string"
-          },
           "scope": {
             "enum": [
               "workspace",
@@ -188,11 +182,7 @@
       "permission": "read",
       "input": {
         "type": "object",
-        "properties": {
-          "workspaceId": {
-            "type": "string"
-          }
-        }
+        "properties": {}
       },
       "output": {
         "type": "object",
@@ -226,9 +216,6 @@
             "type": "string"
           },
           "threadId": {
-            "type": "string"
-          },
-          "workspaceId": {
             "type": "string"
           }
         },
@@ -296,9 +283,6 @@
                       "workspace"
                     ]
                   },
-                  "workspaceId": {
-                    "type": "string"
-                  },
                   "accountId": {
                     "type": "string"
                   }
@@ -331,9 +315,6 @@
                       "workspace"
                     ]
                   },
-                  "workspaceId": {
-                    "type": "string"
-                  },
                   "accountId": {
                     "type": "string"
                   }
@@ -358,9 +339,6 @@
                       "personal",
                       "workspace"
                     ]
-                  },
-                  "workspaceId": {
-                    "type": "string"
                   },
                   "accountId": {
                     "type": "string"
@@ -413,9 +391,6 @@
               "workspace"
             ]
           },
-          "workspaceId": {
-            "type": "string"
-          },
           "provider": {
             "type": "string"
           }
@@ -458,9 +433,6 @@
           "threadId": {
             "type": "string"
           },
-          "workspaceId": {
-            "type": "string"
-          },
           "account": {
             "oneOf": [
               {
@@ -471,9 +443,6 @@
                       "personal",
                       "workspace"
                     ]
-                  },
-                  "workspaceId": {
-                    "type": "string"
                   },
                   "accountId": {
                     "type": "string"
@@ -527,9 +496,6 @@
               "personal",
               "workspace"
             ]
-          },
-          "workspaceId": {
-            "type": "string"
           },
           "provider": {
             "type": "string"
@@ -859,9 +825,6 @@
               "personal",
               "workspace"
             ]
-          },
-          "workspaceId": {
-            "type": "string"
           }
         },
         "required": [
@@ -871,9 +834,6 @@
       "output": {
         "type": "object",
         "properties": {
-          "workspaceId": {
-            "type": "string"
-          },
           "signIns": {
             "type": "array",
             "items": {
@@ -958,7 +918,6 @@
           }
         },
         "required": [
-          "workspaceId",
           "signIns"
         ]
       },
@@ -1056,9 +1015,6 @@
               "personal",
               "workspace"
             ]
-          },
-          "workspaceId": {
-            "type": "string"
           },
           "provider": {
             "type": "string"
@@ -1190,9 +1146,6 @@
               "personal",
               "workspace"
             ]
-          },
-          "workspaceId": {
-            "type": "string"
           },
           "provider": {
             "type": "string"
@@ -1528,9 +1481,6 @@
               "workspace"
             ]
           },
-          "workspaceId": {
-            "type": "string"
-          },
           "provider": {
             "type": "string"
           },
@@ -1575,9 +1525,6 @@
               "personal",
               "workspace"
             ]
-          },
-          "workspaceId": {
-            "type": "string"
           },
           "provider": {
             "type": "string"
@@ -1913,9 +1860,6 @@
               "workspace"
             ]
           },
-          "workspaceId": {
-            "type": "string"
-          },
           "accountId": {
             "type": "string"
           },
@@ -2036,9 +1980,6 @@
       "input": {
         "type": "object",
         "properties": {
-          "workspaceId": {
-            "type": "string"
-          },
           "threadId": {
             "type": "string"
           }
@@ -2362,6 +2303,57 @@
         "Unimplemented"
       ]
     },
+    "server.setSettings": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "admin",
+      "input": {
+        "type": "object",
+        "properties": {
+          "autoSettleAfterDays": {
+            "oneOf": [
+              {
+                "type": "number",
+                "maximum": 365
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "autoSettleOnMerge": {
+            "type": "boolean"
+          }
+        }
+      },
+      "output": {},
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "server.settings": {
+      "kind": "query",
+      "visibility": "private",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {}
+      },
+      "output": {},
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
     "threads.access": {
       "kind": "query",
       "visibility": "private",
@@ -2528,9 +2520,6 @@
             "minLength": 1,
             "maxLength": 128
           },
-          "workspaceId": {
-            "type": "string"
-          },
           "text": {
             "type": "string"
           },
@@ -2645,16 +2634,13 @@
       "input": {
         "type": "object",
         "properties": {
-          "workspaceId": {
-            "type": "string"
-          },
           "archived": {
             "type": "boolean"
           },
           "scope": {
             "enum": [
               "inbox",
-              "workspace"
+              "all"
             ]
           }
         }
@@ -2970,9 +2956,6 @@
       "input": {
         "type": "object",
         "properties": {
-          "workspaceId": {
-            "type": "string"
-          },
           "threadId": {
             "type": "string"
           }
@@ -3057,7 +3040,7 @@
         "Unimplemented"
       ]
     },
-    "users.home": {
+    "users.list": {
       "kind": "query",
       "visibility": "private",
       "permission": "read",
@@ -3109,38 +3092,6 @@
       ],
       "maxInputBytes": 263168
     },
-    "users.setHome": {
-      "kind": "mutation",
-      "visibility": "private",
-      "permission": "write",
-      "input": {
-        "type": "object",
-        "properties": {
-          "workspaceId": {
-            "oneOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "private": {
-            "type": "boolean"
-          }
-        }
-      },
-      "output": {},
-      "errors": [
-        "NotFound",
-        "Conflict",
-        "Invalid",
-        "Unavailable",
-        "Denied",
-        "Unimplemented"
-      ]
-    },
     "users.updateDefaults": {
       "kind": "mutation",
       "visibility": "private",
@@ -3175,90 +3126,11 @@
                 "type": "null"
               }
             ]
-          }
-        }
-      },
-      "output": {},
-      "errors": [
-        "NotFound",
-        "Conflict",
-        "Invalid",
-        "Unavailable",
-        "Denied",
-        "Unimplemented"
-      ]
-    },
-    "workspaces.list": {
-      "kind": "query",
-      "visibility": "private",
-      "permission": "read",
-      "input": {
-        "type": "object",
-        "properties": {}
-      },
-      "output": {},
-      "errors": [
-        "NotFound",
-        "Conflict",
-        "Invalid",
-        "Unavailable",
-        "Denied",
-        "Unimplemented"
-      ]
-    },
-    "workspaces.setSettings": {
-      "kind": "mutation",
-      "visibility": "private",
-      "permission": "admin",
-      "input": {
-        "type": "object",
-        "properties": {
-          "workspaceId": {
-            "type": "string"
           },
-          "autoSettleAfterDays": {
-            "oneOf": [
-              {
-                "type": "number",
-                "maximum": 365
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "autoSettleOnMerge": {
+          "private": {
             "type": "boolean"
           }
-        },
-        "required": [
-          "workspaceId"
-        ]
-      },
-      "output": {},
-      "errors": [
-        "NotFound",
-        "Conflict",
-        "Invalid",
-        "Unavailable",
-        "Denied",
-        "Unimplemented"
-      ]
-    },
-    "workspaces.settings": {
-      "kind": "query",
-      "visibility": "private",
-      "permission": "read",
-      "input": {
-        "type": "object",
-        "properties": {
-          "workspaceId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "workspaceId"
-        ]
+        }
       },
       "output": {},
       "errors": [

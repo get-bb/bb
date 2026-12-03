@@ -81,32 +81,27 @@ describe("the built-in shell", () => {
     expect(kinds[0]).toMatchObject({ id: "just-bash", addable: false });
   });
 
-  it("lets a workspace's admins choose where its threads' own sandboxes come from", async () => {
+  it("lets the owner choose where every thread's own sandbox comes from", async () => {
     await bb.person("maya");
-    const team = { id: bb.workspaceId };
     const choose = (user: string, kind: string | null) =>
-      bb.request(user, "PUT", "/api/v1/machines/default", { workspaceId: team.id, kind });
+      bb.request(user, "PUT", "/api/v1/machines/default", { kind });
     const chosen = async (user: string) =>
-      bb.api<{ default: string; deploymentDefault: string }>(
-        user,
-        "GET",
-        `/api/v1/machines/kinds?workspaceId=${team.id}`,
-      );
+      bb.api<{ default: string; deploymentDefault: string }>(user, "GET", "/api/v1/machines/kinds");
     expect((await choose("maya", "none")).status).toBe(403);
     expect((await choose("sawyer", "no-such-kind")).status).toBe(400);
     expect((await choose("sawyer", "none")).status).toBe(200);
     expect(await chosen("maya")).toMatchObject({ default: "none", deploymentDefault: "just-bash" });
-    // A thread of that workspace is no longer given a sandbox; one of another still is.
-    const there = await newThread(bb, "maya", { workspaceId: team.id });
+    // A thread is no longer given a sandbox, a private one of hers too.
+    const there = await newThread(bb, "maya", { private: false });
     const none = await callTool(bb, there.id, "bash", { command: "echo there" }, "maya");
     expect(none.call.status).toBe("error");
     const home = await newThread(bb, "maya");
-    const ran = await callTool(bb, home.id, "bash", { command: "echo home" }, "maya");
-    expect(ran.call.output).toContain("home");
+    const alone = await callTool(bb, home.id, "bash", { command: "echo home" }, "maya");
+    expect(alone.call.status).toBe("error");
     // Null gives the choice back to the deployment.
     expect((await choose("sawyer", null)).status).toBe(200);
     expect((await chosen("sawyer")).default).toBe("just-bash");
-    const again = await newThread(bb, "maya", { workspaceId: team.id });
+    const again = await newThread(bb, "maya", { private: false });
     const back = await callTool(bb, again.id, "bash", { command: "echo back" }, "maya");
     expect(back.call.output).toContain("back");
   });

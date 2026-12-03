@@ -1,7 +1,7 @@
 import type { ThreadFacts } from "@do-code/protocol";
 import { type AppDatabase, guardedFetch, withTimeout } from "@do-code/runtime";
 import type { Platform } from "../platform.ts";
-import { writersOfThread } from "./teams.ts";
+import { writersOfThread } from "./access.ts";
 import {
   sendWebPush,
   vapidKeys,

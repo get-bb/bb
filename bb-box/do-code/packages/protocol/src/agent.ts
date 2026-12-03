@@ -46,7 +46,7 @@ export type ModelOption = {
   /** The provider's name, where the list holds more than one provider's models. */
   provider?: string;
   /**
-   * Whose sign-in a run on it would use: the person's own, their workspace's, or the key the
+   * Whose sign-in a run on it would use: the person's own, the workspace's, or the key the
    * deployment's operator set. Absent on a list that was made before there were sign-ins.
    */
   source?: ModelSource;
@@ -54,7 +54,10 @@ export type ModelOption = {
   subscription?: boolean;
 };
 
-/** Who pays for a run: a person's own sign-in, a workspace's, or the deployment's key. */
+/**
+ * Who pays for a run: a person's own sign-in, the workspace's (one the owner made in Settings),
+ * or the deployment's key (from the server's environment).
+ */
 export type ModelSource = "personal" | "workspace" | "deployment";
 
 /**
@@ -523,7 +526,7 @@ export type UserSettings = {
   /** The deployment's own default, which is what null means. */
   deploymentDefaultModel: string;
   /**
-   * The kind of machine a workspace is given when they make an agent in one that has none the
+   * The kind of machine a person is given when they make an agent that has none the
    * agent could use. Null: whatever the deployment gives.
    */
   defaultComputer: string | null;

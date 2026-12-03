@@ -16,7 +16,7 @@ import { accept } from "./schema.ts";
 
 /** How a call arrived: the app, the CLI, an agent's tool call, plain HTTP, a webhook, or the host itself. */
 export type Door = "app" | "cli" | "agent" | "http" | "webhook" | "system";
-export type CallerRole = "owner" | "admin" | "member" | "system";
+export type CallerRole = "owner" | "member" | "system";
 /** Built-in guards run outermost, then the product's own. */
 export type Tier = "policy" | "product";
 export type HookAction = "rewrote-input" | "rewrote-output" | "answered" | "denied" | "failed";
@@ -38,7 +38,6 @@ export interface Caller {
   user: string | null;
   role: CallerRole;
   door: Door;
-  workspace: string | null;
   thread: string | null;
   /**
    * Whether a person is acting in a conversation. False for a schedule, a sub-agent and a
@@ -49,17 +48,16 @@ export interface Caller {
   via: readonly string[];
   /**
    * The API token the request was made with, when it was not a session. The gateway has already
-   * held the call to the token's workspace and scope; this is here so that an operation can
+   * held the call to the token's scope; this is here so that an operation can
    * refuse what no token may do, and it is also named in `via` as `token:<id>`.
    */
-  token?: { id: string; scope: "read" | "write"; workspaceId: string };
+  token?: { id: string; scope: "read" | "write" };
 }
 
 export const SYSTEM_CALLER: Caller = {
   user: null,
   role: "system",
   door: "system",
-  workspace: null,
   thread: null,
   person: false,
   via: [],
@@ -348,7 +346,7 @@ interface LiveState {
 }
 
 const TIER_RANK: Record<Tier, number> = { policy: 0, product: 1 };
-const ROLE_RANK: Record<CallerRole, number> = { member: 0, admin: 1, owner: 2, system: 3 };
+const ROLE_RANK: Record<CallerRole, number> = { member: 0, owner: 1, system: 2 };
 const INPUT_RECORD_LIMIT = 600;
 const DEFAULT_HOOK_BUDGET_MS = 10_000;
 const UNSETTLED = Symbol("unsettled");
@@ -356,7 +354,7 @@ const UNSETTLED = Symbol("unsettled");
 function refusal(op: Op, { role, person }: Caller): string | null {
   if (role === "system") return null;
   if (ROLE_RANK[role] < ROLE_RANK[op.allow]) {
-    return `Only ${op.allow === "owner" ? "the owner" : "an admin"} may call ${op.name}`;
+    return `Only the owner may call ${op.name}`;
   }
   if (op.person && !person) {
     return `${op.name} can only be started by a person in a conversation`;

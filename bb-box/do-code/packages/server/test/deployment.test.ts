@@ -1,4 +1,4 @@
-import { personalWorkspaceId, type ThreadState, type ThreadSummary } from "@do-code/protocol";
+import type { ThreadState, ThreadSummary } from "@do-code/protocol";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { StatementSync } from "node:sqlite";
 import { tmpdir } from "node:os";
@@ -12,7 +12,7 @@ beforeAll(async () => {
   bb = await createTestDeployment();
   await bb.person("sawyer");
   await bb.person("maya");
-  // Jon is not in the workspace: the platform lets nothing of his through.
+  // Jon is not a member: the platform lets nothing of his through.
 });
 afterAll(async () => {
   await bb.close();
@@ -39,7 +39,7 @@ describe("a deployment", () => {
       requestId: "first",
     });
     expect(thread).toMatchObject({
-      workspaceId: personalWorkspaceId("sawyer"),
+      private: false,
       kind: "chat",
       createdBy: "sawyer",
       model: "echo/echo-1",
@@ -81,15 +81,11 @@ describe("a deployment", () => {
     expect(state.messages[0]!.author).toEqual({ id: "sawyer", name: "Sawyer" });
   });
 
-  it("keeps a thread to the people of its workspace, and a private one to whoever started it", async () => {
-    const team = { id: bb.workspaceId };
-
+  it("keeps a thread to the members, and a private one to whoever started it", async () => {
     const shared = await bb.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {
-      workspaceId: team.id,
       text: "for the team",
     });
     const hidden = await bb.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {
-      workspaceId: team.id,
       text: "only mine",
       private: true,
     });
@@ -99,7 +95,7 @@ describe("a deployment", () => {
     const hers = await bb.api<{ threads: ThreadSummary[] }>(
       "maya",
       "GET",
-      `/api/v1/threads?workspaceId=${team.id}`,
+      "/api/v1/threads?scope=all",
     );
     expect(hers.threads.map((thread) => thread.id)).toContain(shared.id);
     expect(hers.threads.map((thread) => thread.id)).not.toContain(hidden.id);
@@ -121,11 +117,7 @@ describe("a deployment", () => {
     expect(still.lastReadAt).toBe(his.lastReadAt);
     const unreadOfHers = async () =>
       (
-        await bb.api<{ threads: ThreadSummary[] }>(
-          "maya",
-          "GET",
-          `/api/v1/threads?workspaceId=${team.id}`,
-        )
+        await bb.api<{ threads: ThreadSummary[] }>("maya", "GET", "/api/v1/threads?scope=all")
       ).threads.find((thread) => thread.id === shared.id)!.unread;
     expect(await unreadOfHers()).toBe(false);
     // She can mark it unread again, and opening it reads it once more.
@@ -133,7 +125,7 @@ describe("a deployment", () => {
     expect(await unreadOfHers()).toBe(true);
     await bb.api("maya", "POST", `/api/v1/threads/${shared.id}/read`);
     expect(await unreadOfHers()).toBe(false);
-    // A shared thread is the workspace's: she writes in it as he does, uninvited, and there is
+    // A shared thread is every member's: she writes in it as he does, uninvited, and there is
     // nobody to invite to it.
     const invite = await bb.request(
       "sawyer",
@@ -156,7 +148,7 @@ describe("a deployment", () => {
     expect(state.messages[2]!.author).toEqual({ id: "maya", name: "Maya" });
     expect(state.info.answering).toBe("maya");
 
-    // The private one is not hers to see, list or follow, and nobody outside the workspace sees
+    // The private one is not hers to see, list or follow, and nobody who is not a member sees
     // either.
     expect((await bb.request("maya", "GET", `/api/v1/threads/${hidden.id}`)).status).toBe(404);
     expect((await bb.subscribe("maya", hidden.id)).status).toBe(403);
@@ -164,9 +156,7 @@ describe("a deployment", () => {
       404,
     );
     expect((await bb.request("jon", "GET", `/api/v1/threads/${shared.id}/state`)).status).toBe(401);
-    expect((await bb.request("jon", "GET", `/api/v1/threads?workspaceId=${team.id}`)).status).toBe(
-      401,
-    );
+    expect((await bb.request("jon", "GET", "/api/v1/threads?scope=all")).status).toBe(401);
     expect(
       (
         await bb.request("jon", "POST", `/api/v1/threads/${shared.id}/messages`, {
@@ -177,10 +167,8 @@ describe("a deployment", () => {
     ).toBe(401);
   });
 
-  it("records what was written in a workspace, and shows it to its owner only", async () => {
-    const team = { id: bb.workspaceId };
+  it("records what was written, and shows it to the owner only", async () => {
     const thread = await bb.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {
-      workspaceId: team.id,
       text: "write this down",
     });
     await bb.follow("sawyer", thread.id, settled);
@@ -188,9 +176,9 @@ describe("a deployment", () => {
       (
         await bb.api<{
           records: { op: string; caller: { user: string; door: string; thread?: string | null } }[];
-        }>("sawyer", "GET", `/api/v1/audit?workspaceId=${team.id}`)
+        }>("sawyer", "GET", "/api/v1/audit")
       ).records;
-    // The lines are handed to the workspace as a courtesy, so they arrive a moment later.
+    // The lines are handed to the server's store as a courtesy, so they arrive a moment later.
     const about = (records: { op: string; caller: { thread?: string | null } }[]) =>
       records.filter(
         (record) => record.caller.thread === thread.id || record.op === "threads.create",
@@ -209,9 +197,7 @@ describe("a deployment", () => {
     );
     expect(records[0]!.caller).toMatchObject({ user: "sawyer" });
     // A member reads none of it.
-    expect((await bb.request("maya", "GET", `/api/v1/audit?workspaceId=${team.id}`)).status).toBe(
-      403,
-    );
+    expect((await bb.request("maya", "GET", "/api/v1/audit")).status).toBe(403);
   });
 
   it("pages back through what was said, with a cursor it hands out", async () => {
@@ -341,31 +327,28 @@ describe("a deployment", () => {
     const bea = bb.member("bea")!;
     const theirs = await bb.api<ThreadSummary>("bea", "POST", "/api/v1/threads", {
       text: "mine",
-      workspaceId: bb.workspaceId,
     });
     await bb.remove("bea");
     // A call of hers the platform let through before it removed her, a subscribe it asked
     // about, the member list read before: none of them makes her a member again.
     expect(await bb.admit(bea)).toBe(false);
-    await expect(bb.call(bea, "workspaces.list", {})).rejects.toMatchObject({ code: "forbidden" });
+    await expect(bb.call(bea, "users.list", {})).rejects.toMatchObject({ code: "forbidden" });
     expect(await bb.mayRead(bea, theirs.id)).toBe(false);
     expect(
-      await bb.platform.db.all("SELECT user_id FROM docode_members WHERE user_id = 'bea'"),
-    ).toEqual([]);
+      (await bb.op<{ people: { id: string }[] }>("sawyer", "users.list", {})).people.map(
+        (person) => person.id,
+      ),
+    ).not.toContain("bea");
   });
 
   it("chooses where a call runs only from what its operation declares, once it is checked", async () => {
     const thread = await bb.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {
       text: "x",
-      workspaceId: bb.workspaceId,
     });
     // A thread named where the operation names none is no thread to it: not Maya's to be
     // refused, not a reason to say there is no such thread.
     const own = { threadId: "thr_nosuchthread" };
     await expect(bb.op("maya", "users.current", own)).resolves.toMatchObject({ id: "maya" });
-    await expect(
-      bb.op("maya", "users.appSettings", { workspaceId: "ws_nobody" }),
-    ).resolves.toBeDefined();
     // Input its contract refuses is refused for that, before anything in it is read.
     await expect(bb.op("maya", "threads.get", { threadId: 7 })).rejects.toMatchObject({
       code: "invalid_input",
@@ -387,7 +370,7 @@ describe("a deployment", () => {
     });
   });
 
-  it("stops what runs in a removed member's name, and lets the workspace's owner stop any run", async () => {
+  it("stops what runs in a removed member's name, and lets the owner stop any run", async () => {
     // While this file is there, a reply to a `/stall` message holds after its first words.
     const folder = mkdtempSync(join(tmpdir(), "docode-removed-"));
     const stall = join(folder, "stall");
@@ -399,7 +382,6 @@ describe("a deployment", () => {
       const going = async (title: string) => {
         const thread = await own.api<ThreadSummary>("cy", "POST", "/api/v1/threads", {
           text: `${title}\n/stall\n/reply Every word of it.`,
-          workspaceId: own.workspaceId,
         });
         await own.follow("ada", thread.id, (state) => state.busy);
         return thread;
@@ -407,7 +389,7 @@ describe("a deployment", () => {
       const stoppedBy = (thread: ThreadSummary) =>
         own.follow("ada", thread.id, (state) => !state.busy && state.status === "idle");
 
-      // Cy's run, in a thread Ada did not join: the workspace's owner may stop it.
+      // Cy's run, in a thread Ada did not join: the owner may stop it.
       const first = await going("One");
       await expect(own.op("ada", "threads.stop", { threadId: first.id })).resolves.toEqual({
         ok: true,

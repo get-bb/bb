@@ -47,9 +47,9 @@ const limit = Type.Optional(Type.Number({ minimum: 1, maximum: MAX_HITS }));
 export const history = contract("history", {
   search: op({
     scope: "app",
-    input: Type.Object({ workspaceId: Type.Optional(Type.String()), query, limit }),
+    input: Type.Object({ query, limit }),
     output: SearchShape,
-    description: `Search what was said in the threads of a workspace that the caller may see. Only the ${THREADS_SEARCHED} most recently updated threads are searched`,
+    description: `Search what was said in the threads the caller may see. Only the ${THREADS_SEARCHED} most recently updated threads are searched`,
     doors: { http: { method: "GET", path: "/history/search" } },
   }),
   searchThread: op({

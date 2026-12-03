@@ -7,14 +7,9 @@ import { type Book, count, monthOf, usagePlugin } from "../usage/server.ts";
 import { type Bb, deployment, newThread, settled, toolsOf } from "./helpers.ts";
 
 const LIMIT = (usd: number) =>
-  `This workspace has reached its spend limit of $${usd} for the month. An admin can raise it under Settings.`;
+  `This workspace has reached its spend limit of $${usd} for the month. The owner can raise it under Settings.`;
 
-const summaryOf = (bb: Bb, user: string, workspaceId?: string) =>
-  bb.api<Summary>(
-    user,
-    "GET",
-    workspaceId === undefined ? "/api/v1/usage" : `/api/v1/usage?workspaceId=${workspaceId}`,
-  );
+const summaryOf = (bb: Bb, user: string) => bb.api<Summary>(user, "GET", "/api/v1/usage");
 
 /**
  * A thread reports when its run has come to rest, which is a moment after it reads as settled.
@@ -26,14 +21,13 @@ async function summaryWhen(
   user: string,
   done: (summary: Summary) => boolean,
   threadIds: string[],
-  workspaceId?: string,
 ): Promise<Summary> {
   const until = Date.now() + 10_000;
   for (;;) {
     for (const threadId of threadIds) {
       await bb.api(user, "GET", `/api/v1/threads/${threadId}/state`);
     }
-    const summary = await summaryOf(bb, user, workspaceId);
+    const summary = await summaryOf(bb, user);
     if (done(summary)) return summary;
     if (Date.now() > until) {
       throw new Error(`The summary never got there: ${JSON.stringify(summary)}`);
@@ -57,11 +51,6 @@ async function say(bb: Bb, user: string, threadId: string, text: string) {
   const response = await send(bb, user, threadId, text);
   expect(response.status).toBe(202);
   await bb.follow(user, threadId, (state) => settled(state) && state.messages.length >= before + 2);
-}
-
-async function team(bb: Bb, _name: string, member: string): Promise<string> {
-  await bb.person(member);
-  return bb.workspaceId;
 }
 
 const tokens = (tally: { input: number; output: number }) => tally.input + tally.output;
@@ -117,28 +106,28 @@ describe("usage", () => {
     expect((await summaryOf(bb, "sawyer")).total).toEqual(second.total);
   });
 
-  it("counts two people of a team apart", async () => {
-    const teamId = await team(bb, "Tidewater", "maya");
-    const hers = await newThread(bb, "maya", { workspaceId: teamId });
+  it("counts two people apart", async () => {
+    await bb.person("maya");
+    // What the thread before this one spent, all of it Sawyer's.
+    const earlier = tokens((await summaryOf(bb, "sawyer")).total);
+    const hers = await newThread(bb, "maya", { private: false });
     await say(bb, "maya", hers.id, "a longer message, so that the two are told apart");
-    const his = await newThread(bb, "sawyer", { workspaceId: teamId });
+    const his = await newThread(bb, "sawyer", { private: false });
     await say(bb, "sawyer", his.id, "hi");
 
-    const summary = await summaryWhen(
-      bb,
-      "maya",
-      (next) => next.members.length === 2,
-      [hers.id, his.id],
-      teamId,
-    );
+    const counted = (next: Summary) =>
+      [hers.id, his.id].every((id) => next.threads.some((row) => row.threadId === id));
+    const summary = await summaryWhen(bb, "maya", counted, [hers.id, his.id]);
     const of = (userId: string) => summary.members.find((member) => member.userId === userId)!;
     expect(tokens(of("maya"))).toBeGreaterThan(0);
-    expect(tokens(of("sawyer"))).toBeGreaterThan(0);
+    expect(tokens(of("sawyer"))).toBeGreaterThan(earlier);
     expect(tokens(of("maya")) + tokens(of("sawyer"))).toBe(tokens(summary.total));
-    expect(summary.threads.map((row) => row.threadId).sort()).toEqual([hers.id, his.id].sort());
+    expect(summary.threads.map((row) => row.threadId)).toEqual(
+      expect.arrayContaining([hers.id, his.id]),
+    );
     const row = (threadId: string) => summary.threads.find((item) => item.threadId === threadId)!;
     expect(tokens(row(hers.id))).toBe(tokens(of("maya")));
-    expect(tokens(row(his.id))).toBe(tokens(of("sawyer")));
+    expect(tokens(row(his.id))).toBe(tokens(of("sawyer")) - earlier);
 
     // The spend is the person's who wrote, not the person's who started the thread: she writes
     // in his shared thread as any member does.
@@ -148,24 +137,22 @@ describe("usage", () => {
       "maya",
       (next) => tokens(next.total) > tokens(summary.total),
       [his.id],
-      teamId,
     );
     const maya = after.members.find((member) => member.userId === "maya")!;
     expect(tokens(maya)).toBeGreaterThan(tokens(of("maya")));
     expect(after.members.find((member) => member.userId === "sawyer")).toEqual(of("sawyer"));
   });
 
-  it("lets an admin set the budget, and not a member", async () => {
-    const teamId = await team(bb, "Harbour", "jon");
+  it("lets the owner set the budget, and not a member", async () => {
+    await bb.person("jon");
     const refused = await bb.request("jon", "PUT", "/api/v1/usage/budget", {
-      workspaceId: teamId,
       monthlyUsd: 10,
     });
     expect(refused.status).toBe(403);
-    expect((await summaryOf(bb, "jon", teamId)).budget.monthlyUsd).toBeNull();
+    expect((await summaryOf(bb, "jon")).budget.monthlyUsd).toBeNull();
 
-    await bb.api("sawyer", "PUT", "/api/v1/usage/budget", { workspaceId: teamId, monthlyUsd: 10 });
-    expect((await summaryOf(bb, "jon", teamId)).budget).toEqual({
+    await bb.api("sawyer", "PUT", "/api/v1/usage/budget", { monthlyUsd: 10 });
+    expect((await summaryOf(bb, "jon")).budget).toEqual({
       monthlyUsd: 10,
       source: "workspace",
       spentUsd: 0,
@@ -174,10 +161,9 @@ describe("usage", () => {
     });
 
     await bb.api("sawyer", "PUT", "/api/v1/usage/budget", {
-      workspaceId: teamId,
       monthlyUsd: null,
     });
-    expect((await summaryOf(bb, "jon", teamId)).budget.source).toBe("none");
+    expect((await summaryOf(bb, "jon")).budget.source).toBe("none");
   });
 });
 
@@ -239,7 +225,7 @@ describe("usage: the budget", () => {
     const refused = await send(bb, "sawyer", thread.id, "more");
     expect(refused.status).toBe(403);
     expect(await refused.text()).toContain(LIMIT(1));
-    // Another thread of the workspace is refused too, and nothing more was spent.
+    // Another thread is refused too, and nothing more was spent.
     const other = await newThread(bb);
     expect((await send(bb, "sawyer", other.id, "hello")).status).toBe(403);
     // So is a thread that is started with its first message.
@@ -265,7 +251,7 @@ const rowsOf = (state: ThreadState) =>
 const stateOf = (bb: Bb, threadId: string) =>
   bb.api<ThreadState>("sawyer", "GET", `/api/v1/threads/${threadId}/state`);
 const atRest = (state: ThreadState) => !state.busy && state.status !== "working";
-/** What a thread has been counted as costing, once the workspace has heard of all of it. */
+/** What a thread has been counted as costing, once the server has heard of all of it. */
 const costOfThread = async (bb: Bb, threadId: string, atLeast = 0) => {
   const cost = (summary: Summary) =>
     summary.threads.find((row) => row.threadId === threadId)?.cost ?? 0;
@@ -279,10 +265,9 @@ describe("usage: what a round and a thread may cost", () => {
   });
   afterAll(() => bb.close());
 
-  it("lets an admin set the limits, and not a member", async () => {
-    const teamId = await team(bb, "Quay", "jon");
+  it("lets the owner set the limits, and not a member", async () => {
+    await bb.person("jon");
     const refused = await bb.request("jon", "PUT", "/api/v1/usage/limits", {
-      workspaceId: teamId,
       perRoundUsd: 1,
     });
     expect(refused.status).toBe(403);
@@ -292,23 +277,22 @@ describe("usage: what a round and a thread may cost", () => {
       perThreadUsd: null,
       perThreadSource: "none",
     };
-    expect((await summaryOf(bb, "jon", teamId)).limits).toEqual(none);
+    expect((await summaryOf(bb, "jon")).limits).toEqual(none);
 
-    await bb.api("sawyer", "PUT", "/api/v1/usage/limits", { workspaceId: teamId, perRoundUsd: 2 });
+    await bb.api("sawyer", "PUT", "/api/v1/usage/limits", { perRoundUsd: 2 });
     // Each is set by itself: the one that is left out stays as it was.
-    await bb.api("sawyer", "PUT", "/api/v1/usage/limits", { workspaceId: teamId, perThreadUsd: 9 });
-    expect((await summaryOf(bb, "jon", teamId)).limits).toEqual({
+    await bb.api("sawyer", "PUT", "/api/v1/usage/limits", { perThreadUsd: 9 });
+    expect((await summaryOf(bb, "jon")).limits).toEqual({
       perRoundUsd: 2,
       perRoundSource: "workspace",
       perThreadUsd: 9,
       perThreadSource: "workspace",
     });
     await bb.api("sawyer", "PUT", "/api/v1/usage/limits", {
-      workspaceId: teamId,
       perRoundUsd: null,
       perThreadUsd: null,
     });
-    expect((await summaryOf(bb, "jon", teamId)).limits).toEqual(none);
+    expect((await summaryOf(bb, "jon")).limits).toEqual(none);
   });
 
   it("stops a round at its limit, says so, and takes the next message as a new round", async () => {
@@ -374,7 +358,7 @@ describe("usage: what a round and a thread may cost", () => {
     const refused = await send(bb, "sawyer", thread.id, "more");
     expect(refused.status).toBe(403);
     expect(await refused.text()).toContain(
-      "This thread has reached its spend limit of $1. Start a new thread, or an admin can raise the limit under Settings.",
+      "This thread has reached its spend limit of $1. Start a new thread, or the owner can raise the limit under Settings.",
     );
     // Another thread has spent nothing yet, and is taken.
     const other = await newThread(bb);
@@ -430,7 +414,7 @@ describe("usage: a round stopped for its limit, and the check that keeps an agen
 });
 
 describe("usage: the deployment's default limits", () => {
-  it("hold for a workspace with none of its own", async () => {
+  it("hold for a server with none of its own", async () => {
     const bb = await deployment(
       { DOCODE_DEFAULT_ROUND_USD: "0.25", DOCODE_DEFAULT_THREAD_USD: "5" },
       [usagePlugin],
@@ -458,7 +442,7 @@ describe("usage: the deployment's default budget", () => {
   });
   afterAll(() => bb.close());
 
-  it("holds for a workspace with no budget of its own", async () => {
+  it("holds for a server with no budget of its own", async () => {
     expect((await summaryOf(bb, "sawyer")).budget).toMatchObject({
       monthlyUsd: 2,
       source: "default",
@@ -472,14 +456,14 @@ describe("usage: the deployment's default budget", () => {
     expect(refused.status).toBe(403);
     expect(await refused.text()).toContain(LIMIT(2));
 
-    // A budget of the workspace's own takes the default's place.
+    // A budget of the server's own takes the default's place.
     await bb.api("sawyer", "PUT", "/api/v1/usage/budget", { monthlyUsd: 1_000_000 });
     expect((await summaryOf(bb, "sawyer")).budget.source).toBe("workspace");
     await say(bb, "sawyer", thread.id, "more");
   });
 });
 
-describe("usage: the workspace's book", () => {
+describe("usage: the server's book", () => {
   const one = (threadId: string, reportId: string, cost: number) => ({
     threadId,
     userId: "sawyer",

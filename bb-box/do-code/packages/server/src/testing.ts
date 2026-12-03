@@ -19,9 +19,9 @@ import {
   type ThreadStateAt,
   type ThreadTopicEvent,
   type ThreadTopicItem,
-  type WorkspaceEvent,
+  type MemberEvent,
 } from "@do-code/protocol";
-import type { Member, TheWorkspace } from "./app/teams.ts";
+import type { Member } from "./app/access.ts";
 import { MAX_EVENT_BYTES } from "./thread/publish.ts";
 import {
   createNodeDeployment,
@@ -32,9 +32,6 @@ import type { Live } from "./platform.ts";
 
 /** Header a test names its member in, where a request is passed on as it came. */
 export const TEST_USER_HEADER = "x-test-user";
-
-/** The workspace a test deployment is, as bb box's platform would name it. */
-export const TEST_WORKSPACE: TheWorkspace = { id: "ws_test", name: "Test" };
 
 /** An event as the platform's topic holds it: where it is, and what it says. */
 export type Published<E> = { position: string; event: E };
@@ -74,10 +71,8 @@ export type Subscription = {
 };
 
 export type TestDeployment = NodeDeployment & {
-  /** The one workspace's id. */
-  readonly workspaceId: string;
   /**
-   * Make a member of the workspace, as the platform would sign them up: the first is its owner
+   * Make a member, as the platform would sign them up: the first is its owner
    * unless a role is given.
    */
   person(id: string, name?: string, role?: Member["role"]): Promise<Member>;
@@ -122,7 +117,7 @@ export type TestDeployment = NodeDeployment & {
    */
   faults: TopicFaults;
   /** What was published on a member's topic so far, oldest first. */
-  told(userId: string): readonly Published<WorkspaceEvent>[];
+  told(userId: string): readonly Published<MemberEvent>[];
   /** Subscribe to a thread's topic as a member's page does, asked of the backend first. */
   subscribe(userId: string, threadId: string): Promise<Subscription>;
   /** Remove a member, as the platform does and as the backend then hears. */
@@ -169,7 +164,7 @@ function topics() {
   const faults: TopicFaults = {};
   /** Open subscriptions, and how each ends. */
   const subscriptions = new Set<Held>();
-  const members = new Map<string, Published<WorkspaceEvent>[]>();
+  const members = new Map<string, Published<MemberEvent>[]>();
   const waiting = new Set<() => void>();
   let count = 0;
   const add = <E>(lists: Map<string, Published<E>[]>, key: string, event: E): string => {
@@ -240,7 +235,7 @@ export async function createTestDeployment(
     env?: Record<string, string | undefined>;
     dataDir?: string;
     /**
-     * Unload every idle thread and workspace before each request, so that nothing can lean on
+     * Unload every idle thread and store before each request, so that nothing can lean on
      * what an actor happened to keep in memory. Default: on when `DOCODE_TEST_EVICT` is `1`.
      */
     evictBetweenCalls?: boolean;
@@ -259,7 +254,6 @@ export async function createTestDeployment(
   Object.assign(published.faults, options.faults);
   const deployment = createNodeDeployment({
     dataDir,
-    workspace: TEST_WORKSPACE,
     live: published.live,
     // Everything the deployment keeps, machines that are folders on this computer included,
     // stays in its own temporary directory.
@@ -337,7 +331,6 @@ export async function createTestDeployment(
   open.add(tracked);
   return {
     ...deployment,
-    workspaceId: TEST_WORKSPACE.id,
     close: tracked.close,
     op,
     request,
@@ -376,7 +369,7 @@ export async function createTestDeployment(
       // The platform ends everything the member had open, then the backend hears of it.
       for (const held of published.subscriptions) {
         if (held.userId !== userId) continue;
-        held.ended = { name: "Forbidden", message: "You are no longer in this workspace." };
+        held.ended = { name: "Forbidden", message: "You are no longer a member here." };
         held.until = published.thread(held.threadId).length;
         published.subscriptions.delete(held);
       }

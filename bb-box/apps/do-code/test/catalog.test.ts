@@ -33,8 +33,9 @@ describe("Do Code's catalog", () => {
       expect(op.visibility, name).toBe("private");
       expect(op.errors, name).toEqual(expect.arrayContaining(["NotFound", "Denied", "Invalid"]));
     }
-    // What only an admin of a Do Code team could do is the owner's.
-    expect(onDisk.operations["workspaces.setSettings"].permission).toBe("admin");
+    // What everyone shares is changed by the owner alone.
+    expect(onDisk.operations["server.setSettings"].permission).toBe("admin");
+    expect(onDisk.operations["workspaces.list"]).toBeUndefined();
     expect(onDisk.permissions.admin.grantedTo).toBe("owner");
     expect(onDisk.operations["threads.send"]).toMatchObject({
       kind: "mutation",

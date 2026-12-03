@@ -42,9 +42,7 @@ export type ScheduleSummary = {
 };
 
 const Summary = Type.Unsafe<ScheduleSummary>(Type.Object({}, { additionalProperties: true }));
-/** Which workspace's schedules, for a call from outside a thread. Absent: the caller's own. */
-const workspaceId = Type.Optional(Type.String());
-const Id = Type.Object({ id: Type.String(), workspaceId });
+const Id = Type.Object({ id: Type.String() });
 const WakeOn = Type.Union([Type.Literal("output"), Type.Literal("change")]);
 
 /** What can be said about a schedule's check. An empty `check` takes it away. */
@@ -56,10 +54,10 @@ const CheckFields = {
 
 export const schedules = contract("schedules", {
   list: op({
-    scope: "workspace",
-    input: Type.Object({ workspaceId }),
+    scope: "store",
+    input: Type.Object({}),
     output: Type.Object({ schedules: Type.Array(Summary) }),
-    description: "The workspace's schedules, oldest first",
+    description: "The schedules, oldest first",
     doors: {
       http: { method: "GET", path: "/schedules" },
       cli: { path: "schedule list", summary: "List schedules" },
@@ -67,7 +65,7 @@ export const schedules = contract("schedules", {
   }),
   /** Made by the agent's `schedule` tool, which says which thread is asking. */
   create: op({
-    scope: "workspace",
+    scope: "store",
     kind: "write",
     internal: true,
     input: Type.Object({
@@ -82,11 +80,10 @@ export const schedules = contract("schedules", {
     description: "Schedule a task for a thread",
   }),
   update: op({
-    scope: "workspace",
+    scope: "store",
     kind: "write",
     input: Type.Object({
       id: Type.String(),
-      workspaceId,
       title: Type.Optional(Type.String()),
       prompt: Type.Optional(Type.String()),
       schedule: Type.Optional(Type.String()),
@@ -99,7 +96,7 @@ export const schedules = contract("schedules", {
     doors: { http: { method: "PATCH", path: "/schedules/:id" } },
   }),
   remove: op({
-    scope: "workspace",
+    scope: "store",
     kind: "write",
     input: Id,
     output: Type.Object({ ok: Type.Boolean() }),
@@ -107,7 +104,7 @@ export const schedules = contract("schedules", {
     doors: { http: { method: "DELETE", path: "/schedules/:id" } },
   }),
   run: op({
-    scope: "workspace",
+    scope: "store",
     kind: "write",
     input: Id,
     output: Summary,
@@ -115,7 +112,7 @@ export const schedules = contract("schedules", {
     doors: { http: { method: "POST", path: "/schedules/:id/run" } },
   }),
   tryCheck: op({
-    scope: "workspace",
+    scope: "store",
     kind: "write",
     input: Id,
     output: Type.Object({ text: Type.String() }),

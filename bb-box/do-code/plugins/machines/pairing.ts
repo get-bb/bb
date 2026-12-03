@@ -1,7 +1,6 @@
 import { computerSandbox, linkStatus } from "@do-code/computers";
 import { fail, OpError } from "@do-code/plugin";
 import type { TrustedServerApi } from "@do-code/plugin/trusted";
-import { roleIn } from "@do-code/server";
 import type { Sandbox } from "@do-code/sandbox";
 import type { EnrolledConnector, MachineReport, Ruled } from "./connector.ts";
 import { rules } from "./connector.ts";
@@ -33,7 +32,7 @@ type PairRow = {
 type OwnedRow = {
   id: string;
   owner_id: string;
-  workspace_id: string;
+  shared: number;
   kind: string;
   name: string;
 };
@@ -289,26 +288,12 @@ export function implementPairing(
   };
 
   /**
-   * A name nothing else answers to where this computer can be named: among the machines of its
-   * workspace, and among its owner's other computers, which follow the owner everywhere.
+   * A name no other machine answers to.
    */
-  const freeName = async (
-    workspaceId: string,
-    ownerId: string,
-    wanted: string,
-    except = "",
-  ): Promise<string> => {
+  const freeName = async (wanted: string, except = ""): Promise<string> => {
     const taken = new Set(
       (
-        await db.all<{ name: string }>(
-          // A person's machines follow them everywhere; a name clashing with another of
-          // the owner's machines elsewhere is avoided too, which costs nothing.
-          `SELECT name FROM docode_computers
-            WHERE id != ? AND (workspace_id = ? OR owner_id = ?)`,
-          except,
-          workspaceId,
-          ownerId,
-        )
+        await db.all<{ name: string }>("SELECT name FROM docode_computers WHERE id != ?", except)
       ).map((row) => row.name.toLowerCase()),
     );
     let name = wanted;
@@ -330,14 +315,8 @@ export function implementPairing(
   });
 
   bb.implement(machines.pair, async (input, { caller }) => {
-    const workspaceId = caller.workspace;
     const owner = caller.user;
-    if (workspaceId === null || owner === null) {
-      throw new OpError(
-        "forbidden",
-        "A computer is paired by a person, into one of their workspaces",
-      );
-    }
+    if (owner === null) throw new OpError("forbidden", "A computer is paired by a person");
     const row = await pendingOf(input.code);
     const owned = await personsOwn(
       await db.all<{ id: string }>("SELECT id FROM docode_computers WHERE owner_id = ?", owner),
@@ -346,18 +325,17 @@ export function implementPairing(
       fail("conflict", `You already have ${MAX_COMPUTERS_PER_USER} computers. Remove one first.`);
     }
     const id = crypto.randomUUID();
-    const name = await freeName(workspaceId, owner, slug(input.name ?? row.name));
+    const name = await freeName(slug(input.name ?? row.name));
     // Both or neither: a request marked confirmed must have its computer, and the other way
     // round. The token is not made here. The program collects it with the secret only it has.
     await db.batch([
       {
-        sql: `INSERT INTO docode_computers (id, owner_id, workspace_id, kind, name, platform, hostname,
-                home, read_only, shared, created_at)
-              VALUES (?, ?, ?, '${PAIRED}', ?, ?, ?, ?, ?, ?, ?)`,
+        sql: `INSERT INTO docode_computers (id, owner_id, kind, name, platform, hostname, home,
+                read_only, shared, created_at)
+              VALUES (?, ?, '${PAIRED}', ?, ?, ?, ?, ?, ?, ?)`,
         params: [
           id,
           owner,
-          workspaceId,
           name,
           row.platform,
           row.hostname,
@@ -387,16 +365,11 @@ export function implementPairing(
 
   bb.implement(machines.update, async (input, { caller }) => {
     const row = await db.get<OwnedRow>(
-      "SELECT id, owner_id, workspace_id, kind, name FROM docode_computers WHERE id = ?",
+      "SELECT id, owner_id, shared, kind, name FROM docode_computers WHERE id = ?",
       input.machineId,
     );
     // Somebody else's unshared computer is not theirs to know of.
-    if (
-      row === undefined ||
-      caller.user === null ||
-      (row.owner_id !== caller.user &&
-        (await roleIn(db as never, caller.user, row.workspace_id)) === undefined)
-    ) {
+    if (row === undefined || caller.user === null || !knownTo(row, caller.user)) {
       fail("not_found", "There is no such machine");
     }
     const machine = await ruled(row!.id);
@@ -408,7 +381,7 @@ export function implementPairing(
     }
     if (input.name !== undefined) {
       const wanted = slug(input.name);
-      const name = await freeName(row!.workspace_id, row!.owner_id, wanted, row!.id);
+      const name = await freeName(wanted, row!.id);
       if (name !== wanted) fail("conflict", `There is already a machine called "${wanted}"`);
       await db.run("UPDATE docode_computers SET name = ? WHERE id = ?", name, row!.id);
     }
@@ -419,45 +392,17 @@ export function implementPairing(
         row!.id,
       );
     }
-    if (input.workspaceId !== undefined && input.workspaceId !== row!.workspace_id) {
-      // Only to a workspace its owner is in, and never one they could not have paired it in.
-      if ((await roleIn(db as never, caller.user!, input.workspaceId)) === undefined) {
-        fail("not_found", "There is no such workspace");
-      }
-      const kept = await db.get<{ name: string }>(
-        "SELECT name FROM docode_computers WHERE id = ?",
-        row!.id,
-      );
-      const name = await freeName(input.workspaceId, row!.owner_id, kept!.name, row!.id);
-      if (name !== kept!.name) {
-        fail(
-          "conflict",
-          `There is already a machine called "${kept!.name}" in that workspace: rename one first.`,
-        );
-      }
-      // The people of the new workspace were never asked: it is its owner's alone again.
-      await db.run(
-        "UPDATE docode_computers SET workspace_id = ?, shared = 0 WHERE id = ?",
-        input.workspaceId,
-        row!.id,
-      );
-    }
     bb.changed(machines.list);
     return (await describe(row!.id))!;
   });
 
   bb.implement(machines.updateDaemon, async ({ machineId }, { caller }) => {
     const row = await db.get<OwnedRow>(
-      "SELECT id, owner_id, workspace_id, kind, name FROM docode_computers WHERE id = ?",
+      "SELECT id, owner_id, shared, kind, name FROM docode_computers WHERE id = ?",
       machineId,
     );
     // As with renaming: somebody else's unshared computer is not theirs to know of.
-    if (
-      row === undefined ||
-      caller.user === null ||
-      (row.owner_id !== caller.user &&
-        (await roleIn(db as never, caller.user, row.workspace_id)) === undefined)
-    ) {
+    if (row === undefined || caller.user === null || !knownTo(row, caller.user)) {
       fail("not_found", "There is no such machine");
     }
     const machine = await ruled(row!.id);
@@ -470,6 +415,9 @@ export function implementPairing(
     return { told: await tellToUpdate(links, row!.id) };
   });
 }
+
+/** Whether a person may know of a computer: their own, or one its person shares. */
+const knownTo = (row: OwnedRow, userId: string) => row.owner_id === userId || row.shared === 1;
 
 /**
  * Tell a computer's daemon to look for a newer one now. Resolves with whether it was told: one

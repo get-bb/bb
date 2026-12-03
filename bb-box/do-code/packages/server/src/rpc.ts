@@ -79,11 +79,10 @@ export function tell(
 }
 
 /** The caller of a plugin's own work, with nobody behind it. */
-export const pluginCaller = (workspace: string | null, thread: string | null): Caller => ({
+export const pluginCaller = (thread: string | null): Caller => ({
   user: null,
   role: "member",
   door: "system",
-  workspace,
   thread,
   person: false,
   via: [],
@@ -105,7 +104,7 @@ export async function tellJobsEnded(
   const response = await threads.get(threadId).fetch(
     new Request(`http://actor/ops/${encodeURIComponent(JOBS_ENDED_OP)}`, {
       method: "POST",
-      headers: { ...JSON_HEADERS, [CALLER_HEADER]: encodeCaller(pluginCaller(null, threadId)) },
+      headers: { ...JSON_HEADERS, [CALLER_HEADER]: encodeCaller(pluginCaller(threadId)) },
       body: JSON.stringify({ input: { threadId, jobs } }),
     }),
   );

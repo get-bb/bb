@@ -10,9 +10,6 @@ type Fake = Awaited<ReturnType<typeof fakeMcp>>;
 const ENV = { DOCODE_ALLOW_PRIVATE_HOSTS: "1", DOCODE_BASE_URL: "http://docode.test" };
 const TOKEN = "s3cret-token";
 
-const inWorkspace = (workspaceId?: string) =>
-  workspaceId === undefined ? "" : `?workspaceId=${encodeURIComponent(workspaceId)}`;
-
 describe("connectors", () => {
   let bb: Bb;
   const fakes: Fake[] = [];
@@ -32,27 +29,18 @@ describe("connectors", () => {
     await Promise.all(fakes.map((made) => made.close()));
   });
 
-  /** A team of Sawyer's that Maya has joined: the workspace of a server of its own. */
-  async function team(_name: string): Promise<string> {
-    // A new workspace is a server of its own, with Maya in it. Jon is not.
+  /** A server of its own, with Sawyer and Maya on it. Jon is not. */
+  async function fresh(): Promise<void> {
     await bb.close();
     bb = await deployment(ENV, [connectorsPlugin]);
     await bb.person("maya");
-    return bb.workspaceId;
   }
 
   const add = (user: string, body: Record<string, unknown>) =>
     bb.api<ConnectorOutcome>(user, "POST", "/api/v1/connectors", body);
-  const list = async (user: string, workspaceId?: string) =>
-    (
-      await bb.api<{ connectors: Connector[] }>(
-        user,
-        "GET",
-        `/api/v1/connectors${inWorkspace(workspaceId)}`,
-      )
-    ).connectors;
-  const remove = (user: string, id: string, workspaceId?: string) =>
-    bb.api(user, "DELETE", `/api/v1/connectors/${id}${inWorkspace(workspaceId)}`);
+  const list = async (user: string) =>
+    (await bb.api<{ connectors: Connector[] }>(user, "GET", "/api/v1/connectors")).connectors;
+  const remove = (user: string, id: string) => bb.api(user, "DELETE", `/api/v1/connectors/${id}`);
 
   it("adds a connector with a token, whose tools a thread's agent then calls", async () => {
     const mcp = await fake({ token: TOKEN });
@@ -78,7 +66,7 @@ describe("connectors", () => {
       args: { a: 2, b: 40 },
       authorization: `Bearer ${TOKEN}`,
     });
-    // The token is the workspace's: the agent is given the answer and never the token.
+    // The token is the server's: the agent is given the answer and never the token.
     expect(JSON.stringify(sum.state)).not.toContain(TOKEN);
 
     // A tool that fails says so, in the name the agent was given for it.
@@ -86,7 +74,7 @@ describe("connectors", () => {
     expect(failed.call.status).toBe("error");
     expect(failed.call.output).toContain("It broke.");
 
-    // Another thread of the same workspace has the tool too.
+    // Another thread has the tool too.
     const other = await newThread(bb);
     const again = await callTool(bb, other.id, "sums__add", { a: 1, b: 2 });
     expect(again.call.status).toBe("done");
@@ -101,13 +89,13 @@ describe("connectors", () => {
     const refused = await callTool(bb, thread.id, "sums__add", { a: 1, b: 1 });
     expect(refused.call.status).toBe("error");
     expect(mcp.calls.length).toBe(calls);
-    const fresh = await newThread(bb);
-    expect((await callTool(bb, fresh.id, "sums__add", { a: 1, b: 1 })).call.status).toBe("error");
+    const later = await newThread(bb);
+    expect((await callTool(bb, later.id, "sums__add", { a: 1, b: 1 })).call.status).toBe("error");
     expect(mcp.calls.length).toBe(calls);
 
     // Turned on again, they are back.
     await bb.api("sawyer", "PATCH", `/api/v1/connectors/${connector.id}`, { enabled: true });
-    const back = await callTool(bb, fresh.id, "sums__add", { a: 5, b: 5 });
+    const back = await callTool(bb, later.id, "sums__add", { a: 5, b: 5 });
     expect(back.call.status).toBe("done");
     expect(back.call.output).toContain("10");
 
@@ -115,7 +103,7 @@ describe("connectors", () => {
     // without the token has nothing to connect with.
     await remove("sawyer", connector.id);
     expect(await list("sawyer")).toEqual([]);
-    const gone = await callTool(bb, fresh.id, "sums__add", { a: 1, b: 1 });
+    const gone = await callTool(bb, later.id, "sums__add", { a: 1, b: 1 });
     expect(gone.call.status).toBe("error");
     expect(mcp.calls.length).toBe(calls + 1);
     const bare = await add("sawyer", { name: "Sums", url: mcp.url });
@@ -147,7 +135,6 @@ describe("connectors", () => {
     expect(drawn.call.output).toContain("A chart of 3 values");
     const detail = (drawn.call.details as { app: ConnectorAppDetail }).app;
     expect(detail).toEqual({
-      workspaceId: thread.workspaceId,
       connectorId: connector.id,
       uri: APP_URI,
       tool: "chart",
@@ -162,17 +149,17 @@ describe("connectors", () => {
     const sum = await callTool(bb, thread.id, "charts__add", { a: 1, b: 2 });
     expect(sum.call.details).toBeUndefined();
 
-    // The page is read from the connector, with the workspace's credentials.
+    // The page is read from the connector, with the server's credentials.
     const read = await page("sawyer", APP_URI);
     expect(read.status).toBe(200);
     expect(await read.json()).toEqual({ html: APP_HTML });
     // Only a ui:// resource, only one that is there, only one of a size to show, and only for
-    // someone of the workspace.
+    // a member.
     expect((await page("sawyer", "file:///etc/passwd")).status).toBe(400);
     expect((await page("sawyer", "https://example.com/")).status).toBe(400);
     expect((await page("sawyer", "ui://fake/missing.html")).status).toBe(400);
     expect((await page("sawyer", BIG_APP_URI)).status).toBe(400);
-    expect((await page("maya", APP_URI)).status).toBe(400);
+    expect((await page("priya", APP_URI)).status).toBe(401);
 
     // The app calls the connector's tools, as the person looking at it.
     const calls = mcp.calls.length;
@@ -186,7 +173,7 @@ describe("connectors", () => {
     // Not a tool the connector does not offer, nor one that is not for apps.
     expect((await call("sawyer", "nonesuch")).status).toBe(400);
     expect((await call("sawyer", "model_only")).status).toBe(400);
-    expect((await call("maya", "add", { a: 1, b: 1 })).status).toBe(400);
+    expect((await call("priya", "add", { a: 1, b: 1 })).status).toBe(401);
     expect(mcp.calls.length).toBe(calls + 1);
 
     // A tool the agent must ask before using is not the app's to use: it has nobody to ask.
@@ -230,41 +217,28 @@ describe("connectors", () => {
 
   it("signs in to a service with OAuth, through the app's callback", async () => {
     const mcp = await fake({ oauth: true });
-    const teamId = await team("Harbor");
-    const started = await add("sawyer", { workspaceId: teamId, name: "Calendar", url: mcp.url });
+    await fresh();
+    const started = await add("sawyer", { name: "Calendar", url: mcp.url });
     expect(started.connector.status).toBe("needs_auth");
     const authorization = new URL(started.authorizationUrl!);
-    // The address the service sends people back to names the team, so that the app knows
-    // where the return belongs and can check the person is a member.
+    // The address the service sends people back to is the app's one callback.
     const redirect = new URL(authorization.searchParams.get("redirect_uri")!);
-    expect(redirect.toString()).toBe(
-      `http://docode.test/api/v1/connectors/callback?workspaceId=${teamId}`,
-    );
+    expect(redirect.toString()).toBe("http://docode.test/api/v1/connectors/callback");
     const state = authorization.searchParams.get("state")!;
     const callback = (user: string, code: string, with_ = state) =>
       bb.request(
         user,
         "GET",
-        `${redirect.pathname}${redirect.search}&code=${code}&state=${encodeURIComponent(with_)}`,
+        `${redirect.pathname}?code=${code}&state=${encodeURIComponent(with_)}`,
       );
 
     // A state nobody is waiting for, and somebody other than who set out, are both turned away.
     expect((await callback("sawyer", mcp.code, `${state}x`)).status).toBe(400);
     expect((await callback("sawyer", mcp.code, "nowhere")).status).toBe(400);
-    // The same state brought back to another workspace finds nothing waiting there.
-    expect(
-      (
-        await bb.request(
-          "sawyer",
-          "GET",
-          `/api/v1/connectors/callback?code=${mcp.code}&state=${encodeURIComponent(state)}`,
-        )
-      ).status,
-    ).toBe(400);
     expect((await callback("jon", mcp.code)).ok).toBe(false);
-    // Not even another member of the team: the return from the service is tied to one person.
+    // Not even another member: the return from the service is tied to one person.
     expect((await callback("maya", mcp.code)).status).toBe(403);
-    expect((await list("sawyer", teamId))[0]!.status).toBe("needs_auth");
+    expect((await list("sawyer"))[0]!.status).toBe("needs_auth");
 
     const finished = await callback("sawyer", mcp.code);
     expect(finished.status).toBe(200);
@@ -274,8 +248,8 @@ describe("connectors", () => {
     // The state was for one sign-in.
     expect((await callback("sawyer", mcp.code)).status).toBe(400);
 
-    // Whoever signed in is who it acts as, for everyone who uses the workspace.
-    const thread = await newThread(bb, "maya", { workspaceId: teamId });
+    // Whoever signed in is who it acts as, for every member.
+    const thread = await newThread(bb, "maya");
     const who = await callTool(bb, thread.id, "calendar__whoami", {}, "maya");
     expect(who.call.status).toBe("done");
     expect(mcp.calls.at(-1)?.authorization).toBe("Bearer access-token-1");
@@ -286,13 +260,13 @@ describe("connectors", () => {
       "sawyer",
       "POST",
       `/api/v1/connectors/${connector.id}/connect`,
-      { workspaceId: teamId },
+      {},
     );
     expect(again.connector.status).toBe("connected");
     expect(again.authorizationUrl).toBeUndefined();
-    await remove("sawyer", connector.id, teamId);
+    await remove("sawyer", connector.id);
 
-    // In a person's own workspace the address is the plain one, and the return finds it.
+    // Any member adds one, and their return finds it.
     const own = await add("maya", { name: "Diary", url: mcp.url });
     const mine = new URL(own.authorizationUrl!);
     expect(mine.searchParams.get("redirect_uri")).toBe(
@@ -307,33 +281,29 @@ describe("connectors", () => {
     await remove("maya", done.connector.id);
   });
 
-  it("lets a second member of a team use the connector the first one added", async () => {
+  it("lets a second member use the connector the first one added", async () => {
     const mcp = await fake({ token: TOKEN });
-    const teamId = await team("Tidewater");
+    await fresh();
     const { connector } = await add("sawyer", {
-      workspaceId: teamId,
       name: "Team sums",
       url: mcp.url,
       token: TOKEN,
     });
     expect(connector.status).toBe("connected");
-    // It is the workspace's, not Sawyer's own, and not for someone outside the workspace.
-    expect(await list("sawyer")).toEqual([]);
-    expect((await list("maya", teamId)).map((other) => other.name)).toEqual(["Team sums"]);
-    expect(
-      (await bb.request("jon", "GET", `/api/v1/connectors${inWorkspace(teamId)}`)).status,
-    ).toBe(401);
+    // It is the server's, not Sawyer's own, and not for someone who is not a member.
+    expect((await list("maya")).map((other) => other.name)).toEqual(["Team sums"]);
+    expect((await bb.request("jon", "GET", "/api/v1/connectors")).status).toBe(401);
 
-    const mayas = await newThread(bb, "maya", { workspaceId: teamId });
+    const mayas = await newThread(bb, "maya");
     const sum = await callTool(bb, mayas.id, "team_sums__add", { a: 20, b: 3 }, "maya");
     expect(sum.call.status).toBe("done");
     expect(sum.call.output).toContain("23");
-    // One set of credentials for the workspace: she acts as whoever gave the token.
+    // One set of credentials for everyone: she acts as whoever gave the token.
     expect(mcp.calls.at(-1)?.authorization).toBe(`Bearer ${TOKEN}`);
 
     // Any member may remove it, as any member may add one.
-    await remove("maya", connector.id, teamId);
-    expect(await list("sawyer", teamId)).toEqual([]);
+    await remove("maya", connector.id);
+    expect(await list("sawyer")).toEqual([]);
   });
 
   const stateOf = (threadId: string, user = "sawyer") =>
@@ -355,8 +325,8 @@ describe("connectors", () => {
 
   it("lets the agent add a connector, puts a Sign in button in front of the person, and tells the agent once they signed in", async () => {
     const mcp = await fake({ oauth: true });
-    const teamId = await team("Lighthouse");
-    const thread = await newThread(bb, "sawyer", { workspaceId: teamId });
+    await fresh();
+    const thread = await newThread(bb, "sawyer", { private: false });
     const added = await callTool(bb, thread.id, "connectors", {
       action: "add",
       name: "Calendar",
@@ -375,7 +345,7 @@ describe("connectors", () => {
       actions: [{ id: "decline", label: "Not now" }],
     });
     expect(String(added.call.output)).not.toContain(request!.link!.url);
-    expect((await list("sawyer", teamId))[0]!.status).toBe("needs_auth");
+    expect((await list("sawyer"))[0]!.status).toBe("needs_auth");
 
     // Asked again, the button opens a fresh sign-in, and there is still one.
     const again = await callTool(bb, thread.id, "connectors", {
@@ -393,7 +363,7 @@ describe("connectors", () => {
       bb.request(
         user,
         "GET",
-        `${redirect.pathname}${redirect.search}&code=${mcp.code}&state=${encodeURIComponent(link.searchParams.get("state")!)}`,
+        `${redirect.pathname}?code=${mcp.code}&state=${encodeURIComponent(link.searchParams.get("state")!)}`,
       );
     expect((await callback("maya")).status).toBe(403);
     expect((await callback("sawyer")).status).toBe(200);
@@ -422,7 +392,7 @@ describe("connectors", () => {
       name: "Calendar",
     });
     expect(gone.call.status).toBe("done");
-    expect(await list("sawyer", teamId)).toEqual([]);
+    expect(await list("sawyer")).toEqual([]);
   });
 
   it("tells the agent when the person chose not to sign in", async () => {

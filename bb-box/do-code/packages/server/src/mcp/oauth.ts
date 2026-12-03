@@ -43,8 +43,6 @@ export type OAuthDeps = {
   /** The address the app is reached at, which is the issuer and the resource's origin. */
   origin(request: Request): string;
   user(request: Request): Promise<SessionUser | undefined>;
-  /** The workspaces a person may let an agent into: their own first, then their teams. */
-  workspaces(user: SessionUser): Promise<{ id: string; name: string }[]>;
   /** One of the mcp plugin's operations, as the gateway. */
   call(name: string, input: Record<string, unknown>): Promise<unknown>;
   /** Whether the deployment has the mcp plugin. */
@@ -450,14 +448,12 @@ export function createOAuth(deps: OAuthDeps) {
       );
       return pageJson({ redirectTo: signInPath(approvalPath(`?${search}`)) });
     }
-    const workspaces = await deps.workspaces(user);
     return pageJson({
       clientName: resolved.client.name,
       redirectHost: new URL(resolved.redirectUri).host,
       environmentHost: new URL(resolved.issuer).host,
       csrfToken: await csrfToken(user.id, resolved),
       oneClickAccess: [...ACCESS_LEVELS],
-      workspaces,
     });
   };
 
@@ -465,7 +461,7 @@ export function createOAuth(deps: OAuthDeps) {
     if (!fromApp(request)) return approvalError("That request came from somewhere else.");
     const payload = (await request.json().catch(() => ({}))) as {
       authorization?: unknown;
-      decision?: { _tag?: unknown; access?: unknown; csrfToken?: unknown; workspaceId?: unknown };
+      decision?: { _tag?: unknown; access?: unknown; csrfToken?: unknown };
     };
     const resolved = await forwarded(request, payload.authorization);
     if (resolved instanceof Response) return resolved;
@@ -493,15 +489,8 @@ export function createOAuth(deps: OAuthDeps) {
     if (typeof access !== "string" || !(ACCESS_LEVELS as readonly string[]).includes(access)) {
       return approvalError("Choose what the agent may do.");
     }
-    const workspaces = await deps.workspaces(user);
-    const workspaceId =
-      typeof chosen.workspaceId === "string" ? chosen.workspaceId : workspaces[0]?.id;
-    if (workspaceId === undefined || !workspaces.some((one) => one.id === workspaceId)) {
-      return approvalError("You are not in that workspace.");
-    }
     const { code } = (await deps.call("mcp.approve", {
       userId: user.id,
-      workspaceId,
       clientId: resolved.client.clientId,
       clientName: resolved.client.name,
       redirectUri: resolved.redirectUri,

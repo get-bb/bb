@@ -1,34 +1,27 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  isPersonalWorkspace,
-  personalWorkspaceId,
-  type ThreadPart,
-  type WorkspaceRole,
-} from "@do-code/protocol";
+import type { ThreadPart } from "@do-code/protocol";
 import type { AppDatabase } from "@do-code/runtime";
 import { openNodeAppDatabase } from "@do-code/runtime/node";
 import { describe, expect, it } from "vitest";
 import { migrateAppDatabase } from "../src/app/schema.ts";
-import { MAX_PARENTS, readersOfThread, type ThreadAccess, threadAccess } from "../src/app/teams.ts";
+import {
+  MAX_PARENTS,
+  readersOfThread,
+  type Role,
+  type ThreadAccess,
+  threadAccess,
+} from "../src/app/access.ts";
 
 // What \`threadAccess\` and \`readersOfThread\` were when they read the chain a query a thread:
 // the one-query versions must decide everything as they did.
 
-async function legacy_roleIn(
-  db: AppDatabase,
-  userId: string,
-  workspaceId: string,
-): Promise<WorkspaceRole | undefined> {
-  if (isPersonalWorkspace(workspaceId)) {
-    return workspaceId === personalWorkspaceId(userId) ? "owner" : undefined;
+async function legacy_roleOf(db: AppDatabase, userId: string): Promise<Role | undefined> {
+  if (await db.get("SELECT 1 AS removed FROM docode_removed_people WHERE id = ?", userId)) {
+    return undefined;
   }
-  const row = await db.get<{ role: WorkspaceRole }>(
-    "SELECT role FROM docode_members WHERE workspace_id = ? AND user_id = ?",
-    workspaceId,
-    userId,
-  );
+  const row = await db.get<{ role: Role }>("SELECT role FROM docode_people WHERE id = ?", userId);
   return row?.role;
 }
 
@@ -39,7 +32,6 @@ async function legacy_threadAccess(
 ): Promise<ThreadAccess | undefined> {
   type Row = {
     id: string;
-    workspace_id: string;
     created_by: string | null;
     owner_id: string | null;
     private: number;
@@ -48,7 +40,7 @@ async function legacy_threadAccess(
   };
   const read = (id: string) =>
     db.get<Row>(
-      `SELECT t.id, t.workspace_id, t.created_by, t.owner_id, t.private, t.parent_id, u.role AS part
+      `SELECT t.id, t.created_by, t.owner_id, t.private, t.parent_id, u.role AS part
          FROM docode_threads t
          LEFT JOIN docode_thread_users u ON u.thread_id = t.id AND u.user_id = ?
         WHERE t.id = ?`,
@@ -57,10 +49,9 @@ async function legacy_threadAccess(
     );
   const row = await read(threadId);
   if (row === undefined) return undefined;
-  const role = await legacy_roleIn(db, userId, row.workspace_id);
+  const role = await legacy_roleOf(db, userId);
   if (role === undefined) return undefined;
-  let part: ThreadPart | null =
-    row.owner_id === userId || isPersonalWorkspace(row.workspace_id) ? "owner" : row.part;
+  let part: ThreadPart | null = row.owner_id === userId ? "owner" : row.part;
   // A thread another thread started keeps no people of its own, and is no more open than the
   // thread that started it: under a private thread it is private, whatever its own row says.
   let hidden = row.private === 1;
@@ -80,13 +71,12 @@ async function legacy_threadAccess(
     parentId = parent.parent_id;
   }
   if (parentId !== null) hidden = true;
-  // A shared thread is the workspace's: everyone in it writes there.
+  // A shared thread is everyone's: every member writes there.
   const invited = writer(part);
   if (hidden && !invited) return undefined;
   const writes = invited || !hidden;
   return {
     id: row.id,
-    workspaceId: row.workspace_id,
     createdBy: row.created_by,
     ownerId: row.owner_id,
     private: hidden,
@@ -99,18 +89,14 @@ async function legacy_threadAccess(
 async function legacy_readersOfThread(
   db: AppDatabase,
   threadId: string,
-): Promise<{ workspaceId: string; only: string[] | null } | undefined> {
+): Promise<{ only: string[] | null } | undefined> {
   type Row = {
-    workspace_id: string;
     owner_id: string | null;
     private: number;
     parent_id: string | null;
   };
   const read = (id: string) =>
-    db.get<Row>(
-      "SELECT workspace_id, owner_id, private, parent_id FROM docode_threads WHERE id = ?",
-      id,
-    );
+    db.get<Row>("SELECT owner_id, private, parent_id FROM docode_threads WHERE id = ?", id);
   const row = await read(threadId);
   if (row === undefined) return undefined;
   const chain: { id: string; ownerId: string | null }[] = [{ id: threadId, ownerId: row.owner_id }];
@@ -127,15 +113,12 @@ async function legacy_readersOfThread(
     parentId = parent.parent_id;
   }
   if (parentId !== null) hidden = true;
-  // A personal workspace has one person, who owns every thread in it.
-  if (!hidden || isPersonalWorkspace(row.workspace_id)) {
-    return { workspaceId: row.workspace_id, only: null };
-  }
+  if (!hidden) return { only: null };
   const only = new Set<string>();
   for (const one of chain) {
     for (const userId of await legacy_writersOfThread(db, one.id, one.ownerId)) only.add(userId);
   }
-  return { workspaceId: row.workspace_id, only: [...only] };
+  return { only: [...only] };
 }
 
 async function legacy_writersOfThread(
@@ -177,23 +160,22 @@ describe("the chain of a thread, in one query", () => {
     for (let world = 0; world < 40; world++) {
       await db.run("DELETE FROM docode_threads");
       await db.run("DELETE FROM docode_thread_users");
-      await db.run("DELETE FROM docode_members");
-      const workspaces = [
-        "team_a",
-        "team_b",
-        personalWorkspaceId("sawyer"),
-        personalWorkspaceId("maya"),
-      ];
-      for (const workspace of workspaces.slice(0, 2)) {
-        for (const userId of PEOPLE) {
-          if (next() < 0.6) {
-            await db.run(
-              "INSERT INTO docode_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, 0)",
-              workspace,
-              userId,
-              pick(["member", "admin", "owner"] satisfies WorkspaceRole[]),
-            );
-          }
+      await db.run("DELETE FROM docode_people");
+      await db.run("DELETE FROM docode_removed_people");
+      // Some are members, some were never said to be, and some were removed.
+      for (const userId of PEOPLE) {
+        const roll = next();
+        if (roll < 0.7) {
+          await db.run(
+            "INSERT INTO docode_people (id, name, email, role, seen_at) VALUES (?, ?, ?, ?, 0)",
+            userId,
+            userId,
+            `${userId}@example.com`,
+            pick(["member", "owner"] satisfies Role[]),
+          );
+        }
+        if (roll > 0.55 && roll < 0.8) {
+          await db.run("INSERT INTO docode_removed_people (id, removed_at) VALUES (?, 0)", userId);
         }
       }
       const count = 3 + Math.floor(next() * 14);
@@ -203,11 +185,10 @@ describe("the chain of a thread, in one query", () => {
         const roll = next();
         const parent = roll < 0.25 ? null : roll < 0.3 ? "missing" : roll < 0.35 ? id : pick(ids);
         await db.run(
-          `INSERT INTO docode_threads (id, workspace_id, kind, title, status, private, created_by, parent_id,
+          `INSERT INTO docode_threads (id, kind, title, status, private, created_by, parent_id,
              model, thinking, created_at, updated_at, owner_id)
-           VALUES (?, ?, 'thread', 'x', 'idle', ?, ?, ?, 'echo', 'off', 0, 0, ?)`,
+           VALUES (?, 'thread', 'x', 'idle', ?, ?, ?, 'echo', 'off', 0, 0, ?)`,
           id,
-          pick(workspaces),
           next() < 0.3 ? 1 : 0,
           next() < 0.2 ? null : pick(PEOPLE),
           parent,
@@ -228,9 +209,9 @@ describe("the chain of a thread, in one query", () => {
       // A straight chain deeper than is followed, too.
       for (let i = 0; i <= MAX_PARENTS + 2; i++) {
         await db.run(
-          `INSERT INTO docode_threads (id, workspace_id, kind, title, status, private, created_by, parent_id,
+          `INSERT INTO docode_threads (id, kind, title, status, private, created_by, parent_id,
              model, thinking, created_at, updated_at, owner_id)
-           VALUES (?, 'team_a', 'thread', 'x', 'idle', ?, 'sawyer', ?, 'echo', 'off', 0, 0, ?)`,
+           VALUES (?, 'thread', 'x', 'idle', ?, 'sawyer', ?, 'echo', 'off', 0, 0, ?)`,
           `deep${i}`,
           i === MAX_PARENTS + 1 && next() < 0.5 ? 1 : 0,
           i === MAX_PARENTS + 2 ? null : `deep${i + 1}`,

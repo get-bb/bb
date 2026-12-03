@@ -14,7 +14,7 @@ export const CALLER_HEADER = "x-docode-caller";
 export const encodeCaller = (caller: WireCaller): string =>
   encodeURIComponent(JSON.stringify(caller));
 
-const ROLES = ["owner", "admin", "member", "system"];
+const ROLES = ["owner", "member", "system"];
 const DOORS = ["app", "cli", "agent", "http", "webhook", "system"];
 
 /** The caller of a request, or undefined when the gateway named none or it cannot be read. */
@@ -35,14 +35,12 @@ export function readCaller(request: Request): WireCaller | undefined {
       ...(typeof token === "object" &&
       token !== null &&
       typeof token.id === "string" &&
-      typeof token.workspaceId === "string" &&
       (token.scope === "read" || token.scope === "write")
-        ? { token: { id: token.id, scope: token.scope, workspaceId: token.workspaceId } }
+        ? { token: { id: token.id, scope: token.scope } }
         : {}),
       user: text(parsed.user),
       role: parsed.role!,
       door: parsed.door!,
-      workspace: text(parsed.workspace),
       thread: text(parsed.thread),
       person: parsed.person === true,
       via: Array.isArray(parsed.via)

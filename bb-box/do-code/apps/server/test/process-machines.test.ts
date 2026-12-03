@@ -134,7 +134,7 @@ describe("a sandbox whose daemon dials in", () => {
     const listed = await callTool(bb, first, "machines", { action: "list" });
     expect(listed.call.output).toContain(`- ${sandbox} (Sandbox on this server)`);
     expect(listed.call.output).toContain("Up. This thread's own.");
-    // It is the thread's and not the workspace's: nobody finds it among the workspace's machines.
+    // It is the thread's and not the server's: nobody finds it among the server's machines.
     const { machines } = await bb.api<{ machines: Machine[] }>("sawyer", "GET", "/api/v1/machines");
     expect(machines).toEqual([]);
   }, 60_000);

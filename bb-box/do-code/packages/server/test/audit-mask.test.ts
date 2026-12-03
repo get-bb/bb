@@ -9,10 +9,9 @@ const entry: AuditRecord = {
   kind: "write",
   caller: {
     user: "sawyer",
-    role: "admin",
+    role: "owner",
     door: "http",
     person: true,
-    workspace: "w",
     thread: null,
     via: [],
   },

@@ -108,13 +108,10 @@ const NPMRC = "//registry.npmjs.org/:_authToken=file-token-8sD4fG6h\n";
 
 describe("stored credentials on a sandbox", () => {
   let bb: Bb;
-  let team: string;
   const closing: (() => void)[] = [];
   beforeAll(async () => {
     bb = await deployment({ DOCODE_SANDBOX: "local", DOCODE_CREDENTIALS_FRESH_MS: "0" });
     await bb.person("maya");
-    const made = { id: bb.workspaceId };
-    team = made.id;
   });
   afterAll(async () => {
     for (const close of closing) close();
@@ -175,7 +172,7 @@ describe("stored credentials on a sandbox", () => {
       // The door every operation has, and the one the server keeps to itself.
       await bb.request("sawyer", "POST", "/api/v1/ops/credentials.list", { scope: "personal" }),
       await bb.request("sawyer", "POST", "/api/v1/ops/credentials.sealed", {}),
-      await bb.request("sawyer", "GET", "/api/v1/audit?workspaceId=personal:sawyer"),
+      await bb.request("sawyer", "GET", "/api/v1/audit?scope=personal"),
     ];
     for (const door of doors) {
       const text = await door.text();
@@ -220,6 +217,16 @@ describe("stored credentials on a sandbox", () => {
     });
     expect(outside.status).toBe(400);
     expect(await outside.text()).not.toContain("secret-content-123");
+
+    // The server keeps the same: what a machine everyone shares is given, as the next tests use.
+    for (const item of [
+      { kind: "env", name: "NPM_TOKEN", value: NPM },
+      { kind: "file", path: "~/.npmrc", content: NPMRC },
+    ]) {
+      expect((await set("sawyer", { scope: "workspace", inject: "always", ...item })).status).toBe(
+        200,
+      );
+    }
   });
 
   it("puts an env item in each command's environment, and masks it where it is printed", async () => {
@@ -282,9 +289,7 @@ describe("stored credentials on a sandbox", () => {
     let audit = "";
     for (let tries = 0; tries < 50 && !audit.includes("credentials.used"); tries++) {
       await new Promise((resolve) => setTimeout(resolve, 20));
-      audit = JSON.stringify(
-        await bb.api("sawyer", "GET", "/api/v1/audit?workspaceId=personal:sawyer"),
-      );
+      audit = JSON.stringify(await bb.api("sawyer", "GET", "/api/v1/audit"));
     }
     expect(audit).toContain("credentials.used");
     expect(audit).toContain("NPM_TOKEN");
@@ -307,7 +312,7 @@ describe("stored credentials on a sandbox", () => {
 
     const changed = "//registry.npmjs.org/:_authToken=file-token-NEW-1a2b3c\n";
     await stored("sawyer", {
-      scope: "personal",
+      scope: "workspace",
       kind: "file",
       path: "~/.npmrc",
       content: changed,
@@ -320,11 +325,10 @@ describe("stored credentials on a sandbox", () => {
   });
 
   it("asks the owner once about an item that asks first, and goes by the answer for the thread", async () => {
-    // In a thread of the team it is the team's item that is asked about; a person's own is
-    // asked about in their own threads, further down.
+    // On a machine everyone shares it is the server's item that is asked about; a person's own
+    // is never put there, so never asked about there.
     const shared = await stored("sawyer", {
       scope: "workspace",
-      workspaceId: team,
       kind: "env",
       name: "CF_TOKEN",
       value: ASKED,
@@ -337,7 +341,7 @@ describe("stored credentials on a sandbox", () => {
       value: ASKED,
       inject: "ask",
     });
-    const thread = await newThread(bb, "sawyer", { workspaceId: team });
+    const thread = await newThread(bb, "sawyer", { private: false });
     const held = await bash(thread.id, 'printf %s "$CF_TOKEN" | wc -c');
     expect(held.call.status).toBe("error");
     expect(held.call.output).toContain("CF_TOKEN");
@@ -369,18 +373,12 @@ describe("stored credentials on a sandbox", () => {
     expect(declined.state.requests).toEqual([]);
     expect((await answer("sawyer", thread.id, request.id, { action: "all" })).status).toBe(409);
 
-    await bb.api(
-      "sawyer",
-      "DELETE",
-      `/api/v1/credentials/${shared.id}?scope=workspace&workspaceId=${team}`,
-    );
-
     // In another thread the owner allows it, by its id, and there it is.
     const other = await newThread(bb);
     const waiting = await bash(other.id, "echo first");
     expect(waiting.call.status).toBe("error");
     const asked = waiting.state.requests[0]!;
-    expect((await answer("sawyer", other.id, asked.id, { allow: [item.id] })).status).toBe(200);
+    expect((await answer("sawyer", other.id, asked.id, { allow: [shared.id] })).status).toBe(200);
     const allowed = await bash(
       other.id,
       'printf %s "$CF_TOKEN" | wc -c; echo "cf=$CF_TOKEN npm=${NPM_TOKEN:+set}"',
@@ -399,10 +397,11 @@ describe("stored credentials on a sandbox", () => {
     const removed = await bb.request(
       "sawyer",
       "DELETE",
-      `/api/v1/credentials/${item.id}?scope=personal`,
+      `/api/v1/credentials/${shared.id}?scope=workspace`,
     );
     expect(removed.status).toBe(200);
     expect(await removed.text()).not.toContain(ASKED);
+    await bb.api("sawyer", "DELETE", `/api/v1/credentials/${item.id}?scope=personal`);
     // Once it is out of the store it is on no sandbox, whatever was answered.
     const gone = await bash(third.id, 'echo "cf=${CF_TOKEN:-none}"');
     expect(gone.call.output).toContain("cf=none");
@@ -419,11 +418,10 @@ describe("stored credentials on a sandbox", () => {
     expect(() => statSync(join(desk.home, ".npmrc"))).toThrow();
   });
 
-  it("gives a workspace's items to a teammate's thread, and a person's own to their threads only", async () => {
-    // Its admins keep it; a member reads what is in it and changes nothing.
+  it("gives the server's items to every member's thread, and a person's own to no machine everyone shares", async () => {
+    // The owner keeps them; a member reads what is there and changes nothing.
     const refused = await set("maya", {
       scope: "workspace",
-      workspaceId: team,
       kind: "env",
       name: "TEAM_KEY",
       value: TEAM_KEY,
@@ -432,39 +430,42 @@ describe("stored credentials on a sandbox", () => {
     expect(refused.status).toBe(403);
     const kept = await set("sawyer", {
       scope: "workspace",
-      workspaceId: team,
       kind: "env",
       name: "TEAM_KEY",
       value: TEAM_KEY,
       inject: "always",
     });
     expect(kept.status).toBe(200);
-    const seen = await bb.request(
-      "maya",
-      "GET",
-      `/api/v1/credentials?scope=workspace&workspaceId=${team}`,
-    );
+    const seen = await bb.request("maya", "GET", "/api/v1/credentials?scope=workspace");
     const seenText = await seen.text();
     expect(seenText).toContain("TEAM_KEY");
     expect(seenText).not.toContain(TEAM_KEY);
 
-    const mayas = await newThread(bb, "maya", { workspaceId: team });
+    // Sawyer's own GH_PAT is kept for him alone.
+    await set("sawyer", {
+      scope: "personal",
+      kind: "env",
+      name: "GH_PAT",
+      value: "ghp-own-value-0042",
+      inject: "always",
+    });
+
+    const mayas = await newThread(bb, "maya");
     const ran = await bash(
       mayas.id,
-      'printf %s "$TEAM_KEY" | wc -c; echo "team=$TEAM_KEY npm=${NPM_TOKEN:-none}"',
+      'printf %s "$TEAM_KEY" | wc -c; echo "team=$TEAM_KEY pat=${GH_PAT:-none}"',
       "maya",
     );
     expect(ran.call.status).toBe("done");
     expect(String(ran.call.output).trim().split("\n")[0]!.trim()).toBe(String(TEAM_KEY.length));
-    expect(ran.call.output).toContain("team=‹TEAM_KEY› npm=none");
+    expect(ran.call.output).toContain("team=‹TEAM_KEY› pat=none");
     expect(JSON.stringify(ran.state)).not.toContain(TEAM_KEY);
 
-    // The machine here is the team's, with every teammate's threads on it: what a person
+    // The machine here is the server's, with every member's threads on it: what a person
     // stored for themselves is not put there, in their own threads either.
-    const sawyers = await newThread(bb, "sawyer", { workspaceId: team });
-    const mine = await bash(sawyers.id, 'echo "team=$TEAM_KEY npm=${NPM_TOKEN:-none}"; ls -a');
-    expect(mine.call.output).toContain("team=‹TEAM_KEY› npm=none");
-    expect(mine.call.output).not.toContain(".npmrc");
+    const sawyers = await newThread(bb, "sawyer");
+    const mine = await bash(sawyers.id, 'echo "team=$TEAM_KEY pat=${GH_PAT:-none}"');
+    expect(mine.call.output).toContain("team=‹TEAM_KEY› pat=none");
   });
 
   it("keeps what the owner types into the agent's form, unless they say not to", async () => {
@@ -490,10 +491,11 @@ describe("stored credentials on a sandbox", () => {
         )
       ).items.map((item) => item.name);
     expect(await list()).toEqual(expect.arrayContaining(["KEPT_KEY", "LOOSE_KEY"]));
-    // In another thread, on another sandbox, it is there without being asked for.
+    // Kept for the person, it is not put on a machine everyone shares, in another thread of
+    // theirs either.
     const next = await newThread(bb);
-    const ran = await bash(next.id, 'printf %s "$KEPT_KEY" | wc -c');
-    expect(String(ran.call.output).trim()).toBe(String("kept-value-0001".length));
+    const ran = await bash(next.id, 'echo "kept=${KEPT_KEY:-none}"');
+    expect(ran.call.output).toContain("kept=none");
 
     const second = await callTool(bb, thread.id, "request_secret", {
       secrets: [{ name: "ONCE_KEY" }],

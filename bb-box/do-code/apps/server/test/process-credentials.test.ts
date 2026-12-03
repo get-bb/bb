@@ -116,26 +116,23 @@ describe("stored credentials on a sandbox whose daemon dials in", () => {
     expect(readFileSync(file, "utf8")).toBe(NPMRC);
     expect(statSync(file).mode & 0o777).toBe(0o600);
 
-    // In a thread of a team, on a sandbox that is the thread's own, the team's items are
-    // there, and a person's own item of the same name takes the team's place.
-    const team = { id: bb.workspaceId };
+    // On a sandbox that is the thread's own, the server's items are there too, and a person's
+    // own item of the same name takes the server's place.
     await put({
       scope: "workspace",
-      workspaceId: team.id,
       kind: "env",
       name: "DEPLOY_TOKEN",
-      value: "the-teams-own-deploy-token",
+      value: "the-servers-own-deploy-token",
       inject: "always",
     });
     await put({
       scope: "workspace",
-      workspaceId: team.id,
       kind: "env",
       name: "TEAM_ONLY",
       value: "team-only-value",
       inject: "always",
     });
-    const inTeam = await newThread(bb, "sawyer", { workspaceId: team.id });
+    const inTeam = await newThread(bb, "sawyer");
     const both = await callTool(bb, inTeam.id, "bash", {
       command: 'printf %s "$DEPLOY_TOKEN" | wc -c; printf %s "$TEAM_ONLY" | wc -c',
     });

@@ -28,7 +28,7 @@ import {
   UPLOAD_LINK_THREAD,
   uploadKey,
 } from "@do-code/protocol";
-import { threadAccess } from "./app/teams.ts";
+import { threadAccess } from "./app/access.ts";
 import type { Platform } from "./platform.ts";
 import type { RealmHost } from "./realm.ts";
 
@@ -506,7 +506,6 @@ export function deploymentPageReads(deps: PagesDeps): PageReads {
       user: link.userId,
       role: access.role,
       door: "app",
-      workspace: access.workspaceId,
       thread: link.threadId,
       person: true,
       via: ["link"],

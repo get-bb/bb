@@ -7,7 +7,7 @@ import type { ListedWorktree, WorktreeOutcome, WorktreeReport } from "../git/con
 import { gitPlugin } from "../git/server.ts";
 import { type Bb, callTool, deployment, newThread } from "./helpers.ts";
 
-// The workspace's own list of worktrees: apart from git.test.ts, so that the two run at once.
+// The server's own list of worktrees: apart from git.test.ts, so that the two run at once.
 
 const listed = async (bb: Bb, threadId: string): Promise<Resource[]> =>
   (await bb.api<{ resources: Resource[] }>("sawyer", "GET", `/api/v1/resources/${threadId}`))
@@ -21,7 +21,7 @@ const makeRepository = async (bb: Bb, threadId: string, name: string) => {
   expect(made.call.output).toContain("made");
 };
 
-describe("the workspace's worktrees", () => {
+describe("the server's worktrees", () => {
   let bb: Bb;
   const machinesDir = mkdtempSync(join(tmpdir(), "docode-worktrees-"));
   beforeAll(async () => {
@@ -41,13 +41,11 @@ describe("the workspace's worktrees", () => {
 
   it("keeps a deleted thread's worktree in view, and sweeps it by the rules once it is clean", async () => {
     const thread = await newThread(bb);
-    const workspaceId = thread.workspaceId;
     await makeRepository(bb, thread.id, "repo-swept");
     const made = JSON.parse(
       String((await callTool(bb, thread.id, "worktree", { repository: "repo-swept" })).call.output),
     ) as { resourceId: string; path: string; branch: string };
-    const list = () =>
-      bb.api<Listed>("sawyer", "GET", `/api/v1/worktrees?workspaceId=${workspaceId}`);
+    const list = () => bb.api<Listed>("sawyer", "GET", "/api/v1/worktrees");
 
     const first = (await list()).worktrees.find((one) => one.path === made.path);
     expect(first).toMatchObject({ threadId: thread.id, branch: made.branch, dirty: 0 });
@@ -61,13 +59,10 @@ describe("the workspace's worktrees", () => {
     expect(after?.threadGoneAt).toBeTypeOf("number");
 
     // The rules are off: cleaning up now does nothing.
-    const idle = await bb.api<WorktreeReport>("sawyer", "POST", "/api/v1/worktrees/sweep", {
-      workspaceId,
-    });
+    const idle = await bb.api<WorktreeReport>("sawyer", "POST", "/api/v1/worktrees/sweep", {});
     expect(idle.results).toEqual([]);
 
     await bb.api("sawyer", "PUT", "/api/v1/worktrees/rules", {
-      workspaceId,
       rules: {
         threadDeleted: true,
         archivedDays: null,
@@ -76,18 +71,14 @@ describe("the workspace's worktrees", () => {
         keepAtMost: null,
       },
     });
-    const kept = await bb.api<WorktreeReport>("sawyer", "POST", "/api/v1/worktrees/sweep", {
-      workspaceId,
-    });
+    const kept = await bb.api<WorktreeReport>("sawyer", "POST", "/api/v1/worktrees/sweep", {});
     expect(kept.results).toMatchObject([
       { path: made.path, outcome: "kept", reason: "uncommitted changes" },
     ]);
     expect(existsSync(made.path)).toBe(true);
 
     rmSync(join(made.path, "draft.txt"));
-    const swept = await bb.api<WorktreeReport>("sawyer", "POST", "/api/v1/worktrees/sweep", {
-      workspaceId,
-    });
+    const swept = await bb.api<WorktreeReport>("sawyer", "POST", "/api/v1/worktrees/sweep", {});
     expect(swept.results).toMatchObject([
       { path: made.path, outcome: "removed", reason: "thread deleted" },
     ]);
@@ -99,25 +90,19 @@ describe("the workspace's worktrees", () => {
 
   it("removes what a person picks, and only what the index knows", async () => {
     const thread = await newThread(bb);
-    const workspaceId = thread.workspaceId;
     await makeRepository(bb, thread.id, "repo-picked");
     const made = JSON.parse(
       String(
         (await callTool(bb, thread.id, "worktree", { repository: "repo-picked" })).call.output,
       ),
     ) as { resourceId: string; path: string; branch: string };
-    const all = await bb.api<Listed>(
-      "sawyer",
-      "GET",
-      `/api/v1/worktrees?workspaceId=${workspaceId}`,
-    );
+    const all = await bb.api<Listed>("sawyer", "GET", "/api/v1/worktrees");
     const mine = all.worktrees.find((one) => one.path === made.path)!;
     const { results } = await bb.api<{ results: WorktreeOutcome[] }>(
       "sawyer",
       "POST",
       "/api/v1/worktrees/remove",
       {
-        workspaceId,
         worktrees: [
           { machineId: mine.machineId, path: made.path },
           { machineId: mine.machineId, path: "/etc" },

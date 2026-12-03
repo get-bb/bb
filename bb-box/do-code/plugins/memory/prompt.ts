@@ -4,18 +4,13 @@ export type MemoryView = { notes: string; places: readonly KeptPlace[] };
 export type Scope = "person" | "workspace";
 
 export interface MemoryTextInput {
-  /** The memory of the workspace the thread lives in. */
+  /** The memory everyone shares, the server's. */
   workspace: MemoryView;
-  /**
-   * The memory of whoever started the thread. Null for a thread no person started. Not read
-   * when `personal` is set, where it is the same document as `workspace`.
-   */
+  /** The memory of whoever started the thread. Null for a thread no person started. */
   person?: MemoryView | null;
-  /** The thread lives in a personal workspace: there is one memory and it is the person's. */
-  personal: boolean;
   /**
-   * The thread is private. It reads the workspace's memory like any other, and writes none of
-   * it: see `PRIVATE`. It changes nothing where there is one memory.
+   * The thread is private. It reads the shared memory like any other, and writes none of it:
+   * see `PRIVATE`. It changes nothing where there is one memory.
    */
   private?: boolean;
 }
@@ -34,15 +29,13 @@ const PLACES = `Places:
 
 const INTRO = `You remember things between threads. A thread starts with nothing but its transcript: the notes and places below are what carries over. They are shown to you in every thread, and people can read and edit them. Change the notes with the \`memory\` tool and the places with the \`places\` tool.`;
 
-const ONE = `This thread is in a personal workspace, so there is one memory, the person's. The scopes "person" and "workspace" both mean it.`;
-
 const TWO = `There are two memories. "workspace" is shared by everyone in this workspace: when a note there is about one person, say who. "person" belongs to whoever started this thread, goes with every thread they start, and is theirs alone: it is not about anyone else who writes here, and only they can have it changed.`;
 
 const NO_PERSON = `No person started this thread, so there is only the workspace's memory, which everyone in the workspace shares.`;
 
 /**
- * What a private thread is told. The workspace's memory is read by every thread in the
- * workspace, so what a private thread learns must not be written there.
+ * What a private thread is told. The shared memory is read by every thread, so what a private
+ * thread learns must not be written there.
  */
 export const PRIVATE = `This thread is private. You still read the workspace's memory, but nothing is written to it from here, because everyone in the workspace reads it. A note or a place you save with scope "workspace" is saved to the memory of the person who started this thread instead, and the tool says so. What is already in the workspace's memory cannot be changed or removed from a private thread.`;
 
@@ -152,20 +145,16 @@ const notes = (title: string, memory: MemoryView) =>
  * cache hold.
  */
 export function memoryText(input: MemoryTextInput): string {
-  const person = input.personal ? null : (input.person ?? null);
+  const person = input.person ?? null;
   const blocks = [
     INTRO,
-    input.personal ? ONE : person === null ? NO_PERSON : TWO,
-    ...(input.private === true && !input.personal ? [PRIVATE] : []),
+    person === null ? NO_PERSON : TWO,
+    ...(input.private === true && person !== null ? [PRIVATE] : []),
     WHAT,
     PLACES,
   ];
-  if (input.personal) {
-    blocks.push(notes("Notes", input.workspace));
-  } else {
-    blocks.push(notes("The workspace's notes", input.workspace));
-    if (person !== null) blocks.push(notes("Notes of the person who started this thread", person));
-  }
+  blocks.push(notes("The workspace's notes", input.workspace));
+  if (person !== null) blocks.push(notes("Notes of the person who started this thread", person));
   // Where a place is kept is only worth saying when there are two memories to keep it in.
   blocks.push(
     placesBlock([

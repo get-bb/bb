@@ -59,39 +59,47 @@ export const KeptPlaceShape = Type.Object({
 });
 export type KeptPlace = Static<typeof KeptPlaceShape>;
 
-/** The document: one per workspace, and a person's is the one of their personal workspace. */
+/** The document: one in the server's store, and one in each person's own. */
 export type MemoryDoc = { notes: string; places: KeptPlace[] };
 
 const Limits = Type.Object({ notes: Type.Number() });
 
+/**
+ * Whose memory: `person` is the caller's own (from a thread, its starter's), `workspace` (the
+ * default) the one everyone shares.
+ */
+const Scope = Type.Union([Type.Literal("person"), Type.Literal("workspace")]);
+const InScope = { scope: Type.Optional(Scope) };
+const own = (input: { scope?: string }) => input.scope === "person";
+
 /** What every operation answers with: the document as it now is, and how much it may hold. */
 export const MemoryShape = Type.Object({
-  workspaceId: Type.String(),
+  scope: Scope,
   notes: Type.String(),
   places: Type.Array(KeptPlaceShape),
   limits: Limits,
 });
 export type Memory = Static<typeof MemoryShape>;
 
-// Absent, it is the workspace the call is made in: a thread's own, or the caller's personal one.
-const workspaceId = Type.Optional(Type.String());
-
 export const memory = contract("memory", {
   read: op({
-    scope: "workspace",
+    scope: "store",
     audit: false,
-    input: Type.Object({ workspaceId }),
+    input: Type.Object(InScope),
+    own,
     output: MemoryShape,
-    description: "What is remembered for a workspace: its notes and the places it knows",
+    description:
+      "What is remembered, for everyone or for the caller: its notes and the places it knows",
     doors: { http: { method: "GET", path: "/memory" } },
   }),
   setNotes: op({
-    scope: "workspace",
+    scope: "store",
     kind: "write",
     // Longer text is refused by the implementation, which can say how long it was.
-    input: Type.Object({ workspaceId, notes: Type.String() }),
+    input: Type.Object({ ...InScope, notes: Type.String() }),
+    own,
     output: MemoryShape,
-    description: "Replace a workspace's notes with new text",
+    description: "Replace a memory's notes with new text",
     doors: { http: { method: "PUT", path: "/memory/notes" } },
   }),
   /**
@@ -99,18 +107,19 @@ export const memory = contract("memory", {
    * not overwrite each other, which replacing the whole text from a copy would.
    */
   editNotes: op({
-    scope: "workspace",
+    scope: "store",
     kind: "write",
     input: Type.Object({
-      workspaceId,
+      ...InScope,
       action: Type.Union([Type.Literal("add"), Type.Literal("replace"), Type.Literal("remove")]),
       /** The line, for add and replace. */
       content: Type.Optional(Type.String()),
       /** Text found in exactly one line, which says which line to replace or remove. */
       match: Type.Optional(Type.String()),
     }),
+    own,
     output: MemoryShape,
-    description: "Add, replace or remove one line of a workspace's notes",
+    description: "Add, replace or remove one line of a memory's notes",
     doors: { http: { method: "POST", path: "/memory/notes/edit" } },
   }),
   /**
@@ -118,17 +127,19 @@ export const memory = contract("memory", {
    * given replace what it had, an empty string clears one, and the rest are left alone.
    */
   setPlace: op({
-    scope: "workspace",
+    scope: "store",
     kind: "write",
-    input: Type.Object({ workspaceId, ...PlaceShape.properties }),
+    input: Type.Object({ ...InScope, ...PlaceShape.properties }),
+    own,
     output: MemoryShape,
     description: "Remember where something lives, or change what is remembered about it",
     doors: { http: { method: "PUT", path: "/memory/places" } },
   }),
   removePlace: op({
-    scope: "workspace",
+    scope: "store",
     kind: "write",
-    input: Type.Object({ workspaceId, name: Type.String({ minLength: 1 }) }),
+    input: Type.Object({ ...InScope, name: Type.String({ minLength: 1 }) }),
+    own,
     output: MemoryShape,
     description: "Forget a place. What is at the place is left alone.",
     doors: { http: { method: "DELETE", path: "/memory/places/:name" } },
@@ -139,14 +150,15 @@ export const memory = contract("memory", {
    * failure, only nothing to do.
    */
   usePlace: op({
-    scope: "workspace",
+    scope: "store",
     kind: "write",
     internal: true,
     audit: false,
-    input: Type.Object({ workspaceId, name: Type.String({ minLength: 1 }) }),
+    input: Type.Object({ ...InScope, name: Type.String({ minLength: 1 }) }),
+    own,
     output: Type.Object({ used: Type.Boolean() }),
     description: "Mark a place as just used to start work",
   }),
-  /** A workspace's notes or places changed, so whatever shows them can read them again. */
-  changed: event(Type.Object({ workspaceId: Type.String() })),
+  /** A memory's notes or places changed, so whatever shows them can read them again. */
+  changed: event(Type.Object({ scope: Scope })),
 });

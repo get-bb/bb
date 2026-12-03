@@ -33,9 +33,9 @@ afterAll(async () => {
 
 describe("a thread, through the platform", () => {
   test("two members see `echo hi` run in the built-in shell, live and in threads.state", async () => {
-    // In the workspace, for everyone in it: one that names none is a private one of hers.
-    const thread = await ada.ok("threads.create", { workspaceId: ws, requestId: requestId() });
-    expect(thread).toMatchObject({ id: expect.any(String), workspaceId: ws, private: false });
+    // For every member: a thread is shared unless it is asked to be private.
+    const thread = await ada.ok("threads.create", { requestId: requestId() });
+    expect(thread).toMatchObject({ id: expect.any(String), private: false });
     // Both follow it: subscribe, then read.
     const [mine, theirs] = await Promise.all([ada.follow(thread.id), bea.follow(thread.id)]);
     await ada.ok("threads.send", {
@@ -69,16 +69,16 @@ describe("a thread, through the platform", () => {
       expect(tool).toMatchObject({ name: "bash", status: "done" });
       expect(tool.output?.trim()).toBe("hi");
     }
-    // The thread is on both members' lists of the workspace.
+    // The thread is on both members' lists.
     for (const client of [ada, bea]) {
-      const { threads } = await client.ok("threads.list", { workspaceId: ws });
+      const { threads } = await client.ok("threads.list", {});
       expect(threads.map((one: { id: string }) => one.id)).toContain(thread.id);
     }
   });
 
-  test("a thread a member starts in their own workspace is theirs: the other may not follow it", async () => {
-    const own = await ada.ok("threads.create", { requestId: requestId() });
-    expect(own.workspaceId).toBe(`personal:${own.createdBy}`);
+  test("a private thread a member starts is theirs: the other may not follow it", async () => {
+    const own = await ada.ok("threads.create", { private: true, requestId: requestId() });
+    expect(own.private).toBe(true);
     const events = await bea.events();
     const refused = await bea.subscribe(events, `thread/${own.id}`);
     expect(refused.status).toBe(403);
@@ -89,17 +89,17 @@ describe("a thread, through the platform", () => {
     expect((await ada.subscribe(mine, `thread/${own.id}`)).status).toBe(200);
   });
 
-  test("each member hears of a new thread of the workspace on their own topic, and of no one else's", async () => {
+  test("each member hears of a new shared thread on their own topic, and of no one else's", async () => {
     const [herself, him] = [await bea.ok("users.current", {}), await ada.ok("users.current", {})];
     const hers = await bea.events();
     expect((await bea.subscribe(hers, `member/${herself.id}`)).status).toBe(200);
     expect((await bea.subscribe(hers, `member/${him.id}`)).status).toBe(403);
     const his = await ada.events();
     expect((await ada.subscribe(his, `member/${him.id}`)).status).toBe(200);
-    // A thread of Ada's own, then one of the workspace's.
-    const own = await ada.ok("threads.create", { requestId: requestId() });
+    // A private thread of Ada's, then a shared one.
+    const own = await ada.ok("threads.create", { private: true, requestId: requestId() });
     await ada.ok("threads.send", { threadId: own.id, text: "mine", requestId: requestId() });
-    const thread = await ada.ok("threads.create", { workspaceId: ws, requestId: requestId() });
+    const thread = await ada.ok("threads.create", { requestId: requestId() });
     await ada.ok("threads.send", { threadId: thread.id, text: "hello", requestId: requestId() });
     const told = (events: typeof hers, id: string, threadId: string) =>
       events.messages.some(
@@ -108,7 +108,7 @@ describe("a thread, through the platform", () => {
           message["event"]?.type === "thread" &&
           message["event"].thread.id === threadId,
       );
-    // Both hear of the workspace's thread, each on their own topic.
+    // Both hear of the shared thread, each on their own topic.
     await hers.waitFor(() => told(hers, herself.id, thread.id));
     await his.waitFor(() => told(his, him.id, thread.id));
     // Ada heard of her own thread; nothing of it reached Bea's topic.
@@ -117,7 +117,7 @@ describe("a thread, through the platform", () => {
   });
 
   test("a page that reconnects and is sent again what it had shows each piece once", async () => {
-    const thread = await ada.ok("threads.create", { workspaceId: ws, requestId: requestId() });
+    const thread = await ada.ok("threads.create", { requestId: requestId() });
     const view = await bea.follow(thread.id);
     await ada.ok("threads.send", { threadId: thread.id, text: "first", requestId: requestId() });
     await view.until((state) => settled(state) && state.messages.length === 2);
@@ -143,7 +143,7 @@ describe("a thread, through the platform", () => {
   });
 
   test("a message too large for one event arrives as `reread`, and reading again has it", async () => {
-    const thread = await ada.ok("threads.create", { workspaceId: ws, requestId: requestId() });
+    const thread = await ada.ok("threads.create", { requestId: requestId() });
     const view = await bea.follow(thread.id);
     const start = view.held!;
     // About 80 KB: past the platform's 64 KB a published event, inside what threads.send takes.
@@ -191,23 +191,20 @@ describe("the three refusals of slice 1, for Do Code", () => {
   });
 
   test("refusal 2: a member calling an owner-only operation is refused by the platform, and the backend never sees it", async () => {
-    const before = await bea.ok("workspaces.settings", { workspaceId: ws });
-    const refused = await bea.call("workspaces.setSettings", {
-      workspaceId: ws,
-      autoSettleAfterDays: 3,
-    });
+    const before = await bea.ok("server.settings", {});
+    const refused = await bea.call("server.setSettings", { autoSettleAfterDays: 3 });
     expect(refused.status).toBe(403);
     expect(refused.body.error).toEqual({
       name: "Forbidden",
-      message: 'You need "Change what the workspace has chosen" for this.',
+      message: 'You need "Change what everyone shares" for this.',
       from: "platform",
     });
     // Had the backend seen it, the setting would have changed.
-    expect(await ada.ok("workspaces.settings", { workspaceId: ws })).toEqual(before);
+    expect(await ada.ok("server.settings", {})).toEqual(before);
     // The owner may.
-    expect(
-      await ada.ok("workspaces.setSettings", { workspaceId: ws, autoSettleAfterDays: 3 }),
-    ).toMatchObject({ autoSettleAfterDays: 3 });
+    expect(await ada.ok("server.setSettings", { autoSettleAfterDays: 3 })).toMatchObject({
+      autoSettleAfterDays: 3,
+    });
   });
 
   test("refusal 3: an operation that is not in the catalog cannot be called", async () => {

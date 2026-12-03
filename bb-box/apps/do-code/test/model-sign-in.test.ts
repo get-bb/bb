@@ -6,8 +6,8 @@
  *
  * Ada signs in to her own account by pasting the code the provider showed; its model is offered
  * to her and not to Bea; a thread answers with it; Bea, who writes in Ada's shared thread, can
- * neither use, read nor sign out Ada's own account, and what she asks runs on the workspace's
- * account once Ada signs the workspace in; Ada signs out. Nothing the provider issued, nor the
+ * neither use, read nor sign out Ada's own account, and what she asks runs on the server's
+ * account once Ada, its owner, signs the server in; Ada signs out. Nothing the provider issued, nor the
  * code, is in anything the platform or the backend printed, nor in plain in the data folder.
  */
 import { randomBytes } from "node:crypto";
@@ -35,7 +35,7 @@ const REFRESH = secret("refresh");
 /** A code the token endpoint answers with an access token and no refresh token. */
 const LEAKY_CODE = secret("leaky");
 const LEAKED = secret("leaked");
-/** Keys typed in: Ada's own, and the workspace's. */
+/** Keys typed in: Ada's own, and the server's. */
 const OWN_KEY = secret("sk-own");
 const TEAM_KEY = secret("sk-team");
 const SECRETS = { CODE, ACCESS, REFRESH, LEAKY_CODE, LEAKED, OWN_KEY, TEAM_KEY };
@@ -114,8 +114,8 @@ afterAll(async () => {
   await new Promise((resolve) => standIn.close(resolve));
 });
 
-/** What the composer offers: in the workspace (as the page asks), or in a thread. */
-const offered = async (client: Client, input: object = { workspaceId: ws }) =>
+/** What the composer offers: for a new thread (as the page asks), or in a thread. */
+const offered = async (client: Client, input: object = {}) =>
   ((await client.ok("models.list", input)).models as { id: string; source?: string }[]).map(
     (option) => option.id,
   );
@@ -205,7 +205,7 @@ test("Ada signs in to her own account by pasting the code the provider showed", 
 });
 
 test("a thread of Ada's answers with it", async () => {
-  const thread = await ada.ok("threads.create", { workspaceId: ws, requestId: requestId() });
+  const thread = await ada.ok("threads.create", { requestId: requestId() });
   expect(thread).toMatchObject({ model: MODEL, private: false });
   threadId = thread.id;
   completions.length = 0;
@@ -227,7 +227,6 @@ test("Bea, writing in Ada's shared thread, can neither use, read nor sign out Ad
   expect([chose.status, chose.body.error?.name]).toEqual([422, "Denied"]);
   // A thread of her own cannot be started on it.
   const started = await bea.call("threads.create", {
-    workspaceId: ws,
     model: MODEL,
     requestId: requestId(),
   });
@@ -243,20 +242,18 @@ test("Bea, writing in Ada's shared thread, can neither use, read nor sign out Ad
   // Signing out "her own" signs out nothing of Ada's.
   await bea.ok("modelAccess.signOut", { scope: "personal", provider: "standin" });
   expect((await ada.ok("modelAccess.list", { scope: "personal" })).signIns).toHaveLength(1);
-  // Nor may she sign the workspace in or out: that is its owner's.
+  // Nor may she sign the server in or out: that is its owner's.
   const keyed = await bea.call("modelAccess.setKey", {
     scope: "workspace",
-    workspaceId: ws,
     provider: "standin",
     key: TEAM_KEY,
   });
   expect([keyed.status, keyed.body.error?.name]).toEqual([422, "Denied"]);
 });
 
-test("once Ada signs the workspace in with a key, what Bea asks runs on that", async () => {
+test("once Ada signs the server in with a key, what Bea asks runs on that", async () => {
   await ada.ok("modelAccess.setKey", {
     scope: "workspace",
-    workspaceId: ws,
     provider: "standin",
     key: TEAM_KEY,
   });
@@ -271,7 +268,6 @@ test("once Ada signs the workspace in with a key, what Bea asks runs on that", a
   await bea.ok("modelAccess.signOut", { scope: "personal", provider: "standin" });
   await ada.ok("modelAccess.signOut", {
     scope: "workspace",
-    workspaceId: ws,
     provider: "standin",
   });
 });

@@ -14,7 +14,7 @@ the backend and of the web app; their numbers are the ones below.
 |---|---|
 | Comes over | The durable agents (the thread actor on pi-durable, its queue, tools and history), the 28 built-in features (machines, approvals, git, GitHub, credentials, model sign-ins, skills, memory, schedules, sub-threads and the rest), and the web app |
 | Removed | The plugin system as a way to extend Do Code: the sandboxed runner, installed and repository plugins, extensions, on/off choices (about 8,700 lines). Channels (people and the agent talking in channels and direct messages). Cloudflare support, Litestream and cold eviction. The desktop app and the command line |
-| Replaced by the platform | Accounts, sign-in, sessions, workspaces, teams and invitations. One bb box server is one workspace |
+| Replaced by the platform | Accounts, sign-in, sessions, workspaces, teams, invitations and roles. One bb box server is one workspace, and it is the platform's: Do Code has none of its own (decision 7) |
 | Moves to the shell | Do Code's outer rail. The shell's rail is modelled on it, built with Astryx like the app, and holds the apps and bb box's settings; an app reaches its own places (Do Code's Search and Settings) from inside its own frame. No counts |
 
 ## Decisions
@@ -31,18 +31,29 @@ the backend and of the web app; their numbers are the ones below.
    It has no sandbox in it and is kept as the backend's structure. Flattening it is a later
    step, if at all.
 4. **Who sees a thread, and who writes in it.** A thread that is not private is shared: it is
-   the workspace's, every member sees it and every member writes in it (sends, steers, stops,
+   the server's, every member sees it and every member writes in it (sends, steers, stops,
    resumes, answers an approval, uses its queue). Each message still names who wrote it. A
    private thread is its owner's and the people they invite (its collaborators): only they see
    it and write in it. So collaborators matter only for a private thread; inviting someone to a
    shared one is refused. Making a thread private, and deleting it, stay its owner's (deleting
-   an admin's too). A person's memory, credentials, model sign-ins and skills stay their own.
-   A person's own model sign-in serves only what they ask: what another member asks in their
-   shared thread runs on the workspace's sign-in, or not at all.
+   the server owner's too). A person's memory, credentials, model sign-ins and skills stay their
+   own. A person's own model sign-in serves only what they ask: what another member asks in
+   their shared thread runs on the server's sign-in, or not at all.
 5. **Do Code stands beside Agents until it runs**, then replaces Agents and its UI in the
    package.
 6. Do Code's admins become the owner. The ported backend stays without Effect. It starts with
    no data from a running Do Code. pi is 1.7.0, with Do Code's patch to pi-ai carried.
+7. **No workspace of its own** (the owner, 2026-12-03). Do Code keeps no workspace concept: no
+   operation takes or answers a workspace id, there is no list of workspaces, and a person has
+   no workspace of their own. Several workspaces will be the shell connecting to several
+   servers, and no app will know of it. What Do Code kept for a workspace is kept for the
+   server (its store, `stores/server.sqlite`): settings, tool rules, skills, memory, schedules,
+   connectors, usage and the spend limits, tokens and webhooks, its model sign-ins. What a
+   person keeps is in their own store: their memory, skills, credentials and model sign-ins,
+   their defaults (whether a new thread is private, its machine). A person's own space is their
+   private threads. Members and roles are the platform's: Do Code keeps no teams, and asks who
+   is a member and who the owner is; what only an admin of a workspace could change is the
+   owner's. Until this, the port kept Do Code's personal workspace beside the platform's.
 
 ## Left out of the first pass
 

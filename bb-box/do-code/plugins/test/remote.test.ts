@@ -28,7 +28,6 @@ describe("remote: API tokens and webhooks", () => {
   let bb: Bb;
   let server: Server;
   let url: string;
-  let team: string;
   /** How many of the next requests the receiver answers 500. */
   let failing = 0;
   const received: Received[] = [];
@@ -38,10 +37,9 @@ describe("remote: API tokens and webhooks", () => {
       .map((entry) => JSON.parse(entry.body) as { id: string; event: string; data: any });
 
   const token = (user: string, scope: "read" | "write", name = `${scope} token`) =>
-    bb.api<Made>(user, "POST", "/api/v1/tokens", { workspaceId: team, name, scope });
+    bb.api<Made>(user, "POST", "/api/v1/tokens", { name, scope });
   const hook = (events: string[], name = "hook") =>
     bb.api<{ webhook: Webhook; secret: string }>("sawyer", "POST", "/api/v1/webhooks", {
-      workspaceId: team,
       name,
       url,
       events,
@@ -51,7 +49,7 @@ describe("remote: API tokens and webhooks", () => {
       await bb.api<{ deliveries: Delivery[] }>(
         "sawyer",
         "GET",
-        `/api/v1/webhooks/${webhookId}/deliveries?workspaceId=${team}`,
+        `/api/v1/webhooks/${webhookId}/deliveries`,
       )
     ).deliveries;
 
@@ -72,7 +70,6 @@ describe("remote: API tokens and webhooks", () => {
       createRemotePlugin({ retryDelaysMs: [60, 60, 60], timeoutMs: 2_000 }),
     ]);
     await bb.person("maya");
-    team = bb.workspaceId;
   });
   afterAll(async () => {
     await bb.close();
@@ -83,34 +80,32 @@ describe("remote: API tokens and webhooks", () => {
     const mine = await token("sawyer", "read", "ci");
     const hers = await token("maya", "write", "bot");
     expect(mine.secret).toMatch(/^docode_[A-Za-z0-9_-]{32,}$/);
-    expect(mine.token).toMatchObject({ name: "ci", scope: "read", workspaceId: team });
+    expect(mine.token).toMatchObject({ name: "ci", scope: "read" });
     expect(mine.token.createdBy).toBe("sawyer");
     const list = (user: string) =>
       bb
-        .api<{ tokens: ApiToken[] }>(user, "GET", `/api/v1/tokens?workspaceId=${team}`)
+        .api<{ tokens: ApiToken[] }>(user, "GET", `/api/v1/tokens`)
         .then((found) => found.tokens.map((entry) => entry.id));
-    // A member sees their own; an admin sees everyone's. The secret is in neither.
+    // A member sees their own; the owner sees everyone's. The secret is in neither.
     expect(await list("maya")).toEqual([hers.token.id]);
     expect(await list("sawyer")).toEqual(expect.arrayContaining([mine.token.id, hers.token.id]));
-    const raw = await bb.request("sawyer", "GET", `/api/v1/tokens?workspaceId=${team}`);
+    const raw = await bb.request("sawyer", "GET", `/api/v1/tokens`);
     expect(await raw.text()).not.toContain(mine.secret);
-    // A member cannot revoke somebody else's; an admin can.
-    const path = (id: string) => `/api/v1/tokens/${id}?workspaceId=${team}`;
+    // A member cannot revoke somebody else's; the owner can.
+    const path = (id: string) => `/api/v1/tokens/${id}`;
     expect((await bb.request("maya", "DELETE", path(mine.token.id))).status).toBe(404);
     await bb.api("sawyer", "DELETE", path(hers.token.id));
     expect(await list("maya")).toEqual([]);
   });
 
-  it("lets only an admin make a webhook, and pings it with a valid signature", async () => {
+  it("lets only the owner make a webhook, and pings it with a valid signature", async () => {
     const refused = await bb.request("maya", "POST", "/api/v1/webhooks", {
-      workspaceId: team,
       name: "hers",
       url,
       events: ["*"],
     });
     expect(refused.status).toBe(403);
     const bad = await bb.request("sawyer", "POST", "/api/v1/webhooks", {
-      workspaceId: team,
       name: "bad",
       url,
       events: ["thread.nonsense"],
@@ -123,7 +118,7 @@ describe("remote: API tokens and webhooks", () => {
       "sawyer",
       "POST",
       `/api/v1/webhooks/${webhook.id}/test`,
-      { workspaceId: team },
+      {},
     );
     expect(delivery).toMatchObject({ event: "ping", status: "delivered", attempts: 1 });
     const got = received[before]!;
@@ -136,21 +131,16 @@ describe("remote: API tokens and webhooks", () => {
     expect(JSON.parse(got.body)).toMatchObject({
       id: delivery.id,
       event: "ping",
-      workspaceId: team,
     });
-    const shown = await bb.api<{ webhooks: Webhook[] }>(
-      "sawyer",
-      "GET",
-      `/api/v1/webhooks?workspaceId=${team}`,
-    );
+    const shown = await bb.api<{ webhooks: Webhook[] }>("sawyer", "GET", `/api/v1/webhooks`);
     expect(JSON.stringify(shown)).not.toContain(secret);
     expect(shown.webhooks.find((entry) => entry.id === webhook.id)?.last?.status).toBe("delivered");
-    await bb.api("sawyer", "DELETE", `/api/v1/webhooks/${webhook.id}?workspaceId=${team}`);
+    await bb.api("sawyer", "DELETE", `/api/v1/webhooks/${webhook.id}`);
   });
 
   it("tells a webhook of a thread made and come to rest, and stops when it is removed", async () => {
     const { webhook, secret } = await hook(["*"], "threads");
-    const thread = await newThread(bb, "sawyer", { workspaceId: team, text: "hello there" });
+    const thread = await newThread(bb, "sawyer", { private: false, text: "hello there" });
     await bb.follow("sawyer", thread.id, settled);
     const rest = await until(
       () => events("thread.status").find((event) => event.data.id === thread.id),
@@ -175,9 +165,9 @@ describe("remote: API tokens and webhooks", () => {
       expect.arrayContaining(["thread.created", "thread.status"]),
     );
 
-    await bb.api("sawyer", "DELETE", `/api/v1/webhooks/${webhook.id}?workspaceId=${team}`);
+    await bb.api("sawyer", "DELETE", `/api/v1/webhooks/${webhook.id}`);
     const count = received.length;
-    const quiet = await newThread(bb, "sawyer", { workspaceId: team, text: "hello again" });
+    const quiet = await newThread(bb, "sawyer", { private: false, text: "hello again" });
     await bb.follow("sawyer", quiet.id, settled);
     await sleep(300);
     expect(received.length).toBe(count);
@@ -191,7 +181,7 @@ describe("remote: API tokens and webhooks", () => {
       "sawyer",
       "POST",
       `/api/v1/webhooks/${webhook.id}/test`,
-      { workspaceId: team },
+      {},
     );
     expect(delivery).toMatchObject({ status: "pending", attempts: 1 });
     expect(delivery.error).toContain("500");
@@ -210,7 +200,7 @@ describe("remote: API tokens and webhooks", () => {
       "sawyer",
       "POST",
       `/api/v1/webhooks/${webhook.id}/test`,
-      { workspaceId: team },
+      {},
     );
     const gone = await until(async () => {
       const found = (await deliveriesOf(webhook.id)).find((entry) => entry.id === lost.delivery.id);
@@ -218,7 +208,7 @@ describe("remote: API tokens and webhooks", () => {
     }, "the delivery to be given up on");
     expect(gone.attempts).toBe(4);
     failing = 0;
-    await bb.api("sawyer", "DELETE", `/api/v1/webhooks/${webhook.id}?workspaceId=${team}`);
+    await bb.api("sawyer", "DELETE", `/api/v1/webhooks/${webhook.id}`);
   });
 
   it("refuses a private address unless the deployment allows them", async () => {

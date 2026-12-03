@@ -1,14 +1,13 @@
 import { contract, definePlugin, op, type ServerApi, Type } from "@do-code/plugin";
 import type { ThreadSummary } from "@do-code/protocol";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { threadAccess } from "../src/app/teams.ts";
+import { threadAccess } from "../src/app/access.ts";
 import { createTestDeployment, type TestDeployment } from "../src/testing.ts";
 
 /**
  * Losing a thread ends what is already open of it, and a private thread's people read what it
- * started, however deep. A workspace of four: Sawyer owns its threads, Maya is a member who is
- * invited to some of them, Jon is the workspace's owner and is invited to none, and Ada is a
- * member.
+ * started, however deep. Four members: Sawyer owns the threads, Maya is invited to some of
+ * them, Jon is the server's owner and is invited to none, and Ada is a member.
  */
 
 /** A terminal that prints nothing and never exits: only its stream's own end is looked at. */
@@ -38,7 +37,6 @@ const quietTerminals = definePlugin({
 });
 
 let bb: TestDeployment;
-let team: { id: string };
 
 type Open = {
   status: number;
@@ -130,7 +128,6 @@ const invitedThenShared = async (title: string) => {
 const status = async (who: string, path: string) => (await bb.request(who, "GET", path)).status;
 const start = (title: string, body: Record<string, unknown> = {}) =>
   bb.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {
-    workspaceId: team.id,
     title,
     ...body,
   });
@@ -159,11 +156,10 @@ const under = async (title: string, parentId: string) => {
 /** The same as a row alone, with no thread behind it: enough for a list and for a summary. */
 const row = (id: string, parentId: string) =>
   bb.platform.db.run(
-    `INSERT INTO docode_threads (id, workspace_id, kind, title, status, private, created_by, owner_id,
+    `INSERT INTO docode_threads (id, kind, title, status, private, created_by, owner_id,
        parent_id, model, thinking, created_at, updated_at)
-     VALUES (?, ?, 'sub', ?, 'idle', 0, NULL, 'sawyer', ?, 'echo', 'off', 1, 1)`,
+     VALUES (?, 'sub', ?, 'idle', 0, NULL, 'sawyer', ?, 'echo', 'off', 1, 1)`,
     id,
-    team.id,
     id,
     parentId,
   );
@@ -171,7 +167,6 @@ const row = (id: string, parentId: string) =>
 beforeAll(async () => {
   bb = await createTestDeployment({ plugins: [quietTerminals] });
   for (const id of ["sawyer", "maya", "jon", "ada"]) await bb.person(id);
-  team = { id: bb.workspaceId };
   await bb.person("jon", undefined, "owner");
 });
 afterAll(async () => {
@@ -245,7 +240,7 @@ describe("a stream that is open when its reader loses the thread", () => {
     for (const stream of hers) stream.stop();
   });
 
-  it("ends when its reader is removed from the workspace; a remaining reader's goes on", async () => {
+  it("ends when its reader is removed; a remaining reader's goes on", async () => {
     const thread = await start("The rota");
     const other = await start("The rota, next month");
     const gone = [
@@ -282,7 +277,7 @@ describe("what a private thread started, and what that started in turn", () => {
 
   it("is listed to and read by a collaborator on the first thread, and by its owner", async () => {
     for (const who of ["maya", "sawyer"]) {
-      expect(await ids(who, `workspaceId=${team.id}`), who).toEqual(
+      expect(await ids(who, "scope=all"), who).toEqual(
         expect.arrayContaining([root.id, child, grandchild]),
       );
       for (const id of [child, grandchild]) {
@@ -314,12 +309,8 @@ describe("what a private thread started, and what that started in turn", () => {
     );
   });
 
-  it("is neither listed to nor read by a member who is not invited, an admin included", async () => {
-    for (const query of [
-      `workspaceId=${team.id}`,
-      "scope=inbox",
-      `workspaceId=${team.id}&archived=true`,
-    ]) {
+  it("is neither listed to nor read by a member who is not invited, the owner included", async () => {
+    for (const query of ["scope=all", "scope=inbox", "scope=all&archived=true"]) {
       const listed = await ids("jon", query);
       for (const id of [root.id, child, grandchild]) expect(listed).not.toContain(id);
     }
@@ -332,7 +323,7 @@ describe("what a private thread started, and what that started in turn", () => {
   it("follows the first thread's collaborators: invited, they read all of it; taken out, none, and what they had open ends", async () => {
     expect(await status("jon", `/api/v1/threads/${grandchild}`)).toBe(404);
     await bb.api("sawyer", "POST", `/api/v1/threads/${root.id}/collaborators`, { userId: "jon" });
-    expect(await ids("jon", `workspaceId=${team.id}`)).toEqual(
+    expect(await ids("jon", "scope=all")).toEqual(
       expect.arrayContaining([root.id, child, grandchild]),
     );
     const his = [
@@ -347,7 +338,7 @@ describe("what a private thread started, and what that started in turn", () => {
     for (const stream of his) await cut(stream);
     untouched(hers);
     hers.stop();
-    const listed = await ids("jon", `workspaceId=${team.id}`);
+    const listed = await ids("jon", "scope=all");
     for (const id of [root.id, child, grandchild]) {
       expect(listed).not.toContain(id);
       expect(await status("jon", `/api/v1/threads/${id}`)).toBe(404);
@@ -372,14 +363,14 @@ describe("what a private thread started, and what that started in turn", () => {
       above = `thr_chain_${depth}`;
     }
     expect(await status("jon", `/api/v1/threads/${above}`)).toBe(404);
-    expect(await ids("jon", `workspaceId=${team.id}`)).not.toContain(above);
+    expect(await ids("jon", "scope=all")).not.toContain(above);
     // Two threads that each say the other started them, neither private: nobody is shown them
     // but their owner, and asking ends.
     await row("thr_loop_a", "thr_loop_b");
     await row("thr_loop_b", "thr_loop_a");
     expect(await status("jon", "/api/v1/threads/thr_loop_a")).toBe(404);
     expect(await status("sawyer", "/api/v1/threads/thr_loop_a")).toBe(200);
-    expect(await ids("jon", `workspaceId=${team.id}`)).not.toContain("thr_loop_a");
-    expect(await ids("sawyer", `workspaceId=${team.id}`)).toContain("thr_loop_a");
+    expect(await ids("jon", "scope=all")).not.toContain("thr_loop_a");
+    expect(await ids("sawyer", "scope=all")).toContain("thr_loop_a");
   });
 });

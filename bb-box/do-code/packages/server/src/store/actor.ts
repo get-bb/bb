@@ -2,12 +2,13 @@ import { checkpointStoredDocuments } from "../document-checkpoints.ts";
 import {
   audit,
   type AuditRecord,
+  deny,
   fail,
   type PluginDefinition,
+  server,
   type StoredAuditRecord,
-  workspaces,
 } from "@do-code/plugin";
-import type { Json, Presence, PresenceUpdate, WorkspaceEvent } from "@do-code/protocol";
+import type { Json, MemberEvent, Presence, PresenceUpdate } from "@do-code/protocol";
 import type { Actor, ActorHost, ActorNamespace, ActorSocket } from "@do-code/runtime";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
@@ -21,6 +22,7 @@ import { callActor, serveOp } from "../rpc.ts";
 import { afterTick } from "../overdue-wake.ts";
 import { HARNESS_CACHE } from "../harness-cache.ts";
 import type { AppCalls } from "../thread/actor.ts";
+import { storeOwner } from "./ids.ts";
 
 const context = BACKGROUND_CONTEXT;
 const MAX_ID_CHARS = 100;
@@ -66,18 +68,16 @@ type AuditRow = {
 
 /** The most events that wait to be told on members' topics before they fold into a `reread`. */
 export const MAX_MEMBER_EVENTS = 512;
-export type WorkspaceActorOptions = {
+export type StoreActorOptions = {
   /** The plugins compiled into the deployment. */
   readonly plugins: readonly PluginDefinition[];
   readonly threads: () => ActorNamespace;
   readonly app: () => AppCalls;
   /**
-   * Who may be told of a thread, as the app database has it: its workspace, and `only` the people
-   * named when it is private (null when every member reads it). Undefined when there is none.
+   * Who may be told of a thread, as the app database has it: `only` the people named when it is
+   * private (null when every member reads it). Undefined when there is none.
    */
-  readonly readers: (
-    threadId: string,
-  ) => Promise<{ workspaceId: string; only: readonly string[] | null } | undefined>;
+  readonly readers: (threadId: string) => Promise<{ only: readonly string[] | null } | undefined>;
   readonly env?: Readonly<Record<string, string | undefined>>;
   /** Looks a person up by id, for a plugin that names who did something. */
   readonly person?: (userId: string) => Promise<{ id: string; name: string } | undefined>;
@@ -86,27 +86,29 @@ export type WorkspaceActorOptions = {
    * Tell one member something, on their `member` topic (bb box), whatever page of theirs is
    * open. Left out, only the sockets open here are told.
    */
-  readonly tell?: (userId: string, event: WorkspaceEvent) => Promise<void>;
-  /** Everyone in the workspace, by id: who hears what is for all of them. */
-  readonly people?: (workspaceId: string) => Promise<readonly string[]>;
+  readonly tell?: (userId: string, event: MemberEvent) => Promise<void>;
+  /** Every member, by id: who hears what is for all of them. */
+  readonly people?: () => Promise<readonly string[]>;
 };
 
 type Opened = {
   harness: Harness;
-  /** The workspace's kernel and its plugins. */
+  /** The store's kernel and its plugins. */
   realm: RealmHost;
   docs: DocStore;
 };
 
 /**
- * What the threads of one workspace share, and what its open tabs hear. One actor per
- * workspace: it holds a socket for each open tab, who is where, the documents plugins keep for
- * the workspace, and the audit log. The actor trusts its gateway, which has checked that the
- * caller is in the workspace.
+ * What is kept beyond one thread. The server's store (`server`) is what every thread shares: the
+ * documents plugins keep for everyone, the audit log, and what open pages hear (a socket for each
+ * open tab, who is where). A person's own store (`person:<id>`) keeps what is theirs alone, and
+ * its audit log, and tells only them. The actor trusts its gateway, which has checked the caller.
  */
-export class WorkspaceActor implements Actor {
+export class StoreActor implements Actor {
   readonly #host: ActorHost;
-  readonly #options: WorkspaceActorOptions;
+  readonly #options: StoreActorOptions;
+  /** Whose own store this is; null for the server's. */
+  readonly #person: string | null;
   #opened: Promise<Opened> | undefined;
   #tables: Promise<void> | undefined;
   /** Who reads each thread that was asked about, kept a short while or until the gateway says. */
@@ -115,9 +117,10 @@ export class WorkspaceActor implements Actor {
     { at: number; found: Promise<readonly string[] | null | undefined> }
   >();
 
-  constructor(host: ActorHost, options: WorkspaceActorOptions) {
+  constructor(host: ActorHost, options: StoreActorOptions) {
     this.#host = host;
     this.#options = options;
+    this.#person = storeOwner(host.name);
   }
 
   #report = (error: unknown) => this.#options.onReport?.(error);
@@ -191,7 +194,7 @@ export class WorkspaceActor implements Actor {
              GROUP BY d.id ORDER BY replayBytes DESC LIMIT 20`,
           );
           console.log(
-            `[workspace] storage sizes ${JSON.stringify({ workspace: this.#host.name, documents })}`,
+            `[store] storage sizes ${JSON.stringify({ store: this.#host.name, documents })}`,
           );
         } catch (error) {
           this.#report(error);
@@ -213,12 +216,12 @@ export class WorkspaceActor implements Actor {
       ready.resolve(harness);
       const build = async (): Promise<RealmHost> => {
         const realm = createRealm({
-          realm: "workspace",
+          realm: "store",
           plugins: this.#options.plugins,
           now: () => this.#host.now(),
           log: realmLog((error) => this.#report(error)),
           record: (entry) => void this.#record(entry).catch(this.#report),
-          home: (op) => op.scope === "workspace",
+          home: (op) => op.scope === "store",
           forward: async (op, input, call) => {
             if (op.scope === "app") {
               return this.#options.app().call(call.caller, op, input, call.signal);
@@ -230,7 +233,7 @@ export class WorkspaceActor implements Actor {
           changed: (name, userId) => this.#send({ type: "changed", name }, { userId }),
           emitted: (event, payload, userId) =>
             this.#send({ type: "event", name: event.name, payload: payload as Json }, { userId }),
-          workspace: { id: this.#host.name, doc: (def) => docs.handle(def) },
+          store: { id: this.#host.name, person: this.#person, doc: (def) => docs.handle(def) },
           harness: () => ready.promise,
           actor: { name: this.#host.name, sql: this.#host.sql },
           ...(this.#options.person === undefined ? {} : { person: this.#options.person }),
@@ -279,13 +282,17 @@ export class WorkspaceActor implements Actor {
 
   #implement(realm: RealmHost): void {
     const core = realm.core;
-    core.implement(workspaces.presence, async (_input, { caller }) => {
+    core.implement(server.presence, async (_input, { caller }) => {
       const seen = await this.#presence(await this.#here());
       // The host is nobody's tab: it is told where everyone is.
       return { here: caller.role === "system" ? seen(undefined) : seen(caller.user) };
     });
     core.implement(audit.list, async (input, { caller }) => {
-      // An admin is shown who did what, but not what was said in a thread they may not read.
+      // The server's log is the owner's to read. They are shown who did what, but not what was
+      // said in a thread they may not read.
+      if (this.#person === null && caller.role !== "owner" && caller.role !== "system") {
+        deny("Only the owner reads the server's audit log.");
+      }
       const closed = new Map<string, boolean>();
       const mayRead = async (threadId: string): Promise<boolean> => {
         if (caller.role === "system") return true;
@@ -339,7 +346,6 @@ export class WorkspaceActor implements Actor {
             user: row.user_id,
             role: row.role as AuditRecord["caller"]["role"],
             door: row.door as AuditRecord["caller"]["door"],
-            workspace: this.#host.name,
             thread: hidden.has(row.id) ? null : row.thread_id,
             person: row.user_id !== null,
             via: JSON.parse(row.via) as string[],
@@ -358,8 +364,8 @@ export class WorkspaceActor implements Actor {
   async #record(given: AuditRecord): Promise<void> {
     await this.#prepare();
     // Every line comes through here, whatever the scope of the call it records. Only a line
-    // with something to mask loads the workspace's plugins for it: most of a thread's lines have
-    // no input or detail, and recording one is no reason to load all the workspace holds.
+    // with something to mask loads the store's plugins for it: most of a thread's lines have
+    // no input or detail, and recording one is no reason to load all the store holds.
     const entry =
       given.input === null && given.detail === null
         ? given
@@ -411,9 +417,8 @@ export class WorkspaceActor implements Actor {
   }
 
   /**
-   * Who may be told of a thread of this workspace: null for everyone here, or the people named
-   * for a private one. Undefined when it is not a thread of this workspace, which nobody is told
-   * of. What the app database said is kept for a short while, so that every key someone presses
+   * Who may be told of a thread: null for every member, or the people named for a private one.
+   * Undefined when there is no such thread, which nobody is told of. What the app database said is kept for a short while, so that every key someone presses
    * is not a question to it; the gateway says when a thread has fewer readers than it had, and
    * what is kept is dropped then.
    */
@@ -422,11 +427,7 @@ export class WorkspaceActor implements Actor {
     let known = this.#readers.get(threadId);
     if (known === undefined || now - known.at > READERS_KEPT_MS) {
       if (this.#readers.size >= MAX_READERS_KEPT) this.#readers.clear();
-      const found = this.#options
-        .readers(threadId)
-        .then((found) =>
-          found === undefined || found.workspaceId !== this.#host.name ? undefined : found.only,
-        );
+      const found = this.#options.readers(threadId).then((found) => found?.only);
       // What could not be asked is asked again next time, and until then nobody is told.
       found.catch(() => this.#readers.delete(threadId));
       known = { at: now, found };
@@ -486,7 +487,7 @@ export class WorkspaceActor implements Actor {
       if (userId === undefined) continue;
       let frame = frames.get(userId);
       if (frame === undefined) {
-        frame = JSON.stringify({ type: "presence", here: seen(userId) } satisfies WorkspaceEvent);
+        frame = JSON.stringify({ type: "presence", here: seen(userId) } satisfies MemberEvent);
         frames.set(userId, frame);
       }
       socket.send(frame);
@@ -495,8 +496,8 @@ export class WorkspaceActor implements Actor {
 
   /**
    * Who hears an event a plugin emitted. One that names a thread is for the people who may read
-   * that thread: a private thread's id is not told to the rest of its workspace, and neither is
-   * that of a thread that is gone.
+   * that thread: a private thread's id is not told to anyone else, and neither is that of a
+   * thread that is gone.
    */
   async #audience(payload: Json, userId: string | undefined): Promise<AudienceOf> {
     const threadId = (payload as { threadId?: unknown } | null)?.threadId;
@@ -521,7 +522,7 @@ export class WorkspaceActor implements Actor {
    * private thread stays private on the way out.
    */
   #send(
-    event: WorkspaceEvent,
+    event: MemberEvent,
     only: { userId?: string | readonly string[] | undefined; except?: string } = {},
   ): void {
     const frame = JSON.stringify(event);
@@ -548,13 +549,14 @@ export class WorkspaceActor implements Actor {
   }
 
   /**
-   * Tell members on their own topics: the people named, or everyone in the workspace. In order,
+   * Tell members on their own topics: the people named, or everyone this store is for (every
+   * member, or the one person whose own store it is). In order,
    * one event after the other, as the sockets were told, by one loop. At most
    * `MAX_MEMBER_EVENTS` wait: past that, what waits is dropped and everyone is told `reread`.
    */
-  #toTell: { event: WorkspaceEvent; userId: string | readonly string[] | undefined }[] = [];
+  #toTell: { event: MemberEvent; userId: string | readonly string[] | undefined }[] = [];
   #tellingMembers = false;
-  #tellMembers(event: WorkspaceEvent, userId: string | readonly string[] | undefined): void {
+  #tellMembers(event: MemberEvent, userId: string | readonly string[] | undefined): void {
     if (this.#options.tell === undefined) return;
     if (this.#toTell.length >= MAX_MEMBER_EVENTS) {
       this.#toTell = [{ event: { type: "reread" }, userId: undefined }];
@@ -568,7 +570,9 @@ export class WorkspaceActor implements Actor {
           try {
             const named =
               next.userId === undefined
-                ? ((await people?.(this.#host.name)) ?? [])
+                ? this.#person !== null
+                  ? [this.#person]
+                  : ((await people?.()) ?? [])
                 : typeof next.userId === "string"
                   ? [next.userId]
                   : next.userId;
@@ -608,7 +612,7 @@ export class WorkspaceActor implements Actor {
           answer: answered - began,
           rearm: ended - answered,
         };
-        console.log(`[workspace] slow answer ${JSON.stringify(fields)}`);
+        console.log(`[store] slow answer ${JSON.stringify(fields)}`);
       }
     }
   }
@@ -630,7 +634,7 @@ export class WorkspaceActor implements Actor {
       // A thread was made or changed, as far as a list shows it.
       case "thread": {
         const { thread, only } = await body<{
-          thread: Extract<WorkspaceEvent, { type: "thread" }>["thread"];
+          thread: Extract<MemberEvent, { type: "thread" }>["thread"];
           /** Who may hear of it: null for everyone here. Left out, nobody is told. */
           only?: string | string[] | null;
         }>();
@@ -643,7 +647,7 @@ export class WorkspaceActor implements Actor {
         const { threadId, userId, viewer } = await body<{
           threadId: string;
           userId: string;
-          viewer: Extract<WorkspaceEvent, { type: "thread.viewer" }>["viewer"];
+          viewer: Extract<MemberEvent, { type: "thread.viewer" }>["viewer"];
         }>();
         this.#send({ type: "thread.viewer", threadId, viewer }, { userId });
         return Response.json({ ok: true });
@@ -657,7 +661,7 @@ export class WorkspaceActor implements Actor {
         this.#send({ type: "thread.deleted", threadId }, { userId: only ?? undefined });
         return Response.json({ ok: true });
       }
-      // Who may read a thread here changed: it was made private or open, someone was invited to
+      // Who may read a thread changed: it was made private or open, someone was invited to
       // it or taken out, or it is gone. Who is shown to be in which thread is said again.
       case "readers": {
         this.#readers.clear();
@@ -689,7 +693,7 @@ export class WorkspaceActor implements Actor {
         await this.#record(entry);
         return Response.json({ ok: true });
       }
-      // Someone is no longer in the workspace: their tabs are let go.
+      // Someone was removed: their tabs are let go.
       case "remove": {
         await this.#prepare();
         const { userId } = await body<{ userId?: unknown }>();
@@ -699,7 +703,7 @@ export class WorkspaceActor implements Actor {
         );
         const theirs = new Set(rows.map((row) => row.socket));
         for (const socket of this.#host.sockets()) {
-          if (theirs.has(socket.id)) socket.close(4403, "No longer in this workspace");
+          if (theirs.has(socket.id)) socket.close(4403, "No longer a member");
         }
         await this.#host.sql.run("DELETE FROM docode_here WHERE user_id = ?", String(userId));
         await this.#announcePresence();
@@ -815,6 +819,6 @@ export class WorkspaceActor implements Actor {
   }
 }
 
-export function createWorkspaceActor(host: ActorHost, options: WorkspaceActorOptions): Actor {
-  return new WorkspaceActor(host, options);
+export function createStoreActor(host: ActorHost, options: StoreActorOptions): Actor {
+  return new StoreActor(host, options);
 }

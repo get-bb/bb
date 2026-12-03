@@ -1,5 +1,4 @@
 import type { ThreadState } from "@do-code/protocol";
-import { personalWorkspaceId } from "@do-code/protocol";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ApprovalRule, ListedTool, RulesState, ToolsList } from "../approvals/contract.ts";
 import { connectorsPlugin, connectorToolName } from "../connectors/server.ts";
@@ -8,11 +7,9 @@ import { type Bb, callTool, deployment, newThread, settled } from "./helpers.ts"
 
 const ASKED = "needs a person's approval first";
 
-describe("tools: a workspace's rules, a person's own, and off", () => {
+describe("tools: the server's rules, a person's own, and off", () => {
   let bb: Bb;
-  let team: string;
   let mcp: Awaited<ReturnType<typeof fakeMcp>>;
-  let ids: Record<string, string>;
   beforeAll(async () => {
     bb = await deployment(
       {
@@ -22,8 +19,7 @@ describe("tools: a workspace's rules, a person's own, and off", () => {
       },
       [connectorsPlugin],
     );
-    ids = { sawyer: (await bb.person("sawyer")).id, maya: (await bb.person("maya")).id };
-    team = bb.workspaceId;
+    await bb.person("maya");
     mcp = await fakeMcp({ token: "t" });
   });
   afterAll(async () => {
@@ -31,20 +27,19 @@ describe("tools: a workspace's rules, a person's own, and off", () => {
     await mcp.close();
   });
 
-  const workspaceRules = (
+  const serverRules = (
     user: string,
     rules: Record<string, ApprovalRule>,
     locked?: Record<string, boolean>,
   ) =>
     bb.request(user, "PUT", "/api/v1/approvals/rules", {
-      workspaceId: team,
       rules,
       ...(locked === undefined ? {} : { locked }),
     });
   const ownRules = (user: string, rules: Record<string, ApprovalRule>) =>
     bb.request(user, "PUT", "/api/v1/approvals/rules", { scope: "personal", rules });
   const reset = async () => {
-    await workspaceRules(
+    await serverRules(
       "sawyer",
       { "tool:bash": "allow", "tool:files": "allow" },
       { "tool:bash": false },
@@ -79,70 +74,59 @@ describe("tools: a workspace's rules, a person's own, and off", () => {
     return text.replace("The tools offered: ", "").split(", ");
   };
 
-  it("lets only an admin set a workspace's rules, and anyone their own", async () => {
-    const refused = await workspaceRules("maya", { "tool:bash": "ask" });
+  it("lets only the owner set the server's rules, and anyone their own", async () => {
+    const refused = await serverRules("maya", { "tool:bash": "ask" });
     expect(refused.status).toBe(403);
-    expect(await refused.text()).toContain("Only an admin");
-    expect((await workspaceRules("sawyer", { "tool:bash": "ask" })).status).toBe(200);
+    expect(await refused.text()).toContain("Only the owner");
+    expect((await serverRules("sawyer", { "tool:bash": "ask" })).status).toBe(200);
     const mine = await ownRules("maya", { "tool:bash": "ask" });
     expect(mine.status).toBe(200);
     expect(await mine.json()).toMatchObject({ scope: "personal", rules: { "tool:bash": "ask" } });
-    // A person's own rules are kept in their own workspace, and asked for there.
-    const elsewhere = await bb.request("maya", "PUT", "/api/v1/approvals/rules", {
-      workspaceId: team,
-      scope: "personal",
-      rules: { "tool:bash": "ask" },
-    });
-    expect(elsewhere.status).toBe(400);
-    // The workspace's are not changed by them.
-    const kept = await bb.api<RulesState>(
-      "maya",
-      "GET",
-      `/api/v1/approvals/rules?workspaceId=${team}`,
-    );
+    // The server's are not changed by them.
+    const kept = await bb.api<RulesState>("maya", "GET", "/api/v1/approvals/rules");
     expect(kept).toMatchObject({ scope: "workspace", rules: { "tool:bash": "ask" }, locked: [] });
     await reset();
   });
 
   it("asks in my thread for my own rule, and not in a teammate's", async () => {
     await ownRules("maya", { "tool:bash": "ask" });
-    const mine = await newThread(bb, "maya", { workspaceId: team });
-    const theirs = await newThread(bb, "sawyer", { workspaceId: team });
+    const mine = await newThread(bb, "maya", { private: false });
+    const theirs = await newThread(bb, "sawyer", { private: false });
     const asked = await bash(mine.id, "maya", "mine");
     expect(asked.call.output).toContain(ASKED);
     expect(asked.state.requests).toHaveLength(1);
     expect((await bash(theirs.id, "sawyer", "theirs")).call.output).toContain("theirs");
-    // It goes with the person: their thread in their own workspace asks too.
+    // It goes with the person: their private thread asks too.
     const home = await newThread(bb, "maya");
     expect((await bash(home.id, "maya", "home")).call.output).toContain(ASKED);
     // It is still theirs after everything was unloaded.
     await bb.evict();
-    const later = await newThread(bb, "maya", { workspaceId: team });
+    const later = await newThread(bb, "maya", { private: false });
     expect((await bash(later.id, "maya", "later")).call.output).toContain(ASKED);
     await reset();
   });
 
-  it("holds the workspace's rule as the ceiling: my own cannot loosen it, and can tighten it", async () => {
-    await workspaceRules("sawyer", { "tool:bash": "ask" });
+  it("holds the server's rule as the ceiling: my own cannot loosen it, and can tighten it", async () => {
+    await serverRules("sawyer", { "tool:bash": "ask" });
     await ownRules("maya", { "tool:bash": "allow" });
-    const thread = await newThread(bb, "maya", { workspaceId: team });
+    const thread = await newThread(bb, "maya", { private: false });
     expect((await bash(thread.id, "maya", "loose")).call.output).toContain(ASKED);
     await ownRules("maya", { "tool:bash": "deny" });
-    const strict = await newThread(bb, "maya", { workspaceId: team });
+    const strict = await newThread(bb, "maya", { private: false });
     const refused = await bash(strict.id, "maya", "strict");
     expect(refused.call.output).toContain("switched off");
     expect(refused.state.requests).toEqual([]);
     await reset();
   });
 
-  it("ignores my own rule where the workspace's is locked", async () => {
-    await workspaceRules("sawyer", { "tool:bash": "allow" }, { "tool:bash": true });
+  it("ignores my own rule where the server's is locked", async () => {
+    await serverRules("sawyer", { "tool:bash": "allow" }, { "tool:bash": true });
     await ownRules("maya", { "tool:bash": "off" });
-    const thread = await newThread(bb, "maya", { workspaceId: team });
+    const thread = await newThread(bb, "maya", { private: false });
     expect((await bash(thread.id, "maya", "locked")).call.output).toContain("locked");
     const line = find(await list("maya", `threadId=${thread.id}`), "bash");
     expect(line).toMatchObject({
-      workspaceRule: "allow",
+      serverRule: "allow",
       personalRule: "off",
       effective: "allow",
       locked: true,
@@ -153,13 +137,13 @@ describe("tools: a workspace's rules, a person's own, and off", () => {
     expect(names.filter((name) => name === "bash")).toEqual(["bash"]);
     expect(await offered(thread.id, "maya")).toContain("bash");
     // Unlocked, the person's own holds again.
-    await workspaceRules("sawyer", {}, { "tool:bash": false });
+    await serverRules("sawyer", {}, { "tool:bash": false });
     expect(await offered(thread.id, "maya")).not.toContain("bash");
     await reset();
   });
 
   it("does not offer the model a tool that is off, and refuses a call that comes anyway", async () => {
-    const thread = await newThread(bb, "maya", { workspaceId: team });
+    const thread = await newThread(bb, "maya", { private: false });
     expect(await offered(thread.id, "maya")).toEqual(expect.arrayContaining(["bash", "read"]));
     await ownRules("maya", { "tool:bash": "off" });
     const names = await offered(thread.id, "maya");
@@ -191,15 +175,15 @@ describe("tools: a workspace's rules, a person's own, and off", () => {
     await ownRules("maya", { "tool:bash": "allow" });
     expect(await offered(thread.id, "maya")).toContain("bash");
     expect((await bash(thread.id, "maya", "back")).call.output).toContain("back");
-    // The workspace can switch a tool off for everyone.
-    await workspaceRules("sawyer", { "tool:bash": "off" });
+    // The owner can switch a tool off for everyone.
+    await serverRules("sawyer", { "tool:bash": "off" });
     expect(await offered(thread.id, "maya")).not.toContain("bash");
     const everyone = await bash(thread.id, "maya", "for everyone");
     expect(everyone.call.status).toBe("error");
     expect(everyone.call.output).toContain(
       "`bash` is switched off in Tools settings, by the workspace's rule, and was not run",
     );
-    // The workspace's rule is named where the owner has switched it off as well.
+    // The server's rule is named where the thread's owner has switched it off as well.
     await ownRules("maya", { "tool:bash": "off" });
     expect((await bash(thread.id, "maya", "both")).call.output).toContain(
       "by the workspace's rule",
@@ -207,9 +191,9 @@ describe("tools: a workspace's rules, a person's own, and off", () => {
     await reset();
   });
 
-  it("lifts a member's \"always allow\" for the thread, and leaves the workspace's rule", async () => {
-    await workspaceRules("sawyer", { "tool:bash": "ask" });
-    const thread = await newThread(bb, "maya", { workspaceId: team });
+  it("lifts a member's \"always allow\" for the thread, and leaves the server's rule", async () => {
+    await serverRules("sawyer", { "tool:bash": "ask" });
+    const thread = await newThread(bb, "maya", { private: false });
     const asked = await bash(thread.id, "maya", "first");
     const request = asked.state.requests[0]!;
     await bb.api("maya", "POST", `/api/v1/approvals/${thread.id}/requests/${request.id}`, {
@@ -218,13 +202,9 @@ describe("tools: a workspace's rules, a person's own, and off", () => {
     await bb.follow("maya", thread.id, settled);
     expect((await bash(thread.id, "maya", "second")).call.output).toContain("second");
     expect((await bash(thread.id, "maya", "third")).call.output).toContain("third");
-    const kept = await bb.api<RulesState>(
-      "maya",
-      "GET",
-      `/api/v1/approvals/rules?workspaceId=${team}`,
-    );
+    const kept = await bb.api<RulesState>("maya", "GET", "/api/v1/approvals/rules");
     expect(kept.rules["tool:bash"]).toBe("ask");
-    const other = await newThread(bb, "maya", { workspaceId: team });
+    const other = await newThread(bb, "maya", { private: false });
     expect((await bash(other.id, "maya", "other")).call.output).toContain(ASKED);
     await reset();
   });
@@ -235,16 +215,15 @@ describe("tools: a workspace's rules, a person's own, and off", () => {
       "POST",
       "/api/v1/connectors",
       {
-        workspaceId: team,
         name: "Sums",
         url: mcp.url,
         token: "t",
       },
     );
     const sum = connectorToolName("Sums", "add");
-    await workspaceRules("sawyer", { "tool:web_search": "ask", [`tool:${sum}`]: "deny" });
+    await serverRules("sawyer", { "tool:web_search": "ask", [`tool:${sum}`]: "deny" });
     await ownRules("maya", { "tool:bash": "ask", "tool:web_search": "off" });
-    const thread = await newThread(bb, "maya", { workspaceId: team });
+    const thread = await newThread(bb, "maya", { private: false });
     // The tools of what was connected arrive with the thread's first message.
     expect(await offered(thread.id, "maya")).toContain(sum);
 
@@ -254,7 +233,7 @@ describe("tools: a workspace's rules, a person's own, and off", () => {
       source: { kind: "builtin", id: "coding-tools" },
       ability: "tool:bash",
       abilities: ["tool:bash", "tool:files"],
-      workspaceRule: "allow",
+      serverRule: "allow",
       personalRule: "ask",
       effective: "ask",
       locked: false,
@@ -263,14 +242,14 @@ describe("tools: a workspace's rules, a person's own, and off", () => {
     expect(find(listing, "web_search")).toMatchObject({
       source: { kind: "plugin", id: "web-search" },
       ability: "tool:web_search",
-      workspaceRule: "ask",
+      serverRule: "ask",
       personalRule: "off",
       effective: "off",
     });
     expect(find(listing, sum)).toMatchObject({
       source: { kind: "connector", id: added.connector.id, name: "Sums" },
       ability: `tool:${sum}`,
-      workspaceRule: "deny",
+      serverRule: "deny",
       effective: "deny",
     });
     // The rules for a plugin's tool and a connector's hold as for any other.
@@ -278,14 +257,14 @@ describe("tools: a workspace's rules, a person's own, and off", () => {
     expect(names).not.toContain("web_search");
     const refused = await callTool(bb, thread.id, sum, { a: 1, b: 2 }, "maya");
     expect(refused.call.output).toContain("switched off");
-    // A teammate has the same tools and their own rules.
-    const theirs = await newThread(bb, "sawyer", { workspaceId: team });
+    // Another member has the same tools and their own rules.
+    const theirs = await newThread(bb, "sawyer", { private: false });
     expect(await offered(theirs.id, "sawyer")).toContain("web_search");
-    const sawyers = await list("sawyer", `workspaceId=${team}`);
+    const sawyers = await list("sawyer", "");
     expect(sawyers.threadId).toBe(theirs.id);
     expect(find(sawyers, "web_search")).toMatchObject({ personalRule: null, effective: "ask" });
-    // Without a thread to name, the caller's latest in the workspace is asked.
-    expect((await list("maya", `workspaceId=${team}`)).threadId).toBe(thread.id);
+    // Without a thread to name, the caller's latest is asked.
+    expect((await list("maya", "")).threadId).toBe(thread.id);
 
     // A thread's mode is laid over the rules.
     await ownRules("maya", { "tool:bash": "allow" });
@@ -295,15 +274,15 @@ describe("tools: a workspace's rules, a person's own, and off", () => {
     const planning = await list("maya", `threadId=${thread.id}`);
     expect(find(planning, "bash")).toMatchObject({ effective: "deny" });
     expect(find(planning, "read")).toMatchObject({ effective: "allow" });
-    // Someone who is not in the workspace is told nothing of its threads.
+    // Someone who is not a member is told nothing of its threads.
     expect((await bb.request("jon", "GET", `/api/v1/tools?threadId=${thread.id}`)).status).toBe(
       401,
     );
     await reset();
   });
 
-  it("says what it can of a workspace where the caller has no thread", async () => {
-    // A workspace with no thread in it yet: a server of its own.
+  it("says what it can where the caller has no thread", async () => {
+    // A server with no thread on it yet.
     await bb.close();
     bb = await deployment(
       {
@@ -313,13 +292,11 @@ describe("tools: a workspace's rules, a person's own, and off", () => {
       },
       [connectorsPlugin],
     );
-    const made = { id: bb.workspaceId };
     await bb.request("sawyer", "PUT", "/api/v1/approvals/rules", {
-      workspaceId: made.id,
       rules: { "tool:read": "ask" },
     });
     await ownRules("sawyer", { "tool:bash": "off" });
-    const listing = await list("sawyer", `workspaceId=${made.id}`);
+    const listing = await list("sawyer", "");
     expect(listing.threadId).toBeNull();
     const tools = listing.groups.flatMap((group) => group.tools) as ListedTool[];
     expect(tools.find((tool) => tool.name === "bash")).toMatchObject({
@@ -327,10 +304,9 @@ describe("tools: a workspace's rules, a person's own, and off", () => {
       effective: "off",
     });
     expect(tools.find((tool) => tool.name === "read")).toMatchObject({
-      workspaceRule: "ask",
+      serverRule: "ask",
       effective: "ask",
     });
-    expect(personalWorkspaceId(ids.sawyer!)).not.toBe(made.id);
     await reset();
   });
 });

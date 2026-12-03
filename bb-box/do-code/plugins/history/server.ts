@@ -22,7 +22,7 @@ function termsOf(query: string): string[] {
 }
 
 /**
- * Lets a thread, and a person, search what was said in the other threads of a workspace. Each
+ * Lets a thread, and a person, search what was said in the other threads. Each
  * thread keeps its own transcript, so a search asks the threads one by one and reads the
  * transcripts as stored; there is no index to fall out of date. That is why it only asks the
  * most recently updated threads.
@@ -31,20 +31,17 @@ export const historyPlugin = definePlugin({
   manifest: {
     id: "history",
     name: "History",
-    description: `Search what was said in the other threads of a workspace. Only the ${THREADS_SEARCHED} most recently updated threads are searched.`,
+    description: `Search what was said in the other threads. Only the ${THREADS_SEARCHED} most recently updated threads are searched.`,
   },
   contracts: [history],
   server(bb: TrustedServerApi) {
     if (bb.realm === "app") {
-      bb.implement(history.search, async ({ workspaceId, query, limit }, { caller }) => {
+      bb.implement(history.search, async ({ query, limit }, { caller }) => {
         const terms = termsOf(query);
         const most = hitLimit(limit);
         // The gateway lists what this caller may see, so a private thread of someone else is
         // never asked.
-        const listed = await bb.call(
-          threads.list,
-          workspaceId === undefined ? {} : { workspaceId },
-        );
+        const listed = await bb.call(threads.list, { scope: "all" });
         // A thread's agent writes what it finds into its thread, for everyone who reads that
         // thread. So it is not shown a private thread that some of them may not read, even when
         // the person it is answering may.
@@ -157,10 +154,7 @@ export const historyPlugin = definePlugin({
             let found: Search;
             try {
               // Runs as the person this thread is answering, so it finds what they may see.
-              found = await bb.call(history.search, {
-                workspaceId: thread.workspaceId,
-                query: args.query,
-              });
+              found = await bb.call(history.search, { query: args.query });
             } catch (error) {
               return {
                 ...text(error instanceof Error ? error.message : String(error)),

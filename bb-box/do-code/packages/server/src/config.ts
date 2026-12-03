@@ -45,13 +45,13 @@ export type Config = {
   readonly sandbox: string;
   /** The connectors on offer, by id. Undefined: every one that has what it needs. */
   readonly sandboxKinds: readonly string[] | undefined;
-  /** Whether workspaces' machines can reach the internet. Default true. */
+  /** Whether the server's machines can reach the internet. Default true. */
   readonly sandboxNetwork: boolean;
   /** Connectors and skill installs may reach this machine and private networks. */
   readonly allowPrivateHosts: boolean;
   /**
    * How long a thread nobody writes in waits before it settles by itself, in milliseconds, in
-   * place of the days each workspace chose. For a deployment that is being tested.
+   * place of the days the server chose. For a deployment that is being tested.
    */
   readonly autoSettleMs: number | undefined;
 };

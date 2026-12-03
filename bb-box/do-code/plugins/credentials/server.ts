@@ -10,7 +10,7 @@ import {
 } from "@do-code/plugin";
 import { hook, section, type ToolExecutionResult, ToolTask } from "@do-code/plugin/agent";
 import type { TrustedServerApi } from "@do-code/plugin/trusted";
-import { isPersonalWorkspace, type PendingRequest, personalWorkspaceId } from "@do-code/protocol";
+import type { PendingRequest } from "@do-code/protocol";
 import type { ConnectorTraits, MachineOwner } from "../machines/connector.ts";
 import { machines } from "../machines/contract.ts";
 import { CallStopped } from "../machines/stopping.ts";
@@ -91,8 +91,8 @@ function maskDeep<T>(value: T, mask: Masker): T {
 
 /**
  * The credential store: what a person signs in to and what their work needs, so that a fresh
- * sandbox is ready to work. A person has a store of their own, kept with their personal
- * workspace, and a workspace has one its admins keep.
+ * sandbox is ready to work. A person has a store of their own, and the server has one its owner
+ * keeps.
  *
  * A value is sealed where it is stored and opened only in the thread that is about to run a
  * command with it. No operation gives one back, no row or message carries one, and what a
@@ -103,7 +103,7 @@ export const credentialsPlugin = definePlugin({
     id: "credentials",
     name: "Credentials",
     description:
-      "Environment variables and files a person or a workspace stores once, put onto each sandbox their threads use and kept out of the conversation.",
+      "Environment variables and files a person or the server stores once, put onto each sandbox their threads use and kept out of the conversation.",
     core: true,
   },
   contracts: [credentials],
@@ -133,32 +133,24 @@ export const credentialsPlugin = definePlugin({
       return key;
     };
 
-    const workspace = bb.workspace;
-    if (bb.realm === "workspace" && workspace !== null) {
-      const store = workspace.doc(StoreDoc);
+    const home = bb.store;
+    if (bb.realm === "store" && home !== null) {
+      const store = home.doc(StoreDoc);
 
-      /** Hold a call to the store it names, and to who may read or change that store. */
+      /** Hold a call to who may read or change this store. */
       const admit = (
         scope: Scope,
         caller: { user: string | null; role: string },
         write: boolean,
       ) => {
-        const personal = isPersonalWorkspace(workspace.id);
         if (scope === "personal") {
-          if (!personal) {
-            fail(
-              "invalid",
-              "A person's own credentials are not a workspace's: leave workspaceId out.",
-            );
-          }
-          if (caller.user === null || workspace.id !== personalWorkspaceId(caller.user)) {
+          if (caller.user === null || home.person !== caller.user) {
             deny("A person's stored credentials are theirs alone.");
           }
           return;
         }
-        if (personal) fail("invalid", "Say which workspace's credentials, with workspaceId.");
-        if (write && caller.role !== "admin" && caller.role !== "owner") {
-          deny("Only an admin of the workspace changes its stored credentials.");
+        if (write && caller.role !== "owner") {
+          deny("Only the owner changes the server's stored credentials.");
         }
       };
 
@@ -322,9 +314,8 @@ export const credentialsPlugin = definePlugin({
         return { salt, items: [...items] };
       });
 
-      // What the workspace's audit log is masked with: the values of this store, which is the
-      // workspace's own, and in a personal workspace the person's. It is opened again only
-      // when the store has changed. A thread's lines arrive masked with its owner's own too.
+      // What this store's audit log is masked with: the values kept in it. It is opened again
+      // only when the store has changed. A thread's lines arrive masked with its owner's own too.
       let auditing: { of: string; mask: Promise<(text: string) => string> } | undefined;
       bb.add(audit.mask, async () => {
         const { salt, items } = await store.get();
@@ -352,7 +343,7 @@ export const credentialsPlugin = definePlugin({
 
       bb.implement(credentials.keep, async ({ by, values }) => {
         // Only ever a person's own store: what they typed is kept for them and nobody else.
-        if (workspace.id !== personalWorkspaceId(by)) deny("That is not this person's store.");
+        if (home.person !== by) deny("That is not this person's store.");
         const kept: string[] = [];
         for (const [name, value] of Object.entries(values)) {
           if (!ENV_NAME.test(name) || value === "" || value.length > MAX_ENV_CHARS) continue;
@@ -386,8 +377,8 @@ export const credentialsPlugin = definePlugin({
     };
 
     /**
-     * Everything stored that this thread could use, opened: its owner's own items and its
-     * workspace's. Read again after a moment, so that an item changed in Settings is the one
+     * Everything stored that this thread could use, opened: its owner's own items and the
+     * server's. Read again after a moment, so that an item changed in Settings is the one
      * the next command gets.
      */
     let read: { at: number; items: Promise<Opened[]> } | undefined;
@@ -395,17 +386,10 @@ export const credentialsPlugin = definePlugin({
       if (read !== undefined && bb.now() - read.at < freshMs) return read.items;
       const items = (async () => {
         const info = await about();
-        const own = info.createdBy === null ? null : personalWorkspaceId(info.createdBy);
-        const stores: [Scope, string | undefined][] = [];
-        // A thread in its owner's own workspace has one store, not the same one twice.
-        if (info.workspaceId !== own) stores.push(["workspace", undefined]);
-        if (own !== null) stores.push(["personal", own]);
+        const stores: Scope[] = info.createdBy === null ? ["workspace"] : ["workspace", "personal"];
         const opened: Opened[] = [];
-        for (const [scope, workspaceId] of stores) {
-          const kept = await bb.call(
-            credentials.sealed,
-            workspaceId === undefined ? {} : { workspaceId },
-          );
+        for (const scope of stores) {
+          const kept = await bb.call(credentials.sealed, { scope });
           if (kept.items.length === 0) continue;
           const key = await keyFor(kept.salt);
           for (const { nonce, ciphertext, ...item } of kept.items) {
@@ -442,17 +426,15 @@ export const credentialsPlugin = definePlugin({
       if (traits.state !== "blank") return { given: [], unanswered: [] };
       const info = await about();
       // What a person stored for themselves goes where only their own threads work: a sandbox
-      // a thread started for itself, or a machine that is theirs. A machine the workspace
-      // shares has their teammates' threads on it too, and is given the workspace's items only.
+      // a thread started for itself, or a machine that is theirs. A machine everyone shares
+      // has their teammates' threads on it too, and is given the server's items only.
       const theirsAlone = owner.startsWith("thread:") || owner === `user:${info.createdBy}`;
-      const all = (await load()).filter(
-        (one) => one.scope === "workspace" || theirsAlone || inOwnWorkspace(info),
-      );
+      const all = (await load()).filter((one) => one.scope === "workspace" || theirsAlone);
       if (all.length === 0) return { given: [], unanswered: [] };
       const { answers } = await state.get();
       const given = new Map<string, Opened>();
       const unanswered: Opened[] = [];
-      // The workspace's first, so that a person's own item of the same name takes its place.
+      // The server's first, so that a person's own item of the same name takes its place.
       for (const scope of ["workspace", "personal"] as const) {
         for (const one of all) {
           if (one.scope !== scope) continue;
@@ -464,10 +446,6 @@ export const credentialsPlugin = definePlugin({
       }
       return { given: [...given.values()], unanswered };
     };
-
-    /** Whether the thread lives in its owner's own workspace, which nobody else works in. */
-    const inOwnWorkspace = (info: { workspaceId: string; createdBy: string | null }) =>
-      info.createdBy !== null && info.workspaceId === personalWorkspaceId(info.createdBy);
 
     /** Whether there is a person whose answer counts: the owner of a thread of its own. */
     const someoneToAsk = async () => {
@@ -680,11 +658,7 @@ export const credentialsPlugin = definePlugin({
     // What a person typed into the agent's form, kept for them when they are the thread's owner.
     bb.add(secrets.keeper, async ({ by, values }) => {
       if (by !== (await about()).createdBy) return [];
-      const { kept } = await bb.call(credentials.keep, {
-        workspaceId: personalWorkspaceId(by),
-        by,
-        values,
-      });
+      const { kept } = await bb.call(credentials.keep, { by, values });
       read = undefined;
       return kept;
     });

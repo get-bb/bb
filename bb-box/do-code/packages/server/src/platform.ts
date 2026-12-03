@@ -1,9 +1,8 @@
 import type { PluginDefinition } from "@do-code/plugin";
-import type { ThreadTopicItem, WorkspaceEvent } from "@do-code/protocol";
+import type { MemberEvent, ThreadTopicItem } from "@do-code/protocol";
 import type { Drain } from "./drain.ts";
 import type { ActorNamespace, AppDatabase, BlobStore } from "@do-code/runtime";
 import type { Config } from "./config.ts";
-import type { TheWorkspace } from "./app/teams.ts";
 import type { DeploymentModels } from "./models.ts";
 
 /** The daemon as `apps/daemon/build.mjs` built it. */
@@ -20,7 +19,7 @@ export type Live = {
   /** One item of a thread, on its `thread` topic; resolves once the platform has taken it. */
   thread(threadId: string, item: ThreadTopicItem): Promise<unknown>;
   /** One event for one member, on their `member` topic. */
-  member(userId: string, event: WorkspaceEvent): Promise<void>;
+  member(userId: string, event: MemberEvent): Promise<void>;
   /**
    * End a member's subscription to a thread's topic, or everyone's (`userId` null): they may no
    * longer read it. Whether they may subscribe again is asked anew each time.
@@ -34,14 +33,12 @@ export type Platform = {
   readonly config: Config;
   /** The deployment's environment, as trusted plugins read their own settings from it. */
   readonly env: Readonly<Record<string, string | undefined>>;
-  /** The workspace, its people and the directory of threads. */
+  /** The people and the directory of threads. */
   readonly db: AppDatabase;
-  /** The one workspace this server is (bb box's `BB_WORKSPACE`). */
-  readonly workspace: TheWorkspace;
   /** One actor per thread, named by the thread's id. */
   readonly threads: ActorNamespace;
-  /** One actor per workspace, named by the workspace's id. */
-  readonly workspaces: ActorNamespace;
+  /** The stores (`store/ids.ts`): the server's, and each person's own. */
+  readonly stores: ActorNamespace;
   /**
    * One actor per paired computer, named by the computer's id: it holds the socket of the daemon
    * a person runs on their own machine.

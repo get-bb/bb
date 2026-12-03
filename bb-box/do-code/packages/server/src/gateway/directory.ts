@@ -1,13 +1,13 @@
 import {
   DEFAULT_INTERACTION_MODE,
   DEFAULT_THINKING,
-  DEFAULT_WORKSPACE_SETTINGS,
+  DEFAULT_SERVER_SETTINGS,
   isInteractionMode,
   NO_VIEWER,
   pullRequestsOverAt,
   type ThreadPart,
   type ThreadViewer,
-  type WorkspaceSettings,
+  type ServerSettings,
   type ThreadFacts,
   type ThinkingLevel,
   type ThreadKind,
@@ -15,14 +15,14 @@ import {
   type ThreadSummary,
 } from "@do-code/protocol";
 import { notifyThread } from "../app/push.ts";
-import { agentRefusal, readersOfThread } from "../app/teams.ts";
+import { agentRefusal, readersOfThread } from "../app/access.ts";
 import type { Platform } from "../platform.ts";
 import { tell } from "../rpc.ts";
+import { SERVER_STORE } from "../store/ids.ts";
 import type { ThreadDirectory } from "../thread/actor.ts";
 
 export type ThreadRow = {
   id: string;
-  workspace_id: string;
   kind: string;
   title: string;
   status: string;
@@ -88,7 +88,7 @@ export const viewerOf = (row: ViewerRow): ThreadViewer =>
         visitedAt: row.v_visited_at,
       };
 
-export const THREAD_COLUMNS = `t.id, t.workspace_id, t.kind, t.title, t.status, t.private, t.created_by,
+export const THREAD_COLUMNS = `t.id, t.kind, t.title, t.status, t.private, t.created_by,
   t.answering, t.parent_id, t.place, t.model, t.thinking, t.created_at, t.updated_at, t.archived_at, t.facts,
   t.owner_id, t.settled_at, t.settled_by, t.unsettled_at, t.auto_settle_disabled_at, t.last_person_message_at,
   t.interaction_mode`;
@@ -100,7 +100,6 @@ export const sharedSummary = (row: ThreadRow): SharedSummary => {
   const facts = row.facts === null || row.facts === undefined ? undefined : readFacts(row.facts);
   return {
     id: row.id,
-    workspaceId: row.workspace_id,
     title: row.title,
     kind: row.kind as ThreadKind,
     status: row.status as ThreadStatus,
@@ -135,9 +134,9 @@ function readFacts(stored: string): ThreadFacts | undefined {
 }
 
 /**
- * Tell the open tabs of a thread's workspace what a list now shows of it. A private thread, and
- * one under a private thread, is told only to its owner and its collaborators. A thread whose
- * readers cannot be found (it is gone) is told to nobody: never to the whole workspace by default.
+ * Tell the open pages what a list now shows of a thread. A private thread, and one under a
+ * private thread, is told only to its owner and its collaborators. A thread whose readers cannot
+ * be found (it is gone) is told to nobody: never to every member by default.
  */
 export async function announceThread(
   platform: Platform,
@@ -151,7 +150,7 @@ export async function announceThread(
     return;
   }
   await tell(
-    platform.workspaces.get(row.workspace_id),
+    platform.stores.get(SERVER_STORE),
     "/thread",
     { thread: sharedSummary(row), only: readers.only },
     platform.onReport,
@@ -159,21 +158,21 @@ export async function announceThread(
 }
 
 /**
- * Tell a workspace that who may read one of its threads changed, so that it stops saying who is
- * in that thread to people who may no longer know.
+ * Say that who may read a thread changed, so that nobody is told who is in that thread who may
+ * no longer know.
  */
-export async function announceReaders(platform: Platform, workspaceId: string): Promise<void> {
-  await tell(platform.workspaces.get(workspaceId), "/readers", {}, platform.onReport);
+export async function announceReaders(platform: Platform): Promise<void> {
+  await tell(platform.stores.get(SERVER_STORE), "/readers", {}, platform.onReport);
 }
 
-/** Tell one person's open tabs, in the thread's workspace, what their own row for it now is. */
+/** Tell one person's open pages what their own row for a thread now is. */
 export async function announceViewer(
   platform: Platform,
   threadId: string,
   userId: string,
 ): Promise<void> {
-  const row = await platform.db.get<ViewerRow & { workspace_id: string }>(
-    `SELECT t.workspace_id, ${VIEWER_COLUMNS} FROM docode_threads t
+  const row = await platform.db.get<ViewerRow>(
+    `SELECT ${VIEWER_COLUMNS} FROM docode_threads t
        LEFT JOIN docode_thread_users u ON u.thread_id = t.id AND u.user_id = ?
       WHERE t.id = ?`,
     userId,
@@ -181,25 +180,20 @@ export async function announceViewer(
   );
   if (row === undefined) return;
   await tell(
-    platform.workspaces.get(row.workspace_id),
+    platform.stores.get(SERVER_STORE),
     "/thread-viewer",
     { threadId, userId, viewer: viewerOf(row) },
     platform.onReport,
   );
 }
 
-export async function workspaceSettings(
-  platform: Platform,
-  workspaceId: string,
-): Promise<WorkspaceSettings> {
+/** What the server has chosen for all its threads. */
+export async function serverSettings(platform: Platform): Promise<ServerSettings> {
   const row = await platform.db.get<{
     auto_settle_after_days: number | null;
     auto_settle_on_merge: number;
-  }>(
-    "SELECT auto_settle_after_days, auto_settle_on_merge FROM docode_workspace_settings WHERE workspace_id = ?",
-    workspaceId,
-  );
-  if (row === undefined) return DEFAULT_WORKSPACE_SETTINGS;
+  }>("SELECT auto_settle_after_days, auto_settle_on_merge FROM docode_server_settings");
+  if (row === undefined) return DEFAULT_SERVER_SETTINGS;
   return {
     autoSettleAfterDays: row.auto_settle_after_days,
     autoSettleOnMerge: row.auto_settle_on_merge === 1,
@@ -211,7 +205,7 @@ const DAY_MS = 24 * 60 * 60_000;
 /**
  * When a thread would settle by itself, as far as the directory knows: so long after a person
  * last wrote in it or its last run ended, whichever is later. Null when it never will as things
- * stand: it is settled or archived, it or its workspace is set never to, another thread started
+ * stand: it is settled or archived, it or the server is set never to, another thread started
  * it, or its owner brought it back and nobody has written since. Whether it is at rest is the
  * thread's own to say.
  */
@@ -220,10 +214,7 @@ export async function settleTime(platform: Platform, row: ThreadRow): Promise<nu
   if (row.auto_settle_disabled_at !== null || row.parent_id !== null) return null;
   const wrote = row.last_person_message_at ?? 0;
   if (row.unsettled_at !== null && row.unsettled_at >= wrote) return null;
-  const { autoSettleAfterDays, autoSettleOnMerge } = await workspaceSettings(
-    platform,
-    row.workspace_id,
-  );
+  const { autoSettleAfterDays, autoSettleOnMerge } = await serverSettings(platform);
   const facts = sharedSummary(row).facts;
   // Its pull requests are all merged or closed, each after the last thing a person wrote here:
   // the work is over, and the thread is due at once. A person writing again, or bringing the
@@ -349,13 +340,11 @@ export function threadDirectory(platform: () => Platform): ThreadDirectory {
     async agentRefusal(caller, threadId) {
       return agentRefusal(platform().db, caller, threadId);
     },
-    async workspaceOf(threadId) {
+    async exists(threadId) {
       return (
-        await platform().db.get<{ workspace_id: string }>(
-          "SELECT workspace_id FROM docode_threads WHERE id = ?",
-          threadId,
-        )
-      )?.workspace_id;
+        (await platform().db.get("SELECT 1 AS one FROM docode_threads WHERE id = ?", threadId)) !==
+        undefined
+      );
     },
   };
 }

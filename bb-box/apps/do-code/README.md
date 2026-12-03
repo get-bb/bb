@@ -11,7 +11,7 @@ and calls it with a caller token; Do Code decides the rest as it always has.
   served so far; the page refuses the others itself, saying "This is not available here yet."
 - `src/main.ts`: one handler for every operation. The member the platform vouched for becomes Do
   Code's caller; a thread's events go out on the `thread` topic, keyed by its id, and what one
-  member's open pages are told about the workspace on the `member` topic, keyed by their id. Who
+  member's open pages are told about the threads on the `member` topic, keyed by their id. Who
   may follow a thread is asked of Do Code each time (`keys: "ask"`). Its publishes wait until
   the platform has checked its health once, so that a page told to read again is not answered
   502 by a backend that is not called yet.
@@ -31,7 +31,7 @@ says the mark it is as of. The page places each item with `placeThreadItem` (in
 generation or a `{ "type": "reread" }` (an event too large to publish, or one that could not be)
 reads `threads.state` again (`do-code/packages/client/src/page/topics.ts`). A read answered
 `Unavailable` (the thread's publisher is starting) is made again in a moment. The member's topic
-says `reread` when events for a person were dropped: the page lists the workspace again.
+says `reread` when events for a person were dropped: the page lists the threads again.
 
 While a thread is busy and has said nothing for a second, its topic says `{ "type": "alive" }`,
 with the mark of the last item numbered; it takes no number and is never placed. The platform

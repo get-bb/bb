@@ -316,7 +316,7 @@ export function errorClassOf(error: string | undefined): ErrorClass {
 
 /**
  * How a failure begins when the thread's model belongs to a provider nobody is signed in to:
- * neither the thread's owner, nor its workspace, nor the deployment.
+ * neither the thread's owner, nor the workspace, nor the deployment.
  */
 export const SIGN_IN_MISSING = /^Not signed in to /;
 

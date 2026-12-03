@@ -178,23 +178,21 @@ describe("searching what was said in other threads", () => {
     expect(nothing.call.output).toContain("Nothing in the other threads matches that.");
   });
 
-  it("does not find a teammate's private thread", async () => {
-    const team = { id: bb.workspaceId };
+  it("does not find another member's private thread", async () => {
     await bb.person("maya");
 
     const shared = await said("sawyer", {
-      workspaceId: team.id,
       text: "The quarterly figures go to the kestrel folder.",
+      private: false,
     });
     const hidden = await said("sawyer", {
-      workspaceId: team.id,
       text: "My own kestrel notes, not for the team.",
       private: true,
     });
-    const search = `/api/v1/history/search?workspaceId=${team.id}&query=kestrel`;
+    const search = "/api/v1/history/search?query=kestrel";
     const threadsOf = (found: Search) => [...new Set(found.hits.map((hit) => hit.threadId))].sort();
 
-    // Whoever started the private thread finds it; a teammate finds only what is shared.
+    // Whoever started the private thread finds it; another member finds only what is shared.
     expect(threadsOf(await bb.api<Search>("sawyer", "GET", search))).toEqual(
       [shared.id, hidden.id].sort(),
     );
@@ -206,13 +204,13 @@ describe("searching what was said in other threads", () => {
     ).toBe(404);
 
     // Her thread's agent searches as her, so it is kept from the private thread too.
-    const mine = await said("maya", { workspaceId: team.id, text: "Where do the figures go?" });
+    const mine = await said("maya", { text: "Where do the figures go?" });
     const { call } = await callTool(bb, mine.id, "search_history", { query: "kestrel" }, "maya");
     expect(call.output).toContain(`thread ${shared.id}`);
     expect(call.output).not.toContain(hidden.id);
     expect(call.output).not.toContain("not for the team");
 
-    // Somebody outside the workspace is not let in at all.
+    // Somebody who is not a member is not let in at all.
     expect((await bb.request("jon", "GET", search)).status).not.toBe(200);
   });
 });

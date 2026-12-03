@@ -25,7 +25,7 @@ type Json = Record<string, unknown>;
 export const PERMISSIONS = {
   read: { title: "Read and follow threads", grantedTo: "member" },
   write: { title: "Start threads and work in them", grantedTo: "member" },
-  admin: { title: "Change what the workspace has chosen", grantedTo: "owner" },
+  admin: { title: "Change what everyone shares", grantedTo: "owner" },
 } as const;
 
 /**
@@ -204,7 +204,7 @@ export const TOPICS = {
       "panels",
     ],
   },
-  /** What one member's open pages are told about the workspace, keyed by their own id. */
+  /** What one member's open pages are told about the server, keyed by their own id. */
   member: {
     keys: "own" as const,
     marked: false,
@@ -251,12 +251,7 @@ export const catalogOf = (name: string, ops: readonly CatalogOp[]) => ({
           // Shaped for this one page, which is served from the same app: an API only grows, and
           // these are not one to keep.
           visibility: "private",
-          permission:
-            op.allow === "admin" || op.allow === "owner"
-              ? "admin"
-              : op.kind === "write"
-                ? "write"
-                : "read",
+          permission: op.allow === "owner" ? "admin" : op.kind === "write" ? "write" : "read",
           input: lower(JSON.parse(JSON.stringify(op.input))),
           output: lower(JSON.parse(JSON.stringify(op.output))),
           errors: ERROR_NAMES,

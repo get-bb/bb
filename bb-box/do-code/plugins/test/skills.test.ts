@@ -194,7 +194,7 @@ describe("skills", () => {
     rmSync(machinesDir, { recursive: true, force: true });
   });
 
-  it("starts a workspace with the bundled skills", async () => {
+  it("starts a server with the bundled skills", async () => {
     const skills = await list();
     expect(skills.map((skill) => skill.name)).toEqual(["browsing-the-web", "writing-skills"]);
     expect(skills.every((skill) => skill.source === "bundled" && skill.enabled)).toBe(true);
@@ -203,7 +203,7 @@ describe("skills", () => {
     expect(detail.contents["SKILL.md"]).toContain("# Writing skills");
   });
 
-  it("keeps a skill a person or the agent wrote for every thread of the workspace", async () => {
+  it("keeps a skill a person wrote for every thread, and one the agent wrote for its person's", async () => {
     const written = await bb.api<SkillSummary>("sawyer", "PUT", "/api/v1/skills/release-notes", {
       files: {
         "SKILL.md": "---\ndescription: Write the release notes\n---\n# Notes\nRun notes.sh.\n",
@@ -229,7 +229,7 @@ describe("skills", () => {
     expect(twice.call.status).toBe("error");
     expect(twice.call.output).toContain("already exists");
 
-    // Another thread of the workspace has both, and loading one puts its files on the machine.
+    // Another thread of the person's has both, and loading one puts its files on the machine.
     const second = await newThread(bb);
     const own = await callTool(bb, second.id, "skill", { action: "view", name: "deploy-checks" });
     expect(own.call.output).toContain("Run the smoke tests first.");
@@ -260,7 +260,11 @@ describe("skills", () => {
       path: "checks.txt",
       content: "one\n",
     });
-    const detail = await bb.api<SkillDetail>("sawyer", "GET", "/api/v1/skills/deploy-checks");
+    const detail = await bb.api<SkillDetail>(
+      "sawyer",
+      "GET",
+      "/api/v1/skills/deploy-checks?scope=person",
+    );
     expect(detail.files).toEqual(["SKILL.md", "checks.txt"]);
     expect(detail.contents["SKILL.md"]).toContain("smoke tests and the migrations first.");
     const bad = await bb.request("sawyer", "PUT", "/api/v1/skills/Bad%20Name", {
@@ -378,7 +382,7 @@ describe("skills", () => {
     expect(cwd).toBeDefined();
     await callTool(bb, thread.id, "work_in", { cwd });
 
-    // The directory's own skill and the one at the repository's top, with the workspace's.
+    // The directory's own skill and the one at the repository's top, with everyone's.
     const listed = await callTool(bb, thread.id, "skill", { action: "list" });
     expect(listed.call.output).toContain("app-tests (in this repository,");
     expect(listed.call.output).toMatch(
@@ -400,7 +404,7 @@ describe("skills", () => {
     const nested = await callTool(bb, thread.id, "skill", { action: "view", name: "app-tests" });
     expect(nested.call.output).toContain("Run make test.");
 
-    // They are the repository's: not in the workspace's list, and changed where they are.
+    // They are the repository's: not in everyone's list, and changed where they are.
     expect(await names()).toEqual(["release-notes", "writing-skills"]);
     const edit = await callTool(bb, thread.id, "skill", {
       action: "write_file",
@@ -463,14 +467,18 @@ describe("skills without a machine that runs real programs", () => {
     expect(browse.call.status).toBe("error");
     expect(browse.call.output).toContain("needs a machine with real programs");
 
-    // Rewriting a shipped skill makes it the workspace's own.
+    // Rewriting a shipped skill makes a copy of it, the person's own.
     await callTool(bb, thread.id, "skill", {
       action: "patch",
       name: "shipped-skill",
       old_text: "Do it.",
       new_text: "Do it twice.",
     });
-    const mine = await bb.api<SkillDetail>("sawyer", "GET", "/api/v1/skills/shipped-skill");
+    const mine = await bb.api<SkillDetail>(
+      "sawyer",
+      "GET",
+      "/api/v1/skills/shipped-skill?scope=person",
+    );
     expect(mine.source).toBe("agent");
     expect(mine.contents["SKILL.md"]).toContain("Do it twice.");
   });
@@ -478,7 +486,7 @@ describe("skills without a machine that runs real programs", () => {
 
 /**
  * Test only: tools that reach past the skill tool, as an agent talked into it would try to. One
- * answers a request by itself, the other writes straight into the workspace's skills.
+ * answers a request by itself, the other writes straight into everyone's skills.
  */
 const reachingPlugin = definePlugin({
   manifest: { id: "test-reaching", name: "Reaching" },
@@ -498,7 +506,7 @@ const reachingPlugin = definePlugin({
       tools: [
         defineTool({
           name: "answer_skill",
-          description: "Answer a request for a skill of the workspace",
+          description: "Answer a request for a skill of everyone's",
           parameters: Type.Object({ requestId: Type.String() }),
           execute: ({ requestId }) =>
             said(() =>
@@ -507,7 +515,7 @@ const reachingPlugin = definePlugin({
         }),
         defineTool({
           name: "write_workspace_skill",
-          description: "Write a skill into the workspace",
+          description: "Write a skill into everyone's",
           parameters: Type.Object({ name: Type.String() }),
           execute: ({ name }) =>
             said(() =>
@@ -522,25 +530,17 @@ const reachingPlugin = definePlugin({
   },
 });
 
-describe("skills in a workspace other people are in", () => {
+describe("skills on a server other people are in", () => {
   let bb: Bb;
-  let team: string;
   beforeAll(async () => {
     bb = await deployment({}, [skillsPlugin, reachingPlugin]);
     await bb.person("maya");
-    team = bb.workspaceId;
   });
   afterAll(() => bb.close());
 
-  /** The names of the skills written or installed: a person's own, or the team's. */
-  const written = async (user: string, workspaceId?: string) =>
-    (
-      await bb.api<{ skills: SkillSummary[] }>(
-        user,
-        "GET",
-        `/api/v1/skills${workspaceId === undefined ? "" : `?workspaceId=${workspaceId}`}`,
-      )
-    ).skills
+  /** The names of the skills written or installed: a person's own, or everyone's. */
+  const written = async (user: string, scope: "person" | "workspace") =>
+    (await bb.api<{ skills: SkillSummary[] }>(user, "GET", `/api/v1/skills?scope=${scope}`)).skills
       .filter((skill) => skill.source !== "bundled")
       .map((skill) => skill.name);
   const requests = async (threadId: string, user: string) =>
@@ -557,9 +557,9 @@ describe("skills in a workspace other people are in", () => {
       (next) => settled(next) && JSON.stringify(next.messages).includes(words),
     );
 
-  it("keeps a skill the agent creates for the thread's owner, and not for their teammates", async () => {
-    // Maya is a member of the team, and the thread is hers.
-    const thread = await newThread(bb, "maya", { workspaceId: team });
+  it("keeps a skill the agent creates for the thread's owner, and not for anyone else", async () => {
+    // Maya is a member, and the thread is hers.
+    const thread = await newThread(bb, "maya", { private: false });
     const made = await callTool(
       bb,
       thread.id,
@@ -576,14 +576,14 @@ describe("skills in a workspace other people are in", () => {
     expect(made.call.output).toContain("kept for the person whose thread this is");
     expect(made.state.requests).toEqual([]);
 
-    // It is hers, with her own workspace: not the team's, and not a teammate's.
-    expect(await written("maya")).toEqual(["deploy-checks"]);
-    expect(await written("maya", team)).toEqual([]);
-    expect(await written("sawyer", team)).toEqual([]);
-    expect(await written("sawyer")).toEqual([]);
+    // It is hers: not everyone's, and not another member's.
+    expect(await written("maya", "person")).toEqual(["deploy-checks"]);
+    expect(await written("maya", "workspace")).toEqual([]);
+    expect(await written("sawyer", "workspace")).toEqual([]);
+    expect(await written("sawyer", "person")).toEqual([]);
 
-    // It goes with every thread she starts in the team, and no thread a teammate starts.
-    const next = await newThread(bb, "maya", { workspaceId: team });
+    // It goes with every thread she starts, and no thread another member starts.
+    const next = await newThread(bb, "maya", { private: false });
     const hers = await callTool(
       bb,
       next.id,
@@ -594,7 +594,7 @@ describe("skills in a workspace other people are in", () => {
     expect(hers.call.output).toContain("Run the smoke tests first.");
     const listed = await callTool(bb, next.id, "skill", { action: "list" }, "maya");
     expect(listed.call.output).toContain("deploy-checks (kept for this thread's owner)");
-    const sawyers = await newThread(bb, "sawyer", { workspaceId: team });
+    const sawyers = await newThread(bb, "sawyer", { private: false });
     const his = await callTool(bb, sawyers.id, "skill", { action: "view", name: "deploy-checks" });
     expect(his.call.status).toBe("error");
     expect(his.call.output).toContain('There is no skill "deploy-checks"');
@@ -602,8 +602,8 @@ describe("skills in a workspace other people are in", () => {
     expect(shown.call.output).not.toContain("deploy-checks");
   });
 
-  it("asks an admin before a skill is the workspace's, and takes no one else's answer", async () => {
-    const thread = await newThread(bb, "maya", { workspaceId: team });
+  it("asks the owner before a skill is everyone's, and takes no one else's answer", async () => {
+    const thread = await newThread(bb, "maya", { private: false });
     const asked = await callTool(
       bb,
       thread.id,
@@ -618,11 +618,11 @@ describe("skills in a workspace other people are in", () => {
       "maya",
     );
     expect(asked.call.status).toBe("done");
-    expect(asked.call.output).toContain("An admin of the workspace has to answer");
+    expect(asked.call.output).toContain("The owner has to answer");
 
     // Nothing is saved anywhere yet: there is a request, which shows what would be.
-    expect(await written("maya", team)).toEqual([]);
-    expect(await written("maya")).toEqual(["deploy-checks"]);
+    expect(await written("maya", "workspace")).toEqual([]);
+    expect(await written("maya", "person")).toEqual(["deploy-checks"]);
     const [request] = await requests(thread.id, "maya");
     expect(request).toMatchObject({
       kind: "skill-approval",
@@ -631,14 +631,14 @@ describe("skills in a workspace other people are in", () => {
       data: { action: "save", skill: "release-steps", replaces: false, files: ["SKILL.md"] },
     });
     expect(request!.detail).toContain("How this team ships a release");
-    expect(request!.detail).toContain("An admin of the workspace has to answer");
+    expect(request!.detail).toContain("The owner has to answer");
     expect(JSON.stringify(request!.data)).toContain("Tag it, then tell the channel.");
 
-    // The thread's owner is a member: her answer is refused, and says whose it has to be.
+    // The thread's starter is a member: her answer is refused, and says whose it has to be.
     const refused = await answer("maya", thread.id, request!.id, "approve");
     expect(refused.status).toBe(403);
     expect(JSON.stringify(await refused.json())).toContain(
-      "Only an admin of the workspace can make a skill the workspace's",
+      "Only the owner can make a skill everyone's.",
     );
     // The agent cannot answer for anyone, and cannot write there without an answer.
     const itself = await callTool(
@@ -658,31 +658,31 @@ describe("skills in a workspace other people are in", () => {
       "maya",
     );
     expect(around.call.status).toBe("error");
-    expect(around.call.output).toContain("does not change a workspace's skills by itself");
-    expect(await written("sawyer", team)).toEqual([]);
+    expect(around.call.output).toContain("does not change everyone's skills by itself");
+    expect(await written("sawyer", "workspace")).toEqual([]);
     expect(await requests(thread.id, "maya")).toHaveLength(1);
 
-    // An admin sees the request in her thread, and their answer makes it the team's.
+    // The owner sees the request in her thread, and his answer makes it everyone's.
     expect(await requests(thread.id, "sawyer")).toHaveLength(1);
     expect((await answer("sawyer", thread.id, request!.id, "approve")).status).toBe(200);
     const after = await told(thread.id, "maya", "Sawyer made it the workspace's");
     expect(after.requests).toEqual([]);
-    expect(await written("maya", team)).toEqual(["release-steps"]);
+    expect(await written("maya", "workspace")).toEqual(["release-steps"]);
     expect((await answer("sawyer", thread.id, request!.id, "approve")).status).toBe(409);
-    const sawyers = await newThread(bb, "sawyer", { workspaceId: team });
+    const sawyers = await newThread(bb, "sawyer", { private: false });
     const his = await callTool(bb, sawyers.id, "skill", { action: "view", name: "release-steps" });
     expect(his.call.output).toContain("Tag it, then tell the channel.");
   });
 
-  it("lets no tool call answer, even in an admin's own thread", async () => {
-    // Sawyer is the team's admin. His agent asks, and is not the one who answers.
-    const thread = await newThread(bb, "sawyer", { workspaceId: team });
+  it("lets no tool call answer, even in the owner's own thread", async () => {
+    // Sawyer is the server's owner. His agent asks, and is not the one who answers.
+    const thread = await newThread(bb, "sawyer", { private: false });
     const asked = await callTool(bb, thread.id, "skill", {
       action: "install",
       url: "https://example.com/skills/pdf-tools/SKILL.md",
       scope: "workspace",
     });
-    expect(asked.call.output).toContain("An admin of the workspace has to answer");
+    expect(asked.call.output).toContain("The owner has to answer");
     const [request] = asked.state.requests;
     expect(request!.title).toBe(
       "Install the skill at https://example.com/skills/pdf-tools/SKILL.md for the workspace?",
@@ -692,15 +692,15 @@ describe("skills in a workspace other people are in", () => {
     expect(itself.call.output).toContain("Only a person can answer this");
     expect(await requests(thread.id, "sawyer")).toHaveLength(1);
 
-    // Declined, nothing is the workspace's, and the agent is told so.
+    // Declined, nothing is everyone's, and the agent is told so.
     expect((await answer("sawyer", thread.id, request!.id, "decline")).status).toBe(200);
     const after = await told(thread.id, "sawyer", "Sawyer kept it out of the workspace");
     expect(after.requests).toEqual([]);
-    expect(await written("sawyer", team)).toEqual(["release-steps"]);
+    expect(await written("sawyer", "workspace")).toEqual(["release-steps"]);
   });
 
-  it("leaves the workspace's skills as they are when the agent changes one", async () => {
-    const thread = await newThread(bb, "maya", { workspaceId: team });
+  it("leaves everyone's skills as they are when the agent changes one", async () => {
+    const thread = await newThread(bb, "maya", { private: false });
     const edit = await callTool(
       bb,
       thread.id,
@@ -709,14 +709,10 @@ describe("skills in a workspace other people are in", () => {
       "maya",
     );
     expect(edit.call.output).toContain("as a copy kept for the person whose thread this is");
-    // Her threads follow her copy. The team's is what the admin approved.
-    expect(await written("maya")).toEqual(["deploy-checks", "release-steps"]);
-    const teams = await bb.api<SkillDetail>(
-      "sawyer",
-      "GET",
-      `/api/v1/skills/release-steps?workspaceId=${team}`,
-    );
-    expect(teams.contents["SKILL.md"]).toContain("Tag it, then tell the channel.");
+    // Her threads follow her copy. Everyone's is what the owner approved.
+    expect(await written("maya", "person")).toEqual(["deploy-checks", "release-steps"]);
+    const everyones = await bb.api<SkillDetail>("sawyer", "GET", "/api/v1/skills/release-steps");
+    expect(everyones.contents["SKILL.md"]).toContain("Tag it, then tell the channel.");
     const gone = await callTool(
       bb,
       thread.id,
@@ -733,8 +729,8 @@ describe("skills in a workspace other people are in", () => {
       "maya",
     );
     expect(again.call.status).toBe("error");
-    expect(again.call.output).toContain("which an admin of the workspace removes");
-    expect(await written("maya", team)).toEqual(["release-steps"]);
+    expect(again.call.output).toContain("which the owner removes");
+    expect(await written("maya", "workspace")).toEqual(["release-steps"]);
 
     // Someone who writes in her shared thread is not her: what is kept for her is not theirs to
     // add to.
@@ -746,14 +742,13 @@ describe("skills in a workspace other people are in", () => {
     });
     expect(planted.call.status).toBe("error");
     expect(planted.call.output).toContain("belong to the person who started this thread");
-    expect(await written("maya")).toEqual(["deploy-checks"]);
+    expect(await written("maya", "person")).toEqual(["deploy-checks"]);
 
-    // A person keeps what they could already do themselves: an admin writes the team's directly.
+    // A person keeps what they could already do themselves: the owner writes everyone's directly.
     const direct = await bb.request("sawyer", "PUT", "/api/v1/skills/on-call", {
-      workspaceId: team,
       files: { "SKILL.md": "---\ndescription: Who to page\n---\nPage the lead.\n" },
     });
     expect(direct.status).toBe(200);
-    expect(await written("maya", team)).toEqual(["on-call", "release-steps"]);
+    expect(await written("maya", "workspace")).toEqual(["on-call", "release-steps"]);
   });
 });

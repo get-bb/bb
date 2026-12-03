@@ -33,7 +33,7 @@ const notes = contract("notes", {
     output: Type.Union([Note, Type.Null()]),
     doors: { http: { method: "GET", path: "/notes/:noteId" } },
   }),
-  purge: op({ input: Type.Object({}), output: Type.Null(), kind: "write", allow: "admin" }),
+  purge: op({ input: Type.Object({}), output: Type.Null(), kind: "write", allow: "owner" }),
   spend: op({ input: Type.Object({}), output: Type.Null(), kind: "write", person: true }),
   inThread: op({
     input: Type.Object({ threadId: Type.String() }),
@@ -49,7 +49,6 @@ const member: Caller = {
   user: "u1",
   role: "member",
   door: "app",
-  workspace: "w1",
   thread: null,
   person: true,
   via: [],
@@ -101,9 +100,9 @@ describe("the kernel", () => {
     core.implement(notes.purge, () => null);
     core.implement(notes.spend, () => null);
     await expect(kernel.call(notes.purge, {})).rejects.toMatchObject({ code: "forbidden" });
-    const admin = setup({ ...member, role: "admin" });
-    admin.kernel.scope("notes", "product").implement(notes.purge, () => null);
-    expect(await admin.kernel.call(notes.purge, {})).toBeNull();
+    const owner = setup({ ...member, role: "owner" });
+    owner.kernel.scope("notes", "product").implement(notes.purge, () => null);
+    expect(await owner.kernel.call(notes.purge, {})).toBeNull();
     const scheduled = setup({ ...member, person: false });
     scheduled.kernel.scope("notes", "product").implement(notes.spend, () => null);
     await expect(scheduled.kernel.call(notes.spend, {})).rejects.toMatchObject({

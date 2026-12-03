@@ -1,13 +1,13 @@
 import type { ModelOption, ModelSource } from "@do-code/protocol";
 import { contract, op, service, type Static, Type } from "@do-code/plugin";
 
-/** Whose sign-in: the caller's own, or a workspace's, for everyone in it. */
+/** Whose sign-in: the caller's own, or the server's (`workspace`), for everyone. */
 const Scope = Type.Union([Type.Literal("personal"), Type.Literal("workspace")]);
 export type Scope = Static<typeof Scope>;
 const Kind = Type.Union([Type.Literal("subscription"), Type.Literal("key")]);
 
-/** `scope` and, for a workspace's sign-ins, which workspace. Default: the caller's current one. */
-const Holder = { scope: Scope, workspaceId: Type.Optional(Type.String()) };
+/** Whose sign-ins a call is about. */
+const Holder = { scope: Scope };
 
 /**
  * One account: a holder's sign-in to a provider. A holder may be signed in to one provider with
@@ -16,8 +16,6 @@ const Holder = { scope: Scope, workspaceId: Type.Optional(Type.String()) };
  */
 const AccountRef = Type.Object({
   scope: Scope,
-  /** For a workspace's account outside the thread's own workspace: which workspace. */
-  workspaceId: Type.Optional(Type.String()),
   accountId: Type.String(),
 });
 export type AccountRef = Static<typeof AccountRef>;
@@ -179,8 +177,8 @@ export const modelAccess = contract("model-access", {
   list: op({
     scope: "app",
     input: Type.Object(Holder),
-    output: Type.Object({ workspaceId: Type.String(), signIns: Type.Array(SignInShape) }),
-    description: "The sign-ins of a person or a workspace, without their credentials",
+    output: Type.Object({ signIns: Type.Array(SignInShape) }),
+    description: "The sign-ins of a person or of the server, without their credentials",
     doors: { http: { method: "GET", path: "/model-access/sign-ins" } },
   }),
   startSignIn: op({
@@ -284,7 +282,7 @@ export const modelAccess = contract("model-access", {
 
   /**
    * The accounts a thread can run a provider's models on, and which it uses. Without
-   * `threadId`: what a new thread in `workspaceId` would use.
+   * `threadId`: what a new thread would use.
    */
   accounts: op({
     scope: "app",
@@ -292,7 +290,6 @@ export const modelAccess = contract("model-access", {
     input: Type.Object({
       provider: Type.String(),
       threadId: Type.Optional(Type.String()),
-      workspaceId: Type.Optional(Type.String()),
     }),
     output: Type.Object({
       provider: Type.String(),
@@ -322,7 +319,6 @@ export const modelAccess = contract("model-access", {
     input: Type.Object({
       provider: Type.String(),
       threadId: Type.Optional(Type.String()),
-      workspaceId: Type.Optional(Type.String()),
       account: Type.Union([AccountRef, Type.Null()]),
     }),
     output: Type.Object({ ok: Type.Boolean() }),
@@ -350,20 +346,19 @@ export const modelAccess = contract("model-access", {
 
   /** In the holder's actor: everything above, once the gateway has said who may. */
   held: op({
-    scope: "workspace",
+    scope: "store",
     kind: "write",
     internal: true,
     audit: false,
     input: Type.Object({
-      workspaceId: Type.String(),
       action: Type.String(),
       scope: Scope,
+      /** For a person's own: whose. */
+      person: Type.Optional(Type.String()),
       provider: Type.Optional(Type.String()),
       kind: Type.Optional(Kind),
       accountId: Type.Optional(Type.String()),
       label: Type.Optional(Type.String()),
-      /** For a person's own: the thread's workspace, which a default may name an account of. */
-      threadWorkspace: Type.Optional(Type.String()),
       /** Say which account, without the credential or exchanging a token. */
       peek: Type.Optional(Type.Boolean()),
       account: Type.Optional(Type.Union([AccountRef, Type.Null()])),
@@ -375,6 +370,7 @@ export const modelAccess = contract("model-access", {
       /** The holder is offered the models the deployment added to a provider's list. */
       extra: Type.Optional(Type.Boolean()),
     }),
+    own: (input) => (input.scope === "personal" ? (input.person ?? true) : false),
     output: Type.Unknown(),
     secret: ["value"],
   }),

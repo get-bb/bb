@@ -9,12 +9,7 @@ import {
   timeline,
 } from "@do-code/plugin";
 import { defineTool, section, Type } from "@do-code/plugin/agent";
-import {
-  isPersonalWorkspace,
-  type PendingRequest,
-  personalWorkspaceId,
-  type SkillSource as StoredSkillSource,
-} from "@do-code/protocol";
+import type { PendingRequest, SkillSource as StoredSkillSource } from "@do-code/protocol";
 import { type Fetch, guardedFetch } from "@do-code/runtime";
 import { machines } from "../machines/contract.ts";
 import { bundledSkills } from "./bundled-skills.ts";
@@ -55,7 +50,7 @@ const FRESH_MS = 5_000;
 /** How much of a repository's SKILL.md is read to find its name and description. */
 const FRONTMATTER_BYTES = 4096;
 const MAX_REPOSITORY_SKILLS = 100;
-/** An admin facing a wall of requests answers none of them. */
+/** The owner facing a wall of requests answers none of them. */
 const MAX_OPEN = 3;
 /** Ids of requests that are no longer open, kept to say "already answered" and not "no such". */
 const MAX_CLOSED = 50;
@@ -91,13 +86,13 @@ const SkillsDoc = doc<SkillsState>("skills.list", () => ({
 /** A skill the agent asked to make the workspace's, as its request shows it. */
 type Asked = SkillRequestData & { createdAt: number };
 
-/** What a thread has asked an admin for and not been answered. */
+/** What a thread has asked the owner for and not been answered. */
 const AskedDoc = doc<{ requests: Record<string, Asked>; closed: string[] }>("skills.asked", () => ({
   requests: {},
   closed: [],
 }));
 
-/** The files of one such skill, as they were when it was asked for: what an admin approves. */
+/** The files of one such skill, as they were when it was asked for: what the owner approves. */
 const askedFilesDoc = (id: string) =>
   doc<{ files: Record<string, string> }>(`skills.asked.${id}`, () => ({ files: {} }));
 
@@ -172,8 +167,8 @@ export function skillsText(offered: readonly SkillSummary[], known = true): stri
  * repository can carry skills too, in `.agents/skills/`: those are read where they are.
  *
  * What the agent saves by itself is kept for the person whose thread it is, in their own
- * workspace, and goes with every thread they start. A skill for a workspace other people are in
- * is an admin's to decide: the agent asks, and nothing is the workspace's until one says yes.
+ * store, and goes with every thread they start. A skill for everyone is the owner's to decide:
+ * the agent asks, and nothing is everyone's until the owner says yes.
  */
 export const skillsPlugin = definePlugin({
   manifest: {
@@ -197,10 +192,11 @@ export const skillsPlugin = definePlugin({
       },
     });
 
-    const workspace = bb.workspace;
-    if (bb.realm === "workspace" && workspace !== null) {
-      const index = workspace.doc(SkillsDoc);
-      const changed = () => bb.emit(skills.changed, { workspaceId: workspace.id });
+    const store = bb.store;
+    if (bb.realm === "store" && store !== null) {
+      const index = store.doc(SkillsDoc);
+      const changed = () =>
+        bb.emit(skills.changed, { scope: store.person === null ? "workspace" : "person" });
 
       /** What plugins ship, by name. The first source to ship a name has it. */
       const shipped = (): Map<string, ShippedSkill> => {
@@ -243,7 +239,7 @@ export const skillsPlugin = definePlugin({
         ...(skill.needsRealPrograms === true ? { needsRealPrograms: true } : {}),
       });
 
-      /** A shipped skill the workspace still has as it was shipped. */
+      /** A shipped skill this store still has as it was shipped. */
       const shippedHere = (name: string, state: SkillsState): ShippedSkill | undefined => {
         if (own(state.skills, name) !== undefined || state.removedBundled.includes(name)) {
           return undefined;
@@ -264,7 +260,7 @@ export const skillsPlugin = definePlugin({
         const state = await index.get();
         const entry = own(state.skills, name);
         if (entry !== undefined) {
-          const { files } = await workspace.doc(filesDoc(name)).get();
+          const { files } = await store.doc(filesDoc(name)).get();
           return { ...summarize(name, entry), contents: { ...files } };
         }
         const skill = shippedHere(name, state);
@@ -294,7 +290,7 @@ export const skillsPlugin = definePlugin({
         const full = `There are already ${MAX_SKILLS} skills. Remove one first.`;
         if (!exists && Object.keys(before.skills).length >= MAX_SKILLS) throw new SkillError(full);
         // The files first: an index entry always has its files, whatever happens in between.
-        await workspace.doc(filesDoc(name)).update((state) => void (state.files = { ...files }));
+        await store.doc(filesDoc(name)).update((state) => void (state.files = { ...files }));
         const now = bb.now();
         const saved = await index.update((state) => {
           const existing = own(state.skills, name);
@@ -304,7 +300,7 @@ export const skillsPlugin = definePlugin({
           const previous = existing?.source ?? (was === undefined ? undefined : "bundled");
           const entry: SkillEntry = {
             description,
-            // Editing a bundled or installed skill makes it the workspace's own.
+            // Editing a bundled or installed skill makes it this store's own.
             source: previous === undefined || previous === source ? source : "agent",
             origin: existing?.origin ?? origin,
             enabled: existing?.enabled ?? !state.disabledBundled.includes(name),
@@ -321,15 +317,13 @@ export const skillsPlugin = definePlugin({
       };
 
       /**
-       * A workspace other people are in has its skills changed by a person. The agent keeps
-       * what it writes for the person whose thread it is, and has to ask an admin for the rest:
-       * so no call of its own changes anything here, whatever a tool was talked into trying.
+       * Everyone's skills are changed by a person. The agent keeps what it writes for the
+       * person whose thread it is, and has to ask the owner for the rest: so no call of its own
+       * changes anything here, whatever a tool was talked into trying.
        */
       const notTheAgent = (caller: { door: string }) => {
-        if (caller.door === "agent" && !isPersonalWorkspace(workspace.id)) {
-          deny(
-            "The agent does not change a workspace's skills by itself. An admin of the workspace has to answer.",
-          );
+        if (caller.door === "agent" && store.person === null) {
+          deny("The agent does not change everyone's skills by itself. The owner has to answer.");
         }
       };
 
@@ -386,13 +380,13 @@ export const skillsPlugin = definePlugin({
             return "written" as const;
           }
           if (!ships || state.removedBundled.includes(name)) return undefined;
-          // A shipped skill stays removed: it is not offered to this workspace again.
+          // A shipped skill stays removed: it is not offered from this store again.
           state.removedBundled.push(name);
           return "shipped" as const;
         });
         if (removed === undefined) return fail("not_found", `There is no skill "${name}".`);
         if (removed === "written") {
-          await workspace.doc(filesDoc(name)).update((state) => void (state.files = {}));
+          await store.doc(filesDoc(name)).update((state) => void (state.files = {}));
         }
         changed();
         return { ok: true as const };
@@ -405,50 +399,40 @@ export const skillsPlugin = definePlugin({
     const threadId = thread.id;
     const asked = thread.doc(AskedDoc);
 
-    // Where a thread lives and who started it never change, so they are asked once. They are
-    // asked of `info()` and not read from `thread.workspaceId`, which is still empty in the
-    // copy that was loaded before the thread was set up.
-    let known: Promise<{ home: string; createdBy: string | null }> | undefined;
-    /**
-     * Whose thread this is. `person` is the personal workspace of whoever started it, where
-     * what the agent saves by itself is kept. `alone` is a thread in a workspace that is one
-     * person's own: nobody else is offered its skills, so there is nothing to ask an admin.
-     */
-    const about = async () => {
-      known ??= thread
-        .info()
-        .then((info) => ({ home: info.workspaceId, createdBy: info.createdBy }));
-      const { home, createdBy } = await known.catch((error) => {
+    // Who started a thread never changes, so it is asked once. It is asked of `info()`, which a
+    // copy loaded before the thread was set up asks again.
+    let known: Promise<string | null> | undefined;
+    /** Whoever started the thread, whose own store keeps what the agent saves by itself. */
+    const starter = async () => {
+      known ??= thread.info().then((info) => info.createdBy);
+      return known.catch((error) => {
         known = undefined;
         throw error;
       });
-      const person = createdBy === null ? null : personalWorkspaceId(createdBy);
-      return { createdBy, person, alone: isPersonalWorkspace(home) };
     };
 
     /**
-     * The stored skills a thread is offered: the ones kept for its owner, and its workspace's.
+     * The stored skills a thread is offered: the ones kept for its owner, and everyone's.
      * Where both have a name it is the owner's that is meant.
      */
     const stored = async (): Promise<{ mine: SkillSummary[]; shared: SkillSummary[] }> => {
-      const { person, alone } = await about();
+      const person = await starter();
       const [shared, kept] = await Promise.all([
         bb.call(skills.list, {}),
-        alone || person === null ? undefined : bb.call(skills.list, { workspaceId: person }),
+        person === null ? undefined : bb.call(skills.list, { scope: "person" }),
       ]);
-      // Every workspace is shipped the same skills: only what was written or installed for the
+      // Every store is shipped the same skills: only what was written or installed for the
       // person is theirs to bring along.
       const mine = (kept?.skills ?? []).filter((skill) => skill.source !== "bundled");
       const names = new Set(mine.map((skill) => skill.name));
       return { mine, shared: shared.skills.filter((skill) => !names.has(skill.name)) };
     };
 
-    /** One stored skill by name: the owner's own where they have one, or the workspace's. */
+    /** One stored skill by name: the owner's own where they have one, or everyone's. */
     const get = async (name: string): Promise<{ skill: SkillDetail; mine: boolean }> => {
-      const { person, alone } = await about();
-      if (!alone && person !== null) {
+      if ((await starter()) !== null) {
         try {
-          const skill = await bb.call(skills.get, { workspaceId: person, name });
+          const skill = await bb.call(skills.get, { scope: "person", name });
           if (skill.source !== "bundled") return { skill, mine: true };
         } catch (error) {
           if (!(error instanceof OpError) || error.code !== "not_found") throw error;
@@ -458,42 +442,34 @@ export const skillsPlugin = definePlugin({
     };
 
     /**
-     * Where the agent saves by itself: the workspace of whoever started the thread. In a
-     * workspace other people are in that is not the thread's own, so the others never see it.
+     * Where the agent saves by itself: the own store of whoever started the thread, so the
+     * others never see it.
      */
-    const keep = async (): Promise<{ workspaceId?: string }> => {
-      const { createdBy, person, alone } = await about();
+    const keep = async (): Promise<{ scope: "person" }> => {
+      const person = await starter();
       const info = await thread.info();
       if (person === null) {
-        // A thread nobody started, in a workspace that is one person's own, is that person's.
-        if (alone) return {};
         throw new SkillError(
           `No person started this thread, so there is nobody to keep a skill for. ${
             info.parentId === null
-              ? 'Use scope "workspace", which asks an admin of the workspace.'
+              ? 'Use scope "workspace", which asks the owner.'
               : "Put what you learned in your answer."
           }`,
         );
       }
       // What a person keeps is theirs: someone else writing in their thread cannot have it
       // changed, or they could have that person's next thread follow instructions of theirs.
-      if (info.answering !== null && info.answering !== createdBy) {
+      if (info.answering !== null && info.answering !== person) {
         throw new SkillError(
-          `The skills kept here belong to the person who started this thread, and someone else is asking. ${
-            alone
-              ? "Leave them as they are."
-              : 'Use scope "workspace", which asks an admin of the workspace, or leave it.'
-          }`,
+          'The skills kept here belong to the person who started this thread, and someone else is asking. Use scope "workspace", which asks the owner, or leave it.',
         );
       }
-      return alone ? {} : { workspaceId: person };
+      return { scope: "person" };
     };
 
-    /** Where a change goes: where `keep` says, or, for the whole workspace, to an admin. */
-    const place = async (
-      scope: SkillScope | undefined,
-    ): Promise<{ workspaceId?: string } | "ask"> => {
-      if (scope !== "workspace" || (await about()).alone) return keep();
+    /** Where a change goes: where `keep` says, or, for everyone, to the owner. */
+    const place = async (scope: SkillScope | undefined): Promise<{ scope: "person" } | "ask"> => {
+      if (scope !== "workspace") return keep();
       if ((await thread.info()).parentId !== null) {
         throw new SkillError(
           "A thread started by another thread cannot ask for a skill of the workspace: there is nobody here to answer. Put what you learned in your answer.",
@@ -662,7 +638,7 @@ export const skillsPlugin = definePlugin({
     };
 
     /**
-     * Ask an admin to make a skill the workspace's. The request keeps the skill as it is now:
+     * Ask the owner to make a skill everyone's. The request keeps the skill as it is now:
      * what is approved is what was shown, whatever the agent writes afterwards.
      */
     const propose = async (
@@ -717,7 +693,7 @@ export const skillsPlugin = definePlugin({
           )
           .map(([id]) => id);
         if (Object.keys(state.requests).length - same.length >= MAX_OPEN) return undefined;
-        // Asked again, it is another request: what an admin is reading is not changed under them.
+        // Asked again, it is another request: what the owner is reading is not changed under them.
         for (const id of same) delete state.requests[id];
         state.closed = [...(state.closed ?? []), ...same].slice(-MAX_CLOSED);
         state.requests[newId] = { ...data, createdAt: now };
@@ -728,12 +704,12 @@ export const skillsPlugin = definePlugin({
       }
       if (replaced === undefined) {
         return reply(
-          `There are already ${MAX_OPEN} skills waiting for an admin's answer in this thread. Do not ask for more until they are answered.`,
+          `There are already ${MAX_OPEN} skills waiting for the owner's answer in this thread. Do not ask for more until they are answered.`,
           true,
         );
       }
       return reply(
-        `Asked. An admin of the workspace has to answer before ${
+        `Asked. The owner has to answer before ${
           data.action === "install" ? "it is installed for" : `"${data.skill}" is a skill of`
         } the workspace, and nothing is changed until one does. Say in a sentence what you asked, and carry on with what does not depend on it: the answer will reach you as a message. Do not ask again.`,
       );
@@ -756,7 +732,7 @@ export const skillsPlugin = definePlugin({
                 : `Make "${data.skill}" a skill of the workspace?`,
           detail: [
             data.description,
-            "The agent asked for this. Every thread of the workspace would be offered the skill, and would follow it. An admin of the workspace has to answer.",
+            "The agent asked for this. Every thread of the workspace would be offered the skill, and would follow it. The owner has to answer.",
           ]
             .filter(Boolean)
             .join("\n\n"),
@@ -777,19 +753,16 @@ export const skillsPlugin = definePlugin({
     });
 
     /**
-     * Take an admin's answer. The skill is written as the admin who approved it, who could have
+     * Take the owner's answer. The skill is written as the owner who approved it, who could have
      * written it there themselves: the agent's own calls are refused where the skills are kept.
      */
     bb.implement(skills.answer, async ({ requestId, action }, { caller }) => {
-      // What a whole workspace is offered always asks a person, and never the agent.
+      // What everyone is offered always asks a person, and never the agent.
       if (caller.door === "agent" || caller.user === null) {
-        deny("Only a person can answer this. An admin of the workspace has to answer.");
+        deny("Only a person can answer this. The owner has to answer.");
       }
-      if (caller.role !== "admin" && caller.role !== "owner") {
-        throw new OpError(
-          "forbidden",
-          "Only an admin of the workspace can make a skill the workspace's.",
-        );
+      if (caller.role !== "owner") {
+        throw new OpError("forbidden", "Only the owner can make a skill everyone's.");
       }
       const open = await asked.get();
       const request = own(open.requests, requestId);
@@ -816,7 +789,7 @@ export const skillsPlugin = definePlugin({
         state.closed = [...(state.closed ?? []), requestId].slice(-MAX_CLOSED);
       });
       await kept.update((state) => void (state.files = {}));
-      const who = (await bb.person(caller.user!))?.name ?? "An admin of the workspace";
+      const who = (await bb.person(caller.user!))?.name ?? "The owner";
       const data: Answered = { by: who, what, approved: action === "approve" };
       await thread.report({
         kind: ANSWERED,
@@ -852,7 +825,7 @@ export const skillsPlugin = definePlugin({
           // Described to the model only once it loads it (`load_tools`).
           deferred: true,
           description:
-            'Load and manage skills. "view" loads a skill (or one of its files, with `path`) so you can follow it. "create" saves a new skill from `name`, `description` and `content` (the instructions, in Markdown). "write_file" adds or replaces a file in a skill; "patch" replaces `old_text` with `new_text` in one; "remove_file" and "delete" remove things. "list" shows every skill. "install" fetches a skill from a `url` the user gave you. What you save is kept for the person whose thread this is, and goes with every thread they start. With `scope` "workspace" it is for everyone in the workspace instead, which you can only ask for: an admin of the workspace has to answer, and nothing is changed until one does. A skill in the repository\'s .agents/skills folder is changed by editing its files there.',
+            'Load and manage skills. "view" loads a skill (or one of its files, with `path`) so you can follow it. "create" saves a new skill from `name`, `description` and `content` (the instructions, in Markdown). "write_file" adds or replaces a file in a skill; "patch" replaces `old_text` with `new_text` in one; "remove_file" and "delete" remove things. "list" shows every skill. "install" fetches a skill from a `url` the user gave you. What you save is kept for the person whose thread this is, and goes with every thread they start. With `scope` "workspace" it is for everyone in the workspace instead, which you can only ask for: the owner has to answer, and nothing is changed until one does. A skill in the repository\'s .agents/skills folder is changed by editing its files there.',
           parameters: Type.Object({
             action: Type.Union([
               Type.Literal("view"),
@@ -880,7 +853,7 @@ export const skillsPlugin = definePlugin({
             scope: Type.Optional(
               Type.Union([Type.Literal("person"), Type.Literal("workspace")], {
                 description:
-                  '"person" (the default): kept for whoever started this thread. "workspace": for everyone in the workspace, once an admin of it says yes.',
+                  '"person" (the default): kept for whoever started this thread. "workspace": for everyone in the workspace, once the owner says yes.',
               }),
             ),
           }),
@@ -972,9 +945,7 @@ export const skillsPlugin = definePlugin({
                     const saved = await bb.call(skills.save, { ...to, name, files, create: true });
                     stale();
                     return reply(
-                      to.workspaceId === undefined
-                        ? `Saved skill "${saved.name}".`
-                        : `Saved skill "${saved.name}". It is kept for the person whose thread this is; scope "workspace" asks an admin to make it everyone's.`,
+                      `Saved skill "${saved.name}". It is kept for the person whose thread this is; scope "workspace" asks the owner to make it everyone's.`,
                     );
                   } catch (error) {
                     if (!(error instanceof OpError) || error.code !== "conflict") throw error;
@@ -1026,18 +997,18 @@ export const skillsPlugin = definePlugin({
                   const saved = await bb.call(skills.save, { ...to, name: skill.name, files });
                   stale();
                   return reply(
-                    mine || to.workspaceId === undefined
+                    mine
                       ? `Updated skill "${saved.name}".`
-                      : `Updated skill "${saved.name}" as a copy kept for the person whose thread this is. The workspace's is as it was: scope "workspace" asks an admin to change that one.`,
+                      : `Updated skill "${saved.name}" as a copy kept for the person whose thread this is. Everyone's is as it was: scope "workspace" asks the owner to change that one.`,
                   );
                 }
                 case "delete": {
                   const name = need("name");
                   const to = await keep();
                   // Only what is kept for the thread's owner is the agent's to take away.
-                  if (to.workspaceId !== undefined && !(await get(name)).mine) {
+                  if (!(await get(name)).mine) {
                     return reply(
-                      `"${name}" is a skill of the workspace, which an admin of the workspace removes.`,
+                      `"${name}" is a skill of the workspace, which the owner removes.`,
                       true,
                     );
                   }
