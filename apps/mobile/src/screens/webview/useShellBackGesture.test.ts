@@ -46,7 +46,7 @@ describe("useShellBackGesture", () => {
 
   it("disarms the WebView when a main-frame load starts", () => {
     useRenderedBackGesture().onBackGesture(true);
-    useRenderedBackGesture().webViewProps.onLoadStart();
+    useRenderedBackGesture().onLoadStart();
     expect(useRenderedBackGesture().webViewProps).toMatchObject({
       allowsBackForwardNavigationGestures: true,
       backForwardNavigationGesturesEnabled: false,

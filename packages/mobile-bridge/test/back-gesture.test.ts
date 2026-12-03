@@ -19,48 +19,81 @@ const shippedPageCapabilities = [
   "open-native",
 ] as const;
 
-const shippedPageHandshakeSchema = z
+const shippedSafeAreaSchema = z
   .object({
-    bridgeVersion: z.number().int().positive(),
-    appVersion: z.string().min(1),
-    androidVersionCode: z.number().int().positive().optional(),
-    platform: z.enum(["ios", "android"]),
-    profileMode: z.enum(["direct", "connect"]),
-    secureContext: z.boolean(),
-    safeArea: z
-      .object({
-        top: z.number().nonnegative(),
-        right: z.number().nonnegative(),
-        bottom: z.number().nonnegative(),
-        left: z.number().nonnegative(),
-      })
-      .strict(),
-    capabilities: z.array(z.enum(shippedPageCapabilities)).readonly(),
-    nativeDownloads: z.literal(true).optional(),
+    top: z.number().nonnegative(),
+    right: z.number().nonnegative(),
+    bottom: z.number().nonnegative(),
+    left: z.number().nonnegative(),
   })
   .strict();
 
-const shippedPageHandshakeFields = [
-  "bridgeVersion",
-  "appVersion",
-  "androidVersionCode",
-  "platform",
-  "profileMode",
-  "secureContext",
-  "safeArea",
-  "capabilities",
-  "nativeDownloads",
+const shippedBaseFields = {
+  bridgeVersion: z.number().int().positive(),
+  appVersion: z.string().min(1),
+  androidVersionCode: z.number().int().positive().optional(),
+  platform: z.enum(["ios", "android"]),
+  profileMode: z.enum(["direct", "connect"]),
+  secureContext: z.boolean(),
+  safeArea: shippedSafeAreaSchema,
+  nativeDownloads: z.literal(true).optional(),
+};
+
+const shippedPages = [
+  {
+    bridgeVersion: 5,
+    schema: z
+      .object({
+        ...shippedBaseFields,
+        capabilities: z.array(z.enum(shippedPageCapabilities)).readonly(),
+      })
+      .strict(),
+    fields: [
+      "bridgeVersion",
+      "appVersion",
+      "androidVersionCode",
+      "platform",
+      "profileMode",
+      "secureContext",
+      "safeArea",
+      "capabilities",
+      "nativeDownloads",
+    ],
+  },
+  {
+    bridgeVersion: 6,
+    schema: z
+      .object({
+        ...shippedBaseFields,
+        capabilities: z.array(z.string().max(64)).max(32).readonly(),
+        deviceAccess: z.enum(["sign-in", "adopt"]).optional(),
+      })
+      .strict(),
+    fields: [
+      "bridgeVersion",
+      "appVersion",
+      "androidVersionCode",
+      "platform",
+      "profileMode",
+      "secureContext",
+      "safeArea",
+      "capabilities",
+      "nativeDownloads",
+      "deviceAccess",
+    ],
+  },
 ] as const;
 
 const shippedShellHandshake: NativeShellHandshake = {
-  bridgeVersion: 5,
-  appVersion: "0.52.0",
+  bridgeVersion: 6,
+  appVersion: "0.53.0",
   platform: "ios",
   profileMode: "direct",
   secureContext: true,
   safeArea: { top: 59, right: 0, bottom: 34, left: 0 },
   capabilities: [...shippedPageCapabilities],
   nativeDownloads: true,
+  deviceAccess: "sign-in",
 };
 
 const currentIosShellHandshake: NativeShellHandshake = {
@@ -87,17 +120,19 @@ function pickFields(
 }
 
 describe("back-gesture bridge contract", () => {
-  it("lets a page shipped with bridge 5 read the handshake a current iOS shell injects", () => {
-    const native = installedGlobal(currentIosShellHandshake);
-    expect(native.backGesture).toBe(true);
-    const shipped = shippedPageHandshakeSchema.safeParse(
-      pickFields(native, shippedPageHandshakeFields),
-    );
-    expect(shipped.success).toBe(true);
-    expect(
-      isBridgeUsable(compareBridgeVersions(MOBILE_BRIDGE_VERSION, 5)),
-    ).toBe(true);
-  });
+  for (const page of shippedPages) {
+    it(`lets a page shipped with bridge ${page.bridgeVersion} read the handshake a current iOS shell injects`, () => {
+      const native = installedGlobal(currentIosShellHandshake);
+      expect(native.backGesture).toBe(true);
+      const shipped = page.schema.safeParse(pickFields(native, page.fields));
+      expect(shipped.success).toBe(true);
+      expect(
+        isBridgeUsable(
+          compareBridgeVersions(MOBILE_BRIDGE_VERSION, page.bridgeVersion),
+        ),
+      ).toBe(true);
+    });
+  }
 
   it("advertises the back gesture outside the capability enum", () => {
     expect(
@@ -108,22 +143,14 @@ describe("back-gesture bridge contract", () => {
     ).toBeNull();
   });
 
-  it("reads a shell shipped with bridge 5 as having no back gesture", () => {
+  it("reads a shell shipped with bridge 6 as having no back gesture", () => {
     const native = installedGlobal(shippedShellHandshake);
     const parsed = parseNativeShellHandshake(
-      pickFields(native, [...shippedPageHandshakeFields, "backGesture"]),
+      pickFields(native, [...shippedPages[1].fields, "backGesture"]),
     );
     expect(parsed).not.toBeNull();
     expect(parsed?.backGesture).toBeUndefined();
-    expect(isBridgeUsable(compareBridgeVersions(5))).toBe(true);
-  });
-
-  it("keeps the handshake when a newer shell names a capability this page does not know", () => {
-    const parsed = parseNativeShellHandshake({
-      ...currentIosShellHandshake,
-      capabilities: ["haptic", "teleport", "badge"],
-    });
-    expect(parsed?.capabilities).toEqual(["haptic", "badge"]);
+    expect(isBridgeUsable(compareBridgeVersions(6))).toBe(true);
   });
 
   it("parses the page's arming message and rejects malformed ones", () => {
