@@ -21,7 +21,6 @@
     "packages/plugin-sdk/bundled-types/",
     "packages/plugin-build/src/generated/",
     "packages/plugin-registry/r/",
-    ".bb/skills/verify-bb/inventory.json",
     "packages/db/drizzle/meta/",
     "packages/connect-db/migrations/meta/",
     "*.snapshot.json",
