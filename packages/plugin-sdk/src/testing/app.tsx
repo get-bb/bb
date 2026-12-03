@@ -191,11 +191,11 @@ import { isComposerDraftEmpty } from "../internal/composer-view.js";
 import {
   appendComposerDraft,
   appendQuoteToComposerDraft,
-  composerDraftFromInsertParts,
   createComposerHandleBinding,
   reconcileComposerMentions,
   type ComposerHandleTarget,
 } from "../internal/composer-handle.js";
+import { composerDraftFromInsertParts } from "../internal/composer-draft-transforms.js";
 import { normalizePluginThreadRowStatus } from "../internal/composer-customization-validation.js";
 import { normalizeExperimentalFileOpenOptions } from "../internal/file-navigation-validation.js";
 import { experimental_THREAD_ACTION_GROUPS } from "../thread-action-groups.js";
@@ -1266,7 +1266,9 @@ function TestProviderModelPicker({
           ? ""
           : routing.kind === "host"
             ? routing.hostId
-            : routing.environmentId
+            : routing.kind === "environment"
+              ? routing.environmentId
+              : routing.projectId
       }
       data-disabled={disabled ? "true" : "false"}
       data-provider-change-allowed={allowProviderChange ? "true" : "false"}
@@ -1388,7 +1390,9 @@ function TestPermissionModePicker({
           ? ""
           : routing.kind === "host"
             ? routing.hostId
-            : routing.environmentId
+            : routing.kind === "environment"
+              ? routing.environmentId
+              : routing.projectId
       }
       className={className}
       onChange={(event) => {

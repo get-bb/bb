@@ -39,6 +39,7 @@ import type {
   PluginHookHandler,
   PluginHookName,
   PluginHttpAuthMode,
+  PluginHttpRouteOptions,
   PluginInteractionRequest,
   PluginMentionProviderRegistration,
   PluginMentionTrigger,
@@ -3059,13 +3060,20 @@ export function runPluginStorageMigrations(
   })();
 }
 
+const OAUTH_SCOPE_TOKEN = /^[\x21\x23-\x5b\x5d-\x7e]+$/u;
+
 export function normalizeHttpRouteRegistration(
   method: string,
   path: string,
   handler: unknown,
-  opts: { auth?: PluginHttpAuthMode } | undefined,
+  opts: PluginHttpRouteOptions | undefined,
   existingRoutes: readonly { method: string; path: string }[],
-): { method: string; path: string; auth: PluginHttpAuthMode } {
+): {
+  method: string;
+  path: string;
+  auth: PluginHttpAuthMode;
+  oauthScope: string | null;
+} {
   const normalizedMethod = String(method).toUpperCase();
   if (!PLUGIN_HTTP_METHODS.has(normalizedMethod)) {
     throw new Error(
@@ -3088,6 +3096,19 @@ export function normalizeHttpRouteRegistration(
       `invalid auth mode "${String(auth)}" for ${normalizedMethod} ${path} — use "local", "token", or "none"`,
     );
   }
+  const oauthScope = opts?.experimental_oauthScope ?? null;
+  if (oauthScope !== null) {
+    if (typeof oauthScope !== "string" || !OAUTH_SCOPE_TOKEN.test(oauthScope)) {
+      throw new Error(
+        `experimental_oauthScope for ${normalizedMethod} ${path} must be one OAuth scope token, got ${JSON.stringify(oauthScope)}`,
+      );
+    }
+    if (auth !== "local") {
+      throw new Error(
+        `experimental_oauthScope for ${normalizedMethod} ${path} needs auth "local", got "${auth}"`,
+      );
+    }
+  }
   if (
     existingRoutes.some(
       (route) => route.method === normalizedMethod && route.path === path,
@@ -3097,7 +3118,7 @@ export function normalizeHttpRouteRegistration(
       `http route ${normalizedMethod} ${path} is already registered`,
     );
   }
-  return { method: normalizedMethod, path, auth };
+  return { method: normalizedMethod, path, auth, oauthScope };
 }
 
 export function normalizeWebSocketRouteRegistration(

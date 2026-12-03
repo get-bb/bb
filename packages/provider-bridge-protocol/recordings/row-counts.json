@@ -54,10 +54,10 @@
     "grammarDrops": 0
   },
   "acp-grok/web-search": {
-    "events": 80,
+    "events": 81,
     "rows": 2,
     "unhandled": 0,
-    "grammarDrops": 1
+    "grammarDrops": 0
   },
   "claude-code/approval-allow": {
     "events": 14,

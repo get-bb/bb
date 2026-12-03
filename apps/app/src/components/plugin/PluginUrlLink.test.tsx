@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { TestQueryClientProvider } from "@/test/queryClientTestHarness";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -20,6 +21,7 @@ describe("PluginUrlLink", () => {
           </AppNavigationHostProvider>
         </RouteNavigationProvider>
       </MemoryRouter>,
+      { wrapper: TestQueryClientProvider },
     );
     fireEvent.click(screen.getByRole("link", { name: "Example" }));
     expect(openUrl).toHaveBeenCalledWith({ url: "https://example.com" });
@@ -33,6 +35,7 @@ describe("PluginUrlLink", () => {
           <PluginUrlLink href="https://example.com">Example</PluginUrlLink>
         </AppNavigationHostProvider>
       </MemoryRouter>,
+      { wrapper: TestQueryClientProvider },
     );
     fireEvent.click(screen.getByRole("link", { name: "Example" }), {
       metaKey: true,
@@ -52,6 +55,7 @@ describe("PluginUrlLink", () => {
             </PluginUrlLink>
           </AppNavigationHostProvider>
         </MemoryRouter>,
+        { wrapper: TestQueryClientProvider },
       );
       const link = screen.getByRole("link", { name: "Example" });
       expect(link.getAttribute("target")).toBe(target);
@@ -72,6 +76,7 @@ describe("PluginUrlLink", () => {
           Example
         </PluginUrlLink>
       </MemoryRouter>,
+      { wrapper: TestQueryClientProvider },
     );
     expect(
       screen.getByRole("link", { name: "Example" }).getAttribute("rel"),
@@ -89,6 +94,7 @@ describe("PluginUrlLink", () => {
           Example
         </PluginUrlLink>
       </MemoryRouter>,
+      { wrapper: TestQueryClientProvider },
     );
     expect(
       screen.getByRole("link", { name: "Example" }).getAttribute("rel"),
@@ -102,6 +108,7 @@ describe("PluginUrlLink", () => {
           Example
         </PluginUrlLink>
       </MemoryRouter>,
+      { wrapper: TestQueryClientProvider },
     );
     expect(
       screen.getByRole("link", { name: "Example" }).getAttribute("rel"),
@@ -121,6 +128,7 @@ describe("PluginUrlLink", () => {
           </AppNavigationHostProvider>
         </RouteNavigationProvider>
       </MemoryRouter>,
+      { wrapper: TestQueryClientProvider },
     );
     fireEvent.click(screen.getByRole("link", { name: "Settings" }));
     expect(screen.getByText("Settings route")).toBeTruthy();
@@ -142,6 +150,7 @@ describe("PluginUrlLink", () => {
           </AppNavigationHostProvider>
         </RouteNavigationProvider>
       </MemoryRouter>,
+      { wrapper: TestQueryClientProvider },
     );
     const link = screen.getByRole("link", {
       name: "Settings in new context",

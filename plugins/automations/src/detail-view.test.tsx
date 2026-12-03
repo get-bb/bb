@@ -36,7 +36,9 @@ vi.mock("@get-bb/plugin-sdk/app", async (importOriginal) => ({
           ? ""
           : routing.kind === "host"
             ? routing.hostId
-            : routing.environmentId
+            : routing.kind === "environment"
+              ? routing.environmentId
+              : routing.projectId
       }
       data-provider-change-allowed={
         allowProviderChange === false ? "false" : "true"
@@ -69,6 +71,7 @@ vi.mock("@get-bb/plugin-sdk/app", async (importOriginal) => ({
       data-testid="bb-permission-mode-picker"
       data-provider-id={providerId}
       data-routing-kind={routing?.kind ?? "primary"}
+      data-routing-id={routing?.kind === "project" ? routing.projectId : ""}
       disabled={disabled}
       onClick={() => onChange(value === "full" ? "auto" : "full")}
     >
@@ -246,6 +249,7 @@ describe("Automation detail recipe", () => {
           environment: { type: "host", workspace: { type: "personal" } },
         }}
         editing={false}
+        projectId="proj_personal"
         personalProject
         projectContextLabel="Personal"
         pending={false}
@@ -511,6 +515,38 @@ describe("Automation detail recipe", () => {
       serviceTier: "fast",
       permissionMode: "full",
     });
+  });
+
+  it("routes both pickers to the project's default machine for a project-default automation", () => {
+    render(
+      <AutomationDetailView
+        automation={{
+          ...AUTOMATION,
+          projectId: "proj_remote",
+          execution: {
+            ...REUSE_ENVIRONMENT_EXECUTION,
+            environment: { type: "project-default" },
+          },
+        }}
+        projectLabel="Remote project"
+        runsState={NO_RUNS}
+        actionPending={false}
+        editing
+        onUpdateAgent={async () => {}}
+        onToggle={() => {}}
+        onEdit={() => {}}
+        onRunNow={() => {}}
+        onDelete={() => {}}
+        onOpenThread={() => {}}
+      />,
+    );
+
+    const picker = screen.getByTestId("bb-provider-model-picker");
+    expect(picker.getAttribute("data-routing-kind")).toBe("project");
+    expect(picker.getAttribute("data-routing-id")).toBe("proj_remote");
+    const permission = screen.getByLabelText("Permission mode");
+    expect(permission.getAttribute("data-routing-kind")).toBe("project");
+    expect(permission.getAttribute("data-routing-id")).toBe("proj_remote");
   });
 
   it("keeps project and environment metadata beside the host picker", () => {

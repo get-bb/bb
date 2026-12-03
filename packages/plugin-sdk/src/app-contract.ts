@@ -5716,10 +5716,15 @@ export interface ExperimentalProviderModelPickerValue {
   serviceTier?: ServiceTier;
 }
 
-/** Where the picker resolves the live provider and model catalog. */
+/**
+ * Where the picker resolves the live provider and model catalog. `project`
+ * uses the machine new threads in that project default to, as decided by the
+ * server.
+ */
 export type ExperimentalProviderModelPickerRouting =
   | { kind: "host"; hostId: string }
-  | { kind: "environment"; environmentId: string };
+  | { kind: "environment"; environmentId: string }
+  | { kind: "project"; projectId: string };
 
 /**
  * Props of the host-owned `experimental_ProviderModelPicker` component.
@@ -6256,6 +6261,7 @@ export type ExperimentalSettingsSection =
   | "projects"
   | "machines"
   | "mobile"
+  | "devices"
   | "environment-variables"
   | "updates"
   | "plugins"

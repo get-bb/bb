@@ -19,15 +19,20 @@ Providers are agent backends (e.g., codex, claude-code). Each supports different
 Use these before spawning threads if you are unsure which provider or model to use.
 `--host` is an alias for `--machine`. Machine and environment selectors are
 mutually exclusive because an environment already selects its machine. When no
-selector is supplied, both commands intentionally inspect the server machine.
+selector is supplied, both commands intentionally inspect the server machine,
+except that `bb provider models --project` inspects the machine new threads in
+that project default to.
 `bb guide threads` describes how `bb thread spawn` picks a default provider and
 model.
 
 Some providers read their models and options from the directory they run in
 (Pi, and opencode's project-level agents, for example). `--environment` lists
 what the provider reports in that environment's directory. `--project` lists
-what it reports in the project's checkout on the chosen machine, which is what
-a new thread in that project is offered; it cannot be combined with
+what it reports in the project's checkout on the chosen machine (without
+`--machine`, the machine new threads in the project default to: the server
+machine when it has a checkout, otherwise a persistent machine that does),
+which is what a new thread in that project is offered; it cannot be combined
+with
 `--environment`. Other providers answer the same for every directory.
 
 When a provider's models declare options (a mode, an on/off switch), `bb provider

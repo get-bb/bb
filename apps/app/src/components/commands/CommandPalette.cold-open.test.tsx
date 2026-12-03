@@ -12,6 +12,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   defaultAppSettings,
+  defaultExperiments,
   type AppCommandId,
   type AppKeybinding,
 } from "@bb/domain";
@@ -56,6 +57,7 @@ vi.mock("@/hooks/queries/system-queries", () => ({
   useSystemConfig: () => ({
     data: {
       generalSettings: defaultAppSettings,
+      experiments: defaultExperiments,
       keybindingOverrides: [],
       keybindings: KEYBINDINGS,
       defaultKeybindings: KEYBINDINGS,

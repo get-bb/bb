@@ -1219,8 +1219,8 @@ bb stores only the experiments you set; the others follow the shipped default.
 The `earlyAdopter` general setting (the Become an early adopter banner on
 Settings → Experiments, `bb settings general earlyAdopter on`) switches the
 shipped default to the early adopter default: experiments marked Early adopter
-(currently `compactExpiredCache`, `pluginUpdates`, and `serverRoutes`) turn
-on, and the rest stay off. An experiment you set yourself keeps your value
+(currently `compactExpiredCache`, `pluginUpdates`, `serverRoutes`, and
+`inlineVisEmbedAssets`) turn on, and the rest stay off. An experiment you set yourself keeps your value
 either way.
 `/system/config` and `sdk.system.config()` return the resolved values in
 `experiments`.
@@ -1265,6 +1265,13 @@ either way.
   `routes: []`, `local-network` is unavailable, and machines use only the URL
   they were installed with. It applies when each machine next opens a session
   or receives `server-routes.replace`.
+- `inlineVisEmbedAssets` (on for early adopters) makes the inline-vis plugin
+  embed the relative images, media, scripts, stylesheets and stylesheet
+  references of an HTML file it shows as `data:` URLs, up to 16 MiB per page,
+  in the message and in its expanded sidebar page. The page's sandboxed frame
+  never sends the bb connect session cookie, so without embedding those files
+  fail to load remotely. While it is off, they load from the file routes as
+  before.
 
 ## Thread Timeline Window
 
@@ -1395,11 +1402,12 @@ enables it. Account tokens and per-machine hub tokens are 0600 files under
 `<dataDir>/plugins/account-pool/files/accounts/`. A pool from an earlier bb
 keeps them in `secrets/accounts/`; the plugin moves them on its next load.
 
-| Setting                    | Default                                 | Effect                                                                                                                                             |
-| -------------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `switchThreshold`          | `0.98`                                  | Shared or model-family quota fraction from which other accounts are preferred; the account still serves matching traffic until upstream refuses it |
-| `anthropicUpstreamBaseUrl` | `https://api.anthropic.com`             | Upstream for Claude traffic; only for tests and QA with a fake upstream                                                                            |
-| `codexUpstreamBaseUrl`     | `https://chatgpt.com/backend-api/codex` | Upstream for Codex traffic; only for tests and QA with a fake upstream                                                                             |
+| Setting                    | Default                                 | Effect                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| -------------------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `switchThreshold`          | `0.98`                                  | Shared or model-family quota fraction from which other accounts are preferred; the account still serves matching traffic until upstream refuses it                                                                                                                                                                                                                                                                                                                                                                                 |
+| `accountSelection`         | `stay`                                  | `stay` keeps the current account until it passes the threshold or fails, then advances in priority order; `first` always picks the first eligible account in priority order; `spread` picks the eligible account with the fewest recent conversations, then the most weekly quota left for the time until its reset; `expiring-first` picks the eligible account whose longest limit window resets soonest. Except with `stay`, an account that just failed with HTTP 408, 5xx, 529 or a connection error goes last for one minute |
+| `anthropicUpstreamBaseUrl` | `https://api.anthropic.com`             | Upstream for Claude traffic; only for tests and QA with a fake upstream                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `codexUpstreamBaseUrl`     | `https://chatgpt.com/backend-api/codex` | Upstream for Codex traffic; only for tests and QA with a fake upstream                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 Inspect and change them with `bb pool config` and
 `bb pool config set <key> <value>`. Values stored through `bb.settings` by

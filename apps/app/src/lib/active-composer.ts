@@ -1,15 +1,10 @@
 import type { PluginComposerApi } from "@get-bb/plugin-sdk";
-import {
-  createComposerHandleBinding,
-  type ComposerHandleBinding,
-} from "@get-bb/plugin-sdk/internal/composer-handle";
 import type { PluginComposerHost } from "@/components/plugin/plugin-composer-host";
 import {
   getFocusedAppNavigationSurfaceId,
   subscribeFocusedAppNavigationSurface,
   type AppNavigationSurfaceId,
 } from "@/lib/app-navigation-host";
-import { detachedComposerController } from "@/lib/plugin-composer-handle";
 
 export const APP_COMPOSER_SELECTOR = "[data-app-composer]";
 const APP_SHELL_ATTRIBUTE = "data-app-shell";
@@ -18,6 +13,7 @@ export interface ActiveComposerCandidate {
   shell: () => Element | null;
   surface: AppNavigationSurfaceId | null;
   host: PluginComposerHost | null;
+  handle: (pluginId: string) => PluginComposerApi | null;
 }
 
 const candidates = new Set<ActiveComposerCandidate>();
@@ -159,33 +155,8 @@ export function composerHoldsCaret(
   return shell !== null && shell === caretShellAt(focus);
 }
 
-const activeComposerBindings = new Map<
-  string,
-  { key: string; binding: ComposerHandleBinding }
->();
-
-export function activeComposerHandle(
-  pluginId: string,
-  host: PluginComposerHost | null,
-): PluginComposerApi | null {
-  if (host === null) return null;
-  const controller = detachedComposerController(
-    pluginId,
-    host,
-    "The active",
-  );
-  const existing = activeComposerBindings.get(pluginId);
-  if (existing?.key === host.textEffectKey) {
-    existing.binding.update(controller);
-    return existing.binding.handle;
-  }
-  const binding = createComposerHandleBinding(host.textEffectKey, controller);
-  activeComposerBindings.set(pluginId, { key: host.textEffectKey, binding });
-  return binding.handle;
-}
-
 export function getActiveComposerHandle(
   pluginId: string,
 ): PluginComposerApi | null {
-  return activeComposerHandle(pluginId, getActiveComposer()?.host ?? null);
+  return getActiveComposer()?.handle(pluginId) ?? null;
 }

@@ -1,5 +1,5 @@
 import { type BbPluginApi } from "@get-bb/plugin-sdk";
-import type { AccountSummary } from "./contracts.js";
+import { accountPlan, type AccountSummary } from "./contracts.js";
 import type { AccountPoolHub } from "./hub.js";
 import {
   usageSourceRpcContract,
@@ -21,21 +21,6 @@ export function usageWindowLabel(
     : `${minutes / 60} hour limit`;
 }
 
-export function usagePlan(
-  account: Pick<AccountSummary, "subscriptionType" | "rateLimitTier">,
-): { id: string; label: string } | null {
-  const tier = account.rateLimitTier ?? "";
-  if (/max_20x/u.test(tier)) return { id: "ultra", label: "Ultra" };
-  if (/max_\d+x/u.test(tier)) return { id: "max", label: "Max" };
-  const subscription = account.subscriptionType;
-  return subscription
-    ? {
-        id: subscription.toLowerCase(),
-        label: subscription.charAt(0).toUpperCase() + subscription.slice(1),
-      }
-    : null;
-}
-
 function accountKey(account: AccountSummary): string | null {
   return account.provider === "codex"
     ? account.codexAccountId
@@ -53,7 +38,11 @@ async function subscriptionAccounts(
   return accounts.filter((account) => account.kind === "oauth");
 }
 
-export function registerUsageSource(bb: BbPluginApi, hub: AccountPoolHub) {
+export function registerUsageSource(
+  bb: BbPluginApi,
+  hub: AccountPoolHub,
+  now: () => number = () => Date.now(),
+) {
   bb.rpc.register(
     usageSourceRpcContract,
     {
@@ -134,22 +123,39 @@ export function registerUsageSource(bb: BbPluginApi, hub: AccountPoolHub) {
                 family,
               );
           }
-          const plan = usagePlan(account);
+          const plan = accountPlan(account);
           const accountFields = {
             plan: plan ? { id: plan.id, multiplier: null } : null,
             accountEmail: account.email,
             planLabel: plan?.label ?? null,
           };
+          const currentTime = now();
+          const hasCurrentWindow =
+            account.limitWindows.some(
+              (window) =>
+                window.utilization !== null &&
+                (window.resetAt === null || window.resetAt > currentTime),
+            ) ||
+            Object.values(account.familyWeekly).some(
+              (window) =>
+                window !== null &&
+                window.utilization !== null &&
+                (window.resetAt === null || window.resetAt > currentTime),
+            );
           const checkFailure = hub.usageCheckFailure(account.id);
+          const surfaceCheckFailure =
+            refresh || account.observedAt === null || !hasCurrentWindow;
           const error =
             (account.error === null
               ? null
               : "Usage could not be collected for this account. Try refreshing usage.") ??
-            (checkFailure === "rate-limited"
-              ? `${account.provider === "claude" ? "Anthropic" : "OpenAI"} is rate-limiting usage checks for this account.`
-              : checkFailure === "failed"
-                ? "Couldn’t check usage for this account."
-                : null) ??
+            (surfaceCheckFailure
+              ? checkFailure === "rate-limited"
+                ? `${account.provider === "claude" ? "Anthropic" : "OpenAI"} is rate-limiting usage checks for this account.`
+                : checkFailure === "failed"
+                  ? "Couldn’t check usage for this account."
+                  : null
+              : null) ??
             (account.observedAt === null
               ? "Usage has not been observed for this account."
               : null);

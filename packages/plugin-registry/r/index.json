@@ -358,6 +358,10 @@
       "type": "registry:ui"
     },
     {
+      "name": "settings-choice-dropdown",
+      "type": "registry:ui"
+    },
+    {
       "name": "settings-section",
       "type": "registry:ui"
     },

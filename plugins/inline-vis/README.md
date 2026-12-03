@@ -66,8 +66,15 @@ bb replaces the directive with this plugin's React component, which:
    message, source, and path. Remounts revalidate without discarding them on
    temporary read failures. A confirmed missing file clears its cached result
    and shows an error.
-4. Renders HTML files in the frame described below, with the served file's URL
-   as the base URL so relative sibling assets load. A button that appears on
+4. Renders HTML files in the frame described below, with the served file's
+   URL as the base URL so relative sibling assets load. The sandboxed frame's
+   opaque origin never sends bb's session cookie, so over bb connect those
+   requests are rejected. With the `inlineVisEmbedAssets` experiment on (on for
+   early adopters), the RPC's `embedAssets` input embeds relative sibling
+   assets (`src`, `srcset`, `poster`, SVG `<image href>`, stylesheet `<link>`,
+   and CSS `url()`/`@import`) as `data:` URLs, up to 16 MiB in total, with up to
+   six file reads in flight; references that are not embedded keep the base
+   URL. A button that appears on
    hover opens the file in a sidebar tab: bb's file preview (header, Raw view,
    menu and refresh) with the page drawn in the same themed frame at the
    tab's full height, from the workspace or the thread's storage directory.
@@ -128,10 +135,12 @@ the workspace. Both sources confine the relative `.html`, `.htm`, `.md`, or
 `.markdown` path under the returned root and read it through `bb.sdk.files`
 (host-routed). Absolute paths, traversal, unsupported extensions, missing files,
 non-UTF-8 content, and files over 5 MiB are rejected. HTML previews render the
-validated content returned by the RPC and use bb's existing confined worktree
-or thread-storage route for relative assets and for opening the page in a
-browser tab. Markdown previews render the validated content returned by the
-RPC.
+validated content returned by the RPC. While the experiment is on, relative
+assets are read through the same confined `bb.sdk.files` path and embedded
+(`inlineAssets` does this for the expanded page from its live content); while
+it is off, they load from bb's confined worktree or thread-storage route, as
+does opening the page in a browser tab. Markdown previews render the validated
+content returned by the RPC.
 
 It ships with bb and is reconciled through the builtin plugin lifecycle. Ask
 the agent to show a page with either form (see the bundled `inline-vis`

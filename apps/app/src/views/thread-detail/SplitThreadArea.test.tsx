@@ -250,6 +250,7 @@ function setCompactViewport(compact: boolean) {
 }
 
 vi.mock("@/hooks/queries/thread-queries", () => ({
+  startThreadOpenReads: () => {},
   useThread: (id: string) => {
     const entry = threadStore.get(id);
     if (entry === undefined) {

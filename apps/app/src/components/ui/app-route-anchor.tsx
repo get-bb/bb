@@ -12,9 +12,15 @@ import {
   type ReactNode,
 } from "react";
 import { useNavigate, type NavigateOptions } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { useStore } from "jotai";
 import { useIsCompactViewport } from "@bb/shared-ui/hooks/use-compact-viewport";
-import { isRoutePath, resolveRouteHref } from "@/lib/route-paths";
+import {
+  getThreadRouteThreadId,
+  isRoutePath,
+  resolveRouteHref,
+} from "@/lib/route-paths";
+import { startThreadOpenReads } from "@/hooks/queries/thread-queries";
 import { getDesktopBrowserApi } from "@/lib/bb-desktop";
 import { openPaneContentInSplit } from "@/lib/split-layout/openPaneContentInSplit";
 import { paneContentForPathname } from "@/views/thread-detail/splitThreadNavigation";
@@ -108,6 +114,7 @@ export function RouteNavigationProvider({
   children,
 }: RouteNavigationProviderProps) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const store = useStore();
   const isCompact = useIsCompactViewport();
   const navigateRef = useRef(navigate);
@@ -115,13 +122,20 @@ export function RouteNavigationProvider({
     navigateRef.current = navigate;
   }, [navigate]);
   const [isNavigationPending, startNavigationTransition] = useTransition();
-  const navigateImmediately = useCallback<RouteNavigate>((path, options) => {
-    if (options === undefined) {
-      void navigateRef.current(path);
-      return;
-    }
-    void navigateRef.current(path, options);
-  }, []);
+  const navigateImmediately = useCallback<RouteNavigate>(
+    (path, options) => {
+      const threadId = isCompact
+        ? null
+        : getThreadRouteThreadId(path.split(/[?#]/)[0] ?? path);
+      if (threadId !== null) startThreadOpenReads(queryClient, threadId);
+      if (options === undefined) {
+        void navigateRef.current(path);
+        return;
+      }
+      void navigateRef.current(path, options);
+    },
+    [isCompact, queryClient],
+  );
   const navigateRoute = useCallback<RouteNavigate>(
     (path, options) => {
       startNavigationTransition(() => {

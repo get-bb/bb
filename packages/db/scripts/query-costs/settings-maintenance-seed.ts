@@ -15,6 +15,7 @@ import {
   setDisabledProviderIds,
   setPluginRecommendationId,
   setPluginSafeMode,
+  setRequireSignIn,
   setSkippedAppUpdate,
 } from "../../src/data/app-settings.js";
 import { setStoredAppearance } from "../../src/data/app-theme.js";
@@ -833,6 +834,7 @@ function seedSettings(db: DbConnection): void {
   });
   setAiServiceSelection(db, "voice", { mode: "off" });
   setPluginSafeMode(db, false);
+  setRequireSignIn(db, false);
   setDisabledProviderIds(db, ["opencode", "plugin:slack/assistant"]);
   for (const pluginId of PLUGIN_IDS) {
     setDisabledPluginProviderCatalog(db, pluginId, [

@@ -598,6 +598,11 @@
       "source": "./src/components/ui/settings-section.tsx",
       "types": "./src/components/ui/settings-section.tsx",
       "default": "./src/components/ui/settings-section.tsx"
+    },
+    "./settings-choice-dropdown": {
+      "source": "./src/components/ui/settings-choice-dropdown.tsx",
+      "types": "./src/components/ui/settings-choice-dropdown.tsx",
+      "default": "./src/components/ui/settings-choice-dropdown.tsx"
     }
   },
   "scripts": {

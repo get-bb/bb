@@ -126,7 +126,7 @@ export function registerProviderCommands(
     .description("List available models for a provider")
     .option(
       "--project <id>",
-      "Project whose checkout on the machine the provider reads its models and options from",
+      "Project whose checkout the provider reads its models and options from; without --machine, uses the machine new threads in the project default to",
     )
     .option("--json", "Print machine-readable JSON output")
     .option("--selected-model <model>", "Discover reasoning for this model")

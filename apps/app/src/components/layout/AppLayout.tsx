@@ -11,6 +11,7 @@ import {
   useLocation,
   useNavigate,
 } from "react-router-dom";
+import { useImmediateRouteNavigate } from "@/components/ui/app-route-anchor";
 import type { ProjectResponse } from "@bb/server-contract";
 import { Icon } from "@bb/shared-ui/icon";
 import { useRedirectRetiredPluginPaths } from "@/lib/retired-plugin-redirect";
@@ -483,6 +484,7 @@ function AppLayoutContent({ children }: AppLayoutProps) {
     useRouteState();
   const focusedPageTitle = useAtomValue(focusedPageTitleAtom);
   const navigate = useNavigate();
+  const navigateRoute = useImmediateRouteNavigate();
   const navPanelChrome = usePluginNavPanelChrome();
   const isGlobalSettingsView =
     matchPath(`${SETTINGS_ROUTE_PATH}/*`, location.pathname) !== null;
@@ -517,15 +519,13 @@ function AppLayoutContent({ children }: AppLayoutProps) {
     () =>
       wsManager.onThreadOpen((signal) => {
         openThread({
-          navigate: (route, options) => {
-            void navigate(route, options);
-          },
+          navigate: navigateRoute,
           projectId: signal.projectId,
           threadId: signal.threadId,
           split: { zone: signal.split, store, isCompact: isCompactViewport },
         });
       }),
-    [isCompactViewport, navigate, store],
+    [isCompactViewport, navigateRoute, store],
   );
   const openNewThread = useOpenNewThread();
   useAppCommandHandler("thread.new", () => {

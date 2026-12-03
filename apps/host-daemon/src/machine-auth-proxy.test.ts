@@ -1,9 +1,12 @@
 import http from "node:http";
+import https from "node:https";
 import { once } from "node:events";
 import net, { type AddressInfo } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import tls from "node:tls";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { WebSocket, WebSocketServer, type RawData } from "ws";
 import {
+  signedMachineProxyTarget,
   startMachineAuthProxy,
   type MachineAuthProxy,
 } from "./machine-auth-proxy.js";
@@ -26,7 +29,99 @@ async function closeServer(server: http.Server | net.Server): Promise<void> {
   });
 }
 
+const TLS_PSK = Buffer.from("00112233445566778899aabbccddeeff", "hex");
+const TLS_PSK_OPTIONS = {
+  ciphers: "PSK-AES128-GCM-SHA256",
+  maxVersion: "TLSv1.2",
+} as const;
+const originalHttpsAgentOptions = { ...https.globalAgent.options };
+
+function trustTlsPskUpstream(): void {
+  Object.assign(https.globalAgent.options, {
+    ...TLS_PSK_OPTIONS,
+    pskCallback: () => ({ psk: TLS_PSK, identity: "test" }),
+    checkServerIdentity: () => undefined,
+  });
+}
+
+async function listenWithStalledTlsHandshakes(stalled: number): Promise<{
+  port: number;
+  connections: () => number;
+  connected: (count: number) => Promise<void>;
+  bodies: string[];
+  destroy: () => void;
+}> {
+  const sockets = new Set<net.Socket>();
+  const bodies: string[] = [];
+  const app = http.createServer((request, response) => {
+    let body = "";
+    request.setEncoding("utf8");
+    request.on("data", (chunk) => (body += chunk));
+    request.on("end", () => {
+      bodies.push(body);
+      response.end(`answered ${body}`);
+    });
+  });
+  const tlsServer = tls.createServer({
+    ...TLS_PSK_OPTIONS,
+    pskCallback: () => TLS_PSK,
+  });
+  tlsServer.on("secureConnection", (socket) => app.emit("connection", socket));
+  let connections = 0;
+  const front = net.createServer((socket) => {
+    connections += 1;
+    front.emit("counted");
+    sockets.add(socket);
+    socket.on("close", () => sockets.delete(socket));
+    socket.on("error", () => undefined);
+    if (connections <= stalled) socket.resume();
+    else tlsServer.emit("connection", socket);
+  });
+  const port = await listen(front);
+  return {
+    port,
+    connections: () => connections,
+    connected: async (count) => {
+      while (connections < count) await once(front, "counted");
+    },
+    bodies,
+    destroy: () => {
+      for (const socket of sockets) socket.destroy();
+    },
+  };
+}
+
+function postThroughProxy(
+  proxy: MachineAuthProxy,
+  body: string,
+): Promise<{ status: number | undefined; text: string }> {
+  return new Promise((resolve, reject) => {
+    const request = http.request(
+      `${proxy.serverUrl}/api/v1/threads`,
+      { method: "POST", agent: false },
+      (response) => {
+        let text = "";
+        response.setEncoding("utf8");
+        response.on("data", (chunk) => (text += chunk));
+        response.on("end", () =>
+          resolve({ status: response.statusCode, text }),
+        );
+        response.on("error", reject);
+      },
+    );
+    request.on("error", reject);
+    request.end(body);
+  });
+}
+
 afterEach(async () => {
+  vi.useRealTimers();
+  for (const key of Object.keys(https.globalAgent.options)) {
+    if (!(key in originalHttpsAgentOptions))
+      delete (https.globalAgent.options as Record<string, unknown>)[key];
+  }
+  Object.assign(https.globalAgent.options, originalHttpsAgentOptions);
+  https.globalAgent.destroy();
   await Promise.all(proxies.splice(0).map((proxy) => proxy.close()));
   await Promise.all(servers.splice(0).map(closeServer));
 });
@@ -549,6 +644,61 @@ describe("startMachineAuthProxy", () => {
     expect(upstreamRequests).toBe(3);
   });
 
+  it("retries on a new connection when the upstream TLS handshake never finishes", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    trustTlsPskUpstream();
+    const upstream = await listenWithStalledTlsHandshakes(1);
+    const proxy = await startMachineAuthProxy({
+      target: () => ({
+        url: `https://127.0.0.1:${upstream.port}`,
+        headers: {},
+      }),
+    });
+    proxies.push(proxy);
+    try {
+      const response = postThroughProxy(proxy, "payload");
+      await upstream.connected(1);
+      await vi.advanceTimersByTimeAsync(9_999);
+      expect(upstream.connections()).toBe(1);
+      await vi.advanceTimersByTimeAsync(1);
+
+      await expect(response).resolves.toEqual({
+        status: 200,
+        text: "answered payload",
+      });
+      expect(upstream.connections()).toBe(2);
+      expect(upstream.bodies).toEqual(["payload"]);
+    } finally {
+      upstream.destroy();
+    }
+  });
+
+  it("answers 504 after three upstream TLS handshakes never finish", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    trustTlsPskUpstream();
+    const upstream = await listenWithStalledTlsHandshakes(Infinity);
+    const proxy = await startMachineAuthProxy({
+      target: () => ({
+        url: `https://127.0.0.1:${upstream.port}`,
+        headers: {},
+      }),
+    });
+    proxies.push(proxy);
+    try {
+      const response = postThroughProxy(proxy, "payload");
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
+        await upstream.connected(attempt);
+        await vi.advanceTimersByTimeAsync(10_000);
+      }
+
+      await expect(response).resolves.toEqual({ status: 504, text: "" });
+      expect(upstream.connections()).toBe(3);
+      expect(upstream.bodies).toEqual([]);
+    } finally {
+      upstream.destroy();
+    }
+  });
+
   it("rejects loudly when its loopback port cannot be bound", async () => {
     const occupied = net.createServer();
     const port = await listen(occupied);
@@ -562,5 +712,58 @@ describe("startMachineAuthProxy", () => {
         port,
       }),
     ).rejects.toMatchObject({ code: "EADDRINUSE" });
+  });
+});
+
+describe("signedMachineProxyTarget", () => {
+  const loopback = { url: "http://127.0.0.1:38886", headers: {} };
+
+  it("leaves the route unsigned when agents can read the loopback server's local token", () => {
+    expect(
+      signedMachineProxyTarget({
+        hostKey: "host-key",
+        target: loopback,
+        sharesServerDataDir: true,
+      }),
+    ).toEqual(loopback);
+  });
+
+  it("signs agents in with the host key when the daemon keeps its own data directory", () => {
+    expect(
+      signedMachineProxyTarget({
+        hostKey: "host-key",
+        target: loopback,
+        sharesServerDataDir: false,
+      }).headers,
+    ).toEqual({ authorization: "Bearer host-key" });
+  });
+
+  it("signs agents' requests to a direct LAN or tailnet route with the host key", () => {
+    expect(
+      signedMachineProxyTarget({
+        hostKey: "host-key",
+        target: { url: "http://192.168.1.5:38886", headers: {} },
+        sharesServerDataDir: true,
+      }),
+    ).toEqual({
+      url: "http://192.168.1.5:38886",
+      headers: { authorization: "Bearer host-key" },
+    });
+  });
+
+  it("keeps the route's own credential alongside the host key", () => {
+    expect(
+      signedMachineProxyTarget({
+        hostKey: "host-key",
+        target: {
+          url: "https://bee.getbb.app",
+          headers: { "x-bb-connect-machine": "machine-credential" },
+        },
+        sharesServerDataDir: true,
+      }).headers,
+    ).toEqual({
+      authorization: "Bearer host-key",
+      "x-bb-connect-machine": "machine-credential",
+    });
   });
 });

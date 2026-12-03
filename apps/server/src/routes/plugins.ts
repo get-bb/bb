@@ -41,6 +41,12 @@ import {
 import { rankAcceptedAssetEncodings } from "../asset-content-encoding.js";
 import { declineWebSocketCompression } from "../ws/compression.js";
 import {
+  getRequestAccess,
+  isAuthenticatedAccess,
+  UNAUTHENTICATED_MESSAGE,
+} from "../request-access.js";
+import { getGateOAuthScopes } from "../request-context.js";
+import {
   hashedAssetCacheControl,
   pluginImageResponse,
 } from "./plugin-image-response.js";
@@ -60,7 +66,11 @@ interface PluginRoutesDeps {
   db: import("@bb/db").DbConnection;
 }
 
-type WireAuthProblem = BrowserRequestProblem | { status: 401; error: string };
+type LocalAuthProblem =
+  | BrowserRequestProblem
+  | { status: 401; code: "unauthenticated"; error: string }
+  | { status: 403; code: "insufficient_scope"; error: string };
+type WireAuthProblem = LocalAuthProblem | { status: 401; error: string };
 type UpgradeWebSocket = ReturnType<
   typeof createNodeWebSocket
 >["upgradeWebSocket"];
@@ -209,10 +219,34 @@ function parsePluginMentionTrigger(
 function localAuthProblem(
   context: Context,
   deps: PluginRoutesDeps,
-): BrowserRequestProblem | null {
+): LocalAuthProblem | null {
+  if (!isAuthenticatedAccess(getRequestAccess(context))) {
+    return {
+      status: 401,
+      code: "unauthenticated",
+      error: UNAUTHENTICATED_MESSAGE,
+    };
+  }
   return browserRequestProblem(context, deps, {
     requireJsonForMutation: true,
   });
+}
+
+function localRouteAuthProblem(
+  context: Context,
+  deps: PluginRoutesDeps,
+  oauthScope: string | null,
+): LocalAuthProblem | null {
+  if (oauthScope === null || getRequestAccess(context).kind !== "oauth") {
+    return localAuthProblem(context, deps);
+  }
+  return getGateOAuthScopes(context).includes(oauthScope)
+    ? null
+    : {
+        status: 403,
+        code: "insufficient_scope",
+        error: `This OAuth grant does not include the "${oauthScope}" scope`,
+      };
 }
 
 function isStringArray(value: unknown): value is string[] {
@@ -969,10 +1003,10 @@ export function registerPluginRoutes(
         404,
       );
     }
-    const auth = lookup.value.auth;
+    const { auth, oauthScope } = lookup.value;
     const problem =
       auth === "local"
-        ? localAuthProblem(context, deps)
+        ? localRouteAuthProblem(context, deps, oauthScope)
         : auth === "token"
           ? await tokenAuthProblem(context, plugins, id)
           : null;
@@ -980,7 +1014,11 @@ export function registerPluginRoutes(
       return context.json({ ok: false, error: problem.error }, problem.status);
     }
     const fresh = plugins.getHttpRoute(id, context.req.method, subPath);
-    if (fresh.outcome !== "found" || fresh.value.auth !== auth) {
+    if (
+      fresh.outcome !== "found" ||
+      fresh.value.auth !== auth ||
+      fresh.value.oauthScope !== oauthScope
+    ) {
       return context.json(
         {
           ok: false,

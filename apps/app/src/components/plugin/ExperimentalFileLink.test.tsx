@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { TestQueryClientProvider } from "@/test/queryClientTestHarness";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
@@ -31,6 +32,7 @@ describe("ExperimentalFileLink", () => {
           </AppNavigationHostProvider>
         </RouteNavigationProvider>
       </MemoryRouter>,
+      { wrapper: TestQueryClientProvider },
     );
     fireEvent.click(screen.getByRole("link", { name: "example.ts:12" }));
     expect(openFilePreview).toHaveBeenCalledWith({
@@ -49,6 +51,7 @@ describe("ExperimentalFileLink", () => {
           </ExperimentalFileLink>
         </AppNavigationHostProvider>
       </MemoryRouter>,
+      { wrapper: TestQueryClientProvider },
     );
     fireEvent.click(screen.getByRole("link", { name: "example.ts" }), {
       metaKey: true,
@@ -66,6 +69,7 @@ describe("ExperimentalFileLink", () => {
           </ExperimentalFileLink>
         </AppNavigationHostProvider>
       </MemoryRouter>,
+      { wrapper: TestQueryClientProvider },
     );
     const link = screen.getByRole("link", { name: "vscode:foo" });
     expect(link.getAttribute("href")).toBe("./vscode%3Afoo");
@@ -87,6 +91,7 @@ describe("ExperimentalFileLink", () => {
           </ExperimentalFileLink>
         </AppNavigationHostProvider>
       </MemoryRouter>,
+      { wrapper: TestQueryClientProvider },
     );
     const invalid = screen.getByText("invalid");
     expect(screen.queryByRole("link", { name: "invalid" })).toBeNull();
@@ -107,6 +112,7 @@ describe("ExperimentalFileLink", () => {
           </ExperimentalFileLink>
         </AppNavigationHostProvider>
       </MemoryRouter>,
+      { wrapper: TestQueryClientProvider },
     );
     const invalid = screen.getByText("invalid Unicode");
     expect(screen.queryByRole("link", { name: "invalid Unicode" })).toBeNull();

@@ -206,12 +206,15 @@ async function stageAttachment(args: StageAttachmentArgs): Promise<string> {
         expected: {
           maxBytes: PROMPT_ATTACHMENT_MAX_BYTES,
           sha256: null,
-          sizeBytes: expectedSizeBytes ?? null,
+          sizeBytes: expectedSizeBytes ?? attachment.sizeBytes,
         },
         label: `Attachment ${args.attachment.path}`,
         mode: { kind: "exact", mode: STAGED_ATTACHMENT_MODE },
         source: attachment.content,
       });
+      if (args.attachment.type === "localImage" && written.sizeBytes === 0) {
+        throw new Error("Image attachment is empty");
+      }
     } catch (error) {
       throw new CommandDispatchError(
         "attachment_unavailable",

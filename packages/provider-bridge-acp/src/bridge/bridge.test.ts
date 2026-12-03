@@ -924,6 +924,7 @@ describe("acp bridge", () => {
     name: string;
     envVars: Record<string, string>;
     restores: string[][];
+    fails: boolean;
   }>([
     {
       name: "the probe changes the model and reasoning level",
@@ -932,11 +933,13 @@ describe("acp bridge", () => {
         ["model", "fake/strong"],
         ["effort", "none"],
       ],
+      fails: false,
     },
     {
       name: "the probe fails",
       envVars: { FAKE_ACP_SET_CONFIG_MODEL_ERROR_VALUE: "fake/gen-2" },
       restores: [["model", "fake/strong"]],
+      fails: true,
     },
     {
       name: "the probe times out",
@@ -945,10 +948,11 @@ describe("acp bridge", () => {
         ["model", "fake/strong"],
         ["effort", "none"],
       ],
+      fails: true,
     },
   ])(
     "restores the agent's starting settings after probing a selected model when $name",
-    async ({ envVars, restores }) => {
+    async ({ envVars, restores, fails }) => {
       const requestLog = join(workspaceDir, "discovery-restore-requests.jsonl");
       const modelListId = sendModelList({
         selectedModel: "fake/gen-2",
@@ -962,7 +966,14 @@ describe("acp bridge", () => {
         },
       });
 
-      expect((await waitForResponse(modelListId)).error).toBeUndefined();
+      const response = await waitForResponse(modelListId);
+      if (fails) {
+        expect(response.error?.message).toContain(
+          'reasoning discovery for model "fake/gen-2" failed',
+        );
+      } else {
+        expect(response.error).toBeUndefined();
+      }
       expect(
         loggedAcpRequests(requestLog)
           .filter((request) => request.method === "session/set_config_option")
@@ -1424,40 +1435,6 @@ describe("acp bridge", () => {
         .map((request) => request.params?.value),
     ).toEqual(["fake/gen-834", "fake/default"]);
   });
-
-  it.each(["error", "timeout"])(
-    "keeps selected reasoning unknown after probe %s",
-    async (failure) => {
-      const requestLog = join(workspaceDir, `selected-${failure}.jsonl`);
-      const result = modelListResultSchema.parse(
-        (
-          await waitForResponse(
-            sendModelList({
-              selectedModel: "fake/strong",
-              envVars: {
-                FAKE_ACP_MODEL_CONFIG: "1",
-                FAKE_ACP_THOUGHT_LEVEL_CONFIG: "1",
-                FAKE_ACP_REQUEST_LOG: requestLog,
-                ...(failure === "error"
-                  ? { FAKE_ACP_SET_CONFIG_MODEL_ERROR_VALUE: "fake/strong" }
-                  : { FAKE_ACP_MODEL_DELAY_MS: "5500" }),
-              },
-            }),
-          )
-        ).result,
-      );
-      expect(
-        result.models.find((model) => model.model === "fake/strong")
-          ?.supportedReasoningEfforts,
-      ).toEqual([]);
-      expect(
-        loggedAcpRequests(requestLog)
-          .filter((request) => request.method === "session/set_config_option")
-          .map((request) => request.params?.value),
-      ).toEqual(["fake/strong", "fake/default"]);
-    },
-    30_000,
-  );
 
   it("times out hung ACP-native discovery, kills the child, and reports the timeout", async () => {
     const readyFile = join(workspaceDir, "discovery-agent-ready.txt");

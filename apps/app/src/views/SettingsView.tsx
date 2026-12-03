@@ -1,6 +1,7 @@
 import { ApplicationLinkApprovalsSettings } from "@/components/settings/ApplicationLinkApprovalsSettings";
 import { useOpenNewThread } from "@/hooks/useOpenNewThread";
 import { MobileAppSection } from "@/components/settings/MobileAppSection";
+import { DevicesSettingsSection } from "@/components/settings/DevicesSettingsSection";
 import { MachineEnvironmentSettings } from "@/components/settings/MachineEnvironmentSettings";
 import { MachineAccessSettings } from "@/components/settings/MachineAccessSettings";
 import { useMemo, useRef, useState, type ReactNode } from "react";
@@ -1178,9 +1179,14 @@ const EXPERIMENT_DEFINITIONS: Record<
       "List plugins with updates on the Updates page, update them one by one or all at once, and count them in the sidebar updates badge.",
   },
   serverRoutes: {
-    label: "Reach machines over several routes",
+    label: "Multiple server routes and device sign-in",
     description:
-      "Machines learn every route in Settings → Machines (such as bb connect, Tailscale, the local network or your own address) and connect over the highest one in your order that answers, moving to the next when it stops working. Lets you add a Local network route. Applies when each machine next connects.",
+      "Machines learn every route in Settings → Machines (such as bb connect, Tailscale, the local network or your own address) and connect over the highest one in your order that answers. Adds Settings → Devices, where you sign in other browsers, phones and computers and can require sign-in, which the Local network route needs. Turning this off also turns off Require sign-in.",
+  },
+  inlineVisEmbedAssets: {
+    label: "Show images in remote inline visualizations",
+    description:
+      "Inline visualizations of HTML files carry the images, stylesheets, scripts and media they reference, so those load when you use bb through bb connect. A page with many or large files takes longer to appear.",
   },
   serverMove: {
     label: "Server move",
@@ -1314,6 +1320,12 @@ export function SettingsView() {
   if (hasUnknownSection) {
     return <Navigate to={SETTINGS_ROUTE_PATH} replace />;
   }
+  if (
+    activeSection === "devices" &&
+    systemConfigQuery.data?.experiments.serverRoutes === false
+  ) {
+    return <Navigate to={SETTINGS_ROUTE_PATH} replace />;
+  }
 
   if (activeSection === "plugins") {
     const pluginId = matchPath(SETTINGS_PLUGIN_ROUTE_PATH, location.pathname)
@@ -1419,6 +1431,8 @@ export function SettingsView() {
     content = <UpdatesSettingsSection />;
   } else if (activeSection === "mobile") {
     content = <MobileAppSection />;
+  } else if (activeSection === "devices") {
+    content = <DevicesSettingsSection />;
   } else if (activeSection === "experiments") {
     content = (
       <ExperimentsSettingsSection

@@ -20,6 +20,7 @@ import {
   type ReactElement,
 } from "react";
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
+import { RouteNavigationProvider } from "@/components/ui/app-route-anchor";
 import { COMPACT_VIEWPORT_QUERY } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { POINTER_COARSE_QUERY } from "@bb/shared-ui/hooks/use-pointer-coarse";
 import {
@@ -121,7 +122,9 @@ const renderWithRouter = (
 ) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter initialEntries={initialEntries}>{ui}</MemoryRouter>
+      <MemoryRouter initialEntries={initialEntries}>
+        <RouteNavigationProvider>{ui}</RouteNavigationProvider>
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 

@@ -19,7 +19,10 @@ import { makeThreadListEntry } from "@bb/test-helpers/domain-fixtures";
 import { ThreadTitleMentionResourcesProvider } from "@/components/thread/ThreadTitleMentions";
 import { threadQueryKey } from "@/hooks/queries/query-keys";
 import { makeThreadResponse } from "@/test/fixtures/thread-responses";
-import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
+import {
+  TestQueryClientProvider,
+  createQueryClientTestHarness,
+} from "@/test/queryClientTestHarness";
 import { RouteNavigationProvider } from "./app-route-anchor";
 import type { MarkdownLinkRouting } from "./markdown-link-routing";
 import { buildThreadHostFileContentUrl } from "@/lib/file-content-urls";
@@ -278,7 +281,9 @@ const CURATED_DOCUMENTS: ReadonlyArray<readonly [string, string]> = [
 ];
 
 beforeAll(async () => {
-  const view = render(<MarkdownPreview content={"$$\nx\n$$"} />);
+  const view = render(<MarkdownPreview content={"$$\nx\n$$"} />, {
+    wrapper: TestQueryClientProvider,
+  });
   await waitFor(() =>
     expect(view.container.querySelector(".katex-display")).not.toBeNull(),
   );
@@ -308,6 +313,7 @@ describe("MarkdownPreview incremental blocks", () => {
           '<video src="https://example.com/clip.mp4" controls></video>\n\n::inline-vis{file="a.html"}\n\n@thread:thr_mentioned'
         }
       />,
+      { wrapper: TestQueryClientProvider },
     );
     expect(container.querySelector("video")).not.toBeNull();
     expect(
