@@ -1,6 +1,5 @@
-// do-code: an open thread's page asks for the thread's previews and for what is pinned beside
-// it when the thread's own stream says they changed, and never by the clock. Left open with
-// nothing happening, it asks the server nothing: each of these questions reaches the thread
+// do-code: an open thread's page asks for what is pinned beside it when the thread's own stream
+// says it changed, and never by the clock. Left open with nothing happening, it asks the server nothing: each of these questions reaches the thread
 // itself, and on Cloudflare a thread that is asked by the clock never rests.
 import type { ScopedThreadRef } from "@do-code/shared/types";
 import { act } from "react";
@@ -11,7 +10,6 @@ import { CallError, Unreached } from "@do-code/client/page";
 
 import { getDoCodeJson } from "./doCodeAsk";
 import { useDoCodePanelTabs } from "./DoCodePanels";
-import { useDoCodePreviews, type DoCodePreview } from "./DoCodePreview";
 
 const FIVE_MINUTES = 5 * 60_000;
 // What the backend was asked, by the operation's old door, and what it answers there: a
@@ -31,14 +29,6 @@ vi.mock("../../lib/doCodeCalls", () => ({
     throw new Unreached(path, "Not answered");
   },
 }));
-const preview = (id: string): DoCodePreview => ({
-  id,
-  title: id,
-  port: 3000,
-  url: `https://preview.test/${id}`,
-  problem: null,
-});
-
 let renderer: ReactTestRenderer | null = null;
 const render = (element: React.ReactElement) =>
   act(async () => {
@@ -63,52 +53,6 @@ afterEach(() => {
   renderer = null;
   vi.unstubAllGlobals();
   vi.useRealTimers();
-});
-
-describe("an open thread's previews", () => {
-  let seen: ReadonlyArray<DoCodePreview> = [];
-  function Probe(props: { threadId: string; mark: string | null | undefined }) {
-    seen = useDoCodePreviews(props.threadId, props.mark);
-    return null;
-  }
-
-  it("are never asked for while the thread says it tracks none", async () => {
-    await render(<Probe threadId="t-none" mark={null} />);
-    await idle(FIVE_MINUTES);
-    expect(asked).toEqual([]);
-    expect(seen).toEqual([]);
-  });
-
-  it("are asked for once as the page opens and not again in five minutes of nothing, then once when the thread says they changed", async () => {
-    const path = "/pages/previews/t-some";
-    answers[path] = () => Response.json({ previews: [preview("a")] });
-    await render(<Probe threadId="t-some" mark="one" />);
-    await settle();
-    expect(asked).toEqual([path]);
-    expect(seen.map((one) => one.id)).toEqual(["a"]);
-
-    await idle(FIVE_MINUTES);
-    expect(asked).toEqual([path]);
-
-    // A second preview is tracked: the thread's stream moves the mark, and the list is asked for.
-    answers[path] = () => Response.json({ previews: [preview("a"), preview("b")] });
-    await render(<Probe threadId="t-some" mark="two" />);
-    await settle();
-    expect(asked).toEqual([path, path]);
-    expect(seen.map((one) => one.id)).toEqual(["a", "b"]);
-
-    // Both are untracked: nothing is asked, and nothing is shown.
-    await render(<Probe threadId="t-some" mark={null} />);
-    await idle(FIVE_MINUTES);
-    expect(asked).toEqual([path, path]);
-    expect(seen).toEqual([]);
-  });
-
-  it("are asked for once where the server does not say what the thread tracks", async () => {
-    await render(<Probe threadId="t-old" mark={undefined} />);
-    await idle(FIVE_MINUTES);
-    expect(asked).toEqual(["/pages/previews/t-old"]);
-  });
 });
 
 describe("what is pinned beside an open thread", () => {

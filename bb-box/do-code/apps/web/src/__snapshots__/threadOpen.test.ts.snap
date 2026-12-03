@@ -351,21 +351,18 @@ exports[`threadAttemptsOf > makes each run's attempt as the projection did, kept
 exports[`threadBesideOf > marks what is beside the thread as the projection did 1`] = `
 {
   "panels": "",
-  "previews": null,
 }
 `;
 
 exports[`threadBesideOf > marks what is beside the thread as the projection did 2`] = `
 {
   "panels": "1sv17ky",
-  "previews": "11rp9te",
 }
 `;
 
 exports[`threadBesideOf > marks what is beside the thread as the projection did 3`] = `
 {
   "panels": "",
-  "previews": "1r03hwd",
 }
 `;
 

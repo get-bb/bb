@@ -1,11 +1,7 @@
-import type {
-  PreviewAnnotationPayload,
-  ResolvedKeybindingsConfig,
-  ScopedThreadRef,
-} from "@do-code/shared/types";
+import type { ResolvedKeybindingsConfig, ScopedThreadRef } from "@do-code/shared/types";
 import { scopedThreadKey } from "~/model/environment";
 import { Suspense } from "react";
-import type { ComposerImageAttachment, DraftId } from "../../composerDraftStore";
+import type { DraftId } from "../../composerDraftStore";
 import type { ShortcutMatchContext } from "../../keybindings";
 import { type RightPanelSurface, useRightPanelStore } from "../../rightPanelStore";
 import {
@@ -16,18 +12,15 @@ import { ThreadPullRequestsPanel } from "../pullRequest/ThreadPullRequestsPanel"
 import { lazyWithPreload } from "~/lib/lazyWithPreload"; // do-code
 import { DoCodePanelFrame, doCodePanelOfAttachment } from "../preview/DoCodePanels"; // do-code
 
-// do-code: Browser, Diff and Files are fetched ahead while the right panel is open and idle
+// do-code: Diff and Files are fetched ahead while the right panel is open and idle
 // (see lazyWithPreload and preloadRightPanelSurfaces), so that none opens with a fallback first
 // and the listing of Files is asked for at the click.
-const PreviewPanel = lazyWithPreload(() =>
-  import("../preview/PreviewPanel").then((module) => ({ default: module.PreviewPanel })),
-);
 const DiffPanel = lazyWithPreload(() => import("../DiffPanel"));
 const FilePreviewPanel = lazyWithPreload(() => import("../files/FilePreviewPanel"));
 
 /** do-code: fetches the code of the lazily loaded surfaces ahead of their first opening. */
 export function preloadRightPanelSurfaces(): void {
-  for (const surface of [FilePreviewPanel, DiffPanel, PreviewPanel]) {
+  for (const surface of [FilePreviewPanel, DiffPanel]) {
     void surface.preload().catch(() => undefined);
   }
 }
@@ -53,13 +46,8 @@ export function RightPanelSurfaceContent(props: {
   readonly visible: boolean;
   readonly composerDraftTarget: ScopedThreadRef | DraftId;
   readonly keybindings: ResolvedKeybindingsConfig;
-  readonly configuredPreviewUrls: ReadonlyArray<string>;
   readonly workspaceMutationId: string | null;
   readonly getShortcutContext: () => ShortcutMatchContext;
-  readonly onSendAnnotation: (
-    annotation: PreviewAnnotationPayload,
-    image: ComposerImageAttachment | null,
-  ) => void;
   readonly onCloseSurface: (surface: RightPanelSurface) => void;
   readonly terminal: RightPanelTerminalProps;
   readonly files: RightPanelFileProps;
@@ -68,18 +56,8 @@ export function RightPanelSurfaceContent(props: {
   if (surface === null) return null;
   switch (surface.kind) {
     case "preview":
-      return (
-        <Suspense fallback={null}>
-          <PreviewPanel
-            mode="embedded"
-            threadRef={threadRef}
-            tabId={surface.resourceId}
-            configuredUrls={props.configuredPreviewUrls}
-            visible={visible}
-            onSendAnnotation={props.onSendAnnotation}
-          />
-        </Suspense>
-      );
+      // do-code: no browser previews; a machine's ports are not reached here.
+      return null;
     case "terminal":
       return (
         <PersistentThreadTerminalPanel

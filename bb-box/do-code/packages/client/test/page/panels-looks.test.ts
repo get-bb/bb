@@ -137,7 +137,7 @@ describe("an open thread's page, left open", () => {
   beforeEach(() => void vi.useFakeTimers({ now: 1_000_000 }));
   afterEach(() => void vi.useRealTimers());
 
-  it("asks the thread nothing in five minutes of nothing, and hears on the thread's own stream that a preview was tracked or a panel pinned", async () => {
+  it("asks the thread nothing in five minutes of nothing, and hears on the thread's own stream that a panel was pinned", async () => {
     const { viewer, threadEvents, ops, asked, woken, panels, send } = world();
     const threads = createPersonHubs({
       pollMs: 3_600_000,
@@ -145,7 +145,7 @@ describe("an open thread's page, left open", () => {
       looks: panels.looks,
       threadEvents,
     });
-    type Beside = { previews: string | null; panels: string };
+    type Beside = { panels: string };
     type Told = { state?: Pick<ThreadState, "resources" | "panels"> };
     const said: Told[] = [];
     /** What the thread last said is beside it, as its page reads it. */
@@ -165,9 +165,9 @@ describe("an open thread's page, left open", () => {
     const open: RepositoryStatus[] = [];
     const stop = panels.repository.follow(REPOSITORY, "thread", (status) => void open.push(status));
     await vi.waitFor(() => expect(counts(open)).toEqual([1]));
-    // The snapshot says there is no preview and no panel, so the page asks for neither.
+    // The snapshot says there is no panel, so the page asks for none.
     const first = beside()!;
-    expect(first).toEqual({ previews: null, panels: "" });
+    expect(first).toEqual({ panels: "" });
 
     // Five minutes with nothing happening: the thread is asked nothing, by anybody.
     const began = { ops: [...ops], asked: { ...asked }, woken: woken.get("t1"), said: said.length };
@@ -176,16 +176,6 @@ describe("an open thread's page, left open", () => {
     expect(asked).toEqual(began.asked);
     expect(woken.get("t1")).toBe(began.woken);
     expect(said).toHaveLength(began.said);
-
-    // The agent tracks a preview. The stream says so, and the page asks the gateway for the
-    // previews because of it (`pages.previews`).
-    send({
-      type: "resources",
-      resources: [...resourcesOf(), resource("preview", { machine: "sandbox", port: 3000 }, 3)],
-    });
-    await vi.waitFor(() => expect(beside()!.previews).toEqual(expect.any(String)));
-    expect(beside()!.panels).toBe(first.panels);
-    expect(asked.resources).toBe(0);
 
     // The agent pins a page, rewrites it, and somebody closes it: the mark moves each time.
     const panel = (updatedAt: number) => ({
