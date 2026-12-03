@@ -71,6 +71,7 @@ import {
   type ClaudeCodeSkillRoot,
 } from "../session-params.js";
 import {
+  CLAUDE_CODE_MCP_SIGN_IN_MIN_VERSION,
   isBypassPermissionsAvailable,
   SdkSession,
   type SdkSessionOptions,
@@ -1687,8 +1688,10 @@ const CLAUDE_MCP_MANUAL_SIGN_IN_DETAILS =
 const CLAUDE_MCP_MANUAL_ONLY_SIGN_IN_DETAILS =
   "Run /mcp in Claude Code on the machine running this thread and sign in, then send a message.";
 
-const CLAUDE_MCP_SIGN_IN_UNSUPPORTED =
-  "This Claude Code version can't sign in from bb. Run /mcp in Claude Code on the machine running this thread and sign in, then send a message.";
+const CLAUDE_MCP_SIGN_IN_VERSION_UNKNOWN =
+  "bb can't tell this Claude Code version yet. Send a message, then sign in again.";
+
+const CLAUDE_MCP_SIGN_IN_UNSUPPORTED = `This Claude Code version can't sign in from bb. Update Claude Code to ${CLAUDE_CODE_MCP_SIGN_IN_MIN_VERSION} or later, or run /mcp in Claude Code on the machine running this thread and sign in, then send a message.`;
 
 type ClaudeMcpSignInTarget = NonNullable<
   ReturnType<typeof readOAuthSignInTarget>
@@ -3245,11 +3248,14 @@ async function handleMcpSignInStart(
     );
     return;
   }
-  if (!threadSession.session.supportsMcpSignIn()) {
+  const support = await threadSession.session.resolveMcpSignInSupport();
+  if (support !== "supported") {
     sendError(
       id,
       BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
-      CLAUDE_MCP_SIGN_IN_UNSUPPORTED,
+      support === "version-unknown"
+        ? CLAUDE_MCP_SIGN_IN_VERSION_UNKNOWN
+        : CLAUDE_MCP_SIGN_IN_UNSUPPORTED,
     );
     return;
   }

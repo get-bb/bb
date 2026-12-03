@@ -84,7 +84,9 @@ function createControlledQuery(): ControlledQuery {
     close: vi.fn(() => push({ value: undefined, done: true })),
     emit: (message) => push({ value: message, done: false }),
     getContextUsage: vi.fn().mockResolvedValue(null),
-    initializationResult: vi.fn(),
+    initializationResult: vi
+      .fn()
+      .mockResolvedValue({ claude_code_version: CURRENT_CLAUDE_CODE }),
     interrupt: vi.fn().mockResolvedValue(undefined),
     mcpServerStatus: vi.fn().mockResolvedValue([
       { name: "linear", status: "needs-auth", scope: "user" },
@@ -102,6 +104,9 @@ function createControlledQuery(): ControlledQuery {
     [Symbol.asyncIterator]: () => iterator,
   };
 }
+
+const CURRENT_CLAUDE_CODE = "2.1.335";
+const OLDER_CLAUDE_CODE = "2.1.62";
 
 let workspaceDir: string;
 let harness: ReturnType<typeof createBridgeJsonRpcTestHarness>;
@@ -221,6 +226,7 @@ describe("Claude Code bridge MCP sign-in notice", () => {
       type: "system",
       subtype: "init",
       session_id: providerThreadId,
+      claude_code_version: CURRENT_CLAUDE_CODE,
       mcp_servers: [
         { name: "linear", status: "needs-auth", source: "user" },
         { name: "notion", status: "pending", source: "project" },
@@ -253,28 +259,45 @@ describe("Claude Code bridge MCP sign-in notice", () => {
     expect(activeQuery.mcpServerStatus).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the /mcp notice without a Sign in offer when the SDK can't sign in", async () => {
-    delete activeQuery.mcpAuthenticate;
-    const providerThreadId = await startThread();
+  it.each([
+    {
+      label: "the SDK can't sign in",
+      version: CURRENT_CLAUDE_CODE,
+      setUp: () => {
+        delete activeQuery.mcpAuthenticate;
+      },
+    },
+    {
+      label: "the current SDK runs a Claude Code CLI older than 2.1.63",
+      version: OLDER_CLAUDE_CODE,
+      setUp: () => {},
+    },
+  ])(
+    "keeps the /mcp notice without a Sign in offer when $label",
+    async ({ version, setUp }) => {
+      setUp();
+      const providerThreadId = await startThread();
 
-    activeQuery.emit({
-      type: "system",
-      subtype: "init",
-      session_id: providerThreadId,
-      mcp_servers: [{ name: "linear", status: "needs-auth", source: "user" }],
-    } as unknown as SDKMessage);
+      activeQuery.emit({
+        type: "system",
+        subtype: "init",
+        session_id: providerThreadId,
+        claude_code_version: version,
+        mcp_servers: [{ name: "linear", status: "needs-auth", source: "user" }],
+      } as unknown as SDKMessage);
 
-    await vi.waitFor(() => {
-      expect(mcpSignInWarnings()).toEqual([
-        expect.objectContaining({
-          summary: 'MCP server "linear" needs you to sign in again',
-          details:
-            "Run /mcp in Claude Code on the machine running this thread and sign in, then send a message.",
-          mcpSignIn: { server: "linear" },
-        }),
-      ]);
-    });
-  });
+      await vi.waitFor(() => {
+        expect(mcpSignInWarnings()).toEqual([
+          expect.objectContaining({
+            summary: 'MCP server "linear" needs you to sign in again',
+            details:
+              "Run /mcp in Claude Code on the machine running this thread and sign in, then send a message.",
+            mcpSignIn: { server: "linear" },
+          }),
+        ]);
+      });
+    },
+  );
 });
 
 const AUTH_URL =
@@ -515,11 +538,61 @@ describe("Claude Code bridge MCP sign-in", () => {
     expect(activeQuery.mcpAuthenticate).not.toHaveBeenCalled();
   });
 
+  it("asks for a message first when the Claude Code CLI hasn't reported its version", async () => {
+    activeQuery.mcpServerStatus.mockResolvedValue([
+      { name: "exa", status: "needs-auth", scope: "user" },
+    ]);
+    activeQuery.initializationResult.mockResolvedValue({});
+    const providerThreadId = await startThread();
+
+    const early = await request(
+      10,
+      "thread/mcpSignIn/start",
+      { server: "exa" },
+      providerThreadId,
+    );
+    expect(early.error?.message).toBe(
+      "bb can't tell this Claude Code version yet. Send a message, then sign in again.",
+    );
+    expect(activeQuery.mcpAuthenticate).not.toHaveBeenCalled();
+
+    activeQuery.mcpAuthenticate?.mockResolvedValue({
+      authUrl: AUTH_URL,
+      requiresUserAction: true,
+    });
+    activeQuery.emit({
+      type: "system",
+      subtype: "init",
+      session_id: providerThreadId,
+      claude_code_version: "2.1.63",
+      mcp_servers: [{ name: "exa", status: "needs-auth", source: "user" }],
+    } as unknown as SDKMessage);
+    await vi.waitFor(() => {
+      expect(mcpSignInWarnings()).toHaveLength(1);
+    });
+
+    const started = await request(
+      11,
+      "thread/mcpSignIn/start",
+      { server: "exa" },
+      providerThreadId,
+    );
+    expect(started.result).toEqual({ authorizationUrl: AUTH_URL });
+  });
+
   it.each([
     {
       label: "an SDK without the sign-in calls",
       setUp: () => {
         delete activeQuery.mcpAuthenticate;
+      },
+    },
+    {
+      label: "a Claude Code CLI older than 2.1.63 under the current SDK",
+      setUp: () => {
+        activeQuery.initializationResult.mockResolvedValue({
+          claude_code_version: OLDER_CLAUDE_CODE,
+        });
       },
     },
     {
@@ -545,7 +618,7 @@ describe("Claude Code bridge MCP sign-in", () => {
     );
 
     expect(started.error?.message).toBe(
-      "This Claude Code version can't sign in from bb. Run /mcp in Claude Code on the machine running this thread and sign in, then send a message.",
+      "This Claude Code version can't sign in from bb. Update Claude Code to 2.1.63 or later, or run /mcp in Claude Code on the machine running this thread and sign in, then send a message.",
     );
   });
 });

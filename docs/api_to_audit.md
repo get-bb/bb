@@ -2349,12 +2349,15 @@ bridge `thread/mcpSignIn/complete`) finishes it with the address a browser on
 another device ended on, or without `callbackUrl` reports `{ signedIn }` for a
 sign-in a browser on the thread's machine finished. Complete never resumes a
 session: the flow lives in the provider process that started it. The callback
-URL is never stored or logged, and the bridge recorder replaces the callback
-field before writing. The drawer checks once more at five minutes, then stops
+URL is never stored or logged. The bridge recorder writes every sign-in frame,
+on both the runtime and provider sides, as a stub with its method, id and
+outcome but no payload. The drawer checks once more at five minutes, then stops
 polling and offers Restart sign-in when the sign-in is still pending; the
 Claude Code bridge gives up on its side after the same time. The notice offers
-Sign in only when the warning carries `mcpSignIn.bbSignIn`: Claude Code with
-an SDK that has the sign-in calls, and Codex 0.171.0 or later (login ids,
+Sign in only when the warning carries `mcpSignIn.bbSignIn`: Claude Code 2.1.63
+or later (the first CLI with the `mcp_authenticate` and `mcp_oauth_callback_url`
+control handlers, read from the CLI's reported version) with an SDK that has the
+sign-in calls, and Codex 0.171.0 or later (login ids,
 scoped status and login, runtime status). Older agents keep the manual notice.
 A scoped notice names its environment on the button and in the drawer.
 Bridges opt in with the `mcpSignIn` handshake
