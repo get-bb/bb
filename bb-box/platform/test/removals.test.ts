@@ -221,6 +221,33 @@ test("a cursor is read whole: one not of the platform's making is refused, one o
   );
 });
 
+test("joins and removals are two records: a cursor of one is to the other a cursor from elsewhere", async () => {
+  await run(
+    Effect.gen(function* () {
+      const members = yield* Members;
+      // Joins 1 to 3 (the owner and two members), then one removal.
+      const [bea] = yield* people(2);
+      yield* members.remove(bea!);
+      const removals = members.removedSince("0")!;
+      expect(removals.removed).toHaveLength(1);
+      // The removals cursor is in the joins' range, and must not be read as a position there.
+      expect(members.joinedSince(removals.cursor)!.joined).toHaveLength(3);
+      const joins = members.joinedSince("0")!;
+      expect(joins.cursor).not.toBe(removals.cursor);
+      expect(members.joinedSince(joins.cursor)!.joined).toEqual([]);
+      // And a joins cursor given to removals reads them from the start.
+      expect(members.removedSince(joins.cursor)!.removed).toHaveLength(1);
+      // A removals cursor a backend already keeps stays good.
+      expect(members.removedSince(removals.cursor)!.removed).toEqual([]);
+      // A joins cursor is read whole too.
+      const database = joins.cursor.split(".")[0]!;
+      for (const malformed of [`${database}.j`, `${database}.jj1`, `${database}.j1x`]) {
+        expect(members.joinedSince(malformed), malformed).toBeUndefined();
+      }
+    }),
+  );
+});
+
 test("a removal's number past what a double holds is read and given back as it is", async () => {
   await run(
     Effect.gen(function* () {

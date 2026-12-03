@@ -160,8 +160,9 @@ followRemovals({
 Each removal arrives at least once, in batches of at most 100. A cursor from another database
 (the platform's data folder started again) starts from the beginning. The function
 `followRemovals` returns stops following, and gives up the request waiting on the platform.
-`followJoins({ after, onJoined })` follows who joined the same way, with a cursor of its own:
-from `"0"` everyone who ever joined, the owner first. A frame asks who is here with
+`followJoins({ after, onJoined })` follows who joined the same way, with a cursor of its own
+(keep the two apart: one given to the other reads from the start): from `"0"` the members here
+when the record began, the owner first, then everyone who joined since. A frame asks who is here with
 `bb.members()` (below).
 
 ## Call another app (backend)

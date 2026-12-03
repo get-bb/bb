@@ -252,11 +252,14 @@ digits>.<number>`, whole) is `400 InvalidInput`. app-kit's `followRemovals` does
 `GET /bb/members/joined` is the same for those who joined, so that a backend learns of a member
 before their first call (to invite them to something by id, say): it answers
 `{ "joined": [{ "id": "mem_...", "at": <ms since 1970> }], "cursor": "<opaque>" }`, read exactly
-as removals are, with a cursor of its own (a removals cursor is not one of these). The record is
-written by the insert of the member's account, in the same step. From `0` it gives everyone who
-ever joined, in order, the owner first, members removed since included (their removal is in the
-other record): members who joined before the record was kept are recorded once, in the order
-they joined, when the platform first opens the data folder. Read `GET /bb/members` for names.
+as removals are, with a cursor of its own (`<16 hex digits>.j<number>`). The two records are
+apart: a removals cursor given here, or a joins cursor given to `/bb/members/removed`, is a
+cursor from elsewhere and reads from the start, never as a position. The record is written by
+the insert of the member's account, in the same step. From `0` it gives, in order, the members
+who were here when the record began (recorded once, in the order they joined, when the
+platform first opened the data folder, the owner first) and everyone who joined since,
+members removed since included (their removal is in the other record). People removed before
+the record began are not in it. Read `GET /bb/members` for names.
 app-kit's `followJoins` follows it.
 
 The platform does not call a backend about a removal: it ends the member's sessions, event
