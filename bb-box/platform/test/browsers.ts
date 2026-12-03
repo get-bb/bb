@@ -44,6 +44,18 @@ export const engines: readonly Engine[] = (() => {
  */
 export const inEngines = (engine: Engine) => (engines.includes(engine) ? test : test.skip);
 
+/**
+ * Engines side by side. A suite whose tests share a platform and run in order is a function of
+ * the engine, run by one file per engine, a line each (`browserSuite("firefox")` in
+ * browser-firefox.test.ts, and so on): vitest runs files at once, each in its own worker. Where
+ * the suite takes a fixed port, each engine needs its own: this gives it, `step` apart from
+ * `base` (so `base` to `base + 2 * step` stay in the engineer's range). A suite of one test per
+ * engine, each with its own platform and browser, can stay in one file, its engines in
+ * `describe.concurrent` (package/test/scenario.test.ts).
+ */
+export const enginePort = (base: number, engine: Engine, step = 1) =>
+  base + everyEngine.indexOf(engine) * step;
+
 export const launch = async (engine: Engine): Promise<Browser> => {
   if (engine === "chromium") return chromium.launch();
   if (engine === "firefox") return firefox.launch();

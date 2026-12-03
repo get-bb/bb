@@ -97,11 +97,15 @@ test("a backend has a secret of its app's own, kept apart from its data, which n
     if (name === "seen.json") continue;
     expect(readFileSync(join(appFolder, name), "utf8")).not.toContain(seen.secret);
   }
-  // The same after the platform starts again.
+  // The same after the platform starts again, on a block held for the rest of the test: the next
+  // start comes back on its port, which no other test's platform takes meanwhile. (A start that
+  // lost its port to another as it began would have tightened the key, said so, and been tried
+  // again elsewhere, saying nothing.)
   await platform.stop();
   platform = await startPlatform({
     dataDir: platform.dataDir,
     apps: appsDir(fixture("apps", "environ")),
+    hold: true,
   });
   await platform.waitFor(/\[environ\] ready on/);
   const again = JSON.parse(readFileSync(join(appFolder, "seen.json"), "utf8"));
@@ -112,6 +116,7 @@ test("a backend has a secret of its app's own, kept apart from its data, which n
   platform = await startPlatform({
     dataDir: platform.dataDir,
     apps: appsDir(fixture("apps", "environ")),
+    port: platform.port,
   });
   await platform.waitFor(/\[environ\] ready on/);
   expect(platform.output()).toContain(

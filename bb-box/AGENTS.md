@@ -43,7 +43,8 @@ change the page in the same commit and say why in the commit message.
   uploads, reconnecting) runs in all three whatever `BB_BOX_ENGINES` says: loop over
   `everyEngine` and write it `test`; any other test in such a loop is written
   `inEngines(engine)` (`platform/test/browsers.ts`). Add or extend one of those when you change
-  something at that boundary.
+  something at that boundary. A suite's engines run side by side, one file per engine
+  (`platform/test/browser-*.test.ts`; `enginePort` in browsers.ts for a fixed port each).
 - One commit per step on the `bb-box` branch. Never push, and never touch `main`.
 - Format with oxfmt, never prettier.
 - In anything a person reads, UI or prose: plain words, no "·" separators, minimal UI.

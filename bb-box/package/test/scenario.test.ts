@@ -1,12 +1,12 @@
 /**
  * The two-person scenario, on Do Code in the installed package (`pnpm check:package`, which
- * sets `BB_BOX_PACKAGE_DIR`), in Chromium, Firefox and WebKit: the package started with its own
- * apps; Ada makes the owner's account and invites Bea; each lands on Do Code, the first app; a thread
+ * sets `BB_BOX_PACKAGE_DIR`), in Chromium, Firefox and WebKit at once: the package started with
+ * its own apps; Ada makes the owner's account and invites Bea; each lands on Do Code, the first app; a thread
  * Ada starts on the echo model reaches Bea's page without a reload, and what Bea writes in it
  * reaches Ada's; Ada removes Bea, and Bea's page is signed out. No page says an uncaught error.
  */
 import type { Browser, Locator, Page } from "playwright-core";
-import { afterAll, describe, expect, test } from "vitest";
+import { afterAll, describe, type ExpectStatic, test } from "vitest";
 import { engines, launch } from "../../platform/test/browsers.ts";
 import { cleanUp, packageDir, startPlatform, tempDir } from "../../platform/test/platform.ts";
 
@@ -29,7 +29,7 @@ const composer = (one: Someone) => app(one).getByRole("textbox").first();
  * a press made just after the page was opened can be lost (do-code/apps/web/test/frame/join.test.ts
  * says the same). A press that sent empties the composer, so nothing is sent twice.
  */
-const send = async (one: Someone, text: string) => {
+const send = async (expect: ExpectStatic, one: Someone, text: string) => {
   await composer(one).fill(text);
   for (let tries = 0; tries < 5; tries++) {
     await one.page.keyboard.press("Enter");
@@ -55,9 +55,12 @@ const signUp = async (page: Page, name: string, email: string) => {
 
 const shows = (where: Locator, timeout = 30_000) => where.first().waitFor({ timeout });
 
+// The engines side by side: each its own platform, on a block of ports of its own, and its own
+// browser.
 for (const engine of engines) {
-  describe(engine, () => {
-    test(scenario, async () => {
+  describe.concurrent(engine, () => {
+    // The engines run at once: each test uses its own `expect`.
+    test(scenario, async ({ expect }) => {
       // The package's own apps, on the echo model whatever this machine's environment holds.
       const platform = await startPlatform({
         env: { OPENROUTER_API_KEY: "", ANTHROPIC_API_KEY: "", HOME: tempDir("home") },
@@ -96,7 +99,7 @@ for (const engine of engines) {
         await shows(app(ada).getByText("Echo", { exact: true }));
 
         // Ada starts a thread; it reaches Bea's Inbox without a reload, answered.
-        await send(ada, "hello");
+        await send(expect, ada, "hello");
         await shows(app(ada).getByText("You said: hello"));
         const row = app(bea).locator("[data-thread-item]");
         await shows(row);
@@ -104,7 +107,7 @@ for (const engine of engines) {
         await shows(app(bea).getByText("You said: hello"));
 
         // Bea writes in it; her message and its answer reach Ada's page.
-        await send(bea, "Hello from Bea");
+        await send(expect, bea, "Hello from Bea");
         await shows(app(ada).getByText("You said: Hello from Bea"));
 
         // Ada removes Bea: Bea's page is signed out.
