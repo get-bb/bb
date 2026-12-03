@@ -1,7 +1,7 @@
+import { SHELL_DOCUMENT_FIXTURES } from "@bb/client-core/shell-route-fixtures";
 import { describe, expect, it } from "vitest";
 import {
   allowsSubframeLoad,
-  isAppDocumentUrl,
   isServerApiUrl,
   resolveOpenWindowAction,
   resolveTopLevelNavigation,
@@ -66,40 +66,26 @@ describe("resolveOpenWindowAction", () => {
   });
 });
 
-const FILE_PREVIEW = `${ROOT}/api/v1/file-previews/prv_1/index.html`;
-const PLUGIN_PAGE = `${ROOT}/api/v1/plugins/demo/http/page`;
+const NAVIGATION_BY_CLASS = {
+  thread: "load",
+  app: "load",
+  server: "save",
+  outside: "external",
+  external: "external",
+  refused: "ignore",
+} as const;
 
-describe("app documents and raw file content", () => {
-  it("treats only the app's own routes as the app document", () => {
-    expect(isAppDocumentUrl(`${ROOT}/threads/thr_1`, ROOT)).toBe(true);
-    expect(isAppDocumentUrl(`${ROOT}/`, ROOT)).toBe(true);
-    expect(isAppDocumentUrl(`${PREFIXED}/threads/thr_1`, PREFIXED)).toBe(true);
-    for (const url of [
-      FILE_PREVIEW,
-      PLUGIN_PAGE,
-      `${PREFIXED}/api/v1/file-previews/prv_1/a.html`,
-      "https://box.example.ts.net/threads/thr_1",
-      "https://evil.example/threads/thr_1",
-      "about:blank",
-      "data:text/html,<script></script>",
-    ]) {
-      expect(
-        isAppDocumentUrl(url, url.includes("box.") ? PREFIXED : ROOT),
-      ).toBe(false);
-    }
-  });
-
-  it("never loads raw server content as the top-level document", () => {
-    expect(resolveTopLevelNavigation(`${ROOT}/threads/thr_1`, ROOT)).toBe(
-      "load",
-    );
-    expect(resolveTopLevelNavigation(FILE_PREVIEW, ROOT)).toBe("save");
-    expect(resolveTopLevelNavigation(PLUGIN_PAGE, ROOT)).toBe("save");
-    expect(resolveTopLevelNavigation("https://example.com/x", ROOT)).toBe(
-      "external",
-    );
-    expect(resolveTopLevelNavigation("about:blank", ROOT)).toBe("ignore");
-  });
+describe("top-level navigation", () => {
+  it.each(SHELL_DOCUMENT_FIXTURES)(
+    "handles $href as a $expected document",
+    ({ href, serverUrl, expected }) => {
+      const navigation =
+        expected === "refused" || /^https?:/u.test(href)
+          ? NAVIGATION_BY_CLASS[expected]
+          : "ignore";
+      expect(resolveTopLevelNavigation(href, serverUrl)).toBe(navigation);
+    },
+  );
 });
 
 function passesWebViewWhitelist(url: string, whitelist: readonly string[]) {

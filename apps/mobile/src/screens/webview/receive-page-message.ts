@@ -1,11 +1,11 @@
+import { classifyShellDocument } from "@bb/client-core";
 import {
   parsePageToShellMessage,
   type PageToShellMessage,
   type ParsedPageMessage,
 } from "@bb/mobile-bridge";
-import { isAppDocumentUrl } from "@/lib/shell";
 
-const APP_DOCUMENT_ONLY: ReadonlySet<PageToShellMessage["type"]> = new Set([
+const THREAD_DOCUMENT_ONLY: ReadonlySet<PageToShellMessage["type"]> = new Set([
   "chrome",
   "action-sheet",
 ]);
@@ -16,23 +16,38 @@ export interface ReceivedPageMessage {
   isTopFrame?: boolean;
 }
 
+export type ReceivedMessage =
+  | ParsedPageMessage
+  | { ok: false; reason: string; refused: PageToShellMessage };
+
+function clearsChrome(message: PageToShellMessage): boolean {
+  return message.type === "chrome" && message.snapshot.items.length === 0;
+}
+
 export function receivePageMessage(
   event: ReceivedPageMessage,
   serverUrl: string | null,
-): ParsedPageMessage {
+): ReceivedMessage {
   const parsed = parsePageToShellMessage(event.data);
-  if (!parsed.ok || !APP_DOCUMENT_ONLY.has(parsed.message.type)) return parsed;
+  if (!parsed.ok || !THREAD_DOCUMENT_ONLY.has(parsed.message.type)) {
+    return parsed;
+  }
   if (event.isTopFrame !== true) {
     return {
       ok: false,
       reason: `${parsed.message.type} accepted only from the main frame`,
     };
   }
-  if (serverUrl === null || !isAppDocumentUrl(event.url, serverUrl)) {
-    return {
-      ok: false,
-      reason: `${parsed.message.type} accepted only from the app document`,
-    };
+  if (clearsChrome(parsed.message)) return parsed;
+  if (
+    serverUrl !== null &&
+    classifyShellDocument(event.url, serverUrl) === "thread"
+  ) {
+    return parsed;
   }
-  return parsed;
+  return {
+    ok: false,
+    reason: `${parsed.message.type} accepted only from a thread document`,
+    refused: parsed.message,
+  };
 }
