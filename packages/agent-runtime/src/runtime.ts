@@ -220,6 +220,7 @@ interface ThreadRuntimeConfig {
   processKey: string;
   projectId?: string;
   providerId: string;
+  promptedProviderThreadId: string | null;
   sessionRestorable: boolean;
 }
 
@@ -877,6 +878,22 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
     }
   }
 
+  function observeProviderThreadPrompted(event: ThreadEvent): void {
+    if (event.type !== "turn/input/accepted" || !event.providerThreadId) {
+      return;
+    }
+    const current = threadRuntimeConfigs.get(event.threadId);
+    if (
+      current !== undefined &&
+      current.promptedProviderThreadId !== event.providerThreadId
+    ) {
+      threadRuntimeConfigs.set(event.threadId, {
+        ...current,
+        promptedProviderThreadId: event.providerThreadId,
+      });
+    }
+  }
+
   function observeProviderSessionIdleState(event: ThreadEvent): void {
     if (event.type === "turn/started") {
       const pendingTurnStart = pendingTurnStarts.get(event.threadId);
@@ -1119,6 +1136,8 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
         ? { projectId: currentConfig.projectId }
         : {}),
       providerThreadId: args.providerThreadId,
+      providerThreadPrompted:
+        currentConfig.promptedProviderThreadId === args.providerThreadId,
       providerId: currentConfig.providerId,
       contributedEnv: currentConfig.contributedEnv,
       options: args.options,
@@ -1313,6 +1332,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
       turnState.observe(normalizedEvent);
       backgroundWorkState.observe(normalizedEvent);
       observeProviderSessionIdleState(normalizedEvent);
+      observeProviderThreadPrompted(normalizedEvent);
       options.onEvent(normalizedEvent);
       threadGoalState.observe(normalizedEvent);
     }
@@ -1622,6 +1642,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
             processKey,
             projectId,
             providerId,
+            promptedProviderThreadId: null,
             sessionRestorable: false,
           });
 
@@ -1903,6 +1924,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
       threadId,
       projectId,
       providerThreadId,
+      providerThreadPrompted,
       providerId,
       bridgeLaunch,
       skillRoots: sessionSkillRoots = skillRoots,
@@ -1971,6 +1993,9 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
             processKey,
             projectId,
             providerId,
+            promptedProviderThreadId: providerThreadPrompted
+              ? providerThreadId
+              : null,
             sessionRestorable: false,
           });
 
@@ -1981,6 +2006,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
             threadId,
             cwd: options.workspacePath,
             providerThreadId,
+            providerThreadPrompted,
             options: toProviderExecutionContext({
               additionalDirectories,
               additionalWorkspaceWriteRoots,

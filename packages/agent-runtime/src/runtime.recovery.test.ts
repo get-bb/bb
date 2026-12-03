@@ -1041,6 +1041,53 @@ describe("runtime recovery hints", () => {
     ).resolves.toEqual({ status: "steered" });
   });
 
+  it("restartRecommended: tells the restarted bridge which resumed sessions were already prompted", async () => {
+    const { events, processLog, record, runtime } = createRecoveryRuntime();
+    const promptedProviderThreadId = await startThread(runtime, "t-prompted");
+    const unpromptedProviderThreadId = await startThread(
+      runtime,
+      "t-unprompted",
+    );
+
+    await runtime.runTurn({
+      additionalDirectories: [],
+      additionalWorkspaceWriteRoots: [],
+      clientRequestId: "creq_rcvrprmpta",
+      input: [promptTextInput({ text: "recover:restartRecommended" })],
+      options: fullRuntimeOptions,
+      threadId: "t-prompted",
+    });
+    await waitForThreadTurnCompleted({ events, threadId: "t-prompted" });
+    await waitForRuntimeState({
+      label: "both sessions were resumed on the replacement bridge",
+      predicate: () =>
+        countSpawns(processLog) === 2 &&
+        countRequests(record, "thread/resume") === 2,
+      runtime,
+      timeoutMs: 5_000,
+    });
+
+    const resumeParams = record
+      .read()
+      .filter((entry) => entry.method === "thread/resume")
+      .map((entry) => ({
+        providerThreadId: entry.params?.providerThreadId,
+        providerThreadPrompted: entry.params?.providerThreadPrompted,
+      }));
+    expect(resumeParams).toEqual(
+      expect.arrayContaining([
+        {
+          providerThreadId: promptedProviderThreadId,
+          providerThreadPrompted: true,
+        },
+        {
+          providerThreadId: unpromptedProviderThreadId,
+          providerThreadPrompted: false,
+        },
+      ]),
+    );
+  });
+
   it("restartRecommended read while its turn/start is still in flight restarts once the turn settles", async () => {
     const { events, processLog, record, runtime, stderr } =
       createRecoveryRuntime();

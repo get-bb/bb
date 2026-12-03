@@ -13,6 +13,7 @@ import {
   defaultExperiments,
   encodeClientTurnRequestIdNumber,
   normalizeProviderNativeRoots,
+  turnScope,
 } from "@bb/domain";
 import { validatePluginProviderDeclaration } from "@get-bb/plugin-sdk/internal/host-policy";
 import type { PluginAgentConfigurationContext } from "@get-bb/plugin-sdk";
@@ -30,6 +31,7 @@ import {
 } from "../../src/services/threads/thread-commands.js";
 import {
   seedEnvironment,
+  seedEvent,
   seedHostSession,
   seedPrimaryHost,
   seedProjectWithSource,
@@ -354,6 +356,75 @@ describe("thread runtime config", () => {
       expect(submitCommand.resumeContext.instructions).toContain(
         "update_environment_directory",
       );
+    });
+  });
+
+  it("tells the daemon whether the thread's provider session has accepted input", async () => {
+    await withTestHarness(async (harness) => {
+      const { host } = seedHostSession(harness.deps, {
+        id: "host-runtime-prompted",
+      });
+      const { project } = seedProjectWithSource(harness.deps, {
+        hostId: host.id,
+      });
+      const environment = seedEnvironment(harness.deps, {
+        hostId: host.id,
+        projectId: project.id,
+        path: "/tmp/prompted",
+      });
+      const thread = seedThread(harness.deps, {
+        projectId: project.id,
+        environmentId: environment.id,
+      });
+      const execution = {
+        model: "gpt-5",
+        permissionMode: "full",
+        reasoningLevel: "medium",
+        serviceTier: "default",
+        source: "client/turn/requested",
+      } as const;
+      const seedAcceptedInput = (providerThreadId: string, sequence: number) =>
+        seedEvent(harness.deps, {
+          threadId: thread.id,
+          environmentId: environment.id,
+          providerThreadId,
+          sequence,
+          type: "turn/input/accepted",
+          scope: turnScope(`turn-${sequence}`),
+          data: {
+            clientRequestId: encodeClientTurnRequestIdNumber({
+              value: sequence,
+            }),
+          },
+        });
+      const providerThreadPrompted = async () =>
+        (
+          await prepareTurnSubmitCommandPayload(harness.deps, {
+            environment,
+            execution,
+            permissionEscalation: "ask",
+            input: textInput("continue"),
+            target: { mode: "start" },
+            thread,
+          })
+        ).resumeContext.providerThreadPrompted;
+
+      seedThreadRuntimeState(harness.deps, {
+        environmentId: environment.id,
+        providerThreadId: "provider-old",
+        threadId: thread.id,
+      });
+      seedAcceptedInput("provider-old", 3);
+      seedThreadRuntimeState(harness.deps, {
+        environmentId: environment.id,
+        providerThreadId: "provider-new",
+        sequenceStart: 4,
+        threadId: thread.id,
+      });
+      expect(await providerThreadPrompted()).toBe(false);
+
+      seedAcceptedInput("provider-new", 6);
+      expect(await providerThreadPrompted()).toBe(true);
     });
   });
 

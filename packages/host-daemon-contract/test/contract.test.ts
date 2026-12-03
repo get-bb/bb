@@ -1116,7 +1116,7 @@ describe("host-daemon command schemas", () => {
   });
 
   it("uses the current host-daemon protocol version", () => {
-    expect(HOST_DAEMON_PROTOCOL_VERSION).toBe(288);
+    expect(HOST_DAEMON_PROTOCOL_VERSION).toBe(289);
     expect(HOST_ARTIFACT_MAX_BYTES).toBe(256 * 1024 * 1024);
   });
 
@@ -1164,7 +1164,8 @@ describe("host-daemon command schemas", () => {
     expect(contract.isCompatibleHostDaemonProtocolVersion(285)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(286)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(287)).toBe(false);
-    expect(contract.isCompatibleHostDaemonProtocolVersion(288)).toBe(true);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(288)).toBe(false);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(289)).toBe(true);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(247)).toBe(false);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(248)).toBe(true);
   });
@@ -1846,6 +1847,7 @@ describe("host-daemon command schemas", () => {
           projectId: "proj_123",
           providerId: "codex",
           providerThreadId: "prov_123",
+          providerThreadPrompted: true,
           instructions: "Be concise.",
           additionalWorkspaceFolders: [],
           dynamicTools: [],
@@ -2058,6 +2060,7 @@ describe("host-daemon command schemas", () => {
         projectId: "proj_123",
         providerId: "codex",
         providerThreadId: "provider_123",
+        providerThreadPrompted: true,
         instructions: "Be a helpful coding agent.",
         additionalWorkspaceFolders: [],
         dynamicTools: [],
@@ -2159,6 +2162,7 @@ describe("host-daemon command schemas", () => {
         projectId: "proj_123",
         providerId: "acp-local",
         providerThreadId: "provider_123",
+        providerThreadPrompted: true,
         instructions: "Be a helpful thread.",
         additionalWorkspaceFolders: [],
         dynamicTools: [],
@@ -2262,6 +2266,7 @@ describe("host-daemon command schemas", () => {
         projectId: "proj_123",
         providerId: "echo-agent",
         providerThreadId: "provider_123",
+        providerThreadPrompted: true,
         bridgeLaunch,
         instructions: "Be a helpful thread.",
         additionalWorkspaceFolders: [],
@@ -2406,6 +2411,7 @@ describe("host-daemon command schemas", () => {
           projectId: "proj_123",
           providerId: "codex",
           providerThreadId: "provider_123",
+          providerThreadPrompted: true,
           instructions: "Be a helpful coding agent.",
           additionalWorkspaceFolders: [],
           dynamicTools: [],
@@ -2453,6 +2459,7 @@ describe("host-daemon command schemas", () => {
           projectId: "proj_123",
           providerId: "codex",
           providerThreadId: "provider_123",
+          providerThreadPrompted: true,
           instructions: "Be a helpful coding agent.",
           additionalWorkspaceFolders: [],
           dynamicTools: [],
@@ -2592,6 +2599,7 @@ describe("host-daemon command schemas", () => {
           projectId: "proj_123",
           providerId: "codex",
           providerThreadId: "provider_123",
+          providerThreadPrompted: true,
           instructions: "Be a helpful coding agent.",
           additionalWorkspaceFolders: [],
           dynamicTools: [],

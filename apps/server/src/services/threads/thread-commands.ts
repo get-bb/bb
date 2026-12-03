@@ -2,6 +2,7 @@ import {
   getEnvironment,
   getThread,
   hasLiveChildThread,
+  hasStoredProviderThreadInputAccepted,
   hasStoredSpawnAgentToolCall,
 } from "@bb/db";
 import {
@@ -379,6 +380,13 @@ function buildPreparedTurnSubmitCommandPayload(
       providerId: args.runtimeContext.providerId,
       bridgeLaunch,
       providerThreadId: args.providerThreadId,
+      providerThreadPrompted: hasStoredProviderThreadInputAccepted(
+        args.deps.db,
+        {
+          threadId: args.threadId,
+          providerThreadId: args.providerThreadId,
+        },
+      ),
       instructions: args.runtimeContext.instructions,
       additionalWorkspaceFolders:
         args.runtimeContext.additionalWorkspaceFolders,

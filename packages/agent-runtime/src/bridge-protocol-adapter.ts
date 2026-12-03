@@ -325,6 +325,7 @@ export function createBridgeProtocolAdapter(
               threadId: command.threadId,
               cwd: command.cwd,
               providerThreadId: command.providerThreadId,
+              providerThreadPrompted: command.providerThreadPrompted,
               ...sessionConstructionParams(command),
             },
           };
