@@ -1,24 +1,29 @@
 /**
- * Do Code's own: the computers a person has paired. Which are online, who else may use them,
- * renaming and removing them, and how
- * another is connected: the one-line command the server hands out, or a pairing code typed by
- * hand. Read-only is the server's word: paired so, or said so by the computer's daemon.
+ * Do Code's own: the computers a person has paired, and those others shared with them. Which
+ * are online, who else may use them (everyone, or members one by one), read-only, renaming,
+ * updating and removing them, and how another is connected: the one-line command bb box's
+ * Machines hands out, or a pairing code typed by hand. A thread runs commands on a computer as
+ * the user its program runs as, so sharing a computer shares what is on it: the page says so
+ * where a person shares one.
  */
 import { Button } from "@astryxdesign/core/Button";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Selector } from "@astryxdesign/core/Selector";
+import { Switch } from "@astryxdesign/core/Switch";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
+import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
+import { CheckIcon, CopyIcon } from "~/lib/icons";
 import { errorMessage, useApiQuery } from "./api";
 import {
   DoCodeSettingsPage,
   SettingsEmptyRow,
   SettingsError,
   SettingsNote,
+  SettingsRow,
   SettingsSection,
 } from "./DoCodeSettingsPage";
-import { NOT_AVAILABLE_YET } from "@do-code/client/page";
 import {
   Mark,
   MachinesConfirm,
@@ -33,10 +38,12 @@ import {
   MACHINE_NAME_HINT,
   machinesApi,
   platformLabel,
+  sharedInWords,
   type Machine,
 } from "./MachinesModel";
 import { TaskDialog } from "./settingsDialog";
 import type { DoCodeMe } from "./me";
+import { usePeople, type PeopleMember } from "./people/store";
 
 /** How often the list is asked again, so that "Online" follows the computer. */
 const REFRESH_MS = 5_000;
@@ -50,6 +57,14 @@ const UPDATE_GIVEN_MS = 16 * 60_000;
 const UPDATE_OFFLINE_REASON =
   "This computer is offline. It updates by itself when it next connects.";
 
+/** What a thread does on a computer, said once at the top of the page. */
+const RUNS_AS =
+  "A thread runs commands on a computer as the user its program was started by, and can read and change whatever that user can. Sharing a computer shares what is on it.";
+
+/** Where a computer is: its system and its home folder. */
+const whereInWords = (machine: Machine): string | null =>
+  machine.report ? `${platformLabel(machine.report.platform)}, home ${machine.report.home}` : null;
+
 export function ComputersSettings() {
   return (
     <DoCodeSettingsPage scope="you">
@@ -59,6 +74,7 @@ export function ComputersSettings() {
 }
 
 function ComputersPage({ state }: { readonly state: DoCodeMe }) {
+  const { members } = usePeople();
   const list = useApiQuery("computers", (signal) => machinesApi.list(signal));
   const { reload } = list;
   useEffect(() => {
@@ -69,30 +85,37 @@ function ComputersPage({ state }: { readonly state: DoCodeMe }) {
   }, [reload]);
 
   const [renaming, setRenaming] = useState<Machine | null>(null);
+  const [sharingId, setSharingId] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Machine | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
-  const [sharingId, setSharingId] = useState<string | null>(null);
   const [rowError, setRowError] = useState<{ id: string; message: string } | null>(null);
   /** When each computer was told to update. It counts until its daemon is the current one. */
   const [toldAt, setToldAt] = useState<ReadonlyMap<string, number>>(new Map());
   const [askingUpdateId, setAskingUpdateId] = useState<string | null>(null);
 
-  const mine = (list.data?.machines ?? []).filter(
-    (machine) => isPersonsComputer(machine) && machine.ownerId === state.me?.id,
-  );
+  const all = (list.data?.machines ?? []).filter(isPersonsComputer);
+  const mine = all.filter((machine) => machine.ownerId === state.me?.id);
+  const theirs = all.filter((machine) => machine.ownerId !== state.me?.id);
+  const sharing = mine.find((machine) => machine.id === sharingId) ?? null;
+  const nameOf = (id: string | null) =>
+    members.find((member) => member.id === id)?.name ?? "Someone no longer here";
 
-  const share = async (machine: Machine, shared: boolean) => {
-    if (shared === machine.shared) return;
-    setSharingId(machine.id);
+  const setReadOnly = async (machine: Machine, readOnly: boolean) => {
     setRowError(null);
     try {
-      await machinesApi.update(machine.id, { shared });
+      const changed = await machinesApi.update(machine.id, { readOnly });
       await reload();
+      // A daemon started read-only keeps it so, whatever is chosen here.
+      if (!readOnly && changed.readOnly) {
+        setRowError({
+          id: machine.id,
+          message: `The program on ${machine.name} was started read-only, so it stays read-only. Start it again without --read-only to let threads change files there.`,
+        });
+      }
     } catch (cause) {
       setRowError({ id: machine.id, message: errorMessage(cause) });
     }
-    setSharingId(null);
   };
 
   const update = async (machine: Machine) => {
@@ -132,6 +155,7 @@ function ComputersPage({ state }: { readonly state: DoCodeMe }) {
   return (
     <>
       <SettingsSection title="Your computers">
+        <SettingsNote className="pt-3">{RUNS_AS}</SettingsNote>
         {list.error !== null ? <SettingsError>{list.error.message}</SettingsError> : null}
         {list.data === undefined ? (
           list.error === null ? (
@@ -148,6 +172,7 @@ function ComputersPage({ state }: { readonly state: DoCodeMe }) {
               // Told, and not yet back as the current one: it restarts once it is not busy.
               const updating =
                 behind && Date.now() - (toldAt.get(machine.id) ?? 0) < UPDATE_GIVEN_MS;
+              const shared = sharedInWords(machine);
               return (
                 <MachinesListRow
                   key={machine.id}
@@ -156,16 +181,14 @@ function ComputersPage({ state }: { readonly state: DoCodeMe }) {
                     <>
                       <MachinesStatus online={machine.online ?? false} on="Online" off="Offline" />
                       {machine.readOnly ? <Mark variant="warning">Read-only</Mark> : null}
-                      {machine.shared ? <Mark variant="info">Shared</Mark> : null}
+                      {shared === null ? null : <Mark variant="neutral">{shared}</Mark>}
                       {behind ? (
                         <Mark variant="warning">{updating ? "Updating" : "Update available"}</Mark>
                       ) : null}
                     </>
                   }
                   lines={[
-                    machine.report
-                      ? `${platformLabel(machine.report.platform)} · ${machine.report.home}`
-                      : null,
+                    whereInWords(machine),
                     `Paired on ${addedOn(machine.createdAt)}`,
                     machine.readOnly
                       ? "Threads can read files here but not change them or run commands."
@@ -195,26 +218,32 @@ function ComputersPage({ state }: { readonly state: DoCodeMe }) {
                           {updating ? "Updating" : "Update now"}
                         </Button>
                       ) : null}
-                      <Selector
-                        presentation="adaptive"
+                      <Button
                         size="sm"
                         variant="secondary"
-                        label={`Who can use ${machine.name}`}
-                        isLabelHidden
-                        value={machine.shared ? "shared" : "private"}
-                        isDisabled={sharingId === machine.id}
-                        options={[
-                          { value: "private", label: "Only my threads" },
-                          { value: "shared", label: "Everyone's threads" },
-                        ]}
-                        onChange={(value) => void share(machine, value === "shared")}
-                      />
+                        label={`Share ${machine.name}`}
+                        onClick={() => {
+                          setRowError(null);
+                          setSharingId(machine.id);
+                        }}
+                      >
+                        Share
+                      </Button>
                       <MoreMenu
                         size="sm"
                         label={`More actions for ${machine.name}`}
                         alignment="end"
                         items={[
                           { label: "Rename", onClick: () => setRenaming(machine) },
+                          machine.readOnly
+                            ? {
+                                label: "Let threads change files",
+                                onClick: () => void setReadOnly(machine, false),
+                              }
+                            : {
+                                label: "Make read-only",
+                                onClick: () => void setReadOnly(machine, true),
+                              },
                           { type: "divider" },
                           {
                             label: "Remove",
@@ -235,6 +264,32 @@ function ComputersPage({ state }: { readonly state: DoCodeMe }) {
         )}
       </SettingsSection>
 
+      {theirs.length > 0 ? (
+        <SettingsSection title="Shared with you">
+          <MachinesList label="Shared with you">
+            {theirs.map((machine) => (
+              <MachinesListRow
+                key={machine.id}
+                name={machine.name}
+                marks={
+                  <>
+                    <MachinesStatus online={machine.online ?? false} on="Online" off="Offline" />
+                    {machine.readOnly ? <Mark variant="warning">Read-only</Mark> : null}
+                  </>
+                }
+                lines={[
+                  `${nameOf(machine.ownerId)}'s computer`,
+                  whereInWords(machine),
+                  machine.readOnly
+                    ? "Your threads can read files here but not change them or run commands."
+                    : "Your threads run commands here as the user its program was started by.",
+                ]}
+              />
+            ))}
+          </MachinesList>
+        </SettingsSection>
+      ) : null}
+
       <ConnectSection />
 
       {renaming !== null ? (
@@ -246,6 +301,15 @@ function ComputersPage({ state }: { readonly state: DoCodeMe }) {
             await reload();
             setRenaming(null);
           }}
+        />
+      ) : null}
+      {sharing !== null ? (
+        <ShareDialog
+          key={sharing.id}
+          machine={sharing}
+          others={members.filter((member) => member.id !== state.me?.id)}
+          onChanged={reload}
+          onClose={() => setSharingId(null)}
         />
       ) : null}
       <MachinesConfirm
@@ -263,13 +327,154 @@ function ComputersPage({ state }: { readonly state: DoCodeMe }) {
 }
 
 /**
- * Connecting a computer: its daemon reaches Do Code on the backend's open routes, which bb box
- * does not serve it yet (`apps/do-code`'s list of served operations). Said, not hidden.
+ * Who may use a computer: everyone here, or members one by one. Machines' own words say what
+ * that lets them do. Each switch is sent as it is turned, and the list follows the answer.
+ */
+function ShareDialog({
+  machine,
+  others,
+  onChanged,
+  onClose,
+}: {
+  readonly machine: Machine;
+  readonly others: ReadonlyArray<PeopleMember>;
+  readonly onChanged: () => Promise<void>;
+  readonly onClose: () => void;
+}) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const withMember = new Set((machine.sharedWith ?? []).map((one) => one.id));
+
+  const change = async (key: string, act: () => Promise<unknown>) => {
+    setBusy(key);
+    setError(null);
+    try {
+      await act();
+      await onChanged();
+    } catch (cause) {
+      setError(errorMessage(cause));
+    }
+    setBusy(null);
+  };
+
+  return (
+    <TaskDialog
+      open
+      purpose="info"
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      width={460}
+      title={`Share ${machine.name}`}
+      subtitle={
+        machine.sharing ??
+        `Whoever it is shared with runs commands on ${machine.name} as the user its program was started by, and can read and change whatever that user can.`
+      }
+      footer={<Button variant="primary" label="Done" onClick={onClose} />}
+      data-share-dialog={machine.name}
+    >
+      <div className="flex flex-col gap-3">
+        <Switch
+          size="sm"
+          label="Everyone here"
+          description="Every member's threads may use it."
+          value={machine.shared}
+          isDisabled={busy !== null}
+          onChange={(shared) =>
+            void change("everyone", () => machinesApi.update(machine.id, { shared }))
+          }
+        />
+        {machine.shared ? null : others.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Nobody else is a member here yet.</p>
+        ) : (
+          others.map((member) => (
+            <Switch
+              key={member.id}
+              size="sm"
+              label={member.name}
+              description={member.email}
+              value={withMember.has(member.id)}
+              isDisabled={busy !== null}
+              onChange={(shared) =>
+                void change(member.id, () => machinesApi.share(machine.id, member.id, shared))
+              }
+            />
+          ))
+        )}
+        {error !== null ? (
+          <p role="alert" className="text-sm text-destructive-foreground">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    </TaskDialog>
+  );
+}
+
+/**
+ * Connecting a computer: the line bb box's Machines hands out, run there, prints a link to the
+ * pairing page and a code; the code can also be typed here.
  */
 function ConnectSection() {
+  const router = useRouter();
+  const install = useApiQuery("computers-install", (signal) => machinesApi.install(signal));
+  const command = install.data?.command ?? null;
+  const { copyToClipboard, isCopied } = useCopyToClipboard();
+  const [code, setCode] = useState("");
+  const typed = code.trim();
+
+  const open = (event: { preventDefault: () => void }) => {
+    event.preventDefault();
+    if (typed.length === 0) return;
+    router.history.push(`/pair?code=${encodeURIComponent(typed.toUpperCase())}`);
+  };
+
   return (
     <SettingsSection title="Connect a computer">
-      <SettingsNote className="py-3">{NOT_AVAILABLE_YET}</SettingsNote>
+      <SettingsRow
+        title="Run this on the computer"
+        description="It needs Node.js 20 or newer. Run it as the user whose files threads should work with: commands run as that user. It prints a link and a code: open the link while signed in and confirm."
+      >
+        {install.error !== null ? <SettingsError>{install.error.message}</SettingsError> : null}
+        {command === null ? null : (
+          <div className="mt-3 mb-2 flex items-center gap-2">
+            <code
+              aria-label="Command to connect a computer"
+              className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded-lg border border-border bg-muted px-3 py-1.5 font-mono text-xs text-foreground"
+            >
+              {command}
+            </code>
+            <Button
+              size="sm"
+              label={isCopied ? "Copied" : "Copy"}
+              icon={isCopied ? <CheckIcon className="size-4" /> : <CopyIcon className="size-4" />}
+              onClick={() => copyToClipboard(command)}
+            />
+          </div>
+        )}
+      </SettingsRow>
+      <SettingsRow
+        title="Pairing code"
+        description="If the link cannot be opened on this device, type the code the computer printed."
+        control={
+          <form className="flex w-full items-center gap-2 sm:w-auto" onSubmit={open}>
+            <TextInput
+              size="sm"
+              label="Pairing code"
+              isLabelHidden
+              containerClassName="w-full sm:w-36"
+              controlClassName="font-mono"
+              placeholder="ABCD-EFGH"
+              autoCapitalize="characters"
+              autoComplete="off"
+              hasSpellCheck={false}
+              value={code}
+              onChange={setCode}
+            />
+            <Button size="sm" type="submit" label="Continue" isDisabled={typed.length === 0} />
+          </form>
+        }
+      />
     </SettingsSection>
   );
 }

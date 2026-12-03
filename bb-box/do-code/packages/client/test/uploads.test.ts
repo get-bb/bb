@@ -43,6 +43,16 @@ describe("createUploads", () => {
     ]);
   });
 
+  it("says the name the upload is saved under, where there is one", async () => {
+    const { calls, uploads } = world();
+    await uploads.place(3, "application/pdf", "Report Q4.pdf");
+    await uploads.place(3, "application/pdf", " ");
+    expect(calls).toEqual([
+      ["uploads.place", { size: 3, contentType: "application/pdf", name: "Report Q4.pdf" }],
+      ["uploads.place", { size: 3, contentType: "application/pdf" }],
+    ]);
+  });
+
   it("lets go of an upload by its id, asks nothing for any other id, and says nothing of a failure", async () => {
     const { calls, uploads } = world(true);
     await uploads.remove(UPLOAD);

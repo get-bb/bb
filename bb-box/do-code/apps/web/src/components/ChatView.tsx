@@ -5,7 +5,6 @@ import { WhereHintChin } from "./docode/WhereHintControl"; // do-code
 import { peoplePlaceName, usePeopleThreadAccess } from "./docode/people/hooks"; // do-code
 import { ThreadReadOnlyBar } from "./docode/people/ReadOnlyBar"; // do-code
 import { sayDraftPlace, sayPlaceOfSource } from "./docode/people/store"; // do-code
-import { useDoCodePreviews } from "./preview/DoCodePreview";
 import { useDoCodeClosedTabs, useDoCodePanelTabs } from "./preview/DoCodePanels";
 import { preloadRightPanelSurfaces } from "./chat/RightPanelSurfaceContent"; // do-code
 import { formatFilePathForClipboard } from "~/model/mediaActions";
@@ -163,7 +162,6 @@ import {
 import { setActivePreviewTab, useThreadPreviewState } from "../previewStateStore";
 import { ThreadPreviewMiniPlayer } from "./preview/ThreadPreviewMiniPlayer";
 import { subscribePreviewAction } from "./preview/previewActionBus";
-import { getConfiguredPreviewUrls } from "./preview/previewEmptyStateLogic";
 
 import {
   browserMiniPlayerSource,
@@ -1079,13 +1077,8 @@ export default function ChatView(props: ChatViewProps) {
   // refused to anyone who only reads the thread.
   const doCodePanels = (activeThread?.worktreePath ?? null) !== null && doCodeAccess !== "read";
   // do-code: the thread's stream says what is beside it as marks that move when it changes;
-  // the previews and the panels are asked for when a mark moves, and never by the clock. A
-  // thread that says it tracks no preview is not asked for any.
+  // the panels are asked for when a mark moves, and never by the clock.
   const doCodeBeside = serverChatState === undefined ? undefined : threadBesideOf(serverChatState);
-  const doCodePreviews = useDoCodePreviews(
-    activeThreadRef?.threadId ?? null,
-    doCodePanels && doCodeBeside !== undefined ? doCodeBeside.previews : null,
-  );
   // do-code: the pages the agent pinned beside the thread are tabs of the right panel, asked
   // for again when their mark or the last run's status moves (a plugin's tab can follow the
   // status); a thread with one has a right panel, machine or not.
@@ -1098,7 +1091,6 @@ export default function ChatView(props: ChatViewProps) {
   const doCodeRightPanel = doCodePanels || doCodeThreadPanels.length > 0;
   // do-code: those of them whose tab a person closed, offered again where a surface is added.
   const doCodeClosedTabs = useDoCodeClosedTabs(isServerThread ? activeThreadRef : null);
-  const browserAvailable = doCodePreviews.length > 0;
   const previewPanelInlineSize = usePreviewPanelInlineSize(undefined, {
     container: workspaceLayoutElement,
     widthStorageKey: `do-code:preview-panel-width:${activeThreadKey}`,
@@ -1163,7 +1155,7 @@ export default function ChatView(props: ChatViewProps) {
     ),
   );
   const canReuseTerminal = activeThreadKnownSessionsRaw !== null;
-  const previewPanelOpen = activeRightPanelKind === "preview" && browserAvailable;
+  const previewPanelOpen = false;
   const rightPanelOpen = rightPanelState.isOpen;
   // do-code: the code of the lazily loaded surfaces is fetched while the open panel is idle.
   useEffect(() => {
@@ -1318,7 +1310,6 @@ export default function ChatView(props: ChatViewProps) {
     });
   };
   const handleFilePendingChangeStable = useStableCallback(handleFilePendingChange);
-  const configuredPreviewUrls = getConfiguredPreviewUrls(activeProjectScripts);
 
   useEffect(() => {
     if (!activeThreadRef || !activeEnvironmentBootstrapComplete) return;
@@ -1848,7 +1839,8 @@ export default function ChatView(props: ChatViewProps) {
         worktreePath: activeThread?.worktreePath ?? null,
       })
     : null;
-  const gitStatusCwd = activeThread?.worktreePath ?? gitCwd;
+  // do-code: a thread's repository is its creator's to look at; whoever reads it is refused.
+  const gitStatusCwd = doCodeAccess === "read" ? null : (activeThread?.worktreePath ?? gitCwd);
   const gitStatusQuery = useEnvironmentQuery(
     gitStatusCwd === null ? null : repositoryStatusAtom(gitStatusCwd),
   );
@@ -2345,18 +2337,7 @@ export default function ChatView(props: ChatViewProps) {
   };
   const closePreviewPanelStable = useStableCallback(closePreviewPanel);
   const togglePreviewPanel = () => {
-    if (!activeThreadRef || !browserAvailable) return;
-    if (previewPanelOpen) {
-      closePreviewPanel();
-      return;
-    }
-    if (!canOperatePreview) return;
-    const activeTabId = activePreviewState.activeTabId;
-    if (activeTabId) {
-      useRightPanelStore.getState().openBrowser(activeThreadRef, activeTabId);
-    } else {
-      createBrowserSurface();
-    }
+    return;
   };
   const togglePreviewPanelStable = useStableCallback(togglePreviewPanel);
   const addTerminalSurface = () => {
@@ -4870,13 +4851,6 @@ export default function ChatView(props: ChatViewProps) {
   const onEnvModeChangeStable = useStableCallback(onEnvModeChange);
 
   const onComposerSendStable = useStableCallback(onSend);
-  const sendPreviewAnnotation = (
-    annotation: PreviewAnnotationPayload,
-    image: ComposerImageAttachment | null,
-  ) => {
-    void onSend(undefined, "auto", "foreground", { annotation, image });
-  };
-  const sendPreviewAnnotationStable = useStableCallback(sendPreviewAnnotation);
   const onComposerResumeStable = useStableCallback(onResume);
   const queuedRunsControl =
     isServerThread && activeThread ? (
@@ -4980,10 +4954,8 @@ export default function ChatView(props: ChatViewProps) {
       visible={rightPanelOpen}
       composerDraftTarget={composerDraftTarget}
       keybindings={keybindings}
-      configuredPreviewUrls={configuredPreviewUrls}
       workspaceMutationId={workspaceMutationId}
       getShortcutContext={getShortcutContextStable}
-      onSendAnnotation={sendPreviewAnnotationStable}
       onCloseSurface={closeRightPanelSurface}
       terminal={{
         launchContext: activeTerminalLaunchContext ?? null,
@@ -5621,7 +5593,7 @@ export default function ChatView(props: ChatViewProps) {
           onAddDiff={addDiffSurfaceStable}
           onAddFiles={addFilesSurfaceStable}
           onAddPullRequests={addPullRequestsSurfaceStable}
-          browserAvailable={canOperatePreview && browserAvailable}
+          browserAvailable={false}
           terminalAvailable={activeProject !== null && doCodePanels && canOperateTerminal}
           diffAvailable={isServerThread && doCodeIsRepo}
           filesAvailable={activeProject !== null && doCodePanels}
@@ -5667,7 +5639,7 @@ export default function ChatView(props: ChatViewProps) {
             onAddDiff={addDiffSurfaceStable}
             onAddFiles={addFilesSurfaceStable}
             onAddPullRequests={addPullRequestsSurfaceStable}
-            browserAvailable={canOperatePreview && browserAvailable}
+            browserAvailable={false}
             terminalAvailable={activeProject !== null && doCodePanels && canOperateTerminal}
             diffAvailable={isServerThread && doCodeIsRepo}
             filesAvailable={activeProject !== null && doCodePanels}

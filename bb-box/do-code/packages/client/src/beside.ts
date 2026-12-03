@@ -1,5 +1,5 @@
 // What is beside a thread, as marks that move when it does: the page that has the thread open
-// asks for its previews and its panels when a mark moves and at no other time.
+// asks for its panels when a mark moves and at no other time.
 import type { ThreadState } from "@do-code/protocol";
 
 /** A short mark of a value: the same for the same value, another for another. */
@@ -9,20 +9,16 @@ function markOf(value: unknown): string {
   return (hash >>> 0).toString(36);
 }
 
-export type Beside = { readonly previews: string | null; readonly panels: string };
+export type Beside = { readonly panels: string };
 
 /**
  * The marks of what is beside a thread. The page that has the thread open hears every change to
  * what the thread tracks and to its panels, so an open page that nothing happens in asks the
- * thread nothing. A thread with no preview says null, and its page does not ask for previews at
- * all; one with no panel says "" for its panels, and its page does not ask for them until the
- * mark moves.
+ * thread nothing. One with no panel says "" for its panels, and its page does not ask for them
+ * until the mark moves.
  */
-export function besideOf(state: Pick<ThreadState, "resources" | "panels">): Beside {
-  const previews = (state.resources ?? []).filter((one) => one.kind === "preview");
+export function besideOf(state: Pick<ThreadState, "panels">): Beside {
   return {
-    previews:
-      previews.length === 0 ? null : markOf(previews.map((one) => [one.id, one.title, one.data])),
     // "" while there is none, so that a page opening the thread knows there is nothing to ask.
     panels:
       (state.panels ?? []).length === 0

@@ -68,6 +68,12 @@ export interface Machine {
    * not, and keeps itself up to date) or `outdated` (it is not, and is replaced only by hand).
    */
   readonly daemon?: "current" | "updating" | "outdated";
+  /**
+   * A computer held by bb box's Machines: the members it is shared with one by one (told only
+   * to whoever it belongs to), and what sharing it means, in Machines' words.
+   */
+  readonly sharedWith?: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+  readonly sharing?: string;
   readonly createdAt: number;
 }
 
@@ -92,8 +98,19 @@ export const machinesApi = {
   setDefault: (input: { kind: string | null }) =>
     api.put<{ default: string }>("/machines/default", input),
   create: (input: { kind: string; name?: string }) => api.post<Machine>("/machines", input),
-  update: (machineId: string, change: { name?: string; shared?: boolean }) =>
+  update: (machineId: string, change: { name?: string; shared?: boolean; readOnly?: boolean }) =>
     api.patch<Machine>(`/machines/${encodeURIComponent(machineId)}`, change),
+  /** Share a computer with one member, or stop sharing it with them. */
+  share: (machineId: string, member: string, shared: boolean) =>
+    api.put<Machine>(
+      `/machines/${encodeURIComponent(machineId)}/members/${encodeURIComponent(member)}`,
+      { shared },
+    ),
+  /** The line a person runs on a computer to pair it. */
+  install: (signal?: AbortSignal) =>
+    api.get<{ command: string; server: string }>("/machines/install", {
+      ...(signal ? { signal } : {}),
+    }),
   /** Tell a paired computer's daemon to update itself now. `told` is whether it could be. */
   updateDaemon: (machineId: string) =>
     api.post<{ told: boolean }>(`/machines/${encodeURIComponent(machineId)}/update-daemon`, {}),
@@ -198,6 +215,59 @@ export function capabilitiesInWords(report: MachineReport | undefined): string |
   return has.length === 0
     ? "It reported no programs, terminal or ports."
     : `Has ${has.join(", ")}.`;
+}
+
+/**
+ * Who may use a computer besides whoever it belongs to, in a few words: everyone, one member by
+ * name, or how many; null when nobody else may.
+ */
+export function sharedInWords(machine: Pick<Machine, "shared" | "sharedWith">): string | null {
+  if (machine.shared) return "Shared with everyone";
+  const some = machine.sharedWith ?? [];
+  if (some.length === 0) return null;
+  if (some.length === 1) return `Shared with ${some[0]!.name}`;
+  if (some.length === 2) return `Shared with ${some[0]!.name} and ${some[1]!.name}`;
+  return `Shared with ${some.length} people`;
+}
+
+/** What a thread's details card says of the computer the thread works on. */
+export interface ThreadComputer {
+  readonly name: string;
+  /** Whose it is, and what the thread can do there: for its creator only. */
+  readonly detail: string | null;
+}
+
+/**
+ * The computer a thread's card names. Its creator is told it by the backend (`machines.current`,
+ * which only they may ask): its name, whose it is and what the thread can do there. Whoever else
+ * reads the thread sees the name where what the thread tracked says it, and nothing otherwise.
+ * `none` only where the backend says the thread has no computer at all; null where there is
+ * nothing to say.
+ */
+export function threadComputerOf(input: {
+  readonly reads: boolean;
+  /** The machine named by what the thread tracked, if anything. */
+  readonly tracked: string | null;
+  /** `machines.current`'s machine for the creator: undefined until it answers, or if it failed. */
+  readonly current: Machine | null | undefined;
+  readonly me: string | null;
+  readonly members: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+}): ThreadComputer | "none" | null {
+  const { reads, tracked, current, me, members } = input;
+  if (reads || current === undefined) {
+    return tracked === null ? null : { name: tracked, detail: null };
+  }
+  if (current === null) return tracked === null ? "none" : { name: tracked, detail: null };
+  const whose =
+    current.ownerId === me
+      ? "Your computer"
+      : current.ownerId === null || !current.owner.startsWith("user:")
+        ? "The server's computer"
+        : `${members.find((one) => one.id === current.ownerId)?.name ?? "Someone"}'s computer`;
+  const can = current.readOnly
+    ? "Read-only: reads files, runs nothing."
+    : "Runs commands and changes files.";
+  return { name: current.name, detail: `${whose}. ${can}` };
 }
 
 /** `darwin` is macOS to a person. */
