@@ -26,16 +26,42 @@ Schemas live in `packages/mobile-bridge/src/chrome.ts`.
 | page → shell | `{type: "action-sheet", sheet}`                         | `{id, title?, message?, entries[]}`, fire-and-forget                                            |
 | shell → page | `{type: "action-sheet-result", id, entryId \| null}`    | The pick, or `null` on cancel                                                                   |
 
-- **App document only.** The shell never loads server content under `/api/`
-  (file previews, raw files, plugin HTTP routes) as the top-level document:
-  `resolveTopLevelNavigation` saves it as a download instead, and other sites
-  open externally. The receiver then accepts `chrome` and `action-sheet` only
-  when the sender is the main frame (`WKFrameInfo.isMainFrame`, added as
-  `isTopFrame` by the repo's react-native-webview patch) and the main frame's
-  URL is an app route (`isAppDocumentUrl`: the profile's server origin and
-  prefix, outside `/api/`). The navigation policy is the boundary; the URL
-  check is a second line. A script in a file-preview iframe or a raw file
-  cannot draw or open native UI.
+- **Thread document only, default deny.** One classifier,
+  `classifyShellDocument` in `@bb/client-core`, decides both what the
+  top-level document may be and whether it may present native UI. It
+  canonicalizes the path exactly as the server's router (Hono's `getPath`:
+  slice the path from the href, then `decodeURI` with `%25` kept) and returns
+  `thread`, `app`, `server`, `outside`, `external` or `refused`. Anything it
+  cannot positively place is `refused`.
+  - Navigation (`resolveTopLevelNavigation`): `thread` and `app` load,
+    `server` (`/api/*`, `/install*`, `/assets/*`, `/health`, under or
+    outside the profile's prefix, in any encoded, dot-segment or backslash
+    form that routes there) is saved as a download, `outside` and `external`
+    open externally when openable, and `refused` is ignored.
+  - Presentation (`receivePageMessage`): `chrome` and `action-sheet` are
+    accepted only from the main frame (`WKFrameInfo.isMainFrame`, added as
+    `isTopFrame` by the repo's react-native-webview patch) whose URL
+    classifies as `thread`: the profile's origin and prefix, an exact
+    `/threads/<id>` or `/projects/<id>/threads/<id>` path, and no `%` in the
+    raw path. Home, settings and every other app route are refused, as are
+    file previews in any spelling. An empty chrome snapshot from the main
+    frame is always accepted, so leaving a thread clears the glass.
+  - The page gates itself with the same classifier: `useNativeGlassChrome`
+    is true only when the router location, on the page's own origin,
+    classifies as `thread`. So the page hides its web controls only where
+    the shell will draw glass, and a prefixed profile (the page has no
+    prefix) errs toward the web header. The native delete sheet follows the
+    same gate.
+  - A refused `chrome` clears the overlay and a refused `action-sheet` is
+    answered with `null` (cancel), so the page never waits on it.
+  - `SHELL_DOCUMENT_FIXTURES` (`@bb/client-core/shell-route-fixtures`)
+    holds the equivalent-path forms. The client test checks the classifier
+    against them, the mobile test checks navigation, and a server test
+    mounts the server's route shapes on a real Hono app and checks each
+    fixture reaches the route and canonical path the classifier predicts.
+  - The navigation policy is the boundary; the presentation check is a
+    second line. Same-document `pushState`/`replaceState` by a script
+    already running in the app document is not a boundary and is untested.
 - **Snapshots** are whole, carry an increasing `revision`, and are
   deduplicated by what they draw plus each slot's target. The shell drops
   older revisions. An empty `items` list clears the overlay; the shell also
@@ -45,8 +71,12 @@ Schemas live in `packages/mobile-bridge/src/chrome.ts`.
   target (`thread:<id>`) and the published rows for the last 8 revisions. A
   pick runs only when the revision is still kept, the slot's current target
   matches the one the user saw, and the picked row's operation is unchanged:
-  same label, destructive and selected state (for a choice, the same parent
-  and choice label). A button tap also needs the same label and symbol. So a
+  same id, label, subtitle, accessible name, symbol, destructive, selected
+  and disabled state and submenu shape (for a choice, the same parent id and
+  label plus the choice id, label, accessible name, symbol, destructive,
+  selected and disabled state). Any difference discards the pick; a reorder
+  that keeps those fields still runs. A button tap also needs the same label
+  and symbol. So a
   pick on Pin after the row became Unpin, or one for another thread or a
   removed choice, is discarded, never re-pointed.
 - **Limits.** Ids match `^[A-Za-z0-9_.:/%-]+$`, symbols `^[a-z0-9.]+$`. A
@@ -57,18 +87,25 @@ Schemas live in `packages/mobile-bridge/src/chrome.ts`.
   header buttons on glass. A menu that does not fit is dropped from the
   snapshot, largest first; its glass button then forwards the tap to the web
   menu, so the toolbar is never dropped or frozen.
-- **One line per row.** iOS wraps menu text it cannot fit. Measured on an
-  iPhone 18 Pro simulator (iOS 27.2, 402 pt, default text size) with
-  mixed-case text: the tightest row is a submenu parent (icon plus chevron),
-  which holds 18 characters ("Send the weekly st"; 19 wrapped) and a
-  22-character subtitle (24 wrapped). Leaf rows with an icon hold 19, checked
-  choices 19, and plain choices 22. A menu with any row or choice label over
-  18 units, or any subtitle or choice heading over 22, stays on the web. CJK
-  and emoji count as 2 units. Hints are footnote paragraphs and may wrap.
-  Larger Dynamic Type sizes and runs of wide capitals can still wrap under the
-  cap. Stock rows are at most 16 characters; "Notifications unavailable" (25)
-  sends the menu to the web in that error state, and so does one user-named
-  section over 18 characters in Move to section.
+- **One line per row.** iOS wraps menu text it cannot fit, so the page
+  measures every label before it offers a native menu. A label, subtitle or
+  choice heading with an explicit line break (`\n`, `\r`, U+2028, U+2029)
+  sends the menu to the web. Otherwise the page measures each string with
+  canvas `measureText` in the system UI font at the menu's text size (row and
+  choice labels at 17 px, subtitles and headings at 15 px) and requires it to
+  fit the single-line width minus a 4 px margin: 143 px for a row, 158 px for
+  a subtitle. Those widths are the tightest row, a submenu parent with an icon
+  and chevron, calibrated on an iPhone 18 Pro simulator (iOS 27.2, 402 pt,
+  default text size): "Send the weekly st" (143.4 px) fits and "Send the
+  weekly sta" (152.3 px) wraps; the subtitle "Send the weekly status"
+  (158.5 px) fits and "Send the weekly status r" (168.0 px) wraps. The page
+  establishes a fit only at the calibrated size: a hidden probe span
+  (`font: -apple-system-body`, a child of `<html>` outside `<body>`, so it is
+  not a layer) must compute to 17 px; at any other Dynamic Type size, or
+  when the page cannot measure, every menu stays on the web. A resize of the
+  probe (the user changes text size while the app is open) re-gates every
+  menu on the next frame. Hints are footnote paragraphs and may wrap. "Notifications
+  unavailable" (166.9 px) sends the menu to the web in that error state.
 - **Rows** carry `label`, optional `accessibilityLabel`, `symbol`, `detail`
   (a subtitle), `destructive`, `disabled`; a submenu adds `heading` (a section
   title) and `hint` (a footnote row) and its choices carry `selected`.
@@ -95,12 +132,13 @@ Schemas live in `packages/mobile-bridge/src/chrome.ts`.
   shell's `resume` and `safe-area` events. The body observations use separate
   observers, so neither replaces the other.
 - Motion is polled, not tracked. A `transitionrun` or `animationstart` on an
-  ancestor of a control, or on a cover layer itself (a direct child of
-  `<body>` other than `#root`, or an out-of-flow `[data-state]` element such
-  as a drawer), schedules a publish. After every publish the store checks
-  `document.getAnimations()`: while any running animation with a finite end
-  targets such an element, it re-measures on the next frame, and it stops when
-  none remain. The store keeps no per-element motion state, so removed
+  ancestor of a control, or on an out-of-flow `[data-state]` element inside
+  `#root` such as the sidebar drawer, schedules a publish. After every
+  publish the store checks `document.getAnimations()`: while any running
+  animation with a finite end targets such an element, it re-measures on the
+  next frame, and it stops when none remain. Motion inside body portals and
+  plugin overlay hosts is not followed: the cover rule below hides the glass
+  for as long as they show anything. The store keeps no per-element motion state, so removed
   portals are never retained. Endless animations (spinners) and animations
   inside the timeline are ignored. Menus are built once per spec and reused
   across frames.
@@ -114,6 +152,18 @@ Schemas live in `packages/mobile-bridge/src/chrome.ts`.
   `inert` ancestor, or covered: `document.elementFromPoint` at the frame's
   center must return the placeholder or a descendant. That hides the glass
   when a drawer, dialog, popover or static portal covers its spot.
+- Covers are blanket. While any direct child of `<body>` other than `#root`
+  (a portal), or any child of a plugin overlay host, shows content (rendered
+  with a size, not `display: none`, `visibility: hidden` or `opacity: 0`,
+  looking through `display: contents` wrappers, and either on screen or not
+  marked closed by `data-state="closed"`, `aria-hidden="true"` or `inert`), every glass item is hidden
+  and `<html>` gets `data-native-chrome-covered`. The placeholders then show
+  as the web header (`[data-native-chrome-covered] &:opacity-100`), so a
+  moving sheet, dialog or popover never sits under or beside a stale glass
+  button. Portals and hosts are observed for child, class, style, `hidden`,
+  `inert` and `data-state` changes. A sheet still entering from off screen
+  counts, so the glass hides before it slides in; a persistent drawer that
+  stays mounted after closing, translated off screen, does not.
 - A button tap calls `element.click()` on the placeholder, so the web handlers
   run unchanged. The "…" placeholder is the real web menu trigger.
 
@@ -165,13 +215,16 @@ opens on touch-down. Menu rows are drawn by iOS, which wraps long labels;
   web thread menu, which shows the same model as the native one.
 - Native menu rows set `accessibilityLabel` to the full label plus `detail`
   when the row shows a short label or a subtitle.
-- Tested: VoiceOver reading order on iOS 27.2. Not yet tested: VoiceOver
-  double-tap activation, Voice Control and Switch Control.
+- Tested: VoiceOver reading order and double-tap activation (Thread actions
+  opens the web menu) on iOS 27.2. Not yet tested: Voice Control and Switch
+  Control.
 
 ## Action sheets
 
-Phase 1 presents the native delete sheet only on the thread route. Deleting
-from Home or any other route uses the web confirm dialog.
+Phase 1 presents the native delete sheet only on a document the classifier
+places as `thread`. Deleting from Home or any other route uses the web
+confirm dialog, and a sheet posted from anywhere else is answered with
+`null`.
 
 ## Fallback
 

@@ -137,12 +137,29 @@ function rowName(node: NativeNode): string {
   return [...texts(node.label), ...shown].join(", ");
 }
 
-function renderedRows(snapshot: ChromeSnapshot): ChromeMenuContractRow[] {
+const SNAPSHOT: ChromeSnapshot = {
+  revision: 1,
+  colorScheme: "light",
+  items: [
+    {
+      id: "thread-menu",
+      label: "Thread actions",
+      symbol: "ellipsis",
+      frame: { x: 302, y: 68, width: 36, height: 36 },
+      hidden: false,
+      menu: CHROME_MENU_CONTRACT.wire,
+    },
+  ],
+};
+
+function renderedMenuRows(
+  onActivate: (revision: number, itemId: string, entryId?: string) => void,
+): NativeNode[] {
   const tree = expand(
     NativeChromeOverlay({
-      snapshot,
+      snapshot: SNAPSHOT,
       actionSheet: null,
-      onActivate: () => undefined,
+      onActivate,
       onActionSheetResult: () => undefined,
     }),
   );
@@ -152,12 +169,16 @@ function renderedRows(snapshot: ChromeSnapshot): ChromeMenuContractRow[] {
     })
     .find((node) => node.name === "Host");
   const menu = nodes(host?.children ?? []).find((node) => node.name === "Menu");
+  return nodes(menu?.children ?? []);
+}
+
+function renderedRows(): ChromeMenuContractRow[] {
   let section = 0;
   const rows: ChromeMenuContractRow[] = [];
   const ids = CHROME_MENU_CONTRACT.wire.flatMap((wireSection) =>
     wireSection.entries.map((entry) => entry.id),
   );
-  for (const node of nodes(menu?.children ?? [])) {
+  for (const node of renderedMenuRows(() => undefined)) {
     if (node.name === "Divider") {
       section += 1;
       continue;
@@ -198,20 +219,36 @@ function renderedRows(snapshot: ChromeSnapshot): ChromeMenuContractRow[] {
 
 describe("native thread menu rendering", () => {
   it("renders the contract's rows, states, names, headings and hints", () => {
-    const snapshot: ChromeSnapshot = {
-      revision: 1,
-      colorScheme: "light",
-      items: [
-        {
-          id: "thread-menu",
-          label: "Thread actions",
-          symbol: "ellipsis",
-          frame: { x: 302, y: 68, width: 36, height: 36 },
-          hidden: false,
-          menu: CHROME_MENU_CONTRACT.wire,
-        },
-      ],
-    };
-    expect(renderedRows(snapshot)).toEqual(CHROME_MENU_CONTRACT.rows);
+    expect(renderedRows()).toEqual(CHROME_MENU_CONTRACT.rows);
+  });
+
+  it("shows the Notifications subtitle and reports the picked choice's wire id", () => {
+    const onActivate = vi.fn();
+    const notifications = renderedMenuRows(onActivate).find(
+      (node) =>
+        node.name === "Menu" &&
+        modifierArgs(node, "accessibilityLabel")?.[0] ===
+          "Notifications, Needs input only",
+    );
+    expect(notifications).toBeDefined();
+    expect(texts(notifications?.label ?? [])).toEqual([
+      "Notifications",
+      "Needs input only",
+    ]);
+    const choice = nodes(notifications?.children ?? [])
+      .flatMap((node) => [node, ...nodes(node.children)])
+      .find(
+        (node) =>
+          node.name === "Button" &&
+          texts(node.label).join("") === "All activity",
+      );
+    const press = choice?.props.onPress;
+    expect(typeof press).toBe("function");
+    (press as () => void)();
+    expect(onActivate).toHaveBeenCalledExactlyOnceWith(
+      1,
+      "thread-menu",
+      "push-notifications%2Fnotifications/all",
+    );
   });
 });

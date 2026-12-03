@@ -42,9 +42,18 @@ export interface NativeChromeSlotSpec {
   menu?: NativeChromeMenu;
 }
 
+export type NativeMenuTextRole = "row" | "subtitle";
+
+export type NativeMenuTextMeasure = (
+  text: string,
+  role: NativeMenuTextRole,
+) => number;
+
 export interface NativeChromeEnvironment {
   publish(snapshot: ChromeSnapshot): void;
   subscribe(listener: (event: ShellToPageEvent) => void): () => void;
+  menuTextMeasure(): NativeMenuTextMeasure | null;
+  watchMenuText(onChange: () => void): () => void;
 }
 
 export interface NativeChromeSlotHandle {
@@ -63,37 +72,48 @@ interface BuiltMenu {
   sections: ChromeMenuSection[];
   json: string;
   fits: boolean;
+  measure: NativeMenuTextMeasure | null;
 }
 
 const LABEL_MAX = 200;
 const KEPT_REVISIONS = 8;
-export const NATIVE_MENU_LINE_UNITS = 18;
-export const NATIVE_MENU_SUBTITLE_UNITS = 22;
-const WIDE_GLYPH =
-  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Extended_Pictographic}]/u;
+export const NATIVE_MENU_LINE_WIDTH: Record<NativeMenuTextRole, number> = {
+  row: 143,
+  subtitle: 158,
+};
+export const NATIVE_MENU_WIDTH_MARGIN = 4;
+const LINE_BREAK = /[\n\r\v\f\u0085\u2028\u2029]/u;
 const FALLBACK_SYMBOL = "circle";
 const WIRE_SAFE = /^[A-Za-z0-9_.-]$/u;
 const FRAME_MAX = 1024;
 
-export function menuLabelUnits(text: string): number {
-  let units = 0;
-  for (const character of text) units += WIDE_GLYPH.test(character) ? 2 : 1;
-  return units;
+function fitsMenuLine(
+  text: string | undefined,
+  role: NativeMenuTextRole,
+  measure: NativeMenuTextMeasure,
+): boolean {
+  if (text === undefined) return true;
+  if (LINE_BREAK.test(text)) return false;
+  const width = measure(text, role);
+  return (
+    Number.isFinite(width) &&
+    width <= NATIVE_MENU_LINE_WIDTH[role] - NATIVE_MENU_WIDTH_MARGIN
+  );
 }
 
-function fitsOneMenuLine(text: string | undefined, units: number): boolean {
-  return text === undefined || menuLabelUnits(text) <= units;
-}
-
-function menuRowsFitOneLine(sections: readonly ChromeMenuSection[]): boolean {
+function menuRowsFitOneLine(
+  sections: readonly ChromeMenuSection[],
+  measure: NativeMenuTextMeasure | null,
+): boolean {
+  if (measure === null) return false;
   return sections.every((section) =>
     section.entries.every(
       (entry) =>
-        fitsOneMenuLine(entry.label, NATIVE_MENU_LINE_UNITS) &&
-        fitsOneMenuLine(entry.detail, NATIVE_MENU_SUBTITLE_UNITS) &&
-        fitsOneMenuLine(entry.heading, NATIVE_MENU_SUBTITLE_UNITS) &&
+        fitsMenuLine(entry.label, "row", measure) &&
+        fitsMenuLine(entry.detail, "subtitle", measure) &&
+        fitsMenuLine(entry.heading, "subtitle", measure) &&
         (entry.children ?? []).every((child) =>
-          fitsOneMenuLine(child.label, NATIVE_MENU_LINE_UNITS),
+          fitsMenuLine(child.label, "row", measure),
         ),
     ),
   );
@@ -109,20 +129,31 @@ function menuOperation(
 ): string | null {
   for (const section of sections ?? []) {
     for (const entry of section.entries) {
+      const parent = [
+        entry.id,
+        entry.label,
+        entry.detail ?? null,
+        entry.accessibilityLabel ?? null,
+        entry.symbol ?? null,
+        entry.destructive === true,
+        entry.selected === true,
+        entry.disabled === true,
+      ];
       if (entry.id === entryId) {
-        return JSON.stringify([
-          entry.label,
-          entry.destructive === true,
-          entry.selected === true,
-          entry.children !== undefined,
-        ]);
+        return JSON.stringify([...parent, entry.children !== undefined]);
       }
       for (const child of entry.children ?? []) {
         if (child.id === entryId) {
           return JSON.stringify([
+            entry.id,
             entry.label,
+            child.id,
             child.label,
+            child.accessibilityLabel ?? null,
+            child.symbol ?? null,
             child.destructive === true,
+            child.selected === true,
+            child.disabled === true,
           ]);
         }
       }
@@ -191,8 +222,8 @@ function wireLeaf(id: string, leaf: NativeChromeMenuLeaf): ChromeMenuEntry {
   };
 }
 
-function buildMenu(menu: NativeChromeMenu): BuiltMenu {
-  const sections = menu
+function wireMenu(menu: NativeChromeMenu): ChromeMenuSection[] {
+  return menu
     .filter((section) => section.length > 0)
     .map((section) => ({
       entries: section.map((entry): ChromeMenuEntry => ({
@@ -209,15 +240,23 @@ function buildMenu(menu: NativeChromeMenu): BuiltMenu {
             }),
       })),
     }));
+}
+
+function buildMenu(
+  menu: NativeChromeMenu,
+  measure: NativeMenuTextMeasure | null,
+): BuiltMenu {
+  const sections = wireMenu(menu);
   return {
     sections,
     json: JSON.stringify(sections),
-    fits: menuFitsItem(sections) && menuRowsFitOneLine(sections),
+    fits: menuFitsItem(sections) && menuRowsFitOneLine(sections, measure),
+    measure,
   };
 }
 
 export function toChromeMenuWire(menu: NativeChromeMenu): ChromeMenuSection[] {
-  return buildMenu(menu).sections;
+  return wireMenu(menu);
 }
 
 function resolvePick(
@@ -307,6 +346,66 @@ function withoutMenu(item: ChromeItem): ChromeItem {
   return rest;
 }
 
+const NON_LAYER_TAGS = new Set([
+  "SCRIPT",
+  "STYLE",
+  "LINK",
+  "META",
+  "TEMPLATE",
+  "NOSCRIPT",
+]);
+const COVER_SCAN_DEPTH = 4;
+const COVERED_ATTRIBUTE = "data-native-chrome-covered";
+const MOTION_EVENTS = [
+  "transitionrun",
+  "animationstart",
+  "transitionend",
+  "transitioncancel",
+  "animationend",
+  "animationcancel",
+] as const;
+const LAYER_ATTRIBUTES = [
+  "class",
+  "style",
+  "hidden",
+  "inert",
+  "aria-hidden",
+  "data-state",
+];
+
+const CLOSED_LAYER = '[data-state="closed"], [aria-hidden="true"], [inert]';
+
+function onScreen(rect: DOMRect): boolean {
+  return (
+    rect.right > 0 &&
+    rect.bottom > 0 &&
+    rect.left < window.innerWidth &&
+    rect.top < window.innerHeight
+  );
+}
+
+function showsContent(element: Element, depth: number): boolean {
+  const style = window.getComputedStyle(element);
+  if (style.display === "none") return false;
+  if (style.display !== "contents") {
+    if (style.visibility === "hidden" || style.opacity === "0") return false;
+    const rect = element.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      return onScreen(rect) || !element.matches(CLOSED_LAYER);
+    }
+  }
+  if (element.children.length === 0) return false;
+  if (depth >= COVER_SCAN_DEPTH) return true;
+  return [...element.children].some((child) => showsContent(child, depth + 1));
+}
+
+function bodyPortals(): Element[] {
+  const root = document.getElementById("root");
+  return [...document.body.children].filter(
+    (child) => child !== root && !NON_LAYER_TAGS.has(child.tagName),
+  );
+}
+
 export interface NativeChromeStore {
   register(id: string, spec: NativeChromeSlotSpec): NativeChromeSlotHandle;
   observeLayerHost(element: Element): () => void;
@@ -343,9 +442,10 @@ export function createNativeChromeStore(
   };
 
   const menuFor = (menu: NativeChromeMenu): BuiltMenu => {
+    const measure = environment.menuTextMeasure();
     const cached = builtMenus.get(menu);
-    if (cached !== undefined) return cached;
-    const built = buildMenu(menu);
+    if (cached !== undefined && cached.measure === measure) return cached;
+    const built = buildMenu(menu, measure);
     builtMenus.set(menu, built);
     return built;
   };
@@ -355,6 +455,10 @@ export function createNativeChromeStore(
     const view = readView();
     const hitTest = (x: number, y: number) => document.elementFromPoint(x, y);
     const documentHidden = document.visibilityState === "hidden";
+    const covered = coverPresent();
+    if (document.documentElement.hasAttribute(COVERED_ATTRIBUTE) !== covered) {
+      document.documentElement.toggleAttribute(COVERED_ATTRIBUTE, covered);
+    }
     const ordered = [...slots.values()]
       .sort((left, right) => left.spec.order - right.spec.order)
       .slice(0, CHROME_ITEM_LIMIT);
@@ -373,7 +477,7 @@ export function createNativeChromeStore(
           label: clampLabel(slot.spec.label),
           symbol,
           frame,
-          hidden: hidden || documentHidden,
+          hidden: hidden || documentHidden || covered,
           ...(slot.spec.disabled ? { disabled: true } : {}),
           ...(menu?.fits ? { menu: menu.sections } : {}),
         };
@@ -473,20 +577,37 @@ export function createNativeChromeStore(
     return false;
   };
 
-  const isCoverLayer = (element: Element) => {
-    if (
-      element.parentElement === document.body &&
-      element !== document.getElementById("root")
-    ) {
-      return true;
+  const inLayer = (element: Element) => {
+    const root = document.getElementById("root");
+    if (root === null || !root.contains(element)) return true;
+    for (const host of layerHosts) {
+      if (host.contains(element)) return true;
     }
-    if (!element.hasAttribute("data-state")) return false;
+    return false;
+  };
+
+  function coverPresent(): boolean {
+    if (slots.size === 0) return false;
+    if (bodyPortals().some((portal) => showsContent(portal, 0))) return true;
+    for (const host of layerHosts) {
+      if (
+        host.isConnected &&
+        [...host.children].some((child) => showsContent(child, 0))
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  const isRootDrawer = (element: Element) => {
+    if (inLayer(element) || !element.hasAttribute("data-state")) return false;
     const position = window.getComputedStyle(element).position;
     return position === "fixed" || position === "absolute";
   };
 
   const tracksMotion = (element: Element) =>
-    movesControls(element) || isCoverLayer(element);
+    movesControls(element) || isRootDrawer(element);
 
   function motionRunning(): boolean {
     if (slots.size === 0 || typeof document.getAnimations !== "function") {
@@ -506,17 +627,22 @@ export function createNativeChromeStore(
     });
   }
 
-  const onMotionStart = (event: Event) => {
-    if (event.target instanceof Element && tracksMotion(event.target)) {
-      schedule();
-    }
+  const onMotion = (event: Event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (tracksMotion(target) || inLayer(target)) schedule();
   };
 
-  const watchLayerHosts = () => {
+  const watchLayers = () => {
     if (hostObserver === null) return;
     hostObserver.disconnect();
-    for (const host of layerHosts) {
-      hostObserver.observe(host, { childList: true, subtree: true });
+    for (const layer of [...layerHosts, ...bodyPortals()]) {
+      hostObserver.observe(layer, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: LAYER_ATTRIBUTES,
+      });
     }
   };
 
@@ -538,14 +664,17 @@ export function createNativeChromeStore(
     for (const slot of slots.values()) {
       if (slot.element !== null) observeResize(slot.element);
     }
-    const layers = new MutationObserver(schedule);
+    const layers = new MutationObserver(() => {
+      watchLayers();
+      schedule();
+    });
     layers.observe(document.body, { childList: true });
     layers.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["class", "style"],
     });
     hostObserver = new MutationObserver(schedule);
-    watchLayerHosts();
+    watchLayers();
     const states = new MutationObserver(schedule);
     states.observe(document.body, {
       subtree: true,
@@ -556,9 +685,11 @@ export function createNativeChromeStore(
     window.addEventListener("resize", schedule);
     viewport?.addEventListener("resize", schedule);
     viewport?.addEventListener("scroll", schedule);
-    document.addEventListener("transitionrun", onMotionStart, true);
-    document.addEventListener("animationstart", onMotionStart, true);
+    for (const type of MOTION_EVENTS) {
+      document.addEventListener(type, onMotion, true);
+    }
     document.addEventListener("visibilitychange", schedule);
+    const unwatchMenuText = environment.watchMenuText(schedule);
     const unsubscribe = environment.subscribe((event) => {
       if (event.type === "resume" || event.type === "safe-area") {
         lastPayload = null;
@@ -577,9 +708,12 @@ export function createNativeChromeStore(
       window.removeEventListener("resize", schedule);
       viewport?.removeEventListener("resize", schedule);
       viewport?.removeEventListener("scroll", schedule);
-      document.removeEventListener("transitionrun", onMotionStart, true);
-      document.removeEventListener("animationstart", onMotionStart, true);
+      for (const type of MOTION_EVENTS) {
+        document.removeEventListener(type, onMotion, true);
+      }
+      document.documentElement.removeAttribute(COVERED_ATTRIBUTE);
       document.removeEventListener("visibilitychange", schedule);
+      unwatchMenuText();
       unsubscribe();
     };
   };
@@ -624,11 +758,11 @@ export function createNativeChromeStore(
     },
     observeLayerHost(element) {
       layerHosts.add(element);
-      watchLayerHosts();
+      watchLayers();
       if (slots.size > 0) schedule();
       return () => {
         layerHosts.delete(element);
-        watchLayerHosts();
+        watchLayers();
         if (slots.size > 0) schedule();
       };
     },

@@ -155,6 +155,18 @@ export function useShellBridge(
   const onMessage = useCallback(
     (event: WebViewMessageEvent) => {
       const parsed = receivePageMessage(event.nativeEvent, serverUrl);
+      if (!parsed.ok && "refused" in parsed) {
+        const refused = parsed.refused;
+        if (refused.type === "chrome") {
+          callbacksRef.current.onChrome({ ...refused.snapshot, items: [] });
+        } else if (refused.type === "action-sheet") {
+          send({
+            type: "action-sheet-result",
+            id: refused.sheet.id,
+            entryId: null,
+          });
+        }
+      }
       if (!parsed.ok) {
         if (__DEV__)
           console.warn("shell bridge dropped a message", parsed.reason);
@@ -163,7 +175,7 @@ export function useShellBridge(
       if (__DEV__) console.log("shell bridge", JSON.stringify(parsed.message));
       void handle(parsed.message);
     },
-    [handle, serverUrl],
+    [handle, send, serverUrl],
   );
 
   return useMemo(() => ({ onMessage, send }), [onMessage, send]);

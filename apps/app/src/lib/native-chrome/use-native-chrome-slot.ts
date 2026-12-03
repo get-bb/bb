@@ -4,6 +4,9 @@ import {
   useRef,
   useSyncExternalStore,
 } from "react";
+import { observeSharedResize } from "@bb/shared-ui/lib/shared-resize-observer";
+import { useLocation } from "react-router-dom";
+import { classifyShellDocument } from "@bb/client-core";
 import {
   getNativeShell,
   shellPublishChrome,
@@ -15,9 +18,67 @@ import {
   type NativeChromeSlotHandle,
   type NativeChromeSlotSpec,
   type NativeChromeStore,
+  type NativeMenuTextMeasure,
+  type NativeMenuTextRole,
 } from "./native-chrome-store";
 
 let store: NativeChromeStore | null = null;
+
+const CALIBRATED_BODY_SIZE = "17px";
+const MENU_FONTS: Record<NativeMenuTextRole, string> = {
+  row: "17px -apple-system, system-ui, sans-serif",
+  subtitle: "15px -apple-system, system-ui, sans-serif",
+};
+
+let systemFontProbe: HTMLElement | null = null;
+
+function systemFontProbeElement(): HTMLElement {
+  if (systemFontProbe === null || !systemFontProbe.isConnected) {
+    systemFontProbe = document.createElement("span");
+    systemFontProbe.textContent = "M";
+    systemFontProbe.setAttribute("aria-hidden", "true");
+    Object.assign(systemFontProbe.style, {
+      font: "-apple-system-body",
+      position: "fixed",
+      top: "0",
+      left: "0",
+      visibility: "hidden",
+      pointerEvents: "none",
+    });
+    document.documentElement.append(systemFontProbe);
+  }
+  return systemFontProbe;
+}
+
+function systemBodyFontSize(): string {
+  return window.getComputedStyle(systemFontProbeElement()).fontSize;
+}
+
+function watchSystemMenuText(onChange: () => void): () => void {
+  return observeSharedResize(systemFontProbeElement(), {
+    read: () => undefined,
+    write: onChange,
+  });
+}
+
+let calibratedMeasure: NativeMenuTextMeasure | null | undefined;
+
+function createMenuTextMeasure(): NativeMenuTextMeasure | null {
+  const context = document.createElement("canvas").getContext("2d");
+  if (context === null) return null;
+  return (text, role) => {
+    context.font = MENU_FONTS[role];
+    return context.measureText(text).width;
+  };
+}
+
+function systemMenuTextMeasure(): NativeMenuTextMeasure | null {
+  if (systemBodyFontSize() !== CALIBRATED_BODY_SIZE) return null;
+  if (calibratedMeasure === undefined) {
+    calibratedMeasure = createMenuTextMeasure();
+  }
+  return calibratedMeasure;
+}
 
 function getStore(): NativeChromeStore | null {
   if (store !== null) return store;
@@ -28,6 +89,8 @@ function getStore(): NativeChromeStore | null {
       shellPublishChrome(snapshot);
     },
     subscribe: (listener) => shell.subscribe(listener),
+    menuTextMeasure: systemMenuTextMeasure,
+    watchMenuText: watchSystemMenuText,
   });
   return store;
 }
@@ -43,7 +106,13 @@ export function useNativeGlassChrome(): boolean {
     shellSupportsGlassChrome,
     () => false,
   );
-  return supported && isCompactViewport;
+  const { pathname, search } = useLocation();
+  const origin = window.location.origin;
+  return (
+    supported &&
+    isCompactViewport &&
+    classifyShellDocument(`${origin}${pathname}${search}`, origin) === "thread"
+  );
 }
 
 export interface NativeChromeSlot<T extends HTMLElement> {
@@ -99,4 +168,5 @@ export const NATIVE_CHROME_PLACEHOLDER_PROPS = {
   "data-native-chrome-placeholder": "",
 } as const;
 
-export const NATIVE_CHROME_PLACEHOLDER_CLASS = "mx-0.5 size-10! opacity-0";
+export const NATIVE_CHROME_PLACEHOLDER_CLASS =
+  "mx-0.5 size-10! opacity-0 [[data-native-chrome-covered]_&]:opacity-100";

@@ -1,3 +1,4 @@
+import { classifyShellDocument } from "@bb/client-core";
 import {
   isExternallyOpenable,
   isShellNavigation,
@@ -33,14 +34,6 @@ export function isServerApiUrl(url: string, serverUrl: string): boolean {
   );
 }
 
-export function isAppDocumentUrl(url: string, serverUrl: string): boolean {
-  return (
-    isShellNavigation(url, serverUrl) &&
-    resolveServerFileUrl(url, serverUrl) !== null &&
-    !isServerApiUrl(url, serverUrl)
-  );
-}
-
 export type OpenWindowAction = "save" | "navigate" | "external" | "ignore";
 
 export type TopLevelNavigation = "load" | "save" | "external" | "ignore";
@@ -49,9 +42,18 @@ export function resolveTopLevelNavigation(
   url: string,
   serverUrl: string,
 ): TopLevelNavigation {
-  if (isAppDocumentUrl(url, serverUrl)) return "load";
-  if (isServerApiUrl(url, serverUrl)) return "save";
-  return isExternallyOpenable(url) ? "external" : "ignore";
+  switch (classifyShellDocument(url, serverUrl)) {
+    case "thread":
+    case "app":
+      return "load";
+    case "server":
+      return "save";
+    case "outside":
+    case "external":
+      return isExternallyOpenable(url) ? "external" : "ignore";
+    case "refused":
+      return "ignore";
+  }
 }
 
 export function resolveOpenWindowAction(

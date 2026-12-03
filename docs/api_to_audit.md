@@ -4989,8 +4989,9 @@ An optional shorter label on an evaluated thread action, for surfaces that
 cannot truncate a row. Today that is the iPhone app's native glass thread
 menu: iOS draws those rows itself and wraps a long label onto a second line,
 so the native row shows `experimental_shortLabel` and keeps `label` (with
-`detail`) as its accessible name. A menu with any row over 18 characters
-(subtitles and choice headings over 22) opens as the web menu instead. Every
+`detail`) as its accessible name. A menu with a line break in any row, or a
+row the page measures (canvas `measureText` at the calibrated system menu
+size) not to fit one line, opens as the web menu instead. Every
 other surface shows `label` and truncates it. Core caller on the same path: bb's own "New thread in
 environment" action sets `experimental_shortLabel: "New thread here"`.
 Design: [mobile-native-glass-chrome.md](mobile-native-glass-chrome.md).
