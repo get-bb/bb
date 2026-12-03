@@ -1,0 +1,628 @@
+/**
+ * Every operation of `app.bb.machines`, and who may do what (machines-plan.md, section 3, for a
+ * computer someone enrolled; the server's own computer is one of them and has no rule of its own).
+ *
+ * - Seen by a member: theirs, those shared with everyone, and those of the app asking. Seen by an
+ *   app as itself: its own.
+ * - Commands, files and jobs: for an app's backend acting for a member who may see the machine
+ *   (`via: app` with a member). A page's call is refused: it goes through its app. An app as
+ *   itself may only stop and remove jobs on its own machines.
+ * - Changed (renamed, shared, made read-only) by the member it belongs to, or its app; deleted by
+ *   them, or by the owner if it is shared.
+ * - Read-only (its record, or its daemon's own `--read-only`) refuses commands and every change.
+ *
+ * Runs (`exec.*`) are kept in memory: after Machines starts again one is `Lost`. Jobs are the
+ * daemon's, kept on the machine. Nothing here logs an input, an environment or an output.
+ */
+import { AppError, type AppCaller, type Caller, type Handlers } from "@bb-box/app-kit";
+import { RemoteError } from "@do-code/computers/link";
+import { Context, Effect, Layer } from "effect";
+import { LIMITS, type MachinesApi } from "./api.ts";
+import { forget, Links } from "./links.ts";
+import { Settings } from "./settings.ts";
+import { type MachineRow, newId, sha256, Store } from "./store.ts";
+
+type Who = Caller | AppCaller;
+
+/** A run's outcome, or the error it ended with. */
+type Ran = { exitCode: number; timedOut: boolean; output: string; omitted: number };
+type Run = { readonly done: Promise<Ran>; settled?: { ran: Ran } | { error: AppError } };
+
+/** How long a run's end, and a handle, are kept after the last look. */
+const KEEP_MS = 60_000;
+/** A stop that came before its start is remembered this long. */
+const STOP_MARK_MS = 10 * 60_000;
+/** Followed with `early`, a job is looked at this often. */
+const EARLY_STEP_MS = 1000;
+/** A job's record is kept this long, past any job's life. */
+const JOB_RECORD_MS = 8 * 24 * 60 * 60_000;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** The error a daemon's refusal is answered with. */
+const fromRemote = (error: unknown): never => {
+  if (error instanceof AppError) throw error;
+  if (!(error instanceof RemoteError)) throw error;
+  const name = (
+    {
+      offline: "Unavailable",
+      timeout: "Unavailable",
+      disconnected: "Disconnected",
+      aborted: "Cancelled",
+      not_found: "NoFile",
+      not_directory: "NotADirectory",
+      is_directory: "IsADirectory",
+      permission_denied: "PermissionDenied",
+      invalid: "FileRefused",
+      too_large: "TooLarge",
+      io: "FileFailed",
+      bad_request: "Invalid",
+      read_only: "ReadOnly",
+    } as const
+  )[error.code];
+  throw new AppError(name ?? "Unavailable", error.message);
+};
+
+/** The end of `text`, at most `LIMITS.outputBytes` of it, and how many bytes were left out. */
+const tail = (text: string) => {
+  const bytes = Buffer.from(text, "utf8");
+  if (bytes.length <= LIMITS.outputBytes) return { output: text, omitted: 0 };
+  return {
+    output: bytes.subarray(bytes.length - LIMITS.outputBytes).toString("utf8"),
+    omitted: bytes.length - LIMITS.outputBytes,
+  };
+};
+
+const envOf = (given: ReadonlyArray<{ name: string; value: string }> | undefined) => {
+  if (given === undefined) return undefined;
+  if (given.length > LIMITS.envEntries) {
+    throw new AppError("Invalid", `At most ${LIMITS.envEntries} variables may be given.`);
+  }
+  let size = 0;
+  for (const { name, value } of given) size += name.length + value.length;
+  if (size > LIMITS.envBytes) throw new AppError("Invalid", "The variables given are too large.");
+  return Object.fromEntries(given.map(({ name, value }) => [name, value]));
+};
+
+/** A scope as it is on the machine: no two apps' keys meet in a folder name. */
+export const scopeOnMachine = (app: string, key: string) => {
+  if (!/^[A-Za-z0-9._~-]{1,100}$/.test(key)) throw new AppError("Invalid", "That is not a scope.");
+  return sha256(`${app}\0${key}`).slice(0, 32);
+};
+
+export class Operations extends Context.Service<Operations, Handlers<MachinesApi>>()(
+  "machines/Operations",
+) {
+  static readonly layer = Layer.effect(
+    Operations,
+    Effect.gen(function* () {
+      const settings = yield* Settings;
+      const store = yield* Store;
+      const links = yield* Links;
+
+      const hello = (row: MachineRow) =>
+        row.hello === null
+          ? {}
+          : (JSON.parse(row.hello) as { readOnly?: boolean; jobs?: boolean; terminals?: boolean });
+      const readOnly = (row: MachineRow) => row.read_only === 1 || hello(row).readOnly === true;
+      const view = (row: MachineRow) => {
+        const said = hello(row);
+        return {
+          id: row.id,
+          name: row.name,
+          ...(row.owner === null ? {} : { owner: row.owner }),
+          ...(row.app === null ? {} : { app: row.app }),
+          server: row.server === 1,
+          shared: row.shared === 1,
+          readOnly: readOnly(row),
+          home: row.home,
+          online: links.online(row.id),
+          capabilities: { jobs: said.jobs === true, terminals: said.terminals === true },
+          createdAt: row.created_at,
+        };
+      };
+
+      const sees = (row: MachineRow, who: Who) =>
+        who.id === undefined
+          ? row.app === who.app
+          : row.owner === who.id || row.shared === 1 || row.app === who.app;
+      const seen = (id: string, who: Who) => {
+        const row = store.machine(id);
+        if (row === undefined || !sees(row, who)) {
+          throw new AppError("NotFound", "There is no such computer that you may use.");
+        }
+        return row;
+      };
+      /** The machine an app's backend works on for a member, ready, or why not. */
+      const usable = (id: string, who: Who, change: boolean, asItself = false) => {
+        if (who.via === "browser") {
+          throw new AppError(
+            "Denied",
+            "Commands, files and jobs are for an app's backend: a page asks its own app.",
+          );
+        }
+        const row = seen(id, who);
+        if (who.id === undefined && !asItself) {
+          throw new AppError("Denied", "An app works on a computer for a member it names.");
+        }
+        if (change && readOnly(row)) {
+          throw new AppError("ReadOnly", `${row.name} is read-only.`);
+        }
+        return { row, core: links.core(row.id) };
+      };
+      /** May change or delete it: the member it is theirs, or its app. */
+      const mayChange = (row: MachineRow, who: Who) =>
+        (who.id !== undefined && row.owner === who.id) || (row.app !== null && row.app === who.app);
+      const freeName = (wanted: string, except = "") => {
+        const taken = (name: string) =>
+          store.get(
+            "select id from machine where name = ? collate nocase and id != ?",
+            name,
+            except,
+          ) !== undefined;
+        let name = wanted;
+        for (let n = 2; taken(name); n++) name = `${wanted}-${n}`;
+        return name;
+      };
+
+      const runs = new Map<string, Run>();
+      const runKey = (who: Who, machine: string, run: string) => `${who.app}\0${machine}\0${run}`;
+      const answerRun = async (key: string, run: Run, waitMs: number) => {
+        if (run.settled === undefined) {
+          await Promise.race([run.done.catch(() => undefined), sleep(waitMs)]);
+        }
+        if (run.settled === undefined) return { done: false, output: "", omitted: 0 };
+        // Kept a while for an answer that was lost on its way, then forgotten.
+        setTimeout(() => runs.get(key) === run && runs.delete(key), KEEP_MS).unref();
+        if ("error" in run.settled) throw run.settled.error;
+        const { ran } = run.settled;
+        return {
+          done: true,
+          exitCode: ran.exitCode,
+          timedOut: ran.timedOut,
+          output: ran.output,
+          omitted: ran.omitted,
+        };
+      };
+
+      const stops = new Map<string, number>();
+      const jobKey = (machine: string, scope: string, id: string) => `${machine}\0${scope}\0${id}`;
+
+      type Followed = {
+        state: "running" | "exited" | "lost";
+        exitCode?: number;
+        timedOut?: boolean;
+        ranMs?: number;
+        output: string;
+        next: number;
+        kept: boolean;
+      };
+      /** Follow a job: once for the whole wait, or with `early`, in steps until it prints. */
+      const follow = async (
+        core: ReturnType<typeof links.core>,
+        ask: Record<string, unknown> & { scope: string; job: string },
+        from: number,
+        waitMs: number,
+        early: boolean,
+        first?: (waitMs: number) => Promise<Followed>,
+      ): Promise<Followed> => {
+        const until = Date.now() + waitMs;
+        const step = (from: number) => {
+          const left = Math.max(0, until - Date.now());
+          const wait = early ? Math.min(EARLY_STEP_MS, left) : left;
+          return first !== undefined && from === -1
+            ? first(wait)
+            : (core.job({ ...ask, op: "follow", from, waitMs: wait }) as Promise<Followed>);
+        };
+        let got = await step(first === undefined ? from : -1).catch(fromRemote);
+        let output = got.output;
+        while (early && got.state === "running" && output === "" && Date.now() < until) {
+          got = await step(got.next).catch(fromRemote);
+          output += got.output;
+        }
+        const shown = tail(output);
+        return {
+          state: got.state,
+          ...(got.exitCode === undefined ? {} : { exitCode: got.exitCode }),
+          ...(got.timedOut === undefined ? {} : { timedOut: got.timedOut }),
+          ...(got.ranMs === undefined ? {} : { ranMs: Math.round(got.ranMs) }),
+          output:
+            shown.omitted > 0
+              ? `[${shown.omitted} bytes of output are not shown here]\n${shown.output}`
+              : shown.output,
+          next: got.next,
+          kept: got.kept,
+        };
+      };
+
+      /** Snapshots being read and files being staged, by handle. */
+      const handles = new Map<
+        string,
+        {
+          who: string;
+          machine: string;
+          path: string;
+          bytes: Buffer;
+          parts?: Set<number>;
+          timer: NodeJS.Timeout;
+        }
+      >();
+      const keepHandle = (handle: string) => {
+        const held = handles.get(handle)!;
+        clearTimeout(held.timer);
+        held.timer = setTimeout(() => handles.delete(handle), KEEP_MS);
+        held.timer.unref();
+        return held;
+      };
+      const handleOf = (handle: string, who: Who, machine: string) => {
+        const held = handles.get(handle);
+        if (held === undefined || held.who !== who.app || held.machine !== machine) {
+          throw new AppError("NotFound", "That file handle is not open (they are kept 60 s).");
+        }
+        return keepHandle(handle);
+      };
+      const bytesOf = (data: string) => {
+        const bytes = Buffer.from(data, "base64");
+        if (bytes.length > LIMITS.fileBytes)
+          throw new AppError("TooLarge", "At most 1 MiB at once.");
+        return bytes;
+      };
+
+      return Operations.of({
+        list: (_input, who) => ({
+          machines: store
+            .all<MachineRow>("select * from machine order by created_at")
+            .filter((row) => sees(row, who))
+            .map(view),
+        }),
+        get: ({ machine }, who) => view(seen(machine, who)),
+
+        enroll: ({ name, requestId }, who) => {
+          const caller = who.id === undefined ? `app:${who.app}` : `member:${who.id}`;
+          const id = store.transaction(() => {
+            const asked = store.get<{ machine: string }>(
+              "select machine from request where caller = ? and request_id = ?",
+              caller,
+              requestId,
+            );
+            if (asked !== undefined && store.machine(asked.machine) !== undefined)
+              return asked.machine;
+            const id = newId("mch");
+            store.run(
+              "insert into machine (id, name, owner, app, created_at) values (?, ?, ?, ?, ?)",
+              id,
+              freeName(name ?? "computer"),
+              who.id ?? null,
+              who.id === undefined ? who.app : null,
+              Date.now(),
+            );
+            store.run(
+              "insert or replace into request (caller, request_id, machine) values (?, ?, ?)",
+              caller,
+              requestId,
+              id,
+            );
+            return id;
+          });
+          const token = links.enrollToken(id);
+          return { machine: view(store.machine(id)!), token, server: settings.openUrl };
+        },
+        update: ({ machine, name, shared, readOnly: only }, who) => {
+          const row = seen(machine, who);
+          if (!mayChange(row, who)) {
+            throw new AppError("Denied", `Only whoever ${row.name} belongs to may change it.`);
+          }
+          store.run(
+            "update machine set name = ?, shared = ?, read_only = ? where id = ?",
+            name === undefined ? row.name : freeName(name, row.id),
+            shared === undefined ? row.shared : shared ? 1 : 0,
+            only === undefined ? row.read_only : only ? 1 : 0,
+            row.id,
+          );
+          return view(store.machine(row.id)!);
+        },
+        delete: ({ machine }, who) => {
+          const row = seen(machine, who);
+          const ownerOfShared =
+            row.shared === 1 && who.id !== undefined && "role" in who && who.role === "owner";
+          if (!mayChange(row, who) && !ownerOfShared) {
+            throw new AppError("Denied", `Only whoever ${row.name} belongs to may remove it.`);
+          }
+          forget(store, links, row.id);
+          return {};
+        },
+
+        "exec.start": async (input, who) => {
+          const { core } = usable(input.machine, who, true);
+          const key = runKey(who, input.machine, input.run);
+          let run = runs.get(key);
+          if (run === undefined) {
+            const env = envOf(input.env);
+            const made: Run = {
+              done: core
+                .exec(input.command, {
+                  ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
+                  ...(env === undefined ? {} : { env }),
+                  ...(input.timeoutMs === undefined ? {} : { timeoutMs: input.timeoutMs }),
+                  requestId: sha256(key).slice(0, 32),
+                })
+                .then(
+                  (result) => {
+                    const ran = {
+                      exitCode: result.exitCode,
+                      timedOut: result.exitCode === 124,
+                      ...tail(result.stdout + result.stderr),
+                    };
+                    made.settled = { ran };
+                    return ran;
+                  },
+                  (error: unknown) => {
+                    try {
+                      fromRemote(error);
+                    } catch (failed) {
+                      made.settled = {
+                        error:
+                          failed instanceof AppError
+                            ? failed
+                            : new AppError("Unavailable", String(failed)),
+                      };
+                    }
+                    throw made.settled!;
+                  },
+                ),
+            };
+            made.done.catch(() => undefined);
+            run = made;
+            runs.set(key, run);
+          }
+          return answerRun(key, run, input.waitMs);
+        },
+        "exec.follow": ({ machine, run, waitMs }, who) => {
+          usable(machine, who, false);
+          const key = runKey(who, machine, run);
+          const found = runs.get(key);
+          if (found === undefined) {
+            throw new AppError(
+              "Lost",
+              "There is no record of that command: Machines may have started again since.",
+            );
+          }
+          return answerRun(key, found, waitMs);
+        },
+        "exec.cancel": ({ machine, run }, who) => {
+          const { core } = usable(machine, who, false);
+          // Also when its start has not arrived yet: it is then never run.
+          core.cancel(sha256(runKey(who, machine, run)).slice(0, 32));
+          return {};
+        },
+
+        "jobs.start": async (input, who) => {
+          const { row, core } = usable(input.machine, who, true);
+          const scope = scopeOnMachine(who.app, input.scope);
+          const key = jobKey(row.id, scope, input.id);
+          if ((stops.get(key) ?? 0) > Date.now()) {
+            throw new AppError("Cancelled", "The command was stopped before it started.");
+          }
+          const env = envOf(input.env);
+          const ask = {
+            scope,
+            job: input.id,
+            ...(input.removeUnder === undefined ? {} : { removeUnder: input.removeUnder }),
+          };
+          // Started once: asked again (a retry, a restart), it is followed from the start.
+          const fresh =
+            store.run(
+              "insert or ignore into job (machine, scope, id, at) values (?, ?, ?, ?)",
+              row.id,
+              scope,
+              input.id,
+              Date.now(),
+            ) === 1;
+          const first = fresh
+            ? (waitMs: number) =>
+                core.job({
+                  ...ask,
+                  op: "start",
+                  command: input.command,
+                  ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
+                  ...(env === undefined ? {} : { env }),
+                  lifeMs: input.lifeMs,
+                  waitMs,
+                }) as Promise<Followed>
+            : undefined;
+          return follow(core, ask, 0, input.waitMs, input.early === true, first);
+        },
+        "jobs.follow": (input, who) => {
+          const { core } = usable(input.machine, who, false);
+          return follow(
+            core,
+            {
+              scope: scopeOnMachine(who.app, input.scope),
+              job: input.id,
+              ...(input.removeUnder === undefined ? {} : { removeUnder: input.removeUnder }),
+            },
+            input.from,
+            input.waitMs,
+            input.early === true,
+          );
+        },
+        "jobs.stop": async ({ machine, scope, id }, who) => {
+          const { row, core } = usable(machine, who, false, true);
+          const onMachine = scopeOnMachine(who.app, scope);
+          const key = jobKey(row.id, onMachine, id);
+          // A start that arrives after this is not run.
+          stops.set(key, Date.now() + STOP_MARK_MS);
+          setTimeout(() => stops.delete(key), STOP_MARK_MS).unref();
+          await core.job({ op: "stop", scope: onMachine, job: id }).catch(fromRemote);
+          return {};
+        },
+        "jobs.check": async ({ machine, scope, ids }, who) => {
+          const { core } = usable(machine, who, false);
+          if (ids.length > LIMITS.idsAtOnce)
+            throw new AppError("Invalid", `At most ${LIMITS.idsAtOnce} at once.`);
+          if (ids.length === 0) return { jobs: [] };
+          const found = (await core
+            .job({ op: "check", scope: scopeOnMachine(who.app, scope), jobs: [...ids] })
+            .catch(fromRemote)) as Record<
+            string,
+            Omit<Followed, "output" | "next" | "kept"> & { size: number }
+          >;
+          return {
+            jobs: ids.flatMap((id) => {
+              const one = found[id];
+              if (one === undefined) return [];
+              return [
+                {
+                  id,
+                  state: one.state,
+                  ...(one.exitCode === undefined ? {} : { exitCode: one.exitCode }),
+                  ...(one.timedOut === undefined ? {} : { timedOut: one.timedOut }),
+                  ...(one.ranMs === undefined ? {} : { ranMs: Math.round(one.ranMs) }),
+                  size: one.size,
+                },
+              ];
+            }),
+          };
+        },
+        "jobs.remove": async ({ machine, scope, ids }, who) => {
+          const { row, core } = usable(machine, who, false, true);
+          if (ids.length > LIMITS.idsAtOnce)
+            throw new AppError("Invalid", `At most ${LIMITS.idsAtOnce} at once.`);
+          if (ids.length === 0) return {};
+          const onMachine = scopeOnMachine(who.app, scope);
+          await core.job({ op: "remove", scope: onMachine, jobs: [...ids] }).catch(fromRemote);
+          for (const id of ids) {
+            store.run(
+              "delete from job where machine = ? and scope = ? and id = ?",
+              row.id,
+              onMachine,
+              id,
+            );
+          }
+          store.run("delete from job where at < ?", Date.now() - JOB_RECORD_MS);
+          return {};
+        },
+
+        "files.stat": async ({ machine, path }, who) => {
+          const { core } = usable(machine, who, false);
+          const stat = (await core.fs({ op: "stat", path }).catch(fromRemote)) as {
+            kind: "file" | "directory" | "symlink";
+            size: number;
+            mtimeMs: number;
+          } | null;
+          return {
+            stat:
+              stat === null ? null : { kind: stat.kind, size: stat.size, mtimeMs: stat.mtimeMs },
+          };
+        },
+        "files.realpath": async ({ machine, path }, who) => {
+          const { core } = usable(machine, who, false);
+          return { path: (await core.fs({ op: "realpath", path }).catch(fromRemote)) as string };
+        },
+        "files.list": async ({ machine, path, after }, who) => {
+          const { core } = usable(machine, who, false);
+          const all = (
+            (await core.fs({ op: "list", path }).catch(fromRemote)) as Array<{
+              name: string;
+              kind: "file" | "directory" | "symlink";
+              size: number;
+              mtimeMs: number;
+            }>
+          )
+            .map(({ name, kind, size, mtimeMs }) => ({ name, kind, size, mtimeMs }))
+            .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+          const rest = after === undefined ? all : all.filter((entry) => entry.name > after);
+          const entries = rest.slice(0, LIMITS.listPage);
+          return rest.length > entries.length
+            ? { entries, next: entries.at(-1)!.name }
+            : { entries };
+        },
+        "files.mkdir": async ({ machine, path, recursive }, who) => {
+          const { core } = usable(machine, who, true);
+          await core.fs({ op: "mkdir", path, recursive }).catch(fromRemote);
+          return {};
+        },
+        "files.remove": async ({ machine, path, recursive, force }, who) => {
+          const { core } = usable(machine, who, true);
+          await core.fs({ op: "remove", path, recursive, force }).catch(fromRemote);
+          return {};
+        },
+        "files.rename": async ({ machine, path, to }, who) => {
+          const { core } = usable(machine, who, true);
+          await core.fs({ op: "rename", path, to }).catch(fromRemote);
+          return {};
+        },
+        "files.read": async ({ machine, path }, who) => {
+          const { core } = usable(machine, who, false);
+          const bytes = await core.readFile(path, LIMITS.fileBytes).catch(fromRemote);
+          return { data: Buffer.from(bytes).toString("base64"), size: bytes.length };
+        },
+        "files.open": async ({ machine, path }, who) => {
+          const { core } = usable(machine, who, false);
+          const bytes = Buffer.from(
+            await core.readFile(path, LIMITS.snapshotBytes).catch(fromRemote),
+          );
+          const handle = newId("fh");
+          handles.set(handle, {
+            who: who.app,
+            machine,
+            path,
+            bytes,
+            timer: setTimeout(() => {}, 0),
+          });
+          keepHandle(handle);
+          return { handle, size: bytes.length };
+        },
+        "files.chunk": ({ machine, handle, offset, length }, who) => {
+          usable(machine, who, false);
+          const held = handleOf(handle, who, machine);
+          return { data: held.bytes.subarray(offset, offset + length).toString("base64") };
+        },
+        "files.write": async ({ machine, path, data }, who) => {
+          const { core } = usable(machine, who, true);
+          await core.writeFile(path, bytesOf(data)).catch(fromRemote);
+          return {};
+        },
+        "files.stage": ({ machine, path, size }, who) => {
+          usable(machine, who, true);
+          const handle = newId("fh");
+          handles.set(handle, {
+            who: who.app,
+            machine,
+            path,
+            bytes: Buffer.alloc(size),
+            parts: new Set(),
+            timer: setTimeout(() => {}, 0),
+          });
+          keepHandle(handle);
+          return { handle };
+        },
+        "files.part": ({ machine, handle, seq, data }, who) => {
+          usable(machine, who, true);
+          const held = handleOf(handle, who, machine);
+          if (held.parts === undefined)
+            throw new AppError("Invalid", "That handle is not being written.");
+          const bytes = bytesOf(data);
+          const at = seq * LIMITS.fileBytes;
+          if (at + bytes.length > held.bytes.length)
+            throw new AppError("Invalid", "That part is past the end.");
+          bytes.copy(held.bytes, at);
+          held.parts.add(seq);
+          return {};
+        },
+        "files.commit": async ({ machine, handle }, who) => {
+          const { core } = usable(machine, who, true);
+          const held = handleOf(handle, who, machine);
+          const parts = Math.ceil(held.bytes.length / LIMITS.fileBytes);
+          if (held.parts === undefined || held.parts.size < parts) {
+            throw new AppError("Invalid", "Not every part has arrived.");
+          }
+          await core.writeFile(held.path, held.bytes).catch(fromRemote);
+          clearTimeout(held.timer);
+          handles.delete(handle);
+          return {};
+        },
+      });
+    }),
+  );
+}

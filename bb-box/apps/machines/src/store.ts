@@ -1,0 +1,135 @@
+/**
+ * `machines.sqlite` in the app's data folder: every computer, the requests that made them, and a
+ * few named values (the removals cursor, which machine is the server's). node:sqlite is
+ * synchronous, so each statement runs to its end with nothing in between.
+ *
+ * Tokens are kept only as hashes: whoever reads the file cannot connect as a computer.
+ */
+import { Context, Effect, Layer } from "effect";
+import { createHash, randomBytes } from "node:crypto";
+import { chmodSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { Settings } from "./settings.ts";
+
+const schema = `
+  create table if not exists machine (
+    id text primary key,
+    name text not null,
+    -- The member it belongs to, or the app (an app's own); one of the two.
+    owner text,
+    app text,
+    -- The computer bb box runs on, enrolled by Machines itself.
+    server integer not null default 0,
+    shared integer not null default 0,
+    read_only integer not null default 0,
+    enroll_hash text,
+    enroll_expires integer,
+    token_hash text,
+    home text,
+    -- What its daemon said of itself when it last connected (JSON).
+    hello text,
+    created_at integer not null
+  );
+  create unique index if not exists machine_name on machine (name collate nocase);
+  create unique index if not exists machine_token on machine (token_hash);
+  create unique index if not exists machine_enroll on machine (enroll_hash);
+  create table if not exists request (
+    caller text not null,
+    request_id text not null,
+    machine text not null,
+    primary key (caller, request_id)
+  );
+  create table if not exists meta (name text primary key, value text not null);
+  -- Every job start sent, so that the same (machine, scope, job) is never started twice.
+  create table if not exists job (
+    machine text not null,
+    scope text not null,
+    id text not null,
+    at integer not null,
+    primary key (machine, scope, id)
+  );
+`;
+
+export interface MachineRow {
+  readonly id: string;
+  readonly name: string;
+  readonly owner: string | null;
+  readonly app: string | null;
+  readonly server: number;
+  readonly shared: number;
+  readonly read_only: number;
+  readonly enroll_hash: string | null;
+  readonly enroll_expires: number | null;
+  readonly token_hash: string | null;
+  readonly home: string | null;
+  readonly hello: string | null;
+  readonly created_at: number;
+}
+
+export interface StoreShape {
+  readonly all: <Row>(sql: string, ...params: ReadonlyArray<SQLInputValue>) => Array<Row>;
+  readonly get: <Row>(sql: string, ...params: ReadonlyArray<SQLInputValue>) => Row | undefined;
+  readonly run: (sql: string, ...params: ReadonlyArray<SQLInputValue>) => number;
+  readonly machine: (id: string) => MachineRow | undefined;
+  readonly meta: (name: string) => string | undefined;
+  readonly setMeta: (name: string, value: string) => void;
+  /** Runs `work` in one transaction. */
+  readonly transaction: <T>(work: () => T) => T;
+}
+
+export const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
+export const randomToken = () => randomBytes(32).toString("base64url");
+export const newId = (prefix: string) => `${prefix}_${randomBytes(9).toString("base64url")}`;
+
+export class Store extends Context.Service<Store, StoreShape>()("machines/Store") {
+  static readonly layer = Layer.effect(
+    Store,
+    Effect.gen(function* () {
+      const settings = yield* Settings;
+      const db = yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          mkdirSync(settings.dataDir, { recursive: true });
+          const file = join(settings.dataDir, "machines.sqlite");
+          const db = new DatabaseSync(file, { timeout: 5000 });
+          db.exec("pragma journal_mode = wal;");
+          db.exec(schema);
+          chmodSync(file, 0o600);
+          return db;
+        }),
+        (db) => Effect.sync(() => db.close()),
+      );
+      const all = <Row>(sql: string, ...params: ReadonlyArray<SQLInputValue>) =>
+        db.prepare(sql).all(...params) as Array<Row>;
+      const get = <Row>(sql: string, ...params: ReadonlyArray<SQLInputValue>) =>
+        db.prepare(sql).get(...params) as Row | undefined;
+      const run = (sql: string, ...params: ReadonlyArray<SQLInputValue>) =>
+        Number(db.prepare(sql).run(...params).changes);
+      return Store.of({
+        all,
+        get,
+        run,
+        machine: (id) => get<MachineRow>("select * from machine where id = ?", id),
+        meta: (name) =>
+          get<{ value: string }>("select value from meta where name = ?", name)?.value,
+        setMeta: (name, value) =>
+          void run(
+            "insert into meta (name, value) values (?, ?) on conflict (name) do update set value = excluded.value",
+            name,
+            value,
+          ),
+        transaction: (work) => {
+          db.exec("begin immediate");
+          try {
+            const result = work();
+            db.exec("commit");
+            return result;
+          } catch (error) {
+            db.exec("rollback");
+            throw error;
+          }
+        },
+      });
+    }),
+  );
+}

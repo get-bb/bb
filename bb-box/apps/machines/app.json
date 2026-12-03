@@ -1,0 +1,10 @@
+{
+  "id": "machines",
+  "name": "Machines",
+  "backend": {
+    "start": "node --experimental-transform-types --disable-warning=ExperimentalWarning src/main.ts",
+    "open": ["/api", "/daemon.js"]
+  },
+  "api": "api.json",
+  "uses": ["app.bb.machines"]
+}

@@ -7,7 +7,8 @@
     ".": "./src/index.ts",
     "./node": "./src/node-io.ts",
     "./daemon": "./src/daemon-core.ts",
-    "./liveness": "./src/liveness.ts"
+    "./liveness": "./src/liveness.ts",
+    "./link": "./src/link-core.ts"
   },
   "scripts": {
     "test": "vitest run",

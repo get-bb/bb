@@ -1,0 +1,363 @@
+/**
+ * The Machines API (`app.bb.machines`): computers that run the daemon, reached over its link, and
+ * what an app's backend does on them for a member (README.md). Plain app-kit, no Effect: other
+ * apps import this declaration to call it.
+ *
+ * One permission, `use`, held by every member and by an app calling as itself; each handler
+ * decides from the caller what it may touch. Commands, files and jobs refuse a page's call
+ * (`via: browser`): a page reaches them through its own app.
+ */
+import { defineApi, mutation, query, s } from "@bb-box/app-kit";
+
+/** A computer, as anyone who may see it is told. */
+const machine = s.object({
+  id: s.string(),
+  name: s.string(),
+  /** The member it belongs to; absent for an app's own. */
+  owner: s.optional(s.string()),
+  /** The app it belongs to, for one an app enrolled as itself. */
+  app: s.optional(s.string()),
+  /** The computer bb box runs on, enrolled by Machines as it starts. */
+  server: s.boolean(),
+  shared: s.boolean(),
+  readOnly: s.boolean(),
+  /** Its home folder, as its daemon said; null until it has connected once. */
+  home: s.oneOf(s.string(), s.null()),
+  online: s.boolean(),
+  /** What its daemon said it can do when it last connected. */
+  capabilities: s.object({ jobs: s.boolean(), terminals: s.boolean() }),
+  createdAt: s.integer(),
+});
+
+const ref = { machine: s.string({ minLength: 1, maxLength: 100 }) };
+const env = s.optional(
+  s.array(s.object({ name: s.string({ minLength: 1, maxLength: 200 }), value: s.string() })),
+);
+/** A scope: (app, key), the app from the token. */
+const scope = s.string({ minLength: 1, maxLength: 100 });
+const jobId = s.string({ minLength: 1, maxLength: 64 });
+const wait = s.integer({ minimum: 0, maximum: 25_000 });
+const path = s.string({ minLength: 1, maxLength: 4096 });
+
+/** How a job stands, and what it printed from `from`. */
+const followed = s.object({
+  state: s.enum(["running", "exited", "lost"]),
+  exitCode: s.optional(s.integer()),
+  timedOut: s.optional(s.boolean()),
+  ranMs: s.optional(s.integer()),
+  output: s.string(),
+  /** Where the next follow starts, in bytes of the job's log. */
+  next: s.integer(),
+  kept: s.boolean(),
+});
+const ran = s.object({
+  done: s.boolean(),
+  exitCode: s.optional(s.integer()),
+  timedOut: s.optional(s.boolean()),
+  /** The end of what it printed, at most 1 MiB. */
+  output: s.string(),
+  /** How many bytes before `output` were left out. */
+  omitted: s.integer(),
+});
+const stat = s.object({
+  kind: s.enum(["file", "directory", "symlink"]),
+  size: s.number(),
+  mtimeMs: s.number(),
+});
+const none = s.object({});
+
+const MACHINE_ERRORS = ["NotFound", "Denied", "Unavailable", "Invalid"] as const;
+const FILE_ERRORS = [
+  ...MACHINE_ERRORS,
+  "ReadOnly",
+  "TooLarge",
+  "NoFile",
+  "NotADirectory",
+  "IsADirectory",
+  "PermissionDenied",
+  "FileRefused",
+  "FileFailed",
+] as const;
+const JOB_ERRORS = [...MACHINE_ERRORS, "ReadOnly", "Disconnected", "Cancelled"] as const;
+
+/** Inputs carry at most 1 MiB of a file in base64, and a little more. */
+const FILE_INPUT_BYTES = 2 * 1024 * 1024;
+
+export const machinesApi = defineApi({
+  name: "app.bb.machines",
+  permissions: {
+    use: { title: "Use computers", grantedTo: "member", apps: true },
+  },
+  operations: {
+    list: query({
+      permission: "use",
+      input: none,
+      output: s.object({ machines: s.array(machine) }),
+    }),
+    get: query({
+      permission: "use",
+      input: s.object(ref),
+      output: machine,
+      errors: ["NotFound"],
+    }),
+    /**
+     * A one-time token for a computer to enroll with: the daemon run there with it becomes this
+     * machine, owned by the member who asked (or, asked by an app as itself, by that app). The
+     * same `requestId` gives the same machine, with a new token.
+     */
+    enroll: mutation({
+      permission: "use",
+      input: s.object({
+        name: s.optional(s.string({ minLength: 1, maxLength: 80 })),
+        requestId: s.string({ minLength: 1, maxLength: 100 }),
+      }),
+      output: s.object({
+        machine,
+        token: s.string(),
+        /** The address the daemon is given: `node daemon.cjs <server> --enroll <token>`. */
+        server: s.string(),
+      }),
+      errors: ["Invalid"],
+    }),
+    /**
+     * Rename, share or make read-only: the member it belongs to (or its app). Sharing lets every
+     * member's apps run commands there as the user its daemon runs as: on the server's own
+     * computer, the user who started bb box.
+     */
+    update: mutation({
+      permission: "use",
+      input: s.object({
+        ...ref,
+        name: s.optional(s.string({ minLength: 1, maxLength: 80 })),
+        shared: s.optional(s.boolean()),
+        readOnly: s.optional(s.boolean()),
+      }),
+      output: machine,
+      errors: ["NotFound", "Denied", "Invalid"],
+    }),
+    /** Forget it and close its daemon's link for good: its member, the owner if shared, its app. */
+    delete: mutation({
+      permission: "use",
+      input: s.object(ref),
+      output: none,
+      errors: ["NotFound", "Denied"],
+    }),
+
+    /** A command as one call, by the caller's own `run` id; kept in memory only. */
+    "exec.start": mutation({
+      permission: "use",
+      input: s.object({
+        ...ref,
+        run: s.string({ minLength: 1, maxLength: 100 }),
+        command: s.string({ minLength: 1 }),
+        cwd: s.optional(path),
+        env,
+        timeoutMs: s.optional(s.integer({ minimum: 1, maximum: 600_000 })),
+        waitMs: wait,
+      }),
+      output: ran,
+      errors: [...MACHINE_ERRORS, "ReadOnly", "Cancelled", "Lost"],
+      maxInputBytes: FILE_INPUT_BYTES,
+    }),
+    "exec.follow": mutation({
+      permission: "use",
+      input: s.object({ ...ref, run: s.string({ minLength: 1, maxLength: 100 }), waitMs: wait }),
+      output: ran,
+      errors: [...MACHINE_ERRORS, "Cancelled", "Lost"],
+    }),
+    "exec.cancel": mutation({
+      permission: "use",
+      input: s.object({ ...ref, run: s.string({ minLength: 1, maxLength: 100 }) }),
+      output: none,
+      errors: MACHINE_ERRORS,
+    }),
+
+    /**
+     * A command that outlives the call, kept by the daemon in a folder of the scope's. The same
+     * (scope, id) never runs twice: it is followed. A `jobs.stop` that arrives first makes the
+     * start `Cancelled`. `early`: answer as soon as there is output, within the wait.
+     */
+    "jobs.start": mutation({
+      permission: "use",
+      input: s.object({
+        ...ref,
+        scope,
+        id: jobId,
+        command: s.string({ minLength: 1 }),
+        cwd: s.optional(path),
+        env,
+        lifeMs: s.integer({ minimum: 1000, maximum: 7 * 24 * 60 * 60_000 }),
+        waitMs: wait,
+        early: s.optional(s.boolean()),
+        removeUnder: s.optional(s.object({ bytes: s.integer(), lines: s.integer() })),
+      }),
+      output: followed,
+      errors: JOB_ERRORS,
+      maxInputBytes: FILE_INPUT_BYTES,
+    }),
+    "jobs.follow": mutation({
+      permission: "use",
+      input: s.object({
+        ...ref,
+        scope,
+        id: jobId,
+        from: s.integer({ minimum: 0 }),
+        waitMs: wait,
+        early: s.optional(s.boolean()),
+        removeUnder: s.optional(s.object({ bytes: s.integer(), lines: s.integer() })),
+      }),
+      output: followed,
+      errors: JOB_ERRORS,
+    }),
+    "jobs.stop": mutation({
+      permission: "use",
+      input: s.object({ ...ref, scope, id: jobId }),
+      output: none,
+      errors: JOB_ERRORS,
+    }),
+    "jobs.check": query({
+      permission: "use",
+      input: s.object({ ...ref, scope, ids: s.array(jobId) }),
+      output: s.object({
+        jobs: s.array(
+          s.object({
+            id: s.string(),
+            state: s.enum(["running", "exited", "lost"]),
+            exitCode: s.optional(s.integer()),
+            timedOut: s.optional(s.boolean()),
+            ranMs: s.optional(s.integer()),
+            size: s.integer(),
+          }),
+        ),
+      }),
+      errors: JOB_ERRORS,
+    }),
+    "jobs.remove": mutation({
+      permission: "use",
+      input: s.object({ ...ref, scope, ids: s.array(jobId) }),
+      output: none,
+      errors: JOB_ERRORS,
+    }),
+
+    "files.stat": query({
+      permission: "use",
+      input: s.object({ ...ref, path }),
+      output: s.object({ stat: s.oneOf(stat, s.null()) }),
+      errors: FILE_ERRORS,
+    }),
+    "files.realpath": query({
+      permission: "use",
+      input: s.object({ ...ref, path }),
+      output: s.object({ path: s.string() }),
+      errors: FILE_ERRORS,
+    }),
+    /** A folder's entries in name order, at most 2000 a page, from after `after`. */
+    "files.list": query({
+      permission: "use",
+      input: s.object({ ...ref, path, after: s.optional(s.string()) }),
+      output: s.object({
+        entries: s.array(
+          s.object({
+            name: s.string(),
+            kind: s.enum(["file", "directory", "symlink"]),
+            size: s.number(),
+            mtimeMs: s.number(),
+          }),
+        ),
+        next: s.optional(s.string()),
+      }),
+      errors: FILE_ERRORS,
+    }),
+    "files.mkdir": mutation({
+      permission: "use",
+      input: s.object({ ...ref, path, recursive: s.boolean() }),
+      output: none,
+      errors: FILE_ERRORS,
+    }),
+    "files.remove": mutation({
+      permission: "use",
+      input: s.object({ ...ref, path, recursive: s.boolean(), force: s.boolean() }),
+      output: none,
+      errors: FILE_ERRORS,
+    }),
+    "files.rename": mutation({
+      permission: "use",
+      input: s.object({ ...ref, path, to: path }),
+      output: none,
+      errors: FILE_ERRORS,
+    }),
+    /** A file of at most 1 MiB, in base64; a larger one is `TooLarge`: open it instead. */
+    "files.read": query({
+      permission: "use",
+      input: s.object({ ...ref, path }),
+      output: s.object({ data: s.string(), size: s.integer() }),
+      errors: FILE_ERRORS,
+    }),
+    /** One snapshot of a file of up to 25 MB, kept 60 s, read in chunks. */
+    "files.open": mutation({
+      permission: "use",
+      input: s.object({ ...ref, path }),
+      output: s.object({ handle: s.string(), size: s.integer() }),
+      errors: FILE_ERRORS,
+    }),
+    "files.chunk": query({
+      permission: "use",
+      input: s.object({
+        ...ref,
+        handle: s.string(),
+        offset: s.integer({ minimum: 0 }),
+        length: s.integer({ minimum: 1, maximum: 1024 * 1024 }),
+      }),
+      output: s.object({ data: s.string() }),
+      errors: FILE_ERRORS,
+    }),
+    /** A whole file of at most 1 MiB, in base64. Its folder must be there. */
+    "files.write": mutation({
+      permission: "use",
+      input: s.object({ ...ref, path, data: s.string() }),
+      output: none,
+      errors: FILE_ERRORS,
+      maxInputBytes: FILE_INPUT_BYTES,
+    }),
+    /** A larger file: staged, sent in parts of 1 MiB (idempotent by `seq`), written as one. */
+    "files.stage": mutation({
+      permission: "use",
+      input: s.object({ ...ref, path, size: s.integer({ minimum: 0, maximum: 25 * 1024 * 1024 }) }),
+      output: s.object({ handle: s.string() }),
+      errors: FILE_ERRORS,
+    }),
+    "files.part": mutation({
+      permission: "use",
+      input: s.object({
+        ...ref,
+        handle: s.string(),
+        seq: s.integer({ minimum: 0 }),
+        data: s.string(),
+      }),
+      output: none,
+      errors: FILE_ERRORS,
+      maxInputBytes: FILE_INPUT_BYTES,
+    }),
+    "files.commit": mutation({
+      permission: "use",
+      input: s.object({ ...ref, handle: s.string() }),
+      output: none,
+      errors: FILE_ERRORS,
+    }),
+  },
+});
+export type MachinesApi = typeof machinesApi;
+
+/** Bounds every handler checks, beside the schemas. */
+export const LIMITS = {
+  /** A file's bytes in one answer or one input. */
+  fileBytes: 1024 * 1024,
+  /** What `files.open` holds, and `files.stage` takes. */
+  snapshotBytes: 25 * 1024 * 1024,
+  /** Command and job output in one answer: its end. */
+  outputBytes: 1024 * 1024,
+  envEntries: 100,
+  envBytes: 64 * 1024,
+  listPage: 2000,
+  idsAtOnce: 100,
+} as const;

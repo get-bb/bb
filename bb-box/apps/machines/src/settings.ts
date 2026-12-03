@@ -1,0 +1,42 @@
+/**
+ * What Machines is told when the platform starts it (docs/protocol/2-calls.md, hop 2). It has no
+ * settings of its own yet.
+ */
+import { Context, Layer } from "effect";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export interface SettingsShape {
+  readonly dataDir: string;
+  /** This app's id (`machines`). */
+  readonly app: string;
+  /** Where a daemon reaches Machines' open routes from anywhere: `BB_OPEN_URL`. */
+  readonly openUrl: string;
+  /** The same routes on this computer's loopback address, for the server's own daemon. */
+  readonly localOpenUrl: string;
+  /** The daemon's bundle, as `@do-code/daemon`'s build made it. */
+  readonly daemonBundle: string;
+}
+
+const env = (name: string) => {
+  const value = process.env[name];
+  if (value === undefined || value === "")
+    throw new Error(`${name} is not set; the platform sets it.`);
+  return value;
+};
+
+export const readSettings = (): SettingsShape => ({
+  dataDir: env("BB_DATA_DIR"),
+  app: env("BB_APP"),
+  openUrl: env("BB_OPEN_URL").replace(/\/+$/, ""),
+  localOpenUrl: `${env("BB_PLATFORM_URL").replace(/\/+$/, "")}/open/${env("BB_APP")}`,
+  daemonBundle: join(
+    dirname(fileURLToPath(import.meta.resolve("@do-code/daemon/package.json"))),
+    "dist",
+    "daemon.cjs",
+  ),
+});
+
+export class Settings extends Context.Service<Settings, SettingsShape>()("machines/Settings") {
+  static readonly layer = (settings: SettingsShape) => Layer.succeed(Settings)(settings);
+}

@@ -37,6 +37,7 @@ import { THREAD_ALIVE_MS } from "@do-code/protocol";
 import type { Member } from "@do-code/server";
 import { createNodeDeployment } from "@do-code/server/node";
 import { servedNames } from "./api.ts";
+import { machinesAppPlugin } from "./machines.ts";
 import { ERRORS } from "./catalog.ts";
 
 const env = (name: string) => {
@@ -127,7 +128,7 @@ const revokeFaulted = async () => {
  * so that no test reaches a real provider.
  */
 const testProviders = process.env["DOCODE_TEST_MODEL_PROVIDERS"];
-const plugins =
+const builtin =
   testProviders === undefined || testProviders === ""
     ? nodeBuiltinPlugins
     : await (async () => {
@@ -138,6 +139,8 @@ const plugins =
           plugin.manifest.id === "model-access" ? createModelAccessPlugin({ providers }) : plugin,
         );
       })();
+// A computer in the Machines app, where `DOCODE_SANDBOX=machines` (machines.ts).
+const plugins = [...builtin, machinesAppPlugin];
 
 const deployment = createNodeDeployment({
   dataDir: env("BB_DATA_DIR"),

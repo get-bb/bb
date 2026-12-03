@@ -1,0 +1,194 @@
+/**
+ * Machines through a real platform (the platform's own test helpers): the prober fixture calls
+ * it from a backend, for the member who calls the prober or as itself; daemons the tests start
+ * by enroll token are other computers. Every computer's home is a temporary folder: the
+ * platform is started with `HOME` there, which is the server's computer's home.
+ */
+import { type ChildProcess, spawn } from "node:child_process";
+import { mkdirSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  appsDir,
+  frameCall,
+  type Person,
+  type Running,
+  tempDir,
+  waitUntil,
+  withTwo,
+} from "../../../platform/test/platform.ts";
+
+export const machinesApp = fileURLToPath(new URL("..", import.meta.url));
+export const proberApp = fileURLToPath(new URL("fixtures/prober", import.meta.url));
+export const otherApp = fileURLToPath(new URL("fixtures/other", import.meta.url));
+export const daemonBundle = fileURLToPath(
+  new URL("../../../do-code/apps/daemon/dist/daemon.cjs", import.meta.url),
+);
+
+export type Machine = {
+  id: string;
+  name: string;
+  owner?: string;
+  app?: string;
+  server: boolean;
+  shared: boolean;
+  readOnly: boolean;
+  home: string | null;
+  online: boolean;
+};
+
+/** A platform with Machines, the prober and the other app; Ada the owner, Bea a member. */
+export const start = async (env: Record<string, string> = {}, ...apps: string[]) => {
+  const home = tempDir("home");
+  const two = await withTwo({
+    apps: appsDir(machinesApp, proberApp, otherApp, ...apps),
+    env: { HOME: home, ...env },
+  });
+  return { ...two, home: realpathSync(home) };
+};
+
+/** What an app's backend gets from Machines: `output`, or the `error` it was refused with. */
+export type Answer = { output?: any; error?: { name: string; message: string } };
+
+/** Calls of one person, through one fixture app's backend (`prober` or `other`). */
+export class Via {
+  constructor(
+    readonly platform: Running,
+    readonly person: Person,
+    readonly ws: string,
+    readonly app: "prober" | "other" = "prober",
+  ) {}
+  private token: { value: string; at: number } | undefined;
+  async frameToken() {
+    if (this.token === undefined || Date.now() - this.token.at > 120_000) {
+      this.token = { value: await this.person.frameToken(this.app), at: Date.now() };
+    }
+    return this.token.value;
+  }
+  async prober(op: string, input: unknown) {
+    const ask = async () =>
+      frameCall(
+        this.platform.url,
+        await this.frameToken(),
+        `/api/w/${this.ws}/test.bb.${this.app}/${op}`,
+        input,
+      );
+    let { status, body } = await ask();
+    // A backend that is starting (at first, or again after a test ended one) is waited for.
+    for (let tries = 0; status === 502 && tries < 120; tries++) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      ({ status, body } = await ask());
+    }
+    if (status !== 200) throw new Error(`${op} answered ${status}: ${JSON.stringify(body)}`);
+    return body;
+  }
+  /** One Machines operation from the app's backend, for this person. */
+  async call(op: string, input: unknown, asItself = false): Promise<Answer> {
+    const { answer } = await this.prober("call", { op, input: JSON.stringify(input), asItself });
+    return JSON.parse(answer);
+  }
+  /** One that must succeed. */
+  async ok(op: string, input: unknown, asItself = false): Promise<any> {
+    const answer = await this.call(op, input, asItself);
+    if (answer.error !== undefined) throw new Error(`${op}: ${JSON.stringify(answer.error)}`);
+    return answer.output;
+  }
+  /** The page's own call to Machines, with the fixture's frame token. */
+  async page(op: string, input: unknown) {
+    return frameCall(
+      this.platform.url,
+      await this.frameToken(),
+      `/api/w/${this.ws}/app.bb.machines/${op}`,
+      input,
+    );
+  }
+}
+
+/** Waits until Machines answers. */
+export const ready = (via: Via) =>
+  waitUntil(async () => (await via.call("list", {})).error === undefined, 30_000);
+
+/** The machine `pick` finds in the list, once it is there and connected. */
+export const online = async (
+  via: Via,
+  pick: (machine: Machine) => boolean,
+  asItself = false,
+  timeoutMs = 30_000,
+): Promise<Machine> => {
+  let found: Machine | undefined;
+  try {
+    await waitUntil(async () => {
+      // Machines may be starting: its refusal is waited past.
+      const { output } = await via.call("list", {}, asItself);
+      const machines = (output?.machines ?? []) as Machine[];
+      found = machines.find((one) => pick(one) && one.online && one.home !== null);
+      return found !== undefined;
+    }, timeoutMs);
+  } catch {
+    throw new Error(`No such computer came online:\n${via.platform.output().slice(-4000)}`);
+  }
+  return found!;
+};
+
+const started: ChildProcess[] = [];
+/** A daemon on "another computer": its own home and folder, enrolled with `token`. */
+export const startDaemon = (server: string, token: string) => {
+  const home = realpathSync(tempDir("computer"));
+  const folder = join(home, ".do-code");
+  mkdirSync(folder, { recursive: true });
+  const child = spawn(process.execPath, [daemonBundle, server, "--enroll", token], {
+    env: { ...process.env, HOME: home, DOCODE_DAEMON_DIR: folder },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let output = "";
+  child.stdout!.on("data", (chunk: Buffer) => (output += chunk.toString()));
+  child.stderr!.on("data", (chunk: Buffer) => (output += chunk.toString()));
+  started.push(child);
+  return { child, home, output: () => output };
+};
+/** Ends every daemon a test started, by the process ids it started. */
+export const stopDaemons = async () => {
+  await Promise.all(
+    started.splice(0).map(
+      (child) =>
+        new Promise<void>((resolve) => {
+          if (child.exitCode !== null || child.signalCode !== null) return resolve();
+          child.once("exit", () => resolve());
+          child.kill("SIGTERM");
+        }),
+    ),
+  );
+};
+
+/** The process id of Machines' backend: the process below the platform that runs its main. */
+export const machinesPid = (platform: Pick<Running, "child">): number => {
+  const folder = realpathSync(machinesApp);
+  const childrenOf = (pid: number) =>
+    readdirSync(`/proc/${pid}/task`).flatMap((task) =>
+      readFileSync(`/proc/${pid}/task/${task}/children`, "utf8")
+        .split(" ")
+        .filter((child) => child !== "")
+        .map(Number),
+    );
+  const below: number[] = [];
+  const walk = (pid: number) => {
+    for (const child of childrenOf(pid)) {
+      below.push(child);
+      walk(child);
+    }
+  };
+  walk(platform.child.pid!);
+  const found = below.filter((pid) => {
+    try {
+      return (
+        realpathSync(`/proc/${pid}/cwd`) === folder &&
+        readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").at(-2) === "src/main.ts" &&
+        !readFileSync(`/proc/${pid}/cmdline`, "utf8").includes("supervise")
+      );
+    } catch {
+      return false;
+    }
+  });
+  if (found.length !== 1) throw new Error(`Expected one Machines process, found ${found.length}.`);
+  return found[0]!;
+};
