@@ -185,8 +185,27 @@ const onlyBearer = (value: string | string[]) =>
     return inChallenge;
   });
 
+/**
+ * Requests to an open route whose manifest entry says `crossOrigin` (page 3, "Open routes"),
+ * marked as they arrive, so that every answer to one, the platform's own refusals included, is
+ * readable by a page of any origin. Without credentials: no `Access-Control-Allow-Credentials`
+ * ever, and none of the backend's `Access-Control-*` (they are not in `openKept`).
+ */
+const crossOriginRequests = new WeakSet<IncomingMessage>();
+const openCors = {
+  "access-control-allow-origin": "*",
+  "access-control-expose-headers":
+    "Content-Length, Content-Range, Content-Disposition, Retry-After",
+};
+/** The platform's answer to a preflight on such a route; the backend never sees it. */
+const openPreflight = {
+  "access-control-allow-methods": "GET, HEAD, POST, PUT, PATCH, DELETE",
+  "access-control-allow-headers": "Content-Type, Range",
+  "access-control-max-age": "7200",
+};
+
 /** The headers of an answer on an open route: the backend's that may pass, and the platform's. */
-const openAnswerHeaders = (headers: IncomingHttpHeaders, status: number) => {
+const openAnswerHeaders = (headers: IncomingHttpHeaders, status: number, crossOrigin = false) => {
   const result: Record<string, string | string[]> = {};
   // What the backend's `Connection` names is for the hop to the platform only.
   const hop = hopHeaders(headers.connection);
@@ -209,10 +228,14 @@ const openAnswerHeaders = (headers: IncomingHttpHeaders, status: number) => {
     result["content-type"] = "application/octet-stream";
   }
   result["cache-control"] ??= "no-store";
+  if (crossOrigin) Object.assign(result, openCors);
   return result;
 };
 
-/** The platform's own answer on an open route: no CORS, and the open route's headers. */
+/**
+ * The platform's own answer on an open route, with the open route's headers: readable across
+ * origins only on a route that says `crossOrigin`.
+ */
 const refuseOpen = (
   response: ServerResponse,
   error: Refused,
@@ -220,7 +243,7 @@ const refuseOpen = (
 ) => {
   if (response.headersSent) return void response.destroy();
   response.writeHead(error.status, {
-    ...openAnswerHeaders({}, error.status),
+    ...openAnswerHeaders({}, error.status, crossOriginRequests.has(response.req)),
     ...headers,
     "content-type": "application/json",
   });
@@ -400,6 +423,8 @@ const failRequest = (request: IncomingMessage, response: ServerResponse) => {
 };
 
 export type Handlers = {
+  /** Called first for every request, before anything may answer it. */
+  readonly mark?: (request: IncomingMessage) => void;
   /** Answers `request` (or `checkContinue`, with `proceed` sending `100 Continue`). */
   readonly request: (
     event: "request" | "checkContinue",
@@ -430,6 +455,7 @@ export const takeEvents = (server: Server, handlers: Handlers) => {
       const response = args[1] as ServerResponse;
       request.on("error", noop);
       response.on("error", noop);
+      shield(noop)(() => handlers.mark?.(request))();
       const failed = new Refused({
         status: 417,
         name: "ExpectationFailed",
@@ -444,6 +470,7 @@ export const takeEvents = (server: Server, handlers: Handlers) => {
       const safe = shield(() => failRequest(request, response));
       let handled: boolean;
       try {
+        handlers.mark?.(request);
         handled = handlers.request(event, request, response, safe);
       } catch (error) {
         console.error("A request failed inside the platform:", error);
@@ -1426,6 +1453,16 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
             refuseOpen(to, error, { "retry-after": "1" }),
           );
         }
+        const crossOrigin = crossOriginRequests.has(request);
+        if (crossOrigin && request.method === "OPTIONS") {
+          // A preflight is the platform's to answer (page 3): it counted against the address's
+          // limits above, as any request does, and holds its place only while answered.
+          request.resume();
+          response.writeHead(204, { ...openAnswerHeaders({}, 204, true), ...openPreflight });
+          response.end();
+          release();
+          return;
+        }
         let upstream: ReturnType<typeof httpRequest> | undefined;
         const held = {
           destroy: () => {
@@ -1471,7 +1508,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
           safe((answer: IncomingMessage) => {
             answer.on("error", held.destroy);
             const status = answer.statusCode ?? 502;
-            response.writeHead(status, openAnswerHeaders(answer.headers, status));
+            response.writeHead(status, openAnswerHeaders(answer.headers, status, crossOrigin));
             response.flushHeaders();
             answer.pipe(response);
           }),
@@ -1565,6 +1602,12 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
 
       const install = (server: Server) => {
         takeEvents(server, {
+          mark: (request) => {
+            const target = route(request);
+            if (target?.kind === "open" && openRouteFor(target.rest)?.crossOrigin === true) {
+              crossOriginRequests.add(request);
+            }
+          },
           request: (event, request, response, safe) => {
             request.on("error", noop);
             response.on("error", noop);
@@ -1578,7 +1621,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()("bb-
               (openRouteFor(target.rest)?.maxBodyBytes ?? 0) > defaultOpenBodyBytes;
             if (!ndjsonPublish) deadline(request, response, safe, large);
             // Preflights under /api/ are answered by the router (http/api.ts); an open route's go
-            // to its backend like any request.
+            // to its backend like any request, unless it says `crossOrigin` (openHttp).
             if (target === undefined || (request.method === "OPTIONS" && target.kind !== "open")) {
               return false;
             }

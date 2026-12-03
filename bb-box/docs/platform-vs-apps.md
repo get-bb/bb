@@ -16,6 +16,13 @@ for itself. Apps own everything that makes a product.
 | **The shell and your connections** to other workspaces | Frontends |
 | Nothing of machines: enrolling a machine, pairing it and who owns it are the Machines app's (the owner's decision of 2026-12-03); the platform gives it what any app has, open routes for its daemons and calls from other apps' backends | Machines (an app): enrolling and pairing machines, who owns each, and everything a runner does on one |
 
+**Open routes and other sites.** An open route serves anyone, never with the member's cookie.
+One a manifest marks `crossOrigin` can also be read by any page in a member's browser, of any
+site, and that reaches a server even where only members' networks (a tailnet) can: from such a
+server's point of view, the open route of such an app is on the internet. What it answers on
+the strength of the request alone (a signed link) is the app's to decide, and the platform
+cannot check it (protocol page 3, "A route a page may read").
+
 A test for any feature: would Notes still work, unchanged, if this were removed? If yes, it is
 not platform. By that test threads, kinds, the inbox of agents' questions, the runner hub, and
 model and git logins are all Agents, which is an app that happens to be built in.

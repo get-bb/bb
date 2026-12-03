@@ -7,7 +7,7 @@
       "/pictures",
       "/computers",
       "/oauth",
-      { "prefix": "/uploads", "maxBodyBytes": 26214400 }
+      { "prefix": "/uploads", "maxBodyBytes": 26214400, "crossOrigin": true }
     ]
   },
   "frontend": { "dir": "public" },

@@ -120,6 +120,11 @@ The backend's public base for them is `BB_OPEN_URL` (`<BB_PUBLIC_URL>/open/<app-
 A request body on an open route is at most 1 MB, unless its manifest entry says more, up to
 64 MB: `"open": ["/pages", { "prefix": "/uploads", "maxBodyBytes": 26214400 }]`. The body
 reaches `http` as it arrives (read `request` as a stream; the platform does not hold it).
+`"crossOrigin": true` in the same form lets a page of any origin read the route's answers, the
+app's own page among them (its frame is sandboxed, so its origin is opaque): `fetch` the bytes
+of a file, or `XMLHttpRequest` an upload with progress. The platform answers the preflight; the
+handler never sees `OPTIONS` there and sends no `Access-Control-*` of its own. Such a route must
+answer nothing without proof in the request itself, such as a signed link.
 
 A keyed topic may say who may subscribe to which key: `keys: "own"` (only the member's own id,
 checked by the platform) or `keys: "ask"` (the backend is asked each time). `serve` answers the

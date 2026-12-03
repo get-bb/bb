@@ -244,9 +244,17 @@ test("a large body reaches the backend as it comes, not once it is all here, and
     expect(first.said).toMatch(/^first \d+\n$/);
     const second = await begin();
     expect(second.said).toMatch(/^first /);
-    // Two uploads still coming hold both places this address has.
+    // Two uploads still coming hold both places this address has: a preflight counts as any
+    // request, and its refusal is readable.
     const third = await fetch(url, { method: "POST", body: "x" });
     expect(third.status).toBe(429);
+    const preflight = await fetch(url, {
+      method: "OPTIONS",
+      headers: { origin: "null", "access-control-request-method": "POST" },
+    });
+    expect(preflight.status).toBe(429);
+    expect(preflight.headers.get("access-control-allow-origin")).toBe("*");
+    expect(preflight.headers.get("retry-after")).toBe("1");
     first.close();
     second.close();
   } finally {
@@ -280,20 +288,78 @@ test.concurrent("a large body may take longer than 30 s, as long as it keeps com
 }, 60_000);
 
 test.concurrent("a large body that stops coming is cut off after 30 s without a byte", async () => {
-  const status = await new Promise<number>((resolve, reject) => {
+  const status = await new Promise<{ code: number; cors: unknown }>((resolve, reject) => {
     const request = httpRequest(`${links["openUrl"]}/uploads`, {
       method: "POST",
       headers: { "x-forwarded-for": "198.51.100.62", "content-length": String(8 * 1024) },
     });
     request.on("response", (response) => {
       response.resume();
-      resolve(response.statusCode!);
+      resolve({
+        code: response.statusCode!,
+        cors: response.headers["access-control-allow-origin"],
+      });
     });
     request.on("error", reject);
     request.write(Buffer.alloc(1024));
   });
-  expect(status).toBe(408);
+  expect(status).toEqual({ code: 408, cors: "*" });
 }, 60_000);
+
+test("a route that says crossOrigin is read from any origin, never with credentials, and only on the platform's word", async () => {
+  const uploads = `${links["openUrl"]}/uploads`;
+  const exposed = "Content-Length, Content-Range, Content-Disposition, Retry-After";
+  // The backend's answer: readable, the backend's own Access-Control-* gone.
+  const file = await fetch(`${uploads}/file`, { headers: { origin: "null" } });
+  expect(file.status).toBe(200);
+  expect(await file.text()).toBe("the file's bytes");
+  expect(file.headers.get("access-control-allow-origin")).toBe("*");
+  expect(file.headers.get("access-control-expose-headers")).toBe(exposed);
+  expect(file.headers.get("access-control-allow-credentials")).toBeNull();
+  expect(file.headers.get("content-disposition")).toBe('attachment; filename="notes.txt"');
+  expect(file.headers.get("content-security-policy")).toBe(openSandbox);
+  // A preflight is the platform's: the backend would have said "backend".
+  const preflight = await fetch(uploads, {
+    method: "OPTIONS",
+    headers: {
+      origin: "null",
+      "access-control-request-method": "POST",
+      "access-control-request-headers": "content-type",
+    },
+  });
+  expect(preflight.status).toBe(204);
+  expect(await preflight.text()).toBe("");
+  expect(Object.fromEntries(preflight.headers)).toMatchObject({
+    "access-control-allow-origin": "*",
+    "access-control-allow-methods": "GET, HEAD, POST, PUT, PATCH, DELETE",
+    "access-control-allow-headers": "Content-Type, Range",
+    "access-control-max-age": "7200",
+  });
+  expect(preflight.headers.get("access-control-allow-credentials")).toBeNull();
+  // The platform's own refusals are readable too.
+  const tooLarge = await fetch(uploads, {
+    method: "POST",
+    headers: { origin: "null" },
+    body: Buffer.alloc(25 * 1024 * 1024 + 1),
+  });
+  expect(tooLarge.status).toBe(400);
+  expect(tooLarge.headers.get("access-control-allow-origin")).toBe("*");
+  expect(tooLarge.headers.get("access-control-allow-credentials")).toBeNull();
+  // A route that does not say so is as it was: its preflight is the backend's, nothing is
+  // readable, the platform's refusals included.
+  const elsewhere = await fetch(links["echo"]!, {
+    method: "OPTIONS",
+    headers: { origin: "null", "access-control-request-method": "POST" },
+  });
+  expect(elsewhere.headers.get("access-control-allow-origin")).toBeNull();
+  const refused = await fetch(links["echo"]!, {
+    method: "POST",
+    headers: { origin: "null" },
+    body: Buffer.alloc(1024 * 1024 + 1),
+  });
+  expect(refused.status).toBe(400);
+  expect(refused.headers.get("access-control-allow-origin")).toBeNull();
+});
 
 test("a remote address has a burst of requests, then waits; another address does not", async () => {
   // The burst refills as time passes (limits.test.ts runs that on a clock of its own): here what

@@ -205,11 +205,26 @@ serve(
           socket.on("message", (data, binary) => socket.send(data, { binary }));
         },
       },
-      // Declared with a body of up to 25 MB. `/uploads` answers how many bytes came, once all
-      // have. `/uploads/first` starts its answer as soon as 2 MB have, saying so, and ends it
-      // when the rest has come.
+      // Declared with a body of up to 25 MB, and readable across origins. `/uploads` answers
+      // how many bytes came, once all have. `/uploads/first` starts its answer as soon as 2 MB
+      // have, saying so, and ends it when the rest has come. `/uploads/file` is a file, with CORS
+      // headers of the backend's own that the platform must drop; a preflight that reached it
+      // would say "backend".
       "/uploads": {
         http: (request, response, caller, path) => {
+          if (path === "/file") {
+            response.writeHead(200, {
+              "content-type": "text/plain",
+              "content-length": "16",
+              "content-disposition": 'attachment; filename="notes.txt"',
+              "access-control-allow-origin": "https://elsewhere.example",
+              "access-control-allow-credentials": "true",
+              "access-control-expose-headers": "X-Secret",
+              "x-secret": "not for the page",
+            });
+            return void response.end("the file's bytes");
+          }
+          if (request.method === "OPTIONS") return answer(response, 200, "text/plain", "backend");
           let bytes = 0;
           request.on("data", (chunk: Buffer) => {
             const before = bytes;

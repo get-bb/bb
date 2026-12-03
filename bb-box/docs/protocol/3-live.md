@@ -384,7 +384,8 @@ passed as it is.
 
 **What goes to the backend.** Method, the path after the prefix, the query, the body, and the
 request's headers except `Cookie`, `Host`, `BB-Caller`, `Expect`, every `Tailscale-...` header
-and the hop-by-hop ones (`OPTIONS` too: the platform answers no preflight here).
+and the hop-by-hop ones. `OPTIONS` goes too, except on a route that says `crossOrigin`
+(below), whose preflights the platform answers itself.
 `Authorization` does go through: the app checks its own tokens (a daemon's, say), unless it
 holds one of the platform's own, however it is written (any scheme, any case, any spacing): a
 token the platform signed (a frame token or a caller token, expired or not) or a backend's
@@ -418,8 +419,8 @@ the platform acts on (`X-Accel-Redirect`, `X-Accel-Expires`, `X-Accel-Buffering`
 `X-Sendfile`). Everything else is dropped: `Set-Cookie` and `Clear-Site-Data` (the
 member's sign-in is the platform's), `Strict-Transport-Security`, `Alt-Svc`, `NEL`, `Report-To`,
 `Reporting-Endpoints` (each would change how the browser treats the whole address), every
-`Access-Control-*` (nothing served here is readable by another site's page, even one that can
-reach a platform that only answers on a private network), `Service-Worker-Allowed`, `Link`,
+`Access-Control-*` the backend sends (whether another site's page may read a route is the
+manifest's word, below, and the platform's alone), `Service-Worker-Allowed`, `Link`,
 `Refresh`. Then the platform adds, to every answer, its own included:
 
 - `Content-Security-Policy: sandbox <the frame's flags>`, every flag of page 4 ("What a frame
@@ -440,6 +441,34 @@ A redirect (`Location`) is passed as it is: an OAuth return sends the browser on
 redirect to an address it was given without checking it, or the platform's address becomes a
 way to send people anywhere. `Content-Disposition` is passed too: `attachment` is how a file is
 downloaded rather than shown.
+
+**A route a page may read.** An app's page runs in a sandboxed frame, so its origin is opaque,
+and to a browser every open route is another site's: by default it can only show one (`<img>`,
+`<video>`, `<iframe>`) or send to one blind (`fetch` with `mode: "no-cors"`), never read the
+answer, see an upload's progress, or send a type a form could not. A manifest entry with
+`"crossOrigin": true` (page 1) makes that route readable by a page of any origin:
+
+- The platform answers every `OPTIONS` on that route (a preflight) itself, `204`, and the
+  backend never sees it:
+  `Access-Control-Allow-Methods: GET, HEAD, POST, PUT, PATCH, DELETE`,
+  `Access-Control-Allow-Headers: Content-Type, Range`, `Access-Control-Max-Age: 7200`. A
+  preflight counts against the limits below like any request.
+- Every answer on the route, the backend's and the platform's own refusals alike (`400` for a
+  body too large, `408`, `429`, `502`, `503`), carries `Access-Control-Allow-Origin: *` and
+  `Access-Control-Expose-Headers: Content-Length, Content-Range, Content-Disposition,
+  Retry-After`.
+- Never `Access-Control-Allow-Credentials`: a request with credentials is refused by the
+  browser. The backend's own `Access-Control-*` are dropped here too: the declaration is the
+  whole of it.
+
+This is safe to offer because an open route never receives the member's cookie (above): a page
+of another site that reads such a route learns nothing it could not fetch with no browser at
+all. It changes one thing. On a server that only members' networks reach (a tailnet, a LAN), a
+site with no other way in could not fetch an open route; but any site open in a member's
+browser can now read a `crossOrigin` route's answers, from the member's network. So a route
+that says `crossOrigin` must answer nothing without proof in the request itself, a signature
+in the link or a token the app gave, never on the strength of where the request came from. Do
+Code's signed links are such proof.
 
 **Limits.** Per remote address: at most 50 open-route requests and WebSockets open at once
 (`BB_BOX_OPEN_PER_ADDRESS` sets another number, from 1 to 256: every daemon on this machine

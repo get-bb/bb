@@ -497,6 +497,63 @@ for (const engine of engines) {
       expect(await notice().count()).toBe(0);
     });
 
+    test("a sandboxed page reads an open route that says crossOrigin and posts to it with progress; not one that does not", async () => {
+      // An app's page is in a sandboxed frame, so its origin is opaque: as this one's.
+      const page = await browser.newPage();
+      await page.setContent('<iframe sandbox="allow-scripts" srcdoc="<p>opaque</p>"></iframe>');
+      const frame = page.frames().find((one) => one !== page.mainFrame())!;
+      const seen = await frame.evaluate(async (open) => {
+        const read = (url: string, init?: RequestInit) =>
+          fetch(url, init).then(
+            async (answer) => ({
+              status: answer.status,
+              text: await answer.text(),
+              disposition: answer.headers.get("content-disposition"),
+              length: answer.headers.get("content-length"),
+            }),
+            () => "failed" as const,
+          );
+        /** A POST with a type a form cannot send and an upload listener: both need a preflight. */
+        const post = (url: string) =>
+          new Promise<{ status: number; body: string; progress: number } | "failed">((resolve) => {
+            const xhr = new XMLHttpRequest();
+            let progress = 0;
+            xhr.upload.onprogress = () => progress++;
+            xhr.onload = () => resolve({ status: xhr.status, body: xhr.responseText, progress });
+            xhr.onerror = () => resolve("failed");
+            xhr.open("POST", url);
+            xhr.setRequestHeader("Content-Type", "application/octet-stream");
+            xhr.send(new Uint8Array(8 * 1024 * 1024));
+          });
+        return {
+          origin: self.origin,
+          file: await read(`${open}/uploads/file`),
+          upload: await post(`${open}/uploads`),
+          // Never with credentials.
+          withCredentials: await read(`${open}/uploads/file`, { credentials: "include" }),
+          // A route that does not say so is as it was.
+          elsewhere: await read(`${open}/computers/early`),
+          elsewherePost: await post(`${open}/computers/early`),
+        };
+      }, `${platform.url}/open/door`);
+      await page.close();
+      expect(seen.origin).toBe("null");
+      expect(seen.file).toEqual({
+        status: 200,
+        text: "the file's bytes",
+        disposition: 'attachment; filename="notes.txt"',
+        length: "16",
+      });
+      expect(seen.upload).toMatchObject({
+        status: 200,
+        body: JSON.stringify({ bytes: 8 * 1024 * 1024 }),
+      });
+      expect((seen.upload as { progress: number }).progress).toBeGreaterThan(0);
+      expect(seen.withCredentials).toBe("failed");
+      expect(seen.elsewhere).toBe("failed");
+      expect(seen.elsewherePost).toBe("failed");
+    });
+
     test("a frame cannot be taken to another site", async () => {
       let reached = 0;
       const elsewhere = createServer((_, response) => {

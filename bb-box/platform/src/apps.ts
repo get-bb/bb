@@ -78,6 +78,8 @@ export interface OpenRoute {
   readonly prefix: string;
   /** The largest request body it takes, in bytes: 1 MB unless the manifest says more. */
   readonly maxBodyBytes: number;
+  /** Whether a page of any origin may read its answers (CORS, page 3): only if it says so. */
+  readonly crossOrigin: boolean;
 }
 
 /** An open route's request body may be this large unless its manifest entry says more... */
@@ -199,21 +201,26 @@ const isPrefix = (value: unknown): value is string =>
   /^(\/[A-Za-z0-9._~-]+)+$/.test(value) &&
   !value.split("/").some((part) => part === "." || part === "..");
 
-/** One entry of `backend.open`: a prefix, or a prefix with the largest body it takes. */
+const openRouteKeys = new Set(["prefix", "maxBodyBytes", "crossOrigin"]);
+
+/** One entry of `backend.open`: a prefix, or a prefix with what more it allows. */
 const openRouteOf = (entry: unknown): OpenRoute | undefined => {
-  if (isPrefix(entry)) return { prefix: entry, maxBodyBytes: defaultOpenBodyBytes };
+  if (isPrefix(entry)) {
+    return { prefix: entry, maxBodyBytes: defaultOpenBodyBytes, crossOrigin: false };
+  }
   if (!isObject(entry) || !isPrefix(entry["prefix"])) return undefined;
-  if (Object.keys(entry).some((key) => key !== "prefix" && key !== "maxBodyBytes"))
-    return undefined;
+  if (Object.keys(entry).some((key) => !openRouteKeys.has(key))) return undefined;
   const bytes = entry["maxBodyBytes"] ?? defaultOpenBodyBytes;
+  const crossOrigin = entry["crossOrigin"] ?? false;
   if (
     typeof bytes !== "number" ||
     !Number.isInteger(bytes) ||
     bytes < 1 ||
-    bytes > maxOpenBodyBytes
+    bytes > maxOpenBodyBytes ||
+    typeof crossOrigin !== "boolean"
   )
     return undefined;
-  return { prefix: entry["prefix"], maxBodyBytes: bytes };
+  return { prefix: entry["prefix"], maxBodyBytes: bytes, crossOrigin };
 };
 
 const isInside = (dir: string, file: string) => {
@@ -280,7 +287,7 @@ const checkManifest = (
       new Set(open.map((route) => route!.prefix)).size !== open.length
     ) {
       throw bad(
-        `"backend.open" must be a list of different path prefixes like "/computers", each a string or { "prefix": "/uploads", "maxBodyBytes": <bytes, at most ${maxOpenBodyBytes}> }.`,
+        `"backend.open" must be a list of different path prefixes like "/computers", each a string or { "prefix": "/uploads", "maxBodyBytes": <bytes, at most ${maxOpenBodyBytes}>, "crossOrigin": true } (both optional).`,
       );
     }
     const stopSeconds = b["stopSeconds"] ?? defaultStopSeconds;
