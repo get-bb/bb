@@ -14,7 +14,10 @@ import {
 } from "@/lib/sidebar-bootstrap-cache";
 import { makeThreadListEntry } from "@bb/test-helpers/domain-fixtures";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
-import { useSidebarNavigation } from "./sidebar-navigation-query";
+import {
+  resetSidebarNavigationRevalidationForTest,
+  useSidebarNavigation,
+} from "./sidebar-navigation-query";
 import {
   makeProjectWithThreadsResponse,
   makeSidebarBootstrapResponse,
@@ -25,8 +28,10 @@ vi.mock("@/lib/api", async (importOriginal) => {
   return { ...actual, request: vi.fn() };
 });
 
+const getBootstrap = vi.hoisted(() => vi.fn(() => new Response()));
+
 vi.mock("@/lib/api-server", () => ({
-  apiClient: { "sidebar-bootstrap": { $get: vi.fn(() => ({})) } },
+  apiClient: { "sidebar-bootstrap": { $get: getBootstrap } },
 }));
 
 vi.mock("@/hooks/useRealtimeSubscription", () => ({
@@ -63,8 +68,10 @@ const pendingForever = () => new Promise<never>(() => {});
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  getBootstrap.mockReset();
   window.localStorage.clear();
   resetSidebarBootstrapCacheForTest();
+  resetSidebarNavigationRevalidationForTest();
 });
 
 describe("useSidebarNavigation", () => {
@@ -98,6 +105,39 @@ describe("useSidebarNavigation", () => {
     expect(result.current.data).toBeUndefined();
     expect(result.current.isPlaceholderData).toBe(false);
     expect(result.current.isPending).toBe(true);
+  });
+
+  it("skips scheduling another bootstrap write after a 304", async () => {
+    getBootstrap
+      .mockReturnValueOnce(new Response(null, { headers: { etag: '"v1"' } }))
+      .mockReturnValueOnce(new Response(null, { status: 304 }));
+    vi.mocked(request).mockResolvedValue(BOOTSTRAP);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    try {
+      const harness = createQueryClientTestHarness();
+      const { result } = renderHook(() => useSidebarNavigation(), {
+        wrapper: harness.wrapper,
+      });
+      await waitFor(() => expect(result.current.data).toBe(BOOTSTRAP));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000);
+      });
+      expect(setItem).toHaveBeenCalledOnce();
+
+      await act(async () => {
+        await result.current.refetch();
+        await vi.advanceTimersByTimeAsync(5_000);
+      });
+
+      expect(getBootstrap).toHaveBeenCalledTimes(2);
+      expect(request).toHaveBeenCalledOnce();
+      expect(result.current.data).toBe(BOOTSTRAP);
+      expect(setItem).toHaveBeenCalledOnce();
+    } finally {
+      setItem.mockRestore();
+      vi.useRealTimers();
+    }
   });
 
   it("stores a bounded copy off the critical path and replays it", async () => {
