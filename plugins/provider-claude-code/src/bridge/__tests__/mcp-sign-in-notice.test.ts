@@ -237,7 +237,7 @@ describe("Claude Code bridge MCP sign-in notice", () => {
           summary: 'MCP server "linear" needs you to sign in again',
           details:
             "If Sign in doesn't work, run /mcp in Claude Code on the machine running this thread and sign in, then send a message.",
-          mcpSignIn: { server: "linear" },
+          mcpSignIn: { server: "linear", bbSignIn: true },
         }),
       ]);
     });
@@ -246,11 +246,34 @@ describe("Claude Code bridge MCP sign-in notice", () => {
 
     await vi.waitFor(() => {
       expect(mcpSignInWarnings().map((delta) => delta.mcpSignIn)).toEqual([
-        { server: "linear" },
-        { server: "notion" },
+        { server: "linear", bbSignIn: true },
+        { server: "notion", bbSignIn: true },
       ]);
     });
     expect(activeQuery.mcpServerStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the /mcp notice without a Sign in offer when the SDK can't sign in", async () => {
+    delete activeQuery.mcpAuthenticate;
+    const providerThreadId = await startThread();
+
+    activeQuery.emit({
+      type: "system",
+      subtype: "init",
+      session_id: providerThreadId,
+      mcp_servers: [{ name: "linear", status: "needs-auth", source: "user" }],
+    } as unknown as SDKMessage);
+
+    await vi.waitFor(() => {
+      expect(mcpSignInWarnings()).toEqual([
+        expect.objectContaining({
+          summary: 'MCP server "linear" needs you to sign in again',
+          details:
+            "Run /mcp in Claude Code on the machine running this thread and sign in, then send a message.",
+          mcpSignIn: { server: "linear" },
+        }),
+      ]);
+    });
   });
 });
 
@@ -420,6 +443,40 @@ describe("Claude Code bridge MCP sign-in", () => {
       providerThreadId,
     );
     expect(late.error?.message).toBe("Start the sign-in to exa again.");
+  });
+
+  it("reports a sign-in that finished while nobody checked, even past the wait", async () => {
+    activeQuery.mcpServerStatus.mockResolvedValue([
+      { name: "exa", status: "needs-auth", scope: "user" },
+    ]);
+    activeQuery.mcpAuthenticate?.mockResolvedValue({
+      authUrl: AUTH_URL,
+      requiresUserAction: true,
+    });
+    const providerThreadId = await startThread();
+    await request(
+      10,
+      "thread/mcpSignIn/start",
+      { server: "exa" },
+      providerThreadId,
+    );
+    const startedAt = Date.now();
+    const clock = vi
+      .spyOn(Date, "now")
+      .mockReturnValue(startedAt + CLAUDE_MCP_SIGN_IN_WAIT_MS + 1);
+    onTestFinished(() => clock.mockRestore());
+    activeQuery.mcpServerStatus.mockResolvedValue([
+      { name: "exa", status: "connected", scope: "user" },
+    ]);
+
+    const resumed = await request(
+      11,
+      "thread/mcpSignIn/complete",
+      { server: "exa" },
+      providerThreadId,
+    );
+
+    expect(resumed.result).toEqual({ signedIn: true });
   });
 
   it("refuses a scoped registration it can't target", async () => {

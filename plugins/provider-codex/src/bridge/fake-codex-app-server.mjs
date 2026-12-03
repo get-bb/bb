@@ -551,6 +551,15 @@ async function handleRequest(message) {
           goal: setFakeGoalStatus(threadId, script.initialGoalStatus),
         });
       }
+      for (const registration of script?.mcpStartupSignInFailures ?? []) {
+        notify("mcpServer/startupStatus/updated", {
+          name: registration.name,
+          environmentId: registration.environmentId,
+          status: "failed",
+          error: `MCP client for \`${registration.name}\` failed to start: Auth required`,
+          failureReason: "reauthenticationRequired",
+        });
+      }
       return;
     }
     case "thread/resume": {
@@ -953,7 +962,6 @@ async function handleRequest(message) {
       }
       return;
     case "mcpServerStatus/list": {
-      const legacy = script?.mcpLegacyProtocol === true;
       const registrations = script?.mcpRegistrations ?? [
         { name: params.serverName, environmentId: null },
       ];
@@ -961,6 +969,7 @@ async function handleRequest(message) {
         (registration) =>
           registration.name === params.serverName &&
           (params.environmentId === undefined ||
+            script?.mcpListIgnoresEnvironment === true ||
             registration.environmentId === params.environmentId),
       );
       const connected = (registration) =>
@@ -968,26 +977,18 @@ async function handleRequest(message) {
           `${registration.environmentId ?? ""}:${registration.name}`,
         ) === "connected";
       respond(id, {
-        data: matching.map((registration) =>
-          legacy
-            ? {
-                name: registration.name,
-                authStatus: connected(registration) ? "oAuth" : "notLoggedIn",
-              }
-            : {
-                name: registration.name,
-                environmentId: registration.environmentId,
-                runtimeStatus: connected(registration)
-                  ? "connected"
-                  : "authenticationRequired",
-              },
-        ),
+        data: matching.map((registration) => ({
+          name: registration.name,
+          environmentId: registration.environmentId,
+          runtimeStatus: connected(registration)
+            ? "connected"
+            : "authenticationRequired",
+        })),
         nextCursor: null,
       });
       return;
     }
     case "mcpServer/oauth/login": {
-      const legacy = script?.mcpLegacyProtocol === true;
       mcpLoginCounter += 1;
       const loginId = `login-${mcpLoginCounter}`;
       const state = `fake-state-${mcpLoginCounter}`;
@@ -1009,7 +1010,8 @@ async function handleRequest(message) {
         }
         notify("mcpServer/oauthLogin/completed", {
           name: params.name,
-          ...(legacy ? {} : { threadId: params.threadId ?? null, loginId }),
+          threadId: params.threadId ?? null,
+          loginId,
           success,
           ...(success ? {} : { error: "access_denied" }),
         });
@@ -1019,7 +1021,7 @@ async function handleRequest(message) {
         const redirectUri = `http://127.0.0.1:${port}/callback`;
         respond(id, {
           authorizationUrl: `https://auth.example/authorize?client_id=fake&redirect_uri=${encodeURIComponent(redirectUri)}&state=${state}`,
-          ...(legacy ? {} : { loginId }),
+          loginId,
         });
       });
       return;

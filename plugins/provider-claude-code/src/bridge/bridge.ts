@@ -1684,6 +1684,9 @@ function refreshProviderCommands(threadSession: ThreadSession): void {
 const CLAUDE_MCP_MANUAL_SIGN_IN_DETAILS =
   "If Sign in doesn't work, run /mcp in Claude Code on the machine running this thread and sign in, then send a message.";
 
+const CLAUDE_MCP_MANUAL_ONLY_SIGN_IN_DETAILS =
+  "Run /mcp in Claude Code on the machine running this thread and sign in, then send a message.";
+
 const CLAUDE_MCP_SIGN_IN_UNSUPPORTED =
   "This Claude Code version can't sign in from bb. Run /mcp in Claude Code on the machine running this thread and sign in, then send a message.";
 
@@ -1715,6 +1718,7 @@ function announceClaudeMcpSignIns(
   servers: readonly ClaudeMcpServerState[],
 ): void {
   const needingSignIn = threadSession.attachment.mcpServersNeedingSignIn;
+  const bbSignIn = threadSession.session.supportsMcpSignIn();
   const deltas: ThreadDelta[] = [];
   let pending = false;
   for (const server of servers) {
@@ -1734,8 +1738,12 @@ function announceClaudeMcpSignIns(
         kind: "provider.warning",
         category: "general",
         summary: `MCP server "${server.name}" needs you to sign in again`,
-        details: CLAUDE_MCP_MANUAL_SIGN_IN_DETAILS,
-        mcpSignIn: { server: server.name },
+        details: bbSignIn
+          ? CLAUDE_MCP_MANUAL_SIGN_IN_DETAILS
+          : CLAUDE_MCP_MANUAL_ONLY_SIGN_IN_DETAILS,
+        mcpSignIn: bbSignIn
+          ? { server: server.name, bbSignIn: true }
+          : { server: server.name },
       });
     }
   }

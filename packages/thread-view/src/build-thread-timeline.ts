@@ -287,6 +287,7 @@ function buildGenericOperationSystemRow({
           mcpSignIn: {
             server: message.mcpSignIn.server,
             scope: message.mcpSignIn.scope,
+            bbSignIn: message.mcpSignIn.bbSignIn,
           },
         }
       : {}),

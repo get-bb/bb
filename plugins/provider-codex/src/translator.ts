@@ -17,6 +17,7 @@ import {
   settleCodexRunningCommands,
   clearCodexEventTranslationThreadState,
   createCodexEventTranslationState,
+  setCodexBbMcpSignIn,
   setCodexInjectedTools,
   translateCodexEventToDeltas,
   type CodexInjectedTool,
@@ -1716,6 +1717,10 @@ export function createCodexEventTranslator(
     setCodexInjectedTools(eventTranslationState, tools);
   }
 
+  function configureMcpSignIn(supported: boolean): void {
+    setCodexBbMcpSignIn(eventTranslationState, supported);
+  }
+
   function beginBackgroundCommandStop(args: {
     providerThreadId: string;
     itemId: string;
@@ -1746,6 +1751,7 @@ export function createCodexEventTranslator(
     resetRateLimits,
     clearExitedChildThreadState,
     configureInjectedTools,
+    configureMcpSignIn,
     getThreadGitWritableRoots,
     openTurnFromStartResponse,
     prepareTurnStart: queueNativeTurnStartClientRequestId,

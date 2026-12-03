@@ -209,6 +209,7 @@ export type TimelineNonOperationSystemRow = z.infer<
 export const timelineMcpSignInSchema = z.object({
   server: z.string(),
   scope: z.string().nullable(),
+  bbSignIn: z.boolean(),
 });
 export type TimelineMcpSignIn = z.infer<typeof timelineMcpSignInSchema>;
 

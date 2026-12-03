@@ -29,7 +29,7 @@ Lifecycle:
   (`pbpaste | bb thread mcp-sign-in <id> --server exa --callback-url-file -`)
   or save it to a file and pass the file's path. The command prints both
   forms with the server name and scope quoted for the shell.
-  Claude Code and Codex threads support it.
+  Claude Code threads and Codex 0.171.0 or later support it.
   `thread compact` enqueues the same structured /compact turn used by the
   composer. Follow the thread timeline for the eventual compaction result.
   `thread clear` keeps the BB thread, workspace, durable event history, and

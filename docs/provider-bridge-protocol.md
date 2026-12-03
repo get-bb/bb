@@ -613,9 +613,13 @@ content.
    "stopped"`); the request does not settle it. Omit the flag when the
    provider has no per-task stop, and core hides the Stop control.
 7. A bridge that advertises `mcpSignIn` runs MCP OAuth sign-in for a server
-   it reported with `provider.warning` `mcpSignIn: {server, scope?}`. Set
-   `scope` only when the provider registers the same server name in more than
-   one scope (Codex's `environmentId`); omit it for the default registration.
+   it reported with `provider.warning` `mcpSignIn: {server, scope?, bbSignIn?}`.
+   Set `bbSignIn: true` only when this session's provider can run the flow
+   end to end: correlate the outcome with the attempt, target the scope, and
+   report a live connected state. Without it, core shows the notice and its
+   details, with no Sign in control. Set `scope` only when the provider
+   registers the same server name in more than one scope (Codex's
+   `environmentId`); omit it for the default registration.
    `thread/mcpSignIn/start {threadId, providerThreadId, server, scope}` starts the
    provider's own flow and answers `{authorizationUrl}`, or
    `{authorizationUrl: null}` when the server is already signed in. The
@@ -623,16 +627,20 @@ content.
    listener on the bridge's machine.
    `thread/mcpSignIn/complete {threadId, providerThreadId, server, scope,
    callbackUrl?}` answers `{signedIn}`. `scope` is the notice's scope or null; a
-   bridge that can't target a non-null scope refuses. With `callbackUrl` (the address a
+   bridge refuses a non-null scope it can't target or the provider doesn't
+   list. With `callbackUrl` (the address a
    browser on another device ended on), the bridge validates it against the
    started sign-in's redirect URI and state, loopback only, and delivers it.
    Without it, the bridge only reports whether a sign-in finished, as when the
    browser ran on the bridge's machine. Refusals are JSON-RPC errors whose
    message the user sees; `-32602` means the address does not belong to this
    sign-in. A bridge that can't learn the provider's outcome bounds the wait and
-   answers a status check with an error once it gives up. Never log or persist
-   `callbackUrl`; the bridge recorder replaces every `code` and `state` query
-   value with `[redacted]`.
+   answers a status check with an error once it gives up, after checking the
+   provider's state once more. Never log or persist `callbackUrl`. The bridge
+   recorder replaces the whole field in `thread/mcpSignIn/complete` requests
+   and Claude Code's `mcp_oauth_callback_url` control requests, and removes
+   the submitted value from the replies to them; other lines are recorded as
+   sent.
 
 ## Ordering guarantees
 
