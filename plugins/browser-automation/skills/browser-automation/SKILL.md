@@ -89,9 +89,11 @@ trusted JavaScript with Puppeteer-style DevBrowser APIs, not a sandbox.
 operations and `localhost` refer to the browser host. Transfer files explicitly.
 
 Stop cancels running and queued work, releases desktop control, and hands the
-session's desktop tabs to the user: it closes only its blank scratch tab and
-prints the rest. Take over, cancellation and timeout stop the session the same
-way; open a new session to resume. A run whose output passes 512 KB fails with
+session's desktop tabs to the user: it closes only its blank scratch tab, while
+still in control, and prints the rest. Take over, a run timeout or error, and a
+lost lease also stop the session and hand over its tabs, but Take over closes
+nothing, and a blank tab it keeps is not listed in `tabs`. Open a new session to
+resume. A run whose output passes 512 KB fails with
 exit code 1 but keeps the session open; return or print less and run again.
 Close disposes owned Chrome and the desktop tabs the session opened while
 preserving a `--tab` tab. After a stop, close keeps the stopped session's tabs
@@ -129,8 +131,9 @@ When the user must act in a desktop tab (sign in, 2FA, approve, check a page):
    tab is not handed over yet: run stop again.
 2. Ask the user to act, naming the tab by its site. When several released tabs
    share a site, or `origin` is empty (`data:`, `file:`, `about:` pages),
-   describe the tab by what it shows on screen instead. Never paste the page's
-   URL or title into chat: either can carry one-time codes.
+   describe the kind of page instead (for example "the sign-in form"), never
+   its title or text. Never paste the page's URL or title into chat: either
+   can carry one-time codes.
 3. After the user replies, resume with `open --backend desktop --machine <host-id>
 --desktop <instance-id> --tab <tabId> --json`.
 4. Run `pages` on the new session before any `getPage`. The attached tab is the

@@ -20,6 +20,7 @@ const leased = { leaseId: "lease" };
 async function setup() {
   const desktopTabs: FakeTab[] = [{ tabId: "created", control: null }];
   const tabChangeListeners: TabChangeListener[] = [];
+  const tabErrorListeners: Array<() => void> = [];
   const worker = vi.fn(
     async ({
       method,
@@ -105,8 +106,9 @@ async function setup() {
   );
   host.harness.sdk.stub(
     "experimental_desktopBrowsers.subscribe",
-    (input: { onChange: TabChangeListener }) => {
+    (input: { onChange: TabChangeListener; onError: () => void }) => {
       tabChangeListeners.push(input.onChange);
+      tabErrorListeners.push(input.onError);
       return { dispose() {} };
     },
   );
@@ -139,7 +141,15 @@ async function setup() {
       .map(([input]) => (input as { tabId: string }).tabId)
       .sort();
   }
-  return { ...host, worker, open, setTabs, closedTabIds, tabChangeListeners };
+  return {
+    ...host,
+    worker,
+    open,
+    setTabs,
+    closedTabIds,
+    tabChangeListeners,
+    tabErrorListeners,
+  };
 }
 
 it.each([
@@ -934,89 +944,173 @@ describe("server session ownership", () => {
       await h.harness.lifecycle.dispose();
     }
   });
-  it("retries a background stop whose listing failed, then releases with the full list", async () => {
+  const unlisted = (tabId: string, index: number) => ({
+    tabId,
+    label: `Tab ${index + 1}`,
+    origin: "",
+  });
+  async function openWithPopup(h: Awaited<ReturnType<typeof setup>>) {
+    const session = await h.open();
+    const [onChange] = h.tabChangeListeners;
+    onChange({
+      tabs: [
+        { tabId: "created", control: leased },
+        { tabId: "login", control: leased },
+      ],
+    });
+    h.setTabs([
+      { ...signIn, tabId: "created", control: leased },
+      { ...signIn, tabId: "login", control: leased },
+    ]);
+    return session;
+  }
+  function failListing(h: Awaited<ReturnType<typeof setup>>) {
+    const listTabs = vi.fn(async (): Promise<never> => {
+      throw new Error("unavailable");
+    });
+    h.harness.sdk.stub("experimental_desktopBrowsers.listTabs", listTabs);
+    return listTabs;
+  }
+  function recoverListing(h: Awaited<ReturnType<typeof setup>>) {
+    h.harness.sdk.stub("experimental_desktopBrowsers.listTabs", async () => ({
+      tabs: ["created", "login"].map((tabId) => ({
+        ...signIn,
+        tabId,
+        threadId: "thread-test",
+        control: null,
+        presentation: "reveal" as const,
+      })),
+    }));
+  }
+  const backgroundStops: Array<
+    [string, (h: Awaited<ReturnType<typeof setup>>, id: string) => unknown]
+  > = [
+    [
+      "a failed run",
+      async (h, id) => {
+        h.worker.mockRejectedValueOnce(new Error("run failed"));
+        await expect(
+          h.harness.behavior.callRpc("run", {
+            threadId: "thread-test",
+            sessionId: id,
+            script: "1",
+          }),
+        ).rejects.toThrow();
+      },
+    ],
+    [
+      "a timed-out run",
+      async (h, id) => {
+        h.worker.mockResolvedValueOnce({
+          text: "",
+          images: [],
+          exitCode: 124,
+        });
+        await h.harness.behavior.callRpc("run", {
+          threadId: "thread-test",
+          sessionId: id,
+          script: "1",
+        });
+      },
+    ],
+    ["a subscription error", (h) => h.tabErrorListeners[0]()],
+    ["Take over or lease loss", (h) => h.tabChangeListeners[0]({ tabs: [] })],
+  ];
+  it.each(backgroundStops)(
+    "%s whose listing fails releases at once and hands off every tracked tab unlisted",
+    async (_name, trigger) => {
+      const h = await setup();
+      try {
+        const session = await openWithPopup(h);
+        failListing(h);
+        const release = vi.fn(async () => ({ ok: true }));
+        h.harness.sdk.stub(
+          "experimental_desktopBrowsers.releaseControl",
+          release,
+        );
+        await trigger(h, session.id);
+        await vi.waitFor(() => expect(release).toHaveBeenCalledTimes(1));
+        recoverListing(h);
+        const stopped = rpcContract.stop.output.parse(
+          await h.harness.behavior.callRpc("stop", ownedInput(session)),
+        );
+        expect(stopped.tabs).toEqual(["created", "login"].map(unlisted));
+        await h.harness.behavior.callRpc("close", ownedInput(session));
+        expect(h.closedTabIds()).toEqual([]);
+        expect(release).toHaveBeenCalledTimes(1);
+      } finally {
+        await h.harness.lifecycle.dispose();
+      }
+    },
+  );
+  it("a failed close after a background stop stays on the handoff path and says run close again", async () => {
     vi.useFakeTimers();
     const h = await setup();
     try {
-      const session = await h.open();
-      h.setTabs([
-        { tabId: "created", control: leased },
-        { ...signIn, control: leased },
-      ]);
-      const listTabs = vi
-        .fn()
-        .mockRejectedValueOnce(new Error("temporary"))
-        .mockImplementation(async () => ({
-          tabs: [
-            { tabId: "created", control: leased },
-            { ...signIn, control: leased },
-          ].map((tab) => ({
-            url: "about:blank",
-            title: "",
-            threadId: "thread-test",
-            presentation: "reveal" as const,
-            ...tab,
-          })),
-        }));
-      h.harness.sdk.stub("experimental_desktopBrowsers.listTabs", listTabs);
-      const release = vi.fn(async () => ({ ok: true }));
-      h.harness.sdk.stub(
-        "experimental_desktopBrowsers.releaseControl",
-        release,
-      );
-      h.worker.mockRejectedValueOnce(new Error("run failed"));
+      const session = await openWithPopup(h);
+      failListing(h);
+      await backgroundStops[1][1](h, session.id);
+      h.worker.mockImplementation(async ({ method }) => {
+        if (method === "close") throw new Error("worker offline");
+        return null;
+      });
       await expect(
-        h.harness.behavior.callRpc("run", {
-          ...ownedInput(session),
-          script: "1",
-        }),
-      ).rejects.toThrow();
-      expect(release).not.toHaveBeenCalled();
+        h.harness.behavior.callRpc("close", ownedInput(session)),
+      ).rejects.toThrow("Run close again");
+      h.worker.mockImplementation(async () => null);
+      recoverListing(h);
       await vi.advanceTimersByTimeAsync(1_000);
-      expect(release).toHaveBeenCalledTimes(1);
-      expect(
-        rpcContract.stop.output.parse(
-          await h.harness.behavior.callRpc("stop", ownedInput(session)),
-        ).tabs,
-      ).toEqual([signInLabel]);
+      await h.harness.behavior.callRpc("close", ownedInput(session));
+      expect(h.closedTabIds()).toEqual([]);
     } finally {
       await h.harness.lifecycle.dispose();
       vi.useRealTimers();
     }
   });
-  it("ends a background stop whose listing keeps failing by releasing the tracked tabs", async () => {
-    vi.useFakeTimers();
+  it("keeps the handoff intent of a stop that failed at listing through a failed close, a repeated stop and a restart", async () => {
     const h = await setup();
+    const fresh = await setup();
+    let current = fresh;
     try {
-      const session = await h.open("sign-in");
-      h.harness.sdk.stub("experimental_desktopBrowsers.listTabs", async () => {
-        throw new Error("unavailable");
-      });
-      const release = vi.fn(async () => ({ ok: true }));
-      h.harness.sdk.stub(
-        "experimental_desktopBrowsers.releaseControl",
-        release,
-      );
-      h.worker.mockRejectedValueOnce(new Error("run failed"));
+      const session = await openWithPopup(h);
+      failListing(h);
       await expect(
-        h.harness.behavior.callRpc("run", {
-          ...ownedInput(session),
-          script: "1",
-        }),
-      ).rejects.toThrow();
-      await vi.advanceTimersByTimeAsync(30_000);
-      expect(release).not.toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(1_000);
-      expect(release).toHaveBeenCalledTimes(1);
-      expect(
-        rpcContract.stop.output.parse(
-          await h.harness.behavior.callRpc("stop", ownedInput(session)),
-        ).tabs,
-      ).toEqual([{ tabId: "sign-in", label: "Tab 1", origin: "" }]);
+        h.harness.behavior.callRpc("stop", ownedInput(session)),
+      ).rejects.toThrow("run stop again");
+      await expect(
+        h.harness.behavior.callRpc("close", ownedInput(session)),
+      ).rejects.toThrow("run close again");
+      const key = `sessions/thread-test/${session.id}`;
+      const stored = await h.bb.storage.kv.get(key);
+      recoverListing(h);
+      const stopped = rpcContract.stop.output.parse(
+        await h.harness.behavior.callRpc("stop", ownedInput(session)),
+      );
       expect(h.closedTabIds()).toEqual([]);
+      expect(stopped.tabs.map((tab) => tab.tabId)).toEqual([
+        "created",
+        "login",
+      ]);
+      expect(stored).toMatchObject({
+        session: { state: "closed" },
+        desktop: { handoffIntent: true, handoff: null },
+        cleanupPending: true,
+      });
+      await fresh.bb.storage.kv.set(key, stored);
+      const reloaded = await reloadWithTabs(fresh, [
+        { tabId: "created", url: signIn.url },
+        { tabId: "login", url: signIn.url },
+      ]);
+      current = reloaded.current;
+      await current.harness.behavior.runService("restart-cleanup").done;
+      expect(reloaded.closeTab).not.toHaveBeenCalled();
+      expect(await current.bb.storage.kv.get(key)).toMatchObject({
+        desktop: { handoff: { released: true } },
+        cleanupPending: false,
+      });
     } finally {
+      await current.harness.lifecycle.dispose();
       await h.harness.lifecycle.dispose();
-      vi.useRealTimers();
     }
   });
   it("hands off when the worker close fails, and close retries the worker", async () => {
@@ -1032,8 +1126,15 @@ describe("server session ownership", () => {
         await h.harness.behavior.callRpc("stop", ownedInput(session)),
       );
       expect(stopped).toMatchObject({ state: "stopped", tabs: [signInLabel] });
+      const key = `sessions/thread-test/${session.id}`;
+      expect(await h.bb.storage.kv.get(key)).toMatchObject({
+        cleanupPending: true,
+      });
       h.worker.mockImplementation(async () => null);
       await h.harness.behavior.callRpc("close", ownedInput(session));
+      expect(await h.bb.storage.kv.get(key)).toMatchObject({
+        cleanupPending: false,
+      });
       expect(
         h.worker.mock.calls.filter(([call]) => call.method === "close"),
       ).toHaveLength(2);

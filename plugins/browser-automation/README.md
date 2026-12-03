@@ -142,27 +142,33 @@ including a page closing itself, leaves control of the remaining tabs in place;
 control ends when the last one closes.
 
 Stopping a desktop session hands its tabs to the user. A session stops through
-`stop`, the user's Stop or Take over, a lease lost before the session's
-deadline, or a run timeout or cancellation. A lease that ends at the deadline
-closes the session instead. A stop runs in a fixed order:
+the agent's `stop`, or in the background through the user's Stop or Take over,
+a lease lost before the session's deadline, a run timeout or error, or a lost
+tab subscription. A lease that ends at the deadline closes the session instead.
+A stop runs in a fixed order:
 
-1. List the tabs. An agent `stop` runs this while control is still held. If
+1. List the tabs. The agent's `stop` lists while control is still held. If
    listing fails, nothing is released and `stop` fails with control still
-   held; run `stop` again. A stop the plugin starts itself (a run timeout or
-   error, or a lost subscription) retries after 1, 2, 4, 8 and 16 seconds;
-   the last attempt releases control even without a list, keeping every tab
-   the session tracked.
+   held; run `stop` again. A background stop whose listing fails releases
+   control anyway and hands off every tab the session tracked, unlisted: each
+   gets its `Tab N` label and an empty `origin`.
 2. Close the session's plugin-created tab if it is still `about:blank`, but
-   only while the list shows a tab still under the session's lease. After
-   Take over or an early lease loss, control is already the user's, so no tab
-   is closed. If the close fails, the tab is kept and left out of the list; it
-   is not retried.
+   only while the list shows a tab still under the session's lease. Take over
+   and an early lease loss give control to the user first, so they close no
+   tab. A blank tab that is kept, after Take over or a failed close, is left
+   out of `tabs`. A failed close is not retried.
 3. Save the handoff: the released tab IDs and their labels.
 4. Release control. If the release fails, `stop` says control is not released
    yet; run `stop` again, which retries only the release.
 
 The host worker closes in parallel, so releasing control does not wait for it.
 After that, nothing lists or relabels the tabs again, including after a restart.
+
+The session record keeps the stop as a handoff intent from its first attempt.
+Once set, no later path closes the session's tabs: a repeated `stop`, `close`,
+expiry, archive or restart cleanup continues the handoff instead, even when the
+first attempt failed. A `close` that fails on this path says to run `close`
+again.
 
 **Behavior change:** `close` after `stop` no longer closes tabs the session
 opened. Expiry, thread archive/delete/failure, and plugin reload cleanup of a
