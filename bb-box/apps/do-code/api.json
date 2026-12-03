@@ -121,6 +121,51 @@
         "Unimplemented"
       ]
     },
+    "ask.answer": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "threadId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "threadId",
+          "requestId"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "const": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
     "credentials.answer": {
       "kind": "mutation",
       "visibility": "private",
@@ -977,6 +1022,41 @@
           "hits",
           "complete",
           "partial"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "keepGoing.spent": {
+      "kind": "query",
+      "visibility": "private",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "threadId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "threadId"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "judged": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "judged"
         ]
       },
       "errors": [
@@ -3933,6 +4013,239 @@
         "Unimplemented"
       ]
     },
+    "schedules.list": {
+      "kind": "query",
+      "visibility": "private",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {}
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "schedules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        },
+        "required": [
+          "schedules"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "schedules.remove": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "schedules.run": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {}
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "schedules.tryCheck": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "schedules.update": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "schedule": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "check": {
+            "type": "string"
+          },
+          "wakeOn": {
+            "enum": [
+              "output",
+              "change"
+            ]
+          },
+          "computer": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {}
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "secrets.answer": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "threadId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "action": {
+            "const": "decline"
+          },
+          "values": {
+            "type": "object"
+          },
+          "keep": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "threadId",
+          "requestId"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "const": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
     "server.setSettings": {
       "kind": "mutation",
       "visibility": "private",
@@ -5689,6 +6002,126 @@
         },
         "required": [
           "upload"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "usage.left": {
+      "kind": "query",
+      "visibility": "private",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {}
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "budget": {
+            "type": "object",
+            "properties": {
+              "monthlyUsd": {
+                "oneOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "source": {
+                "enum": [
+                  "workspace",
+                  "default",
+                  "none"
+                ]
+              },
+              "spentUsd": {
+                "type": "number"
+              },
+              "remainingUsd": {
+                "oneOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "reached": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "monthlyUsd",
+              "source",
+              "spentUsd",
+              "remainingUsd",
+              "reached"
+            ]
+          },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "perRoundUsd": {
+                "oneOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "perRoundSource": {
+                "enum": [
+                  "workspace",
+                  "default",
+                  "none"
+                ]
+              },
+              "perThreadUsd": {
+                "oneOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "perThreadSource": {
+                "enum": [
+                  "workspace",
+                  "default",
+                  "none"
+                ]
+              }
+            },
+            "required": [
+              "perRoundUsd",
+              "perRoundSource",
+              "perThreadUsd",
+              "perThreadSource"
+            ]
+          }
+        },
+        "required": [
+          "month",
+          "budget",
+          "limits"
         ]
       },
       "errors": [

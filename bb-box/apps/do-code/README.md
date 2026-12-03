@@ -94,7 +94,9 @@ keeps across a reload, uploads and links on the open routes, and what an agent m
 a panel), a picture and a file of a message read by their links, until the reader is taken out
 of the thread or the workspace, or the link runs out; a person's own memory and skills and the
 server's, the agent asking for a skill only the owner may make everyone's, usage and the limits
-only the owner sets, sub-threads listed and stopped, the search of what was said, and stored
-credentials and GitHub, whose own serve only their own requests in a shared thread. Do Code's own tests are `pnpm check:do-code` at the top; the page
-on this backend, in three browsers, is `do-code/apps/web/test/frame/join.test.ts`, run by `pnpm
-check:do-code-web`.
+only the owner sets, sub-threads listed and stopped, the search of what was said, stored
+credentials and GitHub (whose own serve only their own requests in a shared thread), schedules
+(whose prompt and check only their maker changes) and one that comes due while the backend is
+down, the answers to the agent's questions and requests for secrets, and what keep-going has
+spent. Do Code's own tests are `pnpm check:do-code` at the top; the page on this backend, in
+three browsers, is `do-code/apps/web/test/frame/join.test.ts`, run by `pnpm check:do-code-web`.

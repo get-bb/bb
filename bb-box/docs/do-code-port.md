@@ -41,7 +41,10 @@ the backend and of the web app; their numbers are the ones below.
    they ask: what another member asks in their shared thread runs on the server's sign-in and
    the server's credentials, with none of the owner's (a file of theirs is taken off the
    sandbox first), and is not pushed, opened or tracked on GitHub as them. Their memory and
-   skills are read in the threads they start, whoever writes there, as Do Code always did.
+   skills are read in the threads they start, whoever writes there, as Do Code always did. A
+   schedule's runs are its maker's: any member who may read its thread pauses, resumes, runs or
+   removes it, and only its maker changes what it does (its prompt and its check). Nothing
+   new runs as a member the platform removed: a schedule of theirs fails to start, and says so.
 5. **Do Code stands beside Agents until it runs**, then replaces Agents and its UI in the
    package.
 6. Do Code's admins become the owner. The ported backend stays without Effect. It starts with

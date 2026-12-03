@@ -38,6 +38,7 @@ import {
   readersOfThread,
   type ThreadAccess,
   threadAccess,
+  wasRemoved,
   type Who,
 } from "../app/access.ts";
 import type { Platform } from "../platform.ts";
@@ -719,6 +720,10 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     const said = caller.role === "system" ? input.ownerId : undefined;
     const ownerId =
       (input.kind === "schedule" ? said : undefined) ?? parent?.owner_id ?? userId ?? said ?? null;
+    // Nothing new runs as someone the platform removed: not a schedule they made.
+    if (ownerId !== null && ownerId === said && (await wasRemoved(db, ownerId))) {
+      fail("unavailable", "Whoever this would run as is no longer a member here.");
+    }
     // What a private thread starts is private too, whatever was asked for.
     // Asked for nothing, a person's thread is as private as they said their threads start.
     const hidden = (input.private ?? defaults.private) || parent?.private === 1;
