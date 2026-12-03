@@ -8,7 +8,12 @@ import { describe, expect, it, vi } from "vitest";
 import plugin from "./server.js";
 import { rpcContract } from "./contracts.js";
 
-type FakeTab = { tabId: string; control: { leaseId: string } | null };
+type FakeTab = {
+  tabId: string;
+  control: { leaseId: string } | null;
+  url?: string;
+  title?: string;
+};
 type TabChangeListener = (result: { tabs: FakeTab[] }) => void;
 const leased = { leaseId: "lease" };
 
@@ -106,7 +111,7 @@ async function setup() {
     },
   );
   host.harness.sdk.stub("experimental_desktopBrowsers.listTabs", async () => ({
-    tabs: desktopTabs.map((tab) => ({ ...tab })),
+    tabs: desktopTabs.map((tab) => ({ url: "about:blank", title: "", ...tab })),
   }));
   host.harness.sdk.stub("hosts.list", async () => [
     makeHostResponse({ id: "local-host", name: "Lab workstation" }),
@@ -362,7 +367,116 @@ describe("server session ownership", () => {
       await h.harness.lifecycle.dispose();
     }
   });
-  it("remembers leased pages after the lease is lost so close still disposes them", async () => {
+  const signIn = {
+    tabId: "sign-in",
+    url: "https://example.com/login",
+    title: "Sign in",
+  };
+  async function stopViaCli(h: Awaited<ReturnType<typeof setup>>, id: string) {
+    const result = await h.harness.behavior.runCli(["stop", id, "--json"], {
+      threadId: "thread-test",
+    });
+    expect(result.exitCode).toBe(0);
+    return rpcContract.stop.output.parse(JSON.parse(result.stdout));
+  }
+  it("stop hands the session's tabs to the user, closes the blank scratch tab, and prints the rest", async () => {
+    const h = await setup();
+    try {
+      const session = await h.open();
+      h.setTabs([
+        { tabId: "created", control: leased },
+        { ...signIn, control: leased },
+        { tabId: "user", control: null, url: "https://example.com/" },
+      ]);
+      const stopped = await stopViaCli(h, session.id);
+      expect(stopped).toMatchObject({ id: session.id, state: "stopped" });
+      expect(stopped.tabs).toEqual([signIn]);
+      expect(h.closedTabIds()).toEqual(["created"]);
+    } finally {
+      await h.harness.lifecycle.dispose();
+    }
+  });
+  it("stop keeps a plugin-created tab the agent navigated", async () => {
+    const h = await setup();
+    try {
+      const session = await h.open();
+      h.setTabs([{ ...signIn, tabId: "created", control: leased }]);
+      const stopped = await stopViaCli(h, session.id);
+      expect(stopped.tabs).toEqual([{ ...signIn, tabId: "created" }]);
+      expect(h.closedTabIds()).toEqual([]);
+    } finally {
+      await h.harness.lifecycle.dispose();
+    }
+  });
+  it("stop on a --tab session prints that tab for resuming", async () => {
+    const h = await setup();
+    try {
+      const session = await h.open("sign-in");
+      h.setTabs([{ ...signIn, control: leased }]);
+      const stopped = await stopViaCli(h, session.id);
+      expect(stopped.tabs).toEqual([signIn]);
+      expect(h.closedTabIds()).toEqual([]);
+    } finally {
+      await h.harness.lifecycle.dispose();
+    }
+  });
+  it.each(["close", "expiry", "archive", "reload"] as const)(
+    "a stopped session keeps the user's tabs through %s",
+    async (path) => {
+      if (path === "expiry") vi.useFakeTimers();
+      const h = await setup();
+      let current = h;
+      try {
+        const session = await h.open();
+        const [onChange] = h.tabChangeListeners;
+        onChange({
+          tabs: [
+            { tabId: "created", control: leased },
+            { tabId: "sign-in", control: leased },
+          ],
+        });
+        h.setTabs([
+          { tabId: "created", control: leased },
+          { ...signIn, control: leased },
+          { tabId: "popup", control: leased, url: "https://example.com/" },
+        ]);
+        await h.harness.behavior.callRpc("stop", {
+          threadId: "thread-test",
+          sessionId: session.id,
+        });
+        expect(h.closedTabIds()).toEqual(["created"]);
+        onChange({ tabs: [{ tabId: "late", control: leased }] });
+        if (path === "close")
+          await h.harness.behavior.callRpc("close", {
+            threadId: "thread-test",
+            sessionId: session.id,
+          });
+        if (path === "expiry") await vi.advanceTimersByTimeAsync(31 * 60_000);
+        if (path === "archive")
+          await h.harness.behavior.emitThreadEvent("thread.archived", {
+            thread: makeThreadResponse({ id: "thread-test" }),
+          });
+        if (path === "reload") {
+          current = { ...h, ...(await h.harness.lifecycle.reload(plugin)) };
+          await current.harness.behavior.runService("restart-cleanup").done;
+        }
+        const sessions = rpcContract.list.output.parse(
+          await current.harness.behavior.callRpc("list", {
+            threadId: "thread-test",
+          }),
+        );
+        expect(sessions.find((entry) => entry.id === session.id)?.state).toBe(
+          "closed",
+        );
+        expect(h.closedTabIds()).toEqual(["created"]);
+      } finally {
+        await current.harness.lifecycle.dispose();
+        vi.useRealTimers();
+      }
+    },
+  );
+  it("closes the session's tabs when its lease expires at the deadline", async () => {
+    vi.useFakeTimers();
     const h = await setup();
     try {
       const session = await h.open();
@@ -374,9 +488,38 @@ describe("server session ownership", () => {
         ],
       });
       h.setTabs([
+        { tabId: "created", control: null, url: "https://example.com/" },
+        { tabId: "popup", control: null, url: "https://example.com/" },
+      ]);
+      vi.setSystemTime(session.expiresAt);
+      onChange({ tabs: [] });
+      await vi.advanceTimersByTimeAsync(2_000);
+      const sessions = rpcContract.list.output.parse(
+        await h.harness.behavior.callRpc("list", { threadId: "thread-test" }),
+      );
+      expect(sessions.find((entry) => entry.id === session.id)?.state).toBe(
+        "closed",
+      );
+      expect(h.closedTabIds()).toEqual(["created", "popup"]);
+    } finally {
+      await h.harness.lifecycle.dispose();
+      vi.useRealTimers();
+    }
+  });
+  it("Take over hands the tab to the user and a later close keeps it", async () => {
+    const h = await setup();
+    try {
+      const session = await h.open();
+      const [onChange] = h.tabChangeListeners;
+      onChange({
+        tabs: [
+          { tabId: "created", control: leased },
+          { tabId: "sign-in", control: leased },
+        ],
+      });
+      h.setTabs([
         { tabId: "created", control: null },
-        { tabId: "popup", control: null },
-        { tabId: "user", control: null },
+        { ...signIn, control: null },
       ]);
       onChange({ tabs: [] });
       await vi.waitFor(async () => {
@@ -389,12 +532,11 @@ describe("server session ownership", () => {
           "stopped",
         );
       });
-      expect(h.closedTabIds()).toEqual([]);
       await h.harness.behavior.callRpc("close", {
         threadId: "thread-test",
         sessionId: session.id,
       });
-      expect(h.closedTabIds()).toEqual(["created", "popup"]);
+      expect(h.closedTabIds()).toEqual(["created"]);
     } finally {
       await h.harness.lifecycle.dispose();
     }

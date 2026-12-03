@@ -15,6 +15,13 @@ export const sessionSchema = z
   })
   .strict();
 export type Session = z.infer<typeof sessionSchema>;
+export const releasedTabSchema = z
+  .object({ tabId: idSchema, url: z.string(), title: z.string() })
+  .strict();
+export type ReleasedTab = z.infer<typeof releasedTabSchema>;
+export const stoppedSchema = sessionSchema
+  .extend({ tabs: z.array(releasedTabSchema).max(64) })
+  .strict();
 export const selectionSchema = z.discriminatedUnion("backend", [
   z.object({ backend: z.literal("local"), hostId: idSchema }).strict(),
   z
@@ -87,7 +94,7 @@ export const rpcContract = defineRpcContract({
   pages: { input: ownedSchema, output: outputSchema },
   screenshot: { input: screenshotSchema, output: outputSchema },
   preview: { input: previewSchema, output: previewOutputSchema },
-  stop: { input: ownedSchema, output: sessionSchema },
+  stop: { input: ownedSchema, output: stoppedSchema },
   close: { input: ownedSchema, output: sessionSchema },
 });
 export const runtimeStateSchema = z.discriminatedUnion("status", [

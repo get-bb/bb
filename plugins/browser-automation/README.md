@@ -130,16 +130,31 @@ Acquiring control opens the side panel and selects its browser tab only when
 the owning thread is already focused. New or activated controller pages follow
 the same rule. Automation does not switch threads or bring the desktop window
 forward. While controlled, a desktop tab never takes keyboard focus from the
-composer or other apps; press Take over to type into it. Pass
-`--tab <tab-id>` only to take over an existing tab; `close` preserves that tab.
+composer or other apps; the user presses Take over, or the agent runs `stop`,
+before the user types into it. Pass `--tab <tab-id>` only to take over an
+existing tab, including one a stopped session handed to the user; `close`
+preserves that tab.
 The plugin records every tab opened under the session's control lease, and
 `close` disposes the plugin-created tab and those pages. A foreground tab that a
 controlled page opens itself, for example with `window.open` and no popup
 features, joins the lease and keeps its opener. A controlled tab closing,
 including a page closing itself, leaves control of the remaining tabs in place;
-control ends when the last one closes. `stop` releases
-control and preserves desktop tabs, including plugin-created ones, until close
-or cleanup.
+control ends when the last one closes.
+
+Stopping a desktop session hands its tabs to the user. A session stops through
+`stop`, the user's Stop or Take over, a lease lost before the session's
+deadline, or a run timeout or cancellation. A lease that ends at the deadline
+closes the session instead. The plugin releases control, closes the session's plugin-created
+tab only while it is still `about:blank`, and stops tracking the session's tabs.
+
+**Behavior change:** `close` after `stop` no longer closes tabs the session
+opened. Expiry, thread archive/delete/failure, and plugin reload cleanup of a
+stopped session keep them open too. Run `close` without `stop` to dispose them.
+
+`stop` returns the session with `tabs`, listing `{tabId,url,title}` for each
+released tab. An agent names the tab from it and resumes with `open --tab
+<tabId>`. After that `open`, run `pages` and pass the page's `id` to
+`browser.getPage(id)`; `getPage("main")` creates a new tab.
 
 Local sessions own a Chrome process and a separate, empty profile. Each session owns a
 fresh `DEV_BROWSER_HOME` and socket under the worker's temporary directory.

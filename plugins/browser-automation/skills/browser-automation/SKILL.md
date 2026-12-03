@@ -17,13 +17,14 @@ control opens the side panel and selects the browser tab only if its thread is
 already focused. New or activated controller pages follow the same rule;
 automation does not switch threads or bring the desktop window forward. While
 controlled, a desktop tab never takes keyboard focus from the composer or other
-apps; the user presses Take over to type into it. Headless sessions remain headless.
+apps; to let the user type into it, hand it over (see "Hand a desktop tab to the
+user" below). Headless sessions remain headless.
 Plugin-owned local/headless Chrome launches with `--no-sandbox`, disabling Chrome's
 sandbox. Desktop attachment does not change the browser's launch flags.
 Resolve the explicit instance with `bb browser instances --host <host-id> --json`
 first. Never silently choose a different host or mode.
 Adding `--tab <tab-id>` takes control of an existing tab; do so only when the
-user asked to use that tab. The CLI uses the
+user asked to use that tab or to resume a tab you handed over. The CLI uses the
 current thread, or `--thread <id>` outside a thread. Each session belongs to
 that thread.
 
@@ -87,11 +88,14 @@ trusted JavaScript with Puppeteer-style DevBrowser APIs, not a sandbox.
 `--script-file` requires `--script-host <host-id>` naming the source host explicitly. Browser file
 operations and `localhost` refer to the browser host. Transfer files explicitly.
 
-Stop cancels running and queued work and releases desktop control. Cancellation
-and timeout stop the session too; open a new session to resume. A run whose
-output passes 512 KB fails with exit code 1 but keeps the session open; return
-or print less and run again. Close disposes
-owned Chrome and desktop tabs the session opened while preserving a `--tab` tab.
+Stop cancels running and queued work, releases desktop control, and hands the
+session's desktop tabs to the user: it closes only its blank scratch tab and
+prints the rest. Take over, cancellation and timeout stop the session the same
+way; open a new session to resume. A run whose output passes 512 KB fails with
+exit code 1 but keeps the session open; return or print less and run again.
+Close disposes owned Chrome and the desktop tabs the session opened while
+preserving a `--tab` tab. After a stop, close keeps the stopped session's tabs
+open, and so do its expiry and cleanup.
 A foreground tab a controlled desktop page opens joins the session as a new
 page and keeps `window.opener`; a tab closing itself does not end the session.
 Close sessions after use. When `close` or `stop` fails, the session still
@@ -113,6 +117,20 @@ Unknown commands and flags fail with a suggestion, and with `--json` a failure
 prints `{"ok":false,"error":{"code":…,"message":…,"hint":…}}` on stdout (code
 `session_unavailable` when the session stopped or expired, `screenshot_limit`
 for capture limits) while the same message stays on stderr.
+
+## Hand a desktop tab to the user
+
+When the user must act in a desktop tab (sign in, 2FA, approve, check a page):
+
+1. Run `bb browser-automation stop <session-id> --json` before asking. The user
+   can then type into the tab without pressing Take over. `tabs` lists each
+   released tab's `tabId`, `url`, and `title`.
+2. Ask the user to act, naming the tab by its title and URL.
+3. After the user replies, resume with `open --backend desktop --machine <host-id>
+--desktop <instance-id> --tab <tabId> --json`.
+4. Run `pages` on the new session and take the `id` of the page with that URL.
+   Use `browser.getPage("<id>")` in scripts; `getPage("main")` would open a new
+   blank tab instead.
 
 An unavailable backend or a failed runtime install is an actionable setup
 error, not permission to attach to a random browser. The first open on a host
