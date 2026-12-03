@@ -7,6 +7,7 @@ class TestNotification {
   static instances: TestNotification[] = [];
   onclick: (() => void) | null = null;
   onclose: (() => void) | null = null;
+  onshow: (() => void) | null = null;
   close = vi.fn();
   constructor(
     readonly title: string,
@@ -236,17 +237,33 @@ describe("client system notifications", () => {
     delivery.dispose();
   });
 
-  it("shows a thread's next notification as new and closes the previous one", async () => {
+  it("shows a thread's next notification as new and closes the previous one once it shows", async () => {
     const delivery = createClientDelivery(vi.fn());
     await delivery.deliver(message, true);
     await delivery.deliver({ ...message, id: "event-2" }, true);
     const [previous, next] = TestNotification.instances;
 
     expect(next?.tag).not.toBe(previous?.tag);
+    expect(previous?.close).not.toHaveBeenCalled();
+    next?.onshow?.();
     expect(previous?.close).toHaveBeenCalledOnce();
     expect(next?.close).not.toHaveBeenCalled();
 
     delivery.dismiss({ threadId: "thread-1" });
+    expect(previous?.close).toHaveBeenCalledOnce();
+    expect(next?.close).toHaveBeenCalledOnce();
+    delivery.dispose();
+  });
+
+  it("closes a thread's earlier notifications when it is read before the next one shows", async () => {
+    const delivery = createClientDelivery(vi.fn());
+    await delivery.deliver(message, true);
+    await delivery.deliver({ ...message, id: "event-2" }, true);
+    const [previous, next] = TestNotification.instances;
+
+    delivery.dismiss({ threadId: "thread-1" });
+
+    expect(previous?.close).toHaveBeenCalledOnce();
     expect(next?.close).toHaveBeenCalledOnce();
     delivery.dispose();
   });
