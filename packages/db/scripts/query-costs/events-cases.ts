@@ -54,6 +54,7 @@ import {
   getUnfinishedCommandItemData,
   hasRootStoredTurnStarted,
   hasStoredSpawnAgentToolCall,
+  hasStoredProviderThreadInputAccepted,
   hasStoredTurnCompleted,
   hasStoredTurnStarted,
   isStoredTurnContextCompactionOnly,
@@ -1132,6 +1133,14 @@ export const EVENTS_COST_CASES: readonly QueryCostCase[] = [
       hasStoredTurnCompleted(db, {
         threadId: fixture.threadId,
         turnId: lastTurn(fixture).turnId,
+      }),
+  },
+  {
+    name: `${EVENTS}#hasStoredProviderThreadInputAccepted`,
+    run: (db, fixture) =>
+      hasStoredProviderThreadInputAccepted(db, {
+        providerThreadId: "provider-session-never-prompted",
+        threadId: fixture.threadId,
       }),
   },
   {
