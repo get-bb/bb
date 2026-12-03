@@ -107,15 +107,32 @@ type Running = {
 };
 
 /** What a provider said went wrong, without the trace some of them append to it. */
-function reason(error: unknown): string {
+export function reason(error: unknown): string {
   let text = error instanceof Error ? error.message : String(error);
   const cause = error instanceof Error ? error.cause : undefined;
   // pi wraps what a provider's sign-in threw; the cause is what says why.
   if (cause instanceof Error && cause.message !== "") text = cause.message;
   const trace = text.indexOf("; stack=");
   if (trace !== -1) text = text.slice(0, trace);
-  text = text.replace(/\s+/g, " ").trim();
+  text = withoutSecrets(text.replace(/\s+/g, " ").trim());
   return text.length > MAX_ERROR_CHARS ? `${text.slice(0, MAX_ERROR_CHARS)}…` : text;
+}
+
+/** Where a provider's words leave out what might be a secret. */
+const NOT_SHOWN = "[not shown]";
+/**
+ * A provider's error without what may be a token or a code in it, for a step, a thread or a log
+ * line: some put the body of a token endpoint's answer in their error (pi's Anthropic,
+ * `body=...`), or the answer itself as JSON (pi's OpenAI Codex, when a field is missing), and
+ * that answer can hold the tokens. So a body and anything in braces are not shown, nor is any
+ * run of 24 or more letters and digits with a digit in it, which is what tokens, codes and keys
+ * look like and words do not.
+ */
+export function withoutSecrets(text: string): string {
+  return text
+    .replace(/\bbody=[^;]*/g, `body=${NOT_SHOWN}`)
+    .replace(/\{.*\}/g, NOT_SHOWN)
+    .replace(/[A-Za-z0-9_\-+=~]{24,}/g, (run) => (/[0-9]/.test(run) ? NOT_SHOWN : run));
 }
 
 const DEPLOYMENT: Payer = { paidBy: "deployment", subscription: false };
@@ -135,7 +152,8 @@ export type ModelAccessOptions = {
 /**
  * Sign-ins to model providers: a person's own, kept with their personal workspace, and a
  * workspace's, for everyone in it. A thread runs on its owner's sign-in where there is one,
- * else its workspace's, else the deployment's key.
+ * else its workspace's, else the deployment's key. Its owner's only for what its owner asks:
+ * what another member asks in it runs on the workspace's.
  */
 export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
   let catalog: readonly Provider[] | undefined;
@@ -384,15 +402,24 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
      * The account a thread's requests to a provider are made with: the one it chose (or its
      * parent did), else its owner's default, else its workspace's. A choice that is not there
      * any more gives way to the defaults. `peek`: which, without the credential.
+     *
+     * `owners`: whether the owner's own accounts may serve, which is only when what is run is
+     * for the owner (`ownersOwn`). Everyone in a workspace writes in a shared thread, and a
+     * person's own account is theirs alone: what another member asks of the thread runs on the
+     * workspace's.
      */
     const pick = async (
       row: Row,
       providerId: string,
       chosen: AccountRef | null,
       peek: boolean,
+      owners = true,
     ): Promise<Picked | null> => {
-      const own = row.owner_id === null ? null : personalWorkspaceId(row.owner_id);
-      const team = row.workspace_id === own ? null : row.workspace_id;
+      const own = row.owner_id === null || !owners ? null : personalWorkspaceId(row.owner_id);
+      const team =
+        row.owner_id !== null && row.workspace_id === personalWorkspaceId(row.owner_id)
+          ? null
+          : row.workspace_id;
       const ask = async (holder: string, scope: Scope, accountId?: string) =>
         held<Found | { use: AccountRef; fallback: Found | null } | null>({
           workspaceId: holder,
@@ -584,17 +611,28 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
       return { ok: true };
     });
 
+    /**
+     * Whether a thread's owner's own accounts serve what is run for `asking`: the person it is
+     * answering, or who started it. Only for its owner; for nobody (work nobody asked for, on
+     * the owner's thread) as well.
+     */
+    const ownersOwn = (row: Row, asking: string | null) =>
+      row.owner_id !== null && (asking === null || asking === row.owner_id);
+
     // A thread asks, before each request to a model: the account it chose, else its owner's
-    // default, else its workspace's.
+    // default, else its workspace's. Its owner's only for its owner.
     bb.implement(
       modelAccess.resolve,
-      async ({ threadId, provider: id, account }): Promise<Resolved> => {
+      async ({ threadId, provider: id, account, asking }): Promise<Resolved> => {
         const from = provider(id);
         const row = await threadOf(threadId);
         const owner =
           row.owner_id === null ? null : ((await bb.person(row.owner_id))?.name ?? null);
-        const picked = await pick(row, from.id, account ?? null, false);
-        if (picked === null) return { source: null, owner, providerName: nameOf(from) };
+        const owners = ownersOwn(row, asking ?? null);
+        const picked = await pick(row, from.id, account ?? null, false, owners);
+        if (picked === null) {
+          return { source: null, owner, ownersOwn: owners, providerName: nameOf(from) };
+        }
         return {
           source: picked.source,
           holder: picked.holder,
@@ -602,6 +640,7 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
           ...(picked.found.sealed === undefined ? {} : { sealed: picked.found.sealed }),
           subscription: picked.found.subscription,
           owner,
+          ownersOwn: owners,
           providerName: nameOf(from),
         };
       },
@@ -614,11 +653,17 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
       const deployment = await next(input);
       const caller = next.origin;
       if (caller.user === null) return deployment;
-      // For someone else's session: what its owner can run, and nothing else of their sign-ins.
+      // For a thread: what it can run for the caller (its owner's own accounts only for its
+      // owner), and nothing else of their sign-ins.
       if (input.threadId !== undefined) {
         const row = await threadOf(input.threadId);
         if (row.owner_id === null) return deployment;
-        const theirs = await offeredFor(row.owner_id, row.workspace_id, deployment);
+        const theirs = await offeredFor(
+          row.owner_id,
+          row.workspace_id,
+          deployment,
+          ownersOwn(row, caller.user),
+        );
         return {
           ...theirs,
           models: theirs.models.map(
@@ -628,27 +673,31 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
       }
       return offeredFor(caller.user, input.workspaceId ?? caller.workspace, deployment);
     });
-    /** What a person is offered in a workspace: their own sign-ins', its, then the deployment's. */
+    /**
+     * What a person is offered in a workspace: their own sign-ins' (unless not `withOwn`), its,
+     * then the deployment's.
+     */
     const offeredFor = async (
       user: string,
       workspaceId: string | null | undefined,
       deployment: { models: ModelOption[]; default: string },
+      withOwn = true,
     ) => {
       const offered = (workspaceId: string, scope: Scope, extra: boolean) =>
         held<ModelOption[]>({ workspaceId, scope, action: "models", extra }).catch(
           (): ModelOption[] => [],
         );
-      const own = personalWorkspaceId(user);
+      const personal = personalWorkspaceId(user);
       const team =
         workspaceId != null &&
-        workspaceId !== own &&
+        workspaceId !== personal &&
         (await roleIn(user, workspaceId)) !== undefined
           ? workspaceId
           : null;
       // A model the deployment added is offered where everyone who would see a thread on it
       // is someone it is for: in a team, that is the whole team.
-      const extra = await offersExtra(team ?? own);
-      const list = await offered(own, "personal", extra);
+      const extra = await offersExtra(team ?? personal);
+      const list = withOwn ? await offered(personal, "personal", extra) : [];
       const seen = new Set(list.map((option) => option.id));
       const add = (more: readonly ModelOption[]) => {
         for (const option of more) {
@@ -1263,14 +1312,18 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
         // The echo model, or a provider of the deployment's that nobody can sign in to.
         if (!known.has(providerId)) return { missing: "" };
         const { account } = await choiceFor(providerId);
+        const info = await here.info();
         const found = (await bb.call(modelAccess.resolve, {
           threadId: here.id,
           provider: providerId,
           ...(account === null ? {} : { account }),
+          asking: info.answering ?? info.createdBy,
         })) as Resolved;
         const name = found.providerName;
         const whose = found.owner === null ? "its owner" : `${found.owner}, whose thread this is,`;
-        const missing = `Not signed in to ${name}: this thread runs on a ${name} model, and neither ${whose} nor the workspace is signed in to ${name}. Sign in to ${name} under Settings, or choose another model for the thread.`;
+        const missing = found.ownersOwn
+          ? `Not signed in to ${name}: this thread runs on a ${name} model, and neither ${whose} nor the workspace is signed in to ${name}. Sign in to ${name} under Settings, or choose another model for the thread.`
+          : `Not signed in to ${name}: this thread runs on a ${name} model, and the workspace is not signed in to ${name}. A person's own sign-in serves only their own requests, so ${whose === "its owner" ? "its owner's" : `${found.owner}'s`} does not serve yours. Ask the workspace's owner to sign the workspace in to ${name} under Settings, or choose another model.`;
         if (found.source === null || found.sealed === undefined || found.holder === undefined) {
           await paying(providerId, DEPLOYMENT);
           return { missing };
@@ -1313,9 +1366,11 @@ const WEB_WORDING: readonly [RegExp, string][] = [
     /^Complete login in your browser, then copy the code (.+) shows and paste it here\.$/,
     "Open the link and sign in, then copy the code $1 shows and paste it below.",
   ],
+  // OpenAI Codex's: its sign-in ends at an address on the server's own machine
+  // (localhost:1455), which a browser elsewhere cannot reach.
   [
     /^A browser window should open\. Complete login to finish\.$/,
-    "Open the link and sign in there.",
+    "Open the link and sign in. The page you end on may not load: copy its whole address from the address bar and paste it below.",
   ],
   [/^Continue in your browser\.$/, "Open the link and continue there."],
 ];

@@ -9,7 +9,12 @@
  * little for the ones under way, then closes. What was cut short is taken up at the next start.
  *
  * Settings: what the manifest lets through (`backend.env`: `DOCODE_*`, `OPENROUTER_API_KEY`, the
- * machine providers'), and `BB_DO_CODE_WORKSPACE_NAME` for what the workspace is called.
+ * machine providers'), and `BB_DO_CODE_WORKSPACE_NAME` for what the workspace is called. Not
+ * `DOCODE_EXTRA_MODELS_FOR`: it grants models by email address, and an email here is whatever
+ * the person typed when they joined (platform-needs-inbox.md).
+ *
+ * Sign-ins to model providers are sealed under `DOCODE_AUTH_SECRET`, or where it is not set under
+ * a secret Do Code makes once and keeps in the data folder (`auth-secret`, mode 0600).
  */
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -26,11 +31,13 @@ import {
   serve,
   type Topic,
 } from "@bb-next/app-kit";
+import { createModelAccessPlugin } from "@do-code/builtin-plugins/model-access/server.ts";
 import { nodeBuiltinPlugins } from "@do-code/builtin-plugins/node";
 import { OpError } from "@do-code/plugin";
 import { THREAD_ALIVE_MS } from "@do-code/protocol";
 import type { Member } from "@do-code/server";
 import { createNodeDeployment } from "@do-code/server/node";
+import { servedNames } from "./api.ts";
 import { ERRORS } from "./catalog.ts";
 
 const env = (name: string) => {
@@ -115,6 +122,24 @@ const revokeFaulted = async () => {
   while (existsSync(revokeFault)) await new Promise((resolve) => setTimeout(resolve, 100));
 };
 
+/**
+ * For a test: the model providers there are to sign in to, from a module of the test's own
+ * (`DOCODE_TEST_MODEL_PROVIDERS`, a file exporting `providers()`), in place of the real ones,
+ * so that no test reaches a real provider.
+ */
+const testProviders = process.env["DOCODE_TEST_MODEL_PROVIDERS"];
+const plugins =
+  testProviders === undefined || testProviders === ""
+    ? nodeBuiltinPlugins
+    : await (async () => {
+        const { providers } = (await import(testProviders)) as {
+          providers: NonNullable<Parameters<typeof createModelAccessPlugin>[0]>["providers"];
+        };
+        return nodeBuiltinPlugins.map((plugin) =>
+          plugin.manifest.id === "model-access" ? createModelAccessPlugin({ providers }) : plugin,
+        );
+      })();
+
 const deployment = createNodeDeployment({
   dataDir: env("BB_DATA_DIR"),
   workspace: {
@@ -128,8 +153,9 @@ const deployment = createNodeDeployment({
     DOCODE_BASE_URL: process.env["BB_OPEN_URL"],
     ...process.env,
     DOCODE_DATA_DIR: env("BB_DATA_DIR"),
+    DOCODE_EXTRA_MODELS_FOR: undefined,
   },
-  plugins: nodeBuiltinPlugins,
+  plugins,
   daemon,
   live: {
     // One item at a time, numbered by the backend (`ThreadMark`): one whose answer is late is
@@ -177,11 +203,13 @@ const declared = (error: unknown): never => {
   throw error;
 };
 
+// Each operation is served under its name in the catalog, and called by Do Code's.
+const doCodeNames = servedNames();
 const handlers = Object.fromEntries(
   Object.keys(api.operations).map((name) => [
     name,
     (input: unknown, caller: Caller) =>
-      deployment.call(memberOf(caller), name, input).catch(declared),
+      deployment.call(memberOf(caller), doCodeNames.get(name) ?? name, input).catch(declared),
   ]),
 );
 

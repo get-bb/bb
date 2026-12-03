@@ -37,6 +37,8 @@ the backend and of the web app; their numbers are the ones below.
    it and write in it. So collaborators matter only for a private thread; inviting someone to a
    shared one is refused. Making a thread private, and deleting it, stay its owner's (deleting
    an admin's too). A person's memory, credentials, model sign-ins and skills stay their own.
+   A person's own model sign-in serves only what they ask: what another member asks in their
+   shared thread runs on the workspace's sign-in, or not at all.
 5. **Do Code stands beside Agents until it runs**, then replaces Agents and its UI in the
    package.
 6. Do Code's admins become the owner. The ported backend stays without Effect. It starts with
@@ -64,4 +66,4 @@ Deferred, not deleted: the code comes over and waits.
 | 2 | Threads as Do Code has them: queue, steer, stop, private threads, uploads | Two members, one private thread, a removal |
 | 3 | Links and pages: pictures, files, visuals, panels | A signed link that works with no token and stops when access does |
 | 4 | Machines: terminal, files, diff, git, paired computers | A thread works in a sandbox; a second computer pairs |
-| 5 | The rest of the agent: model sign-ins, credentials, GitHub, memory, skills, schedules | Their tests pass through the platform |
+| 5 | The rest of the agent: credentials, GitHub, memory, skills, schedules (model sign-ins came early, after slice 1) | Their tests pass through the platform |

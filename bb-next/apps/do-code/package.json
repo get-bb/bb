@@ -15,6 +15,7 @@
     "@do-code/server": "workspace:*"
   },
   "devDependencies": {
+    "@earendil-works/pi-ai": "catalog:backend",
     "@types/node": "^24",
     "typebox": "catalog:backend",
     "typescript": "7.0.2",

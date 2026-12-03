@@ -160,6 +160,8 @@ export type Resolved = {
   subscription?: boolean;
   /** Who the thread is its owner's, for the words of a missing sign-in. */
   owner: string | null;
+  /** Whether the owner's own accounts could serve: only what is run for the owner. */
+  ownersOwn: boolean;
   providerName: string;
 };
 
@@ -385,6 +387,11 @@ export const modelAccess = contract("model-access", {
       provider: Type.String(),
       /** The thread's own choice, or its parent's. */
       account: Type.Optional(Type.Union([AccountRef, Type.Null()])),
+      /**
+       * Who the request is for: the person the thread is answering, else who started it. Its
+       * owner's own accounts serve only its owner. Null: nobody asked.
+       */
+      asking: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     }),
     output: Type.Unknown(),
   }),
