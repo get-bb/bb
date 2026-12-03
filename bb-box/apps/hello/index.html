@@ -5,45 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Hello</title>
     <style>
-      body {
-        font-family: system-ui, sans-serif;
-        margin: 24px;
-        color: #1a1a1a;
-      }
-      nav a {
-        margin-right: 12px;
-        color: inherit;
-      }
-      button {
-        font: inherit;
-        padding: 6px 12px;
-        border: 1px solid #1a1a1a;
-        border-radius: 6px;
-        background: #1a1a1a;
-        color: #fff;
-      }
-      input {
-        font: inherit;
-        padding: 6px 8px;
-        border: 1px solid #ccc;
-        border-radius: 6px;
-      }
-      .error {
-        color: #b00020;
-      }
-      .muted {
-        color: #777;
+      /* Hello's own: the links over a page, and a field with its button on one line. */
+      .hello-nav,
+      .hello-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.75rem;
       }
     </style>
   </head>
   <body>
-    <nav>
-      <a href="#" data-route="/">Greeting</a>
-      <a href="#" data-route="/live">Live</a>
-      <a href="#" data-route="/sandbox">Sandbox</a>
-      <span id="connection" class="muted"></span>
-    </nav>
-    <main id="page"></main>
-    <script type="module" src="/src/frontend.ts"></script>
+    <div id="root"></div>
+    <script type="module" src="/src/frontend.tsx"></script>
   </body>
 </html>

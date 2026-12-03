@@ -4,7 +4,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./frontend": "./src/frontend.ts"
+    "./frontend": "./src/frontend.ts",
+    "./react": "./src/react.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
@@ -15,8 +16,18 @@
   },
   "devDependencies": {
     "@types/node": "^24",
+    "@types/react": "catalog:",
     "@types/ws": "8.18.2",
+    "react": "catalog:",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
+  },
+  "peerDependencies": {
+    "react": "catalog:"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
   }
 }
