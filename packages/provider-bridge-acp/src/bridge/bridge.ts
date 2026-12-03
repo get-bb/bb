@@ -2350,7 +2350,6 @@ function acceptsWorkspaceEdit(
 ): boolean {
   if (
     session.policy.permissionMode !== "accept-edits" ||
-    session.dialect.asksBeforeWorkspaceEdits !== true ||
     payload.kind !== "approval" ||
     payload.subject.kind !== "file_change"
   ) {
