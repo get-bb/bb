@@ -799,7 +799,7 @@ export const connectorsPlugin = definePlugin({
     /** Whether there is a person in the conversation to sign in or type a token. */
     const hasPerson = async () => {
       const info = await thread.info();
-      return info.parentId === null && (info.createdBy !== null || info.answering !== null);
+      return info.parentId === null && info.createdBy !== null;
     };
 
     /** Ask the person something about a connector. The same ask made again is the one there is. */

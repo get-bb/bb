@@ -1,7 +1,7 @@
 import type { ThreadFacts } from "@do-code/protocol";
 import { type AppDatabase, guardedFetch, withTimeout } from "@do-code/runtime";
 import type { Platform } from "../platform.ts";
-import { writersOfThread } from "./access.ts";
+import { readersOfThread } from "./access.ts";
 import {
   sendWebPush,
   vapidKeys,
@@ -255,8 +255,10 @@ export async function notifyThread(
       );
       if (busy !== undefined) return 0;
     }
-    const people = new Set(await writersOfThread(db, threadId, row.owner_id ?? row.created_by));
-    if (event === "completed") {
+    const creator = row.owner_id ?? row.created_by;
+    const people = new Set(creator === null ? [] : [creator]);
+    // Who watches it too, while it is shared: a private thread is its creator's alone.
+    if (event === "completed" && (await readersOfThread(db, threadId))?.only === null) {
       const watching = await db.all<{ user_id: string }>(
         `SELECT user_id FROM docode_thread_users
           WHERE thread_id = ? AND (role = 'watcher' OR (role IS NULL AND inbox_at IS NOT NULL))`,

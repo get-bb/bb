@@ -347,7 +347,7 @@ describe("telling a person's devices of a thread", () => {
     expect(await notifyThread(platform, "t1", working, done, { fetcher: service.fetcher })).toBe(1);
   });
 
-  it("tells a collaborator everything, someone watching only that a run is done, and a reader nothing", async () => {
+  it("tells its creator everything, someone watching only that a run is done, a reader nothing, and none but its creator of a private one", async () => {
     const { db, platform } = await deployment();
     await thread(db, "t1");
     const row = (user: string, role: string | null, inboxAt: number | null) =>
@@ -357,6 +357,7 @@ describe("telling a person's devices of a thread", () => {
         role,
         inboxAt,
       );
+    // A row from when people were invited makes nobody more than a reader.
     await row("ben", "collaborator", null);
     await row("cy", "watcher", 4);
     await row("di", null, 4);
@@ -370,12 +371,16 @@ describe("telling a person's devices of a thread", () => {
         .splice(0)
         .map((request) => request.url.split("/").at(-1))
         .sort();
-    expect(await notifyThread(platform, "t1", working, done, { fetcher: service.fetcher })).toBe(4);
-    expect(reached()).toEqual(["ada", "ben", "cy", "di"]);
+    expect(await notifyThread(platform, "t1", working, done, { fetcher: service.fetcher })).toBe(3);
+    expect(reached()).toEqual(["ada", "cy", "di"]);
     expect(
       await notifyThread(platform, "t1", working, asks("r1"), { fetcher: service.fetcher }),
-    ).toBe(2);
-    expect(reached()).toEqual(["ada", "ben"]);
+    ).toBe(1);
+    expect(reached()).toEqual(["ada"]);
+    // Made private, it is news to its creator alone: who watched it no longer reads it.
+    await db.run("UPDATE docode_threads SET private = 1 WHERE id = 't1'");
+    expect(await notifyThread(platform, "t1", working, done, { fetcher: service.fetcher })).toBe(1);
+    expect(reached()).toEqual(["ada"]);
   });
 
   it("leaves alone someone who is looking at the app, until they are not", async () => {
@@ -402,7 +407,7 @@ describe("telling a person's devices of a thread", () => {
     expect(await told(202_000)).toBe(0);
     // And one person looking does not silence another's devices.
     await db.run(
-      "INSERT INTO docode_thread_users (thread_id, user_id, role) VALUES ('t1', 'ben', 'collaborator')",
+      "INSERT INTO docode_thread_users (thread_id, user_id, role) VALUES ('t1', 'ben', 'watcher')",
     );
     await device(db, "ben", "https://push.example.net/send/ben");
     expect(await told(203_000)).toBe(1);

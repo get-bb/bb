@@ -1,8 +1,9 @@
 /**
  * Stored credentials and GitHub, through a real platform (bb box's slice 5). Ada is the owner,
- * Bea a member. A person's own credentials and their GitHub connection are theirs alone: in
- * Ada's shared thread, what Bea asks runs with none of Ada's, as with a person's own model
- * sign-in. The server's credentials are everyone's, and only the owner changes them.
+ * Bea a member. A person's own credentials and their GitHub connection are theirs alone, and a
+ * thread acts as its creator: Bea reads Ada's shared thread and is refused anything that would
+ * make it act; in her own thread her things are used, never Ada's. The server's credentials are
+ * everyone's, and only the owner changes them.
  *
  * Commands run on computers in Machines: Ada's threads on the server's computer (hers, shared
  * with Bea), Bea's on a computer of her own. Each is a person's own computer, with its own
@@ -89,20 +90,18 @@ async function run(client: Client, threadId: string, command: string): Promise<s
   return String(toolsOf(state).at(-1)!.output ?? "");
 }
 
-/** The tool's output of `/tool <name> <args>` sent by `client`. */
-async function tool(client: Client, threadId: string, name: string, args: unknown) {
-  const view = await client.follow(threadId);
-  const before = toolsOf(view.state!).length;
-  await client.ok("threads.send", {
+/** What a reader of someone else's thread is told when she tries to make it act. */
+const ONLY_ADA = "Only Ada, who created this thread, can write in it.";
+/** Bea's attempt to send in Ada's thread, refused in words. */
+const beaSends = async (threadId: string, text: string) => {
+  const { status, body } = await bea.call("threads.send", {
     threadId,
-    text: `/tool ${name} ${JSON.stringify(args)}`,
+    text,
     requestId: requestId(),
   });
-  const state = await view.until(
-    (one: ThreadState) => settled(one) && toolsOf(one).length > before,
-  );
-  return toolsOf(state).at(-1)!;
-}
+  expect(status).toBe(422);
+  expect(body.error.message).toBe(ONLY_ADA);
+};
 
 const refusal = async (client: Client, op: string, input: unknown) => {
   const { status, body } = await client.call(op, input);
@@ -170,7 +169,8 @@ describe("stored credentials", () => {
       'echo "ada=${#ADA_KEY} bea=${#BEA_KEY} shared=${#SHARED_KEY}"; test -f ~/.ada-file && echo file=yes || echo file=no';
     const shared = await thread(ada);
     expect(await run(ada, shared, look)).toContain("ada=0 bea=0 shared=0\nfile=no");
-    expect(await run(bea, shared, look)).toContain("ada=0 bea=0 shared=0\nfile=no");
+    // Bea reads Ada's thread and cannot make it run anything.
+    await beaSends(shared, `/tool bash ${JSON.stringify({ command: look })}`);
     const hers = await thread(bea);
     expect(await run(bea, hers, look)).toContain("ada=0 bea=0 shared=0\nfile=no");
     // And the agent is told so.
@@ -208,7 +208,7 @@ describe("stored credentials", () => {
 });
 
 describe("GitHub", () => {
-  test("a member's own GitHub serves only their own requests, in the thread and from the page", async () => {
+  test("a member's own GitHub serves her own threads; in Ada's thread she is refused, from the page and in words", async () => {
     expect(await ada.ok("github.connect", { token: ADA_GH })).toMatchObject({ login: "ada-gh" });
     expect(await bea.ok("github.connect", { token: BEA_GH })).toMatchObject({ login: "bea-gh" });
     expect(await bea.ok("github.connection", {})).toMatchObject({ login: "bea-gh" });
@@ -219,16 +219,19 @@ describe("GitHub", () => {
       connected: true,
       login: "ada-gh",
     });
-    expect(await bea.ok("github.status", { threadId: shared })).toEqual({ connected: false });
+    // Whom Ada's thread acts as on GitHub is hers to ask; Bea's own thread is Bea's.
+    expect((await refusal(bea, "github.status", { threadId: shared })).message).toBe(ONLY_ADA);
+    const hers = await thread(bea);
+    expect(await bea.ok("github.status", { threadId: hers })).toEqual({
+      connected: true,
+      login: "bea-gh",
+    });
 
-    // On the thread's computer, Ada's own: its own git and `gh`, and nothing of her connection
-    // for anyone's requests.
+    // On a person's own computer: its own git and `gh`, and nothing of the connection.
     const look = 'echo "gh=${#GH_TOKEN} author=${GIT_AUTHOR_NAME:-none}"';
     expect(await run(ada, shared, look)).toContain("gh=0 author=none");
-    expect(await run(bea, shared, look)).toContain("gh=0 author=none");
+    expect(await run(bea, hers, look)).toContain("gh=0 author=none");
 
-    const notYours =
-      "This thread's GitHub is Ada's. A person's own GitHub connection serves only their own requests, so Ada's does not serve yours: ask Ada to do it, or do it in a thread of your own.";
     const pull = `${gh.url}/acme/site/pull/1`;
     gh.pulls.set("acme/site#1", {
       number: 1,
@@ -246,19 +249,14 @@ describe("GitHub", () => {
       base: { ref: "main" },
       requested_reviewers: [],
     });
-    // From the page.
-    expect(await refusal(bea, "github.track", { threadId: shared, url: pull })).toEqual({
-      name: "Denied",
-      message: notYours,
-      from: "app",
-    });
-    expect((await refusal(bea, "github.openPullRequest", { threadId: shared })).message).toBe(
-      notYours,
+    // Bea cannot make Ada's thread act on GitHub: from the page, or through its agent.
+    expect((await refusal(bea, "github.track", { threadId: shared, url: pull })).message).toBe(
+      ONLY_ADA,
     );
-    // By the agent, for Bea.
-    const asked = await tool(bea, shared, "pull_request", { action: "track", url: pull });
-    expect(asked.status).toBe("error");
-    expect(String(asked.output)).toContain("does not serve yours");
+    expect((await refusal(bea, "github.openPullRequest", { threadId: shared })).message).toBe(
+      ONLY_ADA,
+    );
+    await beaSends(shared, `/tool pull_request ${JSON.stringify({ action: "track", url: pull })}`);
     // Ada tracks it: read as her, from GitHub.
     const seen = gh.seen.length;
     expect(await ada.ok("github.track", { threadId: shared, url: pull })).toMatchObject({

@@ -2,11 +2,17 @@
  * What a person keeps for themselves and what the server keeps for everyone, through a real
  * platform (bb box's slice 5): memory, skills and usage. Ada is the owner, Bea a member. A
  * person's own memory and skills are theirs alone; the server's are everyone's; what only the
- * owner may change says so when a member tries.
+ * owner may change says so when a member tries. A member sees what her own threads spent.
  */
 import type { MemberEvent, ThreadState } from "@do-code/protocol";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { cleanUp, type Person, type Running, withTwo } from "../../../platform/test/platform.ts";
+import {
+  cleanUp,
+  type Person,
+  type Running,
+  waitUntil,
+  withTwo,
+} from "../../../platform/test/platform.ts";
 import { Client, doCodeApps, echoEnv, requestId, settled, Told } from "./helpers.ts";
 
 let platform: Running;
@@ -19,7 +25,15 @@ const SKILL = (name: string, says: string) =>
   `---\nname: ${name}\ndescription: ${says}\n---\n\n# ${name}\n\n${says}\n`;
 
 beforeAll(async () => {
-  ({ platform, workspace: ws, ...people } = await withTwo({ apps: doCodeApps(), env: echoEnv }));
+  // A price for the echo model, which costs nothing, so that what a thread spends is counted.
+  ({
+    platform,
+    workspace: ws,
+    ...people
+  } = await withTwo({
+    apps: doCodeApps(),
+    env: { ...echoEnv, DOCODE_TEST_PRICE_PER_MTOK: "1000" },
+  }));
   await platform.waitFor(/\[do-code\] ready/);
   ada = new Client(platform, people.ada, ws);
   bea = new Client(platform, people.bea, ws);
@@ -134,61 +148,112 @@ describe("skills", () => {
     ).toBe("Skills can only be installed from https URLs.");
   });
 
-  test("the agent asks to make a skill everyone's, and only the owner may say yes", async () => {
-    const thread = (await bea.ok("threads.create", {
-      text: "first words",
-      requestId: requestId(),
-    })) as { id: string };
-    const view = await bea.follow(thread.id);
-    await view.until(settled);
-    const create = {
-      action: "create",
-      scope: "workspace",
-      name: "deploy-steps",
-      description: "How to deploy.",
-      content: "Run the deploy.",
+  test("the agent asks to make a skill everyone's: only the owner says yes, in a thread of theirs, and a member declines in hers", async () => {
+    /** A request the agent made in a new thread of the client's, waiting for an answer. */
+    const ask = async (client: Client, name: string) => {
+      const thread = (await client.ok("threads.create", {
+        text: "first words",
+        requestId: requestId(),
+      })) as { id: string };
+      const view = await client.follow(thread.id);
+      await view.until(settled);
+      const create = {
+        action: "create",
+        scope: "workspace",
+        name,
+        description: "How to deploy.",
+        content: "Run the deploy.",
+      };
+      await client.ok("threads.send", {
+        threadId: thread.id,
+        text: `/tool skill ${JSON.stringify(create)}`,
+        requestId: requestId(),
+      });
+      const state = await view.until(
+        (one: ThreadState) => settled(one) && JSON.stringify(one).includes(name),
+      );
+      // The request waits in the thread for an answer, as the page draws it.
+      const asked = (state as unknown as { requests?: { id: string }[] }).requests?.find((one) =>
+        JSON.stringify(one).includes(name),
+      );
+      expect(asked).toBeDefined();
+      return { threadId: thread.id, requestId: asked!.id };
     };
-    await bea.ok("threads.send", {
-      threadId: thread.id,
-      text: `/tool skill ${JSON.stringify(create)}`,
-      requestId: requestId(),
-    });
-    const state = await view.until(
-      (one: ThreadState) => settled(one) && JSON.stringify(one).includes("deploy-steps"),
-    );
-    // The request waits in the thread for an answer, as the page draws it.
-    const asked = (state as unknown as { requests?: { id: string }[] }).requests?.find((one) =>
-      JSON.stringify(one).includes("deploy-steps"),
-    );
-    expect(asked).toBeDefined();
-    expect(
+    const everyones = async () =>
       ((await bea.ok("skills.list", {})) as { skills: { name: string }[] }).skills.map(
         (one) => one.name,
-      ),
-    ).not.toContain("deploy-steps");
+      );
 
-    const answer = { threadId: thread.id, requestId: asked!.id, action: "approve" };
-    expect((await refusal(bea, "skills.answer", answer)).message).toBe(
+    // In Bea's thread: she may not say yes, and the owner, who only reads it, answers nothing.
+    const hers = await ask(bea, "deploy-steps");
+    expect(await everyones()).not.toContain("deploy-steps");
+    expect((await refusal(bea, "skills.answer", { ...hers, action: "approve" })).message).toBe(
       "Only the owner can make a skill everyone's.",
     );
-    await ada.ok("skills.answer", answer);
-    expect(
-      ((await bea.ok("skills.list", {})) as { skills: { name: string }[] }).skills.map(
-        (one) => one.name,
-      ),
-    ).toContain("deploy-steps");
+    expect((await refusal(ada, "skills.answer", { ...hers, action: "approve" })).message).toBe(
+      "Only Bea, who created this thread, can write in it.",
+    );
+    await bea.ok("skills.answer", { ...hers, action: "decline" });
+    expect(await everyones()).not.toContain("deploy-steps");
+
+    // In Ada's own thread she says yes, and it is everyone's.
+    const own = await ask(ada, "release-steps");
+    await ada.ok("skills.answer", { ...own, action: "approve" });
+    expect(await everyones()).toContain("release-steps");
   });
 });
 
 describe("usage", () => {
-  test("what was spent is read by every member, and only the owner sets the limits", async () => {
-    const summary = (await bea.ok("usage.summary", {})) as {
+  test("a member sees what her own threads spent and the server's limits, the owner everyone's, and only the owner sets the limits", async () => {
+    /** A shared thread of the client's that has spent something. */
+    const spent = async (client: Client) => {
+      const thread = (await client.ok("threads.create", {
+        text: "spend a little",
+        requestId: requestId(),
+      })) as { id: string };
+      await (await client.follow(thread.id)).until(settled);
+      return thread.id;
+    };
+    const adas = await spent(ada);
+    const beas = await spent(bea);
+    type Summary = {
+      total: { cost: number };
+      members: { userId: string | null; cost: number }[];
+      models: unknown[];
+      threads: { threadId: string }[];
+      otherThreads: { cost: number };
+      signIns: { personal: { cost: number }; workspace: { cost: number } };
       budget: unknown;
       limits: unknown;
-      members: unknown[];
     };
-    expect(summary).toHaveProperty("budget");
-    expect(summary).toHaveProperty("limits");
+    const { id: beaId } = (await bea.ok("users.current", {})) as { id: string };
+    const { id: adaId } = (await ada.ok("users.current", {})) as { id: string };
+    const summaryOf = (client: Client) => client.ok("usage.summary", {}) as Promise<Summary>;
+    await waitUntil(async () => {
+      const all = await summaryOf(ada);
+      return [adas, beas].every((id) => all.threads.some((one) => one.threadId === id));
+    }, 30_000);
+
+    const hers = await summaryOf(bea);
+    expect(hers.members.map((one) => one.userId)).toEqual([beaId]);
+    expect(hers.threads.map((one) => one.threadId)).toContain(beas);
+    // Ada's thread is shared, and Bea reads it: what it spent is still Ada's to see.
+    expect(hers.threads.map((one) => one.threadId)).not.toContain(adas);
+    expect(hers.total.cost).toBe(hers.members[0]!.cost);
+    expect(hers.total.cost).toBeGreaterThan(0);
+    expect(hers).toMatchObject({
+      models: [],
+      otherThreads: { cost: 0 },
+      signIns: { personal: { cost: 0 }, workspace: { cost: 0 } },
+    });
+    expect(hers).toHaveProperty("budget");
+    expect(hers).toHaveProperty("limits");
+
+    const all = await summaryOf(ada);
+    expect(all.members.map((one) => one.userId).sort()).toEqual([adaId, beaId].sort());
+    expect(all.threads.map((one) => one.threadId)).toEqual(expect.arrayContaining([adas, beas]));
+    expect(all.models.length).toBeGreaterThan(0);
+    expect(all.total.cost).toBeGreaterThan(hers.total.cost);
 
     // Refused by the platform, by the permission the catalog gives them, which names the owner.
     for (const [op, input] of [

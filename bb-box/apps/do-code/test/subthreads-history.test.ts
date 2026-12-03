@@ -57,17 +57,25 @@ const start = (title: string, task: string) =>
   `/tool subthread ${JSON.stringify({ action: "start", title, task })}`;
 
 describe("sub-threads", () => {
-  test("a sub-thread the agent started in a shared thread is listed for both members, and stopped by the other", async () => {
+  test("a sub-thread the agent started in a shared thread is listed for both members, and stopped by its creator alone", async () => {
+    const ONLY_ADA = "Only Ada, who created this thread, can write in it.";
     const parent = await thread("first words");
-    const view = await bea.follow(parent);
-    // Bea asks in Ada's shared thread: one that answers at once, and one that works on.
-    await bea.ok("threads.send", {
+    const view = await ada.follow(parent);
+    // Bea reads Ada's shared thread, and cannot write in it.
+    const tried = await bea.call("threads.send", {
+      threadId: parent,
+      text: start("Hers", "Say hello"),
+      requestId: requestId(),
+    });
+    expect([tried.status, tried.body.error.message]).toEqual([422, ONLY_ADA]);
+    // Ada asks: one that answers at once, and one that works on.
+    await ada.ok("threads.send", {
       threadId: parent,
       text: start("Quick", "Say hello"),
       requestId: requestId(),
     });
     await view.until(settled);
-    await bea.ok("threads.send", {
+    await ada.ok("threads.send", {
       threadId: parent,
       text: start("Slow", `/tool bash ${JSON.stringify({ command: "sleep 120" })}`),
       requestId: requestId(),
@@ -83,8 +91,10 @@ describe("sub-threads", () => {
     ]);
     expect(await subthreadsOf(bea, parent)).toEqual(subs);
 
-    // Bea stops the slow one: it is kept, with what it did.
-    const stopped = (await bea.ok("subthreads.stop", {
+    // Bea may not stop it; Ada stops the slow one: it is kept, with what it did.
+    const refused = await bea.call("subthreads.stop", { threadId: parent, childId: subs[1]!.id });
+    expect([refused.status, refused.body.error.message]).toEqual([422, ONLY_ADA]);
+    const stopped = (await ada.ok("subthreads.stop", {
       threadId: parent,
       childId: subs[1]!.id,
     })) as SubThread;

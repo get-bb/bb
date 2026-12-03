@@ -35,8 +35,9 @@ export type ThreadAccess = {
   /** What the user is in the thread itself. Null for a member who only reads. */
   part: ThreadPart | null;
   /**
-   * Whether the user may write in it, stop it and answer what it asks: every member when it is
-   * shared; its owner and the people they invited when it is private.
+   * Whether the user may make it act or change it: write in it, stop it, answer what it asks.
+   * Only the person who created it (its owner) does: every other member who may read it only
+   * reads, a shared thread and a private one alike.
    */
   writes: boolean;
 };
@@ -50,9 +51,11 @@ export const MAX_PARENTS = 8;
 
 /**
  * A thread the user may read, and what they are in it, or undefined. This is the one place that
- * decides it. Every member reads it, unless it is private; a private one is its owner's and its
- * collaborators'. Its owner and the people the owner invited write in it. A thread another
- * thread started has its parent's people. Someone the platform removed reads nothing.
+ * decides it. A thread is shared or private, and nothing between: a shared one is read by every
+ * member, a private one by its owner alone, and nobody else knows it is there. Its owner, the
+ * person who created it, is the only one who writes in it. A thread another thread started is
+ * its parent's owner's, and private under a private one. Someone the platform removed reads
+ * nothing.
  */
 export async function threadAccess(
   db: AppDatabase,
@@ -69,16 +72,16 @@ export async function threadAccess(
     part: ThreadPart | null;
     member_role: Role | null;
   };
-  // The thread and the threads above it, with the person's row for each and what they are (a
-  // member the platform has not removed, and their role), in one query: this is asked before
-  // every call on a thread.
+  // The thread and the threads above it, with the person's own row for the thread and what
+  // they are (a member the platform has not removed, and their role), in one query: this is
+  // asked before every call on a thread.
   const rows = await db.all<Row>(
     `${chainOf("?")}
      SELECT c.level, t.id, t.created_by, t.owner_id, t.private, t.parent_id,
             u.role AS part, p.role AS member_role
        FROM chain c
        JOIN docode_threads t ON t.id = c.id
-       LEFT JOIN docode_thread_users u ON u.thread_id = t.id AND u.user_id = ?
+       LEFT JOIN docode_thread_users u ON c.level = 0 AND u.thread_id = t.id AND u.user_id = ?
        LEFT JOIN docode_people p ON c.level = 0 AND p.id = ?
              AND NOT EXISTS (SELECT 1 FROM docode_removed_people r WHERE r.id = p.id)
       ORDER BY c.level`,
@@ -90,40 +93,37 @@ export async function threadAccess(
   if (row === undefined || row.level !== 0) return undefined;
   const role = row.member_role ?? undefined;
   if (role === undefined) return undefined;
-  let part: ThreadPart | null = row.owner_id === userId ? "owner" : row.part;
-  // A thread another thread started keeps no people of its own, and is no more open than the
-  // thread that started it: under a private thread it is private, whatever its own row says.
-  let hidden = row.private === 1;
-  let parentId = row.parent_id;
-  const writer = (one: ThreadPart | null) => one === "owner" || one === "collaborator";
-  for (let level = 0; parentId !== null && level < MAX_PARENTS; level++) {
-    const parent = rows[level + 1];
-    if (parent === undefined) {
-      parentId = null;
-      break;
-    }
-    // Whoever writes in a thread above writes here, however far up, and whatever else they are
-    // in between: someone invited to the first thread who watches one under it is still invited.
-    const theirs = parent.owner_id === userId ? "owner" : parent.part;
-    if (!writer(part) && (part === null || writer(theirs))) part = theirs;
-    if (parent.private === 1) hidden = true;
-    parentId = parent.parent_id;
-  }
-  if (parentId !== null) hidden = true;
-  // A shared thread is everyone's: every member writes there. A private one is its owner's and
-  // the people they invited, and nobody else reads it.
-  const invited = writer(part);
-  if (hidden && !invited) return undefined;
-  const writes = invited || !hidden;
+  const owns = row.owner_id === userId;
+  if (privateChain(rows) && !owns) return undefined;
   return {
     id: row.id,
     createdBy: row.created_by,
     ownerId: row.owner_id,
-    private: hidden,
+    private: privateChain(rows),
     role,
-    part,
-    writes,
+    // Only a watcher's row is anyone's but the owner's.
+    part: owns ? "owner" : row.part === "watcher" ? "watcher" : null,
+    writes: owns,
   };
+}
+
+/**
+ * Whether a thread, given as the rows of `chainOf` (itself at level 0, then each thread above),
+ * is private: it or a thread above it is, or the chain goes on further than it is followed (or
+ * turns back on itself).
+ */
+function privateChain(
+  rows: readonly { level: number; private: number; parent_id: string | null }[],
+): boolean {
+  let parentId = rows[0]?.parent_id ?? null;
+  if (rows[0]?.private === 1) return true;
+  for (let level = 1; parentId !== null; level++) {
+    const parent = rows.find((one) => one.level === level);
+    if (parent === undefined) return level > MAX_PARENTS;
+    if (parent.private === 1) return true;
+    parentId = parent.parent_id;
+  }
+  return false;
 }
 
 /**
@@ -140,102 +140,72 @@ const chainOf = (start: string) => `WITH RECURSIVE chain (level, id) AS (
      WHERE t.parent_id IS NOT NULL AND chain.level < ${MAX_PARENTS}
   )`;
 
-/** Whether the user may archive a thread and bring it back: who writes in it, or the owner. */
-export const mayManageThread = (access: ThreadAccess) => access.writes || access.role === "owner";
-
-/** Whether the user may delete a thread: its owner, or the owner of the server. */
+/** Whether the user may delete a thread: its creator, or for a shared one the server's owner. */
 export const mayRemoveThread = (access: ThreadAccess) =>
-  access.part === "owner" || access.role === "owner";
+  access.part === "owner" || (access.role === "owner" && !access.private);
 
-/** Why a person may not make a call that needs this of a thread, or null when they may. */
-export function threadRefusal(access: ThreadAccess, need: ThreadNeed): string | null {
-  if (need === "read") return null;
-  if (need === "manage") {
-    return mayManageThread(access)
-      ? null
-      : "Only a private thread's owner, the people they invited, or the owner can do that";
-  }
-  return access.writes
-    ? null
-    : "Only a private thread's owner and the people they invited can do that";
+/** What a member who may not write in a thread is told: whose it is. */
+export async function onlyTheCreator(db: AppDatabase, access: ThreadAccess): Promise<string> {
+  const creator =
+    access.ownerId === null
+      ? undefined
+      : await db.get<{ name: string }>(
+          "SELECT name FROM docode_people WHERE id = ?",
+          access.ownerId,
+        );
+  return creator === undefined
+    ? "Nobody can write in this thread."
+    : `Only ${creator.name}, who created this thread, can write in it.`;
 }
 
 /**
- * Everyone who should hear from a thread: every member, or for a private one its owner and its
- * collaborators.
+ * Why a person may not make a call that needs this of a thread, or null when they may. This is
+ * the one place every operation on a thread is held to it: reading is anyone's who may read the
+ * thread; writing, which is everything that changes it or makes it act, is its creator's; and
+ * deleting is its creator's or the server owner's.
  */
+export async function threadRefusal(
+  db: AppDatabase,
+  access: ThreadAccess,
+  need: ThreadNeed,
+): Promise<string | null> {
+  if (need === "read" || access.writes) return null;
+  if (need === "manage" && mayRemoveThread(access)) return null;
+  return onlyTheCreator(db, access);
+}
+
+/** Everyone who should hear from a thread: every member, or for a private one its owner. */
 export async function peopleOfThread(db: AppDatabase, threadId: string): Promise<string[]> {
-  const row = await db.get<{ owner_id: string | null; private: number }>(
-    "SELECT owner_id, private FROM docode_threads WHERE id = ?",
-    threadId,
-  );
-  if (row === undefined) return [];
-  if (row.private === 1) return writersOfThread(db, threadId, row.owner_id);
-  return (await listPeople(db)).map((person) => person.id);
+  const readers = await readersOfThread(db, threadId);
+  if (readers === undefined) return [];
+  return readers.only ?? (await listPeople(db)).map((person) => person.id);
 }
 
 /**
  * Who may be told of a thread: `only` is null when every member reads it, and for a private one
- * names its owner and its collaborators. The same rule as `threadAccess`, from
- * the thread's side: a thread another thread started has its parent's people, and is private
- * under a private one. Undefined when there is no such thread.
+ * names its owner (no one, for a private thread nobody owns). The same rule as `threadAccess`,
+ * from the thread's side. Undefined when there is no such thread.
  */
 export async function readersOfThread(
   db: AppDatabase,
   threadId: string,
 ): Promise<{ only: string[] | null } | undefined> {
-  type Row = {
+  const rows = await db.all<{
     level: number;
-    id: string;
     owner_id: string | null;
     private: number;
     parent_id: string | null;
-    /** One of the thread's collaborators or owners, a row each; null where it has none. */
-    writer: string | null;
-  };
-  // The chain and its writers in one query, as `threadAccess` reads it: this is asked whenever a
-  // thread changes.
-  const rows = await db.all<Row>(
+  }>(
     `${chainOf("?")}
-     SELECT c.level, t.id, t.owner_id, t.private, t.parent_id, w.user_id AS writer
-       FROM chain c
-       JOIN docode_threads t ON t.id = c.id
-       LEFT JOIN docode_thread_users w ON w.thread_id = t.id AND w.role IN ('owner', 'collaborator')
-      ORDER BY c.level, w.user_id`,
+     SELECT c.level, t.owner_id, t.private, t.parent_id
+       FROM chain c JOIN docode_threads t ON t.id = c.id
+      ORDER BY c.level`,
     threadId,
   );
-  // The rows of each level, in order: the thread, then the threads above it.
-  const levels: { row: Row; writers: string[] }[] = [];
-  for (const one of rows) {
-    const at = levels[one.level];
-    if (at === undefined) levels[one.level] = { row: one, writers: [] };
-    if (one.writer !== null) levels[one.level]!.writers.push(one.writer);
-  }
-  const row = levels[0]?.row;
-  if (row === undefined) return undefined;
-  const chain: { ownerId: string | null; writers: string[] }[] = [
-    { ownerId: row.owner_id, writers: levels[0]!.writers },
-  ];
-  let hidden = row.private === 1;
-  let parentId = row.parent_id;
-  for (let level = 0; parentId !== null && level < MAX_PARENTS; level++) {
-    const parent = levels[level + 1];
-    if (parent === undefined) {
-      parentId = null;
-      break;
-    }
-    chain.push({ ownerId: parent.row.owner_id, writers: parent.writers });
-    if (parent.row.private === 1) hidden = true;
-    parentId = parent.row.parent_id;
-  }
-  if (parentId !== null) hidden = true;
-  if (!hidden) return { only: null };
-  const only = new Set<string>();
-  for (const one of chain) {
-    if (one.ownerId !== null) only.add(one.ownerId);
-    for (const userId of one.writers) only.add(userId);
-  }
-  return { only: [...only] };
+  const row = rows[0];
+  if (row === undefined || row.level !== 0) return undefined;
+  if (!privateChain(rows)) return { only: null };
+  return { only: row.owner_id === null ? [] : [row.owner_id] };
 }
 
 /**
@@ -275,19 +245,6 @@ export async function agentRefusal(
     return { code: "not_found", message: "There is no such thread" };
   }
   return null;
-}
-
-/** A thread's owner and its collaborators. */
-export async function writersOfThread(
-  db: AppDatabase,
-  threadId: string,
-  ownerId: string | null,
-): Promise<string[]> {
-  const rows = await db.all<{ user_id: string }>(
-    "SELECT user_id FROM docode_thread_users WHERE thread_id = ? AND role IN ('owner', 'collaborator')",
-    threadId,
-  );
-  return [...new Set([...(ownerId === null ? [] : [ownerId]), ...rows.map((row) => row.user_id)])];
 }
 
 /** Everyone the platform says is a member, as it last said them: not anyone it removed. */

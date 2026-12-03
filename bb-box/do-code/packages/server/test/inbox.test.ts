@@ -235,163 +235,134 @@ describe("a row for each person and thread", () => {
 });
 
 describe("who may do what in a thread", () => {
-  it("lets every member read and write in a shared thread; who sees it, and deleting it, stay its owner's", async () => {
-    const thread = await start("sawyer", "everyone's");
+  const ONLY = "Only Sawyer, who created this thread, can write in it.";
+  /** Refused to a reader, in the words that say who may. */
+  const refused = async (who: string, method: string, path: string, body?: unknown) => {
+    const answer = await bb.request(who, method, path, body);
+    expect(answer.status, `${who} ${method} ${path}`).toBe(403);
+    expect(((await answer.json()) as { error: string }).error).toBe(ONLY);
+  };
+
+  it("lets every member read a shared thread and keep their own marks on it, and only its creator change it", async () => {
+    const thread = await start("sawyer", "everyone's to read");
     const at = `/api/v1/threads/${thread.id}`;
-    // Reading: a member who is nothing in the thread, and the owner.
+    // Reading: a member who is nothing in the thread, and the server's owner.
     for (const who of ["maya", "jon"]) {
-      for (const door of ["", "/state", "/history", "/collaborators"]) {
-        expect(await status(who, "GET", `${at}${door}`)).toBe(200);
+      for (const door of ["", "/state", "/history", "/access"]) {
+        expect(await status(who, "GET", `${at}${door}`), `${who} ${door}`).toBe(200);
       }
+      expect((await bb.api<{ writes: boolean }>(who, "GET", `${at}/access`)).writes).toBe(false);
     }
-    // Writing: a member who was never invited writes in it, and her message says it is hers.
-    await bb.api("maya", "POST", `${at}/messages`, { text: "and from me", requestId: "maya-1" });
-    const state = await bb.follow(
-      "maya",
-      thread.id,
-      (next) => rested(next) && next.messages.length === 4,
-    );
-    expect(state.messages[2]!.author).toEqual({ id: "maya", name: "Maya" });
-    // She and the owner stop it, resume its queue, rename it and set it to settle or not.
+    // Nobody is invited: there is no list of a thread's people to ask for.
+    expect(await status("sawyer", "GET", `${at}/collaborators`)).toBe(404);
+    // Changing it, or making it act, is the creator's alone, the server's owner's no more.
     for (const who of ["maya", "jon"]) {
-      expect(await status(who, "POST", `${at}/stop`, {})).toBe(200);
-      expect(await status(who, "POST", `${at}/queue/resume`, {})).toBe(200);
-      expect(await status(who, "PATCH", at, { title: `Renamed by ${who}` })).toBe(200);
-      expect(
-        (await post(who, thread.id, "auto-settle", { enabled: false })).autoSettleDisabledAt,
-      ).toBeGreaterThan(0);
-      expect(
-        (await post(who, thread.id, "auto-settle", { enabled: true })).autoSettleDisabledAt,
-      ).toBeNull();
+      await refused(who, "POST", `${at}/messages`, { text: "and me", requestId: `${who}-1` });
+      await refused(who, "POST", `${at}/stop`, {});
+      await refused(who, "POST", `${at}/queue/resume`, {});
+      await refused(who, "PATCH", at, { title: `Renamed by ${who}` });
+      await refused(who, "PATCH", at, { private: true });
+      await refused(who, "POST", `${at}/auto-settle`, { enabled: false });
+      await refused(who, "POST", `${at}/archive`);
+      await refused(who, "POST", `${at}/unarchive`);
     }
-    // Who sees it and who is invited to it are the owner's, and nobody is invited to a shared
-    // thread: everyone writes in it already. Deleting it is its owner's or the server's owner's.
-    expect(await status("maya", "PATCH", at, { private: true })).toBe(403);
-    expect(await status("maya", "POST", `${at}/collaborators`, { userId: "jon" })).toBe(403);
-    expect(await status("sawyer", "POST", `${at}/collaborators`, { userId: "maya" })).toBe(409);
-    expect(await status("maya", "DELETE", at)).toBe(403);
-    const people = await bb.api<{ people: unknown[] }>("jon", "GET", `${at}/collaborators`);
-    expect(people.people).toEqual([{ userId: "sawyer", name: "Sawyer", role: "owner" }]);
-    // Writing put it in her inbox as a thread she watches: she may stop watching it.
+    const state = await bb.follow("maya", thread.id, rested);
+    expect(state.messages).toHaveLength(2);
+    expect((await get("maya", thread.id)).title).toBe(thread.title);
+    // The creator does every one of them.
+    expect(await status("sawyer", "POST", `${at}/stop`, {})).toBe(200);
+    expect(await status("sawyer", "PATCH", at, { title: "Renamed by its creator" })).toBe(200);
+    expect(
+      (await post("sawyer", thread.id, "auto-settle", { enabled: false })).autoSettleDisabledAt,
+    ).toBeGreaterThan(0);
+
+    // A reader's marks are their own: read and unread, pinned, snoozed, settled, watched.
+    await post("sawyer", thread.id, "read");
+    await post("maya", thread.id, "unread");
+    expect((await get("maya", thread.id)).unread).toBe(true);
+    expect((await get("sawyer", thread.id)).unread).toBe(false);
+    await post("maya", thread.id, "read");
+    expect((await get("maya", thread.id)).unread).toBe(false);
+    await post("maya", thread.id, "watch", { watching: true });
     expect((await get("maya", thread.id)).viewer!.role).toBe("watcher");
     expect(ids(await list("maya", "scope=inbox"))).toContain(thread.id);
-    // Her settle is her own: the thread stays as it was.
+    await post("maya", thread.id, "pin", { pinned: true });
+    expect((await get("maya", thread.id)).viewer!.pinnedAt).not.toBeNull();
+    expect((await get("sawyer", thread.id)).viewer!.pinnedAt).toBeNull();
+    await post("maya", thread.id, "pin", { pinned: false });
+    await post("maya", thread.id, "snooze", { until: Date.now() + 60_000 });
+    expect((await get("maya", thread.id)).viewer!.snoozedUntil).toBeGreaterThan(Date.now());
+    await post("maya", thread.id, "snooze", { until: null });
     await post("maya", thread.id, "settle", { settled: true });
+    expect((await get("maya", thread.id)).viewer!.settledAt).not.toBeNull();
     expect((await get("sawyer", thread.id)).settledAt).toBeNull();
     expect(await status("maya", "POST", `${at}/watch`, { watching: false })).toBe(200);
     expect(ids(await list("maya", "scope=inbox"))).not.toContain(thread.id);
+    // Its creator's is not theirs to stop watching: they settle it.
+    expect(await status("sawyer", "POST", `${at}/watch`, { watching: false })).toBe(409);
     // Someone who is not a member is let through to nothing, whatever they ask.
     expect(await status("priya", "GET", at)).toBe(401);
     expect(await status("priya", "POST", `${at}/watch`, { watching: true })).toBe(401);
 
-    // The owner archives and deletes what is not theirs; a member archives a shared thread too.
-    expect(await status("maya", "POST", `${at}/archive`)).toBe(200);
-    expect(await status("jon", "POST", `${at}/unarchive`)).toBe(200);
+    // Deleting it is its creator's, or the server owner's for a shared thread.
+    expect(await status("maya", "DELETE", at)).toBe(403);
     expect(await status("jon", "DELETE", at)).toBe(200);
     expect(await status("sawyer", "GET", at)).toBe(404);
   });
 
-  it("lets only a private thread's owner and those they invited write, and the owner alone invite", async () => {
-    const thread = await start("sawyer", "written by few", { private: true });
+  it("keeps a private thread to its creator, from the server's owner too, and nobody else knows it is there", async () => {
+    const thread = await start("sawyer", "mine alone", { private: true });
     const at = `/api/v1/threads/${thread.id}`;
-    // Invited, Maya reads and writes, stops, renames and sets auto-settle. She invites nobody.
-    await bb.api("sawyer", "POST", `${at}/collaborators`, { userId: "maya" });
-    // Invited but silent, it is not in her inbox yet.
-    expect(ids(await list("maya", "scope=inbox"))).not.toContain(thread.id);
-    await bb.api("maya", "POST", `${at}/messages`, { text: "now I may", requestId: "yes-1" });
-    await bb.follow("maya", thread.id, (state) => rested(state) && state.messages.length === 4);
-    expect(await status("maya", "POST", `${at}/stop`, {})).toBe(200);
-    expect(await status("maya", "PATCH", at, { title: "Ours" })).toBe(200);
-    expect(
-      (await post("maya", thread.id, "auto-settle", { enabled: false })).autoSettleDisabledAt,
-    ).toBeGreaterThan(0);
-    expect(await status("maya", "POST", `${at}/collaborators`, { userId: "jon" })).toBe(403);
-    expect(await status("maya", "PATCH", at, { private: false })).toBe(403);
-    expect(await status("maya", "DELETE", at)).toBe(403);
-    const people = await bb.api<{ people: unknown[] }>("maya", "GET", `${at}/collaborators`);
-    expect(people.people).toEqual([
-      { userId: "sawyer", name: "Sawyer", role: "owner" },
-      { userId: "maya", name: "Maya", role: "collaborator" },
-    ]);
-    // Writing put it in her inbox, as hers to write in. She cannot un-watch it; she settles it.
-    expect((await get("maya", thread.id)).viewer!.role).toBe("collaborator");
-    expect(ids(await list("maya", "scope=inbox"))).toContain(thread.id);
-    expect(await status("maya", "POST", `${at}/watch`, { watching: false })).toBe(409);
-    await post("maya", thread.id, "settle", { settled: true });
-    expect((await get("sawyer", thread.id)).settledAt).toBeNull();
-    // The owner, not invited, does not see it, so writes nothing there either.
-    expect(await status("jon", "POST", `${at}/stop`, {})).toBe(404);
-
-    // Only a member can be invited, and taking the invitation back ends it.
-    expect(await status("sawyer", "POST", `${at}/collaborators`, { userId: "priya" })).toBe(400);
-    await bb.api("sawyer", "DELETE", `${at}/collaborators/maya`);
-    expect(await status("maya", "POST", `${at}/stop`, {})).toBe(404);
-    expect(ids(await list("maya", "scope=inbox"))).not.toContain(thread.id);
-  });
-
-  it("keeps a private thread to its owner and its collaborators", async () => {
-    const thread = await start("sawyer", "between us", { private: true });
-    const at = `/api/v1/threads/${thread.id}`;
-    expect(await status("maya", "GET", at)).toBe(404);
-    expect(await status("jon", "GET", `${at}/state`)).toBe(404);
-    expect(await status("maya", "POST", `${at}/watch`, { watching: true })).toBe(404);
-    expect(ids(await list("jon", "scope=all"))).not.toContain(thread.id);
-    await bb.api("sawyer", "POST", `${at}/collaborators`, { userId: "maya" });
-    expect(await status("maya", "GET", `${at}/state`)).toBe(200);
-    expect(ids(await list("maya", "scope=all"))).toContain(thread.id);
-    expect(await status("jon", "GET", at)).toBe(404);
-  });
-
-  it("lets whoever started a private thread and invited nobody do everything in it", async () => {
-    const thread = await bb.api<ThreadSummary>("maya", "POST", "/api/v1/threads", {
-      text: "alone",
-      private: true,
-    });
-    await bb.follow("maya", thread.id, rested);
-    const at = `/api/v1/threads/${thread.id}`;
-    expect(await status("maya", "PATCH", at, { title: "Mine" })).toBe(200);
-    expect(await status("maya", "POST", `${at}/archive`)).toBe(200);
-    expect(await status("maya", "DELETE", at)).toBe(200);
+    for (const who of ["maya", "jon"]) {
+      expect(await status(who, "GET", at)).toBe(404);
+      expect(await status(who, "GET", `${at}/state`)).toBe(404);
+      expect(await status(who, "POST", `${at}/watch`, { watching: true })).toBe(404);
+      expect(await status(who, "POST", `${at}/messages`, { text: "hello?", requestId: "p" })).toBe(
+        404,
+      );
+      expect(await status(who, "DELETE", at)).toBe(404);
+      for (const query of ["scope=all", "scope=inbox", "scope=all&archived=true"]) {
+        expect(ids(await list(who, query))).not.toContain(thread.id);
+      }
+    }
+    // Its creator does everything in it, and may share it.
+    expect(await status("sawyer", "PATCH", at, { title: "Mine" })).toBe(200);
+    expect(await status("sawyer", "PATCH", at, { private: false })).toBe(200);
+    expect(await status("maya", "GET", at)).toBe(200);
+    await refused("maya", "POST", `${at}/messages`, { text: "now?", requestId: "q" });
+    expect(await status("sawyer", "POST", `${at}/archive`)).toBe(200);
+    expect(await status("sawyer", "DELETE", at)).toBe(200);
   });
 });
 
 describe("whose a thread is when no person started it", () => {
-  it("is the person's the host names, and under a parent is the parent's owner's", async () => {
+  it("is the creator's of the thread above, whoever the work is for, and nobody's with none above", async () => {
     const host = SYSTEM_CALLER;
-    const run = (await bb.app.call(host, threads.create, {
-      kind: "schedule",
-      ownerId: "maya",
-    })) as ThreadSummary;
-    // A schedule's run is its maker's: theirs to manage, in their inbox, and not yet seen.
-    const hers = await get("maya", run.id);
-    expect(hers).toMatchObject({ createdBy: null, ownerId: "maya", ownerName: "Maya" });
-    expect(hers.viewer).toMatchObject({ role: "owner", visitedAt: null });
-    expect(ids(await list("maya", "scope=inbox"))).toContain(run.id);
-    expect(await status("maya", "POST", `/api/v1/threads/${run.id}/archive`)).toBe(200);
+    // With no thread above it, nobody stands behind it: it is listed to nobody as theirs.
+    const loose = (await bb.app.call(host, threads.create, { kind: "schedule" })) as ThreadSummary;
+    expect(loose).toMatchObject({ createdBy: null, ownerId: null });
+    expect(ids(await list("maya", "scope=inbox"))).not.toContain(loose.id);
 
-    // A thread another thread started is its parent's owner's, whoever the agent was answering,
-    // keeps no people of its own, and is listed in the owner's inbox under its parent.
+    // A thread another thread started, a sub-thread or a schedule's run, is its parent's
+    // creator's, keeps no people of its own, and is listed in their inbox under its parent.
     const parent = await start("sawyer", "a parent");
     const child = (await bb.app.call(host, threads.create, {
       parentId: parent.id,
-      ownerId: "maya",
     })) as ThreadSummary;
     expect(child).toMatchObject({ parentId: parent.id, ownerId: "sawyer", kind: "sub" });
     expect((await get("sawyer", child.id)).viewer!.role).toBeNull();
-    expect(ids(await list("sawyer", "scope=inbox"))).toEqual(
-      expect.arrayContaining([parent.id, child.id]),
-    );
-    expect(ids(await list("maya", "scope=inbox"))).not.toContain(child.id);
-    // A scheduled run is its maker's even under the thread that asked for it: on their sign-in.
     const ran = (await bb.app.call(host, threads.create, {
       parentId: parent.id,
       kind: "schedule",
-      ownerId: "maya",
     })) as ThreadSummary;
-    expect(ran).toMatchObject({ parentId: parent.id, ownerId: "maya", kind: "schedule" });
-    // Under a shared parent it is everyone's: another member manages it as its owner does.
-    expect(await status("maya", "POST", `/api/v1/threads/${child.id}/archive`)).toBe(200);
-    expect(await status("sawyer", "POST", `/api/v1/threads/${child.id}/unarchive`)).toBe(200);
+    expect(ran).toMatchObject({ parentId: parent.id, ownerId: "sawyer", kind: "schedule" });
+    expect(ids(await list("sawyer", "scope=inbox"))).toEqual(
+      expect.arrayContaining([parent.id, child.id, ran.id]),
+    );
+    expect(ids(await list("maya", "scope=inbox"))).not.toContain(child.id);
+    // Under a shared parent every member reads it, and only its creator changes it.
+    expect(await status("maya", "GET", `/api/v1/threads/${child.id}`)).toBe(200);
+    expect(await status("maya", "POST", `/api/v1/threads/${child.id}/archive`)).toBe(403);
     expect(await status("sawyer", "POST", `/api/v1/threads/${child.id}/archive`)).toBe(200);
   });
 });

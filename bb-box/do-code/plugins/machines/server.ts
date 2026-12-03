@@ -50,7 +50,6 @@ import { MachineEnv, type MachineTarget } from "./env.ts";
 import { readPreparedImage } from "./images.ts";
 import { capText, cutFromRead, OUTPUT_CAP_CHARS } from "./output-cap.ts";
 import { stopIfAborted, unlessStopped } from "./stopping.ts";
-import { onlyItsCreator } from "./creator.ts";
 import { implementPanels, NO_PREVIEWS } from "./panels.ts";
 import {
   implementPairing,
@@ -2361,8 +2360,7 @@ export const machinesPlugin = definePlugin({
         known = undefined;
       },
     });
-    bb.implement(machines.writeFile, async (input, context) => {
-      await onlyItsCreator(bb, context);
+    bb.implement(machines.writeFile, async (input) => {
       const target = await need(input.machine);
       if (target.machine.readOnly) fail("conflict", `${target.machine.name} is read-only`);
       await target.sandbox.fs.writeFile(

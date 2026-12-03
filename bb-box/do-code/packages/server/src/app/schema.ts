@@ -456,6 +456,14 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
     )`,
     "ALTER TABLE docode_user_settings ADD COLUMN kept_revision INTEGER NOT NULL DEFAULT 0",
   ],
+  [
+    // A place to post an upload to that has been written to, kept until the place's time is
+    // up: a place takes one upload, and is not written to again, deleted or not.
+    `CREATE TABLE docode_used_uploads (
+      id TEXT PRIMARY KEY,
+      expires_at INTEGER NOT NULL
+    )`,
+  ],
 ];
 
 const VERSION_KEY = "schema_version";

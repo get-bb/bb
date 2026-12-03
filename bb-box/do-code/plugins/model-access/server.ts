@@ -373,20 +373,16 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
     /**
      * The account a thread's requests to a provider are made with: the one it chose (or its
      * parent did), else its owner's default, else the server's. A choice that is not there
-     * any more gives way to the defaults. `peek`: which, without the credential.
-     *
-     * `owners`: whether the owner's own accounts may serve, which is only when what is run is
-     * for the owner (`ownersOwn`). Every member writes in a shared thread, and a person's own
-     * account is theirs alone: what another member asks of the thread runs on the server's.
+     * any more gives way to the defaults. `peek`: which, without the credential. A thread acts
+     * as its owner, who alone writes in it: their own accounts serve whatever it runs.
      */
     const pick = async (
       row: Row,
       providerId: string,
       chosen: AccountRef | null,
       peek: boolean,
-      owners = true,
     ): Promise<Picked | null> => {
-      const own = row.owner_id === null || !owners ? null : personal(row.owner_id);
+      const own = row.owner_id === null ? null : personal(row.owner_id);
       const ask = async (holder: Holder, accountId?: string) =>
         held<Found | { use: AccountRef; fallback: Found | null } | null>({
           ...holder,
@@ -549,28 +545,17 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
       return { ok: true };
     });
 
-    /**
-     * Whether a thread's owner's own accounts serve what is run for `asking`: the person it is
-     * answering, or who started it. Only for its owner; for nobody (work nobody asked for, on
-     * the owner's thread) as well.
-     */
-    const ownersOwn = (row: Row, asking: string | null) =>
-      row.owner_id !== null && (asking === null || asking === row.owner_id);
-
     // A thread asks, before each request to a model: the account it chose, else its owner's
     // default, else the server's. Its owner's only for its owner.
     bb.implement(
       modelAccess.resolve,
-      async ({ threadId, provider: id, account, asking }): Promise<Resolved> => {
+      async ({ threadId, provider: id, account }): Promise<Resolved> => {
         const from = provider(id);
         const row = await threadOf(threadId);
         const owner =
           row.owner_id === null ? null : ((await bb.person(row.owner_id))?.name ?? null);
-        const owners = ownersOwn(row, asking ?? null);
-        const picked = await pick(row, from.id, account ?? null, false, owners);
-        if (picked === null) {
-          return { source: null, owner, ownersOwn: owners, providerName: nameOf(from) };
-        }
+        const picked = await pick(row, from.id, account ?? null, false);
+        if (picked === null) return { source: null, owner, providerName: nameOf(from) };
         return {
           source: picked.source,
           holder: picked.holder,
@@ -578,7 +563,6 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
           ...(picked.found.sealed === undefined ? {} : { sealed: picked.found.sealed }),
           subscription: picked.found.subscription,
           owner,
-          ownersOwn: owners,
           providerName: nameOf(from),
         };
       },
@@ -591,12 +575,12 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
       const deployment = await next(input);
       const caller = next.origin;
       if (caller.user === null) return deployment;
-      // For a thread: what it can run for the caller (its owner's own accounts only for its
-      // owner), and nothing else of their sign-ins.
+      // For a thread: what it can run, which is what its owner, who alone writes in it, is
+      // offered.
       if (input.threadId !== undefined) {
         const row = await threadOf(input.threadId);
         if (row.owner_id === null) return deployment;
-        const theirs = await offeredFor(row.owner_id, deployment, ownersOwn(row, caller.user));
+        const theirs = await offeredFor(row.owner_id, deployment);
         return {
           ...theirs,
           models: theirs.models.map(
@@ -607,20 +591,19 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
       return offeredFor(caller.user, deployment);
     });
     /**
-     * What a person is offered: their own sign-ins' (unless not `withOwn`), the server's, then
+     * What a person is offered: their own sign-ins', the server's, then
      * the deployment's.
      */
     const offeredFor = async (
       user: string,
       deployment: { models: ModelOption[]; default: string },
-      withOwn = true,
     ) => {
       const offered = (holder: Holder, extra: boolean) =>
         held<ModelOption[]>({ ...holder, action: "models", extra }).catch((): ModelOption[] => []);
       // A model the deployment added is offered where everyone who could see a thread on it
       // is someone it is for: every member.
       const extra = await offersExtra(undefined);
-      const list = withOwn ? await offered(personal(user), extra) : [];
+      const list = await offered(personal(user), extra);
       const seen = new Set(list.map((option) => option.id));
       const add = (more: readonly ModelOption[]) => {
         for (const option of more) {
@@ -1234,18 +1217,14 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
         // The echo model, or a provider of the deployment's that nobody can sign in to.
         if (!known.has(providerId)) return { missing: "" };
         const { account } = await choiceFor(providerId);
-        const info = await here.info();
         const found = (await bb.call(modelAccess.resolve, {
           threadId: here.id,
           provider: providerId,
           ...(account === null ? {} : { account }),
-          asking: info.answering ?? info.createdBy,
         })) as Resolved;
         const name = found.providerName;
         const whose = found.owner === null ? "its owner" : `${found.owner}, whose thread this is,`;
-        const missing = found.ownersOwn
-          ? `Not signed in to ${name}: this thread runs on a ${name} model, and neither ${whose} nor the workspace is signed in to ${name}. Sign in to ${name} under Settings, or choose another model for the thread.`
-          : `Not signed in to ${name}: this thread runs on a ${name} model, and the workspace is not signed in to ${name}. A person's own sign-in serves only their own requests, so ${whose === "its owner" ? "its owner's" : `${found.owner}'s`} does not serve yours. Ask the workspace's owner to sign the workspace in to ${name} under Settings, or choose another model.`;
+        const missing = `Not signed in to ${name}: this thread runs on a ${name} model, and neither ${whose} nor the workspace is signed in to ${name}. Sign in to ${name} under Settings, or choose another model for the thread.`;
         if (found.source === null || found.sealed === undefined || found.holder === undefined) {
           await paying(providerId, DEPLOYMENT);
           return { missing };

@@ -1,7 +1,9 @@
 import { MAX_SECRET_CHARS, type ThreadState } from "@do-code/protocol";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DotenvError, reconcileDotenv } from "../secrets/dotenv.ts";
+import { secrets } from "../secrets/contract.ts";
 import { resolveInHome, secretsPlugin } from "../secrets/server.ts";
+import { SYSTEM_CALLER } from "@do-code/plugin";
 import { type Bb, callTool, deployment, newThread, settled } from "./helpers.ts";
 
 describe("reconcileDotenv", () => {
@@ -175,6 +177,48 @@ describe("secrets", () => {
     const file = await bash(threadId, "cat written.env; stat -c 'mode %a' written.env");
     expect(file).toContain(`OPENAI_API_KEY='${KEY}'`);
     expect(file).toContain("mode 600");
+  });
+
+  it("takes one of two answers that cross, as from two tabs, and writes the file once", async () => {
+    const { threadId, request } = await asked("crossed.env");
+    const [first, second] = await Promise.all([
+      answer(threadId, request.id, { values: { OPENAI_API_KEY: "sk-from-one-tab" } }),
+      answer(threadId, request.id, { values: { OPENAI_API_KEY: "sk-from-the-other" } }),
+    ]);
+    const statuses = [first.status, second.status].sort();
+    expect(statuses).toEqual([200, 409]);
+    const won = first.status === 200 ? "sk-from-one-tab" : "sk-from-the-other";
+    const told = await afterAnswer(threadId);
+    const rows = told.messages
+      .flatMap((message) => message.parts)
+      .filter((part) => part.type === "row" && part.kind === "secrets.answered");
+    expect(rows).toHaveLength(1);
+    // Read back last: reading it is what puts it in the conversation.
+    const file = await bash(threadId, "cat crossed.env");
+    expect(file).toContain(`OPENAI_API_KEY='${won}'`);
+    expect(file.match(/OPENAI_API_KEY=/g)).toHaveLength(1);
+  });
+
+  it("is given by a person and never by the agent or the host, which change nothing", async () => {
+    const { threadId, request } = await asked("by-a-person.env");
+    const input = { threadId, requestId: request.id, values: { OPENAI_API_KEY: KEY }, keep: false };
+    const agent = {
+      user: "sawyer",
+      role: "owner" as const,
+      door: "agent" as const,
+      thread: threadId,
+      person: false,
+      via: [],
+    };
+    for (const caller of [agent, SYSTEM_CALLER]) {
+      await expect(bb.app.call(caller, secrets.answer, input)).rejects.toMatchObject({
+        message: "Only a person can give a secret.",
+      });
+    }
+    expect((await stateOf(threadId)).requests.map((one) => one.id)).toEqual([request.id]);
+    expect(await bash(threadId, "test -e by-a-person.env && echo there || echo none")).toContain(
+      "none",
+    );
   });
 
   it("keeps the other lines of a file that is there", async () => {

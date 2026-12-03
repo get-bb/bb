@@ -64,7 +64,7 @@ describe("the members", () => {
     expect((await listPeople(db)).map((member) => member.id)).toEqual(["maya", "sawyer"]);
   });
 
-  it("all reach a shared thread, and a private one only whoever started it and their invited", async () => {
+  it("all read a shared thread, only its creator writes in it, and a private one is its creator's alone", async () => {
     const db = await database();
     await team(db);
     const thread = (threadId: string, createdBy: string, hidden = 0) =>
@@ -83,26 +83,31 @@ describe("the members", () => {
         userId,
         role,
       );
+    const refusal = async (userId: string, threadId: string, need: "read" | "write" | "manage") =>
+      threadRefusal(db, (await threadAccess(db, userId, threadId))!, need);
     await thread("shared", "sawyer");
     await thread("mine", "sawyer", 1);
     await thread("secret", "jon", 1);
 
-    // A thread that is not private is everyone's: every member reads it and writes in it,
-    // invited or not.
+    // A thread that is not private is read by every member, and written in by its creator alone.
     expect(await threadAccess(db, "jon", "shared")).toMatchObject({
       role: "member",
       part: null,
-      writes: true,
+      writes: false,
     });
     expect(await threadAccess(db, "sawyer", "shared")).toMatchObject({
       part: "owner",
       writes: true,
     });
-    expect(threadRefusal((await threadAccess(db, "jon", "shared"))!, "read")).toBeNull();
-    expect(threadRefusal((await threadAccess(db, "jon", "shared"))!, "write")).toBeNull();
-    expect(threadRefusal((await threadAccess(db, "maya", "shared"))!, "manage")).toBeNull();
-    expect(threadRefusal((await threadAccess(db, "maya", "shared"))!, "write")).toBeNull();
-    expect(threadRefusal((await threadAccess(db, "jon", "shared"))!, "manage")).toBeNull();
+    const only = "Only Sawyer, who created this thread, can write in it.";
+    expect(await refusal("jon", "shared", "read")).toBeNull();
+    expect(await refusal("jon", "shared", "write")).toBe(only);
+    expect(await refusal("jon", "shared", "manage")).toBe(only);
+    // The server's owner reads it, writes nothing in it, and may delete it.
+    expect(await refusal("maya", "shared", "write")).toBe(only);
+    expect(await refusal("maya", "shared", "manage")).toBeNull();
+    expect(await refusal("sawyer", "shared", "write")).toBeNull();
+    expect(await refusal("sawyer", "shared", "manage")).toBeNull();
     expect(await threadAccess(db, "priya", "shared")).toBeUndefined();
     expect(await threadAccess(db, "sawyer", "mine")).toMatchObject({
       role: "member",
@@ -112,45 +117,44 @@ describe("the members", () => {
     expect(await threadAccess(db, "maya", "mine")).toBeUndefined();
     expect(await threadAccess(db, "sawyer", "nothing")).toBeUndefined();
 
-    // A private thread is its owner's and its collaborators': not even the server's owner reads it,
-    // and watching it is not enough.
+    // A private thread is its creator's alone: not even the server's owner reads it, and a row
+    // of watching, or from when people were invited, is not enough.
     expect(await threadAccess(db, "jon", "secret")).toMatchObject({ private: true });
     expect(await threadAccess(db, "maya", "secret")).toBeUndefined();
     expect(await threadAccess(db, "sawyer", "secret")).toBeUndefined();
     expect(await peopleOfThread(db, "secret")).toEqual(["jon"]);
     await part("secret", "sawyer", "watcher");
     expect(await threadAccess(db, "sawyer", "secret")).toBeUndefined();
-    // Someone who may not write is told that only a private thread is kept to its people.
-    expect(
-      threadRefusal(
-        { ...(await threadAccess(db, "jon", "secret"))!, part: null, writes: false },
-        "write",
-      ),
-    ).toBe("Only a private thread's owner and the people they invited can do that");
     await db.run("UPDATE docode_thread_users SET role = 'collaborator' WHERE thread_id = 'secret'");
-    expect(await threadAccess(db, "sawyer", "secret")).toMatchObject({
-      part: "collaborator",
-      writes: true,
-    });
-    expect((await peopleOfThread(db, "secret")).sort()).toEqual(["jon", "sawyer"]);
+    expect(await threadAccess(db, "sawyer", "secret")).toBeUndefined();
+    expect(await peopleOfThread(db, "secret")).toEqual(["jon"]);
+    // The server's owner may not delete what they cannot see.
+    expect(
+      mayRemoveThread({
+        ...(await threadAccess(db, "jon", "secret"))!,
+        role: "owner",
+        part: null,
+        writes: false,
+      }),
+    ).toBe(false);
 
-    // A watcher of a shared thread writes as every member does. A thread another thread started
-    // has its parent's owner and collaborators.
+    // A watcher of a shared thread is a reader who keeps it in their inbox. A thread another
+    // thread started is read as its parent is.
     await part("shared", "jon", "watcher");
     expect(await threadAccess(db, "jon", "shared")).toMatchObject({
       part: "watcher",
-      writes: true,
+      writes: false,
     });
     await db.run("UPDATE docode_thread_users SET role = 'collaborator' WHERE thread_id = 'shared'");
-    expect(await threadAccess(db, "jon", "shared")).toMatchObject({ writes: true });
+    expect(await threadAccess(db, "jon", "shared")).toMatchObject({ part: null, writes: false });
     await thread("child", "sawyer");
     await db.run("UPDATE docode_threads SET parent_id = 'shared', kind = 'sub' WHERE id = 'child'");
-    expect(await threadAccess(db, "jon", "child")).toMatchObject({ part: "collaborator" });
+    expect(await threadAccess(db, "jon", "child")).toMatchObject({ part: null, writes: false });
     expect(await threadAccess(db, "sawyer", "child")).toMatchObject({ part: "owner" });
-    expect(await threadAccess(db, "maya", "child")).toMatchObject({ part: null, writes: true });
+    expect(await threadAccess(db, "maya", "child")).toMatchObject({ part: null, writes: false });
     await db.run("DELETE FROM docode_thread_users WHERE thread_id = 'shared'");
 
-    // Deleting a thread is for whoever started it and for the server's owner.
+    // Deleting a thread is for whoever started it and, for a shared one, the server's owner.
     expect(mayRemoveThread((await threadAccess(db, "jon", "shared"))!)).toBe(false);
     expect(mayRemoveThread((await threadAccess(db, "sawyer", "shared"))!)).toBe(true);
     expect(mayRemoveThread((await threadAccess(db, "maya", "shared"))!)).toBe(true);

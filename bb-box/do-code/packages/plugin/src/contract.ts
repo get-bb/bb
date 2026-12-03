@@ -19,10 +19,10 @@ export type OpScope = "app" | "store" | "thread";
 
 /**
  * What a person must be in the thread an operation's input names. `read`: anyone who may read
- * it. `write`: in a shared thread, every member; in a private one, its owner and the people the
- * owner invited (its collaborators). `manage`: those, and the owner of the server. An operation
- * that says nothing needs what its kind is, so a write to a thread is its writers' unless it says
- * it is about the caller's own row.
+ * it (every member for a shared thread, its creator alone for a private one). `write`: its
+ * creator, the one person who changes it or makes it act. `manage`: deleting it, which is its
+ * creator's, or the server owner's for a shared thread. An operation that says nothing needs what its kind is,
+ * so a write to a thread is its creator's unless it says it is about the caller's own row.
  */
 export type ThreadNeed = "read" | "write" | "manage";
 

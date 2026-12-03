@@ -7,7 +7,6 @@ import { memory } from "../memory/contract.ts";
 import { resources } from "../resources/contract.ts";
 import { github } from "../github/contract.ts";
 import { git, type GitData } from "./contract.ts";
-import { onlyItsCreator } from "../machines/creator.ts";
 import {
   basename,
   diffScript,
@@ -693,16 +692,13 @@ export const gitPlugin = definePlugin({
       return found;
     };
 
-    // A look at the repository on the thread's computer: its creator's alone.
-    bb.implement(git.status, async ({ resourceId, wake }, context) => {
-      await onlyItsCreator(bb, context);
+    bb.implement(git.status, async ({ resourceId, wake }) => {
       const { resource, data } = await workOf(resourceId);
       const looked = await inspect(data, true, wake !== false);
       return { resourceId: resource.id, machine: data.machine, path: data.path, ...looked };
     });
 
-    bb.implement(git.diff, async ({ resourceId, path, against }, context) => {
-      await onlyItsCreator(bb, context);
+    bb.implement(git.diff, async ({ resourceId, path, against }) => {
       const { data } = await workOf(resourceId);
       const script = `cd ${q(data.path)} 2>/dev/null || exit 0\n${diffScript(data.base, path, MAX_PATCH_BYTES, against ?? "base")}`;
       const { output } = await exec(data.machine, "/", script);
@@ -710,8 +706,7 @@ export const gitPlugin = definePlugin({
       return { patch: truncated ? output.slice(0, MAX_PATCH_BYTES) : output, truncated };
     });
 
-    bb.implement(git.fileAt, async ({ resourceId, path, rev }, context) => {
-      await onlyItsCreator(bb, context);
+    bb.implement(git.fileAt, async ({ resourceId, path, rev }) => {
       const { data } = await workOf(resourceId);
       if (rev.startsWith("-")) fail("invalid", "That is not a revision");
       const script = `cd ${q(data.path)} 2>/dev/null || { echo "exists=0"; exit 0; }\n${fileAtScript(data.base, path, rev, MAX_FILE_BYTES)}`;
@@ -731,8 +726,7 @@ export const gitPlugin = definePlugin({
 
     bb.implement(git.commit, async ({ resourceId, message }, { caller }) => {
       const { resource, data } = await resourceOf(resourceId);
-      // Who the commit is by: whoever asked for it, which for the agent is the person the
-      // thread is answering.
+      // Who the commit is by: whoever asked for it, which for the agent is the thread's creator.
       const person = caller.user === null ? null : await bb.person(caller.user).catch(() => null);
       const who =
         person === null || person.email === undefined || person.email === ""
@@ -741,7 +735,7 @@ export const gitPlugin = definePlugin({
       const script = [
         `git add -A 2>&1 || exit 1`,
         `if git diff --cached --quiet; then echo "nothing-to-commit"; exit 0; fi`,
-        // The work is the person's the thread is answering: the commit says so, whatever
+        // The work is the thread's creator's: the commit says so, whatever
         // the machine is set up as. A machine nobody set up has no name to commit as, and git
         // refuses without one, so there the person, or failing that bb, is the committer too.
         ...(who === null

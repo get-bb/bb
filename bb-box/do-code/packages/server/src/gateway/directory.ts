@@ -15,7 +15,7 @@ import {
   type ThreadSummary,
 } from "@do-code/protocol";
 import { notifyThread } from "../app/push.ts";
-import { agentRefusal, readersOfThread } from "../app/access.ts";
+import { agentRefusal, isMember, readersOfThread } from "../app/access.ts";
 import type { Platform } from "../platform.ts";
 import { tell } from "../rpc.ts";
 import { SERVER_STORE } from "../store/ids.ts";
@@ -135,7 +135,7 @@ function readFacts(stored: string): ThreadFacts | undefined {
 
 /**
  * Tell the open pages what a list now shows of a thread. A private thread, and one under a
- * private thread, is told only to its owner and its collaborators. A thread whose readers cannot
+ * private thread, is told only to its creator. A thread whose readers cannot
  * be found (it is gone) is told to nobody: never to every member by default.
  */
 export async function announceThread(
@@ -270,7 +270,6 @@ export function threadDirectory(platform: () => Platform): ThreadDirectory {
       };
       set("title", change.title);
       set("status", change.status);
-      set("answering", change.answering);
       set("model", change.model);
       set("thinking", change.thinking);
       set("interaction_mode", change.interactionMode);
@@ -316,11 +315,24 @@ export function threadDirectory(platform: () => Platform): ThreadDirectory {
         await notifyThread(platform(), threadId, change.factsWere, change.facts);
       }
     },
+    async member(userId) {
+      return isMember(platform().db, userId);
+    },
     async person(userId) {
-      return platform().db.get<{ id: string; name: string; email: string }>(
-        "SELECT id, name, email FROM docode_people WHERE id = ?",
+      const row = await platform().db.get<{
+        id: string;
+        name: string;
+        email: string;
+        removed: number;
+      }>(
+        `SELECT id, name, email,
+                EXISTS (SELECT 1 FROM docode_removed_people r WHERE r.id = p.id) AS removed
+           FROM docode_people p WHERE id = ?`,
         userId,
       );
+      if (row === undefined) return undefined;
+      const { removed, ...person } = row;
+      return { ...person, member: removed === 0 };
     },
     async streaming(threadId, userId, open) {
       await (open

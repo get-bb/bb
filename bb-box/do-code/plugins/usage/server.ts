@@ -312,42 +312,57 @@ export const usagePlugin = definePlugin({
         return left(await book.get());
       });
 
-      bb.implement(usage.summary, async ({ month: asked }): Promise<Summary> => {
+      /**
+       * What was spent in a month. The owner sees all of it. A member sees what their own
+       * threads spent, with the budget and the limits: not another member's, nor by model or by
+       * sign-in, which are counted for the server as a whole.
+       */
+      bb.implement(usage.summary, async ({ month: asked }, { caller }): Promise<Summary> => {
         const state = await book.get();
         const month = asked ?? monthOf(bb.now());
         const kept = own(state.months, month);
+        const everything = caller.role !== "member";
+        const me = caller.user;
         const rows = (map: Record<string, Tally> | undefined) =>
           Object.entries(map ?? {})
             .sort(([a, x], [b, y]) => mostFirst(x, y) || a.localeCompare(b))
             .map(([key, tally]) => ({ key, ...shown(tally) }));
         const members = await Promise.all(
-          rows(kept?.members).map(async ({ key, ...tally }) => {
-            const userId = key === NOBODY ? null : key;
-            // A name is for showing: a person who cannot be looked up is still counted.
-            const person = userId === null ? null : await bb.person(userId).catch(() => null);
-            return { userId, name: person?.name ?? null, ...tally };
-          }),
+          rows(kept?.members)
+            .filter(({ key }) => everything || key === me)
+            .map(async ({ key, ...tally }) => {
+              const userId = key === NOBODY ? null : key;
+              // A name is for showing: a person who cannot be looked up is still counted.
+              const person = userId === null ? null : await bb.person(userId).catch(() => null);
+              return { userId, name: person?.name ?? null, ...tally };
+            }),
         );
-        // A thread is named, by its id and its title, only where the caller may read it. One
-        // they may not read, or one that is gone, is still counted: with the rest, together.
+        // A thread is named, by its id and its title, only where the caller may read it; to a
+        // member, only their own. One the owner may not read, or one that is gone, is still
+        // counted for them: with the rest, together.
         const titles = new Map<string, string>();
         if (Object.keys(kept?.threads ?? {}).length > 0) {
           for (const archived of [false, true]) {
             const listed = await bb
               .call(threads.list, { scope: "all", archived })
               .catch(() => ({ threads: [] }));
-            for (const thread of listed.threads) titles.set(thread.id, thread.title);
+            for (const thread of listed.threads) {
+              if (everything || thread.ownerId === me) titles.set(thread.id, thread.title);
+            }
           }
         }
         const others = { ...(kept?.other ?? zero()) };
         for (const [threadId, tally] of Object.entries(kept?.threads ?? {})) {
           if (!titles.has(threadId)) add(others, tally);
         }
+        const mine = me === null ? undefined : own(kept?.members ?? {}, me);
         return {
           month,
-          total: shown(kept?.total ?? zero()),
+          total: shown((everything ? kept?.total : mine) ?? zero()),
           members,
-          models: rows(kept?.models).map(({ key, ...tally }) => ({ model: key, ...tally })),
+          models: everything
+            ? rows(kept?.models).map(({ key, ...tally }) => ({ model: key, ...tally }))
+            : [],
           threads: rows(kept?.threads)
             .filter(({ key }) => titles.has(key))
             .map(({ key, ...tally }) => ({
@@ -355,10 +370,10 @@ export const usagePlugin = definePlugin({
               title: titles.get(key) ?? null,
               ...tally,
             })),
-          otherThreads: shown(others),
+          otherThreads: everything ? shown(others) : shown(zero()),
           signIns: {
-            personal: shown(kept?.own?.personal ?? zero()),
-            workspace: shown(kept?.own?.workspace ?? zero()),
+            personal: shown(everything ? (kept?.own?.personal ?? zero()) : zero()),
+            workspace: shown(everything ? (kept?.own?.workspace ?? zero()) : zero()),
           },
           budget: budgetOf(state, month),
           limits: limitsOf(state),
@@ -534,7 +549,7 @@ export const usagePlugin = definePlugin({
       const totals = await spent();
       if (totals === null) return;
       const info = await thread.info();
-      const next = { id: crypto.randomUUID(), userId: info.answering ?? info.createdBy ?? null };
+      const next = { id: crypto.randomUUID(), userId: info.createdBy };
       const by = new Map(paidBy);
       const written = await ledger.update((state): Report | null => {
         if (state.pending !== null) return null;

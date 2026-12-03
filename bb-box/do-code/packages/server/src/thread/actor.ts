@@ -208,7 +208,6 @@ export type ThreadDirectory = {
     change: {
       title?: string;
       status?: ThreadStatus;
-      answering?: string | null;
       model?: string;
       thinking?: string;
       interactionMode?: string;
@@ -225,7 +224,11 @@ export type ThreadDirectory = {
     },
   ): Promise<void>;
   /** A person by id: their name, for what the model is told about who is speaking. */
-  person(userId: string): Promise<{ id: string; name: string; email?: string } | undefined>;
+  person(
+    userId: string,
+  ): Promise<{ id: string; name: string; email?: string; member?: boolean } | undefined>;
+  /** Whether someone is a member here: the platform said so and has not removed them. */
+  member(userId: string): Promise<boolean>;
   /** Whether there is such a thread, for a call from one thread to another. */
   exists(threadId: string): Promise<boolean>;
   /**
@@ -515,7 +518,6 @@ export class ThreadActor implements Actor {
             id: this.#id,
             title: doc.title,
             createdBy: doc.createdBy,
-            answering: doc.answering,
             parentId: doc.parentId,
             private: doc.private,
             interactionMode: doc.interactionMode ?? DEFAULT_INTERACTION_MODE,
@@ -931,17 +933,20 @@ export class ThreadActor implements Actor {
     ]).finally(() => clearTimeout(timer));
   }
 
-  /** Who the agent acts for: the person the thread is answering, through the agent's door. */
+  /**
+   * Who the agent acts as: the thread's creator, through the agent's door. A thread acts as the
+   * person who created it, whatever it is doing; only they write in it.
+   */
   async #agentCaller(): Promise<Caller> {
     const { harness } = await this.#open();
     const doc = await harness.snapshot(ThreadDoc, context);
     return {
-      user: doc?.answering ?? null,
+      user: doc?.createdBy ?? null,
       role: "member",
       door: "agent",
       thread: this.#id,
       // Only a conversation with a person can start what costs money or widens the agent's reach.
-      person: doc?.kind === "chat" && (doc.answering ?? null) !== null,
+      person: doc?.kind === "chat" && (doc.createdBy ?? null) !== null,
       via: [],
     };
   }
@@ -1219,7 +1224,10 @@ export class ThreadActor implements Actor {
     core.implement(threads.queuePromote, async (input) => {
       const harness = await opened();
       const message = await queued(input.queuedId);
-      // Asked for by name, so it goes whether or not the queue is held.
+      // A held queue stays held: nothing in it goes until it is let go.
+      if (message.held) {
+        fail("conflict", "The queue is held. Let it go first, and what waits goes in its turn.");
+      }
       await this.#deliver(harness, realm, {
         clientId: message.id,
         text: message.text,
@@ -1442,6 +1450,9 @@ export class ThreadActor implements Actor {
     // while the conversation is got ready. `#person` never fails.
     const sender = message.userId === null ? undefined : this.#person(message.userId);
     const doc = await this.#record(harness);
+    // The thread acts as its creator, so it does nothing once they are no longer a member here:
+    // not a queued message, a schedule's run, nor what another thread sends it.
+    await this.#requireCreator(doc);
     const root = await this.#root(harness);
     // A thread from when it thought differently catches up here.
     if ((await root.agent(context)).thinkingLevel !== doc.thinking) {
@@ -1495,13 +1506,11 @@ export class ThreadActor implements Actor {
     await harness.commit(async (tx) => {
       const record = await tx.doc(ThreadDoc);
       record.title = title;
-      // Who the agent is answering, for what it does in their name.
-      if (message.userId !== null) record.answering = message.userId;
       if (message.timezone !== null) record.timezone = message.timezone;
     }, context);
     await this.#tell(harness, "working", {
       title,
-      ...(message.userId === null ? {} : { answering: message.userId, readBy: message.userId }),
+      ...(message.userId === null ? {} : { readBy: message.userId }),
       updatedAt: now,
     });
     if (untitled && title !== DEFAULT_THREAD_TITLE) {
@@ -1724,6 +1733,20 @@ export class ThreadActor implements Actor {
   }
 
   /** A person's name, looked up once. */
+  /**
+   * That the thread's creator is still a member here, or a refusal that says so in words a
+   * reader of the thread sees. Asked before every piece of work the thread starts.
+   */
+  async #requireCreator(doc: Readonly<ThreadRecord>): Promise<void> {
+    const creator = doc.createdBy;
+    if (creator === null || (await this.#options.directory.member(creator))) return;
+    const name = (await this.#person(creator))?.name ?? "The person who created it";
+    fail(
+      "unavailable",
+      `${name} created this thread and is no longer a member here, so it cannot run.`,
+    );
+  }
+
   async #person(userId: string): Promise<{ id: string; name: string; email?: string } | undefined> {
     const known = this.#people.get(userId);
     if (known !== undefined) return known;
@@ -1970,7 +1993,8 @@ export class ThreadActor implements Actor {
       kind: doc.kind,
       private: doc.private,
       createdBy: doc.createdBy,
-      answering: doc.answering,
+      // Only its creator writes in it.
+      answering: doc.createdBy,
       parentId: doc.parentId,
       model: doc.model,
       thinking: doc.thinking ?? DEFAULT_THINKING,

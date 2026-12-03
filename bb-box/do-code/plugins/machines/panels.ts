@@ -21,7 +21,6 @@ import {
 import type { Masker } from "../credentials/mask.ts";
 import { isAbsolute, pictureKey, picturesNamedIn } from "./pictures.ts";
 import type { MachineTarget } from "./env.ts";
-import { onlyItsCreator } from "./creator.ts";
 import { isOnline } from "./pairing.ts";
 import { readMasked } from "./terminal-mask.ts";
 
@@ -470,8 +469,7 @@ export function implementPanels(
     ...info,
   });
 
-  bb.implement(machines.terminalOpen, async (input, context) => {
-    await onlyItsCreator(bb, context);
+  bb.implement(machines.terminalOpen, async (input) => {
     const target = await need(input.machine);
     if (target.machine.readOnly) fail("conflict", `${target.machine.name} is read-only`);
     if (
@@ -497,8 +495,7 @@ export function implementPanels(
     });
     return shownTerminal(target.machine.name, info);
   });
-  bb.implement(machines.terminalWrite, async ({ terminalId, data }, context) => {
-    await onlyItsCreator(bb, context);
+  bb.implement(machines.terminalWrite, async ({ terminalId, data }) => {
     const { machineId } = await where(terminalId);
     const bytes = new TextEncoder().encode(data);
     let binary = "";
@@ -507,14 +504,12 @@ export function implementPanels(
     await touch(machineId);
     return { ok: true as const };
   });
-  bb.implement(machines.terminalResize, async ({ terminalId, cols, rows }, context) => {
-    await onlyItsCreator(bb, context);
+  bb.implement(machines.terminalResize, async ({ terminalId, cols, rows }) => {
     const { machineId } = await where(terminalId);
     await term(machineId, { op: "resize", term: terminalId, cols, rows });
     return { ok: true as const };
   });
-  bb.implement(machines.terminalClose, async ({ terminalId }, context) => {
-    await onlyItsCreator(bb, context);
+  bb.implement(machines.terminalClose, async ({ terminalId }) => {
     const { machineId } = await where(terminalId);
     // A machine that is off has no terminals left to end.
     if (await reachable(machineId)) {
@@ -525,8 +520,7 @@ export function implementPanels(
     await terminals.update((kept) => void delete kept.terminals[terminalId]);
     return { ok: true as const };
   });
-  bb.implement(machines.terminalRead, async ({ terminalId, after, waitMs }, context) => {
-    await onlyItsCreator(bb, context);
+  bb.implement(machines.terminalRead, async ({ terminalId, after, waitMs }) => {
     const { machineId } = await where(terminalId);
     const raw = (from: number, wait: number) =>
       term<TerminalOutput>(machineId, { op: "read", term: terminalId, from, waitMs: wait });
@@ -544,8 +538,7 @@ export function implementPanels(
     if (read.data !== "") await touch(machineId);
     return read;
   });
-  bb.implement(machines.terminalList, async (_input, context) => {
-    await onlyItsCreator(bb, context);
+  bb.implement(machines.terminalList, async () => {
     const kept = (await terminals.get()).terminals;
     const byMachine = new Map<string, string>();
     for (const { machineId, machine } of Object.values(kept)) byMachine.set(machineId, machine);
@@ -666,8 +659,7 @@ export function implementPanels(
 
   // --- Files.
 
-  bb.implement(machines.listDir, async (input, context) => {
-    await onlyItsCreator(bb, context);
+  bb.implement(machines.listDir, async (input) => {
     const target = await need(input.machine);
     const path = input.path === undefined ? target.cwd : deps.within(target, input.path);
     let listed: readonly { name: string; kind: string; size?: number; mtimeMs?: number }[];
@@ -715,8 +707,7 @@ export function implementPanels(
             },
     };
   });
-  bb.implement(machines.search, async (input, context) => {
-    await onlyItsCreator(bb, context);
+  bb.implement(machines.search, async (input) => {
     const target = await need(input.machine);
     const path = input.path === undefined ? target.cwd : deps.within(target, input.path);
     const limit = Math.min(Math.max(1, Math.floor(input.limit ?? 50)), 500);
@@ -743,8 +734,7 @@ export function implementPanels(
       .map(([kind, name]) => ({ path: name!, kind: kind as "file" | "directory" }));
     return { path, entries: found.slice(0, limit), truncated: found.length > limit };
   });
-  bb.implement(machines.readFile, async (input, context) => {
-    await onlyItsCreator(bb, context);
+  bb.implement(machines.readFile, async (input) => {
     const target = await need(input.machine);
     const path = deps.within(target, input.path);
     const found = (await target.sandbox.fs.stat(path).catch(() => undefined)) as

@@ -37,14 +37,17 @@ export const API_NAME = "app.bb.docode";
  * each served by a link signed for the person on the app's open routes. The rest of the
  * agent: memory and skills (a person's own, and the server's), usage and its limits (the
  * owner's to set), sub-threads, the search of what was said, stored credentials, GitHub,
- * schedules, and the answers to what the agent asks. A person's own credentials and GitHub serve
- * only their own requests; a schedule's prompt and check are its maker's alone to change. A
- * shared thread is every member's: every member writes in it. A private one is its owner's and
- * the people they invite (its collaborators). Do Code has no workspace of its own: the server is
- * the one the platform runs it in, and a person's own things are kept for them on it.
+ * schedules, and the answers to what the agent asks.
  *
- * Model sign-ins (`model-access.*`): a person's own, which serve only what they ask, and the
- * server's, which its owner signs in and every member's requests run on. A
+ * A thread is single player: only the person who created it writes in it or makes it act, and
+ * it acts as them (their model sign-in, stored credentials, GitHub, memory and skills). A shared
+ * thread is read by every member, live; a private one is its creator's alone. A reader's own
+ * marks (read, pinned, settled, snoozed, watched) are theirs. Do Code has no workspace of its
+ * own: the server is the one the platform runs it in, and a person's own things are kept for
+ * them on it.
+ *
+ * Model sign-ins (`model-access.*`): a person's own, which their threads run on, and the
+ * server's, which its owner signs in and every thread can run on. A
  * thread's model is changed with `threads.configure`. Not served: the models a deployment adds
  * for the email addresses it names (`DOCODE_EXTRA_MODELS_FOR`, left out in `main.ts`), since an
  * email here is not one anybody checked.
@@ -88,9 +91,6 @@ export const SERVED: readonly string[] = [
   "threads.queueReorder",
   "threads.queuePromote",
   "threads.queueResume",
-  "threads.collaborators",
-  "threads.addCollaborator",
-  "threads.removeCollaborator",
   "threads.configure",
   "approvals.rules",
   "approvals.setRules",

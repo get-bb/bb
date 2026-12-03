@@ -49,9 +49,10 @@ const settledByItself = (threadId: string) => (event: MemberEvent) =>
 
 test("a thread settles by itself; one set not to stays until it is let", async () => {
   const hers = await Told.open(bea);
-  // Set never to settle by itself, by Bea, who writes in it too; then another, after it.
+  // Set never to settle by itself, by Ada, whose thread it is; then another, after it. Bea reads
+  // both, and is told when each settles.
   const kept = await answered("stay with me");
-  const off = (await bea.ok("threads.setAutoSettle", {
+  const off = (await ada.ok("threads.setAutoSettle", {
     threadId: kept,
     enabled: false,
   })) as ThreadSummary;

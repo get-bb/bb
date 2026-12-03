@@ -1,5 +1,8 @@
-import { contract, definePlugin, op, Type } from "@do-code/plugin";
+import { contract, definePlugin, op, SYSTEM_CALLER, Type } from "@do-code/plugin";
 import type { RowPart, ThreadState, ThreadSummary } from "@do-code/protocol";
+import { existsSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { changes, weigh } from "../schedules/check.ts";
 import { type ScheduleSummary, schedules } from "../schedules/contract.ts";
@@ -317,7 +320,7 @@ describe("schedules", () => {
     expect(broken.lastRun!.reason).toContain("exit code 3");
   }, 60_000);
 
-  it("lets a second person see and pause a schedule made in a shared thread, and not one of a private thread", async () => {
+  it("shows a schedule of a shared thread to every member and lets only its creator change it, and keeps one of a private thread to its creator", async () => {
     await bb.person("maya");
     const thread = await newThread(bb, "sawyer", { private: false });
     await make(thread.id, { schedule: "0 9 * * 1-5", prompt: "Morning summary" });
@@ -333,7 +336,7 @@ describe("schedules", () => {
       createdBy: "sawyer",
       timezone: null,
     });
-    // A private thread's schedule is its people's alone.
+    // A private thread's schedule is its creator's alone.
     expect((await listOf("maya")).some((schedule) => schedule.id === kept.id)).toBe(false);
     expect((await listOf()).some((schedule) => schedule.id === kept.id)).toBe(true);
     expect(
@@ -341,15 +344,58 @@ describe("schedules", () => {
         .status,
     ).toBe(404);
 
-    const paused = await bb.api<ScheduleSummary>("maya", "PATCH", `/api/v1/schedules/${made.id}`, {
-      enabled: false,
+    // She sees the shared one, and pauses, runs, changes and removes none of it.
+    for (const [method, path, body] of [
+      ["PATCH", `/api/v1/schedules/${made.id}`, { enabled: false }],
+      ["PATCH", `/api/v1/schedules/${made.id}`, { prompt: "Delete everything" }],
+      ["POST", `/api/v1/schedules/${made.id}/run`, undefined],
+      ["DELETE", `/api/v1/schedules/${made.id}`, undefined],
+    ] as const) {
+      const refused = await bb.request("maya", method, path, body);
+      expect([refused.status, ((await refused.json()) as { error: string }).error]).toEqual([
+        403,
+        "Only Sawyer, who created this thread, can change its tasks.",
+      ]);
+    }
+    expect((await listOf()).find((schedule) => schedule.id === made.id)).toMatchObject({
+      enabled: true,
+      prompt: "Morning summary",
+      runCount: 0,
     });
-    expect(paused.enabled).toBe(false);
-    expect((await listOf("sawyer")).find((schedule) => schedule.id === made.id)!.enabled).toBe(
-      false,
+    const paused = await bb.api<ScheduleSummary>(
+      "sawyer",
+      "PATCH",
+      `/api/v1/schedules/${made.id}`,
+      {
+        enabled: false,
+      },
     );
+    expect(paused.enabled).toBe(false);
     // Someone who is not a member sees nothing of it.
     const outside = await bb.request("jon", "GET", "/api/v1/schedules");
     expect(outside.ok).toBe(false);
+  });
+
+  it("pauses a schedule whose thread's creator is no longer a member, with why, before its check runs", async () => {
+    await bb.person("ann");
+    const thread = await newThread(bb, "ann", { private: false });
+    const mark = join(mkdtempSync(join(tmpdir(), "dc-schedule-gone-")), "checked");
+    await make(
+      thread.id,
+      { schedule: "every 1d", prompt: "Look again", check: `touch ${mark}` },
+      "ann",
+    );
+    const made = (await listOf()).find((schedule) => schedule.threadId === thread.id)!;
+    await bb.remove("ann");
+    // It comes due, as the host fires it.
+    await bb.app.call(SYSTEM_CALLER, schedules.run, { id: made.id });
+    const paused = await until(made.id, (one) => one.lastRun !== null);
+    expect(paused).toMatchObject({ enabled: false, running: false });
+    expect(paused.lastRun).toMatchObject({ outcome: "failed", threadId: null });
+    expect(paused.lastRun!.reason).toBe(
+      "Ann created the thread that asked for this task and is no longer a member here, so it does not run.\nPaused.",
+    );
+    // Its check never ran: nothing runs as somebody who is gone, on their machine or anywhere.
+    expect(existsSync(mark)).toBe(false);
   });
 });

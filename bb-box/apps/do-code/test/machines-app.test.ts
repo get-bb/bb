@@ -154,7 +154,7 @@ test("a member reads the owner's thread and does not reach its computer, shared 
   await theirs.until((state) => toolsOf(state).some((call) => call.output === "mine\n"));
   // Its terminal, files and repository are Ada's alone, whether or not the computer is shared
   // with Bea: sharing is for threads of her own.
-  const REFUSED = "Only Ada, who created this thread, can reach its computer.";
+  const REFUSED = "Only Ada, who created this thread, can write in it.";
   const reach = async () => {
     for (const [op, input] of [
       ["machines.terminalOpen", { cols: 80, rows: 24 }],

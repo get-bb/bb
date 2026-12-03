@@ -31,9 +31,9 @@ import { attendFor, forgetDevice, registerDevice, sendTestPush } from "../app/pu
 import { readSubscription, vapidKeys } from "../app/web-push.ts";
 import {
   isMember,
-  mayManageThread,
   mayRemoveThread,
   MAX_PARENTS,
+  onlyTheCreator,
   readersOfThread,
   type ThreadAccess,
   threadAccess,
@@ -110,9 +110,9 @@ const MINE = `SELECT ${THREAD_COLUMNS}, ${VIEWER_COLUMNS}, o.name AS owner_name 
  * For each thread a list may show (`scope`, over `docode_threads t`), what the threads above it
  * make of it for one person, as `threadAccess` decides it for one thread: `hidden` when it or a
  * thread above it is private, or the chain goes on further than it is followed (or turns back
- * on itself); `writes` when they own it or were invited to it, or to a thread above it, however
- * far up. `chain` has the thread itself at level 0 and a row for each thread above. Each thread
- * is gone through once. Takes the scope's values, then the person's id twice.
+ * on itself); `owns` when it is theirs. `chain` has the thread itself at level 0 and a row for
+ * each thread above. Each thread is gone through once. Takes the scope's values, then the
+ * person's id.
  */
 const reachOf = (scope: string) => `chain (id, anc, level) AS (
     SELECT t.id, t.id, 0 FROM docode_threads t WHERE ${scope}
@@ -121,22 +121,20 @@ const reachOf = (scope: string) => `chain (id, anc, level) AS (
       JOIN docode_threads a ON a.id = chain.anc
      WHERE a.parent_id IS NOT NULL AND chain.level <= ${MAX_PARENTS}
   ),
-  reach (id, hidden, writes) AS (
+  reach (id, hidden, owns) AS (
     SELECT c.id,
            MAX(CASE WHEN a.private = 1 OR c.level > ${MAX_PARENTS} THEN 1 ELSE 0 END),
-           MAX(CASE WHEN c.level <= ${MAX_PARENTS}
-                     AND (a.owner_id = ? OR au.role IN ('owner', 'collaborator')) THEN 1 ELSE 0 END)
+           MAX(CASE WHEN c.level = 0 AND a.owner_id = ? THEN 1 ELSE 0 END)
       FROM chain c
       LEFT JOIN docode_threads a ON a.id = c.anc
-      LEFT JOIN docode_thread_users au ON au.thread_id = a.id AND au.user_id = ?
      GROUP BY c.id
   )`;
 
 /** After MINE: what `reachOf` found of each thread. */
 const REACH = "JOIN reach r ON r.id = t.id";
 
-/** Whether the person reads the thread, over MINE and REACH: they write in it, or nothing makes it private. */
-const READABLE = "(r.writes = 1 OR r.hidden = 0)";
+/** Whether the person reads the thread, over MINE and REACH: it is theirs, or nothing makes it private. */
+const READABLE = "(r.owns = 1 OR r.hidden = 0)";
 
 /**
  * What core implements in the gateway, beside the app database: the people, the server's
@@ -285,22 +283,10 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
   });
   core.implement(users.keep, async ({ key, value }, { caller }) => {
     const person = await who(caller);
-    if (value !== null) {
-      const bytes = new TextEncoder().encode(value).length;
-      if (bytes > MAX_KEPT_VALUE_BYTES) fail("invalid", "That is too large to keep.");
-      const others = (await db.get<{ count: number; bytes: number }>(
-        `SELECT COUNT(*) AS count, COALESCE(SUM(LENGTH(CAST(value AS BLOB))), 0) AS bytes
-           FROM docode_kept WHERE user_id = ? AND key <> ?`,
-        person.id,
-        key,
-      ))!;
-      if (others.count >= MAX_KEPT_KEYS) {
-        fail("invalid", `A page keeps at most ${MAX_KEPT_KEYS} things.`);
-      }
-      if (others.bytes + bytes > MAX_KEPT_BYTES) {
-        fail("invalid", "That is more than a page keeps in all.");
-      }
-    }
+    const bytes = value === null ? 0 : new TextEncoder().encode(value).length;
+    if (bytes > MAX_KEPT_VALUE_BYTES) fail("invalid", "That is too large to keep.");
+    // A number for this write. One that is given out and not used leaves a gap, which is
+    // nothing: only which of two writes of a key is later matters.
     const { revision } = (await db.get<{ revision: number }>(
       `INSERT INTO docode_user_settings (user_id, kept_revision) VALUES (?, 1)
        ON CONFLICT (user_id) DO UPDATE SET kept_revision = kept_revision + 1
@@ -316,15 +302,53 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
         revision,
       );
     } else {
+      // One statement, so one transaction: that they are still a member (a removal deletes
+      // what they kept, in a transaction of its own, before or after this but never in the
+      // middle), that it fits beside what else they keep, and the write.
       await db.run(
-        `INSERT INTO docode_kept (user_id, key, value, revision) VALUES (?, ?, ?, ?)
+        `INSERT INTO docode_kept (user_id, key, value, revision)
+         SELECT ?, ?, ?, ?
+          WHERE NOT EXISTS (SELECT 1 FROM docode_removed_people r WHERE r.id = ?)
+            AND (SELECT COUNT(*) FROM docode_kept WHERE user_id = ? AND key <> ?) < ?
+            AND (SELECT COALESCE(SUM(LENGTH(CAST(value AS BLOB))), 0) FROM docode_kept
+                  WHERE user_id = ? AND key <> ?) + ? <= ?
          ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value, revision = excluded.revision
           WHERE excluded.revision > docode_kept.revision`,
         person.id,
         key,
         value,
         revision,
+        person.id,
+        person.id,
+        key,
+        MAX_KEPT_KEYS,
+        person.id,
+        key,
+        bytes,
+        MAX_KEPT_BYTES,
       );
+      const now = await db.get<{ revision: number }>(
+        "SELECT revision FROM docode_kept WHERE user_id = ? AND key = ?",
+        person.id,
+        key,
+      );
+      // Not written, and no later write took its place: it did not fit, or they are gone.
+      if (now === undefined || now.revision < revision) {
+        if (await wasRemoved(db, person.id)) {
+          throw new OpError("forbidden", "You are no longer a member here.");
+        }
+        const others = (await db.get<{ count: number }>(
+          "SELECT COUNT(*) AS count FROM docode_kept WHERE user_id = ? AND key <> ?",
+          person.id,
+          key,
+        ))!;
+        fail(
+          "invalid",
+          others.count >= MAX_KEPT_KEYS
+            ? `A page keeps at most ${MAX_KEPT_KEYS} things.`
+            : "That is more than a page keeps in all.",
+        );
+      }
     }
     // The person's other pages read it again; the one that wrote it knows the number.
     await tell(
@@ -459,15 +483,13 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     return access!;
   };
 
-  /** The thread, if the caller may write in it. The gateway asked already; this is for calls made within. */
+  /**
+   * The thread, if the caller may write in it: its creator. The gateway asked already; this is
+   * for calls made within.
+   */
   const write = async (caller: Caller, threadId: string) => {
     const access = await reach(caller, threadId);
-    if (!access.writes) {
-      throw new OpError(
-        "forbidden",
-        "Only a private thread's owner and the people they invited can do that",
-      );
-    }
+    if (!access.writes) throw new OpError("forbidden", await onlyTheCreator(db, access));
     return access;
   };
 
@@ -604,7 +626,6 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
         caller.user,
         caller.user,
         caller.user,
-        caller.user,
         LIST_LIMIT,
       );
       return { threads: rows.map(summary) };
@@ -616,7 +637,6 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
         WHERE ${READABLE}
           AND ${archived}
         ORDER BY t.updated_at DESC LIMIT ?`,
-      caller.user,
       caller.user,
       caller.user,
       LIST_LIMIT,
@@ -703,18 +723,19 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     // A new thread starts doing rather than planning, unless it is asked otherwise.
     const interactionMode = input.interactionMode ?? DEFAULT_INTERACTION_MODE;
     const at = now();
-    // A thread is its starter's. One that another thread started is that thread's owner's, and
-    // so is one the host started for it.
+    // A thread is its creator's, and acts as them. One that another thread started (a
+    // sub-thread, a schedule's run) is that thread's creator's.
     const parent = await parenting;
-    // Only the host says whose a thread is. A scheduled run is its maker's, and runs on their
-    // sign-in, even under the thread that asked for it; any other thread under a parent is the
-    // parent's owner's.
-    const said = caller.role === "system" ? input.ownerId : undefined;
-    const ownerId =
-      (input.kind === "schedule" ? said : undefined) ?? parent?.owner_id ?? userId ?? said ?? null;
-    // Nothing new runs as someone the platform removed: not a schedule they made.
-    if (ownerId !== null && ownerId === said && (await wasRemoved(db, ownerId))) {
-      fail("unavailable", "Whoever this would run as is no longer a member here.");
+    const ownerId = parent?.owner_id ?? userId ?? null;
+    // Nothing new runs as someone who is no longer a member here.
+    if (ownerId !== null && ownerId !== userId && !(await isMember(db, ownerId))) {
+      const name = (
+        await db.get<{ name: string }>("SELECT name FROM docode_people WHERE id = ?", ownerId)
+      )?.name;
+      fail(
+        "unavailable",
+        `${name ?? "The person who created the thread above"} is no longer a member here, so nothing more runs as them.`,
+      );
     }
     // What a private thread starts is private too, whatever was asked for.
     // Asked for nothing, a person's thread is as private as they said their threads start.
@@ -732,7 +753,7 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
           hidden ? 1 : 0,
           userId,
           ownerId,
-          userId,
+          ownerId,
           parentId ?? null,
           model,
           thinking,
@@ -767,7 +788,7 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
       await realm.call({ ...SYSTEM_CALLER, thread: id }, threads.init, {
         threadId: id,
         kind,
-        createdBy: userId,
+        createdBy: ownerId,
         parentId: parentId ?? null,
         private: hidden,
         model,
@@ -842,7 +863,7 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
   };
 
   core.implement(threads.update, async (input, { caller }) => {
-    const access = await write(caller, input.threadId);
+    await write(caller, input.threadId);
     let started: string[] = [];
     if (input.title !== undefined) {
       const title = input.title.trim().slice(0, 80);
@@ -858,10 +879,6 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
       await update(input.threadId, "place = ?", input.place === null ? null : input.place.trim());
     }
     if (input.private !== undefined) {
-      // Only a thread's owner decides who else sees it.
-      if (access.part !== "owner") {
-        throw new OpError("forbidden", "Only a thread's owner can change who sees it");
-      }
       // What the thread started goes with it: nothing under a private thread stays open.
       started = (await threadAndBelow(platform, input.threadId)).slice(1);
       const ids = [input.threadId, ...started];
@@ -912,30 +929,20 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
       : mine(input.threadId, caller.user);
   });
 
-  const manage = async (caller: Caller, threadId: string) => {
-    const access = await reach(caller, threadId);
-    if (!mayManageThread(access)) {
-      throw new OpError(
-        "forbidden",
-        "Only a private thread's owner, the people they invited, or the owner can do that",
-      );
-    }
-    return access;
-  };
   const after = (caller: Caller, threadId: string) =>
     caller.user === null
       ? threadRow(platform, threadId).then((row) => hostSummary(row!))
       : mine(threadId, caller.user);
 
   core.implement(threads.archive, async ({ threadId }, { caller }) => {
-    await manage(caller, threadId);
+    await write(caller, threadId);
     await update(threadId, "archived_at = ?", now());
     core.emit(threads.archived, { threadId });
     await resync(threadId);
     return after(caller, threadId);
   });
   core.implement(threads.unarchive, async ({ threadId }, { caller }) => {
-    await manage(caller, threadId);
+    await write(caller, threadId);
     await update(threadId, "archived_at = NULL");
     await resync(threadId);
     return after(caller, threadId);
@@ -1095,10 +1102,9 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
       );
       return mine(threadId, userId);
     }
-    // Its owner and the people they invited have it in their inbox for good. Anyone else who
-    // wrote in a shared thread watches it, and may stop.
-    if (access.part === "owner" || access.part === "collaborator") {
-      fail("conflict", "A thread you were invited to stays in your inbox. Settle it instead.");
+    // Its creator has it in their inbox for good. Anyone else who watches it may stop.
+    if (access.part === "owner") {
+      fail("conflict", "Your own thread stays in your inbox. Settle it instead.");
     }
     // A watcher's row is the watching: it goes, with what they kept about the thread.
     await db.run(
@@ -1117,102 +1123,6 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     return after(caller, threadId);
   });
 
-  core.implement(threads.collaborators, async ({ threadId }, { caller }) => {
-    await reach(caller, threadId);
-    const rows = await db.all<{
-      user_id: string;
-      role: "owner" | "collaborator";
-      name: string | null;
-    }>(
-      `SELECT c.user_id, c.role, p.name FROM docode_thread_users c
-         LEFT JOIN docode_people p ON p.id = c.user_id
-        WHERE c.thread_id = ? AND c.role IN ('owner', 'collaborator')
-        ORDER BY c.role = 'owner' DESC, c.created_at, c.rowid`,
-      threadId,
-    );
-    return {
-      people: rows.map((row) => ({
-        userId: row.user_id,
-        name: row.name ?? "Someone",
-        role: row.role,
-      })),
-    };
-  });
-  const owning = async (caller: Caller, threadId: string) => {
-    const access = await reach(caller, threadId);
-    if (access.part !== "owner") {
-      throw new OpError("forbidden", "Only a thread's owner decides who is invited to it");
-    }
-    return access;
-  };
-  core.implement(threads.addCollaborator, async ({ threadId, userId }, { caller }) => {
-    const access = await owning(caller, threadId);
-    if (!(await isMember(db, userId))) {
-      fail("invalid", "Only a member can be invited to it");
-    }
-    if (userId === access.ownerId) fail("conflict", "The thread is theirs already");
-    // A shared thread is everyone's: every member writes there already.
-    if (!access.private) {
-      fail(
-        "conflict",
-        "Every member writes in a shared thread. Make it private to choose who does.",
-      );
-    }
-    // Someone watching keeps it in their inbox. Someone new gets it there once they write.
-    await setRow(threadId, userId, { role: "collaborator" });
-    // A private thread has just become readable to them.
-    if (access.private) {
-      // With what it started, however deep: a thread under a private one has its people.
-      for (const id of await threadAndBelow(platform, threadId)) {
-        const row = await threadRow(platform, id);
-        if (row !== undefined) await announceThread(platform, row);
-      }
-      await announceReaders(platform);
-    }
-    return OK;
-  });
-  core.implement(threads.removeCollaborator, async ({ threadId, userId }, { caller }) => {
-    const access = await owning(caller, threadId);
-    const theirs = await db.get<{ role: string | null }>(
-      "SELECT role FROM docode_thread_users WHERE thread_id = ? AND user_id = ?",
-      threadId,
-      userId,
-    );
-    if (theirs?.role !== "collaborator") {
-      fail("not_found", "They are not a collaborator on this thread");
-    }
-    const remove = () =>
-      db.run(
-        // They are a reader again, and it is out of their inbox until they watch it.
-        `UPDATE docode_thread_users SET role = NULL, inbox_at = NULL, updated_at = ?
-          WHERE thread_id = ? AND user_id = ? AND role = 'collaborator'`,
-        now(),
-        threadId,
-        userId,
-      );
-    // Out of a private thread, with what it started: none of it says anything more until the
-    // platform has ended what they had open of it. Then they and the others are told.
-    const ids = access.private ? await threadAndBelow(platform, threadId) : [];
-    await holds.change(ids, remove);
-    await announceViewer(platform, threadId, userId);
-    if (access.private) {
-      // It is gone from their lists with what it started, unless one of those is theirs to read
-      // some other way.
-      for (const id of ids) {
-        if ((await threadAccess(db, userId, id)) !== undefined) continue;
-        await tell(
-          platform.stores.get(SERVER_STORE),
-          "/thread-deleted",
-          { threadId: id, only: [userId] },
-          platform.onReport,
-        );
-      }
-      await announceReaders(platform);
-      await endStreams(platform, { threadIds: ids });
-    }
-    return OK;
-  });
-
   // A person wrote in the thread themselves. Their row comes back from settled and snoozed, the
   // thread comes back for everyone, and settling by itself counts from here.
   core.implement(threads.wrote, async ({ threadId, userId, at }) => {
@@ -1224,10 +1134,8 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
         threadId,
         userId,
         {
-          // Someone who was not invited (a member writing in a shared thread) watches it: it is
-          // in their inbox, and they are not made a collaborator, who keeps a thread made
-          // private.
-          role: row.owner_id === null || row.owner_id === userId ? "owner" : "watcher",
+          // Only its creator writes in a thread; the host, for one that has none.
+          role: "owner",
           inbox_at: at,
           visited_at: at,
           settled_at: null,

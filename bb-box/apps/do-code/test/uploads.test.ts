@@ -93,9 +93,38 @@ describe("uploads and links on open routes", () => {
     expect(served.headers.get("x-content-type-options")).toBe("nosniff");
     expect(served.headers.get("content-security-policy")).toContain("sandbox");
 
+    // A place takes one upload: posting to it again is refused, and nothing is replaced.
+    const again = await ask(place.url, { method: "POST", body: new TextEncoder().encode("other") });
+    expect([again.status, await again.text()]).toEqual([
+      409,
+      "Something was uploaded to this place already.",
+    ]);
+    expect(new Uint8Array(await (await ask(link.url)).arrayBuffer())).toEqual(bytes);
+
     await ada.ok("uploads.delete", { id: place.id });
     expect(await ada.ok("uploads.about", { id: place.id })).toEqual({ upload: null });
     expect((await ask(link.url)).status).toBe(404);
+    // Nor after it was deleted, while the place lasts.
+    expect((await ask(place.url, { method: "POST", body: bytes })).status).toBe(409);
+    expect(await ada.ok("uploads.about", { id: place.id })).toEqual({ upload: null });
+  });
+
+  test("a place asked for with no type keeps plain bytes, whatever the post says it is", async () => {
+    const page = new TextEncoder().encode("<!doctype html><script>alert(1)</script>");
+    const place = (await ada.ok("uploads.place", { size: page.length })) as {
+      id: string;
+      url: string;
+    };
+    expect(new URL(place.url).searchParams.get("t")).toBe("application/octet-stream");
+    const posted = await ask(place.url, {
+      method: "POST",
+      headers: { "content-type": "text/html" },
+      body: page,
+    });
+    expect(posted.status).toBe(204);
+    expect(await ada.ok("uploads.about", { id: place.id })).toMatchObject({
+      upload: { contentType: "application/octet-stream" },
+    });
   });
 
   test("a picture sent in a shared thread is read by its link by both members", async () => {
