@@ -265,6 +265,20 @@ describe("worktree resource operations", () => {
     });
   });
 
+  it("restores when saved worktree inputs omit folders", async () => {
+    const fixture = await setup();
+    const restored = await fixture.restore({
+      ...restoreContext(fixture.context, "bb/original-thread"),
+      inputs: { branch: { kind: "named", name: "release" } },
+    });
+    expect(restored).toMatchObject({ status: "created", path: WORKTREE_PATH });
+    expect(fixture.harness.experimental_hostRpcCalls[0]?.input).toMatchObject({
+      branchName: "bb/original-thread",
+      branchMode: "reuse-existing",
+    });
+    expect(fixture.order).toEqual([`setup ${WORKTREE_PATH}`]);
+  });
+
   it("refuses to restore a worktree that had no branch checked out", async () => {
     const fixture = await setup();
     expect(
