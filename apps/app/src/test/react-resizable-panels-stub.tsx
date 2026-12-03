@@ -24,8 +24,12 @@ export const PanelGroup = forwardRef<
 });
 PanelGroup.displayName = "MockPanelGroup";
 
-export function Panel({ children }: { children?: ReactNode }) {
-  return <div data-testid="panel">{children}</div>;
+export function Panel({ children, className }: HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div className={className} data-testid="panel">
+      {children}
+    </div>
+  );
 }
 
 export function PanelResizeHandle({ children }: { children?: ReactNode }) {

@@ -1794,6 +1794,14 @@ describe("SplitThreadArea", () => {
 
     const toggle = await screen.findByTestId("split-workspace-panel-toggle");
     expect(
+      toggle.parentElement?.style.getPropertyValue("--panel-collapse-duration"),
+    ).toBe("");
+    expect(
+      screen
+        .getByTestId("workspace-panel-group")
+        .style.getPropertyValue("--panel-collapse-duration"),
+    ).toBe("");
+    expect(
       screen.getByTestId("workspace-panel-group").dataset.splitResizeGridRoot,
     ).toBe("");
     expect(
