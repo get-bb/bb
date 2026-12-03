@@ -27,9 +27,12 @@ export const API_NAME = "app.bb.docode";
  * (approvals, resources, the thread's own built-in shell). A thread as Do Code has it: renamed
  * or titled again, pinned, archived, settled, snoozed, marked unread, watched, deleted, made
  * private or shared, its queue changed and its older messages read; and what a person's page
- * keeps across a reload (`users.kept`, `users.keep`), since a frame has no storage of its own. A shared thread is every member's:
- * every member writes in it. A private one is its owner's and the people they invite (its
- * collaborators). Do Code has no workspace of its own: the server is the one the platform runs
+ * keeps across a reload (`users.kept`, `users.keep`), since a frame has no storage of its own.
+ * Uploads (`uploads.*`), and links to what a thread shows: a picture or a file of a message, a
+ * visual in its timeline and the panels pinned beside it (`pages.*`, `visuals.*`, `panels.*`),
+ * each served by a link signed for the person on the app's open routes. A shared thread is
+ * every member's: every member writes in it. A private one is its owner's and the people they
+ * invite (its collaborators). Do Code has no workspace of its own: the server is the one the platform runs
  * it in, and a person's own things are kept for them on it.
  *
  * Model sign-ins (`model-access.*`): a person's own, which serve only what they ask, and the
@@ -110,6 +113,12 @@ export const SERVED: readonly string[] = [
   "uploads.read",
   "uploads.delete",
   "pages.link",
+  "pages.panels",
+  "visuals.list",
+  "visuals.get",
+  "panels.list",
+  "panels.page",
+  "panels.close",
 ];
 
 /** Every operation Do Code declares, by name: core's and its features'. */

@@ -87,6 +87,8 @@ two members and one thread, an event too large to publish, the backend killed in
 reply, a collaborator taken out of a private thread, the three refusals, model sign-ins, a thread
 renamed, titled again, pinned, archived, restored, deleted, made private and shared again, each
 member's own row, older messages, the queue, a thread that settles by itself, what a page
-keeps across a reload, and uploads and links on the open routes. Do Code's own tests are `pnpm check:do-code` at the top; the page
+keeps across a reload, uploads and links on the open routes, and what an agent makes (a visual,
+a panel), a picture and a file of a message read by their links, until the reader is taken out
+of the thread or the workspace, or the link runs out. Do Code's own tests are `pnpm check:do-code` at the top; the page
 on this backend, in three browsers, is `do-code/apps/web/test/frame/join.test.ts`, run by `pnpm
 check:do-code-web`.

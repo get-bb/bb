@@ -2049,6 +2049,164 @@
         "Unimplemented"
       ]
     },
+    "pages.panels": {
+      "kind": "query",
+      "visibility": "private",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "threadId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "threadId"
+        ]
+      },
+      "output": {},
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "panels.close": {
+      "kind": "mutation",
+      "visibility": "private",
+      "permission": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "threadId": {
+            "type": "string"
+          },
+          "panelId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "threadId",
+          "panelId"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "const": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "panels.list": {
+      "kind": "query",
+      "visibility": "private",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "threadId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "threadId"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "panels": {
+            "type": "array",
+            "items": {}
+          }
+        },
+        "required": [
+          "panels"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "panels.page": {
+      "kind": "query",
+      "visibility": "private",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "threadId": {
+            "type": "string"
+          },
+          "panelId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "threadId",
+          "panelId"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "html": {
+            "type": "string"
+          },
+          "media": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "number"
+          },
+          "contentSecurityPolicy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "html",
+          "media",
+          "title",
+          "updatedAt",
+          "contentSecurityPolicy"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
     "resources.act": {
       "kind": "mutation",
       "visibility": "private",
@@ -4008,6 +4166,98 @@
         }
       },
       "output": {},
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "visuals.get": {
+      "kind": "query",
+      "visibility": "private",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "threadId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "threadId",
+          "id"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "height": {
+            "type": "number"
+          },
+          "html": {
+            "type": "string"
+          },
+          "contentSecurityPolicy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "height",
+          "html",
+          "contentSecurityPolicy"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
+    "visuals.list": {
+      "kind": "query",
+      "visibility": "private",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "threadId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "threadId"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "visuals": {
+            "type": "array",
+            "items": {}
+          }
+        },
+        "required": [
+          "visuals"
+        ]
+      },
       "errors": [
         "NotFound",
         "Conflict",
