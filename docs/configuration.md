@@ -782,9 +782,37 @@ selection), `reasoningCli` (launch-time reasoning flags), `nativeReasoning`
 (ACP `session/set_config_option` reasoning), `nativeSkillRoots`
 (`{"user": [...], "project": [...]}` relative paths; an entry is a path or
 `{"path": ..., "recursive": true, "ancestors": true}`), `permissionCli`
-(permission-mode launch flags), `supportsManualCompaction` (bb hides
+(permission-mode launch flags, see below), `supportsManualCompaction` (bb hides
 `/compact` otherwise), `providerUsage`, and `dialect` (`grok`, `opencode`,
 `omp`, or `fx`).
+
+`permissionCli` sets the launch flags for each permission mode: `full` for the
+`full` mode and `workspaceWrite` for the `accept-edits` mode. bb puts the flags
+for the thread's mode after the first `insertAfterArgs` entries of `args`. The
+default is `0`, which puts the flags before all `args`. When `command` is a
+shell that runs a script, the flags must come after the script. Set
+`insertAfterArgs` to the length of `args`, so that the flags arrive in `"$@"`:
+
+```json
+{
+  "id": "my-agent",
+  "displayName": "My agent",
+  "command": "/bin/sh",
+  "args": ["-c", "exec my-agent acp \"$@\"", "my-agent"],
+  "permissionCli": {
+    "full": ["--dangerously-skip-permissions"],
+    "insertAfterArgs": 3
+  }
+}
+```
+
+If `insertAfterArgs` is `0` here, the shell reads the flag as its own option,
+rejects it, and exits before the agent starts.
+
+`insertAfterArgs` moves only the `permissionCli` flags. bb puts the
+`modelCli` and `reasoningCli` flags before all `args`, so do not set them on a
+shell wrapper. A value larger than the length of `args` puts the flags after
+all `args`.
 
 Changes apply immediately, with no restart. A custom agent's command is local
 code execution and only works with a co-located daemon. The `customAcpAgents`

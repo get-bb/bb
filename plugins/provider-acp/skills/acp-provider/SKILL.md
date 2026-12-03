@@ -225,6 +225,16 @@ restart is needed.
   launch-time reasoning flags, `nativeReasoning` for ACP
   `session/set_config_option` reasoning, and `permissionCli` for
   permission-mode launch flags.
+- `permissionCli`: `full` holds the flags for the `full` mode and
+  `workspaceWrite` the flags for the `accept-edits` mode. bb puts them after
+  the first `insertAfterArgs` entries of `args` (default `0`: before all
+  `args`). For a shell wrapper such as
+  `"command": "/bin/sh", "args": ["-c", "exec agent acp \"$@\"", "agent"]`,
+  set `insertAfterArgs` to the length of `args` (here `3`) so that the flags
+  arrive in `"$@"`. With `0`, the shell reads the flag as its own option,
+  rejects it, and exits before the agent starts.
+  `insertAfterArgs` moves only the `permissionCli` flags; bb puts `modelCli`
+  and `reasoningCli` flags before all `args`.
 - `dialect` (`grok`, `opencode`, `omp`, or `fx`) selects the vendor side
   channels bb reads.
 - `nativeSkillRoots` adds native skills to the composer: a `user` list resolved
