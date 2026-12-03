@@ -49,9 +49,8 @@ export function discoverInstalledFonts(): void {
 let grantedProbeStarted = false;
 
 /**
- * Electron's default permission handler approves silently (it has no prompt
- * UI), and a browser that granted once reports "granted" on later visits — in
- * both, no user gesture is needed.
+ * A browser that granted once reports "granted" on later visits: no user
+ * gesture is needed then.
  */
 function probeAlreadyGrantedPermission(): void {
   if (grantedProbeStarted || enumerationState.status !== "unknown") return;

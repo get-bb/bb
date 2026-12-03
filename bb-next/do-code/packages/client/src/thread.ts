@@ -64,8 +64,13 @@ export type ThreadsOptions = {
   statusOf(error: unknown): number | undefined;
   events: ThreadEvents;
   storage?: ThreadStorage;
-  /** Told when a thread's stream ended because the person may no longer read it. */
-  closed?(threadId: string): void;
+  /**
+   * Told once each time the person is found to no longer read a thread (its topic ended with
+   * Forbidden, or it or a read of it was refused as gone or not theirs). What is held of it here
+   * (its state, its past, what storage kept) is gone already; what is held elsewhere (its row,
+   * its draft) is for the page to drop. Not told for a thread that could not be reached.
+   */
+  lost?(threadId: string): void;
   /** How long a thread nobody follows is kept in memory, to be shown at once when it is opened again. */
   keepMs?: number;
   retryMinMs?: number;
@@ -167,12 +172,21 @@ type Entry = {
   pastKey: string;
   /** Read from storage, once, for a thread first seen with nothing of it in memory. */
   loading: Promise<void> | undefined;
+  /** How many times access to it was lost: a read begun before is not taken after. */
+  lostCount: number;
 };
 
 export type Threads = ReturnType<typeof createThreads>;
 
 export function createThreads(options: ThreadsOptions) {
   const entries = new Map<string, Entry>();
+  /** Told when nobody follows a thread any more (`whenLeft`). */
+  const leaving = new Map<string, Set<() => void>>();
+  const left = (threadId: string) => {
+    const listeners = leaving.get(threadId);
+    leaving.delete(threadId);
+    for (const listener of listeners ?? []) listener();
+  };
   const keepMs = options.keepMs ?? KEEP_MS;
   const retryMin = options.retryMinMs ?? RETRY_MIN_MS;
   const retryMax = options.retryMaxMs ?? RETRY_MAX_MS;
@@ -190,6 +204,7 @@ export function createThreads(options: ThreadsOptions) {
         before: undefined,
         pastKey: "",
         loading: undefined,
+        lostCount: 0,
       };
       entries.set(threadId, entry);
     }
@@ -228,11 +243,13 @@ export function createThreads(options: ThreadsOptions) {
   /** Read what storage kept of a thread, where nothing of it is held yet. */
   const loadStored = (threadId: string, entry: Entry): Promise<void> => {
     if (options.storage === undefined || entry.view.state !== undefined) return Promise.resolve();
+    const lostCount = entry.lostCount;
     entry.loading ??= options.storage
       .load(threadId)
       .then((state) => {
         if (state === undefined || entry.view.state !== undefined || entry.view.status === "gone")
           return;
+        if (entry.lostCount !== lostCount) return;
         setView(entry, { state, status: "cached" });
       })
       .catch(() => {});
@@ -244,6 +261,18 @@ export function createThreads(options: ThreadsOptions) {
     clearTimeout(entry.store);
     options.storage?.remove(threadId);
     setView(entry, { state: undefined, status: "gone", error: null });
+  };
+
+  /**
+   * The person may no longer read the thread: the one way what is held of it goes. Its state,
+   * its past and what storage kept go here, a read on its way is not taken, and the page is told
+   * (`lost`), which drops its row and draft.
+   */
+  const lose = (threadId: string, entry: Entry) => {
+    entry.lostCount += 1;
+    entry.before = undefined;
+    gone(threadId, entry);
+    options.lost?.(threadId);
   };
 
   /** Follow the thread's events until `signal` is aborted. */
@@ -260,9 +289,13 @@ export function createThreads(options: ThreadsOptions) {
       if (signal.aborted) return;
       if ("status" in opened) {
         const status = opened.status;
-        if (status === 404 || status === 403 || status === 401) {
-          // Gone, or no longer theirs. A thread heard on this follow rests as it was: its row
-          // going is what says so. One never heard is not there.
+        if (status === 404 || status === 403) {
+          // Gone, or no longer theirs: nothing of it stays.
+          lose(threadId, entry);
+          return;
+        }
+        if (status === 401) {
+          // Signed out: the shell signs the frame out. A thread never heard is not there.
           if (!heard) gone(threadId, entry);
           return;
         }
@@ -271,9 +304,10 @@ export function createThreads(options: ThreadsOptions) {
           for await (const event of opened) {
             if (signal.aborted) return;
             if (event.type === "closed") {
-              // The person may no longer read the thread: the next attempt is refused.
-              options.closed?.(threadId);
-              break;
+              // The person may no longer read the thread: nothing of it stays, and it is not
+              // opened again.
+              lose(threadId, entry);
+              return;
             }
             const state = reduceThread(entry.view.state, event);
             if (event.type === "snapshot") {
@@ -299,6 +333,7 @@ export function createThreads(options: ThreadsOptions) {
 
   const release = (threadId: string, entry: Entry) => {
     if (entry.listeners.size > 0) return;
+    left(threadId);
     entry.abort?.abort();
     entry.abort = undefined;
     clearTimeout(entry.keep);
@@ -351,6 +386,18 @@ export function createThreads(options: ThreadsOptions) {
       };
     },
 
+    /**
+     * While someone follows the thread (the person has it open), `listener` is told once when
+     * nobody does any more; what is returned stops that. Not followed now: undefined, and
+     * nothing is told.
+     */
+    whenLeft(threadId: string, listener: () => void): (() => void) | undefined {
+      if ((entries.get(threadId)?.listeners.size ?? 0) === 0) return undefined;
+      const listeners = leaving.get(threadId) ?? new Set();
+      leaving.set(threadId, listeners.add(listener));
+      return () => void listeners.delete(listener);
+    },
+
     /** What is held of a thread now. */
     view(threadId: string): ThreadView | undefined {
       return entries.get(threadId)?.view;
@@ -372,9 +419,11 @@ export function createThreads(options: ThreadsOptions) {
             entries.delete(threadId);
         }, keepMs);
       }
+      const lostCount = entry.lostCount;
       try {
         const state = (await options.call("threads.state", { threadId })) as ThreadState;
         if (entry.view.state !== undefined || entry.abort !== undefined) return "skipped";
+        if (entry.lostCount !== lostCount) return "skipped";
         setView(entry, { state, status: "cached" });
         return "kept";
       } catch {
@@ -394,6 +443,7 @@ export function createThreads(options: ThreadsOptions) {
       if (past.loading) return "busy";
       if (!past.more) return "noop";
       const key = entry.pastKey;
+      const lostCount = entry.lostCount;
       setView(entry, { past: { ...past, loading: true, error: null } });
       let before = entry.before;
       let more = true;
@@ -413,13 +463,14 @@ export function createThreads(options: ThreadsOptions) {
           else before = page.before;
         }
       } catch (error) {
-        if (entry.pastKey !== key) return "noop";
+        if (entry.pastKey !== key || entry.lostCount !== lostCount) return "noop";
         const message = sentence(error, "Could not load earlier activity.");
         setView(entry, { past: { ...entry.view.past, loading: false, error: message } });
         return { error: message };
       }
       // The thread's past changed meanwhile (compacted again): this page is of the one before.
-      if (entry.pastKey !== key) return "noop";
+      // Or the person may no longer read it: nothing read is kept.
+      if (entry.pastKey !== key || entry.lostCount !== lostCount) return "noop";
       entry.before = before;
       const pages =
         earlier.length === 0 ? entry.view.past.pages : [earlier, ...entry.view.past.pages];
@@ -448,6 +499,7 @@ export function createThreads(options: ThreadsOptions) {
 
     close() {
       closed = true;
+      for (const threadId of [...leaving.keys()]) left(threadId);
       for (const entry of entries.values()) {
         entry.abort?.abort();
         clearTimeout(entry.keep);

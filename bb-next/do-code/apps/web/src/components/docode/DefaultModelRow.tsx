@@ -110,7 +110,6 @@ export function DefaultModelRow({
           label="Default model"
           isLabelHidden
           size="sm"
-          width={288}
           value={chosen ?? SERVER_DEFAULT}
           isDisabled={saving || offered.data === undefined}
           options={options}

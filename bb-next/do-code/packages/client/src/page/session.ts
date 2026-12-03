@@ -78,7 +78,7 @@ export function createSession(host: PageHost, options: SessionOptions = {}): Ses
   const found: Viewer = {
     user: host.me,
     workspace: host.workspace,
-    call: (op, input) => host.call(op, input),
+    call: (op, input, callOptions) => host.call(op, input, callOptions),
   };
   const viewer = async (fresh = false): Promise<Viewer | undefined> => {
     if (fresh) await found.call(ANSWERS.op, ANSWERS.input);

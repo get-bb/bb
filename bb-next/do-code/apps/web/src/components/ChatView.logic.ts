@@ -845,12 +845,20 @@ export function hasServerAcknowledgedLocalDispatch(input: {
   );
 }
 
+/**
+ * Whether the window coming back into focus should put focus in the composer. `heldBefore` is
+ * what held focus when the window lost it: focus that comes back to it is the browser's doing,
+ * while focus that arrives anywhere else was moved there by the person (do-code: Tab from the
+ * shell's rail into the frame, or a press on a control), and stays.
+ */
 export function shouldRefocusComposerOnWindowFocus(
   activeElement:
     | (Pick<Element, "tagName" | "closest" | "getAttribute"> & { isContentEditable?: boolean })
     | null,
+  heldBefore?: unknown,
 ): boolean {
   if (activeElement === null || activeElement.tagName === "BODY") return true;
+  if (heldBefore !== undefined && activeElement !== heldBefore) return false;
   if (
     activeElement.tagName === "INPUT" ||
     activeElement.tagName === "TEXTAREA" ||

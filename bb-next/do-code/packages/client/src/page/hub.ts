@@ -117,7 +117,7 @@ function createHub(
       call: (op, input) => runCall(viewer, { op, input }),
       statusOf: (error) => (error instanceof CallError ? error.status : undefined),
       events: (threadId, signal) => eventsOf(viewer, threadId, signal, options.threadEvents),
-      closed: (threadId) => void rows.refresh(threadId).catch(() => {}),
+      lost: (threadId) => rows.lost(threadId),
     });
   const ownsThreads = options.threads === undefined;
   const views: ThreadViews = createThreadViews({

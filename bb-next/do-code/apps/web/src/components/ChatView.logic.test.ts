@@ -1533,6 +1533,16 @@ describe("shouldRefocusComposerOnWindowFocus", () => {
 
   it("refocuses away from a plain button, such as a pull request tab", () => {
     expect(shouldRefocusComposerOnWindowFocus(element("BUTTON"))).toBe(true);
+    const tab = element("BUTTON");
+    expect(shouldRefocusComposerOnWindowFocus(tab, tab)).toBe(true);
+  });
+
+  it("leaves focus the person moved in alone: Tab from the shell's rail into the frame", () => {
+    const body = element("BODY");
+    expect(shouldRefocusComposerOnWindowFocus(element("BUTTON"), body)).toBe(false);
+    expect(shouldRefocusComposerOnWindowFocus(element("BUTTON"), null)).toBe(false);
+    // Nothing in particular has it: the composer, as before.
+    expect(shouldRefocusComposerOnWindowFocus(body, element("BUTTON"))).toBe(true);
   });
 
   it("leaves other text fields alone", () => {

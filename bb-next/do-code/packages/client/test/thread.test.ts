@@ -158,17 +158,18 @@ describe("a thread the page follows", () => {
     store.close();
   });
 
-  it("is told whoever closed its stream because the person may no longer read it", async () => {
-    const closed: string[] = [];
+  it("keeps nothing of a thread the person may no longer read, tells the page once, and does not open it again", async () => {
+    const lost: string[] = [];
     const { sockets } = gateway();
+    const seen = views();
     const store = createThreads({
       call: async () => ({}),
       statusOf: () => undefined,
-      closed: (threadId) => void closed.push(threadId),
-      retryMinMs: 1_000,
+      lost: (threadId) => void lost.push(threadId),
+      retryMinMs: 10,
       events: async (_threadId, signal) => {
         const events: ThreadEvent[] = [
-          { type: "snapshot", state: stateOf() },
+          { type: "snapshot", state: stateOf({ messages: [message("m1", "user", "secret")] }) },
           { type: "closed", reason: "access" },
         ];
         sockets.push({ say() {}, end() {}, signal });
@@ -177,8 +178,41 @@ describe("a thread the page follows", () => {
         })();
       },
     });
-    store.follow("thr_1", () => {});
-    await expect.poll(() => closed).toEqual(["thr_1"]);
+    store.follow("thr_1", seen.listener);
+    await expect.poll(() => lost).toEqual(["thr_1"]);
+    expect(seen.last().status).toBe("gone");
+    expect(seen.last().state).toBeUndefined();
+    expect(store.view("thr_1")?.state).toBeUndefined();
+    // Not opened again: a thread taken away stays away until it is opened anew.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(sockets).toHaveLength(1);
+    store.close();
+  });
+
+  it("refused as not theirs on opening again, after it was heard: nothing of it stays", async () => {
+    const lost: string[] = [];
+    let opens = 0;
+    const seen = views();
+    const store = createThreads({
+      call: async () => ({}),
+      statusOf: () => undefined,
+      lost: (threadId) => void lost.push(threadId),
+      retryMinMs: 10,
+      events: async () => {
+        opens += 1;
+        if (opens > 1) return { status: 403 };
+        return (async function* () {
+          yield {
+            type: "snapshot",
+            state: stateOf({ messages: [message("m1", "user", "secret")] }),
+          } as ThreadEvent;
+        })();
+      },
+    });
+    store.follow("thr_1", seen.listener);
+    await expect.poll(() => lost).toEqual(["thr_1"]);
+    expect(seen.last().state).toBeUndefined();
+    expect(seen.last().status).toBe("gone");
     store.close();
   });
 });

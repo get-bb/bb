@@ -1,4 +1,5 @@
 import { settlePromise } from "~/model/state/atomCommand";
+import { mediaUnavailableText } from "~/lib/mediaUnavailable";
 import { AsyncResult } from "effect/reactivity";
 import { PlayIcon, RotateCwIcon, TriangleAlertIcon } from "~/lib/icons";
 import { useEffect, useState, type CSSProperties } from "react";
@@ -139,7 +140,7 @@ export function MediaVideoPlayer({
         >
           <span className="inline-flex items-center gap-1.5">
             <TriangleAlertIcon aria-hidden className="size-3.5 shrink-0" />
-            Video unavailable{label ? ` · ${label}` : ""}
+            {mediaUnavailableText("video", label)}
           </span>
           <span className="flex flex-wrap items-center justify-center gap-2">
             {latestSrc !== null || onRetry ? (

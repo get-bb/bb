@@ -24,7 +24,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Text } from "@astryxdesign/core/Text";
-import { ThemeSearchSection } from "./ThemeSearchSection";
+import { NOT_AVAILABLE_YET } from "@do-code/client/page";
 
 /**
  * The guard runs on the size before the bytes are ever read: a large file
@@ -383,13 +383,11 @@ export function ThemeImportDialog({
     <Dialog isOpen={open} onOpenChange={handleOpenChange} width={768} maxHeight="85dvh">
       <DialogHeader title="Add a theme" onOpenChange={handleOpenChange} />
       <div className="flex flex-col gap-4 pt-4">
-        <ThemeSearchSection
-          onInstalled={(themes, context) => {
-            onImportedMany(themes, context);
-            onOpenChange(false);
-          }}
-          open={open}
-        />
+        {/* do-code: finding a theme online asks another address from the frame: not here yet. */}
+        <section className="flex flex-col gap-1" data-theme-search="not-served">
+          <Text type="supporting">Find a theme online</Text>
+          <Text>{NOT_AVAILABLE_YET}</Text>
+        </section>
 
         <div className="flex items-center gap-3" aria-hidden>
           <Divider className="flex-1" />

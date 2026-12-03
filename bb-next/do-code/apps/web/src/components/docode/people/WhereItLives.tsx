@@ -61,7 +61,7 @@ export function WhereItLives({
           value: hidden ? "private" : "team",
           hasCloseOnSelect: false,
           onChange: (value: string) =>
-            void setHome({ workspaceId: team.id, private: value === "private" }),
+            setHome({ workspaceId: team.id, private: value === "private" }),
           options: [
             { value: "team", label: `Everyone in ${team.name}` },
             { value: "private", label: "Private" },

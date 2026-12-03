@@ -50,6 +50,17 @@ export function createIdAliases(): IdAliases {
   };
 }
 
+/** Forget everything remembered of a thread (the person may no longer read it). */
+export function clearAliases(aliases: IdAliases): void {
+  aliases.messages.clear();
+  aliases.pending.clear();
+  aliases.answered.clear();
+  aliases.responses.clear();
+  aliases.queued.clear();
+  aliases.shownQueued.clear();
+  aliases.now = { queue: [], busy: false };
+}
+
 /** The id the page draws a message under: the one it was first seen under. */
 export function aliasOf(aliases: IdAliases | undefined, messageId: string): string {
   return aliases?.messages.get(messageId) ?? messageId;

@@ -7,6 +7,7 @@
  * mid-run included; a sub-thread follows its parent's choice unless it has one of its own. On a
  * new thread's composer it is the person's: the account their new threads start on.
  */
+import { servesDoor } from "~/served";
 import { KeyRoundIcon } from "~/lib/icons";
 import { useState } from "react";
 
@@ -87,8 +88,10 @@ export function ModelAccountPicker({
     home === null ? null : (home.workspaceId ?? (people.me ? `personal:${people.me.id}` : null));
   const where =
     threadId !== null ? `thread:${threadId}` : workspaceId !== null ? `new:${workspaceId}` : null;
+  // do-code: asked only where the backend serves it.
+  const served = servesDoor("GET", "/model-access/accounts");
   const query = useApiQuery<ModelAccounts>(
-    provider === null || where === null ? null : `model-accounts:${provider}:${where}`,
+    provider === null || where === null || !served ? null : `model-accounts:${provider}:${where}`,
     (signal) =>
       api.get("/model-access/accounts", {
         query: {

@@ -33,9 +33,10 @@ const people = (): PeopleState => ({
     [
       thread("mine", { ownerId: "ben", viewer: viewer("owner", 1) }),
       thread("shared", { viewer: viewer("collaborator", 1) }),
-      thread("watched", { viewer: viewer("watcher", 1) }),
-      thread("open", { viewer: viewer(null, null) }),
-      thread("open-child", { parentId: "open", viewer: viewer(null, null) }),
+      thread("watched", { private: true, viewer: viewer("watcher", 1) }),
+      thread("open", { private: true, viewer: viewer(null, null) }),
+      thread("open-child", { private: true, parentId: "open", viewer: viewer(null, null) }),
+      thread("teammates", { viewer: viewer(null, null) }),
       thread("quay", { workspaceId: "other", ownerId: "ben", viewer: viewer("owner", 1) }),
     ].map((item) => [item.id, item]),
   ),
@@ -45,7 +46,7 @@ const people = (): PeopleState => ({
 });
 
 describe("what a person is told of a thread", () => {
-  it("is everything of their own and of one they write in, only a finished run of one they watch, and nothing of one merely open", () => {
+  it("is everything of their own and of one they write in, only a finished run of a private one they watch, and nothing of one merely open", () => {
     const state = people();
     expect(notifiesOf(state, "personal-thread")).toBe("all");
     expect(notifiesOf(state, "mine")).toBe("all");
@@ -53,6 +54,12 @@ describe("what a person is told of a thread", () => {
     expect(notifiesOf(state, "watched")).toBe("completion");
     expect(notifiesOf(state, "open")).toBe("none");
     expect(accessOf(state, "watched")).toBe("read");
+  });
+
+  it("writes in a teammate's shared thread: a thread that is not private is every member's", () => {
+    const state = people();
+    expect(accessOf(state, "teammates")).toBe("write");
+    expect(notifiesOf(state, "teammates")).toBe("all");
   });
 });
 
@@ -84,5 +91,18 @@ describe("pictureOf", () => {
     expect(pictureOf({ workspaces }, "ada")).toBe("/a.webp");
     expect(pictureOf({ workspaces }, "ben")).toBeNull();
     expect(pictureOf({ workspaces }, "nobody")).toBeNull();
+  });
+});
+
+describe("where a new thread lives", () => {
+  it("is private only for the draft it was chosen in: the next thread starts shared", async () => {
+    const { homeOfDraft, peopleState, setDraftHome } = await import("./store");
+    // (Once, it was saved as the person's own for every thread after: a call that a test with no
+    // frame refuses, which is not what is looked at here.)
+    await Promise.resolve(setDraftHome("draft-1", { workspaceId: "team", private: true })).catch(
+      () => undefined,
+    );
+    expect(homeOfDraft(peopleState(), "draft-1")).toEqual({ workspaceId: "team", private: true });
+    expect(homeOfDraft(peopleState(), "draft-2").private).toBe(false);
   });
 });

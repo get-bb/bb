@@ -178,6 +178,8 @@ export const connect = (): Promise<Session> =>
     };
     /** Set once the session is made: ends the event connection for good. */
     let endEvents = () => undefined as void;
+    /** Tells the event connection the platform answered (`events`' `heard`). */
+    let platformAnswered = () => undefined as void;
     let token = "";
     let expiresAt = 0;
 
@@ -259,7 +261,10 @@ export const connect = (): Promise<Session> =>
         const headers = new Headers(init.headers);
         headers.set("authorization", `Bearer ${bearer}`);
         try {
-          return await fetch(url, { ...init, headers });
+          const response = await fetch(url, { ...init, headers });
+          // The platform is there: an event connection waiting to try again tries now.
+          platformAnswered();
+          return response;
         } catch (error) {
           // The caller's own abort stays an abort; anything else never reached the platform.
           if (init.signal?.aborted) throw error;
@@ -274,6 +279,7 @@ export const connect = (): Promise<Session> =>
       const home = String(init["home"]);
       const live = events(home, authorized, newToken, setState);
       endEvents = live.end;
+      platformAnswered = live.heard;
       return {
         me: init["me"] as Me,
         app: init["app"] as Session["app"],
@@ -411,8 +417,13 @@ interface Subscription {
 /** What an attempt to subscribe gives when there is nothing more for it to do. */
 const done = Symbol("done");
 
-/** The wait before the next attempt to open the event connection: 1 s, doubling to 30 s. */
-const retryMs = (attempt: number) => Math.min(1000 * 2 ** attempt, 30_000);
+/**
+ * The wait before the next attempt to open the event connection, or to make a subscription
+ * again: 1 s, then 2 s, then 3 s each time. Short, so that a frame hears again within a few
+ * seconds of the platform coming back; and a call that reaches the platform meanwhile cuts the
+ * connection's wait short (`heard`).
+ */
+export const retryMs = (attempt: number) => Math.min(1000 * 2 ** attempt, 3_000);
 
 /** Runs a frontend's callback; what it throws is logged, and the connection carries on. */
 const run = (callback: () => void) => {
@@ -457,6 +468,8 @@ const events = (
   let running = false;
   /** Cuts the wait before the next attempt short. */
   let wake: (() => void) | undefined;
+  /** An attempt to open the connection failed since the last one opened. */
+  let unreached = false;
 
   const post = (action: "subscribe" | "unsubscribe", body: Record<string, unknown>) =>
     authorized(`${base}/${action}`, {
@@ -633,6 +646,18 @@ const events = (
             opened = true;
             setState("live");
             current = String(message.connection);
+            if (unreached) {
+              // The platform could not be reached since the last connection: it may have
+              // started again, and kept nothing of before. Asked from an old position it would
+              // refuse it (`PositionGone`, a failed request in the browser's console), so every
+              // subscription is made afresh, and read again (`onGone`).
+              unreached = false;
+              for (const subscription of subscriptions.values()) {
+                if (!subscription.established) continue;
+                subscription.mustRead = true;
+                subscription.position = undefined;
+              }
+            }
             const waiters = waiting;
             waiting = [];
             for (const waiter of waiters) waiter.resolve(current);
@@ -703,6 +728,7 @@ const events = (
       }
       if (opened) failures = 0;
       else {
+        unreached = true;
         // Whoever waited for this attempt is told; the loop carries on for the others.
         const waiters = waiting;
         waiting = [];
@@ -738,6 +764,8 @@ const events = (
   };
 
   return {
+    /** The platform answered a request: a connection waiting to try again tries now. */
+    heard: () => wake?.(),
     /** The person is signed out: no more attempts. */
     end: () => {
       signedOut = true;

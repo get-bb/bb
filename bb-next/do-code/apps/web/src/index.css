@@ -1287,6 +1287,10 @@ svg.lucide * {
   height: 1.75rem;
   min-height: 0;
 }
+/* A select beside another control in its row keeps the width it was given. */
+[data-slot="settings-row"] .settings-own-width .astryx-selector {
+  width: 100%;
+}
 
 /* One chevron on every picker in the app: Astryx's selectors take the size and the faint tone
    of the app's own (ComposerControlChevron). */

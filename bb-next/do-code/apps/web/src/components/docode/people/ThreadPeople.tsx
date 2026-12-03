@@ -1,7 +1,9 @@
 /**
- * do-code: a team thread's people in its header: the owner and collaborators, who is here now,
- * and for the owner a Share popover (visibility, collaborators, a link).
+ * do-code: a team thread's people in its header: who is here now, and of a private thread its
+ * owner and collaborators, with a Share popover for the owner (visibility, collaborators, a
+ * link). A shared thread is every member's to write in: it has neither.
  */
+import { serves } from "~/served";
 import { Button } from "@astryxdesign/core/Button";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Popover } from "@astryxdesign/core/Popover";
@@ -45,25 +47,28 @@ function SharePanel({
   const others = workspace.members.filter((member) => !invited.has(member.id));
   return (
     <div className="flex flex-col gap-3 text-sm" data-people-share-panel="true">
-      <section className="flex flex-col gap-1">
-        <h3 className="font-medium text-muted-foreground text-xs">Who can see it</h3>
-        {([false, true] as const).map((hidden) => (
-          <button
-            key={String(hidden)}
-            type="button"
-            data-people-visibility={hidden ? "private" : "team"}
-            aria-pressed={thread.private === hidden}
-            onClick={() => run(() => setThreadPrivate(thread.id, hidden))}
-            className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {hidden ? <LockIcon className="size-3.5" /> : <UsersIcon className="size-3.5" />}
-            <span className="min-w-0 flex-1">
-              {hidden ? "Private: you and collaborators" : `Everyone in ${workspace.name}`}
-            </span>
-            {thread.private === hidden ? <CheckIcon className="size-3.5" /> : null}
-          </button>
-        ))}
-      </section>
+      {/* Whether it is private is changed with `threads.update`: offered where that is served. */}
+      {serves("threads.update") ? (
+        <section className="flex flex-col gap-1">
+          <h3 className="font-medium text-muted-foreground text-xs">Who can see it</h3>
+          {([false, true] as const).map((hidden) => (
+            <button
+              key={String(hidden)}
+              type="button"
+              data-people-visibility={hidden ? "private" : "team"}
+              aria-pressed={thread.private === hidden}
+              onClick={() => run(() => setThreadPrivate(thread.id, hidden))}
+              className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {hidden ? <LockIcon className="size-3.5" /> : <UsersIcon className="size-3.5" />}
+              <span className="min-w-0 flex-1">
+                {hidden ? "Private: you and collaborators" : `Everyone in ${workspace.name}`}
+              </span>
+              {thread.private === hidden ? <CheckIcon className="size-3.5" /> : null}
+            </button>
+          ))}
+        </section>
+      ) : null}
       <section className="flex flex-col gap-1">
         <h3 className="font-medium text-muted-foreground text-xs">Who can write</h3>
         {people.map((person) => (
@@ -143,7 +148,7 @@ export function ThreadPeople({ threadId }: { threadId: string }) {
   // Read when the thread is another one, and again when this person's part in it changes or it
   // is made private or not (being added or removed is heard as that): not on every drawing.
   useEffect(() => {
-    if (threadKey === undefined) return;
+    if (threadKey === undefined || hidden !== true) return;
     let current = true;
     void listCollaborators(threadKey).then(
       (next) => {
@@ -173,15 +178,18 @@ export function ThreadPeople({ threadId }: { threadId: string }) {
           />
         </span>
       )}
-      <InitialsStack
-        size="md"
-        people={people.map((person) => ({ id: person.userId, name: person.name }))}
-        label={`Can write: ${people.map((person) => person.name).join(", ")}`}
-      />
+      {/* A shared thread is every member's: who may write in it is said only of a private one. */}
+      {thread.private ? (
+        <InitialsStack
+          size="md"
+          people={people.map((person) => ({ id: person.userId, name: person.name }))}
+          label={`Can write: ${people.map((person) => person.name).join(", ")}`}
+        />
+      ) : null}
       {thread.private ? (
         <LockIcon className="size-3.5 text-muted-foreground" aria-label="Private" />
       ) : null}
-      {mine ? (
+      {mine && thread.private ? (
         <Popover
           label="Share"
           alignment="end"

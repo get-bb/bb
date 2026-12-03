@@ -7,9 +7,8 @@ export const DO_CODE_APP_NAME = "Do Code";
 
 /**
  * How large a picture attached to a message may be, in bytes; a larger one is scaled down in
- * the browser before it is sent. A message carries up to four pictures as base64 inside one
- * socket message, which on Cloudflare may be 1 MiB; and the server keeps a message's pictures
- * in the message's own row.
+ * the browser before it is sent. A message carries up to four pictures, and the server keeps a
+ * message's pictures in the message's own row.
  */
 export const DO_CODE_MAX_IMAGE_BYTES = 170_000;
 
@@ -40,18 +39,31 @@ const HIDDEN_COMMANDS: ReadonlySet<string> = new Set([
   "composer.branch",
 ]);
 
+/** The operation of Do Code's backend a command calls, for those that call one. */
+const COMMAND_OPERATION: Readonly<Record<string, string>> = {
+  "thread.settle": "threads.settle",
+  "thread.pin": "threads.pin",
+  "thread.steerQueuedMessage": "threads.queuePromote",
+  "thread.editQueuedMessage": "threads.queueEdit",
+};
+
 /**
- * Keybindings without the commands that open something Do Code does not have, so that a
- * shortcut does not reach a dead panel and the Keybindings page does not list it.
+ * Keybindings without the commands that open something Do Code does not have, or call an
+ * operation its backend does not serve here (`serves`), so that a shortcut does not reach a
+ * dead panel or a refusal and the Keybindings page does not list it.
  */
 export function withoutDoCodeHiddenCommands<T extends { readonly command: string }>(
   keybindings: ReadonlyArray<T>,
+  serves: (op: string) => boolean = () => true,
 ): ReadonlyArray<T> {
-  return keybindings.filter(
-    (binding) =>
+  return keybindings.filter((binding) => {
+    const op = COMMAND_OPERATION[binding.command];
+    return (
       !HIDDEN_COMMANDS.has(binding.command) &&
-      !HIDDEN_COMMAND_PREFIXES.some((prefix) => binding.command.startsWith(prefix)),
-  );
+      !HIDDEN_COMMAND_PREFIXES.some((prefix) => binding.command.startsWith(prefix)) &&
+      (op === undefined || serves(op))
+    );
+  });
 }
 
 /** What kind of machine Do Code's one server is. */

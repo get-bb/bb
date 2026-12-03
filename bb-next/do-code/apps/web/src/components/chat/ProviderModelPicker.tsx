@@ -122,7 +122,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   const shortcutLabel = props.keybindings
     ? shortcutLabelForCommand(props.keybindings, "modelPicker.toggle")
     : null;
-  const triggerTooltipContent = shortcutLabel ? `${triggerLabel} · ${shortcutLabel}` : triggerLabel;
+  const triggerTooltipContent = shortcutLabel ? `${triggerLabel} (${shortcutLabel})` : triggerLabel;
 
   const content = (
     <div

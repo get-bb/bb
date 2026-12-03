@@ -1,4 +1,5 @@
 import { formatFilePathForClipboard } from "~/model/mediaActions";
+import { mediaUnavailableText } from "~/lib/mediaUnavailable";
 import { MarkdownFindContext, findRevealRef } from "./chat/markdownFindContext";
 import {
   buildFileLinkParentSuffixByPath,
@@ -356,8 +357,8 @@ const GITHUB_ALERT_PRESENTATIONS: Record<
   note: {
     label: "Note",
     Icon: InfoIcon,
-    borderClassName: "border-blue-500/70",
-    titleClassName: "text-blue-600 dark:text-blue-400",
+    borderClassName: "border-border",
+    titleClassName: "text-foreground",
   },
   tip: {
     label: "Tip",
@@ -1301,11 +1302,10 @@ function ChatMarkdownMediaUnavailableLabel(props: {
   readonly kind?: "image" | "video" | undefined;
   readonly detail?: string | undefined;
 }) {
-  const label = props.kind === "video" ? "Video unavailable" : "Image unavailable";
   return (
     <span data-thread-find-ignore className="inline-flex items-center gap-1.5">
       <TriangleAlertIcon aria-hidden className="size-3.5 shrink-0" />
-      {[label, props.alt, props.detail].filter(Boolean).join(" · ")}
+      {mediaUnavailableText(props.kind ?? "image", props.alt, props.detail)}
     </span>
   );
 }

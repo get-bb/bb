@@ -199,10 +199,16 @@ type Placed = {
   readonly subagents: ReadonlyMap<string, SubagentFacts>;
   /** The requests its rows of answers say, by part (`answeredRows`). */
   readonly answered: ReadonlyMap<number, AnsweredRequest>;
+  /**
+   * do-code: an aborted reply that is the thread's last word while the thread is busy: one cut
+   * by a backend that stopped, being taken up again where it was. It is not over, so it has no
+   * "Run interrupted" divider.
+   */
+  readonly takenUp: boolean;
 };
 
 const placeKey = (placed: Placed) =>
-  `${placed.threadId}\u0000${placed.index}\u0000${placed.ordinalBase}\u0000${placed.runId}\u0000${placed.providerThread}\u0000${placed.at}\u0000${placed.intent}\u0000${placed.key}\u0000${placed.runFailed}\u0000${placed.limit}`;
+  `${placed.threadId}\u0000${placed.index}\u0000${placed.ordinalBase}\u0000${placed.runId}\u0000${placed.providerThread}\u0000${placed.at}\u0000${placed.intent}\u0000${placed.key}\u0000${placed.runFailed}\u0000${placed.limit}\u0000${placed.takenUp}`;
 
 /** The plans a message's calls wrote: what its rows depend on of the thread's plans. */
 const plansOf = (message: ChatMessage, plans: ReadonlyMap<string, Plan>): Plan[] =>
@@ -859,7 +865,7 @@ function messageItems(message: ChatMessage, placed: Placed): Item[] {
       failure: failure(message.error, message.errorClass),
     });
   }
-  if (message.status === "aborted") {
+  if (message.status === "aborted" && !placed.takenUp) {
     // On the run's root node, as its "Run interrupted" divider, which keeps that run's work
     // unfolded above it.
     push({
@@ -1159,6 +1165,7 @@ export function createMessageItems() {
         key: message.role === "user" ? "" : idOf(message.id),
         runFailed: message.status === "error" && runs.runOf[index]?.status === "failed",
         limit,
+        takenUp: message.status === "aborted" && state.busy && index === state.messages.length - 1,
         plans,
         subagents:
           message.role !== "user" && readsSubthreads(message) ? subagentsOfState() : NO_SUBAGENTS,

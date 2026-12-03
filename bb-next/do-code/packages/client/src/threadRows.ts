@@ -347,17 +347,14 @@ export function createThreadRows(options: ThreadRowsOptions) {
   const knownAt = new Promise<void>((resolve) => (isKnown = resolve));
 
   let listing: Promise<void> | undefined;
-  /** The first reading of the list: done (or failed, and tried again later) once this resolves. */
+  /**
+   * The first reading of the list: done (or failed, and tried again later) once this resolves.
+   * A thread open here that the list does not have (a teammate's) is read by what opened it,
+   * after this (threadViews.ts; `open` and the hub's `summaryOf`): once, not here too.
+   */
   const listed = () =>
     (listing ??= (async () => {
       await relist().catch(notListed);
-      // A thread open here that the list does not have (a teammate's) is read before the
-      // first rows are said, so the page still has the row of the thread it shows.
-      await Promise.all(
-        [...reading.keys()]
-          .filter((threadId) => !summaries.has(threadId))
-          .map((threadId) => refresh(threadId).catch(() => {})),
-      );
       if (options.follow === undefined && !closed) {
         poll = setInterval(() => void relist().catch(() => {}), options.pollMs ?? 2000);
       }
@@ -392,6 +389,16 @@ export function createThreadRows(options: ThreadRowsOptions) {
     put,
     remove,
     refresh,
+    /**
+     * The person may no longer read this thread (thread.ts, `lost`): its row goes, open here or
+     * not, and what was about to change it with it.
+     */
+    lost(threadId: string) {
+      opened.delete(threadId);
+      launched.delete(threadId);
+      if (pending.delete(threadId)) changed();
+      remove(threadId);
+    },
     /** A page reads this thread: its row stays, though it is not in the inbox. */
     read(threadId: string): () => void {
       reading.set(threadId, (reading.get(threadId) ?? 0) + 1);

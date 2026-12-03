@@ -8,13 +8,13 @@
  * socket, no list, and every control this feeds stays undrawn.
  *
  * There is one workspace: the platform's, which the frame was opened in, and every thread starts
- * there (the backend's personal workspace for each person is not offered). `home` says whether a
- * new draft's thread is private, remembered per person on the server. A draft keeps its own
- * choice from the moment it is drawn (`draftHomes`), so a choice made in another draft moves no
- * draft already on the screen. The launch hears a draft's choice once, when this tab sends it
+ * there (the backend's personal workspace for each person is not offered). `home` is where a new
+ * draft's thread lives: the workspace, shared. A draft keeps its own choice from the moment it
+ * is drawn (`draftHomes`): "Private" chosen in one draft is that draft's thread's alone, and the
+ * next thread starts shared again. The launch hears a draft's choice once, when this tab sends it
  * (`sayDraftPlace`), from the page itself.
  */
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { thisPage } from "../../../page";
 import { callDoor } from "../../../lib/doCodeCalls";
 import { CallError } from "@do-code/client/page";
@@ -95,7 +95,12 @@ const subscribe = (listener: () => void) => {
 };
 
 export const peopleState = () => state;
+/**
+ * The people, kept current; reading them starts them. (The Inbox's rows read them on every page,
+ * a page with no thread too: on "Page not found" their Shared and Private were once missing.)
+ */
 export function usePeople(): PeopleState {
+  useEffect(() => void startPeople(), []);
   return useSyncExternalStore(subscribe, peopleState, peopleState);
 }
 /** A person's picture, from the members of the workspaces this person is in; null for none. */
@@ -223,6 +228,10 @@ const viewingIn = (workspaceId: string) => {
  */
 function join(workspaceId: string) {
   let closed = false;
+  let firstListed!: () => void;
+  /** The team's threads were read once: after it was first followed, or tried and not. */
+  const listed = new Promise<void>((done) => (firstListed = done));
+  let first = true;
   let stop: (() => void) | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let delay = 500;
@@ -256,16 +265,20 @@ function join(workspaceId: string) {
         closed: again,
       })
       .then((stopping) => {
+        // Read once following it, so nothing falls between the list and the events; the first
+        // time also when it could not be followed (the team's rows are then as listed).
+        const list = (stopping !== undefined && !closed) || first;
+        first = false;
+        if (list) void listTeam(workspaceId).then(firstListed);
         if (stopping === undefined) return again();
         if (closed) return stopping();
         stop = stopping;
         delay = 500;
-        // Whatever was missed while it was not followed is in a fresh list.
-        void listTeam(workspaceId);
       });
   };
   dial();
   return {
+    listed,
     send(_update: { threadId: string | null }) {},
     close() {
       closed = true;
@@ -291,16 +304,11 @@ export function startPeople(): Promise<void> {
       let home: NewThreadHome = state.home;
       const team = workspaces[0];
       if (team !== undefined) {
-        // Private or not is the person's, kept by the backend; the workspace is always this one.
-        const kept = await api<{ home: NewThreadHome }>("/api/v1/users/me/home").catch(
-          () => undefined,
-        );
-        home = {
-          workspaceId: team.id,
-          private: kept?.home.workspaceId === team.id && kept.home.private,
-        };
-        await listTeam(team.id);
-        sockets.set(team.id, join(team.id));
+        // A new thread starts in this workspace, shared: private is chosen for one thread.
+        home = { workspaceId: team.id, private: false };
+        const socket = join(team.id);
+        sockets.set(team.id, socket);
+        await socket.listed;
       }
       set({ ready: true, me: user, workspaces, home });
     } catch {
@@ -316,13 +324,6 @@ export function reportViewing(threadId: string | null) {
   for (const [workspaceId, socket] of sockets) socket.send(viewingIn(workspaceId));
 }
 
-const putHome = (path: string, home: NewThreadHome) => post(path, home, "PUT").catch(() => {});
-
-/** The person now acts in this workspace: the default of drafts drawn from now on. */
-export async function setHome(home: NewThreadHome) {
-  set({ home });
-  await putHome("/api/v1/users/me/home", home);
-}
 /** Where a draft's thread will live: its own choice once it has been drawn, else the default. */
 export const homeOfDraft = (people: PeopleState, draftThreadId: string): NewThreadHome =>
   people.draftHomes.get(draftThreadId) ?? people.home;
@@ -331,10 +332,9 @@ export function pinDraftHome(draftThreadId: string) {
   if (!state.ready || state.draftHomes.has(draftThreadId) || teamsOf(state).length === 0) return;
   set({ draftHomes: new Map(state.draftHomes).set(draftThreadId, state.home) });
 }
-/** The person chose in a draft: that draft's own, and the default of the next ones. */
-export async function setDraftHome(draftThreadId: string, home: NewThreadHome) {
+/** The person chose in a draft: that draft's own, and nothing else's. */
+export function setDraftHome(draftThreadId: string, home: NewThreadHome) {
   set({ draftHomes: new Map(state.draftHomes).set(draftThreadId, home) });
-  await setHome(home);
 }
 
 /**
@@ -403,10 +403,15 @@ export function accessOf(people: PeopleRoster, threadId: string): ThreadAccess {
   const thread = people.threads.get(threadId);
   // A thread no team of theirs lists is in their personal workspace: their own.
   if (thread === undefined) return "write";
+  // A shared thread is the workspace's: every member writes in it.
+  if (!thread.private) return "write";
+  return ownsOrCollaborates(people, thread) ? "write" : "read";
+}
+
+/** Whether the thread is the person's, or one its owner added them to. */
+export function ownsOrCollaborates(people: PeopleRoster, thread: PeopleThread): boolean {
   const role = thread.viewer?.role ?? null;
-  if (thread.ownerId === people.me?.id || role === "owner" || role === "collaborator")
-    return "write";
-  return "read";
+  return thread.ownerId === people.me?.id || role === "owner" || role === "collaborator";
 }
 /**
  * Whether the signed-in person may stop a run in this thread though they may not write in it:

@@ -3453,35 +3453,40 @@ describe("computeStableMessagesTimelineRows", () => {
     expect(updated.result[0]).toBe(enrichedRow);
   });
 
-  it.each(["", " \n"])("keeps Thinking after assistant content grows from %j", (text) => {
-    const startedAt = "2026-01-01T00:00:00Z";
-    const runId = RunId.make("turn-1");
-    const input = {
-      runningRunId: runId,
-      isWorking: true,
-      activeTurnStartedAt: startedAt,
-      turnDiffSummaries: [],
-    };
-    const assistantEntry = {
-      id: "assistant-entry",
-      kind: "message" as const,
-      createdAt: startedAt,
-      message: {
-        id: MessageId.make("assistant-1"),
-        role: "assistant" as const,
-        text,
-        runId,
+  it.each(["", " \n"])(
+    "shows Thinking under a reply with no words yet (%j), and in the reply's own row once it has words",
+    (text) => {
+      const startedAt = "2026-01-01T00:00:00Z";
+      const runId = RunId.make("turn-1");
+      const input = {
+        runningRunId: runId,
+        isWorking: true,
+        activeTurnStartedAt: startedAt,
+        turnDiffSummaries: [],
+      };
+      const assistantEntry = {
+        id: "assistant-entry",
+        kind: "message" as const,
         createdAt: startedAt,
-        updatedAt: startedAt,
-        streaming: true,
-      },
-    };
-    const initial = computeStableMessagesTimelineRows(
-      deriveMessagesTimelineRows({ ...input, timelineEntries: [assistantEntry] }),
-      { byId: new Map(), result: [] },
-    );
-    const updated = computeStableMessagesTimelineRows(
-      deriveMessagesTimelineRows({
+        message: {
+          id: MessageId.make("assistant-1"),
+          role: "assistant" as const,
+          text,
+          runId,
+          createdAt: startedAt,
+          updatedAt: startedAt,
+          streaming: true,
+        },
+      };
+      const initial = computeStableMessagesTimelineRows(
+        deriveMessagesTimelineRows({ ...input, timelineEntries: [assistantEntry] }),
+        { byId: new Map(), result: [] },
+      );
+      expect(initial.result.at(-1)).toMatchObject({ kind: "thinking" });
+      expect(initial.result.at(-2)).not.toHaveProperty("activityBelow");
+      // Being written: Thinking is drawn in the reply's row, so that the two move together. A
+      // row of its own under it was drawn over its newest lines for a frame each time it grew.
+      const writing = deriveMessagesTimelineRows({
         ...input,
         timelineEntries: [
           {
@@ -3489,16 +3494,31 @@ describe("computeStableMessagesTimelineRows", () => {
             message: { ...assistantEntry.message, text: "I will inspect the repository." },
           },
         ],
-      }),
-      initial,
-    );
-
-    const initialThinking = initial.byId.get("live-activity-row");
-    const updatedThinking = updated.byId.get("live-activity-row");
-    expect(initialThinking).toMatchObject({ kind: "thinking" });
-    expect(updatedThinking).toBe(initialThinking);
-    expect(updated.result.at(-1)).toBe(updatedThinking);
-  });
+      });
+      expect(writing.some((row) => row.kind === "thinking")).toBe(false);
+      expect(writing.at(-1)).toMatchObject({
+        kind: "message",
+        id: "assistant-entry",
+        activityBelow: true,
+      });
+      // Written and done, the run still at work (a tool call is next): Thinking again.
+      const written = deriveMessagesTimelineRows({
+        ...input,
+        timelineEntries: [
+          {
+            ...assistantEntry,
+            message: {
+              ...assistantEntry.message,
+              text: "I will inspect the repository.",
+              streaming: false,
+            },
+          },
+        ],
+      });
+      expect(written.at(-1)).toMatchObject({ kind: "thinking" });
+      expect(written.at(-2)).not.toHaveProperty("activityBelow");
+    },
+  );
 
   it("returns the previous result when row order and content are unchanged", () => {
     const firstUserMessage = {
@@ -4314,8 +4334,13 @@ describe("streaming v2 row projection", () => {
         timelineEntries: deriveTimelineEntriesFromVisibleTurnItems(timelineInput),
       }),
     );
+    // A reply that comes to have words, or comes to have none, takes "Thinking" from under it or
+    // gives it back: its rows are made afresh, the same as before but for that.
+    const changesThinking = (before.trim() === "") !== (after.trim() === "");
     for (const [index, row] of previous.rows.entries()) {
-      if (
+      if (row.kind === "thinking" && changesThinking) {
+        expect(next.rows.some((one) => one.kind === "thinking")).toBe(false);
+      } else if (
         (row.kind === "message" || row.kind === "assistant-meta") &&
         row.message.id === "live-assistant"
       ) {
@@ -4325,10 +4350,14 @@ describe("streaming v2 row projection", () => {
           timelineInput.visibleTurnItems.at(-1),
         );
         expect(row.message.text).toBe(before);
+      } else if (changesThinking) {
+        expect(next.rows[index]).toEqual(row);
       } else {
         expect(next.rows[index]).toBe(row);
       }
     }
+    if (changesThinking && after.trim() === "")
+      expect(next.rows.at(-1)).toMatchObject({ kind: "thinking" });
   });
 
   it.each(["file", "image", "handoff", "streaming-image"] as const)(

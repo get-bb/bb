@@ -162,7 +162,6 @@ function ToolsPage({ scope, state }: { readonly scope: Scope; readonly state: Do
               <Selector
                 presentation="adaptive"
                 size="sm"
-                width={144}
                 label={`Rule for ${item.name}`}
                 isLabelHidden
                 value={choices.value}

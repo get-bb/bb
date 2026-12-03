@@ -10,6 +10,8 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 
+import { NOT_AVAILABLE_YET } from "@do-code/client/page";
+
 import { DO_CODE_APP_NAME } from "../../doCode";
 import { StandalonePage, StandalonePageHeader } from "~/components/common/StandalonePage";
 import { errorMessage, useApiQuery } from "./api";
@@ -62,6 +64,21 @@ export function PairComputerPage({ code }: { readonly code: string }) {
       return (
         <StandalonePage tone="brand">
           <Spinner size="md" label="Looking up the code" />
+        </StandalonePage>
+      );
+    }
+    // Connecting a computer is not served here yet: said as that, not as a code that is wrong.
+    if (lookup.error.code === "NotServed") {
+      return (
+        <StandalonePage tone="error">
+          <div data-pair-state="not-served">
+            <Heading title="Connect a computer">
+              <span role="alert">{NOT_AVAILABLE_YET}</span>
+            </Heading>
+            <div className="mt-6 flex flex-wrap items-center gap-2">
+              <ComputersLink>Go to Computers</ComputersLink>
+            </div>
+          </div>
         </StandalonePage>
       );
     }

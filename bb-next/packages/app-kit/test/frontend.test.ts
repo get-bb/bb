@@ -156,20 +156,43 @@ const subscribed = async (options: { onGone?: () => void; onRefused?: (e: BbErro
   return events;
 };
 
-test("one failed reconnect is not the last: it keeps trying, waiting longer each time", async () => {
-  opens = ["ok", "ok", 503, 503, "ok"];
-  await subscribed({});
+test("one failed reconnect is not the last: it keeps trying, waiting longer each time, 3 s at most", async () => {
+  opens = ["ok", "ok", 503, 503, 503, 503, "ok"];
+  await subscribed({ onGone: () => log.push("onGone") });
   expect(log).toEqual(["open ok", "subscribe c1 -"]);
   streams[0]!.end();
   await later(1000);
+  // Opened again at once: from where it was.
   expect(log.slice(2)).toEqual(["open ok", "subscribe c2 x:1"]);
   streams[1]!.end();
   await later(1000);
   expect(log.slice(4)).toEqual(["open 503"]);
-  await later(2000);
+  await later(1999);
+  expect(log.slice(5)).toEqual([]);
+  await later(1);
   expect(log.slice(5)).toEqual(["open 503"]);
-  await later(4000);
-  expect(log.slice(6)).toEqual(["open ok", "subscribe c3 x:1"]);
+  await later(3000);
+  expect(log.slice(6)).toEqual(["open 503"]);
+  await later(3000);
+  expect(log.slice(7)).toEqual(["open 503"]);
+  await later(3000);
+  // The platform could not be reached meanwhile, and may have started again with nothing of
+  // before: made afresh, not from an old position it would refuse (410), and read again.
+  expect(log.slice(8)).toEqual(["open ok", "subscribe c3 -", "onGone"]);
+});
+
+test("a call that reaches the platform while the event connection waits makes it try at once", async () => {
+  opens = ["ok", 503, "ok"];
+  const bb = await connect();
+  await bb.api<any>("test.bb.kit").subscribe("counter", undefined, () => undefined, {});
+  streams[0]!.end();
+  await later(1000);
+  expect(log.slice(-1)).toEqual(["open 503"]);
+  // Waiting 2 s to try again; a call is answered after 10 ms.
+  await later(10);
+  await bb.api<any>("test.bb.kit").call("ping", {});
+  await settle();
+  expect(log.slice(-3)).toEqual(["call Bearer t1", "open ok", "subscribe c2 -"]);
 });
 
 test("after PositionGone it subscribes again first, then calls onGone, then what arrived meanwhile", async () => {

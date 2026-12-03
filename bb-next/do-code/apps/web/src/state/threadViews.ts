@@ -18,6 +18,7 @@ import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import { connectionStateAtom } from "./connection";
+import { watchLostThreads } from "./lostThreads";
 import { thisPage } from "../page";
 import type { TimelineAttempt } from "../session-logic";
 import { NO_ATTEMPTS, threadAttemptsOf } from "../threadOpen";
@@ -33,6 +34,7 @@ export function threadViewsStore(): Promise<ThreadViews | undefined> {
   if (viewsStore !== undefined) return viewsStore;
   if (typeof window === "undefined" || window.location === undefined)
     return Promise.resolve(undefined);
+  watchLostThreads();
   viewsStore = thisPage()
     .threadViews()
     .then((views) => (viewsNow = views))

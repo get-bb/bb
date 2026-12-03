@@ -554,6 +554,11 @@ type MessagesTimelineRowContent =
       showAssistantCopyButton: boolean;
       assistantCopyStreaming: boolean;
       assistantTurnDiffSummary?: TurnDiffSummary | undefined;
+      /**
+       * do-code: the run's "Thinking" line, drawn under this reply inside its own row while it
+       * is being written, so that the two move together as it grows.
+       */
+      activityBelow?: true;
     }
   | {
       kind: "assistant-meta";
@@ -1794,38 +1799,52 @@ export function deriveMessagesTimelineRows(input: {
   if (input.isWorking && !hasWorkingRow && activeTurnHeaderIndex === timelineEntries.length) {
     appendWorkingRow();
   }
+  // do-code: under a reply being written, "Thinking" is drawn in the reply's own row, not as a
+  // row of its own. The reply grows by a paragraph at a time, and the list moves a row under it
+  // only in the frame after it measured the reply again, so a row of its own was drawn over the
+  // reply's newest lines for a frame at each growth.
+  const lastRow = nextRows.at(-1);
+  const replyBeingWritten =
+    lastRow?.kind === "message" &&
+    lastRow.message.role === "assistant" &&
+    lastRow.message.streaming &&
+    lastRow.message.text.trim() !== "";
   if (
     input.isWorking &&
     input.latestRun?.turnEnded !== true &&
     !hasActiveCompaction &&
     (!hasActivityRow || latestToolFailed)
   ) {
-    const failedGroupAnchor = latestToolFailed ? activeWorkAnchor : undefined;
-    if (failedGroupAnchor) {
-      const groupId = workGroupId(failedGroupAnchor.id);
-      const expanded = input.expandedWorkGroupIds?.has(groupId) ?? false;
-      nextRows.push({
-        kind: "thinking",
-        id: LIVE_ACTIVITY_ROW_ID,
-        createdAt: input.activeTurnStartedAt ?? null,
-        groupId,
-        expanded,
-      });
-      if (expanded) {
-        nextRows.push(
-          expandedWorkGroupRow(
-            groupId,
-            failedGroupAnchor.createdAt,
-            visibleActiveToolEntries.map((entry) => entry.entry),
-          ),
-        );
-      }
+    if (replyBeingWritten && !latestToolFailed && lastRow?.kind === "message") {
+      nextRows[nextRows.length - 1] = { ...lastRow, activityBelow: true };
     } else {
-      nextRows.push({
-        kind: "thinking",
-        id: LIVE_ACTIVITY_ROW_ID,
-        createdAt: input.activeTurnStartedAt ?? null,
-      });
+      const failedGroupAnchor = latestToolFailed ? activeWorkAnchor : undefined;
+      if (failedGroupAnchor) {
+        const groupId = workGroupId(failedGroupAnchor.id);
+        const expanded = input.expandedWorkGroupIds?.has(groupId) ?? false;
+        nextRows.push({
+          kind: "thinking",
+          id: LIVE_ACTIVITY_ROW_ID,
+          createdAt: input.activeTurnStartedAt ?? null,
+          groupId,
+          expanded,
+        });
+        if (expanded) {
+          nextRows.push(
+            expandedWorkGroupRow(
+              groupId,
+              failedGroupAnchor.createdAt,
+              visibleActiveToolEntries.map((entry) => entry.entry),
+            ),
+          );
+        }
+      } else {
+        nextRows.push({
+          kind: "thinking",
+          id: LIVE_ACTIVITY_ROW_ID,
+          createdAt: input.activeTurnStartedAt ?? null,
+        });
+      }
     }
   }
 
@@ -2030,6 +2049,10 @@ function replaceStreamingMessageRows(
     )
       continue;
     if (!isStreamingMessageTextUpdate(previousEntry.message, entry.message)) return null;
+    // A reply that comes to have words, or comes to have none, takes "Thinking" into its row or
+    // gives it back as a row of its own: made afresh.
+    if ((previousEntry.message.text.trim() === "") !== (entry.message.text.trim() === ""))
+      return null;
     replacements.set(previousEntry.message, entry);
   }
   if (replacements.size === 0) return previous.rows;

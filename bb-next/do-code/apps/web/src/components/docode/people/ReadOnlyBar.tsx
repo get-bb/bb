@@ -1,10 +1,12 @@
 /**
  * do-code: what a teammate who may not write sees where the composer would be. The workspace's
  * owner (or an admin) may stop a run in any thread they can see (`threads.stop`), so while one
- * runs they are offered Stop here (`onStop`).
+ * runs they are offered Stop here (`onStop`). Watch is offered where the backend serves it.
  */
 import { useState } from "react";
 import { Button } from "@astryxdesign/core/Button";
+import { toastManager } from "~/toasts";
+import { serves } from "~/served";
 import { isWatching, usePeople, watchThread } from "./store";
 
 export function ThreadReadOnlyBar({
@@ -24,8 +26,12 @@ export function ThreadReadOnlyBar({
     setBusy(true);
     try {
       await watchThread(threadId, !watching);
-    } catch {
-      // The row says what is true once the next event arrives.
+    } catch (error) {
+      toastManager.add({
+        type: "error",
+        title: watching ? "Could not stop watching" : "Could not watch this thread",
+        description: error instanceof Error ? error.message : undefined,
+      });
     }
     setBusy(false);
   };
@@ -55,7 +61,7 @@ export function ThreadReadOnlyBar({
           data-people-stop="true"
         />
       )}
-      {thread === undefined ? null : (
+      {thread === undefined || !serves("threads.watch") ? null : (
         <Button
           size="sm"
           label={watching ? "Stop watching" : "Watch"}

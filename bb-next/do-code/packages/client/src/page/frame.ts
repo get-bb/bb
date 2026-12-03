@@ -5,7 +5,7 @@
 // connection and renewing the frame's token are app-kit's.
 import { BbError, type Session } from "@bb-next/app-kit/frontend";
 import type { Api } from "@bb-next/app-kit";
-import { CallError, Unreached, sentenceOf } from "./calls.ts";
+import { CallError, NotServed, Unreached, sentenceOf } from "./calls.ts";
 import type { PageHost } from "./host.ts";
 
 /** The name of Do Code's API, as its backend declares it in its catalog. */
@@ -24,6 +24,13 @@ const APP_STATUS: Record<string, number> = {
   Conflict: 409,
   Invalid: 400,
 };
+
+/**
+ * For the frame tests: told each operation the page asked for and the backend does not serve,
+ * which makes no request a test could see (`globalThis.__doCodeNotServed`).
+ */
+const notServedTap = () =>
+  (globalThis as { __doCodeNotServed?: (op: string) => void }).__doCodeNotServed;
 
 export function frameHost(bb: Session, api: string = DO_CODE_API): PageHost {
   const client = bb.api<Api>(api as Api["name"]);
@@ -53,17 +60,22 @@ export function frameHost(bb: Session, api: string = DO_CODE_API): PageHost {
   // Not installed here: nothing is asked of the platform, which said so in `init` (a frame
   // opened after the backend is installed sees it).
   const notThere = (op: string) => new Unreached(op, "Do Code's server is not running here.");
-  // An operation the backend does not serve yet is not asked for: it is refused here, as the
-  // platform would refuse it, without a request the browser would log as failed.
+  // An operation the backend does not serve yet is not asked for: it is refused here, without a
+  // request the browser would log as failed, as not served (`NotServed`), which nothing takes
+  // for a thread or a code that is not there.
   const offered = new Set(served?.operations ?? []);
-  const notYet = (op: string) => new CallError(op, 404, NOT_AVAILABLE_YET, "UnknownOperation");
+  const notYet = (op: string) => new NotServed(op, NOT_AVAILABLE_YET);
   return {
     me: { id: bb.me.id, name: bb.me.name, email: bb.me.email, image: null },
     workspace: bb.home,
     workspaceName: bb.workspaces.find((workspace) => workspace.id === bb.home)?.name,
+    serves: (op) => offered.has(op),
     async call(op, input) {
       if (served === undefined) throw notThere(op);
-      if (!offered.has(op)) throw notYet(op);
+      if (!offered.has(op)) {
+        notServedTap()?.(op);
+        throw notYet(op);
+      }
       try {
         return await (client.call as (op: string, input: unknown) => Promise<unknown>)(op, input);
       } catch (error) {

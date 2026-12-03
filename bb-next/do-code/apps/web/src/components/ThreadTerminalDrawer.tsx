@@ -780,7 +780,7 @@ function TerminalSessionViewport({
       const showTerminalContextMenu = async (event: MouseEvent) => {
         if (!localApi || !terminalRef.current) return;
         // Own the gesture before anything async: leaving the default alive lets
-        // the browser (or Electron's editing menu) answer with a Paste entry
+        // the browser answer with a Paste entry
         // that is permanently disabled over the terminal canvas.
         event.preventDefault();
         clearSelectionAction();

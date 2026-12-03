@@ -70,6 +70,49 @@ export interface ThreadActionMenuState {
   /** Archive rejects a thread with an attached provider, so disable it here rather than let the action fail. */
   readonly isRunning: boolean;
   readonly snoozePresets: ReadonlyArray<SnoozePreset>;
+  /** do-code: whether the backend serves an operation here (`served.ts`); all, if not said. */
+  readonly serves?: (op: string) => boolean;
+}
+
+/** do-code: the operation each action of a thread's menu calls; the rest call none. */
+export const THREAD_ACTION_OPERATION: Partial<Record<ThreadActionMenuId, string>> = {
+  pin: "threads.pin",
+  unpin: "threads.pin",
+  settle: "threads.settle",
+  unsettle: "threads.settle",
+  "auto-settle": "threads.setAutoSettle",
+  snooze: "threads.snooze",
+  unsnooze: "threads.snooze",
+  rename: "threads.update",
+  "regenerate-title": "threads.update",
+  "mark-unread": "threads.markUnread",
+  archive: "threads.archive",
+  delete: "threads.delete",
+};
+
+/**
+ * do-code: a menu without the actions whose operation is not served here. A separator before
+ * an item that goes moves to the next item kept, and none starts the menu.
+ */
+export function withoutUnserved<Id extends string>(
+  items: ReadonlyArray<ContextMenuItem<Id>>,
+  operationOf: (id: Id) => string | undefined,
+  serves: (op: string) => boolean,
+): ReadonlyArray<ContextMenuItem<Id>> {
+  const kept: ContextMenuItem<Id>[] = [];
+  let separator = false;
+  for (const item of items) {
+    const op = operationOf(item.id);
+    if (op !== undefined && !serves(op)) {
+      separator ||= item.separatorBefore === true;
+      continue;
+    }
+    const before = (item.separatorBefore === true || separator) && kept.length > 0;
+    separator = false;
+    const { separatorBefore: _, ...rest } = item;
+    kept.push(before ? { ...rest, separatorBefore: true } : (rest as ContextMenuItem<Id>));
+  }
+  return kept;
 }
 
 /** Local navigation, read markers, and copying remain available to read-only clients. */
@@ -88,7 +131,7 @@ export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean
 export function buildThreadActionMenuItems(
   state: ThreadActionMenuState,
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
-  const items: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
+  const all: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
     ...(state.branch
       ? [
           {
@@ -174,6 +217,9 @@ export function buildThreadActionMenuItems(
       icon: "trash",
     },
   ];
+  const items = state.serves
+    ? withoutUnserved(all, (id) => THREAD_ACTION_OPERATION[id], state.serves)
+    : all;
   return state.canOperate
     ? items
     : items.map((item) =>

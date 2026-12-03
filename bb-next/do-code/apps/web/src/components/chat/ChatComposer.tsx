@@ -1,4 +1,5 @@
 import { WIRE_ENVIRONMENT_ID } from "~/wireEnvironmentId";
+import { serves } from "~/served";
 import { ModelAccountPicker } from "../docode/ModelAccountPicker"; // do-code
 import { useComposerTypingGuard } from "./useComposerTypingGuard";
 import { insertAttachmentReferencesForDraft } from "./composerAttachmentReferences";
@@ -1444,7 +1445,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     activeThreadId,
     activeThread,
     getPromptHistoryMessages,
-    isServerThread: _isServerThread,
+    isServerThread,
     isLocalDraftThread: _isLocalDraftThread,
     forceExpandedOnMobile,
     projectSelectionRequired,
@@ -1974,7 +1975,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     pendingUserInputs.length > 0 ||
     (!isComposerCollapsedMobile && showPlanFollowUpPrompt && activeProposedPlan !== null);
   const showCollapsedMobilePromptRow = isComposerCollapsedMobile && !isComposerApprovalState;
-  const showComposerAttachAction = fileStagingLimit !== null && !activePendingProgress;
+  // do-code: pictures and files are uploaded (`uploads.place`): no Attach where that is not served.
+  const uploadsServed = serves("uploads.place");
+  const showComposerAttachAction =
+    uploadsServed && fileStagingLimit !== null && !activePendingProgress;
   const composerFooterHasWideActions = showPlanFollowUpPrompt || activePendingProgress !== null;
 
   const isComposerMenuLoading =
@@ -2003,6 +2007,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       .setThinking(thinkingTarget, thinking, { model: selectedModel, persistSticky: true });
   };
   const setThinkingStable = useStableCallback(setThinking);
+  // do-code: a thread that is there changes its model or thinking with `threads.configure`; where
+  // that is not served, its picker shows what the thread has and offers no other.
+  const modelFixed = isServerThread && !serves("threads.configure");
   const thinkingChoice: ThinkingChoice | null =
     thinkingTarget === null || composerModel.levels.length === 0
       ? null
@@ -2013,9 +2020,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           onChange: setThinkingStable,
         };
   const providerTraitsMenuGroups: TraitsMenuGroupsRender | null =
-    thinkingChoice === null ? null : (render) => render([thinkingMenuGroup(thinkingChoice)]);
+    thinkingChoice === null || modelFixed
+      ? null
+      : (render) => render([thinkingMenuGroup(thinkingChoice)]);
   const providerTraitsPicker =
-    thinkingChoice === null ? null : <ThinkingPicker {...thinkingChoice} isComposerOwned />;
+    thinkingChoice === null ? null : (
+      <ThinkingPicker {...thinkingChoice} isComposerOwned disabled={modelFixed} />
+    );
   const [inlineRestingControlsHost, setInlineRestingControlsHost] = useState<HTMLDivElement | null>(
     null,
   );
@@ -4238,7 +4249,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       <ProviderModelPicker
         compact={false}
         isComposerOwned
-        disabled={providerCatalogPending || isSendBusy}
+        disabled={providerCatalogPending || isSendBusy || modelFixed}
         catalog={catalog}
         model={providerCatalogPending ? (activeThreadModel?.model ?? selectedModel) : selectedModel}
         openOnAllModels={modelPickerOpensOnAll}
@@ -4410,6 +4421,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     },
   ): Promise<boolean> => {
     if (!activeThreadId || files.length === 0) return false;
+    if (!uploadsServed) {
+      // do-code: a picture or file dropped or pasted here is not taken, and the person is told.
+      toastManager.add({ type: "info", title: "Attaching files is not available here yet." });
+      return false;
+    }
     if (pendingUserInputs.length > 0) {
       toastManager.add({
         type: "error",

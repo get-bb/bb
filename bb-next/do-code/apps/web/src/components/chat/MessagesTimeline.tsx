@@ -1985,6 +1985,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
       {row.kind === "message" && row.message.role === "assistant" ? (
         <AssistantTimelineRow row={row} />
       ) : null}
+      {row.kind === "message" && row.activityBelow === true ? <ThinkingUnderReply /> : null}
       {row.kind === "assistant-meta" ? <AssistantMetaTimelineRow row={row} /> : null}
       {row.kind === "proposed-plan" ? <ProposedPlanTimelineRow row={row} /> : null}
       {row.kind === "html-render" ? <HtmlRenderTimelineRow row={row} /> : null}
@@ -3538,6 +3539,20 @@ function CompactingLabel() {
       <Minimize2Icon aria-hidden="true" className="size-3" />
       Compacting…
     </span>
+  );
+}
+
+/**
+ * do-code: the run's "Thinking" line under a reply being written, in the reply's own row, so
+ * that it moves with the reply as it grows (MessagesTimeline.logic.ts, `activityBelow`).
+ */
+function ThinkingUnderReply() {
+  const { isCompacting, isPreparingWorktree } = use(TimelineRowActivityCtx);
+  if (isPreparingWorktree || isCompacting) return null;
+  return (
+    <div className="mt-2" data-thinking-under-reply="true">
+      <LiveActivityRow label="Thinking" iconName="brain" active shimmer />
+    </div>
   );
 }
 

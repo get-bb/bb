@@ -18,6 +18,16 @@ export type TopicHandlers = {
   refused(error: Error): void;
 };
 
+/** How a call is made. */
+export type CallOptions = {
+  /**
+   * Aborted when what made the call no longer wants its answer (the person left the thread it
+   * is about): a call that waits to be sent is then never sent (index.ts, while the backend is
+   * away), and rejects.
+   */
+  signal?: AbortSignal;
+};
+
 export type PageHost = {
   /** Who is signed in: from the platform's `init`, so there is nothing to ask. */
   me: SessionUser;
@@ -29,7 +39,13 @@ export type PageHost = {
    * An operation of Do Code's API, by name, as the member: its answer, a `CallError` with the
    * backend's or the platform's refusal, or an `Unreached` when the backend could not be reached.
    */
-  call(op: string, input: unknown): Promise<unknown>;
+  call(op: string, input: unknown, options?: CallOptions): Promise<unknown>;
+  /**
+   * Whether the backend serves `op` here, as the platform said when the frame loaded. An
+   * operation it does not serve is refused without asking (`NotServed`); the web app does not
+   * offer what would call one. A host that does not say serves everything.
+   */
+  serves?(op: string): boolean;
   /**
    * Subscribe to one of Do Code's topics with its key (`member` and the member's id, `thread`
    * and a thread's id). Resolves once subscribed, so a read made after it misses nothing, with

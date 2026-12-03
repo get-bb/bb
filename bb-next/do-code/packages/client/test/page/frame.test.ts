@@ -3,8 +3,8 @@
 // theirs" (404, 403) is told apart from "try again".
 import { describe, expect, it } from "vitest";
 import { BbError, type Session } from "@bb-next/app-kit/frontend";
-import { CallError, Unreached } from "../../src/page/calls.ts";
-import { frameHost } from "../../src/page/frame.ts";
+import { CallError, isNotServed, NotServed, Unreached } from "../../src/page/calls.ts";
+import { frameHost, NOT_AVAILABLE_YET } from "../../src/page/frame.ts";
 
 const sessionRefusing = (error: unknown) =>
   ({
@@ -42,6 +42,28 @@ describe("the frame's host", () => {
       expect(refused).toBeInstanceOf(CallError);
       expect([(refused as CallError).status, (refused as CallError).code]).toEqual([status, name]);
     }
+  });
+
+  it("refuses an operation the backend does not serve as not served, never as not found", async () => {
+    // Not in what the platform said the backend serves: refused here, without asking.
+    const host = frameHost(sessionRefusing(new Error("not asked")));
+    const refused = await host.call("machines.pairing", { code: "ABCD" }).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    expect(refused).toBeInstanceOf(NotServed);
+    expect(isNotServed(refused)).toBe(true);
+    expect([(refused as CallError).status, (refused as CallError).code]).toEqual([
+      501,
+      "NotServed",
+    ]);
+    expect((refused as CallError).message).toBe(NOT_AVAILABLE_YET);
+    // Nor when the platform says the backend does not know it.
+    const unknown = await refusal(new BbError("UnknownOperation", "No.", 404, "platform"));
+    expect([(unknown as CallError).status, (unknown as CallError).code]).toEqual([
+      501,
+      "NotServed",
+    ]);
   });
 
   it("keeps the platform's own refusals as the platform gave them", async () => {

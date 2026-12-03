@@ -464,3 +464,71 @@ describe("a message that begins a run", () => {
     thread.end();
   });
 });
+
+describe("a thread the person may not read", () => {
+  /**
+   * One person's gateway whose list does not have `thr_other`: its row is refused (404), and its
+   * events too where `followRefused`. The list is answered once the thread's following was
+   * answered, so what the page knows of that is known before the list is.
+   */
+  const notTheirs = (followRefused: boolean) => {
+    const asked: string[] = [];
+    let followed!: () => void;
+    const followAnswered = new Promise<void>((done) => (followed = done));
+    const viewer = {
+      user: { id: "user_1" },
+      call: async (op: string) => {
+        asked.push(op);
+        if (op === "workspaces.list") return { workspaces: [{ id: "ws_1" }] };
+        if (op === "threads.list") {
+          await followAnswered;
+          return { threads: [] };
+        }
+        if (op === "threads.get") throw new CallError("Not found", 404, "NotFound");
+        return { ok: true };
+      },
+    } as unknown as Viewer;
+    const events: ThreadEvents = async () => {
+      // Answered on the next turn, as a refusal or as a stream that says nothing.
+      await Promise.resolve();
+      setTimeout(followed, 0);
+      if (followRefused) return { status: 403 };
+      // A stream that says nothing: it never ends.
+      const silent: AsyncIterable<ThreadEvent> = {
+        [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => {}) }),
+      };
+      return silent;
+    };
+    const views = createPersonHubs({
+      pollMs: 60_000,
+      lingerMs: 0,
+      threadEvents: events,
+      followWorkspace: async () => () => {},
+    }).views(viewer);
+    const gets = () => asked.filter((op) => op === "threads.get").length;
+    return { views, gets };
+  };
+  /** Every turn the page could still take to ask, taken. */
+  const settled = async () => {
+    for (let turns = 0; turns < 5; turns++) await new Promise((done) => setTimeout(done, 0));
+  };
+
+  it("is asked for once, though nothing had refused it yet", async () => {
+    const { views, gets } = notTheirs(false);
+    const stop = views.follow("thr_other", () => {});
+    await expect.poll(gets).toBe(1);
+    await settled();
+    expect(gets()).toBe(1);
+    stop();
+  });
+
+  it("is not asked for once its following was refused: that refusal says so", async () => {
+    const { views, gets } = notTheirs(true);
+    let status = "";
+    const stop = views.follow("thr_other", (view) => (status = view.status));
+    await expect.poll(() => status).toBe("deleted");
+    await settled();
+    expect(gets()).toBe(0);
+    stop();
+  });
+});

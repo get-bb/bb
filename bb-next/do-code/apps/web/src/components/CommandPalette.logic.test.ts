@@ -428,7 +428,7 @@ describe("buildThreadActionItems", () => {
       snippet: "The relay reconnect is now bounded.",
       query: "reconnect",
     });
-    expect(item?.description).toBe("Do Code · #feat/search");
+    expect(item?.description).toBe("Do Code, #feat/search");
   });
 
   it("surfaces threads when the query is their ID, without outranking title matches", () => {

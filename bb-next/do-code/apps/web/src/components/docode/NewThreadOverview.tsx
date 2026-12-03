@@ -15,6 +15,7 @@ import { CalendarIcon, GitPullRequestIcon } from "~/lib/icons";
 import { cn } from "~/lib/utils";
 
 import { PULL_REQUEST_STATE_PRESENTATION } from "../pullRequest/pullRequestIcons";
+import { servesDoor } from "~/served";
 import { api, type ApiQueryState, useApiQuery } from "./api";
 import {
   groupByDay,
@@ -43,7 +44,14 @@ const LINE_ICON_CLASS = "size-3.5 shrink-0 text-faint";
 /** How near the end of the list a scroll asks for the next page, in pixels. */
 const LOAD_MORE_PX = 120;
 
-export function NewThreadOverview({ className }: { readonly className?: string }) {
+/** do-code: drawn where its two reads are served (neither is in bb next yet). */
+export function NewThreadOverview(props: { readonly className?: string }) {
+  if (!servesDoor("GET", "/github/pull-requests") || !servesDoor("GET", "/users/me/activity"))
+    return null;
+  return <Overview {...props} />;
+}
+
+function Overview({ className }: { readonly className?: string }) {
   // One clock for the page while it is open: ages and months are counted from here.
   const [now] = useState(() => Date.now());
   const monthStart = useMemo(() => startOfMonth(now), [now]);

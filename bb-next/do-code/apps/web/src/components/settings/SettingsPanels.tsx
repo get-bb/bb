@@ -1,4 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
+import { serves } from "~/served";
+import { NOT_AVAILABLE_YET } from "@do-code/client/page";
+import { SettingsNote } from "../docode/DoCodeSettingsPage";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
@@ -88,6 +91,11 @@ import { PanelAnimationsPreview } from "./PanelAnimationsPreview";
 const RESPONSE_STREAMING_MODE_LABELS: Record<ResponseStreaming, string> = {
   turn: "Wait for the full response",
   paragraph: "Show finished paragraphs",
+};
+/** What the closed select says: short enough for the settings column's one width. */
+const RESPONSE_STREAMING_MODE_VALUES: Record<ResponseStreaming, string> = {
+  turn: "Full response",
+  paragraph: "Finished paragraphs",
 };
 
 const RESPONSE_STREAMING_MODE_DESCRIPTIONS: Record<ResponseStreaming, string> = {
@@ -435,7 +443,6 @@ export function AppearanceSettingsPanel() {
               size="sm"
               label="Diff colors"
               isLabelHidden
-              width={168}
               value={settings.diffColorScheme}
               options={[
                 {
@@ -531,7 +538,6 @@ export function AppearanceSettingsPanel() {
               size="sm"
               label="Chat backdrop"
               isLabelHidden
-              width={168}
               value={settings.chatBackdrop}
               options={CHAT_BACKDROP_OPTIONS}
               onChange={(value) => {
@@ -1028,6 +1034,8 @@ function FontFamilySettingsRow({
         label={size.label}
         isLabelHidden
         width={88}
+        // do-code: beside the family's input, this select keeps its own width (index.css).
+        containerClassName="settings-own-width"
         value={String(size.value)}
         options={Array.from({ length: size.max - size.min + 1 }, (_, index) => {
           const px = size.min + index;
@@ -1196,7 +1204,6 @@ export function GeneralSettingsPanel() {
               size="sm"
               label="Timestamp format"
               isLabelHidden
-              width={160}
               value={settings.timestampFormat}
               options={(["locale", "12-hour", "24-hour"] as const).map((value) => ({
                 value,
@@ -1233,14 +1240,18 @@ export function GeneralSettingsPanel() {
               size="sm"
               label="Response streaming"
               isLabelHidden
-              width={220}
               value={settings.responseStreaming}
               options={(["turn", "paragraph"] as const).map((value) => ({
                 value,
                 label: RESPONSE_STREAMING_MODE_LABELS[value],
                 description: RESPONSE_STREAMING_MODE_DESCRIPTIONS[value],
               }))}
-              renderValue={(option) => option.label}
+              // do-code: the row's select is one line, as wide as the others.
+              renderValue={(option) => (
+                <span className="block truncate">
+                  {RESPONSE_STREAMING_MODE_VALUES[option.value as ResponseStreaming]}
+                </span>
+              )}
               onChange={(value) => {
                 if (value === "turn" || value === "paragraph") {
                   updateSettings({ responseStreaming: value });
@@ -1582,7 +1593,24 @@ export function GeneralSettingsPanel() {
   );
 }
 
+/**
+ * do-code: archiving is `threads.archive`; where the backend does not serve it there is nothing
+ * archived to show, and the page says so.
+ */
 export function ArchivedThreadsPanel() {
+  if (!serves("threads.archive")) {
+    return (
+      <SettingsPageContainer title="Archive">
+        <SettingsSection title={searchableSetting("archive").title}>
+          <SettingsNote className="py-3">{NOT_AVAILABLE_YET}</SettingsNote>
+        </SettingsSection>
+      </SettingsPageContainer>
+    );
+  }
+  return <ArchivedThreadsList />;
+}
+
+function ArchivedThreadsList() {
   const { unarchiveThread, confirmAndDeleteThread } = useThreadActions();
   const { threads: archivedRows, isLoading: isLoadingArchive } = useArchivedThreads();
 

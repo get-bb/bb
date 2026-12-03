@@ -1,4 +1,6 @@
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
+import type { ContextMenuItem } from "@do-code/shared/types";
+import { serves, servesAll } from "~/served";
 import { HoverCard } from "@astryxdesign/core/HoverCard";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
@@ -148,6 +150,9 @@ import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import {
   buildDraftActionMenuItems,
   buildThreadActionMenuItems,
+  THREAD_ACTION_OPERATION,
+  type ThreadActionMenuId,
+  withoutUnserved,
   threadActionRequiresOperate,
 } from "./threadActionMenu.logic";
 import {
@@ -836,6 +841,8 @@ type SortableThreadRowBag = Pick<
 // re-renders every row and marker on each sidebar update.
 const SIDEBAR_SORTABLE_DRAG_DISABLED = { draggable: true } as const;
 const SIDEBAR_SORTABLE_DRAG_ENABLED = { draggable: false } as const;
+/** do-code: a row is dragged to pin, settle or reorder it: only where all three are served. */
+const DRAG_SERVED = () => servesAll("threads.pin", "threads.reorder", "threads.settle");
 
 // Takes the row's props rather than a render function: a closure from the
 // sidebar body is new on every sidebar render, which rebuilt the bag and
@@ -855,7 +862,7 @@ const SortableThreadRow = memo(function SortableThreadRow(
   const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: sortableId,
     disabled:
-      sortableDisabled || !canOperateThread
+      sortableDisabled || !canOperateThread || !DRAG_SERVED()
         ? SIDEBAR_SORTABLE_DRAG_DISABLED
         : SIDEBAR_SORTABLE_DRAG_ENABLED,
     animateLayoutChanges: animateSidebarLayoutChanges,
@@ -1536,6 +1543,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
   const handleDoubleClick = (event: ReactMouseEvent) => {
     if (
       !readEnvironmentScope(AuthOrchestrationOperateScope) ||
+      !serves("threads.update") ||
       isRenaming ||
       event.metaKey ||
       event.ctrlKey ||
@@ -1641,7 +1649,8 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     );
     return () => window.clearTimeout(id);
   }, [snoozeGateExpiryMs, snoozeGateNow, thread]);
-  const showSnoozeButton = canOperateThread && canSnooze(thread, { now: snoozeGateNow });
+  const showSnoozeButton =
+    canOperateThread && serves("threads.snooze") && canSnooze(thread, { now: snoozeGateNow });
   // Closing here, not just masking, keeps the menu from reopening when the button returns.
   if (snoozeMenuOpenRaw && !showSnoozeButton) setSnoozeMenuOpen(false);
   const snoozeMenuOpen = snoozeMenuOpenRaw && showSnoozeButton;
@@ -1965,7 +1974,9 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                     </span>
                   )}
                 </span>
-                {variantAction === "unsnooze" ? (
+                {(variantAction === "unsnooze" && !serves("threads.snooze")) ||
+                (variantAction !== "unsnooze" &&
+                  !serves("threads.settle")) ? null : variantAction === "unsnooze" ? (
                   <button
                     type="button"
                     aria-label="Wake thread now"
@@ -2181,18 +2192,20 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                         timestampFormat={props.timestampFormat}
                       />
                     ) : null}
-                    <Tooltip content="Settle thread">
-                      <button
-                        type="button"
-                        aria-label="Settle thread"
-                        onClick={handleSettleClick}
-                        onPointerDown={handleActionPointerDown}
-                        className="-mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground"
-                      >
-                        <CheckIcon className="size-3.5" />
-                        Settle
-                      </button>
-                    </Tooltip>
+                    {serves("threads.settle") ? (
+                      <Tooltip content="Settle thread">
+                        <button
+                          type="button"
+                          aria-label="Settle thread"
+                          onClick={handleSettleClick}
+                          onPointerDown={handleActionPointerDown}
+                          className="-mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground"
+                        >
+                          <CheckIcon className="size-3.5" />
+                          Settle
+                        </button>
+                      </Tooltip>
+                    ) : null}
                   </span>
                 </span>
               )}
@@ -3440,60 +3453,63 @@ export default function Sidebar() {
         pinnedCount: pinnedSelectedThreads.length,
       });
       const snoozePresets = resolveSnoozePresets(new Date(), timestampFormat);
-      const clicked = await settlePromise(() =>
-        api.contextMenu.show(
-          [
-            ...(unpinMenuItem
-              ? [{ ...unpinMenuItem, disabled: !canOperateThreads(pinnedSelectedThreads) }]
-              : []),
-            {
-              id: "settle",
-              label: `Settle (${count})`,
-              disabled: settlingThreads.length === 0 || !canOperateThreads(settlingThreads),
-            },
-            ...(canSnoozeSelection
-              ? [
-                  {
-                    id: "snooze",
-                    label: `Snooze (${count})`,
-                    disabled: !canOperateThreads(selectedThreads),
-                    children: [
-                      ...snoozePresets.map((preset) => ({
-                        id: `snooze:${preset.id}`,
-                        label: `${preset.label} (${preset.whenLabel})`,
-                        disabled: !canOperateThreads(selectedThreads),
-                      })),
-                      {
-                        id: "snooze:custom",
-                        label: "Custom…",
-                        separatorBefore: true,
-                        disabled: !canOperateThreads(selectedThreads),
-                      },
-                    ],
-                  },
-                ]
-              : []),
-            ...(titleRegenerationMenuItem
-              ? [
-                  {
-                    ...titleRegenerationMenuItem,
-                    disabled:
-                      titleRegenerationMenuItem.disabled ||
-                      !canOperateThreads(regeneratableTitleThreads),
-                  },
-                ]
-              : []),
-            { id: "mark-unread", label: `Mark unread (${count})` },
-            {
-              id: "delete",
-              label: `Delete (${count})`,
-              destructive: true,
-              disabled: !canOperateThreads(selectedThreads),
-            },
-          ],
-          position,
-        ),
+      // do-code: without what is not served here; nothing to offer, no menu.
+      const offered = withoutUnserved(
+        [
+          ...(unpinMenuItem
+            ? [{ ...unpinMenuItem, disabled: !canOperateThreads(pinnedSelectedThreads) }]
+            : []),
+          {
+            id: "settle",
+            label: `Settle (${count})`,
+            disabled: settlingThreads.length === 0 || !canOperateThreads(settlingThreads),
+          },
+          ...(canSnoozeSelection
+            ? [
+                {
+                  id: "snooze",
+                  label: `Snooze (${count})`,
+                  disabled: !canOperateThreads(selectedThreads),
+                  children: [
+                    ...snoozePresets.map((preset) => ({
+                      id: `snooze:${preset.id}`,
+                      label: `${preset.label} (${preset.whenLabel})`,
+                      disabled: !canOperateThreads(selectedThreads),
+                    })),
+                    {
+                      id: "snooze:custom",
+                      label: "Custom…",
+                      separatorBefore: true,
+                      disabled: !canOperateThreads(selectedThreads),
+                    },
+                  ],
+                },
+              ]
+            : []),
+          ...(titleRegenerationMenuItem
+            ? [
+                {
+                  ...titleRegenerationMenuItem,
+                  disabled:
+                    titleRegenerationMenuItem.disabled ||
+                    !canOperateThreads(regeneratableTitleThreads),
+                },
+              ]
+            : []),
+          { id: "mark-unread", label: `Mark unread (${count})` },
+          {
+            id: "delete",
+            label: `Delete (${count})`,
+            destructive: true,
+            disabled: !canOperateThreads(selectedThreads),
+          },
+        ] as ReadonlyArray<ContextMenuItem<string>>,
+        (id) =>
+          THREAD_ACTION_OPERATION[id.startsWith("snooze:") ? "snooze" : (id as ThreadActionMenuId)],
+        serves,
       );
+      if (offered.length === 0) return;
+      const clicked = await settlePromise(() => api.contextMenu.show(offered, position));
       if (clicked._tag === "Failure" || clicked.value === null) return;
       const actionTargets =
         clicked.value === "unpin"
@@ -3713,6 +3729,7 @@ export default function Sidebar() {
                 isRegeneratingTitle,
                 isRunning: !threadRuntimeCanArchive(thread.runtime),
                 snoozePresets,
+                serves,
               }),
             ) as ReturnType<typeof buildThreadActionMenuItems>,
             position,
@@ -3720,7 +3737,13 @@ export default function Sidebar() {
         );
         if (clicked._tag === "Failure" || clicked.value === null) return;
         if ((clicked.value as string) === PEOPLE_STOP_WATCHING) {
-          void watchThread(thread.id, false).catch(() => {});
+          void watchThread(thread.id, false).catch((error: unknown) =>
+            toastManager.add({
+              type: "error",
+              title: "Could not stop watching",
+              description: error instanceof Error ? error.message : undefined,
+            }),
+          );
           return;
         }
         if (threadActionRequiresOperate(clicked.value) && !checkThreadOperations([thread])) return;

@@ -1,11 +1,16 @@
 // Do Code's web app on its real backend, in bb next's frame, in Chromium, Firefox and WebKit: a
 // real platform started by the platform's own test harness, with the real Do Code app
 // (`bb-next/apps/do-code`, its build as the frontend), the echo model and a scratch HOME. Ada
-// signs up and invites Bea; one thread is worked in by both, end to end, live; the backend goes
-// away in the middle of a reply and comes back. Throughout: no console error, no uncaught error,
-// no request to an old address, no read of browser storage. `pnpm --filter @do-code/web
-// test:frame` (it builds the app first); screenshots with BB_NEXT_WEB_SHOTS=1 (Chromium) to
-// /tmp/bbn-join-*.png.
+// signs up and invites Bea; a shared thread is worked in by both, end to end, live; the backend
+// goes away in the middle of a reply and comes back; a private thread Bea is added to and taken
+// out of leaves nothing on her page. A reply the test must catch running is held by the echo
+// model (`/stall`, while the test's stall file is there), not caught by its length. Throughout:
+// no console error, no uncaught error, no request to another host (but what `ALLOWED_ELSEWHERE`
+// names) or to an old address, no browser storage given to any document of the app's frame.
+// `pnpm --filter @do-code/web test:frame` (it builds the app first); screenshots with
+// BB_NEXT_WEB_SHOTS=1 (Chromium) to /tmp/bbn-join-*.png.
+import { rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type {
   Browser,
   BrowserContext,
@@ -14,7 +19,7 @@ import type {
   Locator,
   Page,
 } from "playwright-core";
-import { afterAll, describe, expect, test } from "vite-plus/test";
+import { afterAll, afterEach, describe, expect, test } from "vite-plus/test";
 
 import { backendPid, doCodeApp } from "../../../../../apps/do-code/test/backend.ts";
 import { engines, launch } from "../../../../../platform/test/browsers.ts";
@@ -27,6 +32,7 @@ import {
   tempDir,
   type Running,
 } from "../../../../../platform/test/platform.ts";
+import { watchNotServed, watchRequests, watchStorage } from "./watch.ts";
 
 /**
  * One port of this checkout's (20290 to 20299 are this work's; inbox.test.ts has 20290), and the
@@ -38,31 +44,14 @@ const TOOL = '/tool bash {"command":"echo hi"}';
 /** What the echo model writes after every answer. */
 const TRAILER = "(No OPENROUTER_API_KEY is configured";
 
-/** Counts every read of the browser's storage in the app's frame (as inbox.test.ts). */
-const watchStorage = () => {
-  const reads: string[] = [];
-  (globalThis as { __storageReads?: string[] }).__storageReads = reads;
-  for (const name of ["localStorage", "sessionStorage", "indexedDB"] as const) {
-    const owner = name === "indexedDB" ? globalThis : Window.prototype;
-    const described = Object.getOwnPropertyDescriptor(owner, name);
-    if (described?.get === undefined) continue;
-    const get = described.get;
-    Object.defineProperty(window, name, {
-      configurable: true,
-      get() {
-        reads.push(name);
-        return get.call(this);
-      },
-    });
-  }
-};
-
 /** One person's browser: their page, and what it said and asked for. */
 type Someone = {
   context: BrowserContext;
   page: Page;
   errors: string[];
-  requests: string[];
+  requests: ReturnType<typeof watchRequests>;
+  storage: Awaited<ReturnType<typeof watchStorage>>;
+  notServed: Awaited<ReturnType<typeof watchNotServed>>;
 };
 
 const rail = (page: Page, name: string) =>
@@ -102,9 +91,13 @@ const pressUntil = async (button: Locator, done: Locator) => {
   await done.waitFor();
 };
 const composer = (one: Someone) => app(one).getByRole("textbox").first();
-const send = async (one: Someone, text: string) => {
+/**
+ * Send what the composer holds. While a reply is written, Enter steers it (Do Code's default)
+ * and Ctrl or Cmd with Enter queues the message behind it (`composer.sendAlternate`).
+ */
+const send = async (one: Someone, text: string, keys = "Enter") => {
   await composer(one).fill(text);
-  await one.page.keyboard.press("Enter");
+  await one.page.keyboard.press(keys);
 };
 /** The thread is at rest: nothing to stop. */
 const idle = async (one: Someone, timeout = 30_000) => {
@@ -113,17 +106,43 @@ const idle = async (one: Someone, timeout = 30_000) => {
     timeout,
   });
 };
+/** Wait until nothing the page asked for is on its way (watch.ts). */
+const quiet = (one: Someone) => one.requests.quiet();
+/** A reply is being written: the composer offers to stop it. */
+const busy = (one: Someone) =>
+  app(one).getByRole("button", { name: "Stop generation" }).waitFor({ timeout: 30_000 });
 /**
- * Wait until the page has asked for nothing for a while: a document left in the middle of an
- * idle fetch reports it as an error in Firefox and WebKit, which is the test's doing.
+ * For `ms`, at every frame the browser draws, how far any row of the open thread's timeline is
+ * drawn over the row above it, at most, and which: "none" for a pixel or less.
  */
-const quiet = async (one: Someone) => {
-  let seen = -1;
-  for (let tries = 0; tries < 40 && seen !== one.requests.length; tries++) {
-    seen = one.requests.length;
-    await one.page.waitForTimeout(1_000);
-  }
-};
+const rowsOver = (one: Someone, ms: number) =>
+  appFrame(one).evaluate(async (ms) => {
+    let worst = 0;
+    let where = "";
+    const start = performance.now();
+    await new Promise<void>((resolve) => {
+      const tick = () => {
+        const rows = [...document.querySelectorAll("[data-timeline-row-kind]")]
+          .map((row) => ({
+            rect: row.getBoundingClientRect(),
+            kind: row.getAttribute("data-timeline-row-kind"),
+          }))
+          .filter((row) => row.rect.height > 0)
+          .sort((a, b) => a.rect.top - b.rect.top);
+        for (let index = 1; index < rows.length; index++) {
+          const over = rows[index - 1]!.rect.bottom - rows[index]!.rect.top;
+          if (over > worst) {
+            worst = over;
+            where = `${rows[index - 1]!.kind} over ${rows[index]!.kind}`;
+          }
+        }
+        if (performance.now() - start < ms) requestAnimationFrame(tick);
+        else resolve();
+      };
+      requestAnimationFrame(tick);
+    });
+    return worst <= 1 ? "none" : `${Math.round(worst)} px, ${where}`;
+  }, ms);
 
 afterAll(cleanUp);
 
@@ -133,6 +152,14 @@ for (const engine of engines) {
     let browser: Browser;
     let ada: Someone;
     let bea: Someone;
+    /** While this file is there, the echo model holds a reply to a message with a line `/stall`. */
+    const stallFile = join(tempDir("stall"), "stall");
+    const stall = {
+      on: () => writeFileSync(stallFile, ""),
+      off: () => rmSync(stallFile, { force: true }),
+    };
+    // A test that fails while a reply is held leaves none held for the next.
+    afterEach(() => stall.off());
     let threadAddress = "";
     /** How many times Ada's first message shows on its thread's page (timeline and title). */
     let said = 0;
@@ -157,9 +184,17 @@ for (const engine of engines) {
     };
     const someone = async (): Promise<Someone> => {
       const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-      await context.addInitScript(watchStorage);
+      const storage = await watchStorage(context);
+      const notServed = await watchNotServed(context);
       const page = await context.newPage();
-      const one: Someone = { context, page, errors: [], requests: [] };
+      const one: Someone = {
+        context,
+        page,
+        errors: [],
+        requests: watchRequests(page),
+        storage,
+        notServed,
+      };
       // Each with the test it came in.
       const during = () => expect.getState().currentTestName?.split(" > ").at(-1) ?? "";
       page.on("console", (message: ConsoleMessage) => {
@@ -167,7 +202,6 @@ for (const engine of engines) {
           one.errors.push(`console: ${message.text()} (${message.location().url}) in ${during()}`);
       });
       page.on("pageerror", (error) => one.errors.push(`uncaught: ${error.message} in ${during()}`));
-      page.on("request", (request) => one.requests.push(new URL(request.url()).pathname));
       return one;
     };
     /**
@@ -192,10 +226,11 @@ for (const engine of engines) {
         apps: appsDir(doCodeApp),
         port,
         env: {
-          // The echo model, whatever this machine's environment holds, writing at a pace a
-          // reply can be caught in the middle of.
+          // The echo model, whatever this machine's environment holds, holding a `/stall`
+          // reply while the stall file is there.
           OPENROUTER_API_KEY: "",
           DOCODE_ECHO_TOKENS_PER_SECOND: "300",
+          DOCODE_ECHO_STALL_WHILE: stallFile,
           HOME: tempDir("home"),
         },
       });
@@ -264,13 +299,19 @@ for (const engine of engines) {
       expect(new URL(bea.page.url()).pathname).toBe(new URL(threadAddress).pathname);
     });
 
-    test("Ada invites Bea to write; Bea's message and its reply reach Ada live", async () => {
-      // Do Code: a thread's owner, and whom they invite, write in it; the rest read it.
-      await app(ada).getByRole("button", { name: "Share" }).click();
-      await app(ada).locator("[data-people-add='Bea']").click();
-      await app(ada).locator("[data-people-collaborator='Bea']").waitFor();
-      await ada.page.keyboard.press("Escape");
+    test("Bea writes in Ada's shared thread at once; her message and its reply reach Ada live", async () => {
+      // A shared thread is every member's: no read-only bar, and no Share or collaborators,
+      // which are a private thread's.
       await composer(bea).waitFor({ timeout: 30_000 });
+      for (const one of [ada, bea]) {
+        expect(await app(one).locator("[data-people-read-only]").count()).toBe(0);
+        expect(await app(one).locator("[data-people-share]").count()).toBe(0);
+        expect(
+          await app(one)
+            .getByLabel(/^Can write:/)
+            .count(),
+        ).toBe(0);
+      }
       await send(bea, "Hello from Bea");
       await showsTimes(ada, "You said: Hello from Bea", 1);
       await idle(ada);
@@ -279,6 +320,7 @@ for (const engine of engines) {
 
     test("a reload on the thread's address comes back to it, whole", async () => {
       await quiet(ada);
+      const before = ada.requests.asked.length;
       await ada.page.reload();
       await app(ada).getByText("Ran 1 command").waitFor({ timeout: 30_000 });
       await showsTimes(ada, "You said: Hello from Bea", 1);
@@ -286,6 +328,13 @@ for (const engine of engines) {
       await showsTimes(ada, TOOL, said);
       expect(ada.page.url()).toBe(threadAddress);
       await idle(ada);
+      // The threads are listed by the Inbox's rows (and archived), by who sees which (and
+      // archived), and once to know the backend answers: 5, where it was 7.
+      await quiet(ada);
+      const lists = ada.requests.asked
+        .slice(before)
+        .filter((one) => new URL(one.url).pathname.endsWith("/app.bb.docode/threads.list"));
+      expect(lists.length).toBeLessThanOrEqual(5);
       if (shots && engine === "chromium") {
         await ada.page.emulateMedia({ colorScheme: "dark" });
         await ada.page.waitForTimeout(500);
@@ -296,7 +345,7 @@ for (const engine of engines) {
         await shot(ada, "4-phone-thread");
         // Do Code's drawer, over the thread; the shell's row of entries stays at the foot.
         await app(ada).getByRole("button", { name: "Toggle main sidebar" }).first().click();
-        await app(ada).locator("[data-sidebar-person]").waitFor();
+        await app(ada).getByRole("navigation", { name: "Inbox" }).waitFor();
         await ada.page.mouse.move(200, 400);
         await shot(ada, "9-phone-drawer");
         // Back to the wide screen, from the thread's address.
@@ -308,12 +357,81 @@ for (const engine of engines) {
       }
     });
 
+    test("what is drawn is served here: the thread's menu, a row's menu, the composer", async () => {
+      // The actions of a thread's menu whose operation the backend does not serve yet.
+      const UNSERVED = [
+        "Pin thread",
+        "Unpin thread",
+        "Settle thread",
+        "Un-settle thread",
+        "Wake thread",
+        "Snooze",
+        "Rename thread",
+        "Regenerate title",
+        "Mark unread",
+        "Auto-settle behavior",
+        "Archive thread",
+        "Delete",
+      ];
+      // The menu the web app draws for itself (contextMenuFallback.ts): one button an item.
+      const items = app(ada).locator(".menu-surface[data-level] button");
+      const offered = async () => {
+        await items.first().waitFor();
+        return (await items.allInnerTexts()).map((label) => label.trim());
+      };
+      await app(ada)
+        .getByRole("button", { name: /^Thread actions for / })
+        .click();
+      const fromHeader = await offered();
+      await ada.page.keyboard.press("Escape");
+      await expect.poll(() => items.count()).toBe(0);
+      await app(ada).locator("[data-thread-item]").first().click({ button: "right" });
+      const fromRow = await offered();
+      await ada.page.keyboard.press("Escape");
+      await expect.poll(() => items.count()).toBe(0);
+      for (const menu of [fromHeader, fromRow]) {
+        expect(menu.length).toBeGreaterThan(0);
+        expect(menu.filter((label) => UNSERVED.includes(label))).toEqual([]);
+      }
+      // Files cannot be attached here yet: no button for it.
+      expect(
+        await app(ada)
+          .getByRole("button", { name: /^Attach/ })
+          .count(),
+      ).toBe(0);
+    });
+
+    test("Tab from the shell's rail goes into Do Code at its start, and stays where it lands", async () => {
+      const page = ada.page;
+      await rail(page, "Do Code").focus();
+      for (let presses = 0; presses < 10; presses++) {
+        if (await page.evaluate(() => document.activeElement?.tagName === "IFRAME")) break;
+        await page.keyboard.press("Tab");
+      }
+      /** What has focus in the frame, once the frames that could move it have been drawn. */
+      const focused = () =>
+        appFrame(ada).evaluate(async () => {
+          for (let frames = 0; frames < 4; frames++)
+            await new Promise((drawn) => requestAnimationFrame(drawn));
+          const one = document.activeElement;
+          return one?.getAttribute("aria-label") ?? one?.tagName ?? "";
+        });
+      // The sidebar's toggle comes first; the composer once took focus from it.
+      expect(await focused()).toBe("Toggle main sidebar");
+      await page.keyboard.press("Tab");
+      expect(await focused()).toBe("Show threads as single lines");
+      await page.keyboard.press("Shift+Tab");
+      expect(await focused()).toBe("Toggle main sidebar");
+    });
+
     test("the backend goes away in the middle of a reply: both say so, then the reply is finished once", async () => {
-      // Long enough (about 15 s of reply) that it is still being written when the backend stops.
-      const text = `Please repeat this, slowly. ${"Every word of it comes back. ".repeat(600)}The end.`;
+      // Held after its first words while the stall file is there: it is being written when the
+      // backend stops, whatever the machine's pace.
+      stall.on();
+      const text = `Please repeat this, slowly.\n/stall\n${"Every word of it comes back. ".repeat(40)}The end.`;
       await send(ada, text);
-      await showsTimes(ada, "You said: Please repeat this, slowly.", 1);
-      await showsTimes(bea, "You said: Please repeat this, slowly.", 1);
+      await busy(ada);
+      await busy(bea);
       const pid = backendPid(platform);
       // Stopped where it stands first, so that it is away long enough to be seen away (the
       // platform starts a killed backend again in about a second), then killed.
@@ -328,6 +446,7 @@ for (const engine of engines) {
         await shot(ada, "6-reconnecting");
       } finally {
         process.kill(pid, "SIGKILL");
+        stall.off();
       }
       await expect
         .poll(
@@ -382,18 +501,39 @@ for (const engine of engines) {
       await idle(ada);
     });
 
-    test("a second message while the first is answered is taken, once; stop stops", async () => {
-      // Long enough (about ten seconds of reply) that the second message comes while it is written.
-      await send(ada, `Say it back. ${"Word after word comes back. ".repeat(400)}`);
-      await showsTimes(ada, "You said: Say it back.", 1);
-      await send(ada, "And one more thing");
+    test("a second message while the first is answered is queued, and taken once; stop stops", async () => {
+      stall.on();
+      await send(ada, "Say it back.\n/stall");
+      await busy(ada);
+      await send(ada, "And one more thing", "ControlOrMeta+Enter");
+      // Waiting while the first is answered.
+      await app(ada).getByLabel("1 queued message").waitFor({ timeout: 30_000 });
+      stall.off();
       await showsTimes(ada, "You said: And one more thing", 1, 60_000);
       await idle(ada, 60_000);
-      // Long enough (about half a minute of reply) to be stopped in the middle.
-      await send(ada, `Say it again. ${"Word after word comes back. ".repeat(1200)}`);
-      await showsTimes(ada, "You said: Say it again.", 1);
+      await showsTimes(ada, "You said: Say it back.", 1);
+      // Stopped while it is held.
+      stall.on();
+      await send(ada, "Say it again.\n/stall");
+      await busy(ada);
       // The run is interrupted: the composer offers to resume it. (Its "Run interrupted" line is
       // at the foot of the timeline, which WebKit may leave scrolled above it.)
+      await pressUntil(
+        app(ada).getByRole("button", { name: "Stop generation" }),
+        app(ada).getByRole("button", { name: "Resume thread" }),
+      );
+      stall.off();
+      await idle(ada);
+    });
+
+    test("a reply being written: Thinking goes with it, and no row is drawn over another as it grows", async () => {
+      await send(ada, `Say it slowly. ${"Word after word comes back. ".repeat(600)}`);
+      await busy(ada);
+      // Its first words are there: the run's "Thinking" is drawn in the reply's own row.
+      await app(ada).getByText("You said: Say it slowly.").first().waitFor({ timeout: 30_000 });
+      await app(ada).locator("[data-thinking-under-reply]").waitFor();
+      // It grows by a second of text at a time; four growths are watched, frame by frame.
+      expect(await rowsOver(ada, 4_000)).toBe("none");
       await pressUntil(
         app(ada).getByRole("button", { name: "Stop generation" }),
         app(ada).getByRole("button", { name: "Resume thread" }),
@@ -401,44 +541,117 @@ for (const engine of engines) {
       await idle(ada);
     });
 
-    test("Ada, the workspace's owner, stops a run in Bea's thread, which she may only read", async () => {
+    test("Ada stops a run in Bea's shared thread, which she writes in too", async () => {
       await app(bea).getByTestId("sidebar-new-thread").click();
       await app(bea).getByText("What should we work on?").waitFor();
-      await send(bea, `Bea asks. ${"Word after word comes back. ".repeat(1200)}`);
+      stall.on();
+      await send(bea, `Bea asks.\n/stall\n${"Word after word comes back. ".repeat(40)}`);
       await expect
         .poll(() => new URL(bea.page.url()).pathname, { timeout: 30_000 })
         .toMatch(/^\/a\/do-code\/[0-9a-f-]{36}$/);
-      await showsTimes(bea, "You said: Bea asks.", 1);
+      await busy(bea);
       await quiet(ada);
       await ada.page.goto(bea.page.url());
-      await app(ada).locator("[data-people-read-only]").waitFor({ timeout: 30_000 });
-      await app(ada).locator("[data-people-stop]").waitFor({ timeout: 30_000 });
-      await shot(ada, "8-owner-stop");
+      await busy(ada);
+      expect(await app(ada).locator("[data-people-read-only]").count()).toBe(0);
+      await shot(ada, "8-shared-stop");
       // Stopped, with what was waiting held: Bea is offered to resume it.
       await pressUntil(
-        app(ada).locator("[data-people-stop]"),
+        app(ada).getByRole("button", { name: "Stop generation" }),
         app(bea).getByRole("button", { name: "Resume thread" }),
       );
-      await app(ada).locator("[data-people-stop]").waitFor({ state: "detached" });
+      stall.off();
       await idle(bea);
+      await idle(ada);
     });
 
-    test("the Inbox, and a settings page that is not served yet", async () => {
+    test("Ada's private thread: Bea added, then taken out; nothing of it stays on Bea's page", async () => {
+      await quiet(ada);
+      await ada.page.goto(`${platform.url}/a/do-code/`);
+      await app(ada).getByText("What should we work on?").waitFor({ timeout: 30_000 });
+      await app(ada).getByRole("button", { name: "Who sees this thread" }).click();
+      await app(ada).getByRole("menuitemradio", { name: "Private" }).click();
+      await ada.page.keyboard.press("Escape");
+      await send(ada, "A private plan. The secret words are amber lantern.");
+      await expect
+        .poll(() => new URL(ada.page.url()).pathname, { timeout: 30_000 })
+        .toMatch(/^\/a\/do-code\/[0-9a-f-]{36}$/);
+      const secret = ada.page.url();
+      await idle(ada);
+      // Bea is added: she reads it and writes in it.
+      await app(ada).getByRole("button", { name: "Share" }).click();
+      await app(ada).locator("[data-people-add='Bea']").click();
+      await app(ada).locator("[data-people-collaborator='Bea']").waitFor();
+      await ada.page.keyboard.press("Escape");
+      await quiet(bea);
+      await bea.page.goto(secret);
+      await app(bea).getByText("You said: A private plan.").first().waitFor({ timeout: 30_000 });
+      // A draft of hers in it, not sent.
+      await composer(bea).fill("My own amber lantern notes");
+      // Taken out, while she has it open.
+      await app(ada).getByRole("button", { name: "Share" }).click();
+      await app(ada).getByRole("button", { name: "Remove Bea" }).click();
+      await app(ada).locator("[data-people-collaborator='Bea']").waitFor({ state: "detached" });
+      await ada.page.keyboard.press("Escape");
+      await app(bea).locator("[data-people-no-access]").waitFor({ timeout: 30_000 });
+      await shot(bea, "10-no-access");
+      // Nothing of it on her page: not its words, its row, or her draft.
+      for (const word of ["amber", "lantern", "A private plan"])
+        expect(await shown(bea, word)).toBe(0);
+      // Nor after she goes to her Inbox and back to its address.
+      await quiet(bea);
+      await bea.page.goto(`${platform.url}/a/do-code/`);
+      await app(bea).getByText("What should we work on?").waitFor({ timeout: 30_000 });
+      for (const word of ["amber", "lantern", "A private plan"])
+        expect(await shown(bea, word)).toBe(0);
+      await quiet(bea);
+      // Private was Ada's choice for that thread alone: her next thread starts shared, also
+      // after a reload.
+      for (const fresh of [false, true]) {
+        await quiet(ada);
+        if (fresh) await ada.page.reload();
+        else await ada.page.goto(`${platform.url}/a/do-code/`);
+        const who = app(ada).getByRole("button", { name: "Who sees this thread" });
+        await who.waitFor({ timeout: 30_000 });
+        expect(await who.getAttribute("data-people-private")).toBeNull();
+      }
+    });
+
+    test("the Inbox, and what is not served yet: a settings page, a computer's code, themes online", async () => {
       await quiet(ada);
       await ada.page.goto(`${platform.url}/a/do-code/`);
       await app(ada).getByText("What should we work on?").waitFor({ timeout: 30_000 });
       await app(ada).locator("[data-thread-item]").nth(1).waitFor();
       await shot(ada, "1-inbox");
+      // An address that is no page: said in the product's name, with the Inbox as it is
+      // everywhere (its rows say who sees them).
+      await quiet(ada);
+      await ada.page.goto(`${platform.url}/a/do-code/no/such/page`);
+      await app(ada).getByText("Page not found").waitFor({ timeout: 30_000 });
+      await app(ada).getByText("This link doesn't point to a page in Do Code.").waitFor();
+      await app(ada).locator("[data-thread-no-project]", { hasText: "Shared" }).first().waitFor();
       await quiet(ada);
       await ada.page.goto(`${platform.url}/a/do-code/settings/credentials`);
       await app(ada).getByText("This is not available here yet.").first().waitFor({
         timeout: 30_000,
       });
       await shot(ada, "7-settings-not-yet");
+      // Connecting a computer is not served here: said so, not "this code is not valid".
+      await quiet(ada);
+      await ada.page.goto(`${platform.url}/a/do-code/pair?code=ABCD-1234`);
+      await app(ada).locator("[data-pair-state='not-served']").waitFor({ timeout: 30_000 });
+      expect(await shown(ada, "not valid")).toBe(0);
+      // Finding a theme online would ask another host from the frame: not here yet. (What the
+      // page asks of another host is checked at the end.)
+      await quiet(ada);
+      await ada.page.goto(`${platform.url}/a/do-code/settings/appearance`);
+      await app(ada).getByRole("button", { name: "Add theme" }).first().click({ timeout: 30_000 });
+      await app(ada).locator("[data-theme-search='not-served']").waitFor();
+      await ada.page.keyboard.press("Escape");
       await quiet(ada);
     });
 
-    test("said no error, asked no old address, read no storage", async () => {
+    test("said no error, asked nothing of another host, an old address or what is not served, was given no storage", async () => {
       for (const one of [ada, bea]) {
         // WebKit (Playwright's Linux build) reports ResizeObserver's note that some sizes wait
         // for the next frame as an uncaught error, when an approval card comes and goes: the
@@ -454,11 +667,16 @@ for (const engine of engines) {
             ),
         );
         expect(errors).toEqual([]);
-        expect(one.requests.filter((path) => /^\/api\/(v1|account)\//.test(path))).toEqual([]);
-        const reads = await appFrame(one).evaluate(
-          () => (globalThis as { __storageReads?: string[] }).__storageReads ?? ["(no watcher)"],
+        expect(one.requests.elsewhere(platform.url)).toEqual([]);
+        expect(one.requests.paths().filter((path) => /^\/api\/(v1|account)\//.test(path))).toEqual(
+          [],
         );
-        expect(reads).toEqual([]);
+        // Every document of the frame was watched, and none was given the browser's storage.
+        expect(one.storage.unwatched).toEqual([]);
+        expect(one.storage.documents.length).toBeGreaterThan(0);
+        expect(one.storage.given).toEqual([]);
+        // Nothing drawn asked for what is not served here.
+        expect(one.notServed).toEqual([]);
       }
     });
 

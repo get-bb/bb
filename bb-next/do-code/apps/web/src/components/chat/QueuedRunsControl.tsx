@@ -1,4 +1,5 @@
 import { assistantCitationsToPlainText } from "@do-code/shared/assistantCitations";
+import { serves } from "~/served";
 import { replaceComposerContextReferences } from "@do-code/shared/composerContextReferences";
 import type {
   ChatAttachment as ContractChatAttachment,
@@ -139,6 +140,14 @@ export function QueuedRunsControl({
     })),
   ];
 
+  // do-code: what may be done to a queued message is what the backend serves here.
+  const can = {
+    reorder: serves("threads.queueReorder"),
+    edit: serves("threads.queueEdit"),
+    steer: serves("threads.queuePromote"),
+    remove: serves("threads.queueRemove"),
+  };
+
   const move = async (runId: RunId, beforeRunId: RunId | null) => {
     setBusyRunId(runId);
     await reorder({
@@ -171,7 +180,7 @@ export function QueuedRunsControl({
   useImperativeHandle(ref, () => ({
     steerNext(repeat) {
       const next = queued[0];
-      if (!next || activeRunId === null) return false;
+      if (!next || activeRunId === null || !can.steer) return false;
       if (!repeat && busyRunId === null) void steer(next.runId);
       return true;
     },
@@ -179,7 +188,7 @@ export function QueuedRunsControl({
     // moving the caret inside that draft.
     editLatest(repeat) {
       const latest = queued.at(-1);
-      if (!latest || props.editingRunId !== null || busyRunId !== null) return false;
+      if (!latest || !can.edit || props.editingRunId !== null || busyRunId !== null) return false;
       if (!repeat) {
         setExpanded(true);
         props.onEditQueuedRun({
@@ -239,7 +248,7 @@ export function QueuedRunsControl({
               const rowServerIndex = item.serverIndex;
               const isEditing = rowRunId !== null && rowRunId === props.editingRunId;
               const rowDraggable =
-                rowRunId !== null && rowServerIndex !== null && busyRunId === null;
+                can.reorder && rowRunId !== null && rowServerIndex !== null && busyRunId === null;
               return (
                 <ComposerBanner.Row
                   render={<li />}
@@ -297,7 +306,7 @@ export function QueuedRunsControl({
                     />
                   ) : null}
                   <ComposerBanner.Icon aria-hidden={false}>
-                    {rowRunId !== null && rowServerIndex !== null ? (
+                    {can.reorder && rowRunId !== null && rowServerIndex !== null ? (
                       <IconButton
                         size="sm"
                         variant="ghost"
@@ -373,52 +382,58 @@ export function QueuedRunsControl({
                       </Button>
                     ) : (
                       <>
-                        <IconButton
-                          size="sm"
-                          variant="ghost"
-                          label="Edit queued message"
-                          tooltip={`Edit in the composer${item.serverIndex === queued.length - 1 && props.editShortcutLabel ? ` (${props.editShortcutLabel})` : ""}`}
-                          icon={<PencilIcon className="size-3.5" />}
-                          isDisabled={item.runId === null || busyRunId !== null}
-                          onClick={() => {
-                            if (item.runId !== null && item.messageId !== null) {
-                              props.onEditQueuedRun({
-                                runId: item.runId,
-                                messageId: item.messageId,
-                                text: item.text,
-                                attachments: item.attachments,
-                              });
-                            }
-                          }}
-                        />
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          label="Steer"
-                          tooltip={
-                            activeRunId === null
-                              ? "There is no active run to steer"
-                              : `Send as a steer instead${item.serverIndex === 0 && props.steerShortcutLabel ? ` (${props.steerShortcutLabel})` : ""}`
-                          }
-                          icon={<CornerUpRightIcon className="size-3.5" />}
-                          isDisabled={
-                            item.runId === null || busyRunId !== null || activeRunId === null
-                          }
-                          onClick={() => {
-                            if (item.runId !== null) {
-                              void steer(item.runId);
-                            }
-                          }}
-                        />
-                        <Tooltip content="Remove from queue">
-                          <ComposerBanner.Dismiss
-                            aria-label="Remove queued message"
-                            disabled={item.runId === null || busyRunId !== null}
+                        {can.edit ? (
+                          <IconButton
+                            size="sm"
+                            variant="ghost"
+                            label="Edit queued message"
+                            tooltip={`Edit in the composer${item.serverIndex === queued.length - 1 && props.editShortcutLabel ? ` (${props.editShortcutLabel})` : ""}`}
+                            icon={<PencilIcon className="size-3.5" />}
+                            isDisabled={item.runId === null || busyRunId !== null}
                             onClick={() => {
-                              if (item.runId !== null) void remove(item.runId);
+                              if (item.runId !== null && item.messageId !== null) {
+                                props.onEditQueuedRun({
+                                  runId: item.runId,
+                                  messageId: item.messageId,
+                                  text: item.text,
+                                  attachments: item.attachments,
+                                });
+                              }
                             }}
                           />
-                        </Tooltip>
+                        ) : null}
+                        {can.steer ? (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            label="Steer"
+                            tooltip={
+                              activeRunId === null
+                                ? "There is no active run to steer"
+                                : `Send as a steer instead${item.serverIndex === 0 && props.steerShortcutLabel ? ` (${props.steerShortcutLabel})` : ""}`
+                            }
+                            icon={<CornerUpRightIcon className="size-3.5" />}
+                            isDisabled={
+                              item.runId === null || busyRunId !== null || activeRunId === null
+                            }
+                            onClick={() => {
+                              if (item.runId !== null) {
+                                void steer(item.runId);
+                              }
+                            }}
+                          />
+                        ) : null}
+                        {can.remove ? (
+                          <Tooltip content="Remove from queue">
+                            <ComposerBanner.Dismiss
+                              aria-label="Remove queued message"
+                              disabled={item.runId === null || busyRunId !== null}
+                              onClick={() => {
+                                if (item.runId !== null) void remove(item.runId);
+                              }}
+                            />
+                          </Tooltip>
+                        ) : null}
                       </>
                     )}
                   </ComposerBanner.Actions>

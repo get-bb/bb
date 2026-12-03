@@ -30,12 +30,15 @@ const sourcemapEnv = process.env.DOCODE_WEB_SOURCEMAP?.trim().toLowerCase();
 const bundledDevEnv = process.env.DOCODE_BUNDLED_DEV?.trim().toLowerCase();
 const bundledDev = bundledDevEnv === "1" || bundledDevEnv === "true";
 
+// None unless asked for (`DOCODE_WEB_SOURCEMAP=1` or `hidden`): the build is served in bb next's
+// frame without its maps (apps/do-code/scripts/frontend.ts), and a file that names a map that is
+// not there is a failed request in the browser's tools.
 const buildSourcemap: boolean | "hidden" =
-  sourcemapEnv === "0" || sourcemapEnv === "false"
-    ? false
+  sourcemapEnv === "1" || sourcemapEnv === "true"
+    ? true
     : sourcemapEnv === "hidden"
       ? "hidden"
-      : true;
+      : false;
 
 // A unit test file that only calls functions shares its worker's modules with the files run
 // before it (`isolate: false`), so the app is not imported again for each of some two hundred
@@ -181,11 +184,10 @@ export default defineConfig(({ command }) => {
       warmup: {
         clientFiles: ["./src/main.tsx"],
       },
-      // Electron's BrowserWindow needs the HMR socket pinned to an explicit
-      // host to connect reliably; dev:desktop is the only mode that sets HOST.
-      // Everywhere else, leaving this unset lets the client derive it from the
-      // page origin, which is what makes HMR work over Tailscale/LAN instead of
-      // failing an attempt against the wrong machine's localhost first.
+      // The HMR socket is pinned to HOST where one is set. Left unset, the
+      // client derives it from the page origin, which is what makes HMR work
+      // over Tailscale/LAN instead of failing an attempt against the wrong
+      // machine's localhost first.
       ...(explicitHost
         ? {
             hmr: {

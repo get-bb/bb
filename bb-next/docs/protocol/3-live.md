@@ -120,10 +120,11 @@ data: {"topic":"app.bb.agents/thread/th_123","position":"e3:42","event":{"type":
   is a `POST` with a bearer token.
 - When the platform stops, every connection simply ends, with no `closed` event: `closed` means
   access was taken away, and a stop is not that. A frame opens a new connection after a second,
-  then waits twice as long after each attempt that fails (up to 30 seconds), for as long as it
-  has a subscription; it subscribes again from its last positions, which are gone after a
-  restart, so it reads again (below). It stops only when the shell says the person is signed
-  out. app-kit does all of this.
+  then waits 2 seconds, then 3 after each attempt that fails, and tries at once when a call of
+  its own reaches the platform meanwhile, for as long as it has a subscription. Once an attempt
+  could not reach the platform, its positions may be gone (a restart), so it subscribes afresh
+  and reads again (below); otherwise it subscribes again from its last positions. It stops only
+  when the shell says the person is signed out. app-kit does all of this.
 
 ## Positions, and missing nothing
 
@@ -175,7 +176,7 @@ of its keys a member may have, before anything is subscribed or replayed:
   is not running, or no answer within 5 seconds, is `BackendFailed` or `BackendUnavailable`
   (`502`): refused for now, not for good. When that happens to a subscription app-kit is making
   again after a reconnect, it tries that subscription again by itself, waiting longer each time
-  (1 second, doubling to 30), while the connection and the others carry on; a first subscribe
+  (1 second, then 2, then 3 each time), while the connection and the others carry on; a first subscribe
   that is refused rejects to its caller, as any refusal does. An answer that comes for a
   connection that has since ended changes nothing: the next connection makes the subscription
   again. Every subscribe waits on this answer, so a backend

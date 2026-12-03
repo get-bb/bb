@@ -1,6 +1,6 @@
 // Who the page is for (`Viewer`), and the seam to what answers for their threads: the threads the
 // page follows and the composer's commands. `createSession` takes `PersonHubs` (hub.ts).
-import type { SessionUser } from "./host.ts";
+import type { CallOptions, SessionUser } from "./host.ts";
 import type { ThreadViews } from "./threadViews.ts";
 import type { ThreadCommands } from "./threadCommands.ts";
 
@@ -10,7 +10,7 @@ export type Viewer = {
   /** The workspace the page acts in, where every thread it starts lives (home.ts). */
   readonly workspace?: string;
   /** An operation of Do Code's API as this person (`PageHost.call`). */
-  call(op: string, input: unknown): Promise<unknown>;
+  call(op: string, input: unknown, options?: CallOptions): Promise<unknown>;
 };
 
 export type PersonHubs = {

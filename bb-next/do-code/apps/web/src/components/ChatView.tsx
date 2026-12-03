@@ -1,4 +1,5 @@
 import { readWhereHint } from "../doCodeWhere"; // do-code
+import { serves } from "~/served";
 import { WhereHintChin } from "./docode/WhereHintControl"; // do-code
 import { peoplePlaceName, usePeopleMayStop, usePeopleThreadAccess } from "./docode/people/hooks"; // do-code
 import { ThreadReadOnlyBar } from "./docode/people/ReadOnlyBar"; // do-code
@@ -300,7 +301,7 @@ import { QueuedRunsControl, type QueuedRunsControlHandle } from "./chat/QueuedRu
 import { useProactivePanels } from "../hooks/useProactivePanels";
 import { useIncrementalTimelineEntries } from "../hooks/useIncrementalTimelineEntries";
 import { useRightPanelSurfaceClose } from "../hooks/useRightPanelSurfaceClose";
-import type { ComposerBannerStackItem } from "./chat/ComposerBannerStack";
+import { ComposerBannerStack, type ComposerBannerStackItem } from "./chat/ComposerBannerStack";
 import { ThreadStatusLine } from "./chat/ThreadStatusLine";
 import { formatRelativeTimeLabel, formatRelativeTimeUntilLabel } from "../timestampFormat";
 import { ComposerSurface } from "./chat/ComposerSurface";
@@ -3113,6 +3114,11 @@ export default function ChatView(props: ChatViewProps) {
   useEffect(() => {
     if (!activeThread?.id || terminalUiState.terminalOpen || isMobileViewport) return;
     let frame: number | null = null;
+    // What held focus as the window lost it; null before it ever did.
+    let heldBefore: Element | null = null;
+    const onWindowBlur = () => {
+      heldBefore = document.activeElement;
+    };
     const onWindowFocus = () => {
       if (frame !== null) window.cancelAnimationFrame(frame);
       // The element that held focus receives it again after the window's own event, and the
@@ -3122,12 +3128,15 @@ export default function ChatView(props: ChatViewProps) {
         frame = window.requestAnimationFrame(() => {
           frame = null;
           if (document.querySelector("[data-mcp-app-fullscreen]") !== null) return;
-          if (shouldRefocusComposerOnWindowFocus(document.activeElement)) focusComposerStable();
+          if (shouldRefocusComposerOnWindowFocus(document.activeElement, heldBefore))
+            focusComposerStable();
         });
       });
     };
+    window.addEventListener("blur", onWindowBlur);
     window.addEventListener("focus", onWindowFocus);
     return () => {
+      window.removeEventListener("blur", onWindowBlur);
       window.removeEventListener("focus", onWindowFocus);
       if (frame !== null) window.cancelAnimationFrame(frame);
     };
@@ -5330,6 +5339,16 @@ export default function ChatView(props: ChatViewProps) {
                         aria-busy={queuedRunEdit.isSaving}
                       >
                         <div className="relative z-10">
+                          {/* do-code: a view with no composer (someone who reads, a subagent's
+                              thread) is told the backend is away the same as one with it. */}
+                          {!composerMounted && systemComposerBannerItems.length > 0 ? (
+                            <div
+                              className="mx-auto mb-2 w-full max-w-3xl"
+                              data-thread-banners="true"
+                            >
+                              <ComposerBannerStack items={systemComposerBannerItems} />
+                            </div>
+                          ) : null}
                           {showProviderSubagentBar ? (
                             <ProviderSubagentBar
                               showModelMaker={composerCatalog !== null}
@@ -5383,7 +5402,13 @@ export default function ChatView(props: ChatViewProps) {
                                 queuedRunEdit.isSaving ||
                                 isResuming
                               }
-                              canResume={resumableRunId !== null || hasHeldQueuedRuns}
+                              canResume={
+                                // do-code: a held queue is let go with `threads.queueResume`,
+                                // offered only where it is served.
+                                hasHeldQueuedRuns
+                                  ? serves("threads.queueResume")
+                                  : resumableRunId !== null
+                              }
                               sendDisabledReason={
                                 !canOperateThread
                                   ? "This connection cannot change threads."

@@ -1,5 +1,7 @@
 // The tests' setup. A frame of their own: the page is made over a session that reaches no
-// platform (every call is Unavailable, as a frame's is while the platform is away), so a test
+// platform (every call is Unavailable, as a frame's is while the platform is away), with Do
+// Code's backend installed and serving every operation of its contracts (so a test draws every
+// control that an operation allows, as Do Code itself has them), so a test
 // that draws something reading the page sees Do Code's server as not reached, as before it saw
 // a gateway that was not there. And what the app keeps (@do-code/client/frameStorage) is kept in whatever
 // `localStorage` the test stands in for the window's, or Chromium's own in a browser test, so
@@ -9,6 +11,7 @@ import { BbError, type Session } from "@bb-next/app-kit/frontend";
 import { keepFrameStorageInForTests } from "@do-code/client/frameStorage";
 
 import { setFrameForTests } from "../src/frame";
+import { DOORS } from "../src/lib/doors.generated";
 
 const away = () =>
   Promise.reject(new BbError("Unavailable", "No platform in a test.", 503, "platform"));
@@ -16,7 +19,15 @@ setFrameForTests({
   me: { id: "user_1", name: "Ada", email: "ada@example.com", role: "owner" },
   app: { id: "do-code", name: "Do Code" },
   home: "ws_1",
-  workspaces: [{ id: "ws_1", name: "Ada's workspace", apis: {} }],
+  workspaces: [
+    {
+      id: "ws_1",
+      name: "Ada's workspace",
+      apis: {
+        "app.bb.docode": { operations: [...new Set(DOORS.map(([, , op]) => op))], topics: [] },
+      },
+    },
+  ],
   path: "/",
   api: () => ({ call: away, subscribe: away }),
   raw: () => ({ fetch: away, socket: away }),

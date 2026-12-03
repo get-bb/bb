@@ -179,13 +179,16 @@ A raw route's redirect is not followed (it would carry the token): `fetch` answe
 redirect itself, a response of type `opaqueredirect` in a browser.
 
 All subscriptions share the frame's one event connection, which reconnects (after 1 s, then
-waiting twice as long after each failed attempt, up to 30 s) and resubscribes from the last
-position seen, until the person is signed out. When that position is no longer kept, it
+2 s, then 3 s after each failed attempt; at once when a call reaches the platform meanwhile)
+and resubscribes from the last position seen, until the person is signed out. After an attempt
+that could not reach the platform, the platform may have started again with nothing of before,
+so every subscription is made afresh and runs `onGone`, rather than ask from a position the
+platform would refuse with a `410`. When that position is no longer kept, it
 subscribes again from now and only then runs `onGone`, where the frontend reads the current state
 again; events that arrive meanwhile are delivered after `onGone`. A subscription the platform
 refuses for good after a reconnect (a permission taken away, say) ends with `onRefused`. One it
 refuses for now (its backend cannot say yet whether you may) is tried again by itself, after 1 s
-and twice as long each time up to 30 s, while the connection and the others carry on; one still
+then 2 s, then 3 s each time, while the connection and the others carry on; one still
 refused as signed out after a new token opens the connection again, which finds out whether the
 person is. (A first `subscribe` that is refused rejects to its caller instead.) One that ends
 while it is being made again is over: no `onGone`, no events, and what the platform made is

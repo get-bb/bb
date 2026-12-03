@@ -34,6 +34,11 @@ export function frame(): Session {
   return session;
 }
 
+/** Whether the app is in its frame (connected to the shell): not in a component's own test. */
+export function inFrame(): boolean {
+  return session !== undefined;
+}
+
 /** For tests: the session a test's page talks through, in place of the shell's. */
 export function setFrameForTests(next: Session): void {
   session = next;

@@ -1,19 +1,21 @@
 /** do-code: what the app's components ask the people store, one small hook or mark each. */
+import { serves } from "~/served";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { thisPage } from "../../../page";
 import {
   accessOf,
+  ownsOrCollaborates,
   isWatching,
   mayStopAsAdmin,
   peopleState,
   reportViewing,
-  startPeople,
   teamsOf,
   usePeople,
   type PeopleRoster,
   type ThreadAccess,
 } from "./store";
 import { threadRowsStore } from "../../../state/threadRows";
+import { isLostThread, subscribeLostThreads } from "../../../state/lostThreads";
 
 // Replaced, never changed in place: what a component reads is the snapshot it was given.
 let authors: ReadonlyMap<string, { id: string; name: string }> = new Map();
@@ -82,7 +84,6 @@ const AUTHOR_ASKS = 4;
  */
 export function usePeopleThreadAccess(threadId: string | null): ThreadAccess {
   const people = usePeople();
-  useEffect(() => void startPeople(), []);
   const thread = threadId === null ? undefined : people.threads.get(threadId);
   const known = thread !== undefined;
   useEffect(() => {
@@ -138,7 +139,10 @@ export function usePeopleOwnThreads<T extends { id: string }>(
   const { ready, me, workspaces, threads: known } = usePeople();
   const roster: PeopleRoster = { ready, me, workspaces, threads: known };
   if (!ready || teamsOf(roster).length === 0) return threads;
-  const own = threads.filter((thread) => accessOf(roster, thread.id) !== "read");
+  const own = threads.filter((thread) => {
+    const known = roster.threads.get(thread.id);
+    return known === undefined || ownsOrCollaborates(roster, known);
+  });
   return own.length === threads.length ? threads : own;
 }
 
@@ -185,7 +189,7 @@ export function peopleRowMenu<T extends { id: string; label: string }>(
   const kept: (T | { id: string; label: string })[] = items.filter(
     (item) => !WRITERS_ONLY.has(item.id),
   );
-  if (isWatching(people.threads.get(threadId)))
+  if (isWatching(people.threads.get(threadId)) && serves("threads.watch"))
     kept.push({ id: PEOPLE_STOP_WATCHING, label: "Stop watching" });
   return kept;
 }
@@ -222,7 +226,10 @@ export function useTeammateThread(
 ): "none" | "asking" | "no-access" {
   const people = usePeople();
   const [answers, setAnswers] = useState<Record<string, "asking" | "opened" | "no-access">>({});
-  useEffect(() => void startPeople(), []);
+  // Taken from the person while the page had it: not theirs, without asking again.
+  const lost = useSyncExternalStore(subscribeLostThreads, () =>
+    threadId === null ? false : isLostThread(threadId),
+  );
   const teams = teamsOf(people).length > 0;
   const answer = threadId === null ? undefined : answers[threadId];
   useEffect(() => {
@@ -232,15 +239,16 @@ export function useTeammateThread(
       if (answer !== undefined) setAnswers((known) => withoutKey(known, threadId));
       return;
     }
-    if (!people.ready || !teams || answer !== undefined) return;
+    if (!people.ready || !teams || answer !== undefined || lost) return;
     setAnswers((known) => ({ ...known, [threadId]: "asking" }));
     const settle = (found: boolean) =>
       setAnswers((known) => ({ ...known, [threadId]: found ? "opened" : "no-access" }));
     void threadRowsStore()
       .then((rows) => rows?.open(threadId) ?? false)
       .then(settle, () => settle(false));
-  }, [threadId, missing, people.ready, teams, answer]);
+  }, [threadId, missing, people.ready, teams, answer, lost]);
   if (!missing || threadId === null) return "none";
+  if (lost) return "no-access";
   if (!people.ready) return "asking";
   if (!teams) return "none";
   return answer === "no-access" ? "no-access" : "asking";

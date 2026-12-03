@@ -310,9 +310,8 @@ export function isTerminalCopyShortcut(
 }
 
 /**
- * Canvas terminals have no DOM selection. Native copy and Electron's Edit menu
- * `role: "copy"` both read the focused textarea, so an empty IME field writes
- * blankness to the clipboard.
+ * Canvas terminals have no DOM selection. The browser's copy reads the focused
+ * textarea, so an empty IME field writes blankness to the clipboard.
  */
 export function primeTerminalCopyInput(
   input: Pick<HTMLTextAreaElement, "value" | "select">,

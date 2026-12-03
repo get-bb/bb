@@ -1,8 +1,8 @@
 // Do Code's web app in bb next's frame, in Chromium, Firefox and WebKit, against a real platform
 // started by the platform's own test harness. The app is installed frontend-only (its build, as
 // `do-code`), with no backend: the Inbox's chrome must draw with the person the shell signed in,
-// say honestly that Do Code's server cannot be reached, ask nothing of an old address, read no
-// browser storage, and keep its place with the shell's address through Back, Forward and a
+// say honestly that Do Code's server cannot be reached, ask nothing of another host or an old
+// address, be given no browser storage in any document of its frame, and keep its place with the shell's address through Back, Forward and a
 // reload. `pnpm --filter @do-code/web test:frame` (it builds the app first); screenshots with
 // BB_NEXT_WEB_SHOTS=1 (Chromium) to /tmp/bbn-web-*.png.
 import { cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -26,6 +26,7 @@ import {
   tempDir,
   type Running,
 } from "../../../../../platform/test/platform.ts";
+import { watchRequests, watchStorage } from "./watch.ts";
 
 const dist = fileURLToPath(new URL("../../dist", import.meta.url));
 /** One port of this checkout's (20290 to 20299 are this work's). */
@@ -50,28 +51,6 @@ function doCodeApp(): string {
   return dir;
 }
 
-/**
- * Counts every read of the browser's storage in the app's frame. It runs before any script of
- * each document; in the frame, where the storage throws, the count is the proof nothing tried.
- */
-const watchStorage = () => {
-  const reads: string[] = [];
-  (globalThis as { __storageReads?: string[] }).__storageReads = reads;
-  for (const name of ["localStorage", "sessionStorage", "indexedDB"] as const) {
-    const owner = name === "indexedDB" ? globalThis : Window.prototype;
-    const described = Object.getOwnPropertyDescriptor(owner, name);
-    if (described?.get === undefined) continue;
-    const get = described.get;
-    Object.defineProperty(window, name, {
-      configurable: true,
-      get() {
-        reads.push(name);
-        return get.call(this);
-      },
-    });
-  }
-};
-
 const rail = (page: Page, name: string) =>
   page.getByRole("navigation", { name: "Apps" }).getByRole("link", { name, exact: true });
 
@@ -84,7 +63,8 @@ for (const engine of engines) {
     let context: BrowserContext;
     let page: Page;
     const errors: string[] = [];
-    const requests: string[] = [];
+    let requests: ReturnType<typeof watchRequests>;
+    let storage: Awaited<ReturnType<typeof watchStorage>>;
 
     const app = (): FrameLocator => page.frameLocator("iframe.app-frame");
     const appFrame = (): Frame => {
@@ -95,17 +75,11 @@ for (const engine of engines) {
       return found;
     };
     /**
-     * Wait until the page has asked for nothing for a while: the app fetches code it will likely
+     * Wait until nothing the page asked for is on its way: the app fetches code it will likely
      * need when the page is idle, and a document left in the middle of such a fetch reports it
      * as an error in Firefox and WebKit, which is the test's doing, not the app's.
      */
-    const settled = async () => {
-      let seen = -1;
-      for (let tries = 0; tries < 40 && seen !== requests.length; tries++) {
-        seen = requests.length;
-        await page.waitForTimeout(1_000);
-      }
-    };
+    const settled = () => requests.quiet();
     const shot = async (name: string) => {
       if (shots && engine === "chromium")
         await page.screenshot({ path: `/tmp/bbn-web-${name}.png` });
@@ -115,15 +89,15 @@ for (const engine of engines) {
       platform = await startPlatform({ apps: appsDir(doCodeApp()), port });
       browser = await launch(engine);
       context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-      await context.addInitScript(watchStorage);
+      storage = await watchStorage(context);
       page = await context.newPage();
+      requests = watchRequests(page);
       const said = (message: ConsoleMessage) => {
         if (message.type() === "error")
           errors.push(`console: ${message.text()} (${message.location().url})`);
       };
       page.on("console", said);
       page.on("pageerror", (error) => errors.push(`uncaught: ${error.message}`));
-      page.on("request", (request) => requests.push(new URL(request.url()).pathname));
     });
     afterAll(async () => {
       await browser?.close();
@@ -143,21 +117,59 @@ for (const engine of engines) {
       await rail(page, "Do Code").click();
       expect(new URL(page.url()).pathname).toBe("/a/do-code/");
 
-      // The Inbox's chrome, with the person the shell signed in (from `init`).
+      // The Inbox's chrome. Who is signed in, and Settings, are the shell's rail's, not the
+      // sidebar's.
       await app().getByRole("navigation", { name: "Inbox" }).waitFor({ timeout: 30_000 });
-      await app().locator("[data-sidebar-person]").getByText("Ada", { exact: true }).waitFor();
+      await page.getByRole("button", { name: "Ada (owner)", exact: true }).waitFor();
+      expect(await app().locator("[data-sidebar-person], [data-sidebar-settings]").count()).toBe(0);
       // Do Code's server is not there: said as it is, in the sidebar and on the page.
       await app().getByText("Can’t reach the server").first().waitFor({ timeout: 30_000 });
       await shot("1-inbox-light");
       await settled();
     });
 
-    test("opens Settings from its link, and walks Back and Forward without a reload", async () => {
+    test("on a phone, one Escape closes the drawer opened from the toggle", async () => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(`${platform.url}/a/do-code/`);
+      const drawer = app().locator("[data-slot=sidebar][data-mobile=true]");
+      await app().getByRole("button", { name: "Toggle main sidebar" }).first().click();
+      await app().getByRole("navigation", { name: "Inbox" }).waitFor();
+      // The pointer stays where it opened it, over the drawer's own toggle, as the drawer comes
+      // to rest. That toggle's tooltip once opened there and took the first Escape.
+      await expect.poll(() => drawer.getAttribute("data-open")).toBe("");
+      await expect
+        .poll(() =>
+          appFrame().evaluate(
+            () =>
+              document
+                .getAnimations()
+                .filter(
+                  (one) =>
+                    one.playState === "running" &&
+                    one.effect?.getComputedTiming().endTime !== Infinity,
+                ).length,
+          ),
+        )
+        .toBe(0);
+      // No tooltip of the toggle's, shown or waiting to be.
+      expect(await app().locator("[role=tooltip]", { hasText: "Toggle sidebar" }).count()).toBe(0);
+      await page.keyboard.press("Escape");
+      await expect.poll(() => drawer.getAttribute("data-open")).toBeNull();
+      await settled();
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(`${platform.url}/a/do-code/`);
+      await app().getByRole("navigation", { name: "Inbox" }).waitFor({ timeout: 30_000 });
+      await settled();
+    });
+
+    test("opens its settings from the palette, and walks Back and Forward without a reload", async () => {
       const frameDocument = await appFrame().evaluate(() => performance.timeOrigin);
-      const settings = app().getByRole("link", { name: "Settings" });
-      // A real link: the shell's address of the place.
-      expect(await settings.getAttribute("href")).toBe("/a/do-code/settings");
-      await settings.click();
+      // Do Code's own settings are reached from its palette (and by their addresses).
+      await app()
+        .getByRole("navigation", { name: "Inbox" })
+        .click({ position: { x: 5, y: 5 } });
+      await page.keyboard.press("ControlOrMeta+k");
+      await app().getByText("Open settings", { exact: true }).click();
       await expect.poll(() => new URL(page.url()).pathname).toBe("/a/do-code/settings/general");
       await app()
         .getByRole("link", { name: "Back" })
@@ -168,7 +180,7 @@ for (const engine of engines) {
 
       await page.goBack();
       await expect.poll(() => new URL(page.url()).pathname).toBe("/a/do-code/");
-      await app().locator("[data-sidebar-person]").waitFor();
+      await app().getByRole("navigation", { name: "Inbox" }).waitFor();
       await page.goForward();
       await expect.poll(() => new URL(page.url()).pathname).toBe("/a/do-code/settings/general");
       await app()
@@ -178,6 +190,30 @@ for (const engine of engines) {
         .waitFor();
       // The same document all along: no reload of the frame.
       expect(await appFrame().evaluate(() => performance.timeOrigin)).toBe(frameDocument);
+    });
+
+    test("General settings: every select sits in its row, on one line", async () => {
+      await app().getByText("Response streaming").first().waitFor({ timeout: 30_000 });
+      const misplaced = await appFrame().evaluate(() =>
+        [...document.querySelectorAll("[data-slot=settings-row]")].flatMap((row) => {
+          const title = row.querySelector("h3")?.textContent ?? "";
+          const within = row.getBoundingClientRect();
+          return [...row.querySelectorAll(".astryx-selector")].flatMap((select) => {
+            const box = select.getBoundingClientRect();
+            const field = select.closest(".astryx-field")?.getBoundingClientRect() ?? box;
+            const value = select.querySelector("button")!;
+            const lines =
+              value.getBoundingClientRect().height / parseFloat(getComputedStyle(value).lineHeight);
+            const wrong: string[] = [];
+            if (box.right > within.right || box.right > field.right + 0.5)
+              wrong.push(`${title}: out of its row`);
+            if (lines >= 1.5) wrong.push(`${title}: on ${Math.round(lines)} lines`);
+            return wrong;
+          });
+        }),
+      );
+      // Time format once stuck out of its row, and Response streaming wrapped onto two lines.
+      expect(misplaced).toEqual([]);
     });
 
     test("comes back to a deep address with a query after a reload", async () => {
@@ -204,7 +240,7 @@ for (const engine of engines) {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(`${platform.url}/a/do-code/`);
       await app().getByRole("button", { name: "Toggle main sidebar" }).first().click();
-      await app().locator("[data-sidebar-person]").waitFor();
+      await app().getByRole("navigation", { name: "Inbox" }).waitFor();
       await page.mouse.move(200, 700);
       await page.waitForTimeout(800); // the drawer slides in, and the toggle's tooltip goes
       await shot("4-phone");
@@ -214,13 +250,14 @@ for (const engine of engines) {
       await shot("5-cannot-reach");
     });
 
-    test("said no error, asked no old address, read no storage", async () => {
+    test("said no error, asked nothing of another host or an old address, was given no storage", async () => {
       expect(errors).toEqual([]);
-      expect(requests.filter((path) => /^\/api\/(v1|account)\//.test(path))).toEqual([]);
-      const reads = await appFrame().evaluate(
-        () => (globalThis as { __storageReads?: string[] }).__storageReads ?? ["(no watcher)"],
-      );
-      expect(reads).toEqual([]);
+      expect(requests.elsewhere(platform.url)).toEqual([]);
+      expect(requests.paths().filter((path) => /^\/api\/(v1|account)\//.test(path))).toEqual([]);
+      // Every document of the frame was watched, and none was given the browser's storage.
+      expect(storage.unwatched).toEqual([]);
+      expect(storage.documents.length).toBeGreaterThan(0);
+      expect(storage.given).toEqual([]);
     });
   });
 }

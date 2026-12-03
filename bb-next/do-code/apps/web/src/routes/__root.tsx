@@ -49,7 +49,7 @@ function RootRouteNotFoundView() {
       <div className="flex max-w-sm flex-col items-center gap-4 text-center">
         <h1 className="text-lg font-medium text-foreground">Page not found</h1>
         <p className="text-sm text-muted-foreground">
-          This link doesn't point to a page in {APP_DISPLAY_NAME}. Go home to start a thread.
+          This link doesn't point to a page in {DO_CODE_APP_NAME}. Go home to start a thread.
         </p>
         <Button label="Go home" variant="primary" href="/" as={RouterAnchor} />
       </div>
@@ -193,7 +193,7 @@ function RootRouteErrorView({ error }: ErrorComponentProps) {
   return (
     <StandalonePage tone="error">
       <StandalonePageHeader
-        eyebrow={APP_DISPLAY_NAME}
+        eyebrow={DO_CODE_APP_NAME}
         title="Something went wrong."
         description={message}
       />

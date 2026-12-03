@@ -817,6 +817,21 @@ describe("createMessageItems", () => {
     expect(after.get("a1:0")).not.toBe(firstRow);
   });
 
+  it("draws no Run interrupted for a cut reply the busy thread is taking up again, and does once it is over", () => {
+    // A backend that stopped mid-reply comes back saying the reply as aborted, while the
+    // thread is busy taking it up again where it was.
+    const cut = reply("a1", 2, [text("half")], { status: "aborted" });
+    const takingUp = stateOf([user("u1", 1), cut], { busy: true });
+    expect(both(takingUp).own.get("a1:interrupt")).toBeUndefined();
+    // Stopped, and nothing takes it up: it was interrupted.
+    expect(both(stateOf([user("u1", 1), cut])).own.get("a1:interrupt")).toMatchObject({
+      type: "run_interrupt_result",
+    });
+    // An earlier stopped reply keeps its divider while a later run is at work.
+    const later = stateOf([user("u1", 1), cut, user("u2", 10)], { busy: true });
+    expect(both(later).own.get("a1:interrupt")).toMatchObject({ type: "run_interrupt_result" });
+  });
+
   it("makes a sub-thread's card again when its word comes back, and no other row", () => {
     const started = reply("a1", 2, [
       call("subthread", { action: "start", title: "Count" }, { details: { childId: "thr_c1" } }),

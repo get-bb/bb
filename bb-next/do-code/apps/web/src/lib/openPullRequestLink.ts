@@ -61,7 +61,7 @@ export function useOpenPrLink(threadRef?: ScopedThreadRef) {
     const isAnchor =
       event.currentTarget instanceof HTMLAnchorElement && event.currentTarget.href.length > 0;
     // A real link already knows how to cmd/ctrl/middle-click. Leave its default
-    // action alone so the browser (or Electron's window-open handler) opens
+    // action alone so the browser opens
     // the host. Buttons have no href, so they still go through openExternal.
     if (openInBrowser && isAnchor) return false;
 

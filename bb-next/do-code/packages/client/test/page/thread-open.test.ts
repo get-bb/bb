@@ -100,7 +100,8 @@ describe("a thread opened in the page", () => {
     thread.stop();
   });
 
-  it("is deleted where the thread is not there", async () => {
+  it("is deleted where the thread is not there, with nothing of it held", async () => {
+    let opened = 0;
     const thread = openThread(THREAD_ID, {
       answer: (op) =>
         op === "threads.list"
@@ -108,10 +109,20 @@ describe("a thread opened in the page", () => {
           : op === "workspaces.list"
             ? { workspaces: [] }
             : undefined,
+      // The thread's topic refuses it: not there.
+      options: {
+        threadEvents: async () => {
+          opened += 1;
+          return { status: 404 };
+        },
+      },
     });
-    // The stream is not opened: there is no summary, and the gateway refuses it.
-    thread.say({});
-    await expect.poll(() => thread.last().status, { timeout: 3_000 }).not.toBe("live");
+    await expect.poll(() => thread.last().status, { timeout: 3_000 }).toBe("deleted");
+    expect(thread.last().state).toBeUndefined();
+    expect(thread.last().runs).toBeUndefined();
+    // Not asked again: it is not there.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(opened).toBe(1);
     thread.stop();
   });
 });

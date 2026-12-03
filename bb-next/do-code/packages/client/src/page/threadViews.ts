@@ -16,6 +16,7 @@ import {
 import {
   aliasOf,
   applyThreadEvent,
+  clearAliases,
   createIdAliases,
   threadRunsOfAliases,
   type AnsweredRequest,
@@ -176,6 +177,13 @@ export function createThreadViews(options: ThreadViewsOptions) {
     const summary = rows.get(entry.threadId);
     const state = view?.state;
     const status = statusOf(view);
+    if (status === "deleted") {
+      // Gone, or no longer theirs: nothing the page remembered of it stays either.
+      clearAliases(entry.aliases);
+      entry.heard = undefined;
+      entry.unbegun = undefined;
+      entry.count = 0;
+    }
     if (state === undefined || summary === undefined || status === "deleted") {
       const next: FollowedThread =
         status === "deleted"
@@ -292,11 +300,16 @@ export function createThreadViews(options: ThreadViewsOptions) {
         open.set(threadId, made);
         // Its row is kept while it is open here, though it is not in the inbox (a teammate's).
         made.stopReading = rows.read(threadId);
-        // A thread whose row is not known yet is asked for: a teammate's, or a new one.
+        // A thread whose row is not known yet is asked for: a teammate's, or a new one. Not once
+        // its following was refused: that refusal says it is not theirs (asked once, not twice).
         if (rows.get(threadId) === undefined) {
           void rows
             .listed()
-            .then(() => (rows.get(threadId) === undefined ? rows.refresh(threadId) : true))
+            .then(() =>
+              rows.get(threadId) === undefined && threads.view(threadId)?.status !== "gone"
+                ? rows.refresh(threadId)
+                : true,
+            )
             .catch(() => {});
         }
         made.stopFollowing = threads.follow(threadId, (view, event) => heard(made, view, event));
