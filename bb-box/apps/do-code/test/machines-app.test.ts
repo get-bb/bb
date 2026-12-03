@@ -6,7 +6,7 @@
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
 import { appsDir, cleanUp, tempDir, withTwo } from "../../../platform/test/platform.ts";
 import {
   machinesApp,
@@ -19,7 +19,9 @@ import {
 } from "../../machines/test/helpers.ts";
 import { Client, doCodeApp, echoEnv, requestId, settled, toolsOf, type View } from "./helpers.ts";
 
-afterAll(async () => {
+// Each test starts a platform of its own: it is stopped when the test ends, so that the file
+// holds one block of ports at a time while the other suites of the check run beside it.
+afterEach(async () => {
   await stopDaemons();
   await cleanUp();
 });

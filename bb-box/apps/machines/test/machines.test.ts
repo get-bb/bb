@@ -5,7 +5,7 @@
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { cleanUp, waitUntil } from "../../../platform/test/platform.ts";
 import {
   type Machine,
@@ -18,7 +18,9 @@ import {
   Via,
 } from "./helpers.ts";
 
-afterAll(async () => {
+// Each test starts a platform of its own: it is stopped when the test ends, so that the file
+// holds one block of ports at a time while the other suites of the check run beside it.
+afterEach(async () => {
   await stopDaemons();
   await cleanUp();
 });

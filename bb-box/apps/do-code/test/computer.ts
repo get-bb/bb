@@ -24,7 +24,8 @@ export async function serversComputer(
   shared = false,
 ) {
   const via = new Via(platform, owner, workspace);
-  const server = await online(via, (one) => one.server);
+  // Enrolled as Machines starts: given as long as a start may take on a loaded machine.
+  const server = await online(via, (one) => one.server, false, 120_000);
   if (shared) await via.ok("update", { machine: server.id, shared: true });
   return server;
 }
